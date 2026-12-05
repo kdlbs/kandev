@@ -31,6 +31,7 @@
     "builtin-mcp-packages",
     "crashlytics-alerts",
     "authentication",
+    "external-agent-access",
     "team-access",
     "organizations",
     "configuration",

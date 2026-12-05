@@ -1511,6 +1511,8 @@ INSERT INTO auth_identities (id, user_id, provider, subject, password_hash, crea
 VALUES ('fixture-v0930-identity', 'fixture-v0930-user', 'local', 'fixture-v0930-subject', 'fixture-v0930-hash', '2024-01-02 03:04:05+00:00', '2024-01-02 03:04:05+00:00');
 INSERT INTO auth_sessions (id, user_id, token_sha256, created_at, expires_at, last_seen_at)
 VALUES ('fixture-v0930-session', 'fixture-v0930-user', 'fixture-v0930-token-hash', '2024-01-02 03:04:05+00:00', '2034-01-02 03:04:05+00:00', '2024-01-02 03:04:05+00:00');
+INSERT INTO auth_api_tokens (id, user_id, name, prefix, token_sha256, created_at, last_used_at, expires_at)
+VALUES ('fixture-v0930-pat', 'fixture-v0930-user', 'Fixture PAT', 'fixture0', 'fixture-v0930-pat-hash', '2024-01-02 03:04:05+00:00', NULL, '2034-01-02 03:04:05+00:00');
 INSERT INTO secrets (id, name, scope, workspace_id, encrypted_value, nonce, created_at, updated_at)
 VALUES ('fixture-v0930-secret', 'Fixture Secret', 'global', '', '', '', '2024-01-02 03:04:05+00:00', '2024-01-02 03:04:05+00:00');
 INSERT INTO telemetry_activations (contract_key, contract_version, activated_at)

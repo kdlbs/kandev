@@ -194,9 +194,11 @@ func (s *Store) CreateAPIToken(ctx context.Context, token *APIToken) error {
 	}
 	token.CreatedAt = time.Now().UTC()
 	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
-		INSERT INTO auth_api_tokens (id, user_id, name, prefix, token_sha256, created_at, last_used_at, expires_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-	`), token.ID, token.UserID, token.Name, token.Prefix, token.TokenHash, token.CreatedAt, token.LastUsedAt, token.ExpiresAt)
+		INSERT INTO auth_api_tokens
+			(id, user_id, name, prefix, token_sha256, created_at, last_used_at, expires_at, workspace_id, access)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`), token.ID, token.UserID, token.Name, token.Prefix, token.TokenHash, token.CreatedAt,
+		token.LastUsedAt, token.ExpiresAt, token.WorkspaceID, token.Access)
 	return err
 }
 

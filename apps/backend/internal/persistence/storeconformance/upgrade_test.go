@@ -3,6 +3,7 @@ package storeconformance
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kandev/kandev/internal/persistence/requiredstores"
 	testconformance "github.com/kandev/kandev/internal/testutil/storeconformance"
@@ -200,11 +202,17 @@ func TestPreviousStableUpgrade(t *testing.T) {
 			if err := checkSentinels(database, fixture); err != nil {
 				t.Fatalf("sentinels after initialization: %v", err)
 			}
+			if err := assertExternalTokenUpgrade(database); err != nil {
+				t.Fatalf("external token upgrade: %v", err)
+			}
 			if err := runCurrentInitialization(database); err != nil {
 				t.Fatalf("schema replay: %v", err)
 			}
 			if err := checkSentinels(database, fixture); err != nil {
 				t.Fatalf("sentinels after schema replay: %v", err)
+			}
+			if err := assertExternalTokenUpgrade(database); err != nil {
+				t.Fatalf("external token after schema replay: %v", err)
 			}
 			if err := runCurrentScenarios(database); err != nil {
 				t.Fatalf("conformance scenarios: %v", err)
@@ -557,4 +565,55 @@ func validUpgradeIdentifier(value string) bool {
 
 func validUpgradeIdentifierCharacter(character rune) bool {
 	return character == '_' || character == '-' || character >= 'a' && character <= 'z' || character >= '0' && character <= '9'
+}
+
+// assertExternalTokenUpgrade proves the nullable workspace/access migration
+// preserves a legacy PAT and retains a scoped external token through a
+// same-database schema replay. It runs on every explicit-tag engine.
+func assertExternalTokenUpgrade(engine testconformance.Engine) error {
+	ctx := context.Background()
+	now := time.Now().UTC()
+	workspaceID := "fixture-v0930-task-workspace"
+	access := "create"
+	var scopedCount int
+	if err := engine.DB.QueryRowxContext(ctx, engine.DB.Rebind(`
+		SELECT COUNT(*) FROM auth_api_tokens WHERE id = ?
+	`), "fixture-v0930-scoped-token").Scan(&scopedCount); err != nil {
+		return fmt.Errorf("count scoped token: %w", err)
+	}
+	if scopedCount == 0 {
+		if _, err := engine.DB.ExecContext(ctx, engine.DB.Rebind(`
+			INSERT INTO auth_api_tokens
+				(id, user_id, name, prefix, token_sha256, created_at, expires_at, workspace_id, access)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`), "fixture-v0930-scoped-token", "fixture-v0930-user", "Fixture scoped token",
+			"fixture1", "fixture-v0930-scoped-hash", now, now.Add(24*time.Hour),
+			workspaceID, access); err != nil {
+			return fmt.Errorf("insert scoped token: %w", err)
+		}
+	}
+	for _, tc := range []struct {
+		id                string
+		wantWorkspace     string
+		wantAccess        string
+		wantWorkspaceNull bool
+		wantAccessNull    bool
+	}{
+		{id: "fixture-v0930-pat", wantWorkspaceNull: true, wantAccessNull: true},
+		{id: "fixture-v0930-scoped-token", wantWorkspace: workspaceID, wantAccess: access},
+	} {
+		var workspace, tokenAccess sql.NullString
+		if err := engine.DB.QueryRowxContext(ctx, engine.DB.Rebind(`
+			SELECT workspace_id, access FROM auth_api_tokens WHERE id = ?
+		`), tc.id).Scan(&workspace, &tokenAccess); err != nil {
+			return fmt.Errorf("read token %s: %w", tc.id, err)
+		}
+		if workspace.Valid != !tc.wantWorkspaceNull || tokenAccess.Valid != !tc.wantAccessNull {
+			return fmt.Errorf("token %s nullability = workspace:%v access:%v", tc.id, workspace.Valid, tokenAccess.Valid)
+		}
+		if tc.wantWorkspace != workspace.String || tc.wantAccess != tokenAccess.String {
+			return fmt.Errorf("token %s binding = workspace:%q access:%q", tc.id, workspace.String, tokenAccess.String)
+		}
+	}
+	return nil
 }

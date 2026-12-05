@@ -46,7 +46,9 @@ func (s *Store) initSchema() error {
 			token_sha256 TEXT NOT NULL UNIQUE,
 			created_at %s NOT NULL,
 			last_used_at %s,
-			expires_at %s
+			expires_at %s,
+			workspace_id TEXT,
+			access TEXT
 		)`, timestampType, timestampType, timestampType),
 		`CREATE INDEX IF NOT EXISTS idx_auth_api_tokens_user ON auth_api_tokens(user_id)`,
 		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS auth_invites (
@@ -73,6 +75,21 @@ func (s *Store) initSchema() error {
 	if err := migrate.Apply(
 		"auth_invites.org_id",
 		`ALTER TABLE auth_invites ADD COLUMN org_id TEXT NOT NULL DEFAULT ''`,
+	); err != nil {
+		return fmt.Errorf("auth schema migration: %w", err)
+	}
+	// External agent tokens add a nullable workspace binding and access level.
+	// Existing PAT rows keep both columns NULL, which is how the credential
+	// resolver distinguishes the two kinds without a stored discriminator.
+	if err := migrate.Apply(
+		"auth_api_tokens.workspace_id",
+		`ALTER TABLE auth_api_tokens ADD COLUMN workspace_id TEXT`,
+	); err != nil {
+		return fmt.Errorf("auth schema migration: %w", err)
+	}
+	if err := migrate.Apply(
+		"auth_api_tokens.access",
+		`ALTER TABLE auth_api_tokens ADD COLUMN access TEXT`,
 	); err != nil {
 		return fmt.Errorf("auth schema migration: %w", err)
 	}

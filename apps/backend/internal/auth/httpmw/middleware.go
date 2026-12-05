@@ -33,6 +33,14 @@ import (
 // Middleware returns the global auth gin middleware.
 func Middleware(svc *auth.Service) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		// External agent routes authenticate with their own bearer-only gate.
+		// Dispatch them before cookie/PAT resolution so an incidental browser
+		// cookie is never read or touched, and a legacy credential-store
+		// failure cannot mask a valid external token or the setup response.
+		if isExternalAgentPath(c.Request.URL.Path) {
+			c.Next()
+			return
+		}
 		mode := svc.Mode()
 		if mode == auth.ModeDisabled {
 			// Opt-out path: inject the synthetic single-user admin identity so
@@ -311,6 +319,13 @@ func BearerToken(r *http.Request) string {
 	return ""
 }
 
+// isExternalAgentPath reports whether the request belongs to the bearer-only
+// external agent route group. That group mounts its own authentication gate in
+// backendapp; the global middleware must not resolve legacy credentials first.
+func isExternalAgentPath(path string) bool {
+	return path == "/api/v1/external" || strings.HasPrefix(path, "/api/v1/external/")
+}
+
 // isPublicPath is the unauthenticated allowlist. Everything here is either
 // pre-session bootstrap, a credential-issuing endpoint, or a
 // self-authenticating webhook (own secret/HMAC validated by its handler).
@@ -398,6 +413,12 @@ func isDeferredPath(c *gin.Context, path string) bool {
 	case strings.HasPrefix(path, "/mcp"):
 		// External MCP enforces PAT auth in its own group middleware
 		// (externalMCPAuthMiddleware) so agent clients get MCP-shaped errors.
+		return true
+	case path == "/api/v1/external" || strings.HasPrefix(path, "/api/v1/external/"):
+		// The external agent API is bearer-only: its group middleware accepts
+		// only kandev_agent_ tokens and never borrows a cookie or synthetic
+		// identity. Defer so the global PAT/cookie path cannot authenticate
+		// the request before that stricter gate runs.
 		return true
 	case isPluginWebhookRelayMethod(c.Request.Method) && isPluginWebhookPath(path):
 		// Whether this specific webhook is anonymous-callable depends on the

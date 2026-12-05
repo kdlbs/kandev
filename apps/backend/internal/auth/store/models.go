@@ -37,16 +37,50 @@ type Session struct {
 	IP         string    `db:"ip" json:"ip"`
 }
 
-// APIToken is a personal access token for programmatic clients.
+// API token kinds. Personal access tokens act as the account everywhere a
+// bearer is accepted; external agent tokens are bound to one workspace and
+// accepted only by /api/v1/external.
+const (
+	APITokenKindPersonalAccess = "personal_access"
+	APITokenKindExternalAgent  = "external_agent"
+)
+
+// External agent token access levels, ordered from least to most privileged.
+const (
+	ExternalAgentAccessRead           = "read"
+	ExternalAgentAccessCreate         = "create"
+	ExternalAgentAccessCreateAndStart = "create_and_start"
+)
+
+// External agent token states reported by the account list.
+const (
+	ExternalAgentStatusActive               = "active"
+	ExternalAgentStatusExpired              = "expired"
+	ExternalAgentStatusWorkspaceUnavailable = "workspace_unavailable"
+)
+
+// APIToken is an opaque bearer credential record. A personal access token has
+// no workspace binding; an external agent token always carries both the bound
+// workspace and its granted access level. Kind is derived, not stored.
 type APIToken struct {
-	ID         string     `db:"id" json:"id"`
-	UserID     string     `db:"user_id" json:"user_id"`
-	Name       string     `db:"name" json:"name"`
-	Prefix     string     `db:"prefix" json:"prefix"`
-	TokenHash  string     `db:"token_sha256" json:"-"`
-	CreatedAt  time.Time  `db:"created_at" json:"created_at"`
-	LastUsedAt *time.Time `db:"last_used_at" json:"last_used_at"`
-	ExpiresAt  *time.Time `db:"expires_at" json:"expires_at"`
+	ID            string     `db:"id" json:"id"`
+	UserID        string     `db:"user_id" json:"user_id"`
+	Name          string     `db:"name" json:"name"`
+	Prefix        string     `db:"prefix" json:"prefix"`
+	TokenHash     string     `db:"token_sha256" json:"-"`
+	CreatedAt     time.Time  `db:"created_at" json:"created_at"`
+	LastUsedAt    *time.Time `db:"last_used_at" json:"last_used_at"`
+	ExpiresAt     *time.Time `db:"expires_at" json:"expires_at"`
+	WorkspaceID   *string    `db:"workspace_id" json:"workspace_id,omitempty"`
+	Access        *string    `db:"access" json:"access,omitempty"`
+	Kind          string     `db:"-" json:"kind"`
+	Status        string     `db:"-" json:"status,omitempty"`
+	WorkspaceName string     `db:"-" json:"workspace_name,omitempty"`
+}
+
+// IsExternalAgent reports whether the record is an external agent token.
+func (t *APIToken) IsExternalAgent() bool {
+	return t != nil && t.WorkspaceID != nil && t.Access != nil
 }
 
 // Invite is a tokenized invitation URL minted by an admin.

@@ -2546,6 +2546,19 @@ jobs:
             > "$helper"
           echo "DESKTOP_ASSET_VERIFIER=$helper" >> "$GITHUB_ENV"
 
+      - name: Prepare external agent asset packager
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          packager="$RUNNER_TEMP/external-agent-assets.sh"
+          gh api \
+            --header "Accept: application/vnd.github.raw+json" \
+            "repos/${GITHUB_REPOSITORY}/contents/scripts/release/external-agent-assets.sh?ref=${GITHUB_WORKFLOW_SHA}" \
+            > "$packager"
+          chmod 0755 "$packager"
+          echo "EXTERNAL_AGENT_ASSET_PACKAGER=$packager" >> "$GITHUB_ENV"
+
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           pattern: runtime-candidates-*
@@ -2634,6 +2647,9 @@ jobs:
           done
 
           mkdir -p dist/release-assets
+          bash "$EXTERNAL_AGENT_ASSET_PACKAGER" stage \
+            --source "$GITHUB_WORKSPACE" \
+            --output dist/release-assets
           cp dist/desktop-artifacts/* dist/release-assets/
           platforms=(linux-x64 linux-arm64 macos-x64 macos-arm64 windows-x64)
           for platform in "${platforms[@]}"; do
@@ -3175,6 +3191,26 @@ jobs:
           name: verified-release-assets
           path: dist/release-assets
 
+      - name: Append external agent asset links to release notes
+        if: steps.existing_release.outputs.reuse != 'true'
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set -euo pipefail
+          zip_name="kandev-external-skill.zip"
+          yaml_name="kandev-external-openapi.yaml"
+          if [ ! -f "dist/release-assets/$zip_name" ] || [ ! -f "dist/release-assets/$yaml_name" ]; then
+            echo "Historical tag has no external agent assets; skipping release note links."
+            exit 0
+          fi
+          {
+            echo
+            echo "## External agents"
+            echo
+            echo "- [Portable skill ZIP](https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${zip_name})"
+            echo "- [OpenAPI document](https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${yaml_name})"
+          } >> RELEASE_NOTES.md
+
       - name: Download browser demo
         if: needs.build-web.outputs.browser_demo == 'true'
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
@@ -3233,6 +3269,13 @@ jobs:
             --compact "$COMPACT_RUNTIME_CONTRACT" \
             --windows-helper "$WINDOWS_HELPER"
 
+      - name: Verify published external agent assets
+        if: steps.existing_release.outputs.reuse == 'true'
+        run: |
+          bash scripts/release/external-agent-assets.sh verify \
+            --source "$GITHUB_WORKSPACE" \
+            --assets-dir dist/existing-release-assets
+
       - name: Generate and verify updater manifest
         if: steps.existing_release.outputs.reuse != 'true'
         env:
@@ -3284,6 +3327,10 @@ jobs:
             dist/release-assets/runtime-size-report.md
             dist/release-assets/kandev-browser-demo.tar.gz
             dist/release-assets/kandev-browser-demo.tar.gz.sha256
+            dist/release-assets/kandev-external-skill.zip
+            dist/release-assets/kandev-external-skill.zip.sha256
+            dist/release-assets/kandev-external-openapi.yaml
+            dist/release-assets/kandev-external-openapi.yaml.sha256
             dist/release-assets/latest.json
           preserve_order: true
 

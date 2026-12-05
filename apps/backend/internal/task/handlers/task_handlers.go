@@ -55,6 +55,8 @@ type TaskHandlers struct {
 	sidebarSettingsReader         sidebarTaskSettingsReader
 	onTaskCreatedWithPR           func(ctx context.Context, taskID, sessionID, prURL, branch string)
 	backgroundWorkEnabled         bool
+	externalAgents                ExternalAgentAgentLister
+	externalProjects              ExternalAgentProjectLister
 	logger                        *logger.Logger
 }
 

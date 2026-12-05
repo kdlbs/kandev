@@ -9,12 +9,16 @@ Usage:
   kandev [--port <port>] [--verbose] [--debug]
   kandev --dev [--port <port>]
   kandev service install|uninstall|start|stop|restart|status|logs [--system]
+  kandev remote workspaces|agents|task-options|tasks|openapi ...
 
 Options:
   dev              Use local repo for dev (Go backend + Vite dev server).
   start            Use local production build.
   run              Use installed runtime bundle (default).
   service          Manage kandev as an OS service.
+  remote           Call a running instance's external agent API. Reads
+                   KANDEV_REMOTE_URL and KANDEV_AGENT_TOKEN.
+  remote openapi   Print this release's external API schema offline.
   --dev            Alias for "dev".
   --version, -V    Print CLI version and exit.
   --json           With --version, print version, commit and build_time as JSON.

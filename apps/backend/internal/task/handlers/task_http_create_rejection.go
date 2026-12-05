@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/kandev/kandev/internal/common/logger"
 	taskrepository "github.com/kandev/kandev/internal/task/repository"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	"github.com/kandev/kandev/internal/task/service"
 )
 
@@ -61,6 +62,18 @@ func isPreAllocationCreateRejection(err error) bool {
 // reached Service.CreateTask. It preserves every existing status and body,
 // adding the rejection marker only for proven pre-allocation failures.
 func handleTaskCreateFailure(c *gin.Context, log *logger.Logger, err error) {
+	switch {
+	case errors.Is(err, service.ErrProjectNotFound), errors.Is(err, service.ErrProjectWorkspaceMismatch):
+		c.JSON(http.StatusNotFound, rejectedCreateMessage("project not found"))
+		return
+	case errors.Is(err, service.ErrProjectWorkspaceReaderUnavailable),
+		errors.Is(err, service.ErrProjectWorkspaceLookupUnavailable):
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "project membership lookup is unavailable"})
+		return
+	case errors.Is(err, repoerrors.ErrProjectMembershipChanged):
+		c.JSON(http.StatusConflict, gin.H{"error": "project membership changed during task creation"})
+		return
+	}
 	if !isPreAllocationCreateRejection(err) {
 		handleNotFound(c, log, err, "task not created")
 		return

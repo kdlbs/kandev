@@ -1830,6 +1830,18 @@ func registerTaskRoutes(p routeParams, planService *taskservice.PlanService, han
 			}
 		})
 	}
+	if p.authSvc != nil {
+		var agents taskhandlers.ExternalAgentAgentLister
+		if p.agentSettingsController != nil {
+			agents = p.agentSettingsController
+		}
+		var projects taskhandlers.ExternalAgentProjectLister
+		if p.services != nil && p.services.OfficeSvcs != nil && p.services.OfficeSvcs.Projects != nil {
+			projects = externalAgentProjectAdapter{projects: p.services.OfficeSvcs.Projects}
+		}
+		taskH.SetExternalAgentDependencies(agents, projects)
+		registerExternalAgentAPI(p, taskH)
+	}
 	taskhandlers.RegisterRepositoryRoutes(p.router, p.gateway.Dispatcher, p.taskSvc, p.log)
 	taskhandlers.RegisterRepositorySetRoutes(p.router, p.gateway.Dispatcher, p.taskSvc, p.log)
 	taskhandlers.RegisterRepositoryBranchPolicyRoutes(p.router, p.gateway.Dispatcher, p.taskSvc, p.log)

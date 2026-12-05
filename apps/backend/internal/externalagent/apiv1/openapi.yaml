@@ -1,0 +1,407 @@
+openapi: 3.0.3
+info:
+  title: Kandev External Agent API
+  version: 1.0.0
+  description: |
+    A small bearer-only HTTP surface for agents outside Kandev. Every token is
+    bound to one workspace and one access level. The token owner's current
+    Kandev permissions apply on every request.
+servers:
+  - url: /api/v1/external
+security:
+  - bearerAuth: []
+paths:
+  /workspaces:
+    get:
+      operationId: listWorkspaces
+      summary: List the workspace bound to the token
+      responses:
+        '200':
+          description: Accessible bound workspace
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspacesResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /workspaces/{workspace_id}/task-options:
+    get:
+      operationId: getTaskOptions
+      summary: Discover workflows, repositories, agents, projects, and capabilities
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+      responses:
+        '200':
+          description: Task creation options
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskOptions'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /workspaces/{workspace_id}/tasks:
+    get:
+      operationId: listTasks
+      summary: List active tasks in deterministic updated-descending order
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: Task page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    post:
+      operationId: submitTask
+      summary: Create a task, or return the task already holding external_id
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTaskRequest'
+      responses:
+        '200':
+          description: Created task or the existing task for this external_id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateTaskResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /workspaces/{workspace_id}/tasks/{task_id}:
+    get:
+      operationId: getTask
+      summary: Read a task's status and placement
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Task status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: kandev_agent
+  parameters:
+    WorkspaceId:
+      name: workspace_id
+      in: path
+      required: true
+      schema:
+        type: string
+  responses:
+    BadRequest:
+      description: Invalid input
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Missing, invalid, expired, or revoked token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: The token or user lacks the required access
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Resource absent or inaccessible in the bound workspace
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: Project workspace membership changed during creation
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    InternalError:
+      description: Internal read or write failure
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    TooLarge:
+      description: Request body exceeds 1 MiB
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unavailable:
+      description: Credential or persistence lookup unavailable
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+        code:
+          type: string
+    Workspace:
+      type: object
+      required: [id, name, mode]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        mode:
+          type: string
+          enum: [kanban, office]
+    WorkspacesResponse:
+      type: object
+      required: [workspaces]
+      properties:
+        workspaces:
+          type: array
+          items:
+            $ref: '#/components/schemas/Workspace'
+    Workflow:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+    Repository:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        default_branch:
+          type: string
+    AgentProfile:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+    Agent:
+      type: object
+      required: [id, name, profiles]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        profiles:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentProfile'
+    Project:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+    Capabilities:
+      type: object
+      required: [create_task, start_agent]
+      properties:
+        create_task:
+          type: boolean
+        start_agent:
+          type: boolean
+    TaskOptions:
+      type: object
+      required: [workflows, repositories, agents, projects, capabilities]
+      properties:
+        workflows:
+          type: array
+          items:
+            $ref: '#/components/schemas/Workflow'
+        repositories:
+          type: array
+          items:
+            $ref: '#/components/schemas/Repository'
+        agents:
+          type: array
+          items:
+            $ref: '#/components/schemas/Agent'
+        projects:
+          type: array
+          items:
+            $ref: '#/components/schemas/Project'
+        capabilities:
+          $ref: '#/components/schemas/Capabilities'
+    Task:
+      type: object
+      required:
+        - id
+        - title
+        - state
+        - priority
+        - workflow_id
+        - workflow_step_id
+        - updated_at
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        state:
+          type: string
+        priority:
+          type: string
+        workflow_id:
+          type: string
+        workflow_step_id:
+          type: string
+        project_id:
+          type: string
+        queued_for_step_id:
+          type: string
+        primary_session_id:
+          type: string
+        external_id:
+          type: string
+        updated_at:
+          type: string
+          format: date-time
+    TaskList:
+      type: object
+      required: [tasks, total]
+      properties:
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Task'
+        total:
+          type: integer
+    CreateTaskRequest:
+      type: object
+      required: [external_id]
+      description: |
+        `external_id` is always required. On a miss, `title` and either
+        `workflow_id` (Kanban) or `project_id` (Office) are required. Sending
+        only `external_id` for an existing task returns that task unchanged.
+      properties:
+        external_id:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        priority:
+          type: string
+        workflow_id:
+          type: string
+        repository_ids:
+          type: array
+          items:
+            type: string
+        project_id:
+          type: string
+        start_agent:
+          type: boolean
+        agent_profile_id:
+          type: string
+    CreateTaskResponse:
+      type: object
+      required: [task, deduplicated, creation_complete]
+      properties:
+        task:
+          $ref: '#/components/schemas/Task'
+        external_id:
+          type: string
+        deduplicated:
+          type: boolean
+        creation_complete:
+          type: boolean

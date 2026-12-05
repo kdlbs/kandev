@@ -28,6 +28,10 @@ const (
 // GinContextKey is the gin-context key holding the request Identity.
 const GinContextKey = "kandev_auth_identity"
 
+// ExternalAgentGinContextKey is the gin-context key holding the external agent
+// token binding. It is set only by the bearer-only external API middleware.
+const ExternalAgentGinContextKey = "kandev_external_agent_binding"
+
 // AuthUnavailableCode is the stable machine-readable code for a credential
 // verification dependency that could not be read. Clients treat it as
 // retryable and keep the existing browser session.
@@ -77,6 +81,38 @@ type Identity struct {
 
 // IsAdmin reports whether the identity carries the admin role.
 func (i Identity) IsAdmin() bool { return i.Role == RoleAdmin }
+
+// ExternalAgentBinding is the workspace and access level delegated to an
+// external agent token. The caller identity still comes from the token owner,
+// so every request applies the account's current permissions on top.
+type ExternalAgentBinding struct {
+	TokenID     string
+	WorkspaceID string
+	Access      string
+}
+
+// CanCreate reports whether the binding grants task submission.
+func (b ExternalAgentBinding) CanCreate() bool {
+	return b.Access == "create" || b.Access == "create_and_start"
+}
+
+// CanStart reports whether the binding grants explicit Kanban launch.
+func (b ExternalAgentBinding) CanStart() bool { return b.Access == "create_and_start" }
+
+// SetExternalAgentOnGin stores the external agent binding on the gin context.
+func SetExternalAgentOnGin(c *gin.Context, binding ExternalAgentBinding) {
+	c.Set(ExternalAgentGinContextKey, binding)
+}
+
+// ExternalAgentFromGin reads the external agent binding from a gin context.
+func ExternalAgentFromGin(c *gin.Context) (ExternalAgentBinding, bool) {
+	if v, ok := c.Get(ExternalAgentGinContextKey); ok {
+		if binding, ok := v.(ExternalAgentBinding); ok {
+			return binding, true
+		}
+	}
+	return ExternalAgentBinding{}, false
+}
 
 // WithIdentity returns a context carrying the identity.
 func WithIdentity(ctx context.Context, id Identity) context.Context {

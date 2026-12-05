@@ -193,6 +193,7 @@ The URL is still printed. `KANDEV_NO_BROWSER=1` also suppresses browser launch.
 kandev [run] [options]
 kandev start [options]
 kandev service <action> [service options]
+kandev remote <command> [options]
 ```
 
 | Option                       | Meaning                                                                                                                                             |
@@ -212,6 +213,42 @@ build timestamp. An unstamped build uses `dev` for an empty version and
 Kandev.
 
 These commands and options describe the installed native launcher. Unknown arguments fail with exit status 2. In particular, the npm and Homebrew release entrypoints currently invoke that native launcher, which does **not** support `dev`, `--dev`, `--runtime-version`, `--web-internal-port`, or the removed `--web-port` spelling. The source-checkout development launcher has a separate contract described below.
+
+### Remote commands
+
+`kandev remote` talks to another running Kandev instance through its external
+agent API. It does not start a local backend or read the local Kandev home.
+
+```bash
+export KANDEV_REMOTE_URL="https://kandev.example.com"
+export KANDEV_AGENT_TOKEN="kandev_agent_..."
+
+kandev remote workspaces list
+kandev remote agents list --workspace "$WORKSPACE_ID"
+kandev remote task-options --workspace "$WORKSPACE_ID"
+kandev remote tasks list --workspace "$WORKSPACE_ID" --page 1 --page-size 50
+kandev remote tasks get --workspace "$WORKSPACE_ID" --id "$TASK_ID"
+kandev remote tasks create --workspace "$WORKSPACE_ID" \
+  --title "Fix the login redirect" --external-id issue-123 \
+  --workflow "$WORKFLOW_ID" --repository "$REPOSITORY_ID" \
+  --description-file ./prompt.md
+kandev remote openapi
+```
+
+`tasks create` uses `--workflow` for Kanban or `--project` for Office. Use
+`--description` or `--description-file` for the body. An explicit Kanban launch
+adds `--start-agent --agent-profile ID` and requires the create-and-start token
+access level.
+
+Successful HTTP commands print one JSON result. Failures print a bounded,
+credential-free diagnostic to stderr and exit 1. Usage errors exit 2.
+`kandev remote openapi` prints the release's OpenAPI YAML offline and needs no
+credentials. HTTPS is required except for a numeric loopback HTTP origin.
+
+Set `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` together when the
+hostname uses Cloudflare Access service auth. They are sent as
+`CF-Access-Client-Id` and `CF-Access-Client-Secret`; `Authorization` remains the
+Kandev bearer token. See [External agent access](external-agent-access.md).
 
 <details>
 <summary>Source checkout and service commands</summary>

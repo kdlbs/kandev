@@ -1,9 +1,12 @@
 package httpapi
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/kandev/kandev/internal/auth"
 )
 
 // --- personal access tokens (self-service) ---
@@ -29,6 +32,51 @@ func (h *Handlers) mintToken(c *gin.Context) {
 		return
 	}
 	// The raw token is returned exactly once; only its hash is stored.
+	c.JSON(http.StatusCreated, gin.H{"token": token, "record": record})
+}
+
+type mintExternalAgentTokenRequest struct {
+	Name        string `json:"name"`
+	WorkspaceID string `json:"workspace_id"`
+	Access      string `json:"access"`
+}
+
+func (h *Handlers) mintExternalAgentToken(c *gin.Context) {
+	identity, ok := requireIdentity(c)
+	if !ok {
+		return
+	}
+	// Delegating a workspace to a new 30-day credential is an account-level
+	// action. Require the live browser session that the account page uses, so
+	// a personal access token cannot mint a second, longer-lived credential
+	// outside the browser.
+	if identity.SessionID == "" || identity.TokenID != "" {
+		c.JSON(http.StatusForbidden, gin.H{"error": "browser session required"})
+		return
+	}
+	var req mintExternalAgentTokenRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+	record, token, err := h.svc.MintExternalAgentToken(
+		c.Request.Context(), identity.UserID, req.Name, req.WorkspaceID, req.Access,
+	)
+	if err != nil {
+		switch {
+		case errors.Is(err, auth.ErrExternalAgentWorkspaceForbidden):
+			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+		case errors.Is(err, auth.ErrExternalAgentWorkspaceNotFound):
+			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		case errors.Is(err, auth.ErrExternalAgentAccessInvalid):
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		case errors.Is(err, auth.ErrValidation):
+			c.JSON(http.StatusBadRequest, gin.H{"error": "name and workspace_id are required"})
+		default:
+			h.writeAuthError(c, err)
+		}
+		return
+	}
 	c.JSON(http.StatusCreated, gin.H{"token": token, "record": record})
 }
 

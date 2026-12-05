@@ -464,6 +464,12 @@ func TestSanitizeCredentials_RedactsCredentialPatterns(t *testing.T) {
 			mustHave:    []string{"kandev_pat_***"},
 		},
 		{
+			name:        "external agent token",
+			in:          "auth via kandev_agent_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 succeeded",
+			mustNotHave: []string{"kandev_agent_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"},
+			mustHave:    []string{"kandev_agent_***"},
+		},
+		{
 			name:        "bearer token",
 			in:          "header: Bearer abcdefghij1234567890XYZ",
 			mustNotHave: []string{"abcdefghij1234567890XYZ"},

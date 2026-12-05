@@ -25,6 +25,7 @@ var permissionRedactions = []*regexp.Regexp{
 	regexp.MustCompile(`github_pat_[A-Za-z0-9_]{20,}`),
 	regexp.MustCompile(`ghp_[A-Za-z0-9]{20,}`),
 	regexp.MustCompile(`kandev_pat_[A-Za-z0-9_]+`),
+	regexp.MustCompile(`kandev_agent_[A-Za-z0-9_]+`),
 	regexp.MustCompile(`(?i)Bearer\s+[A-Za-z0-9._\-+/=]{12,}`),
 	regexp.MustCompile(`(?i)Authorization:\s*[^\r\n]+`),
 	regexp.MustCompile(`(?i)--api-key(?:=|\s+)\S+`),

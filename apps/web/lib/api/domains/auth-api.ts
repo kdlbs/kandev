@@ -27,13 +27,22 @@ export type AuthSession = {
   current: boolean;
 };
 
+export type ApiTokenKind = "personal_access" | "external_agent";
+export type ExternalAgentAccess = "read" | "create" | "create_and_start";
+export type ExternalAgentTokenStatus = "active" | "expired" | "workspace_unavailable";
+
 export type ApiToken = {
   id: string;
   user_id: string;
   name: string;
+  kind?: ApiTokenKind;
   created_at: string;
   last_used_at?: string | null;
   expires_at?: string | null;
+  workspace_id?: string;
+  workspace_name?: string;
+  access?: ExternalAgentAccess;
+  status?: ExternalAgentTokenStatus;
 };
 
 export type Invite = {
@@ -128,6 +137,13 @@ export function mintToken(
   options?: ApiRequestOptions,
 ): Promise<{ token: string; record: ApiToken }> {
   return post("/tokens", body, options);
+}
+
+export function mintExternalAgentToken(
+  body: { name: string; workspace_id: string; access: ExternalAgentAccess },
+  options?: ApiRequestOptions,
+): Promise<{ token: string; record: ApiToken }> {
+  return post("/external-agent-tokens", body, options);
 }
 
 export function revokeToken(id: string, options?: ApiRequestOptions): Promise<void> {

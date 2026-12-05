@@ -277,6 +277,39 @@ func warnIfExposedWithoutAuth(cfg *config.Config, svc *auth.Service, log *logger
 		zap.Strings("binds", binds))
 }
 
+// wireExternalAgentTokenAccess gives Auth the current user's workspace guard
+// and name lookup without importing Tasks into the auth package.
+func wireExternalAgentTokenAccess(authSvc *auth.Service, taskSvc *taskservice.Service) {
+	if authSvc == nil || taskSvc == nil {
+		return
+	}
+	authSvc.SetExternalWorkspaceAccess(&auth.ExternalWorkspaceAccess{
+		Authorize: func(ctx context.Context, workspaceID string, scope authz.Scope) error {
+			err := taskSvc.AuthorizeWorkspaceScope(ctx, workspaceID, scope)
+			if taskservice.IsForbidden(err) {
+				return auth.ErrExternalAgentWorkspaceForbidden
+			}
+			if errors.Is(err, repoerrors.ErrWorkspaceNotFound) {
+				return auth.ErrExternalAgentWorkspaceNotFound
+			}
+			return err
+		},
+		Lookup: func(ctx context.Context, workspaceID string) (string, bool, error) {
+			workspace, err := taskSvc.GetWorkspace(ctx, workspaceID)
+			if err != nil {
+				if errors.Is(err, repoerrors.ErrWorkspaceNotFound) || taskservice.IsForbidden(err) {
+					return "", false, nil
+				}
+				return "", false, err
+			}
+			if workspace == nil {
+				return "", false, nil
+			}
+			return workspace.Name, true, nil
+		},
+	})
+}
+
 func wireExecutorAdmission(authSvc *auth.Service, taskSvc *taskservice.Service, manager interface {
 	SetExecutorAdmission(func(context.Context, string, string, string) (context.Context, error))
 }) {

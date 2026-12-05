@@ -105,12 +105,8 @@ func (s *Service) MintToken(ctx context.Context, userID, name string, ttlHours i
 	if err := s.store.CreateAPIToken(ctx, record); err != nil {
 		return nil, "", err
 	}
+	s.decorateAPIToken(ctx, record)
 	return record, token, nil
-}
-
-// ListTokens returns the user's PATs.
-func (s *Service) ListTokens(ctx context.Context, userID string) ([]*store.APIToken, error) {
-	return s.store.ListAPITokensByUser(ctx, userID)
 }
 
 // RevokeToken deletes one of the user's PATs.

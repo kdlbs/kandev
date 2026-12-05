@@ -785,6 +785,11 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
         self.assertIn("runtime-size-report.md", publish)
         self.assertIn("kandev-windows-*-full.zip", publish)
 
+    def test_release_process_documents_external_agent_assets(self) -> None:
+        self.assertIn("kandev-external-skill.zip", RELEASE_PROCESS)
+        self.assertIn("kandev-external-openapi.yaml", RELEASE_PROCESS)
+        self.assertIn("references/openapi.yaml", RELEASE_PROCESS)
+
     def test_release_asset_integrity_gate_precedes_container_tag_promotion(self) -> None:
         gate = job_block("verify-release-assets")
         self.assertIn("pattern: runtime-candidates-*", gate)
@@ -2069,6 +2074,47 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
             self.assertIn("DESKTOP_ASSET_VERIFIER=$helper", block)
             self.assertIn('"$DESKTOP_ASSET_VERIFIER"', block)
             self.assertNotIn('scripts/release/verify-desktop-assets.sh "', block)
+
+    def test_external_agent_assets_stage_from_tagged_source(self) -> None:
+        gate = job_block("verify-release-assets")
+        self.assertIn(
+            "scripts/release/external-agent-assets.sh?ref=${GITHUB_WORKFLOW_SHA}",
+            gate,
+        )
+        self.assertIn("EXTERNAL_AGENT_ASSET_PACKAGER=$packager", gate)
+        verify = job_step_block("verify-release-assets", "Verify staged release assets")
+        self.assertIn('bash "$EXTERNAL_AGENT_ASSET_PACKAGER" stage', verify)
+        self.assertIn('--source "$GITHUB_WORKSPACE"', verify)
+        self.assertIn("--output dist/release-assets", verify)
+
+        publisher = job_block("publish-release")
+        self.assertLess(
+            publisher.index("name: verified-release-assets"),
+            publisher.index("name: Append external agent asset links to release notes"),
+        )
+        notes = job_step_block("publish-release", "Append external agent asset links to release notes")
+        self.assertIn("kandev-external-skill.zip", notes)
+        self.assertIn("kandev-external-openapi.yaml", notes)
+        self.assertIn("releases/download/${TAG}", notes)
+        self.assertIn(
+            "if: steps.existing_release.outputs.reuse != 'true'", notes
+        )
+        publish = step_block("Publish release")
+        for name in (
+            "kandev-external-skill.zip",
+            "kandev-external-skill.zip.sha256",
+            "kandev-external-openapi.yaml",
+            "kandev-external-openapi.yaml.sha256",
+        ):
+            self.assertIn(f"dist/release-assets/{name}", publish)
+
+    def test_external_agent_assets_verify_immutable_reuse(self) -> None:
+        verify = job_step_block("publish-release", "Verify published external agent assets")
+        self.assertIn("if: steps.existing_release.outputs.reuse == 'true'", verify)
+        self.assertIn("bash scripts/release/external-agent-assets.sh verify", verify)
+        self.assertIn('--source "$GITHUB_WORKSPACE"', verify)
+        self.assertIn("--assets-dir dist/existing-release-assets", verify)
+        self.assertNotIn("continue-on-error", verify)
 
     def test_linux_appimage_build_installs_xdg_open(self) -> None:
         install = step_block("Install Linux desktop dependencies")
