@@ -335,7 +335,8 @@ func TestKubernetesRecoveryRejectsMismatchedNativeOwner(t *testing.T) {
 	require.Equal(t, RecoveryOutcomeUnknown, outcomes[fixture.row.SessionID])
 	require.True(t, fixture.servers.readExactInstance(fixture.created.InstanceID))
 	require.Zero(t, fixture.servers.instanceCreateCalls())
-	require.Empty(t, fixture.recoveryExecs.requests)
+	requireOnlyKubernetesAuthMarkerProbe(t, fixture.recoveryExecs)
+	requireKubernetesRecoveryDidNotRestoreAuthVolume(t, fixture.recoveryExecs)
 	require.Empty(t, fixture.executor.sessions)
 }
 

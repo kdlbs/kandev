@@ -21,14 +21,15 @@ import (
 )
 
 type builtinMCPInstanceRecoveryControl struct {
-	info             *agentctl.InstanceInfo
-	expectedToken    string
-	replacementToken string
-	createPort       int
-	getStatusCode    int
-	getRequests      int
-	handshakes       int
-	creates          int
+	info                        *agentctl.InstanceInfo
+	expectedToken               string
+	replacementToken            string
+	createPort                  int
+	getStatusCode               int
+	getStatusCodeAfterHandshake int
+	getRequests                 int
+	handshakes                  int
+	creates                     int
 }
 
 func (c *builtinMCPInstanceRecoveryControl) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -41,12 +42,22 @@ func (c *builtinMCPInstanceRecoveryControl) ServeHTTP(w http.ResponseWriter, r *
 		if token == "" {
 			token = "recovery-token"
 		}
-		if r.Header.Get("Authorization") != "Bearer "+token {
+		replacementToken := c.replacementToken
+		if replacementToken == "" {
+			replacementToken = "replacement-token"
+		}
+		authorized := r.Header.Get("Authorization") == "Bearer "+token ||
+			(c.handshakes > 0 && r.Header.Get("Authorization") == "Bearer "+replacementToken)
+		if !authorized {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
-		if c.getStatusCode != 0 {
-			http.Error(w, "instance info unavailable", c.getStatusCode)
+		statusCode := c.getStatusCode
+		if c.handshakes > 0 && c.getStatusCodeAfterHandshake != 0 {
+			statusCode = c.getStatusCodeAfterHandshake
+		}
+		if statusCode != 0 {
+			http.Error(w, "instance info unavailable", statusCode)
 			return
 		}
 		_ = json.NewEncoder(w).Encode(c.info)
