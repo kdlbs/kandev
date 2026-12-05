@@ -11,8 +11,8 @@ owners:
 
 ## Purpose
 
-Owns durable work items, task relationships, execution lifecycle, workflow
-steps, queued launches, and task process contracts.
+Owns tasks, relationships, execution, workflows, launch queues, and task
+process contracts.
 
 ## Ownership
 
@@ -20,9 +20,8 @@ Owns task identity, metadata, [workspace discovery](requirements/workspace-searc
 documents, attachments, hierarchy, creation, launch, runtime state, workflows,
 completion, and scheduling.
 
-Turn change sets bind immutable repository intervals to capture policy,
-history, and transcript anchors. Workspaces own checkout identity; runtime owns
-ordered executor access.
+Turn change sets bind repository intervals to policy, history, and transcript
+anchors. Workspaces own checkout identity; runtime owns executor access.
 
 ## Exclusions
 
@@ -184,6 +183,7 @@ ordered executor access.
 - [MCP workspace modes](system-design/mcp-workspace-mode.md)
 - [Remote Contribution Tasks](system-design/remote-contribution-tasks.md)
 - [Rich task title previews](system-design/rich-task-title-previews.md)
+- [Task title length limit](system-design/title-length-limit.md)
 - [Branch history explanations](system-design/branch-history-explanations.md)
 - [Passthrough Queued Prompt Dispatch](system-design/passthrough-queued-prompt-dispatch.md)
 - [Saved Prompt Delivery](system-design/saved-prompt-delivery.md)

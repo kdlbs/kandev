@@ -10,7 +10,7 @@ requirements:
 acceptance_criteria:
   - AC-TASKS-TITLE-LENGTH-LIMIT-001.1
 system_design:
-  - ../../specs/office/system-design/agents-03.md
+  - ../../specs/tasks/system-design/title-length-limit.md
 ---
 
 # Report Office task and subtask validation
@@ -48,12 +48,42 @@ gofmt -l apps/backend/internal/office/runtime/actions.go apps/backend/internal/o
 git diff --check
 ```
 
+Run the documentation coverage preflight from the repository root:
+
+```sh
+node <<'NODE'
+const fs = require('node:fs');
+const { execFileSync } = require('node:child_process');
+const { validateCoverage } = require('./.github/scripts/pr-docs.cjs');
+const base = 'fe21b80663e3293d88d08eea064dc037a4245d2a';
+const changedPaths = [
+  execFileSync('git', ['diff', '--name-only', `${base}..HEAD`], { encoding: 'utf8' }),
+  execFileSync('git', ['diff', '--name-only'], { encoding: 'utf8' }),
+  execFileSync('git', ['diff', '--cached', '--name-only'], { encoding: 'utf8' }),
+  execFileSync('git', ['ls-files', '--others', '--exclude-standard'], { encoding: 'utf8' }),
+].flatMap(output => output.trim().split('\n').filter(Boolean));
+const changedFiles = [...new Set(changedPaths)].map(filename => ({ filename, status: 'modified' }));
+const paths = [
+  'docs/plans/office-task-organization/plan.md',
+  'docs/plans/office-task-organization/task-02-report-title-validation.md',
+  'docs/specs/tasks/requirements/title-length-limit.md',
+  'docs/specs/tasks/system-design/title-length-limit.md',
+];
+const fileContents = Object.fromEntries(paths.map(filename => [filename, fs.readFileSync(filename, 'utf8')]));
+const result = validateCoverage({ changedFiles, fileContents });
+if (!result.ok) throw new Error(JSON.stringify(result.errors));
+console.log(JSON.stringify({ status: result.status, workOrders: result.workOrders, errors: result.errors }));
+NODE
+```
+
 Results:
 
 - The focused Go tests passed in both packages: `internal/office/runtime`
   (`0.081s`) and `internal/task/service` (`0.389s`).
 - The changed-file Go lint passed with `0 issues`.
-- Document validation passed: 483 decisions and 2227 specifications.
+- Document validation passed: 483 decisions and 2228 specifications.
 - Specification lint passed for all specification files.
 - `gofmt -l` listed no files.
 - `git diff --check` passed with no output.
+- The local PR documentation coverage evaluator returned `covered` with no
+  errors.
