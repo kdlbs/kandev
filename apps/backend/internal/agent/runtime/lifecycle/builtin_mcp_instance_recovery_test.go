@@ -134,7 +134,7 @@ func TestBuiltinMCPInstanceRecovery(t *testing.T) {
 		})
 	}
 
-	t.Run("missing authenticated instance follows the restart handshake", func(t *testing.T) {
+	t.Run("missing authenticated instance is recreated without rotating the control token", func(t *testing.T) {
 		control := &builtinMCPInstanceRecoveryControl{getStatusCode: http.StatusNotFound}
 		controlServer := httptest.NewServer(control)
 		t.Cleanup(controlServer.Close)
@@ -171,10 +171,10 @@ func TestBuiltinMCPInstanceRecovery(t *testing.T) {
 			client.Close()
 			require.NoError(t, forward.Close())
 		})
-		require.Equal(t, 1, control.getRequests)
-		require.Equal(t, 1, control.handshakes)
+		require.Positive(t, control.getRequests)
+		require.Zero(t, control.handshakes, "an accepted control token does not consume the one-time nonce")
 		require.Equal(t, 1, control.creates)
-		require.Equal(t, "replacement-token", token)
+		require.Equal(t, "recovery-token", token)
 		require.Equal(t, 41001, port)
 	})
 

@@ -496,7 +496,7 @@ func startKubernetesAgentctlServerWithToken(
 			requestMu.Lock()
 			createdRequest := instanceRequest
 			requestMu.Unlock()
-			if instanceID != "instance-1" {
+			if instanceID != "instance-1" || createdRequest.ID != instanceID {
 				http.NotFound(w, request)
 				return
 			}
