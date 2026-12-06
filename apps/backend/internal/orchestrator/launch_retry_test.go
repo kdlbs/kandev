@@ -86,6 +86,7 @@ func TestTransientLaunchRetry_RecordsRealAgentLaunchFailure(t *testing.T) {
 		name            string
 		taskState       v1.TaskState
 		primarySession  bool
+		otherPrimary    bool
 		wantRetry       bool
 		wantTaskState   v1.TaskState
 		wantStateEvents int32
@@ -99,8 +100,12 @@ func TestTransientLaunchRetry_RecordsRealAgentLaunchFailure(t *testing.T) {
 			wantRetry: true, wantTaskState: v1.TaskStateFailed,
 		},
 		{
-			name: "secondary_failure_on_failed_task", taskState: v1.TaskStateFailed, primarySession: false,
+			name: "secondary_failure_on_failed_task", taskState: v1.TaskStateFailed, otherPrimary: true,
 			wantRetry: false, wantTaskState: v1.TaskStateFailed,
+		},
+		{
+			name: "legacy_failed_session_without_primary", taskState: v1.TaskStateFailed,
+			wantRetry: true, wantTaskState: v1.TaskStateFailed,
 		},
 	}
 	for _, tt := range tests {
@@ -113,7 +118,7 @@ func TestTransientLaunchRetry_RecordsRealAgentLaunchFailure(t *testing.T) {
 			require.NoError(t, repo.UpdateTaskState(ctx, taskID, tt.taskState))
 			if tt.primarySession {
 				require.NoError(t, repo.SetSessionPrimary(ctx, sessionID))
-			} else {
+			} else if tt.otherPrimary {
 				require.NoError(t, repo.CreateTaskSession(ctx, &models.TaskSession{
 					ID: "session-real-launch-primary", TaskID: taskID,
 					State: models.TaskSessionStateWaitingForInput, IsPrimary: true,

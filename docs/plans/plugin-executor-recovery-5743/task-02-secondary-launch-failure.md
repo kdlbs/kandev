@@ -120,7 +120,9 @@ primary-aware callback or repository CAS, and the recorded failure reaches the
 existing retry policy even when the task was already FAILED. A failed
 scheduling claim restores the task's prior state when the refusal belongs to a
 secondary session, and a prepared secondary start no longer writes SCHEDULING
-at all after the normal task eligibility checks. New executor and orchestrator
-tests cover owner promotion, new-session and prepared-session refusals,
-completed-task refusal, and the extended transient retry cases with the
-SQLite-backed task service.
+at all after the normal task eligibility checks. A legacy prepared session on
+a task without a primary is promoted before scheduling, so its failed launch
+reaches FAILED instead of stranding the task in SCHEDULING. New executor and
+orchestrator tests cover owner promotion, new-session and prepared-session
+refusals, completed-task refusal, legacy promotion, and the extended transient
+retry cases with the SQLite-backed task service.
