@@ -18,8 +18,9 @@ The Nono provider remains in its dedicated repository.
 ## Work orders
 
 - [x] [SDK wire contract](task-01-sdk.md)
+- [x] [Host provider dispatch](task-02-provider.md)
 
-The next layers cover host plugin dispatch, policy authority, managed runtime
+The next layers cover policy authority, managed runtime
 and user-facing execution evidence, scoped connectivity, filesystem approvals,
 denial review and learning, and audit verification. Each layer owns its tests.
 The complete stack retains the original product acceptance requirements.
