@@ -468,11 +468,10 @@ func (r *ExternalManagementResources) authorizeStepEventUpdate(
 	stored workflowmodels.StepEvents,
 	replacement *workflowmodels.StepEvents,
 ) error {
-	if replacement == nil {
-		return r.authorizeStepTaskReferences(ctx, binding, stored)
-	}
-	if err := r.authorizeStepTaskReferences(ctx, binding, *replacement); err != nil {
-		return err
+	if replacement != nil {
+		if err := r.authorizeStepTaskReferences(ctx, binding, *replacement); err != nil {
+			return err
+		}
 	}
 	omit, err := r.unavailableStepTaskTargets(ctx, binding, stored)
 	if err != nil {

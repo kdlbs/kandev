@@ -109,12 +109,17 @@ func TestExternalManagementWorkflowStepPatchPreservesHiddenEvents(t *testing.T) 
 	require.NoError(t, json.Unmarshal(read.Body.Bytes(), &projection))
 	require.Equal(t, events.OnEnter[1:], projection.Events.OnEnter)
 
-	update := f.do(http.MethodPatch, path, token, externalManagementJSON(t, projection))
-	require.Equal(t, http.StatusConflict, update.Code, update.Body.String())
-	require.Contains(t, update.Body.String(), "workflow_step_events_unavailable")
-	require.NotContains(t, update.Body.String(), target.ID)
+	for _, patch := range []string{
+		`{"name":"Edited step"}`, externalManagementJSON(t, projection),
+	} {
+		update := f.do(http.MethodPatch, path, token, patch)
+		require.Equal(t, http.StatusConflict, update.Code, update.Body.String())
+		require.Contains(t, update.Body.String(), "workflow_step_events_unavailable")
+		require.NotContains(t, update.Body.String(), target.ID)
+	}
 	stored, err := f.harness.workflowSvc.GetStep(ctx, step.ID)
 	require.NoError(t, err)
+	require.Equal(t, step.Name, stored.Name)
 	require.Equal(t, events, stored.Events)
 }
 

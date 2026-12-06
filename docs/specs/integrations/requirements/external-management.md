@@ -116,9 +116,9 @@ same external API.
   the native version conflict. Step edits and reorders use the normal
   workflow settings behavior, where the last accepted write determines
   the value. The caller can re-read the configuration before retrying.
-  An event replacement requires a complete view of the existing task
-  targets. A missing or inaccessible target blocks replacement and the
-  stored events are preserved.
+  A step edit requires a complete view of the existing task targets.
+  A missing or inaccessible target blocks the edit and preserves the
+  stored step.
 
 ### REQ-INTEGRATIONS-EXTERNAL-MANAGEMENT-005: Agent profiles
 

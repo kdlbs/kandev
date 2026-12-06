@@ -183,9 +183,9 @@ the read response. Re-read and reconcile after a `409`. For other uncertain
 writes, read the resource or operation receipt before starting another write.
 
 Workflow step reads omit queue actions for unavailable tasks. A PATCH with
-`events` replaces the full list. If a stored event targets a missing task or
-one outside the caller's access, Kandev returns
-`409 workflow_step_events_unavailable` and preserves the stored events.
+`events` replaces the full list. Any step PATCH returns
+`409 workflow_step_events_unavailable` when a stored event targets a missing
+or inaccessible task. Kandev preserves the stored step.
 
 ## Use the native CLI
 
