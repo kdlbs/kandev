@@ -99,7 +99,10 @@ credentials when an attachment to a retained Docker container fails.
   verified prior resource instance recorded during adoption. Derive a
   control recovery ID with `kubernetesControlRecoverySecretID` only after
   validating that control token. Use this rule in attachment, refresh,
-  recovery, and cleanup.
+  recovery, and cleanup. For a launch or workspace reopen, the Kubernetes
+  executor resolves the credentials after it claims the environment. A sibling
+  session can still record the previous Pod UID after the Sandbox replaces its
+  Pod. Compare the Pod UID for operations that act on a recorded live Pod.
 - **Shared Docker environment.** Use the admitted `TaskEnvironment` record.
   Match its environment ID, ownership generation, executor, and full
   `ContainerID` to the authorized attachment. The exact reference comes from

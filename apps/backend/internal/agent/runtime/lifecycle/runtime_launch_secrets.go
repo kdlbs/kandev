@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
@@ -33,6 +34,10 @@ func (m *Manager) resolveLaunchRuntimeSecrets(
 	running, err := m.previousRuntimeSecretInventory(ctx, binding)
 	if err != nil {
 		return runtimeLaunchSecrets{}, err
+	}
+	if running != nil && running.Runtime == agentruntime.RuntimeKubernetes && getMetadataBool(running.Metadata, metadataKubernetesTaskOwned) {
+		// The Kubernetes executor resolves shared credentials after claiming the environment.
+		return runtimeLaunchSecrets{}, nil
 	}
 	var auth, nonce runtimeSecretRef
 	if isDockerExecutorType(binding.executorType) {
