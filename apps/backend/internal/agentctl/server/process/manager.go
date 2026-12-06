@@ -5573,17 +5573,18 @@ func (m *Manager) StartShell() error {
 // instance's agent environment (executor-profile env vars, credentials, KANDEV_*
 // metadata) so a terminal opened on a remote workspace sees the same variables
 // the agent subprocess does. Caller-supplied cfg.Env still wins.
-func (m *Manager) StartTerminalShell(terminalID string, cfg shell.Config) (*shell.Session, error) {
+func (m *Manager) StartTerminalShell(cfg shell.Config, req types.ShellTerminalStartRequest) (types.ShellTerminalStartResult, error) {
 	release, err := m.admitStart()
 	if err != nil {
-		return nil, err
+		return types.ShellTerminalStartResult{}, err
 	}
 	defer release()
 	cfg.Env, err = mergeAgentEnvIntoShellConfigWithError(m.agentEnvSnapshot(), cfg.Env)
 	if err != nil {
-		return nil, fmt.Errorf("prepare terminal shell environment: %w", err)
+		return types.ShellTerminalStartResult{}, fmt.Errorf("prepare terminal shell environment: %w", err)
 	}
-	return m.shellMgr.Start(terminalID, cfg)
+	cfg.WorkDir = m.terminalWorkingDirectory(req.WorkingDir)
+	return m.shellMgr.Start(cfg, req)
 }
 
 // agentEnvSnapshot returns a copy of the instance agent environment under the

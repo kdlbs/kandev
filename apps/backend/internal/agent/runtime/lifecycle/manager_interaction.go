@@ -2366,7 +2366,7 @@ func (m *Manager) ResolveTaskEnvironmentID(ctx context.Context, sessionID string
 func (m *Manager) IsRemoteSession(ctx context.Context, sessionID string) bool {
 	// Check in-memory execution first (fast path).
 	if execution, exists := m.executionStore.GetBySessionID(sessionID); exists {
-		if execution.RuntimeName == executor.NameSprites {
+		if execution.RuntimeName == executor.NameSprites || execution.RuntimeName == executor.NamePluginRemote {
 			return true
 		}
 		return execution.metadataBool(MetadataKeyIsRemote)
@@ -2384,7 +2384,8 @@ func (m *Manager) IsRemoteSession(ctx context.Context, sessionID string) bool {
 		return true
 	}
 	// Backwards compatibility: old records may only have RuntimeName set.
-	return info.RuntimeName == executor.NameSprites || info.RuntimeName == executor.NameRemoteDocker
+	return info.RuntimeName == executor.NameSprites || info.RuntimeName == executor.NameRemoteDocker ||
+		info.RuntimeName == executor.NamePluginRemote
 }
 
 // ShouldUseContainerShell checks whether a session's shell should run inside a container/sandbox
@@ -2395,7 +2396,8 @@ func (m *Manager) ShouldUseContainerShell(ctx context.Context, sessionID string)
 	if execution, exists := m.executionStore.GetBySessionID(sessionID); exists {
 		// Docker and Sprites executors run shells inside the container/sandbox
 		if execution.RuntimeName == executor.NameDocker ||
-			execution.RuntimeName == executor.NameSprites {
+			execution.RuntimeName == executor.NameSprites ||
+			execution.RuntimeName == executor.NamePluginRemote {
 			return true
 		}
 		return execution.metadataBool(MetadataKeyIsRemote)
@@ -2415,7 +2417,8 @@ func (m *Manager) ShouldUseContainerShell(ctx context.Context, sessionID string)
 	// Backwards compatibility: old records may only have RuntimeName set.
 	return info.RuntimeName == executor.NameDocker ||
 		info.RuntimeName == executor.NameSprites ||
-		info.RuntimeName == executor.NameRemoteDocker
+		info.RuntimeName == executor.NameRemoteDocker ||
+		info.RuntimeName == executor.NamePluginRemote
 }
 
 // GetAvailableCommandsForSession returns the available slash commands for a session.

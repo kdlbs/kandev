@@ -7,20 +7,32 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/kandev/kandev/internal/agentctl/types"
 )
 
 // StartShellTerminal creates a new per-terminal shell session on agentctl.
 // Retries on transient connection errors (common with Sprites proxy tunnels).
 func (c *Client) StartShellTerminal(ctx context.Context, terminalID string, cols, rows int) error {
-	payload, _ := json.Marshal(map[string]any{
-		"terminal_id": terminalID,
-		"cols":        cols,
-		"rows":        rows,
+	_, err := c.StartShellTerminalWithSettings(ctx, types.ShellTerminalStartRequest{
+		TerminalID: terminalID, Cols: cols, Rows: rows,
 	})
+	return err
+}
+
+type ShellTerminalStartError struct{ StatusCode int }
+
+func (e *ShellTerminalStartError) Error() string {
+	return fmt.Sprintf("start shell terminal failed: %d", e.StatusCode)
+}
+
+func (c *Client) StartShellTerminalWithSettings(ctx context.Context, settings types.ShellTerminalStartRequest) (types.ShellTerminalStartResult, error) {
+	payload, _ := json.Marshal(settings)
+	var result types.ShellTerminalStartResult
 
 	const maxAttempts = 3
 	backoff := 200 * time.Millisecond
@@ -29,7 +41,7 @@ func (c *Client) StartShellTerminal(ctx context.Context, terminalID string, cols
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
 		req, err := http.NewRequestWithContext(ctx, "POST", c.baseURL+"/api/v1/shell/terminal/start", bytes.NewReader(payload))
 		if err != nil {
-			return err
+			return result, err
 		}
 		req.Header.Set("Content-Type", "application/json")
 
@@ -41,18 +53,18 @@ func (c *Client) StartShellTerminal(ctx context.Context, terminalID string, cols
 				backoff *= 2
 				continue
 			}
-			return err
+			return result, err
 		}
-
-		status := resp.StatusCode
-		_ = resp.Body.Close()
-
-		if status == http.StatusOK {
-			return nil
+		defer func() { _ = resp.Body.Close() }()
+		if resp.StatusCode != http.StatusOK {
+			return result, &ShellTerminalStartError{StatusCode: resp.StatusCode}
 		}
-		return fmt.Errorf("start shell terminal failed: %d", status)
+		if err := json.NewDecoder(resp.Body).Decode(&result); err != nil && err != io.EOF {
+			return result, fmt.Errorf("read shell terminal start result: %w", err)
+		}
+		return result, nil
 	}
-	return lastErr
+	return result, lastErr
 }
 
 func isTransientConnError(err error) bool {
@@ -103,7 +115,15 @@ func (c *Client) ShellTerminalBuffer(ctx context.Context, terminalID string) (st
 
 // StopShellTerminal stops a per-terminal shell session.
 func (c *Client) StopShellTerminal(ctx context.Context, terminalID string) error {
-	req, err := http.NewRequestWithContext(ctx, "DELETE", c.baseURL+"/api/v1/shell/terminal/"+terminalID, nil)
+	return c.StopScopedShellTerminal(ctx, terminalID, types.ShellTerminalScope{})
+}
+
+func (c *Client) StopScopedShellTerminal(ctx context.Context, terminalID string, scope types.ShellTerminalScope) error {
+	path := c.baseURL + "/api/v1/shell/terminal/" + url.PathEscape(terminalID)
+	if scope.EnvironmentID != "" {
+		path += "?" + url.Values{"environment_id": {scope.EnvironmentID}, "task_id": {scope.TaskID}}.Encode()
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, path, nil)
 	if err != nil {
 		return err
 	}
@@ -118,4 +138,24 @@ func (c *Client) StopShellTerminal(ctx context.Context, terminalID string) error
 		return fmt.Errorf("stop shell terminal failed: %s", resp.Status)
 	}
 	return nil
+}
+
+func (c *Client) ListShellTerminals(ctx context.Context) ([]types.ShellTerminalState, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/api/v1/shell/terminals", nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("list shell terminals failed: %s", resp.Status)
+	}
+	var states []types.ShellTerminalState
+	if err := json.NewDecoder(resp.Body).Decode(&states); err != nil {
+		return nil, err
+	}
+	return states, nil
 }
