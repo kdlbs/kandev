@@ -70,9 +70,9 @@ Settled decisions (from the planning interview):
 
 ## Verification
 
-- Unit tests: `cd apps/backend && go test ./internal/agent/agents/ ./internal/agent/registry/ ./internal/agent/remoteauth/`
-- Probe allowlist: `cd apps/backend && go test ./internal/agentctl/server/utility/ -run ProbeAllowlist`
-- Container mount: `cd apps/backend && go test ./internal/agent/runtime/lifecycle/ -run 'SessionDir|FreeHand'`
+- Unit tests: `(cd apps/backend && go test -trimpath ./internal/agent/agents/ ./internal/agent/registry/ ./internal/agent/remoteauth/)`
+- Probe allowlist: `(cd apps/backend && go test -trimpath ./internal/agentctl/server/utility/ -run ProbeAllowlist)`
+- Container mount: `(cd apps/backend && go test -trimpath ./internal/agent/runtime/lifecycle/ -run 'SessionDir|FreeHand')`
 - Lint: `make -C apps/backend lint`
 - Live run (requires FreeHand and a sign-in on the host):
   `make -C apps/backend build-acpdbg`, then `apps/backend/bin/acpdbg probe freehand-acp`,

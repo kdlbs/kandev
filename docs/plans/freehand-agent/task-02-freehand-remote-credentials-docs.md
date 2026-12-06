@@ -62,8 +62,8 @@ the FreeHand agent for users.
 ## Verification
 
 ```bash
-cd apps/backend && go test ./internal/agent/agents/ -run 'NewACPAgents|FreeHand'
-cd apps/backend && go test ./internal/agent/remoteauth/ ./internal/agent/runtime/lifecycle/ -run 'ProviderEnv|SessionDir|FreeHand'
+(cd apps/backend && go test -trimpath ./internal/agent/agents/ -run 'NewACPAgents|FreeHand')
+(cd apps/backend && go test -trimpath ./internal/agent/remoteauth/ ./internal/agent/runtime/lifecycle/ -run 'ProviderEnv|SessionDir|FreeHand')
 make -C apps/backend lint
 python3 scripts/list-docs.py validate && python3 scripts/lint-spec-files.py --all
 ```
@@ -88,8 +88,10 @@ python3 scripts/list-docs.py validate && python3 scripts/lint-spec-files.py --al
 Implemented FreeHand remote credentials and public docs.
 
 - `RemoteAuth` copies only `.freehand/auth.json` into `.freehand` for `darwin`
-  and `linux`, and declares `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` env
-  methods.
+  and `linux`. The copy covers ChatGPT and saved API-key sign-ins; the separate
+  Copilot SDK secure store is not copied. The `OPENAI_API_KEY` and
+  `ANTHROPIC_API_KEY` env methods are declared, and the Anthropic method
+  merges `"provider": "anthropic"` into the destination config.
 - `Runtime` keeps `{home}/.freehand` as the session directory and mounts it at
   `/root/.freehand` in containers.
 - `remoteauth.ProviderEnvKeys` returns exactly the two provider keys. Shared
@@ -104,8 +106,9 @@ until that live acceptance completes.
 
 Verification:
 
-- `go test -trimpath ./internal/agent/remoteauth/ -run 'ProviderEnv' -count=1`
-- `go test -trimpath ./internal/agent/runtime/lifecycle/ -run 'SessionDir|FreeHand' -count=1`
+- `(cd apps/backend && go test -trimpath ./internal/agent/agents/ -run 'FreeHand' -count=1)`
+- `(cd apps/backend && go test -trimpath ./internal/agent/remoteauth/ -run 'ProviderEnv' -count=1)`
+- `(cd apps/backend && go test -trimpath ./internal/agent/runtime/lifecycle/ -run 'SessionDir|FreeHand' -count=1)`
 - `python3 scripts/list-docs.py validate`
 - `python3 scripts/lint-spec-files.py --all`
 - `node scripts/validate-public-docs.mjs`

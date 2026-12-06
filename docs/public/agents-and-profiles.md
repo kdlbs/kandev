@@ -304,12 +304,17 @@ and FreeHand accepts provider and model flags only before `acp`. Configure
 provider overrides in FreeHand itself.
 
 For remote and container executors, select **Copy auth files** to deliver
-`~/.freehand/auth.json`, or bind `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` from a
-secret. Containers keep an isolated FreeHand home at `/root/.freehand`, which
-holds both the copied sign-in and saved sessions; Kandev does not copy
-sessions, `config.json`, or the host home. A copied ChatGPT sign-in can refresh
-and invalidate the host copy. Renew it with `freehand login` on the host, then
-reset or reprovision the environment.
+`~/.freehand/auth.json`. The copied file covers ChatGPT and API-key sign-ins.
+GitHub Copilot sign-in stays in FreeHand's separate SDK secure store and must
+be completed on the destination. Remote executors that support credential
+setup can also bind `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` from a secret.
+Selecting `ANTHROPIC_API_KEY` sets the destination provider to Anthropic;
+ChatGPT and OpenAI keep FreeHand's default otherwise. Docker executors use the
+copied auth file. Containers keep an isolated FreeHand home at
+`/root/.freehand`, which holds both the delivered sign-in and saved sessions;
+Kandev does not copy sessions, `config.json`, or the host home. A copied
+ChatGPT sign-in can refresh and invalidate the host copy. Renew it with
+`freehand login` on the host, then reset or reprovision the environment.
 
 ### Pi command surfaces
 

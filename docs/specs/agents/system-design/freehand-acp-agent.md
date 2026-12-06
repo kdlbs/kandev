@@ -16,8 +16,9 @@ requirements:
 passthrough, login, install, and remote credential contract. It follows the
 native-binary built-in agent shape used by `agents.HermesACP`. Model access,
 provider choice, tool execution, MCP connections, and session storage belong
-to the `freehand` executable. Kandev adds no provider mapping, no ACP
-adaptation, and no new frontend component.
+to the `freehand` executable. Kandev adds no profile provider picker, no ACP
+adaptation, and no new frontend component. The remote Anthropic credential
+selection only sets FreeHand's destination provider key.
 
 ## Components
 
@@ -109,8 +110,15 @@ instead of installing into a directory Kandev cannot find.
   "Copy auth files" default. It uses `SourceFiles` for `darwin` and `linux`
   set to `.freehand/auth.json` and `TargetRelDir: ".freehand"`. The default
   replace conflict policy applies, as for Codex: the host sign-in is the
-  source of truth.
-- `env` methods for `OPENAI_API_KEY` and `ANTHROPIC_API_KEY`.
+  source of truth. The file covers ChatGPT and saved API-key sign-ins.
+  GitHub Copilot keeps its SDK-managed sign-in under
+  `~/.freehand/copilot-sdk`; that secure store is not copied, so Copilot
+  sign-in remains destination-owned.
+- `env` methods for `OPENAI_API_KEY` and `ANTHROPIC_API_KEY`. The Anthropic
+  method also runs a setup script that merges `"provider": "anthropic"` into
+  the destination `config.json` while preserving other keys, because
+  `ANTHROPIC_API_KEY` alone does not change FreeHand's default provider. The
+  OpenAI method leaves the default provider unchanged.
 
 `remoteauth.ProviderEnvKeys` derives the managed-intent keys from these `env`
 methods, so `providerEnvAliases` needs no entry. Both keys are already in the
@@ -134,8 +142,10 @@ FreeHand runs shell commands without ACP permission requests. Auto-approve
 has no effect, and the public docs say that FreeHand is not an approval
 boundary. Environment API keys reach commands that the model runs unless the
 user's FreeHand `shell_environment_policy` excludes them. Remote auth copies
-only `auth.json`. It never copies sessions or `config.json`. The install script
-embeds no credentials and installs only into an existing PATH directory.
+only `auth.json`; it never copies sessions, `config.json`, the Copilot SDK
+secure store, or the host home. The Anthropic credential setup writes only the
+destination's provider selection. The install script embeds no credentials and
+installs only into an existing PATH directory.
 
 ## Verification
 

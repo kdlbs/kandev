@@ -110,12 +110,15 @@ environments with the credentials the user already has on the Kandev host.
 #### Acceptance criteria
 
 - **AC-AGENTS-FREEHAND-ACP-004.1:** Remote credentials shall offer copying
-  `~/.freehand/auth.json` into `~/.freehand` on the remote. This covers every
-  `freehand login` sign-in, including ChatGPT and GitHub Copilot.
+  `~/.freehand/auth.json` into `~/.freehand` on the remote. This covers ChatGPT
+  and API-key sign-ins saved there. GitHub Copilot uses FreeHand's separate
+  SDK-managed secure store, so its sign-in is not copied.
 - **AC-AGENTS-FREEHAND-ACP-004.2:** Remote credentials shall offer
   `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` from stored secrets, and every
   remote executor that forwards a credential allowlist, including SSH, shall
-  forward both.
+  forward both. On executors that run environment-credential setup, selecting
+  `ANTHROPIC_API_KEY` shall set FreeHand's destination provider to `anthropic`;
+  the OpenAI path shall keep FreeHand's default provider.
 - **AC-AGENTS-FREEHAND-ACP-004.3:** Container executors shall keep FreeHand's
   home in an isolated Kandev-managed session directory mounted at the
   container user's `~/.freehand`. Both the delivered credentials and saved
@@ -128,6 +131,8 @@ environments with the credentials the user already has on the Kandev host.
 
 - A Kandev profile selector for FreeHand providers, endpoints, or model IDs.
   Users set them with `freehand login` and FreeHand's configuration.
+- Copying the GitHub Copilot SDK secure store. Users sign in to Copilot on the
+  destination.
 - Mapping profile model, mode, or configuration options to FreeHand until
   FreeHand advertises them over ACP.
 - Login variants for providers other than ChatGPT inside the Kandev login

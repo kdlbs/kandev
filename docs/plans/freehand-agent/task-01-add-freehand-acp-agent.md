@@ -69,8 +69,8 @@ installed, signed in, launched over ACP and passthrough, and resumed locally.
 ## Verification
 
 ```bash
-cd apps/backend && go test ./internal/agent/agents/ -run 'NewACPAgents|FreeHand'
-cd apps/backend && go test ./internal/agent/registry/
+(cd apps/backend && go test -trimpath ./internal/agent/agents/ -run 'NewACPAgents|FreeHand')
+(cd apps/backend && go test -trimpath ./internal/agent/registry/)
 make -C apps/backend lint
 make -C apps/backend build-acpdbg && apps/backend/bin/acpdbg probe freehand-acp
 ```
@@ -109,18 +109,19 @@ Implemented the built-in FreeHand agent in `freehand_acp.go` and registered it.
 - Login runs `freehand login`. The POSIX install action downloads the official
   `install.sh`, sets `UV_TOOL_BIN_DIR` to the first writable absolute PATH
   directory, and verifies `freehand --version`. Upstream runs `uv tool install`,
-  which honors that variable, so no fallback link step is needed. Windows
-  returns no install script.
+  which honors that variable, so no fallback link step is needed. PATH parsing
+  disables pathname expansion so entries containing glob characters stay
+  literal. Windows returns no install script.
 - Permission settings stay empty.
 - The agentctl ACP probe allowlist now accepts the `freehand` executable.
 
 Verification:
 
-- `go test -trimpath ./internal/agent/agents/ -run 'NewACPAgents|FreeHand' -count=1`
-- `go test -trimpath ./internal/agent/registry/ -count=1`
-- `go test -trimpath ./internal/agent/runtime/lifecycle/ -run 'SessionDir|FreeHand' -count=1`
-- `go test -trimpath ./internal/agentctl/server/utility/ -count=1`
-- `go build -trimpath ./...`
+- `(cd apps/backend && go test -trimpath ./internal/agent/agents/ -run 'NewACPAgents|FreeHand' -count=1)`
+- `(cd apps/backend && go test -trimpath ./internal/agent/registry/ -count=1)`
+- `(cd apps/backend && go test -trimpath ./internal/agent/runtime/lifecycle/ -run 'SessionDir|FreeHand' -count=1)`
+- `(cd apps/backend && go test -trimpath ./internal/agentctl/server/utility/ -count=1)`
+- `(cd apps/backend && go build -trimpath ./...)`
 
 Status: code complete. Live acceptance conditions 2 and 3 remain pending.
 

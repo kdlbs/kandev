@@ -22,6 +22,61 @@ var freehandLogoDark []byte
 
 const freehandBin = "freehand"
 
+// freehandAnthropicProviderSetupScript selects FreeHand's Anthropic provider
+// on a remote executor. ANTHROPIC_API_KEY alone does not change FreeHand's
+// default provider, so the setup script merges the provider key into the
+// destination config while preserving every other setting.
+//
+//nolint:dupword // Shell if/fi and path tokens repeat inside the embedded script.
+const freehandAnthropicProviderSetupScript = `config_dir="${FREEHAND_HOME:-${HOME}/.freehand}"
+mkdir -p "$config_dir"
+config="$config_dir/config.json"
+python_bin=""
+if command -v python3 >/dev/null 2>&1; then
+  python_bin="$(command -v python3)"
+else
+  freehand_bin="$(command -v freehand 2>/dev/null || true)"
+  if [ -n "$freehand_bin" ]; then
+    shebang="$(sed -n '1s/^#!//p' "$freehand_bin")"
+    case "$shebang" in
+      /*) python_bin="$shebang" ;;
+      "/usr/bin/env "*) python_bin="${shebang#/usr/bin/env }" ;;
+    esac
+  fi
+fi
+if [ -n "$python_bin" ]; then
+  "$python_bin" - "$config" <<'PY'
+import json, os, sys, tempfile
+path = sys.argv[1]
+try:
+    with open(path, encoding="utf-8") as handle:
+        config = json.load(handle)
+except FileNotFoundError:
+    config = {}
+if not isinstance(config, dict):
+    raise SystemExit("FreeHand config is not a JSON object: " + path)
+config["provider"] = "anthropic"
+fd, temporary = tempfile.mkstemp(prefix=".config.", dir=os.path.dirname(path) or ".")
+try:
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        json.dump(config, handle, ensure_ascii=False, separators=(",", ":"))
+        handle.write("\n")
+    os.chmod(temporary, 0o600)
+    os.replace(temporary, path)
+except BaseException:
+    os.unlink(temporary)
+    raise
+PY
+else
+  if [ -f "$config" ]; then
+    echo "Error: Python is unavailable to update FreeHand config at $config" >&2
+    exit 1
+  fi
+  umask 077
+  printf '%s\n' '{"provider":"anthropic"}' > "$config"
+  chmod 600 "$config"
+fi`
+
 var (
 	_ Agent            = (*FreeHandACP)(nil)
 	_ PassthroughAgent = (*FreeHandACP)(nil)
@@ -111,8 +166,9 @@ func (a *FreeHandACP) RemoteAuth() *RemoteAuth {
 		Methods: []RemoteAuthMethod{
 			{
 				Type: remoteAuthMethodTypeFiles,
-				// `freehand login` stores every sign-in in auth.json. Sessions
-				// and config.json stay on the host.
+				// `freehand login` stores ChatGPT and saved API keys in
+				// auth.json. Sessions and config.json stay on the host, and
+				// Copilot keeps its own SDK-managed secure store.
 				SourceFiles: map[string][]string{
 					"darwin": {".freehand/auth.json"},
 					"linux":  {".freehand/auth.json"},
@@ -120,7 +176,12 @@ func (a *FreeHandACP) RemoteAuth() *RemoteAuth {
 				TargetRelDir: ".freehand",
 			},
 			{Type: "env", EnvVar: "OPENAI_API_KEY"},
-			{Type: "env", EnvVar: "ANTHROPIC_API_KEY"},
+			{
+				Type:        "env",
+				EnvVar:      "ANTHROPIC_API_KEY",
+				SetupHint:   "Selects FreeHand's Anthropic provider and authenticates with this key.",
+				SetupScript: freehandAnthropicProviderSetupScript,
+			},
 		},
 	}
 }
@@ -155,6 +216,7 @@ trap 'rm -f "$tmp"' EXIT
 curl -fsSL https://raw.githubusercontent.com/microsoft/FreeHand/main/install.sh -o "$tmp"
 install_dir=""
 old_ifs="$IFS"
+set -f
 IFS=:
 for dir in ${PATH:-}; do
   [ -n "$dir" ] || continue
@@ -170,6 +232,7 @@ for dir in ${PATH:-}; do
   fi
 done
 IFS="$old_ifs"
+set +f
 if [ -z "$install_dir" ]; then
   echo "Error: no writable absolute directory is available on PATH for FreeHand" >&2
   exit 1
