@@ -2,7 +2,7 @@
 status: active
 system: platform
 created: 2026-10-11
-updated: 2026-12-04
+updated: 2026-12-06
 owners:
   - kandev
 ---
@@ -59,6 +59,26 @@ inconsistent delivery records do not strand their saved conversations.
   shall add the message to the addressed session's queue. Kandev shall return
   `queued` after the insert succeeds. The existing queue policy controls when
   the message can start a turn.
+- **AC-PLATFORM-DURABLE-RESTART-RECONCILIATION-001.9:** When the agent updates
+  stream of a durable session closes abnormally while agentctl still reports
+  the agent running, Kandev shall re-attach to the same agent and replay from
+  the persisted cursor instead of failing the turn. Only one re-attach shall
+  run for a startup generation, and it shall not replace or cancel another
+  stream or dial. A newer startup shall end the attempt. If re-attach does
+  not succeed within its bounded retries, Kandev shall report the drop against
+  the prompt that was active when the stream closed. A legacy session shall
+  report the drop as before because it cannot replay a lost completion.
+- **AC-PLATFORM-DURABLE-RESTART-RECONCILIATION-001.10:** When Resume reaches an
+  agentctl instance that refuses configuration because an earlier agent is
+  still running, Kandev shall stop that agent, wait a bounded time for it to
+  exit, and retry configuration once. A cancelled launch shall report the
+  cancellation. An agent that does not stop shall produce a specific error
+  that tells the user to stop it and resume again.
+- **AC-PLATFORM-DURABLE-RESTART-RECONCILIATION-001.11:** When a retained helper
+  refuses built-in MCP preparation because it already holds a binding, Kandev
+  shall adopt the binding only after the helper confirms that it matches the
+  requested profile exactly. A different binding or any other failure shall
+  keep the refusal.
 
 ### REQ-PLATFORM-DURABLE-RESTART-RECONCILIATION-002: Convergent interrupted-session recovery
 

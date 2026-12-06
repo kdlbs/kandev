@@ -31,7 +31,7 @@ admission checks remain required before a restore-only operation.
 | REQ-PLATFORM-DURABLE-AGENT-DELIVERY-003 | Abandoned dispatch classification; no redispatch |
 | REQ-PLATFORM-DURABLE-AGENT-DELIVERY-005 | Compare-and-set settlement and projection |
 | REQ-PLATFORM-DURABLE-AGENT-DELIVERY-006 | Existing restore-only checkpoints and explicit Resume |
-| REQ-PLATFORM-DURABLE-RESTART-RECONCILIATION-001 | Automatic inconsistency repair, coherent recovery state, and admission during remote recovery |
+| REQ-PLATFORM-DURABLE-RESTART-RECONCILIATION-001 | Automatic inconsistency repair, coherent recovery state, admission during remote recovery, and resume of a still-running agent |
 | REQ-PLATFORM-DURABLE-RESTART-RECONCILIATION-002 | Retained cancellation before native resume |
 
 ## Mapping-safe capacity accounting
@@ -190,6 +190,31 @@ the existing path. An interrupted instruction is never sent again by recovery.
 
 The [retained remote restart package](../../../plans/retained-remote-restart-recovery/plan.md)
 records the checks for this disposition.
+
+### Still-running agent after a stream drop
+
+For `AC-PLATFORM-DURABLE-RESTART-RECONCILIATION-001.9` through `.11`,
+lifecycle keeps a running agent usable when its transport fails.
+
+1. **Stream re-attach.** On an abnormal close of a durable updates stream,
+   lifecycle captures the startup and prompt generations and schedules a
+   bounded re-attach when agentctl reports the agent running. The dial is
+   bound to the captured startup generation and is exclusive: the agentctl
+   client refuses it under its lock when a stream is connected or another
+   dial is pending, and the refusal counts as attached. A newer startup
+   ends the attempt. Replay starts from the persisted projected cursor.
+   After the retries are exhausted, the drop is reported with the captured
+   prompt generation, so a later prompt is never failed by an older drop.
+   Legacy delivery cannot replay a lost `complete` event, so it keeps the
+   existing drop report.
+2. **Leftover agent.** When configuration fails because an agent is still
+   running, lifecycle calls agentctl Stop, polls until it reports the agent
+   exited within a fixed bound, and retries configuration once. Stop uses
+   the existing stop-then-reconfigure path, which also stops workspace
+   processes in that instance. Parent cancellation returns the context
+   error.
+3. **Held built-in MCP binding.** A 409 from preparation is followed by the
+   existing verify call. Only an exact match is adopted and persisted.
 
 ### Retained cancellation before native resume
 
