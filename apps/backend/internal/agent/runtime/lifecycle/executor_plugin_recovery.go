@@ -161,6 +161,11 @@ func (r *PluginRemoteExecutor) acceptRecoveredPluginExecutorResource(
 	state.inventory.Resource = resource
 	state.inventory.StateVersion = resource.GetStateVersion()
 	state.inventory.Platform = resource.GetPlatform()
+	state.inventory.Capabilities = intersectPluginExecutorCapabilities(
+		state.profile.Provider.Capabilities,
+		resource.GetCapabilities(),
+		resource.GetRetention(),
+	)
 	state.inventory.ExpiresAt, err = pluginExecutorEarlierExpiry(state.inventory.ExpiresAt, resource.GetExpiresAt())
 	if err != nil {
 		return nil, false, err
