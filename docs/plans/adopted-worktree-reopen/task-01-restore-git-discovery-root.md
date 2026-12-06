@@ -53,6 +53,7 @@ Run the new lifecycle test and desktop scenario against the baseline. Verify the
 missing root and missing live file, respectively. After the repair, run the focused checks below.
 
 ```bash
+pnpm --dir apps install --frozen-lockfile
 (cd apps/backend && go test -trimpath -tags fts5 ./internal/agent/runtime/lifecycle -run '^(TestPrepareWorkspaceExecutionUsesTaskWorkspaceRoot|TestTaskWorkspaceRootForLaunch)$' -count=1)
 (cd apps/backend && go test -trimpath ./internal/agentctl/server/process -run '^(TestNewManagerUsesTaskWorkspaceRootForLinkedWorktreeDiscovery|TestLinkedWorktreeTrackerNameUsesTaskRelativePath)$' -count=1)
 (cd apps/web && pnpm e2e:run --host --shards 1 --project chromium tests/task/agent-worktree-adoption.spec.ts -- --grep 'restores an agent-created worktree after restart')
