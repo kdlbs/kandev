@@ -2,7 +2,7 @@
 status: active
 system: platform
 created: 2026-10-11
-updated: 2026-12-04
+updated: 2026-12-05
 owners:
   - kandev
 ---
@@ -59,6 +59,12 @@ inconsistent delivery records do not strand their saved conversations.
   shall add the message to the addressed session's queue. Kandev shall return
   `queued` after the insert succeeds. The existing queue policy controls when
   the message can start a turn.
+- **AC-PLATFORM-DURABLE-RESTART-RECONCILIATION-001.9:** A guarded plugin executor
+  session shall show the outcome of the latest failed recovery attempt on
+  desktop and phone. The message shall distinguish an unavailable recorded
+  provider from other recovery failures. Operators shall see the blocked
+  session and failing stage at the default log level. Later verified recovery
+  shall admit new requests under the normal session checks.
 
 ### REQ-PLATFORM-DURABLE-RESTART-RECONCILIATION-002: Convergent interrupted-session recovery
 
@@ -110,3 +116,5 @@ owner is safely recoverable, even when recovery bookkeeping is inconsistent.
 - [ACP-first delivery recovery design](../system-design/acp-first-delivery-recovery.md).
 - [ACP-first delivery recovery fix plan](../../../plans/acp-first-delivery-recovery/plan.md).
 - [Restart recovery admission fix plan](../../../plans/restart-recovery-admission/plan.md).
+- [Retained plugin executor resume](../../../plans/plugin-executor-recovery-5743/task-01-retained-plugin-checkout.md).
+- [Plugin recovery diagnostics](../../../plans/plugin-executor-recovery-5743/task-03-plugin-recovery-diagnostics.md).

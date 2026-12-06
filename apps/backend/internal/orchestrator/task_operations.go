@@ -1525,6 +1525,21 @@ func (s *Service) scheduleTaskForSession(ctx context.Context, taskID, sessionID 
 		}
 		return fmt.Errorf("session %s is %s; cannot schedule task", session.ID, session.State)
 	}
+	// While another session owns the primary role, a secondary start must not
+	// move the task card to SCHEDULING, because a refusal on that attempt has
+	// no task state to restore and would strand the card there. A legacy
+	// session with no elected primary keeps the existing scheduling behavior.
+	if !session.IsPrimary {
+		sessions, listErr := s.repo.ListTaskSessions(ctx, taskID)
+		if listErr != nil {
+			return fmt.Errorf("list task sessions before scheduling: %w", listErr)
+		}
+		for _, candidate := range sessions {
+			if candidate != nil && candidate.IsPrimary && candidate.ID != session.ID {
+				return nil
+			}
+		}
+	}
 	task, err := s.taskRepo.GetTask(ctx, taskID)
 	if err != nil {
 		return err
@@ -2346,6 +2361,11 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 		if errors.Is(err, executor.ErrExecutionAlreadyRunning) {
 			return nil, err
 		}
+		// The failed launch did not resolve this start. Let the scheduling
+		// claim restore the task's prior state when another session owns the
+		// primary role; a primary failure has already written FAILED, which
+		// the restore CAS leaves untouched.
+		dynamicResolutionSucceeded = false
 		return nil, s.handleSessionLaunchFailure(ctx, taskID, sessionID, failPreparedLaunch(err))
 	}
 

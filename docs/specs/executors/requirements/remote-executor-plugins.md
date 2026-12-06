@@ -132,3 +132,4 @@ AC-EXECUTORS-PLUGIN-001.5 covered the initial release toggle. It is retired; the
 
 - [Remote executor plugins](../../../plans/remote-executor-plugins/plan.md)
 - [Remote executor plugin flag graduation](../../../plans/remote-executor-plugin-flag-graduation/plan.md)
+- [Retained plugin executor resume](../../../plans/plugin-executor-recovery-5743/task-01-retained-plugin-checkout.md)

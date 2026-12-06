@@ -82,44 +82,91 @@ func TestScheduleTransientLaunchRetry_RetriesOnce(t *testing.T) {
 }
 
 func TestTransientLaunchRetry_RecordsRealAgentLaunchFailure(t *testing.T) {
-	ctx := context.Background()
-	repo := setupTestRepo(t)
-	seedTaskAndSession(t, repo, "task-real-launch", "session-real-launch", models.TaskSessionStateCreated)
-	launchErr := errors.New("agentctl not ready: context deadline exceeded")
-	agentMgr := &mockAgentManager{
-		launchAgentFunc: func(context.Context, *executor.LaunchAgentRequest) (*executor.LaunchAgentResponse, error) {
-			return nil, launchErr
+	tests := []struct {
+		name            string
+		taskState       v1.TaskState
+		primarySession  bool
+		wantRetry       bool
+		wantTaskState   v1.TaskState
+		wantStateEvents int32
+	}{
+		{
+			name: "in_progress_primary", taskState: v1.TaskStateInProgress, primarySession: true,
+			wantRetry: true, wantTaskState: v1.TaskStateFailed,
+		},
+		{
+			name: "already_failed_primary", taskState: v1.TaskStateFailed, primarySession: true,
+			wantRetry: true, wantTaskState: v1.TaskStateFailed,
+		},
+		{
+			name: "secondary_failure_on_failed_task", taskState: v1.TaskStateFailed, primarySession: false,
+			wantRetry: false, wantTaskState: v1.TaskStateFailed,
 		},
 	}
-	taskRepo := newMockTaskRepo()
-	taskRepo.tasks["task-real-launch"] = &v1.Task{
-		ID: "task-real-launch", WorkspaceID: "ws1", WorkflowID: "wf1", State: v1.TaskStateInProgress,
-	}
-	svc := createTestServiceWithScheduler(repo, newMockStepGetter(), taskRepo, agentMgr)
-	svc.executor.SetOnSessionStateChange(func(callbackCtx context.Context, taskID, sessionID string, state models.TaskSessionState, errorMessage string) error {
-		svc.updateTaskSessionState(callbackCtx, taskID, sessionID, state, errorMessage, true)
-		return nil
-	})
-	svc.executor.SetOnTaskStateChange(func(callbackCtx context.Context, taskID string, state v1.TaskState) error {
-		_, _, err := repo.UpdateTaskStateIfNotArchived(callbackCtx, taskID, state)
-		return err
-	})
-	svc.executor.SetOnLaunchFailureRecorded(svc.handleRecordedLaunchFailure)
-	svc.launchRetryDelay = time.Millisecond
-	started := make(chan struct{}, 1)
-	svc.launchRetry = func(context.Context, string, string) error {
-		started <- struct{}{}
-		return nil
-	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := context.Background()
+			const taskID = "task-real-launch"
+			const sessionID = "session-real-launch"
+			repo := setupTestRepo(t)
+			seedTaskAndSession(t, repo, taskID, sessionID, models.TaskSessionStateCreated)
+			require.NoError(t, repo.UpdateTaskState(ctx, taskID, tt.taskState))
+			if tt.primarySession {
+				require.NoError(t, repo.SetSessionPrimary(ctx, sessionID))
+			} else {
+				require.NoError(t, repo.CreateTaskSession(ctx, &models.TaskSession{
+					ID: "session-real-launch-primary", TaskID: taskID,
+					State: models.TaskSessionStateWaitingForInput, IsPrimary: true,
+				}))
+			}
+			launchErr := errors.New("agentctl not ready: context deadline exceeded")
+			agentMgr := &mockAgentManager{
+				launchAgentFunc: func(context.Context, *executor.LaunchAgentRequest) (*executor.LaunchAgentResponse, error) {
+					return nil, launchErr
+				},
+			}
+			taskRepo := newMockTaskRepo()
+			taskRepo.tasks[taskID] = &v1.Task{
+				ID: taskID, WorkspaceID: "ws1", WorkflowID: "wf1", State: tt.taskState,
+			}
+			svc := createTestServiceWithScheduler(repo, newMockStepGetter(), taskRepo, agentMgr)
+			svc.taskRepo = newTaskServiceStateRepository(repo, bus.NewMemoryEventBus(testLogger()))
+			svc.executor.SetOnEarlyLaunchTaskStateReconcile(svc.reconcileTaskStateForEarlyLaunchFailure)
+			svc.executor.SetOnSessionStateChange(func(callbackCtx context.Context, taskID, sessionID string, state models.TaskSessionState, errorMessage string) error {
+				svc.updateTaskSessionState(callbackCtx, taskID, sessionID, state, errorMessage, true)
+				return nil
+			})
+			var stateEvents atomic.Int32
+			svc.executor.SetOnTaskStateChange(func(callbackCtx context.Context, taskID string, state v1.TaskState) error {
+				stateEvents.Add(1)
+				_, _, err := repo.UpdateTaskStateIfNotArchived(callbackCtx, taskID, state)
+				return err
+			})
+			svc.executor.SetOnLaunchFailureRecorded(svc.handleRecordedLaunchFailure)
+			svc.launchRetryDelay = time.Millisecond
+			started := make(chan struct{}, 1)
+			svc.launchRetry = func(context.Context, string, string) error {
+				started <- struct{}{}
+				return nil
+			}
 
-	_, err := svc.StartCreatedSession(ctx, "task-real-launch", "session-real-launch", "profile1", "start", true, false, false, nil, nil)
-	require.ErrorIs(t, err, launchErr)
-	select {
-	case <-started:
-	case <-time.After(5 * time.Second):
-		t.Fatal("a real executor launch failure did not schedule the automatic retry")
+			_, err := svc.StartCreatedSession(ctx, taskID, sessionID, "profile1", "start", true, false, false, nil, nil)
+			require.ErrorIs(t, err, launchErr)
+			select {
+			case <-started:
+				require.True(t, tt.wantRetry)
+			case <-time.After(500 * time.Millisecond):
+				require.False(t, tt.wantRetry, "a real executor launch failure did not schedule the automatic retry")
+			}
+			require.Equal(t, tt.wantStateEvents, stateEvents.Load())
+			task, err := repo.GetTask(ctx, taskID)
+			require.NoError(t, err)
+			require.Equal(t, tt.wantTaskState, task.State)
+			if svc.launchRetries != nil {
+				svc.launchRetries.Wait()
+			}
+		})
 	}
-	svc.launchRetries.Wait()
 }
 
 func TestTransientLaunchRetry_DoesNotRetryReplacementFailure(t *testing.T) {
