@@ -8,11 +8,8 @@ import (
 	"github.com/kandev/kandev/internal/secrets"
 )
 
-// runtimeSecretContext returns the caller context for the lifecycle manager's
-// own runtime secrets. They belong to the runtime, not to the user who
-// launched it, so they are written unowned and read, updated and deleted
-// without per-user scoping. Who may resume a session is decided by the API
-// layer.
+// runtimeSecretContext is used only after runtimeSecretRef verifies ownership
+// and purpose. The store leaves these credentials independent of user ownership.
 func runtimeSecretContext(ctx context.Context) context.Context {
 	return authn.WithIdentity(ctx, authn.Identity{Synthetic: true})
 }

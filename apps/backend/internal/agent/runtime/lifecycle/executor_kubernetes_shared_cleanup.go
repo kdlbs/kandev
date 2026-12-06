@@ -121,7 +121,11 @@ func (r *KubernetesExecutor) stopRecordedKubernetesSession(ctx context.Context, 
 		return err
 	}
 
-	return r.stopRecordedKubernetesControl(ctx, runtime, pod, instance, record.ControlSecretID, identity, suspend)
+	ref, err := kubernetesEnvironmentSecret(record, MetadataKeyAuthTokenSecret)
+	if err != nil {
+		return err
+	}
+	return r.stopRecordedKubernetesControl(ctx, runtime, pod, instance, ref, identity, suspend)
 }
 
 func sandboxPodUnavailableForControl(err error) bool {
@@ -134,11 +138,14 @@ func (r *KubernetesExecutor) stopRecordedKubernetesControl(
 	runtime *kubernetesRuntimeClient,
 	pod *corev1.Pod,
 	instance *ExecutorInstance,
-	secretID string,
+	ref runtimeSecretRef,
 	identity kubeexecutor.ResourceIdentity,
 	suspend bool,
 ) error {
-	token, err := r.secretStore.Reveal(ctx, secretID)
+	if ref.id == "" {
+		return errRuntimeSecretOwner
+	}
+	token, err := ref.reveal(ctx, r.secretStore)
 	if err != nil {
 		return err
 	}

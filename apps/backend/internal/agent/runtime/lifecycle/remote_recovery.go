@@ -871,8 +871,8 @@ func (m *Manager) revealRemoteRecoveryCredentials(ctx context.Context, record *m
 	if copyRecord == nil {
 		return nil
 	}
-	copyRecord.TransientAuthToken = m.revealRuntimeSecret(ctx, copyRecord.Metadata, MetadataKeyAuthTokenSecret)
-	copyRecord.TransientBootstrapNonce = m.revealRuntimeSecret(ctx, copyRecord.Metadata, MetadataKeyBootstrapNonceSecret)
+	copyRecord.TransientAuthToken = m.revealRuntimeSecret(ctx, copyRecord, MetadataKeyAuthTokenSecret)
+	copyRecord.TransientBootstrapNonce = m.revealRuntimeSecret(ctx, copyRecord, MetadataKeyBootstrapNonceSecret)
 	return copyRecord
 }
 

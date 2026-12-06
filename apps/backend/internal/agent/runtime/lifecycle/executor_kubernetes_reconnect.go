@@ -425,7 +425,11 @@ func (r *KubernetesExecutor) connectRestartedKubernetesAgentctl(
 		return nil, nil, "", 0, err
 	}
 	defer func() { _ = controlForward.Close() }()
-	token, err := r.sharedKubernetesControlToken(ctx, req)
+	ref, err := r.kubernetesControlSecret(ctx, req)
+	if err != nil {
+		return nil, nil, "", 0, err
+	}
+	token, err := r.sharedKubernetesControlToken(ctx, ref, req.AuthToken)
 	if err != nil {
 		return nil, nil, "", 0, err
 	}
@@ -559,6 +563,8 @@ func (r *KubernetesExecutor) recreateMissingKubernetesPod(
 	if err := r.bootstrapPod(ctx, runtime, req, pod, profile, req.BootstrapNonce, binary); err != nil {
 		return nil, err
 	}
+	// The replacement checkpoint already records the verified Pod's UID.
+	req.Metadata[MetadataKeyKubernetesPodUID] = string(pod.UID)
 	client, forward, token, remotePort, err := r.connectRestartedKubernetesAgentctl(
 		ctx, runtime, req, pod, recorded.agentctlInstanceID, false,
 	)

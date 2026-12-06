@@ -89,8 +89,13 @@ func TestPrepareExecutionCreateRequest_ReuseRequiredDockerUsesEnvironmentControl
 	mgr := newTestManager(t)
 	store := newInMemorySecretStore()
 	store.store["session-auth"] = &secrets.SecretWithValue{Value: "sibling-session-token"}
-	store.store["container-control"] = &secrets.SecretWithValue{Value: "environment-control-token"}
+	controlID := kubernetesRuntimeSecretID("container-1", runtimeControlKind)
+	store.store[controlID] = &secrets.SecretWithValue{Value: "environment-control-token"}
 	mgr.secretStore = store
+	mgr.SetExecutorProfileReader(&fakeExecutorProfileReader{env: &models.TaskEnvironment{
+		ID: "environment-1", TaskID: "task-1", ExecutorType: string(models.ExecutorTypeLocalDocker),
+		ContainerID: "container-1", ContainerControlAuthTokenSecretID: controlID,
+	}})
 
 	prepared, err := mgr.prepareExecutionCreateRequest(context.Background(), "task-1", &WorkspaceInfo{
 		TaskID:            "task-1",

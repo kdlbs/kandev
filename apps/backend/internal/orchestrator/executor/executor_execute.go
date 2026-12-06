@@ -3170,6 +3170,11 @@ func (e *Executor) durableStateKeepHashes(ctx context.Context, session *models.T
 // or repo-less tasks it has length <=1 and the legacy single-repo path runs unchanged.
 func (e *Executor) buildLaunchAgentRequest(ctx context.Context, task *v1.Task, session *models.TaskSession, agentProfileID, executorID, prompt string, repoInfo *repoInfo, allRepos []*repoInfo, workspaceReuseRequired bool, existingEnv *models.TaskEnvironment) (*LaunchAgentRequest, executorConfig, error) {
 	metadata := cloneMetadata(task.Metadata)
+	for key := range metadata {
+		if lifecycle.IsRuntimeSecretMetadataKey(key) {
+			delete(metadata, key)
+		}
+	}
 	if session.ExecutorProfileID != "" {
 		if metadata == nil {
 			metadata = make(map[string]interface{})
