@@ -229,11 +229,10 @@ Provider lifecycle and task-session state remain separate concepts.
    session; never borrow another session's resource or overwrite a shared environment binding.
 3. Claim the session launch and persist `allocating` with operation identity before any provider call.
 4. Invoke provision. The provider checkpoints its handle immediately after allocation.
-5. Transfer/bootstrap agentctl. Lease the control port, perform the handshake, and create the session
-   instance. Record the instance port in inventory, lease it, and perform authenticated readiness.
-   Recovery and retained reattach lease the recorded instance port.
-6. Materialize credential-free repository locators through existing workspace APIs. Resolve credentials
-   through existing secret/Git broker paths and preserve origin scrubbing.
+5. Transfer and bootstrap agentctl. Lease the control port, perform the handshake, and create the instance.
+   Record and lease its port, then check authenticated readiness. Reattachment uses the recorded port.
+6. Materialize fresh checkouts with credential-free locators, scoped Git credentials, and origin scrubbing.
+   After an exact retained attach, required reuse skips repository materialization.
 7. Configure and start the agent through core. Commit ready inventory before publishing success.
 8. On failure, preserve the original operation and perform authorized rollback. Mark absent only
    after confirmed deletion; otherwise retain cleanup_pending and a sanitized diagnostic.

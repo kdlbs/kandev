@@ -132,6 +132,23 @@ governs authorization, queue limits, and rollback. The lifecycle manager owns
 guard release and availability publication. Nonretryable refusals use the
 existing launch failure path.
 
+For `AC-PLATFORM-DURABLE-RESTART-RECONCILIATION-001.9`, the plugin retry uses
+the existing per-record attach path, which already returns the cause. The
+pending entry stores one failed stage for its exact execution. Warn when the
+stage first appears or changes, with the session and execution IDs. Use fixed
+stage names so provider payloads and credentials stay outside the warning.
+A proven recovery or stop removes the entry and its stage. The first failure
+on a later entry warns again.
+
+The retryable WebSocket conflict keeps its existing kind and adds an optional
+`reason` value. An unavailable recorded installation maps to
+`executor_plugin_unavailable`. Other failed stages map to
+`remote_recovery_failed`. Launch and Resume read the reason from the current
+pending entry while the guard is held. The same typed refusal reaches the
+queue fallback for eligible peer `message_task` follow-ups. Both viewports use
+the existing localized guard message. Before a failed attempt, the conflict
+reports recovery in progress.
+
 ### Stopped agent in a retained remote environment
 
 For `AC-PLATFORM-DURABLE-RESTART-RECONCILIATION-001.6`, startup and periodic
