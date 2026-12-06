@@ -228,6 +228,19 @@ Preserve `task_repository_id` and the originating session correlation when avail
 A repository ID alone does not prove shared impact. Unknown legacy session records remain session-scoped.
 Legacy task metadata without scope remains task-scoped. Reject or safely ignore malformed optional scope values.
 
+For `AC-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-002.9`, synchronous runtime creation
+and environment registration failures use the early launch reconciliation
+callback. In production, `taskRepositoryAdapter.UpdateTaskStateIfPrimarySessionState`
+delegates to the task service. The write checks the failed session, its primary
+role, and task eligibility together. The task service publishes
+`task.state_changed` for a state change. The orchestrator uses that change
+to trigger parent completion checks.
+
+After reconciliation returns successfully, pass the recorded failure to the
+existing retry callback even when the task was already FAILED. The callback
+checks the current primary flag on the session it already reads for the error
+stamp. The existing scheduler checks the task state and retry budget.
+
 Continue storing current session errors in `task_sessions.metadata.last_agent_error`.
 Store the current shared failure in `tasks.metadata.last_launch_error`, with the existing stamp fencing and recovery validation.
 Do not create the same active failure in both stores. An origin session can retain a non-actionable historical reference.

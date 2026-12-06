@@ -26,6 +26,31 @@ type pluginExecutorRecoveryState struct {
 	cleanupPending   bool
 }
 
+// Recovery stage tags. They classify a failed single-record attempt without
+// exposing provider payloads or credentials.
+var (
+	errPluginExecutorRecoveryUnavailable = errors.New("plugin executor recovery dependencies are unavailable")
+	errPluginExecutorProviderUnavailable = errors.New("recorded plugin executor provider is unavailable")
+	errPluginExecutorProofOrRegistration = errors.New("plugin executor proof or registration failed")
+)
+
+// recoveryDependencyError mirrors the batch path's dependency checks.
+func (r *PluginRemoteExecutor) recoveryDependencyError() error {
+	if r.operations == nil || r.profileLoader == nil || r.inventoryStore == nil {
+		return errPluginExecutorRecoveryUnavailable
+	}
+	return nil
+}
+
+// RecoverInstanceForOwner recovers one recorded owner and returns the failure
+// directly so the periodic retry can report its stage.
+func (r *PluginRemoteExecutor) RecoverInstanceForOwner(ctx context.Context, record *models.ExecutorRunning) (*ExecutorInstance, error) {
+	if err := r.recoveryDependencyError(); err != nil {
+		return nil, err
+	}
+	return r.recoverPluginExecutor(ctx, record)
+}
+
 func (r *PluginRemoteExecutor) recoverPluginExecutor(ctx context.Context, record *models.ExecutorRunning) (*ExecutorInstance, error) {
 	state, err := r.loadPluginExecutorRecoveryState(ctx, record)
 	if err != nil || state == nil {
@@ -69,10 +94,13 @@ func (r *PluginRemoteExecutor) loadPluginExecutorRecoveryState(ctx context.Conte
 		inventory.EnvironmentGeneration, inventory.ProfileConfig, inventory.SecretReferences,
 	)
 	if err != nil {
+		if errors.Is(err, models.ErrExecutorProviderInstallationUnavailable) {
+			return nil, fmt.Errorf("%w: %w", errPluginExecutorProviderUnavailable, err)
+		}
 		return nil, err
 	}
 	if profile == nil || !pluginExecutorProviderMatchesInventory(profile.Provider, inventory) {
-		return nil, errors.New("recorded plugin executor provider is unavailable or incompatible")
+		return nil, fmt.Errorf("%w: recorded provider is unavailable or incompatible", errPluginExecutorProviderUnavailable)
 	}
 	return &pluginExecutorRecoveryState{
 		inventory: inventory, profile: profile, resource: inventory.Resource,
@@ -277,18 +305,18 @@ func (r *PluginRemoteExecutor) newRecoveredPluginExecutorInstance(ctx context.Co
 	runtimeIdentity := pluginExecutorRuntimeIdentity(state.inventory, record.AgentExecutionID)
 	info, err := r.readRecoveredAgentctlInstance(ctx, record, state, runtimeIdentity, record.TransientAuthToken)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", errPluginExecutorProofOrRegistration, err)
 	}
 	client, err := r.newAgentctlClient(
 		ctx, r.connectionResolver(state.operationContext, state.inventory.Resource, state.inventory.InstancePort), r.logger,
 		info.ID, record.TransientAuthToken, info.ScopedMCPRoutes,
 	)
 	if err != nil {
-		return nil, errors.New("plugin executor agentctl transport is unavailable")
+		return nil, fmt.Errorf("%w: plugin executor agentctl transport is unavailable", errPluginExecutorProofOrRegistration)
 	}
 	if err := r.ready(ctx, client); err != nil {
 		client.Close()
-		return nil, errors.New("plugin executor agentctl readiness check failed")
+		return nil, fmt.Errorf("%w: plugin executor agentctl readiness check failed", errPluginExecutorProofOrRegistration)
 	}
 	metadata := clonePluginExecutorMetadata(record.Metadata)
 	metadata[MetadataKeyPluginExecutor] = state.inventory

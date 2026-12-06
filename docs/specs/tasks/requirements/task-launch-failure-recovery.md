@@ -88,8 +88,17 @@ It changes presentation and retention, not recovery permissions or provider resu
 - **AC-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-002.6:** One failure shall have one recovery control surface per task view. A shared error shall not repeat as an actionable banner inside each session. Separate failures can remain visible together.
 - **AC-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-002.7:** Phone users shall see the shared error outside tab content and reach its details and actions from a bottom drawer. Targets shall measure at least 44 pixels. Desktop shall use a compact shared strip and details dialog.
 - **AC-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-002.8:** Older records shall remain readable without invented failures or guessed resource scope. Stale recovery requests shall remain unable to mutate a successor error.
+- **AC-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-002.9:** A failed synchronous launch
+  shall retain its session error. Task state may move to FAILED only while the
+  failed session is still primary. The task retains its state if another session
+  owns the primary role at the time of the update. A new transient primary
+  failure on an already FAILED task remains subject to the existing retry policy.
 
-Implementation belongs to the [error scope package](../../../plans/error-scope-and-history/plan.md).
+The [error scope package](../../../plans/error-scope-and-history/plan.md)
+covers criteria .1 through .8. The
+[secondary launch fix](../../../plans/plugin-executor-recovery-5743/task-02-secondary-launch-failure.md)
+covers criterion .9.
+
 Session action presentation remains owned by the
 [agent recovery requirement](../../agents/requirements/session-recovery-failures.md).
 

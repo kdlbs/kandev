@@ -1,16 +1,17 @@
 ---
 id: "01-reattach-and-resume"
 title: "Re-attach the stream and resume a still-running agent"
-status: done
+status: in_progress
 wave: 1
 depends_on: []
 plan: "plan.md"
 requirements:
-  - REQ-PLATFORM-DURABLE-RESTART-RECONCILIATION-001
+  - REQ-PLATFORM-RETAINED-AGENT-RECOVERY-001
 acceptance_criteria:
-  - AC-PLATFORM-DURABLE-RESTART-RECONCILIATION-001.9
-  - AC-PLATFORM-DURABLE-RESTART-RECONCILIATION-001.10
-  - AC-PLATFORM-DURABLE-RESTART-RECONCILIATION-001.11
+  - AC-PLATFORM-RETAINED-AGENT-RECOVERY-001.1
+  - AC-PLATFORM-RETAINED-AGENT-RECOVERY-001.2
+  - AC-PLATFORM-RETAINED-AGENT-RECOVERY-001.3
+  - AC-PLATFORM-RETAINED-AGENT-RECOVERY-001.4
 system_design:
   - ../../specs/platform/system-design/durable-restart-reconciliation.md
 ---
@@ -29,16 +30,15 @@ while agentctl reports the agent running. Bind the dial to the startup
 generation and make it exclusive in the agentctl client. Report an exhausted
 re-attach with the prompt generation captured at the drop.
 
-Stop a leftover agent when configuration is refused because it is running.
-Wait a bounded time for exit, retry once, and return the context error on
-cancellation.
+Stop a leftover agent process without stopping retained workspace tools when
+configuration is refused because it is running. Wait a bounded time for exit,
+retry once, and return the context error on cancellation.
 
 Adopt a held built-in MCP binding after a 409 only when verification
 confirms the exact profile.
 
 ## Exclusions
 
-- A new agentctl endpoint or changes to Stop.
 - Re-attach for legacy delivery.
 
 ## Validation

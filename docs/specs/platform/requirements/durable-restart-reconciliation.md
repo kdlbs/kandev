@@ -59,26 +59,44 @@ inconsistent delivery records do not strand their saved conversations.
   shall add the message to the addressed session's queue. Kandev shall return
   `queued` after the insert succeeds. The existing queue policy controls when
   the message can start a turn.
-- **AC-PLATFORM-DURABLE-RESTART-RECONCILIATION-001.9:** When the agent updates
-  stream of a durable session closes abnormally while agentctl still reports
-  the agent running, Kandev shall re-attach to the same agent and replay from
-  the persisted cursor instead of failing the turn. Only one re-attach shall
-  run for a startup generation, and it shall not replace or cancel another
-  stream or dial. A newer startup shall end the attempt. If re-attach does
-  not succeed within its bounded retries, Kandev shall report the drop against
-  the prompt that was active when the stream closed. A legacy session shall
-  report the drop as before because it cannot replay a lost completion.
-- **AC-PLATFORM-DURABLE-RESTART-RECONCILIATION-001.10:** When Resume reaches an
+- **AC-PLATFORM-DURABLE-RESTART-RECONCILIATION-001.9:** A guarded plugin executor
+  session shall show the outcome of the latest failed recovery attempt on
+  desktop and phone. The message shall distinguish an unavailable recorded
+  provider from other recovery failures. Operators shall see the blocked
+  session and failing stage at the default log level. Later verified recovery
+  shall admit new requests under the normal session checks.
+
+### REQ-PLATFORM-RETAINED-AGENT-RECOVERY-001: Reuse an agent after stream loss
+
+**Intent:** Preserve a running agent and its workspace when its updates stream
+fails or a user resumes a session with a leftover agent.
+
+**User story:** As a user, I want my retained agent and workspace to remain
+available after a temporary stream failure, so that I can continue my saved
+conversation without losing workspace tools.
+
+#### Acceptance criteria
+
+- **AC-PLATFORM-RETAINED-AGENT-RECOVERY-001.1:** When a durable updates stream
+  closes because of a transport error while its agent is still running, Kandev
+  shall re-attach to the same agent and replay from the persisted cursor within
+  bounded retries. A legacy stream shall report the drop because it cannot
+  replay a completion that was emitted while disconnected.
+- **AC-PLATFORM-RETAINED-AGENT-RECOVERY-001.2:** A re-attach attempt shall not
+  replace or cancel a live stream or another pending dial. A newer startup
+  shall end a stale attempt. An exhausted re-attach shall report the drop
+  against the prompt that was active when the stream closed.
+- **AC-PLATFORM-RETAINED-AGENT-RECOVERY-001.3:** When Resume reaches an
   agentctl instance that refuses configuration because an earlier agent is
-  still running, Kandev shall stop that agent, wait a bounded time for it to
-  exit, and retry configuration once. A cancelled launch shall report the
-  cancellation. An agent that does not stop shall produce a specific error
-  that tells the user to stop it and resume again.
-- **AC-PLATFORM-DURABLE-RESTART-RECONCILIATION-001.11:** When a retained helper
-  refuses built-in MCP preparation because it already holds a binding, Kandev
-  shall adopt the binding only after the helper confirms that it matches the
-  requested profile exactly. A different binding or any other failure shall
-  keep the refusal.
+  still running, Kandev shall stop only that agent process and keep workspace
+  tools running. Kandev shall wait a bounded time for the agent to exit and
+  retry configuration once. A cancelled launch shall report the cancellation.
+  An agent that does not stop shall produce a specific error that tells the
+  user to stop it and resume again.
+- **AC-PLATFORM-RETAINED-AGENT-RECOVERY-001.4:** When a retained helper refuses
+  built-in MCP preparation because it already holds a binding, Kandev shall
+  adopt the binding only after the helper confirms an exact profile match. A
+  different binding or any other failure shall keep the refusal.
 
 ### REQ-PLATFORM-DURABLE-RESTART-RECONCILIATION-002: Convergent interrupted-session recovery
 
@@ -130,3 +148,5 @@ owner is safely recoverable, even when recovery bookkeeping is inconsistent.
 - [ACP-first delivery recovery design](../system-design/acp-first-delivery-recovery.md).
 - [ACP-first delivery recovery fix plan](../../../plans/acp-first-delivery-recovery/plan.md).
 - [Restart recovery admission fix plan](../../../plans/restart-recovery-admission/plan.md).
+- [Retained plugin executor resume](../../../plans/plugin-executor-recovery-5743/task-01-retained-plugin-checkout.md).
+- [Plugin recovery diagnostics](../../../plans/plugin-executor-recovery-5743/task-03-plugin-recovery-diagnostics.md).
