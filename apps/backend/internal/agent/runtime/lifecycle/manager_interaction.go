@@ -2411,8 +2411,7 @@ func (m *Manager) ShouldUseContainerShell(ctx context.Context, sessionID string)
 	if err != nil || info == nil {
 		return false
 	}
-	if models.IsContainerizedExecutorType(models.ExecutorType(info.ExecutorType)) ||
-		models.ExecutorType(info.ExecutorType) == models.ExecutorTypePluginRemote {
+	if models.IsContainerizedExecutorType(models.ExecutorType(info.ExecutorType)) {
 		return true
 	}
 	// Backwards compatibility: old records may only have RuntimeName set.

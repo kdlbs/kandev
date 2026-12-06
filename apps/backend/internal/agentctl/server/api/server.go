@@ -247,6 +247,7 @@ func (s *Server) setupRoutes() {
 
 		// Per-terminal shell sessions (for remote executor multi-terminal support)
 		api.POST("/shell/terminal/start", s.handleShellTerminalStart)
+		api.GET("/shell/terminals", s.handleShellTerminalList)
 		api.GET("/shell/terminal/:id/stream", s.handleShellTerminalStreamWS)
 		api.GET("/shell/terminal/:id/buffer", s.handleShellTerminalBuffer)
 		api.DELETE("/shell/terminal/:id", s.handleShellTerminalStop)

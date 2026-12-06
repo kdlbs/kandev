@@ -58,6 +58,47 @@ in the same workspace the agent uses.
   checkpoint shall keep the execution's remote flag, including rows written
   before the flag existed.
 
+### REQ-TASKS-TERMINAL-TARGET-003: Preserve remote shell lifecycle
+
+**Intent:** Remote shells use the terminal's saved settings, report the state
+of the shell in the remote execution, and stop when the terminal is destroyed.
+
+**User story:** As a user of a remote executor, I want my terminal to keep its
+command, working directory, and process state when I reconnect.
+
+#### Acceptance criteria
+
+- **AC-TASKS-TERMINAL-TARGET-003.1:** When a remote shell is created for a
+  script terminal, its initial command shall be sent once. Reconnecting to the
+  existing shell shall not send the command again.
+- **AC-TASKS-TERMINAL-TARGET-003.2:** When a terminal has a saved working
+  directory inside the remote workspace or one of its configured source roots,
+  its shell shall start in that directory. An empty, invalid, or disallowed
+  directory shall select the workspace default, as it does for a local shell.
+- **AC-TASKS-TERMINAL-TARGET-003.3:** Terminal lists shall report the live state
+  of ordinary, script, and fixed remote shells in their authorized scopes.
+  When live state is unavailable, the list shall return known terminals as
+  stopped within its status lookup budget. It shall not start an execution.
+- **AC-TASKS-TERMINAL-TARGET-003.4:** When a user destroys an ordinary, script,
+  or fixed remote terminal, the system shall stop the matching shell through
+  its owning execution before removing the terminal from the list. The stop
+  shall not create or restore an execution.
+- **AC-TASKS-TERMINAL-TARGET-003.5:** Task cleanup shall stop ordinary shells
+  owned by that task. Environment cleanup shall stop its script and fixed
+  shells when it retires their environment or the instance that hosts them.
+  Cleanup shall preserve sibling tasks' shells and shared environment shells
+  that still have a live owner. It shall not create or restore an execution.
+- **AC-TASKS-TERMINAL-TARGET-003.6:** A WebSocket disconnect, reconnect, or
+  terminal park shall not stop the remote shell.
+- **AC-TASKS-TERMINAL-TARGET-003.7:** When a retained runtime cannot apply the
+  requested remote shell start settings, the terminal shall end the connection
+  attempt without automatic retries. Plain shell starts shall remain available
+  when the runtime can honor their settings and ownership.
+- **AC-TASKS-TERMINAL-TARGET-003.8:** Cursor MCP authentication shall reuse a
+  matching remote login terminal while its command is pending or its shell is
+  live. After a confirmed failed launch or a stopped login shell, a new
+  explicit authentication attempt shall be able to create a fresh terminal.
+
 ## Out of scope
 
 - Changing agent prompt recovery, clearing uncertainty, or replaying prompts.

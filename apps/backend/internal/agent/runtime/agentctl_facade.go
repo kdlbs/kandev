@@ -9,6 +9,8 @@ import (
 // low-level adapters such as authenticated reverse proxies.
 type AgentCtlClient = agentctl.Client
 
+type ShellTerminalStartError = agentctl.ShellTerminalStartError
+
 // RuntimeOwner and AvailabilitySnapshot expose sanitized local runtime
 // ownership and availability through the runtime package boundary.
 type RuntimeOwner = agentctl.RuntimeOwner
@@ -19,9 +21,10 @@ const AvailabilityStatusAvailable = agentctl.AvailabilityStatusAvailable
 type AgentctlEventPayload = lifecycle.AgentctlEventPayload
 
 var (
-	ErrRecoveryConflict     = agentctl.ErrRecoveryConflict
-	ErrRecoveryNotRetryable = agentctl.ErrRecoveryNotRetryable
-	ErrRecoveryRequestID    = agentctl.ErrRecoveryRequestID
-	ErrRuntimeOwnerStopped  = agentctl.ErrRuntimeOwnerStopped
-	ErrRuntimeLeaseRetired  = agentctl.ErrRuntimeLeaseRetired
+	ErrCapabilityUnsupported = agentctl.ErrCapabilityUnsupported
+	ErrRecoveryConflict      = agentctl.ErrRecoveryConflict
+	ErrRecoveryNotRetryable  = agentctl.ErrRecoveryNotRetryable
+	ErrRecoveryRequestID     = agentctl.ErrRecoveryRequestID
+	ErrRuntimeOwnerStopped   = agentctl.ErrRuntimeOwnerStopped
+	ErrRuntimeLeaseRetired   = agentctl.ErrRuntimeLeaseRetired
 )
