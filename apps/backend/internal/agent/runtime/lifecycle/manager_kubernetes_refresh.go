@@ -377,40 +377,67 @@ func (m *Manager) persistActiveKubernetesRefresh(
 	}
 	persistCtx, cancelPersist := kubernetesDurableContext(ctx)
 	defer cancelPersist()
-	ctx = persistCtx
-	oldMetadata := execution.MetadataSnapshot()
-	authID := getMetadataString(oldMetadata, MetadataKeyAuthTokenSecret)
-	nonceID := getMetadataString(oldMetadata, MetadataKeyBootstrapNonceSecret)
-	if authID == "" || nonceID == "" || instance.AuthToken == "" || instance.BootstrapNonce == "" {
+	record := buildRunningFromExecution(execution, nil)
+	if environment, err := m.kubernetesRuntimeEnvironment(persistCtx, record); err != nil {
+		return nil, err
+	} else if environment != nil {
+		// Shared control owns rotation, including recovery from a consumed nonce.
+		return m.persistKubernetesRefreshInventory(persistCtx, execution, instance, nil)
+	}
+	if getMetadataBool(record.Metadata, metadataKubernetesTaskOwned) {
+		return nil, errRuntimeSecretOwner
+	}
+	auth, authErr := sessionRuntimeSecret(record, MetadataKeyAuthTokenSecret)
+	nonceRef, nonceErr := sessionRuntimeSecret(record, MetadataKeyBootstrapNonceSecret)
+	if err := errors.Join(authErr, nonceErr); err != nil {
+		return nil, err
+	}
+	if !auth.internal || !nonceRef.internal || instance.AuthToken == "" || instance.BootstrapNonce == "" {
 		return nil, errors.New("persist Kubernetes remote refresh: required secret references are incomplete")
 	}
-	oldToken, err := revealGlobalSecret(ctx, m.secretStore, authID)
+	oldToken, err := auth.reveal(persistCtx, m.secretStore)
 	if err != nil {
 		return nil, fmt.Errorf("reveal prior Kubernetes auth token: %w", err)
 	}
-	nonce, err := revealGlobalSecret(ctx, m.secretStore, nonceID)
+	nonce, err := nonceRef.reveal(persistCtx, m.secretStore)
 	if err != nil {
 		return nil, fmt.Errorf("reveal Kubernetes bootstrap nonce: %w", err)
 	}
 	if nonce != instance.BootstrapNonce {
 		return nil, errors.New("persist Kubernetes remote refresh: bootstrap nonce changed")
 	}
-	if err := m.secretStore.Update(ctx, authID, &secrets.UpdateSecretRequest{Value: &instance.AuthToken}); err != nil {
+	if err := m.secretStore.Update(auth.context(persistCtx), auth.id, &secrets.UpdateSecretRequest{Value: &instance.AuthToken}); err != nil {
 		return nil, fmt.Errorf("rotate Kubernetes auth token: %w", err)
 	}
+	restore := func(ctx context.Context) error {
+		return m.secretStore.Update(auth.context(ctx), auth.id, &secrets.UpdateSecretRequest{Value: &oldToken})
+	}
+	return m.persistKubernetesRefreshInventory(persistCtx, execution, instance, restore)
+}
+
+func (m *Manager) persistKubernetesRefreshInventory(
+	persistCtx context.Context,
+	execution *AgentExecution,
+	instance *ExecutorInstance,
+	restoreToken func(context.Context) error,
+) (func(context.Context) error, error) {
 	rollbackMetadata := execution.mergeMetadataWithRollback(kubernetesRefreshMetadata(instance.Metadata))
-	if err := m.persistExecutorRunningResult(ctx, execution); err != nil {
+	restore := func(ctx context.Context) error {
 		rollbackMetadata()
-		restoreErr := m.secretStore.Update(ctx, authID, &secrets.UpdateSecretRequest{Value: &oldToken})
-		return nil, errors.Join(fmt.Errorf("persist Kubernetes refreshed inventory: %w", err), restoreErr)
+		if restoreToken != nil {
+			return restoreToken(ctx)
+		}
+		return nil
+	}
+	if err := m.persistExecutorRunningResult(persistCtx, execution); err != nil {
+		restoreCtx, cancelRestore := kubernetesDurableContext(persistCtx)
+		defer cancelRestore()
+		return nil, errors.Join(fmt.Errorf("persist Kubernetes refreshed inventory: %w", err), restore(restoreCtx))
 	}
 	rollback := func(rollbackCtx context.Context) error {
-		rollbackMetadata()
 		durableRollbackCtx, cancelRollback := kubernetesDurableContext(rollbackCtx)
 		defer cancelRollback()
-		secretErr := m.secretStore.Update(
-			durableRollbackCtx, authID, &secrets.UpdateSecretRequest{Value: &oldToken},
-		)
+		secretErr := restore(durableRollbackCtx)
 		rowErr := m.persistExecutorRunningResult(durableRollbackCtx, execution)
 		return errors.Join(secretErr, rowErr)
 	}

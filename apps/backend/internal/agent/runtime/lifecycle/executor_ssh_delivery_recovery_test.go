@@ -181,14 +181,14 @@ func TestSSHLiveDeliveryRecoveryManagerReconcilesOriginalOwner(t *testing.T) {
 	mgr := newTestManager(t)
 	mgr.executorRegistry = NewExecutorRegistry(newTestLogger())
 	mgr.executorRegistry.Register(rt)
-	mgr.secretStore = &mockSecretStore{store: map[string]string{"test-auth": "refreshed-auth-token"}}
+	mgr.secretStore = &mockSecretStore{store: map[string]string{kubernetesRuntimeSecretID(record.AgentExecutionID, runtimeAuthKind): "refreshed-auth-token"}}
 	writer := &captureExecutorRunningWriter{prior: record}
 	mgr.SetExecutorRunningWriter(writer)
 	execution := &AgentExecution{ID: record.AgentExecutionID, TaskID: record.TaskID, SessionID: record.SessionID, RuntimeName: record.Runtime,
 		WorkspacePath: "/remote/task", ACPSessionID: "native-conversation-ssh", agentctl: instance.Client,
 		DeliveryMode: DurableDeliveryV1, DeliveryIncarnationID: "incarnation-ssh", DeliveryHarnessGeneration: 1, DeliveryStreamID: "stream-ssh", promptGeneration: 1}
 	execution.metadata = cloneSSHMetadata(instance.Metadata)
-	execution.setMetadataValue(MetadataKeyAuthTokenSecret, "test-auth")
+	execution.setMetadataValue(MetadataKeyAuthTokenSecret, kubernetesRuntimeSecretID(record.AgentExecutionID, runtimeAuthKind))
 	execution.setDeliverySubmissionID("prompt-ssh")
 	execution.SetWorkspaceStream(stale)
 	require.NoError(t, mgr.executionStore.Add(execution))

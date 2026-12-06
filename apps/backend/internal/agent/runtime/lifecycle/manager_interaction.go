@@ -1690,7 +1690,7 @@ func (m *Manager) StopAgentWithReason(ctx context.Context, executionID string, r
 	stopWatch.advance(stopWaitRuntimeCleanup)
 	if execution.RuntimeName == executor.NameKubernetes && (backendForce || shouldRunExecutorCleanup(reason)) {
 		cleanupCtx, cancelCleanup := kubernetesDurableContext(ctx)
-		err := m.deleteKubernetesRuntimeSecrets(cleanupCtx, execution.MetadataSnapshot())
+		err := m.deleteKubernetesRuntimeSecrets(cleanupCtx, buildRunningFromExecution(execution, nil))
 		cancelCleanup()
 		if err != nil {
 			return fmt.Errorf("delete runtime secrets for execution %s: %w", executionID, err)
