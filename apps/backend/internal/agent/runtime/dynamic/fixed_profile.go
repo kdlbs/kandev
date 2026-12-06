@@ -47,6 +47,9 @@ func (e *Engine) CandidateSuspension(candidate Candidate, now time.Time) (Suspen
 		return Suspension{}, false
 	}
 	snapshot, ok := e.circuits.ActiveSuspension(candidate.BindingKey, now)
+	if !ok && candidate.ProviderUsageUntil != nil {
+		snapshot, ok = usageCircuit(candidate.BindingKey, now, candidate.ProviderUsageUntil(now))
+	}
 	if !ok {
 		return Suspension{}, false
 	}

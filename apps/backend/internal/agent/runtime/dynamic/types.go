@@ -42,6 +42,7 @@ var (
 )
 
 type Candidate struct {
+	ProviderUsageUntil    func(time.Time) time.Time
 	KeywordContextEnabled bool
 	KeywordAccountID      string
 	ModelID               string

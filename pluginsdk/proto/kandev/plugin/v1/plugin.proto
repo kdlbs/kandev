@@ -3,6 +3,7 @@ syntax = "proto3";
 package kandev.plugin.v1;
 
 import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/kdlbs/kandev/pluginsdk/proto/kandev/plugin/v1;pluginv1";
 
@@ -136,6 +137,7 @@ message NotificationConfigurationResponse {
 // the relevant service (never a repository directly); write handlers call
 // service methods that publish task.* events (never repository.TaskRepository).
 service Host {
+  rpc ReportProviderUsage(ProviderUsageSnapshot) returns (ReportProviderUsageResponse);
   rpc GetCapabilityContext(GetCapabilityContextRequest) returns (GetCapabilityContextResponse);
   rpc UpdateTaskExact(UpdateTaskExactRequest) returns (UpdateTaskExactResponse);
   rpc CreateTaskExact(CreateTaskExactRequest) returns (CreateTaskExactResponse);
@@ -3052,3 +3054,28 @@ message ListSessionTurnsExactResponse {
   repeated SessionTurnObservation items = 1;
   ExactReadPageInfo page_info = 2;
 }
+
+// A full replacement of the reporting plugin's observations.
+message ProviderUsageSnapshot {
+  repeated ProviderUsageObservation providers = 1;
+}
+
+message ProviderUsageObservation {
+  string provider_id = 1;
+  string account_key = 2;
+  google.protobuf.Timestamp fetched_at = 3;
+  google.protobuf.Timestamp expires_at = 4;
+  string availability_state = 5;
+  repeated ProviderUsageWindow windows = 6;
+}
+
+message ProviderUsageWindow {
+  string window_id = 1;
+  optional double utilization = 2;
+  google.protobuf.Timestamp resets_at = 3;
+  optional double used = 4;
+  optional double limit = 5;
+  repeated string models = 6;
+}
+
+message ReportProviderUsageResponse {}
