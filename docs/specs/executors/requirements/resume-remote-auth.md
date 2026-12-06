@@ -24,6 +24,7 @@ Remote sessions need their selected environment credentials after resume as well
 - **AC-EXECUTORS-RESUME-REMOTE-AUTH-001.2:** A resumed session using a selected GitHub CLI token shall retain that token for GitHub operations and its runtime environment without requesting a managed GitHub lease. Managed authentication without an explicit token shall retain its existing lease behavior.
 - **AC-EXECUTORS-RESUME-REMOTE-AUTH-001.3:** Resume shall retain recorded Kubernetes executor, profile, and workload identity. Local and worktree sessions shall retain their existing credential behavior. Secret reads shall retain the caller's visibility and scope; unreadable remote authentication selections shall retain fresh-launch handling.
 - **AC-EXECUTORS-RESUME-REMOTE-AUTH-001.4:** On Kubernetes resume, remote authentication methods shall reflect the current selection of the recorded profile. An empty selection or deleted recorded profile shall not restore an earlier binding from persisted session or runtime metadata.
+- **AC-EXECUTORS-RESUME-REMOTE-AUTH-001.5:** The `agentctl` auth token, bootstrap nonce, and container control token that Kandev stores for a runtime shall be readable, updatable, and deletable by the lifecycle manager regardless of which user launched the session. Resuming a session as a different authorized user shall find the runtime's stored token, and stopping or cleaning up the runtime shall delete it. These runtime secrets shall not be visible as user secrets, and user secret visibility shall not change.
 
 ## Out of scope
 

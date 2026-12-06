@@ -371,7 +371,7 @@ func (m *Manager) persistActiveKubernetesRefresh(
 	}
 	persistCtx, cancelPersist := kubernetesDurableContext(ctx)
 	defer cancelPersist()
-	ctx = persistCtx
+	ctx = runtimeSecretContext(persistCtx)
 	oldMetadata := execution.MetadataSnapshot()
 	authID := getMetadataString(oldMetadata, MetadataKeyAuthTokenSecret)
 	nonceID := getMetadataString(oldMetadata, MetadataKeyBootstrapNonceSecret)

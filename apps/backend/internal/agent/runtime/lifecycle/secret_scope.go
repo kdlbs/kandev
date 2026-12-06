@@ -4,8 +4,18 @@ import (
 	"context"
 	"errors"
 
+	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/secrets"
 )
+
+// runtimeSecretContext returns the caller context for the lifecycle manager's
+// own runtime secrets. They belong to the runtime, not to the user who
+// launched it, so they are written unowned and read, updated and deleted
+// without per-user scoping. Who may resume a session is decided by the API
+// layer.
+func runtimeSecretContext(ctx context.Context) context.Context {
+	return authn.WithIdentity(ctx, authn.Identity{Synthetic: true})
+}
 
 func revealGlobalSecret(ctx context.Context, store secrets.SecretStore, id string) (string, error) {
 	if store == nil {

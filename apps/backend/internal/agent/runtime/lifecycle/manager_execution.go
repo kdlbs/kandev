@@ -1899,6 +1899,7 @@ func (m *Manager) persistRuntimeSecretResult(
 	if instance == nil || execution == nil || m.secretStore == nil {
 		return false, errors.New("runtime secret persistence is unavailable")
 	}
+	ctx = runtimeSecretContext(ctx)
 	if getMetadataBool(instance.Metadata, metadataKubernetesTaskOwned) {
 		// The shared control connection owns token rotation. A session snapshot
 		// must not overwrite a newer token published by a sibling refresh.
@@ -1955,6 +1956,7 @@ func (m *Manager) deleteCreatedRuntimeSecrets(
 	execution *AgentExecution,
 	createdByMetadataKey map[string]bool,
 ) error {
+	ctx = runtimeSecretContext(ctx)
 	var cleanupErrs []error
 	for metadataKey, created := range createdByMetadataKey {
 		if !created {
@@ -1983,6 +1985,7 @@ func (m *Manager) deleteKubernetesRuntimeSecrets(ctx context.Context, metadata m
 	if m.secretStore == nil {
 		return errors.New("delete Kubernetes runtime secrets: secret store is unavailable")
 	}
+	ctx = runtimeSecretContext(ctx)
 	var deleteErrs []error
 	for _, secretID := range secretIDs {
 		if secretID == "" {
@@ -2042,7 +2045,7 @@ func (m *Manager) revealRuntimeSecretValue(ctx context.Context, metadata map[str
 	if m.secretStore == nil {
 		return "", errors.New("runtime secret store is unavailable")
 	}
-	value, err := revealGlobalSecret(ctx, m.secretStore, secretID)
+	value, err := revealGlobalSecret(runtimeSecretContext(ctx), m.secretStore, secretID)
 	if err != nil {
 		return "", fmt.Errorf("reveal runtime secret %q: %w", metadataKey, err)
 	}
@@ -2070,7 +2073,7 @@ func (m *Manager) revealContainerControlAuthToken(ctx context.Context, metadata 
 	if m.secretStore == nil {
 		return "", errors.New("container control-token secret store is unavailable")
 	}
-	token, err := revealGlobalSecret(ctx, m.secretStore, secretID)
+	token, err := revealGlobalSecret(runtimeSecretContext(ctx), m.secretStore, secretID)
 	if err != nil {
 		return "", fmt.Errorf("reveal container control token: %w", err)
 	}
