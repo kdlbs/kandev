@@ -44,6 +44,7 @@ Kubernetes credentials consistent during refresh, recovery, and final cleanup.
 1. Launch omits the three reserved runtime slots from profile and task metadata. Verify the exact ID against the admitted owner and credential kind before privileged reads, creates, overwrites, or deletions. Exercise SSH resume with both a new row and an existing user-owned deterministic row. Keep legacy UUID reads in request scope. For Docker, verify the recorded container on launch and workspace recreation and exercise the reuse-only session-token fallback.
 2. Both Kubernetes refresh restore paths use the validated token reference and an internal credential context. The forward inventory write in `persistActiveKubernetesRefresh` uses `persistCtx`. The rollback inventory write uses `durableRollbackCtx`. Check the token and inventory after a failed forward inventory write and after a pre-publication commit failure.
 3. Exercise resumable and terminal stops through `StopAgentWithReason` for session-owned Kubernetes. Exercise shared Kubernetes attachment, token recovery, and environment cleanup with existing user-owned rows. A sibling stop retains the shared rows. Final cleanup removes the verified rows only after the owning resources are gone.
+4. For AC-EXECUTORS-RESUME-REMOTE-AUTH-001.5, suspend a task-owned Sandbox and resume on its replacement Pod. Check that authentication rotates the token in the same environment-owned row. Check that the environment records the new Pod UID after reconnect.
 
 ## Verification
 
@@ -55,6 +56,7 @@ packages. Record the command, working directory, and observed result each time.
 (cd apps/backend && GOMAXPROCS=4 go test -trimpath ./internal/orchestrator/executor -run '^TestApplyProfileOmitsRuntimeCredentialReferences$' -count=1)
 (cd apps/backend && GOMAXPROCS=4 go test -trimpath -v ./internal/agent/runtime/lifecycle ./internal/orchestrator/executor -timeout=5m)
 (cd apps/backend && GOMAXPROCS=2 go test -trimpath ./internal/agent/runtime/lifecycle -run 'Test(KubernetesEnvironmentSecretsResolveAcrossUsers|StopAgentWithReasonRuntimeSecretTeardown|DeleteKubernetesRuntimeSecretsDerivesCanonicalRefsForProvisionalInventory|StopKubernetesExecutionDeletesRuntimeSecretsAfterRequestCancellation)' -count=1 -timeout=60s)
+(cd apps/backend && GOMAXPROCS=4 go test -trimpath -race -count=1 -timeout=3m -run '^(TestKubernetesSandbox|TestKubernetesTaskPod|TestKubernetesFinalStop|TestPluginRemoteRecoveryRefusalReportsLatestFailure|TestRuntimeSecretsResolveAcrossUsers|TestApplyProfileOmitsRuntimeCredentialReferences)' ./internal/agent/runtime/lifecycle ./internal/orchestrator/executor)
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 git diff --check -- docs/specs/executors/requirements/resume-remote-auth.md docs/specs/executors/system-design/resume-remote-auth.md docs/plans/runtime-secret-owner-scope
@@ -126,3 +128,7 @@ None.
 - `python3 scripts/list-docs.py validate` and
   `python3 scripts/lint-spec-files.py --all` passed. The scoped diff check
   passed.
+- The Sandbox replacement regression reproduced the credential-owner error.
+  After the fix, the focused race tests passed in 11.697 seconds for lifecycle
+  and 1.085 seconds for the orchestrator executor. They covered Sandbox token
+  rotation, shared Pod attachment, and plugin recovery diagnostics.

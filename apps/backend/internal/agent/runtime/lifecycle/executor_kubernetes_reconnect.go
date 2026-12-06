@@ -60,6 +60,9 @@ func (r *KubernetesExecutor) reconnect(
 	if err != nil {
 		return nil, err
 	}
+	// Control authentication uses the recorded identity until the verified Pod is connected.
+	req.Metadata[MetadataKeyKubernetesPodUID] = string(pod.UID)
+	req.Metadata[MetadataKeyKubernetesPodName] = pod.Name
 	r.replaceSession(req.InstanceID, &kubernetesSession{
 		runtime: runtime, forward: forward, client: client,
 		request:      cloneKubernetesCreateRequest(req),

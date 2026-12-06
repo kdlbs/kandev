@@ -133,6 +133,38 @@ func TestKubernetesFinalStopSuspendsSandboxAndCanBeRetried(t *testing.T) {
 	require.Empty(t, record.OperationID, "the task destroyer can claim inventory after session stop")
 }
 
+func TestKubernetesSandboxResumeRotatesControlTokenForReplacementPod(t *testing.T) {
+	ctx := t.Context()
+	f, cluster := newSandboxTaskPodFixture(t)
+	first := startSandboxTaskPod(t, f, 1)
+	root, err := cluster.Resource(kubeexecutor.SandboxResource).Namespace(f.resources.pod.Namespace).
+		Get(ctx, getMetadataString(first.Metadata, MetadataKeyKubernetesSandboxRootName), metav1.GetOptions{})
+	require.NoError(t, err)
+	installSandboxTestReconciliation(t, cluster, f.resources, root, f.resources.pod.DeepCopy())
+	require.NoError(t, f.runtime.StopInstance(ctx, first, true))
+	require.Nil(t, f.resources.pod)
+	f.control.reboot()
+
+	req := sandboxTaskPodRequest(1)
+	req.InstanceID = "resumed-execution"
+	req.PreviousExecutionID = first.InstanceID
+	for key, value := range first.Metadata {
+		req.Metadata[key] = value
+	}
+	resumed, err := f.runtime.CreateInstance(ctx, req)
+	require.NoError(t, err)
+	require.NotEqual(t, first.Metadata[MetadataKeyKubernetesPodUID], resumed.Metadata[MetadataKeyKubernetesPodUID])
+	require.NotEqual(t, first.AuthToken, resumed.AuthToken)
+
+	record, err := f.repo.GetKubernetesEnvironment(ctx, req.TaskEnvironmentID)
+	require.NoError(t, err)
+	require.Equal(t, resumed.Metadata[MetadataKeyKubernetesPodUID], record.Metadata[MetadataKeyKubernetesPodUID])
+	require.Equal(t, first.Metadata[MetadataKeyAuthTokenSecret], record.ControlSecretID)
+	token, err := f.secretStore.Reveal(ctx, record.ControlSecretID)
+	require.NoError(t, err)
+	require.Equal(t, resumed.AuthToken, token)
+}
+
 func TestKubernetesSandboxUnavailableWorkerDoesNotBlockFinalStop(t *testing.T) {
 	for _, test := range []struct {
 		name   string
