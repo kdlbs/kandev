@@ -68,6 +68,7 @@ for (const editAfterReturn of [false, true]) {
     const name = testPage.locator("input").and(testPage.getByRole("textbox"));
     const description = testPage.getByPlaceholder("Add a description...");
     const save = testPage.getByRole("button", { name: "Save", exact: true });
+    const saving = testPage.getByRole("button", { name: "Saving...", exact: true });
     const newName = "Updated Orchard Survey";
     const newDescription = "Record the orchard trail markers.";
     const projectPath = new RegExp(`/api/v1/office/projects/${firstId}$`);
@@ -90,8 +91,8 @@ for (const editAfterReturn of [false, true]) {
       await expect(officeTopbarTitle(testPage)).toHaveText(harbor.name);
       await testPage.getByRole("button", { name: orchard.name, exact: true }).click();
       await expect(name).toHaveValue(orchard.name);
-      await expect(save).toBeVisible();
-      await expect(save).toBeDisabled();
+      await expect(saving).toBeVisible();
+      await expect(saving).toBeDisabled();
       if (editAfterReturn) await description.fill(newDescription);
 
       const saved = waitForHttp(testPage, "PATCH", projectPath);

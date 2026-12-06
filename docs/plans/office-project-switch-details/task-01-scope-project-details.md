@@ -90,10 +90,13 @@ does not contain the project. They also cover the pending save lock after a
 route change.
 
 The focused store test passed with 10 tests. The web typecheck, lint, and
-`git diff --check` passed. Two Chromium attempts stopped before browser tests.
-The first backend build ran out of `/tmp` space. The second failed during
-linking while another process ran `go clean -cache`. The E2E cases remain
-unverified.
+`git diff --check` passed. Two local Chromium attempts stopped before browser
+tests. The first backend build ran out of `/tmp` space. The second failed
+during linking while another process ran `go clean -cache`.
+
+The GitHub E2E run caught an assertion mismatch. While a save is pending, the
+button label is `Saving...`, not `Save`. The spec now checks the pending label
+and disabled state. The new CI run must confirm the change.
 
 From the repository root, run these checks:
 
