@@ -329,3 +329,28 @@ export async function assertRetentionRecoveryControls(
     )
     .toBe(true);
 }
+
+export async function deleteRetentionTaskAfterTest(
+  api: ApiClient,
+  backend: BackendContext,
+  taskId: string,
+) {
+  const db = new DatabaseSync(path.join(backend.tmpDir, "kandev.db"));
+  let hasOpenRecoveryBlock = false;
+  try {
+    const row = db
+      .prepare(
+        "SELECT EXISTS (SELECT 1 FROM session_recovery_blocks b JOIN task_sessions s ON s.id = b.session_id WHERE s.task_id = ? AND b.state = 'open') AS found",
+      )
+      .get(taskId) as { found: number };
+    hasOpenRecoveryBlock = Number(row.found) > 0;
+  } finally {
+    db.close();
+  }
+  // The recovery-control test deliberately ends with an unresolved block
+  // after an unconfirmed stop. This per-test backend is disposable. Keep its
+  // fail-closed state until fixture teardown instead of forcing task deletion.
+  if (!hasOpenRecoveryBlock) {
+    await api.deleteTask(taskId, { discardWorktreeChanges: true });
+  }
+}

@@ -326,16 +326,28 @@ ui:
 
 config_schema:
   type: object
-  required: ["api_token"]
+  required: ["numbers_format"]
+  x-kandev-settings:
+    order: [numbers_format, advanced_note]
+    advanced: [numbers_format, advanced_note]
   properties:
     api_token:
       type: string
       title: "API token"
       description: "Secret token; masked on the operator API, delivered to the plugin via the Host GetConfig RPC."
       secret: true
+    numbers_format:
+      type: string
+      title: "Numbers format"
+      description: "First-time default used by the Save defaults flow."
+      enum: ["inline", "compact"]
+      default: "inline"
     greeting:
       type: string
       title: "Greeting"
+    advanced_note:
+      type: string
+      title: "Advanced note"
     agent_profile:
       type: string
       format: agent-profile

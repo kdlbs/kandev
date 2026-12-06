@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { StateProvider } from "@/components/state-provider";
 import { SettingsSaveProvider } from "@/components/settings/settings-save-provider";
@@ -8,13 +8,21 @@ import {
   createExecutor,
   createExecutorProfile,
   deleteExecutor,
+  fetchLocalGitIdentity,
+  listRemoteCredentials,
 } from "@/lib/api/domains/settings-api";
+import { listAgentConfigBundles } from "@/lib/api/domains/agent-config-api";
 import { testRemoteDockerConnection } from "@/lib/api/domains/remote-docker-api";
 
 vi.mock("@/lib/api/domains/settings-api", () => ({
   createExecutor: vi.fn(),
   createExecutorProfile: vi.fn(),
   deleteExecutor: vi.fn(),
+  fetchLocalGitIdentity: vi.fn(),
+  listRemoteCredentials: vi.fn(),
+}));
+vi.mock("@/lib/api/domains/agent-config-api", () => ({
+  listAgentConfigBundles: vi.fn(),
 }));
 vi.mock("@/lib/api/domains/remote-docker-api", () => ({
   testRemoteDockerConnection: vi.fn(),
@@ -75,6 +83,16 @@ function renderPage() {
   );
 }
 
+beforeEach(() => {
+  vi.mocked(fetchLocalGitIdentity).mockResolvedValue({
+    user_name: "",
+    user_email: "",
+    detected: false,
+  });
+  vi.mocked(listRemoteCredentials).mockResolvedValue({ auth_specs: [] });
+  vi.mocked(listAgentConfigBundles).mockResolvedValue({ bundles: [] });
+});
+
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
@@ -105,5 +123,22 @@ describe("RemoteDockerCreatePage save", () => {
 
     await waitFor(() => expect(push).toHaveBeenCalledWith("/settings/executors/profile-1"));
     expect(vi.mocked(deleteExecutor)).not.toHaveBeenCalled();
+  });
+
+  it("writes the selected auth mode only in the profile create call", async () => {
+    vi.mocked(createExecutor).mockResolvedValue(EXECUTOR);
+    vi.mocked(createExecutorProfile).mockResolvedValue(PROFILE);
+
+    renderPage();
+    fireEvent.click(await screen.findByText("Use remote host credentials"));
+    await testTrustAndSave();
+
+    await waitFor(() =>
+      expect(vi.mocked(createExecutorProfile)).toHaveBeenCalledWith(
+        EXECUTOR_ID,
+        expect.objectContaining({ config: expect.objectContaining({ auth_mode: "executor" }) }),
+      ),
+    );
+    expect(vi.mocked(createExecutor).mock.calls[0][0].config).not.toHaveProperty("auth_mode");
   });
 });

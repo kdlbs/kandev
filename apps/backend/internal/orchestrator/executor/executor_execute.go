@@ -2,6 +2,8 @@ package executor
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"maps"
@@ -16,6 +18,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/planinjection"
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
+	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/constants"
 	"github.com/kandev/kandev/internal/common/subproc"
 	"github.com/kandev/kandev/internal/gitconfigenv"
@@ -165,6 +168,33 @@ func (e *Executor) resolveTaskSessionMCPMode(ctx context.Context, taskID string,
 	return "", nil
 }
 
+// resolveSessionMCPProfile adds agent-specific capabilities to the task
+// session profile. Every profile sent to a session or used for its prompt
+// comes from here.
+func (e *Executor) resolveSessionMCPProfile(ctx context.Context, taskID string, session *models.TaskSession, allowTitleTool bool) (mcpprofile.Context, error) {
+	profile, err := e.resolveTaskSessionMCPProfile(ctx, taskID, session, allowTitleTool)
+	if err != nil {
+		return profile, err
+	}
+	return reconcilePostMessageCapability(profile, session), nil
+}
+
+// claudeACPAgentID is the agent type whose model API path summarizes prose
+// written between tool calls.
+const claudeACPAgentID = "claude-acp"
+
+// reconcilePostMessageCapability offers post_message_kandev exactly when the
+// session's current agent is Claude ACP and the profile can ask operator
+// questions. A profile prepared for a different agent is corrected here.
+func reconcilePostMessageCapability(profile mcpprofile.Context, session *models.TaskSession) mcpprofile.Context {
+	eligible := session != nil && profile.HasCapability(mcpprofile.CapabilityUserQuestion) &&
+		models.StringFromAny(session.AgentProfileSnapshot["agent_name"]) == claudeACPAgentID
+	if eligible {
+		return profile.WithCapability(mcpprofile.CapabilityPostMessage)
+	}
+	return profile.WithoutCapability(mcpprofile.CapabilityPostMessage)
+}
+
 func (e *Executor) resolveTaskSessionMCPProfile(ctx context.Context, taskID string, session *models.TaskSession, allowTitleTool bool) (mcpprofile.Context, error) {
 	task, err := e.repo.GetTask(ctx, taskID)
 	notFound := errors.Is(err, repoerrors.ErrTaskNotFound)
@@ -251,7 +281,7 @@ func (e *Executor) ResolveTaskSessionMCPProfile(
 	session *models.TaskSession,
 	allowTitleTool bool,
 ) (mcpprofile.Context, error) {
-	return e.resolveTaskSessionMCPProfile(ctx, taskID, session, allowTitleTool)
+	return e.resolveSessionMCPProfile(ctx, taskID, session, allowTitleTool)
 }
 
 func (e *Executor) withTaskCapabilities(profile mcpprofile.Context) mcpprofile.Context {
@@ -850,10 +880,11 @@ func (e *Executor) reelectFailedTaskEnvironmentForLaunch(
 	return nil, notAttachable
 }
 
-// taskEnvironmentHasWorkspaceResources reports physical workspace evidence on
+// taskEnvironmentHasWorkspaceResources includes a recorded preparation root
+// when checking physical workspace evidence on
 // an environment: a workspace path, container, sandbox, or live repository row.
 func taskEnvironmentHasWorkspaceResources(env *models.TaskEnvironment) bool {
-	if env.WorkspacePath != "" || env.ContainerID != "" || env.SandboxID != "" {
+	if env.WorktreePreparationRoot != "" || env.WorkspacePath != "" || env.ContainerID != "" || env.SandboxID != "" {
 		return true
 	}
 	for _, repo := range env.Repos {
@@ -1312,10 +1343,11 @@ func (e *Executor) classifyFailedSessionLaunchWrite(
 		)
 	}
 	return fmt.Errorf(
-		"session %s state changed from %s to %s before runtime persistence",
+		"session %s state changed from %s to %s before runtime persistence: %w",
 		session.ID,
 		expected,
 		current.State,
+		ErrSessionStateChangedBeforeStart,
 	)
 }
 
@@ -2145,6 +2177,16 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 		if session.TaskID != task.ID {
 			return nil, fmt.Errorf("session does not belong to task")
 		}
+		expectedStartState := session.State
+		if startAgent && opts.RequiredSessionState != nil {
+			expectedStartState = *opts.RequiredSessionState
+			if session.State != expectedStartState {
+				return nil, fmt.Errorf(
+					"%w: session %s changed from required %s to %s before executor admission",
+					ErrSessionStateChangedBeforeStart, session.ID, expectedStartState, session.State,
+				)
+			}
+		}
 		if e.executorAdmission != nil {
 			ctx, err = e.executorAdmission(ctx, session.ID, executorID, session.ExecutorProfileID)
 			if err != nil {
@@ -2205,6 +2247,8 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 			}
 			opts.McpProfile = &profileContext
 		}
+		reconciledProfile := reconcilePostMessageCapability(*opts.McpProfile, session)
+		opts.McpProfile = &reconciledProfile
 
 		if running != nil && running.ExecutionProfileID != "" &&
 			running.ExecutionProfileID != agentProfileID {
@@ -2424,7 +2468,7 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 				launchCtx, task, session, prompt, startAgent, opts.McpMode, req,
 				opts.OnExecutionAdmitted, opts.OnStartAttemptClaimed, opts.BeforeInitialPromptDispatch,
 				opts.OnInitialPromptAccepted, opts.OnInitialPromptFailed,
-				opts.RefuseIfAgentRunning, opts.TurnID,
+				opts.RefuseIfAgentRunning, expectedStartState, opts.TurnID,
 			)
 			switch {
 			case errors.Is(existingErr, ErrStaleExecution) || errors.Is(existingErr, ErrAgentCommandMissing):
@@ -2459,7 +2503,7 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 		}
 
 		// Call the AgentManager to launch the container
-		resp, err := e.agentManager.LaunchAgent(launchCtx, req)
+		resp, err := e.launchAgentWithWorktreePreparation(launchCtx, task, existingEnv, req)
 		if err != nil || resp == nil {
 			if err == nil {
 				err = errors.New("agent launch returned no response")
@@ -2513,7 +2557,7 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 			e.captureBaseCommit(captureCtx, sid)
 		}(sessionID)
 
-		execution, finalizeErr := e.finalizeLaunch(launchCtx, task, session, agentProfileID, sessionID, primaryRepo, resp, startAgent, execCfg, req.WorkspaceInventoryRecoveryReceipt)
+		execution, finalizeErr := e.finalizeLaunch(launchCtx, task, session, agentProfileID, sessionID, primaryRepo, resp, startAgent, expectedStartState, execCfg, req.WorkspaceInventoryRecoveryReceipt)
 		if releaseErr := releaseSelectedWorktreeRecovery(ctx, &recoveryAdmission); releaseErr != nil {
 			if finalizeErr == nil {
 				finalizeErr = fmt.Errorf("release worktree recovery admission: %w", releaseErr)
@@ -2739,16 +2783,40 @@ func (e *Executor) handleLaunchFailure(
 	changed, failureStamp, safeErr := e.transitionLaunchFailure(
 		failCtx, taskID, sessionID, repositoryID, taskRepositoryID, launchErr, nil,
 	)
-	if changed {
-		if updateErr := e.updateTaskState(failCtx, taskID, v1.TaskStateFailed); updateErr != nil {
-			e.logger.Warn("failed to mark task as failed after launch error",
-				zap.String("task_id", taskID),
-				zap.Error(updateErr))
-		} else if startAgent && e.onLaunchFailureRecorded != nil {
-			e.onLaunchFailureRecorded(failCtx, taskID, sessionID, safeErr, failureStamp)
-		}
+	if !changed {
+		return safeErr
+	}
+	if updateErr := e.reconcileTaskStateAfterLaunchFailure(failCtx, taskID, sessionID); updateErr != nil {
+		e.logger.Warn("failed to mark task as failed after launch error",
+			zap.String("task_id", taskID),
+			zap.Error(updateErr))
+	} else if startAgent && e.onLaunchFailureRecorded != nil {
+		// A task that was already FAILED still passes its recorded failure to
+		// the retry scheduler, which applies the existing retry budget.
+		e.onLaunchFailureRecorded(failCtx, taskID, sessionID, safeErr, failureStamp)
 	}
 	return safeErr
+}
+
+// reconcileTaskStateAfterLaunchFailure records FAILED only while the failed
+// session still owns the primary role. The orchestrator callback publishes the
+// state change; the repository CAS is the fallback for adapters without it.
+func (e *Executor) reconcileTaskStateAfterLaunchFailure(ctx context.Context, taskID, sessionID string) error {
+	if e.onEarlyLaunchTaskStateReconcile != nil {
+		return e.onEarlyLaunchTaskStateReconcile(ctx, taskID, sessionID, v1.TaskStateFailed)
+	}
+	updater, ok := e.repo.(primarySessionTaskStateStore)
+	if !ok {
+		// Older repository adapters may not expose the primary-aware extension.
+		// Preserve terminal failure behavior while those adapters migrate; the
+		// production adapter takes the guarded path above.
+		_, _, err := e.repo.UpdateTaskStateIfNotArchived(ctx, taskID, v1.TaskStateFailed)
+		return err
+	}
+	_, _, err := updater.UpdateTaskStateIfPrimarySessionState(
+		ctx, taskID, sessionID, models.TaskSessionStateFailed, v1.TaskStateFailed,
+	)
+	return err
 }
 
 func (e *Executor) workflowParkingSuperseded(
@@ -2811,39 +2879,7 @@ func (e *Executor) handleEarlyLaunchFailure(
 	if !changed {
 		return safeErr
 	}
-	if e.onEarlyLaunchTaskStateReconcile != nil {
-		if err := e.onEarlyLaunchTaskStateReconcile(
-			failCtx, taskID, sessionID, v1.TaskStateFailed,
-		); err != nil {
-			e.logger.Warn("failed to reconcile task after early launch error",
-				zap.String("task_id", taskID),
-				zap.String("session_id", sessionID),
-				zap.Error(err))
-		}
-		return safeErr
-	}
-	updater, ok := e.repo.(primarySessionTaskStateStore)
-	if !ok {
-		// Older repository adapters may not expose the primary-aware extension.
-		// Preserve terminal failure behavior while those adapters migrate; the
-		// production adapter takes the guarded path above.
-		if _, _, err := e.repo.UpdateTaskStateIfNotArchived(
-			failCtx, taskID, v1.TaskStateFailed,
-		); err != nil {
-			e.logger.Warn("failed to mark task after early launch error",
-				zap.String("task_id", taskID),
-				zap.String("session_id", sessionID),
-				zap.Error(err))
-		}
-		return safeErr
-	}
-	if _, _, err := updater.UpdateTaskStateIfPrimarySessionState(
-		failCtx,
-		taskID,
-		sessionID,
-		models.TaskSessionStateFailed,
-		v1.TaskStateFailed,
-	); err != nil {
+	if err := e.reconcileTaskStateAfterLaunchFailure(failCtx, taskID, sessionID); err != nil {
 		e.logger.Warn("failed to mark task as failed after early launch error",
 			zap.String("task_id", taskID),
 			zap.String("session_id", sessionID),
@@ -2858,6 +2894,12 @@ func (e *Executor) transitionLaunchFailure(
 	launchErr error,
 	expectedState *models.TaskSessionState,
 ) (bool, string, error) {
+	// A retryable recovery-guard refusal defers the launch; it is not a
+	// terminal failure of the session or task. The guard releases on its own
+	// once reconciliation resolves, so leave all retained state intact.
+	if agentruntime.IsRetryableSessionRecoveryGuardError(launchErr) {
+		return false, "", routingerr.SanitizeError(launchErr)
+	}
 	if launchSession, ok := WorkflowLaunchFailureOwnershipFromContext(failCtx); ok && launchSession.ID == sessionID {
 		expected := launchSession.State
 		expectedState = &expected
@@ -2901,9 +2943,9 @@ func (e *Executor) transitionLaunchFailure(
 }
 
 // finalizeLaunch persists launch state and returns the resulting TaskExecution.
-func (e *Executor) finalizeLaunch(ctx context.Context, task *v1.Task, session *models.TaskSession, agentProfileID, sessionID string, repoInfo *repoInfo, resp *LaunchAgentResponse, startAgent bool, execCfg executorConfig, workspaceInventoryRecoveryReceipt *models.WorkspaceInventoryRecoveryReceipt) (*TaskExecution, error) {
+func (e *Executor) finalizeLaunch(ctx context.Context, task *v1.Task, session *models.TaskSession, agentProfileID, sessionID string, repoInfo *repoInfo, resp *LaunchAgentResponse, startAgent bool, expectedStartState models.TaskSessionState, execCfg executorConfig, workspaceInventoryRecoveryReceipt *models.WorkspaceInventoryRecoveryReceipt) (*TaskExecution, error) {
 	now := time.Now().UTC()
-	if err := e.persistLaunchState(ctx, task.ID, sessionID, session, resp, startAgent, now); err != nil {
+	if err := e.persistLaunchState(ctx, task.ID, sessionID, session, resp, startAgent, expectedStartState, now); err != nil {
 		e.cleanupUnstartedExecutionAfterPersistError(ctx, sessionID, resp.AgentExecutionID, err)
 		return nil, err
 	}
@@ -3024,6 +3066,96 @@ func assignLaunchTaskEnvironmentID(session *models.TaskSession, existingEnv *mod
 	}
 }
 
+// persistStateLayoutForSession records the resolved layout before a launch may
+// create native state. The closure reads the start-attempt identity from the
+// live session because the launch claims it after this request is built.
+func (e *Executor) persistStateLayoutForSession(session *models.TaskSession) func(context.Context, string) error {
+	if session == nil {
+		return nil
+	}
+	return func(ctx context.Context, layout string) error {
+		// Re-read immediately before the write so the fence uses the current
+		// start attempt and environment binding rather than a snapshot the
+		// launch may have advanced while credentials or the workspace resolved.
+		current, err := e.repo.GetTaskSession(ctx, session.ID)
+		if err != nil {
+			return err
+		}
+		attemptID, _ := session.Metadata[models.SessionMetaKeyAgentStartAttemptID].(string)
+		if attemptID == "" {
+			attemptID, _ = current.Metadata[models.SessionMetaKeyAgentStartAttemptID].(string)
+		}
+		pin := models.TaskSessionStateLayoutPin{
+			SessionID:      current.ID,
+			Layout:         models.TaskSessionStateLayout(layout),
+			ExpectedState:  current.State,
+			StartAttemptID: attemptID,
+			EnvironmentID:  current.TaskEnvironmentID,
+			IncarnationID:  current.QueueIncarnationID,
+		}
+		if pinner, ok := e.repo.(interface {
+			PinTaskSessionStateLayoutIfCurrentAttempt(context.Context, models.TaskSessionStateLayoutPin) (bool, error)
+		}); ok {
+			pinned, err := pinner.PinTaskSessionStateLayoutIfCurrentAttempt(ctx, pin)
+			if err != nil {
+				return err
+			}
+			if !pinned {
+				return fmt.Errorf("%w: session %s state layout was not recorded", models.ErrTaskSessionStateLayoutStale, session.ID)
+			}
+		} else {
+			// Legacy test stores predate the conditional pin. Preserve the
+			// in-memory field so launch tests can still exercise selection.
+			session.StateLayout = models.TaskSessionStateLayout(layout)
+			session.StateLayoutKnown = true
+		}
+		session.StateLayout = models.TaskSessionStateLayout(layout)
+		session.StateLayoutKnown = true
+		return nil
+	}
+}
+
+// durableStateKeepHashes returns every non-deleted session that shares the
+// physical state root. A read failure returns nil so the executor skips the
+// sweep instead of treating an incomplete set as authoritative.
+func (e *Executor) durableStateKeepHashes(ctx context.Context, session *models.TaskSession) []string {
+	if session == nil {
+		return nil
+	}
+	sessions, err := e.repo.ListTaskSessions(ctx, session.TaskID)
+	if err != nil || sessions == nil {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(sessions))
+	hashes := make([]string, 0, len(sessions))
+	add := func(candidates []*models.TaskSession) {
+		for _, candidate := range candidates {
+			if candidate == nil || candidate.ID == "" {
+				continue
+			}
+			if _, ok := seen[candidate.ID]; ok {
+				continue
+			}
+			seen[candidate.ID] = struct{}{}
+			sum := sha256.Sum256([]byte(candidate.ID))
+			hashes = append(hashes, hex.EncodeToString(sum[:16]))
+		}
+	}
+	add(sessions)
+	if session.TaskEnvironmentID != "" {
+		if lister, ok := e.repo.(interface {
+			ListTaskSessionsByTaskEnvironment(context.Context, string) ([]*models.TaskSession, error)
+		}); ok {
+			if envSessions, err := lister.ListTaskSessionsByTaskEnvironment(ctx, session.TaskEnvironmentID); err == nil {
+				add(envSessions)
+			} else {
+				return nil
+			}
+		}
+	}
+	return hashes
+}
+
 // buildLaunchAgentRequest constructs a LaunchAgentRequest for a new session launch,
 // applying executor config, repository/worktree settings, and remote docker URL as needed.
 // allRepos carries every repository for the task in Position order; for single-repo
@@ -3053,6 +3185,15 @@ func (e *Executor) buildLaunchAgentRequest(ctx context.Context, task *v1.Task, s
 		WorkspaceLayout:        task.InitialWorkspaceLayout,
 		WorkspaceReuseRequired: workspaceReuseRequired,
 		McpProviders:           deriveMCPProviders(allRepos),
+		StateLayout:            string(session.StateLayout),
+		StateLayoutKnown:       session.StateLayoutKnown,
+	}
+	if session.StateLayoutKnown && session.StateLayout != "" && !session.StateLayout.Valid() {
+		return nil, executorConfig{}, fmt.Errorf("session %s has invalid state layout %q", session.ID, session.StateLayout)
+	}
+	req.PersistStateLayout = e.persistStateLayoutForSession(session)
+	req.DurableStateKeepHashesFn = func(keepCtx context.Context) ([]string, error) {
+		return e.durableStateKeepHashes(keepCtx, session), nil
 	}
 	if err := e.applyDeliveryIdentity(ctx, req, session); err != nil {
 		return nil, executorConfig{}, err
@@ -3084,6 +3225,11 @@ func (e *Executor) buildLaunchAgentRequest(ctx context.Context, task *v1.Task, s
 		return nil, executorConfig{}, err
 	}
 	req.ExecutorType = execConfig.ExecutorType
+	req.ExecutorProfileConfig = execConfig.ProfileConfig
+	req.ExecutorProfileResolved = execConfig.ProfileResolved
+	req.ExecutorProfileEnvVars = append([]models.ProfileEnvVar(nil), execConfig.ProfileEnvVars...)
+	req.AgentAuthMode = execConfig.AgentAuthMode
+	req.AgentAuthModeExplicit = execConfig.AgentAuthModeExplicit
 	if execConfig.ExecutorID != "" {
 		metadata = execConfig.Metadata
 		req.ExecutorConfig = execConfig.ExecutorCfg
@@ -3110,7 +3256,9 @@ func (e *Executor) buildLaunchAgentRequest(ctx context.Context, task *v1.Task, s
 	// configured profile/secret store rather than from a blanket forward of the
 	// control-plane process env — the SSH executor only forwards req.Env keys.
 	if executorNeedsResolvedCredentials(execConfig.ExecutorType) {
-		e.applyContainerCredentials(ctx, req, metadata)
+		if err := e.applyContainerCredentials(ctx, req, metadata); err != nil {
+			return nil, execConfig, err
+		}
 	}
 	e.injectGitLabWorkspaceCredentials(ctx, req)
 	req.WorktreeBranchTicket = worktree.TicketForBranchName(task.Identifier, metadata)
@@ -3207,8 +3355,8 @@ func mergeEnv(req *LaunchAgentRequest, env map[string]string) {
 }
 
 // applyContainerCredentials resolves explicit profile credentials for remote executors.
-func (e *Executor) applyContainerCredentials(ctx context.Context, req *LaunchAgentRequest, metadata map[string]interface{}) {
-	e.resolveRemoteCredentials(ctx, req, metadata)
+func (e *Executor) applyContainerCredentials(ctx context.Context, req *LaunchAgentRequest, metadata map[string]interface{}) error {
+	return e.resolveRemoteCredentials(ctx, req, metadata)
 }
 
 // buildRepoSpecs converts resolved repoInfos into per-repo launch specs for
@@ -3441,7 +3589,7 @@ func (e *Executor) startAgentOnExistingWorkspace(ctx context.Context, task *v1.T
 		Env:         cloneStringMap(env),
 	}
 	return e.startAgentOnExistingWorkspaceWithRequest(
-		ctx, task, session, prompt, startAgent, mcpMode, request, nil, nil, nil, nil, nil, false, turnIDs...,
+		ctx, task, session, prompt, startAgent, mcpMode, request, nil, nil, nil, nil, nil, false, session.State, turnIDs...,
 	)
 }
 
@@ -3459,6 +3607,7 @@ func (e *Executor) startAgentOnExistingWorkspaceWithRequest(
 	onInitialPromptAccepted func(string),
 	onInitialPromptFailed func(),
 	refuseIfAgentRunning bool,
+	expectedStartState models.TaskSessionState,
 	turnIDs ...string,
 ) (*TaskExecution, error) {
 	executionID, err := e.agentManager.GetExecutionIDForSession(ctx, session.ID)
@@ -3539,7 +3688,7 @@ func (e *Executor) startAgentOnExistingWorkspaceWithRequest(
 	}
 
 	// Transition session to STARTING
-	expectedState := session.State
+	expectedState := expectedStartState
 	now := time.Now().UTC()
 	session.State = models.TaskSessionStateStarting
 	session.ErrorMessage = ""

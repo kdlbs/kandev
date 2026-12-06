@@ -867,13 +867,25 @@ func (s *Service) publishAgentTurnCompleteForTurn(ctx context.Context, payload *
 	// Include the text if available (non-streaming agents flush into Data.Text).
 	// For streaming agents this will be empty — the subscriber falls back to
 	// querying the last session message from the DB.
-	data := map[string]string{
+	data := map[string]interface{}{
 		metaKeyTaskID:         payload.TaskID,
 		metaKeySessionID:      payload.SessionID,
 		"agent_text":          payload.Data.Text,
 		metaKeyAgentID:        payload.AgentID,
 		metaKeyAgentProfileID: payload.AgentProfileID,
 		"turn_id":             turnID,
+	}
+	if payload.ExecutionID != "" {
+		data["agent_execution_id"] = payload.ExecutionID
+	}
+	if payload.RunID != "" {
+		data["run_id"] = payload.RunID
+	}
+	if payload.RunSessionID != "" {
+		data["run_session_id"] = payload.RunSessionID
+	}
+	if payload.RunAttempt > 0 {
+		data["run_attempt"] = payload.RunAttempt
 	}
 	event := bus.NewEvent(events.AgentTurnMessageSaved, "orchestrator", data)
 	if err := s.eventBus.Publish(ctx, events.AgentTurnMessageSaved, event); err != nil {
@@ -2339,6 +2351,11 @@ func (s *Service) maybePromotePrimary(ctx context.Context, taskID, sessionID str
 	if !isTerminalSessionState(newState) {
 		return
 	}
+	if newState == models.TaskSessionStateFailed && s.resumeAttemptInFlight(sessionID) {
+		s.logger.Info("kept primary session after resume rollback",
+			zap.String("task_id", taskID), zap.String("session_id", sessionID))
+		return
+	}
 
 	// Check whether the stopped session is actually the primary
 	sessions, err := s.repo.ListTaskSessions(ctx, taskID)
@@ -2358,20 +2375,17 @@ func (s *Service) maybePromotePrimary(ctx context.Context, taskID, sessionID str
 
 	// Only an active session can inherit the role after a stop. The shared
 	// selector prefers the current step's profile and ranks a parked session
-	// last; a parked session remains eligible when no better active session exists.
-	candidate := s.bestPrimarySessionCandidate(ctx, taskID, sessions, sessionID, true)
-	if candidate != "" {
-		if err := s.SetPrimarySession(ctx, candidate); err != nil {
-			s.logger.Warn("failed to auto-promote primary session",
-				zap.String("task_id", taskID),
-				zap.String("candidate", candidate),
-				zap.Error(err))
-		} else {
-			s.logger.Info("auto-promoted primary session",
-				zap.String("task_id", taskID),
-				zap.String("old_primary", sessionID),
-				zap.String("new_primary", candidate))
-		}
+	// last, but excludes sessions awaiting recovery. With no healthy active
+	// candidate the stopped primary keeps the role for an operator decision.
+	candidate, err := s.promotePrimaryFromRemainingSessions(ctx, taskID, sessionID, true, true)
+	if err != nil {
+		s.logger.Warn("failed to auto-promote primary session",
+			zap.String("task_id", taskID), zap.Error(err))
+	} else if candidate != "" {
+		s.logger.Info("auto-promoted primary session",
+			zap.String("task_id", taskID),
+			zap.String("old_primary", sessionID),
+			zap.String("new_primary", candidate))
 	}
 }
 
@@ -2837,10 +2851,11 @@ func (s *Service) persistFullTaskSessionIfCurrent(
 		)
 	}
 	return fmt.Errorf(
-		"session %s state changed from %s to %s before full-row persistence",
+		"session %s state changed from %s to %s before full-row persistence: %w",
 		session.ID,
 		expected,
 		latest.State,
+		executor.ErrSessionStateChangedBeforeStart,
 	)
 }
 

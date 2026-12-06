@@ -14,6 +14,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/copilotplugins"
 	"github.com/kandev/kandev/internal/agent/docker"
 	"github.com/kandev/kandev/internal/agent/executor"
+	brokerllm "github.com/kandev/kandev/internal/agent/llmproxy"
 	"github.com/kandev/kandev/internal/agent/managedruntime"
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	"github.com/kandev/kandev/internal/agent/registry"
@@ -24,6 +25,7 @@ import (
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
+	"github.com/kandev/kandev/internal/executors/policy"
 	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/worktree"
@@ -50,6 +52,7 @@ const (
 
 // Manager manages agent instance lifecycles
 type Manager struct {
+	executionPolicy          *policy.Policy
 	openCodeCredentialSource openCodeCredentialSource
 	registry                 *registry.Registry
 	eventBus                 bus.EventBus
@@ -86,6 +89,7 @@ type Manager struct {
 
 	// Refactored components for separation of concerns
 	executionStore *ExecutionStore        // Thread-safe execution tracking
+	llmProxyBroker *brokerllm.Broker      // Optional Mechanism A credential broker
 	commandBuilder *CommandBuilder        // Builds agent commands from registry config
 	sessionManager *SessionManager        // Handles ACP session initialization
 	streamManager  *StreamManager         // Manages WebSocket streams
@@ -100,6 +104,10 @@ type Manager struct {
 	workspaceInfoProvider          WorkspaceInfoProvider
 	workspaceRecoveryErrorReporter WorkspaceRecoveryErrorReporter
 	turnChangeCaptureHandler       TurnChangeCaptureHandler
+	// beforeUnnumberedCompletionStoreLock pauses the unowned completion claim
+	// before it reads execution state under the store lock. Tests use it to order
+	// a recovery generation change against a live completion callback.
+	beforeUnnumberedCompletionStoreLock func()
 
 	// taskRuntimeFences serialize runtime creation with task-scoped cleanup.
 	taskRuntimeFences taskRuntimeOwnershipFences
@@ -638,7 +646,7 @@ func (m *Manager) handleInitialPromptFailure(failure InitialPromptFailure) {
 		return
 	}
 	storage, _ := agentctl.StorageDiagnosticFromError(failure.Err)
-	settled := m.handleErrorEvent(execution, agentctl.AgentEvent{
+	settled := m.handleErrorEventWithInitialPromptReservation(execution, agentctl.AgentEvent{
 		Type: toolStatusError,
 		// Preserve the ACP prompt failure. Dynamic profiles classify this exact
 		// provider diagnostic to decide whether a safe pre-result retry or
@@ -649,7 +657,7 @@ func (m *Manager) handleInitialPromptFailure(failure InitialPromptFailure) {
 		SessionID:        failure.SessionID,
 		PromptGeneration: failure.PromptGeneration,
 		TurnID:           failure.TurnID,
-	})
+	}, failure.InitialPromptReservation)
 	if !settled {
 		m.logger.Debug("ignoring superseded initial prompt delivery failure",
 			zap.String("execution_id", failure.ExecutionID),
@@ -781,6 +789,13 @@ func (m *Manager) SetSessionExecAccessChecker(check func(ctx context.Context, se
 // It falls back to the read check when no exec checker is wired, so an
 // unwired build is no more permissive than before this scope existed.
 func (m *Manager) CheckSessionExecAccess(ctx context.Context, sessionID string) error {
+	if m.executionPolicy != nil {
+		if execution, ok := m.executionStore.GetBySessionID(sessionID); ok {
+			if err := m.CheckExecutionPolicy(executionPolicyType(execution)); err != nil {
+				return err
+			}
+		}
+	}
 	if m.sessionExecCheck == nil {
 		return m.CheckSessionAccess(ctx, sessionID)
 	}
@@ -1098,5 +1113,15 @@ func (m *Manager) SetExecutorAdmission(admit func(context.Context, string, strin
 	m.executorAdmission = admit
 	if m.sessionManager != nil {
 		m.sessionManager.executorAdmission = admit
+	}
+}
+
+func (m *Manager) SetExecutionPolicy(p *policy.Policy) {
+	m.executionPolicy = p
+	if m.executorRegistry != nil {
+		backend, _ := m.executorRegistry.GetBackend(executor.NameStandalone)
+		if standalone, ok := backend.(*StandaloneExecutor); ok {
+			standalone.executionPolicy = p
+		}
 	}
 }

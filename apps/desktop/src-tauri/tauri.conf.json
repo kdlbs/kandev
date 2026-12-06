@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Kandev",
-  "version": "0.105.0",
+  "version": "0.106.0",
   "identifier": "dev.kandev.desktop",
   "build": {
     "beforeDevCommand": "pnpm dev:vite",
@@ -24,7 +24,8 @@
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
         "visible": false,
-        "fullscreen": false
+        "fullscreen": false,
+        "dragDropEnabled": false
       }
     ],
     "security": {

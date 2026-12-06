@@ -84,6 +84,9 @@ func (s *sqliteStore) initSchema() error {
 	if err := s.initSharedSchema(); err != nil {
 		return err
 	}
+	if err := s.initLLMProxyHandleSchema(); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -380,6 +383,9 @@ func (s *sqliteStore) deleteWorkspaceSecrets(ctx context.Context, exec sqlx.ExtC
 	if _, err := exec.ExecContext(ctx, s.db.Rebind(`
 		DELETE FROM shared_secret_uses WHERE workspace_id = ?`), workspaceID); err != nil {
 		return fmt.Errorf("delete workspace shared secret uses: %w", err)
+	}
+	if err := s.deleteWorkspaceLLMProxyHandles(ctx, exec, workspaceID); err != nil {
+		return err
 	}
 	_, err := exec.ExecContext(ctx, s.db.Rebind(`
 		DELETE FROM secrets WHERE scope = ? AND workspace_id = ?`), ScopeWorkspace, workspaceID)

@@ -102,7 +102,7 @@ test.describe("mobile session entry recovery", () => {
     expect(proxy.requestCount("message.list")).toBeGreaterThan(readsBeforeRetry);
   });
 
-  test("centers conversation progress during loading and manual recovery", async ({
+  test("centers conversation progress during refresh and manual recovery", async ({
     testPage,
     apiClient,
     seedData,
@@ -119,17 +119,17 @@ test.describe("mobile session entry recovery", () => {
     const session = await openTaskSession(testPage, task.id);
     const chat = session.activeChat();
     try {
-      const loading = chat.getByTestId("session-history-loading");
+      const loading = chat.getByTestId("conversation-refresh-status");
       await expect(loading).toBeVisible();
       await assertVerticalCentersAligned(
         loading.locator(".spinner-grid"),
         loading.locator(":scope > span").nth(1),
-        "mobile loading conversation",
+        "mobile refreshing conversation",
       );
     } finally {
       proxy.releaseHeldResponses("message.list");
     }
-    await expect(chat.getByTestId("session-history-loading")).toHaveCount(0);
+    await expect(chat.getByTestId("conversation-refresh-status")).toHaveCount(0);
     await expect(chat).toContainText("simple mock response", { timeout: 30_000 });
 
     proxy.failResponses("message.list", "Injected alignment test history failure");
@@ -141,7 +141,7 @@ test.describe("mobile session entry recovery", () => {
     proxy.holdResponses("message.list", { sessionId: task.session_id });
     try {
       await unavailable.getByTestId("session-history-retry").click();
-      const retrying = chat.getByTestId("session-history-loading");
+      const retrying = chat.getByTestId("conversation-refresh-status");
       await expect(retrying).toBeVisible();
       await assertVerticalCentersAligned(
         retrying.locator(".spinner-grid"),
@@ -152,7 +152,7 @@ test.describe("mobile session entry recovery", () => {
     } finally {
       proxy.releaseHeldResponses("message.list");
     }
-    await expect(chat.getByTestId("session-history-loading")).toHaveCount(0);
+    await expect(chat.getByTestId("conversation-refresh-status")).toHaveCount(0);
     await expect(chat).toContainText("simple mock response", { timeout: 30_000 });
   });
 });

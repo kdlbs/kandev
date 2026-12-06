@@ -3,7 +3,7 @@
 import { memo } from "react";
 import type { Message } from "@/lib/types/http";
 import { kandevToolStemOf, type ToolCallMetadata } from "@/components/task/chat/types";
-import { extractKandevArgs, extractMcpResult } from "./kandev/parse";
+import { extractKandevArgs, extractMcpResult, hasExplicitMcpError } from "./kandev/parse";
 import { getKandevRenderer } from "./kandev/registry";
 import { PermissionActionRow } from "./permission-action-row";
 import { PermissionUnavailableFeedback } from "./permission-unavailable-feedback";
@@ -22,6 +22,14 @@ function derivePermissionUI(
   if (isPermissionPending) return "pending";
   if (permissionStatus === "rejected") return "rejected";
   return undefined;
+}
+
+function resolveToolStatus(
+  status: ReturnType<typeof normalizeToolCallStatus>,
+  rawResult: unknown,
+): ReturnType<typeof normalizeToolCallStatus> {
+  if (status !== "complete" || !hasExplicitMcpError(rawResult)) return status;
+  return "error";
 }
 
 type KandevToolMessageProps = {
@@ -77,7 +85,10 @@ export const KandevToolMessage = memo(function KandevToolMessage({
   const args = extractKandevArgs(generic?.input) ?? extractKandevArgs(meta?.args);
   const rawResult = generic?.output ?? meta?.result;
   const result = extractMcpResult(rawResult);
-  const status = normalizeToolCallStatus(meta?.status);
+  // MCP failures can arrive with ACP status "completed". Keep the transport
+  // status otherwise, but use the existing error presentation for explicit
+  // failure markers.
+  const status = resolveToolStatus(normalizeToolCallStatus(meta?.status), rawResult);
 
   const permissionUI = derivePermissionUI(effectivePermissionStatus, effectivePermissionPending);
 

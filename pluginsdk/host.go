@@ -483,6 +483,14 @@ func (h *grpcHostClient) SourceIssueWriteback() ExactSourceIssueWritebackManager
 	return grpcExactSourceIssueWritebackManager{client: h.client}
 }
 
+func (h *grpcHostClient) SourceIssueLinks() ExactSourceIssueLinkManager {
+	return grpcExactSourceIssueLinkManager{client: h.client}
+}
+
+func (h *grpcHostClient) SourceIssueWorklog() ExactSourceIssueWorklogManager {
+	return grpcExactSourceIssueWorklogManager{client: h.client}
+}
+
 func (h *grpcHostClient) Tasks() TaskReader { return grpcTaskReader{client: h.client} }
 
 func (h *grpcHostClient) Sessions() SessionReader { return grpcSessionReader{client: h.client} }
@@ -888,6 +896,8 @@ func registerHostServer(s grpc.ServiceRegistrar, impl Host) {
 	completionGateCommands, _ := impl.(ExactTaskCompletionGateCommandHost)
 	workspaceAdminCommands, _ := impl.(ExactWorkspaceAdministrationHost)
 	sourceIssueWritebackCommands, _ := impl.(ExactSourceIssueWritebackHost)
+	sourceIssueLinkCommands, _ := impl.(ExactSourceIssueLinkHost)
+	sourceIssueWorklogCommands, _ := impl.(ExactSourceIssueWorklogHost)
 	executionCommands, _ := impl.(ExactExecutionCommandHost)
 	interactionCommands, _ := impl.(ExactInteractionCommandHost)
 	humanResponses, _ := impl.(HumanResponseDelegationHost)
@@ -897,6 +907,8 @@ func registerHostServer(s grpc.ServiceRegistrar, impl Host) {
 		taskCommands: taskCommands, claimCommands: claimCommands, completionGateCommands: completionGateCommands,
 		workspaceAdminCommands:       workspaceAdminCommands,
 		sourceIssueWritebackCommands: sourceIssueWritebackCommands,
+		sourceIssueLinkCommands:      sourceIssueLinkCommands,
+		sourceIssueWorklogCommands:   sourceIssueWorklogCommands,
 		executionCommands:            executionCommands, interactionCommands: interactionCommands,
 		humanResponses: humanResponses,
 	})
@@ -914,6 +926,8 @@ type grpcHostServer struct {
 	completionGateCommands       ExactTaskCompletionGateCommandHost
 	workspaceAdminCommands       ExactWorkspaceAdministrationHost
 	sourceIssueWritebackCommands ExactSourceIssueWritebackHost
+	sourceIssueLinkCommands      ExactSourceIssueLinkHost
+	sourceIssueWorklogCommands   ExactSourceIssueWorklogHost
 	executionCommands            ExactExecutionCommandHost
 	interactionCommands          ExactInteractionCommandHost
 	humanResponses               HumanResponseDelegationHost
@@ -1043,6 +1057,23 @@ func (s *grpcHostServer) ApplyWorkspaceAdministrationExact(ctx context.Context, 
 	return &pluginv1.WorkspaceAdministrationExactResponse{Result: commandResultToProto(result)}, nil
 }
 
+//nolint:dupl // Keep each generated request and response mapping explicit at the gRPC boundary.
+func (s *grpcHostServer) LinkTaskSourceIssueExact(ctx context.Context, req *pluginv1.LinkTaskSourceIssueExactRequest) (*pluginv1.SourceIssueWritebackExactResponse, error) {
+	if s.sourceIssueLinkCommands == nil || s.sourceIssueLinkCommands.SourceIssueLinks() == nil {
+		return nil, status.Error(codes.Unimplemented, "source issue links are unavailable")
+	}
+	result, receipt, err := s.sourceIssueLinkCommands.SourceIssueLinks().Link(ctx, SourceIssueLinkCommand{
+		RequestID: req.GetRequestId(), WorkspaceID: req.GetWorkspaceId(), TaskID: req.GetTaskId(),
+		IdempotencyKey: req.GetIdempotencyKey(), ExpectedTaskResourceVersion: req.GetExpectedTaskResourceVersion(),
+		Provider: req.GetProvider(), SourceID: req.GetSourceId(), SourceURL: req.GetSourceUrl(),
+		ApprovalRevision: req.GetApprovalRevision(), ManifestDigest: req.GetManifestDigest(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &pluginv1.SourceIssueWritebackExactResponse{Result: commandResultToProto(result), Receipt: sourceIssueWritebackReceiptToProto(receipt)}, nil
+}
+
 func (s *grpcHostServer) GetSourceIssueCapabilitiesExact(ctx context.Context, req *pluginv1.GetSourceIssueCapabilitiesExactRequest) (*pluginv1.GetSourceIssueCapabilitiesExactResponse, error) {
 	if s.sourceIssueWritebackCommands == nil || s.sourceIssueWritebackCommands.SourceIssueWriteback() == nil {
 		return nil, status.Error(codes.Unimplemented, "source issue operations are unavailable")
@@ -1089,6 +1120,25 @@ func (s *grpcHostServer) TransitionSourceIssueExact(ctx context.Context, req *pl
 		IdempotencyKey: req.GetIdempotencyKey(), ExpectedTaskResourceVersion: req.GetExpectedTaskResourceVersion(),
 		ExpectedSourceResourceVersion: req.GetExpectedSourceResourceVersion(), TargetID: req.GetTargetId(),
 		ApprovalRevision: req.GetApprovalRevision(), ManifestDigest: req.GetManifestDigest(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &pluginv1.SourceIssueWritebackExactResponse{Result: commandResultToProto(result), Receipt: sourceIssueWritebackReceiptToProto(receipt)}, nil
+}
+
+//nolint:dupl // Keep each generated request and response mapping explicit at the gRPC boundary.
+func (s *grpcHostServer) LogSourceIssueWorkExact(ctx context.Context, req *pluginv1.LogSourceIssueWorkExactRequest) (*pluginv1.SourceIssueWritebackExactResponse, error) {
+	if s.sourceIssueWorklogCommands == nil || s.sourceIssueWorklogCommands.SourceIssueWorklog() == nil {
+		return nil, status.Error(codes.Unimplemented, "source issue worklogs are unavailable")
+	}
+	result, receipt, err := s.sourceIssueWorklogCommands.SourceIssueWorklog().Log(ctx, SourceIssueWorklogCommand{
+		RequestID: req.GetRequestId(), WorkspaceID: req.GetWorkspaceId(), TaskID: req.GetTaskId(),
+		SessionID: req.GetSessionId(), IdempotencyKey: req.GetIdempotencyKey(),
+		ExpectedTaskResourceVersion:   req.GetExpectedTaskResourceVersion(),
+		ExpectedSourceResourceVersion: req.GetExpectedSourceResourceVersion(),
+		DurationSeconds:               req.GetDurationSeconds(), StartedAt: req.GetStartedAt(),
+		Comment: req.GetComment(), ApprovalRevision: req.GetApprovalRevision(), ManifestDigest: req.GetManifestDigest(),
 	})
 	if err != nil {
 		return nil, err

@@ -354,6 +354,10 @@ func (b *TaskEventBroadcaster) routeBroadcastContext(
 	workspaceID string,
 	msg *ws.Message,
 ) error {
+	if b.hub.officeChatEvent(ctx, data) {
+		return nil
+	}
+
 	switch action {
 	case ws.ActionTaskPlanCommentsChanged, ws.ActionTaskPreviewFeedbackChanged:
 		return b.broadcastTaskSnapshot(ctx, data, msg)

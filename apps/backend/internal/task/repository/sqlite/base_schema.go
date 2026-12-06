@@ -391,6 +391,8 @@ const taskResourceCleanupSchemaDDL = `
 		ON task_resource_cleanup_jobs(task_id);
 	CREATE INDEX IF NOT EXISTS idx_task_resource_cleanup_jobs_due
 		ON task_resource_cleanup_jobs(state, next_attempt_at, created_at);
+	CREATE INDEX IF NOT EXISTS idx_task_resource_cleanup_jobs_state_id
+		ON task_resource_cleanup_jobs(state, id);
 `
 
 func (r *Repository) initTaskResourceCleanupSchema() error {
@@ -1424,6 +1426,7 @@ const sessionWorktreeSchemaDDL = `
 		route_state TEXT NOT NULL DEFAULT '',
 		route_reason TEXT NOT NULL DEFAULT '',
 		downstream_acp_session_id TEXT NOT NULL DEFAULT '',
+		state_layout TEXT,
 		executor_id TEXT DEFAULT '',
 		executor_profile_id TEXT DEFAULT '',
 		environment_id TEXT DEFAULT '',
@@ -1467,6 +1470,7 @@ const sessionWorktreeSchemaDDL = `
 		control_port INTEGER DEFAULT 0,
 		status TEXT NOT NULL DEFAULT 'creating',
 		materialization_session_id TEXT DEFAULT '',
+		worktree_preparation_root TEXT,
 		workspace_path TEXT DEFAULT '',
 		workspace_layout TEXT NOT NULL DEFAULT '',
 		container_id TEXT DEFAULT '',

@@ -7,7 +7,7 @@ import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
 import { Spinner } from "@kandev/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@kandev/ui/table";
-import { IconMailForward, IconUserPlus, IconUsers } from "@tabler/icons-react";
+import { IconMailForward, IconUserPlus } from "@tabler/icons-react";
 import { ActionConfirmPopover } from "@/components/confirmation/action-confirm-popover";
 import { InlineConfirmActions } from "@/components/confirmation/inline-confirm-actions";
 import {
@@ -20,7 +20,6 @@ import { ApiError } from "@/lib/api/client";
 import { listUsers, updateUser, type AuthUser } from "@/lib/api/domains/auth-api";
 import { CreateUserDialog } from "./create-user-dialog";
 import { InviteDialog } from "./invite-dialog";
-import { SettingsGroup } from "@/components/settings/settings-group";
 import { SettingsErrorText } from "@/components/settings/settings-typography";
 import { settingsActionClassName } from "@/components/settings/settings-control";
 
@@ -443,36 +442,26 @@ export function UsersTable() {
   };
 
   return (
-    <SettingsGroup
-      title={
-        <span className="flex items-center gap-2">
-          <IconUsers className="h-4 w-4" /> {t("system:usersTitle")}
-        </span>
-      }
-      action={
-        <div className="flex w-full flex-col gap-2 md:w-auto md:flex-row">
-          <Button
-            size="sm"
-            variant="outline"
-            className={settingsActionClassName("cursor-pointer")}
-            onClick={() => setInviteOpen(true)}
-            data-testid="users-table-invite"
-          >
-            <IconMailForward className="h-3.5 w-3.5" /> {t("system:usersInviteLink")}
-          </Button>
-          <Button
-            size="sm"
-            className={settingsActionClassName("cursor-pointer")}
-            onClick={() => setCreateOpen(true)}
-            data-testid="users-table-create"
-          >
-            <IconUserPlus className="h-3.5 w-3.5" /> {t("system:usersAddUser")}
-          </Button>
-        </div>
-      }
-      data-testid="users-table-card"
-      contentClassName="space-y-4 divide-y-0"
-    >
+    <div className="min-w-0 space-y-4" data-testid="users-table-card">
+      <div className="flex w-full flex-col gap-2 md:flex-row md:justify-end">
+        <Button
+          size="sm"
+          variant="outline"
+          className={settingsActionClassName("cursor-pointer")}
+          onClick={() => setInviteOpen(true)}
+          data-testid="users-table-invite"
+        >
+          <IconMailForward className="h-3.5 w-3.5" /> {t("system:usersInviteLink")}
+        </Button>
+        <Button
+          size="sm"
+          className={settingsActionClassName("cursor-pointer")}
+          onClick={() => setCreateOpen(true)}
+          data-testid="users-table-create"
+        >
+          <IconUserPlus className="h-3.5 w-3.5" /> {t("system:usersAddUser")}
+        </Button>
+      </div>
       <div className="space-y-4">
         {error && <SettingsErrorText data-testid="users-table-error">{error}</SettingsErrorText>}
         {!loaded && isLoading && (
@@ -507,6 +496,6 @@ export function UsersTable() {
         onOpenChange={setInviteOpen}
         onCreated={() => void reload()}
       />
-    </SettingsGroup>
+    </div>
   );
 }

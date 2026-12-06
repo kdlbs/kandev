@@ -20,6 +20,7 @@ import (
 // Repository provides SQLite-based task storage operations.
 type Repository struct {
 	completionPolicies      []completion.Policy
+	executorBindingGuard    ExecutorBindingGuard
 	db                      *sqlx.DB // writer
 	ro                      *sqlx.DB // reader (read-only pool)
 	ownsDB                  bool
@@ -55,6 +56,8 @@ type Repository struct {
 	// ownership cutover. It is separate from the worktree failpoint because the
 	// two migrations can be exercised independently in the same repository.
 	failGitSnapshotCutoverAfter string
+	// failNativeRouteOwnersAfter injects an error after a native route owner migration step.
+	failNativeRouteOwnersAfter string
 	// failConversationJournalCleanupAfter is a test-only failpoint for the
 	// atomic removal of the retired conversation journal. It lets migration
 	// tests prove that a failed cleanup leaves the source tables and legacy

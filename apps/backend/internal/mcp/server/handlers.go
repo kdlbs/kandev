@@ -706,8 +706,9 @@ func (s *Server) listTaskSessionsHandler() server.ToolHandlerFunc {
 		// current_session_id comes from the session this MCP server is bound
 		// to, never from the caller, so "is_current" cannot be spoofed.
 		payload := map[string]interface{}{
-			mcpKeyTaskID:         taskID,
-			"current_session_id": s.sessionID,
+			mcpKeyTaskID:                  taskID,
+			"current_session_id":          s.sessionID,
+			"include_session_incarnation": s.mode == ModeExternal,
 		}
 
 		var result map[string]interface{}
@@ -763,6 +764,9 @@ func buildTaskConversationPayload(req mcp.CallToolRequest, taskID string) map[st
 	copyOptionalStringArg(payload, req, "sort")
 	copyOptionalLimitArg(payload, req)
 	copyOptionalMessageTypesArg(payload, req)
+	if req.GetBool("include_active_turn", false) {
+		payload["include_active_turn"] = true
+	}
 	return payload
 }
 
@@ -822,6 +826,8 @@ func (s *Server) askUserQuestionHandler() server.ToolHandlerFunc {
 		if retryKey := clarificationRetryKey(ctx, req); retryKey != "" {
 			payload[retryKeyArg] = retryKey
 		}
+
+		s.settlePostedMessages(ctx)
 
 		// Use the MCP request context from the agent. This ensures that if the agent's
 		// MCP client times out, we'll detect it and not update the session state.

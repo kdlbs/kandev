@@ -335,15 +335,17 @@ func (s *Service) evaluateCeilingStartDropReasons(
 		return "", "", false
 	}
 	if run == nil && !task.IsFromOffice {
-		if s.workflowStepGetter == nil {
-			return "", "", false
-		}
-		step, err := s.workflowStepGetter.GetStep(ctx, task.WorkflowStepID)
-		if err != nil && !errors.Is(err, wfmodels.ErrWorkflowStepNotFound) {
-			return "", "", false
-		}
-		if step == nil || !step.HasOnEnterAction(wfmodels.OnEnterAutoStartAgent) {
-			return ceilingReasonDroppedTaskIneligible, "workflow step no longer auto-starts", true
+		if !boolField(payload, "agent_requested") {
+			if s.workflowStepGetter == nil {
+				return "", "", false
+			}
+			step, err := s.workflowStepGetter.GetStep(ctx, task.WorkflowStepID)
+			if err != nil && !errors.Is(err, wfmodels.ErrWorkflowStepNotFound) {
+				return "", "", false
+			}
+			if step == nil || !step.HasOnEnterAction(wfmodels.OnEnterAutoStartAgent) {
+				return ceilingReasonDroppedTaskIneligible, "workflow step no longer auto-starts", true
+			}
 		}
 	}
 	if s.shouldSkipTerminalPRAutoStart(ctx, task) {
@@ -769,6 +771,7 @@ func (s *Service) replayCeilingLaunchStart(ctx context.Context, task *models.Tas
 		WorkflowEntryID:      int64Field(payload, "workflow_entry_id"),
 		// Older records carry no policy key; its absent value stays false.
 		PreserveWorkflowSourceBinding: boolField(payload, "preserve_workflow_source_binding"),
+		AgentRequested:                boolField(payload, "agent_requested"),
 		// Origin must round-trip rather than be re-derived from auto_start:
 		// an AC-13d caller (Office-routed launch) passes autoStart=false with
 		// an explicit automatic Origin override, and re-deriving from
@@ -828,6 +831,7 @@ func (s *Service) replayCeilingLaunchStartCreated(ctx context.Context, task *mod
 	}
 
 	options := startCreatedSessionOptions{
+		initialCreatePrompt:         boolField(payload, "initial_create_prompt"),
 		skipTaskDescriptionFallback: boolField(payload, "skip_task_description_fallback"),
 		promptAlreadyComposed:       boolField(payload, "prompt_already_composed"),
 		retryPrompt:                 stringField(payload, "retry_prompt"),
@@ -836,6 +840,10 @@ func (s *Service) replayCeilingLaunchStartCreated(ctx context.Context, task *mod
 		promptReferencesPrepared:    boolField(payload, "prompt_references_prepared"),
 		preserveDirectPrompt:        boolField(payload, "preserve_direct_prompt"),
 		ceilingEntryBinding:         entryBinding,
+		origin:                      launchOrigin(stringField(payload, "origin")),
+	}
+	if requiredState := models.TaskSessionState(stringField(payload, "required_session_state")); requiredState != "" {
+		options.requiredSessionState = &requiredState
 	}
 
 	execution, err := s.startCreatedSession(

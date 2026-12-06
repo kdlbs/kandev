@@ -69,6 +69,15 @@ function submitTooltipDescription(
   return undefined;
 }
 
+function mobileSubmitName(
+  presentation: PluginPresentation,
+  isAgentBusy: boolean,
+  planModeEnabled: boolean,
+) {
+  if (presentation !== "mobile") return undefined;
+  return submitTooltipDescription(isAgentBusy, planModeEnabled) ?? t("task:send");
+}
+
 function SendSubmitButton({
   isAgentBusy,
   sessionId,
@@ -105,6 +114,7 @@ function SendSubmitButton({
             planModeEnabled && "bg-violet-600 hover:bg-violet-500",
           )}
           disabled={isDisabled}
+          aria-label={mobileSubmitName(presentation, isAgentBusy, planModeEnabled)}
           onMouseDown={(e) => e.preventDefault()}
           onClick={onSubmit}
           data-testid="submit-message-button"

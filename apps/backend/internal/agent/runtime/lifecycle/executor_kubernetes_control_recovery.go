@@ -3,8 +3,33 @@ package lifecycle
 import (
 	"context"
 	"errors"
+	"fmt"
+
+	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/secrets"
 )
+
+func (r *KubernetesExecutor) handshakeAndPersistKubernetesControlToken(
+	ctx context.Context,
+	control *agentctl.ControlClient,
+	req *ExecutorCreateRequest,
+) (string, error) {
+	if req.BootstrapNonce == "" {
+		return "", errors.New("kubernetes lifecycle: bootstrap nonce is unavailable")
+	}
+	token, err := control.Handshake(ctx, req.BootstrapNonce)
+	if err != nil {
+		return "", err
+	}
+	control.SetAuthToken(token)
+	secretID := getMetadataString(req.Metadata, MetadataKeyAuthTokenSecret)
+	if r.secretStore != nil && secretID != "" {
+		if err := r.persistSharedKubernetesControlToken(ctx, secretID, token); err != nil {
+			return "", fmt.Errorf("persist Kubernetes control token: %w", err)
+		}
+	}
+	return token, nil
+}
 
 // Keep the single-use handshake result until storage acknowledges it. All callers
 // hold the environment's control lock, so a sibling retries the same credential.

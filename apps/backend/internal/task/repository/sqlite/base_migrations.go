@@ -54,6 +54,10 @@ func (r *Repository) migrateExecutorProfiles() error {
 // migrateTaskSessions adds new columns to task_sessions.
 func (r *Repository) migrateTaskSessions() error {
 	r.migrate.Apply("task_sessions.executor_profile_id", `ALTER TABLE task_sessions ADD COLUMN executor_profile_id TEXT DEFAULT ''`)
+	// NULL marks a historical row created before per-session state layout
+	// pinning existed. New unpinned rows store an explicit empty value, so the
+	// two states stay distinguishable across migration replay.
+	_ = r.migrate.Apply("task_sessions.state_layout", `ALTER TABLE task_sessions ADD COLUMN state_layout TEXT`)
 	return nil
 }
 
@@ -162,7 +166,13 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 	if err := r.migrate.Apply("dynamic_resource_circuits.failure_count", `ALTER TABLE dynamic_resource_circuits ADD COLUMN failure_count INTEGER NOT NULL DEFAULT 0`); err != nil {
 		return err
 	}
+	if err := r.migrate.Apply("dynamic_route_attempts.selection_ordinal", `ALTER TABLE dynamic_route_attempts ADD COLUMN selection_ordinal BIGINT`); err != nil {
+		return err
+	}
 	if err := r.backfillLegacyActiveDynamicRoutes(); err != nil {
+		return err
+	}
+	if err := r.ensureNativeRouteOwners(ctx); err != nil {
 		return err
 	}
 	r.migrate.Apply("executors_running.execution_profile_id", `ALTER TABLE executors_running ADD COLUMN execution_profile_id TEXT NOT NULL DEFAULT ''`)
@@ -250,6 +260,9 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 	r.migrate.Apply("task_environments.container_bootstrap_nonce_secret_id", `ALTER TABLE task_environments ADD COLUMN container_bootstrap_nonce_secret_id TEXT DEFAULT ''`)
 	r.migrate.Apply("task_environments.container_control_auth_token_secret_id", `ALTER TABLE task_environments ADD COLUMN container_control_auth_token_secret_id TEXT DEFAULT ''`)
 	r.migrate.Apply("task_environments.ownership_generation", `ALTER TABLE task_environments ADD COLUMN ownership_generation INTEGER NOT NULL DEFAULT 1`)
+	if err := r.migrate.Apply("task_environments.worktree_preparation_root", `ALTER TABLE task_environments ADD COLUMN worktree_preparation_root TEXT`); err != nil {
+		return err
+	}
 	if err := r.migrateTaskEnvironmentsRemoveAgentExecutionID(); err != nil {
 		return err
 	}
@@ -257,6 +270,9 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 	// explicit column list and supplies the legacy empty default for this field.
 	_ = r.migrate.Apply("task_environments.workspace_layout", `ALTER TABLE task_environments ADD COLUMN workspace_layout TEXT NOT NULL DEFAULT ''`)
 	_ = r.migrate.Apply("task_environments.retired_at", `ALTER TABLE task_environments ADD COLUMN retired_at TIMESTAMP`)
+	if err := r.migrate.Apply("task_environments.worktree_preparation_root_unique", worktreePreparationRootUniqueIndexSQL); err != nil {
+		return err
+	}
 	if err := r.migrateTaskEnvironmentReposAllowMultiBranch(); err != nil {
 		return err
 	}
@@ -424,6 +440,9 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 	r.migrate.Apply("workflows.source", `ALTER TABLE workflows ADD COLUMN source TEXT NOT NULL DEFAULT 'manual'`)
 	r.migrate.Apply("workflows.source_path", `ALTER TABLE workflows ADD COLUMN source_path TEXT NOT NULL DEFAULT ''`)
 	r.migrate.Apply("workflows.prompt", `ALTER TABLE workflows ADD COLUMN prompt TEXT NOT NULL DEFAULT ''`)
+	// Fork CI approval is a workflow-scoped opt-in. Existing and new rows keep
+	// manual approval until a workspace manager saves the switch on.
+	_ = r.migrate.Apply("workflows.auto_approve_fork_ci", `ALTER TABLE workflows ADD COLUMN auto_approve_fork_ci BOOLEAN NOT NULL DEFAULT FALSE`)
 	if err := r.ensureImproveKandevWorkflowTemplateUniqueness(); err != nil {
 		return err
 	}
@@ -811,6 +830,10 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 
 	if _, err := r.db.ExecContext(ctx, kubernetesEnvironmentSchemaDDL); err != nil {
 		return fmt.Errorf("create Kubernetes environment inventory: %w", err)
+	}
+	if err := r.migrate.ApplyContext(ctx, "task_environment_kubernetes.storage_layout",
+		`ALTER TABLE task_environment_kubernetes ADD COLUMN storage_layout TEXT NOT NULL DEFAULT ''`); err != nil {
+		return fmt.Errorf("migrate Kubernetes environment storage layout: %w", err)
 	}
 
 	return nil
@@ -1593,6 +1616,7 @@ func (r *Repository) migrateSessionsRemoveAgentExecutionID() error {
 			tokens_out INTEGER NOT NULL DEFAULT 0,
 			executor_actor_user_id TEXT NOT NULL DEFAULT '',
 			usage_execution_binding_id TEXT NOT NULL DEFAULT '',
+			state_layout TEXT,
 			FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE
 		)`,
 		`INSERT INTO task_sessions_new SELECT
@@ -1603,7 +1627,7 @@ func (r *Repository) migrateSessionsRemoveAgentExecutionID() error {
 			state, error_message, metadata, started_at, completed_at, updated_at,
 			is_primary, is_passthrough, review_status,
 			COALESCE(base_commit_sha, ''), COALESCE(task_environment_id, ''),
-			0, 0, 0, 0, executor_actor_user_id, COALESCE(usage_execution_binding_id, '')
+			0, 0, 0, 0, executor_actor_user_id, COALESCE(usage_execution_binding_id, ''), state_layout
 		FROM task_sessions`,
 		`DROP TABLE task_sessions`,
 		`ALTER TABLE task_sessions_new RENAME TO task_sessions`,
@@ -1651,13 +1675,14 @@ func (r *Repository) migrateTaskEnvironmentsRemoveAgentExecutionID() error {
 			created_at TIMESTAMP NOT NULL,
 			updated_at TIMESTAMP NOT NULL,
 			retired_at TIMESTAMP,
+			worktree_preparation_root TEXT,
 			FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE
 		)`,
 		fmt.Sprintf(`INSERT INTO task_environments_new SELECT
 			id, task_id, ownership_generation, repository_id, executor_type, executor_id, executor_profile_id,
 			control_port, status, '', worktree_id, worktree_path, worktree_branch,
 			workspace_path, '', container_id, COALESCE(container_bootstrap_nonce_secret_id, ''), COALESCE(container_control_auth_token_secret_id, ''), sandbox_id,
-			COALESCE(task_dir_name, ''), created_at, updated_at, %s
+			COALESCE(task_dir_name, ''), created_at, updated_at, %s, worktree_preparation_root
 		FROM task_environments`, retiredAtExpr),
 		`DROP TABLE task_environments`,
 		`ALTER TABLE task_environments_new RENAME TO task_environments`,
@@ -1858,6 +1883,7 @@ func (r *Repository) migrateSessionsRemoveWorkflowStepID() error {
 			task_environment_id TEXT DEFAULT '',
 			executor_actor_user_id TEXT NOT NULL DEFAULT '',
 			usage_execution_binding_id TEXT NOT NULL DEFAULT '',
+			state_layout TEXT,
 			FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE
 		)`,
 		`INSERT INTO task_sessions_new SELECT
@@ -1868,7 +1894,7 @@ func (r *Repository) migrateSessionsRemoveWorkflowStepID() error {
 			state, error_message, metadata, started_at, completed_at, updated_at,
 			is_primary, is_passthrough, review_status,
 			COALESCE(base_commit_sha, ''), COALESCE(task_environment_id, ''), executor_actor_user_id,
-			COALESCE(usage_execution_binding_id, '')
+			COALESCE(usage_execution_binding_id, ''), state_layout
 		FROM task_sessions`,
 		`DROP TABLE task_sessions`,
 		`ALTER TABLE task_sessions_new RENAME TO task_sessions`,

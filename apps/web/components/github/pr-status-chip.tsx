@@ -34,7 +34,8 @@ import {
 } from "@/components/github/pr-task-icon";
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
 import { PRStatusGlyph } from "@/components/github/pr-status-glyph";
-import { aggregatePRCIState } from "@/components/github/pr-ci-state";
+import { PRComposerEntryChip, useTaskPREntryStatus } from "@/components/github/pr-entry-status";
+import { aggregatePRCIState, getDisplayChecksState } from "@/components/github/pr-ci-state";
 import {
   ChangeRequestStatusChip,
   ChangeRequestStatusChipHoverArea,
@@ -90,7 +91,9 @@ function chipStatus(pr: TaskPR): ChipStatus {
   // membership is the authoritative non-terminal state, so stale failure,
   // draft, or mergeability fields cannot override the queue indicator.
   if (isPRQueued(pr)) return "queued";
-  if (pr.review_state === "changes_requested" || pr.checks_state === "failure") return "failed";
+  if (pr.review_state === "changes_requested" || getDisplayChecksState(pr) === "failure") {
+    return "failed";
+  }
   if (isPRDraft(pr)) return "draft";
   // Merge conflicts / behind-base block the merge even when CI is green — the
   // chip must never read as a passed check in that case. Mirrors
@@ -179,7 +182,8 @@ function useChipPopoverInteractions() {
  */
 export function PRStatusChip({ taskId }: { taskId: string | null }) {
   const workspaceId = useTaskWorkspaceId(taskId);
-  const { prs, refresh, unlink } = useTaskPR(taskId);
+  const { prs, refresh, unlink, loaded } = useTaskPR(taskId);
+  const entryStatus = useTaskPREntryStatus(taskId, prs, loaded);
   const { options: automationOptions } = useTaskCIAutomationOptions(taskId);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [restoreFocusAfterCollapse, setRestoreFocusAfterCollapse] = useState(false);
@@ -204,7 +208,10 @@ export function PRStatusChip({ taskId }: { taskId: string | null }) {
   // single PR that's just the PR itself); the remaining PRs in a multi-PR
   // task warm when the popover opens.
   usePRFeedbackBackgroundSync(workspaceId, pickDefaultPR(openPRs));
-  if (allPRs.length === 0 || (allPRs.length === 1 && openPRs.length === 0)) return null;
+  if (allPRs.length === 0) {
+    return entryStatus?.showComposerChip ? <PRComposerEntryChip status={entryStatus} /> : null;
+  }
+  if (allPRs.length === 1 && openPRs.length === 0) return null;
   const removePR = async (pr: TaskPR) => {
     const collapsesToSinglePR = allPRs.length === 2;
     if (collapsesToSinglePR) setRestoreFocusAfterCollapse(true);

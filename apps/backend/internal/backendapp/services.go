@@ -55,6 +55,7 @@ import (
 	"github.com/kandev/kandev/internal/repoclone"
 	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/sentry"
+	"github.com/kandev/kandev/internal/sshconnections"
 	"github.com/kandev/kandev/internal/steptelemetry"
 	systemsettings "github.com/kandev/kandev/internal/system/settings"
 	taskmodels "github.com/kandev/kandev/internal/task/models"
@@ -98,6 +99,7 @@ func provideServices(ctx context.Context, cfg *config.Config, log *logger.Logger
 	userSecretStore := secrets.NewUserVisibleStore(repos.Secrets)
 	agentSettingsController := agentsettingscontroller.NewController(repos.AgentSettings, discoveryRegistry, agentRegistry, repos.Task, log)
 	agentSettingsController.SetDynamicAgentRoutingEnabled(cfg.Features.DynamicAgentRouting)
+	agentSettingsController.SetDynamicProfileTiersEnabled(cfg.Features.DynamicProfileTiers)
 	agentSettingsController.SetSecretStore(userSecretStore)
 	agentSettingsController.SetManagedRuntimeSelectionStore(managedRuntimeSelections)
 	agentSettingsController.SetRuntimeAutoUpdateStore(managedruntime.NewAutoUpdateStore(repos.SystemSettings))
@@ -124,7 +126,7 @@ func provideServices(ctx context.Context, cfg *config.Config, log *logger.Logger
 		validateProfile: taskSvc.ValidateWorkspaceCloneProfile,
 	})
 	integrations, err := initIntegrationWiring(
-		ctx, cfg, dbPool, eventBus, repos, storeTracker, taskSvc, workflowSvc, agentSettingsController, providers.github, providers.gitlab, version, log,
+		ctx, cfg, dbPool, eventBus, repos, storeTracker, taskSvc, workflowSvc, agentSettingsController, providers.github, providers.gitlab, agentRegistry, version, log,
 	)
 	if err != nil {
 		return nil, nil, err
@@ -140,7 +142,15 @@ func provideServices(ctx context.Context, cfg *config.Config, log *logger.Logger
 	if services.Plugins != nil {
 		services.Plugins.SetSourceIssueController(pluginSourceIssueController{
 			tasks: services.Task, jira: services.Jira, linear: services.Linear,
+			links: services.Plugins, provider: services.Plugins,
 		})
+	}
+	services.SSHConnections = newSSHConnections(cfg, repos)
+	repos.Task.SetExecutorBindingGuard(sshconnections.NewService(cfg.Features.SSHConnectionManager, repos.SSHConnections, repos.SSHIdentityVault))
+	if services.SSHConnections != nil {
+		if err := services.SSHConnections.RecoverEnrollments(ctx); err != nil {
+			return nil, nil, fmt.Errorf("recover SSH enrollment: %w", err)
+		}
 	}
 	mentionProviders := builtinMentionProviders(services, repos.Task)
 	reserveBuiltinMentionIdentities(pluginsSvc, mentionProviders)
@@ -379,6 +389,7 @@ func initDynamicRuntimeResolver(
 		dynamicruntime.WithStateLoader(repos.Task),
 		dynamicruntime.WithCircuitRegistry(dynamicCircuits),
 		dynamicruntime.WithEngineLogger(log.Zap()),
+		dynamicruntime.WithOrderedTiers(cfg.Features.DynamicProfileTiers),
 	)
 	dynamicBindingResolver, err := dynamicruntime.NewPersistentCredentialBindingResolver(ctx, repos.Task)
 	if err != nil {
@@ -458,11 +469,12 @@ func initIntegrationWiring(
 	agentSettingsController *agentsettingscontroller.Controller,
 	githubSvc *github.Service,
 	gitlabSvc *gitlab.Service,
+	agentRegistry *registry.Registry,
 	version string,
 	log *logger.Logger,
 ) (*integrationWiring, error) {
 	pluginsSvc, pluginsCleanup, agentConversationsSvc, err := initPluginsWiring(
-		ctx, cfg, dbPool, eventBus, repos, storeTracker, taskSvc, workflowSvc, agentSettingsController, githubSvc, version, log,
+		ctx, cfg, dbPool, eventBus, repos, storeTracker, taskSvc, workflowSvc, agentSettingsController, githubSvc, agentRegistry, version, log,
 	)
 	if err != nil {
 		return nil, err
@@ -683,6 +695,7 @@ func initPluginsWiring(
 	workflowSvc *workflowservice.Service,
 	agentSettingsController *agentsettingscontroller.Controller,
 	githubSvc *github.Service,
+	agentRegistry *registry.Registry,
 	version string,
 	log *logger.Logger,
 ) (*plugins.Service, func() error, *taskservice.AgentConversationService, error) {
@@ -713,7 +726,7 @@ func initPluginsWiring(
 		// plugin state store are all available at this point. Its runtime
 		// dispatcher is wired later, once the orchestrator exists — see
 		// SetAgentConversationsDispatcher in main.go.
-		agentConversationsSvc = NewAgentConversationService(repos.Task, repos.AgentSettings, pluginsSvc.StateStore(), eventBus)
+		agentConversationsSvc = NewAgentConversationService(repos.Task, repos.AgentSettings, agentRegistry, pluginsSvc.StateStore(), eventBus)
 		agentConversationsSvc.SetTaskDeleter(taskSvc)
 		pluginsSvc.SetAgentConversations(agentConversationsSvc)
 		pluginsSvc.SetManagedAgentConversations(agentConversationsSvc)
@@ -957,8 +970,15 @@ func reserveBuiltinMentionIdentities(
 	pluginService.SetReservedReferenceIdentities(identities)
 }
 
+type githubContributionDestinationResolver interface {
+	DescribeTaskGitCredentialPolicy(context.Context, string) (github.TaskGitCredentialPolicy, error)
+	ResolveContributionForkForWorkspace(
+		context.Context, string, string, string, bool,
+	) (github.ContributionForkResolution, error)
+}
+
 type githubContributionDestinationPreparer struct {
-	service *github.Service
+	service githubContributionDestinationResolver
 	taskSvc *taskservice.Service
 }
 
@@ -1005,12 +1025,20 @@ func (p *githubContributionDestinationPreparer) prepareRepository(
 		return fmt.Errorf("prepare Improve Kandev contribution destination: %w", err)
 	}
 	if resolution.Repository == nil || resolution.Repository.ID <= 0 {
-		return fmt.Errorf("prepare Improve Kandev contribution destination: canonical provider ID is missing")
+		return fmt.Errorf("prepare Improve Kandev contribution destination: verified repository provider ID is missing")
+	}
+	destination := resolution.Destination
+	if resolution.Status == github.ContributionForkStatusReady && destination == nil {
+		return fmt.Errorf("prepare Improve Kandev contribution destination: ready fork identity is missing")
 	}
 	providerRepoID := strconv.FormatInt(resolution.Repository.ID, 10)
-	destination := resolution.Destination
-	if destination != nil && strings.TrimSpace(destination.SourceRepository.ProviderID) != providerRepoID {
-		return fmt.Errorf("prepare Improve Kandev contribution destination: canonical provider ID is inconsistent")
+	if destination != nil {
+		if resolution.Status != github.ContributionForkStatusReady ||
+			!isCanonicalKandevContributionDestination(destination) ||
+			!strings.EqualFold(destination.TargetRepository.ProviderID, providerRepoID) {
+			return fmt.Errorf("prepare Improve Kandev contribution destination: verified repository identity is inconsistent")
+		}
+		providerRepoID = strings.TrimSpace(destination.SourceRepository.ProviderID)
 	}
 	if err := p.reconcileProviderRepoID(ctx, repositoryAt(repositories, index), providerRepoID); err != nil {
 		return err
@@ -1059,6 +1087,19 @@ func isCanonicalKandevRepositoryInput(
 	return input != nil && input.Provider == gitCredentialGitHubProviderID &&
 		isPublicGitHubProviderHost(input.ProviderHost) &&
 		input.ProviderOwner == canonicalKandevOwner && input.ProviderName == canonicalKandevName
+}
+
+func isCanonicalKandevContributionDestination(destination *taskmodels.ContributionDestination) bool {
+	if destination == nil || destination.Validate() != nil ||
+		!strings.EqualFold(destination.SourceRepository.Path, canonicalKandevOwner+"/"+canonicalKandevName) {
+		return false
+	}
+	sourceHost, err := githubhost.Parse(destination.SourceRepository.Host)
+	if err != nil || !sourceHost.IsPublic() {
+		return false
+	}
+	targetHost, err := githubhost.Parse(destination.TargetRepository.Host)
+	return err == nil && targetHost.IsPublic() && sourceHost == targetHost
 }
 
 func isPublicGitHubProviderHost(raw string) bool {
@@ -1812,6 +1853,7 @@ func recordPluginStores(ctx context.Context, tracker *requiredstores.Tracker, in
 		"plugin-instance-state",
 		"plugin-user-state",
 		"plugin-command-receipts",
+		"plugin-source-issue-links",
 	} {
 		if err := recordRequiredStore(ctx, tracker, id, initErrors[id]); err != nil {
 			failures = append(failures, err)

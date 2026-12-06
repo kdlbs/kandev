@@ -13,6 +13,8 @@ var hostCallCallerExempt = map[string]struct{}{
 	pluginv1.Host_GetSourceIssueCapabilitiesExact_FullMethodName: {},
 	pluginv1.Host_CommentSourceIssueExact_FullMethodName:         {},
 	pluginv1.Host_TransitionSourceIssueExact_FullMethodName:      {},
+	pluginv1.Host_LinkTaskSourceIssueExact_FullMethodName:        {},
+	pluginv1.Host_LogSourceIssueWorkExact_FullMethodName:         {},
 
 	pluginv1.Host_EnsureManagedAgentConversationExact_FullMethodName:        {},
 	pluginv1.Host_GetManagedAgentConversationStatusExact_FullMethodName:     {},

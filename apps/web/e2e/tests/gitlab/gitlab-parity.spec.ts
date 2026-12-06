@@ -82,12 +82,16 @@ test.describe("GitLab workspace parity", () => {
     });
 
     await panel.getByRole("button", { name: "Approve", exact: true }).click();
-    await expect(testPage.getByText("Merge request approved", { exact: true })).toBeVisible();
+    await expect(
+      testPage.getByTestId("toast-message").getByText("Merge request approved", { exact: true }),
+    ).toBeVisible();
     await expect(panel.getByText("1 approved", { exact: true })).toBeVisible();
 
     await panel.getByRole("button", { name: "Subscribe to GitLab notifications" }).click();
     await expect(
-      testPage.getByText("Subscribed to GitLab notifications", { exact: true }),
+      testPage
+        .getByTestId("toast-message")
+        .getByText("Subscribed to GitLab notifications", { exact: true }),
     ).toBeVisible();
     await expect(
       panel.getByRole("button", { name: "Unsubscribe from GitLab notifications" }),

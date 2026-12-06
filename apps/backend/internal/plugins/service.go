@@ -97,6 +97,20 @@ type Service struct {
 	dispatchLocks           *keyedContextRWMutex
 	formatterLifecycleLocks keyedContextRWMutex
 
+	// sourceWritebackSends serializes one in-flight provider send per Host
+	// operation id. A concurrent duplicate waits for the winner and then reads
+	// the durable receipt instead of marking a live send uncertain.
+	sourceWritebackSendsMu sync.Mutex
+	sourceWritebackSends   map[string]chan struct{}
+	// processTokens identify the current Host process for each plugin. A new
+	// Host is created on every spawn, including config restarts and crash
+	// recovery, so an observation cannot survive a process replacement.
+	processTokensMu sync.Mutex
+	processTokens   map[string]string
+	// Test hooks observe the follower before it blocks. Production leaves them nil.
+	sourceWritebackWaitHook func()
+	sourceIssueLinkLockHook func(requestID string)
+
 	// agentToolInstallMu makes exposed-name collision validation and registry
 	// insertion one atomic catalog mutation across different plugin IDs.
 	agentToolInstallMu sync.Mutex
@@ -596,7 +610,8 @@ func (s *Service) SetWorkspaceAdminWriter(writer WorkspaceAdminWriter) {
 	s.workspaceAdminWriter = writer
 }
 
-// SetSourceIssueController wires native linked Jira and Linear operations.
+// SetSourceIssueController wires linked-issue observations and writes for
+// native Jira and Linear links and plugin-owned provider links.
 func (s *Service) SetSourceIssueController(controller SourceIssueController) {
 	s.sourceIssueController = controller
 }
@@ -935,6 +950,26 @@ func (s *Service) EventBus() bus.EventBus {
 // PluginRuntime.Start as the hostFactory; the runtime manager calls it
 // again on every restart, so a config/capability change takes effect on
 // the plugin's next spawn.
+// hostForPluginForProcess is the runtime.Start factory. Every spawn gets a new
+// process token so observations cannot survive a process replacement.
+func (s *Service) hostForPluginForProcess(pluginID string) pluginsdk.Host {
+	s.processTokensMu.Lock()
+	if s.processTokens == nil {
+		s.processTokens = make(map[string]string)
+	}
+	s.processTokens[pluginID] = uuid.NewString()
+	s.processTokensMu.Unlock()
+	return s.hostForPlugin(pluginID)
+}
+
+func (s *Service) clearProcessToken(pluginID string) {
+	s.processTokensMu.Lock()
+	delete(s.processTokens, pluginID)
+	s.processTokensMu.Unlock()
+}
+
+// hostForPlugin builds a Host for the current plugin process. It does not
+// rotate the process token; call hostForPluginForProcess from runtime.Start.
 func (s *Service) hostForPlugin(pluginID string) pluginsdk.Host {
 	rec, err := s.Get(pluginID)
 	if err != nil {

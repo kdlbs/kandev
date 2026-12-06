@@ -2,7 +2,7 @@ import { type Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
-import { waitForSessionState } from "../../helpers/session";
+import { waitForLatestSessionDone, waitForSessionState } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
 import {
   cleanupDelayedResumeFixture,
@@ -56,6 +56,14 @@ async function seedTaskWithSession(
   });
 
   if (!task.session_id) throw new Error("createTaskWithAgent did not return a session_id");
+
+  await waitForLatestSessionDone(
+    apiClient,
+    task.id,
+    1,
+    `wait for ${title} initial turn to finish`,
+    60_000,
+  );
 
   await testPage.goto(`/t/${task.id}`);
 
@@ -336,8 +344,8 @@ test.describe("Session recovery", () => {
     const contextIndicators = testPage.getByRole("button", { name: /^Context window:/ });
     await expect(contextRing).toBeVisible();
 
-    // Click reset context button — confirmation dialog should appear
-    await session.resetContextButton().click();
+    const resetContext = await session.showResetContextButton();
+    await resetContext.click();
     await expect(session.resetContextConfirm()).toBeVisible();
 
     // Confirm the reset
@@ -348,7 +356,7 @@ test.describe("Session recovery", () => {
 
     // Agent should restart and become idle again
     await expect(session.idleInput()).toBeVisible({ timeout: 30_000 });
-    await expect(session.resetContextButton()).toBeVisible();
+    await session.showResetContextButton();
     await expect(contextIndicators).toHaveCount(0, { timeout: 30_000 });
 
     // The ring should return only after the agent reports fresh usage.

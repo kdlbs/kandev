@@ -37,6 +37,8 @@ func TestDispatchInitialPromptReportsDeliveryFailure(t *testing.T) {
 		SessionID: "session-initial-prompt",
 	}
 
+	req := &LaunchRequest{CausingRunID: "wake", PreviousExecutionID: "previous", TaskDescription: "deliver this prompt"}
+	execution.officeWakePrompt.Store(req.resumedOfficeWakePrompt())
 	sm.dispatchInitialPrompt(
 		context.Background(),
 		execution,
@@ -48,8 +50,15 @@ func TestDispatchInitialPromptReportsDeliveryFailure(t *testing.T) {
 
 	select {
 	case failure := <-failures:
+		if execution.officeWakePrompt.Load() == nil {
+			t.Fatal("failed dispatch lost the scheduled Office prompt")
+		}
+
 		if failure.Err == nil || !strings.Contains(failure.Err.Error(), wantErr) {
 			t.Fatalf("initial prompt error = %v, want %q", failure.Err, wantErr)
+		}
+		if failure.InitialPromptReservation == 0 {
+			t.Fatal("initial prompt failure did not retain its reservation identity")
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for initial prompt failure callback")

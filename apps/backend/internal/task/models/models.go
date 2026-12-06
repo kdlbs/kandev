@@ -20,6 +20,14 @@ var ErrExecutorRunningNotFound = errors.New("executor running not found")
 // ErrTaskSessionNotFound is returned when no task session record exists.
 var ErrTaskSessionNotFound = errors.New("task session not found")
 
+// ErrTaskSessionStateLayoutConflict is returned when a session already pinned
+// a different native state layout than the launch attempted to record.
+var ErrTaskSessionStateLayoutConflict = errors.New("task session state layout conflict")
+
+// ErrTaskSessionStateLayoutStale is returned when a layout pin no longer owns
+// the session's start attempt, incarnation, or environment binding.
+var ErrTaskSessionStateLayoutStale = errors.New("task session state layout pin is stale")
+
 // ErrTaskWalkthroughNotFound is returned when no walkthrough record exists.
 var ErrTaskWalkthroughNotFound = errors.New("task walkthrough not found")
 
@@ -106,6 +114,15 @@ type MessageTurnWindow struct {
 	Turns    []*Turn
 	HasMore  bool
 	Coverage *MessageTurnCoverage
+}
+
+// ActiveTurnID returns the turn observed by the same snapshot as the message
+// page, or "" when the read had no turn coverage.
+func (w MessageTurnWindow) ActiveTurnID() string {
+	if w.Coverage == nil {
+		return ""
+	}
+	return w.Coverage.ActiveTurnID
 }
 
 // SearchMessagesOptions defines options for searching a session's messages.
@@ -1653,7 +1670,8 @@ const (
 	TaskOriginAutomationTask = "automation_task"
 	// TaskOriginCoordinator marks a coordinator's conversation task, created
 	// on popover open and archived/deleted alongside the coordinator.
-	TaskOriginCoordinator = "coordinator"
+	TaskOriginCoordinator     = "coordinator"
+	TaskOriginOfficeAgentChat = "office_agent_chat"
 )
 
 // IsAutomationTaskOrigin reports whether origin identifies work whose turn
@@ -2022,9 +2040,13 @@ type Workflow struct {
 	// values fall back to "kanban" via the schema default. Backend code
 	// MUST NOT branch on this field — it is a presentation hint, not a
 	// behavioural invariant.
-	Style     string    `json:"style,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	Style string `json:"style,omitempty"`
+	// AutoApproveForkCI lets this workflow authorize GitHub Actions runs for
+	// linked public fork pull requests when GitHub requires maintainer
+	// approval. Off by default; only the workflow editor grants it.
+	AutoApproveForkCI bool      `json:"auto_approve_fork_ci"`
+	CreatedAt         time.Time `json:"created_at"`
+	UpdatedAt         time.Time `json:"updated_at"`
 }
 
 // WorkspaceNameImproveKandev is the exact name of the dedicated Improve Kandev
@@ -2600,6 +2622,55 @@ type SessionBranchInfo struct {
 	Branch      string
 }
 
+// TaskSessionStateLayout records where a session's native agent state lives.
+// The value is pinned at the first native creation and survives Stop, idle
+// parking, and backend restart so a resumed conversation never moves to a
+// different CLI home. An empty value means the session is known but has not
+// needed native state yet; TaskSession.StateLayoutKnown distinguishes that
+// explicit state from a historical row that predates the column.
+type TaskSessionStateLayout string
+
+const (
+	// TaskSessionStateLayoutLegacyHome is a historical remote home
+	// (SSH/Sprites) or the Kubernetes tmpfs home from before the state plane.
+	TaskSessionStateLayoutLegacyHome TaskSessionStateLayout = "legacy_home"
+	// TaskSessionStateLayoutLegacyDockerHostDir is the historical
+	// <kandev-home>/agent-sessions/<instance_id> bind mount used by Docker.
+	TaskSessionStateLayoutLegacyDockerHostDir TaskSessionStateLayout = "legacy_docker_host_dir"
+	// TaskSessionStateLayoutEphemeralHomeOnly keeps native state on compute
+	// that does not survive replacement.
+	TaskSessionStateLayoutEphemeralHomeOnly TaskSessionStateLayout = "ephemeral_home_only"
+	// TaskSessionStateLayoutDurableStateV1 uses the executor's private
+	// per-session state plane.
+	TaskSessionStateLayoutDurableStateV1 TaskSessionStateLayout = "durable_state_v1"
+)
+
+// Valid reports whether the layout is one of the persisted, non-empty values.
+// The empty string is not a layout; callers treat it as unpinned only when
+// TaskSession.StateLayoutKnown is true.
+func (l TaskSessionStateLayout) Valid() bool {
+	switch l {
+	case TaskSessionStateLayoutLegacyHome,
+		TaskSessionStateLayoutLegacyDockerHostDir,
+		TaskSessionStateLayoutEphemeralHomeOnly,
+		TaskSessionStateLayoutDurableStateV1:
+		return true
+	default:
+		return false
+	}
+}
+
+// TaskSessionStateLayoutPin is one conditional write of a session's native
+// state layout. Empty ownership fields are not checked.
+type TaskSessionStateLayoutPin struct {
+	SessionID      string
+	Layout         TaskSessionStateLayout
+	ExpectedState  TaskSessionState
+	StartAttemptID string
+	EnvironmentID  string
+	IncarnationID  string
+}
+
 // TaskSession represents a persistent agent execution session for a task.
 // This replaces the in-memory TaskExecution tracking and survives backend restarts.
 type TaskSession struct {
@@ -2637,7 +2708,12 @@ type TaskSession struct {
 	// It can differ from WorkspacePath after a live attachment promotes the
 	// Files root without moving the running agent. Read-only projection of the
 	// current harness generation; empty means unknown.
-	AgentWorkspacePath          string                 `json:"agent_workspace_path,omitempty"`
+	AgentWorkspacePath string `json:"agent_workspace_path,omitempty"`
+	// StateLayout is the pinned native state location for this session. It is
+	// empty until the first native creation records it. StateLayoutKnown is
+	// false for historical rows whose column is SQL NULL.
+	StateLayout                 TaskSessionStateLayout `json:"state_layout,omitempty"`
+	StateLayoutKnown            bool                   `json:"-"`
 	Worktrees                   []*TaskEnvironmentRepo `json:"-"` // Environment repository rows for this session's workspace
 	AgentProfileSnapshot        map[string]interface{} `json:"agent_profile_snapshot,omitempty"`
 	ExecutorSnapshot            map[string]interface{} `json:"executor_snapshot,omitempty"`
@@ -3093,6 +3169,7 @@ type ExecutorType string
 
 const (
 	ExecutorTypeLocal        ExecutorType = "local"
+	ExecutorTypeLocalPC      ExecutorType = "local_pc"
 	ExecutorTypeWorktree     ExecutorType = "worktree"
 	ExecutorTypeLocalDocker  ExecutorType = "local_docker"
 	ExecutorTypeRemoteDocker ExecutorType = "remote_docker"
@@ -3122,7 +3199,7 @@ func IsRemoteExecutorType(t ExecutorType) bool {
 // when adding a new ExecutorType.
 func (t ExecutorType) Runtime() agentruntime.Runtime {
 	switch t {
-	case ExecutorTypeLocal, ExecutorType("local_pc"), ExecutorTypeWorktree, ExecutorTypeMockRemote:
+	case ExecutorTypeLocal, ExecutorTypeLocalPC, ExecutorTypeWorktree, ExecutorTypeMockRemote:
 		return agentruntime.RuntimeStandalone
 	case ExecutorTypeLocalDocker:
 		return agentruntime.RuntimeDocker
@@ -3253,11 +3330,14 @@ type ExecutorProfile struct {
 	Name            string                   `json:"name"`
 	McpPolicy       string                   `json:"mcp_policy,omitempty"`
 	Config          map[string]string        `json:"config,omitempty"`
-	PrepareScript   string                   `json:"prepare_script,omitempty"`
-	CleanupScript   string                   `json:"cleanup_script,omitempty"`
-	EnvVars         []ProfileEnvVar          `json:"env_vars,omitempty"`
-	CreatedAt       time.Time                `json:"created_at"`
-	UpdatedAt       time.Time                `json:"updated_at"`
+	// ConfigOmitted reports that the caller did not replace the config. The
+	// repository uses it to preserve a concurrently saved agent auth mode.
+	ConfigOmitted bool            `json:"-"`
+	PrepareScript string          `json:"prepare_script,omitempty"`
+	CleanupScript string          `json:"cleanup_script,omitempty"`
+	EnvVars       []ProfileEnvVar `json:"env_vars,omitempty"`
+	CreatedAt     time.Time       `json:"created_at"`
+	UpdatedAt     time.Time       `json:"updated_at"`
 }
 
 // EnvironmentKind represents the runtime type for environments.
@@ -3322,7 +3402,10 @@ type TaskEnvironment struct {
 	// Physical worktree identity lives on Repos, never on the environment row.
 	WorkspacePath   string `json:"workspace_path,omitempty"`
 	WorkspaceLayout string `json:"workspace_layout,omitempty"`
-	ContainerID     string `json:"container_id,omitempty"`
+	// WorktreePreparationRoot protects checkout files before inventory publication.
+	WorktreePreparationRoot string `json:"-"`
+
+	ContainerID string `json:"container_id,omitempty"`
 	// ContainerBootstrapNonceSecretID is an environment-scoped encrypted secret
 	// reference used only to establish a new agentctl control connection to an
 	// already-owned Docker container. It is deliberately not exposed in API

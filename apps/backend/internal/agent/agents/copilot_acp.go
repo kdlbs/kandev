@@ -15,7 +15,12 @@ var copilotACPLogoLight []byte
 //go:embed logos/copilot_dark.svg
 var copilotACPLogoDark []byte
 
-const copilotACPPackage = "@github/copilot"
+const (
+	copilotACPPackage = "@github/copilot"
+	// copilotACPMinRuntimeVersion is the reviewed CLI floor whose relocated
+	// COPILOT_HOME was audited not to persist COPILOT_GITHUB_TOKEN.
+	copilotACPMinRuntimeVersion = "1.0.116"
+)
 
 // CopilotACPAgentID is the registry identifier for Copilot's ACP provider.
 const CopilotACPAgentID = "copilot-acp"
@@ -31,6 +36,7 @@ var (
 	_ InferenceAgent         = (*CopilotACP)(nil)
 	_ NativeBinaryAgent      = (*CopilotACP)(nil)
 	_ ManagedNPMRuntimeAgent = (*CopilotACP)(nil)
+	_ StateSpecAgent         = (*CopilotACP)(nil)
 )
 
 // CopilotACP implements Agent for GitHub Copilot using ACP protocol mode.
@@ -120,6 +126,20 @@ func (a *CopilotACP) Runtime() *RuntimeConfig {
 }
 
 func (a *CopilotACP) RemoteAuth() *RemoteAuth { return nil }
+
+// StateSpec qualifies the relocated Copilot home for direct token delivery.
+// Copilot has no RemoteAuth() method; the orchestrator resolves its profile
+// env explicitly, and only that env route is durable-safe.
+func (a *CopilotACP) StateSpec() *AgentStateSpec {
+	return &AgentStateSpec{
+		StateSubdir:           "copilot",
+		StateEnvVar:           "COPILOT_HOME",
+		CredentialEnvVars:     []string{"COPILOT_GITHUB_TOKEN"},
+		DurableSafeDeliveries: []string{StateDeliveryAPIKey},
+		RuntimePackage:        copilotACPPackage,
+		MinRuntimeVersion:     copilotACPMinRuntimeVersion,
+	}
+}
 
 // Verified per the user: `copilot login` is the dedicated sign-in
 // subcommand for the GitHub Copilot CLI.

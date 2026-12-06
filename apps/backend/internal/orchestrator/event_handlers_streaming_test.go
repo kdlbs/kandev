@@ -113,6 +113,21 @@ func (r *taskServiceStateRepository) UpdateTaskStateIfSessionState(
 	)
 }
 
+func (r *taskServiceStateRepository) UpdateTaskStateIfPrimarySessionState(
+	ctx context.Context,
+	taskID, sessionID string,
+	expectedSessionState models.TaskSessionState,
+	state v1.TaskState,
+) (bool, error) {
+	return r.service.UpdateTaskStateIfPrimarySessionState(
+		ctx,
+		taskID,
+		sessionID,
+		expectedSessionState,
+		state,
+	)
+}
+
 type recordingClarificationCanceller struct {
 	sessions              []string
 	expiredSessions       []string
@@ -1606,7 +1621,7 @@ func TestCompleteStreamFromCompletedExecutionPublishesTerminalTurn(t *testing.T)
 
 	require.Len(t, eb.events, 1)
 	require.Equal(t, events.AgentTurnMessageSaved, eb.events[0].subject)
-	data, ok := eb.events[0].event.Data.(map[string]string)
+	data, ok := eb.events[0].event.Data.(map[string]interface{})
 	require.True(t, ok)
 	require.Equal(t, firstTurn.ID, data["turn_id"],
 		"late terminal complete publish must identify the completed turn")

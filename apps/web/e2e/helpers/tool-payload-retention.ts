@@ -295,6 +295,7 @@ export async function analyzeRetention(page: Page, touch = false) {
 }
 
 export async function activateRetention(page: Page, choice: "backup" | "skip", touch = false) {
+  const previousRunId = (await retentionStatus(page)).last_run?.id;
   await press(page.locator('label[for="tool-payload-enabled"]'), touch);
   await expect(page.getByRole("button", { name: "Save changes", exact: true })).toBeDisabled();
   await expect(page.getByTestId("tool-payload-backup")).not.toBeChecked();
@@ -312,30 +313,18 @@ export async function activateRetention(page: Page, choice: "backup" | "skip", t
   expect(response.ok(), await response.text()).toBe(true);
   expect(response.request().postDataJSON()).toMatchObject({ enabled: true, backup_choice: choice });
   await expect
-    .poll(async () => (await retentionStatus(page)).policy.enabled, { timeout: 30_000 })
-    .toBe(true);
-  await page.reload();
-  await expect(page.getByTestId("tool-payload-enabled")).toBeChecked();
-}
-
-export async function runRetention(page: Page, touch = false) {
-  const accepted = page.waitForResponse(
-    (r) => new URL(r.url()).pathname === `${RETENTION_API}/run` && r.request().method() === "POST",
-  );
-  await expect(page.getByTestId("tool-payload-run")).toBeEnabled();
-  await press(page.getByTestId("tool-payload-run"), touch);
-  const response = await accepted;
-  expect(response.status()).toBe(202);
-  const { operation_id: id } = await response.json();
-  await expect
     .poll(
       async () => {
         const status = await retentionStatus(page);
-        return status.last_run?.id === id ? status.last_run.state : "pending";
+        return status.policy.enabled && status.last_run?.id !== previousRunId
+          ? status.last_run?.state
+          : undefined;
       },
-      { timeout: 30_000 },
+      { timeout: 30_000, message: "Waiting for the first cleanup after enabling retention" },
     )
     .toBe("succeeded");
+  await page.reload();
+  await expect(page.getByTestId("tool-payload-enabled")).toBeChecked();
   await expect(page.getByTestId("tool-payload-last-run")).toContainText("Completed");
 }
 

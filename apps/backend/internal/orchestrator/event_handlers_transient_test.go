@@ -10,6 +10,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/orchestrator/watcher"
 	"github.com/kandev/kandev/internal/task/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
@@ -587,5 +588,43 @@ func TestHandleTransientFailure_AttemptCounterIncrements(t *testing.T) {
 	entry, _ := v.(*transientRetryEntry)
 	if entry.attempt != 2 {
 		t.Errorf("attempt = %d, want 2 after two transient failures", entry.attempt)
+	}
+}
+
+func TestHandleTransientFailure_NativeRetryExhaustedBypassesLegacyLadder(t *testing.T) {
+	for _, tc := range []struct {
+		status  int
+		message string
+		code    routingerr.Code
+	}{
+		{429, "Rate limit exceeded.", routingerr.CodeRateLimited},
+		{503, "Provider temporarily unavailable.", routingerr.CodeProviderUnavailable},
+	} {
+		svc, messages := newTransientTestService(t)
+		t.Cleanup(svc.cancelAllTransientRetries)
+		armTransientPromptEvidence(svc)
+		diagnostic := &streams.ProviderError{
+			Source: streams.ProviderErrorSourceNativeRetryExhausted, HTTPStatus: tc.status,
+			Message: tc.message, OccurredAt: time.Now().UTC(),
+		}
+		data := watcher.AgentEventData{
+			TaskID: "t1", SessionID: "s1", AgentExecutionID: "execution-1", AgentID: "opencode-acp",
+			PromptGeneration: 7, ErrorMessage: diagnostic.Message, ProviderError: diagnostic,
+		}
+		classified := classifyKanbanFailure(data)
+		require.Equal(t, tc.code, classified.Code)
+		require.Equal(t, routingerr.ConfHigh, classified.Confidence)
+		require.Equal(t, routingerr.DecisionShortRetry,
+			routingerr.Decide(routingerr.ContextKanban, classified, time.Now().UTC()),
+			"this provider error would otherwise enter the short retry ladder")
+
+		svc.handleAgentFailed(context.Background(), data)
+		session, err := svc.repo.GetTaskSession(context.Background(), "s1")
+		require.NoError(t, err)
+		require.Equal(t, models.TaskSessionStateWaitingForInput, session.State,
+			"native retry exhaustion must fall through to recoverable failure")
+		_, retryArmed := svc.transientRetries.Load("s1")
+		require.False(t, retryArmed)
+		require.NotEmpty(t, messages.sessionMessages)
 	}
 }

@@ -419,6 +419,12 @@ func (c *Client) beginUpdatesStreamDial(ctx context.Context) (*updatesStreamDial
 	}
 
 	c.mu.Lock()
+	if exclusiveUpdatesDial(ctx) && (c.agentStreamConn != nil || c.updatesDial != nil) {
+		c.mu.Unlock()
+		dialCancel()
+		streamCancel()
+		return nil, nil, ErrUpdatesStreamAlreadyActive
+	}
 	c.updatesDialSequence++
 	attempt.sequence = c.updatesDialSequence
 	previous := c.takeUpdatesStreamDialLocked()
@@ -815,20 +821,80 @@ func (c *Client) ConfigureAgentRuntimeWithProjectDeliveryAndInstallContext(
 }
 
 type configureAgentPayload struct {
-	OpenCodeRuntime    opencode.Runtime                    `json:"opencode_runtime,omitzero"`
-	LaunchWrapper      launchwrapper.Spec                  `json:"launch_wrapper,omitzero"`
-	Command            string                              `json:"command"`
-	AgentArgs          *[]string                           `json:"agent_args,omitempty"`
-	ContinueCommand    string                              `json:"continue_command,omitempty"`
-	ContinueArgs       *[]string                           `json:"continue_args,omitempty"`
-	Env                map[string]string                   `json:"env,omitempty"`
-	ReplaceEnv         bool                                `json:"replace_env,omitempty"`
-	PreferACPV2        bool                                `json:"prefer_acp_v2,omitempty"`
-	ProjectMCPDelivery *types.ProjectMCPDelivery           `json:"project_mcp_delivery,omitempty"`
-	InstallContext     *types.ManagedRuntimeInstallContext `json:"install_context,omitempty"`
+	OpenCodeRuntime             opencode.Runtime                    `json:"opencode_runtime,omitzero"`
+	LaunchWrapper               launchwrapper.Spec                  `json:"launch_wrapper,omitzero"`
+	Command                     string                              `json:"command"`
+	AgentArgs                   *[]string                           `json:"agent_args,omitempty"`
+	ContinueCommand             string                              `json:"continue_command,omitempty"`
+	ContinueArgs                *[]string                           `json:"continue_args,omitempty"`
+	Env                         map[string]string                   `json:"env,omitempty"`
+	AgentAuthMode               string                              `json:"agent_auth_mode,omitempty"`
+	AgentAuthModeExplicit       bool                                `json:"agent_auth_mode_explicit,omitempty"`
+	AgentProviderEnvKeys        []string                            `json:"agent_provider_env_keys,omitempty"`
+	AgentProviderEnvKeyPrefixes []string                            `json:"agent_provider_env_key_prefixes,omitempty"`
+	ReplaceEnv                  bool                                `json:"replace_env,omitempty"`
+	PreferACPV2                 bool                                `json:"prefer_acp_v2,omitempty"`
+	ProjectMCPDelivery          *types.ProjectMCPDelivery           `json:"project_mcp_delivery,omitempty"`
+	InstallContext              *types.ManagedRuntimeInstallContext `json:"install_context,omitempty"`
+}
+
+// ConfigureAgentRuntimeWithAuthPolicy sends the resolved child authentication
+// policy atomically with the command and environment. A helper must advertise
+// AgentAuthPolicyCapability; otherwise the caller must use its replacement
+// path and this call fails closed.
+func (c *Client) ConfigureAgentRuntimeWithAuthPolicy(
+	ctx context.Context,
+	command string,
+	agentArgs []string,
+	env map[string]string,
+	continueCommand string,
+	continueArgs []string,
+	delivery *types.ProjectMCPDelivery,
+	installContext *types.ManagedRuntimeInstallContext,
+	runtime opencode.Runtime,
+	wrapper launchwrapper.Spec,
+	preferACPV2 bool,
+	authMode string,
+	authModeExplicit bool,
+	providerEnvKeys []string,
+	providerEnvKeyPrefixes []string,
+) error {
+	if authMode != "" {
+		if err := c.RequireCapability(ctx, types.AgentAuthPolicyCapability); err != nil {
+			return err
+		}
+	}
+	if installContext != nil {
+		if err := c.RequireCapability(ctx, types.ManagedRuntimeRepairReuseCapability); err != nil {
+			installContext = nil
+		}
+	}
+	return c.configureAgentWithAuthPolicy(ctx, command, agentArgs, env, continueCommand, continueArgs,
+		false, preferACPV2, delivery, installContext, runtime, []launchwrapper.Spec{wrapper},
+		authMode, authModeExplicit, providerEnvKeys, providerEnvKeyPrefixes)
 }
 
 func (c *Client) configureAgent(ctx context.Context, command string, agentArgs []string, env map[string]string, continueCommand string, continueArgs []string, replaceEnv, preferACPV2 bool, delivery *types.ProjectMCPDelivery, installContext *types.ManagedRuntimeInstallContext, runtime opencode.Runtime, wrapper ...launchwrapper.Spec) error {
+	return c.configureAgentWithAuthPolicy(ctx, command, agentArgs, env, continueCommand, continueArgs,
+		replaceEnv, preferACPV2, delivery, installContext, runtime, wrapper, "", false, nil, nil)
+}
+
+func (c *Client) configureAgentWithAuthPolicy(
+	ctx context.Context,
+	command string,
+	agentArgs []string,
+	env map[string]string,
+	continueCommand string,
+	continueArgs []string,
+	replaceEnv, preferACPV2 bool,
+	delivery *types.ProjectMCPDelivery,
+	installContext *types.ManagedRuntimeInstallContext,
+	runtime opencode.Runtime,
+	wrapper []launchwrapper.Spec,
+	authMode string, authModeExplicit bool,
+	providerEnvKeys []string,
+	providerEnvKeyPrefixes []string,
+) error {
 	ctx, span := tracing.TraceHTTPRequest(ctx, "POST", "/api/v1/agent/configure", c.executionID)
 	defer span.End()
 
@@ -840,15 +906,19 @@ func (c *Client) configureAgent(ctx context.Context, command string, agentArgs [
 		return err
 	}
 	payload := configureAgentPayload{
-		OpenCodeRuntime:    runtime,
-		LaunchWrapper:      spec,
-		Command:            command,
-		ContinueCommand:    continueCommand,
-		Env:                env,
-		ReplaceEnv:         replaceEnv,
-		PreferACPV2:        preferACPV2,
-		ProjectMCPDelivery: delivery.Clone(),
-		InstallContext:     installContext.Clone(),
+		OpenCodeRuntime:             runtime,
+		LaunchWrapper:               spec,
+		Command:                     command,
+		ContinueCommand:             continueCommand,
+		Env:                         env,
+		AgentAuthMode:               authMode,
+		AgentAuthModeExplicit:       authModeExplicit,
+		AgentProviderEnvKeys:        providerEnvKeys,
+		AgentProviderEnvKeyPrefixes: providerEnvKeyPrefixes,
+		ReplaceEnv:                  replaceEnv,
+		PreferACPV2:                 preferACPV2,
+		ProjectMCPDelivery:          delivery.Clone(),
+		InstallContext:              installContext.Clone(),
 	}
 	if agentArgs != nil {
 		payload.AgentArgs = &agentArgs
@@ -895,15 +965,20 @@ func (c *Client) configureAgent(ctx context.Context, command string, agentArgs [
 // validateConfigureResponse rejects transport and host-configured failures
 // without decoding into accepted agent state.
 func validateConfigureResponse(status int, body []byte) error {
+	var result struct {
+		Success   bool   `json:"success"`
+		Error     string `json:"error,omitempty"`
+		ErrorCode string `json:"error_code,omitempty"`
+	}
+	decodeErr := json.Unmarshal(body, &result)
+	if result.ErrorCode == types.AgentConfigureErrorCodeAgentRunning {
+		return fmt.Errorf("configure failed: %w: %s", ErrConfigureWhileRunning, result.Error)
+	}
 	if status < 200 || status >= 300 {
 		return fmt.Errorf("configure request failed with status %d: %s", status, string(body))
 	}
-	var result struct {
-		Success bool   `json:"success"`
-		Error   string `json:"error,omitempty"`
-	}
-	if err := json.Unmarshal(body, &result); err != nil {
-		return fmt.Errorf("failed to parse configure response (status %d, body: %s): %w", status, truncateBody(body), err)
+	if decodeErr != nil {
+		return fmt.Errorf("failed to parse configure response (status %d, body: %s): %w", status, truncateBody(body), decodeErr)
 	}
 	if !result.Success {
 		return fmt.Errorf("configure failed: %s", result.Error)
@@ -1190,10 +1265,19 @@ func (c *Client) start(ctx context.Context, preparation *types.ManagedRuntimePre
 
 // Stop stops the agent process
 func (c *Client) Stop(ctx context.Context) error {
-	ctx, span := tracing.TraceHTTPRequest(ctx, "POST", "/api/v1/stop", c.executionID)
+	return c.stopAgentEndpoint(ctx, "/api/v1/stop", "stop")
+}
+
+// StopAgentProcess stops only the agent subprocess and preserves workspace tools.
+func (c *Client) StopAgentProcess(ctx context.Context) error {
+	return c.stopAgentEndpoint(ctx, "/api/v1/agent/stop", "stop agent process")
+}
+
+func (c *Client) stopAgentEndpoint(ctx context.Context, path, operation string) error {
+	ctx, span := tracing.TraceHTTPRequest(ctx, "POST", path, c.executionID)
 	defer span.End()
 
-	req, err := http.NewRequestWithContext(ctx, "POST", c.baseURL+"/api/v1/stop", nil)
+	req, err := http.NewRequestWithContext(ctx, "POST", c.baseURL+path, nil)
 	if err != nil {
 		tracing.TraceHTTPResponse(span, 0, err)
 		return err
@@ -1213,7 +1297,7 @@ func (c *Client) Stop(ctx context.Context) error {
 	}
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		httpErr := fmt.Errorf("stop request failed with status %d: %s", resp.StatusCode, string(respBody))
+		httpErr := fmt.Errorf("%s request failed with status %d: %s", operation, resp.StatusCode, string(respBody))
 		tracing.TraceHTTPResponse(span, resp.StatusCode, httpErr)
 		return httpErr
 	}
@@ -1224,10 +1308,10 @@ func (c *Client) Stop(ctx context.Context) error {
 	}
 	if err := json.Unmarshal(respBody, &result); err != nil {
 		tracing.TraceHTTPResponse(span, resp.StatusCode, err)
-		return fmt.Errorf("failed to parse stop response (status %d, body: %s): %w", resp.StatusCode, truncateBody(respBody), err)
+		return fmt.Errorf("failed to parse %s response (status %d, body: %s): %w", operation, resp.StatusCode, truncateBody(respBody), err)
 	}
 	if !result.Success {
-		stopErr := fmt.Errorf("stop failed: %s", result.Error)
+		stopErr := fmt.Errorf("%s failed: %s", operation, result.Error)
 		tracing.TraceHTTPResponse(span, resp.StatusCode, stopErr)
 		return stopErr
 	}

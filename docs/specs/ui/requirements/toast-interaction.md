@@ -32,7 +32,8 @@ drawers.
   focus indicator. Keyboard, pointer, and touch activation shall dismiss that
   toast alone. The target shall measure at least 44 by 44 CSS pixels on phones
   and on devices with a coarse pointer. This includes loading toasts and
-  toasts with actions.
+  toasts with actions. A modal suspends input to background toast controls
+  for the time it is open.
 - **AC-UI-TOAST-INTERACTION-001.2:** A toast with an action shall present the
   action alongside Dismiss. Selecting a callback action shall run it once
   and dismiss its toast on completion. A link action shall navigate to its
@@ -42,16 +43,23 @@ drawers.
   visible and operable. In question image review, this includes Submit and
   Close with two simultaneous update notices. Phone users shall also retain
   access to the review controls and answer form within the viewport.
-- **AC-UI-TOAST-INTERACTION-001.4:** The topmost active modal shall expose the
-  toast controls in its normal focus order. Toast arrival shall leave focus
-  where it is and announce messages politely in arrival order, including when
-  consecutive messages have identical text, regardless of visual placement.
-  Modal transitions shall preserve a single visible instance of each toast
-  with its content, action, and remaining lifetime.
+- **AC-UI-TOAST-INTERACTION-001.4:** The topmost active modal shall expose
+  the controls of toasts created while a modal is active in its normal focus
+  order. Toast arrival shall leave focus where it is and announce messages
+  politely in arrival order, including when consecutive messages have
+  identical text, regardless of placement. Modal transitions shall preserve
+  a single instance of each toast with its content, action, and remaining
+  lifetime.
 - **AC-UI-TOAST-INTERACTION-001.5:** Without a modal, each toast shall use its
   normal top or bottom placement. Timed toasts shall expire at their configured
   duration. Toasts created in the loading state shall stay until dismissed or
   updated to a timed state.
+- **AC-UI-TOAST-INTERACTION-001.6:** A toast already displayed at a viewport
+  corner shall stay at that corner beneath a newly opened modal dialog or
+  drawer. The modal may cover the toast. While a modal is open, the background
+  toast shall stay outside its focus order and ignore pointer input. After the
+  last modal closes, any remaining background toast shall accept input again.
+  This applies to desktop and phone layouts.
 
 ## Related contracts
 

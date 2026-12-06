@@ -14,6 +14,16 @@ import (
 )
 
 type workflowStartPromptAttemptContextKey struct{}
+type workflowRequiredSessionStateContextKey struct{}
+
+func withWorkflowRequiredSessionState(ctx context.Context, state models.TaskSessionState) context.Context {
+	return context.WithValue(ctx, workflowRequiredSessionStateContextKey{}, state)
+}
+
+func workflowRequiredSessionStateFromContext(ctx context.Context) (models.TaskSessionState, bool) {
+	state, ok := ctx.Value(workflowRequiredSessionStateContextKey{}).(models.TaskSessionState)
+	return state, ok
+}
 
 type workflowStartPromptAttemptState uint32
 
@@ -43,6 +53,7 @@ type workflowStartPromptAttempt struct {
 	workflowEntryRequired bool
 	workflowEntryCaptured bool
 	configMode            bool
+	cancellationFence     *promptCancellationFence
 
 	prompt               string
 	planMode             bool
@@ -432,6 +443,9 @@ func (s *Service) workflowStartPromptAttemptIsCurrent(
 	executionID string,
 ) bool {
 	if attempt == nil || executionID == "" || s.repo == nil {
+		return false
+	}
+	if s.validatePromptCancellationFence(attempt.sessionID, attempt.cancellationFence) != nil {
 		return false
 	}
 	if !s.workflowStartPromptSessionIsCurrent(ctx, attempt, executionID) {

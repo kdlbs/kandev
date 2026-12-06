@@ -223,6 +223,31 @@ func (s *Service) resolveLifecycleRun(ctx context.Context, data AgentLifecycleDa
 	return s.repo.GetClaimedTasklessRunForAgent(ctx, agentProfileID)
 }
 
+func (s *Service) resolveTurnActivityRun(ctx context.Context, data AgentLifecycleData) (*runsmodels.Run, error) {
+	if data.RunID == "" || data.RunSessionID == "" || data.RunAttempt <= 0 || data.AgentProfileID == "" {
+		return nil, sql.ErrNoRows
+	}
+	run, err := s.repo.GetClaimedRunByID(ctx, data.RunID)
+	if err != nil {
+		return nil, err
+	}
+	sessions, err := s.repo.ListRunSessions(ctx, run.ID)
+	if err != nil {
+		return nil, err
+	}
+	if len(sessions) == 0 || sessions[len(sessions)-1].ID != data.RunSessionID {
+		return nil, sql.ErrNoRows
+	}
+	if run.AgentProfileID != data.AgentProfileID ||
+		(data.TaskID != "" && taskIDFromRunPayload(run.Payload) != data.TaskID) {
+		return nil, sql.ErrNoRows
+	}
+	if err := s.validateLifecycleRunSession(ctx, data, run); err != nil {
+		return nil, err
+	}
+	return run, nil
+}
+
 func (s *Service) validateLifecycleRunSession(ctx context.Context, data AgentLifecycleData, run *runsmodels.Run) error {
 	if data.RunSessionID == "" {
 		return nil
@@ -351,29 +376,34 @@ func (s *Service) RegisterEventSubscribers(eb bus.EventBus) error {
 
 // AgentTurnMessageData is the payload of an agent.turn.message_saved event.
 type AgentTurnMessageData struct {
-	TaskID         string `json:"task_id"`
-	SessionID      string `json:"session_id"`
-	TurnID         string `json:"turn_id"`
-	AgentText      string `json:"agent_text"`
-	AgentID        string `json:"agent_id"`
-	AgentProfileID string `json:"agent_profile_id"`
+	TaskID           string `json:"task_id"`
+	SessionID        string `json:"session_id"`
+	TurnID           string `json:"turn_id"`
+	AgentText        string `json:"agent_text"`
+	AgentID          string `json:"agent_id"`
+	AgentProfileID   string `json:"agent_profile_id"`
+	AgentExecutionID string `json:"agent_execution_id"`
+	RunID            string `json:"run_id"`
+	RunSessionID     string `json:"run_session_id"`
+	RunAttempt       int    `json:"run_attempt"`
 }
 
 // handleAgentTurnMessageSaved auto-bridges an agent session response to a
 // task comment so it appears in the office chat thread.
-// Only runs for office tasks (tasks that have an assignee agent instance).
-// Deduplicates: if a comment with source="session" already exists for this
-// task, no new comment is created.
+// Assigned tasks use the current workflow seat; direct chat replies use the
+// conversation's registered recipient and deduplicate by turn.
 func (s *Service) handleAgentTurnMessageSaved(ctx context.Context, event *bus.Event) error {
 	data, err := decodeEventData[AgentTurnMessageData](event)
 	if err != nil || data.TaskID == "" {
 		return nil
 	}
 
-	// Only bridge for office tasks (those with an assignee agent instance).
 	fields, err := s.repo.GetTaskExecutionFields(ctx, data.TaskID)
-	if err != nil || fields.AssigneeAgentProfileID == "" {
+	if err != nil {
 		return nil
+	}
+	if fields.AssigneeAgentProfileID == "" {
+		return s.bridgeAgentChatReply(ctx, data)
 	}
 
 	// For streaming agents, Data.Text is empty because chunks were already
@@ -444,18 +474,29 @@ func (s *Service) handleAgentTurnMessageSaved(ctx context.Context, event *bus.Ev
 	// counter. A bridged comment is the only place we know a turn
 	// produced real output.
 	s.RecordAgentSuccess(ctx, authorID)
-	// Lifecycle: each successful turn under an in-flight run lands a
-	// "step" event so the run detail page's Events log gets a row per
-	// turn. Resolve the run from the currently-claimed run for this
-	// task; bridged comments outside a run (orphaned messages, etc.)
-	// don't get attributed.
-	if runID := s.ResolveRunForTask(ctx, data.TaskID); runID != "" {
-		s.AppendRunEvent(ctx, runID, "step", "info", map[string]interface{}{
-			"task_id":    data.TaskID,
-			"session_id": data.SessionID,
-			"comment_id": comment.ID,
-			"chars":      len(agentText),
+	// Chat activity needs the invocation's exact identity. A task may already
+	// have a different run claimed when this turn notification arrives.
+	runIdentity := AgentLifecycleData{
+		AgentExecutionID: data.AgentExecutionID,
+		TaskID:           data.TaskID,
+		RunID:            data.RunID,
+		RunSessionID:     data.RunSessionID,
+		RunAttempt:       data.RunAttempt,
+		AgentProfileID:   data.AgentProfileID,
+	}
+	if run, runErr := s.resolveTurnActivityRun(ctx, runIdentity); runErr == nil {
+		s.AppendRunEvent(ctx, run.ID, "step", "info", map[string]interface{}{
+			"task_id":        data.TaskID,
+			"session_id":     data.SessionID,
+			"comment_id":     comment.ID,
+			"chars":          len(agentText),
+			"run_session_id": runIdentity.RunSessionID,
+			"run_attempt":    runIdentity.RunAttempt,
 		})
+	} else if !errors.Is(runErr, sql.ErrNoRows) {
+		s.logger.Warn("turn activity run lookup failed",
+			zap.String("run_id", runIdentity.RunID), zap.String("run_session_id", runIdentity.RunSessionID),
+			zap.Error(runErr))
 	}
 	return nil
 }
