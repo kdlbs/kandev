@@ -64,6 +64,9 @@ func (s *Service) MintExternalAgentToken(
 	if !ok {
 		return nil, "", ErrExternalAgentAccessInvalid
 	}
+	if err := s.requireExternalAgentTokenIssuer(ctx, userID); err != nil {
+		return nil, "", err
+	}
 	if err := s.authorizeExternalWorkspace(ctx, workspaceID, scopes); err != nil {
 		return nil, "", err
 	}
@@ -96,6 +99,9 @@ func (s *Service) MintExternalAgentTokenWithGrant(
 	if err != nil {
 		return nil, "", err
 	}
+	if err := s.requireExternalAgentTokenIssuer(ctx, userID); err != nil {
+		return nil, "", err
+	}
 	workspaces, names, err := s.authorizeExternalAgentGrant(ctx, normalized)
 	if err != nil {
 		return nil, "", err
@@ -121,6 +127,21 @@ func (s *Service) MintExternalAgentTokenWithGrant(
 	}
 	setExtendedTokenFields(record, normalized, names, canManage)
 	return record, token, nil
+}
+
+func (s *Service) requireExternalAgentTokenIssuer(ctx context.Context, userID string) error {
+	if caller, ok := authn.IdentityFromContext(ctx); ok &&
+		(caller.UserID != userID || !caller.CanUseExternalAgentCredentials()) {
+		return ErrExternalAgentWorkspaceForbidden
+	}
+	_, eligible, err := s.resolveExternalAgentTokenOwner(ctx, userID, "")
+	if err != nil {
+		return err
+	}
+	if !eligible {
+		return ErrExternalAgentWorkspaceForbidden
+	}
+	return nil
 }
 
 // NormalizeExternalAgentGrant validates and canonicalizes an extended grant.
@@ -542,7 +563,9 @@ func (s *Service) decorateLegacyAPIToken(ctx context.Context, token *store.APITo
 	if token.ExpiresAt != nil && !time.Now().UTC().Before(*token.ExpiresAt) {
 		token.Status = store.ExternalAgentStatusExpired
 	}
-	if s.externalWorkspaceAccess == nil || s.externalWorkspaceAccess.Lookup == nil {
+	identity, knownCaller := authn.IdentityFromContext(ctx)
+	if (knownCaller && !identity.CanUseExternalAgentCredentials()) ||
+		s.externalWorkspaceAccess == nil || s.externalWorkspaceAccess.Lookup == nil {
 		if token.Status == store.ExternalAgentStatusActive {
 			token.Status = store.ExternalAgentStatusWorkspaceUnavailable
 		}
@@ -576,6 +599,13 @@ func (s *Service) decorateAPIToken(ctx context.Context, token *store.APIToken) {
 func (s *Service) decorateExtendedAPIToken(
 	ctx context.Context, token *store.APIToken, grant store.ExternalAgentGrant,
 ) error {
+	if identity, ok := authn.IdentityFromContext(ctx); ok && !identity.CanUseExternalAgentCredentials() {
+		setExtendedTokenFields(token, grant, nil, false)
+		if token.Status == store.ExternalAgentStatusActive {
+			token.Status = store.ExternalAgentStatusWorkspaceUnavailable
+		}
+		return nil
+	}
 	workspaces, err := s.externalGrantWorkspacesForList(ctx, grant.WorkspaceScope)
 	if err != nil {
 		return err
@@ -682,7 +712,7 @@ func (s *Service) ResolveExternalAgentToken(
 	if record.ExpiresAt != nil && !now.Before(*record.ExpiresAt) {
 		return authn.Identity{}, authn.ExternalAgentBinding{}, false, nil
 	}
-	identity, active, err := s.resolveExternalAgentTokenOwner(ctx, record)
+	identity, active, err := s.resolveExternalAgentTokenOwner(ctx, record.UserID, record.ID)
 	if err != nil || !active {
 		return authn.Identity{}, authn.ExternalAgentBinding{}, false, err
 	}
@@ -692,13 +722,17 @@ func (s *Service) ResolveExternalAgentToken(
 	return identity, bindingForExternalGrant(record.ID, grant, record, extended), true, nil
 }
 
-func (s *Service) resolveExternalAgentTokenOwner(ctx context.Context, record *store.APIToken) (authn.Identity, bool, error) {
-	user, err := s.activeUser(ctx, record.UserID)
+func (s *Service) resolveExternalAgentTokenOwner(ctx context.Context, userID, tokenID string) (authn.Identity, bool, error) {
+	user, err := s.activeUser(ctx, userID)
 	if err != nil {
 		if errors.Is(err, errAccountInactive) || errors.Is(err, sql.ErrNoRows) {
 			return authn.Identity{}, false, nil
 		}
 		return authn.Identity{}, false, s.lookupUnavailable("external_agent", "account_read", err)
+	}
+	identity := identityOf(user, "", tokenID)
+	if !identity.CanUseExternalAgentCredentials() {
+		return authn.Identity{}, false, nil
 	}
 	usable, err := s.orgUsable(ctx, user.OrgID)
 	if err != nil {
@@ -707,7 +741,7 @@ func (s *Service) resolveExternalAgentTokenOwner(ctx context.Context, record *st
 	if !usable {
 		return authn.Identity{}, false, nil
 	}
-	return identityOf(user, "", record.ID), true, nil
+	return identity, true, nil
 }
 
 func bindingForExternalGrant(

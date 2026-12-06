@@ -142,6 +142,33 @@ func TestExternalManagementTaskUpdateMoveAndTransfer(t *testing.T) {
 	require.Equal(t, destinationStep.ID, finalTask.WorkflowStepID)
 }
 
+func TestExternalManagementTaskMoveHidesForeignDestinations(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	f := newExternalAgentFixture(t)
+	task := createExternalManagementTask(t, f, f.workspace, f.workflow, "Move destination fixture")
+	foreignStep := &wfmodels.WorkflowStep{WorkflowID: f.otherWorkflow, Name: "Other step", Position: 0}
+	require.NoError(t, f.harness.workflowSvc.CreateStep(context.Background(), foreignStep))
+	token, _ := f.tokenWithGrant(t, selectedTaskManagementGrant(f.workspace))
+	path := externalManagementTaskPath(f.workspace, task.ID) + "/move"
+
+	cases := []struct{ name, workflow, step string }{
+		{"missing destination", "missing-workflow", "missing-step"},
+		{"other workspace", f.otherWorkflow, foreignStep.ID},
+		{"step in another workflow", f.workflow, foreignStep.ID},
+		{"missing step", f.workflow, "missing-step"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			body := externalManagementJSON(t, map[string]any{
+				"workflow_id": c.workflow, "workflow_step_id": c.step, "position": 0,
+			})
+			response := f.do(http.MethodPost, path, token, body)
+			require.Equal(t, http.StatusNotFound, response.Code, response.Body.String())
+			require.JSONEq(t, `{"error":"task or destination not found"}`, response.Body.String())
+		})
+	}
+}
+
 func externalTransferAuditCount(f *externalAgentFixture, tokenID string) int {
 	var count int
 	for _, entry := range f.logs.FilterMessage("external_agent.task_management").All() {

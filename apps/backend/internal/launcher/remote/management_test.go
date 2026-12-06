@@ -2,7 +2,6 @@ package remote
 
 import (
 	"bytes"
-	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -390,7 +389,9 @@ func TestRemoteCLIManagementWorkspaceWorkflowCommands(t *testing.T) {
 		{"workflow steps reorder", []string{"workflows", "steps", "reorder", "--workspace", "ws-1", "--workflow", "wf-1"}, http.MethodPut, "/api/v1/external/workspaces/ws-1/workflows/wf-1/steps/reorder", `{"step_ids":["step-1","step-2"]}`},
 		{"workflow step get", []string{"workflows", "steps", "get", "--workspace", "ws-1", "--workflow", "wf-1", "--id", "step-1"}, http.MethodGet, "/api/v1/external/workspaces/ws-1/workflows/wf-1/steps/step-1", ""},
 		{"workflow step update", []string{"workflows", "steps", "update", "--workspace", "ws-1", "--workflow", "wf-1", "--id", "step-1"}, http.MethodPatch, "/api/v1/external/workspaces/ws-1/workflows/wf-1/steps/step-1", `{"name":"Build"}`},
+		{"workflow step clear session target", []string{"workflows", "steps", "update", "--workspace", "ws-1", "--workflow", "wf-1", "--id", "step-1"}, http.MethodPatch, "/api/v1/external/workspaces/ws-1/workflows/wf-1/steps/step-1", "{\n  \"session_target\": null\n}\n"},
 		{"workflow step delete", []string{"workflows", "steps", "delete", "--workspace", "ws-1", "--workflow", "wf-1", "--id", "step-1"}, http.MethodDelete, "/api/v1/external/workspaces/ws-1/workflows/wf-1/steps/step-1", ""},
+		{"global agents list", []string{"agents", "list"}, http.MethodGet, "/api/v1/external/agents", ""},
 		{"global profile list", []string{"profiles", "list", "--agent", "claude"}, http.MethodGet, "/api/v1/external/agents/claude/profiles", ""},
 		{"global profile create", []string{"profiles", "create", "--agent", "claude"}, http.MethodPost, "/api/v1/external/agents/claude/profiles", `{"name":"Fast","model":"sonnet"}`},
 		{"global profile update", []string{"profiles", "update", "--agent", "claude", "--id", "profile-1"}, http.MethodPatch, "/api/v1/external/agents/claude/profiles/profile-1", `{"enabled":false}`},
@@ -421,8 +422,8 @@ func TestRemoteCLIManagementWorkspaceWorkflowCommands(t *testing.T) {
 					if err != nil {
 						t.Errorf("read body: %v", err)
 					}
-					if !json.Valid(body) {
-						t.Errorf("request body is invalid JSON: %s", body)
+					if string(body) != testCase.body {
+						t.Errorf("request body = %q, want original JSON %q", body, testCase.body)
 					}
 				}
 				w.Header().Set("Content-Type", "application/json")

@@ -287,16 +287,16 @@ func (s *Service) SendFollowUp(
 	if err := s.authorizeCaller(ctx, caller); err != nil {
 		return nil, err
 	}
+	req, err := normalizeFollowUp(req)
+	if err != nil {
+		return nil, err
+	}
 	if _, err := s.authorizeSession(ctx, caller, workspaceID, taskID, sessionID, incarnationID, true,
 		req.DeliveryMode == orchestrator.ExternalFollowUpDeliveryInterrupt); err != nil {
 		return nil, err
 	}
 	if s.sessionControl == nil {
 		return nil, ErrUnavailable
-	}
-	req, err := normalizeFollowUp(req)
-	if err != nil {
-		return nil, err
 	}
 	identity := messagequeue.QueueSessionIdentity{
 		TaskID: taskID, SessionID: sessionID, SessionIncarnationID: incarnationID,
@@ -413,6 +413,9 @@ func (s *Service) ListQuestions(
 	for _, bundle := range page.Bundles {
 		projected, include, err := s.projectQuestionBundle(ctx, bundle, allowedWorkspaces)
 		if err != nil {
+			if isStaleQuestionBundle(err) {
+				continue
+			}
 			return nil, err
 		}
 		if include {
@@ -425,6 +428,14 @@ func (s *Service) ListQuestions(
 		response.NextCursor = encodeQuestionCursor(last.CreatedAt, last.PendingID)
 	}
 	return response, nil
+}
+
+func isStaleQuestionBundle(err error) bool {
+	if errors.Is(err, taskservice.ErrWorkspaceAccessLookupUnavailable) {
+		return false
+	}
+	return errors.Is(err, repoerrors.ErrTaskNotFound) || errors.Is(err, repoerrors.ErrWorkspaceNotFound) ||
+		errors.Is(err, taskmodels.ErrTaskSessionNotFound) || taskservice.IsForbidden(err)
 }
 
 func (s *Service) queryQuestionBundles(
@@ -509,14 +520,10 @@ func (s *Service) questionCanBeAnswered(ctx context.Context, taskID, sessionID s
 	if err == nil {
 		return true, nil
 	}
-	switch {
-	case taskservice.IsForbidden(err):
+	if taskservice.IsForbidden(err) && !errors.Is(err, taskservice.ErrWorkspaceAccessLookupUnavailable) {
 		return false, nil
-	case errors.Is(err, repoerrors.ErrTaskNotFound), errors.Is(err, taskmodels.ErrTaskSessionNotFound):
-		return false, repoerrors.ErrTaskNotFound
-	default:
-		return false, err
 	}
+	return false, err
 }
 
 // RespondQuestion admits the response against the task and session identity
@@ -554,7 +561,7 @@ func (s *Service) RespondQuestion(
 
 func (s *Service) authorizeCaller(ctx context.Context, caller Caller) error {
 	identity, ok := authn.IdentityFromContext(ctx)
-	if !ok || identity.UserID == "" || identity.Synthetic ||
+	if !ok || !identity.CanUseExternalAgentCredentials() ||
 		caller.Identity.UserID != identity.UserID || caller.Identity.TokenID != identity.TokenID ||
 		caller.Binding.TokenID == "" || caller.Binding.TokenID != identity.TokenID {
 		return taskservice.ErrForbidden

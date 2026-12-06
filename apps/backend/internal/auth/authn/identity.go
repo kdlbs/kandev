@@ -78,15 +78,19 @@ type Identity struct {
 	// the tenant is a total function of the authenticated identity and no
 	// request can move a caller between tenants.
 	OrgID string
-	// Instance marks the operator tier, which manages organizations, feature
-	// toggles and instance-wide configuration. An operator holds NO org scopes
-	// and reaches no org's workspaces: it is an administration tier, not a
-	// visibility one.
+	// Instance marks the operator tier for instance-wide administration.
+	// Tenant access uses the account's separate OrgID and Role.
 	Instance bool
 }
 
 // IsAdmin reports whether the identity carries the admin role.
 func (i Identity) IsAdmin() bool { return i.Role == RoleAdmin }
+
+// CanUseExternalAgentCredentials admits real accounts to the external agent
+// surface. Instance operators need a tenant membership to use it.
+func (i Identity) CanUseExternalAgentCredentials() bool {
+	return i.UserID != "" && !i.Synthetic && (!i.Instance || i.OrgID != "")
+}
 
 // ExternalAgentBinding is the workspace and access level delegated to an
 // external agent token. The caller identity still comes from the token owner,

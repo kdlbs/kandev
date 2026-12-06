@@ -1,26 +1,10 @@
 "use client";
 
-import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
 import { Input } from "@kandev/ui/input";
 import { Spinner } from "@kandev/ui/spinner";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerTitle,
-} from "@kandev/ui/drawer";
 import { IconCheck, IconCopy } from "@tabler/icons-react";
 import { useOptionalAppStore } from "@/components/state-provider";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
@@ -41,7 +25,7 @@ import { isAdminIdentity } from "@/lib/auth/is-admin";
 import { copyToClipboard } from "@/lib/utils/copy-to-clipboard";
 import { SettingsErrorText } from "@/components/settings/settings-typography";
 import { settingsActionClassName } from "@/components/settings/settings-control";
-import { createFocusReturnHandler } from "@/lib/dialog-focus-return";
+import { TokenDialogShell } from "./api-tokens-dialog-shell";
 import { ApiTokensDisabled, TokenRow } from "./api-tokens-rows";
 import {
   MintTokenFormBody,
@@ -131,6 +115,9 @@ function TokenDialogBody({
   return <MintTokenFormBody {...form} />;
 }
 
+const mintDialogSecondaryButtonClassName =
+  "cursor-pointer max-md:min-h-11 max-md:min-w-11 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11";
+
 function TokenDialogFooter({
   rawToken,
   submitting,
@@ -149,14 +136,18 @@ function TokenDialogFooter({
   const { t } = useTranslation();
   if (rawToken) {
     return (
-      <Button className="cursor-pointer" onClick={onDone} data-dialog-default-action>
+      <Button
+        className={mintDialogSecondaryButtonClassName}
+        onClick={onDone}
+        data-dialog-default-action
+      >
         {t("account:done")}
       </Button>
     );
   }
   return (
     <>
-      <Button variant="outline" className="cursor-pointer" onClick={onCancel}>
+      <Button variant="outline" className={mintDialogSecondaryButtonClassName} onClick={onCancel}>
         {t("account:cancel")}
       </Button>
       <Button
@@ -168,66 +159,6 @@ function TokenDialogFooter({
         {submitting ? t("account:creating") : t("account:createToken")}
       </Button>
     </>
-  );
-}
-
-function TokenDialogShell({
-  open,
-  onOpenChange,
-  isMobile,
-  focusReturnRef,
-  title,
-  description,
-  body,
-  footer,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  isMobile: boolean;
-  focusReturnRef: RefObject<HTMLElement | null>;
-  title: string;
-  description: string;
-  body: ReactNode;
-  footer: ReactNode;
-}) {
-  if (isMobile) {
-    return (
-      <Drawer open={open} onOpenChange={onOpenChange}>
-        <DrawerContent
-          data-testid="api-tokens-mint-dialog"
-          className="flex max-h-[100dvh] flex-col"
-        >
-          <DrawerHeader className="shrink-0 px-4 py-3 text-left">
-            <DrawerTitle>{title}</DrawerTitle>
-            <DrawerDescription>{description}</DrawerDescription>
-          </DrawerHeader>
-          <div
-            className="min-h-0 flex-1 overflow-y-auto px-4 py-2"
-            data-testid="api-tokens-mint-scroll-body"
-          >
-            {body}
-          </div>
-          <DrawerFooter className="shrink-0 flex-row justify-end pb-[calc(1rem+env(safe-area-inset-bottom))]">
-            {footer}
-          </DrawerFooter>
-        </DrawerContent>
-      </Drawer>
-    );
-  }
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        data-testid="api-tokens-mint-dialog"
-        onCloseAutoFocus={createFocusReturnHandler(focusReturnRef)}
-      >
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-        {body}
-        <DialogFooter>{footer}</DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }
 

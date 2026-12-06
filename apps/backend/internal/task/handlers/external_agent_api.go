@@ -11,6 +11,7 @@ import (
 	agentdto "github.com/kandev/kandev/internal/agent/settings/dto"
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/authz"
+	"github.com/kandev/kandev/internal/common/securityutil"
 	"github.com/kandev/kandev/internal/externalagent/apiv1"
 	externalprofiles "github.com/kandev/kandev/internal/externalagent/profiles"
 	externalsessions "github.com/kandev/kandev/internal/externalagent/sessions"
@@ -76,7 +77,7 @@ func isExternalCreateSurface(c *gin.Context) bool {
 
 func (h *TaskHandlers) externalBinding(c *gin.Context) (authn.Identity, authn.ExternalAgentBinding, bool) {
 	identity, ok := authn.FromGin(c)
-	if !ok || identity.Synthetic {
+	if !ok || !identity.CanUseExternalAgentCredentials() {
 		writeExternalError(c, http.StatusUnauthorized, "authentication required")
 		return authn.Identity{}, authn.ExternalAgentBinding{}, false
 	}
@@ -154,7 +155,7 @@ func (h *TaskHandlers) writeExternalServiceError(c *gin.Context, err error) {
 		writeExternalError(c, http.StatusForbidden, "insufficient permissions for this action")
 	default:
 		h.logger.Error("external agent request failed",
-			zap.Error(err),
+			zap.Error(securityutil.SanitizeError(err)),
 			zap.String("token_id", c.GetString(externalTokenIDKey)),
 			zap.String("workspace_id", c.GetString(externalWorkspaceIDKey)))
 		writeExternalError(c, http.StatusInternalServerError, "internal error")

@@ -42,31 +42,33 @@ func parseTaskTarget(flags *flag.FlagSet, args []string, workspace, taskID *stri
 	return true
 }
 
-func readJSONBodyFile[T any](path string) (T, error) {
-	var body T
+const jsonContentType = "application/json"
+
+func readJSONBodyFile[T any](path string) (*bytes.Reader, error) {
 	if path == "" {
-		return body, fmt.Errorf("--body-file is required")
+		return nil, fmt.Errorf("--body-file is required")
 	}
 	content, err := os.ReadFile(path)
 	if err != nil {
-		return body, fmt.Errorf("could not read --body-file")
+		return nil, fmt.Errorf("could not read --body-file")
 	}
 	if len(content) > maxRequestBytes {
-		return body, fmt.Errorf("--body-file exceeds 1 MiB")
+		return nil, fmt.Errorf("--body-file exceeds 1 MiB")
 	}
 	trimmed := bytes.TrimSpace(content)
 	if len(trimmed) == 0 || trimmed[0] != '{' || !json.Valid(trimmed) {
-		return body, fmt.Errorf("--body-file must contain a valid JSON object")
+		return nil, fmt.Errorf("--body-file must contain a valid JSON object")
 	}
 	decoder := json.NewDecoder(bytes.NewReader(trimmed))
 	decoder.DisallowUnknownFields()
+	var body T
 	if err := decoder.Decode(&body); err != nil {
-		return body, fmt.Errorf("--body-file must match the request schema")
+		return nil, fmt.Errorf("--body-file must match the request schema")
 	}
-	return body, nil
+	return bytes.NewReader(content), nil
 }
 
-func taskBodyFromFile[T any](path string, stderr io.Writer) (T, bool) {
+func jsonBodyFromFile[T any](path string, stderr io.Writer) (*bytes.Reader, bool) {
 	body, err := readJSONBodyFile[T](path)
 	if err != nil {
 		usageError(stderr, err.Error())
@@ -82,7 +84,7 @@ func runTaskUpdate(args []string, stdout, stderr io.Writer, getenv func(string) 
 	if !parseTaskTarget(flags, args, workspace, taskID, usage, stderr) {
 		return 2
 	}
-	body, ok := taskBodyFromFile[apiv1.UpdateTaskJSONRequestBody](*bodyPath, stderr)
+	body, ok := jsonBodyFromFile[apiv1.UpdateTaskJSONRequestBody](*bodyPath, stderr)
 	if !ok {
 		return 2
 	}
@@ -90,7 +92,7 @@ func runTaskUpdate(args []string, stdout, stderr io.Writer, getenv func(string) 
 	if !ok {
 		return 1
 	}
-	response, err := ctx.client.UpdateTask(context.Background(), *workspace, *taskID, body)
+	response, err := ctx.client.UpdateTaskWithBody(context.Background(), *workspace, *taskID, jsonContentType, body)
 	return ctx.finish(response, err)
 }
 
@@ -101,7 +103,7 @@ func runTaskMove(args []string, stdout, stderr io.Writer, getenv func(string) st
 	if !parseTaskTarget(flags, args, workspace, taskID, usage, stderr) {
 		return 2
 	}
-	body, ok := taskBodyFromFile[apiv1.MoveTaskJSONRequestBody](*bodyPath, stderr)
+	body, ok := jsonBodyFromFile[apiv1.MoveTaskJSONRequestBody](*bodyPath, stderr)
 	if !ok {
 		return 2
 	}
@@ -109,7 +111,7 @@ func runTaskMove(args []string, stdout, stderr io.Writer, getenv func(string) st
 	if !ok {
 		return 1
 	}
-	response, err := ctx.client.MoveTask(context.Background(), *workspace, *taskID, body)
+	response, err := ctx.client.MoveTaskWithBody(context.Background(), *workspace, *taskID, jsonContentType, body)
 	return ctx.finish(response, err)
 }
 
@@ -120,7 +122,7 @@ func runTaskTransfer(args []string, stdout, stderr io.Writer, getenv func(string
 	if !parseTaskTarget(flags, args, workspace, taskID, usage, stderr) {
 		return 2
 	}
-	body, ok := taskBodyFromFile[apiv1.TransferTaskJSONRequestBody](*bodyPath, stderr)
+	body, ok := jsonBodyFromFile[apiv1.TransferTaskJSONRequestBody](*bodyPath, stderr)
 	if !ok {
 		return 2
 	}
@@ -128,7 +130,7 @@ func runTaskTransfer(args []string, stdout, stderr io.Writer, getenv func(string
 	if !ok {
 		return 1
 	}
-	response, err := ctx.client.TransferTask(context.Background(), *workspace, *taskID, body)
+	response, err := ctx.client.TransferTaskWithBody(context.Background(), *workspace, *taskID, jsonContentType, body)
 	return ctx.finish(response, err)
 }
 
@@ -171,7 +173,7 @@ func runTaskDeletePreflight(args []string, stdout, stderr io.Writer, getenv func
 	if !parseTaskTarget(flags, args, workspace, taskID, usage, stderr) {
 		return 2
 	}
-	body, ok := taskBodyFromFile[apiv1.PreflightTaskDeleteJSONRequestBody](*bodyPath, stderr)
+	body, ok := jsonBodyFromFile[apiv1.PreflightTaskDeleteJSONRequestBody](*bodyPath, stderr)
 	if !ok {
 		return 2
 	}
@@ -179,7 +181,7 @@ func runTaskDeletePreflight(args []string, stdout, stderr io.Writer, getenv func
 	if !ok {
 		return 1
 	}
-	response, err := ctx.client.PreflightTaskDelete(context.Background(), *workspace, *taskID, body)
+	response, err := ctx.client.PreflightTaskDeleteWithBody(context.Background(), *workspace, *taskID, jsonContentType, body)
 	return ctx.finish(response, err)
 }
 
@@ -301,9 +303,9 @@ func runTaskSessionStart(args []string, stdout, stderr io.Writer, getenv func(st
 	if !parseTaskTarget(flags, args, workspace, taskID, usage, stderr) {
 		return 2
 	}
-	body := apiv1.StartTaskSessionJSONRequestBody{}
+	body := bytes.NewReader([]byte("{}"))
 	if *bodyPath != "" {
-		parsed, ok := taskBodyFromFile[apiv1.StartTaskSessionJSONRequestBody](*bodyPath, stderr)
+		parsed, ok := jsonBodyFromFile[apiv1.StartTaskSessionJSONRequestBody](*bodyPath, stderr)
 		if !ok {
 			return 2
 		}
@@ -313,7 +315,7 @@ func runTaskSessionStart(args []string, stdout, stderr io.Writer, getenv func(st
 	if !ok {
 		return 1
 	}
-	response, err := ctx.client.StartTaskSession(context.Background(), *workspace, *taskID, body)
+	response, err := ctx.client.StartTaskSessionWithBody(context.Background(), *workspace, *taskID, jsonContentType, body)
 	return ctx.finish(response, err)
 }
 
@@ -324,7 +326,7 @@ func runTaskSessionResume(args []string, stdout, stderr io.Writer, getenv func(s
 	if !parseSessionTarget(flags, args, workspace, taskID, sessionID, usage, stderr) {
 		return 2
 	}
-	body, ok := taskBodyFromFile[apiv1.ResumeTaskSessionJSONRequestBody](*bodyPath, stderr)
+	body, ok := jsonBodyFromFile[apiv1.ResumeTaskSessionJSONRequestBody](*bodyPath, stderr)
 	if !ok {
 		return 2
 	}
@@ -332,7 +334,7 @@ func runTaskSessionResume(args []string, stdout, stderr io.Writer, getenv func(s
 	if !ok {
 		return 1
 	}
-	response, err := ctx.client.ResumeTaskSession(context.Background(), *workspace, *taskID, *sessionID, body)
+	response, err := ctx.client.ResumeTaskSessionWithBody(context.Background(), *workspace, *taskID, *sessionID, jsonContentType, body)
 	return ctx.finish(response, err)
 }
 
@@ -343,7 +345,7 @@ func runTaskSessionMessage(args []string, stdout, stderr io.Writer, getenv func(
 	if !parseSessionTarget(flags, args, workspace, taskID, sessionID, usage, stderr) {
 		return 2
 	}
-	body, ok := taskBodyFromFile[apiv1.SendTaskMessageJSONRequestBody](*bodyPath, stderr)
+	body, ok := jsonBodyFromFile[apiv1.SendTaskMessageJSONRequestBody](*bodyPath, stderr)
 	if !ok {
 		return 2
 	}
@@ -351,7 +353,7 @@ func runTaskSessionMessage(args []string, stdout, stderr io.Writer, getenv func(
 	if !ok {
 		return 1
 	}
-	response, err := ctx.client.SendTaskMessage(context.Background(), *workspace, *taskID, *sessionID, body)
+	response, err := ctx.client.SendTaskMessageWithBody(context.Background(), *workspace, *taskID, *sessionID, jsonContentType, body)
 	return ctx.finish(response, err)
 }
 
@@ -383,7 +385,7 @@ func runTaskSessionStop(args []string, stdout, stderr io.Writer, getenv func(str
 	if !parseSessionTarget(flags, args, workspace, taskID, sessionID, usage, stderr) {
 		return 2
 	}
-	body, ok := taskBodyFromFile[apiv1.StopTaskSessionJSONRequestBody](*bodyPath, stderr)
+	body, ok := jsonBodyFromFile[apiv1.StopTaskSessionJSONRequestBody](*bodyPath, stderr)
 	if !ok {
 		return 2
 	}
@@ -391,7 +393,7 @@ func runTaskSessionStop(args []string, stdout, stderr io.Writer, getenv func(str
 	if !ok {
 		return 1
 	}
-	response, err := ctx.client.StopTaskSession(context.Background(), *workspace, *taskID, *sessionID, body)
+	response, err := ctx.client.StopTaskSessionWithBody(context.Background(), *workspace, *taskID, *sessionID, jsonContentType, body)
 	return ctx.finish(response, err)
 }
 
@@ -449,7 +451,7 @@ func runQuestionRespond(args []string, stdout, stderr io.Writer, getenv func(str
 	if err := flags.Parse(args); err != nil || *workspace == "" || *pendingID == "" || flags.NArg() != 0 {
 		return usageError(stderr, usage)
 	}
-	body, ok := taskBodyFromFile[apiv1.RespondQuestionJSONRequestBody](*bodyPath, stderr)
+	body, ok := jsonBodyFromFile[apiv1.RespondQuestionJSONRequestBody](*bodyPath, stderr)
 	if !ok {
 		return 2
 	}
@@ -457,6 +459,6 @@ func runQuestionRespond(args []string, stdout, stderr io.Writer, getenv func(str
 	if !ok {
 		return 1
 	}
-	response, err := ctx.client.RespondQuestion(context.Background(), *workspace, *pendingID, body)
+	response, err := ctx.client.RespondQuestionWithBody(context.Background(), *workspace, *pendingID, jsonContentType, body)
 	return ctx.finish(response, err)
 }

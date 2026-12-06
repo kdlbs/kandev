@@ -111,20 +111,20 @@ describe("external agent token creation", () => {
   it("selects a workspace and access level and shows the automation notice", async () => {
     await chooseExternalAgent();
     expect(screen.queryByTestId(TOKEN_TEST_IDS.type)).not.toBeNull();
-    fireEvent.change(screen.getByTestId(TOKEN_TEST_IDS.name), { target: { value: "Dot" } });
+    fireEvent.change(screen.getByTestId(TOKEN_TEST_IDS.name), { target: { value: "Task triage" } });
     fireEvent.click(screen.getByTestId(TOKEN_TEST_IDS.access));
     fireEvent.click(await screen.findByRole("option", { name: "Submit tasks" }));
     expect(await screen.findByTestId("api-tokens-automation-notice")).not.toBeNull();
     fireEvent.click(screen.getByTestId(TOKEN_TEST_IDS.submit));
     await waitFor(() =>
       expect(api.mintExternalAgentToken).toHaveBeenCalledWith({
-        name: "Dot",
+        name: "Task triage",
         workspace_id: "ws-1",
         access: "create",
       }),
     );
     expect(((await screen.findByTestId("api-tokens-raw-value")) as HTMLInputElement).value).toBe(
-      "agent-Dot",
+      "agent-Task triage",
     );
   });
 
@@ -319,7 +319,7 @@ describe("external token list", () => {
         {
           id: "expired",
           user_id: "user",
-          name: "Dot",
+          name: "Old runner",
           kind: "external_agent",
           created_at: TOKEN_CREATED_AT,
           workspace_id: "ws-1",
@@ -396,5 +396,36 @@ describe("external token list", () => {
     const row = await screen.findByTestId("api-tokens-row");
     expect(row.textContent).toContain("Workspace unavailable");
     expect(row.textContent).not.toContain("Hidden workspace");
+  });
+});
+
+describe("inactive management tokens", () => {
+  it.each([
+    { status: "expired", names: [WORKSPACE_NAME] },
+    { status: "workspace_unavailable", names: [] },
+  ])("omits the read-only label for a $status management token", async ({ status, names }) => {
+    cleanup();
+    api.listTokens.mockResolvedValue({
+      tokens: [
+        {
+          id: "inactive",
+          user_id: "user",
+          name: "Managed token",
+          kind: "external_agent",
+          created_at: TOKEN_CREATED_AT,
+          access: "manage",
+          workspace_scope: { mode: "selected", workspace_ids: ["ws-1"] },
+          workspace_names: names,
+          unavailable_workspace_count: 1 - names.length,
+          management_grants: ["tasks"],
+          can_manage: false,
+          status,
+        },
+      ],
+    });
+    renderTokens();
+
+    expect(await screen.findByTestId("api-tokens-status")).not.toBeNull();
+    expect(screen.queryByTestId("api-tokens-read-only-access")).toBeNull();
   });
 });

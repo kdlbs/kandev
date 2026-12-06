@@ -44,6 +44,10 @@ only `agent_profiles` can use organization-wide profile operations without
 existing workspaces only when the account has organization configuration
 authority.
 
+On installations with organizations, an instance operator needs organization
+membership to issue and use an external agent token. The member's permissions
+in that organization determine the token's reach.
+
 ### Access and management grants
 
 | Access or grant | Allows |
@@ -164,6 +168,9 @@ ID and incarnation. Identical retries return the recorded result. Changed
 content with the same ID conflicts. Stop targets only the active turn
 identified by the observed `expected_turn_id` and session incarnation.
 
+When listing questions, follow `next_cursor` even if a page is empty. A task
+or session can leave the result set while Kandev builds the page.
+
 Task deletion uses `POST .../delete-preflight` followed by `DELETE` with the
 returned ID in `X-Kandev-Task-Delete-Confirmation`. Send the same cleanup
 options at commit. A missing preview returns `428`. An expired or stale
@@ -184,6 +191,7 @@ request bodies use JSON files.
 ```bash
 kandev remote capabilities
 kandev remote workspaces list
+kandev remote agents list
 kandev remote task-options --workspace "$WORKSPACE_ID"
 kandev remote tasks list --workspace "$WORKSPACE_ID" --archive active
 kandev remote tasks create --workspace "$WORKSPACE_ID" \
@@ -250,7 +258,7 @@ token ID, account owner, operation, resource IDs, and result. The event names
 include `external_agent.task_management`,
 `external_agent.resource_management`, `external_agent.session_management`,
 and `external_agent.profile_management`. Events omit raw credentials, request
-bodies, prompts, question answers, profile secrets, and local paths. These
+bodies, prompts, question answers, profile secrets, and local paths.
 Use these logs for operator attribution. Kandev exposes no complete
 user-facing audit log.
 

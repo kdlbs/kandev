@@ -15,7 +15,7 @@ type externalProfileOrganizationAccess struct{}
 
 func (externalProfileOrganizationAccess) AuthorizeOrganization(ctx context.Context, scope authz.Scope) error {
 	identity, ok := authn.IdentityFromContext(ctx)
-	if !ok || identity.Synthetic || identity.Instance {
+	if !ok || !identity.CanUseExternalAgentCredentials() {
 		return taskservice.ErrForbidden
 	}
 	subject := authz.Subject{

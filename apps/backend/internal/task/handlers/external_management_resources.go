@@ -49,7 +49,7 @@ func NewExternalManagementResources(
 
 func (r *ExternalManagementResources) requireIdentity(ctx context.Context) error {
 	identity, ok := authn.IdentityFromContext(ctx)
-	if !ok || identity.UserID == "" || identity.Synthetic || identity.Instance {
+	if !ok || !identity.CanUseExternalAgentCredentials() {
 		return ErrExternalManagementUnauthorized
 	}
 	if r == nil || r.tasks == nil {
@@ -271,7 +271,7 @@ func (r *ExternalManagementResources) requireWorkflowController() error {
 	return nil
 }
 
-func (r *ExternalManagementResources) workflowSteps(
+func (r *ExternalManagementResources) ListWorkflowSteps(
 	ctx context.Context,
 	binding authn.ExternalAgentBinding,
 	workspaceID string,
@@ -290,26 +290,35 @@ func (r *ExternalManagementResources) workflowSteps(
 	if response == nil {
 		return nil, ErrExternalManagementUnavailable
 	}
-	for _, step := range response.Steps {
-		if step != nil {
-			if err := r.authorizeStepTaskReferences(ctx, binding, step.Events); err != nil {
-				return nil, err
-			}
+	for i, step := range response.Steps {
+		projected, err := r.projectWorkflowStep(ctx, binding, step)
+		if err != nil {
+			return nil, err
 		}
+		response.Steps[i] = projected
 	}
 	return response, nil
 }
 
-func (r *ExternalManagementResources) ListWorkflowSteps(
+func (r *ExternalManagementResources) GetWorkflowStep(
 	ctx context.Context,
 	binding authn.ExternalAgentBinding,
 	workspaceID string,
 	workflowID string,
-) (*workflowcontroller.ListStepsResponse, error) {
-	return r.workflowSteps(ctx, binding, workspaceID, workflowID)
+	stepID string,
+) (*workflowcontroller.GetStepResponse, error) {
+	response, err := r.workflowStep(ctx, binding, workspaceID, workflowID, stepID)
+	if err != nil {
+		return nil, err
+	}
+	response.Step, err = r.projectWorkflowStep(ctx, binding, response.Step)
+	if err != nil {
+		return nil, err
+	}
+	return response, nil
 }
 
-func (r *ExternalManagementResources) GetWorkflowStep(
+func (r *ExternalManagementResources) workflowStep(
 	ctx context.Context,
 	binding authn.ExternalAgentBinding,
 	workspaceID string,
@@ -328,9 +337,6 @@ func (r *ExternalManagementResources) GetWorkflowStep(
 	}
 	if response == nil || response.Step == nil || response.Step.WorkflowID != workflowID {
 		return nil, repoerrors.ErrWorkspaceNotFound
-	}
-	if err := r.authorizeStepTaskReferences(ctx, binding, response.Step.Events); err != nil {
-		return nil, err
 	}
 	return response, nil
 }
@@ -388,15 +394,59 @@ func (r *ExternalManagementResources) authorizeStepTaskReferences(
 	events workflowmodels.StepEvents,
 ) error {
 	for _, taskID := range workflowmodels.CollectStepEventReferences(events).TaskIDs {
-		task, err := r.tasks.GetTask(ctx, taskID)
-		if err != nil {
+		if err := r.authorizeStepTaskReference(ctx, binding, taskID); err != nil {
 			return err
-		}
-		if task == nil || !binding.AllowsWorkspace(task.WorkspaceID) {
-			return repoerrors.ErrTaskNotFound
 		}
 	}
 	return nil
+}
+
+func (r *ExternalManagementResources) authorizeStepTaskReference(
+	ctx context.Context,
+	binding authn.ExternalAgentBinding,
+	taskID string,
+) error {
+	task, err := r.tasks.GetTask(ctx, taskID)
+	if err != nil {
+		return err
+	}
+	if task == nil || !binding.AllowsWorkspace(task.WorkspaceID) {
+		return repoerrors.ErrTaskNotFound
+	}
+	return nil
+}
+
+func (r *ExternalManagementResources) projectWorkflowStep(
+	ctx context.Context,
+	binding authn.ExternalAgentBinding,
+	step *workflowmodels.WorkflowStep,
+) (*workflowmodels.WorkflowStep, error) {
+	if step == nil {
+		return nil, nil
+	}
+	var omit map[string]struct{}
+	for _, taskID := range workflowmodels.CollectStepEventReferences(step.Events).TaskIDs {
+		err := r.authorizeStepTaskReference(ctx, binding, taskID)
+		switch {
+		case err == nil:
+			continue
+		case errors.Is(err, service.ErrWorkspaceAccessLookupUnavailable):
+			return nil, err
+		case errors.Is(err, repoerrors.ErrTaskNotFound), errors.Is(err, repoerrors.ErrWorkspaceNotFound), service.IsForbidden(err):
+			if omit == nil {
+				omit = make(map[string]struct{})
+			}
+			omit[taskID] = struct{}{}
+		default:
+			return nil, err
+		}
+	}
+	if len(omit) == 0 {
+		return step, nil
+	}
+	projected := *step
+	projected.Events = workflowmodels.OmitStepEventTaskTargets(step.Events, omit)
+	return &projected, nil
 }
 
 func (r *ExternalManagementResources) CreateWorkflowStep(
@@ -455,7 +505,7 @@ func (r *ExternalManagementResources) UpdateWorkflowStep(
 	if _, err := r.authorizeWorkflowStepWrite(ctx, binding, workspaceID, workflowID, stepOptIns...); err != nil {
 		return nil, err
 	}
-	current, err := r.GetWorkflowStep(ctx, binding, workspaceID, workflowID, req.ID)
+	current, err := r.workflowStep(ctx, binding, workspaceID, workflowID, req.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -489,7 +539,7 @@ func (r *ExternalManagementResources) DeleteWorkflowStep(
 	if _, err := r.authorizeWorkflowStepWrite(ctx, binding, workspaceID, workflowID, store.ExternalAgentGrantDelete); err != nil {
 		return err
 	}
-	step, err := r.GetWorkflowStep(ctx, binding, workspaceID, workflowID, stepID)
+	step, err := r.workflowStep(ctx, binding, workspaceID, workflowID, stepID)
 	if err != nil {
 		return err
 	}

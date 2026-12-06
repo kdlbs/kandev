@@ -200,14 +200,51 @@ func TestExternalManagementWorkflowStepRejectsQueueRunOutsideTokenReach(t *testi
 	steps, err := fixture.resources.ListWorkflowSteps(ctx, binding, "ws-owned", "wf-owned")
 	require.NoError(t, err)
 	require.Empty(t, steps.Steps)
+}
+
+func TestExternalManagementWorkflowStepReadsOmitStaleTaskTargets(t *testing.T) {
+	fixture := newExternalManagementWorkflowFixture(t)
+	ctx := externalManagementContext()
+	binding := externalWorkspaceManagementBinding("ws-owned", "workspaces", "configure_execution")
+	safe := workflowmodels.GenericAction{
+		Type:   workflowmodels.GenericActionQueueRun,
+		Config: map[string]any{"task_id": workflowmodels.QueueRunTaskIDThis},
+	}
+	stored := workflowmodels.StepEvents{
+		OnEnter: []workflowmodels.OnEnterAction{{
+			Type: workflowmodels.OnEnterQueueRun, Config: map[string]any{"task_id": "task-viewer"},
+		}},
+		OnComment: []workflowmodels.GenericAction{
+			safe,
+			{Type: workflowmodels.GenericActionQueueRun, Config: map[string]any{"task_id": "deleted-task"}},
+		},
+	}
+	const stepID = "with-event-targets"
 	require.NoError(t, fixture.workflowRepo.CreateStep(ctx, &workflowmodels.WorkflowStep{
-		ID: "stored-out-of-scope", WorkflowID: "wf-owned", Name: "Stored reference", Color: "gray",
-		Events: *events,
+		ID: stepID, WorkflowID: "wf-owned", Name: "Stored references", Color: "gray", Events: stored,
 	}))
-	_, err = fixture.resources.ListWorkflowSteps(ctx, binding, "ws-owned", "wf-owned")
+
+	want := workflowmodels.StepEvents{OnComment: []workflowmodels.GenericAction{safe}}
+	steps, err := fixture.resources.ListWorkflowSteps(ctx, binding, "ws-owned", "wf-owned")
+	require.NoError(t, err)
+	require.Len(t, steps.Steps, 1)
+	require.Empty(t, steps.Steps[0].Events.OnEnter)
+	require.Equal(t, want.OnComment, steps.Steps[0].Events.OnComment)
+	step, err := fixture.resources.GetWorkflowStep(ctx, binding, "ws-owned", "wf-owned", stepID)
+	require.NoError(t, err)
+	require.Empty(t, step.Step.Events.OnEnter)
+	require.Equal(t, want.OnComment, step.Step.Events.OnComment)
+	persisted, err := fixture.workflowRepo.GetStep(ctx, stepID)
+	require.NoError(t, err)
+	require.Equal(t, stored, persisted.Events)
+
+	_, err = fixture.resources.UpdateWorkflowStep(ctx, binding, "ws-owned", "wf-owned", stepID,
+		workflowcontroller.UpdateStepRequest{Events: &stored})
 	require.ErrorIs(t, err, repoerrors.ErrTaskNotFound)
-	_, err = fixture.resources.GetWorkflowStep(ctx, binding, "ws-owned", "wf-owned", "stored-out-of-scope")
-	require.ErrorIs(t, err, repoerrors.ErrTaskNotFound)
+	updated, err := fixture.resources.UpdateWorkflowStep(ctx, binding, "ws-owned", "wf-owned", stepID,
+		workflowcontroller.UpdateStepRequest{Events: &want})
+	require.NoError(t, err)
+	require.Equal(t, want, updated.Step.Events)
 }
 
 func TestExternalManagementWorkflowStepBindingRequiresRealIdentity(t *testing.T) {

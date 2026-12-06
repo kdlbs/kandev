@@ -145,6 +145,36 @@ func TestExternalManagementSessionsRoutesAuthorizeAndProjectSession(t *testing.T
 	require.Contains(t, response.Body.String(), `"bundles":[]`)
 }
 
+func TestExternalManagementSessionsRejectInvalidDeliveryMode(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	f := newExternalAgentFixture(t)
+	task := createExternalManagementTask(t, f, f.workspace, f.workflow, "Session delivery mode fixture")
+	session := &taskmodels.TaskSession{
+		ID: externalManagementTestSessionID, TaskID: task.ID, State: taskmodels.TaskSessionStateRunning,
+	}
+	require.NoError(t, f.harness.taskRepo.CreateTaskSession(context.Background(), session))
+	control := &externalSessionControlCapture{}
+	f.handler.SetExternalManagementSessionService(sessions.NewService(
+		f.harness.taskSvc, nil, control, f.harness.taskRepo, nil,
+	))
+	token, _ := f.tokenWithGrant(t, selectedSessionManagementGrant(f.workspace))
+	path := externalManagementTaskPath(f.workspace, task.ID) + "/sessions/" + session.ID + "/messages"
+
+	for _, mode := range []string{" " + orchestrator.ExternalFollowUpDeliveryInterrupt + " ", "unsupported"} {
+		body := externalManagementJSON(t, map[string]string{
+			"session_incarnation_id": session.QueueIncarnationID,
+			"client_message_id":      "b74148ab-8f66-435d-b926-38a6200f964d",
+			"content":                "Follow-up",
+			"delivery_mode":          mode,
+			"expected_turn_id":       "turn-1",
+		})
+		response := f.do(http.MethodPost, path, token, body)
+		require.Equal(t, http.StatusBadRequest, response.Code, response.Body.String())
+		require.Contains(t, response.Body.String(), "invalid delivery_mode")
+		require.Empty(t, control.entries)
+	}
+}
+
 func TestExternalManagementQuestionsUseScopedResolverAndPathFreeResponse(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	f := newExternalAgentFixture(t)

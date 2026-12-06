@@ -82,7 +82,10 @@ All paths below are relative to `/api/v1/external`.
 | Office profiles | `GET` or `POST /workspaces/{workspace_id}/agents`, plus `PATCH` or `DELETE /workspaces/{workspace_id}/agents/{agent_id}/profiles/{profile_id}` |
 
 The OpenAPI document describes exact request and response schemas. Unknown
-fields are rejected. Structured CLI requests use a JSON `--body-file`.
+fields are rejected. Structured CLI requests use a JSON `--body-file`, which
+preserves explicit `null` for operations that clear nullable fields. Use
+`kandev remote agents list` or `GET /agents` for the global agent catalog. Add
+`--workspace ID` to the CLI command for the task launch catalog of that workspace.
 
 ## Submit a task
 
@@ -126,8 +129,9 @@ Retry the same message with the same ID only if needed. An identical retry
 returns the recorded receipt. Changed content with that ID conflicts. Do not
 send follow-up text as a question response.
 
-`GET /questions` supports `workspace_id`, `limit`, and `cursor`. Answer or
-reject the complete pending bundle with `POST .../respond`. The first accepted
+`GET /questions` supports `workspace_id`, `limit`, and `cursor`. Follow
+`next_cursor` even when the response has no bundles. Answer or reject the
+complete pending bundle with `POST .../respond`. The first accepted
 response wins. A repeated response returns the recorded outcome without
 claiming or delivering another answer. Question answers and session prompts
 are omitted from external mutation audit events.

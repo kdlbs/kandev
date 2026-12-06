@@ -278,6 +278,30 @@ func TestSendFollowUpUsesNativeDurableAdmissionIdentity(t *testing.T) {
 	}
 }
 
+func TestSendFollowUpInterruptRequiresSessionControl(t *testing.T) {
+	identity := authn.Identity{UserID: "user-a", TokenID: "token-a"}
+	control := &sessionControlFixture{}
+	tasks := &taskAccessFixture{session: externalSessionFixture("inc-a"), controlErr: taskservice.ErrForbidden}
+	api := NewService(tasks, nil, control, nil, nil)
+	caller := externalCaller(identity, []string{"ws-a"}, "sessions")
+
+	for _, mode := range []string{
+		orchestrator.ExternalFollowUpDeliveryInterrupt,
+		" " + orchestrator.ExternalFollowUpDeliveryInterrupt + " ",
+	} {
+		request := FollowUpRequest{
+			ClientMessageID: "b9ca38b2-7f6f-4f3a-a16f-407441a98308",
+			Content:         "Follow-up",
+			DeliveryMode:    mode,
+			ExpectedTurnID:  "turn-a",
+		}
+		_, err := api.SendFollowUp(externalContext(identity), caller, "ws-a", "task-a", "session-a", "inc-a", request)
+		if !errors.Is(err, taskservice.ErrForbidden) || control.followUpRequest.Identity.SessionID != "" {
+			t.Fatalf("delivery_mode %q: want session control required before admission, got %v", mode, err)
+		}
+	}
+}
+
 func TestGetFollowUpReceiptUsesSameCallerAndSessionIdentity(t *testing.T) {
 	identity := authn.Identity{UserID: "user-a", TokenID: "token-a"}
 	control := &sessionControlFixture{receipt: &orchestrator.ExternalFollowUpStatus{
@@ -393,7 +417,11 @@ func TestListQuestionsFiltersWorkspaceReachBeforePaging(t *testing.T) {
 	createdAt := time.Unix(1_700_000_000, 0).UTC()
 	query := &questionBundlesFixture{
 		page: &models.ClarificationBundlePage{
-			Bundles: []models.ClarificationBundleSummary{{PendingID: "pending-a", TaskID: "task-a", SessionID: "session-a", CreatedAt: createdAt}},
+			Bundles: []models.ClarificationBundleSummary{
+				{PendingID: "pending-missing-task", TaskID: "deleted-task", SessionID: "session-a", CreatedAt: createdAt},
+				{PendingID: "pending-a", TaskID: "task-a", SessionID: "session-a", CreatedAt: createdAt},
+				{PendingID: "pending-missing-session", TaskID: "task-a", SessionID: "deleted-session", CreatedAt: createdAt},
+			},
 			HasMore: true,
 		},
 		messages: map[string][]*models.Message{"pending-a": {{Metadata: map[string]any{
@@ -413,21 +441,51 @@ func TestListQuestionsFiltersWorkspaceReachBeforePaging(t *testing.T) {
 	caller := externalCaller(identity, []string{"ws-a"}, "sessions")
 	cursor := encodeQuestionCursor(createdAt, "pending-before")
 
-	page, err := api.ListQuestions(externalContext(identity), caller, "", 1, cursor)
+	page, err := api.ListQuestions(externalContext(identity), caller, "", 3, cursor)
 	if err != nil {
 		t.Fatalf("list questions: %v", err)
 	}
 	if query.opts.Unscoped || len(query.opts.VisibleWorkspaceIDs) != 1 || query.opts.VisibleWorkspaceIDs[0] != "ws-a" {
 		t.Fatalf("query visibility = %+v, want only current account and token intersection", query.opts)
 	}
-	if query.opts.Limit != 1 || query.opts.CursorPendingID != "pending-before" || !query.opts.CursorCreatedAt.Equal(createdAt) {
+	if query.opts.Limit != 3 || query.opts.CursorPendingID != "pending-before" || !query.opts.CursorCreatedAt.Equal(createdAt) {
 		t.Fatalf("query cursor/page = %+v, want cursor applied after workspace filter", query.opts)
 	}
 	if len(page.Bundles) != 1 || page.Bundles[0].WorkspaceID != "ws-a" || page.Bundles[0].CanAnswer {
 		t.Fatalf("question projection = %+v, want visible question with can_answer=false", page.Bundles)
 	}
-	if page.NextCursor == "" {
-		t.Fatal("question page has more rows but no cursor")
+	if page.NextCursor != encodeQuestionCursor(createdAt, "pending-missing-session") {
+		t.Fatal("question cursor must advance past the last scanned row")
+	}
+}
+
+func TestListQuestionsDistinguishesMovedBundlesFromUnavailableAccess(t *testing.T) {
+	identity := authn.Identity{UserID: "user-a", TokenID: "token-a"}
+	createdAt := time.Unix(1_700_000_000, 0).UTC()
+	query := &questionBundlesFixture{page: &models.ClarificationBundlePage{
+		Bundles: []models.ClarificationBundleSummary{
+			{PendingID: "pending-a", TaskID: "task-a", SessionID: "session-a", CreatedAt: createdAt},
+		},
+		HasMore: true,
+	}}
+	tasks := &taskAccessFixture{
+		task:       &models.Task{ID: "task-a", WorkspaceID: "ws-b"},
+		session:    externalSessionFixture("inc-a"),
+		workspaces: []*models.Workspace{{ID: "ws-a"}},
+	}
+	api := NewService(tasks, nil, nil, query, nil)
+	caller := externalCaller(identity, []string{"ws-a"}, "sessions")
+	ctx := externalContext(identity)
+
+	page, err := api.ListQuestions(ctx, caller, "", 1, "")
+	if err != nil || len(page.Bundles) != 0 || page.NextCursor != encodeQuestionCursor(createdAt, "pending-a") {
+		t.Fatalf("list after transfer: want an empty page with cursor, got %+v and %v", page, err)
+	}
+	tasks.task.WorkspaceID = "ws-a"
+	tasks.promptErr = errors.Join(repoerrors.ErrWorkspaceNotFound, taskservice.ErrWorkspaceAccessLookupUnavailable)
+	_, err = api.ListQuestions(ctx, caller, "", 1, "")
+	if !errors.Is(err, taskservice.ErrWorkspaceAccessLookupUnavailable) {
+		t.Fatalf("list with unavailable access: want the lookup error, got %v", err)
 	}
 }
 

@@ -15,6 +15,7 @@ import (
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/common/constants"
+	"github.com/kandev/kandev/internal/common/securityutil"
 	"github.com/kandev/kandev/internal/externalagent/apiv1"
 	storageworkspaces "github.com/kandev/kandev/internal/system/storage/workspaces"
 	"github.com/kandev/kandev/internal/task/archivecascade"
@@ -280,7 +281,7 @@ func (h *TaskHandlers) setExternalArchiveResponseDeadline(c *gin.Context, ctx co
 	}
 	err := http.NewResponseController(c.Writer).SetWriteDeadline(deadline.Add(archiveResponseWriteGrace))
 	if err != nil && !errors.Is(err, http.ErrNotSupported) {
-		h.logger.Warn("failed to set external archive response write deadline", zap.Error(err))
+		h.logger.Warn("failed to set external archive response write deadline", zap.Error(securityutil.SanitizeError(err)))
 	}
 }
 
@@ -347,7 +348,7 @@ func (h *TaskHandlers) UnarchiveTask(c *gin.Context, workspaceID, taskID string)
 	}
 	if postCommitError {
 		h.logger.Warn("external task restore committed with post-commit errors",
-			zap.String("task_id", taskID), zap.Error(err))
+			zap.String("task_id", taskID), zap.Error(securityutil.SanitizeError(err)))
 	}
 	recoveryCtx, cancelRecovery := context.WithTimeout(
 		context.WithoutCancel(c.Request.Context()), h.detachedRecoveryTimeout(),
@@ -582,6 +583,10 @@ func (h *TaskHandlers) writeExternalTaskMutationError(c *gin.Context, err error)
 }
 
 func (h *TaskHandlers) writeExternalTaskMoveError(c *gin.Context, err error) {
+	if errors.Is(err, service.ErrTaskMoveDifferentWorkspace) || errors.Is(err, service.ErrTaskMoveWorkflowStep) {
+		writeExternalError(c, http.StatusNotFound, "task or destination not found")
+		return
+	}
 	if code := CompletionGateCode(err); code != "" {
 		writeExternalErrorWithCode(c, http.StatusConflict, "task transition is not available", code)
 		return

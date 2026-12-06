@@ -117,8 +117,9 @@ identity or organization.
 At each operation, check the issued grant and the application's native
 scopes. Use `task.Service.AuthorizeWorkspaceScope` and related resource
 authorization for workspace operations. Use the existing organization
-scope registry for organization operations and reject the instance-operator
-identity on tenant data routes.
+scope registry for organization operations. Check the current account at
+issuance and bearer validation. An instance operator needs a tenant
+membership. The tenant role and workspace permissions supply the authority.
 
 On a workspace-qualified route, resolve the stored resource before
 calling the mutation. Check the task's stored workspace, the session's
@@ -284,7 +285,9 @@ Add `GET /questions` with optional `workspace_id`, `limit`, and
 External MCP, including its cursor order. Include the qualifying
 workspace ID, task ID, session ID, pending bundle ID, questions, option
 IDs, and context. Filter by grant and current read permission before
-paging. Mark whether the account can answer in the workspace.
+paging. Skip a bundle if its task or session becomes unavailable to the
+caller during projection. Use the last scanned row for the next cursor.
+Mark whether the account can answer in the workspace.
 
 Add `POST /workspaces/{workspace_id}/questions/{pending_id}/respond`
 for a complete set of answers or one rejection. Resolve the owning
@@ -319,6 +322,11 @@ using the workflow controller. Keep the controller's validation,
 executor admission, and system-workflow protections. Require `delete`
 for workflow and step deletion and `configure_execution` for the
 execution settings described above.
+
+Step reads omit queue actions targeting a task that has been deleted or is
+outside the caller's current access. Writes validate the task targets in the
+resulting step events. A caller can replace stale event references by sending
+the corrected events with an authorized edit.
 
 Return `updated_at` on workspace and workflow reads and accept optional
 `expected_updated_at` on their PATCH routes. Map it to
@@ -369,7 +377,8 @@ interactions.
 
 Keep the desktop dialog and existing phone inset drawer. Reuse form and
 result state, current workspace selectors, and localized copy. The
-phone path has one vertical scroll body and a safe-area action footer.
+dialog and drawer have one vertical scroll body and a fixed action footer.
+The drawer adds safe-area padding.
 Use the existing API Tokens drawer and mobile picker as the interaction
 precedents. Scope 44 px hit targets to phone and coarse pointers. Keep
 selection, Create, Copy, Done, and Revoke usable with keyboard and touch,

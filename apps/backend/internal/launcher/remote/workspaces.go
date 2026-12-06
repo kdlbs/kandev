@@ -52,7 +52,7 @@ func runWorkspaceCreate(args []string, stdout, stderr io.Writer, getenv func(str
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
 		return usageError(stderr, usage)
 	}
-	body, ok := taskBodyFromFile[apiv1.CreateWorkspaceJSONRequestBody](*bodyPath, stderr)
+	body, ok := jsonBodyFromFile[apiv1.CreateWorkspaceJSONRequestBody](*bodyPath, stderr)
 	if !ok {
 		return 2
 	}
@@ -60,7 +60,7 @@ func runWorkspaceCreate(args []string, stdout, stderr io.Writer, getenv func(str
 	if !ok {
 		return 1
 	}
-	response, err := ctx.client.CreateWorkspace(context.Background(), body)
+	response, err := ctx.client.CreateWorkspaceWithBody(context.Background(), jsonContentType, body)
 	return ctx.finish(response, err)
 }
 
@@ -85,7 +85,7 @@ func runWorkspaceUpdate(args []string, stdout, stderr io.Writer, getenv func(str
 	if !parseWorkspaceID(flags, args, workspace, usage, stderr) {
 		return 2
 	}
-	body, ok := taskBodyFromFile[apiv1.UpdateWorkspaceJSONRequestBody](*bodyPath, stderr)
+	body, ok := jsonBodyFromFile[apiv1.UpdateWorkspaceJSONRequestBody](*bodyPath, stderr)
 	if !ok {
 		return 2
 	}
@@ -93,7 +93,7 @@ func runWorkspaceUpdate(args []string, stdout, stderr io.Writer, getenv func(str
 	if !ok {
 		return 1
 	}
-	response, err := ctx.client.UpdateWorkspace(context.Background(), *workspace, body)
+	response, err := ctx.client.UpdateWorkspaceWithBody(context.Background(), *workspace, jsonContentType, body)
 	return ctx.finish(response, err)
 }
 
@@ -104,7 +104,7 @@ func runWorkspaceDelete(args []string, stdout, stderr io.Writer, getenv func(str
 	if !parseWorkspaceID(flags, args, workspace, usage, stderr) {
 		return 2
 	}
-	body, ok := taskBodyFromFile[apiv1.DeleteWorkspaceJSONRequestBody](*bodyPath, stderr)
+	body, ok := jsonBodyFromFile[apiv1.DeleteWorkspaceJSONRequestBody](*bodyPath, stderr)
 	if !ok {
 		return 2
 	}
@@ -112,6 +112,6 @@ func runWorkspaceDelete(args []string, stdout, stderr io.Writer, getenv func(str
 	if !ok {
 		return 1
 	}
-	response, err := ctx.client.DeleteWorkspace(context.Background(), *workspace, body)
+	response, err := ctx.client.DeleteWorkspaceWithBody(context.Background(), *workspace, jsonContentType, body)
 	return ctx.finish(response, err)
 }

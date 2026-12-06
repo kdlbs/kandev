@@ -88,7 +88,7 @@ Usage:
   kandev remote workspaces list [--limit N] [--cursor CURSOR]
   kandev remote workspaces create --body-file PATH
   kandev remote workspaces get|update|delete --id WORKSPACE_ID [--body-file PATH]
-  kandev remote agents list --workspace ID
+  kandev remote agents list [--workspace ID]
   kandev remote task-options --workspace ID
   kandev remote workflows list --workspace ID
   kandev remote workflows create --workspace ID --body-file PATH
@@ -162,21 +162,24 @@ func runWorkspacesList(args []string, stdout, stderr io.Writer, getenv func(stri
 }
 
 func runAgents(args []string, stdout, stderr io.Writer, getenv func(string) string) int {
+	const usage = "usage: kandev remote agents list [--workspace ID]"
 	if len(args) < 1 || args[0] != listCommand {
-		return usageError(stderr, "usage: kandev remote agents list --workspace ID")
+		return usageError(stderr, usage)
 	}
 	flags := flag.NewFlagSet("agents list", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	workspace := flags.String("workspace", "", "workspace ID")
-	if err := flags.Parse(args[1:]); err != nil {
-		return usageError(stderr, "usage: kandev remote agents list --workspace ID")
-	}
-	if *workspace == "" || flags.NArg() != 0 {
-		return usageError(stderr, "usage: kandev remote agents list --workspace ID")
+	if err := flags.Parse(args[1:]); err != nil || flags.NArg() != 0 ||
+		flagWasSet(flags, "workspace") && strings.TrimSpace(*workspace) == "" {
+		return usageError(stderr, usage)
 	}
 	ctx, ok := openCommand(stdout, stderr, getenv)
 	if !ok {
 		return 1
+	}
+	if *workspace == "" {
+		response, err := ctx.client.ListAgents(context.Background())
+		return ctx.finish(response, err)
 	}
 	response, err := ctx.client.GetTaskOptions(context.Background(), *workspace)
 	return ctx.finishAgents(response, err)

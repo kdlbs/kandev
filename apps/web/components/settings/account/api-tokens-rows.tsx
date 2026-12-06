@@ -52,6 +52,15 @@ function tokenStatusLabel(token: ApiToken, t: (key: string) => string) {
   }
 }
 
+function hasReadOnlyAccess(token: ApiToken) {
+  return (
+    token.access === "manage" &&
+    token.can_manage === false &&
+    token.status !== "expired" &&
+    (token.workspace_names?.length ?? 0) > 0
+  );
+}
+
 export function TokenRow({ token, onRevoke }: { token: ApiToken; onRevoke: (id: string) => void }) {
   const { t } = useTranslation();
   const external = token.kind === "external_agent";
@@ -93,7 +102,7 @@ export function TokenRow({ token, onRevoke }: { token: ApiToken; onRevoke: (id: 
                     .join(", ")}
                 </span>
               )}
-              {token.access === "manage" && token.can_manage === false && (
+              {hasReadOnlyAccess(token) && (
                 <span data-testid="api-tokens-read-only-access">{t("account:readOnlyAccess")}</span>
               )}
               {token.expires_at && (

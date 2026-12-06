@@ -192,6 +192,35 @@ async function assertNarrowFinePointerLayout(page: Page, capture: PrAssetCapture
   await expect(page.getByTestId("api-tokens-mint-dialog")).toBeVisible();
 }
 
+async function assertShortDesktopLayout(options: MintManagementOptions) {
+  const { page, workspaceName, scopeMode = "selected" } = options;
+  const desktopViewport = page.viewportSize();
+  await chooseSelect(page, "api-tokens-workspace-mode", "Selected workspaces");
+  await selectOnlyWorkspace(page, workspaceName, false);
+  await page.setViewportSize({ width: 1280, height: 640 });
+  const body = page.getByTestId("api-tokens-mint-scroll-body");
+  await expect(body).toHaveCSS("overflow-y", "auto");
+  await expect
+    .poll(() => body.evaluate((element) => element.scrollHeight - element.clientHeight))
+    .toBeGreaterThan(0);
+  const lastGrant = page.getByTestId("api-tokens-management-delete");
+  await lastGrant.scrollIntoViewIfNeeded();
+  await expect(lastGrant).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "Cancel" })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId("api-tokens-mint-submit")).toBeInViewport({ ratio: 1 });
+  if (desktopViewport) await page.setViewportSize(desktopViewport);
+  if (scopeMode === "all_accessible") {
+    await chooseSelect(page, "api-tokens-workspace-mode", "All workspaces I can access");
+  }
+}
+
+async function expectTouchTarget(button: Locator) {
+  await expect(button).toBeVisible();
+  const bounds = await button.boundingBox();
+  expect(bounds?.height ?? 0).toBeGreaterThanOrEqual(44);
+  expect(bounds?.width ?? 0).toBeGreaterThanOrEqual(44);
+}
+
 async function focusMintSubmitWithKeyboard(page: Page, submit: Locator) {
   for (let attempt = 0; attempt < 20; attempt += 1) {
     const focused = await submit.evaluate((element) => element === document.activeElement);
@@ -210,24 +239,17 @@ async function mintCopyAndDismiss(page: Page, touch: boolean, create: Locator, d
   await expect(tokenField).toBeVisible();
   const token = await tokenField.inputValue();
   const copy = page.getByTestId("api-tokens-copy");
-  if (touch) {
-    const copyBox = await copy.boundingBox();
-    expect(copyBox?.height ?? 0).toBeGreaterThanOrEqual(44);
-    expect(copyBox?.width ?? 0).toBeGreaterThanOrEqual(44);
-  }
+  if (touch) await expectTouchTarget(copy);
   if (touch) await copy.tap();
   else await copy.click();
   await expect(copy.locator(".tabler-icon-check")).toBeVisible();
   await expect(dialog).toBeVisible();
 
   const done = page.getByRole("button", { name: "Done" });
-  if (touch) {
-    const doneBox = await done.boundingBox();
-    expect(doneBox?.height ?? 0).toBeGreaterThanOrEqual(44);
-  }
+  if (touch) await expectTouchTarget(done);
   if (touch) await done.tap();
   else await done.click();
-  if (!touch) await expect(create).toBeFocused();
+  await expect(create).toBeFocused();
   return token;
 }
 
@@ -235,12 +257,25 @@ export async function mintManagementTokenInUI(options: MintManagementOptions) {
   const { page, workspaceName, touch, capture } = options;
   const scopeMode = options.scopeMode ?? "selected";
   const { create, dialog } = await openTokenMintForm(page, touch);
+  if (touch) {
+    const cancel = page.getByRole("button", { name: "Cancel" });
+    await expectTouchTarget(cancel);
+    await cancel.tap();
+    await expect(dialog).toBeHidden();
+    await expect(create).toBeFocused();
+    await create.tap();
+    await expect(dialog).toBeVisible();
+  }
   await configureManagementForm(options);
   await capture.screenshot(touch ? "phone-form" : "desktop-form", {
     caption: touch ? "Phone form before minting" : "Desktop form before minting",
   });
-  if (touch) await assertDrawerLayout(page, true);
-  else await assertNarrowFinePointerLayout(page, capture);
+  if (touch) {
+    await assertDrawerLayout(page, true);
+  } else {
+    await assertShortDesktopLayout(options);
+    await assertNarrowFinePointerLayout(page, capture);
+  }
   const token = await mintCopyAndDismiss(page, touch, create, dialog);
   const row = page.getByTestId("api-tokens-row").filter({ hasText: "Release helper" });
   await expect(row).toHaveCount(1);

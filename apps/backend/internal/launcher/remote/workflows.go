@@ -71,7 +71,7 @@ func runWorkflowCreate(args []string, stdout, stderr io.Writer, getenv func(stri
 	if err := flags.Parse(args); err != nil || *workspace == "" || flags.NArg() != 0 {
 		return usageError(stderr, usage)
 	}
-	body, ok := taskBodyFromFile[apiv1.CreateWorkflowJSONRequestBody](*bodyPath, stderr)
+	body, ok := jsonBodyFromFile[apiv1.CreateWorkflowJSONRequestBody](*bodyPath, stderr)
 	if !ok {
 		return 2
 	}
@@ -79,7 +79,7 @@ func runWorkflowCreate(args []string, stdout, stderr io.Writer, getenv func(stri
 	if !ok {
 		return 1
 	}
-	response, err := ctx.client.CreateWorkflow(context.Background(), *workspace, body)
+	response, err := ctx.client.CreateWorkflowWithBody(context.Background(), *workspace, jsonContentType, body)
 	return ctx.finish(response, err)
 }
 
@@ -104,7 +104,7 @@ func runWorkflowUpdate(args []string, stdout, stderr io.Writer, getenv func(stri
 	if !parseWorkflowTarget(flags, args, workspace, workflow, usage, stderr) {
 		return 2
 	}
-	body, ok := taskBodyFromFile[apiv1.UpdateWorkflowJSONRequestBody](*bodyPath, stderr)
+	body, ok := jsonBodyFromFile[apiv1.UpdateWorkflowJSONRequestBody](*bodyPath, stderr)
 	if !ok {
 		return 2
 	}
@@ -112,7 +112,7 @@ func runWorkflowUpdate(args []string, stdout, stderr io.Writer, getenv func(stri
 	if !ok {
 		return 1
 	}
-	response, err := ctx.client.UpdateWorkflow(context.Background(), *workspace, *workflow, body)
+	response, err := ctx.client.UpdateWorkflowWithBody(context.Background(), *workspace, *workflow, jsonContentType, body)
 	return ctx.finish(response, err)
 }
 
@@ -189,7 +189,7 @@ func runWorkflowStepCreate(args []string, stdout, stderr io.Writer, getenv func(
 	if !parseWorkflowStepsTarget(flags, args, workspace, workflow, usage, stderr) {
 		return 2
 	}
-	body, ok := taskBodyFromFile[apiv1.CreateWorkflowStepJSONRequestBody](*bodyPath, stderr)
+	body, ok := jsonBodyFromFile[apiv1.CreateWorkflowStepJSONRequestBody](*bodyPath, stderr)
 	if !ok {
 		return 2
 	}
@@ -197,7 +197,7 @@ func runWorkflowStepCreate(args []string, stdout, stderr io.Writer, getenv func(
 	if !ok {
 		return 1
 	}
-	response, err := ctx.client.CreateWorkflowStep(context.Background(), *workspace, *workflow, body)
+	response, err := ctx.client.CreateWorkflowStepWithBody(context.Background(), *workspace, *workflow, jsonContentType, body)
 	return ctx.finish(response, err)
 }
 
@@ -208,7 +208,7 @@ func runWorkflowStepsReorder(args []string, stdout, stderr io.Writer, getenv fun
 	if !parseWorkflowStepsTarget(flags, args, workspace, workflow, usage, stderr) {
 		return 2
 	}
-	body, ok := taskBodyFromFile[apiv1.ReorderWorkflowStepsJSONRequestBody](*bodyPath, stderr)
+	body, ok := jsonBodyFromFile[apiv1.ReorderWorkflowStepsJSONRequestBody](*bodyPath, stderr)
 	if !ok {
 		return 2
 	}
@@ -216,7 +216,7 @@ func runWorkflowStepsReorder(args []string, stdout, stderr io.Writer, getenv fun
 	if !ok {
 		return 1
 	}
-	response, err := ctx.client.ReorderWorkflowSteps(context.Background(), *workspace, *workflow, body)
+	response, err := ctx.client.ReorderWorkflowStepsWithBody(context.Background(), *workspace, *workflow, jsonContentType, body)
 	return ctx.finish(response, err)
 }
 
@@ -258,7 +258,7 @@ func runWorkflowStepUpdate(args []string, stdout, stderr io.Writer, getenv func(
 	if !parseWorkflowStepTarget(flags, args, workspace, workflow, stepID, usage, stderr) {
 		return 2
 	}
-	body, ok := taskBodyFromFile[apiv1.UpdateWorkflowStepJSONRequestBody](*bodyPath, stderr)
+	body, ok := jsonBodyFromFile[apiv1.UpdateWorkflowStepJSONRequestBody](*bodyPath, stderr)
 	if !ok {
 		return 2
 	}
@@ -266,7 +266,7 @@ func runWorkflowStepUpdate(args []string, stdout, stderr io.Writer, getenv func(
 	if !ok {
 		return 1
 	}
-	response, err := ctx.client.UpdateWorkflowStep(context.Background(), *workspace, *workflow, *stepID, body)
+	response, err := ctx.client.UpdateWorkflowStepWithBody(context.Background(), *workspace, *workflow, *stepID, jsonContentType, body)
 	return ctx.finish(response, err)
 }
 

@@ -282,7 +282,7 @@ func externalOrganizationProfileOperations(
 	identity authn.Identity,
 	binding authn.ExternalAgentBinding,
 ) ([]string, []string) {
-	if !binding.AllowsManagement("agent_profiles") || identity.Synthetic || identity.Instance {
+	if !binding.AllowsManagement("agent_profiles") || !identity.CanUseExternalAgentCredentials() {
 		return []string{}, []string{}
 	}
 	subject := authz.Subject{

@@ -134,9 +134,13 @@ func (h *TaskHandlers) SendTaskMessage(c *gin.Context, workspaceID, taskID, sess
 		writeExternalError(c, http.StatusBadRequest, "client_message_id is required")
 		return
 	}
-	deliveryMode := string(apiv1.Queued)
+	deliveryMode := apiv1.Queued
 	if request.DeliveryMode != nil {
-		deliveryMode = string(*request.DeliveryMode)
+		deliveryMode = *request.DeliveryMode
+		if deliveryMode != apiv1.Queued && deliveryMode != apiv1.Interrupt {
+			writeExternalError(c, http.StatusBadRequest, "invalid delivery_mode")
+			return
+		}
 	}
 	expectedTurnID := ""
 	if request.ExpectedTurnId != nil {
@@ -145,7 +149,7 @@ func (h *TaskHandlers) SendTaskMessage(c *gin.Context, workspaceID, taskID, sess
 	result, err := h.externalSessions.SendFollowUp(c.Request.Context(), caller, workspaceID, taskID,
 		sessionID, request.SessionIncarnationId, externalsessions.FollowUpRequest{
 			ClientMessageID: request.ClientMessageId.String(), Content: request.Content,
-			DeliveryMode: deliveryMode, ExpectedTurnID: expectedTurnID,
+			DeliveryMode: string(deliveryMode), ExpectedTurnID: expectedTurnID,
 		})
 	if err != nil {
 		h.writeExternalSessionError(c, err)

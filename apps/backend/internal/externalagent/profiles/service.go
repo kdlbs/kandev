@@ -563,7 +563,7 @@ func (s *Service) authorizeProfileOperation(ctx context.Context, caller Caller, 
 
 func (s *Service) requireCaller(ctx context.Context, caller Caller) error {
 	identity, ok := authn.IdentityFromContext(ctx)
-	if !ok || identity.UserID == "" || identity.Synthetic || identity.Instance ||
+	if !ok || !identity.CanUseExternalAgentCredentials() ||
 		caller.Identity.UserID != identity.UserID || caller.Identity.TokenID != identity.TokenID ||
 		identity.TokenID == "" || caller.Binding.TokenID != identity.TokenID {
 		return ErrUnauthorized

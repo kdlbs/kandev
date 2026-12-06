@@ -48,7 +48,9 @@ same external API.
   expiry, and revocation follow the existing external token lifecycle. To
   rotate a token, issue a replacement, verify it in the client, and revoke
   the old token. An existing single-workspace token retains its access.
-  A management grant applies only to the external HTTP API.
+  A management grant applies only to the external HTTP API. Instance
+  operators need a current tenant membership to issue and use it. Their
+  permissions come from that membership and the relevant workspace scopes.
 - **AC-INTEGRATIONS-EXTERNAL-MANAGEMENT-001.5:** In Account > API Tokens, a
   user can issue, copy, inspect, and revoke the token on desktop and phone.
   The form shows selected reach and actions before issuance and identifies

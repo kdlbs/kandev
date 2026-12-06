@@ -115,7 +115,7 @@ func runGlobalProfilesCreate(args []string, stdout, stderr io.Writer, getenv fun
 	if !parseProfileCommandFlags(command, args, usage, stderr, command.agent, command.bodyFile) {
 		return 2
 	}
-	body, ok := taskBodyFromFile[apiv1.CreateAgentProfileJSONRequestBody](*command.bodyFile, stderr)
+	body, ok := jsonBodyFromFile[apiv1.CreateAgentProfileJSONRequestBody](*command.bodyFile, stderr)
 	if !ok {
 		return 2
 	}
@@ -123,7 +123,7 @@ func runGlobalProfilesCreate(args []string, stdout, stderr io.Writer, getenv fun
 	if !ok {
 		return 1
 	}
-	response, err := ctx.client.CreateAgentProfile(context.Background(), *command.agent, body)
+	response, err := ctx.client.CreateAgentProfileWithBody(context.Background(), *command.agent, jsonContentType, body)
 	return ctx.finish(response, err)
 }
 
@@ -133,7 +133,7 @@ func runGlobalProfilesUpdate(args []string, stdout, stderr io.Writer, getenv fun
 	if !parseProfileCommandFlags(command, args, usage, stderr, command.agent, command.profile, command.bodyFile) {
 		return 2
 	}
-	body, ok := taskBodyFromFile[apiv1.UpdateAgentProfileJSONRequestBody](*command.bodyFile, stderr)
+	body, ok := jsonBodyFromFile[apiv1.UpdateAgentProfileJSONRequestBody](*command.bodyFile, stderr)
 	if !ok {
 		return 2
 	}
@@ -141,7 +141,7 @@ func runGlobalProfilesUpdate(args []string, stdout, stderr io.Writer, getenv fun
 	if !ok {
 		return 1
 	}
-	response, err := ctx.client.UpdateAgentProfile(context.Background(), *command.agent, *command.profile, body)
+	response, err := ctx.client.UpdateAgentProfileWithBody(context.Background(), *command.agent, *command.profile, jsonContentType, body)
 	return ctx.finish(response, err)
 }
 
@@ -179,7 +179,7 @@ func runOfficeProfilesCreate(args []string, stdout, stderr io.Writer, getenv fun
 	if !parseProfileCommandFlags(command, args, usage, stderr, command.workspace, command.bodyFile) {
 		return 2
 	}
-	body, ok := taskBodyFromFile[apiv1.CreateOfficeAgentProfileJSONRequestBody](*command.bodyFile, stderr)
+	body, ok := jsonBodyFromFile[apiv1.CreateOfficeAgentProfileJSONRequestBody](*command.bodyFile, stderr)
 	if !ok {
 		return 2
 	}
@@ -187,7 +187,7 @@ func runOfficeProfilesCreate(args []string, stdout, stderr io.Writer, getenv fun
 	if !ok {
 		return 1
 	}
-	response, err := ctx.client.CreateOfficeAgentProfile(context.Background(), *command.workspace, body)
+	response, err := ctx.client.CreateOfficeAgentProfileWithBody(context.Background(), *command.workspace, jsonContentType, body)
 	return ctx.finish(response, err)
 }
 
@@ -198,7 +198,7 @@ func runOfficeProfilesUpdate(args []string, stdout, stderr io.Writer, getenv fun
 		command.workspace, command.agent, command.profile, command.bodyFile) {
 		return 2
 	}
-	body, ok := taskBodyFromFile[apiv1.UpdateOfficeAgentProfileJSONRequestBody](*command.bodyFile, stderr)
+	body, ok := jsonBodyFromFile[apiv1.UpdateOfficeAgentProfileJSONRequestBody](*command.bodyFile, stderr)
 	if !ok {
 		return 2
 	}
@@ -206,8 +206,8 @@ func runOfficeProfilesUpdate(args []string, stdout, stderr io.Writer, getenv fun
 	if !ok {
 		return 1
 	}
-	response, err := ctx.client.UpdateOfficeAgentProfile(context.Background(),
-		*command.workspace, *command.agent, *command.profile, body)
+	response, err := ctx.client.UpdateOfficeAgentProfileWithBody(context.Background(),
+		*command.workspace, *command.agent, *command.profile, jsonContentType, body)
 	return ctx.finish(response, err)
 }
 

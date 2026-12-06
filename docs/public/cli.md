@@ -226,6 +226,7 @@ export KANDEV_AGENT_TOKEN="kandev_agent_..."
 
 kandev remote capabilities
 kandev remote workspaces list
+kandev remote agents list
 kandev remote agents list --workspace "$WORKSPACE_ID"
 kandev remote task-options --workspace "$WORKSPACE_ID"
 kandev remote workflows list --workspace "$WORKSPACE_ID"
@@ -254,14 +255,18 @@ Workspace and workflow commands support create, read, update, and delete.
 Workflow steps support list, create, read, update, delete, and reorder. Task
 commands include update, move, transfer, archive, restore, delete preflight,
 and delete. Session commands include start, resume, message, receipt, and stop.
-Questions support list and respond. Global profile commands use
+Questions support list and respond. Run `kandev remote agents list` to discover
+global agents with the `agent_profiles` grant and organization configuration
+permission. Add `--workspace ID` to see the agents available for task launch
+in that workspace. Global profile commands use
 `kandev remote profiles list|create|update|delete --agent ID`. Office profiles
 use `kandev remote profiles office list|create|update|delete`. Item updates
 and deletion also take `--agent ID --id PROFILE_ID`.
 
 Structured edits and responses use `--body-file PATH` with JSON that matches
-the external OpenAPI schema. For task deletion, obtain a current preview and
-pass its confirmation ID to `tasks delete`. Use the same transfer
+the external OpenAPI schema. Explicit `null` values clear nullable fields where
+the operation supports clearing them. For task deletion, obtain a current
+preview and pass its confirmation ID to `tasks delete`. Use the same transfer
 `idempotency_key` to recover an uncertain committed receipt. After a deliberate
 native rejection, correct the request and use a fresh key. For session
 messages, read the receipt with the same `client_message_id` and session
