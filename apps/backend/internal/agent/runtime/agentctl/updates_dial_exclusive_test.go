@@ -17,14 +17,15 @@ import (
 func newExclusiveDialTestClient(t *testing.T) (*Client, *atomic.Int32) {
 	t.Helper()
 	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
-	var dials atomic.Int32
+	var requests atomic.Int32
 	done := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Record the request before the upgrade sends the handshake response.
+		requests.Add(1)
 		conn, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
 			return
 		}
-		dials.Add(1)
 		defer func() { _ = conn.Close() }()
 		<-done
 	}))
@@ -37,11 +38,11 @@ func newExclusiveDialTestClient(t *testing.T) (*Client, *atomic.Int32) {
 		httpClient:      &http.Client{Timeout: 5 * time.Second},
 		logger:          newTestLogger(),
 		pendingRequests: make(map[string]chan *ws.Message),
-	}, &dials
+	}, &requests
 }
 
 func TestExclusiveUpdatesDialRefusesWhileStreamConnected(t *testing.T) {
-	c, dials := newExclusiveDialTestClient(t)
+	c, requests := newExclusiveDialTestClient(t)
 	if err := c.StreamUpdates(context.Background(), func(AgentEvent) {}, nil, nil); err != nil {
 		t.Fatalf("StreamUpdates: %v", err)
 	}
@@ -59,8 +60,8 @@ func TestExclusiveUpdatesDialRefusesWhileStreamConnected(t *testing.T) {
 	if current != first {
 		t.Fatal("exclusive dial replaced the connected stream")
 	}
-	if got := dials.Load(); got != 1 {
-		t.Fatalf("server accepted %d stream connections, want 1", got)
+	if got := requests.Load(); got != 1 {
+		t.Fatalf("server received %d stream requests, want 1", got)
 	}
 }
 
@@ -80,11 +81,11 @@ func TestExclusiveUpdatesDialRefusesWhileAnotherDialIsPending(t *testing.T) {
 }
 
 func TestExclusiveUpdatesDialConnectsWhenNoStream(t *testing.T) {
-	c, dials := newExclusiveDialTestClient(t)
+	c, requests := newExclusiveDialTestClient(t)
 	if err := c.StreamUpdates(WithExclusiveUpdatesDial(context.Background()), func(AgentEvent) {}, nil, nil); err != nil {
 		t.Fatalf("exclusive StreamUpdates: %v", err)
 	}
-	if !c.HasAgentStream() || dials.Load() != 1 {
+	if !c.HasAgentStream() || requests.Load() != 1 {
 		t.Fatal("exclusive dial did not attach a stream")
 	}
 }
