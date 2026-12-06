@@ -49,7 +49,7 @@ func TestManagerReopensStoppedPluginExecutorByAttachingRetainedEnvironment(t *te
 		environmentID    = "environment-plugin-recovery"
 		priorExecutionID = "execution-plugin-reopen-prior"
 		runtimeIdentity  = "agentctl-original-runtime"
-		authSecretID     = "plugin-reopen-auth-secret"
+		authSecretID     = runtimeSecretIDPrefix + priorExecutionID + ":" + runtimeAuthKind
 		profileID        = "profile-plugin-recovery"
 	)
 	resource := &pluginsdk.ExecutorResourceDescriptor{

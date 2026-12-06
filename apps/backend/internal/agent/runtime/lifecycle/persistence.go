@@ -162,7 +162,7 @@ func buildRunningFromExecution(execution *AgentExecution, prior *models.Executor
 		}
 		for k, v := range prior.Metadata {
 			if k == metadataKeyPassthroughMCPClaims || k == idleActivityMetadataKey || k == mcpprofile.BuiltinBindingMetadataKey ||
-				k == MetadataKeySSHLaunchReceipt {
+				k == MetadataKeySSHLaunchReceipt || IsRuntimeSecretMetadataKey(k) {
 				// Current execution metadata owns claim state. Copying an absent
 				// claim or clock from a prior row would undo its removal. The SSH
 				// launch receipt is the same shape of fact: a replacement launch
