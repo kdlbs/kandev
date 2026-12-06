@@ -154,8 +154,8 @@ kandev remote tasks get --workspace "$WORKSPACE_ID" --id "$TASK_ID"
 kandev remote openapi
 ```
 
-The command prints one JSON result on success. It does not require a local
-Kandev runtime.
+The HTTP commands print one JSON result on success. `kandev remote openapi`
+prints YAML instead. None of these commands require a local Kandev runtime.
 
 ## Cloudflare Access
 

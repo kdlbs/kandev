@@ -16,7 +16,7 @@
   "couldNotUpdateHostnameResolution": "Could not update hostname resolution.",
   "createApiToken": "Create API token",
   "createApiTokenDescription": "Grants the same access as your account to any script or CLI that uses it. Give it a name so you can recognize it later.",
-  "createExternalAgentTokenDescription": "Delegates one workspace to an agent outside Kandev. The agent can discover and submit tasks through the external API.",
+  "createExternalAgentTokenDescription": "Delegates one workspace to an agent outside Kandev. The access level controls what the agent can do through the external API.",
   "createToken": "Create token",
   "created": "Created",
   "creating": "Creating...",

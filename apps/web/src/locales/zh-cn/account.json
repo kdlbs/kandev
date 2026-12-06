@@ -16,7 +16,7 @@
   "couldNotUpdateHostnameResolution": "无法更新主机名解析。",
   "createApiToken": "创建 API 令牌",
   "createApiTokenDescription": "授予与你的账户相同的访问权限，供脚本或 CLI 使用。请为其命名，便于日后识别。",
-  "createExternalAgentTokenDescription": "将一个工作区委托给 Kandev 外部的代理。代理可以通过外部 API 发现并提交任务。",
+  "createExternalAgentTokenDescription": "将一个工作区委托给 Kandev 外部的代理。访问级别决定代理可以通过外部 API 执行的操作。",
   "createToken": "创建令牌",
   "created": "创建时间",
   "creating": "正在创建…",

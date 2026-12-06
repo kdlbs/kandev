@@ -275,3 +275,57 @@ func TestRemoteCLIDescriptionFileErrorIncludesCause(t *testing.T) {
 		t.Fatalf("stderr = %s", stderr.String())
 	}
 }
+
+func TestRemoteCLITasksListForwardsPagination(t *testing.T) {
+	var query string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/external/workspaces/ws-1/tasks" || r.Method != http.MethodGet {
+			t.Errorf("request = %s %s", r.Method, r.URL.Path)
+		}
+		query = r.URL.RawQuery
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"tasks":[],"total":0}`))
+	}))
+	defer server.Close()
+
+	var stdout, stderr bytes.Buffer
+	code := Run([]string{
+		"tasks", "list", "--workspace", "ws-1", "--page", "2", "--page-size", "25",
+	}, &stdout, &stderr, env(map[string]string{
+		"KANDEV_REMOTE_URL":  server.URL,
+		"KANDEV_AGENT_TOKEN": "kandev_agent_secret",
+	}))
+	if code != 0 {
+		t.Fatalf("exit = %d, stderr = %s", code, stderr.String())
+	}
+	if query != "page=2&page_size=25" {
+		t.Fatalf("query = %q", query)
+	}
+	if !strings.Contains(stdout.String(), `"total":0`) {
+		t.Fatalf("stdout = %s", stdout.String())
+	}
+}
+
+func TestRemoteCLITasksGetHTTPPath(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/external/workspaces/ws-1/tasks/task-1" || r.Method != http.MethodGet {
+			t.Errorf("request = %s %s", r.Method, r.URL.Path)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"task-1","title":"Do","state":"todo","updated_at":"2026-12-05T00:00:00Z"}`))
+	}))
+	defer server.Close()
+
+	var stdout, stderr bytes.Buffer
+	code := Run([]string{"tasks", "get", "--workspace", "ws-1", "--id", "task-1"},
+		&stdout, &stderr, env(map[string]string{
+			"KANDEV_REMOTE_URL":  server.URL,
+			"KANDEV_AGENT_TOKEN": "kandev_agent_secret",
+		}))
+	if code != 0 {
+		t.Fatalf("exit = %d, stderr = %s", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), `"id":"task-1"`) {
+		t.Fatalf("stdout = %s", stdout.String())
+	}
+}

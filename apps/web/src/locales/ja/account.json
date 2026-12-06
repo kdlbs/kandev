@@ -16,7 +16,7 @@
   "couldNotUpdateHostnameResolution": "ホスト名解決を更新できませんでした。",
   "createApiToken": "APIトークン作成",
   "createApiTokenDescription": "使うスクリプトやCLIに、アカウントと同じアクセス権を付与。あとで見分けやすいよう、名前を付けてください。",
-  "createExternalAgentTokenDescription": "Kandev外部のエージェントに1つのワークスペースを委任します。エージェントは外部APIからタスクを検出して送信できます。",
+  "createExternalAgentTokenDescription": "Kandev外部のエージェントに1つのワークスペースを委任します。アクセスレベルによって、エージェントが外部APIで実行できることが決まります。",
   "createToken": "トークン作成",
   "created": "作成済み",
   "creating": "作成中...",

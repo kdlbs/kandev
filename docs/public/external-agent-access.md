@@ -127,7 +127,7 @@ curl -sS -X POST \
   }'
 ```
 
-For Office, send `project_id` instead of `workflow_id` and `repository_ids`.
+For Office, send `project_id` or the workspace's Office `workflow_id` instead of a Kanban workflow, and do not send `repository_ids`.
 
 A submission can trigger the destination workflow's configured automation even
 without `start_agent`. An explicit Kanban launch adds `start_agent: true` and
@@ -213,7 +213,7 @@ promise that an agent starts immediately.
 | `401` | Token is missing, expired, revoked, or copied incorrectly |
 | `403` | The token access level or the user's current workspace permission is insufficient |
 | Empty workspace list | The workspace was deleted or the user lost access |
-| `409` | Office project membership changed during creation; read the task by ID before retrying |
+| `409` | Office project membership changed during creation; retry the same request with the same `external_id` |
 | `500` | Internal discovery or creation failure; retry after checking the backend log |
 | `503` with `persistence_unavailable` | Credential storage could not be read; retry after storage recovers |
 | Browser HTML instead of JSON | The proxy is not routing the external prefix to the backend |

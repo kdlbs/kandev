@@ -92,7 +92,8 @@ bound workspace returns the same `404` as an unknown task.
 ### `POST /workspaces/{workspace_id}/tasks`
 
 Required: `external_id`, and for a new task `title` plus either `workflow_id`
-(Kanban) or `project_id` (Office).
+or `project_id`. Use a Kanban `workflow_id`, or for Office use `project_id` or
+the workspace's Office `workflow_id`.
 
 Optional: `description`, `priority`, `repository_ids`, `start_agent`,
 `agent_profile_id`.

@@ -16,7 +16,7 @@
   "couldNotUpdateHostnameResolution": "Não foi possível atualizar a resolução de nomes de anfitrião.",
   "createApiToken": "Criar token de API",
   "createApiTokenDescription": "Concede a qualquer script ou CLI que o utilize o mesmo acesso da sua conta. Atribua-lhe um nome para o reconhecer mais tarde.",
-  "createExternalAgentTokenDescription": "Delegue um espaço de trabalho a um agente fora do Kandev. O agente pode descobrir e enviar tarefas através da API externa.",
+  "createExternalAgentTokenDescription": "Delegue um espaço de trabalho a um agente fora do Kandev. O nível de acesso determina o que o agente pode fazer através da API externa.",
   "createToken": "Criar token",
   "created": "Criado",
   "creating": "A criar...",

@@ -370,8 +370,10 @@ components:
       required: [external_id]
       description: |
         `external_id` is always required. On a miss, `title` and either
-        `workflow_id` (Kanban) or `project_id` (Office) are required. Sending
-        only `external_id` for an existing task returns that task unchanged.
+        `workflow_id` or `project_id` are required. Use a Kanban `workflow_id`,
+        or for Office use `project_id` or the workspace's Office `workflow_id`.
+        Sending only `external_id` for an existing task returns that task
+        unchanged.
       properties:
         external_id:
           type: string

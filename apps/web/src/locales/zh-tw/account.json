@@ -16,7 +16,7 @@
   "couldNotUpdateHostnameResolution": "無法更新主機名解析。",
   "createApiToken": "建立 API 權杖",
   "createApiTokenDescription": "授予與你的帳戶相同的存取權限，供指令碼或 CLI 使用。請為其命名，便於日後識別。",
-  "createExternalAgentTokenDescription": "將一個工作區委派給 Kandev 外部的代理。代理可以透過外部 API 探索並提交任務。",
+  "createExternalAgentTokenDescription": "將一個工作區委派給 Kandev 外部的代理。存取層級決定代理可以透過外部 API 執行的操作。",
   "createToken": "建立權杖",
   "created": "建立時間",
   "creating": "正在建立…",

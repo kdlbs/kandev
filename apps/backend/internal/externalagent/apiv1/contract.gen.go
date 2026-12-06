@@ -55,8 +55,10 @@ type Capabilities struct {
 }
 
 // CreateTaskRequest `external_id` is always required. On a miss, `title` and either
-// `workflow_id` (Kanban) or `project_id` (Office) are required. Sending
-// only `external_id` for an existing task returns that task unchanged.
+// `workflow_id` or `project_id` are required. Use a Kanban `workflow_id`,
+// or for Office use `project_id` or the workspace's Office `workflow_id`.
+// Sending only `external_id` for an existing task returns that task
+// unchanged.
 type CreateTaskRequest struct {
 	AgentProfileId *string   `json:"agent_profile_id,omitempty"`
 	Description    *string   `json:"description,omitempty"`
