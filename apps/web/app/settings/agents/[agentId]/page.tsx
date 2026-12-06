@@ -61,7 +61,10 @@ const createDraftProfile = (
   return {
     id: toAgentProfileId(`draft-${generateUUID()}`),
     kind,
-    dynamic: kind === "dynamic" ? { version: 1, candidates: [] } : undefined,
+    dynamic:
+      kind === "dynamic"
+        ? { version: 1, candidates: [], midTurnFailoverEnabled: false }
+        : undefined,
     agentId,
     name: "",
     agentDisplayName,

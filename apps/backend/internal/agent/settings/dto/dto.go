@@ -78,6 +78,10 @@ type AgentProfileDTO struct {
 type DynamicAgentProfileDTO struct {
 	Version    int64                      `json:"version"`
 	Candidates []DynamicAgentCandidateDTO `json:"candidates"`
+	// MidTurnFailoverEnabled is the profile's opt-in automatic Try next after a
+	// mid-turn provider-capacity failure. Responses always carry it; an update
+	// that omits it keeps the stored value, and a create that omits it is off.
+	MidTurnFailoverEnabled *bool `json:"midturn_failover_enabled,omitempty"`
 }
 
 // DynamicAgentPolicyDTO is the canonical, versioned policy document persisted

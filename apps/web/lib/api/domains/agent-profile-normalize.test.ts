@@ -246,6 +246,7 @@ describe("normalizeAgentProfile", () => {
     expect(result.kind).toBe("dynamic");
     expect(result.dynamic).toEqual({
       version: 4,
+      midTurnFailoverEnabled: false,
       candidates: [
         {
           position: 0,

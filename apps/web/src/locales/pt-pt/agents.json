@@ -683,5 +683,7 @@
   "tierModeRoundRobin": "Rotação sequencial",
   "tierModePace": "Ritmo até à reposição",
   "tierUsageUnknownHint": "Ordena apenas com a utilização observada do fornecedor. Até ser observado um instantâneo, a capacidade é desconhecida.",
-  "tierRoundRobinDescription": "As seleções de tarefas e sessões, utilitárias e do Office sem tarefa rodam neste grupo após a última escolha confirmada. As revisões não avançam este histórico."
+  "tierRoundRobinDescription": "As seleções de tarefas e sessões, utilitárias e do Office sem tarefa rodam neste grupo após a última escolha confirmada. As revisões não avançam este histórico.",
+  "dynamicMidTurnFailoverEnabled": "Tentar o candidato seguinte após um limite do fornecedor",
+  "dynamicMidTurnFailoverDescription": "Quando um limite de pedidos, uma quota esgotada ou um fornecedor sobrecarregado interrompe um turno que já produziu resultados, muda uma vez para o candidato seguinte e continua a partir do contexto guardado da tarefa. O pedido falhado não é reenviado. Desativada por predefinição; quando desativada, a sessão aguarda por si."
 }

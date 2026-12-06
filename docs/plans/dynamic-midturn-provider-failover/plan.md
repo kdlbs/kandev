@@ -1,0 +1,87 @@
+---
+created: 2026-10-20
+status: done
+requirements:
+  - REQ-AGENTS-DYNAMIC-PROFILE-RECOVERY-001
+system_design:
+  - ../../specs/agents/system-design/dynamic-profile-route-recovery.md
+legacy_specs: []
+---
+
+# Implementation Plan: Dynamic profile opt-in mid-turn provider failover
+
+## Overview
+
+A dynamic task attempt that hits a provider rate limit after it already
+produced output or effects stops in manual recovery, because the pre-result
+safety contract forbids replacing the provider. This plan adds a setting on the
+dynamic agent profile, off by default, that lets such a classified provider-capacity failure
+perform one automatic Try next per failed route generation, using the existing
+atomic route action and continuation package. The default behavior is
+unchanged. The setting lives on the dynamic profile, not the workspace,
+because the profile already owns the candidate order and the fallback rules
+(maintainer review on #5650).
+
+## Scope
+
+In scope: the dynamic profile setting (model, SQLite column and migration on
+`dynamic_agent_profiles`, the versioned profile create/update API and DTO), the
+resolver read of the driving profile, the orchestrator trigger and detached
+worker, the resolver's automatic Try next action, the dynamic profile editor
+toggle with locale copy, the requirement, safety-contract, and design
+updates, and their tests.
+
+Excluded: new provider classification, candidate-order or circuit changes, a
+new runtime flag (the behavior already sits behind `features.dynamicAgentRouting`
+and only applies to dynamic sessions), Office routing, utility invocations, and
+durable persistence of the automatic-handoff chain.
+
+## Technical approach
+
+`routeDynamicAgentFailureWithEvidence` keeps its decline for an effect-unsafe
+classified failure; it additionally asks `scheduleMidTurnProviderFailover` to
+queue one automatic action when the failure qualifies and
+`ProfileExecutionResolver.MidTurnFailoverEnabled` reports that the session's
+dynamic profile opted in. The trigger is fenced on
+the live prompt attempt (execution plus prompt generation). A process-local
+claim admits one handoff per failed generation and execution and stops a chain
+that repeats a code on a candidate it already tried. The detached worker reuses
+the route-action lock and settled-turn check of `ApplyRouteAction`, re-reads
+the session, and calls the same backend route-action handler with `Automatic`
+set, so selection, persistence, predecessor shutdown, continuation, and
+successor launch stay in one transaction.
+
+## Work orders
+
+- [x] [Task 01: Dynamic profile opt-in mid-turn provider failover](task-01-profile-midturn-failover.md)
+
+## Changed-path coverage
+
+The work order owns the dynamic profile setting plumbing under
+`apps/backend/internal/agent/settings/`, the route-action mapping in
+`apps/backend/internal/backendapp/`, the orchestrator trigger in
+`apps/backend/internal/orchestrator/`, the resolver action and profile read in
+`apps/backend/internal/agent/runtime/`, the dynamic profile editor and profile
+normalization under `apps/web/`, the `agents` locale catalogs, the new E2E spec,
+`docs/specs/agents/requirements/dynamic-agent-routing.md`,
+`docs/specs/agents/requirements/dynamic-agent-routing-rollout-blockers.md`, and
+`docs/specs/agents/system-design/dynamic-agent-routing-02.md`.
+
+## Verification
+
+Permanent tests cover the off default, one automatic handoff with the bounded
+continuation, duplicate delivery, repeated same-code stop, chain reset after a
+completed turn, ineligible codes, unknown evidence, other prompt generations,
+stale generations, superseded executions, a profile turned off or deleted
+before the failure, the resolver action and profile read, the backend request
+mapping, the profile create/update round trip with omitted and stale updates,
+the editor draft, and the save payload. A Playwright spec covers the toggle in
+the profile editor.
+
+## Risks
+
+- An automatic handoff after effects can repeat work. The successor receives
+  only durable task state and must inspect it before repeating work; the
+  setting is off by default and documented as an opt-in.
+- The chain is process-local, so a restart forgets prior automatic handoffs;
+  each failed generation still hands off at most once.
