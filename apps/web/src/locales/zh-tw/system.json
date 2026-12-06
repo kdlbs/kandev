@@ -952,5 +952,8 @@
   "executorPolicySaveFailed": "無法儲存執行器策略。",
   "executorPolicyRetry": "重試清理",
   "executorPolicySave": "儲存更改",
-  "executorPolicyUnavailable": "此實例已停用這種執行器型別。"
+  "executorPolicyUnavailable": "此實例已停用這種執行器型別。",
+  "featureToggleFlag.features.terminalPrimaryQueueHandoff.label": "移交已結束主工作階段的佇列",
+  "featureToggleFlag.features.terminalPrimaryQueueHandoff.description": "任務的主工作階段失敗、取消或完成時，將其排隊訊息移交給新的主工作階段。",
+  "featureToggleFlag.features.terminalPrimaryQueueHandoff.riskDescription": "排隊訊息可能會被投遞到與最初目標不同的工作階段。若要讓每條排隊訊息保留在原工作階段中，請保持關閉。"
 }

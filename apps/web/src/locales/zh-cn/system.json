@@ -952,5 +952,8 @@
   "executorPolicySaveFailed": "无法保存执行器策略。",
   "executorPolicyRetry": "重试清理",
   "executorPolicySave": "保存更改",
-  "executorPolicyUnavailable": "此实例已禁用这种执行器类型。"
+  "executorPolicyUnavailable": "此实例已禁用这种执行器类型。",
+  "featureToggleFlag.features.terminalPrimaryQueueHandoff.label": "移交已结束主会话的队列",
+  "featureToggleFlag.features.terminalPrimaryQueueHandoff.description": "任务的主会话失败、取消或完成时，将其排队消息移交给新的主会话。",
+  "featureToggleFlag.features.terminalPrimaryQueueHandoff.riskDescription": "排队消息可能会被投递到与最初目标不同的会话。若要让每条排队消息保留在原会话中，请保持关闭。"
 }

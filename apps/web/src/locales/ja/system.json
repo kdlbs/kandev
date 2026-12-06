@@ -952,5 +952,8 @@
   "executorPolicySaveFailed": "実行環境ポリシーを保存できませんでした。",
   "executorPolicyRetry": "クリーンアップを再試行",
   "executorPolicySave": "変更を保存",
-  "executorPolicyUnavailable": "このインスタンスでは、この種類の実行環境は無効です。"
+  "executorPolicyUnavailable": "このインスタンスでは、この種類の実行環境は無効です。",
+  "featureToggleFlag.features.terminalPrimaryQueueHandoff.label": "終了したプライマリセッションのキューを引き継ぐ",
+  "featureToggleFlag.features.terminalPrimaryQueueHandoff.description": "タスクのプライマリセッションが失敗、キャンセル、または完了したとき、待機中のメッセージを新しいプライマリセッションへ移します。",
+  "featureToggleFlag.features.terminalPrimaryQueueHandoff.riskDescription": "キュー内のメッセージが、登録先とは異なるセッションへ配信される場合があります。各メッセージを元のセッションに残すには、無効のままにしてください。"
 }

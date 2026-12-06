@@ -952,5 +952,8 @@
   "executorPolicySaveFailed": "Não foi possível guardar a política de executores.",
   "executorPolicyRetry": "Repetir a limpeza",
   "executorPolicySave": "Guardar alterações",
-  "executorPolicyUnavailable": "Este tipo de executor está desativado nesta instância."
+  "executorPolicyUnavailable": "Este tipo de executor está desativado nesta instância.",
+  "featureToggleFlag.features.terminalPrimaryQueueHandoff.label": "Transferir filas de sessões principais terminadas",
+  "featureToggleFlag.features.terminalPrimaryQueueHandoff.description": "Quando a sessão principal de uma tarefa falha, é cancelada ou termina, transfere as mensagens em fila para a sessão que passa a ser a principal.",
+  "featureToggleFlag.features.terminalPrimaryQueueHandoff.riskDescription": "As mensagens em fila podem ser entregues a uma sessão diferente daquela para a qual foram colocadas em fila. Mantenha esta opção desativada para conservar cada mensagem na sessão original."
 }
