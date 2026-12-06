@@ -30,7 +30,10 @@ export default function ProjectDetailPage({ params }: PageProps) {
   const storeProject = useAppStore((s) => selectOfficeProjects(s).find((p) => p.id === id));
   const [fetchedProject, setFetchedProject] = useState<Project | null>(null);
   const project =
-    storeProject ?? (fetchedProject?.workspaceId === activeWorkspaceId ? fetchedProject : null);
+    storeProject ??
+    (fetchedProject?.id === id && fetchedProject.workspaceId === activeWorkspaceId
+      ? fetchedProject
+      : null);
 
   useEffect(() => {
     setFetchedProject(null);
@@ -83,7 +86,7 @@ export default function ProjectDetailPage({ params }: PageProps) {
   }
 
   return (
-    <div className="p-6 max-w-3xl space-y-6">
+    <div key={project.id} className="p-6 max-w-3xl space-y-6">
       <ProjectHeader project={project} />
 
       <Separator />
