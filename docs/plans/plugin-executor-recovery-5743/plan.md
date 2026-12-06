@@ -166,8 +166,9 @@ validated this design package.
 
 Implementation and review fixes are complete. The work-order verification
 commands passed for the retained launch, primary-aware failure handling,
-prepared secondary starts, task-state service events, peer message queue
-fallback, and plugin recovery diagnostics (including the race detector case).
+prepared secondary starts including completed-task refusal, task-state service
+events, peer message queue fallback, and plugin recovery diagnostics (including
+the race detector case).
 Frontend recovery guard tests, the i18n check, chromium and mobile-chrome
 startup-guard E2E cases, and documentation validators passed.
 

@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"context"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -128,4 +129,47 @@ func TestLaunchSession_PreparedSecondaryRefusalPreservesPrimaryTask(t *testing.T
 	require.NoError(t, err)
 	require.Equal(t, v1.TaskStateInProgress, task.State,
 		"a refused prepared secondary start must keep the prior card state")
+}
+
+// A prepared secondary start must still respect terminal task eligibility.
+// Skipping the SCHEDULING write for a secondary session must not skip the
+// completed-task refusal.
+func TestLaunchSession_PreparedSecondaryCannotStartCompletedTask(t *testing.T) {
+	const taskID = "task-completed-prepared-secondary"
+	const primarySessionID = "session-completed-primary"
+	const secondarySessionID = "session-completed-secondary"
+
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	seedTaskAndSession(t, repo, taskID, primarySessionID, models.TaskSessionStateWaitingForInput)
+	require.NoError(t, repo.SetSessionPrimary(ctx, primarySessionID))
+	require.NoError(t, repo.UpdateTaskState(ctx, taskID, v1.TaskStateCompleted))
+	now := time.Now().UTC()
+	require.NoError(t, repo.CreateTaskSession(ctx, &models.TaskSession{
+		ID: secondarySessionID, TaskID: taskID, State: models.TaskSessionStateCreated,
+		AgentProfileID: "profile-1", StartedAt: now, UpdatedAt: now,
+	}))
+
+	taskRepo := newMockTaskRepo()
+	seedMockTaskState(taskRepo, taskID, v1.TaskStateCompleted)
+	var launches atomic.Int32
+	agentMgr := &mockAgentManager{
+		launchAgentFunc: func(context.Context, *executor.LaunchAgentRequest) (*executor.LaunchAgentResponse, error) {
+			launches.Add(1)
+			return nil, nil
+		},
+	}
+	svc := createTestServiceWithScheduler(repo, newMockStepGetter(), taskRepo, agentMgr)
+	svc.taskRepo = newTaskServiceStateRepository(repo, bus.NewMemoryEventBus(testLogger()))
+
+	_, err := svc.LaunchSession(ctx, &LaunchSessionRequest{
+		TaskID: taskID, SessionID: secondarySessionID, Intent: IntentStartCreated,
+		AgentProfileID: "profile-1", Prompt: "start the prepared work",
+	})
+	require.ErrorContains(t, err, "cannot schedule session")
+	require.Zero(t, launches.Load(), "a completed task must not launch an agent")
+
+	task, err := repo.GetTask(ctx, taskID)
+	require.NoError(t, err)
+	require.Equal(t, v1.TaskStateCompleted, task.State)
 }

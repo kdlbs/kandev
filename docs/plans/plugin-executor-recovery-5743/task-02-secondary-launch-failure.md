@@ -24,8 +24,9 @@ state write.
 
 ## In scope
 
-- Add `TestLaunchSession_SecondaryRefusalPreservesPrimaryTask` and
-  `TestLaunchSession_PreparedSecondaryRefusalPreservesPrimaryTask` using the
+- Add `TestLaunchSession_SecondaryRefusalPreservesPrimaryTask`,
+  `TestLaunchSession_PreparedSecondaryRefusalPreservesPrimaryTask`, and
+  `TestLaunchSession_PreparedSecondaryCannotStartCompletedTask` using the
   orchestrator launch fixture and the SQLite-backed task service. Inject the
   plugin retained identity refusal at the runtime manager boundary during
   `session.launch` with intents `start` and `start_created`.
@@ -65,7 +66,7 @@ state write.
 ## Verification
 
 ```bash
-(cd apps/backend && go test -trimpath -tags fts5 -p 2 ./internal/orchestrator ./internal/orchestrator/executor ./internal/task/service ./internal/task/repository/sqlite -run '^(TestLaunchSession_(SecondaryRefusalPreservesPrimaryTask|PreparedSecondaryRefusalPreservesPrimaryTask)|TestExecuteWithProfile_.*(LaunchFailureRequiresCurrentPrimary|EarlyFailureDoesNotFailSupersededPrimary|PersistsEarlyLaunchFailure)|TestTransientLaunchRetry_RecordsRealAgentLaunchFailure|TestQuickChatPreparedStartPersistsEarlyFailure|TestUpdateTaskStateIfPrimarySessionState_.*|TestUpdateTaskStateIfSessionState_(SkipsArchivedTask|DoesNotReopenCompletedTask)|TestService_UpdateTaskStateIfPrimarySessionStatePublishesLifecycleEvent)$' -count=1)
+(cd apps/backend && go test -trimpath -tags fts5 -p 2 ./internal/orchestrator ./internal/orchestrator/executor ./internal/task/service ./internal/task/repository/sqlite -run '^(TestLaunchSession_(SecondaryRefusalPreservesPrimaryTask|PreparedSecondaryRefusalPreservesPrimaryTask|PreparedSecondaryCannotStartCompletedTask)|TestExecuteWithProfile_.*(LaunchFailureRequiresCurrentPrimary|EarlyFailureDoesNotFailSupersededPrimary|PersistsEarlyLaunchFailure)|TestTransientLaunchRetry_RecordsRealAgentLaunchFailure|TestQuickChatPreparedStartPersistsEarlyFailure|TestUpdateTaskStateIfPrimarySessionState_.*|TestUpdateTaskStateIfSessionState_(SkipsArchivedTask|DoesNotReopenCompletedTask)|TestService_UpdateTaskStateIfPrimarySessionStatePublishesLifecycleEvent)$' -count=1)
 ```
 
 Extend `TestTransientLaunchRetry_RecordsRealAgentLaunchFailure` with an
@@ -119,6 +120,7 @@ primary-aware callback or repository CAS, and the recorded failure reaches the
 existing retry policy even when the task was already FAILED. A failed
 scheduling claim restores the task's prior state when the refusal belongs to a
 secondary session, and a prepared secondary start no longer writes SCHEDULING
-at all. New executor and orchestrator tests cover owner promotion, new-session
-and prepared-session refusals, and the extended transient retry cases with the
+at all after the normal task eligibility checks. New executor and orchestrator
+tests cover owner promotion, new-session and prepared-session refusals,
+completed-task refusal, and the extended transient retry cases with the
 SQLite-backed task service.

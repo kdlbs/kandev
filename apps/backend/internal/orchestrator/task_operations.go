@@ -1529,6 +1529,7 @@ func (s *Service) scheduleTaskForSession(ctx context.Context, taskID, sessionID 
 	// move the task card to SCHEDULING, because a refusal on that attempt has
 	// no task state to restore and would strand the card there. A legacy
 	// session with no elected primary keeps the existing scheduling behavior.
+	otherPrimary := false
 	if !session.IsPrimary {
 		sessions, listErr := s.repo.ListTaskSessions(ctx, taskID)
 		if listErr != nil {
@@ -1536,7 +1537,8 @@ func (s *Service) scheduleTaskForSession(ctx context.Context, taskID, sessionID 
 		}
 		for _, candidate := range sessions {
 			if candidate != nil && candidate.IsPrimary && candidate.ID != session.ID {
-				return nil
+				otherPrimary = true
+				break
 			}
 		}
 	}
@@ -1559,6 +1561,9 @@ func (s *Service) scheduleTaskForSession(ctx context.Context, taskID, sessionID 
 	case "", v1.TaskStateTODO, v1.TaskStateCreated, v1.TaskStateReview, v1.TaskStateFailed:
 	default:
 		return fmt.Errorf("task %s is %s; cannot schedule session %s", taskID, task.State, sessionID)
+	}
+	if otherPrimary {
+		return nil
 	}
 	updated, err := s.taskRepo.UpdateTaskStateIfCurrentIn(ctx, taskID, v1.TaskStateScheduling, []v1.TaskState{task.State})
 	if err != nil || updated {
