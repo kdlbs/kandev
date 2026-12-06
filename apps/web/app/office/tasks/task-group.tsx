@@ -2,6 +2,7 @@
 
 import { IconLayoutRows } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
+import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -35,7 +36,7 @@ export function TaskGroup({ groupBy, onGroupByChange }: IssueGroupProps) {
               aria-label={t("office:groupBy")}
               variant={groupBy !== "none" ? "secondary" : "ghost"}
               size="icon-sm"
-              className="cursor-pointer"
+              className={controlSizingClassName("icon", "cursor-pointer")}
             >
               <IconLayoutRows className="h-4 w-4" />
             </Button>
@@ -52,6 +53,7 @@ export function TaskGroup({ groupBy, onGroupByChange }: IssueGroupProps) {
               onClick={() => onGroupByChange(opt.value)}
               className={cn(
                 "flex items-center gap-2 rounded-md border border-transparent px-2 py-1.5 text-left text-sm cursor-pointer",
+                "max-md:min-h-[44px] [@media(any-pointer:coarse)]:min-h-[44px]",
                 groupBy === opt.value
                   ? "border-primary/50 bg-card text-foreground"
                   : "hover:bg-muted",

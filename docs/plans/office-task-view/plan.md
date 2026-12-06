@@ -27,6 +27,21 @@ WildStar
   Outpost patrol
 ```
 
-Opening Filter exposes Project with All projects and one entry per workspace project.
-Selecting WildStar leaves only its section. Phone uses the same section order and
-a viewport-bounded, scrollable filter popover. Group headings are accessible headings.
+Opening Filter exposes Project with All and one entry per workspace project.
+Selecting WildStar leaves only its section. Phones use the same section order
+and open the filters in a drawer with one scroll area. Group headings are
+accessible headings.
+
+```text
+UI-01, phone
+[New Task]  [Show system tasks]
+[Search]
+[List] [Board] [Nesting] [Filter] [Sort] [Group by]
+WildStar
+  Outpost patrol
+
+Filter drawer
+  Project [WildStar]
+  Status and priority
+  [Clear filters]
+```

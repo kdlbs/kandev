@@ -13,8 +13,11 @@ import { getExpandableTaskIds, useIssuesTree } from "./use-tasks-tree";
 import { useServerSearch } from "./use-server-search";
 import { usePaginatedTasks } from "./use-paginated-tasks";
 import { useTranslation } from "react-i18next";
-
 import { bindTaskViewPreferences } from "./task-view-preferences";
+import { importLegacyTaskFilters, useOfficeTaskFilters } from "./task-filter-settings";
+import { t } from "@/lib/i18n";
+import { toast } from "@/lib/toast/sonner";
+
 const SHOW_SYSTEM_STORAGE_KEY = "kandev-tasks-show-system";
 const SHOW_SYSTEM_EVENT = "kandev:tasks-show-system";
 
@@ -86,8 +89,21 @@ export function TasksList() {
       return;
     }
     const unsubscribe = bindTaskViewPreferences(store, workspaceId);
-    setReady(workspaceId);
-    return unsubscribe;
+    let active = true;
+    const imported = importLegacyTaskFilters(store, workspaceId);
+    if (imported) {
+      void imported
+        .catch(() => toast.error(t("office:failedToSaveSettings")))
+        .finally(() => {
+          if (active) setReady(workspaceId);
+        });
+    } else {
+      setReady(workspaceId);
+    }
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, [store, workspaceId]);
   if (!workspaceId || ready !== workspaceId) return null;
   return <WorkspaceTasks key={workspaceId} workspaceId={workspaceId} />;
@@ -95,7 +111,9 @@ export function TasksList() {
 
 function WorkspaceTasks({ workspaceId }: { workspaceId: string }) {
   const tasks = useAppStore((s) => s.office.tasks.items);
-  const filters = useAppStore((s) => s.office.tasks.filters);
+  const { filters: savedFilters, changeFilters } = useOfficeTaskFilters(workspaceId);
+  const [search, setSearch] = useState("");
+  const filters = useMemo(() => ({ ...savedFilters, search }), [savedFilters, search]);
   const viewMode = useAppStore((s) => s.office.tasks.viewMode);
   const sortField = useAppStore((s) => s.office.tasks.sortField);
   const sortDir = useAppStore((s) => s.office.tasks.sortDir);
@@ -104,7 +122,6 @@ function WorkspaceTasks({ workspaceId }: { workspaceId: string }) {
   const isLoading = useAppStore((s) => s.office.tasks.isLoading);
   const agents = useAppStore(selectOfficeAgentProfiles);
 
-  const setTaskFilters = useAppStore((s) => s.setTaskFilters);
   const setTaskViewMode = useAppStore((s) => s.setTaskViewMode);
   const setTaskSortField = useAppStore((s) => s.setTaskSortField);
   const setTaskSortDir = useAppStore((s) => s.setTaskSortDir);
@@ -118,7 +135,11 @@ function WorkspaceTasks({ workspaceId }: { workspaceId: string }) {
 
   const agentMap = new Map(agents.map((a) => [a.id, a.name]));
 
-  const { loadMore, hasMore, isLoadingMore, refetch } = usePaginatedTasks(workspaceId, showSystem);
+  const { loadMore, hasMore, isLoadingMore, refetch } = usePaginatedTasks(
+    workspaceId,
+    showSystem,
+    filters,
+  );
   // WS-driven invalidation: refetch the current filter/sort/page-1 on
   // task lifecycle events (task created, etc.) — moved from the page
   // client so the refetch preserves the user's active filters.
@@ -126,10 +147,10 @@ function WorkspaceTasks({ workspaceId }: { workspaceId: string }) {
 
   const handleSearchChange = useCallback(
     (search: string) => {
-      setTaskFilters({ search });
+      setSearch(search);
       triggerSearch(search);
     },
-    [setTaskFilters, triggerSearch],
+    [triggerSearch],
   );
 
   const handleToggleExpand = useCallback((id: string) => {
@@ -141,7 +162,10 @@ function WorkspaceTasks({ workspaceId }: { workspaceId: string }) {
     });
   }, []);
 
-  const activeIssues = searchResults ?? tasks;
+  const activeIssues = useMemo(
+    () => (searchResults ?? tasks).filter((task) => task.workspaceId === workspaceId),
+    [searchResults, tasks, workspaceId],
+  );
   // Skip local search filter when using server results to avoid
   // rejecting matches on description or identifier.
   const treeFilters = searchResults ? { ...filters, search: "" } : filters;
@@ -171,7 +195,7 @@ function WorkspaceTasks({ workspaceId }: { workspaceId: string }) {
         showSystem={showSystem}
         onViewModeChange={setTaskViewMode}
         onToggleNesting={toggleNesting}
-        onFilterChange={setTaskFilters}
+        onFilterChange={changeFilters}
         onSortFieldChange={setTaskSortField}
         onSortDirChange={setTaskSortDir}
         onGroupByChange={setTaskGroupBy}

@@ -2,6 +2,7 @@
 
 import { IconArrowsSort, IconSortAscending, IconSortDescending } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
+import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -36,7 +37,7 @@ export function TaskSort({ field, dir, onFieldChange, onDirChange }: IssueSortPr
               aria-label={t("office:sort")}
               variant="ghost"
               size="icon-sm"
-              className="cursor-pointer"
+              className={controlSizingClassName("icon", "cursor-pointer")}
             >
               <IconArrowsSort className="h-4 w-4" />
             </Button>

@@ -353,7 +353,6 @@ export type TaskViewMode = "list" | "board";
 
 export type TasksState = {
   items: OfficeTask[];
-  filters: TaskFilterState;
   viewMode: TaskViewMode;
   sortField: TaskSortField;
   sortDir: TaskSortDir;
@@ -682,7 +681,6 @@ export type OfficeSliceActions = {
   setTasks: (tasks: OfficeTask[]) => void;
   appendTasks: (tasks: OfficeTask[]) => void;
   patchTaskInStore: (taskId: string, patch: Partial<OfficeTask>) => void;
-  setTaskFilters: (filters: Partial<TaskFilterState>) => void;
   setTaskViewMode: (mode: TaskViewMode) => void;
   setTaskSortField: (field: TaskSortField) => void;
   setTaskSortDir: (dir: TaskSortDir) => void;

@@ -176,8 +176,8 @@ it("partitions every project by ID before resolving the task hierarchy", () => {
   expect(
     buildNodes(groups.get(tasks[49].projectId)!, new Set()).map((n) => [n.task.id, n.level]),
   ).toEqual([
-    ["49", 0],
     ["child", 0],
+    ["49", 0],
   ]);
   expect(groups.get("")?.map((t) => t.id)).toEqual(["other"]);
 });

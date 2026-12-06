@@ -4,14 +4,6 @@ import type { OfficeSlice, OfficeSliceState } from "./types";
 import type { WorkspacePauseOutcome } from "./pause-types";
 import { normalizeOfficeTask, normalizeTaskStatus } from "@/lib/api/domains/office-task-normalize";
 
-export const defaultTaskFilters = {
-  statuses: [] as string[],
-  priorities: [] as string[],
-  assigneeIds: [] as string[],
-  projectIds: [] as string[],
-  search: "",
-};
-
 export const defaultOfficeState: OfficeSliceState = {
   office: {
     agentProfilesByWorkspaceId: {},
@@ -28,13 +20,6 @@ export const defaultOfficeState: OfficeSliceState = {
     dashboardByWorkspaceId: {},
     tasks: {
       items: [],
-      filters: {
-        statuses: [],
-        priorities: [],
-        assigneeIds: [],
-        projectIds: [],
-        search: "",
-      },
       viewMode: "list",
       sortField: "updated",
       sortDir: "desc",
@@ -197,10 +182,6 @@ function createTaskActions(set: SetFn) {
           rawStatus: patch.rawStatus ?? patch.status,
           status: normalizeTaskStatus(patch.status),
         });
-      }),
-    setTaskFilters: (filters: Partial<OfficeSlice["office"]["tasks"]["filters"]>) =>
-      set((draft) => {
-        Object.assign(draft.office.tasks.filters, filters);
       }),
     setTaskViewMode: (mode: OfficeSlice["office"]["tasks"]["viewMode"]) =>
       set((draft) => {
