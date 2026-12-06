@@ -12,7 +12,7 @@ import (
 
 // @covers AC-TASKS-WEB-PREVIEW-FEEDBACK-002.8
 func TestRuntimeShim_PreservesWebGLDrawingBuffers(t *testing.T) {
-	shim := runtimeShim(proxyPrefix, "", "")
+	shim := runtimeShim(proxyPrefix, "", "", 0)
 	require.Equal(t, 1, strings.Count(shim, webglPreserveShimJS), "the WebGL wrapper is installed exactly once")
 	require.Less(t, strings.Index(shim, webglPreserveShimJS), strings.LastIndex(shim, "})();"),
 		"the wrapper runs inside the shim IIFE")

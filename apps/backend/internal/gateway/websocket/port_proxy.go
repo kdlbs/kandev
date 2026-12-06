@@ -194,7 +194,8 @@ func (h *PortProxyHandler) HandlePortProxy(c *gin.Context) {
 	// app Content-Security-Policy that allows 'self' scripts lets it load),
 	// not by the proxied app.
 	if remaining == "/"+runtimeShimPath {
-		h.serveRuntimeShim(c, prefix, capability, h.shimDocumentCapability(c, sessionID, port))
+		documentCapability, documentExpiresAt := h.shimDocumentCapability(c, sessionID, port)
+		h.serveRuntimeShim(c, prefix, capability, documentCapability, documentExpiresAt)
 		return
 	}
 
@@ -432,55 +433,66 @@ func (h *PortProxyHandler) issueCapabilityWithTTL(sessionID string, port int, id
 	return encoded + "." + mac
 }
 
-// shimDocumentCapability returns the document capability carried by the
-// runtime shim request when it validates for the same session:port, user, and
-// role as the fresh capability. The shim uses it to keep asset URLs the
-// document already rewrote stable; a missing, ambiguous, expired, foreign, or
-// differently scoped value leaves only the fresh capability.
-func (h *PortProxyHandler) shimDocumentCapability(c *gin.Context, sessionID string, port int) string {
+// shimDocumentCapability returns the document capability and its expiry
+// carried by the runtime shim request when it validates for the same
+// session:port, user, and role as the fresh capability. The shim uses them to
+// keep asset URLs the document already rewrote stable while the document
+// credential is valid; a missing, ambiguous, expired, foreign, or differently
+// scoped value leaves only the fresh capability.
+func (h *PortProxyHandler) shimDocumentCapability(c *gin.Context, sessionID string, port int) (string, int64) {
 	values := c.Request.URL.Query()[proxyCapabilityQueryParam]
 	if len(values) != 1 || values[0] == "" {
-		return ""
+		return "", 0
 	}
 	identity, ok := authn.FromGin(c)
 	if !ok {
-		return ""
+		return "", 0
 	}
-	documentIdentity, valid := h.validateCapability(values[0], sessionID, port)
-	if !valid || documentIdentity.UserID != identity.UserID || documentIdentity.Role != identity.Role {
-		return ""
+	payload, valid := h.validateCapabilityPayload(values[0], sessionID, port)
+	if !valid || payload.UserID != identity.UserID || payload.Role != string(identity.Role) {
+		return "", 0
 	}
-	return values[0]
+	return values[0], payload.ExpiresAt
 }
 
 // validateCapability verifies the signature, expiry, and session:port target of
 // a capability and returns the identity it was issued to.
 func (h *PortProxyHandler) validateCapability(raw, sessionID string, port int) (authn.Identity, bool) {
+	parsed, ok := h.validateCapabilityPayload(raw, sessionID, port)
+	if !ok {
+		return authn.Identity{}, false
+	}
+	return authn.Identity{UserID: parsed.UserID, Role: authn.Role(parsed.Role)}, true
+}
+
+// validateCapabilityPayload verifies the signature, expiry, and session:port
+// target of a capability and returns its signed payload.
+func (h *PortProxyHandler) validateCapabilityPayload(raw, sessionID string, port int) (capabilityPayload, bool) {
 	dot := strings.IndexByte(raw, '.')
 	if dot <= 0 || dot == len(raw)-1 {
-		return authn.Identity{}, false
+		return capabilityPayload{}, false
 	}
 	encoded, mac := raw[:dot], raw[dot+1:]
 	payload, err := base64.RawURLEncoding.DecodeString(encoded)
 	if err != nil {
-		return authn.Identity{}, false
+		return capabilityPayload{}, false
 	}
 	if !hmac.Equal([]byte(h.signCapability(payload)), []byte(mac)) {
-		return authn.Identity{}, false
+		return capabilityPayload{}, false
 	}
 	var parsed capabilityPayload
 	if err := json.Unmarshal(payload, &parsed); err != nil {
-		return authn.Identity{}, false
+		return capabilityPayload{}, false
 	}
 	if parsed.SessionID != sessionID || parsed.Port != port {
-		return authn.Identity{}, false
+		return capabilityPayload{}, false
 	}
 	// Standard expiry semantics: the capability is valid strictly before
 	// ExpiresAt; at the exact boundary (now == ExpiresAt) it is expired.
 	if time.Now().Unix() >= parsed.ExpiresAt {
-		return authn.Identity{}, false
+		return capabilityPayload{}, false
 	}
-	return authn.Identity{UserID: parsed.UserID, Role: authn.Role(parsed.Role)}, true
+	return parsed, true
 }
 
 // signCapability computes the HMAC-SHA256 of the capability payload.
@@ -622,11 +634,12 @@ func portProxyTarget(c *gin.Context) (sessionID string, port int, ok bool) {
 // serveRuntimeShim answers the reserved per-subtree runtime shim path with the
 // shim JavaScript, prefix and capabilities baked in. The fresh capability
 // authorizes new URLs; the document capability recognizes URLs the preview
-// document already rewrote. Served same-origin by the gateway so an app
-// Content-Security-Policy allowing 'self' scripts does not block the proxy's
-// runtime fixes; never cached (per-user body).
-func (h *PortProxyHandler) serveRuntimeShim(c *gin.Context, prefix, capability, documentCapability string) {
-	js := runtimeShim(prefix, capability, documentCapability)
+// document already rewrote while its expiry remains in the future. Served
+// same-origin by the gateway so an app Content-Security-Policy allowing 'self'
+// scripts does not block the proxy's runtime fixes; never cached (per-user
+// body).
+func (h *PortProxyHandler) serveRuntimeShim(c *gin.Context, prefix, capability, documentCapability string, documentExpiresAt int64) {
+	js := runtimeShim(prefix, capability, documentCapability, documentExpiresAt)
 	c.Header("Content-Type", "application/javascript; charset=utf-8")
 	c.Header("Cache-Control", "private, no-store")
 	c.Header("Referrer-Policy", "no-referrer")

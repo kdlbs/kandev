@@ -70,8 +70,10 @@ request. Use the existing validator and the authenticated user and role.
 Pass the result and the newly minted capability to the shim renderer.
 
 In `proxy_rewriter.go`, extend the DOM observer's capability check. If at least
-one decoded query value matches either known capability, preserve the URL.
-Retain the fresh credential for uncapped URLs and for programmatic requests.
+one decoded query value matches the fresh capability, or matches the document
+capability while it is unexpired, preserve the URL. Otherwise append the fresh
+credential. Programmatic requests always treat the document capability as
+unmatched, so Fetch, XHR, and WebSocket inputs receive the fresh credential.
 This lets a dynamic URL carry an app value under the same query key and still
 receive a valid credential. The server already accepts any valid value among
 duplicates. [Credential-less subresource change](https://github.com/kdlbs/kandev/pull/2682)

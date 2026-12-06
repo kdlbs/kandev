@@ -59,8 +59,10 @@ The shim still uses the fresh capability for resources that need credentials.
    authenticated gateway in `port_proxy_auth_test.go`. Use
    `issueCapabilityWithTTL` to create a valid document value with a distinct
    expiry. Request the shim through the real route. Check that the generated
-   script recognizes this value and still carries the new one. Check fallback
-   with a missing, expired, different-target, or different-user value.
+   script recognizes this value while unexpired and still carries the new one.
+   Check fallback with a missing, expired, different-target, or different-user
+   value. Keep the renderer expiry and fresh-only assertions in
+   `proxy_rewriter_capability_test.go`.
 2. Register the shared Playwright test named `loads the original stylesheet
    once across the shim capability change` in the auth and mobile-chrome
    projects. Use the isolated `backendFixture` and `setupAdmin`. Create a
@@ -109,6 +111,7 @@ git diff --check
 - `apps/backend/internal/gateway/websocket/proxy_rewriter.go`
 - `apps/backend/internal/gateway/websocket/port_proxy_auth_test.go`
 - `apps/backend/internal/gateway/websocket/proxy_rewriter_test.go`
+- `apps/backend/internal/gateway/websocket/proxy_rewriter_capability_test.go`
 - `apps/backend/internal/gateway/websocket/shim_probe_test.go` and
   `proxy_rewriter_webgl_test.go` if the renderer signature changes.
 - `apps/web/e2e/tests/auth/port-proxy-stylesheet.spec.ts`
@@ -144,8 +147,10 @@ URLs carrying the document or fresh capability, while programmatic Fetch, XHR,
 and WebSocket requests always append the fresh capability. Added the gateway
 regression and the shared desktop/mobile Playwright scenario. Review follow-up
 scoped document matching to observed DOM resources so programmatic requests
-keep the fresh capability, and strengthened the browser assertions with exact
-proxy paths, fixture response markers, and no capability-bearing diagnostics.
+keep the fresh capability, made DOM matching expiry-aware so an expired
+document credential falls back to the fresh capability, and strengthened the
+browser assertions with exact proxy paths, fixture response markers, and no
+capability-bearing diagnostics.
 
 - `go test -trimpath -tags fts5 ./internal/gateway/websocket -count=1`: passed.
 - `go test ... -run '^TestPortProxyRuntimeShimRecognizesDocumentCapability$'`:

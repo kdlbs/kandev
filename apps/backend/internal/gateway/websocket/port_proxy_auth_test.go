@@ -708,6 +708,7 @@ func TestPortProxyCapabilityRoundTrip(t *testing.T) {
 var (
 	shimCapabilityPattern = regexp.MustCompile(`var K="([^"]*)"`)
 	shimDocumentPattern   = regexp.MustCompile(`var D="([^"]*)"`)
+	shimDocumentExpiry    = regexp.MustCompile(`var DE=(\d+);`)
 )
 
 // TestPortProxyRuntimeShimRecognizesDocumentCapability covers the shim handoff
@@ -762,7 +763,16 @@ func TestPortProxyRuntimeShimRecognizesDocumentCapability(t *testing.T) {
 	if freshMatch[1] == documentCapability || documentMatch[1] != documentCapability {
 		t.Fatal("runtime shim did not carry the fresh capability alongside the document capability")
 	}
-	if !strings.Contains(shim.body, `if(d==='kandev_cap'&&(vd===K||(!f&&vd===D)))return true`) {
+	expiryMatch := shimDocumentExpiry.FindStringSubmatch(shim.body)
+	if len(expiryMatch) != 2 {
+		t.Fatal("runtime shim is missing the document-capability expiry")
+	}
+	expiresAt, err := strconv.ParseInt(expiryMatch[1], 10, 64)
+	if err != nil || expiresAt <= time.Now().Unix() {
+		t.Fatal("runtime shim did not carry a future document-capability expiry")
+	}
+	if !strings.Contains(shim.body,
+		`if(d==='kandev_cap'&&(vd===K||(!f&&vd===D&&DE>Math.floor(Date.now()/1000))))return true`) {
 		t.Fatal("runtime shim does not scope document-capability matching to observed DOM resources")
 	}
 	if !strings.Contains(shim.body, `return x.origin+r(x.pathname+(x.search||'')+(x.hash||''),1);`) {

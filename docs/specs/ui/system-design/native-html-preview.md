@@ -309,10 +309,12 @@ the query carries a single value that validates for the same session, port,
 user, and role.
 
 The shim's DOM observer preserves an eligible asset URL when any decoded
-capability parameter matches the document capability or the fresh capability.
-This keeps a parser-loaded stylesheet on its original request. If neither
-value matches, the shim can append its fresh capability. Fetch, XHR, and
-WebSocket use the fresh capability for eligible runtime requests.
+capability parameter matches the fresh capability, or matches the document
+capability while its signed expiry is still in the future. This keeps a
+parser-loaded stylesheet on its original request. If neither valid value
+matches, the shim appends its fresh capability. Programmatic Fetch, XHR, and
+WebSocket requests always use the fresh capability and treat the document
+capability as unmatched.
 
 The gateway validates credentials and checks session access on each request.
 Cookie scope, credential expiry, and response cache and referrer policies

@@ -217,18 +217,20 @@ const webglPreserveShimJS = `(function(){try{var G={webgl:1,webgl2:1,'experiment
 // dynamically injected DOM), so those requests stay authorized in contexts
 // where cookies are not sent. `documentCapability` is the credential the
 // preview document carried when it was proxied: the shim recognizes it on
-// already-rewritten URLs so a parser-loaded asset keeps its original URL, while
-// new URLs still receive the fresh capability. Navigation APIs
-// (history/location) deliberately use a prefix-only rewriter: a bearer in the
-// address bar or history would leak through copied URLs and cross-origin
-// Referers, and the subtree cookie covers same-origin navigations.
+// already-rewritten URLs while it is unexpired, so a parser-loaded asset keeps
+// its original URL, while new URLs still receive the fresh capability.
+// Navigation APIs (history/location) deliberately use a prefix-only rewriter:
+// a bearer in the address bar or history would leak through copied URLs and
+// cross-origin Referers, and the subtree cookie covers same-origin
+// navigations.
 //
 // The shim is served as an external same-origin JavaScript file by the port
 // proxy (reserved path __kandev_runtime_shim.js) and injected as a <script
 // src> tag: an app's Content-Security-Policy (script-src 'self') blocks inline
 // scripts but allows a same-origin script.
-func runtimeShim(prefix, capability, documentCapability string) string {
-	return fmt.Sprintf(runtimeShimTemplate, prefix, shimCapabilityJS(capability, documentCapability))
+func runtimeShim(prefix, capability, documentCapability string, documentExpiresAt int64) string {
+	return fmt.Sprintf(runtimeShimTemplate, prefix,
+		shimCapabilityJS(capability, documentCapability, documentExpiresAt))
 }
 
 // runtimeShimPath is the reserved per-subtree path the port proxy serves the
@@ -485,19 +487,21 @@ func intersectNonceSets(constraining [][]string) string {
 // the capability as a query parameter: any URL fragment is split off first so
 // the query lands before it and existing query strings are preserved. The
 // append is idempotent for the exact issued capability, and for observed DOM
-// resources also the document capability: a URL whose query has a kandev_cap
-// parameter whose DECODED key matches and whose value equals either credential
-// is not touched (this stops the MutationObserver from looping on its own
-// rewrites and keeps the document's parser-loaded assets on their original
-// URL). Programmatic requests pass a fresh-only flag, so a URL carrying only
-// the document capability still gains the fresh credential. An app's own
-// different kandev_cap value still gets the fresh capability appended — the
-// gateway accepts any valid value among duplicates. A substring like
+// resources also the document capability while it is unexpired: a URL whose
+// query has a kandev_cap parameter whose DECODED key matches and whose value
+// equals either valid credential is not touched (this stops the
+// MutationObserver from looping on its own rewrites and keeps the document's
+// parser-loaded assets on their original URL). Once the document credential
+// expires, the DOM rewriter falls through to the fresh capability.
+// Programmatic requests pass a fresh-only flag, so a URL carrying only the
+// document capability still gains the fresh credential. An app's own different
+// kandev_cap value still gets the fresh capability appended — the gateway
+// accepts any valid value among duplicates. A substring like
 // `/foo/kandev_cap=x` in the path or `?note=kandev_cap=x` in another parameter
 // does NOT suppress the append. Empty when no capability is minted, so the
 // auth-disabled output carries no capability bytes (see
 // TestRuntimeShim_NoCapabilityBytes).
-func shimCapabilityJS(capability, documentCapability string) string {
+func shimCapabilityJS(capability, documentCapability string, documentExpiresAt int64) string {
 	if capability == "" {
 		return ""
 	}
@@ -505,8 +509,8 @@ func shimCapabilityJS(capability, documentCapability string) string {
 	documentJS := ""
 	match := "vd===K"
 	if documentCapability != "" {
-		documentJS = fmt.Sprintf(`var D=%q;`, documentCapability)
-		match = "vd===K||(!f&&vd===D)"
+		documentJS = fmt.Sprintf(`var D=%q;var DE=%d;`, documentCapability, documentExpiresAt)
+		match = "vd===K||(!f&&vd===D&&DE>Math.floor(Date.now()/1000))"
 	}
 	return fmt.Sprintf(`var K=%q;`+documentJS+
 		`function hcp(u,f){var qi=u.indexOf('?');if(qi===-1)return false;var ps=u.slice(qi+1).split('&');for(var i=0;i<ps.length;i++){var p=ps[i];var e=p.indexOf('=');var k=e===-1?p:p.slice(0,e);var v=e===-1?'':p.slice(e+1);var d;try{d=decodeURIComponent(k)}catch(x){d=k}var vd;try{vd=decodeURIComponent(v)}catch(x){vd=v}if(d==='kandev_cap'&&(`+match+`))return true}return false}`+
