@@ -3,6 +3,7 @@ import { useAppStore } from "@/components/state-provider";
 import type {
   OfficeTask,
   OfficeTaskStatus,
+  TaskGroupBy,
   TaskSortField,
   TaskSortDir,
   TaskFilterState,
@@ -202,7 +203,27 @@ export function buildTaskTreeNodes({
   return result;
 }
 
-export function useIssuesTree(opts: UseIssuesTreeOptions): FlatTaskNode[] {
+const groupFields = {
+  status: "status",
+  priority: "priority",
+  project: "projectId",
+  assignee: "assigneeAgentProfileId",
+  parent: "parentId",
+} as const;
+
+export function partitionTasks(tasks: OfficeTask[], groupBy: TaskGroupBy) {
+  if (groupBy === "none") return new Map([["", tasks]]);
+  const groups = new Map<string, OfficeTask[]>();
+  for (const task of tasks) {
+    const key = task[groupFields[groupBy]] ?? "";
+    const group = groups.get(key);
+    if (group) group.push(task);
+    else groups.set(key, [task]);
+  }
+  return groups;
+}
+
+export function useIssuesTree(opts: UseIssuesTreeOptions, groupBy: TaskGroupBy) {
   const { tasks, filters, sortField, sortDir, nestingEnabled, expandedIds } = opts;
   const meta = useAppStore((s) => s.office.meta);
 
@@ -221,16 +242,19 @@ export function useIssuesTree(opts: UseIssuesTreeOptions): FlatTaskNode[] {
   }, [meta]);
 
   return useMemo(() => {
-    return buildTaskTreeNodes({
-      tasks,
-      filters,
-      sortField,
-      sortDir,
-      nestingEnabled,
-      expandedIds,
-      statusOrder: STATUS_ORDER,
-      priorityOrder: PRIORITY_ORDER,
-    });
+    return Array.from(partitionTasks(tasks, groupBy), ([key, members]) => ({
+      key,
+      nodes: buildTaskTreeNodes({
+        tasks: members,
+        filters,
+        sortField,
+        sortDir,
+        nestingEnabled,
+        expandedIds,
+        statusOrder: STATUS_ORDER,
+        priorityOrder: PRIORITY_ORDER,
+      }),
+    })).filter((group) => group.nodes.length);
   }, [
     tasks,
     filters,
@@ -238,6 +262,7 @@ export function useIssuesTree(opts: UseIssuesTreeOptions): FlatTaskNode[] {
     sortDir,
     nestingEnabled,
     expandedIds,
+    groupBy,
     STATUS_ORDER,
     PRIORITY_ORDER,
   ]);

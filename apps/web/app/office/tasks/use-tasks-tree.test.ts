@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { buildTaskTreeNodes, getExpandableTaskIds, type FlatTaskNode } from "./use-tasks-tree";
+import {
+  buildTaskTreeNodes,
+  partitionTasks,
+  getExpandableTaskIds,
+  type FlatTaskNode,
+} from "./use-tasks-tree";
 import type {
   OfficeTask,
   TaskFilterState,
@@ -158,4 +163,21 @@ describe("office task tree", () => {
 
     expect(nodes.map((node) => node.task.id)).toEqual([todo.id, inProgress.id, cancelled.id]);
   });
+});
+
+it("partitions every project by ID before resolving the task hierarchy", () => {
+  const tasks = Array.from({ length: 50 }, (_, i) => ({
+    ...task(String(i), "Title"),
+    projectId: "project-" + i,
+  }));
+  const child = { ...task("child", "Elsewhere", "0"), projectId: tasks[49].projectId };
+  const groups = partitionTasks([...tasks, child, task("other", "Other")], "project");
+  expect(groups.size).toBe(51);
+  expect(
+    buildNodes(groups.get(tasks[49].projectId)!, new Set()).map((n) => [n.task.id, n.level]),
+  ).toEqual([
+    ["49", 0],
+    ["child", 0],
+  ]);
+  expect(groups.get("")?.map((t) => t.id)).toEqual(["other"]);
 });

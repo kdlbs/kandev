@@ -32,6 +32,7 @@ export function TaskGroup({ groupBy, onGroupByChange }: IssueGroupProps) {
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>
             <Button
+              aria-label={t("office:groupBy")}
               variant={groupBy !== "none" ? "secondary" : "ghost"}
               size="icon-sm"
               className="cursor-pointer"

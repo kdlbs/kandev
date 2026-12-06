@@ -175,7 +175,7 @@ export function TasksToolbar({
           onFieldChange={onSortFieldChange}
           onDirChange={onSortDirChange}
         />
-        <TaskGroup groupBy={groupBy} onGroupByChange={onGroupByChange} />
+        {viewMode === "list" && <TaskGroup groupBy={groupBy} onGroupByChange={onGroupByChange} />}
       </div>
     </div>
   );

@@ -32,7 +32,12 @@ export function TaskSort({ field, dir, onFieldChange, onDirChange }: IssueSortPr
       <Tooltip>
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>
-            <Button variant="ghost" size="icon-sm" className="cursor-pointer">
+            <Button
+              aria-label={t("office:sort")}
+              variant="ghost"
+              size="icon-sm"
+              className="cursor-pointer"
+            >
               <IconArrowsSort className="h-4 w-4" />
             </Button>
           </PopoverTrigger>

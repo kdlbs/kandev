@@ -12,6 +12,7 @@ import type {
   OfficeTaskStatus,
   OfficeTaskPriority,
 } from "@/lib/state/slices/office/types";
+import { selectOfficeProjects } from "@/lib/state/slices/office/selectors";
 import { StatusIcon } from "./status-icon";
 import { PRIORITY_LABEL_KEYS, STATUS_LABEL_KEYS } from "../lib/label-keys";
 import { useTranslation } from "react-i18next";
@@ -42,6 +43,30 @@ function toggleInArray<T>(arr: T[], value: T): T[] {
   return arr.includes(value) ? arr.filter((v) => v !== value) : [...arr, value];
 }
 
+function ProjectFilter({ filters, onFilterChange }: IssueFiltersProps) {
+  const { t } = useTranslation();
+  const projects = useAppStore(selectOfficeProjects);
+  return (
+    <label className="flex flex-col gap-1 text-xs font-medium">
+      {t("office:project")}
+      <select
+        className="w-full rounded border bg-background p-1.5 text-sm"
+        value={filters.projectIds[0] ?? ""}
+        onChange={(event) =>
+          onFilterChange({ projectIds: event.target.value ? [event.target.value] : [] })
+        }
+      >
+        <option value="">{t("office:all")}</option>
+        {projects.map((project) => (
+          <option key={project.id} value={project.id}>
+            {project.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 export function TaskFilters({ filters, onFilterChange }: IssueFiltersProps) {
   const { t } = useTranslation();
   const meta = useAppStore((s) => s.office.meta);
@@ -64,6 +89,7 @@ export function TaskFilters({ filters, onFilterChange }: IssueFiltersProps) {
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>
             <Button
+              aria-label={t("office:filter")}
               variant={activeCount > 0 ? "secondary" : "ghost"}
               size="icon-sm"
               className="cursor-pointer"
@@ -79,7 +105,12 @@ export function TaskFilters({ filters, onFilterChange }: IssueFiltersProps) {
         </TooltipTrigger>
         <TooltipContent>{t("office:filter")}</TooltipContent>
       </Tooltip>
-      <PopoverContent className="w-56 p-3" align="end">
+      <PopoverContent
+        className="w-56 max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-3"
+        align="end"
+      >
+        <ProjectFilter filters={filters} onFilterChange={onFilterChange} />
+        <Separator className="my-2" />
         <p className="text-xs font-medium mb-2">{t("common:status")}</p>
         <div className="flex flex-col gap-1.5">
           {STATUSES.map((s) => (

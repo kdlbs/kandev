@@ -1,7 +1,7 @@
 ---
 id: "01-task-view"
 title: "Group, filter and restore the Office task view"
-status: pending
+status: done
 wave: 1
 depends_on: []
 plan: plan.md
@@ -47,7 +47,7 @@ a viewport-bounded, scrollable filter popover. Group headings are accessible hea
 
 ## Verification
 
-Run from apps/web. Seed the browser test with two named projects and verify
+Run from apps/web. Seed the browser test with at least three named projects and verify
 both the selected controls and rendered order after a real page reload.
 
 ```sh
@@ -57,3 +57,13 @@ pnpm run typecheck
 pnpm run build:e2e
 pnpm exec playwright test tests/office/task-view.spec.ts --config=e2e/playwright.config.ts --project=chromium --workers=1
 ```
+
+
+## Results
+
+Frontend lint, typecheck, E2E build and all nine focused unit tests passed.
+The Chromium regression used a disposable backend and three projects. It
+verified grouping, reload, row order and fetching the second page of a
+project-filtered board. The tree regression used 50 distinct project IDs.
+On Windows the browser run used the existing backend binary with global
+setup skipped and a foreground fixture child process.

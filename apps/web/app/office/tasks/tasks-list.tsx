@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Button } from "@kandev/ui/button";
-import { useAppStore } from "@/components/state-provider";
+import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { selectOfficeAgentProfiles } from "@/lib/state/slices/office/selectors";
 import { useOfficeRefetch } from "@/hooks/use-office-refetch";
 import type { OfficeTask } from "@/lib/state/slices/office/types";
@@ -14,7 +14,7 @@ import { useServerSearch } from "./use-server-search";
 import { usePaginatedTasks } from "./use-paginated-tasks";
 import { useTranslation } from "react-i18next";
 
-const STORAGE_KEY_PREFIX = "kandev-tasks-filters-";
+import { bindTaskViewPreferences } from "./task-view-preferences";
 const SHOW_SYSTEM_STORAGE_KEY = "kandev-tasks-show-system";
 const SHOW_SYSTEM_EVENT = "kandev:tasks-show-system";
 
@@ -61,33 +61,6 @@ function useShowSystemPref(): [boolean, (next: boolean) => void] {
   return [value, set];
 }
 
-function loadPersistedFilters(workspaceId: string | null) {
-  if (!workspaceId || typeof window === "undefined") return {};
-  try {
-    const raw = localStorage.getItem(`${STORAGE_KEY_PREFIX}${workspaceId}`);
-    return raw ? JSON.parse(raw) : {};
-  } catch {
-    return {};
-  }
-}
-
-function persistFilters(workspaceId: string | null, filters: Record<string, unknown>) {
-  if (!workspaceId || typeof window === "undefined") return;
-  try {
-    localStorage.setItem(`${STORAGE_KEY_PREFIX}${workspaceId}`, JSON.stringify(filters));
-  } catch {
-    // ignore storage errors
-  }
-}
-
-function useRehydratePersistedFilters(workspaceId: string | null) {
-  const setTaskFilters = useAppStore((s) => s.setTaskFilters);
-  useEffect(() => {
-    const persisted = loadPersistedFilters(workspaceId);
-    if (Object.keys(persisted).length > 0) setTaskFilters(persisted);
-  }, [workspaceId, setTaskFilters]);
-}
-
 function useExpandedTaskIds(
   tasks: OfficeTask[],
   collapsedIds: Set<string>,
@@ -105,6 +78,22 @@ function useExpandedTaskIds(
 
 export function TasksList() {
   const workspaceId = useAppStore((s) => s.workspaces.activeId);
+  const store = useAppStoreApi();
+  const [ready, setReady] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    if (!workspaceId) {
+      setReady(null);
+      return;
+    }
+    const unsubscribe = bindTaskViewPreferences(store, workspaceId);
+    setReady(workspaceId);
+    return unsubscribe;
+  }, [store, workspaceId]);
+  if (!workspaceId || ready !== workspaceId) return null;
+  return <WorkspaceTasks key={workspaceId} workspaceId={workspaceId} />;
+}
+
+function WorkspaceTasks({ workspaceId }: { workspaceId: string }) {
   const tasks = useAppStore((s) => s.office.tasks.items);
   const filters = useAppStore((s) => s.office.tasks.filters);
   const viewMode = useAppStore((s) => s.office.tasks.viewMode);
@@ -129,20 +118,11 @@ export function TasksList() {
 
   const agentMap = new Map(agents.map((a) => [a.id, a.name]));
 
-  useRehydratePersistedFilters(workspaceId);
   const { loadMore, hasMore, isLoadingMore, refetch } = usePaginatedTasks(workspaceId, showSystem);
   // WS-driven invalidation: refetch the current filter/sort/page-1 on
   // task lifecycle events (task created, etc.) — moved from the page
   // client so the refetch preserves the user's active filters.
   useOfficeRefetch("tasks", refetch);
-
-  const handleFilterChange = useCallback(
-    (patch: Record<string, unknown>) => {
-      setTaskFilters(patch);
-      persistFilters(workspaceId, { ...filters, ...patch });
-    },
-    [setTaskFilters, filters, workspaceId],
-  );
 
   const handleSearchChange = useCallback(
     (search: string) => {
@@ -167,14 +147,17 @@ export function TasksList() {
   const treeFilters = searchResults ? { ...filters, search: "" } : filters;
   const expandedIds = useExpandedTaskIds(activeIssues, collapsedIds, nestingEnabled);
 
-  const flatNodes = useIssuesTree({
-    tasks: activeIssues,
-    filters: treeFilters,
-    sortField,
-    sortDir,
-    nestingEnabled,
-    expandedIds,
-  });
+  const groups = useIssuesTree(
+    {
+      tasks: activeIssues,
+      filters: treeFilters,
+      sortField,
+      sortDir,
+      nestingEnabled,
+      expandedIds,
+    },
+    viewMode === "list" ? groupBy : "none",
+  );
 
   return (
     <div className="space-y-4 p-6">
@@ -188,7 +171,7 @@ export function TasksList() {
         showSystem={showSystem}
         onViewModeChange={setTaskViewMode}
         onToggleNesting={toggleNesting}
-        onFilterChange={handleFilterChange}
+        onFilterChange={setTaskFilters}
         onSortFieldChange={setTaskSortField}
         onSortDirChange={setTaskSortDir}
         onGroupByChange={setTaskGroupBy}
@@ -200,7 +183,9 @@ export function TasksList() {
       <TasksContent
         viewMode={viewMode}
         isLoading={isLoading}
-        flatNodes={flatNodes}
+        groups={groups}
+        groupBy={groupBy}
+        tasks={activeIssues}
         expandedIds={expandedIds}
         onToggleExpand={handleToggleExpand}
         agentMap={agentMap}
