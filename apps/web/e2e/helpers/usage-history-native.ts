@@ -20,7 +20,6 @@ import {
   readRetentionMessage,
   resetRetention,
   RETENTION_ROUTE,
-  runRetention,
   seedRetentionTask,
   withRetentionPolicyRestore,
 } from "./tool-payload-retention";
@@ -131,7 +130,6 @@ async function compactToolPayloads(
     await page.goto(RETENTION_ROUTE);
     await analyzeRetention(page, touch);
     await activateRetention(page, "skip", touch);
-    await runRetention(page, touch);
     expect(
       readRetentionMessage(backend.tmpDir, payload.messageId).metadata.normalized.shell_exec.output,
     ).not.toHaveProperty("stdout");
