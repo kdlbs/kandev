@@ -114,6 +114,10 @@ admission.
   EnqueueInput retries replay that receipt without requiring a stored input.
 - `docs/public/plugins-authoring.md` documents the provider requirement, the
   current empty supported set, and the typed result.
+- Fixup: the deterministic `mock-agent` E2E provider advertises
+  `SupportsManagedToolPolicy` so managed conversation, automation, and mobile
+  E2E fixtures continue to exercise the full lifecycle. A regression test
+  asserts the mock provider capability; no production adapter advertises it.
 
 Verification passed:
 
@@ -121,7 +125,11 @@ Verification passed:
 - Full `./internal/task/service/...`, `./internal/plugins/...`, and
   `./internal/backendapp/...` package tests
 - `go test -trimpath ./internal/agent/runtime/lifecycle/... -run ManagedToolPolicy -count=1`
+- `go test -trimpath ./internal/agent/agents ./internal/agent/registry`
 - `make build`
 - `bash scripts/lint-go-changed <changed-go-files>`
+- Local Playwright run: managed-conversation, managed-automation,
+  automations-settings managed target, and mobile managed-conversation specs
+  passed with the mock provider fix.
 - `python3 scripts/list-docs.py validate`
 - `python3 scripts/lint-spec-files.py --all`

@@ -126,6 +126,7 @@ python3 scripts/list-docs.py validate && python3 scripts/lint-spec-files.py --al
 - Full `./internal/plugins/...`, `./internal/backendapp/...`, and `./internal/task/service/...` test packages passed.
 - `go test -trimpath ./internal/agent/runtime/lifecycle/... -run ManagedToolPolicy -count=1` passed.
 - `make build`, `bash scripts/lint-go-changed <changed-go-files>`, `python3 scripts/list-docs.py validate`, and `python3 scripts/lint-spec-files.py --all` passed.
+- Fixup: the deterministic E2E `mock-agent` provider now advertises managed-policy support, with an agents regression test. Local managed-conversation, managed-automation, automations-settings, and mobile managed-conversation Playwright specs passed.
 
 ## Risks and exclusions
 
