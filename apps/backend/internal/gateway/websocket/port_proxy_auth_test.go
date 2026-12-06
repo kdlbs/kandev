@@ -704,3 +704,96 @@ func TestPortProxyCapabilityRoundTrip(t *testing.T) {
 		t.Fatal("garbage capability validated")
 	}
 }
+
+var (
+	shimCapabilityPattern = regexp.MustCompile(`var K="([^"]*)"`)
+	shimDocumentPattern   = regexp.MustCompile(`var D="([^"]*)"`)
+)
+
+// TestPortProxyRuntimeShimRecognizesDocumentCapability covers the shim handoff
+// when the preview document and its runtime shim are proxied in different
+// seconds: the shim must recognize the document capability on already-rewritten
+// asset URLs while still carrying the fresh capability for new requests.
+func TestPortProxyRuntimeShimRecognizesDocumentCapability(t *testing.T) {
+	log, err := logger.NewFromZap(zap.NewNop())
+	if err != nil {
+		t.Fatalf("logger: %v", err)
+	}
+	svc, sessionToken := newProxyAuthService(t)
+	app := newFakeProxyApp(t)
+	agentctl, _ := newAuthEnforcingFakeAgentctl(t, app.URL, "agentctl-token")
+	manager := newProxyTestManager(t, log)
+	manager.SetSessionAccessChecker(func(ctx context.Context, sessionID string) error {
+		identity, ok := authn.IdentityFromContext(ctx)
+		if !ok || identity.UserID != userstore.DefaultUserID {
+			return errors.New("foreign session")
+		}
+		return nil
+	})
+	addExecutionForURL(t, manager, "sess-shim", agentctl.URL, "agentctl-token", log)
+
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(authhttpmw.Middleware(svc))
+	gateway := NewGateway(log)
+	gateway.SetAuthPolicy(AuthPolicy{
+		Enforced:     func() bool { return svc.Mode() != auth.ModeDisabled },
+		ResolveToken: svc.ResolveBearer,
+	})
+	gateway.SetPortProxy(manager)
+	gateway.SetupRoutes(router)
+
+	request, srvURL := proxyAuthGateway(t, router)
+	cookieHeader := scopedSessionCookieHeader(t, srvURL, sessionToken)
+	handler := gateway.PortProxyHandler
+	shimPath := "/port-proxy/sess-shim/5173/" + runtimeShimPath
+	identity := authn.Identity{UserID: userstore.DefaultUserID, Role: authn.RoleAdmin}
+	documentCapability := handler.issueCapabilityWithTTL("sess-shim", 5173, identity, 10*time.Minute)
+
+	shim := request(http.MethodGet, shimPath+"?"+proxyCapabilityQueryParam+"="+documentCapability, cookieHeader)
+	if shim.status != http.StatusOK {
+		t.Fatalf("runtime shim status = %d, want %d", shim.status, http.StatusOK)
+	}
+	freshMatch := shimCapabilityPattern.FindStringSubmatch(shim.body)
+	documentMatch := shimDocumentPattern.FindStringSubmatch(shim.body)
+	if len(freshMatch) != 2 || len(documentMatch) != 2 {
+		t.Fatal("runtime shim is missing a capability constant")
+	}
+	if freshMatch[1] == documentCapability || documentMatch[1] != documentCapability {
+		t.Fatal("runtime shim did not carry the fresh capability alongside the document capability")
+	}
+	if !strings.Contains(shim.body, `if(d==='kandev_cap'&&(vd===K||(!f&&vd===D)))return true`) {
+		t.Fatal("runtime shim does not scope document-capability matching to observed DOM resources")
+	}
+	if !strings.Contains(shim.body, `return x.origin+r(x.pathname+(x.search||'')+(x.hash||''),1);`) {
+		t.Fatal("runtime shim programmatic rewriter does not force the fresh capability")
+	}
+
+	fallback := func(t *testing.T, name, query string) {
+		t.Helper()
+		got := request(http.MethodGet, shimPath+query, cookieHeader)
+		if got.status != http.StatusOK {
+			t.Fatalf("%s shim status = %d, want %d", name, got.status, http.StatusOK)
+		}
+		if strings.Contains(got.body, documentCapability) || strings.Contains(got.body, "var D=") {
+			t.Fatalf("%s shim retained an unusable document capability", name)
+		}
+		if !strings.Contains(got.body, `if(d==='kandev_cap'&&(vd===K))return true`) {
+			t.Fatalf("%s shim changed the fresh-only capability check", name)
+		}
+	}
+	t.Run("missing value", func(t *testing.T) { fallback(t, "missing", "") })
+	t.Run("expired value", func(t *testing.T) {
+		expired := handler.issueCapabilityWithTTL("sess-shim", 5173, identity, -time.Minute)
+		fallback(t, "expired", "?"+proxyCapabilityQueryParam+"="+expired)
+	})
+	t.Run("different target", func(t *testing.T) {
+		otherPort := handler.issueCapabilityWithTTL("sess-shim", 5174, identity, 10*time.Minute)
+		fallback(t, "different-target", "?"+proxyCapabilityQueryParam+"="+otherPort)
+	})
+	t.Run("different user", func(t *testing.T) {
+		foreign := handler.issueCapabilityWithTTL("sess-shim", 5173,
+			authn.Identity{UserID: "intruder", Role: authn.RoleAdmin}, 10*time.Minute)
+		fallback(t, "different-user", "?"+proxyCapabilityQueryParam+"="+foreign)
+	})
+}

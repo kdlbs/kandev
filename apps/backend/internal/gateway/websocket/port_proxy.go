@@ -194,7 +194,7 @@ func (h *PortProxyHandler) HandlePortProxy(c *gin.Context) {
 	// app Content-Security-Policy that allows 'self' scripts lets it load),
 	// not by the proxied app.
 	if remaining == "/"+runtimeShimPath {
-		h.serveRuntimeShim(c, prefix, capability)
+		h.serveRuntimeShim(c, prefix, capability, h.shimDocumentCapability(c, sessionID, port))
 		return
 	}
 
@@ -432,6 +432,27 @@ func (h *PortProxyHandler) issueCapabilityWithTTL(sessionID string, port int, id
 	return encoded + "." + mac
 }
 
+// shimDocumentCapability returns the document capability carried by the
+// runtime shim request when it validates for the same session:port, user, and
+// role as the fresh capability. The shim uses it to keep asset URLs the
+// document already rewrote stable; a missing, ambiguous, expired, foreign, or
+// differently scoped value leaves only the fresh capability.
+func (h *PortProxyHandler) shimDocumentCapability(c *gin.Context, sessionID string, port int) string {
+	values := c.Request.URL.Query()[proxyCapabilityQueryParam]
+	if len(values) != 1 || values[0] == "" {
+		return ""
+	}
+	identity, ok := authn.FromGin(c)
+	if !ok {
+		return ""
+	}
+	documentIdentity, valid := h.validateCapability(values[0], sessionID, port)
+	if !valid || documentIdentity.UserID != identity.UserID || documentIdentity.Role != identity.Role {
+		return ""
+	}
+	return values[0]
+}
+
 // validateCapability verifies the signature, expiry, and session:port target of
 // a capability and returns the identity it was issued to.
 func (h *PortProxyHandler) validateCapability(raw, sessionID string, port int) (authn.Identity, bool) {
@@ -599,11 +620,13 @@ func portProxyTarget(c *gin.Context) (sessionID string, port int, ok bool) {
 }
 
 // serveRuntimeShim answers the reserved per-subtree runtime shim path with the
-// shim JavaScript, prefix and capability baked in. Served same-origin by the
-// gateway so an app Content-Security-Policy allowing 'self' scripts does not
-// block the proxy's runtime fixes; never cached (per-user body).
-func (h *PortProxyHandler) serveRuntimeShim(c *gin.Context, prefix, capability string) {
-	js := runtimeShim(prefix, capability)
+// shim JavaScript, prefix and capabilities baked in. The fresh capability
+// authorizes new URLs; the document capability recognizes URLs the preview
+// document already rewrote. Served same-origin by the gateway so an app
+// Content-Security-Policy allowing 'self' scripts does not block the proxy's
+// runtime fixes; never cached (per-user body).
+func (h *PortProxyHandler) serveRuntimeShim(c *gin.Context, prefix, capability, documentCapability string) {
+	js := runtimeShim(prefix, capability, documentCapability)
 	c.Header("Content-Type", "application/javascript; charset=utf-8")
 	c.Header("Cache-Control", "private, no-store")
 	c.Header("Referrer-Policy", "no-referrer")
