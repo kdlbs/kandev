@@ -5595,7 +5595,11 @@ func (s *Service) populateExecutorStatusInfo(ctx context.Context, session *model
 	resp.ExecutorType = string(execModel.Type)
 	resp.ExecutorName = execModel.Name
 	resp.IsRemoteExecutor = models.IsRemoteExecutorType(execModel.Type)
-	resp.Capabilities.EmbeddedVscode = capabilities.SupportsEmbeddedVscode(execModel.Type, runtime.GOOS)
+	var running *models.ExecutorRunning
+	if execModel.Type == models.ExecutorTypePluginRemote {
+		running, _ = s.repo.GetExecutorRunningBySessionID(ctx, session.ID)
+	}
+	resp.Capabilities.EmbeddedVscode = capabilities.SupportsEmbeddedVscodeForSession(execModel.Type, runtime.GOOS, running)
 }
 
 func (s *Service) applyRemoteRuntimeStatus(ctx context.Context, sessionID string, resp *dto.TaskSessionStatusResponse) {
