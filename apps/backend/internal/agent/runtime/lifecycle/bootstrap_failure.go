@@ -324,6 +324,9 @@ func bootstrapFailureFor(execution *AgentExecution, err error) *BootstrapFailure
 	if errors.Is(err, errRemoteInitialPromptUncertain) {
 		return &BootstrapFailure{Operation: bootstrapOperation(execution), Code: code, Class: ClassifyUnknownBootstrapError(err), Detail: errRemoteInitialPromptUncertain.Error(), Cause: err}
 	}
+	if errors.Is(err, errLeftoverAgentStopFailed) {
+		return &BootstrapFailure{Operation: bootstrapOperation(execution), Code: code, Class: BootstrapClassUnclassified, Detail: errLeftoverAgentStopFailed.Error(), Cause: err}
+	}
 	if errors.Is(err, agentctl.ErrPassthroughUnsupported) {
 		return &BootstrapFailure{Operation: bootstrapOperation(execution), Code: models.AgentErrorCauseCodeTransportUnavailable, Detail: agentctl.ErrPassthroughUnsupported.Error(), Cause: err}
 	}

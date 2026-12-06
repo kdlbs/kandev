@@ -44,6 +44,9 @@ func (h *Handler) registerHTTP(router *gin.Engine) {
 	api.POST("/secrets/:id/reveal", h.httpRevealSecret)
 	api.POST("/secrets/:id/copy", h.httpCopySecret)
 	api.POST("/secrets/:id/move", h.httpMoveSecret)
+	api.GET("/workspaces/:id/llm-proxy-secret-handles", h.httpListLLMProxyHandles)
+	api.POST("/workspaces/:id/llm-proxy-secret-handles", h.httpCreateLLMProxyHandle)
+	api.DELETE("/workspaces/:id/llm-proxy-secret-handles/:handle_id", h.httpRevokeLLMProxyHandle)
 }
 
 // registerWS registers the secrets WebSocket actions on the dispatcher.

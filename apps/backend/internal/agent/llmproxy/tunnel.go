@@ -466,7 +466,8 @@ func tunnelTarget(resolved *StreamRoute, request *http.Request) (*url.URL, bool)
 	if suffix == "" {
 		suffix = "/"
 	}
-	target, err := llmproxy.JoinUpstreamURL(resolved.Route.Upstream, suffix)
+	target, err := llmproxy.JoinUpstreamURLWithPrefix(
+		resolved.Route.Upstream, suffix, resolved.Route.Entry.VersionPrefix)
 	if err != nil {
 		return nil, false
 	}

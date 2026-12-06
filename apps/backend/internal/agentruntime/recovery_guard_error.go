@@ -7,6 +7,13 @@ const (
 	recoveryGuardSessionIDKey = "session_id"
 )
 
+// Retryable guard refusal reasons shared with the WebSocket client. The empty
+// reason reports recovery in progress before any attempt has failed.
+const (
+	RecoveryReasonExecutorPluginUnavailable = "executor_plugin_unavailable"
+	RecoveryReasonRemoteRecoveryFailed      = "remote_recovery_failed"
+)
+
 // SessionRecoveryGuardError identifies a session launch refused by the
 // startup recovery guard. It wraps the original sentinel error so callers
 // can still use errors.Is/errors.As.
@@ -17,6 +24,9 @@ type SessionRecoveryGuardError struct {
 	Cause     error
 	SessionID string
 	Retryable bool
+	// Reason optionally names the latest failed retry stage for a retryable
+	// refusal. It stays empty while recovery has not failed yet.
+	Reason string
 }
 
 func (e *SessionRecoveryGuardError) Error() string {
@@ -24,7 +34,14 @@ func (e *SessionRecoveryGuardError) Error() string {
 		return "session launch is blocked by the recovery guard"
 	}
 	if e.Retryable {
-		return "the session is still being reconciled after a backend restart; try again shortly"
+		switch e.Reason {
+		case RecoveryReasonExecutorPluginUnavailable:
+			return "the executor plugin was unavailable during recovery; Kandev will retry"
+		case RecoveryReasonRemoteRecoveryFailed:
+			return "the last recovery attempt failed; Kandev will retry"
+		default:
+			return "the session is still being reconciled after a backend restart; try again shortly"
+		}
 	}
 	return "the session's agent could not be stopped after a backend restart and requires another restart before it can be launched"
 }
@@ -52,9 +69,13 @@ func (e *SessionRecoveryGuardError) Details() map[string]interface{} {
 	if e.Retryable {
 		kind = "session_recovery_in_progress"
 	}
-	return map[string]interface{}{
+	details := map[string]interface{}{
 		recoveryGuardKindKey:      kind,
 		"retryable":               e.Retryable,
 		recoveryGuardSessionIDKey: e.SessionID,
 	}
+	if e.Reason != "" {
+		details["reason"] = e.Reason
+	}
+	return details
 }

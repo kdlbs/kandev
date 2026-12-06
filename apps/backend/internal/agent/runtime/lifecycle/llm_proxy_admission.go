@@ -34,6 +34,29 @@ func (m *Manager) resolveLLMProxyIntent(req *LaunchRequest, executionID string) 
 	return nil
 }
 
+// resolveLLMProxyExecutionIntent binds the intent on the executor create
+// request, which is the shape used by workspace-only preparation.
+func resolveLLMProxyExecutionIntent(req *ExecutorCreateRequest, executionID string) error {
+	if req == nil || req.LLMProxy == nil {
+		return nil
+	}
+	intent := *req.LLMProxy
+	intent.Owner = llmproxy.Owner{
+		SessionID:         req.SessionID,
+		ExecutionID:       executionID,
+		HarnessGeneration: req.DeliveryHarnessGeneration,
+	}
+	if err := intent.Validate(); err != nil {
+		return fmt.Errorf("invalid llm proxy launch intent: %w", err)
+	}
+	req.LLMProxy = &intent
+	if req.Metadata == nil {
+		req.Metadata = map[string]interface{}{}
+	}
+	req.Metadata[MetadataKeyLLMProxyIntent] = intent
+	return nil
+}
+
 // MetadataKeyLLMProxyIntent stores the non-secret binding intent on the
 // execution so retained and replacement processes can reconcile it.
 const MetadataKeyLLMProxyIntent = "llm_proxy_intent"
@@ -80,6 +103,16 @@ func (m *Manager) admitLLMProxyLaunch(
 			llmproxy.Capability,
 			err,
 		)
+	}
+	if intent.Adapter != "" {
+		if err := client.RequireCapability(ctx, llmproxy.AdapterCapability); err != nil {
+			return fmt.Errorf(
+				"llm proxy adapter %q is required but the execution runtime does not support %s; update the execution runtime before retrying: %w",
+				intent.Adapter,
+				llmproxy.AdapterCapability,
+				err,
+			)
+		}
 	}
 	status, err := client.ProbeLLMProxyBinding(ctx, intent.Owner)
 	if err != nil {

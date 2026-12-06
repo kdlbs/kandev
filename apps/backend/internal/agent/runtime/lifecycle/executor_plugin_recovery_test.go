@@ -311,6 +311,36 @@ func TestPluginExecutorUnknownOperation(t *testing.T) {
 	}
 }
 
+func TestAcceptRecoveredPluginExecutorResourceIntersectsCapabilities(t *testing.T) {
+	provider := testPluginExecutorLaunchProvider()
+	provider.Capabilities.EmbeddedEditor = true
+	profile := models.ExecutorProviderLaunchProfile{Provider: provider, ProfileID: "profile-plugin-recovery"}
+	resource := &pluginsdk.ExecutorResourceDescriptor{
+		ResourceHandle: "resource-recovery", StateJson: `{}`, StateVersion: 1,
+		Capabilities: &pluginsdk.ExecutorProviderCapabilities{Terminal: true, Files: true, Git: true},
+	}
+	record := pluginExecutorRecoveryRecord(t, pluginExecutorPhaseAllocating, nil)
+	inventory, err := decodePluginExecutorInventory(record.Metadata)
+	require.NoError(t, err)
+	inventory.Capabilities = provider.Capabilities
+	record.Metadata[MetadataKeyPluginExecutor] = inventory
+	store := &pluginExecutorInventoryStoreFake{record: record}
+	runtime := NewPluginRemoteExecutor(&pluginExecutorOperationsFake{}, newTestLogger())
+	runtime.SetRecoveryDependencies(nil, store)
+	state := &pluginExecutorRecoveryState{inventory: inventory, profile: &profile}
+
+	got, continued, err := runtime.acceptRecoveredPluginExecutorResource(context.Background(), record, state, resource)
+	require.NoError(t, err)
+	require.True(t, continued)
+	require.Same(t, resource, got)
+	require.False(t, state.inventory.Capabilities.EmbeddedEditor, "recovery must apply the provider's effective capability set")
+
+	recovered, err := decodePluginExecutorInventory(store.record.Metadata)
+	require.NoError(t, err)
+	require.Equal(t, pluginExecutorPhaseProvisioned, recovered.Phase)
+	require.False(t, recovered.Capabilities.EmbeddedEditor, "checkpoint must not restore manifest-only capability")
+}
+
 func TestPluginExecutorPreHandshakeRecoveryCleansKnownResources(t *testing.T) {
 	resource := &pluginsdk.ExecutorResourceDescriptor{
 		ResourceHandle: "resource-partial-bootstrap", StateJson: `{"resource":"partial"}`, Platform: "linux-amd64", StateVersion: 1,

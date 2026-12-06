@@ -1,5 +1,6 @@
 {
   "add": "追加",
+  "advanced": "詳細設定",
   "allCategories": "すべてのカテゴリ",
   "approvalAuditActorReason": "{{actor}}: {{reason}}",
   "approvalAuditRevision": "リビジョン {{before}} から {{after}}",
@@ -47,6 +48,8 @@
   "enlargePreview": "プレビューを拡大",
   "failedToAddSource": "ソースの追加に失敗",
   "failedToDisable": "{{name}} の無効化に失敗",
+  "openWorkspaceConnection": "ワークスペースの接続設定を開く",
+  "openWorkspaceConnectionFor": "{{name}} の接続設定を開く",
   "remoteResourcesMayRemain": "このプラグインを無効にしても、リモート環境が実行中のままの場合があります。再度有効にし、アンインストールする前にタスク環境をクリーンアップしてください。",
   "failedToEnable": "{{name}} の有効化に失敗",
   "failedToInstallPlugin": "プラグインのインストールに失敗",

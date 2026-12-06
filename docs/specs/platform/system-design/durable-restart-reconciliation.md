@@ -8,6 +8,7 @@ requirements:
   - REQ-PLATFORM-DURABLE-AGENT-DELIVERY-006
   - REQ-PLATFORM-DURABLE-RESTART-RECONCILIATION-001
   - REQ-PLATFORM-DURABLE-RESTART-RECONCILIATION-002
+  - REQ-PLATFORM-RETAINED-AGENT-RECOVERY-001
 ---
 
 # Durable restart reconciliation system design
@@ -33,6 +34,7 @@ admission checks remain required before a restore-only operation.
 | REQ-PLATFORM-DURABLE-AGENT-DELIVERY-006 | Existing restore-only checkpoints and explicit Resume |
 | REQ-PLATFORM-DURABLE-RESTART-RECONCILIATION-001 | Automatic inconsistency repair, coherent recovery state, and admission during remote recovery |
 | REQ-PLATFORM-DURABLE-RESTART-RECONCILIATION-002 | Retained cancellation before native resume |
+| REQ-PLATFORM-RETAINED-AGENT-RECOVERY-001 | Durable stream re-attachment and resume of a retained agent |
 
 ## Mapping-safe capacity accounting
 
@@ -132,6 +134,23 @@ governs authorization, queue limits, and rollback. The lifecycle manager owns
 guard release and availability publication. Nonretryable refusals use the
 existing launch failure path.
 
+For `AC-PLATFORM-DURABLE-RESTART-RECONCILIATION-001.9`, the plugin retry uses
+the existing per-record attach path, which already returns the cause. The
+pending entry stores one failed stage for its exact execution. Warn when the
+stage first appears or changes, with the session and execution IDs. Use fixed
+stage names so provider payloads and credentials stay outside the warning.
+A proven recovery or stop removes the entry and its stage. The first failure
+on a later entry warns again.
+
+The retryable WebSocket conflict keeps its existing kind and adds an optional
+`reason` value. An unavailable recorded installation maps to
+`executor_plugin_unavailable`. Other failed stages map to
+`remote_recovery_failed`. Launch and Resume read the reason from the current
+pending entry while the guard is held. The same typed refusal reaches the
+queue fallback for eligible peer `message_task` follow-ups. Both viewports use
+the existing localized guard message. Before a failed attempt, the conflict
+reports recovery in progress.
+
 ### Stopped agent in a retained remote environment
 
 For `AC-PLATFORM-DURABLE-RESTART-RECONCILIATION-001.6`, startup and periodic
@@ -190,6 +209,36 @@ the existing path. An interrupted instruction is never sent again by recovery.
 
 The [retained remote restart package](../../../plans/retained-remote-restart-recovery/plan.md)
 records the checks for this disposition.
+
+### Still-running agent after a stream drop
+
+For `AC-PLATFORM-RETAINED-AGENT-RECOVERY-001.1` through `.4`, lifecycle
+keeps a running agent usable when its transport fails or a user resumes a
+retained session.
+
+1. **Stream re-attachment.** After a durable updates stream closes because of
+   a transport error, lifecycle captures the startup and prompt generations.
+   It checks agentctl status and retries within a fixed bound. A legacy stream
+   reports the drop at once because it cannot replay a lost completion.
+2. **Stream ownership.** The client refuses an exclusive re-attach while a
+   socket or dial is active. A pending dial is not treated as an attached
+   socket; lifecycle continues its bounded retry and checks for an accepted
+   connection. The retry carries its captured startup generation through
+   socket registration. A newer startup prevents a stale retry from taking
+   ownership. Replay starts from the persisted projected cursor. The health
+   monitor starts only after the client accepts the socket, and it is bound to
+   that socket owner. Exhausted retries report the original drop against the
+   captured prompt generation.
+3. **Leftover agent.** A configure refusal returns the structured
+   `agent_running` error code. After the new startup generation is active,
+   lifecycle closes the old updates socket, then calls the authenticated
+   `POST /api/v1/agent/stop` route. This route stops the agent subprocess but
+   leaves workspace terminals, VS Code, and user processes running. Lifecycle
+   polls agentctl until it reports the process exited within a fixed bound,
+   then retries configuration once. Parent cancellation returns its context
+   error. An exhausted stop returns the existing user-facing recovery error.
+4. **Held built-in MCP binding.** A 409 from preparation is followed by the
+   existing verify call. Only an exact match is adopted and persisted.
 
 ### Retained cancellation before native resume
 

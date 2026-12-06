@@ -20,6 +20,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/docker/seccomp"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
 	"github.com/kandev/kandev/internal/common/acpprovider"
 	commonconfig "github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/common/constants"
@@ -48,6 +49,7 @@ type ContainerConfig struct {
 	// ProviderGatewayAuth authenticates the ACP agent against an
 	// OpenAI-compatible gateway right after initialize.
 	ProviderGatewayAuth            *acpprovider.GatewayAuth
+	LLMProxy                       *llmproxy.Intent
 	AgentConfig                    agents.Agent
 	AgentAuthMode                  authmode.Mode
 	AgentAuthModeExplicit          bool
@@ -180,6 +182,7 @@ func buildContainerCreateInstanceRequest(
 		AgentProviderEnvKeys:        config.AgentProviderEnvKeys,
 		AgentProviderEnvKeyPrefixes: config.AgentProviderEnvKeyPrefixes,
 		ProviderGatewayAuth:         config.ProviderGatewayAuth,
+		LLMProxy:                    config.LLMProxy,
 		BaseBranches:                config.BaseBranches,
 		RemoteContributions:         config.RemoteContributions,
 		ContributionDestinations:    config.ContributionDestinations,

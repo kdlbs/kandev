@@ -154,8 +154,11 @@ func TestNativeRetryWaitACP(t *testing.T) {
 				require.Equal(t, int32(0), f.cancels.Load())
 				require.Equal(t, uint64(41), waitForEventType(t, a, streams.EventTypeComplete).PromptGeneration)
 			} else {
-				require.Equal(t, int32(1), f.cancels.Load())
 				e := waitForEventType(t, a, streams.EventTypeError)
+				require.Eventually(t, func() bool {
+					return f.cancels.Load() == 1
+				}, time.Second, 10*time.Millisecond,
+					"native retry settlement must cancel the in-flight prompt")
 				require.Equal(t, uint64(41), e.PromptGeneration)
 				require.NotNil(t, e.ProviderError)
 				require.Equal(t, tc.status, e.ProviderError.HTTPStatus, "source=%s message=%s", e.ProviderError.Source, e.ProviderError.Message)

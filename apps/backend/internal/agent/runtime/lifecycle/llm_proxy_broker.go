@@ -9,7 +9,6 @@ import (
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
 	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/executors/authmode"
 	"github.com/kandev/kandev/internal/task/models"
 	"go.uber.org/zap"
 )
@@ -87,11 +86,58 @@ func (m *Manager) ensureLLMProxyExecution(ctx context.Context, execution *AgentE
 	if m.llmProxyBroker == nil {
 		return errors.New("llm proxy launch requires a configured credential broker")
 	}
-	if execution.AgentAuthMode != authmode.Executor {
-		execution.AgentAuthMode = authmode.Executor
-		execution.AgentAuthModeExplicit = true
+	// Proxy delivery suppresses raw provider credentials but keeps managed
+	// agent auth so the managed home and durable state policy still apply.
+	status, err := client.ProbeLLMProxyBinding(ctx, intent.Owner)
+	if err != nil {
+		return fmt.Errorf("probe llm proxy binding: %w", err)
+	}
+	if !status.Installed {
+		if record, ok := m.committedLLMProxyRecord(ctx, execution.SessionID); ok {
+			return m.reconcileLLMProxyReplacement(ctx, execution, client, record)
+		}
+		return m.provisionLLMProxyOnClient(ctx, execution, intent, client)
 	}
 	return m.reconcileLLMProxyBinding(ctx, execution, client)
+}
+
+func (m *Manager) committedLLMProxyRecord(ctx context.Context, sessionID string) (brokerllm.Record, bool) {
+	if m.executorProfileReader == nil || sessionID == "" {
+		return brokerllm.Record{}, false
+	}
+	session, err := m.executorProfileReader.GetTaskSession(ctx, sessionID)
+	if err != nil || session == nil {
+		return brokerllm.Record{}, false
+	}
+	record := brokerllm.RecordFromSession(session)
+	if !record.Installed || record.RevokedThrough >= record.Generation {
+		return brokerllm.Record{}, false
+	}
+	return record, true
+}
+
+func (m *Manager) reconcileLLMProxyReplacement(
+	ctx context.Context,
+	execution *AgentExecution,
+	client *agentctl.Client,
+	record brokerllm.Record,
+) error {
+	if m.llmProxyBroker == nil {
+		return errors.New("llm proxy launch requires a configured credential broker")
+	}
+	evidence := llmProxyEvidence(ctx, execution, client)
+	evidence.ActorUserID = record.ActorUserID
+	evidence.ActorRole = record.ActorRole
+	evidence.ActorSynthetic = record.ActorSynthetic
+	if _, err := m.llmProxyBroker.ReconcileReplacement(ctx, evidence, client); err != nil {
+		return fmt.Errorf("reconcile llm proxy replacement: %w", err)
+	}
+	if execution.LLMProxy.Mode == llmproxy.ModeA2 {
+		if err := m.llmProxyBroker.StartTunnel(ctx, evidence, client); err != nil {
+			return fmt.Errorf("reopen llm proxy tunnel: %w", err)
+		}
+	}
+	return nil
 }
 
 func (m *Manager) reconcileLLMProxyBinding(ctx context.Context, execution *AgentExecution, client *agentctl.Client) error {
@@ -126,12 +172,28 @@ func (m *Manager) provisionLLMProxy(
 	}
 	client, release := execution.AcquireAgentCtlClient()
 	defer release()
+	return m.provisionLLMProxyOnClient(ctx, execution, intent, client)
+}
+
+func (m *Manager) provisionLLMProxyOnClient(
+	ctx context.Context,
+	execution *AgentExecution,
+	intent *llmproxy.Intent,
+	client *agentctl.Client,
+) error {
+	if intent == nil {
+		return nil
+	}
+	if m.llmProxyBroker == nil {
+		return errors.New("llm proxy launch requires a configured credential broker")
+	}
 	if client == nil {
 		return errors.New("llm proxy launch requires a bound agentctl client")
 	}
 	evidence := llmProxyEvidence(ctx, execution, client)
 	options := brokerllm.InstallOptions{
 		Mode:        intent.Mode,
+		Adapter:     intent.Adapter,
 		Routes:      make([]brokerllm.RouteSelection, 0, len(intent.Routes)),
 		Credentials: append([]llmproxy.CredentialRef(nil), intent.Credentials...),
 	}

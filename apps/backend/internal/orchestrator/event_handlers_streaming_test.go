@@ -113,6 +113,21 @@ func (r *taskServiceStateRepository) UpdateTaskStateIfSessionState(
 	)
 }
 
+func (r *taskServiceStateRepository) UpdateTaskStateIfPrimarySessionState(
+	ctx context.Context,
+	taskID, sessionID string,
+	expectedSessionState models.TaskSessionState,
+	state v1.TaskState,
+) (bool, error) {
+	return r.service.UpdateTaskStateIfPrimarySessionState(
+		ctx,
+		taskID,
+		sessionID,
+		expectedSessionState,
+		state,
+	)
+}
+
 type recordingClarificationCanceller struct {
 	sessions              []string
 	expiredSessions       []string

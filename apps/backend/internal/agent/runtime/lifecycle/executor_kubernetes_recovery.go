@@ -13,8 +13,10 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
 	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
+	"github.com/kandev/kandev/internal/agent/remoteauth"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentruntime"
+	"github.com/kandev/kandev/internal/executors/authmode"
 	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/task/models"
 )
@@ -317,11 +319,21 @@ func kubernetesRecoveryRequest(record *models.ExecutorRunning) (*ExecutorCreateR
 	}
 	metadata := cloneKubernetesMetadata(record.Metadata)
 	metadata[models.MetaKeyExecutorID] = record.ExecutorID
+	mode, _ := authmode.Parse(getMetadataString(metadata, MetadataKeyAgentAuthMode))
+	explicit, _ := metadata[MetadataKeyAgentAuthModeExplicit].(bool)
+	intent := restoreLLMProxyIntent(metadata)
+	providerKeys := []string(nil)
+	if intent != nil || mode == authmode.Executor {
+		providerKeys = remoteauth.DefaultProviderEnvKeys()
+	}
 	return &ExecutorCreateRequest{
 		InstanceID: record.AgentExecutionID, TaskID: record.TaskID, SessionID: record.SessionID,
 		TaskEnvironmentID: getMetadataString(metadata, MetadataKeyKubernetesResourceEnvironmentID),
 		AuthToken:         record.TransientAuthToken, BootstrapNonce: record.TransientBootstrapNonce,
-		Metadata: metadata, Env: make(map[string]string),
+		AgentAuthMode: mode, AgentAuthModeExplicit: explicit,
+		AgentProviderEnvKeys: providerKeys,
+		LLMProxy:             intent,
+		Metadata:             metadata, Env: make(map[string]string),
 	}, true
 }
 

@@ -115,6 +115,8 @@ Review each provider's retention and expiry before launch. `persistent` means th
 
 A backend restart preserves the attachment record for an established provider resource so recovery can retry with the original operation identity. This does not extend the lifetime reported by the provider.
 
+While recovery is still running, a launch or resume is refused with a retryable message. If the recorded provider installation is unavailable, the message names the unavailable executor plugin; another failed recovery step reports that the last recovery attempt failed. Kandev keeps retrying in the background and keeps queued messages. Resume becomes available after the recorded environment is attached again or the session settles. The backend log also names the blocked session, its execution, and the failing stage at the default level.
+
 Remote environments need outbound access to the Kandev API. Set `githubCredentialBroker.publicBaseUrl` (or `KANDEV_GITHUB_CREDENTIAL_BROKER_PUBLIC_BASE_URL`) to a non-local HTTPS URL of this Kandev; plugin launches fail without it. Plugin-managed profiles keep their existing credential interface and do not expose the built-in authentication-mode selector. Kandev copies the selected agent authentication files into the environment and passes selected secrets as agent environment variables; selected portable configuration bundles are non-auth files and remain independent. When the profile sets both a Git name and email, Kandev writes them to the same effective global Git configuration that the agent uses, before the agent starts. Providers return short-lived HTTPS connection leases for agentctl. Do not place provider credentials in endpoint URLs, task metadata, or resource state. See [Authoring plugins](plugins-authoring.md#remote-executor-providers) and the [plugin manifest reference](plugins-manifest.md#remote-executor-providers).
 
 ## Embedded VS Code availability
@@ -359,6 +361,18 @@ In **Use remote host credentials** mode, credential upload and secret controls a
 If the destination has no usable login, the agent CLI reports its provider authentication error. Kandev does not copy host credentials in this mode. To restore a managed login, renew the source credential on the controller, then save the profile, use **Reset Environment** where the executor supports it, or start a new environment so the credential is delivered again. A retained workload can reject a native resume when its recorded native state was created under a different authentication mode; the error names the recorded and requested modes instead of silently discarding state.
 
 ### Managed Codex and Claude Code setup
+
+### Managed LLM proxy bindings
+
+An administrator can route a managed remote launch through the agent's loopback LLM proxy instead of delivering the upstream key to the environment. The executor profile stores this opt-in as `config.llm_proxy_bindings`. The value is a JSON object keyed by concrete agent ID. Each entry selects `mode` (`a1_static` or `a2`) and a bounded list of `{route_id, secret_id}` or `{route_id, handle_id, workspace_id}` references. Supported adapters are Codex ACP, Codex app-server, Claude Code, OpenCode, and OMP. Another agent or route returns a validation error.
+
+The selection requires an explicit `config.auth_mode` of `managed`. It cannot be combined with the same agent's legacy remote credential selection. To clear a selection, set `config.llm_proxy_bindings` to the string `"{}"`. A proxy launch strips raw provider environment values from the child and injects only a per-process loopback nonce. Existing profiles without the key, executor-mode profiles, copied OAuth files, and sessions that already run on an older helper keep their current behavior.
+
+### Admin-bound secret-use handles
+
+An installation administrator with `secret.manage` in a workspace can bind an upstream key to a workspace-scoped secret-use handle at `/api/v1/workspaces/<workspace-id>/llm-proxy-secret-handles`. Workspace ownership alone is not sufficient. The handle stores the key encrypted and exposes only metadata: name, route, and auth kind. Workspace members with session-prompt access can list the handle and select its `handle_id` in `config.llm_proxy_bindings` together with the same `route_id`, `auth_kind`, and `workspace_id`. A handle selection always uses Mode A2, so the upstream key stays on the Kandev backend and never enters the worker.
+
+Handles require multi-user authentication. When authentication is disabled, handle create, list, revoke, selection, launch, and recovery fail closed with `403` and the message “Admin-bound secret-use handles require multi-user authentication.” Ordinary `secret_id` bindings remain available in single-user mode. Deleting a handle, removing a member, or losing workspace access makes later proxy streams return `auth_required` without changing the native conversation.
 
 For Codex, sign in with the controller account that owns `~/.codex/auth.json`, then open the Codex row and select **Copy auth files**. For a Claude Code subscription, run `claude setup-token` on the controller account, store the token as a Global secret, then select the `CLAUDE_CODE_OAUTH_TOKEN` secret in the Claude row. The separate `ANTHROPIC_API_KEY` route uses a stored API key and does not create an OAuth credential file. Both Claude routes can be saved independently.
 
