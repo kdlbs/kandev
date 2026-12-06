@@ -38,6 +38,26 @@ when its environment no longer exists.
 - **AC-TASKS-TERMINAL-TARGET-001.5:** Missing-target handling shall preserve
   authentication and origin checks and shall not recreate deleted resources.
 
+### REQ-TASKS-TERMINAL-TARGET-002: Open shells where plugin executors run
+
+**Intent:** A terminal for a session on a plugin executor opens in the
+provider's runtime, where the agent and its workspace are, not on the Kandev
+host.
+
+**User story:** As a user of a plugin executor, I want a task terminal to open
+in the same workspace the agent uses.
+
+#### Acceptance criteria
+
+- **AC-TASKS-TERMINAL-TARGET-002.1:** A session whose execution uses the plugin
+  remote runtime shall be treated as remote and shall open ordinary and script
+  terminals through that execution's agentctl.
+- **AC-TASKS-TERMINAL-TARGET-002.2:** When the execution is not in memory, the
+  stored runtime or executor type shall select the same remote terminal path.
+- **AC-TASKS-TERMINAL-TARGET-002.3:** Launch, recovery, and every inventory
+  checkpoint shall keep the execution's remote flag, including rows written
+  before the flag existed.
+
 ## Out of scope
 
 - Changing agent prompt recovery, clearing uncertainty, or replaying prompts.

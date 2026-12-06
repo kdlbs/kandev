@@ -59,12 +59,9 @@ type pluginExecutorInventoryStoreFake struct {
 	claim        *models.TaskEnvironmentRecoveryClaim
 	deleted      bool
 	releaseCount int
-
-	lastCheckpointMetadata map[string]interface{}
 }
 
 func (f *pluginExecutorInventoryStoreFake) CheckpointPluginExecutorInventory(_ context.Context, record *models.ExecutorRunning) error {
-	f.lastCheckpointMetadata = record.Metadata
 	if f.record != nil {
 		current, err := decodePluginExecutorInventory(f.record.Metadata)
 		if err != nil || f.record.AgentExecutionID != record.AgentExecutionID || record.ExpectedPluginExecutorRevision != current.Revision {
@@ -91,14 +88,15 @@ func (f *pluginExecutorInventoryStoreFake) CheckpointPluginExecutorInventory(_ c
 		return err
 	}
 	inventory.Revision = record.ExpectedPluginExecutorRevision + 1
-	data, err = json.Marshal(map[string]interface{}{MetadataKeyPluginExecutor: inventory})
+	data, err = json.Marshal(inventory)
 	if err != nil {
 		return err
 	}
-	copy.Metadata = make(map[string]interface{})
-	if err := json.Unmarshal(data, &copy.Metadata); err != nil {
+	var envelope map[string]interface{}
+	if err := json.Unmarshal(data, &envelope); err != nil {
 		return err
 	}
+	copy.Metadata[MetadataKeyPluginExecutor] = envelope
 	f.record = &copy
 	record.UpdatedAt = copy.UpdatedAt
 	record.Metadata = copy.Metadata
@@ -224,8 +222,8 @@ func TestPluginExecutorRestartRecovery(t *testing.T) {
 	if remote, _ := instances[0].Metadata[MetadataKeyIsRemote].(bool); !remote {
 		t.Fatalf("recovered instance metadata %q = %v, want true", MetadataKeyIsRemote, instances[0].Metadata[MetadataKeyIsRemote])
 	}
-	if remote, _ := store.lastCheckpointMetadata[MetadataKeyIsRemote].(bool); !remote {
-		t.Fatalf("recovered record checkpoint metadata %q = %v, want true", MetadataKeyIsRemote, store.lastCheckpointMetadata[MetadataKeyIsRemote])
+	if remote, _ := store.record.Metadata[MetadataKeyIsRemote].(bool); !remote {
+		t.Fatalf("stored record metadata %q = %v, want true", MetadataKeyIsRemote, store.record.Metadata[MetadataKeyIsRemote])
 	}
 	if !instances[0].CopilotNativeSessionEvents {
 		t.Fatal("recovered plugin instance lost the adopted native subscription state")

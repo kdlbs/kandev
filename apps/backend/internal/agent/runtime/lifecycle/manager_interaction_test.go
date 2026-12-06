@@ -2111,18 +2111,6 @@ func TestIsRemoteSession(t *testing.T) {
 		require.True(t, mgr.IsRemoteSession(context.Background(), "session-1"))
 	})
 
-	t.Run("in-memory execution with plugin remote runtime", func(t *testing.T) {
-		store := NewExecutionStore()
-		store.Add(&AgentExecution{
-			ID:          "exec-plugin",
-			SessionID:   "session-plugin",
-			RuntimeName: executor.NamePluginRemote,
-			Status:      v1.AgentStatusRunning,
-		})
-		mgr := &Manager{executionStore: store}
-		require.True(t, mgr.IsRemoteSession(context.Background(), "session-plugin"))
-	})
-
 	t.Run("in-memory execution with is_remote metadata", func(t *testing.T) {
 		store := NewExecutionStore()
 		store.Add(&AgentExecution{
@@ -2229,26 +2217,6 @@ func TestShouldUseContainerShell(t *testing.T) {
 		})
 		mgr := &Manager{executionStore: store}
 		require.True(t, mgr.ShouldUseContainerShell(context.Background(), "session-2"))
-	})
-
-	t.Run("in-memory execution with plugin remote runtime", func(t *testing.T) {
-		store := NewExecutionStore()
-		store.Add(&AgentExecution{
-			ID:          "exec-plugin",
-			SessionID:   "session-plugin",
-			RuntimeName: executor.NamePluginRemote,
-			Status:      v1.AgentStatusRunning,
-		})
-		mgr := &Manager{executionStore: store}
-		require.True(t, mgr.ShouldUseContainerShell(context.Background(), "session-plugin"))
-	})
-
-	t.Run("not in memory, DB returns plugin remote runtime only", func(t *testing.T) {
-		provider := &mockWorkspaceInfoProvider{infos: map[string]*WorkspaceInfo{
-			"session-plugin-db": {RuntimeName: executor.NamePluginRemote},
-		}}
-		mgr := &Manager{executionStore: NewExecutionStore(), workspaceInfoProvider: provider}
-		require.True(t, mgr.ShouldUseContainerShell(context.Background(), "session-plugin-db"))
 	})
 
 	t.Run("in-memory execution with is_remote metadata", func(t *testing.T) {

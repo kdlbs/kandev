@@ -3,6 +3,7 @@ status: current
 system: tasks
 requirements:
   - REQ-TASKS-TERMINAL-TARGET-001
+  - REQ-TASKS-TERMINAL-TARGET-002
 ---
 
 # Terminal target lifecycle design
@@ -19,6 +20,7 @@ and visible connection state.
 | Requirement | Design section |
 | --- | --- |
 | REQ-TASKS-TERMINAL-TARGET-001 | [Connection outcome](#connection-outcome), [Browser state](#browser-state) |
+| REQ-TASKS-TERMINAL-TARGET-002 | [Plugin executor terminals](#plugin-executor-terminals) |
 
 ## Connection outcome
 
@@ -44,6 +46,23 @@ environment. It prefers a matching primary session when one exists. It checks
 the binding before restoring or creating that session's own workspace
 execution and checks the selection again afterwards. Reading the owner does
 not consume a one-shot shell command. Unmanaged terminal routing is unchanged.
+
+## Plugin executor terminals
+
+Plugin executors run the agent and its workspace in a provider runtime that
+the host cannot reach with a local shell. Their executions carry the
+`is_remote` metadata flag, which lifecycle sets when it clones plugin
+executor metadata for launch and recovery. `IsRemoteSession` and
+`ShouldUseContainerShell` also recognize the plugin remote runtime name, and
+the stored executor type when the execution is not in memory. The gateway
+then uses the existing remote shell path through the execution's agentctl
+client.
+
+The inventory checkpoint keeps the other top-level metadata of a stored row
+and copies `is_remote` from the checkpoint, so a row written before the flag
+existed gains it on its next checkpoint. The remote shell path itself
+(initial commands, teardown, liveness, and working directory) is shared with
+other remote executors and is unchanged here.
 
 ## Browser state
 
