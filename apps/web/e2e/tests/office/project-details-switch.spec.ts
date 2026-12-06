@@ -90,6 +90,8 @@ for (const editAfterReturn of [false, true]) {
       await expect(officeTopbarTitle(testPage)).toHaveText(harbor.name);
       await testPage.getByRole("button", { name: orchard.name, exact: true }).click();
       await expect(name).toHaveValue(orchard.name);
+      await expect(save).toBeVisible();
+      await expect(save).toBeDisabled();
       if (editAfterReturn) await description.fill(newDescription);
 
       const saved = waitForHttp(testPage, "PATCH", projectPath);
@@ -100,6 +102,7 @@ for (const editAfterReturn of [false, true]) {
       await expect(description).toHaveValue(editAfterReturn ? newDescription : orchard.description);
 
       if (editAfterReturn) {
+        await expect(save).toBeEnabled();
         const descriptionSaved = waitForHttp(testPage, "PATCH", projectPath);
         await save.click();
         const response = await descriptionSaved;
@@ -112,3 +115,54 @@ for (const editAfterReturn of [false, true]) {
     }
   });
 }
+
+test("keeps a fetched project current after saving without its workspace list", async ({
+  apiClient,
+  officeSeed,
+  testPage,
+}) => {
+  const projectId = await createProject(apiClient, officeSeed.workspaceId, first);
+  const workspaceId = officeSeed.workspaceId;
+
+  await testPage.addInitScript((activeWorkspaceId) => {
+    let boot: unknown;
+    Object.defineProperty(window, "__KANDEV_BOOT_PAYLOAD__", {
+      configurable: true,
+      get: () => boot,
+      set: (payload: unknown) => {
+        const office = (
+          payload as {
+            initialState?: {
+              office?: { projectsByWorkspaceId?: Record<string, unknown[]> };
+            };
+          }
+        ).initialState?.office;
+        if (office?.projectsByWorkspaceId) {
+          office.projectsByWorkspaceId[activeWorkspaceId] = [];
+        }
+        boot = payload;
+      },
+    });
+  }, workspaceId);
+  await testPage.route("**/api/v1/office/workspaces/*/projects", (route) =>
+    route.fulfill({ json: { projects: [] } }),
+  );
+  watchWs(testPage);
+
+  const projectPath = new RegExp(`/api/v1/office/projects/${projectId}$`);
+  const projectLoaded = waitForHttp(testPage, "GET", projectPath);
+  await testPage.goto(`/office/projects/${projectId}`);
+  expect((await projectLoaded).ok()).toBe(true);
+
+  const name = testPage.locator("input").and(testPage.getByRole("textbox"));
+  const save = testPage.getByRole("button", { name: "Save", exact: true });
+  const updatedName = "Orchard Survey saved from the detail route";
+  await expect(name).toHaveValue(first.name);
+  await name.fill(updatedName);
+
+  const saved = waitForHttp(testPage, "PATCH", projectPath);
+  await save.click();
+  expect((await saved).ok()).toBe(true);
+  await expect(name).toHaveValue(updatedName);
+  await expect(officeTopbarTitle(testPage)).toHaveText(updatedName);
+});

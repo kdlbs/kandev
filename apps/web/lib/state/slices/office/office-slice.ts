@@ -17,6 +17,7 @@ export const defaultOfficeState: OfficeSliceState = {
     agentProfilesByWorkspaceId: {},
     skills: [],
     projectsByWorkspaceId: {},
+    projectSavesInProgressByWorkspaceId: {},
     approvals: [],
     activity: [],
     costSummary: null,
@@ -144,6 +145,26 @@ function createProjectActions(set: SetFn) {
         if (!list) return;
         const idx = list.findIndex((p) => p.id === id);
         if (idx >= 0) Object.assign(list[idx], patch);
+      }),
+    beginProjectSave: (workspaceId: string, id: string) => {
+      let started = false;
+      set((draft) => {
+        const saves = draft.office.projectSavesInProgressByWorkspaceId[workspaceId];
+        if (saves?.[id]) return;
+        if (!saves) draft.office.projectSavesInProgressByWorkspaceId[workspaceId] = {};
+        draft.office.projectSavesInProgressByWorkspaceId[workspaceId][id] = true;
+        started = true;
+      });
+      return started;
+    },
+    finishProjectSave: (workspaceId: string, id: string) =>
+      set((draft) => {
+        const saves = draft.office.projectSavesInProgressByWorkspaceId[workspaceId];
+        if (!saves) return;
+        delete saves[id];
+        if (Object.keys(saves).length === 0) {
+          delete draft.office.projectSavesInProgressByWorkspaceId[workspaceId];
+        }
       }),
     removeProject: (workspaceId: string, id: string) =>
       set((draft) => {

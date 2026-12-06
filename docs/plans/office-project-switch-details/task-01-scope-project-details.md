@@ -29,6 +29,12 @@ system_design:
   project values for untouched fields and keep local edits per field. A save
   finishing after a sidebar round trip updates untouched fields without
   dropping newer edits.
+- Keep pending project saves in the workspace-scoped Office store so a new
+  form stays disabled until the earlier request settles. Apply a successful
+  response to the detail-page fallback when the project is absent from the
+  workspace list.
+- Extend `apps/web/e2e/tests/office/project-details-switch.spec.ts` to cover
+  the detail-page fallback and the shared save state after a route change.
 
 ## Verification
 
@@ -74,3 +80,27 @@ On the original PR revision, both deferred PATCH tests failed because the
 remounted name stayed stale. With the fix, all three Chromium cases passed in
 the focused Windows run. The web build, type check, web lint, documentation
 index validation and PR documentation coverage check also passed.
+
+## Maintainer fix follow-up
+
+The focused unit test checks that pending saves are isolated by workspace and
+project and that a second save cannot acquire the same project lock.
+The Chromium cases cover a successful detail-page save when the workspace list
+does not contain the project. They also cover the pending save lock after a
+route change.
+
+The focused store test passed with 10 tests. The web typecheck, lint, and
+`git diff --check` passed. Two Chromium attempts stopped before browser tests.
+The first backend build ran out of `/tmp` space. The second failed during
+linking while another process ran `go clean -cache`. The E2E cases remain
+unverified.
+
+From the repository root, run these checks:
+
+```sh
+pnpm --dir apps --filter @kandev/web test -- --run lib/state/slices/office/office-projects.test.ts
+pnpm --dir apps/web e2e:run --host --shards 1 --project chromium e2e/tests/office/project-details-switch.spec.ts
+pnpm --dir apps --filter @kandev/web run typecheck
+pnpm --dir apps --filter @kandev/web run lint
+git diff --check
+```

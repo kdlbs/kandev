@@ -22,16 +22,21 @@ const STATUS_OPTIONS: { value: ProjectStatus; labelKey: string }[] = (
 
 type ProjectHeaderProps = {
   project: Project;
+  onProjectSaved: (project: Project) => void;
 };
 
 type ProjectDraft = Partial<Pick<Project, "name" | "description" | "status">>;
 
-export function ProjectHeader({ project }: ProjectHeaderProps) {
+export function ProjectHeader({ project, onProjectSaved }: ProjectHeaderProps) {
   const { t } = useTranslation();
   const updateProjectStore = useAppStore((s) => s.updateProject);
+  const beginProjectSave = useAppStore((s) => s.beginProjectSave);
+  const finishProjectSave = useAppStore((s) => s.finishProjectSave);
+  const saving = useAppStore((s) =>
+    Boolean(s.office.projectSavesInProgressByWorkspaceId[project.workspaceId]?.[project.id]),
+  );
 
   const [draft, setDraft] = useState<ProjectDraft>({});
-  const [saving, setSaving] = useState(false);
 
   const name = draft.name ?? project.name;
   const description = draft.description ?? project.description ?? "";
@@ -43,10 +48,11 @@ export function ProjectHeader({ project }: ProjectHeaderProps) {
   const dirty = Object.keys(patch).length > 0;
 
   async function handleSave() {
-    setSaving(true);
+    if (!dirty || !beginProjectSave(project.workspaceId, project.id)) return;
     try {
-      await updateProject(project.id, patch);
+      const savedProject = await updateProject(project.id, patch);
       updateProjectStore(project.workspaceId, project.id, patch);
+      onProjectSaved(savedProject);
       setDraft((current) => ({
         name: current.name === draft.name ? undefined : current.name,
         description: current.description === draft.description ? undefined : current.description,
@@ -56,7 +62,7 @@ export function ProjectHeader({ project }: ProjectHeaderProps) {
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("office:failedToSaveProject"));
     } finally {
-      setSaving(false);
+      finishProjectSave(project.workspaceId, project.id);
     }
   }
 

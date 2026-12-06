@@ -630,6 +630,7 @@ export type OfficeSliceState = {
     agentProfilesByWorkspaceId: Record<string, AgentProfile[]>;
     skills: Skill[];
     projectsByWorkspaceId: Record<string, Project[]>;
+    projectSavesInProgressByWorkspaceId: Record<string, Record<string, true>>;
     approvals: Approval[];
     activity: ActivityEntry[];
     costSummary: CostSummary | null;
@@ -669,6 +670,8 @@ export type OfficeSliceActions = {
   setProjects: (workspaceId: string, projects: Project[]) => void;
   addProject: (workspaceId: string, project: Project) => void;
   updateProject: (workspaceId: string, id: string, patch: Partial<Project>) => void;
+  beginProjectSave: (workspaceId: string, id: string) => boolean;
+  finishProjectSave: (workspaceId: string, id: string) => void;
   removeProject: (workspaceId: string, id: string) => void;
   setApprovals: (approvals: Approval[]) => void;
   setActivity: (entries: ActivityEntry[]) => void;
