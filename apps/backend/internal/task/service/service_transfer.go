@@ -27,6 +27,10 @@ type taskTransferReplayRepository interface {
 	ResolveTaskTransferReplayActor(context.Context, models.TaskTransferCommand) (models.TaskTransferActor, bool, error)
 }
 
+type taskTransferReceiptLookupRepository interface {
+	LookupTaskTransferReceipt(context.Context, models.TaskTransferCommand) (*models.TaskTransferReceipt, bool, error)
+}
+
 type taskTransferPrecheckRepository interface {
 	TaskTransferPrecheck(context.Context, models.TaskTransferCommand) (*models.TaskTransferReceipt, error)
 }
@@ -147,6 +151,49 @@ func (s *Service) TransferTask(
 		s.pullNextTaskOnVacate(postCommitCtx, receipt.SourceStepID, receipt.TaskID)
 	}
 	return receipt, nil
+}
+
+// LookupTaskTransferReceipt only returns a previously committed exact receipt.
+// It authorizes the task's current workspace and both transfer workspaces, but
+// never enters the transfer mutation or rejection-audit path.
+func (s *Service) LookupTaskTransferReceipt(
+	ctx context.Context,
+	command models.TaskTransferCommand,
+) (*models.TaskTransferReceipt, bool, error) {
+	repository, ok := s.tasks.(taskTransferReceiptLookupRepository)
+	if !ok {
+		return nil, false, fmt.Errorf("task transfer receipt lookup is unavailable")
+	}
+	currentWorkspaceID, err := s.authorizeTaskScopeActionWorkspace(
+		ctx, command.TaskID, authz.ScopeTaskWrite, collaborationAction(authz.ScopeTaskWrite),
+	)
+	if err != nil {
+		return nil, false, err
+	}
+	if currentWorkspaceID == "" {
+		currentTask, err := s.tasks.GetTask(ctx, command.TaskID)
+		if err != nil {
+			return nil, false, err
+		}
+		if currentTask == nil {
+			return nil, false, repoerrors.ErrTaskNotFound
+		}
+		currentWorkspaceID = currentTask.WorkspaceID
+	}
+	if currentWorkspaceID == "" {
+		return nil, false, repoerrors.ErrTaskNotFound
+	}
+	for _, workspaceID := range []string{
+		currentWorkspaceID, command.ExpectedSourceWorkspaceID, command.DestinationWorkspaceID,
+	} {
+		if workspaceID == "" {
+			return nil, false, repoerrors.ErrWorkspaceNotFound
+		}
+		if err := s.AuthorizeWorkspaceScope(ctx, workspaceID, authz.ScopeTaskWrite); err != nil {
+			return nil, false, err
+		}
+	}
+	return repository.LookupTaskTransferReceipt(ctx, command)
 }
 
 // taskTransferBoundaryAuditResult classifies a failed authorization or boundary

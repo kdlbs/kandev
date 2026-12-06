@@ -125,8 +125,18 @@ type Service struct {
 // surface. Authorize enforces the current user's scopes on a workspace; Lookup
 // returns the workspace name only when the current user can still read it.
 type ExternalWorkspaceAccess struct {
-	Authorize func(ctx context.Context, workspaceID string, scope authz.Scope) error
-	Lookup    func(ctx context.Context, workspaceID string) (name string, readable bool, err error)
+	Authorize             func(ctx context.Context, workspaceID string, scope authz.Scope) error
+	Lookup                func(ctx context.Context, workspaceID string) (name string, readable bool, err error)
+	List                  func(ctx context.Context) ([]ExternalWorkspace, error)
+	AuthorizeOrganization func(ctx context.Context, scope authz.Scope) error
+	OfficeWorkspace       func(ctx context.Context, workspaceID string) (bool, error)
+}
+
+// ExternalWorkspace is the safe discovery projection used while validating
+// all-accessible token grants and building the account token list.
+type ExternalWorkspace struct {
+	ID   string
+	Name string
 }
 
 // SetExternalWorkspaceAccess installs the workspace guard used by external

@@ -55,8 +55,21 @@ export async function mintExternalTokenInUI(
   await activateSelect("api-tokens-type");
   await chooseOption("External agent");
   await page.getByTestId("api-tokens-name").fill("Dot");
-  await activateSelect("api-tokens-workspace");
-  await chooseOption(fixture.workspaceName);
+  const workspaceSelection = page.getByTestId("api-tokens-workspace-selection");
+  const workspaceCheckboxes = workspaceSelection.getByRole("checkbox");
+  let matchedWorkspace = false;
+  for (let index = 0; index < (await workspaceCheckboxes.count()); index += 1) {
+    const checkbox = workspaceCheckboxes.nth(index);
+    const workspaceName = await checkbox.getAttribute("aria-label");
+    const selected = (await checkbox.getAttribute("aria-checked")) === "true";
+    const shouldSelect = workspaceName === fixture.workspaceName;
+    matchedWorkspace ||= shouldSelect;
+    if (selected === shouldSelect) continue;
+    if (touch) await checkbox.tap();
+    else await checkbox.click();
+    await expect(checkbox).toHaveAttribute("aria-checked", String(shouldSelect));
+  }
+  expect(matchedWorkspace, "the fixture workspace is listed in account access").toBe(true);
   await activateSelect("api-tokens-access");
   await chooseOption("Submit tasks");
   await expect(page.getByTestId("api-tokens-automation-notice")).toBeVisible();

@@ -14,8 +14,11 @@ uses the local agent helper and Office run credentials.
 ## Decision
 
 Publish a small versioned HTTP route group for external agents. Issue tokens
-that work only in this group. Each token binds one workspace and an access
-level. The account's current permissions also apply on each request.
+that work only in this group. The original access levels bind one workspace
+per token. The account's current permissions also apply on each request.
+[External management delegation](2026-12-06-external-management-delegation.md)
+defines broader workspace selection and additional grants on the same route
+group.
 
 Submitting a task admits it to the destination's configured workflow.
 Automation follows that workflow's policies. The higher token grant

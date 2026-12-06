@@ -114,11 +114,11 @@ request launch. Each level includes the actions in the preceding levels.
 
 ## Scope limits
 
-This release covers task discovery, creation, and status. Separate task edits,
-deletion, session messaging, stop requests, and Office runner assignment require
-their own contracts. The external API gives access to task data and approved
-launches. Administrative settings, terminal and file access, and credential
-management belong to existing user surfaces.
+The original single-workspace access levels cover task discovery, creation,
+and status. [External management](external-management.md) defines additional
+workspace choices and separately granted task, session, and configuration
+operations. Terminal and file access and credential management use their
+existing surfaces.
 
 ## Implementation plan
 

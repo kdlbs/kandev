@@ -1,12 +1,16 @@
 package httpapi
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/kandev/kandev/internal/auth"
+	"github.com/kandev/kandev/internal/auth/store"
 )
 
 // --- personal access tokens (self-service) ---
@@ -36,9 +40,11 @@ func (h *Handlers) mintToken(c *gin.Context) {
 }
 
 type mintExternalAgentTokenRequest struct {
-	Name        string `json:"name"`
-	WorkspaceID string `json:"workspace_id"`
-	Access      string `json:"access"`
+	Name             string                             `json:"name"`
+	WorkspaceID      *string                            `json:"workspace_id"`
+	WorkspaceScope   *store.ExternalAgentWorkspaceScope `json:"workspace_scope"`
+	Access           string                             `json:"access"`
+	ManagementGrants []string                           `json:"management_grants"`
 }
 
 func (h *Handlers) mintExternalAgentToken(c *gin.Context) {
@@ -55,29 +61,59 @@ func (h *Handlers) mintExternalAgentToken(c *gin.Context) {
 		return
 	}
 	var req mintExternalAgentTokenRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
+	decoder := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 1<<20))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
 		return
 	}
-	record, token, err := h.svc.MintExternalAgentToken(
-		c.Request.Context(), identity.UserID, req.Name, req.WorkspaceID, req.Access,
-	)
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+	if req.WorkspaceID != nil && req.WorkspaceScope != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "use one workspace scope"})
+		return
+	}
+	record, token, err := h.issueExternalAgentToken(c.Request.Context(), identity.UserID, req)
 	if err != nil {
 		switch {
 		case errors.Is(err, auth.ErrExternalAgentWorkspaceForbidden):
 			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
 		case errors.Is(err, auth.ErrExternalAgentWorkspaceNotFound):
 			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-		case errors.Is(err, auth.ErrExternalAgentAccessInvalid):
+		case errors.Is(err, auth.ErrExternalAgentAccessInvalid), errors.Is(err, auth.ErrExternalAgentGrantInvalid):
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		case errors.Is(err, auth.ErrValidation):
-			c.JSON(http.StatusBadRequest, gin.H{"error": "name and workspace_id are required"})
+			message := "name and workspace_id are required"
+			if req.WorkspaceScope != nil {
+				message = "name is required"
+			}
+			c.JSON(http.StatusBadRequest, gin.H{"error": message})
 		default:
 			h.writeAuthError(c, err)
 		}
 		return
 	}
 	c.JSON(http.StatusCreated, gin.H{"token": token, "record": record})
+}
+
+func (h *Handlers) issueExternalAgentToken(
+	ctx context.Context, userID string, req mintExternalAgentTokenRequest,
+) (*store.APIToken, string, error) {
+	switch {
+	case req.WorkspaceScope != nil:
+		grant := store.ExternalAgentGrant{
+			WorkspaceScope: *req.WorkspaceScope, Access: req.Access, ManagementGrants: req.ManagementGrants,
+		}
+		return h.svc.MintExternalAgentTokenWithGrant(ctx, userID, req.Name, grant)
+	case req.WorkspaceID == nil:
+		return nil, "", auth.ErrValidation
+	case len(req.ManagementGrants) > 0:
+		return nil, "", auth.ErrExternalAgentGrantInvalid
+	default:
+		return h.svc.MintExternalAgentToken(ctx, userID, req.Name, *req.WorkspaceID, req.Access)
+	}
 }
 
 func (h *Handlers) listTokens(c *gin.Context) {

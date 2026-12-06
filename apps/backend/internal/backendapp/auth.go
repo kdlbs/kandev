@@ -283,6 +283,8 @@ func wireExternalAgentTokenAccess(authSvc *auth.Service, taskSvc *taskservice.Se
 	if authSvc == nil || taskSvc == nil {
 		return
 	}
+	profileWorkspaceAccess := externalProfileWorkspaceAccess{tasks: taskSvc}
+	organizationAccess := externalProfileOrganizationAccess{}
 	authSvc.SetExternalWorkspaceAccess(&auth.ExternalWorkspaceAccess{
 		Authorize: func(ctx context.Context, workspaceID string, scope authz.Scope) error {
 			err := taskSvc.AuthorizeWorkspaceScope(ctx, workspaceID, scope)
@@ -306,6 +308,33 @@ func wireExternalAgentTokenAccess(authSvc *auth.Service, taskSvc *taskservice.Se
 				return "", false, nil
 			}
 			return workspace.Name, true, nil
+		},
+		List: func(ctx context.Context) ([]auth.ExternalWorkspace, error) {
+			workspaces, err := taskSvc.ListWorkspaces(ctx)
+			if err != nil {
+				return nil, err
+			}
+			result := make([]auth.ExternalWorkspace, 0, len(workspaces))
+			for _, workspace := range workspaces {
+				if workspace == nil {
+					continue
+				}
+				result = append(result, auth.ExternalWorkspace{ID: workspace.ID, Name: workspace.Name})
+			}
+			return result, nil
+		},
+		OfficeWorkspace: func(ctx context.Context, workspaceID string) (bool, error) {
+			office, err := profileWorkspaceAccess.IsOfficeWorkspace(ctx, workspaceID)
+			if errors.Is(err, repoerrors.ErrWorkspaceNotFound) {
+				return false, nil
+			}
+			return office, err
+		},
+		AuthorizeOrganization: func(ctx context.Context, scope authz.Scope) error {
+			if err := organizationAccess.AuthorizeOrganization(ctx, scope); err != nil {
+				return auth.ErrExternalAgentWorkspaceForbidden
+			}
+			return nil
 		},
 	})
 }

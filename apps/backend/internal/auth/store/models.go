@@ -50,7 +50,35 @@ const (
 	ExternalAgentAccessRead           = "read"
 	ExternalAgentAccessCreate         = "create"
 	ExternalAgentAccessCreateAndStart = "create_and_start"
+	ExternalAgentAccessManage         = "manage"
 )
+
+const (
+	ExternalAgentWorkspaceModeSelected      = "selected"
+	ExternalAgentWorkspaceModeAllAccessible = "all_accessible"
+
+	ExternalAgentGrantTasks              = "tasks"
+	ExternalAgentGrantSessions           = "sessions"
+	ExternalAgentGrantWorkspaces         = "workspaces"
+	ExternalAgentGrantAgentProfiles      = "agent_profiles"
+	ExternalAgentGrantConfigureExecution = "configure_execution"
+	ExternalAgentGrantDelete             = "delete"
+)
+
+// ExternalAgentWorkspaceScope is the normalized workspace reach carried by
+// an external agent token. Selected IDs are sorted and unique before storage.
+type ExternalAgentWorkspaceScope struct {
+	Mode         string   `json:"mode"`
+	WorkspaceIDs []string `json:"workspace_ids,omitempty"`
+}
+
+// ExternalAgentGrant is the extended permission contract stored beside the
+// digest row so older binaries can continue scanning auth_api_tokens.
+type ExternalAgentGrant struct {
+	WorkspaceScope   ExternalAgentWorkspaceScope `json:"workspace_scope"`
+	Access           string                      `json:"access"`
+	ManagementGrants []string                    `json:"management_grants"`
+}
 
 // External agent token states reported by the account list.
 const (
@@ -59,28 +87,34 @@ const (
 	ExternalAgentStatusWorkspaceUnavailable = "workspace_unavailable"
 )
 
-// APIToken is an opaque bearer credential record. A personal access token has
-// no workspace binding; an external agent token always carries both the bound
-// workspace and its granted access level. Kind is derived, not stored.
+// APIToken is an opaque bearer credential record. An external agent token
+// carries either a legacy workspace and access pair or a separate external grant.
+// Kind is derived from the binding.
 type APIToken struct {
-	ID            string     `db:"id" json:"id"`
-	UserID        string     `db:"user_id" json:"user_id"`
-	Name          string     `db:"name" json:"name"`
-	Prefix        string     `db:"prefix" json:"prefix"`
-	TokenHash     string     `db:"token_sha256" json:"-"`
-	CreatedAt     time.Time  `db:"created_at" json:"created_at"`
-	LastUsedAt    *time.Time `db:"last_used_at" json:"last_used_at"`
-	ExpiresAt     *time.Time `db:"expires_at" json:"expires_at"`
-	WorkspaceID   *string    `db:"workspace_id" json:"workspace_id,omitempty"`
-	Access        *string    `db:"access" json:"access,omitempty"`
-	Kind          string     `db:"-" json:"kind"`
-	Status        string     `db:"-" json:"status,omitempty"`
-	WorkspaceName string     `db:"-" json:"workspace_name,omitempty"`
+	ID                        string                       `db:"id" json:"id"`
+	UserID                    string                       `db:"user_id" json:"user_id"`
+	Name                      string                       `db:"name" json:"name"`
+	Prefix                    string                       `db:"prefix" json:"prefix"`
+	TokenHash                 string                       `db:"token_sha256" json:"-"`
+	CreatedAt                 time.Time                    `db:"created_at" json:"created_at"`
+	LastUsedAt                *time.Time                   `db:"last_used_at" json:"last_used_at"`
+	ExpiresAt                 *time.Time                   `db:"expires_at" json:"expires_at"`
+	WorkspaceID               *string                      `db:"workspace_id" json:"workspace_id,omitempty"`
+	Access                    *string                      `db:"access" json:"access,omitempty"`
+	Kind                      string                       `db:"-" json:"kind"`
+	Status                    string                       `db:"-" json:"status,omitempty"`
+	WorkspaceName             string                       `db:"-" json:"workspace_name,omitempty"`
+	WorkspaceScope            *ExternalAgentWorkspaceScope `db:"-" json:"workspace_scope,omitempty"`
+	ManagementGrants          *[]string                    `db:"-" json:"management_grants,omitempty"`
+	WorkspaceNames            *[]string                    `db:"-" json:"workspace_names,omitempty"`
+	UnavailableWorkspaceCount *int                         `db:"-" json:"unavailable_workspace_count,omitempty"`
+	CanManage                 *bool                        `db:"-" json:"can_manage,omitempty"`
+	ExternalGrant             *ExternalAgentGrant          `db:"-" json:"-"`
 }
 
 // IsExternalAgent reports whether the record is an external agent token.
 func (t *APIToken) IsExternalAgent() bool {
-	return t != nil && t.WorkspaceID != nil && t.Access != nil
+	return t != nil && (t.ExternalGrant != nil || t.WorkspaceID != nil && t.Access != nil)
 }
 
 // Invite is a tokenized invitation URL minted by an admin.

@@ -3,7 +3,7 @@
 import { useTranslation } from "react-i18next";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
-import { type ApiToken } from "@/lib/api/domains/auth-api";
+import { type ApiToken, type ExternalAgentManagementGrant } from "@/lib/api/domains/auth-api";
 import { formatDateTime } from "@/lib/i18n/formats";
 import { settingsActionClassName } from "@/components/settings/settings-control";
 import Link from "@/components/routing/app-link";
@@ -16,9 +16,29 @@ function tokenAccessLabel(token: ApiToken, t: (key: string) => string) {
       return t("account:accessCreate");
     case "create_and_start":
       return t("account:accessCreateAndStart");
+    case "manage":
+      return t("account:accessManage");
     default:
       return "";
   }
+}
+
+const managementGrantLabelKeys: Record<ExternalAgentManagementGrant, string> = {
+  tasks: "account:managementTasks",
+  sessions: "account:managementSessions",
+  workspaces: "account:managementWorkspaces",
+  agent_profiles: "account:managementAgentProfiles",
+  configure_execution: "account:managementConfigureExecution",
+  delete: "account:managementPermanentDeletion",
+};
+
+function tokenWorkspaceLabel(token: ApiToken, t: (key: string) => string) {
+  if (token.workspace_scope?.mode === "all_accessible") {
+    return t("account:workspaceAllAccessible");
+  }
+  const legacyName = token.status === "workspace_unavailable" ? undefined : token.workspace_name;
+  const names = token.workspace_names ?? (legacyName ? [legacyName] : []);
+  return names.length > 0 ? names.join(", ") : t("account:workspaceUnavailable");
 }
 
 function tokenStatusLabel(token: ApiToken, t: (key: string) => string) {
@@ -56,8 +76,26 @@ export function TokenRow({ token, onRevoke }: { token: ApiToken; onRevoke: (id: 
         <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
           {external ? (
             <>
-              <span>{token.workspace_name || t("account:workspaceUnavailable")}</span>
+              <span data-testid="api-tokens-workspace-scope">{tokenWorkspaceLabel(token, t)}</span>
+              {typeof token.unavailable_workspace_count === "number" &&
+                token.unavailable_workspace_count > 0 && (
+                  <span data-testid="api-tokens-unavailable-workspaces">
+                    {t("account:unavailableWorkspaceCount", {
+                      count: token.unavailable_workspace_count,
+                    })}
+                  </span>
+                )}
               <span>{tokenAccessLabel(token, t)}</span>
+              {token.management_grants && token.management_grants.length > 0 && (
+                <span data-testid="api-tokens-management-grants">
+                  {token.management_grants
+                    .map((grant) => t(managementGrantLabelKeys[grant]))
+                    .join(", ")}
+                </span>
+              )}
+              {token.access === "manage" && token.can_manage === false && (
+                <span data-testid="api-tokens-read-only-access">{t("account:readOnlyAccess")}</span>
+              )}
               {token.expires_at && (
                 <span>
                   {t("account:expires")} {formatDateTime(token.expires_at)}

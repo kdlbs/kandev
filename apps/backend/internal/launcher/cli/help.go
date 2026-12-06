@@ -9,7 +9,7 @@ Usage:
   kandev [--port <port>] [--verbose] [--debug]
   kandev --dev [--port <port>]
   kandev service install|uninstall|start|stop|restart|status|logs [--system]
-  kandev remote workspaces|agents|task-options|tasks|openapi ...
+  kandev remote capabilities|workspaces|agents|task-options|workflows|profiles|tasks|sessions|questions|openapi ...
 
 Options:
   dev              Use local repo for dev (Go backend + Vite dev server).

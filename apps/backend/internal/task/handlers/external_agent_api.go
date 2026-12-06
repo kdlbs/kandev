@@ -12,6 +12,8 @@ import (
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/externalagent/apiv1"
+	externalprofiles "github.com/kandev/kandev/internal/externalagent/profiles"
+	externalsessions "github.com/kandev/kandev/internal/externalagent/sessions"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	taskrepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 	"github.com/kandev/kandev/internal/task/service"
@@ -44,6 +46,24 @@ func (h *TaskHandlers) SetExternalAgentDependencies(
 	h.externalProjects = projects
 }
 
+// SetExternalManagementSessionService wires session and clarification
+// operations for the bearer-only external agent API.
+func (h *TaskHandlers) SetExternalManagementSessionService(svc *externalsessions.Service) {
+	h.externalSessions = svc
+}
+
+// SetExternalManagementResources wires workspace and workflow operations for
+// the bearer-only external agent API.
+func (h *TaskHandlers) SetExternalManagementResources(resources *ExternalManagementResources) {
+	h.externalManagement = resources
+}
+
+// SetExternalManagementProfileService wires global and workspace-owned agent
+// profile operations for the bearer-only external API.
+func (h *TaskHandlers) SetExternalManagementProfileService(svc *externalprofiles.Service) {
+	h.externalProfiles = svc
+}
+
 const (
 	externalTokenIDKey     = "external_agent_token_id"
 	externalWorkspaceIDKey = "external_agent_workspace_id"
@@ -61,12 +81,16 @@ func (h *TaskHandlers) externalBinding(c *gin.Context) (authn.Identity, authn.Ex
 		return authn.Identity{}, authn.ExternalAgentBinding{}, false
 	}
 	binding, ok := authn.ExternalAgentFromGin(c)
-	if !ok || binding.WorkspaceID == "" {
+	validScope := binding.WorkspaceMode == "selected" && len(binding.WorkspaceIDs) > 0 ||
+		binding.WorkspaceMode == "all_accessible" && len(binding.WorkspaceIDs) == 0
+	if !ok || !validScope || binding.Access == "" {
 		writeExternalError(c, http.StatusUnauthorized, "authentication required")
 		return authn.Identity{}, authn.ExternalAgentBinding{}, false
 	}
 	c.Set(externalTokenIDKey, binding.TokenID)
-	c.Set(externalWorkspaceIDKey, binding.WorkspaceID)
+	if binding.WorkspaceID != "" {
+		c.Set(externalWorkspaceIDKey, binding.WorkspaceID)
+	}
 	return identity, binding, true
 }
 
@@ -75,7 +99,7 @@ func (h *TaskHandlers) externalBinding(c *gin.Context) (authn.Identity, authn.Ex
 func (h *TaskHandlers) requireExternalWorkspace(
 	c *gin.Context, workspaceID string, binding authn.ExternalAgentBinding,
 ) bool {
-	if workspaceID == "" || workspaceID != binding.WorkspaceID {
+	if !binding.AllowsWorkspace(workspaceID) {
 		writeExternalError(c, http.StatusNotFound, "workspace not found")
 		return false
 	}
@@ -90,6 +114,24 @@ func writeExternalError(c *gin.Context, status int, message string) {
 	c.JSON(status, apiv1.Error{Error: message})
 }
 
+func writeExternalErrorWithCode(c *gin.Context, status int, message, code string) {
+	c.JSON(status, apiv1.Error{Error: message, Code: &code})
+}
+
+func (h *TaskHandlers) externalScopeAvailable(c *gin.Context, workspaceID string, scope authz.Scope) (bool, error) {
+	err := h.service.AuthorizeWorkspaceScope(c.Request.Context(), workspaceID, scope)
+	if err == nil {
+		return true, nil
+	}
+	if errors.Is(err, service.ErrWorkspaceAccessLookupUnavailable) {
+		return false, err
+	}
+	if errors.Is(err, repoerrors.ErrWorkspaceNotFound) || service.IsForbidden(err) {
+		return false, nil
+	}
+	return false, err
+}
+
 func (h *TaskHandlers) writeExternalServiceError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, service.ErrExternalIDInvalid),
@@ -101,6 +143,9 @@ func (h *TaskHandlers) writeExternalServiceError(c *gin.Context, err error) {
 		writeExternalError(c, http.StatusServiceUnavailable, "project membership lookup is unavailable")
 	case errors.Is(err, repoerrors.ErrProjectMembershipChanged):
 		writeExternalError(c, http.StatusConflict, "project membership changed during task creation")
+	case errors.Is(err, service.ErrWorkspaceAccessLookupUnavailable):
+		writeExternalErrorWithCode(c, http.StatusServiceUnavailable,
+			"workspace membership lookup is unavailable", authn.AuthUnavailableCode)
 	case errors.Is(err, repoerrors.ErrWorkspaceNotFound):
 		writeExternalError(c, http.StatusNotFound, "workspace not found")
 	case errors.Is(err, taskrepo.ErrTaskNotFound):

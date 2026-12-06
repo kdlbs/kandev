@@ -16,6 +16,8 @@ import (
 	"github.com/jmoiron/sqlx"
 	_ "github.com/mattn/go-sqlite3"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 
 	agentdto "github.com/kandev/kandev/internal/agent/settings/dto"
 	agentsettingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
@@ -23,12 +25,14 @@ import (
 	"github.com/kandev/kandev/internal/auth/httpmw"
 	"github.com/kandev/kandev/internal/auth/store"
 	"github.com/kandev/kandev/internal/common/config"
+	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/externalagent/apiv1"
 	"github.com/kandev/kandev/internal/orchestrator"
 	taskhandlers "github.com/kandev/kandev/internal/task/handlers"
 	taskmodels "github.com/kandev/kandev/internal/task/models"
 	taskservice "github.com/kandev/kandev/internal/task/service"
 	userstore "github.com/kandev/kandev/internal/user/store"
+	workflowcontroller "github.com/kandev/kandev/internal/workflow/controller"
 	wfmodels "github.com/kandev/kandev/internal/workflow/models"
 )
 
@@ -141,6 +145,7 @@ type externalAgentFixture struct {
 	handler              *taskhandlers.TaskHandlers
 	launch               *externalLaunchRecorder
 	validator            *externalProfileValidator
+	logs                 *observer.ObservedLogs
 	profileID            string
 	missingProfile       string
 	workspace            string
@@ -240,8 +245,13 @@ func newExternalAgentFixture(t *testing.T) *externalAgentFixture {
 	harness.taskSvc.SetProjectRepositorySourceReader(projects)
 
 	launch := &externalLaunchRecorder{}
-	log := newTestLogger()
+	logCore, logs := observer.New(zap.InfoLevel)
+	log, err := logger.NewFromZap(zap.New(logCore))
+	require.NoError(t, err)
 	handler := taskhandlers.NewTaskHandlers(harness.taskSvc, launch, harness.taskRepo, nil, log)
+	handler.SetExternalManagementResources(taskhandlers.NewExternalManagementResources(
+		harness.taskSvc, workflowcontroller.NewController(harness.workflowSvc),
+	))
 	router := gin.New()
 	router.Use(httpmw.Middleware(authSvc))
 	router.GET("/api/v1/probe", func(c *gin.Context) { c.Status(http.StatusNoContent) })
@@ -249,6 +259,7 @@ func newExternalAgentFixture(t *testing.T) *externalAgentFixture {
 	return &externalAgentFixture{
 		harness: harness, auth: authSvc, authDB: authDB, router: router, handler: handler, launch: launch,
 		profileID: profileID, missingProfile: "missing-profile", validator: validator,
+		logs:      logs,
 		workspace: workspace.ID, workflow: workflow.ID, other: other.ID,
 		officeWorkspace: officeWorkspace, officeWorkflow: officeWorkflow,
 		officeKanbanWorkflow: officeKanbanWorkflow,
@@ -320,7 +331,7 @@ func TestExternalAgentAPIDiscovery(t *testing.T) {
 		},
 	))
 	require.NoError(t, err)
-	response, err := client.ListWorkspaces(context.Background())
+	response, err := client.ListWorkspaces(context.Background(), nil)
 	require.NoError(t, err)
 	defer func() { _ = response.Body.Close() }()
 	require.Equal(t, http.StatusOK, response.StatusCode)

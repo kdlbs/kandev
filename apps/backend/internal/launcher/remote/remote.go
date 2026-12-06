@@ -30,6 +30,10 @@ const (
 	requestTimeout   = 30 * time.Second
 	maxErrorBytes    = 240
 	listCommand      = "list"
+	getCommand       = "get"
+	createCommand    = "create"
+	updateCommand    = "update"
+	deleteCommand    = "delete"
 )
 
 // Run executes a remote subcommand. It returns the process exit code: 0 on
@@ -46,19 +50,33 @@ func Run(args []string, stdout, stderr io.Writer, getenv func(string) string) in
 		}
 		return 0
 	}
-	command, rest := args[0], args[1:]
-	switch command {
-	case "workspaces":
-		return runWorkspaces(rest, stdout, stderr, getenv)
-	case "agents":
-		return runAgents(rest, stdout, stderr, getenv)
-	case "task-options":
-		return runTaskOptions(rest, stdout, stderr, getenv)
-	case "tasks":
-		return runTasks(rest, stdout, stderr, getenv)
-	default:
+	return dispatchRemoteCommand(args[0], args[1:], stdout, stderr, getenv)
+}
+
+type remoteCommandFunc func([]string, io.Writer, io.Writer, func(string) string) int
+
+func dispatchRemoteCommand(
+	command string,
+	args []string,
+	stdout, stderr io.Writer,
+	getenv func(string) string,
+) int {
+	commands := map[string]remoteCommandFunc{
+		"capabilities": runCapabilities,
+		"workspaces":   runWorkspaces,
+		"workflows":    runWorkflows,
+		"profiles":     runProfiles,
+		"agents":       runAgents,
+		"task-options": runTaskOptions,
+		"tasks":        runTasks,
+		"sessions":     runSessions,
+		"questions":    runQuestions,
+	}
+	run, ok := commands[command]
+	if !ok {
 		return usageError(stderr, fmt.Sprintf("unknown remote command %q", command))
 	}
+	return run(args, stdout, stderr, getenv)
 }
 
 // Help returns the `kandev remote` usage text.
@@ -66,15 +84,32 @@ func Help() string {
 	return `kandev remote
 
 Usage:
-  kandev remote workspaces list
+  kandev remote capabilities
+  kandev remote workspaces list [--limit N] [--cursor CURSOR]
+  kandev remote workspaces create --body-file PATH
+  kandev remote workspaces get|update|delete --id WORKSPACE_ID [--body-file PATH]
   kandev remote agents list --workspace ID
   kandev remote task-options --workspace ID
-  kandev remote tasks list --workspace ID [--page N] [--page-size N]
+  kandev remote workflows list --workspace ID
+  kandev remote workflows create --workspace ID --body-file PATH
+  kandev remote workflows get|update|delete --workspace ID --id WORKFLOW_ID [--body-file PATH]
+  kandev remote workflows steps list|create|reorder --workspace ID --workflow ID [--body-file PATH]
+  kandev remote workflows steps get|update|delete --workspace ID --workflow ID --id STEP_ID [--body-file PATH]
+  kandev remote profiles list|create|update|delete --agent AGENT_ID [--id PROFILE_ID] [--body-file PATH]
+  kandev remote profiles office list|create --workspace WORKSPACE_ID [--body-file PATH]
+  kandev remote profiles office update|delete --workspace WORKSPACE_ID --agent AGENT_ID --id PROFILE_ID [--body-file PATH]
+  kandev remote tasks list --workspace ID [--archive active|archived|all] [--page N] [--page-size N]
   kandev remote tasks get --workspace ID --id TASK_ID
   kandev remote tasks create --workspace ID --title TITLE --external-id ID
       (--workflow ID | --project ID) [--repository ID ...]
       [--description TEXT | --description-file PATH]
       [--priority PRIORITY] [--start-agent --agent-profile ID]
+  kandev remote tasks update|move|transfer --workspace ID --id TASK_ID --body-file PATH
+  kandev remote tasks archive|unarchive --workspace ID --id TASK_ID [--cascade]
+  kandev remote tasks delete-preflight --workspace ID --id TASK_ID --body-file PATH
+  kandev remote tasks delete --workspace ID --id TASK_ID --confirmation ID [cleanup options]
+  kandev remote sessions list|start|resume|message|receipt|stop ...
+  kandev remote questions list|respond ...
   kandev remote openapi
 
 Environment:
@@ -97,15 +132,32 @@ type commandContext struct {
 	secrets []string
 }
 
-func runWorkspaces(args []string, stdout, stderr io.Writer, getenv func(string) string) int {
-	if len(args) != 1 || args[0] != listCommand {
-		return usageError(stderr, "usage: kandev remote workspaces list")
+func runWorkspacesList(args []string, stdout, stderr io.Writer, getenv func(string) string) int {
+	flags := flag.NewFlagSet("workspaces list", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	limit := flags.Int("limit", 0, "maximum number of workspaces (1-100)")
+	cursor := flags.String("cursor", "", "next page cursor")
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
+		return usageError(stderr, "usage: kandev remote workspaces list [--limit N] [--cursor CURSOR]")
+	}
+	var params *apiv1.ListWorkspacesParams
+	if flagWasSet(flags, "limit") || *cursor != "" {
+		if flagWasSet(flags, "limit") && (*limit < 1 || *limit > 100) {
+			return usageError(stderr, "--limit must be between 1 and 100")
+		}
+		params = &apiv1.ListWorkspacesParams{}
+		if flagWasSet(flags, "limit") {
+			params.Limit = limit
+		}
+		if *cursor != "" {
+			params.Cursor = cursor
+		}
 	}
 	ctx, ok := openCommand(stdout, stderr, getenv)
 	if !ok {
 		return 1
 	}
-	response, err := ctx.client.ListWorkspaces(context.Background())
+	response, err := ctx.client.ListWorkspaces(context.Background(), params)
 	return ctx.finish(response, err)
 }
 
@@ -150,15 +202,29 @@ func runTaskOptions(args []string, stdout, stderr io.Writer, getenv func(string)
 
 func runTasks(args []string, stdout, stderr io.Writer, getenv func(string) string) int {
 	if len(args) == 0 {
-		return usageError(stderr, "usage: kandev remote tasks list|get|create")
+		return usageError(stderr, "usage: kandev remote tasks list|get|create|update|move|transfer|archive|unarchive|delete-preflight|delete")
 	}
 	switch args[0] {
 	case listCommand:
 		return runTasksList(args[1:], stdout, stderr, getenv)
-	case "get":
+	case getCommand:
 		return runTasksGet(args[1:], stdout, stderr, getenv)
-	case "create":
+	case createCommand:
 		return runTasksCreate(args[1:], stdout, stderr, getenv)
+	case updateCommand:
+		return runTaskUpdate(args[1:], stdout, stderr, getenv)
+	case "move":
+		return runTaskMove(args[1:], stdout, stderr, getenv)
+	case "transfer":
+		return runTaskTransfer(args[1:], stdout, stderr, getenv)
+	case "archive":
+		return runTaskArchive(args[1:], stdout, stderr, getenv)
+	case "unarchive":
+		return runTaskUnarchive(args[1:], stdout, stderr, getenv)
+	case "delete-preflight":
+		return runTaskDeletePreflight(args[1:], stdout, stderr, getenv)
+	case deleteCommand:
+		return runTaskDelete(args[1:], stdout, stderr, getenv)
 	default:
 		return usageError(stderr, fmt.Sprintf("unknown tasks command %q", args[0]))
 	}
@@ -168,29 +234,15 @@ func runTasksList(args []string, stdout, stderr io.Writer, getenv func(string) s
 	flags := flag.NewFlagSet("tasks list", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	workspace := flags.String("workspace", "", "workspace ID")
+	archive := flags.String("archive", "", "task archive filter: active, archived, or all")
 	page := flags.Int("page", 0, "page number")
 	pageSize := flags.Int("page-size", 0, "page size")
 	if err := flags.Parse(args); err != nil || *workspace == "" || flags.NArg() != 0 {
-		return usageError(stderr, "usage: kandev remote tasks list --workspace ID [--page N] [--page-size N]")
+		return usageError(stderr, "usage: kandev remote tasks list --workspace ID [--archive active|archived|all] [--page N] [--page-size N]")
 	}
-	pageSet, pageSizeSet := false, false
-	flags.Visit(func(f *flag.Flag) {
-		switch f.Name {
-		case "page":
-			pageSet = true
-		case "page-size":
-			pageSizeSet = true
-		}
-	})
-	if (pageSet && *page < 1) || (pageSizeSet && *pageSize < 1) {
-		return usageError(stderr, "--page and --page-size must be at least 1")
-	}
-	params := &apiv1.ListTasksParams{}
-	if pageSet {
-		params.Page = page
-	}
-	if pageSizeSet {
-		params.PageSize = pageSize
+	params, validationMessage := taskListParams(flags, *archive, page, pageSize)
+	if validationMessage != "" {
+		return usageError(stderr, validationMessage)
 	}
 	ctx, ok := openCommand(stdout, stderr, getenv)
 	if !ok {
@@ -198,6 +250,38 @@ func runTasksList(args []string, stdout, stderr io.Writer, getenv func(string) s
 	}
 	response, err := ctx.client.ListTasks(context.Background(), *workspace, params)
 	return ctx.finish(response, err)
+}
+
+func taskListParams(flags *flag.FlagSet, archive string, page, pageSize *int) (*apiv1.ListTasksParams, string) {
+	pageSet, pageSizeSet, archiveSet := false, false, false
+	flags.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "page":
+			pageSet = true
+		case "page-size":
+			pageSizeSet = true
+		case "archive":
+			archiveSet = true
+		}
+	})
+	params := &apiv1.ListTasksParams{}
+	if archiveSet {
+		filter := apiv1.TaskArchiveFilter(archive)
+		if !filter.Valid() {
+			return nil, "--archive must be active, archived, or all"
+		}
+		params.Archive = &filter
+	}
+	if (pageSet && *page < 1) || (pageSizeSet && *pageSize < 1) {
+		return nil, "--page and --page-size must be at least 1"
+	}
+	if pageSet {
+		params.Page = page
+	}
+	if pageSizeSet {
+		params.PageSize = pageSize
+	}
+	return params, ""
 }
 
 func runTasksGet(args []string, stdout, stderr io.Writer, getenv func(string) string) int {

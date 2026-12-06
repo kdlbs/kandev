@@ -1,117 +1,116 @@
 ---
 title: "External agent access"
-description: "Give an agent outside Kandev a scoped HTTPS API, a portable skill, and a remote CLI for discovery and task submission."
+description: "Delegate scoped HTTPS access to tasks, sessions, workspaces, workflows, and agent profiles."
 status: experimental
 ---
 
 # External agent access
 
-External agent access lets an agent outside Kandev discover one workspace and
-submit tasks through ordinary HTTPS. The agent does not need a local Kandev
-runtime or an MCP connection. It needs an HTTPS URL, a scoped token, and the
-portable skill.
+External agent access lets an application outside Kandev use a scoped HTTP
+API. It can submit and manage work within the workspaces and actions selected
+by the token owner. Connect through HTTPS without installing a Kandev runtime
+or MCP client.
 
-This surface is experimental. It creates tasks and reads status. It does not
-edit tasks, send session messages, stop runs, or manage Office runner
-assignment.
+This surface is experimental. The API follows the owner's current account and
+workspace permissions on every request. Access changes take effect even when
+the token stays active.
 
 ## Before you start
 
-1. Enable **Authentication & users** under `Settings > System > Feature Toggles`
-   and finish the setup wizard. External routes return `404` until then.
-2. Confirm the Kandev origin is reachable over HTTPS. A reverse proxy or
-   Cloudflare Tunnel can publish only `/api/v1/external/`.
-3. Decide which workspace the agent may use. The token is bound to that one
-   workspace.
+1. Enable **Authentication & users** under **Settings > System > Feature
+   Toggles** and complete setup. External routes return `404` until
+   authentication is enabled.
+2. Make the Kandev origin reachable over HTTPS. A reverse proxy or Cloudflare
+   Tunnel can expose only `/api/v1/external/`.
+3. Decide which workspaces and actions the client needs. Give it the smallest
+   set that supports the task.
 
-## Create a token
+## Create and rotate a token
 
-Open `Settings > Account > API Tokens`, choose **External agent**, then select:
+Open **Settings > Account > API Tokens**, choose **External agent**, and set a
+name, workspace reach, access level, and, for Manage Kandev, the required
+actions.
 
-- **Name**: a label such as `Dot` or `Release bot`.
-- **Workspace**: the one workspace the agent may reach.
-- **Access**: one of the levels below.
+### Workspace reach
 
-| Access | What the agent can do |
+| Choice | Effect |
 | --- | --- |
-| Read only | Discover the workspace, task options, and tasks |
-| Submit tasks | Read, and create tasks |
-| Submit tasks and request launch | Read, create, and request an explicit Kanban launch at creation |
+| Selected workspaces | The token can reach only the listed workspaces. Each must be accessible when the token is issued. |
+| All workspaces I can access | The token follows the owner's current workspace access. Later shares and revocations affect it. |
 
-Both submission levels can trigger the destination workflow's configured
-automation. The higher level also permits `start_agent: true` when the selected
-agent profile is eligible.
+An all-accessible token with the `workspaces` grant can create a personal
+workspace under the account's normal workspace-creation rules. A token with
+only `agent_profiles` can use organization-wide profile operations without
+existing workspaces only when the account has organization configuration
+authority.
 
-The token is shown once and expires 30 days after issuance. The list shows its
-workspace, access, expiration, and any inactive status. Revoke a token
-immediately if it may have leaked. To rotate, create a replacement token,
-update the agent, verify discovery, then revoke the old token.
+### Access and management grants
 
-## Connect the agent
+| Access or grant | Allows |
+| --- | --- |
+| Read only | Discover reachable workspaces and read task status. |
+| Submit tasks | Read and submit tasks. Submission can trigger configured workflow automation. |
+| Submit tasks and request launch | Also request an explicit eligible Kanban launch when creating a task. |
+| `tasks` | Submit, edit, move, transfer, archive, and restore tasks. |
+| `sessions` | Start, resume, message, and stop sessions. List and resolve ordinary clarification questions. |
+| `workspaces` | Create, read, and edit workspaces, workflows, and steps. |
+| `agent_profiles` | Manage global and workspace-owned Office profiles where the account has authority. |
+| `configure_execution` | Change execution-related settings when used with `workspaces` or `agent_profiles`. This is a separate opt-in. |
+| `delete` | Permanently delete eligible tasks, workspaces, workflows, steps, and profiles with the matching base grant. This is a separate opt-in. |
 
-Provide two environment variables. Never put the token in a URL or a prompt.
+Manage Kandev requires at least one base grant: `tasks`, `sessions`,
+`workspaces`, or `agent_profiles`. Configure agent execution and Permanent
+deletion start unchecked. A profile reference in an Office profile create
+requires `configure_execution`.
+
+Execution settings control later runs. When a workspace uses a local executor,
+an agent can run commands on the Kandev host under that policy. The external
+API exposes no terminal or file operations. Deletion can remove the
+resources listed above, so review native confirmation and cleanup responses
+before continuing.
+
+The token is shown once and expires 30 days after issuance. Copy it to the
+client's secret store. To rotate it, issue a replacement, verify discovery
+with the replacement, then revoke the old token. Revoke a token immediately if
+it may have leaked.
+
+## Connect a client
+
+Set the origin and token in the client's environment. Do not put the token in
+a URL, task description, prompt, or source file.
 
 ```bash
 export KANDEV_REMOTE_URL="https://kandev.example.com"
 export KANDEV_AGENT_TOKEN="kandev_agent_..."
 ```
 
-The API prefix is `/api/v1/external`. A first request proves the connection:
+The API base is `$KANDEV_REMOTE_URL/api/v1/external`. Start with rights and
+workspace discovery:
 
 ```bash
-curl -sS \
-  -H "Authorization: Bearer $KANDEV_AGENT_TOKEN" \
+curl -sS -H "Authorization: Bearer $KANDEV_AGENT_TOKEN" \
+  "$KANDEV_REMOTE_URL/api/v1/external/capabilities"
+
+curl -sS -H "Authorization: Bearer $KANDEV_AGENT_TOKEN" \
   "$KANDEV_REMOTE_URL/api/v1/external/workspaces"
 ```
 
-A successful response contains the bound workspace. An empty list means the
-workspace is gone or no longer accessible.
-
-The agent can call the API with any HTTP client. The portable skill in
-[`skills/kandev-external`](https://github.com/kdlbs/kandev/tree/main/skills/kandev-external)
-describes discovery, submission, retries, and status polling. Download the ZIP
-from the release that matches the installed Kandev version, or use the raw
-skill files for an npm Nightly. `kandev remote openapi` prints the same release
-schema offline.
-
-## Download the release assets
-
-Each Stable release publishes:
-
-- `kandev-external-skill.zip`, containing `kandev-external/SKILL.md`,
-  `references/api.md`, and `references/openapi.yaml`.
-- `kandev-external-openapi.yaml`, the same schema as a standalone file.
-
-Download them from the GitHub release for the version shown in
-`kandev --version`. The CLI export and the published YAML are generated from
-the same source revision, so they match byte for byte.
-
-For an npm Nightly, read `commit` from `kandev --version --json` and fetch the
-matching raw files:
+Follow `next_cursor` when the response is paginated. Then read task options:
 
 ```bash
-COMMIT="$(kandev --version --json | jq -r .commit)"
-BASE="https://raw.githubusercontent.com/kdlbs/kandev/$COMMIT"
-mkdir -p kandev-external/references
-curl -fsSL "$BASE/skills/kandev-external/SKILL.md" -o kandev-external/SKILL.md
-curl -fsSL "$BASE/skills/kandev-external/references/api.md" -o kandev-external/references/api.md
-curl -fsSL "$BASE/apps/backend/internal/externalagent/apiv1/openapi.yaml" \
-  -o kandev-external/references/openapi.yaml
-```
-
-If `jq` is unavailable, read the `commit` field with any JSON parser.
-
-## Submit a task
-
-Discover IDs before writing:
-
-```bash
-curl -sS \
-  -H "Authorization: Bearer $KANDEV_AGENT_TOKEN" \
+curl -sS -H "Authorization: Bearer $KANDEV_AGENT_TOKEN" \
   "$KANDEV_REMOTE_URL/api/v1/external/workspaces/$WORKSPACE_ID/task-options"
 ```
 
-Then submit a Kanban task:
+The `capabilities` operation list is current when read. Kandev rechecks the
+token grant and account permission for every later operation. An inaccessible
+resource returns the same `404` as an unknown resource.
+
+## Submit a task
+
+Use `external_id` as a stable caller-supplied ID for one unit of work. For a
+new task, provide a title and either a Kanban `workflow_id` or an Office
+`project_id`. Use `repository_ids` only for Kanban.
 
 ```bash
 curl -sS -X POST \
@@ -127,47 +126,95 @@ curl -sS -X POST \
   }'
 ```
 
-For Office, send `project_id` or the workspace's Office `workflow_id` instead of a Kanban workflow, and do not send `repository_ids`.
+Task creation can trigger configured workflow automation. To request an
+explicit Kanban launch, send `start_agent: true`, an eligible
+`agent_profile_id`, and a non-empty `description`. The description becomes the
+initial prompt. A `create_and_start` token can request this launch. Under
+Manage Kandev, both `tasks` and `sessions` grants are required.
 
-A submission can trigger the destination workflow's configured automation even
-without `start_agent`. An explicit Kanban launch adds `start_agent: true` and
-`agent_profile_id`, requires the higher access level, and uses the description
-as the initial prompt.
+A retry with the same `external_id` returns the existing task with
+`deduplicated: true`. `creation_complete: false` means Kandev accepted the task
+while synchronous setup was still running. Read the task after this response.
+Keep the same ID for another retry.
 
-### Retries
+## Manage resources
 
-Keep `external_id` stable for the same unit of work. A retry with the same ID
-returns the existing task with `deduplicated: true`, even if other fields are
-missing or differ. Concurrent requests with that ID create at most one task.
-`creation_complete: false` means the task was accepted but its synchronous setup
-had not settled. Read it by ID instead of creating a replacement.
+The OpenAPI contract is available in
+[the external API schema](https://github.com/kdlbs/kandev/blob/main/apps/backend/internal/externalagent/apiv1/openapi.yaml).
+The release-matched portable skill lists all request fields and retry rules.
+The main operation groups are:
 
-## CLI
+| Resource | Operations |
+| --- | --- |
+| Workspaces | Create, read, update, and delete workspaces. Workspace deletion uses the current name and native cleanup. |
+| Workflows and steps | List, create, update, reorder, and delete workflows and steps. Execution changes need `configure_execution`, and deletes need `delete`. |
+| Tasks | List active or archived tasks, read, edit, move, transfer, archive, restore, preflight deletion, and delete. |
+| Sessions | List sessions, request start or resume, send follow-up messages, read message receipts, and stop a turn. |
+| Questions | List pending ordinary clarification bundles and answer or reject a bundle. |
+| Agent profiles | Discover global agents, manage global profiles, and manage Office profiles in reachable workspaces. |
 
-The native `kandev remote` command uses the same URL and token:
+Transfer requires `idempotency_key`, expected source placement, and a
+destination. Reuse the same key to recover an uncertain committed transfer
+receipt. After a deliberate native rejection, correct the request and use a
+fresh key.
+
+Session messages require the observed `session_incarnation_id` and a stable
+`client_message_id`. After a timeout, query the receipt with the same message
+ID and incarnation. Identical retries return the recorded result. Changed
+content with the same ID conflicts. Stop targets only the active turn
+identified by the observed `expected_turn_id` and session incarnation.
+
+Task deletion uses `POST .../delete-preflight` followed by `DELETE` with the
+returned ID in `X-Kandev-Task-Delete-Confirmation`. Send the same cleanup
+options at commit. A missing preview returns `428`. An expired or stale
+preview returns `409`. The delete result reports deleted tasks and any pending
+cleanup. If the response is lost, read the task and cleanup result before
+requesting another preview.
+
+Workspace and workflow PATCH routes accept optional `expected_updated_at` from
+the read response. Re-read and reconcile after a `409`. For other uncertain
+writes, read the resource or operation receipt before starting another write.
+
+## Use the native CLI
+
+Use the native `kandev remote` command to call this API with the same URL and
+token. Remote commands run independently of the local backend. Structured
+request bodies use JSON files.
 
 ```bash
+kandev remote capabilities
 kandev remote workspaces list
 kandev remote task-options --workspace "$WORKSPACE_ID"
+kandev remote tasks list --workspace "$WORKSPACE_ID" --archive active
 kandev remote tasks create --workspace "$WORKSPACE_ID" \
   --title "Fix the login redirect" --external-id issue-123 \
   --workflow "$WORKFLOW_ID" --repository "$REPOSITORY_ID"
-kandev remote tasks get --workspace "$WORKSPACE_ID" --id "$TASK_ID"
+kandev remote tasks transfer --workspace "$WORKSPACE_ID" --id "$TASK_ID" \
+  --body-file ./transfer.json
+kandev remote sessions message --workspace "$WORKSPACE_ID" \
+  --task "$TASK_ID" --session "$SESSION_ID" --body-file ./message.json
+kandev remote profiles office list --workspace "$WORKSPACE_ID"
 kandev remote openapi
 ```
 
-Successful HTTP commands print one JSON result to stdout. Failures print a
-bounded diagnostic to stderr and exit nonzero. The command reads
-`KANDEV_REMOTE_URL` and `KANDEV_AGENT_TOKEN`; it never starts a local runtime.
-HTTPS is required except for a numeric loopback HTTP origin.
+Successful HTTP commands print one JSON result to stdout. Request failures
+print bounded, credential-free diagnostics to stderr and exit `1`. Usage
+errors exit `2`. `kandev remote openapi` prints this release's schema offline.
+For Cloudflare Access service auth, set `CF_ACCESS_CLIENT_ID` and
+`CF_ACCESS_CLIENT_SECRET` together.
+
+Download `kandev-external-skill.zip` and `kandev-external-openapi.yaml` from
+the Stable release matching `kandev --version`. The CLI's offline OpenAPI
+output and the published YAML come from the same source schema. For npm
+Nightlies, use the commit printed by `kandev --version --json` to fetch the
+matching raw skill and OpenAPI files.
 
 ## Publish only the external prefix
 
-Point an HTTPS reverse proxy or tunnel at the Kandev backend and expose only
-`/api/v1/external/`. Return `404` for every other path on that hostname.
-
-A locally managed Cloudflare Tunnel can use these ingress rules. Place them
-before broader hostname rules.
+Point an HTTPS reverse proxy or tunnel at the Kandev backend. Expose only
+`/api/v1/external/` and return `404` for every other path on that hostname.
+For a locally managed Cloudflare Tunnel, put the specific rule before broader
+hostname rules:
 
 ```yaml
 ingress:
@@ -179,45 +226,51 @@ ingress:
   - service: http_status:404
 ```
 
-Keep the Kandev origin private. If the hostname uses Cloudflare Access, create a
-Service Auth policy and give the agent a service token. The agent sends two
-extra headers; `Authorization` still carries the Kandev token.
-
-```http
-CF-Access-Client-Id: <service token ID>
-CF-Access-Client-Secret: <service token secret>
-Authorization: Bearer <KANDEV_AGENT_TOKEN>
-```
-
-Cloudflare grants network access. The Kandev token still decides which workspace
-and operations the agent may use. Rotate the service token and the Kandev token
-independently.
+Keep the Kandev origin private. If Cloudflare Access is enabled, use a Service
+Auth policy. It provides network access. The Kandev token controls workspace
+reach and actions. Rotate the service token and Kandev token independently.
 
 ## Rate limits and capacity
 
-Protect the task collection with proxy rate limiting. For Cloudflare WAF, match
-the task collection path and constrain the rule to `POST` where the plan
-supports method filtering. Return `429` with `Retry-After` when possible. The
-skill backs off, honors `Retry-After`, and retries a create with the same
-`external_id`.
+Apply proxy rate limits to external writes, including task submission and
+transfer, session messages, question responses, configuration changes, and
+task deletion preflight and commit. If the proxy supports it, limit by the
+authenticated client identity. Return `429` with `Retry-After` when possible.
+Clients must honor that delay and use the operation's stable retry ID.
 
-Kandev admission still applies: a create can wait for workflow capacity,
-Office scheduling, or an available executor. Task creation success does not
-promise that an agent starts immediately.
+Kandev admission also applies. A task or session request can wait for
+workflow capacity, Office scheduling, or an available executor. A successful
+task request can remain queued before an agent starts. A full session queue
+can return `429`.
+
+## Audit and retention
+
+Accepted external mutations are written to backend structured logs with the
+token ID, account owner, operation, resource IDs, and result. The event names
+include `external_agent.task_management`,
+`external_agent.resource_management`, `external_agent.session_management`,
+and `external_agent.profile_management`. Events omit raw credentials, request
+bodies, prompts, question answers, profile secrets, and local paths. These
+Use these logs for operator attribution. Kandev exposes no complete
+user-facing audit log.
+
+Backend file logs retain up to 256 MiB and a maximum age of three UTC days.
+Retention for stdout and stderr is controlled by the service manager,
+container runtime, or log platform. See [backend log retention](operations.md#backend-delivery-retention).
 
 ## Troubleshooting
 
-| Symptom | Check |
+| Status or symptom | Check |
 | --- | --- |
-| `404` on every external request | Authentication is disabled, setup is incomplete, or the proxy path is wrong |
-| `401` | Token is missing, expired, revoked, or copied incorrectly |
-| `403` | The token access level or the user's current workspace permission is insufficient |
-| Empty workspace list | The workspace was deleted or the user lost access |
-| `409` | Office project membership changed during creation; retry the same request with the same `external_id` |
-| `500` | Internal discovery or creation failure; retry after checking the backend log |
-| `503` with `persistence_unavailable` | Credential storage could not be read; retry after storage recovers |
-| Browser HTML instead of JSON | The proxy is not routing the external prefix to the backend |
+| `404` on every external request | Authentication is disabled, setup is incomplete, or the proxy path is wrong. |
+| `401` | Token is missing, expired, revoked, or copied incorrectly. |
+| `403` | The token grant or the owner's current permission is insufficient. |
+| Empty workspace list | The owner has no currently reachable workspace in the token scope. |
+| `409` | Re-read the resource, check its version, or obtain a fresh delete preview. For transfer, follow the idempotency-key rule. |
+| `428` | Obtain a current task-delete preview. |
+| `429` | Honor `Retry-After` and reduce request rate. |
+| `500` or `503` | Check backend and persistence health. Retry after recovery. |
+| Browser HTML response | Route the external prefix to the backend in the proxy. |
 
-Failed credential reads are logged as `auth.credential_lookup_failed` with the
-credential kind, operation, and error category. Raw tokens, headers, prompts,
-and database error text are not logged.
+Failed credential reads use the existing authentication logs. External
+management events omit raw tokens, headers, prompts, and database error text.

@@ -52,6 +52,8 @@ import (
 	"github.com/kandev/kandev/internal/entityrefs"
 	"github.com/kandev/kandev/internal/events/bus"
 	reachabilitypkg "github.com/kandev/kandev/internal/executors/reachability"
+	externalprofiles "github.com/kandev/kandev/internal/externalagent/profiles"
+	externalsessions "github.com/kandev/kandev/internal/externalagent/sessions"
 	"github.com/kandev/kandev/internal/failedinbox"
 	gateways "github.com/kandev/kandev/internal/gateway/websocket"
 	"github.com/kandev/kandev/internal/github"
@@ -1373,7 +1375,7 @@ func registerRoutes(p routeParams) {
 	}
 
 	p.gateway.SetupRoutes(p.router)
-	registerTaskRoutes(p, planService, handoffSvc)
+	registerTaskRoutes(p, planService, handoffSvc, clarificationResolver)
 	registerSecondaryRoutes(p, workflowCtrl, clarificationStore, clarificationCanceller, clarificationResolver, planService, handoffSvc)
 	if p.authSvc != nil {
 		authhttpapi.RegisterRoutes(p.router, p.authSvc, p.services.SessionHostnameResolver, p.log)
@@ -1769,13 +1771,54 @@ func resolveRepositoryIDForSessionSubpath(ctx context.Context, taskRepo *sqliter
 	return ""
 }
 
-// registerTaskRoutes registers all task-related HTTP and WebSocket routes.
-func registerTaskRoutes(p routeParams, planService *taskservice.PlanService, handoffSvc *taskservice.HandoffService) {
-	if attachmentSvc := p.taskSvc.AttachmentService(); attachmentSvc != nil {
-		taskhandlers.RegisterAttachmentRoutes(p.router, attachmentSvc, p.log)
-	} else {
-		p.log.Warn("prompt attachment routes disabled: attachment service is unavailable")
+func configureExternalManagementRoutes(
+	p routeParams,
+	taskH *taskhandlers.TaskHandlers,
+	clarificationResolvers ...*clarification.Resolver,
+) {
+	if p.authSvc == nil {
+		return
 	}
+	var agents taskhandlers.ExternalAgentAgentLister
+	if p.agentSettingsController != nil {
+		agents = p.agentSettingsController
+	}
+	var projects taskhandlers.ExternalAgentProjectLister
+	if p.services != nil && p.services.OfficeSvcs != nil && p.services.OfficeSvcs.Projects != nil {
+		projects = externalAgentProjectAdapter{projects: p.services.OfficeSvcs.Projects}
+	}
+	taskH.SetExternalAgentDependencies(agents, projects)
+	var clarificationResolver *clarification.Resolver
+	if len(clarificationResolvers) > 0 {
+		clarificationResolver = clarificationResolvers[0]
+	}
+	taskH.SetExternalManagementSessionService(externalsessions.NewService(
+		p.taskSvc, p.orchestratorSvc, p.orchestratorSvc, p.taskRepo, clarificationResolver,
+	))
+	workflowCtrl := workflowcontroller.NewController(p.services.Workflow)
+	taskH.SetExternalManagementResources(taskhandlers.NewExternalManagementResources(
+		p.taskSvc, workflowCtrl, p.eventBus,
+	))
+	if p.agentSettingsController != nil {
+		var officeProfiles externalprofiles.OfficeAgents
+		if p.services != nil && p.services.OfficeSvcs != nil {
+			officeProfiles = p.services.OfficeSvcs.Agents
+		}
+		profileEvents := agentsettingshandlers.NewHandlers(
+			p.agentSettingsController, p.gateway.Hub, p.log, p.interimSettingsInterlockToken,
+		)
+		taskH.SetExternalManagementProfileService(externalprofiles.NewService(
+			p.agentSettingsController,
+			officeProfiles,
+			externalProfileOrganizationAccess{},
+			externalProfileWorkspaceAccess{tasks: p.taskSvc},
+			profileEvents,
+		))
+	}
+	registerExternalAgentAPI(p, taskH)
+}
+
+func registerWorkspaceAndWorkflowRoutes(p routeParams) {
 	taskhandlers.RegisterWorkspaceRoutes(p.router, p.gateway.Dispatcher, p.taskSvc, p.log)
 	if p.features.IntegratedControl {
 		taskhandlers.RegisterWorkspaceOverviewRoutes(
@@ -1798,7 +1841,9 @@ func registerTaskRoutes(p routeParams, planService *taskservice.PlanService, han
 	workflowH := taskhandlers.RegisterWorkflowRoutes(p.router, p.gateway.Dispatcher, p.taskSvc, p.services.Workflow, p.log)
 	workflowH.SetForegroundActivityProvider(p.orchestratorSvc)
 	workflowH.SetTaskParkedProvider(p.orchestratorSvc)
-	taskH := taskhandlers.RegisterTaskRoutes(p.router, p.gateway.Dispatcher, p.taskSvc, p.orchestratorSvc, p.taskRepo, planService, p.log)
+}
+
+func configureTaskHandler(p routeParams, taskH *taskhandlers.TaskHandlers, handoffSvc *taskservice.HandoffService) {
 	configureWorkspaceAdoptionCaller(taskH)
 	taskH.SetBackgroundWorkEnabled(p.features.AgentBackgroundWork)
 	if p.services != nil && p.services.User != nil {
@@ -1832,18 +1877,24 @@ func registerTaskRoutes(p routeParams, planService *taskservice.PlanService, han
 			}
 		})
 	}
-	if p.authSvc != nil {
-		var agents taskhandlers.ExternalAgentAgentLister
-		if p.agentSettingsController != nil {
-			agents = p.agentSettingsController
-		}
-		var projects taskhandlers.ExternalAgentProjectLister
-		if p.services != nil && p.services.OfficeSvcs != nil && p.services.OfficeSvcs.Projects != nil {
-			projects = externalAgentProjectAdapter{projects: p.services.OfficeSvcs.Projects}
-		}
-		taskH.SetExternalAgentDependencies(agents, projects)
-		registerExternalAgentAPI(p, taskH)
+}
+
+// registerTaskRoutes registers all task-related HTTP and WebSocket routes.
+func registerTaskRoutes(
+	p routeParams,
+	planService *taskservice.PlanService,
+	handoffSvc *taskservice.HandoffService,
+	clarificationResolvers ...*clarification.Resolver,
+) {
+	if attachmentSvc := p.taskSvc.AttachmentService(); attachmentSvc != nil {
+		taskhandlers.RegisterAttachmentRoutes(p.router, attachmentSvc, p.log)
+	} else {
+		p.log.Warn("prompt attachment routes disabled: attachment service is unavailable")
 	}
+	registerWorkspaceAndWorkflowRoutes(p)
+	taskH := taskhandlers.RegisterTaskRoutes(p.router, p.gateway.Dispatcher, p.taskSvc, p.orchestratorSvc, p.taskRepo, planService, p.log)
+	configureTaskHandler(p, taskH, handoffSvc)
+	configureExternalManagementRoutes(p, taskH, clarificationResolvers...)
 	taskhandlers.RegisterRepositoryRoutes(p.router, p.gateway.Dispatcher, p.taskSvc, p.log)
 	taskhandlers.RegisterRepositorySetRoutes(p.router, p.gateway.Dispatcher, p.taskSvc, p.log)
 	taskhandlers.RegisterRepositoryBranchPolicyRoutes(p.router, p.gateway.Dispatcher, p.taskSvc, p.log)

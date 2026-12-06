@@ -18,6 +18,10 @@ Integrations defines the external HTTP contract and portable skill. Auth verifie
 the credential and supplies the user's current identity. Tasks, Agents, and
 Office supply the resources and perform the work. [Transport decision](../../../decisions/2026-12-04-external-agent-http-access.md)
 
+This design covers the original single-workspace access levels and operation
+contracts. [External management](external-management.md) adds broader grants
+and management operations to the same API.
+
 | Requirement | Design section |
 | --- | --- |
 | `REQ-INTEGRATIONS-EXTERNAL-AGENT-ACCESS-001` | [Token authority](#token-authority), [Account settings](#account-settings) |

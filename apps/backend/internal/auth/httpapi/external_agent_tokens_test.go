@@ -103,6 +103,101 @@ func TestExternalAgentTokenHTTPIssuance(t *testing.T) {
 	}
 }
 
+func TestExternalAgentTokenHTTPIssuanceWithExtendedGrant(t *testing.T) {
+	router, svc := newAPIFixture(t, true)
+	allowWrite := true
+	svc.SetExternalWorkspaceAccess(&auth.ExternalWorkspaceAccess{
+		Authorize: func(_ context.Context, workspaceID string, scope authz.Scope) error {
+			if scope == authz.ScopeTaskWrite && workspaceID == "ws-read-only" ||
+				!allowWrite && scope != authz.ScopeWorkspaceRead {
+				return auth.ErrExternalAgentWorkspaceForbidden
+			}
+			return nil
+		},
+		Lookup: func(_ context.Context, workspaceID string) (string, bool, error) {
+			return "Name " + workspaceID, workspaceID != "ws-missing", nil
+		},
+		List: func(context.Context) ([]auth.ExternalWorkspace, error) {
+			return []auth.ExternalWorkspace{
+				{ID: "ws-b", Name: "Name ws-b"},
+				{ID: "ws-a", Name: "Name ws-a"},
+			}, nil
+		},
+	})
+	client := &apiClient{t: t, router: router}
+	setupOn(t, client, "")
+
+	rec := client.do(http.MethodPost, "/api/v1/auth/external-agent-tokens", map[string]any{
+		"name":              "Manager",
+		"workspace_scope":   map[string]any{"mode": "selected", "workspace_ids": []string{"ws-b", "ws-a"}},
+		"access":            store.ExternalAgentAccessManage,
+		"management_grants": []string{store.ExternalAgentGrantTasks, store.ExternalAgentGrantSessions},
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("extended mint status = %d body=%s", rec.Code, rec.Body.String())
+	}
+	var minted struct {
+		Token  string `json:"token"`
+		Record struct {
+			WorkspaceID               *string                            `json:"workspace_id"`
+			WorkspaceScope            *store.ExternalAgentWorkspaceScope `json:"workspace_scope"`
+			ManagementGrants          []string                           `json:"management_grants"`
+			WorkspaceNames            []string                           `json:"workspace_names"`
+			UnavailableWorkspaceCount int                                `json:"unavailable_workspace_count"`
+			CanManage                 *bool                              `json:"can_manage"`
+			Access                    string                             `json:"access"`
+		} `json:"record"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &minted); err != nil {
+		t.Fatal(err)
+	}
+	if minted.Token == "" || minted.Record.WorkspaceID != nil || minted.Record.Access != store.ExternalAgentAccessManage ||
+		minted.Record.WorkspaceScope == nil || minted.Record.WorkspaceScope.Mode != store.ExternalAgentWorkspaceModeSelected ||
+		len(minted.Record.WorkspaceScope.WorkspaceIDs) != 2 || minted.Record.WorkspaceScope.WorkspaceIDs[0] != "ws-a" ||
+		len(minted.Record.ManagementGrants) != 2 || len(minted.Record.WorkspaceNames) != 2 ||
+		minted.Record.WorkspaceNames[0] != "Name ws-a" || minted.Record.UnavailableWorkspaceCount != 0 ||
+		minted.Record.CanManage == nil || !*minted.Record.CanManage {
+		t.Fatalf("extended record = %+v", minted.Record)
+	}
+
+	for _, body := range []map[string]any{
+		{
+			"name": "Missing base", "workspace_scope": map[string]any{"mode": "selected", "workspace_ids": []string{"ws-a"}},
+			"access": store.ExternalAgentAccessManage, "management_grants": []string{store.ExternalAgentGrantDelete},
+		},
+		{
+			"name": "Conflicting scope", "workspace_id": "ws-a",
+			"workspace_scope": map[string]any{"mode": "selected", "workspace_ids": []string{"ws-a"}}, "access": store.ExternalAgentAccessRead,
+		},
+	} {
+		rec = client.do(http.MethodPost, "/api/v1/auth/external-agent-tokens", body)
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("invalid extended mint status = %d body=%s", rec.Code, rec.Body.String())
+		}
+	}
+
+	allowWrite = false
+	rec = client.do(http.MethodGet, "/api/v1/auth/tokens", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("token list after permission loss status = %d body=%s", rec.Code, rec.Body.String())
+	}
+	var listed struct {
+		Tokens []struct {
+			Name      string `json:"name"`
+			CanManage *bool  `json:"can_manage"`
+			Status    string `json:"status"`
+		} `json:"tokens"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &listed); err != nil {
+		t.Fatal(err)
+	}
+	for _, token := range listed.Tokens {
+		if token.Name == "Manager" && (token.CanManage == nil || *token.CanManage || token.Status != store.ExternalAgentStatusActive) {
+			t.Fatalf("permission-loss record = %+v", token)
+		}
+	}
+}
+
 func TestExternalAgentTokenHTTPIssuanceDisabledAuth(t *testing.T) {
 	router, _ := newAPIFixture(t, false)
 	client := &apiClient{t: t, router: router}

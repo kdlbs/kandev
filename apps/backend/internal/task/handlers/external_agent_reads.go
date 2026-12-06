@@ -4,9 +4,11 @@ import (
 	"errors"
 	"math"
 	"net/http"
+	"sort"
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/externalagent/apiv1"
 	taskmodels "github.com/kandev/kandev/internal/task/models"
@@ -21,11 +23,54 @@ const (
 )
 
 // ListWorkspaces implements GET /workspaces.
-func (h *TaskHandlers) ListWorkspaces(c *gin.Context) {
+func (h *TaskHandlers) ListWorkspaces(c *gin.Context, params apiv1.ListWorkspacesParams) {
 	_, binding, ok := h.externalBinding(c)
 	if !ok {
 		return
 	}
+	if !binding.Extended {
+		h.listLegacyExternalWorkspace(c, binding)
+		return
+	}
+	limit := externalDefaultPageSize
+	if params.Limit != nil {
+		limit = *params.Limit
+	}
+	cursor := ""
+	if params.Cursor != nil {
+		cursor = *params.Cursor
+	}
+	if limit < 1 || limit > externalMaxPageSize || params.Cursor != nil && cursor == "" {
+		writeExternalError(c, http.StatusBadRequest, "limit must be between 1 and 100 and cursor must not be empty")
+		return
+	}
+	visible, err := h.externalVisibleWorkspaces(c, binding)
+	if err != nil {
+		h.writeExternalServiceError(c, err)
+		return
+	}
+	start := workspaceCursorIndex(visible, cursor)
+	end := min(start+limit, len(visible))
+	page := make([]apiv1.Workspace, 0, end-start)
+	for _, workspace := range visible[start:end] {
+		operations, err := h.externalWorkspaceOperations(c, binding, workspace.ID)
+		if err != nil {
+			h.writeExternalServiceError(c, err)
+			return
+		}
+		projected := externalWorkspace(workspace)
+		projected.Operations = &operations
+		page = append(page, projected)
+	}
+	response := apiv1.WorkspacesResponse{Workspaces: page}
+	if end < len(visible) {
+		cursor := visible[end-1].ID
+		response.NextCursor = &cursor
+	}
+	c.JSON(http.StatusOK, response)
+}
+
+func (h *TaskHandlers) listLegacyExternalWorkspace(c *gin.Context, binding authn.ExternalAgentBinding) {
 	workspaces := make([]apiv1.Workspace, 0, 1)
 	workspace, err := h.service.GetWorkspace(c.Request.Context(), binding.WorkspaceID)
 	if err != nil {
@@ -40,6 +85,263 @@ func (h *TaskHandlers) ListWorkspaces(c *gin.Context) {
 		workspaces = append(workspaces, externalWorkspace(workspace))
 	}
 	c.JSON(http.StatusOK, apiv1.WorkspacesResponse{Workspaces: workspaces})
+}
+
+func (h *TaskHandlers) GetCapabilities(c *gin.Context) {
+	identity, binding, ok := h.externalBinding(c)
+	if !ok {
+		return
+	}
+	visible, err := h.externalVisibleWorkspaces(c, binding)
+	if err != nil {
+		h.writeExternalServiceError(c, err)
+		return
+	}
+	accessibleIDs := make([]string, 0, len(visible))
+	readOperations := []string{"getCapabilities", "listWorkspaces"}
+	writeOperations := []string{}
+	for _, workspace := range visible {
+		accessibleIDs = append(accessibleIDs, workspace.ID)
+		operations, err := h.externalWorkspaceOperations(c, binding, workspace.ID)
+		if err != nil {
+			h.writeExternalServiceError(c, err)
+			return
+		}
+		if len(operations.Read) > 0 {
+			readOperations = append(readOperations, operations.Read...)
+		}
+		writeOperations = append(writeOperations, operations.Write...)
+	}
+	if binding.AllowsManagement("workspaces") &&
+		binding.WorkspaceMode == authn.ExternalAgentWorkspaceModeAllAccessible {
+		writeOperations = append(writeOperations, "createWorkspace")
+	}
+	organizationRead, organizationWrite := externalOrganizationProfileOperations(identity, binding)
+	readOperations = uniqueSortedStrings(readOperations)
+	writeOperations = uniqueSortedStrings(writeOperations)
+	organizationRead = uniqueSortedStrings(organizationRead)
+	organizationWrite = uniqueSortedStrings(organizationWrite)
+	workspaceScope := apiv1.WorkspaceScope{Mode: apiv1.WorkspaceScopeMode(binding.WorkspaceMode)}
+	if binding.WorkspaceMode == authn.ExternalAgentWorkspaceModeSelected {
+		workspaceScope.WorkspaceIds = &accessibleIDs
+	}
+	managementGrants := make([]apiv1.CapabilitiesResponseManagementGrants, 0, len(binding.ManagementGrants))
+	for _, grant := range binding.ManagementGrants {
+		managementGrants = append(managementGrants, apiv1.CapabilitiesResponseManagementGrants(grant))
+	}
+	c.JSON(http.StatusOK, apiv1.CapabilitiesResponse{
+		Access:                 apiv1.CapabilitiesResponseAccess(binding.Access),
+		WorkspaceScope:         workspaceScope,
+		ManagementGrants:       managementGrants,
+		AccessibleWorkspaceIds: accessibleIDs,
+		Operations: apiv1.ExternalOperations{
+			Read: readOperations, Write: writeOperations,
+			OrganizationRead: organizationRead, OrganizationWrite: organizationWrite,
+		},
+	})
+}
+
+func (h *TaskHandlers) externalVisibleWorkspaces(
+	c *gin.Context, binding authn.ExternalAgentBinding,
+) ([]*taskmodels.Workspace, error) {
+	workspaces, err := h.service.ListWorkspaces(c.Request.Context())
+	if err != nil {
+		return nil, err
+	}
+	visible := make([]*taskmodels.Workspace, 0, len(workspaces))
+	for _, workspace := range workspaces {
+		if workspace != nil && binding.AllowsWorkspace(workspace.ID) {
+			visible = append(visible, workspace)
+		}
+	}
+	sort.Slice(visible, func(i, j int) bool { return visible[i].ID < visible[j].ID })
+	return visible, nil
+}
+
+func workspaceCursorIndex(workspaces []*taskmodels.Workspace, cursor string) int {
+	return sort.Search(len(workspaces), func(i int) bool { return workspaces[i].ID > cursor })
+}
+
+func (h *TaskHandlers) externalWorkspaceOperations(
+	c *gin.Context, binding authn.ExternalAgentBinding, workspaceID string,
+) (apiv1.WorkspaceOperations, error) {
+	readable, err := h.externalScopeAvailable(c, workspaceID, authz.ScopeWorkspaceRead)
+	if err != nil {
+		return apiv1.WorkspaceOperations{}, err
+	}
+	operations := apiv1.WorkspaceOperations{Read: []string{}, Write: []string{}}
+	if readable {
+		operations.Read = []string{"getTaskOptions", "getTask", "listTasks"}
+	}
+	if !readable {
+		return operations, nil
+	}
+	if binding.AllowsManagement("workspaces") {
+		if err := h.appendExternalWorkspaceOperations(c, binding, workspaceID, &operations); err != nil {
+			return apiv1.WorkspaceOperations{}, err
+		}
+	}
+	if err := h.appendExternalSessionOperations(c, binding, workspaceID, &operations); err != nil {
+		return apiv1.WorkspaceOperations{}, err
+	}
+	if err := h.appendExternalTaskOperations(c, binding, workspaceID, &operations); err != nil {
+		return apiv1.WorkspaceOperations{}, err
+	}
+	if err := h.appendExternalProfileOperations(c, binding, workspaceID, &operations); err != nil {
+		return apiv1.WorkspaceOperations{}, err
+	}
+	operations.Write = uniqueSortedStrings(operations.Write)
+	return operations, nil
+}
+
+func (h *TaskHandlers) appendExternalSessionOperations(
+	c *gin.Context,
+	binding authn.ExternalAgentBinding,
+	workspaceID string,
+	operations *apiv1.WorkspaceOperations,
+) error {
+	if !binding.AllowsManagement("sessions") {
+		return nil
+	}
+	operations.Read = append(operations.Read, "listTaskSessions", "listQuestions")
+	canPrompt, err := h.externalScopeAvailable(c, workspaceID, authz.ScopeSessionPrompt)
+	if err != nil {
+		return err
+	}
+	if canPrompt {
+		operations.Read = append(operations.Read, "getTaskMessageReceipt")
+		operations.Write = append(operations.Write,
+			"startTaskSession", "resumeTaskSession", "sendTaskMessage", "respondQuestion")
+	}
+	canControl, err := h.externalScopeAvailable(c, workspaceID, authz.ScopeSessionControl)
+	if err != nil {
+		return err
+	}
+	if canControl {
+		operations.Write = append(operations.Write, "stopTaskSession")
+	}
+	return nil
+}
+
+func (h *TaskHandlers) appendExternalTaskOperations(
+	c *gin.Context,
+	binding authn.ExternalAgentBinding,
+	workspaceID string,
+	operations *apiv1.WorkspaceOperations,
+) error {
+	canWrite, err := h.externalScopeAvailable(c, workspaceID, authz.ScopeTaskWrite)
+	if err != nil || !canWrite {
+		return err
+	}
+	if binding.CanCreate() {
+		operations.Write = append(operations.Write, "submitTask")
+	}
+	if !binding.AllowsManagement(externalTaskManagementGrant) {
+		return nil
+	}
+	operations.Write = append(operations.Write,
+		"updateTask", "moveTask", "transferTask", "archiveTask", "unarchiveTask")
+	if binding.AllowsManagement(externalTaskManagementGrant, "delete") {
+		operations.Write = append(operations.Write, "preflightTaskDelete", "deleteTask")
+	}
+	return nil
+}
+
+func (h *TaskHandlers) appendExternalProfileOperations(
+	c *gin.Context,
+	binding authn.ExternalAgentBinding,
+	workspaceID string,
+	operations *apiv1.WorkspaceOperations,
+) error {
+	if !binding.AllowsManagement("agent_profiles") {
+		return nil
+	}
+	workspace, err := h.service.GetWorkspace(c.Request.Context(), workspaceID)
+	if err != nil {
+		if errors.Is(err, repoerrors.ErrWorkspaceNotFound) || service.IsForbidden(err) {
+			return nil
+		}
+		return err
+	}
+	if workspace == nil || workspace.OfficeWorkflowID == "" {
+		return nil
+	}
+	canManage, err := h.externalScopeAvailable(c, workspaceID, authz.ScopeWorkspaceManage)
+	if err != nil || !canManage {
+		return err
+	}
+	operations.Read = append(operations.Read, "listOfficeAgentProfiles")
+	operations.Write = append(operations.Write, "createOfficeAgentProfile", "updateOfficeAgentProfile")
+	if binding.AllowsManagement("agent_profiles", "delete") {
+		operations.Write = append(operations.Write, "deleteOfficeAgentProfile")
+	}
+	return nil
+}
+
+func externalOrganizationProfileOperations(
+	identity authn.Identity,
+	binding authn.ExternalAgentBinding,
+) ([]string, []string) {
+	if !binding.AllowsManagement("agent_profiles") || identity.Synthetic || identity.Instance {
+		return []string{}, []string{}
+	}
+	subject := authz.Subject{
+		UserID: identity.UserID, OrgID: identity.OrgID,
+		OrgRole: authz.NormalizeOrgRole(string(identity.Role)),
+	}
+	if !authz.SubjectOrgScopes(subject).Has(authz.ScopeOrgConfigManage) {
+		return []string{}, []string{}
+	}
+	read := []string{"listAgents", "listAgentProfiles"}
+	write := []string{"createAgentProfile", "updateAgentProfile"}
+	if binding.AllowsManagement("agent_profiles", "delete") {
+		write = append(write, "deleteAgentProfile")
+	}
+	return read, write
+}
+
+func (h *TaskHandlers) appendExternalWorkspaceOperations(
+	c *gin.Context,
+	binding authn.ExternalAgentBinding,
+	workspaceID string,
+	operations *apiv1.WorkspaceOperations,
+) error {
+	operations.Read = append(operations.Read,
+		"getWorkspace", "listWorkflows", "getWorkflow", "listWorkflowSteps", "getWorkflowStep")
+	canCreateWorkflow, err := h.externalScopeAvailable(c, workspaceID, authz.ScopeRepositoryManage)
+	if err != nil {
+		return err
+	}
+	if canCreateWorkflow {
+		operations.Write = append(operations.Write, "createWorkflow")
+	}
+	canManageWorkspace, err := h.externalScopeAvailable(c, workspaceID, authz.ScopeWorkspaceManage)
+	if err != nil || !canManageWorkspace {
+		return err
+	}
+	operations.Write = append(operations.Write,
+		"updateWorkspace", "updateWorkflow", "createWorkflowStep", "updateWorkflowStep")
+	if binding.AllowsManagement("workspaces", "delete") {
+		operations.Write = append(operations.Write, "deleteWorkspace", "deleteWorkflow", "deleteWorkflowStep")
+	}
+	if binding.AllowsManagement("workspaces", "configure_execution") {
+		operations.Write = append(operations.Write, "reorderWorkflowSteps")
+	}
+	return nil
+}
+
+func uniqueSortedStrings(values []string) []string {
+	seen := make(map[string]struct{}, len(values))
+	result := make([]string, 0, len(values))
+	for _, value := range values {
+		if _, ok := seen[value]; ok {
+			continue
+		}
+		seen[value] = struct{}{}
+		result = append(result, value)
+	}
+	sort.Strings(result)
+	return result
 }
 
 // GetTaskOptions implements GET /workspaces/{workspace_id}/task-options.
@@ -77,17 +379,30 @@ func (h *TaskHandlers) GetTaskOptions(c *gin.Context, workspaceID string) {
 		h.writeExternalServiceError(c, err)
 		return
 	}
+	createTask := false
+	if binding.CanCreate() {
+		createTask, err = h.externalScopeAvailable(c, workspaceID, authz.ScopeTaskWrite)
+		if err != nil {
+			h.writeExternalServiceError(c, err)
+			return
+		}
+	}
+	startAgent := false
+	if workspace.OfficeWorkflowID == "" && binding.CanStart() {
+		startAgent, err = h.externalScopeAvailable(c, workspaceID, authz.ScopeSessionPrompt)
+		if err != nil {
+			h.writeExternalServiceError(c, err)
+			return
+		}
+	}
 	options := apiv1.TaskOptions{
 		Workflows:    externalWorkflows(workflows),
 		Repositories: externalRepositories(repositories),
 		Agents:       agents,
 		Projects:     projects,
 		Capabilities: apiv1.Capabilities{
-			CreateTask: binding.CanCreate() && h.externalHoldsScope(c, workspaceID, authz.ScopeTaskWrite),
-			// Explicit launch is a Kanban-only create option. Office tasks use
-			// the workflow's configured runner and automation.
-			StartAgent: workspace.OfficeWorkflowID == "" && binding.CanStart() &&
-				h.externalHoldsScope(c, workspaceID, authz.ScopeSessionPrompt),
+			CreateTask: createTask,
+			StartAgent: startAgent,
 		},
 	}
 	c.JSON(http.StatusOK, options)
@@ -102,14 +417,34 @@ func (h *TaskHandlers) ListTasks(c *gin.Context, workspaceID string, params apiv
 	if !h.requireExternalWorkspace(c, workspaceID, binding) {
 		return
 	}
+	archive := apiv1.Active
+	if params.Archive != nil {
+		archive = *params.Archive
+	}
+	if !archive.Valid() {
+		writeExternalError(c, http.StatusBadRequest, "archive must be active, archived, or all")
+		return
+	}
+	if archive != apiv1.Active {
+		if !binding.AllowsManagement(externalTaskManagementGrant) {
+			writeExternalError(c, http.StatusForbidden, "archived task listing requires the tasks grant")
+			return
+		}
+		if err := h.service.AuthorizeWorkspaceScope(c.Request.Context(), workspaceID, authz.ScopeTaskWrite); err != nil {
+			h.writeExternalServiceError(c, err)
+			return
+		}
+	}
 	page, pageSize, ok := externalPagination(c, params)
 	if !ok {
 		return
 	}
 	ctx := c.Request.Context()
+	includeArchived := archive != apiv1.Active
+	onlyArchived := archive == apiv1.Archived
 	tasks, total, err := h.service.ListTasksByWorkspaceWithArchiveMode(
 		ctx, workspaceID, "", "", "", page, pageSize, usermodels.TasksListSortDefault,
-		false, false, false, true, false,
+		includeArchived, false, false, true, onlyArchived,
 	)
 	if err != nil {
 		h.writeExternalServiceError(c, err)
@@ -197,10 +532,6 @@ func (h *TaskHandlers) externalOfficeProjects(c *gin.Context, workspace *taskmod
 		result = append(result, apiv1.Project{Id: project.ID, Name: project.Name})
 	}
 	return result, nil
-}
-
-func (h *TaskHandlers) externalHoldsScope(c *gin.Context, workspaceID string, scope authz.Scope) bool {
-	return h.service.AuthorizeWorkspaceScope(c.Request.Context(), workspaceID, scope) == nil
 }
 
 func (h *TaskHandlers) primarySessionIDs(c *gin.Context, taskIDs []string) (map[string]*string, error) {

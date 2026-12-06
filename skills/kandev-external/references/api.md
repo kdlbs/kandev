@@ -2,142 +2,173 @@
 
 Base URL: `<KANDEV_REMOTE_URL>/api/v1/external`
 
-All endpoints require `Authorization: Bearer <KANDEV_AGENT_TOKEN>`. The token
-is bound to one workspace and one access level. Every response sets
-`Cache-Control: no-store`.
+All external routes require `Authorization: Bearer <KANDEV_AGENT_TOKEN>`. The
+token is checked against its issued workspace reach and grants. Kandev also
+checks the account owner's current permissions on every request. Responses
+use `Cache-Control: no-store`. Request JSON is limited to 1 MiB and rejects
+unknown fields.
 
-## Access levels
+## Token grant
 
-| Token access | Enables |
+Mint tokens from a signed-in Account API request:
+
+```http
+POST /api/v1/auth/external-agent-tokens
+```
+
+The legacy body remains `{ "name", "workspace_id", "access" }`. An extended
+body uses `workspace_scope` with `mode: "selected"` and non-empty distinct
+`workspace_ids`, or `mode: "all_accessible"` without IDs. The `access` value is
+`read`, `create`, `create_and_start`, or `manage`. Manage requires a non-empty
+`management_grants` list from `tasks`, `sessions`, `workspaces`,
+`agent_profiles`, `configure_execution`, and `delete`.
+
+The first four are base grants. `configure_execution` and `delete` are
+separate opt-ins and require a matching base grant. The account form shows the
+resource coverage and local-executor risk before minting. A secret is returned
+once, expires after 30 days, and can be revoked from the account API Tokens
+page. Rotate by minting and verifying a replacement before revoking the old
+token.
+
+## Discovery
+
+| Method and path | Purpose |
 | --- | --- |
-| `read` | Discovery and task reads |
-| `create` | Adds task submission |
-| `create_and_start` | Adds an explicit Kanban launch at creation |
+| `GET /capabilities` | Issued scope, management grants, and currently effective operations. |
+| `GET /workspaces?limit=&cursor=` | Reachable workspaces in stable ID order. May include effective workspace operations and `next_cursor`. |
+| `GET /workspaces/{workspace_id}/task-options` | Workflow, project, repository, agent, profile, and task capability choices. |
+| `GET /agents` | Installed global agent families for profile discovery. |
 
-The token owner's current Kandev permissions also apply.
+Discovery shows current authorization. A later operation can return `403`
+after a permission change. Inaccessible resources use the same `404` as
+unknown resources.
 
-## Operations
+## Workspace and workflow operations
 
-### `GET /workspaces`
+All paths are relative to the base URL.
 
-Returns the accessible bound workspace. An inaccessible workspace returns an
-empty `workspaces` array.
+| Method | Path | Grant |
+| --- | --- | --- |
+| `POST` | `/workspaces` | `workspaces`, all-accessible scope, and native create permission |
+| `GET`, `PATCH`, `DELETE` | `/workspaces/{workspace_id}` | `workspaces`. Deletion also needs `delete` and current workspace management permission. |
+| `GET`, `POST` | `/workspaces/{workspace_id}/workflows` | `workspaces` |
+| `GET`, `PATCH`, `DELETE` | `/workspaces/{workspace_id}/workflows/{workflow_id}` | `workspaces`. Execution changes need `configure_execution`. Deletion needs `delete`. |
+| `GET`, `POST` | `/workspaces/{workspace_id}/workflows/{workflow_id}/steps` | `workspaces`. Execution changes need `configure_execution`. |
+| `PUT` | `/workspaces/{workspace_id}/workflows/{workflow_id}/steps/reorder` | `workspaces` and `configure_execution` |
+| `GET`, `PATCH`, `DELETE` | `/workspaces/{workspace_id}/workflows/{workflow_id}/steps/{step_id}` | `workspaces`. Execution changes need `configure_execution`. Deletion needs `delete`. |
 
-```json
-{
-  "workspaces": [{ "id": "ws-1", "name": "Homelab", "mode": "kanban" }]
-}
-```
+Workspace and workflow PATCH bodies accept optional `expected_updated_at` from
+the corresponding read. A stale version returns `409`. Step changes keep the
+native validation and last-accepted-write behavior.
 
-`mode` is `kanban` or `office`.
+Workspace deletion uses `confirm_name` with its DELETE body. It follows native
+workspace cleanup behavior.
 
-### `GET /workspaces/{workspace_id}/task-options`
+## Task operations
 
-Returns the IDs needed to create work:
+| Method | Path | Grant |
+| --- | --- | --- |
+| `GET`, `POST` | `/workspaces/{workspace_id}/tasks` | Read or task submission. Under `manage`, submission needs `tasks`. |
+| `GET`, `PATCH`, `DELETE` | `/workspaces/{workspace_id}/tasks/{task_id}` | Read or `tasks`. DELETE also needs `delete` and a current preview. |
+| `POST` | `/workspaces/{workspace_id}/tasks/{task_id}/move` | `tasks` |
+| `POST` | `/workspaces/{workspace_id}/tasks/{task_id}/transfer` | `tasks` and access to source and destination |
+| `POST` | `/workspaces/{workspace_id}/tasks/{task_id}/archive` or `/unarchive` | `tasks` |
+| `POST` | `/workspaces/{workspace_id}/tasks/{task_id}/delete-preflight` | `tasks` and `delete` |
 
-```json
-{
-  "workflows": [{ "id": "wf-1", "name": "Board" }],
-  "repositories": [
-    { "id": "repo-1", "name": "app", "default_branch": "main" }
-  ],
-  "agents": [
-    { "id": "agent-1", "name": "Claude Code", "profiles": [{ "id": "profile-1", "name": "Sonnet" }] }
-  ],
-  "projects": [{ "id": "project-1", "name": "Launch" }],
-  "capabilities": { "create_task": true, "start_agent": false }
-}
-```
+`GET /workspaces/{workspace_id}/tasks` accepts `page`, `page_size`, and the
+management filter `archive=active|archived|all`. Pages can shift as tasks
+change. Deduplicate by task ID and re-read a task before acting on it.
 
-`projects` is populated for Office workspaces.
+Task submission requires `external_id`. A new task also needs `title` and one
+of `workflow_id` or `project_id`. `repository_ids` is for Kanban. For an
+explicit Kanban launch, send `start_agent: true`, an eligible
+`agent_profile_id`, and a non-empty `description`. Under `manage`, the launch
+requires both `tasks` and `sessions`.
 
-### `GET /workspaces/{workspace_id}/tasks`
+Keep `external_id` stable when retrying the same task submission. The response
+returns the existing task with `deduplicated: true` when that ID already
+exists in the workspace.
 
-Query parameters:
+For `POST .../transfer`, include `idempotency_key`, expected source workspace,
+workflow, step, task update time, and destination. Reuse the same key to
+recover an uncertain committed transfer receipt. After a deliberate native
+rejection, use a fresh key for a corrected attempt.
 
-- `page`: default `1`
-- `page_size`: default `50`, maximum `100`
+Task deletion is a two-step operation. First POST the desired cascade and
+cleanup options to `.../delete-preflight`. Review the returned
+`confirmation_id`, inspection, and discard consent. Then DELETE the task with
+that ID in `X-Kandev-Task-Delete-Confirmation` and the same cleanup options.
+A missing preview returns `428`. An expired, changed, or stale preview returns
+`409`. The result reports deleted task IDs and pending cleanup state. After a
+lost response, read the task and cleanup result before requesting a new
+preview.
 
-The order is updated descending, then title, then ID. A concurrent change can
-repeat or skip a row across pages. Deduplicate by ID.
+## Sessions and questions
 
-```json
-{
-  "tasks": [
-    {
-      "id": "task-1",
-      "title": "Fix the login redirect",
-      "state": "in_progress",
-      "priority": "high",
-      "workflow_id": "wf-1",
-      "workflow_step_id": "step-1",
-      "queued_for_step_id": "step-2",
-      "primary_session_id": "session-1",
-      "external_id": "issue-123",
-      "updated_at": "2026-12-05T10:00:00Z"
-    }
-  ],
-  "total": 1
-}
-```
+| Method | Path | Grant |
+| --- | --- | --- |
+| `GET`, `POST` | `/workspaces/{workspace_id}/tasks/{task_id}/sessions` | `sessions`. Start also requires current `session.prompt`. |
+| `POST` | `/workspaces/{workspace_id}/tasks/{task_id}/sessions/{session_id}/resume` | `sessions` and current `session.prompt` |
+| `POST` | `/workspaces/{workspace_id}/tasks/{task_id}/sessions/{session_id}/messages` | `sessions` and current `session.prompt` |
+| `GET` | `/workspaces/{workspace_id}/tasks/{task_id}/sessions/{session_id}/messages/{client_message_id}?session_incarnation_id=` | `sessions` |
+| `POST` | `/workspaces/{workspace_id}/tasks/{task_id}/sessions/{session_id}/stop` | `sessions` and current `session.control` |
+| `GET /questions?workspace_id=&limit=&cursor=` | List ordinary pending clarification bundles | `sessions` |
+| `POST` | `/workspaces/{workspace_id}/questions/{pending_id}/respond` | `sessions` and current `session.prompt` |
 
-Archived tasks are omitted. Detail by ID can read an archived task. Ephemeral
-and configuration tasks are not exposed.
+For resume, follow-up, receipt, and stop, include the observed
+`session_incarnation_id`. Stop targets the active turn identified by the
+observed `expected_turn_id` and session incarnation.
+Each follow-up needs a caller-supplied `client_message_id`. An identical retry
+returns the original result. Changed content under the same ID conflicts.
+After a timeout, read its message receipt using the same ID and incarnation.
 
-### `GET /workspaces/{workspace_id}/tasks/{task_id}`
+Question response accepts the complete bundle answer or one rejection. A
+single-winner resolver returns the recorded outcome to a racing or repeated
+caller. Parent-question protocols are not exposed through this endpoint.
+Question answers and prompts are omitted from mutation audit events.
 
-Returns one task with the same fields as the list item. A task outside the
-bound workspace returns the same `404` as an unknown task.
+## Agent profiles
 
-### `POST /workspaces/{workspace_id}/tasks`
+| Method | Path | Grant |
+| --- | --- | --- |
+| `GET`, `POST` | `/agents/{agent_id}/profiles` | `agent_profiles`. Global operations also need current organization configuration authority. |
+| `PATCH`, `DELETE` | `/agents/{agent_id}/profiles/{profile_id}` | `agent_profiles`. Execution changes need `configure_execution`. Deletion needs `delete`. |
+| `GET`, `POST` | `/workspaces/{workspace_id}/agents` | `agent_profiles` and Office workspace authority |
+| `PATCH`, `DELETE` | `/workspaces/{workspace_id}/agents/{agent_id}/profiles/{profile_id}` | `agent_profiles` and Office workspace authority. Execution changes need `configure_execution`. Deletion needs `delete`. |
 
-Required: `external_id`, and for a new task `title` plus either `workflow_id`
-or `project_id`. Use a Kanban `workflow_id`, or for Office use `project_id` or
-the workspace's Office `workflow_id`.
+Office profile creation accepts `name` and `role`, with optional `icon` and
+`agent_profile_id`. Assigning the base profile reference requires
+`configure_execution`. Profile secrets and runtime credentials are never
+returned.
 
-Optional: `description`, `priority`, `repository_ids`, `start_agent`,
-`agent_profile_id`.
-
-- `repository_ids` is Kanban only.
-- `start_agent` is Kanban only. It requires `create_and_start`, an eligible
-  `agent_profile_id`, and a non-empty `description` used as the initial prompt.
-- A retry with the same `external_id` ignores every other field and returns the
-  existing task.
-- Unknown fields are rejected.
-
-Response:
-
-```json
-{
-  "task": { "id": "task-1", "title": "Fix the login redirect" },
-  "external_id": "issue-123",
-  "deduplicated": true,
-  "creation_complete": true
-}
-```
-
-`deduplicated` is true when the task already existed. `creation_complete`
-reports whether the task's synchronous creation work had settled at the time
-of the response.
-
-## Errors
-
-Errors use one JSON shape:
-
-```json
-{ "error": "task not found" }
-```
+## Errors and response control
 
 | Status | Meaning |
 | --- | --- |
-| `400` | Invalid input or unknown field |
-| `401` | Missing, invalid, expired, or revoked token |
-| `403` | Token or user lacks the required access |
-| `404` | Resource absent or outside the bound workspace |
-| `409` | Office project workspace membership changed during creation |
-| `413` | Request body exceeds 1 MiB |
-| `500` | Internal discovery or creation failure |
-| `503` | Credential or persistence lookup unavailable |
+| `400` | Invalid request or unknown field. |
+| `401` | Missing, invalid, expired, or revoked token. |
+| `403` | Grant or current account permission denied for a visible resource. |
+| `404` | Missing resource or a resource outside token reach. |
+| `409` | Version, idempotency, confirmation, or native state conflict. |
+| `413` | Request body exceeds 1 MiB. |
+| `428` | Current task-delete preview is required. |
+| `429` | Native capacity or proxy rate limit. Respect `Retry-After` when supplied. |
+| `503` | Authorization or persistence lookup is unavailable. Retry after recovery. |
 
-A `401` includes `WWW-Authenticate: Bearer`. A `503` is retryable; a `401` is
-not retryable with the same token.
+Errors use `{ "error": "...", "code": "..." }` when a stable code applies.
+Do not retry a denied `403` with the same grant. For an uncertain write, read
+the operation's resource or receipt before starting another operation.
+
+## Audit and retention
+
+Accepted external mutations are written to backend structured logs with the
+issuing identity, token ID, operation, resource IDs, and result. Events omit
+raw credentials, request bodies, prompts, question answers, profile secrets,
+and local paths. The structured event names include
+`external_agent.task_management`, `external_agent.resource_management`,
+`external_agent.session_management`, and `external_agent.profile_management`.
+
+The backend file logs retain up to 256 MiB and a maximum age of three UTC days.
+Retention for stdout and stderr is controlled by the deployment's log sink.
+See [backend log retention](../../../docs/public/operations.md#backend-delivery-retention)
+for the installed runtime details.

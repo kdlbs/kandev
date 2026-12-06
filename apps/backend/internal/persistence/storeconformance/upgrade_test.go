@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	authstore "github.com/kandev/kandev/internal/auth/store"
 	"github.com/kandev/kandev/internal/persistence/requiredstores"
 	testconformance "github.com/kandev/kandev/internal/testutil/storeconformance"
 )
@@ -585,6 +586,21 @@ func seedExternalTokenUpgrade(engine testconformance.Engine) error {
 		"fixture-v0930-task-workspace", "create"); err != nil {
 		return fmt.Errorf("insert scoped token: %w", err)
 	}
+	if _, err := engine.DB.ExecContext(ctx, engine.DB.Rebind(`
+		INSERT INTO auth_api_tokens
+			(id, user_id, name, prefix, token_sha256, created_at, expires_at, workspace_id, access)
+		VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL)
+	`), "fixture-v0930-extended-token", "fixture-v0930-user", "Fixture extended token",
+		"fixture2", "fixture-v0930-extended-hash", now, now.Add(24*time.Hour)); err != nil {
+		return fmt.Errorf("insert extended token: %w", err)
+	}
+	if _, err := engine.DB.ExecContext(ctx, engine.DB.Rebind(`
+		INSERT INTO auth_external_agent_grants
+			(token_id, workspace_mode, access, workspace_ids_json, management_grants_json)
+		VALUES (?, ?, ?, ?, ?)
+	`), "fixture-v0930-extended-token", "selected", "manage", `["ws-a","ws-b"]`, `["tasks"]`); err != nil {
+		return fmt.Errorf("insert extended token grant: %w", err)
+	}
 	return nil
 }
 
@@ -604,6 +620,7 @@ func assertExternalTokenUpgrade(engine testconformance.Engine) error {
 	}{
 		{id: "fixture-v0930-pat", wantWorkspaceNull: true, wantAccessNull: true},
 		{id: "fixture-v0930-scoped-token", wantWorkspace: workspaceID, wantAccess: access},
+		{id: "fixture-v0930-extended-token", wantWorkspaceNull: true, wantAccessNull: true},
 	} {
 		var workspace, tokenAccess sql.NullString
 		if err := engine.DB.QueryRowxContext(ctx, engine.DB.Rebind(`
@@ -617,6 +634,39 @@ func assertExternalTokenUpgrade(engine testconformance.Engine) error {
 		if tc.wantWorkspace != workspace.String || tc.wantAccess != tokenAccess.String {
 			return fmt.Errorf("token %s binding = workspace:%q access:%q", tc.id, workspace.String, tokenAccess.String)
 		}
+	}
+	var legacyProjection struct {
+		ID          string         `db:"id"`
+		UserID      string         `db:"user_id"`
+		Name        string         `db:"name"`
+		Prefix      string         `db:"prefix"`
+		TokenHash   string         `db:"token_sha256"`
+		CreatedAt   time.Time      `db:"created_at"`
+		LastUsedAt  sql.NullTime   `db:"last_used_at"`
+		ExpiresAt   sql.NullTime   `db:"expires_at"`
+		WorkspaceID sql.NullString `db:"workspace_id"`
+		Access      sql.NullString `db:"access"`
+	}
+	if err := engine.DB.GetContext(ctx, &legacyProjection, engine.DB.Rebind(`
+		SELECT * FROM auth_api_tokens WHERE id = ?
+	`), "fixture-v0930-extended-token"); err != nil {
+		return fmt.Errorf("legacy SELECT * projection: %w", err)
+	}
+	if legacyProjection.WorkspaceID.Valid || legacyProjection.Access.Valid {
+		return fmt.Errorf("legacy projection saw extended binding: %+v", legacyProjection)
+	}
+	newStore, err := authstore.New(engine.DB, engine.DB)
+	if err != nil {
+		return fmt.Errorf("open new auth store: %w", err)
+	}
+	grant, err := newStore.GetExternalAgentGrant(ctx, "fixture-v0930-extended-token")
+	if err != nil {
+		return fmt.Errorf("read extended grant in new store: %w", err)
+	}
+	if grant.WorkspaceScope.Mode != "selected" || grant.Access != "manage" ||
+		len(grant.WorkspaceScope.WorkspaceIDs) != 2 || grant.WorkspaceScope.WorkspaceIDs[0] != "ws-a" ||
+		len(grant.ManagementGrants) != 1 || grant.ManagementGrants[0] != "tasks" {
+		return fmt.Errorf("extended grant after schema replay = %+v", grant)
 	}
 	return nil
 }

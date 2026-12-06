@@ -752,6 +752,9 @@
     "ssh-connections"
   ],
   "known_missing_required_tables": {
+    "auth": [
+      "auth_external_agent_grants"
+    ],
     "task": [
       "agent_delivery_cursors",
       "agent_delivery_cleanup_jobs",

@@ -215,6 +215,8 @@ func (h *TaskHandlers) writeExternalCreatedTask(
 		h.logger.Info("external_agent.task_created",
 			zap.String("user_id", identity.UserID),
 			zap.String("token_id", binding.TokenID),
+			zap.String("operation", "submitTask"),
+			zap.String("result", "created"),
 			zap.String("workspace_id", workspaceID),
 			zap.String("task_id", created.ID),
 		)
