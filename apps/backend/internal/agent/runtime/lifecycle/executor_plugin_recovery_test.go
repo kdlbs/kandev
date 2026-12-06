@@ -59,9 +59,12 @@ type pluginExecutorInventoryStoreFake struct {
 	claim        *models.TaskEnvironmentRecoveryClaim
 	deleted      bool
 	releaseCount int
+
+	lastCheckpointMetadata map[string]interface{}
 }
 
 func (f *pluginExecutorInventoryStoreFake) CheckpointPluginExecutorInventory(_ context.Context, record *models.ExecutorRunning) error {
+	f.lastCheckpointMetadata = record.Metadata
 	if f.record != nil {
 		current, err := decodePluginExecutorInventory(f.record.Metadata)
 		if err != nil || f.record.AgentExecutionID != record.AgentExecutionID || record.ExpectedPluginExecutorRevision != current.Revision {
@@ -218,6 +221,12 @@ func TestPluginExecutorRestartRecovery(t *testing.T) {
 		t.Fatalf("recovered instances = %#v", instances)
 	}
 	defer instances[0].Client.Close()
+	if remote, _ := instances[0].Metadata[MetadataKeyIsRemote].(bool); !remote {
+		t.Fatalf("recovered instance metadata %q = %v, want true", MetadataKeyIsRemote, instances[0].Metadata[MetadataKeyIsRemote])
+	}
+	if remote, _ := store.lastCheckpointMetadata[MetadataKeyIsRemote].(bool); !remote {
+		t.Fatalf("recovered record checkpoint metadata %q = %v, want true", MetadataKeyIsRemote, store.lastCheckpointMetadata[MetadataKeyIsRemote])
+	}
 	if !instances[0].CopilotNativeSessionEvents {
 		t.Fatal("recovered plugin instance lost the adopted native subscription state")
 	}
