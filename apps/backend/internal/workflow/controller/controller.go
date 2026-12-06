@@ -9,6 +9,7 @@ import (
 	"time"
 
 	taskmodels "github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	"github.com/kandev/kandev/internal/workflow/models"
 	"github.com/kandev/kandev/internal/workflow/service"
 )
@@ -296,20 +297,19 @@ func (r *UpdateStepRequest) UnmarshalJSON(data []byte) error {
 
 // UpdateStep updates an existing workflow step.
 func (c *Controller) UpdateStep(ctx context.Context, req UpdateStepRequest) (*GetStepResponse, error) {
-	return c.updateStep(ctx, req, false)
+	return c.updateStep(ctx, req, nil)
 }
 
-// UpdateStepWithVersionFence updates one step only while its workflow and step
-// still match the versions read for this edit. External adapters use this
-// path so a basic field edit cannot replace concurrent execution settings.
+// UpdateStepWithVersionFence requires the step version observed at admission
+// and checks the workflow and step versions again at persistence.
 func (c *Controller) UpdateStepWithVersionFence(
-	ctx context.Context, req UpdateStepRequest,
+	ctx context.Context, req UpdateStepRequest, observedStepUpdatedAt time.Time,
 ) (*GetStepResponse, error) {
-	return c.updateStep(ctx, req, true)
+	return c.updateStep(ctx, req, &observedStepUpdatedAt)
 }
 
 func (c *Controller) updateStep(
-	ctx context.Context, req UpdateStepRequest, versionFence bool,
+	ctx context.Context, req UpdateStepRequest, observedStepUpdatedAt *time.Time,
 ) (*GetStepResponse, error) {
 	if err := c.svc.AuthorizeStep(ctx, req.ID); err != nil {
 		return nil, err
@@ -317,6 +317,10 @@ func (c *Controller) updateStep(
 	step, err := c.svc.GetStep(ctx, req.ID)
 	if err != nil {
 		return nil, err
+	}
+	versionFence := observedStepUpdatedAt != nil
+	if versionFence && !step.UpdatedAt.Equal(*observedStepUpdatedAt) {
+		return nil, repoerrors.ErrTaskVersionConflict
 	}
 	if err := c.svc.EnsureWorkflowMutable(ctx, step.WorkflowID); err != nil {
 		return nil, err

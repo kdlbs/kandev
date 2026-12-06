@@ -594,6 +594,8 @@ func (h *TaskHandlers) writeExternalManagementError(c *gin.Context, err error, r
 		writeExternalError(c, http.StatusBadRequest, "workspace or workflow change is invalid")
 	case errors.Is(err, repoerrors.ErrTaskVersionConflict):
 		writeExternalErrorWithCode(c, http.StatusConflict, "resource changed since it was read", resource+"_version_conflict")
+	case errors.Is(err, ErrExternalStepEventsUnavailable):
+		writeExternalErrorWithCode(c, http.StatusConflict, "workflow step events contain unavailable references", "workflow_step_events_unavailable")
 	case errors.Is(err, service.ErrWorkspaceConfirmNameMismatch):
 		writeExternalErrorWithCode(c, http.StatusConflict, "workspace confirmation name is no longer current", "workspace_confirmation_mismatch")
 	case errors.Is(err, workflowservice.ErrWorkflowReadOnly), errors.Is(err, workflowservice.ErrWorkflowWorkspaceReadOnly):

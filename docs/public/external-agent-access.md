@@ -182,6 +182,11 @@ Workspace and workflow PATCH routes accept optional `expected_updated_at` from
 the read response. Re-read and reconcile after a `409`. For other uncertain
 writes, read the resource or operation receipt before starting another write.
 
+Workflow step reads omit queue actions for unavailable tasks. A PATCH with
+`events` replaces the full list. If a stored event targets a missing task or
+one outside the caller's access, Kandev returns
+`409 workflow_step_events_unavailable` and preserves the stored events.
+
 ## Use the native CLI
 
 Use the native `kandev remote` command to call this API with the same URL and

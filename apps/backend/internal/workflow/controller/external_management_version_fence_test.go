@@ -71,7 +71,17 @@ func TestExternalStepPatchUsesNativeVersionFence(t *testing.T) {
 		return err
 	})
 	name := "Basic edit"
-	_, err = NewController(svc).UpdateStepWithVersionFence(ctx, UpdateStepRequest{ID: step.ID, Name: &name})
+	controller := NewController(svc)
+	request := UpdateStepRequest{ID: step.ID, Name: &name}
+	_, err = controller.UpdateStepWithVersionFence(ctx, request, step.UpdatedAt)
+	require.ErrorIs(t, err, repoerrors.ErrTaskVersionConflict)
+
+	// A second edit admitted against the old version must fail before a write.
+	svc.SetExecutorMutationChecker(func(context.Context, string) error {
+		t.Fatal("stale admission reached write validation")
+		return nil
+	})
+	_, err = controller.UpdateStepWithVersionFence(ctx, request, step.UpdatedAt)
 	require.ErrorIs(t, err, repoerrors.ErrTaskVersionConflict)
 
 	stored, err := svc.GetStep(ctx, step.ID)

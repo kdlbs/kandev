@@ -1,6 +1,7 @@
 package backendapp
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"testing"
@@ -9,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kandev/kandev/internal/auth/store"
+	wfmodels "github.com/kandev/kandev/internal/workflow/models"
 )
 
 func TestExternalManagementWorkspaceAndWorkflowRoutes(t *testing.T) {
@@ -73,6 +75,47 @@ func TestExternalManagementWorkspaceAndWorkflowRoutes(t *testing.T) {
 
 	deniedDelete := f.do(http.MethodDelete, workflowPath+"/steps/"+stepBody.ID, token, "")
 	require.Equal(t, http.StatusForbidden, deniedDelete.Code, deniedDelete.Body.String())
+}
+
+func TestExternalManagementWorkflowStepPatchPreservesHiddenEvents(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	f := newExternalAgentFixture(t)
+	ctx := context.Background()
+	require.NoError(t, f.harness.workflowSvc.CreateStep(ctx, &wfmodels.WorkflowStep{
+		WorkflowID: f.otherWorkflow, Name: "Other start", IsStartStep: true,
+	}))
+	target := createExternalManagementTask(t, f, f.other, f.otherWorkflow, "Out-of-scope event task")
+	events := wfmodels.StepEvents{OnEnter: []wfmodels.OnEnterAction{
+		{Type: wfmodels.OnEnterQueueRun, Config: map[string]any{"task_id": target.ID}},
+		{Type: wfmodels.OnEnterQueueRun, Config: map[string]any{"task_id": wfmodels.QueueRunTaskIDThis}},
+	}}
+	step := &wfmodels.WorkflowStep{WorkflowID: f.workflow, Name: "Stored events", Position: 1, Events: events}
+	require.NoError(t, f.harness.workflowSvc.CreateStep(ctx, step))
+	token, _ := f.tokenWithGrant(t, store.ExternalAgentGrant{
+		WorkspaceScope: store.ExternalAgentWorkspaceScope{
+			Mode: store.ExternalAgentWorkspaceModeSelected, WorkspaceIDs: []string{f.workspace},
+		},
+		Access:           store.ExternalAgentAccessManage,
+		ManagementGrants: []string{store.ExternalAgentGrantWorkspaces, store.ExternalAgentGrantConfigureExecution},
+	})
+	path := "/api/v1/external/workspaces/" + f.workspace + "/workflows/" + f.workflow + "/steps/" + step.ID
+
+	read := f.do(http.MethodGet, path, token, "")
+	require.Equal(t, http.StatusOK, read.Code, read.Body.String())
+	require.NotContains(t, read.Body.String(), target.ID)
+	var projection struct {
+		Events wfmodels.StepEvents `json:"events"`
+	}
+	require.NoError(t, json.Unmarshal(read.Body.Bytes(), &projection))
+	require.Equal(t, events.OnEnter[1:], projection.Events.OnEnter)
+
+	update := f.do(http.MethodPatch, path, token, externalManagementJSON(t, projection))
+	require.Equal(t, http.StatusConflict, update.Code, update.Body.String())
+	require.Contains(t, update.Body.String(), "workflow_step_events_unavailable")
+	require.NotContains(t, update.Body.String(), target.ID)
+	stored, err := f.harness.workflowSvc.GetStep(ctx, step.ID)
+	require.NoError(t, err)
+	require.Equal(t, events, stored.Events)
 }
 
 func TestExternalManagementWorkspaceCreateAndDiscoveryCombineOperationFamilies(t *testing.T) {

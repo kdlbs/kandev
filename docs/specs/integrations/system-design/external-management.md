@@ -324,9 +324,12 @@ for workflow and step deletion and `configure_execution` for the
 execution settings described above.
 
 Step reads omit queue actions targeting a task that has been deleted or is
-outside the caller's current access. Writes validate the task targets in the
-resulting step events. A caller can replace stale event references by sending
-the corrected events with an authorized edit.
+outside the caller's current access. Event replacements validate the
+submitted task targets and require every stored task target to be
+available. Return `409 workflow_step_events_unavailable` when the stored
+events include an unavailable target. Carry the version read during the
+visibility check into the native step write fence. A concurrent step
+edit returns a version conflict.
 
 Return `updated_at` on workspace and workflow reads and accept optional
 `expected_updated_at` on their PATCH routes. Map it to

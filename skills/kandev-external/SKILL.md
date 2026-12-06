@@ -141,7 +141,10 @@ are omitted from external mutation audit events.
 Use `expected_updated_at` from a workspace or workflow read when patching if
 you need a version fence. On `409`, re-read and reconcile the requested change.
 Step edits and reorder use native workflow validation. Read again before
-retrying.
+retrying. A step PATCH with `events` replaces the full list. Step reads can
+omit actions targeting unavailable tasks. If Kandev returns
+`workflow_step_events_unavailable`, report the conflict to the user. The
+stored events are preserved.
 
 For a task delete, call `POST .../delete-preflight` with the desired cascade,
 cleanup, and discard options. Review `confirmation_id`, inspection, and

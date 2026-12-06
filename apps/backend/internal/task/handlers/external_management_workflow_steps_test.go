@@ -241,10 +241,12 @@ func TestExternalManagementWorkflowStepReadsOmitStaleTaskTargets(t *testing.T) {
 	_, err = fixture.resources.UpdateWorkflowStep(ctx, binding, "ws-owned", "wf-owned", stepID,
 		workflowcontroller.UpdateStepRequest{Events: &stored})
 	require.ErrorIs(t, err, repoerrors.ErrTaskNotFound)
-	updated, err := fixture.resources.UpdateWorkflowStep(ctx, binding, "ws-owned", "wf-owned", stepID,
+	_, err = fixture.resources.UpdateWorkflowStep(ctx, binding, "ws-owned", "wf-owned", stepID,
 		workflowcontroller.UpdateStepRequest{Events: &want})
+	require.ErrorIs(t, err, ErrExternalStepEventsUnavailable)
+	after, err := fixture.workflowRepo.GetStep(ctx, stepID)
 	require.NoError(t, err)
-	require.Equal(t, want, updated.Step.Events)
+	require.Equal(t, stored, after.Events)
 }
 
 func TestExternalManagementWorkflowStepBindingRequiresRealIdentity(t *testing.T) {

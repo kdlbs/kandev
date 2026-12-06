@@ -22,6 +22,7 @@ var (
 	ErrExternalManagementUnauthorized = errors.New("external management identity is required")
 	ErrExternalManagementUnavailable  = errors.New("external management resource is unavailable")
 	ErrExternalManagementInvalidInput = errors.New("external management input is invalid")
+	ErrExternalStepEventsUnavailable  = errors.New("workflow step has unavailable event targets")
 )
 
 // ExternalManagementResources applies issued token grants and reach before
@@ -424,8 +425,25 @@ func (r *ExternalManagementResources) projectWorkflowStep(
 	if step == nil {
 		return nil, nil
 	}
+	omit, err := r.unavailableStepTaskTargets(ctx, binding, step.Events)
+	if err != nil {
+		return nil, err
+	}
+	if len(omit) == 0 {
+		return step, nil
+	}
+	projected := *step
+	projected.Events = workflowmodels.OmitStepEventTaskTargets(step.Events, omit)
+	return &projected, nil
+}
+
+func (r *ExternalManagementResources) unavailableStepTaskTargets(
+	ctx context.Context,
+	binding authn.ExternalAgentBinding,
+	events workflowmodels.StepEvents,
+) (map[string]struct{}, error) {
 	var omit map[string]struct{}
-	for _, taskID := range workflowmodels.CollectStepEventReferences(step.Events).TaskIDs {
+	for _, taskID := range workflowmodels.CollectStepEventReferences(events).TaskIDs {
 		err := r.authorizeStepTaskReference(ctx, binding, taskID)
 		switch {
 		case err == nil:
@@ -441,12 +459,29 @@ func (r *ExternalManagementResources) projectWorkflowStep(
 			return nil, err
 		}
 	}
-	if len(omit) == 0 {
-		return step, nil
+	return omit, nil
+}
+
+func (r *ExternalManagementResources) authorizeStepEventUpdate(
+	ctx context.Context,
+	binding authn.ExternalAgentBinding,
+	stored workflowmodels.StepEvents,
+	replacement *workflowmodels.StepEvents,
+) error {
+	if replacement == nil {
+		return r.authorizeStepTaskReferences(ctx, binding, stored)
 	}
-	projected := *step
-	projected.Events = workflowmodels.OmitStepEventTaskTargets(step.Events, omit)
-	return &projected, nil
+	if err := r.authorizeStepTaskReferences(ctx, binding, *replacement); err != nil {
+		return err
+	}
+	omit, err := r.unavailableStepTaskTargets(ctx, binding, stored)
+	if err != nil {
+		return err
+	}
+	if len(omit) > 0 {
+		return ErrExternalStepEventsUnavailable
+	}
+	return nil
 }
 
 func (r *ExternalManagementResources) CreateWorkflowStep(
@@ -509,15 +544,11 @@ func (r *ExternalManagementResources) UpdateWorkflowStep(
 	if err != nil {
 		return nil, err
 	}
-	events := current.Step.Events
-	if req.Events != nil {
-		events = *req.Events
-	}
-	if err := r.authorizeStepTaskReferences(ctx, binding, events); err != nil {
+	if err := r.authorizeStepEventUpdate(ctx, binding, current.Step.Events, req.Events); err != nil {
 		return nil, err
 	}
 	req.ID = current.Step.ID
-	response, err := r.workflows.UpdateStepWithVersionFence(ctx, req)
+	response, err := r.workflows.UpdateStepWithVersionFence(ctx, req, current.Step.UpdatedAt)
 	if err != nil {
 		return nil, err
 	}
