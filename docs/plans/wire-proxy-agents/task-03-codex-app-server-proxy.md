@@ -90,6 +90,11 @@ app-server is unavailable, record that in **Results**, leave it unqualified
 with `Qualified: false` and its existing ephemeral policy, and continue the
 other work orders.
 
+**Unavailable:** the qualification harness does not exist in this change, so
+the command below is planned evidence only. It would exit successfully without
+running a qualification test; do not count it as evidence until the harness
+lands. The adapter remains gated.
+
 ```bash
 (cd apps/backend && KANDEV_PROXY_QUALIFY=1 go test -trimpath -tags 'fts5 e2e' ./internal/agentctl/server/adapter/e2e -run '^TestLLMProxyCodexAppServerQualification$' -count=1 -v)
 ```

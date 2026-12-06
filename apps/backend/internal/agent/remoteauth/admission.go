@@ -67,7 +67,7 @@ func ValidateCredentialAdmission(ctx context.Context, input AdmissionInput) erro
 	}
 	binding, hasProxyBinding := ProxyBindingFor(bindings, input.AgentID)
 	if hasProxyBinding {
-		if input.AuthMode != authmode.Managed {
+		if input.AuthMode != "" && input.AuthMode != authmode.Managed {
 			return refuse("llm proxy bindings require managed authentication")
 		}
 		if binding.HasHandle() && input.WorkspaceID == "" {

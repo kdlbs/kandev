@@ -122,6 +122,11 @@ If `omp` is missing, record the command and reason in **Results**.
 Keep `Qualified: false`, the proxy adapter gated, and legacy state
 ephemeral. Continue Wave 4 with the adapters that can be qualified.
 
+**Unavailable:** the qualification harness does not exist in this change, so
+the command below is planned evidence only. It would exit successfully without
+running a qualification test; do not count it as evidence until the harness
+lands. The adapter remains gated.
+
 ```bash
 (cd apps/backend && KANDEV_PROXY_QUALIFY=1 go test -trimpath -tags 'fts5 e2e' ./internal/agentctl/server/adapter/e2e -run '^TestLLMProxyOMPQualification$' -count=1 -v)
 ```

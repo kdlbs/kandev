@@ -62,13 +62,12 @@ func (m *Manager) prepareTypedLLMProxyAdapter(endpoint, nonce string) error {
 	if err := m.validateProxyAdapterConfiguration(adapterID); err != nil {
 		return err
 	}
-	ompStateDir := processEnvValue(m.cfg.AgentEnv, "PI_CODING_AGENT_DIR")
+	ompStateDir, ompStateDirPresent := processEnvEntry(m.cfg.AgentEnv, "PI_CODING_AGENT_DIR")
 	m.llmProxyMu.Lock()
-	if ompStateDir != "" {
-		m.llmProxyOMPStateDir = ompStateDir
-	} else {
-		ompStateDir = m.llmProxyOMPStateDir
+	if ompStateDirPresent {
+		m.llmProxyOMPStateDir = strings.TrimSpace(ompStateDir)
 	}
+	ompStateDir = m.llmProxyOMPStateDir
 	m.llmProxyMu.Unlock()
 	m.stripLLMProxyInheritedEnv(m.cfg.AgentType)
 	m.llmProxyMu.Lock()
@@ -106,6 +105,13 @@ func (m *Manager) validateProxyAdapterConfiguration(adapterID llmproxy.AdapterID
 		}
 		if m.openCodeProjectConfigConflict() {
 			return errors.New("opencode proxy launch conflicts with project provider configuration")
+		}
+	}
+	if adapterID == llmproxy.AdapterCodexACP ||
+		adapterID == llmproxy.AdapterCodexAppServe ||
+		adapterID == llmproxy.AdapterOMP {
+		if openAIProxySlotRouteCount(m.cfg.LLMProxy) > 1 {
+			return errors.New("llm proxy intent selects more than one openai route")
 		}
 	}
 	spec := agents.ProxyAdapterSpecForID(m.cfg.AgentType)
@@ -503,6 +509,21 @@ func llmProxyGatewayRoute(intent *llmproxy.Intent, fallback string) string {
 		}
 	}
 	return fallback
+}
+
+// openAIProxySlotRouteCount counts routes that render into the adapter's single
+// OpenAI provider slot. Codex and OMP map both /openai and /gateway/* there.
+func openAIProxySlotRouteCount(intent *llmproxy.Intent) int {
+	if intent == nil {
+		return 0
+	}
+	count := 0
+	for _, route := range intent.Routes {
+		if route.ID == "/openai" || strings.HasPrefix(route.ID, "/gateway/") {
+			count++
+		}
+	}
+	return count
 }
 
 func envEntryValue(env []string, key string) string {

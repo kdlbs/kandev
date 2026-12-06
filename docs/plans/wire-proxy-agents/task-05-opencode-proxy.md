@@ -121,6 +121,11 @@ Record the result for each family in **Results**. If a family is unavailable,
 keep its proxy delivery gated and its existing ephemeral policy. Continue
 the other family and adapters using their own evidence.
 
+**Unavailable:** the qualification harness does not exist in this change, so
+the command below is planned evidence only. It would exit successfully without
+running a qualification test; do not count it as evidence until the harness
+lands. The adapter remains gated.
+
 ```bash
 (cd apps/backend && KANDEV_PROXY_QUALIFY=1 go test -trimpath -tags 'fts5 e2e' ./internal/agentctl/server/adapter/e2e -run '^TestLLMProxyOpenCodeQualification$' -count=1 -v)
 ```

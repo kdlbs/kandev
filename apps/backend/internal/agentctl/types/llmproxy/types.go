@@ -404,6 +404,23 @@ type Intent struct {
 
 // Validate checks a launch intent.
 func (i Intent) Validate() error {
+	if err := i.validateBasics(); err != nil {
+		return err
+	}
+	if err := i.validateRouteIDs(); err != nil {
+		return err
+	}
+	refs, hasHandle, err := i.validateCredentials()
+	if err != nil {
+		return err
+	}
+	if hasHandle && i.Mode != ModeA2 {
+		return errors.New("protected credential handles require mode a2")
+	}
+	return i.validateRouteDestinations(refs)
+}
+
+func (i Intent) validateBasics() error {
 	if !i.Mode.Valid() {
 		return fmt.Errorf("unsupported delivery mode %q", i.Mode)
 	}
@@ -416,6 +433,10 @@ func (i Intent) Validate() error {
 	if len(i.Routes) != len(i.Credentials) {
 		return errors.New("every launch route requires one credential reference")
 	}
+	return nil
+}
+
+func (i Intent) validateRouteIDs() error {
 	routeIDs := make(map[string]struct{}, len(i.Routes))
 	for _, route := range i.Routes {
 		if _, exists := routeIDs[route.ID]; exists {
@@ -423,23 +444,28 @@ func (i Intent) Validate() error {
 		}
 		routeIDs[route.ID] = struct{}{}
 	}
+	return nil
+}
+
+func (i Intent) validateCredentials() (map[string]struct{}, bool, error) {
 	refs := make(map[string]struct{}, len(i.Credentials))
 	hasHandle := false
 	for _, ref := range i.Credentials {
 		if err := ref.Validate(); err != nil {
-			return err
+			return nil, false, err
 		}
 		if ref.HasHandle() {
 			hasHandle = true
 		}
 		if _, exists := refs[ref.RouteID]; exists {
-			return fmt.Errorf("duplicate credential reference for route %q", ref.RouteID)
+			return nil, false, fmt.Errorf("duplicate credential reference for route %q", ref.RouteID)
 		}
 		refs[ref.RouteID] = struct{}{}
 	}
-	if hasHandle && i.Mode != ModeA2 {
-		return errors.New("protected credential handles require mode a2")
-	}
+	return refs, hasHandle, nil
+}
+
+func (i Intent) validateRouteDestinations(refs map[string]struct{}) error {
 	for _, route := range i.Routes {
 		if err := route.Validate(); err != nil {
 			return err

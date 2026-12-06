@@ -212,3 +212,32 @@ func TestLLMProxyOpenCodeRejectsProjectProviderConfig(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(manager.cfg.WorkDir, "opencode.json"), []byte(`{"provider":{}}`), 0o600))
 	require.ErrorContains(t, manager.prepareLLMProxyAdapter(), "project provider configuration")
 }
+
+func TestLLMProxyOMPAdapterExplicitStateClear(t *testing.T) {
+	manager := newLLMProxyAdapterManager(t, "omp-acp", "/openai")
+	home := processEnvValue(manager.cfg.AgentEnv, "HOME")
+	stateDir := filepath.Join(home, ".state", "omp")
+	manager.cfg.AgentEnv = append(manager.cfg.AgentEnv, "PI_CODING_AGENT_DIR="+stateDir)
+	require.NoError(t, manager.prepareLLMProxyAdapter())
+	require.Equal(t, filepath.Dir(stateDir), processEnvValue(manager.llmProxyEnv, "XDG_DATA_HOME"))
+
+	manager.cfg.AgentEnv = append(manager.cfg.AgentEnv, "PI_CODING_AGENT_DIR=")
+	manager.clearPendingLLMProxyNonce()
+	require.NoError(t, manager.prepareLLMProxyAdapter())
+	require.Empty(t, processEnvValue(manager.llmProxyEnv, "XDG_DATA_HOME"),
+		"an explicitly cleared state directory must not reuse the retained value")
+}
+
+func TestLLMProxyRejectsDuplicateOpenAISlot(t *testing.T) {
+	for _, agentType := range []string{"codex-acp", "codex-app-server", "omp-acp"} {
+		agentType := agentType
+		t.Run(agentType+" duplicate", func(t *testing.T) {
+			manager := newLLMProxyAdapterManager(t, agentType, "/openai", "/gateway/team")
+			require.ErrorContains(t, manager.prepareLLMProxyAdapter(), "openai route")
+		})
+		t.Run(agentType+" gateway only", func(t *testing.T) {
+			manager := newLLMProxyAdapterManager(t, agentType, "/gateway/team")
+			require.NoError(t, manager.prepareLLMProxyAdapter())
+		})
+	}
+}

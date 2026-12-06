@@ -137,8 +137,8 @@ other agents can reuse.
 Run the unit, integration, and mock subprocess cases with local fixtures.
 
 ```bash
-(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/agent/agents ./internal/agent/remoteauth ./internal/agent/runtime/lifecycle ./internal/backendapp ./internal/task/service ./internal/task/handlers -run 'Test(LLMProxy|.*Codex.*State|ResolveDynamicLaunchExecution|TaskAgentExecutorCompatibility|.*ExecutorProfile.*Auth)')
-(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/agentctl/server/process ./internal/agentctl/server/adapter/transport/acp ./internal/agentctl/server/api ./internal/agent/llmproxy ./internal/agentctl/llmproxy ./internal/agentctl/types/llmproxy ./internal/common/acpprovider -run 'Test(LLMProxy|Initialize_.*Gateway|BuildGatewayAuth)')
+(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/agent/agents ./internal/agent/remoteauth ./internal/agent/runtime/lifecycle ./internal/backendapp ./internal/task/service ./internal/task/handlers -run 'Test(LLMProxy|ProxyBinding|.*Codex.*State|ResolveDynamicLaunchExecution|TaskAgentExecutorCompatibility|.*ExecutorProfile.*Auth)')
+(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/agentctl/server/process ./internal/agentctl/server/adapter/transport/acp ./internal/agentctl/server/api ./internal/agent/llmproxy ./internal/agentctl/llmproxy ./internal/agentctl/types/llmproxy ./internal/common/acpprovider -run 'Test(LLMProxy|JoinUpstreamURL|Initialize_.*Gateway|BuildGatewayAuth)')
 node scripts/validate-public-docs.mjs
 ```
 
@@ -149,6 +149,11 @@ Route `/openai` to the local TLS fixture using the
 package or bundled Codex CLI is unavailable, record the reason in **Results**
 and leave the new proxy delivery gated. Keep the Phase 1A qualifications
 and proceed with the shared contract and the other adapter work.
+
+**Unavailable:** the qualification harness does not exist in this change, so
+the command below is planned evidence only. It would exit successfully without
+running a qualification test; do not count it as evidence until the harness
+lands. The adapter remains gated.
 
 ```bash
 (cd apps/backend && KANDEV_PROXY_QUALIFY=1 go test -trimpath -tags 'fts5 e2e' ./internal/agentctl/server/adapter/e2e -run '^TestLLMProxyCodexACPQualification$' -count=1 -v)
