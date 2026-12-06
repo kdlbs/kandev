@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -50,7 +51,7 @@ func TestExternalAgentTokenMintAndResolve(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("resolve: ok=%v err=%v", ok, err)
 	}
-	if identity.UserID != user.ID || identity.Synthetic {
+	if identity.UserID != user.ID || identity.Synthetic || identity.TokenID != record.ID {
 		t.Fatalf("identity = %+v", identity)
 	}
 	if binding.WorkspaceID != "ws-1" || binding.CanCreate() || binding.CanStart() {
@@ -164,4 +165,22 @@ func TestExternalAgentTokenListMarksStatus(t *testing.T) {
 		t.Fatalf("pat = %+v", byName["pat"])
 	}
 	_ = pat
+}
+
+func TestTokenNameLengthIsBounded(t *testing.T) {
+	f := newServiceFixture(t, false)
+	ctx := context.Background()
+	setupEnabled(t, f)
+	f.svc.SetExternalWorkspaceAccess(allowExternalWorkspace("Homelab"))
+	user, _, err := f.svc.Login(ctx, "admin@x.dev", "adminpass123", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	long := strings.Repeat("a", MaxTokenNameBytes+1)
+	if _, _, err := f.svc.MintToken(ctx, user.ID, long, 0); !errors.Is(err, ErrValidation) {
+		t.Fatalf("personal token name error = %v", err)
+	}
+	if _, _, err := f.svc.MintExternalAgentToken(ctx, user.ID, long, "ws-1", store.ExternalAgentAccessRead); !errors.Is(err, ErrValidation) {
+		t.Fatalf("external token name error = %v", err)
+	}
 }

@@ -1220,7 +1220,7 @@ func validateAttachments(items []v1.MessageAttachment) error {
 func (h *TaskHandlers) httpCreateTask(c *gin.Context) {
 	var body httpCreateTaskRequest
 	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, rejectedCreateMessage("invalid payload"))
+		writeCreateRejection(c, http.StatusBadRequest, "invalid payload")
 		return
 	}
 	// Resolve an existing identity before validating request-specific fields so
@@ -1247,10 +1247,6 @@ func (h *TaskHandlers) httpCreateTask(c *gin.Context) {
 	c.JSON(http.StatusOK, response)
 }
 
-// executeTaskCreate runs the shared post-identity-lookup create sequence. It
-// writes the surface's error response and reports false on failure; the caller
-// writes its own success shape because the public external API projects fewer
-// fields than the full REST DTO.
 // prepareCreateTaskInput validates and normalizes the caller-supplied create
 // fields before the shared create sequence runs. It writes the surface error
 // response and reports false on rejection.
@@ -1258,7 +1254,7 @@ func (h *TaskHandlers) prepareCreateTaskInput(
 	c *gin.Context, body httpCreateTaskRequest,
 ) (httpCreateTaskRequest, string, []dto.TaskRepositoryInput, bool) {
 	if body.Repositories != nil && body.RepositoryIDs != nil {
-		c.JSON(http.StatusBadRequest, rejectedCreateMessage("repositories and repository_ids cannot both be provided"))
+		writeCreateRejection(c, http.StatusBadRequest, "repositories and repository_ids cannot both be provided")
 		return body, "", nil, false
 	}
 	if body.RepositoryIDs != nil {
@@ -1274,15 +1270,15 @@ func (h *TaskHandlers) prepareCreateTaskInput(
 		return body, "", nil, false
 	}
 	if err := validateAttachments(body.Attachments); err != nil {
-		c.JSON(http.StatusBadRequest, rejectedCreateMessage(err.Error()))
+		writeCreateRejection(c, http.StatusBadRequest, err.Error())
 		return body, "", nil, false
 	}
 	if body.WorkspaceID == "" {
-		c.JSON(http.StatusBadRequest, rejectedCreateMessage("workspace_id is required"))
+		writeCreateRejection(c, http.StatusBadRequest, "workspace_id is required")
 		return body, "", nil, false
 	}
 	if (body.StartAgent || body.PrepareSession) && body.AgentProfileID == "" {
-		c.JSON(http.StatusBadRequest, rejectedCreateMessage("agent_profile_id is required to start agent"))
+		writeCreateRejection(c, http.StatusBadRequest, "agent_profile_id is required to start agent")
 		return body, "", nil, false
 	}
 	repos, ok := convertCreateTaskRepositories(c, body.Repositories)
@@ -1312,11 +1308,29 @@ func normalizeCreateMetadata(c *gin.Context, body httpCreateTaskRequest) (httpCr
 	body.Title = strings.TrimSpace(body.Title)
 	body.Description = strings.TrimSpace(body.Description)
 	if body.StartAgent && len(body.Description) > models.MaxInitialPromptSubmissionBytes {
-		c.JSON(http.StatusBadRequest, rejectedCreateMessage("initial task prompt exceeds the maximum size"))
+		writeCreateRejection(c, http.StatusBadRequest, "initial task prompt exceeds the maximum size")
 		return body, false
 	}
 	body.AssigneeAgentProfileID = strings.TrimSpace(body.AssigneeAgentProfileID)
 	return body, true
+}
+
+// executeTaskCreate runs the shared post-identity-lookup create sequence. It
+// writes the surface's error response and reports false on failure; the caller
+// writes its own success shape because the public external API projects fewer
+// fields than the full REST DTO.
+// writeTaskCreateError maps the shared create failure onto the active
+// surface. The external API owns its public error shape; the REST routes keep
+// their existing rejection markers and status mapping.
+func (h *TaskHandlers) writeTaskCreateError(c *gin.Context, err error) {
+	if isExternalCreateSurface(c) {
+		h.writeExternalCreateFailure(c, err)
+		return
+	}
+	if respondTaskCreateAttachmentError(c, err) {
+		return
+	}
+	handleTaskCreateFailure(c, h.logger, err)
 }
 
 func (h *TaskHandlers) executeTaskCreate(c *gin.Context, body httpCreateTaskRequest) (createTaskResponse, bool) {
@@ -1330,7 +1344,7 @@ func (h *TaskHandlers) executeTaskCreate(c *gin.Context, body httpCreateTaskRequ
 	// post-create attach can record group membership / blocker chain.
 	wsPolicy, policyErr := h.resolveWorkspacePolicy(c.Request.Context(), body)
 	if policyErr != nil {
-		c.JSON(http.StatusBadRequest, rejectedCreateMessage(policyErr.Error()))
+		writeCreateRejection(c, http.StatusBadRequest, policyErr.Error())
 		return createTaskResponse{}, false
 	}
 	metadata := wsPolicy.MergeMetadataBlock(body.Metadata)
@@ -1350,10 +1364,7 @@ func (h *TaskHandlers) executeTaskCreate(c *gin.Context, body httpCreateTaskRequ
 
 	result, err := h.service.CreateTask(c.Request.Context(), h.buildServiceCreateRequest(body, labels, metadata, wsPolicy, repos, deferredLaunch))
 	if err != nil {
-		if respondTaskCreateAttachmentError(c, err) {
-			return createTaskResponse{}, false
-		}
-		handleTaskCreateFailure(c, h.logger, err)
+		h.writeTaskCreateError(c, err)
 		return createTaskResponse{}, false
 	}
 	// Both Found outcomes have no side effects: skip every post-create step
@@ -1406,7 +1417,11 @@ func (h *TaskHandlers) executeTaskCreate(c *gin.Context, body httpCreateTaskRequ
 		if !isNotFound(settleErr) {
 			h.logger.Error("failed to settle external_id", zap.String("task_id", task.ID), zap.Error(settleErr))
 		}
-		handleNotFound(c, h.logger, settleErr, "task not created")
+		if isExternalCreateSurface(c) {
+			h.writeExternalServiceError(c, settleErr)
+		} else {
+			handleNotFound(c, h.logger, settleErr, "task not created")
+		}
 		return createTaskResponse{}, false
 	}
 	if !settled {
@@ -1786,7 +1801,7 @@ func convertCreateTaskRepositories(c *gin.Context, inputs []httpTaskRepositoryIn
 	var repos []dto.TaskRepositoryInput
 	for _, r := range inputs {
 		if r.RepositoryID == "" && r.LocalPath == "" && r.RemoteURL == "" && r.GitHubURL == "" {
-			c.JSON(http.StatusBadRequest, rejectedCreateMessage("repository_id, local_path, or remote_url is required"))
+			writeCreateRejection(c, http.StatusBadRequest, "repository_id, local_path, or remote_url is required")
 			return nil, false
 		}
 		repos = append(repos, dto.TaskRepositoryInput{

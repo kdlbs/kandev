@@ -67,7 +67,8 @@ func TestRemoteCLINormalizesOrigin(t *testing.T) {
 		wantErr bool
 	}{
 		{"https://kandev.example.com/", "https://kandev.example.com", false},
-		{"https://kandev.example.com/base", "https://kandev.example.com", false},
+		{"https://kandev.example.com/base", "", true},
+		{"https://kandev.example.com/base/", "", true},
 		{"http://127.0.0.1:38429", "http://127.0.0.1:38429", false},
 		{"http://[::1]:38429", "http://[::1]:38429", false},
 		{"http://localhost:38429", "", true},
@@ -242,5 +243,35 @@ func TestRemoteCLICreateReadsDescriptionFile(t *testing.T) {
 	repositories, ok := body["repository_ids"].([]any)
 	if !ok || len(repositories) != 1 || repositories[0] != "repo-1" {
 		t.Fatalf("repository_ids = %#v", body["repository_ids"])
+	}
+}
+
+func TestRemoteCLIRejectsNonPositivePagination(t *testing.T) {
+	for _, args := range [][]string{
+		{"tasks", "list", "--workspace", "ws-1", "--page", "0"},
+		{"tasks", "list", "--workspace", "ws-1", "--page-size", "0"},
+		{"tasks", "list", "--workspace", "ws-1", "--page", "-1"},
+	} {
+		var stdout, stderr bytes.Buffer
+		code := Run(args, &stdout, &stderr, env(nil))
+		if code != 2 || !strings.Contains(stderr.String(), "at least 1") {
+			t.Fatalf("%v: exit = %d, stderr = %s", args, code, stderr.String())
+		}
+	}
+}
+
+func TestRemoteCLIDescriptionFileErrorIncludesCause(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "missing.md")
+	var stdout, stderr bytes.Buffer
+	code := Run([]string{
+		"tasks", "create", "--workspace", "ws-1", "--title", "Do", "--external-id", "ext-1",
+		"--workflow", "wf-1", "--description-file", missing,
+	}, &stdout, &stderr, env(nil))
+	if code != 2 {
+		t.Fatalf("exit = %d, stderr = %s", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "could not read --description-file") ||
+		!strings.Contains(stderr.String(), "no such file") {
+		t.Fatalf("stderr = %s", stderr.String())
 	}
 }

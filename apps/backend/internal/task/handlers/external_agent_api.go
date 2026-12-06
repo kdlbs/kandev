@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 
 	agentdto "github.com/kandev/kandev/internal/agent/settings/dto"
 	"github.com/kandev/kandev/internal/auth/authn"
@@ -43,6 +44,16 @@ func (h *TaskHandlers) SetExternalAgentDependencies(
 	h.externalProjects = projects
 }
 
+const (
+	externalTokenIDKey     = "external_agent_token_id"
+	externalWorkspaceIDKey = "external_agent_workspace_id"
+	externalCreateKey      = "external_agent_create_surface"
+)
+
+func isExternalCreateSurface(c *gin.Context) bool {
+	return c.GetBool(externalCreateKey)
+}
+
 func (h *TaskHandlers) externalBinding(c *gin.Context) (authn.Identity, authn.ExternalAgentBinding, bool) {
 	identity, ok := authn.FromGin(c)
 	if !ok || identity.Synthetic {
@@ -54,6 +65,8 @@ func (h *TaskHandlers) externalBinding(c *gin.Context) (authn.Identity, authn.Ex
 		writeExternalError(c, http.StatusUnauthorized, "authentication required")
 		return authn.Identity{}, authn.ExternalAgentBinding{}, false
 	}
+	c.Set(externalTokenIDKey, binding.TokenID)
+	c.Set(externalWorkspaceIDKey, binding.WorkspaceID)
 	return identity, binding, true
 }
 
@@ -67,7 +80,7 @@ func (h *TaskHandlers) requireExternalWorkspace(
 		return false
 	}
 	if err := h.service.AuthorizeWorkspaceScope(c.Request.Context(), workspaceID, authz.ScopeWorkspaceRead); err != nil {
-		writeExternalServiceError(c, err)
+		h.writeExternalServiceError(c, err)
 		return false
 	}
 	return true
@@ -77,7 +90,7 @@ func writeExternalError(c *gin.Context, status int, message string) {
 	c.JSON(status, apiv1.Error{Error: message})
 }
 
-func writeExternalServiceError(c *gin.Context, err error) {
+func (h *TaskHandlers) writeExternalServiceError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, service.ErrExternalIDInvalid),
 		errors.Is(err, service.ErrInvalidExternalLaunchProfile):
@@ -95,6 +108,10 @@ func writeExternalServiceError(c *gin.Context, err error) {
 	case service.IsForbidden(err):
 		writeExternalError(c, http.StatusForbidden, "insufficient permissions for this action")
 	default:
+		h.logger.Error("external agent request failed",
+			zap.Error(err),
+			zap.String("token_id", c.GetString(externalTokenIDKey)),
+			zap.String("workspace_id", c.GetString(externalWorkspaceIDKey)))
 		writeExternalError(c, http.StatusInternalServerError, "internal error")
 	}
 }

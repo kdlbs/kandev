@@ -414,12 +414,6 @@ func isDeferredPath(c *gin.Context, path string) bool {
 		// External MCP enforces PAT auth in its own group middleware
 		// (externalMCPAuthMiddleware) so agent clients get MCP-shaped errors.
 		return true
-	case path == "/api/v1/external" || strings.HasPrefix(path, "/api/v1/external/"):
-		// The external agent API is bearer-only: its group middleware accepts
-		// only kandev_agent_ tokens and never borrows a cookie or synthetic
-		// identity. Defer so the global PAT/cookie path cannot authenticate
-		// the request before that stricter gate runs.
-		return true
 	case isPluginWebhookRelayMethod(c.Request.Method) && isPluginWebhookPath(path):
 		// Whether this specific webhook is anonymous-callable depends on the
 		// plugin's manifest (webhooks[].public), which only

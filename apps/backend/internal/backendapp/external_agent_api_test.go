@@ -151,6 +151,9 @@ type externalAgentFixture struct {
 	officeKanbanWorkflow string
 	officeProject        string
 	otherProject         string
+	otherWorkflow        string
+	otherRepository      string
+	otherProfileID       string
 }
 
 func newExternalAgentFixture(t *testing.T) *externalAgentFixture {
@@ -176,13 +179,19 @@ func newExternalAgentFixture(t *testing.T) *externalAgentFixture {
 	require.NoError(t, err)
 
 	profileID := "external-profile"
+	otherProfileID := "other-workspace-profile"
 	validator := &externalProfileValidator{}
 	harness.taskSvc.SetAgentProfileValidation(externalProfileReader{profiles: map[string]*agentsettingsmodels.AgentProfile{
-		profileID: {ID: profileID, AgentID: "agent-1", Name: "External", Enabled: true},
+		profileID:      {ID: profileID, AgentID: "agent-1", Name: "External", Enabled: true},
+		otherProfileID: {ID: otherProfileID, AgentID: "agent-1", Name: "Other workspace", Enabled: true, WorkspaceID: other.ID},
 	}}, validator)
 	require.NoError(t, harness.taskRepo.CreateExecutorProfile(ctx, &taskmodels.ExecutorProfile{
 		ID: "external-executor-profile", ExecutorID: taskmodels.ExecutorIDLocal,
 		Name: "External executor profile", Config: map[string]string{},
+	}))
+	require.NoError(t, harness.taskRepo.CreateExecutorProfile(ctx, &taskmodels.ExecutorProfile{
+		ID: "external-executor-profile-2", ExecutorID: taskmodels.ExecutorIDLocal,
+		Name: "Second executor profile", Config: map[string]string{},
 	}))
 
 	officeWorkspace := "ws-office-external"
@@ -214,6 +223,15 @@ func newExternalAgentFixture(t *testing.T) *externalAgentFixture {
 	_, err = harness.db.Exec(`INSERT INTO office_projects (id, workspace_id) VALUES (?, ?), (?, ?)`,
 		officeProject, officeWorkspace, otherProject, other.ID)
 	require.NoError(t, err)
+	otherWorkflow, err := harness.taskSvc.CreateWorkflow(ctx, &taskservice.CreateWorkflowRequest{
+		WorkspaceID: other.ID, Name: "Other board",
+	})
+	require.NoError(t, err)
+	otherRepository := "other-workspace-repository"
+	require.NoError(t, harness.taskRepo.CreateRepository(ctx, &taskmodels.Repository{
+		ID: otherRepository, WorkspaceID: other.ID, Name: "Other repo",
+		SourceType: "local", LocalPath: t.TempDir(), DefaultBranch: "main",
+	}))
 	projects := externalProjectReader{workspaces: map[string]string{
 		officeProject: officeWorkspace,
 		otherProject:  other.ID,
@@ -235,6 +253,8 @@ func newExternalAgentFixture(t *testing.T) *externalAgentFixture {
 		officeWorkspace: officeWorkspace, officeWorkflow: officeWorkflow,
 		officeKanbanWorkflow: officeKanbanWorkflow,
 		officeProject:        officeProject, otherProject: otherProject,
+		otherWorkflow: otherWorkflow.ID, otherRepository: otherRepository,
+		otherProfileID: otherProfileID,
 	}
 }
 
@@ -430,7 +450,9 @@ func TestExternalAgentAPILaunchAdmission(t *testing.T) {
 	storedTask, err := f.harness.taskRepo.GetTask(context.Background(), created.Task.ID)
 	require.NoError(t, err)
 	require.NotEmpty(t, expectedExecutor)
-	require.Equal(t, expectedProfile, storedTask.Metadata[taskmodels.MetaKeyExecutorProfileID])
+	require.Empty(t, expectedProfile)
+	require.NotContains(t, storedTask.Metadata, taskmodels.MetaKeyExecutorProfileID,
+		"external launch must not pick an executor profile by list order")
 
 	// A missing profile is rejected before allocation and never prepares or
 	// dispatches a session.
@@ -644,6 +666,53 @@ func TestExternalAgentAPIReplayHidesHiddenTasks(t *testing.T) {
 	prepares, starts := f.launch.counts()
 	require.Zero(t, prepares)
 	require.Zero(t, starts)
+}
+
+func TestExternalAgentAPICreateRejectsForeignReferences(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	f := newExternalAgentFixture(t)
+	launchToken, _ := f.token(t, store.ExternalAgentAccessCreateAndStart)
+	cases := []struct {
+		name       string
+		body       string
+		wantStatus int
+		foreignID  string
+	}{
+		{
+			name:       "workflow",
+			body:       `{"external_id":"foreign-workflow","title":"Foreign","workflow_id":"` + f.otherWorkflow + `"}`,
+			wantStatus: http.StatusNotFound,
+			foreignID:  f.otherWorkflow,
+		},
+		{
+			name: "repository",
+			body: `{"external_id":"foreign-repository","title":"Foreign","workflow_id":"` +
+				f.workflow + `","repository_ids":["` + f.otherRepository + `"]}`,
+			wantStatus: http.StatusNotFound,
+			foreignID:  f.otherRepository,
+		},
+		{
+			name: "agent profile",
+			body: `{"external_id":"foreign-profile","title":"Foreign","workflow_id":"` +
+				f.workflow + `","description":"Do work","start_agent":true,"agent_profile_id":"` +
+				f.otherProfileID + `"}`,
+			wantStatus: http.StatusBadRequest,
+			foreignID:  f.otherProfileID,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := f.do(http.MethodPost, "/api/v1/external/workspaces/"+f.workspace+"/tasks",
+				launchToken, tc.body)
+			require.Equal(t, tc.wantStatus, rec.Code, rec.Body.String())
+			require.Contains(t, rec.Body.String(), `"error"`)
+			require.NotContains(t, rec.Body.String(), "creation_rejected")
+			if tc.name == "workflow" || tc.name == "repository" {
+				require.NotContains(t, rec.Body.String(), tc.foreignID)
+			}
+		})
+	}
+	requireTaskCount(t, f, f.workspace, 0)
 }
 
 func TestExternalAgentAPICurrentWorkspaceScope(t *testing.T) {

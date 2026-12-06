@@ -49,7 +49,7 @@ func (s *Service) MintExternalAgentToken(
 	name = strings.TrimSpace(name)
 	workspaceID = strings.TrimSpace(workspaceID)
 	access = strings.TrimSpace(access)
-	if name == "" || workspaceID == "" {
+	if name == "" || len(name) > MaxTokenNameBytes || workspaceID == "" {
 		return nil, "", ErrValidation
 	}
 	scopes, ok := ExternalAgentAccessScopes(access)
@@ -178,7 +178,7 @@ func (s *Service) ResolveExternalAgentToken(
 	if record.LastUsedAt == nil || now.Sub(*record.LastUsedAt) > sessionTouchInterval {
 		_ = s.store.TouchAPIToken(ctx, record.ID, now)
 	}
-	return identityOf(user, "", ""), authn.ExternalAgentBinding{
+	return identityOf(user, "", record.ID), authn.ExternalAgentBinding{
 		TokenID:     record.ID,
 		WorkspaceID: *record.WorkspaceID,
 		Access:      *record.Access,

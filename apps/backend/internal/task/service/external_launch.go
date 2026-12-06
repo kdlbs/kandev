@@ -36,7 +36,7 @@ func (s *Service) ResolveExternalLaunchAdmission(ctx context.Context, workspaceI
 		return "", "", err
 	}
 	if s.workspaces == nil || s.executors == nil || s.agentProfileExecutorValidator == nil {
-		return "", "", nil
+		return "", "", fmt.Errorf("external launch admission is unavailable")
 	}
 	executor, executorProfile, err := s.externalLaunchExecutor(ctx, workspaceID)
 	if err != nil {
@@ -76,7 +76,7 @@ func (s *Service) externalLaunchProfile(
 		return nil, fmt.Errorf("%w: %q is unavailable", ErrInvalidExternalLaunchProfile, profileID)
 	}
 	if profile.WorkspaceID != "" && profile.WorkspaceID != workspaceID {
-		return nil, fmt.Errorf("%w: %q is scoped to another workspace", ErrInvalidExternalLaunchProfile, profileID)
+		return nil, fmt.Errorf("%w: %q is unavailable", ErrInvalidExternalLaunchProfile, profileID)
 	}
 	return profile, nil
 }
@@ -99,14 +99,8 @@ func (s *Service) externalLaunchExecutor(
 	if executor == nil || executor.DeletedAt != nil || executor.Status == taskmodels.ExecutorStatusDisabled {
 		return nil, nil, fmt.Errorf("%w: executor %q is unavailable", ErrInvalidExternalLaunchProfile, executorID)
 	}
-	profiles, err := s.executors.ListExecutorProfiles(ctx, executorID)
-	if err != nil {
-		return nil, nil, err
-	}
-	for _, candidate := range profiles {
-		if candidate != nil {
-			return executor, candidate, nil
-		}
-	}
+	// The external API has no executor-profile selector. Leave the profile
+	// empty so launch admission and execution use the workspace's normal
+	// selection instead of an arbitrary list-order profile.
 	return executor, nil, nil
 }

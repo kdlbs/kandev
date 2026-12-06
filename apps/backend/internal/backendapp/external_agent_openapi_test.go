@@ -50,6 +50,7 @@ func TestExternalAgentAPIMatchesOpenAPI(t *testing.T) {
 
 	readToken, _ := f.token(t, "read")
 	createToken, _ := f.token(t, "create")
+	launchToken, _ := f.token(t, "create_and_start")
 	cases := []struct {
 		name     string
 		method   string
@@ -63,6 +64,17 @@ func TestExternalAgentAPIMatchesOpenAPI(t *testing.T) {
 		{"missing credential", "GET", "/api/v1/external/workspaces", "", "", "/workspaces", 401},
 		{"foreign workspace", "GET", "/api/v1/external/workspaces/" + f.other + "/task-options", readToken, "", "/workspaces/{workspace_id}/task-options", 404},
 		{"invalid body", "POST", "/api/v1/external/workspaces/" + f.workspace + "/tasks", createToken, "{", "/workspaces/{workspace_id}/tasks", 400},
+		{"foreign workflow create", "POST", "/api/v1/external/workspaces/" + f.workspace + "/tasks", createToken,
+			`{"external_id":"openapi-foreign-workflow","title":"Foreign","workflow_id":"` + f.otherWorkflow + `"}`,
+			"/workspaces/{workspace_id}/tasks", 404},
+		{"foreign repository create", "POST", "/api/v1/external/workspaces/" + f.workspace + "/tasks", createToken,
+			`{"external_id":"openapi-foreign-repository","title":"Foreign","workflow_id":"` + f.workflow +
+				`","repository_ids":["` + f.otherRepository + `"]}`,
+			"/workspaces/{workspace_id}/tasks", 404},
+		{"foreign profile launch", "POST", "/api/v1/external/workspaces/" + f.workspace + "/tasks", launchToken,
+			`{"external_id":"openapi-foreign-profile","title":"Foreign","workflow_id":"` + f.workflow +
+				`","description":"Do work","start_agent":true,"agent_profile_id":"` + f.otherProfileID + `"}`,
+			"/workspaces/{workspace_id}/tasks", 400},
 	}
 	f.handler.SetExternalAgentDependencies(failingAgentLister{}, nil)
 	defer f.handler.SetExternalAgentDependencies(nil, nil)
@@ -84,6 +96,8 @@ func TestExternalAgentAPIMatchesOpenAPI(t *testing.T) {
 				var body map[string]any
 				require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &body))
 				require.NotEmpty(t, body["error"])
+				require.NotContains(t, body, "creation_rejected",
+					"external responses must not carry the REST-only rejection marker")
 			}
 		})
 	}

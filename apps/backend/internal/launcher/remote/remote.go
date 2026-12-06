@@ -173,11 +173,23 @@ func runTasksList(args []string, stdout, stderr io.Writer, getenv func(string) s
 	if err := flags.Parse(args); err != nil || *workspace == "" || flags.NArg() != 0 {
 		return usageError(stderr, "usage: kandev remote tasks list --workspace ID [--page N] [--page-size N]")
 	}
+	pageSet, pageSizeSet := false, false
+	flags.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "page":
+			pageSet = true
+		case "page-size":
+			pageSizeSet = true
+		}
+	})
+	if (pageSet && *page < 1) || (pageSizeSet && *pageSize < 1) {
+		return usageError(stderr, "--page and --page-size must be at least 1")
+	}
 	params := &apiv1.ListTasksParams{}
-	if *page > 0 {
+	if pageSet {
 		params.Page = page
 	}
-	if *pageSize > 0 {
+	if pageSizeSet {
 		params.PageSize = pageSize
 	}
 	ctx, ok := openCommand(stdout, stderr, getenv)
@@ -285,10 +297,10 @@ func runTasksCreate(args []string, stdout, stderr io.Writer, getenv func(string)
 	if message := options.validationError(); message != "" {
 		return usageError(stderr, message)
 	}
-	body, ok := buildCreateBody(*title, *externalID, *workflow, *project, *description, *descriptionFile,
+	body, err := buildCreateBody(*title, *externalID, *workflow, *project, *description, *descriptionFile,
 		*priority, *agentProfile, *startAgent, repositories)
-	if !ok {
-		return usageError(stderr, "could not read --description-file")
+	if err != nil {
+		return usageError(stderr, boundedError(err.Error()))
 	}
 	ctx, ok := openCommand(stdout, stderr, getenv)
 	if !ok {
@@ -308,11 +320,11 @@ func buildCreateBody(
 	priority, agentProfile string,
 	startAgent bool,
 	repositories []string,
-) (apiv1.CreateTaskRequest, bool) {
+) (apiv1.CreateTaskRequest, error) {
 	if descriptionFile != "" {
 		content, err := os.ReadFile(descriptionFile)
 		if err != nil {
-			return apiv1.CreateTaskRequest{}, false
+			return apiv1.CreateTaskRequest{}, fmt.Errorf("could not read --description-file: %w", err)
 		}
 		description = string(content)
 	}
@@ -339,7 +351,7 @@ func buildCreateBody(
 		ids := append([]string(nil), repositories...)
 		body.RepositoryIds = &ids
 	}
-	return body, true
+	return body, nil
 }
 
 func openCommand(stdout, stderr io.Writer, getenv func(string) string) (*commandContext, bool) {
@@ -393,7 +405,7 @@ func normalizeOrigin(raw string) (string, error) {
 	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
 		return "", fmt.Errorf("%s must be an absolute URL", remoteURLEnv)
 	}
-	if parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
+	if parsed.User != nil || (parsed.Path != "" && parsed.Path != "/") || parsed.RawQuery != "" || parsed.Fragment != "" {
 		return "", fmt.Errorf("%s must contain only an origin", remoteURLEnv)
 	}
 	switch strings.ToLower(parsed.Scheme) {

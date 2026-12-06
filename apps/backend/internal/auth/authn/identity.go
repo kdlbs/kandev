@@ -65,7 +65,8 @@ type Identity struct {
 	Synthetic bool
 	// SessionID is set when the identity came from a browser session cookie.
 	SessionID string
-	// TokenID is set when the identity came from a personal access token.
+	// TokenID is set when the identity came from a personal access token or a
+	// scoped external agent token.
 	TokenID string
 	// OrgID is the caller's tenant. It comes from the user record and from
 	// nowhere else: no route, payload, header or WS frame may name an org, so

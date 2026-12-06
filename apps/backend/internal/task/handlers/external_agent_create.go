@@ -16,6 +16,7 @@ import (
 	"github.com/kandev/kandev/internal/externalagent/apiv1"
 	taskdto "github.com/kandev/kandev/internal/task/dto"
 	taskmodels "github.com/kandev/kandev/internal/task/models"
+	taskrepository "github.com/kandev/kandev/internal/task/repository"
 	"github.com/kandev/kandev/internal/task/service"
 )
 
@@ -32,18 +33,19 @@ func (h *TaskHandlers) SubmitTask(c *gin.Context, workspaceID string) {
 	if !h.requireExternalWorkspace(c, workspaceID, binding) {
 		return
 	}
+	c.Set(externalCreateKey, true)
 	if !binding.CanCreate() {
 		writeExternalError(c, http.StatusForbidden, "task submission requires create access")
 		return
 	}
 	ctx := c.Request.Context()
 	if err := h.service.AuthorizeWorkspaceScope(ctx, workspaceID, authz.ScopeTaskWrite); err != nil {
-		writeExternalServiceError(c, err)
+		h.writeExternalServiceError(c, err)
 		return
 	}
 	workspace, err := h.service.GetWorkspace(ctx, workspaceID)
 	if err != nil {
-		writeExternalServiceError(c, err)
+		h.writeExternalServiceError(c, err)
 		return
 	}
 	raw, ok := readExternalBody(c)
@@ -89,7 +91,7 @@ func (h *TaskHandlers) writeExternalReplay(c *gin.Context, existing *taskmodels.
 		return
 	}
 	if err := h.writeExternalFoundTask(c, existing, externalID); err != nil {
-		writeExternalServiceError(c, err)
+		h.writeExternalServiceError(c, err)
 	}
 }
 
@@ -102,7 +104,7 @@ func (h *TaskHandlers) externalCreatedSessionID(c *gin.Context, created createTa
 	}
 	task, err := h.service.GetTask(c.Request.Context(), created.ID)
 	if err != nil {
-		writeExternalServiceError(c, err)
+		h.writeExternalServiceError(c, err)
 		return "", false
 	}
 	if !externalTaskVisible(task) {
@@ -114,13 +116,40 @@ func (h *TaskHandlers) externalCreatedSessionID(c *gin.Context, created createTa
 	}
 	primary, err := h.primarySessionIDs(c, []string{created.ID})
 	if err != nil {
-		writeExternalServiceError(c, err)
+		h.writeExternalServiceError(c, err)
 		return "", false
 	}
 	if id := primary[created.ID]; id != nil {
 		return *id, true
 	}
 	return "", true
+}
+
+// writeExternalCreateFailure maps shared create-sequence failures to the
+// documented external error shape. Known pre-allocation rejections keep their
+// safe status but use a generic message so foreign resource IDs do not leak.
+func (h *TaskHandlers) writeExternalCreateFailure(c *gin.Context, err error) {
+	if respondTaskCreateAttachmentError(c, err) {
+		return
+	}
+	if !isPreAllocationCreateRejection(err) {
+		h.writeExternalServiceError(c, err)
+		return
+	}
+	switch {
+	case errors.Is(err, service.ErrTaskReferenceNotFound),
+		errors.Is(err, taskrepository.ErrRepositoryNotFound):
+		writeExternalError(c, http.StatusNotFound, "task not created")
+	case errors.Is(err, service.ErrAssigneeCannotReachWorkspace):
+		writeExternalError(c, http.StatusBadRequest, err.Error())
+	default:
+		status := http.StatusBadRequest
+		if selectionStatus, ok := repositorySelectionHTTPStatus(err); ok &&
+			(selectionStatus == http.StatusConflict || selectionStatus == http.StatusNotFound) {
+			status = selectionStatus
+		}
+		writeExternalError(c, status, "task creation rejected")
+	}
 }
 
 func externalCreateExternalID(c *gin.Context, raw []byte) (string, bool) {
@@ -145,7 +174,7 @@ func (h *TaskHandlers) existingExternalTask(
 ) (*taskmodels.Task, bool, bool) {
 	existing, found, err := h.service.FindTaskByExternalIDForCreate(c.Request.Context(), workspaceID, externalID)
 	if err != nil {
-		writeExternalServiceError(c, err)
+		h.writeExternalServiceError(c, err)
 		return nil, false, false
 	}
 	return existing, found, true
@@ -320,7 +349,7 @@ func (h *TaskHandlers) validateExternalLaunch(
 		return "", "", false
 	}
 	if err := h.service.AuthorizeWorkspaceScope(c.Request.Context(), workspaceID, authz.ScopeSessionPrompt); err != nil {
-		writeExternalServiceError(c, err)
+		h.writeExternalServiceError(c, err)
 		return "", "", false
 	}
 	if fields.profileID == "" {
@@ -335,7 +364,7 @@ func (h *TaskHandlers) validateExternalLaunch(
 		c.Request.Context(), workspaceID, fields.profileID,
 	)
 	if err != nil {
-		writeExternalServiceError(c, err)
+		h.writeExternalServiceError(c, err)
 		return "", "", false
 	}
 	return executorID, executorProfileID, true

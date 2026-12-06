@@ -33,7 +33,7 @@ func (h *TaskHandlers) ListWorkspaces(c *gin.Context) {
 			c.JSON(http.StatusOK, apiv1.WorkspacesResponse{Workspaces: workspaces})
 			return
 		}
-		writeExternalServiceError(c, err)
+		h.writeExternalServiceError(c, err)
 		return
 	}
 	if workspace != nil {
@@ -54,27 +54,27 @@ func (h *TaskHandlers) GetTaskOptions(c *gin.Context, workspaceID string) {
 	ctx := c.Request.Context()
 	workflows, err := h.service.ListWorkflows(ctx, workspaceID, false)
 	if err != nil {
-		writeExternalServiceError(c, err)
+		h.writeExternalServiceError(c, err)
 		return
 	}
 	repositories, err := h.service.ListRepositories(ctx, workspaceID)
 	if err != nil {
-		writeExternalServiceError(c, err)
+		h.writeExternalServiceError(c, err)
 		return
 	}
 	workspace, err := h.service.GetWorkspace(ctx, workspaceID)
 	if err != nil {
-		writeExternalServiceError(c, err)
+		h.writeExternalServiceError(c, err)
 		return
 	}
 	agents, err := h.externalAgentCatalog(c)
 	if err != nil {
-		writeExternalServiceError(c, err)
+		h.writeExternalServiceError(c, err)
 		return
 	}
 	projects, err := h.externalOfficeProjects(c, workspace)
 	if err != nil {
-		writeExternalServiceError(c, err)
+		h.writeExternalServiceError(c, err)
 		return
 	}
 	options := apiv1.TaskOptions{
@@ -112,12 +112,12 @@ func (h *TaskHandlers) ListTasks(c *gin.Context, workspaceID string, params apiv
 		false, false, false, true, false,
 	)
 	if err != nil {
-		writeExternalServiceError(c, err)
+		h.writeExternalServiceError(c, err)
 		return
 	}
 	primary, err := h.primarySessionIDs(c, taskIDsOf(tasks))
 	if err != nil {
-		writeExternalServiceError(c, err)
+		h.writeExternalServiceError(c, err)
 		return
 	}
 	summaries := make([]apiv1.Task, 0, len(tasks))
@@ -141,7 +141,7 @@ func (h *TaskHandlers) GetTask(c *gin.Context, workspaceID, taskID string) {
 	}
 	task, err := h.service.GetTask(c.Request.Context(), taskID)
 	if err != nil {
-		writeExternalServiceError(c, err)
+		h.writeExternalServiceError(c, err)
 		return
 	}
 	if task == nil || task.WorkspaceID != workspaceID || !externalTaskVisible(task) {
@@ -150,7 +150,7 @@ func (h *TaskHandlers) GetTask(c *gin.Context, workspaceID, taskID string) {
 	}
 	primary, err := h.primarySessionIDs(c, []string{task.ID})
 	if err != nil {
-		writeExternalServiceError(c, err)
+		h.writeExternalServiceError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, externalTask(task, primary[task.ID]))
