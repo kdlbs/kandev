@@ -283,11 +283,6 @@ func (m *Manager) buildPassthroughEnvForProfile(
 		env["KANDEV_AGENT_PROFILE_ID"] = execution.officeProfileID()
 		env["KANDEV_EXECUTION_PROFILE_ID"] = execution.AgentProfileID
 	}
-	// Merge env vars contributed by the passthrough MCP strategy (e.g. opencode's
-	// OPENCODE_CONFIG). Set during command building in applyPassthroughMCP.
-	for key, value := range getPassthroughMCPEnv(execution) {
-		env[key] = value
-	}
 	if execution.AgentAuthMode == authmode.Executor {
 		keys := append([]string(nil), execution.AgentProviderEnvKeys...)
 		if execution.AgentID == copilotAgentID {
@@ -301,6 +296,11 @@ func (m *Manager) buildPassthroughEnvForProfile(
 				env[githubauth.CredentialCLIBashEnvEnv],
 			)
 		}
+	}
+	// Merge env vars contributed by the passthrough MCP strategy (e.g. opencode's
+	// OPENCODE_CONFIG) after filtering so the trusted overlay survives executor mode.
+	for key, value := range getPassthroughMCPEnv(execution) {
+		env[key] = value
 	}
 	return env, nil
 }

@@ -145,6 +145,7 @@ type Manager struct {
 	llmProxyNonces            map[uint64]string
 	llmProxyEnv               []string
 	llmProxyDirs              map[string][]string
+	llmProxyOMPStateDir       string
 	antigravityMCPInventoryMu sync.RWMutex
 	antigravityMCPNames       []string
 	antigravityMCPNamesKnown  bool

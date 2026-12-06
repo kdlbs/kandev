@@ -91,7 +91,7 @@ func wireLLMProxyCredentialAuthorization(broker *brokerllm.Broker, secretsSvc *s
 			return brokerllm.ErrAuthRequired
 		}
 		err := secretsSvc.AuthorizeLLMProxySecretReference(
-			ctx, req.Ref.SecretID, req.Task.WorkspaceID, req.ActorUserID)
+			ctx, req.Ref.SecretID, req.Task.WorkspaceID, req.ActorUserID, req.ActorSynthetic)
 		return mapLLMProxyCredentialError(err)
 	})
 	broker.SetHandleResolver(func(ctx context.Context, req brokerllm.ResolveRequest) (llmproxy.Credential, error) {

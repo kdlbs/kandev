@@ -191,7 +191,21 @@ func (s *Service) ValidateLLMProxyHandleSelection(
 // session-prompt access to the task workspace. An empty userID resolves the
 // caller from the context.
 func (s *Service) AuthorizeLLMProxyCredentialUse(ctx context.Context, workspaceID, userID string) error {
+	return s.AuthorizeLLMProxyCredentialUseForActor(ctx, workspaceID, userID, false)
+}
+
+// AuthorizeLLMProxyCredentialUseForActor applies the same workspace decision
+// while preserving a committed synthetic actor. Synthetic actors are accepted
+// only when authentication is disabled.
+func (s *Service) AuthorizeLLMProxyCredentialUseForActor(
+	ctx context.Context,
+	workspaceID, userID string,
+	synthetic bool,
+) error {
 	if strings.TrimSpace(workspaceID) == "" {
+		return ErrLLMProxyCredentialAuthRequired
+	}
+	if s.authenticationEnabled() && synthetic {
 		return ErrLLMProxyCredentialAuthRequired
 	}
 	if s.authenticationEnabled() {
@@ -202,6 +216,8 @@ func (s *Service) AuthorizeLLMProxyCredentialUse(ctx context.Context, workspaceI
 		if !ok || identity.Synthetic || identity.UserID == "" {
 			return ErrLLMProxyCredentialAuthRequired
 		}
+	} else if synthetic {
+		userID = ""
 	}
 	decision, err := s.sharedDecision(ctx, workspaceID, userID)
 	if err != nil {
@@ -222,12 +238,13 @@ func (s *Service) AuthorizeLLMProxyCredentialUse(ctx context.Context, workspaceI
 func (s *Service) AuthorizeLLMProxySecretReference(
 	ctx context.Context,
 	secretID, workspaceID, userID string,
+	synthetic bool,
 ) error {
 	if strings.TrimSpace(secretID) == "" {
 		return ErrLLMProxyCredentialAuthRequired
 	}
-	if userID != "" {
-		ctx = authn.WithIdentity(ctx, authn.Identity{UserID: userID})
+	if userID != "" || synthetic {
+		ctx = authn.WithIdentity(ctx, authn.Identity{UserID: userID, Synthetic: synthetic})
 	}
 	secret, err := s.getStoredForWorkspace(ctx, secretID, workspaceID)
 	if err != nil {
@@ -242,7 +259,7 @@ func (s *Service) AuthorizeLLMProxySecretReference(
 	if secret.WorkspaceID != workspaceID {
 		return ErrLLMProxyCredentialAuthRequired
 	}
-	return s.AuthorizeLLMProxyCredentialUse(ctx, workspaceID, userID)
+	return s.AuthorizeLLMProxyCredentialUseForActor(ctx, workspaceID, userID, synthetic)
 }
 
 // ValidateLLMProxyHandleForActor checks existence, workspace, and current

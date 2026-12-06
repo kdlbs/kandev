@@ -93,9 +93,51 @@ func (m *Manager) ensureLLMProxyExecution(ctx context.Context, execution *AgentE
 		return fmt.Errorf("probe llm proxy binding: %w", err)
 	}
 	if !status.Installed {
+		if record, ok := m.committedLLMProxyRecord(ctx, execution.SessionID); ok {
+			return m.reconcileLLMProxyReplacement(ctx, execution, client, record)
+		}
 		return m.provisionLLMProxyOnClient(ctx, execution, intent, client)
 	}
 	return m.reconcileLLMProxyBinding(ctx, execution, client)
+}
+
+func (m *Manager) committedLLMProxyRecord(ctx context.Context, sessionID string) (brokerllm.Record, bool) {
+	if m.executorProfileReader == nil || sessionID == "" {
+		return brokerllm.Record{}, false
+	}
+	session, err := m.executorProfileReader.GetTaskSession(ctx, sessionID)
+	if err != nil || session == nil {
+		return brokerllm.Record{}, false
+	}
+	record := brokerllm.RecordFromSession(session)
+	if !record.Installed || record.RevokedThrough >= record.Generation {
+		return brokerllm.Record{}, false
+	}
+	return record, true
+}
+
+func (m *Manager) reconcileLLMProxyReplacement(
+	ctx context.Context,
+	execution *AgentExecution,
+	client *agentctl.Client,
+	record brokerllm.Record,
+) error {
+	if m.llmProxyBroker == nil {
+		return errors.New("llm proxy launch requires a configured credential broker")
+	}
+	evidence := llmProxyEvidence(ctx, execution, client)
+	evidence.ActorUserID = record.ActorUserID
+	evidence.ActorRole = record.ActorRole
+	evidence.ActorSynthetic = record.ActorSynthetic
+	if _, err := m.llmProxyBroker.ReconcileReplacement(ctx, evidence, client); err != nil {
+		return fmt.Errorf("reconcile llm proxy replacement: %w", err)
+	}
+	if execution.LLMProxy.Mode == llmproxy.ModeA2 {
+		if err := m.llmProxyBroker.StartTunnel(ctx, evidence, client); err != nil {
+			return fmt.Errorf("reopen llm proxy tunnel: %w", err)
+		}
+	}
+	return nil
 }
 
 func (m *Manager) reconcileLLMProxyBinding(ctx context.Context, execution *AgentExecution, client *agentctl.Client) error {

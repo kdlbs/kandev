@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -127,7 +128,9 @@ func TestLLMProxyOpenCodeAdapter(t *testing.T) {
 	require.NotEmpty(t, path)
 	info, err := os.Stat(path)
 	require.NoError(t, err)
-	require.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+	if runtime.GOOS != "windows" {
+		require.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+	}
 	contents, err := os.ReadFile(path)
 	require.NoError(t, err)
 	var document map[string]any
@@ -165,6 +168,12 @@ func TestLLMProxyOMPAdapter(t *testing.T) {
 	require.NotContains(t, string(contents), "ambient")
 	require.Contains(t, string(contents), "baseUrl:")
 	require.Empty(t, processEnvValue(manager.cfg.AgentEnv, "PI_CODING_AGENT_DIR"))
+	require.Equal(t, filepath.Dir(stateDir), processEnvValue(manager.llmProxyEnv, "XDG_DATA_HOME"))
+
+	// A replacement preparation no longer sees PI_CODING_AGENT_DIR in AgentEnv
+	// but must retain the accepted state location.
+	manager.clearPendingLLMProxyNonce()
+	require.NoError(t, manager.prepareLLMProxyAdapter())
 	require.Equal(t, filepath.Dir(stateDir), processEnvValue(manager.llmProxyEnv, "XDG_DATA_HOME"))
 
 	nonce := manager.llmProxyPendingNonce

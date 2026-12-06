@@ -419,9 +419,13 @@ func (b *Broker) validateCredentialRefs(
 		if authorizer == nil {
 			continue
 		}
-		err := authorizer(ctx, ResolveRequest{
+		_, effectiveKind, err := b.routes.Lookup(ref.RouteID, routeKinds[ref.RouteID])
+		if err != nil {
+			return fmt.Errorf("%w: %v", ErrDenied, err)
+		}
+		err = authorizer(ctx, ResolveRequest{
 			Session: session, Task: task, RouteID: ref.RouteID,
-			AuthKind: routeKinds[ref.RouteID], Ref: ref,
+			AuthKind: effectiveKind, Ref: ref,
 			ActorUserID: evidence.ActorUserID, ActorRole: evidence.ActorRole,
 			ActorSynthetic: evidence.ActorSynthetic,
 		})
@@ -771,6 +775,27 @@ func (b *Broker) Reconcile(
 	evidence PeerEvidence,
 	peer BindingPeer,
 ) (llmproxy.BindingStatus, error) {
+	return b.reconcile(ctx, evidence, peer, false)
+}
+
+// ReconcileReplacement installs the committed generation on a replacement
+// helper instance. The committed actor authorizes credential references; the
+// incoming request still proves the exact owner tuple. Stale or revoked
+// records fail closed.
+func (b *Broker) ReconcileReplacement(
+	ctx context.Context,
+	evidence PeerEvidence,
+	peer BindingPeer,
+) (llmproxy.BindingStatus, error) {
+	return b.reconcile(ctx, evidence, peer, true)
+}
+
+func (b *Broker) reconcile(
+	ctx context.Context,
+	evidence PeerEvidence,
+	peer BindingPeer,
+	allowInstanceReplacement bool,
+) (llmproxy.BindingStatus, error) {
 	if peer == nil {
 		return llmproxy.BindingStatus{}, fmt.Errorf("%w: binding peer is unavailable", ErrUnavailable)
 	}
@@ -782,28 +807,14 @@ func (b *Broker) Reconcile(
 		deliverRevocation(ctx, peer, evidence, record)
 		return llmproxy.BindingStatus{}, fmt.Errorf("%w: binding is revoked", ErrAuthRequired)
 	}
-	if record.Owner != evidence.Owner || record.InstanceID != evidence.InstanceID {
-		return llmproxy.BindingStatus{}, fmt.Errorf("%w: binding is not installed for this peer", ErrAuthRequired)
+	if err := validateReconcileRecord(evidence, record, allowInstanceReplacement); err != nil {
+		return llmproxy.BindingStatus{}, err
 	}
 	if _, _, err := b.Authorize(ctx, evidence, false); err != nil {
 		return llmproxy.BindingStatus{}, err
 	}
-	opts := InstallOptions{
-		Mode:        record.Mode,
-		Adapter:     record.Adapter,
-		Generation:  record.Generation,
-		Credentials: append([]CredentialRef(nil), record.CredentialRefs...),
-	}
-	for _, route := range record.Routes {
-		opts.Routes = append(opts.Routes, RouteSelection{RouteID: route.ID, AuthKind: route.AuthKind})
-	}
-	// Credential references belong to the committed actor. The incoming
-	// request only proves the peer/owner tuple; it may carry no HTTP identity
-	// after a transport reconnect.
-	resolveEvidence := evidence
-	resolveEvidence.ActorUserID = record.ActorUserID
-	resolveEvidence.ActorRole = record.ActorRole
-	resolveEvidence.ActorSynthetic = record.ActorSynthetic
+	opts := reconcileInstallOptions(record)
+	resolveEvidence := evidenceWithCommittedActor(evidence, record)
 	if err := b.validateCredentialRefs(ctx, session, task, resolveEvidence, opts); err != nil {
 		return llmproxy.BindingStatus{}, err
 	}
@@ -814,6 +825,48 @@ func (b *Broker) Reconcile(
 	if err := b.reauthorizeResolvedRecord(ctx, evidence, session.ID, record); err != nil {
 		return llmproxy.BindingStatus{}, err
 	}
+	return b.installReconcileBinding(ctx, session, evidence, peer, record, binding, allowInstanceReplacement)
+}
+
+func validateReconcileRecord(evidence PeerEvidence, record Record, allowInstanceReplacement bool) error {
+	if record.Owner != evidence.Owner {
+		return fmt.Errorf("%w: binding is not installed for this owner", ErrAuthRequired)
+	}
+	if !allowInstanceReplacement && record.InstanceID != evidence.InstanceID {
+		return fmt.Errorf("%w: binding is not installed for this peer", ErrAuthRequired)
+	}
+	return nil
+}
+
+func reconcileInstallOptions(record Record) InstallOptions {
+	opts := InstallOptions{
+		Mode:        record.Mode,
+		Adapter:     record.Adapter,
+		Generation:  record.Generation,
+		Credentials: append([]CredentialRef(nil), record.CredentialRefs...),
+	}
+	for _, route := range record.Routes {
+		opts.Routes = append(opts.Routes, RouteSelection{RouteID: route.ID, AuthKind: route.AuthKind})
+	}
+	return opts
+}
+
+func evidenceWithCommittedActor(evidence PeerEvidence, record Record) PeerEvidence {
+	evidence.ActorUserID = record.ActorUserID
+	evidence.ActorRole = record.ActorRole
+	evidence.ActorSynthetic = record.ActorSynthetic
+	return evidence
+}
+
+func (b *Broker) installReconcileBinding(
+	ctx context.Context,
+	session *models.TaskSession,
+	evidence PeerEvidence,
+	peer BindingPeer,
+	record Record,
+	binding llmproxy.Binding,
+	allowInstanceReplacement bool,
+) (llmproxy.BindingStatus, error) {
 	status, err := peer.ProbeLLMProxyBinding(ctx, evidence.Owner)
 	if err != nil {
 		return llmproxy.BindingStatus{}, classifyPeerError("probe", err)
@@ -831,6 +884,14 @@ func (b *Broker) Reconcile(
 	})
 	if err != nil {
 		return llmproxy.BindingStatus{}, classifyPeerError("reconcile", err)
+	}
+	if allowInstanceReplacement && record.InstanceID != evidence.InstanceID {
+		next := record
+		next.InstanceID = evidence.InstanceID
+		next.UpdatedAt = b.now().UTC()
+		if err := b.casRecord(ctx, session.ID, record, next); err != nil {
+			return installed, err
+		}
 	}
 	return installed, nil
 }

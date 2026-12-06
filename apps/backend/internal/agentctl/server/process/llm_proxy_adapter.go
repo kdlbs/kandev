@@ -63,6 +63,13 @@ func (m *Manager) prepareTypedLLMProxyAdapter(endpoint, nonce string) error {
 		return err
 	}
 	ompStateDir := processEnvValue(m.cfg.AgentEnv, "PI_CODING_AGENT_DIR")
+	m.llmProxyMu.Lock()
+	if ompStateDir != "" {
+		m.llmProxyOMPStateDir = ompStateDir
+	} else {
+		ompStateDir = m.llmProxyOMPStateDir
+	}
+	m.llmProxyMu.Unlock()
 	m.stripLLMProxyInheritedEnv(m.cfg.AgentType)
 	m.llmProxyMu.Lock()
 	m.llmProxyEnv = removeEnvKeys(m.llmProxyEnv, []string{

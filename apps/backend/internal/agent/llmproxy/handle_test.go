@@ -129,3 +129,58 @@ func TestLLMProxyReconcileUsesCommittedCredentialActor(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []string{"alice"}, actors)
 }
+
+func TestLLMProxyHandleAuthorizerUsesEffectiveRouteKind(t *testing.T) {
+	fixture := newBrokerFixture(t)
+	var seen llmproxy.AuthKind
+	fixture.broker.SetHandleResolver(func(context.Context, ResolveRequest) (llmproxy.Credential, error) {
+		return llmproxy.Credential{Value: "upstream-key"}, nil
+	})
+	fixture.broker.SetCredentialAuthorizer(func(_ context.Context, req ResolveRequest) error {
+		seen = req.AuthKind
+		return nil
+	})
+	_, err := fixture.broker.Install(context.Background(), fixture.evidence(), fixture.peer, InstallOptions{
+		Mode:   llmproxy.ModeA2,
+		Routes: []RouteSelection{{RouteID: "/openai"}},
+		Credentials: []llmproxy.CredentialRef{
+			{RouteID: "/openai", HandleID: "handle-1", WorkspaceID: "ws-1"},
+		},
+	})
+	require.NoError(t, err)
+	require.Equal(t, llmproxy.AuthBearer, seen)
+}
+
+func TestLLMProxyReconcileReplacementUsesCommittedActor(t *testing.T) {
+	fixture := newBrokerFixture(t)
+	var actors []string
+	fixture.broker.SetHandleResolver(func(context.Context, ResolveRequest) (llmproxy.Credential, error) {
+		return llmproxy.Credential{Value: "upstream-key"}, nil
+	})
+	fixture.broker.SetCredentialAuthorizer(func(_ context.Context, req ResolveRequest) error {
+		actors = append(actors, req.ActorUserID)
+		return nil
+	})
+	installEvidence := fixture.evidence()
+	installEvidence.ActorUserID = "alice"
+	installEvidence.ActorSynthetic = false
+	_, err := fixture.broker.Install(context.Background(), installEvidence, fixture.peer, InstallOptions{
+		Mode:   llmproxy.ModeA2,
+		Routes: []RouteSelection{{RouteID: "/openai"}},
+		Credentials: []llmproxy.CredentialRef{
+			{RouteID: "/openai", HandleID: "handle-1", WorkspaceID: "ws-1"},
+		},
+	})
+	require.NoError(t, err)
+	actors = nil
+
+	replacementPeer := newFakeBindingPeer()
+	replacementEvidence := installEvidence
+	replacementEvidence.InstanceID = "instance-2"
+	replacementEvidence.ActorUserID = ""
+	replacementEvidence.ActorSynthetic = true
+	_, err = fixture.broker.ReconcileReplacement(context.Background(), replacementEvidence, replacementPeer)
+	require.NoError(t, err)
+	require.Equal(t, []string{"alice"}, actors)
+	require.True(t, replacementPeer.installedBinding().Owner.Equal(fixture.owner))
+}

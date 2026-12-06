@@ -117,10 +117,10 @@ func TestAuthorizeLLMProxySecretReferenceUsesLiveMembership(t *testing.T) {
 		return decision, nil
 	})
 	require.NoError(t, service.AuthorizeLLMProxySecretReference(
-		context.Background(), secret.ID, "ws-1", "collaborator-1"))
+		context.Background(), secret.ID, "ws-1", "collaborator-1", false))
 
 	decision = authz.Decision{Role: authz.WorkspaceRoleNone, Scopes: authz.NewSet()}
-	err := service.AuthorizeLLMProxySecretReference(context.Background(), secret.ID, "ws-1", "collaborator-1")
+	err := service.AuthorizeLLMProxySecretReference(context.Background(), secret.ID, "ws-1", "collaborator-1", false)
 	require.True(t, errors.Is(err, ErrLLMProxyCredentialAuthRequired))
 }
 
@@ -192,4 +192,29 @@ func TestValidateLLMProxyHandleSelection(t *testing.T) {
 	require.True(t, errors.Is(service.ValidateLLMProxyHandleSelection(
 		memberCtx, handle.ID, "ws-1", "/openai", string(llmproxy.AuthBearer)),
 		ErrLLMProxyHandlesRequireAuth))
+}
+
+func TestAuthorizeLLMProxySecretReferenceSyntheticActor(t *testing.T) {
+	store := newTestSQLiteStore(t)
+	service := NewService(store, nil)
+	secret := &SecretWithValue{
+		Secret: Secret{Name: "workspace key", Scope: ScopeWorkspace, WorkspaceID: "ws-1"},
+		Value:  "upstream",
+	}
+	require.NoError(t, store.Create(context.Background(), secret))
+	service.SetSharedSecretAuthority(func(context.Context, string, string) (authz.Decision, error) {
+		return authz.Decision{
+			Role:   authz.WorkspaceRoleOwner,
+			Scopes: authz.NewSet(authz.ScopeWorkspaceRead, authz.ScopeSessionPrompt),
+		}, nil
+	})
+
+	service.SetAuthEnabled(func() bool { return false })
+	require.NoError(t, service.AuthorizeLLMProxySecretReference(
+		context.Background(), secret.ID, "ws-1", "default-user", true))
+
+	service.SetAuthEnabled(func() bool { return true })
+	err := service.AuthorizeLLMProxySecretReference(
+		context.Background(), secret.ID, "ws-1", "default-user", true)
+	require.True(t, errors.Is(err, ErrLLMProxyCredentialAuthRequired))
 }
