@@ -137,6 +137,21 @@ features:
     dev:  "false"
     e2e:  "false"
 
+  # Workflow review writer exclusion: a workflow-step code review skips a
+  # reviewer that is the writer's own profile or agent/model. Off in every
+  # profile; deployments opt in.
+  KANDEV_FEATURES_REVIEW_WRITER_EXCLUSION:
+    prod: "false"
+    dev:  "false"
+    e2e:  "false"
+
+  # Task code-review MCP tools and explicit or saved local Git review sources.
+  # Off in every profile; deployments opt in.
+  KANDEV_FEATURES_REVIEW_MCP_TOOLS:
+    prod: "false"
+    dev:  "false"
+    e2e:  "false"
+
   # High-risk Claude-only background prompt handoff experiment. Off in every
   # profile so it is exercised only by contributors who deliberately opt in.
   KANDEV_FEATURES_CLAUDE_BACKGROUND_PROMPT_HANDOFF:

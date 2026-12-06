@@ -2786,6 +2786,7 @@ func registerMCPAndDebugRoutes(
 	// started here and drained on shutdown; the orchestrator gets it too, which
 	// is what enables the run_code_review workflow step action.
 	reviewParts := buildReviewComponents(p)
+	mcpHandlers.SetReviewSourcesEnabled(p.features.ReviewMCPTools)
 	mcpHandlers.SetReviewService(reviewParts.service)
 	mcpHandlers.SetReviewRunner(reviewParts.runner)
 	p.orchestratorSvc.SetReviewRunner(reviewParts.runner)
