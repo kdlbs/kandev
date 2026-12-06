@@ -96,7 +96,10 @@ during linking while another process ran `go clean -cache`.
 
 The GitHub E2E run caught an assertion mismatch. While a save is pending, the
 button label is `Saving...`, not `Save`. The spec now checks the pending label
-and disabled state. The new CI run must confirm the change.
+and disabled state. The corrected test passed in the full E2E workflow at
+commit `61d3b23979b5f121f6f78fbd665728f57cb70538` ([run 47707668473](https://github.com/kdlbs/kandev/actions/runs/47707668473)).
+Across the completed workflow snapshot, 62 checks passed, 25 were skipped, and
+none failed.
 
 From the repository root, run these checks:
 
