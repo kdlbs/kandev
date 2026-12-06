@@ -113,6 +113,25 @@ func TestWorkspaceScopingListAndGet(t *testing.T) {
 	}
 }
 
+type failingWorkspaceMembershipRepo struct {
+	repository.WorkspaceRepository
+	err error
+}
+
+func (r failingWorkspaceMembershipRepo) ListWorkspaceIDsForMember(context.Context, string) (map[string]string, error) {
+	return nil, r.err
+}
+
+func TestWorkspaceListReportsMembershipLookupFailure(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	seedScopedWorkspaces(t, repo)
+	wantErr := errors.New("membership store unavailable")
+	svc.workspaces = failingWorkspaceMembershipRepo{WorkspaceRepository: repo, err: wantErr}
+	if _, err := svc.ListWorkspaces(ctxAs("user-a")); !errors.Is(err, wantErr) {
+		t.Fatalf("ListWorkspaces error = %v, want %v", err, wantErr)
+	}
+}
+
 func TestWorkspaceScopingDiscoveryRejectsForeignWorkspace(t *testing.T) {
 	svc, _, repo := createTestService(t)
 	seedScopedWorkspaces(t, repo)

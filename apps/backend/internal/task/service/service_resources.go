@@ -747,7 +747,7 @@ func (s *Service) ListWorkspaces(ctx context.Context) ([]*models.Workspace, erro
 	}
 	workspaces, err = s.filterWorkspacesForCaller(ctx, workspaces)
 	if err != nil {
-		workspaces = nil
+		return nil, err
 	}
 	return s.filterCollaborationWorkspaces(ctx, workspaces)
 }

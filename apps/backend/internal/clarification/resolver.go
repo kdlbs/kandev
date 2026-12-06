@@ -64,6 +64,12 @@ type taskAccessAuthorizer interface {
 	AuthorizeTaskAccess(ctx context.Context, taskID string) error
 }
 
+// BundleResolutionAuthorizer runs after the resolver has reconstructed the
+// bundle's durable task/session identity and before answer validation or the
+// single-winner claim. Transport adapters use it when they must authorize a
+// bundle against additional live ownership, workspace, or grant constraints.
+type BundleResolutionAuthorizer func(ctx context.Context, taskID, sessionID string) error
+
 // clarificationResponseClaim carries a winning claim's committed rows through
 // delivery. messages is immutable after claim construction: a delivery
 // callback can outlive the responder's bounded wait, so callback results
@@ -209,6 +215,31 @@ func (r *Resolver) resolveBundleTaskID(ctx context.Context, msgs []*taskmodels.M
 // SHALL NOT be submitted here (A9): cancel is authorized via
 // AuthorizeBundleAccess alone and never claims.
 func (r *Resolver) ResolveBundle(ctx context.Context, pendingID string, outcome Outcome) (*Resolution, bool, error) {
+	return r.resolveBundle(ctx, pendingID, outcome, nil)
+}
+
+// ResolveBundleWithAuthorizer resolves a bundle using the same validation,
+// durable claim, and delivery path as ResolveBundle, while admitting access
+// through a caller-supplied authorization check. The authorizer receives the
+// task and session IDs reconstructed from stored messages, never route input.
+func (r *Resolver) ResolveBundleWithAuthorizer(
+	ctx context.Context,
+	pendingID string,
+	outcome Outcome,
+	authorizer BundleResolutionAuthorizer,
+) (*Resolution, bool, error) {
+	if authorizer == nil {
+		return nil, false, errors.New("bundle resolution authorizer is required")
+	}
+	return r.resolveBundle(ctx, pendingID, outcome, authorizer)
+}
+
+func (r *Resolver) resolveBundle(
+	ctx context.Context,
+	pendingID string,
+	outcome Outcome,
+	authorizer BundleResolutionAuthorizer,
+) (*Resolution, bool, error) {
 	preClaimCtx, cancelPreClaim := clarificationPreClaimContext(ctx)
 	defer cancelPreClaim()
 
@@ -223,12 +254,21 @@ func (r *Resolver) ResolveBundle(ctx context.Context, pendingID string, outcome 
 		r.logResponsePhase(pendingID, clarificationResponsePhaseIdentity, identityStarted, responsePhaseOutcome(err))
 		return nil, false, err
 	}
-	if err := r.authorizer.AuthorizeTaskAccess(preClaimCtx, taskID); err != nil {
-		if timeoutErr := classifyPreClaimError(ctx, preClaimCtx, clarificationResponsePhaseIdentity, err); IsPreClaimTimeoutError(timeoutErr) {
+	var authorizationErr error
+	if authorizer == nil {
+		authorizationErr = r.authorizer.AuthorizeTaskAccess(preClaimCtx, taskID)
+	} else {
+		authorizationErr = authorizer(preClaimCtx, taskID, sessionID)
+	}
+	if authorizationErr != nil {
+		if timeoutErr := classifyPreClaimError(ctx, preClaimCtx, clarificationResponsePhaseIdentity, authorizationErr); IsPreClaimTimeoutError(timeoutErr) {
 			r.logResponsePhase(pendingID, clarificationResponsePhaseIdentity, identityStarted, responsePhaseOutcome(timeoutErr))
 			return nil, false, timeoutErr
 		}
 		r.logResponsePhase(pendingID, clarificationResponsePhaseIdentity, identityStarted, "not_found")
+		if authorizer != nil {
+			return nil, false, authorizationErr
+		}
 		return nil, false, ErrBundleNotFound // A3
 	}
 	r.logResponsePhase(pendingID, clarificationResponsePhaseIdentity, identityStarted, "success")

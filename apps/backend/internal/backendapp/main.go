@@ -782,6 +782,7 @@ func startAgentInfrastructure(
 	// the handler, and the SSR terminal-list routes call CheckTaskAccess /
 	// CheckEnvironmentAccess / CheckTaskEnvironmentAccess in a route guard.
 	wireLifecycleAccessCheckers(lifecycleMgr, services.Task)
+	wireExternalAgentTokenAccess(services.Auth, services.Task)
 	wireExecutorAdmission(services.Auth, services.Task, lifecycleMgr)
 	// Automation credential checks use the same profile and repository readers
 	// as lifecycle environment construction.

@@ -1,12 +1,12 @@
 {
   "tag": "v0.93.0",
   "source_commit": "866bd324855fda1f71e13b8863d2c71d4a11237e",
-  "post_upgrade_required_columns": {"github_task_prs": ["inbox_evidence"], "task_environments": ["worktree_preparation_root"], "llm_proxy_secret_handles": ["id", "workspace_id", "name", "route_id", "auth_kind", "created_by_user_id", "encrypted_value", "nonce", "created_at", "updated_at"]},
+  "post_upgrade_required_columns": {"github_task_prs": ["inbox_evidence"], "task_environments": ["worktree_preparation_root"], "auth_api_tokens": ["workspace_id", "access"], "llm_proxy_secret_handles": ["id", "workspace_id", "name", "route_id", "auth_kind", "created_by_user_id", "encrypted_value", "nonce", "created_at", "updated_at"]},
   "fixtures": [
     {
       "engine": "sqlite3",
       "file": "sqlite.sql",
-      "sha256": "fb6732a25638c39f605abfe3a070103b5b1dc5987dd85b1a9fbad090f2138a7d",
+      "sha256": "ee860b8e7018a04792edfe55fb66f4045e0e615df46d28f2aa58e83b8ed00c80",
       "sentinels": {
         "fixture.sentinel": "v0.93.0-sqlite-sentinel"
       },
@@ -52,6 +52,13 @@
           "key_column": "id",
           "key_value": "fixture-v0930-executor-profile",
           "values": {"owner_user_id": "<nil>"}
+        },
+        {
+          "owner": "auth",
+          "table": "auth_api_tokens",
+          "key_column": "id",
+          "key_value": "fixture-v0930-pat",
+          "values": {"workspace_id": "<nil>", "access": "<nil>"}
         },
         {
           "owner": "task",
@@ -242,7 +249,7 @@
     {
       "engine": "pgx",
       "file": "postgres.sql",
-      "sha256": "5ea4ecbf2ad892d8c00bbe411b3bdf0851d44b758a543154e16ce13b516758e6",
+      "sha256": "6df87c544761f15cb7e405c519ab5c4bdb04925d5dbf1c5c17d2c04b674c251e",
       "sentinels": {
         "fixture.sentinel": "v0.93.0-postgres-sentinel"
       },
@@ -288,6 +295,13 @@
           "key_column": "id",
           "key_value": "fixture-v0930-executor-profile",
           "values": {"owner_user_id": "<nil>"}
+        },
+        {
+          "owner": "auth",
+          "table": "auth_api_tokens",
+          "key_column": "id",
+          "key_value": "fixture-v0930-pat",
+          "values": {"workspace_id": "<nil>", "access": "<nil>"}
         },
         {
           "owner": "task",
@@ -509,6 +523,7 @@
     "ssh-connections"
   ],
   "known_missing_required_tables": {
+    "auth": ["auth_external_agent_grants"],
     "task": [
       "agent_delivery_cursors",
       "agent_delivery_cleanup_jobs",
