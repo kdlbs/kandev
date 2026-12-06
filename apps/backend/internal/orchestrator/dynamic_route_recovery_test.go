@@ -795,3 +795,29 @@ func TestRouteDynamicAgentFailureMarksSuccessorGenerationActionRequiredWhenLaunc
 		t.Fatalf("session route projection = generation %d state %q, want generation 2/action_required", updated.RouteGeneration, updated.RouteState)
 	}
 }
+
+func TestLaunchDynamicRouteAction_AutomaticPreservesOpenRecoveryBlock(t *testing.T) {
+	ctx := context.Background()
+	const taskID, sessionID, executionID = "recovery-task", "recovery-session", "recovery-execution"
+	repo := setupTestRepo(t)
+	seedTaskAndSession(t, repo, taskID, sessionID, models.TaskSessionStateWaitingForInput)
+	taskRepo := newMockTaskRepo()
+	seedMockTaskState(taskRepo, taskID, v1.TaskStateInProgress)
+	svc := createTestServiceWithScheduler(repo, newMockStepGetter(), taskRepo, &mockAgentManager{
+		stopAgentWithReasonErr: errors.New("an open recovery block must prevent predecessor teardown"),
+	})
+	engine := dynamicruntime.NewEngine(dynamicruntime.WithPersistence(repo))
+	svc.SetProfileExecutionResolver(agentruntime.NewProfileExecutionResolver(nil, engine, true))
+	decision := seedClaimedDynamicRoute(t, ctx, repo, engine, sessionID, executionID)
+	openPrimaryRecoveryBlock(t, repo, sessionID)
+	if block, err := svc.GetOpenSessionRecoveryBlock(ctx, sessionID); err != nil || block == nil {
+		t.Fatalf("seeded recovery block = %#v, %v", block, err)
+	}
+	if err := svc.LaunchDynamicRouteAction(withAutomaticRouteAction(ctx), sessionID); err != nil {
+		t.Fatalf("blocked launch should keep its durable claim for explicit recovery: %v", err)
+	}
+	route, err := repo.LoadRouteState(ctx, sessionID)
+	if err != nil || route == nil || route.Generation != decision.Generation || route.Status != "starting" {
+		t.Fatalf("route = %#v, %v; want original starting claim", route, err)
+	}
+}

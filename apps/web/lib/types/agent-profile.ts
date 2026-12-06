@@ -85,6 +85,12 @@ export type DynamicAgentCandidate = {
 export type DynamicAgentProfile = {
   version: number;
   candidates: DynamicAgentCandidate[];
+  /** Opt-in automatic Try next after a mid-turn provider-capacity failure. */
+  midTurnFailoverEnabled?: boolean;
+  /** Opt-in automatic Retry of a route a provider-capacity failure left in recovery. */
+  failedRouteAutoRetryEnabled?: boolean;
+  /** Automatic retries between successful turns (1-3). */
+  failedRouteAutoRetryMax?: number;
 };
 
 export type UtilizationWindow = {
@@ -283,6 +289,9 @@ export type AgentProfilePayload = {
   updated_at: string;
   dynamic?: {
     version: number;
+    midturn_failover_enabled?: boolean;
+    failed_route_auto_retry_enabled?: boolean;
+    failed_route_auto_retry_max?: number;
     candidates: Array<{
       position: number;
       execution_profile_id: string;
