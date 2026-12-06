@@ -38,6 +38,7 @@ func TestOpenEditor_InternalVscodePluginExecutorRequiresCapability(t *testing.T)
 					running: &taskmodels.ExecutorRunning{
 						Runtime: agentruntime.RuntimePluginRemote,
 						Metadata: map[string]interface{}{"plugin_executor": map[string]any{
+							"phase":        "ready",
 							"capabilities": map[string]any{"embedded_editor": tc.editorCap},
 						}},
 					},
