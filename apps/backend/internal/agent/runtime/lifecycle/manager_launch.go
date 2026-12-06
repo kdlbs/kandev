@@ -3719,12 +3719,26 @@ func (m *Manager) configureAndStartAgentWithPreparedArgsAndPreparation(
 		// provenance, so keep the private/ordinary path.
 		installContext = nil
 	}
-	if err := client.ConfigureAgentRuntimeWithAuthPolicy(
-		ctx, execution.AgentCommand, agentArgs, configureEnv,
-		execution.ContinueCommand, execution.ContinueArgs, delivery, installContext,
-		execution.OpenCodeRuntime, execution.LaunchWrapper, execution.preferACPV2,
-		string(execution.AgentAuthMode), execution.AgentAuthModeExplicit, execution.AgentProviderEnvKeys, execution.AgentProviderEnvKeyPrefixes,
-	); err != nil {
+	configure := func() error {
+		return client.ConfigureAgentRuntimeWithAuthPolicy(
+			ctx, execution.AgentCommand, agentArgs, configureEnv,
+			execution.ContinueCommand, execution.ContinueArgs, delivery, installContext,
+			execution.OpenCodeRuntime, execution.LaunchWrapper, execution.preferACPV2,
+			string(execution.AgentAuthMode), execution.AgentAuthModeExplicit, execution.AgentProviderEnvKeys, execution.AgentProviderEnvKeyPrefixes,
+		)
+	}
+	err = configure()
+	if agentctlclient.IsConfigureWhileRunning(err) {
+		// An earlier execution's agent is still alive in this instance (for
+		// example after its stream dropped and the turn was failed). Stop it and
+		// retry once; a second refusal is reported rather than looped on.
+		if stopErr := m.stopLeftoverAgent(ctx, execution, client); stopErr != nil {
+			m.updateExecutionError(execution.ID, stopErr.Error())
+			return "", stopErr
+		}
+		err = configure()
+	}
+	if err != nil {
 		if execution.AgentAuthMode != "" {
 			return "", fmt.Errorf("%w: configure agent authentication policy: %v", ErrExecutorRuntimeMismatch, err)
 		}

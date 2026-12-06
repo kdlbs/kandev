@@ -56,6 +56,7 @@ type StreamManager struct {
 	deliveryHealthRecoveryCooldown time.Duration
 	runtimeStorageProbeInterval    time.Duration
 	runtimeStorageSlots            chan struct{}
+	reattachBackoff                []time.Duration
 	runtimeStorageAdvisories       sync.Map
 	onRuntimeStorageProbe          func(context.Context, *AgentExecution, RuntimeStorageProbeResult)
 	onRuntimeStoragePressure       func(context.Context, *AgentExecution, RuntimeStoragePressure)
@@ -489,6 +490,9 @@ func (sm *StreamManager) connectUpdatesStream(execution *AgentExecution, ready c
 				default:
 					disconnectErr = errors.Join(ErrUncertainPromptDelivery, result.Err)
 				}
+			}
+			if processErr == nil && sm.scheduleStreamReattach(execution, disconnectErr, startupGeneration) {
+				return
 			}
 			sm.handleUpdatesDisconnectWithGeneration(execution, disconnectErr, startupGeneration)
 		}
