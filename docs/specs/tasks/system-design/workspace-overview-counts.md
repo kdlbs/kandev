@@ -66,14 +66,17 @@ The service sends disjoint batches of up to 400 workspace IDs to the repository.
 Each batch uses one grouped query. The service executes one batch at a time.
 Bind each ID through the task repository's SQL adapter. The whole read shares
 a 10-second deadline and the HTTP request's cancellation signal. The read uses
-the existing schema and does not create stored counters.
+the existing schema and does not create stored counters. The same query reads
+`wip_waiting_tasks` for each workspace as defined in the
+[task wait-reason design](control-wait-reasons.md).
 
 ## Result and recovery
 
 Successful HTTP responses contain `workspaces`, sorted by display name and ID,
 and a Boolean `partial`. Each workspace row contains `workspace_id`, `name`, and
 `status`. Status is `ready` or `unavailable`. A ready row includes the integer
-`waiting_input_tasks`, including zero. An unavailable row omits that value.
+`waiting_input_tasks` and `wip_waiting_tasks`, including zero. An unavailable
+row omits both counts.
 
 If the count query for a batch fails, mark that batch unavailable and keep valid
 results from other batches. If the read deadline expires, mark any unresolved

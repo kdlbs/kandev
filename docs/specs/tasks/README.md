@@ -9,16 +9,11 @@ owners:
 
 # Task and workflow system
 
-## Purpose
-
-Owns tasks, relationships, execution, workflows, launch queues, and task
-process contracts.
-
 ## Ownership
 
-Owns task identity, metadata, [workspace discovery](requirements/workspace-search.md),
-documents, attachments, hierarchy, creation, launch, runtime state, workflows,
-completion, and scheduling.
+Owns task identity, metadata, relationships, documents, attachments, creation,
+launch queues, execution, workflows, completion, scheduling, process contracts,
+and [workspace discovery](requirements/workspace-search.md).
 
 Turn change sets bind repository intervals to policy, history, and transcript
 anchors. Workspaces own checkout identity; runtime owns executor access.
@@ -134,6 +129,7 @@ anchors. Workspaces own checkout identity; runtime owns executor access.
 - [WIP Limits and Visible Overflow Queues](requirements/wip-limit-pull-system.md)
 - [Tasks Without Repositories](requirements/without-repositories.md)
 - [Workspace root files](requirements/workspace-root-files.md)
+- [Workspace overview task wait reasons](requirements/control-wait-reasons.md)
 - [Workflow completion-signal payload delivery](requirements/workflow-completion-signal-payload-delivery.md)
 - [Cancelled Turn Completion](requirements/workflow-cancelled-turn-completion.md)
 - [Workflow Cycle Guardrails](requirements/workflow-cycle-guardrails.md)

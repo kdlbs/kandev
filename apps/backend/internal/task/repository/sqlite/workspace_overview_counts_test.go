@@ -20,18 +20,18 @@ func TestWorkspaceOverviewCountsPostgres(t *testing.T) {
 func assertWorkspaceOverviewCounts(t *testing.T, repo *Repository) {
 	t.Helper()
 	seedWorkspaceOverviewCountTasks(t, repo)
-	got, err := repo.CountWorkspaceWaitingInput(t.Context(), []string{"overview-counts-a", "overview-counts-b"})
+	got, err := repo.CountWorkspaceWaitingTasks(t.Context(), []string{"overview-counts-a", "overview-counts-b"})
 	if err != nil {
-		t.Fatalf("CountWorkspaceWaitingInput: %v", err)
+		t.Fatalf("CountWorkspaceWaitingTasks: %v", err)
 	}
-	want := map[string]int{"overview-counts-a": 2}
+	want := map[string]models.WorkspaceWaitingCounts{"overview-counts-a": {Input: 2, WIP: 1}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("workspace counts = %#v, want %#v", got, want)
 	}
 
-	empty, err := repo.CountWorkspaceWaitingInput(t.Context(), nil)
+	empty, err := repo.CountWorkspaceWaitingTasks(t.Context(), nil)
 	if err != nil {
-		t.Fatalf("CountWorkspaceWaitingInput with no workspaces: %v", err)
+		t.Fatalf("CountWorkspaceWaitingTasks with no workspaces: %v", err)
 	}
 	if len(empty) != 0 {
 		t.Fatalf("empty request returned counts %#v, want empty map", empty)
@@ -45,6 +45,19 @@ func seedWorkspaceOverviewCountTasks(t *testing.T, repo *Repository) {
 	}
 	seedWorkspaceOverviewPrimaryVariants(t, repo)
 	seedWorkspaceOverviewExcludedTasks(t, repo)
+	seedWorkspaceOverviewWIPQueue(t, repo)
+}
+
+func seedWorkspaceOverviewWIPQueue(t *testing.T, repo *Repository) {
+	t.Helper()
+	for _, id := range []string{"wip-open", "wip-config", "wip-admitted", "wip-different-step"} {
+		seedOverviewCountTask(t, repo, id, "overview-counts-a", "", false, false, v1.TaskStateTODO)
+	}
+	mustExecTransferTest(t, repo, `UPDATE tasks SET workflow_step_id = 'step', queued_for_step_id = 'step', wip_admitted = 0
+		WHERE id IN ('wip-open', 'wip-config', 'wip-admitted', 'wip-different-step', 'overview-counts-terminal-FAILED', 'overview-counts-archived')`)
+	mustExecTransferTest(t, repo, `UPDATE tasks SET metadata = '{"config_mode":true}' WHERE id = 'wip-config'`)
+	mustExecTransferTest(t, repo, `UPDATE tasks SET wip_admitted = 1 WHERE id = 'wip-admitted'`)
+	mustExecTransferTest(t, repo, `UPDATE tasks SET workflow_step_id = 'previous-step' WHERE id = 'wip-different-step'`)
 }
 
 func seedWorkspaceOverviewPrimaryVariants(t *testing.T, repo *Repository) {
