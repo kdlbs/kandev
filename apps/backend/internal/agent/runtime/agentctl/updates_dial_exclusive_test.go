@@ -84,7 +84,14 @@ func TestExclusiveUpdatesDialConnectsWhenNoStream(t *testing.T) {
 	if err := c.StreamUpdates(WithExclusiveUpdatesDial(context.Background()), func(AgentEvent) {}, nil, nil); err != nil {
 		t.Fatalf("exclusive StreamUpdates: %v", err)
 	}
-	if !c.HasAgentStream() || dials.Load() != 1 {
+	if !c.HasAgentStream() {
 		t.Fatal("exclusive dial did not attach a stream")
+	}
+	deadline := time.Now().Add(time.Second)
+	for dials.Load() != 1 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if got := dials.Load(); got != 1 {
+		t.Fatalf("server accepted %d stream connections, want 1", got)
 	}
 }
