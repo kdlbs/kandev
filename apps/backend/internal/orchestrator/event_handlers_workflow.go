@@ -6198,6 +6198,21 @@ func (s *Service) reserveAndDispatchQueuedMessage(
 	completionEffect *models.AgentDeliveryEffect,
 	requiredExecutionID string,
 ) queueDrainOutcome {
+	if requiredExecutionID == "" {
+		// Peer reports queued back to back are delivered as one batch when the
+		// successor is not bound to a live execution.
+		dispatched, autoRun, err := s.reserveAndDispatchQueueHeadWithCompletion(ctx, queueIdentity, completionEffect)
+		if err != nil {
+			return queueDrainSkipped
+		}
+		if !autoRun {
+			return queueDrainPaused
+		}
+		if dispatched {
+			return queueDrainDispatched
+		}
+		return queueDrainSkipped
+	}
 	queuedMsg, ok, autoRun, err := s.messageQueue.ReserveQueuedWithAutoRunForSession(ctx, queueIdentity)
 	if err != nil {
 		return queueDrainSkipped
