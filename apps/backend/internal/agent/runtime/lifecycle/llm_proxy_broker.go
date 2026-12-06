@@ -93,7 +93,7 @@ func (m *Manager) ensureLLMProxyExecution(ctx context.Context, execution *AgentE
 		return fmt.Errorf("probe llm proxy binding: %w", err)
 	}
 	if !status.Installed {
-		return m.provisionLLMProxy(ctx, execution, intent)
+		return m.provisionLLMProxyOnClient(ctx, execution, intent, client)
 	}
 	return m.reconcileLLMProxyBinding(ctx, execution, client)
 }
@@ -130,6 +130,21 @@ func (m *Manager) provisionLLMProxy(
 	}
 	client, release := execution.AcquireAgentCtlClient()
 	defer release()
+	return m.provisionLLMProxyOnClient(ctx, execution, intent, client)
+}
+
+func (m *Manager) provisionLLMProxyOnClient(
+	ctx context.Context,
+	execution *AgentExecution,
+	intent *llmproxy.Intent,
+	client *agentctl.Client,
+) error {
+	if intent == nil {
+		return nil
+	}
+	if m.llmProxyBroker == nil {
+		return errors.New("llm proxy launch requires a configured credential broker")
+	}
 	if client == nil {
 		return errors.New("llm proxy launch requires a bound agentctl client")
 	}

@@ -1679,11 +1679,13 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 	if err := validateLLMProxyAdapterRuntime(reqWithWorktree.LLMProxy, agentConfig, observedRuntime); err != nil {
 		return nil, nil, nil, err
 	}
-	if spec := agents.ProxyAdapterFor(agentConfig); spec != nil && spec.BinaryOverrideEnvVar != "" &&
-		strings.TrimSpace(env[spec.BinaryOverrideEnvVar]) != "" {
-		return nil, nil, nil, fmt.Errorf(
-			"llm proxy adapter %q cannot use an opaque %s override",
-			spec.ID, spec.BinaryOverrideEnvVar)
+	if reqWithWorktree.LLMProxy != nil {
+		if spec := agents.ProxyAdapterFor(agentConfig); spec != nil && spec.BinaryOverrideEnvVar != "" &&
+			strings.TrimSpace(env[spec.BinaryOverrideEnvVar]) != "" {
+			return nil, nil, nil, fmt.Errorf(
+				"llm proxy adapter %q cannot use an opaque %s override",
+				spec.ID, spec.BinaryOverrideEnvVar)
+		}
 	}
 	launchWrapper := launchwrapper.Spec{}
 	if agentConfig != nil {

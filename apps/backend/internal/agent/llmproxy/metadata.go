@@ -45,8 +45,17 @@ func RecordFromSession(session *models.TaskSession) Record {
 // Intent reconstructs the non-secret launch intent represented by an installed
 // record. Revoked, incomplete, or older records return ok=false.
 func (r Record) Intent() (llmproxy.Intent, bool) {
-	if !r.Installed || r.RevokedThrough >= r.Generation || len(r.Routes) == 0 ||
-		len(r.CredentialRefs) == 0 {
+	if !r.Installed || r.RevokedThrough >= r.Generation {
+		return llmproxy.Intent{}, false
+	}
+	return r.AcceptedIntent()
+}
+
+// AcceptedIntent reconstructs the accepted route and credential references even
+// after the helper binding was stopped or revoked. A resume installs a fresh
+// generation without reviving the old one.
+func (r Record) AcceptedIntent() (llmproxy.Intent, bool) {
+	if r.Generation == 0 || len(r.Routes) == 0 || len(r.CredentialRefs) == 0 {
 		return llmproxy.Intent{}, false
 	}
 	intent := llmproxy.Intent{

@@ -154,7 +154,7 @@ func (m *Manager) restoreLLMProxyFromSession(ctx context.Context, req *LaunchReq
 		return nil
 	}
 	record := brokerllm.RecordFromSession(session)
-	intent, ok := record.Intent()
+	intent, ok := record.AcceptedIntent()
 	if ok {
 		req.LLMProxy = &intent
 		return nil

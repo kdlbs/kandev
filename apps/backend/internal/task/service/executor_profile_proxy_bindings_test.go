@@ -48,3 +48,23 @@ func TestExecutorProfileOrdinarySecretDoesNotRequireHandleValidator(t *testing.T
 	}
 	require.NoError(t, service.validateLLMProxyBindingRoutes(context.Background(), config))
 }
+
+func TestExecutorProfileRejectsUnsupportedProxyAdapterRoute(t *testing.T) {
+	t.Parallel()
+
+	service := &Service{}
+	service.SetLLMProxyRouteValidator(func(context.Context, string, string) error { return nil })
+	for name, raw := range map[string]string{
+		"unknown agent":     `{"unknown-agent":{"mode":"a1_static","credentials":[{"route_id":"/openai","secret_id":"s"}]}}`,
+		"unsupported route": `{"claude-acp":{"mode":"a1_static","credentials":[{"route_id":"/openai","secret_id":"s"}]}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := service.validateLLMProxyBindingRoutes(context.Background(), map[string]string{
+				"auth_mode":                          "managed",
+				remoteauth.LLMProxyBindingsConfigKey: raw,
+			})
+			require.Error(t, err)
+			require.Contains(t, err.Error(), remoteauth.LLMProxyBindingsConfigKey)
+		})
+	}
+}

@@ -302,3 +302,33 @@ func TestFilterProxyProviderDefinitionsDropsRepositoryProviderKeys(t *testing.T)
 	}, []string{"OPENAI_API_KEY", "CODEX_API_KEY"})
 	require.Equal(t, []runtimeenv.Definition{{Key: "KEEP_ME", Origin: runtimeenv.OriginAgentProfile}}, filtered)
 }
+
+func TestRestoreAcceptedLLMProxyIntentFromStoppedRecord(t *testing.T) {
+	t.Parallel()
+
+	owner := llmproxy.Owner{SessionID: "session-1", ExecutionID: "old-exec", HarnessGeneration: 3}
+	manager := &Manager{executorProfileReader: sessionRecordReader{session: &models.TaskSession{
+		ID: "session-1",
+		Metadata: map[string]interface{}{
+			brokerllm.MetadataKey: brokerllm.Record{
+				Owner:          owner,
+				Mode:           llmproxy.ModeA2,
+				Adapter:        llmproxy.AdapterCodexACP,
+				Generation:     4,
+				RevokedThrough: 4,
+				Installed:      false,
+				Routes: []llmproxy.RouteStatus{
+					{ID: "/openai", Provider: llmproxy.ProviderOpenAI, AuthKind: llmproxy.AuthBearer},
+				},
+				CredentialRefs: []llmproxy.CredentialRef{
+					{RouteID: "/openai", SecretID: "secret-1"},
+				},
+			},
+		},
+	}}}
+	req := &LaunchRequest{SessionID: "session-1", DeliveryHarnessGeneration: 5}
+	require.NoError(t, manager.restoreAcceptedLLMProxyIntent(context.Background(), req))
+	require.NotNil(t, req.LLMProxy)
+	require.Equal(t, llmproxy.ModeA2, req.LLMProxy.Mode)
+	require.Equal(t, "secret-1", req.LLMProxy.Credentials[0].SecretID)
+}

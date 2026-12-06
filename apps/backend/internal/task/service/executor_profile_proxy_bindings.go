@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/remoteauth"
 )
 
@@ -35,7 +36,19 @@ func (s *Service) validateLLMProxyBindingRoutes(ctx context.Context, config map[
 		return err
 	}
 	for agentID, binding := range bindings {
+		adapter := agents.ProxyAdapterSpecForID(agentID)
+		if adapter == nil {
+			return fmt.Errorf(
+				"%w: %s: agent %q has no supported llm proxy adapter",
+				remoteauth.ErrLLMProxyBindingConfig, remoteauth.LLMProxyBindingsConfigKey, agentID)
+		}
 		for _, credential := range binding.Credentials {
+			if !agents.ProxyAdapterSupportsRoute(adapter, credential.RouteID) {
+				return fmt.Errorf(
+					"%w: %s: route %q is not supported by agent %q",
+					remoteauth.ErrLLMProxyBindingConfig, remoteauth.LLMProxyBindingsConfigKey,
+					credential.RouteID, agentID)
+			}
 			if s.llmProxyRouteValidator != nil {
 				if err := s.llmProxyRouteValidator(ctx, credential.RouteID, string(credential.AuthKind)); err != nil {
 					return fmt.Errorf(
