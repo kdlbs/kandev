@@ -21,6 +21,9 @@ var (
 	// ErrLLMProxyCredentialUnavailable reports a retryable handle or authority
 	// lookup failure.
 	ErrLLMProxyCredentialUnavailable = errors.New("llm proxy credential authorization is unavailable")
+	// ErrLLMProxyHandleValidation marks a caller-supplied handle payload or
+	// route that cannot be accepted.
+	ErrLLMProxyHandleValidation = errors.New("invalid llm proxy handle request")
 )
 
 // LLMProxyHandleRouteValidator resolves one server-owned route and validates or
@@ -84,28 +87,28 @@ func (s *Service) CreateLLMProxyHandle(
 	}
 	store := s.handleStore()
 	if store == nil {
-		return nil, fmt.Errorf("protected handle storage is unavailable")
+		return nil, fmt.Errorf("%w: protected handle storage is unavailable", ErrLLMProxyCredentialUnavailable)
 	}
 	if req == nil {
-		return nil, fmt.Errorf("handle payload is required")
+		return nil, fmt.Errorf("%w: handle payload is required", ErrLLMProxyHandleValidation)
 	}
 	name := strings.TrimSpace(req.Name)
 	if name == "" || len(name) > 100 {
-		return nil, fmt.Errorf("name must be 1-100 bytes")
+		return nil, fmt.Errorf("%w: name must be 1-100 bytes", ErrLLMProxyHandleValidation)
 	}
 	if req.Value == "" || len(req.Value) > 10000 {
-		return nil, fmt.Errorf("value must be 1-10000 characters")
+		return nil, fmt.Errorf("%w: value must be 1-10000 characters", ErrLLMProxyHandleValidation)
 	}
 	routeID := strings.TrimSpace(req.RouteID)
 	if err := llmproxy.ValidateRouteID(routeID); err != nil {
-		return nil, fmt.Errorf("route is invalid")
+		return nil, fmt.Errorf("%w: route is invalid", ErrLLMProxyHandleValidation)
 	}
 	if s.handleRouteValidator == nil {
-		return nil, fmt.Errorf("server route registry is unavailable")
+		return nil, fmt.Errorf("%w: server route registry is unavailable", ErrLLMProxyCredentialUnavailable)
 	}
 	selectedKind, err := s.handleRouteValidator(ctx, routeID, strings.TrimSpace(req.AuthKind))
 	if err != nil {
-		return nil, fmt.Errorf("route is unavailable")
+		return nil, fmt.Errorf("%w: route is unavailable", ErrLLMProxyHandleValidation)
 	}
 	if strings.TrimSpace(workspaceID) == "" {
 		return nil, ErrWorkspaceAccessDenied
@@ -136,7 +139,7 @@ func (s *Service) ListLLMProxyHandles(ctx context.Context, workspaceID string) (
 	}
 	store := s.handleStore()
 	if store == nil {
-		return nil, fmt.Errorf("protected handle storage is unavailable")
+		return nil, fmt.Errorf("%w: protected handle storage is unavailable", ErrLLMProxyCredentialUnavailable)
 	}
 	return store.ListLLMProxyHandles(ctx, workspaceID)
 }
@@ -149,7 +152,7 @@ func (s *Service) RevokeLLMProxyHandle(ctx context.Context, workspaceID, handleI
 	}
 	store := s.handleStore()
 	if store == nil {
-		return fmt.Errorf("protected handle storage is unavailable")
+		return fmt.Errorf("%w: protected handle storage is unavailable", ErrLLMProxyCredentialUnavailable)
 	}
 	if strings.TrimSpace(handleID) == "" {
 		return ErrNotFound

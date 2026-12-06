@@ -3,6 +3,7 @@ package secrets
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -99,4 +100,45 @@ func TestRevokeLLMProxyHandleCrossWorkspace(t *testing.T) {
 	require.ErrorIs(t, service.RevokeLLMProxyHandle(ctx, "ws-2", handle.ID), ErrNotFound)
 	require.NoError(t, service.RevokeLLMProxyHandle(ctx, "ws-1", handle.ID))
 	require.ErrorIs(t, service.RevokeLLMProxyHandle(ctx, "ws-1", handle.ID), ErrNotFound)
+}
+
+func TestLLMProxyHandleUnavailableReturns503(t *testing.T) {
+	store := newTestSQLiteStore(t)
+	ensureHandleTestWorkspace(t, store, "ws-1")
+	service := NewService(store, testLogger(t))
+	service.SetAuthEnabled(func() bool { return true })
+	service.SetSharedSecretAuthority(func(context.Context, string, string) (authz.Decision, error) {
+		return authz.Denied(), errors.New("authority database is down")
+	})
+	router := newHandleHandlerRouter(t, service, authn.Identity{UserID: "member-1", Role: authn.RoleMember})
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/workspaces/ws-1/llm-proxy-secret-handles", nil)
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, request)
+
+	require.Equal(t, http.StatusServiceUnavailable, recorder.Code)
+	require.JSONEq(t, `{"error":"llm proxy credential service unavailable"}`, recorder.Body.String())
+	require.NotContains(t, recorder.Body.String(), "authority database is down")
+}
+
+func TestLLMProxyHandleInternalErrorIsRedacted(t *testing.T) {
+	store := newTestSQLiteStore(t)
+	ensureHandleTestWorkspace(t, store, "ws-1")
+	service := NewService(store, testLogger(t))
+	service.SetAuthEnabled(func() bool { return true })
+	service.SetSharedSecretAuthority(func(context.Context, string, string) (authz.Decision, error) {
+		return authz.Decision{
+			Role:   authz.WorkspaceRoleOwner,
+			Scopes: authz.NewSet(authz.ScopeWorkspaceRead, authz.ScopeSessionPrompt),
+		}, nil
+	})
+	require.NoError(t, store.db.Close())
+
+	router := newHandleHandlerRouter(t, service, authn.Identity{UserID: "member-1", Role: authn.RoleMember})
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/workspaces/ws-1/llm-proxy-secret-handles", nil)
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, request)
+
+	require.Equal(t, http.StatusInternalServerError, recorder.Code)
+	require.JSONEq(t, `{"error":"internal error"}`, recorder.Body.String())
+	require.NotContains(t, recorder.Body.String(), "database is closed")
 }

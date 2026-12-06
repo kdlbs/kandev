@@ -54,8 +54,13 @@ func (h *Handler) writeLLMProxyHandleError(c *gin.Context, err error) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "handle or workspace not found"})
 	case errors.Is(err, ErrLLMProxyCredentialAuthRequired):
 		c.JSON(http.StatusForbidden, gin.H{"error": "forbidden"})
+	case errors.Is(err, ErrLLMProxyHandleValidation):
+		c.JSON(http.StatusBadRequest, gin.H{"error": ErrLLMProxyHandleValidation.Error()})
+	case errors.Is(err, ErrLLMProxyCredentialUnavailable):
+		h.logger.Error("llm proxy handle operation unavailable", zap.Error(err))
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "llm proxy credential service unavailable"})
 	default:
-		h.logger.Warn("llm proxy handle operation failed", zap.Error(err))
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		h.logger.Error("llm proxy handle operation failed", zap.Error(err))
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
 	}
 }

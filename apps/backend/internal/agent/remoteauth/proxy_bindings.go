@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"sort"
 	"strings"
 
@@ -78,6 +79,9 @@ func ProxyBindingsFromConfig(config map[string]string) (map[string]ProxyBinding,
 	if len(raw) > maxProxyBindingsBytes {
 		return nil, fmt.Errorf("%w: %s is too large", ErrLLMProxyBindingConfig, LLMProxyBindingsConfigKey)
 	}
+	if err := validateProxyBindingsDocument(raw); err != nil {
+		return nil, err
+	}
 	var document proxyBindingsDocument
 	decoder := json.NewDecoder(bytes.NewBufferString(raw))
 	decoder.DisallowUnknownFields()
@@ -87,11 +91,90 @@ func ProxyBindingsFromConfig(config map[string]string) (map[string]ProxyBinding,
 	if len(document) > maxProxyBindingAgents {
 		return nil, fmt.Errorf("%w: %s declares too many agents", ErrLLMProxyBindingConfig, LLMProxyBindingsConfigKey)
 	}
+	return bindProxyBindings(document)
+}
+
+// errDuplicateProxyBindingKey marks a JSON object with repeated keys. Go's
+// decoder keeps the last value silently, so the raw document is scanned first.
+var errDuplicateProxyBindingKey = errors.New("duplicate JSON object key")
+
+func validateProxyBindingsDocument(raw string) error {
+	decoder := json.NewDecoder(bytes.NewBufferString(raw))
+	if err := scanProxyBindingJSON(decoder); err != nil {
+		if errors.Is(err, errDuplicateProxyBindingKey) {
+			return fmt.Errorf("%w: %s contains duplicate object keys", ErrLLMProxyBindingConfig, LLMProxyBindingsConfigKey)
+		}
+		return fmt.Errorf("%w: %s is not a valid JSON object", ErrLLMProxyBindingConfig, LLMProxyBindingsConfigKey)
+	}
+	if _, err := decoder.Token(); err != io.EOF {
+		return fmt.Errorf("%w: %s has trailing content", ErrLLMProxyBindingConfig, LLMProxyBindingsConfigKey)
+	}
+	return nil
+}
+
+func scanProxyBindingJSON(decoder *json.Decoder) error {
+	token, err := decoder.Token()
+	if err != nil {
+		return err
+	}
+	delim, ok := token.(json.Delim)
+	if !ok {
+		return nil
+	}
+	switch delim {
+	case '{':
+		return scanProxyBindingObject(decoder)
+	case '[':
+		return scanProxyBindingArray(decoder)
+	default:
+		return errors.New("unexpected JSON delimiter")
+	}
+}
+
+func scanProxyBindingObject(decoder *json.Decoder) error {
+	seen := make(map[string]struct{})
+	for decoder.More() {
+		keyToken, err := decoder.Token()
+		if err != nil {
+			return err
+		}
+		key, ok := keyToken.(string)
+		if !ok {
+			return errors.New("JSON object key is not a string")
+		}
+		if _, exists := seen[key]; exists {
+			return errDuplicateProxyBindingKey
+		}
+		seen[key] = struct{}{}
+		if err := scanProxyBindingJSON(decoder); err != nil {
+			return err
+		}
+	}
+	_, err := decoder.Token()
+	return err
+}
+
+func scanProxyBindingArray(decoder *json.Decoder) error {
+	for decoder.More() {
+		if err := scanProxyBindingJSON(decoder); err != nil {
+			return err
+		}
+	}
+	_, err := decoder.Token()
+	return err
+}
+
+func bindProxyBindings(document proxyBindingsDocument) (map[string]ProxyBinding, error) {
 	bindings := make(map[string]ProxyBinding, len(document))
-	for agentID, entry := range document {
+	for rawAgentID, entry := range document {
+		agentID := strings.TrimSpace(rawAgentID)
 		binding, err := parseProxyBinding(agentID, entry)
 		if err != nil {
 			return nil, err
+		}
+		if _, exists := bindings[agentID]; exists {
+			return nil, fmt.Errorf("%w: agent %q is selected more than once",
+				ErrLLMProxyBindingConfig, agentID)
 		}
 		bindings[agentID] = binding
 	}
@@ -236,21 +319,57 @@ func ValidateProxyBindingsConfig(config map[string]string) error {
 }
 
 func validateProxyBindingLegacyConflicts(config map[string]string, bindings map[string]ProxyBinding) error {
-	for _, key := range []string{"remote_credentials", "remote_auth_secrets"} {
-		raw := strings.TrimSpace(config[key])
-		if raw == "" {
-			continue
+	agents := proxyBindingAgents(bindings)
+	if len(agents) == 0 {
+		return nil
+	}
+	if raw := strings.TrimSpace(config["remote_credentials"]); raw != "" {
+		var methodIDs []string
+		if err := json.Unmarshal([]byte(raw), &methodIDs); err != nil {
+			return fmt.Errorf("%w: remote_credentials is not a valid JSON array", ErrLLMProxyBindingConfig)
 		}
-		agents := proxyBindingAgents(bindings)
-		for agentID := range agents {
-			if strings.Contains(raw, "agent:"+agentID+":") {
-				return fmt.Errorf(
-					"%w: %s conflicts with the saved %s selection for agent %q; set config.%s to \"{}\" and retry",
-					ErrLLMProxyBindingConfig, key, LLMProxyBindingsConfigKey, agentID, LLMProxyBindingsConfigKey)
+		for _, methodID := range methodIDs {
+			if agentID, ok := proxyBindingLegacyAgentID(methodID); ok {
+				if _, exists := agents[agentID]; exists {
+					return proxyBindingLegacyConflict("remote_credentials", agentID)
+				}
+			}
+		}
+	}
+	if raw := strings.TrimSpace(config["remote_auth_secrets"]); raw != "" {
+		var secrets map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(raw), &secrets); err != nil {
+			return fmt.Errorf("%w: remote_auth_secrets is not a valid JSON object", ErrLLMProxyBindingConfig)
+		}
+		for methodID := range secrets {
+			if agentID, ok := proxyBindingLegacyAgentID(methodID); ok {
+				if _, exists := agents[agentID]; exists {
+					return proxyBindingLegacyConflict("remote_auth_secrets", agentID)
+				}
 			}
 		}
 	}
 	return nil
+}
+
+func proxyBindingLegacyAgentID(methodID string) (string, bool) {
+	methodID = strings.TrimSpace(methodID)
+	rest, ok := strings.CutPrefix(methodID, "agent:")
+	if !ok {
+		return "", false
+	}
+	agentID, _, ok := strings.Cut(rest, ":")
+	agentID = strings.TrimSpace(agentID)
+	if !ok || agentID == "" {
+		return "", false
+	}
+	return agentID, true
+}
+
+func proxyBindingLegacyConflict(key, agentID string) error {
+	return fmt.Errorf(
+		"%w: %s conflicts with the saved %s selection for agent %q; set config.%s to \"{}\" and retry",
+		ErrLLMProxyBindingConfig, key, LLMProxyBindingsConfigKey, agentID, LLMProxyBindingsConfigKey)
 }
 
 func proxyBindingAgents(bindings map[string]ProxyBinding) map[string]struct{} {

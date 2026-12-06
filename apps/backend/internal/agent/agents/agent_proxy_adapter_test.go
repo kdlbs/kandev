@@ -40,6 +40,15 @@ func TestProxyAdapterSpecForID(t *testing.T) {
 	require.Nil(t, ProxyAdapterSpecForID("unknown"))
 }
 
+func TestOpenCodeProxyAdapterStripsConfigEnvironment(t *testing.T) {
+	t.Parallel()
+
+	spec := ProxyAdapterFor(NewOpenCodeACP())
+	require.NotNil(t, spec)
+	require.Contains(t, spec.CredentialEnvKeys, "OPENCODE_CONFIG_CONTENT")
+	require.Contains(t, spec.BaseURLEnvKeys, "OPENCODE_CONFIG")
+}
+
 func TestProxyAdapterRuntimeEligibility(t *testing.T) {
 	t.Parallel()
 
