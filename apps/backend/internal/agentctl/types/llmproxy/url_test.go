@@ -5,6 +5,67 @@ import (
 	"testing"
 )
 
+func TestValidateRouteIDAcceptsOpenCodeAliases(t *testing.T) {
+	for _, routeID := range []string{"/opencode/openai", "/opencode/anthropic"} {
+		if err := ValidateRouteID(routeID); err != nil {
+			t.Errorf("ValidateRouteID(%q) = %v", routeID, err)
+		}
+	}
+	for _, routeID := range []string{"/opencode", "/opencode/gemini", "/opencode/openai/extra"} {
+		if err := ValidateRouteID(routeID); err == nil {
+			t.Errorf("ValidateRouteID(%q) = nil, want error", routeID)
+		}
+	}
+}
+
+func TestJoinUpstreamURLWithPrefixAppliesVersionOnce(t *testing.T) {
+	base, _ := url.Parse("https://api.openai.com")
+	cases := map[string]string{
+		"/responses":    "https://api.openai.com/v1/responses",
+		"/messages":     "https://api.openai.com/v1/messages",
+		"/v1/responses": "https://api.openai.com/v1/responses",
+		"/v1/messages":  "https://api.openai.com/v1/messages",
+		"/v1":           "https://api.openai.com/v1",
+		"/models/":      "https://api.openai.com/v1/models/",
+	}
+	for suffix, want := range cases {
+		joined, err := JoinUpstreamURLWithPrefix(base, suffix, "/v1")
+		if err != nil {
+			t.Fatalf("JoinUpstreamURLWithPrefix(%q): %v", suffix, err)
+		}
+		if got := joined.String(); got != want {
+			t.Errorf("JoinUpstreamURLWithPrefix(%q) = %q, want %q", suffix, got, want)
+		}
+	}
+}
+
+func TestJoinUpstreamURLWithPrefixDoesNotVersionBaseTwice(t *testing.T) {
+	cases := []struct {
+		base, suffix, want string
+	}{
+		{"https://host/v1", "/responses", "https://host/v1/responses"},
+		{"https://host/v1/", "/responses", "https://host/v1/responses"},
+		{"https://host/api/v1", "/responses", "https://host/api/v1/responses"},
+		{"https://host/v1", "/v1/responses", "https://host/v1/responses"},
+		{"https://host/api/v1", "/v1/responses", "https://host/api/v1/responses"},
+		{"https://host/v1", "/v1", "https://host/v1/"},
+	}
+	for _, tc := range cases {
+		base, err := url.Parse(tc.base)
+		if err != nil {
+			t.Fatalf("parse base %q: %v", tc.base, err)
+		}
+		joined, err := JoinUpstreamURLWithPrefix(base, tc.suffix, "/v1")
+		if err != nil {
+			t.Fatalf("JoinUpstreamURLWithPrefix(%q, %q): %v", tc.base, tc.suffix, err)
+		}
+		if got := joined.String(); got != tc.want {
+			t.Errorf("JoinUpstreamURLWithPrefix(%q, %q) = %q, want %q",
+				tc.base, tc.suffix, got, tc.want)
+		}
+	}
+}
+
 func TestJoinUpstreamURLKeepsGatewayBasePath(t *testing.T) {
 	base, _ := url.Parse("https://gateway.example/api/v1/")
 	for _, tc := range []struct {

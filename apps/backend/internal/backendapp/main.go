@@ -75,6 +75,7 @@ import (
 	agentsettingscontroller "github.com/kandev/kandev/internal/agent/settings/controller"
 	settingsstore "github.com/kandev/kandev/internal/agent/settings/store"
 	agentctltracing "github.com/kandev/kandev/internal/agentctl/tracing"
+	llmproxytypes "github.com/kandev/kandev/internal/agentctl/types/llmproxy"
 	mcpscope "github.com/kandev/kandev/internal/mcp/scope"
 	"github.com/kandev/kandev/internal/utility/profilebinding"
 
@@ -3385,6 +3386,19 @@ func buildHTTPServer(
 			return secrets.ErrWorkspaceAccessDenied
 		}
 		return err
+	})
+	wireLLMProxyCredentialAuthorization(services.LLMProxyBroker, secretsSvc)
+	if services.LLMProxyBroker != nil {
+		services.Task.SetLLMProxyRouteValidator(func(_ context.Context, routeID, authKind string) error {
+			_, _, err := services.LLMProxyBroker.Routes().Lookup(routeID, llmproxytypes.AuthKind(authKind))
+			return err
+		})
+	}
+	services.Task.SetLLMProxyHandleValidator(func(
+		ctx context.Context, workspaceID, handleID, routeID, authKind string,
+	) error {
+		return secretsSvc.ValidateLLMProxyHandleSelection(
+			ctx, handleID, workspaceID, routeID, authKind)
 	})
 	loginMgr.SetExecutionPolicy(services.ExecutionPolicy)
 	registerExecutorPolicyRoutes(router, services.ExecutionPolicy, cfg.Features.MultiTenancy, services.Plugins, log,

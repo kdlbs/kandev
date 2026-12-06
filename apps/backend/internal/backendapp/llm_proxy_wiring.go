@@ -62,6 +62,74 @@ func wireLLMProxyBroker(
 	return broker
 }
 
+// wireLLMProxyCredentialAuthorization connects the broker to the live secret
+// authority. Workspace-scoped secrets and protected handles are rechecked on
+// every install, reconnect, and Mode A2 stream.
+func wireLLMProxyCredentialAuthorization(broker *brokerllm.Broker, secretsSvc *secrets.Service) {
+	if broker == nil || secretsSvc == nil {
+		return
+	}
+	broker.SetCredentialAuthorizer(func(ctx context.Context, req brokerllm.ResolveRequest) error {
+		if req.Task == nil {
+			return brokerllm.ErrAuthRequired
+		}
+		if req.Ref.HasHandle() {
+			handle, err := secretsSvc.ValidateLLMProxyHandleForActor(
+				ctx, req.Ref.HandleID, req.Task.WorkspaceID, req.ActorUserID)
+			if err != nil {
+				return mapLLMProxyCredentialError(err)
+			}
+			if handle.RouteID != req.RouteID {
+				return brokerllm.ErrAuthRequired
+			}
+			if req.AuthKind != "" && handle.AuthKind != string(req.AuthKind) {
+				return brokerllm.ErrAuthRequired
+			}
+			return nil
+		}
+		if req.Ref.SecretID == "" {
+			return brokerllm.ErrAuthRequired
+		}
+		err := secretsSvc.AuthorizeLLMProxySecretReference(
+			ctx, req.Ref.SecretID, req.Task.WorkspaceID, req.ActorUserID, req.ActorSynthetic)
+		return mapLLMProxyCredentialError(err)
+	})
+	broker.SetHandleResolver(func(ctx context.Context, req brokerllm.ResolveRequest) (llmproxy.Credential, error) {
+		if req.Task == nil || !req.Ref.HasHandle() {
+			return llmproxy.Credential{}, brokerllm.ErrAuthRequired
+		}
+		value, err := secretsSvc.RevealLLMProxyHandleForActor(
+			ctx, req.Ref.HandleID, req.Task.WorkspaceID, req.ActorUserID)
+		if err != nil {
+			return llmproxy.Credential{}, mapLLMProxyCredentialError(err)
+		}
+		return llmproxy.Credential{Value: value}, nil
+	})
+	secretsSvc.SetLLMProxyHandleRouteValidator(
+		func(_ context.Context, routeID, authKind string) (string, error) {
+			_, kind, err := broker.Routes().Lookup(routeID, llmproxy.AuthKind(authKind))
+			if err != nil {
+				return "", err
+			}
+			return string(kind), nil
+		})
+}
+
+func mapLLMProxyCredentialError(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, secrets.ErrLLMProxyHandlesRequireAuth),
+		errors.Is(err, secrets.ErrLLMProxyCredentialAuthRequired),
+		errors.Is(err, secrets.ErrForbidden),
+		errors.Is(err, secrets.ErrNotFound),
+		errors.Is(err, secrets.ErrWorkspaceAccessDenied):
+		return brokerllm.ErrAuthRequired
+	default:
+		return fmt.Errorf("%w: %v", brokerllm.ErrUnavailable, err)
+	}
+}
+
 func (p routeParams) handleLLMProxyMetrics(c *gin.Context) {
 	if p.llmProxyBroker == nil {
 		c.Status(http.StatusNotFound)

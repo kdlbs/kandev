@@ -15,8 +15,9 @@ const (
 // They describe how a session authenticates, not which provider issued the
 // credential.
 const (
-	StateDeliveryAPIKey  = "api_key"
-	StateDeliveryGateway = "gateway"
+	StateDeliveryAPIKey   = "api_key"
+	StateDeliveryGateway  = "gateway"
+	StateDeliveryLLMProxy = "llm_proxy"
 )
 
 // AgentStateSpec declares an agent's native durable state directory and the

@@ -17,6 +17,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/remoteauth"
 	"github.com/kandev/kandev/internal/agent/runtime/activity"
 	"github.com/kandev/kandev/internal/agentctl/tracing"
+	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/common/appctx"
@@ -1273,6 +1274,7 @@ type executionEnvironmentPreparation struct {
 	agentAuthModeExplicit            bool
 	executorProfileConfig            map[string]string
 	executorProfileResolved          bool
+	llmProxy                         *llmproxy.Intent
 }
 
 func (m *Manager) reconcileExecutionWorkspace(ctx context.Context, taskID string, info *WorkspaceInfo) error {
@@ -1362,8 +1364,9 @@ func (m *Manager) prepareExecutionCreateRequestForPurpose(
 			AgentAuthModeExplicit:            envPreparation.agentAuthModeExplicit,
 			ExecutorProfileConfig:            envPreparation.executorProfileConfig,
 			ExecutorProfileResolved:          envPreparation.executorProfileResolved,
-			AgentProviderEnvKeys:             agentProviderEnvKeysForAgent(agentConfig, envPreparation.agentAuthMode, remoteauth.ProviderEnvKeys(agentConfig)),
-			AgentProviderEnvKeyPrefixes:      providerEnvKeyPrefixesForAgent(agentConfig, envPreparation.agentAuthMode),
+			AgentProviderEnvKeys:             agentProviderEnvKeysForPolicy(agentConfig, envPreparation.agentAuthMode, envPreparation.llmProxy, remoteauth.ProviderEnvKeys(agentConfig)),
+			AgentProviderEnvKeyPrefixes:      providerEnvKeyPrefixesForMode(agentConfig, envPreparation.agentAuthMode, envPreparation.llmProxy),
+			LLMProxy:                         envPreparation.llmProxy,
 			TaskID:                           taskID,
 			SessionID:                        info.SessionID,
 			TaskEnvironmentID:                info.TaskEnvironmentID,
@@ -1410,6 +1413,9 @@ func (m *Manager) prepareExecutionCreateRequestForPurpose(
 			RetainedResourceCircuitIdentity:  workspace.RetainedResourceCircuitIdentity,
 		},
 		profileInfo: profileInfo,
+	}
+	if err := resolveLLMProxyExecutionIntent(preparation.request, executionID); err != nil {
+		return nil, err
 	}
 	m.wireKubernetesInventoryPersistence(preparation.request, info.ExecutorType)
 	m.wirePluginExecutorInventoryPersistence(preparation.request, info.ExecutorType)
@@ -1463,6 +1469,7 @@ func (m *Manager) prepareExecutionEnvironment(
 		AgentProfileID:            officeAgentProfileID,
 		ExecutionProfileID:        executionProfileID,
 		ExecutorType:              info.ExecutorType,
+		DeliveryHarnessGeneration: info.DeliveryHarnessGeneration,
 		Metadata:                  cloneLaunchMetadata(info.Metadata),
 		Env:                       make(map[string]string),
 	}
@@ -1480,6 +1487,12 @@ func (m *Manager) prepareExecutionEnvironment(
 		}
 	}
 	if err := m.resolveAgentAuthMode(managedReq, agentConfig, profileInfo); err != nil {
+		return nil, err
+	}
+	if err := m.resolveConfiguredLLMProxyIntent(managedReq, agentConfig); err != nil {
+		return nil, err
+	}
+	if err := m.restoreAcceptedLLMProxyForSession(ctx, managedReq, executionID); err != nil {
 		return nil, err
 	}
 	if err := m.prepareManagedGoCacheEnvironment(ctx, managedReq); err != nil {
@@ -1511,6 +1524,7 @@ func (m *Manager) prepareExecutionEnvironment(
 		agentAuthModeExplicit:            managedReq.AgentAuthModeExplicit,
 		executorProfileConfig:            managedReq.ExecutorProfileConfig,
 		executorProfileResolved:          managedReq.ExecutorProfileResolved,
+		llmProxy:                         managedReq.LLMProxy,
 	}, nil
 }
 

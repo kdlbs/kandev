@@ -36,6 +36,7 @@ var SurvivalCapabilities = []string{
 	agentctltypes.AgentAuthPolicyCapability,
 	opencode.CredentialCapability,
 	llmproxytypes.Capability,
+	llmproxytypes.AdapterCapability,
 }
 
 // handleIdentity reports this launch's opaque identity and capability
