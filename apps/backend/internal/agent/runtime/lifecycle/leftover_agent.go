@@ -18,6 +18,8 @@ var errLeftoverAgentStopFailed = errors.New(
 	"a previous agent process is still running in this environment and could not be stopped; " +
 		"stop it from the environment and resume again")
 
+var errLeftoverAgentStartupSuperseded = errors.New("leftover agent stop was superseded by a newer startup")
+
 const leftoverAgentStopTimeout = 30 * time.Second
 
 var (
@@ -27,19 +29,29 @@ var (
 	leftoverAgentPollInterval = 250 * time.Millisecond
 )
 
-// stopLeftoverAgent stops the agent process an earlier execution left running
-// in this execution's agentctl instance and waits until agentctl reports it has
-// exited. It is called only after agentctl refused to configure because the
-// agent was still running, and is never retried by the caller. When ctx ends
-// first, ctx's error is returned so a cancelled launch is not reported as a
-// process that could not be stopped.
-func (m *Manager) stopLeftoverAgent(ctx context.Context, execution *AgentExecution, client *agentctl.Client) error {
+// stopLeftoverAgent closes the old updates socket, stops only its agent process,
+// and waits until agentctl reports that process has exited. Workspace tools stay
+// active. It is called only after configure refused because an agent was still
+// running, and is never retried by the caller.
+func (m *Manager) stopLeftoverAgent(
+	ctx context.Context,
+	execution *AgentExecution,
+	client *agentctl.Client,
+	startupGeneration uint64,
+) error {
 	fields := []zap.Field{zap.String("execution_id", execution.ID), zap.String("session_id", execution.SessionID)}
 	m.logger.Warn("agentctl still has a running agent from a previous execution; stopping it before start", fields...)
+	execution.startupLifecycleMu.Lock()
+	if execution.startupAttemptGeneration != startupGeneration {
+		execution.startupLifecycleMu.Unlock()
+		return errLeftoverAgentStartupSuperseded
+	}
+	client.CloseUpdatesStream()
+	execution.startupLifecycleMu.Unlock()
 
 	stopCtx, cancel := context.WithTimeout(ctx, leftoverAgentStopTimeout)
 	defer cancel()
-	if err := client.Stop(stopCtx); err != nil {
+	if err := client.StopAgentProcess(stopCtx); err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return ctxErr
 		}

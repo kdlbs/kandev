@@ -43,7 +43,20 @@ confirms the exact profile.
 
 ## Validation
 
-- `go test -trimpath -race ./internal/agent/runtime/lifecycle -run 'Reattach|StreamDrop|Leftover|ConfigureAndStart|Disconnect|Stream'`
-- `go test -trimpath -race ./internal/agent/runtime/agentctl -run 'ExclusiveUpdatesDial|Builtin'`
-- `bash scripts/lint-go-changed` on the changed Go files.
-- `python3 scripts/list-docs.py validate` and `python3 scripts/lint-spec-files.py --all`.
+- Focused lifecycle, client, process-manager, and API regression tests passed.
+- The same focused tests passed with `-trimpath -race`.
+- `bash scripts/lint-go-changed` passed.
+- `python3 scripts/list-docs.py validate` passed: 485 decisions and 2,238 specifications.
+- `python3 scripts/lint-spec-files.py --all` passed.
+- `git diff --check` passed.
+
+### Regression coverage
+
+- An exclusive re-attach refusal keeps the monitor for the accepted socket.
+- A pending WebSocket dial does not count as an attached stream. A connected socket does.
+- Resume closes the previous updates socket before agentctl stops the old process. The replacement reader receives a completion event.
+- The agent-only stop preserves a running workspace process.
+- Configure refusal returns a typed error for `errors.Is` checks.
+
+The maintainer fix is prepared on top of the contributor branch and the current
+`main` base. Record the pushed commit and refreshed PR checks after delivery.

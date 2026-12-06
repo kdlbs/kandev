@@ -152,6 +152,7 @@ func (s *Server) setupRoutes() {
 
 		// Process control
 		api.POST("/agent/configure", s.handleAgentConfigure)
+		api.POST("/agent/stop", s.handleAgentStop)
 		api.GET("/agent/launch-wrapper", s.handleLaunchWrapper)
 		api.POST("/agent/opencode/credentials", s.handleOpenCodeCredentials)
 		api.GET("/agent/opencode/credentials", s.handleOpenCodeCredentialStatus)
@@ -604,9 +605,10 @@ func (a *optionalArgs) UnmarshalJSON(data []byte) error {
 }
 
 type AgentConfigureResponse struct {
-	Success bool   `json:"success"`
-	Message string `json:"message,omitempty"`
-	Error   string `json:"error,omitempty"`
+	Success   bool   `json:"success"`
+	Message   string `json:"message,omitempty"`
+	Error     string `json:"error,omitempty"`
+	ErrorCode string `json:"error_code,omitempty"`
 }
 
 func (s *Server) handleAgentConfigure(c *gin.Context) {
@@ -655,9 +657,16 @@ func (s *Server) handleAgentConfigure(c *gin.Context) {
 	if configureErr != nil {
 		s.logger.Error("failed to configure agent",
 			append(s.agentConfigureFailureFields(configureErr), zap.Error(configureErr))...)
-		c.JSON(http.StatusInternalServerError, AgentConfigureResponse{
-			Success: false,
-			Error:   configureErr.Error(),
+		statusCode := http.StatusInternalServerError
+		errorCode := ""
+		if errors.Is(configureErr, process.ErrConfigureWhileRunning) {
+			statusCode = http.StatusConflict
+			errorCode = agentctltypes.AgentConfigureErrorCodeAgentRunning
+		}
+		c.JSON(statusCode, AgentConfigureResponse{
+			Success:   false,
+			Error:     configureErr.Error(),
+			ErrorCode: errorCode,
 		})
 		return
 	}
@@ -693,6 +702,22 @@ func (s *Server) handleStop(c *gin.Context) {
 	c.JSON(http.StatusOK, StopResponse{
 		Success: true,
 		Message: "agent stopped",
+	})
+}
+
+func (s *Server) handleAgentStop(c *gin.Context) {
+	if err := s.procMgr.StopAgentProcess(c.Request.Context()); err != nil {
+		s.logger.Error("failed to stop agent process", zap.Error(err))
+		c.JSON(http.StatusInternalServerError, StopResponse{
+			Success: false,
+			Error:   err.Error(),
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, StopResponse{
+		Success: true,
+		Message: "agent process stopped",
 	})
 }
 

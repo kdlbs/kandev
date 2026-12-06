@@ -58,12 +58,17 @@ func (sm *StreamManager) scheduleStreamReattach(
 }
 
 // dialReattachedUpdatesStream makes one exclusive dial for startupGeneration.
-// It reports true when a stream is attached, including when another path
-// (prompt recovery, a replacement startup) already owns the stream or its dial.
+// It reports true when a socket is attached. Another path may own a pending
+// dial, but that dial can still fail and must not end the bounded retry loop.
 func (sm *StreamManager) dialReattachedUpdatesStream(execution *AgentExecution, startupGeneration uint64) bool {
 	err := sm.dialUpdatesStream(execution, nil, updatesStreamDialOptions{reattach: true, startupGeneration: startupGeneration})
 	if errors.Is(err, agentctl.ErrUpdatesStreamAlreadyActive) {
-		return true
+		client, release := execution.AcquireAgentCtlClient()
+		if client == nil {
+			return false
+		}
+		defer release()
+		return client.HasAgentStream()
 	}
 	if err != nil {
 		return false

@@ -61,6 +61,7 @@ type StreamManager struct {
 	onRuntimeStorageProbe          func(context.Context, *AgentExecution, RuntimeStorageProbeResult)
 	onRuntimeStoragePressure       func(context.Context, *AgentExecution, RuntimeStoragePressure)
 	onRuntimeStorageDetached       func(*AgentExecution, *deliveryStreamAttachment)
+	deliveryAttachmentMu           sync.Mutex
 	deliveryAttachments            sync.Map
 	isExecutionCurrent             func(*AgentExecution) bool
 	onDeliveryReconciliationPhase  func(*AgentExecution, DeliveryReconciliationIdentity, DeliveryReconciliationPhase)
@@ -459,7 +460,7 @@ func (sm *StreamManager) dialUpdatesStream(
 	// RPC. Reconnects and replacement attempts must never complete this gate.
 	processor := newStreamEventProcessor(sm, ctx, execution, client, delivery, startupGeneration, attempt)
 	monitorCtx, monitorCancel := context.WithCancel(ctx)
-	attachment := sm.startDeliveryHealthMonitor(monitorCtx, monitorCancel, execution, client)
+	var attachment *deliveryStreamAttachment
 	// Processor failure cancels only this connection, including when no later
 	// frame arrives. Disconnect handling reports the original processing error.
 	dialCtx := processor.ctx
@@ -469,7 +470,9 @@ func (sm *StreamManager) dialUpdatesStream(
 	err := client.StreamUpdatesFromWithOwner(dialCtx, func(event agentctl.AgentEvent) {
 		processor.enqueue(event)
 	}, sm.mcpHandlerFor(execution), func(disconnectErr error) {
-		attachment.close()
+		if attachment != nil {
+			attachment.close()
+		}
 		monitorCancel()
 		sm.handleUpdatesStreamDrop(ctx, execution, processor, startupGeneration, disconnectErr)
 	}, after, func(ownerID uint64) {
@@ -477,6 +480,9 @@ func (sm *StreamManager) dialUpdatesStream(
 		stage, ok := client.UpdateStreamStage()
 		if ok && stage.OwnerID == ownerID {
 			execution.installStreamProgress(processor.progress)
+			attachment = sm.startDeliveryHealthMonitor(
+				monitorCtx, monitorCancel, execution, client, ownerID, startupGeneration,
+			)
 		}
 	})
 	// A refused exclusive dial means another path owns the stream; it is not a
@@ -486,7 +492,9 @@ func (sm *StreamManager) dialUpdatesStream(
 		execution.recordDeliveryStreamFailure(startupGeneration, err)
 	}
 	if err != nil {
-		attachment.close()
+		if attachment != nil {
+			attachment.close()
+		}
 		monitorCancel()
 	}
 	releaseClient()

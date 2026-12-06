@@ -1,14 +1,20 @@
 package lifecycle
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strconv"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/gorilla/websocket"
+	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/stretchr/testify/require"
 )
 
@@ -66,6 +72,58 @@ func TestReattachUpdatesStreamFailsAfterBoundedAttempts(t *testing.T) {
 	ok := newReattachTestManager().reattachUpdatesStream(execution, 0, errStreamDrop, func() bool { return true })
 	require.False(t, ok)
 	require.EqualValues(t, 3, statusCalls.Load(), "one status probe per backoff entry, no more")
+}
+
+func TestDialReattachedUpdatesStreamDoesNotTreatPendingDialAsAttached(t *testing.T) {
+	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
+	requestSeen := make(chan struct{})
+	allowUpgrade := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/agent/stream" {
+			http.NotFound(w, r)
+			return
+		}
+		close(requestSeen)
+		<-allowUpgrade
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		for {
+			if _, _, err := conn.ReadMessage(); err != nil {
+				return
+			}
+		}
+	}))
+	t.Cleanup(server.Close)
+	parsed, err := url.Parse(server.URL)
+	require.NoError(t, err)
+	host, portText, err := net.SplitHostPort(parsed.Host)
+	require.NoError(t, err)
+	port, err := strconv.Atoi(portText)
+	require.NoError(t, err)
+	client := agentctl.NewClient(host, port, newTestLogger())
+	t.Cleanup(client.Close)
+	execution := &AgentExecution{ID: "exec-pending", SessionID: "session-pending", DeliveryMode: DurableDeliveryV1, agentctl: client}
+	manager := newReattachTestManager()
+	t.Cleanup(manager.Wait)
+	streamDone := make(chan error, 1)
+	go func() {
+		streamDone <- client.StreamUpdates(context.Background(), func(agentctl.AgentEvent) {}, nil, nil)
+	}()
+	<-requestSeen
+
+	require.False(t, client.HasAgentStream(), "the socket upgrade is still pending")
+	require.False(t, manager.dialReattachedUpdatesStream(execution, execution.startupAttemptSnapshot()),
+		"a pending dial must not count as an attached socket")
+
+	close(allowUpgrade)
+	require.NoError(t, <-streamDone)
+	require.True(t, client.HasAgentStream())
+	require.True(t, manager.dialReattachedUpdatesStream(execution, execution.startupAttemptSnapshot()),
+		"an accepted socket counts as attached")
+	client.CloseUpdatesStream()
 }
 
 func TestScheduleStreamReattachReportsDisconnectWhenExhausted(t *testing.T) {
