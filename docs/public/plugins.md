@@ -243,6 +243,7 @@ and `PATCH /api/plugins/{id}`). Fields marked `secret: true` or
 cleartext to the operator UI. Reads show a masked placeholder, and
 resubmitting the form unchanged leaves the stored secret alone. The plugin
 process itself receives the real values via the `GetConfig` Host RPC.
+Expand **Advanced** when the plugin groups optional installation fields there.
 Saving config **restarts the running plugin** so it re-reads its config.
 `<id>.config.yml` on disk is written with mode `0600` and may hold vault
 references rather than cleartext for secret fields.
@@ -255,6 +256,9 @@ shortcuts and installation settings; administrator controls and package health
 use the legacy `plugin-settings` slot above the form. Both are owner-scoped, so
 a plugin's card only ever appears on its own settings page. See [supported named
 slots](plugins-authoring.md#supported-named-slots) in the authoring guide.
+
+For an active plugin that provides workspace integration settings, choose
+**Open workspace connection** to open its form in your current workspace.
 
 ### Repository transport
 

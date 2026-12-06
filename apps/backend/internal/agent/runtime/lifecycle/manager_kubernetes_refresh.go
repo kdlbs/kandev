@@ -231,6 +231,12 @@ func (m *Manager) prepareRestartedKubernetesAgentctl(
 	if err := hydrateExecutionAgentAuthPolicy(execution); err != nil {
 		return "", err
 	}
+	m.hydrateLLMProxyProviderEnvKeys(execution)
+	if execution.LLMProxy != nil {
+		if err := m.ensureLLMProxyExecution(ctx, execution, client); err != nil {
+			return "", fmt.Errorf("restore llm proxy binding after Kubernetes restart: %w", err)
+		}
+	}
 	if err := client.ConfigureAgentRuntimeWithAuthPolicy(
 		ctx, execution.AgentCommand, execution.AgentArgs, env,
 		execution.ContinueCommand, execution.ContinueArgs, delivery, nil,

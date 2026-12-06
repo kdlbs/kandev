@@ -1,7 +1,7 @@
 {
   "tag": "v0.93.0",
   "source_commit": "866bd324855fda1f71e13b8863d2c71d4a11237e",
-  "post_upgrade_required_columns": {"github_task_prs": ["inbox_evidence"], "task_environments": ["worktree_preparation_root"]},
+  "post_upgrade_required_columns": {"github_task_prs": ["inbox_evidence"], "task_environments": ["worktree_preparation_root"], "llm_proxy_secret_handles": ["id", "workspace_id", "name", "route_id", "auth_kind", "created_by_user_id", "encrypted_value", "nonce", "created_at", "updated_at"]},
   "fixtures": [
     {
       "engine": "sqlite3",
@@ -537,6 +537,6 @@
       "turn_repository_changes",
       "workspace_collaboration_grants"
     ],
-    "secrets": ["shared_secret_uses"]
+    "secrets": ["shared_secret_uses", "llm_proxy_secret_handles"]
   }
 }

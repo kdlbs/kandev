@@ -98,7 +98,7 @@ func (s *Server) serveDirect(
 		http.Error(w, "upstream unavailable", http.StatusBadGateway)
 		return
 	}
-	target, err := llmproxy.JoinUpstreamURL(upstream, suffix)
+	target, err := llmproxy.JoinUpstreamURLWithPrefix(upstream, suffix, route.VersionPrefix)
 	if err != nil {
 		http.NotFound(w, r)
 		return

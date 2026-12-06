@@ -2783,16 +2783,40 @@ func (e *Executor) handleLaunchFailure(
 	changed, failureStamp, safeErr := e.transitionLaunchFailure(
 		failCtx, taskID, sessionID, repositoryID, taskRepositoryID, launchErr, nil,
 	)
-	if changed {
-		if updateErr := e.updateTaskState(failCtx, taskID, v1.TaskStateFailed); updateErr != nil {
-			e.logger.Warn("failed to mark task as failed after launch error",
-				zap.String("task_id", taskID),
-				zap.Error(updateErr))
-		} else if startAgent && e.onLaunchFailureRecorded != nil {
-			e.onLaunchFailureRecorded(failCtx, taskID, sessionID, safeErr, failureStamp)
-		}
+	if !changed {
+		return safeErr
+	}
+	if updateErr := e.reconcileTaskStateAfterLaunchFailure(failCtx, taskID, sessionID); updateErr != nil {
+		e.logger.Warn("failed to mark task as failed after launch error",
+			zap.String("task_id", taskID),
+			zap.Error(updateErr))
+	} else if startAgent && e.onLaunchFailureRecorded != nil {
+		// A task that was already FAILED still passes its recorded failure to
+		// the retry scheduler, which applies the existing retry budget.
+		e.onLaunchFailureRecorded(failCtx, taskID, sessionID, safeErr, failureStamp)
 	}
 	return safeErr
+}
+
+// reconcileTaskStateAfterLaunchFailure records FAILED only while the failed
+// session still owns the primary role. The orchestrator callback publishes the
+// state change; the repository CAS is the fallback for adapters without it.
+func (e *Executor) reconcileTaskStateAfterLaunchFailure(ctx context.Context, taskID, sessionID string) error {
+	if e.onEarlyLaunchTaskStateReconcile != nil {
+		return e.onEarlyLaunchTaskStateReconcile(ctx, taskID, sessionID, v1.TaskStateFailed)
+	}
+	updater, ok := e.repo.(primarySessionTaskStateStore)
+	if !ok {
+		// Older repository adapters may not expose the primary-aware extension.
+		// Preserve terminal failure behavior while those adapters migrate; the
+		// production adapter takes the guarded path above.
+		_, _, err := e.repo.UpdateTaskStateIfNotArchived(ctx, taskID, v1.TaskStateFailed)
+		return err
+	}
+	_, _, err := updater.UpdateTaskStateIfPrimarySessionState(
+		ctx, taskID, sessionID, models.TaskSessionStateFailed, v1.TaskStateFailed,
+	)
+	return err
 }
 
 func (e *Executor) workflowParkingSuperseded(
@@ -2855,39 +2879,7 @@ func (e *Executor) handleEarlyLaunchFailure(
 	if !changed {
 		return safeErr
 	}
-	if e.onEarlyLaunchTaskStateReconcile != nil {
-		if err := e.onEarlyLaunchTaskStateReconcile(
-			failCtx, taskID, sessionID, v1.TaskStateFailed,
-		); err != nil {
-			e.logger.Warn("failed to reconcile task after early launch error",
-				zap.String("task_id", taskID),
-				zap.String("session_id", sessionID),
-				zap.Error(err))
-		}
-		return safeErr
-	}
-	updater, ok := e.repo.(primarySessionTaskStateStore)
-	if !ok {
-		// Older repository adapters may not expose the primary-aware extension.
-		// Preserve terminal failure behavior while those adapters migrate; the
-		// production adapter takes the guarded path above.
-		if _, _, err := e.repo.UpdateTaskStateIfNotArchived(
-			failCtx, taskID, v1.TaskStateFailed,
-		); err != nil {
-			e.logger.Warn("failed to mark task after early launch error",
-				zap.String("task_id", taskID),
-				zap.String("session_id", sessionID),
-				zap.Error(err))
-		}
-		return safeErr
-	}
-	if _, _, err := updater.UpdateTaskStateIfPrimarySessionState(
-		failCtx,
-		taskID,
-		sessionID,
-		models.TaskSessionStateFailed,
-		v1.TaskStateFailed,
-	); err != nil {
+	if err := e.reconcileTaskStateAfterLaunchFailure(failCtx, taskID, sessionID); err != nil {
 		e.logger.Warn("failed to mark task as failed after early launch error",
 			zap.String("task_id", taskID),
 			zap.String("session_id", sessionID),

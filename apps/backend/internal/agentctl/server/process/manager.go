@@ -144,6 +144,8 @@ type Manager struct {
 	llmProxyPendingNonce      string
 	llmProxyNonces            map[uint64]string
 	llmProxyEnv               []string
+	llmProxyDirs              map[string][]string
+	llmProxyOMPStateDir       string
 	antigravityMCPInventoryMu sync.RWMutex
 	antigravityMCPNames       []string
 	antigravityMCPNamesKnown  bool
@@ -2322,6 +2324,7 @@ func (m *Manager) clearPendingLLMProxyNonce() {
 	if nonce != "" && m.llmProxy != nil {
 		m.llmProxy.EndProcess(nonce)
 	}
+	m.cleanupLLMProxyDirs(nonce)
 }
 
 func (m *Manager) endLLMProxyGeneration(generation uint64) {
@@ -2337,6 +2340,7 @@ func (m *Manager) endLLMProxyGeneration(generation uint64) {
 	if nonce != "" && proxy != nil {
 		proxy.EndProcess(nonce)
 	}
+	m.cleanupLLMProxyDirs(nonce)
 }
 
 // Start starts the agent process
@@ -2558,8 +2562,17 @@ func (m *Manager) startWithGeneration(
 		return 0, err
 	}
 
+	// Mint the proxy generation and render the typed adapter before the ACP
+	// adapter config captures provider gateway auth.
+	if err := m.prepareLLMProxyAdapter(); err != nil {
+		m.clearPendingLLMProxyNonce()
+		m.status.Store(StatusError)
+		return 0, err
+	}
+
 	// Build adapter config and create protocol adapter
 	if err := m.buildAdapterConfig(); err != nil {
+		m.clearPendingLLMProxyNonce()
 		m.status.Store(StatusError)
 		return 0, err
 	}
@@ -2917,9 +2930,6 @@ func (m *Manager) buildFinalCommand() error {
 	cmdArgs = append(cmdArgs, extraArgs...)
 
 	m.cfg.AgentEnv = launchwrapper.StripControlCredentials(m.cfg.AgentEnv)
-	if err := m.attachLLMProxyEnvironment(); err != nil {
-		return err
-	}
 	childEnv := m.cfg.AgentEnv
 	m.llmProxyMu.Lock()
 	if len(m.llmProxyEnv) > 0 {
@@ -4024,6 +4034,18 @@ func (m *Manager) Stop(ctx context.Context) error {
 	return m.stop(ctx)
 }
 
+// StopAgentProcess stops only the agent subprocess. Workspace shells, VS Code,
+// terminal sessions, and workspace processes remain owned by this manager.
+func (m *Manager) StopAgentProcess(ctx context.Context) error {
+	m.retireManagedRuntimeRepair()
+	m.stopInProgress.Add(1)
+	defer m.stopInProgress.Add(-1)
+	defer m.closeOpenCodePlugin(ctx)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.stopAgentProcessLocked(ctx, nil, false)
+}
+
 // StopForTeardown permanently closes process admission and drains prior owners
 // before stopping every process owned by the manager.
 func (m *Manager) StopForTeardown(ctx context.Context) error {
@@ -4162,6 +4184,11 @@ func (m *Manager) stop(ctx context.Context) error {
 		defer m.reopenComparisonTargetOperations()
 	}
 
+	return m.stopAgentProcessLocked(ctx, comparisonStopErr, true)
+}
+
+// stopAgentProcessLocked stops the agent lifecycle while m.mu is held.
+func (m *Manager) stopAgentProcessLocked(ctx context.Context, priorErr error, stopWorkspace bool) error {
 	status := m.Status()
 	if status == StatusStopped || status == StatusStopping {
 		m.logger.Info("Stop called but already stopped/stopping",
@@ -4175,19 +4202,21 @@ func (m *Manager) stop(ctx context.Context) error {
 			// stay alive for the lifetime of the manager. The call is a no-op
 			// after a normal stop, in which case behaviour is unchanged.
 			tornDown := m.closeAdapterAndStdin()
-			if err := m.stopShellAndProcesses(ctx); err != nil {
-				return errors.Join(comparisonStopErr, err)
+			if stopWorkspace {
+				if err := m.stopShellAndProcesses(ctx); err != nil {
+					return errors.Join(priorErr, err)
+				}
 			}
 			switch {
 			case m.mainReapPending.Load():
 				if err := m.waitForProcessExit(ctx); err != nil {
-					return errors.Join(comparisonStopErr, err)
+					return errors.Join(priorErr, err)
 				}
 				m.mainReapPending.Store(false)
 			case tornDown:
 				m.drainAfterLateTeardown(ctx)
 			}
-			return comparisonStopErr
+			return priorErr
 		}
 		return nil
 	}
@@ -4203,7 +4232,10 @@ func (m *Manager) stop(ctx context.Context) error {
 		stopping.Store(true)
 	}
 
-	auxiliaryStopErr := errors.Join(comparisonStopErr, m.stopShellAndProcesses(ctx))
+	auxiliaryStopErr := priorErr
+	if stopWorkspace {
+		auxiliaryStopErr = errors.Join(auxiliaryStopErr, m.stopShellAndProcesses(ctx))
+	}
 	m.closeAdapterAndStdin()
 	m.killProcessGroupIfRequired()
 	mainStopErr := m.waitForProcessExit(ctx)

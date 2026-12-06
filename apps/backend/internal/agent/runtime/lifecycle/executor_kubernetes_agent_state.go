@@ -20,6 +20,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/agents"
 	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
 	"github.com/kandev/kandev/internal/agent/remoteauth"
+	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
 	"github.com/kandev/kandev/internal/executors/authmode"
 	"github.com/kandev/kandev/internal/task/models"
@@ -450,6 +451,18 @@ func kubernetesAgentCredentialDelivery(
 	req *ExecutorCreateRequest,
 	spec *agents.AgentStateSpec,
 ) (string, bool) {
+	if req != nil && req.LLMProxy != nil {
+		adapter := req.LLMProxy.Adapter
+		if adapter == "" && req.AgentConfig != nil {
+			if spec := agents.ProxyAdapterFor(req.AgentConfig); spec != nil {
+				adapter = spec.ID
+			}
+		}
+		if adapter != llmproxy.AdapterCodexACP {
+			return "", false
+		}
+		return agents.StateDeliveryLLMProxy, true
+	}
 	if req.ProviderGatewayAuth != nil {
 		return agents.StateDeliveryGateway, true
 	}

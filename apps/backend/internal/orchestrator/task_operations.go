@@ -1525,6 +1525,23 @@ func (s *Service) scheduleTaskForSession(ctx context.Context, taskID, sessionID 
 		}
 		return fmt.Errorf("session %s is %s; cannot schedule task", session.ID, session.State)
 	}
+	// While another session owns the primary role, a secondary start must not
+	// move the task card to SCHEDULING, because a refusal on that attempt has
+	// no task state to restore and would strand the card there. A legacy
+	// session with no elected primary keeps the existing scheduling behavior.
+	otherPrimary := false
+	if !session.IsPrimary {
+		sessions, listErr := s.repo.ListTaskSessions(ctx, taskID)
+		if listErr != nil {
+			return fmt.Errorf("list task sessions before scheduling: %w", listErr)
+		}
+		for _, candidate := range sessions {
+			if candidate != nil && candidate.IsPrimary && candidate.ID != session.ID {
+				otherPrimary = true
+				break
+			}
+		}
+	}
 	task, err := s.taskRepo.GetTask(ctx, taskID)
 	if err != nil {
 		return err
@@ -1544,6 +1561,18 @@ func (s *Service) scheduleTaskForSession(ctx context.Context, taskID, sessionID 
 	case "", v1.TaskStateTODO, v1.TaskStateCreated, v1.TaskStateReview, v1.TaskStateFailed:
 	default:
 		return fmt.Errorf("task %s is %s; cannot schedule session %s", taskID, task.State, sessionID)
+	}
+	if otherPrimary {
+		return nil
+	}
+	// A prepared session can remain non-primary after legacy rows lost their
+	// primary. Promote it before scheduling so a later failure can reconcile
+	// the task through the primary-aware write.
+	if !session.IsPrimary {
+		if err := s.SetPrimarySession(ctx, session.ID); err != nil {
+			return fmt.Errorf("promote secondary session before scheduling: %w", err)
+		}
+		session.IsPrimary = true
 	}
 	updated, err := s.taskRepo.UpdateTaskStateIfCurrentIn(ctx, taskID, v1.TaskStateScheduling, []v1.TaskState{task.State})
 	if err != nil || updated {
@@ -2346,6 +2375,11 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 		if errors.Is(err, executor.ErrExecutionAlreadyRunning) {
 			return nil, err
 		}
+		// The failed launch did not resolve this start. Let the scheduling
+		// claim restore the task's prior state when another session owns the
+		// primary role; a primary failure has already written FAILED, which
+		// the restore CAS leaves untouched.
+		dynamicResolutionSucceeded = false
 		return nil, s.handleSessionLaunchFailure(ctx, taskID, sessionID, failPreparedLaunch(err))
 	}
 
@@ -5309,9 +5343,8 @@ func (s *Service) GetTaskSessionStatus(ctx context.Context, taskID, sessionID st
 		resp.ResumeReason = resumeReasonTaskArchived
 		return resp, nil
 	}
-	s.populateExecutorStatusInfo(ctx, session, &resp)
-
 	running, runErr := s.repo.GetExecutorRunningBySessionID(ctx, sessionID)
+	s.populateExecutorStatusInfo(ctx, session, running, &resp)
 	resumeToken := ""
 	if runErr == nil && running != nil {
 		resumeToken = running.ResumeToken
@@ -5580,7 +5613,7 @@ func evaluateFreshStartResume(session *models.TaskSession, running *models.Execu
 	return resp
 }
 
-func (s *Service) populateExecutorStatusInfo(ctx context.Context, session *models.TaskSession, resp *dto.TaskSessionStatusResponse) {
+func (s *Service) populateExecutorStatusInfo(ctx context.Context, session *models.TaskSession, running *models.ExecutorRunning, resp *dto.TaskSessionStatusResponse) {
 	if session == nil || resp == nil {
 		return
 	}
@@ -5595,7 +5628,7 @@ func (s *Service) populateExecutorStatusInfo(ctx context.Context, session *model
 	resp.ExecutorType = string(execModel.Type)
 	resp.ExecutorName = execModel.Name
 	resp.IsRemoteExecutor = models.IsRemoteExecutorType(execModel.Type)
-	resp.Capabilities.EmbeddedVscode = capabilities.SupportsEmbeddedVscode(execModel.Type, runtime.GOOS)
+	resp.Capabilities.EmbeddedVscode = capabilities.SupportsEmbeddedVscodeForSession(execModel.Type, runtime.GOOS, running)
 }
 
 func (s *Service) applyRemoteRuntimeStatus(ctx context.Context, sessionID string, resp *dto.TaskSessionStatusResponse) {

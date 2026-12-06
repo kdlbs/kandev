@@ -544,8 +544,7 @@ func (m *Manager) buildEnvForExecution(ctx context.Context, executionID string, 
 	if req.EnvironmentFinalized {
 		env := cloneStringMap(req.Env)
 		if req.LLMProxy != nil {
-			filterProviderEnvByKeys(env, remoteauth.ProviderEnvKeys(agentConfig),
-				providerEnvKeyPrefixesForMode(agentConfig, req.AgentAuthMode, req.LLMProxy))
+			filterProviderEnvByKeys(env, proxyLaunchStripKeys(req, agentConfig), nil)
 		}
 		if err := spillLargeWakePayloadEnv(env, req.WorkspacePath, m.logger.Zap()); err != nil {
 			return nil, err
@@ -575,7 +574,9 @@ func (m *Manager) buildEnvForExecution(ctx context.Context, executionID string, 
 	// at session launch (AC-004.1). Required keys (the OpenAI-compatible
 	// provider key) are checked fail-closed upstream in resolveProviderGatewayAuth.
 	mergeProfileInfo := profileInfo
-	if req.AgentAuthMode == authmode.Executor || req.LLMProxy != nil {
+	if req.LLMProxy != nil {
+		mergeProfileInfo = proxyProfileInfo(profileInfo, agentConfig)
+	} else if req.AgentAuthMode == authmode.Executor {
 		mergeProfileInfo = executorModeProfileInfo(profileInfo, agentConfig)
 	}
 	if mergeProfileInfo != nil {
@@ -643,9 +644,11 @@ func (m *Manager) buildEnvForExecution(ctx context.Context, executionID string, 
 			}
 		}
 	}
-	if req.AgentAuthMode == authmode.Executor || req.LLMProxy != nil {
+	if req.LLMProxy != nil {
+		filterProviderEnvByKeys(env, proxyLaunchStripKeys(req, agentConfig), nil)
+	} else if req.AgentAuthMode == authmode.Executor {
 		filterProviderEnvByKeys(env, remoteauth.ProviderEnvKeys(agentConfig),
-			providerEnvKeyPrefixesForMode(agentConfig, req.AgentAuthMode, req.LLMProxy))
+			providerEnvKeyPrefixesForMode(agentConfig, req.AgentAuthMode, nil))
 	}
 	if req.managedGoCachePath != "" {
 		env["GOCACHE"] = req.managedGoCachePath

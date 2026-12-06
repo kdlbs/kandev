@@ -40,6 +40,9 @@ type RegistryEntry struct {
 	// PinnedAddresses are the exact destination IPs a private gateway entry
 	// may reach. Empty permits only an IP-literal upstream host.
 	PinnedAddresses []string
+	// VersionPrefix is added to a versionless upstream request path exactly
+	// once. An already versioned suffix is preserved unchanged.
+	VersionPrefix string
 }
 
 // Route is a validated registry entry with parsed destination.
@@ -75,8 +78,9 @@ func NewRegistry(entries []RegistryEntry, builtinOverrides map[string]string) (*
 	return registry, nil
 }
 
-// NewBuiltinRegistry builds the four built-in route families. Gateway routes
-// must be added through RegisterGateway from the trusted server registry.
+// NewBuiltinRegistry builds the built-in route families, including the fixed
+// OpenCode provider aliases. Gateway routes must be added through
+// RegisterGateway from the trusted server registry.
 func NewBuiltinRegistry(builtinOverrides map[string]string) (*Registry, error) {
 	entries := []RegistryEntry{
 		{
@@ -85,6 +89,7 @@ func NewBuiltinRegistry(builtinOverrides map[string]string) (*Registry, error) {
 			UpstreamURL:      "https://api.openai.com",
 			AllowedAuthKinds: []llmproxy.AuthKind{llmproxy.AuthBearer},
 			DefaultAuthKind:  llmproxy.AuthBearer,
+			VersionPrefix:    "/v1",
 		},
 		{
 			ID:               "/anthropic",
@@ -99,6 +104,22 @@ func NewBuiltinRegistry(builtinOverrides map[string]string) (*Registry, error) {
 			UpstreamURL:      "https://generativelanguage.googleapis.com",
 			AllowedAuthKinds: []llmproxy.AuthKind{llmproxy.AuthGoogleAPIKey, llmproxy.AuthBearer},
 			DefaultAuthKind:  llmproxy.AuthGoogleAPIKey,
+		},
+		{
+			ID:               "/opencode/openai",
+			Provider:         llmproxy.ProviderOpenAI,
+			UpstreamURL:      "https://api.openai.com",
+			AllowedAuthKinds: []llmproxy.AuthKind{llmproxy.AuthBearer},
+			DefaultAuthKind:  llmproxy.AuthBearer,
+			VersionPrefix:    "/v1",
+		},
+		{
+			ID:               "/opencode/anthropic",
+			Provider:         llmproxy.ProviderAnthropic,
+			UpstreamURL:      "https://api.anthropic.com",
+			AllowedAuthKinds: []llmproxy.AuthKind{llmproxy.AuthXAPIKey, llmproxy.AuthBearer},
+			DefaultAuthKind:  llmproxy.AuthXAPIKey,
+			VersionPrefix:    "/v1",
 		},
 	}
 	registry, err := NewRegistry(entries, builtinOverrides)
@@ -156,6 +177,13 @@ func validateEntry(entry RegistryEntry) (Route, error) {
 	}
 	if err := validatePinnedAddresses(entry); err != nil {
 		return Route{}, err
+	}
+	if entry.VersionPrefix != "" {
+		if !strings.HasPrefix(entry.VersionPrefix, "/") ||
+			strings.ContainsAny(entry.VersionPrefix, "\\\x00\r\n") ||
+			strings.Contains(entry.VersionPrefix, "..") {
+			return Route{}, fmt.Errorf("route %q has an invalid version prefix", entry.ID)
+		}
 	}
 	return Route{Entry: entry, Upstream: upstream}, nil
 }

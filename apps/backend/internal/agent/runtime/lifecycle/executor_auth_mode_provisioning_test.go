@@ -52,7 +52,7 @@ func TestExecutorModeRemoteProvisioning(t *testing.T) {
 		require.Equal(t, kubernetesSessionHome(request), env["HOME"])
 	})
 
-	t.Run("llm proxy managed mode keeps durable state and managed home", func(t *testing.T) {
+	t.Run("llm proxy managed mode keeps managed home without proxy-only durable state", func(t *testing.T) {
 		request := validKubernetesCreateRequest()
 		request.AgentAuthMode = authmode.Managed
 		request.AgentConfig = agents.NewCodexACP()
@@ -65,7 +65,8 @@ func TestExecutorModeRemoteProvisioning(t *testing.T) {
 		require.False(t, executorOwnsAgentAuth(request))
 		require.True(t, suppressDirectProviderCredentials(request))
 		require.True(t, durableStateLayoutActive(request))
-		require.NotNil(t, kubernetesDurableStateControlEnv(request))
+		_, eligible := kubernetesSessionAgentStatePlan(request)
+		require.False(t, eligible, "proxy-only evidence must not qualify durable state")
 		env := kubernetesSessionEnvironment(request)
 		require.Equal(t, kubernetesSessionHome(request), env["HOME"])
 	})
