@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState } from "react";
 import { IconDeviceFloppy } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { Input } from "@kandev/ui/input";
@@ -24,36 +24,41 @@ type ProjectHeaderProps = {
   project: Project;
 };
 
+type ProjectDraft = Partial<Pick<Project, "name" | "description" | "status">>;
+
 export function ProjectHeader({ project }: ProjectHeaderProps) {
   const { t } = useTranslation();
   const updateProjectStore = useAppStore((s) => s.updateProject);
 
-  const [name, setName] = useState(project.name);
-  const [description, setDescription] = useState(project.description ?? "");
-  const [status, setStatus] = useState<ProjectStatus>(project.status);
+  const [draft, setDraft] = useState<ProjectDraft>({});
   const [saving, setSaving] = useState(false);
-  const [dirty, setDirty] = useState(false);
 
-  const handleSave = useCallback(async () => {
+  const name = draft.name ?? project.name;
+  const description = draft.description ?? project.description ?? "";
+  const status = draft.status ?? project.status;
+  const patch: ProjectDraft = {};
+  if (name !== project.name) patch.name = name;
+  if (description !== (project.description ?? "")) patch.description = description;
+  if (status !== project.status) patch.status = status;
+  const dirty = Object.keys(patch).length > 0;
+
+  async function handleSave() {
     setSaving(true);
     try {
-      const patch: Partial<Project> = {};
-      if (name !== project.name) patch.name = name;
-      if (description !== (project.description ?? "")) patch.description = description;
-      if (status !== project.status) patch.status = status;
-
-      if (Object.keys(patch).length > 0) {
-        await updateProject(project.id, patch);
-        updateProjectStore(project.workspaceId, project.id, patch);
-      }
-      setDirty(false);
+      await updateProject(project.id, patch);
+      updateProjectStore(project.workspaceId, project.id, patch);
+      setDraft((current) => ({
+        name: current.name === draft.name ? undefined : current.name,
+        description: current.description === draft.description ? undefined : current.description,
+        status: current.status === draft.status ? undefined : current.status,
+      }));
       toast.success(t("office:projectSaved"));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("office:failedToSaveProject"));
     } finally {
       setSaving(false);
     }
-  }, [name, description, status, project, updateProjectStore]);
+  }
 
   return (
     <div className="space-y-4">
@@ -65,17 +70,16 @@ export function ProjectHeader({ project }: ProjectHeaderProps) {
         <Input
           value={name}
           onChange={(e) => {
-            setName(e.target.value);
-            setDirty(true);
+            const name = e.target.value;
+            setDraft((current) => ({ ...current, name }));
           }}
           className={controlSizingClassName("standard", "text-lg font-semibold px-2.5")}
         />
         <Select
           value={status}
-          onValueChange={(v) => {
-            setStatus(v as ProjectStatus);
-            setDirty(true);
-          }}
+          onValueChange={(value) =>
+            setDraft((current) => ({ ...current, status: value as ProjectStatus }))
+          }
         >
           <SelectTrigger className={controlSizingClassName("standard", "w-[140px] cursor-pointer")}>
             <SelectValue />
@@ -88,7 +92,7 @@ export function ProjectHeader({ project }: ProjectHeaderProps) {
             ))}
           </SelectContent>
         </Select>
-        {dirty && (
+        {(dirty || saving) && (
           <Button
             onClick={handleSave}
             disabled={saving}
@@ -102,8 +106,8 @@ export function ProjectHeader({ project }: ProjectHeaderProps) {
       <Textarea
         value={description}
         onChange={(e) => {
-          setDescription(e.target.value);
-          setDirty(true);
+          const description = e.target.value;
+          setDraft((current) => ({ ...current, description }));
         }}
         placeholder={t("office:addADescription")}
         className="min-h-[60px] text-sm resize-none"
