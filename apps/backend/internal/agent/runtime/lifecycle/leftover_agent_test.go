@@ -73,14 +73,14 @@ func TestConfigureAndStartStopsLeftoverAgentThenStarts(t *testing.T) {
 	require.Equal(t, 1, fake.configureOK)
 	require.Equal(t, []string{
 		"/api/v1/agent/configure", "/api/v1/stop", "/api/v1/status", "/api/v1/agent/configure", "/api/v1/start",
-	}, fake.calls)
+	}, fake.requestPaths())
 }
 
 func TestConfigureAndStartDoesNotStopWhenNothingRunning(t *testing.T) {
 	fake := &leftoverAgentctl{}
 	_, err := newTestManager(t).configureAndStartAgent(context.Background(), newLeftoverExecution(t, fake))
 	require.NoError(t, err)
-	require.NotContains(t, fake.calls, "/api/v1/stop")
+	require.NotContains(t, fake.requestPaths(), "/api/v1/stop")
 }
 
 func TestConfigureAndStartReportsSpecificErrorWhenLeftoverStopFails(t *testing.T) {
@@ -92,17 +92,26 @@ func TestConfigureAndStartReportsSpecificErrorWhenLeftoverStopFails(t *testing.T
 	require.Contains(t, failure.SafeDetail(), "previous agent process is still running")
 }
 
+func (f *leftoverAgentctl) requestPaths() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.calls...)
+}
+
+func shortenLeftoverWait(t *testing.T) {
+	t.Helper()
+	prevPoll, prevExit := leftoverAgentPollInterval, leftoverAgentExitTimeout
+	leftoverAgentPollInterval, leftoverAgentExitTimeout = time.Millisecond, 50*time.Millisecond
+	t.Cleanup(func() { leftoverAgentPollInterval, leftoverAgentExitTimeout = prevPoll, prevExit })
+}
+
 func TestConfigureAndStartDoesNotLoopWhenLeftoverNeverExits(t *testing.T) {
-	prev := leftoverAgentPollInterval
-	leftoverAgentPollInterval = time.Millisecond
-	t.Cleanup(func() { leftoverAgentPollInterval = prev })
+	shortenLeftoverWait(t)
 	fake := &leftoverAgentctl{running: true, neverExits: true}
-	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
-	defer cancel()
-	_, err := newTestManager(t).configureAndStartAgent(ctx, newLeftoverExecution(t, fake))
+	_, err := newTestManager(t).configureAndStartAgent(context.Background(), newLeftoverExecution(t, fake))
 	require.ErrorIs(t, err, errLeftoverAgentStopFailed)
 	stops := 0
-	for _, c := range fake.calls {
+	for _, c := range fake.requestPaths() {
 		if c == "/api/v1/stop" {
 			stops++
 		}

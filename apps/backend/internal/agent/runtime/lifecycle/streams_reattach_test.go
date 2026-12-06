@@ -24,7 +24,7 @@ func newReattachTestExecution(t *testing.T, status func(call int) (string, int))
 		w.WriteHeader(code)
 		_, _ = fmt.Fprintf(w, `{"agent_status":%q}`, agentStatus)
 	})
-	return &AgentExecution{ID: "exec", SessionID: "session", agentctl: client}, &calls
+	return &AgentExecution{ID: "exec", SessionID: "session", DeliveryMode: DurableDeliveryV1, agentctl: client}, &calls
 }
 
 func newReattachTestManager() *StreamManager {
@@ -86,7 +86,7 @@ func TestScheduleStreamReattachReportsDisconnectWhenExhausted(t *testing.T) {
 
 func TestStreamDropReattachSkipsNonTransportCauses(t *testing.T) {
 	sm := newReattachTestManager()
-	execution := &AgentExecution{ID: "exec"}
+	execution := &AgentExecution{ID: "exec", DeliveryMode: DurableDeliveryV1}
 	require.False(t, sm.scheduleStreamReattach(execution, nil, 0))
 	require.False(t, sm.scheduleStreamReattach(execution, fmt.Errorf("%w: x", ErrUncertainPromptDelivery), 0))
 	require.False(t, sm.scheduleStreamReattach(execution, errDeliveryReplayReconciled, 0))

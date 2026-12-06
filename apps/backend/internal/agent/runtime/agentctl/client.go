@@ -419,6 +419,12 @@ func (c *Client) beginUpdatesStreamDial(ctx context.Context) (*updatesStreamDial
 	}
 
 	c.mu.Lock()
+	if exclusiveUpdatesDial(ctx) && (c.agentStreamConn != nil || c.updatesDial != nil) {
+		c.mu.Unlock()
+		dialCancel()
+		streamCancel()
+		return nil, nil, ErrUpdatesStreamAlreadyActive
+	}
 	c.updatesDialSequence++
 	attempt.sequence = c.updatesDialSequence
 	previous := c.takeUpdatesStreamDialLocked()

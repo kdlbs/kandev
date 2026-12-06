@@ -24,36 +24,56 @@ var defaultStreamReattachBackoff = []time.Duration{
 	500 * time.Millisecond, time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second, 15 * time.Second,
 }
 
-// scheduleStreamReattach retries the updates stream after a transport drop
-// (abnormal websocket closure, unexpected EOF) while the agent process may
+// scheduleStreamReattach retries a durable updates stream after a transport
+// drop (abnormal websocket closure, unexpected EOF) while the agent process may
 // still be running inside agentctl. It returns false when no attempt was
 // scheduled, in which case the caller reports the disconnect immediately.
 //
+// Only durable streams are retried: their writer replays from the projected
+// cursor, so no terminal event emitted while disconnected is lost. A legacy
+// stream cannot replay a completion, so its drop is reported as before.
+//
 // The attempt runs on its own goroutine so the dead connection's reader can
-// finish unwinding first. If the stream cannot be re-attached the original
-// disconnect is reported exactly as it would have been without a retry.
+// finish unwinding first. If the stream cannot be re-attached, the original
+// disconnect is reported against the prompt and startup generations observed
+// at the drop, never ones admitted during the retry window.
 func (sm *StreamManager) scheduleStreamReattach(
 	execution *AgentExecution,
 	disconnectErr error,
 	startupGeneration uint64,
 ) bool {
-	if execution == nil || disconnectErr == nil || !streamDropIsReattachable(disconnectErr) {
+	if execution == nil || execution.DeliveryMode != DurableDeliveryV1 ||
+		disconnectErr == nil || !streamDropIsReattachable(disconnectErr) {
 		return false
 	}
+	promptGeneration := execution.promptGenerationSnapshot()
 	return sm.start(func() {
 		if sm.reattachUpdatesStream(execution, startupGeneration, disconnectErr, func() bool {
-			sm.connectUpdatesStream(execution, nil)
-			client, release := execution.AcquireAgentCtlClient()
-			if client == nil {
-				return false
-			}
-			defer release()
-			return client.HasAgentStream()
+			return sm.dialReattachedUpdatesStream(execution, startupGeneration)
 		}) {
 			return
 		}
-		sm.handleUpdatesDisconnectWithGeneration(execution, disconnectErr, startupGeneration)
+		sm.handleUpdatesDisconnectForGenerations(execution, disconnectErr, promptGeneration, startupGeneration)
 	})
+}
+
+// dialReattachedUpdatesStream makes one exclusive dial for startupGeneration.
+// It reports true when a stream is attached, including when another path
+// (prompt recovery, a replacement startup) already owns the stream or its dial.
+func (sm *StreamManager) dialReattachedUpdatesStream(execution *AgentExecution, startupGeneration uint64) bool {
+	err := sm.dialUpdatesStream(execution, nil, updatesStreamDialOptions{reattach: true, startupGeneration: startupGeneration})
+	if errors.Is(err, agentctl.ErrUpdatesStreamAlreadyActive) {
+		return true
+	}
+	if err != nil {
+		return false
+	}
+	client, release := execution.AcquireAgentCtlClient()
+	if client == nil {
+		return false
+	}
+	defer release()
+	return client.HasAgentStream()
 }
 
 // streamDropIsReattachable accepts only a lost transport: an abnormal websocket
