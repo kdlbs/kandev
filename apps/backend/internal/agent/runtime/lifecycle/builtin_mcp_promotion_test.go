@@ -68,3 +68,45 @@ func TestBuiltinPromotionBindsWorkspaceBeforeCommand(t *testing.T) {
 	}
 
 }
+
+func TestBuiltinPromotionAdoptsBindingAlreadyHeldByRetainedHelper(t *testing.T) {
+	for _, condition := range []string{"same", "different"} {
+		t.Run(condition, func(t *testing.T) {
+			desired := builtinDispatchProfile(p.PackageCore, p.PackageConfiguration)
+			held := desired
+			if condition == "different" {
+				held = builtinDispatchProfile(p.PackageCore, p.PackageDiagnostics)
+			}
+			var puts, gets int
+			helper := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodPut {
+					puts++
+					w.WriteHeader(http.StatusConflict)
+					return
+				}
+				gets++
+				_ = json.NewEncoder(w).Encode(held)
+			}))
+			t.Cleanup(helper.Close)
+			_, execution := workspaceSourceTestManager(t, helper.URL, nil)
+			mgr := newTestManager(t)
+			mgr.SetBuiltinActionResolver(builtinTestActions)
+			mgr.streamManager.mcpPrincipalScoper = builtinTestPrincipal
+			execution.TaskID, execution.SessionID, execution.WorkspaceID = "task-a", "session-a", "workspace"
+			require.NoError(t, mgr.executionStore.Add(execution))
+			err := mgr.prepareBuiltinWorkspaceExecution(context.Background(), execution, &LaunchRequest{McpProfile: &desired})
+			require.Equal(t, 1, puts)
+			require.Equal(t, 1, gets)
+			if condition == "same" {
+				require.NoError(t, err)
+				value, present := execution.metadataValue(p.BuiltinBindingMetadataKey)
+				require.True(t, present)
+				bound, parseErr := p.ParseBuiltinBindingMetadata(value)
+				require.NoError(t, parseErr)
+				require.NotNil(t, bound.BuiltinPackages)
+			} else {
+				require.Error(t, err, "a different retained binding must keep the refusal")
+			}
+		})
+	}
+}
