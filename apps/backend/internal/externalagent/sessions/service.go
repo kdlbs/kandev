@@ -49,7 +49,7 @@ type TaskAccess interface {
 	GetTask(context.Context, string) (*taskmodels.Task, error)
 	GetTaskSession(context.Context, string) (*taskmodels.TaskSession, error)
 	ListTaskSessions(context.Context, string) ([]*taskmodels.TaskSession, error)
-	ListWorkspaces(context.Context) ([]*taskmodels.Workspace, error)
+	ListWorkspacesWithAccessErrors(context.Context) ([]*taskmodels.Workspace, error)
 	AuthorizeTaskWorkspaceScope(context.Context, string, string, authz.Scope) error
 	AuthorizeWorkspaceScope(context.Context, string, authz.Scope) error
 	AuthorizeTaskSessionAccess(context.Context, string, string) error
@@ -635,7 +635,7 @@ func (s *Service) visibleQuestionWorkspaces(
 	if s.tasks == nil {
 		return nil, ErrUnavailable
 	}
-	workspaces, err := s.tasks.ListWorkspaces(ctx)
+	workspaces, err := s.tasks.ListWorkspacesWithAccessErrors(ctx)
 	if err != nil {
 		return nil, err
 	}

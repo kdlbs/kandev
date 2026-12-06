@@ -122,13 +122,14 @@ func (r failingWorkspaceMembershipRepo) ListWorkspaceIDsForMember(context.Contex
 	return nil, r.err
 }
 
-func TestWorkspaceListReportsMembershipLookupFailure(t *testing.T) {
+func TestWorkspaceListWithAccessErrorsReportsMembershipLookupFailure(t *testing.T) {
 	svc, _, repo := createTestService(t)
 	seedScopedWorkspaces(t, repo)
 	wantErr := errors.New("membership store unavailable")
 	svc.workspaces = failingWorkspaceMembershipRepo{WorkspaceRepository: repo, err: wantErr}
-	if _, err := svc.ListWorkspaces(ctxAs("user-a")); !errors.Is(err, wantErr) {
-		t.Fatalf("ListWorkspaces error = %v, want %v", err, wantErr)
+	workspaces, err := svc.ListWorkspacesWithAccessErrors(ctxAs("user-a"))
+	if len(workspaces) != 0 || !errors.Is(err, ErrWorkspaceAccessLookupUnavailable) || !errors.Is(err, wantErr) {
+		t.Fatalf("ListWorkspacesWithAccessErrors = (%v, %v), want no workspaces and an unavailable membership lookup", workspaces, err)
 	}
 }
 

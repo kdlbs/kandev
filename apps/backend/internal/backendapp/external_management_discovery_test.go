@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 
+	"github.com/kandev/kandev/internal/auth"
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/auth/store"
 	"github.com/kandev/kandev/internal/task/models"
@@ -124,6 +125,25 @@ func TestExternalAgentAPIAllAccessibleTracksWorkspaceReach(t *testing.T) {
 	require.NotContains(t, discovery.AccessibleWorkspaceIDs, "another-account-workspace")
 	foreign := f.do(http.MethodGet, "/api/v1/external/workspaces/another-account-workspace/tasks", token, "")
 	require.Equal(t, http.StatusNotFound, foreign.Code, foreign.Body.String())
+}
+
+func TestExternalAgentAPIWorkspaceDiscoveryReportsMembershipLookupFailure(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	f := newExternalAgentFixture(t)
+	token, _ := f.tokenWithGrant(t, store.ExternalAgentGrant{
+		WorkspaceScope: store.ExternalAgentWorkspaceScope{Mode: store.ExternalAgentWorkspaceModeAllAccessible},
+		Access:         store.ExternalAgentAccessRead,
+	})
+	_, err := f.harness.db.Exec(`ALTER TABLE workspace_members RENAME TO unavailable_workspace_members`)
+	require.NoError(t, err)
+
+	for _, resource := range []string{"workspaces", "capabilities"} {
+		response := f.do(http.MethodGet, "/api/v1/external/"+resource, token, "")
+		require.Equal(t, http.StatusServiceUnavailable, response.Code, response.Body.String())
+		require.Contains(t, response.Body.String(), authn.AuthUnavailableCode)
+	}
+	_, err = f.auth.ListTokens(f.userContext(t), "default-user")
+	require.ErrorIs(t, err, auth.ErrCredentialLookupUnavailable)
 }
 
 func TestExternalAgentAPIAllAccessibleCreateWorkspaceWithNoReach(t *testing.T) {

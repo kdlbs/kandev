@@ -310,7 +310,7 @@ func wireExternalAgentTokenAccess(authSvc *auth.Service, taskSvc *taskservice.Se
 			return workspace.Name, true, nil
 		},
 		List: func(ctx context.Context) ([]auth.ExternalWorkspace, error) {
-			workspaces, err := taskSvc.ListWorkspaces(ctx)
+			workspaces, err := taskSvc.ListWorkspacesWithAccessErrors(ctx)
 			if err != nil {
 				return nil, err
 			}

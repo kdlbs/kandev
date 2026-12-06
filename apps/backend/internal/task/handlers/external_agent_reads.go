@@ -144,7 +144,7 @@ func (h *TaskHandlers) GetCapabilities(c *gin.Context) {
 func (h *TaskHandlers) externalVisibleWorkspaces(
 	c *gin.Context, binding authn.ExternalAgentBinding,
 ) ([]*taskmodels.Workspace, error) {
-	workspaces, err := h.service.ListWorkspaces(c.Request.Context())
+	workspaces, err := h.service.ListWorkspacesWithAccessErrors(c.Request.Context())
 	if err != nil {
 		return nil, err
 	}

@@ -58,7 +58,7 @@ func (f *taskAccessFixture) ListTaskSessions(context.Context, string) ([]*models
 	return f.sessions, nil
 }
 
-func (f *taskAccessFixture) ListWorkspaces(context.Context) ([]*models.Workspace, error) {
+func (f *taskAccessFixture) ListWorkspacesWithAccessErrors(context.Context) ([]*models.Workspace, error) {
 	return f.workspaces, nil
 }
 

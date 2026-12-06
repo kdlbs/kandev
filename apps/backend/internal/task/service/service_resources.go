@@ -737,17 +737,29 @@ func normalizeOptionalID(value *string) *string {
 	return &trimmed
 }
 
-// ListWorkspaces returns the workspaces visible to the ctx identity: all of
-// them for internal/synthetic callers, only owned (plus pre-auth unowned)
-// rows for authenticated users.
+// ListWorkspaces returns the workspaces visible to the caller. A membership
+// or inherited role lookup failure yields an empty list.
 func (s *Service) ListWorkspaces(ctx context.Context) ([]*models.Workspace, error) {
+	return s.listWorkspaces(ctx, false)
+}
+
+// ListWorkspacesWithAccessErrors returns the caller's visible workspaces and
+// propagates membership and inherited role lookup failures.
+func (s *Service) ListWorkspacesWithAccessErrors(ctx context.Context) ([]*models.Workspace, error) {
+	return s.listWorkspaces(ctx, true)
+}
+
+func (s *Service) listWorkspaces(ctx context.Context, reportAccessErrors bool) ([]*models.Workspace, error) {
 	workspaces, err := s.workspaces.ListWorkspaces(ctx)
 	if err != nil {
 		return nil, err
 	}
 	workspaces, err = s.filterWorkspacesForCaller(ctx, workspaces)
 	if err != nil {
-		return nil, err
+		if reportAccessErrors {
+			return nil, err
+		}
+		workspaces = nil
 	}
 	return s.filterCollaborationWorkspaces(ctx, workspaces)
 }
