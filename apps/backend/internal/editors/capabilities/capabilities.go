@@ -35,10 +35,8 @@ func SupportsEmbeddedVscode(executorType models.ExecutorType, hostOS string) boo
 
 // SupportsEmbeddedVscodeForSession extends SupportsEmbeddedVscode with
 // per-session facts. Plugin executors have no static answer: they support the
-// embedded editor only when the provider's manifest declares the
-// embedded_editor capability and the launched environment kept it. That
-// effective capability set is recorded on the session's running executor
-// record at launch, so a missing record or capability fails closed.
+// embedded editor only after resource negotiation records the effective
+// capability set on the session's running executor record.
 func SupportsEmbeddedVscodeForSession(executorType models.ExecutorType, hostOS string, running *models.ExecutorRunning) bool {
 	if executorType == models.ExecutorTypePluginRemote {
 		return pluginRunningDeclaresEmbeddedEditor(running)
@@ -46,11 +44,13 @@ func SupportsEmbeddedVscodeForSession(executorType models.ExecutorType, hostOS s
 	return SupportsEmbeddedVscode(executorType, hostOS)
 }
 
-func pluginRunningDeclaresEmbeddedEditor(running *models.ExecutorRunning) bool {
-	if running == nil || running.Runtime != agentruntime.RuntimePluginRemote {
+// SupportsPluginRemoteEmbeddedVscode reports whether a plugin runtime's
+// negotiated inventory allows code-server to run.
+func SupportsPluginRemoteEmbeddedVscode(runtime agentruntime.Runtime, metadata map[string]interface{}) bool {
+	if runtime != agentruntime.RuntimePluginRemote {
 		return false
 	}
-	raw, ok := running.Metadata[pluginExecutorMetadataKey]
+	raw, ok := metadata[pluginExecutorMetadataKey]
 	if !ok {
 		return false
 	}
@@ -59,10 +59,24 @@ func pluginRunningDeclaresEmbeddedEditor(running *models.ExecutorRunning) bool {
 		return false
 	}
 	var inventory struct {
+		Phase        string                              `json:"phase"`
 		Capabilities models.ExecutorProviderCapabilities `json:"capabilities"`
 	}
 	if err := json.Unmarshal(encoded, &inventory); err != nil {
 		return false
 	}
-	return inventory.Capabilities.EmbeddedEditor
+	return pluginExecutorPhaseHasEffectiveCapabilities(inventory.Phase) && inventory.Capabilities.EmbeddedEditor
+}
+
+func pluginRunningDeclaresEmbeddedEditor(running *models.ExecutorRunning) bool {
+	return running != nil && SupportsPluginRemoteEmbeddedVscode(running.Runtime, running.Metadata)
+}
+
+func pluginExecutorPhaseHasEffectiveCapabilities(phase string) bool {
+	switch phase {
+	case "artifact_staging", "bootstrapping", "provisioned", "ready":
+		return true
+	default:
+		return false
+	}
 }

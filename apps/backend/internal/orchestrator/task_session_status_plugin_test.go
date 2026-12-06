@@ -12,12 +12,14 @@ import (
 func TestGetTaskSessionStatus_PluginExecutorEmbeddedVscodeFollowsDeclaredCapability(t *testing.T) {
 	for name, tc := range map[string]struct {
 		withRunning bool
+		phase       string
 		editorCap   bool
 		want        bool
 	}{
-		"capability declared":       {withRunning: true, editorCap: true, want: true},
-		"capability not declared":   {withRunning: true, editorCap: false, want: false},
-		"no running executor state": {withRunning: false, want: false},
+		"negotiated capability declared":       {withRunning: true, phase: "ready", editorCap: true, want: true},
+		"manifest capability while allocating": {withRunning: true, phase: "allocating", editorCap: true, want: false},
+		"provider downgrades capability":       {withRunning: true, phase: "provisioned", editorCap: false, want: false},
+		"no running executor state":            {withRunning: false, want: false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
@@ -41,6 +43,7 @@ func TestGetTaskSessionStatus_PluginExecutorEmbeddedVscodeFollowsDeclaredCapabil
 					TaskID: "task1", SessionID: "session1", AgentExecutionID: "execution-1",
 					Runtime: agentruntime.RuntimePluginRemote, Status: models.ExecutorRunningStatusRunning,
 					Metadata: map[string]any{"plugin_executor": map[string]any{
+						"phase":        tc.phase,
 						"capabilities": map[string]any{"embedded_editor": tc.editorCap},
 					}},
 				}); err != nil {

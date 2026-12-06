@@ -5309,9 +5309,8 @@ func (s *Service) GetTaskSessionStatus(ctx context.Context, taskID, sessionID st
 		resp.ResumeReason = resumeReasonTaskArchived
 		return resp, nil
 	}
-	s.populateExecutorStatusInfo(ctx, session, &resp)
-
 	running, runErr := s.repo.GetExecutorRunningBySessionID(ctx, sessionID)
+	s.populateExecutorStatusInfo(ctx, session, running, &resp)
 	resumeToken := ""
 	if runErr == nil && running != nil {
 		resumeToken = running.ResumeToken
@@ -5580,7 +5579,7 @@ func evaluateFreshStartResume(session *models.TaskSession, running *models.Execu
 	return resp
 }
 
-func (s *Service) populateExecutorStatusInfo(ctx context.Context, session *models.TaskSession, resp *dto.TaskSessionStatusResponse) {
+func (s *Service) populateExecutorStatusInfo(ctx context.Context, session *models.TaskSession, running *models.ExecutorRunning, resp *dto.TaskSessionStatusResponse) {
 	if session == nil || resp == nil {
 		return
 	}
@@ -5595,10 +5594,6 @@ func (s *Service) populateExecutorStatusInfo(ctx context.Context, session *model
 	resp.ExecutorType = string(execModel.Type)
 	resp.ExecutorName = execModel.Name
 	resp.IsRemoteExecutor = models.IsRemoteExecutorType(execModel.Type)
-	var running *models.ExecutorRunning
-	if execModel.Type == models.ExecutorTypePluginRemote {
-		running, _ = s.repo.GetExecutorRunningBySessionID(ctx, session.ID)
-	}
 	resp.Capabilities.EmbeddedVscode = capabilities.SupportsEmbeddedVscodeForSession(execModel.Type, runtime.GOOS, running)
 }
 

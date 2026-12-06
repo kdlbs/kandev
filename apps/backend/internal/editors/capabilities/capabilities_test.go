@@ -49,11 +49,14 @@ func pluginRunning(runtime agentruntime.Runtime, inventory any) *models.Executor
 }
 
 func TestSupportsEmbeddedVscodeForSession(t *testing.T) {
-	withEditor := map[string]any{"capabilities": map[string]any{"embedded_editor": true}}
-	withoutEditor := map[string]any{"capabilities": map[string]any{"embedded_editor": false, "terminal": true}}
+	withEditor := map[string]any{"phase": "ready", "capabilities": map[string]any{"embedded_editor": true}}
+	withoutEditor := map[string]any{"phase": "provisioned", "capabilities": map[string]any{"embedded_editor": false, "terminal": true}}
+	manifestOnly := map[string]any{"phase": "allocating", "capabilities": map[string]any{"embedded_editor": true}}
+	missingPhase := map[string]any{"capabilities": map[string]any{"embedded_editor": true}}
 	typed := struct {
+		Phase        string                              `json:"phase"`
 		Capabilities models.ExecutorProviderCapabilities `json:"capabilities"`
-	}{Capabilities: models.ExecutorProviderCapabilities{EmbeddedEditor: true}}
+	}{Phase: "provisioned", Capabilities: models.ExecutorProviderCapabilities{EmbeddedEditor: true}}
 
 	tests := []struct {
 		name         string
@@ -64,6 +67,8 @@ func TestSupportsEmbeddedVscodeForSession(t *testing.T) {
 		{name: "plugin with embedded_editor (decoded map)", executorType: models.ExecutorTypePluginRemote, running: pluginRunning(agentruntime.RuntimePluginRemote, withEditor), want: true},
 		{name: "plugin with embedded_editor (typed inventory)", executorType: models.ExecutorTypePluginRemote, running: pluginRunning(agentruntime.RuntimePluginRemote, typed), want: true},
 		{name: "plugin without embedded_editor", executorType: models.ExecutorTypePluginRemote, running: pluginRunning(agentruntime.RuntimePluginRemote, withoutEditor), want: false},
+		{name: "manifest capability while allocating is not effective", executorType: models.ExecutorTypePluginRemote, running: pluginRunning(agentruntime.RuntimePluginRemote, manifestOnly), want: false},
+		{name: "inventory without a negotiated phase fails closed", executorType: models.ExecutorTypePluginRemote, running: pluginRunning(agentruntime.RuntimePluginRemote, missingPhase), want: false},
 		{name: "plugin without running record", executorType: models.ExecutorTypePluginRemote, running: nil, want: false},
 		{name: "plugin record without inventory", executorType: models.ExecutorTypePluginRemote, running: &models.ExecutorRunning{Runtime: agentruntime.RuntimePluginRemote}, want: false},
 		{name: "plugin record with malformed inventory", executorType: models.ExecutorTypePluginRemote, running: pluginRunning(agentruntime.RuntimePluginRemote, "oops"), want: false},

@@ -340,11 +340,11 @@ Plugin health failure marks availability only; it never confirms resource deleti
 
 ## Effective capabilities and expiry
 
-The first contract supports isolated session environments, clone-required repositories, and managed agentctl.
-Capabilities declare terminal, files, Git, embedded editor, preview, reattach, retention, and maximum lifetime.
-Profile validation can narrow manifest support; instance inspection can narrow it further.
-The host also applies platform and policy constraints. Missing optional capabilities are false.
-Unknown retention remains unknown. Built-in capability decisions remain unchanged.
+The first contract supports isolated sessions, clone-required repositories, and managed agentctl.
+Capabilities cover terminal, files, Git, embedded editor, preview, reattach, retention, and lifetime.
+The host intersects manifest capabilities with profile validation and resource inspection. It persists
+the result and recomputes it during recovery. Platform and policy constraints apply. Missing optional
+capabilities are false. Unknown retention and built-in decisions stay unchanged.
 
 Bounded instances must return a parseable absolute provider-derived expiry no later than their declared
 maximum lifetime. Reattachment cannot move that deadline unless the provider verifies an actual lifetime

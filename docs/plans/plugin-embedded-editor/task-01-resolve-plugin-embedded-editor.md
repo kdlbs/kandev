@@ -23,9 +23,11 @@ effective capabilities include the embedded editor.
 
 ## Scope
 
-Add `SupportsEmbeddedVscodeForSession` to the editor capabilities package. Load
-the session's running executor record in the open-editor service and in the
-task-session status path, and pass it to the resolver.
+Add `SupportsEmbeddedVscodeForSession` to the editor capabilities package. Use
+only negotiated capability inventory, recompute the capability intersection
+when recovery finds a resource, and apply the same check to backend code-server
+start and open-file requests. Reuse the running record loaded for task-session
+status.
 
 ## Exclusions
 
@@ -33,12 +35,12 @@ task-session status path, and pass it to the resolver.
 
 ## Acceptance
 
-1. A plugin session whose launch record declares the embedded editor reports
+1. A plugin session with negotiated effective support reports
    `embedded_vscode: true` and can open `internal_vscode`.
-2. A plugin session whose launch record does not declare it, or that has no
-   running record, reports `embedded_vscode: false`, and the open-editor
-   request returns the editor-unavailable error.
-3. Built-in executor results are unchanged.
+2. Manifest-only inventory in `allocating`, a downgraded recovered resource, or
+   a missing running record reports `embedded_vscode: false` and blocks every
+   backend code-server start path.
+3. Built-in executor results and code-server paths remain unchanged.
 
 ## Regression evidence
 
@@ -46,4 +48,6 @@ task-session status path, and pass it to the resolver.
 | --- | --- | --- |
 | Resolver matrix for plugin and built-in executors | 002.9 | `TestSupportsEmbeddedVscodeForSession` |
 | Open-editor with declared, undeclared, and missing records | 002.4, 002.9 | `TestOpenEditor_InternalVscodePluginExecutorRequiresCapability`, `TestOpenEditor_InternalVscodePluginExecutorWithoutRunningRecordFailsClosed` |
+| Recovered resource capability intersection | 002.9 | `TestAcceptRecoveredPluginExecutorResourceIntersectsCapabilities` |
+| Direct start and open-file guard | 002.9 | `TestVscodeHandlersRequireEffectivePluginEditorCapability` |
 | Task-session status capability | 002.9 | `TestGetTaskSessionStatus_PluginExecutorEmbeddedVscodeFollowsDeclaredCapability` |
