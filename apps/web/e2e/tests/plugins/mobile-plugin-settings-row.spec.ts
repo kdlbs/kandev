@@ -20,6 +20,7 @@ import { expectContentSizedBottomConfirmation } from "../../helpers/mobile-confi
 test("mobile plugin row: whole card opens settings, controls still act", async ({
   testPage,
   apiClient,
+  seedData,
 }) => {
   test.setTimeout(180_000);
 
@@ -70,6 +71,19 @@ test("mobile plugin row: whole card opens settings, controls still act", async (
     await expect(rowConfirmation).toHaveCount(0);
     await expect(rowUninstall).toBeFocused();
 
+    await pluginRow.getByTestId(`plugin-settings-link-${PLUGIN_ID}`).tap();
+    const connection = testPage.getByRole("link", { name: "Open workspace connection" });
+    await expect(connection).toBeVisible();
+    expect((await connection.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    await connection.tap();
+    await expect(testPage).toHaveURL(
+      new RegExp(`/settings/workspaces/${seedData.workspaceId}/integrations/e2e-integration$`),
+    );
+    await expect(testPage.getByTestId("fixture-integration-workspace")).toHaveText(
+      seedData.workspaceId,
+    );
+    await testPage.goto("/settings/plugins");
+
     // Every control sits above the overlay. If one slipped below it the tap would
     // navigate instead of acting, and on a phone there is no hover state to
     // reveal which is which.
@@ -85,6 +99,7 @@ test("mobile plugin row: whole card opens settings, controls still act", async (
     await expect(testPage).toHaveURL(new RegExp(`/settings/plugins/${PLUGIN_ID}$`));
     const detail = testPage.getByTestId(`plugin-detail-${PLUGIN_ID}`);
     await expect(detail).toBeVisible();
+    await expect(connection).toHaveCount(0);
 
     // Disabled plugins retain editable declarations, but their handlers only run when active.
     const shortcutCard = detail.getByTestId("plugin-shortcuts-card");

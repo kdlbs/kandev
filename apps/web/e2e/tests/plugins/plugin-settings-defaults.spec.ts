@@ -16,6 +16,13 @@ test("first open offers Save defaults without a draft", async ({ testPage }) => 
   const detail = testPage.getByTestId(`plugin-detail-${PLUGIN_ID}`);
   await expect(detail.getByTestId("plugin-save-defaults")).toBeVisible();
   await expect(testPage.getByTestId("settings-floating-save")).toHaveCount(0);
+  const config = detail.getByTestId("plugin-settings-card");
+  await expect(config.locator('[data-testid^="plugin-config-field-"]').first()).toHaveAttribute(
+    "data-testid",
+    "plugin-config-field-numbers_format",
+  );
+  const note = config.getByRole("textbox", { name: "Advanced note" });
+  await expect(note).toBeHidden();
 
   // Visiting another page must not prompt for unsaved changes.
   await testPage.locator('[data-slot="breadcrumb-link"][title="Plugins"]').click();
@@ -41,4 +48,25 @@ test("first open offers Save defaults without a draft", async ({ testPage }) => 
   ).toHaveText("inline");
   await expect(detail.getByTestId("plugin-save-defaults")).toHaveCount(0);
   await expect(testPage.getByTestId("settings-floating-save")).toHaveCount(0);
+
+  const advanced = config.getByTestId("plugin-config-advanced").locator("summary");
+  await advanced.press("Enter");
+  await note.fill("Keep this draft when collapsed");
+  await advanced.press("Enter");
+  await expect(note).toBeHidden();
+  await expect(testPage.getByTestId("settings-floating-save")).toBeVisible();
+  await advanced.press("Enter");
+  await expect(note).toHaveValue("Keep this draft when collapsed");
+  await advanced.press("Enter");
+  const advancedSaved = waitForHttp(testPage, "PATCH", new RegExp(`/api/plugins/${PLUGIN_ID}$`), {
+    predicate: (response) => response.ok(),
+  });
+  await testPage
+    .getByTestId("settings-floating-save")
+    .getByRole("button", { name: "Save changes" })
+    .click();
+  await advancedSaved;
+  await testPage.reload();
+  await advanced.press("Enter");
+  await expect(note).toHaveValue("Keep this draft when collapsed");
 });

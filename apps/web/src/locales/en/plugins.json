@@ -1,5 +1,6 @@
 {
   "add": "Add",
+  "advanced": "Advanced",
   "allCategories": "All categories",
   "approvalAuditActorReason": "{{actor}}: {{reason}}",
   "approvalAuditRevision": "Revision {{before}} to {{after}}",
@@ -47,6 +48,8 @@
   "enlargePreview": "Enlarge preview",
   "failedToAddSource": "Failed to add source",
   "failedToDisable": "Failed to disable {{name}}",
+  "openWorkspaceConnection": "Open workspace connection",
+  "openWorkspaceConnectionFor": "Open {{name}} connection",
   "remoteResourcesMayRemain": "Remote environments can keep running after you disable this plugin. Re-enable it and clean up its task environments before uninstalling.",
   "failedToEnable": "Failed to enable {{name}}",
   "failedToInstallPlugin": "Failed to install plugin",
