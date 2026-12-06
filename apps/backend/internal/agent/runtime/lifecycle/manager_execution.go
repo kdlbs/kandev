@@ -1350,6 +1350,10 @@ func (m *Manager) prepareExecutionCreateRequestForPurpose(
 		}
 	}
 
+	taskWorkspaceRoot := taskWorkspaceRootFor(
+		info.ExecutorType, info.WorkspacePath, info.WorkspaceLayout, info.TaskDirName,
+		len(info.WorkspaceRepositories),
+	)
 	preparation := &executionCreatePreparation{
 		request: &ExecutorCreateRequest{
 			InstanceID:                       executionID,
@@ -1376,6 +1380,7 @@ func (m *Manager) prepareExecutionCreateRequestForPurpose(
 			WorkspacePath:                    info.WorkspacePath,
 			WorkspaceSourceRoots:             workspaceSourceRoots(info.WorkspaceFolders, info.WorkspaceRepositories),
 			WorkspaceExcludedRoots:           append([]string(nil), info.DetachedWorkspaceRoots...),
+			TaskWorkspaceRoot:                taskWorkspaceRoot,
 			Protocol:                         protocolForAgent(agentConfig),
 			CodexAppServerEnabled:            codexAppServerEnabledForAgent(agentConfig),
 			Env:                              envPreparation.env,

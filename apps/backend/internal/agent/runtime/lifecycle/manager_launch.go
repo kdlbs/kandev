@@ -3994,23 +3994,36 @@ func launchUsesTaskRoot(req *LaunchRequest) bool {
 // tasks, so containment stays at the primary checkout unless TaskDirName
 // matches the parent directory.
 func launchTaskWorkspaceRoot(req *LaunchRequest) string {
-	if req == nil || req.WorkspacePath == "" {
+	if req == nil {
 		return ""
 	}
-	if req.ExecutorType == string(models.ExecutorTypeLocal) || req.ExecutorType == "local_pc" {
-		return req.WorkspacePath
-	}
-	if req.ExecutorType != string(models.ExecutorTypeWorktree) {
+	return taskWorkspaceRootFor(
+		req.ExecutorType, req.WorkspacePath, req.WorkspaceLayout, req.TaskDirName, len(req.RepoSpecs()),
+	)
+}
+
+// taskWorkspaceRootFor resolves the containment boundary for linked-worktree
+// discovery from persisted layout evidence. Launch requests and workspace-only
+// execution creation must agree on it so a cold reopen restores the same
+// trackers as the original launch.
+func taskWorkspaceRootFor(executorType, workspacePath, workspaceLayout, taskDirName string, repositoryCount int) string {
+	if workspacePath == "" {
 		return ""
 	}
-	parentLayout := req.WorkspaceLayout == workspaceLayoutTaskRoot ||
-		(req.WorkspaceLayout == "" && len(req.RepoSpecs()) > 1)
+	if executorType == string(models.ExecutorTypeLocal) || executorType == "local_pc" {
+		return workspacePath
+	}
+	if executorType != string(models.ExecutorTypeWorktree) {
+		return ""
+	}
+	parentLayout := workspaceLayout == workspaceLayoutTaskRoot ||
+		(workspaceLayout == "" && repositoryCount > 1)
 	if parentLayout {
-		return req.WorkspacePath
+		return workspacePath
 	}
-	parent := filepath.Dir(req.WorkspacePath)
-	if parent == req.WorkspacePath || req.TaskDirName == "" || filepath.Base(parent) != req.TaskDirName {
-		return req.WorkspacePath
+	parent := filepath.Dir(workspacePath)
+	if parent == workspacePath || taskDirName == "" || filepath.Base(parent) != taskDirName {
+		return workspacePath
 	}
 	return parent
 }
