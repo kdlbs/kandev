@@ -51,6 +51,9 @@ func (m *pluginHostManagedConversationManager) EnqueueInput(
 		return &pluginsdk.CommandResult{Status: pluginsdk.CommandUnavailable, Reason: "managed_input_service_unavailable"}, pluginsdk.ManagedAgentInputReceipt{}, nil
 	}
 	if admission.replayed && admission.record.Receipt.State == exactReceiptStateCompleted {
+		if admission.record.Receipt.ResultStatus == string(pluginsdk.CommandUnsupported) {
+			return commandResultFromRecord(admission.record), pluginsdk.ManagedAgentInputReceipt{}, nil
+		}
 		receipt, getErr := service.GetManagedInput(ctx, m.host.installationID, pluginsdk.ManagedAgentInputQuery{
 			WorkspaceID: input.WorkspaceID, InstanceKey: input.InstanceKey, HostInputID: inputID,
 		})
@@ -302,7 +305,7 @@ func (m *pluginHostManagedConversationManager) finishInputError(
 	if result == pluginsdk.CommandUnavailable {
 		return &pluginsdk.CommandResult{Status: result, Reason: "managed_input_unavailable"}, pluginsdk.ManagedAgentInputReceipt{}, nil
 	}
-	completed, err := m.finishInput(ctx, admission, result, string(result), 0)
+	completed, err := m.finishInput(ctx, admission, result, managedConversationErrorReason(callErr, result), 0)
 	if err != nil {
 		return completed, pluginsdk.ManagedAgentInputReceipt{}, nil
 	}
