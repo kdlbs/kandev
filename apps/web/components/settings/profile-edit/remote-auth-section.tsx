@@ -13,6 +13,9 @@ import type { AgentConfigBundle } from "@/lib/api/domains/agent-config-api";
 import type { SecretListItem } from "@/lib/types/http-secrets";
 import { AgentConfigOptions } from "./portable-config-bundles";
 import type { AgentAuthMode } from "./executor-profile-baselines";
+import { useLLMProxyAgentBinding } from "./llm-proxy-credentials-context";
+import { LLMProxyAgentRow } from "./llm-proxy-agent-row";
+import { llmProxyBindingsEqual, type LLMProxyBindingDraft } from "./llm-proxy-binding-draft";
 
 const OPTION_LABEL_BASE =
   "flex min-h-11 w-full cursor-pointer items-start gap-3 rounded-md border p-3 text-left transition-colors";
@@ -41,6 +44,111 @@ type AuthSectionProps = {
   isSSH: boolean;
 };
 
+type AgentProxy = ReturnType<typeof useLLMProxyAgentBinding>;
+
+function useAgentAuthSelection({
+  methods,
+  selectedIds,
+  baselineSelectedIds,
+  agentEnvVars,
+  baselineAgentEnvVars,
+  onCredentialsChange,
+  onMethodSecretChange,
+  proxy,
+}: {
+  methods: RemoteAuthMethod[];
+  selectedIds: Set<string>;
+  baselineSelectedIds: Set<string>;
+  agentEnvVars: Record<string, string | null>;
+  baselineAgentEnvVars: Record<string, string | null>;
+  onCredentialsChange: (ids: string[]) => void;
+  onMethodSecretChange: (methodId: string, secretId: string | null) => void;
+  proxy: AgentProxy;
+}) {
+  const envMethods = methods.filter((m) => m.type === "env");
+  const envMethodIds = new Set(envMethods.map((m) => m.method_id));
+  const fileMethod = methods.find((m) => m.type === "files");
+  const fileSelected = fileMethod ? selectedIds.has(fileMethod.method_id) : false;
+  const baselineFileSelected = fileMethod ? baselineSelectedIds.has(fileMethod.method_id) : false;
+  const anyEnvSelected = envMethods.some(
+    (method) => selectedIds.has(method.method_id) || Boolean(agentEnvVars[method.method_id]),
+  );
+  const anyEnvHasSecret = envMethods.some((method) => Boolean(agentEnvVars[method.method_id]));
+  const envDirty = envMethods.some(
+    (method) =>
+      (selectedIds.has(method.method_id) || Boolean(agentEnvVars[method.method_id])) !==
+        (baselineSelectedIds.has(method.method_id) ||
+          Boolean(baselineAgentEnvVars[method.method_id])) ||
+      (agentEnvVars[method.method_id] ?? null) !== (baselineAgentEnvVars[method.method_id] ?? null),
+  );
+  const applyMethodToggle = (methodId: string, checked: boolean) => {
+    const nextSelectedIds = new Set(selectedIds);
+    setMethodSelected(nextSelectedIds, methodId, checked);
+    if (envMethodIds.has(methodId) && !checked) {
+      onMethodSecretChange(methodId, null);
+    }
+    onCredentialsChange([...nextSelectedIds]);
+  };
+  const handleMethodToggle = (methodId: string, checked: boolean) => {
+    const apply = () => applyMethodToggle(methodId, checked);
+    if (checked && proxy) {
+      proxy.requestLegacyChange(apply);
+      return;
+    }
+    apply();
+  };
+  const handleSecretChange = (methodId: string, secretId: string | null) => {
+    const apply = () => onMethodSecretChange(methodId, secretId);
+    if (secretId && proxy) {
+      proxy.requestLegacyChange(apply);
+      return;
+    }
+    apply();
+  };
+  return {
+    envMethods,
+    fileMethod,
+    fileSelected,
+    baselineFileSelected,
+    anyEnvSelected,
+    anyEnvHasSecret,
+    isDirty: fileSelected !== baselineFileSelected || envDirty,
+    handleMethodToggle,
+    handleSecretChange,
+  };
+}
+
+function agentSectionDirty({
+  agentId,
+  showAuthControls,
+  selectionDirty,
+  configDirty,
+  binding,
+  baselineBinding,
+}: {
+  agentId: string;
+  showAuthControls: boolean;
+  selectionDirty: boolean;
+  configDirty: boolean;
+  binding?: LLMProxyBindingDraft;
+  baselineBinding?: LLMProxyBindingDraft;
+}) {
+  const proxyDirty = !llmProxyBindingsEqual(
+    binding ? { [agentId]: binding } : {},
+    baselineBinding ? { [agentId]: baselineBinding } : {},
+  );
+  if (showAuthControls) return selectionDirty || configDirty || proxyDirty;
+  return configDirty || proxyDirty;
+}
+
+function configsDirty(
+  bundles: AgentConfigBundle[],
+  selected: string[],
+  baseline: string[],
+): boolean {
+  return bundles.some((bundle) => selected.includes(bundle.id) !== baseline.includes(bundle.id));
+}
+
 export function AuthSection({
   spec,
   authMode,
@@ -58,76 +166,71 @@ export function AuthSection({
   isSSH,
 }: AuthSectionProps) {
   const methods = getSpecMethods(spec);
-  const envMethods = methods.filter((m) => m.type === "env");
-  const envMethodIds = new Set(envMethods.map((m) => m.method_id));
-  const fileMethod = methods.find((m) => m.type === "files");
-  const fileSelected = fileMethod ? selectedIds.has(fileMethod.method_id) : false;
-  const baselineFileSelected = fileMethod ? baselineSelectedIds.has(fileMethod.method_id) : false;
-  const isEnvSelected = (
-    m: RemoteAuthMethod,
-    ids: Set<string>,
-    envVars: Record<string, string | null>,
-  ) => ids.has(m.method_id) || Boolean(envVars[m.method_id]);
-  const anyEnvSelected = envMethods.some((m) => isEnvSelected(m, selectedIds, agentEnvVars));
-  const anyEnvHasSecret = envMethods.some((m) => Boolean(agentEnvVars[m.method_id]));
-  const envDirty = envMethods.some(
-    (m) =>
-      isEnvSelected(m, selectedIds, agentEnvVars) !==
-        isEnvSelected(m, baselineSelectedIds, baselineAgentEnvVars) ||
-      (agentEnvVars[m.method_id] ?? null) !== (baselineAgentEnvVars[m.method_id] ?? null),
-  );
-  const isDirty = fileSelected !== baselineFileSelected || envDirty;
-  const configIsDirty = configBundles.some(
-    (bundle) => configBundleIds.includes(bundle.id) !== baselineConfigBundleIds.includes(bundle.id),
-  );
-
-  const handleMethodToggle = (methodId: string, checked: boolean) => {
-    const nextSelectedIds = new Set(selectedIds);
-    setMethodSelected(nextSelectedIds, methodId, checked);
-    if (envMethodIds.has(methodId) && !checked) {
-      onMethodSecretChange(methodId, null);
-    }
-    onCredentialsChange([...nextSelectedIds]);
-  };
-
-  // Explicit executor mode reuses the destination login, so upload and secret
-  // rows are misleading. Portable bundles are independent and stay available.
-  const showAuthControls = authMode !== "executor";
-  if (!showAuthControls && configBundles.length === 0) return null;
-
+  const proxy = useLLMProxyAgentBinding(spec.id, authMode);
+  const selection = useAgentAuthSelection({
+    methods,
+    selectedIds,
+    baselineSelectedIds,
+    agentEnvVars,
+    baselineAgentEnvVars,
+    onCredentialsChange,
+    onMethodSecretChange,
+    proxy,
+  });
+  const configIsDirty = configsDirty(configBundles, configBundleIds, baselineConfigBundleIds);
+  if (authMode === "executor" && configBundles.length === 0 && !proxy?.binding) return null;
+  const dirty = agentSectionDirty({
+    agentId: spec.id,
+    showAuthControls: authMode !== "executor",
+    selectionDirty: selection.isDirty,
+    configDirty: configIsDirty,
+    binding: proxy?.binding,
+    baselineBinding: proxy?.baselineBinding,
+  });
   return (
-    <AccordionItem
-      value={spec.id}
-      data-settings-dirty={showAuthControls ? isDirty || configIsDirty : configIsDirty}
-    >
+    <AccordionItem value={spec.id} data-settings-dirty={dirty}>
       <AccordionTrigger>
         <div className="flex items-center gap-2 flex-1">
           {AGENT_LOGO_IDS.has(spec.id) && <AgentLogo agentName={spec.id} size={18} />}
           <span className="font-medium text-sm">{spec.display_name}</span>
-          {showAuthControls && (
+          {authMode !== "executor" && (
             <AuthStatusBadge
-              fileSelected={fileSelected}
-              envSelected={anyEnvSelected}
-              hasSecret={anyEnvHasSecret}
+              fileSelected={selection.fileSelected}
+              envSelected={selection.anyEnvSelected}
+              hasSecret={selection.anyEnvHasSecret}
             />
           )}
         </div>
       </AccordionTrigger>
       <AccordionContent className="h-auto">
         <div className="space-y-3 text-sm">
-          {showAuthControls && (
+          {authMode !== "executor" && (
             <AuthOptions
-              fileMethod={fileMethod}
-              envMethods={envMethods}
-              fileSelected={fileSelected}
-              baselineFileSelected={baselineFileSelected}
+              fileMethod={selection.fileMethod}
+              envMethods={selection.envMethods}
+              fileSelected={selection.fileSelected}
+              baselineFileSelected={selection.baselineFileSelected}
               agentEnvVars={agentEnvVars}
               baselineAgentEnvVars={baselineAgentEnvVars}
               selectedIds={selectedIds}
               baselineSelectedIds={baselineSelectedIds}
-              onMethodToggle={handleMethodToggle}
-              onSecretIdChange={(methodId, sid) => onMethodSecretChange(methodId, sid)}
+              onMethodToggle={selection.handleMethodToggle}
+              onSecretIdChange={selection.handleSecretChange}
               secrets={secrets}
+            />
+          )}
+          {proxy && (proxy.binding || authMode === "managed") && (
+            <LLMProxyAgentRow
+              agentId={spec.id}
+              binding={proxy.binding}
+              catalog={proxy.catalog}
+              catalogState={proxy.catalogState}
+              authMode={proxy.authMode}
+              referenceStatus={proxy.referenceStatus}
+              disabled={proxy.disabled}
+              onConfigure={proxy.onConfigure}
+              onRemove={proxy.onRemove}
+              onRetryCatalog={proxy.onRetryCatalog}
             />
           )}
           {configBundles.length > 0 && (

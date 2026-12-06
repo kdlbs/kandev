@@ -364,15 +364,142 @@ If the destination has no usable login, the agent CLI reports its provider authe
 
 ### Managed LLM proxy bindings
 
-An administrator can route a managed remote launch through the agent's loopback LLM proxy instead of delivering the upstream key to the environment. The executor profile stores this opt-in as `config.llm_proxy_bindings`. The value is a JSON object keyed by concrete agent ID. Each entry selects `mode` (`a1_static` or `a2`) and a bounded list of `{route_id, secret_id}` or `{route_id, handle_id, workspace_id}` references. Supported adapters are Codex ACP, Codex app-server, Claude Code, OpenCode, and OMP. Another agent or route returns a validation error.
+An administrator can route a managed remote launch through the agent's loopback LLM proxy instead of delivering the upstream key to the environment. The executor profile stores this opt-in as `config.llm_proxy_bindings`. The config value is a string containing a JSON object keyed by concrete agent ID.
 
-The selection requires an explicit `config.auth_mode` of `managed`. It cannot be combined with the same agent's legacy remote credential selection. To clear a selection, set `config.llm_proxy_bindings` to the string `"{}"`. A proxy launch strips raw provider environment values from the child and injects only a per-process loopback nonce. Existing profiles without the key, executor-mode profiles, copied OAuth files, and sessions that already run on an older helper keep their current behavior.
+Each entry selects a delivery `mode` and a bounded list of credentials. An ordinary credential is `{route_id, auth_kind, secret_id}` and may add `workspace_id` for a personal Workspace secret. A workspace handle is `{route_id, auth_kind, handle_id, workspace_id}`.
+
+Proxy adapter declarations exist for Codex ACP, Codex app-server, Claude Code, OpenCode, and OMP. The live catalog decides which are qualified for selection. Unsupported agents, routes, and auth kinds, mixed handle and ordinary credentials, handles outside Mode A2, duplicate routes, and legacy credential conflicts return a validation error.
+
+The selection requires an explicit `config.auth_mode` of `managed`. A save with a nonempty binding sends `auth_mode: "managed"` even when the mode control did not change. A proxy launch strips raw provider environment values from the child and injects only a per-process loopback nonce. Existing profiles without the key, executor-mode profiles, copied OAuth files, and sessions that already run on an older helper keep their current behavior.
+
+#### Configure a proxy binding
+
+Open **Settings > Executors** and edit a Kubernetes, Local Docker, Remote Docker, SSH, or Sprites profile, or open a remote create form. Under **Remote Credentials**, select **Kandev managed**. A qualified agent row shows **LLM proxy** with **Configure LLM proxy** for a new binding or **Edit LLM proxy** for a saved one.
+
+The editor loads route and adapter metadata from `GET /api/v1/llm-proxy/catalog`. Loading discovery alone creates no draft or profile config. Choose one route from each `route_groups` entry and a credential for that route.
+
+Some gateway-capable adapters group `/openai` with registered `/gateway/<id>` routes into one slot; select only one route from the group. Ordinary credentials use one of the route's `allowed_auth_kinds`; the `default_auth_kind` is preselected. The catalog limits are 16 agents, 16 routes per agent, and 8192 bytes for the whole value.
+
+- **Ordinary secret**: select a Global secret or your own Workspace secret. The editor excludes Shared secrets because the proxy resolves only Global and personal Workspace secrets. A personal Workspace choice records its `workspace_id` and must match the task workspace at launch.
+- **Workspace handle**: select a readable workspace and one of its handles. The binding uses the handle's exact route, auth kind, and workspace, and that workspace must match the task workspace at launch. Handle bindings always use **Through Kandev** delivery. See [Admin-bound secret-use handles](#admin-bound-secret-use-handles).
+
+Use one workspace for every scoped reference on one agent. **Apply** updates the profile draft only; the existing profile **Save** commits it. A saved edit applies to the next launch or resume that reads the profile, not to a session that is already running. A session that already accepted proxy delivery can keep it across a replacement when the profile no longer selects one, so start a fresh session after clearing a binding to return to ordinary credentials.
+
+Qualification gates new selection in Settings. A qualified row offers **Configure LLM proxy**; an unqualified row shows an explanation, and a saved binding for it remains available for repair or removal. Launch requires the adapter to be qualified, the effective runtime to meet its floor, and the helper to advertise `llm_proxy.v1`; otherwise the launch fails closed. If discovery is unavailable, ordinary credential controls remain available and the editor offers a retry.
+
+#### Choose a delivery mode
+
+- **Direct egress (A1-static)** sets `a1_static`. Kandev pushes the static key over the control channel into the helper's RAM, never to disk, the Pod spec, or the agent environment. The helper connects directly over HTTPS to the server-defined upstream. Active turns can continue while the backend restarts or is temporarily unavailable, and events reconcile after reconnect. The key remains in sandbox process memory, so treat that environment as trusted.
+- **Through Kandev (A2)** sets `a2`. Inference streams pass through the authenticated control channel and the backend attaches the upstream key. The key never enters the worker. The backend connection is required: an outage ends active streams with a retryable transport error, not an authentication error, and the native conversation is preserved. Handles require this mode.
+
+Both modes use routes from the server registry. A profile selects a route ID, never an upstream URL. Switching an agent binding from ordinary secrets to a handle forces Mode A2 for that whole agent.
+
+#### Clear, replace, or repair a binding
+
+- **Remove one agent binding**: remove the agent's proxy row and save. Other agents keep their bindings.
+- **Clear every binding**: remove all proxy rows. When the profile has a stored selection, the save writes `config.llm_proxy_bindings` as the exact string `"{}"`.
+- **Switch to remote host credentials**: confirm the clear when proxy bindings exist. The save writes `auth_mode: "executor"` and, for a stored selection, `llm_proxy_bindings: "{}"`.
+- **Use a legacy credential for a bound agent**: confirm replacing that agent's proxy binding. The same save removes that agent and commits the legacy method or secret. Other agents, GitHub settings, Git identity, and portable bundles are unchanged.
+- **Add a proxy binding for an agent with legacy credentials**: confirm replacing that agent's conflicting `remote_credentials` entries and `remote_auth_secrets` keys together.
+- **Revoked handle, missing route, or unreadable stored value**: the row shows a repair or unavailable state with **Remove** or **Clear**, even when the catalog cannot load. Repair or clear a saved invalid document before saving another config change.
+
+Profile validation rejects unsupported adapters, routes, and auth kinds; mixed ordinary and handle credentials; handles outside Mode A2; a handle without its workspace; duplicate routes; and the legacy conflicts above. These rejections use the existing profile invalid-config response, not a separate `403`. Cancelling a confirmation leaves the draft unchanged.
+
+#### Discovery and profile format
+
+`GET /api/v1/llm-proxy/catalog` returns the allowlisted routes and enabled concrete adapters to authenticated callers. It returns `503` when the broker is unavailable. The response excludes upstream URLs and credential data. Example rows:
+
+```json
+{
+  "routes": [
+    {"route_id": "/anthropic", "allowed_auth_kinds": ["x_api_key", "authorization_bearer"], "default_auth_kind": "x_api_key"},
+    {"route_id": "/openai", "allowed_auth_kinds": ["authorization_bearer"], "default_auth_kind": "authorization_bearer"}
+  ],
+  "adapters": [
+    {"agent_id": "claude-acp", "display_name": "Claude", "qualified": false, "route_groups": [["/anthropic"]]},
+    {"agent_id": "codex-acp", "display_name": "Codex", "qualified": false, "route_groups": [["/openai"]]}
+  ],
+  "limits": {"max_agents": 16, "max_routes_per_agent": 16, "max_config_bytes": 8192}
+}
+```
+
+The example shows the response shape, not the qualification of the current server. Use the live `qualified` values. An adapter with `qualified: false` appears in discovery but cannot be selected.
+
+The config string contains a JSON object keyed by concrete agent ID. This example selects direct egress with an ordinary Global secret for Codex and Mode A2 with a workspace handle for Claude:
+
+```json
+{
+  "codex-acp": {
+    "mode": "a1_static",
+    "credentials": [{"route_id": "/openai", "auth_kind": "authorization_bearer", "secret_id": "<secret-id>"}]
+  },
+  "claude-acp": {
+    "mode": "a2",
+    "credentials": [{"route_id": "/anthropic", "auth_kind": "x_api_key", "handle_id": "<handle-id>", "workspace_id": "<workspace-id>"}]
+  }
+}
+```
+
+The values are opaque references. Neither the catalog nor the profile API returns a secret or handle value.
+
+`mode` defaults to `a1_static` when omitted; a handle reference requires `a2` and the handle's exact `auth_kind` and `workspace_id`. An ordinary `auth_kind` may be omitted to use the route default. Send the exact JSON string `"{}"` as `config.llm_proxy_bindings` to clear a stored document through the profile API.
 
 ### Admin-bound secret-use handles
 
-An installation administrator with `secret.manage` in a workspace can bind an upstream key to a workspace-scoped secret-use handle at `/api/v1/workspaces/<workspace-id>/llm-proxy-secret-handles`. Workspace ownership alone is not sufficient. The handle stores the key encrypted and exposes only metadata: name, route, and auth kind. Workspace members with session-prompt access can list the handle and select its `handle_id` in `config.llm_proxy_bindings` together with the same `route_id`, `auth_kind`, and `workspace_id`. A handle selection always uses Mode A2, so the upstream key stays on the Kandev backend and never enters the worker.
+An installation administrator with `secret.manage` in a workspace can bind an upstream key to a workspace-scoped secret-use handle. Workspace ownership alone is not sufficient. The handle stores the key encrypted and exposes only metadata: display name, route, auth kind, creator, and timestamps.
 
-Handles require multi-user authentication. When authentication is disabled, handle create, list, revoke, selection, launch, and recovery fail closed with `403` and the message “Admin-bound secret-use handles require multi-user authentication.” Ordinary `secret_id` bindings remain available in single-user mode. Deleting a handle, removing a member, or losing workspace access makes later proxy streams return `auth_required` without changing the native conversation.
+An operator who can edit the executor profile and has `workspace.read` plus `session.prompt` in the handle's workspace can select the `handle_id` in `config.llm_proxy_bindings` with the same `route_id`, `auth_kind`, and `workspace_id`. Installation admin plus `secret.manage` gates creating and revoking the handle, not selecting it for a profile. A handle selection always uses Mode A2, so the upstream key stays on the Kandev backend and never enters the worker.
+
+#### Create and revoke a handle
+
+1. Open **Settings > Workspaces > _workspace_ > Secrets**.
+2. In **LLM proxy secret-use handles**, select **Add handle**.
+3. Enter a display name, choose a route and an allowed auth kind, enter the upstream key, and select **Create**. The form sends the value only in the create request; no list or response returns it. Creation needs a current route and auth kind, so a route discovery outage disables **Create** but not listing or revoking existing handles.
+4. To rotate or remove a handle, select **Revoke** and confirm. The confirmation names the handle and warns that future proxy requests fail until the referencing profile is repaired. Revocation deletes the handle; it does not edit saved profile references.
+
+The **LLM proxy secret-use handles** group shows create and revoke actions only to a current installation administrator who also has `workspace.read`, `session.prompt`, and `secret.manage` in that workspace. Members with `workspace.read` and `session.prompt` see metadata only. A member without those scopes sees an explanation.
+
+A handle's value cannot be revealed or edited, and its route and auth kind are fixed at creation. To rotate one, create a replacement, update every profile that references it, and revoke the old handle after the new profiles are saved. A revoked or missing handle remains visible on the profile as an unavailable reference for repair or removal.
+
+Handles require multi-user authentication. When authentication is disabled or the synthetic single-user identity is in use, the Secrets group explains the requirement and the handle list, create, and revoke endpoints return `403`.
+
+Profile save rejects a handle reference through the existing profile invalid-config path, and launch fails closed. Ordinary `secret_id` bindings remain available in single-user mode.
+
+Deleting a handle, removing a member, or losing workspace access affects later Mode A2 streams for that binding. The next stream resolves the handle again and returns `auth_required` without changing the native conversation. A1-static bindings are unaffected because they do not reference handles.
+
+#### Handle API
+
+The [catalog endpoint](#discovery-and-profile-format) supplies the handle route and auth choices. `GET /api/v1/workspaces/<workspace-id>/llm-proxy-secret-handles` returns metadata only. `POST` to the same path accepts `name`, `route_id`, `auth_kind`, and `value`, and returns the created metadata with status `201`. `DELETE /api/v1/workspaces/<workspace-id>/llm-proxy-secret-handles/<handle-id>` returns `204`.
+
+Example list row:
+
+```json
+[
+  {
+    "id": "<handle-id>",
+    "workspace_id": "<workspace-id>",
+    "name": "Team Anthropic key",
+    "route_id": "/anthropic",
+    "auth_kind": "x_api_key",
+    "created_by": "<user-id>",
+    "created_at": "2026-12-06T12:00:00Z",
+    "updated_at": "2026-12-06T12:00:00Z"
+  }
+]
+```
+
+Create request:
+
+```json
+{
+  "name": "Team Anthropic key",
+  "route_id": "/anthropic",
+  "auth_kind": "x_api_key",
+  "value": "<upstream-key>"
+}
+```
+
+`auth_kind` may be omitted to use the route default. The route and auth kind must pass the live catalog. The response never includes `value`.
 
 For Codex, sign in with the controller account that owns `~/.codex/auth.json`, then open the Codex row and select **Copy auth files**. For a Claude Code subscription, run `claude setup-token` on the controller account, store the token as a Global secret, then select the `CLAUDE_CODE_OAUTH_TOKEN` secret in the Claude row. The separate `ANTHROPIC_API_KEY` route uses a stored API key and does not create an OAuth credential file. Both Claude routes can be saved independently.
 

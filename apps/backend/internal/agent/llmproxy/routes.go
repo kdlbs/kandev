@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"sort"
 	"strings"
 	"sync"
 
@@ -151,6 +152,22 @@ func (r *Registry) RegisterGateway(entry RegistryEntry) error {
 	}
 	r.routes[entry.ID] = route
 	return nil
+}
+
+// Entries returns a detached, stable-order snapshot of the registered routes.
+// Callers may mutate the returned slices without affecting the registry.
+func (r *Registry) Entries() []RegistryEntry {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	entries := make([]RegistryEntry, 0, len(r.routes))
+	for _, route := range r.routes {
+		entry := route.Entry
+		entry.AllowedAuthKinds = append([]llmproxy.AuthKind(nil), entry.AllowedAuthKinds...)
+		entry.PinnedAddresses = append([]string(nil), entry.PinnedAddresses...)
+		entries = append(entries, entry)
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].ID < entries[j].ID })
+	return entries
 }
 
 func validateEntry(entry RegistryEntry) (Route, error) {

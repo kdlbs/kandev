@@ -165,6 +165,8 @@ Kandev checks the current policy and the account's current workspace role at eve
 
 A Shared secret cannot be copied, moved, or converted from a personal secret. It binds through repositories only.
 
+An admin-bound workspace secret-use handle is not a Shared secret. Only an installation administrator with `secret.manage` can create or revoke it; eligible members can read its metadata, and an operator who can edit the executor profile and has `workspace.read` plus `session.prompt` can select it for a managed remote profile in Mode A2, but its value is never revealed and it cannot be used as an environment binding. The Global-only rule for shared agent and executor profile environment entries is about environment bindings, not these handles. See [Admin-bound secret-use handles](executors.md#admin-bound-secret-use-handles).
+
 A manager can select **View usage** from the Shared secret's actions menu. The list shows the latest 50 uses with the account, task, and time.
 
 A member acts under their **own** GitHub connection wherever per-user identity is supported, so "Approve as ..." on a pull request is that person, not the workspace owner.
