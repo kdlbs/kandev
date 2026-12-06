@@ -33,6 +33,7 @@ import { navigateToSettingsDiscovery } from "@/lib/settings-discovery/navigation
 import type { PluginRecord } from "@/lib/types/plugins";
 import { SETTINGS_TYPOGRAPHY } from "@/components/settings/settings-typography";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
+import { usePluginRegistry } from "@/lib/plugins/registry";
 
 const PLUGINS_SETTINGS_HREF = "/settings/plugins";
 
@@ -119,6 +120,7 @@ export function PluginDetail({ pluginId }: { pluginId: string }) {
     <div className="mx-auto w-full max-w-5xl space-y-6" data-testid={`plugin-detail-${plugin.id}`}>
       <PluginDetailHeader plugin={plugin} />
       <Separator />
+      {plugin.status === "active" && <PluginWorkspaceConnections pluginId={plugin.id} />}
 
       {/* Owner-scoped personal contribution. See plugins-authoring.md. */}
       <PluginSlot
@@ -184,6 +186,29 @@ export function PluginDetail({ pluginId }: { pluginId: string }) {
 type PluginDetailHeaderProps = {
   plugin: PluginRecord;
 };
+
+function PluginWorkspaceConnections({ pluginId }: { pluginId: string }) {
+  const { t } = useTranslation();
+  const registry = usePluginRegistry();
+  const integrations = registry
+    .getIntegrationSettings()
+    .filter((item) => item.pluginId === pluginId);
+  if (integrations.length === 0) return null;
+
+  return (
+    <div className="flex flex-wrap gap-2">
+      {integrations.map(({ id, label }) => (
+        <Button key={id} asChild className="whitespace-normal">
+          <Link href={`/settings/integrations/${encodeURIComponent(id)}`}>
+            {integrations.length === 1
+              ? t("plugins:openWorkspaceConnection")
+              : t("plugins:openWorkspaceConnectionFor", { name: label })}
+          </Link>
+        </Button>
+      ))}
+    </div>
+  );
+}
 
 function PluginRepositoryTransportSection({
   plugin,
@@ -283,6 +308,7 @@ function PluginSettingsBody({ plugin, form, busy }: PluginSettingsCardProps) {
   return (
     <div className="space-y-4">
       <PluginConfigForm
+        key={plugin.id}
         fields={form.fields}
         values={form.values}
         initialValues={form.initialValues}

@@ -1,5 +1,6 @@
 {
   "add": "Adicionar",
+  "advanced": "Avançado",
   "allCategories": "Todas as categorias",
   "approvalAuditActorReason": "{{actor}}: {{reason}}",
   "approvalAuditRevision": "Revisão {{before}} para {{after}}",
@@ -47,6 +48,8 @@
   "enlargePreview": "Ampliar pré-visualização",
   "failedToAddSource": "Não foi possível adicionar a origem",
   "failedToDisable": "Não foi possível desativar {{name}}",
+  "openWorkspaceConnection": "Abrir ligação do espaço de trabalho",
+  "openWorkspaceConnectionFor": "Abrir ligação a {{name}}",
   "remoteResourcesMayRemain": "Os ambientes remotos podem continuar em execução depois de desativar este plugin. Volte a ativá-lo e limpe os ambientes das tarefas antes de o desinstalar.",
   "failedToEnable": "Não foi possível ativar {{name}}",
   "failedToInstallPlugin": "Não foi possível instalar o plugin",

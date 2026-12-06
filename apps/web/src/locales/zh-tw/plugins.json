@@ -1,5 +1,6 @@
 {
   "add": "新增",
+  "advanced": "高階",
   "allCategories": "全部分類",
   "approvalAuditActorReason": "{{actor}}：{{reason}}",
   "approvalAuditRevision": "修訂版本 {{before}} 至 {{after}}",
@@ -47,6 +48,8 @@
   "enlargePreview": "放大預覽",
   "failedToAddSource": "新增來源失敗",
   "failedToDisable": "停用 {{name}} 失敗",
+  "openWorkspaceConnection": "開啟工作區連線設定",
+  "openWorkspaceConnectionFor": "開啟 {{name}} 連線設定",
   "remoteResourcesMayRemain": "停用此外掛後，遠端環境仍可能繼續執行。請重新啟用外掛，並在解除安裝前清理其任務環境。",
   "failedToEnable": "啟用 {{name}} 失敗",
   "failedToInstallPlugin": "安裝外掛失敗",

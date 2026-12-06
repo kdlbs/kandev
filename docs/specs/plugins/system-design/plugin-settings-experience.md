@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: plugins
 requirements:
   - REQ-PLUGINS-SETTINGS-001
@@ -7,6 +7,9 @@ requirements:
   - REQ-PLUGINS-SETTINGS-003
   - REQ-PLUGINS-SETTINGS-004
   - REQ-PLUGINS-SETTINGS-005
+  - REQ-PLUGINS-SETTINGS-006
+  - REQ-PLUGINS-SETTINGS-007
+  - REQ-PLUGINS-SETTINGS-008
 ---
 
 # Plugin settings experience design
@@ -20,6 +23,9 @@ The plugin system owns what an installed plugin can contribute, who can see it, 
 | `REQ-PLUGINS-SETTINGS-003` | [Shared detail layout](#shared-detail-layout) |
 | `REQ-PLUGINS-SETTINGS-004` | [First-time defaults](#first-time-defaults) |
 | `REQ-PLUGINS-SETTINGS-005` | [Voice Mode](#voice-mode) |
+| `REQ-PLUGINS-SETTINGS-006` | [Installation form presentation](#installation-form-presentation) |
+| `REQ-PLUGINS-SETTINGS-007` | [Workspace connection links](#workspace-connection-links) |
+| `REQ-PLUGINS-SETTINGS-008` | [Plugin setup panels](#plugin-setup-panels) |
 
 ## Contribution and access
 
@@ -63,6 +69,86 @@ Use the existing language adapter for all copy. Give the plugin description a sh
 
 Voice already saves preferences immediately via per-user `host.storage` at `instance/global`, key `voice-mode`. Keep that store, values, subscription, and rollback flow. Identify this save behavior once in the personal section. Host configuration and shortcuts continue to use their existing save rules. This preserves the dedicated plugin behavior after the former stock Voice setting moved out of Kandev.
 
+## Installation form presentation
+
+The shared form owns labels, field controls, draft state, and the default
+layout. The root of `config_schema` can carry this optional presentation
+annotation.
+
+```yaml
+x-kandev-settings:
+  order: [warn_threshold, high_threshold, command]
+  advanced: [command]
+```
+
+`order` is a list of declared property names in display order. Append fields
+that are absent from this list in the parser's existing order. `advanced`
+identifies optional fields for the disclosure. Ignore malformed values, unknown
+names, and repeated names. Keep required fields with the main fields.
+Parse the annotation in `apps/web/lib/plugins/config-schema.ts`. Render the two
+groups from the same fields and draft in `PluginConfigForm`. Use a native
+`details` and `summary` with the host's disclosure styling. Keep it inline so
+the normal settings pane owns scrolling and the route save controls stay in
+their established location. Preserve validation and show save feedback in
+the route save area when Advanced is collapsed.
+
+The schema validator reads `required` and `properties`. The presentation
+annotation changes neither. Keep configuration keys, required defaults, masked
+secret handling, reload and reset, and saved values in the existing form and
+service. Older hosts ignore the annotation and render the same controls in one
+list. Keep each plugin's host version floor. Document the two lists and their
+fallback in the manifest reference.
+
+Slack needs field ordering and Session Cost needs the same disclosure. Shared
+presentation metadata uses the existing editor and its save transaction.
+Separate editors would each need to own validation, secret masking, and
+discard. Hardcoded plugin names would tie host presentation to a few packages.
+
+## Workspace connection links
+
+Use the reactive `usePluginRegistry` reader on `PluginDetail` to find
+`getIntegrationSettings()` registrations owned by the active installation.
+Render a direct action near the top of the standard detail. A single link is
+enough for one registration. When there are several, include each provider's
+label in its link. Use `/settings/integrations/<id>`, the existing alias that
+resolves the active workspace, the first available workspace, or the Workspaces
+list. Keep authorization at the workspace route and data APIs. The link needs
+no connection health request.
+
+Render from the live registry so a link disappears with its contribution
+on disable, failure, or uninstall.
+Bitbucket already registers its workspace integration. Its package, connection
+editor, and repository transport continue to use their existing entry points.
+
+## Plugin setup panels
+
+The plugins' administrator contributions keep using `plugin-settings`. Each
+panel uses its current request, persistence, and error path.
+
+- **Slack** keeps the status contribution immediately before the host form.
+  Show one short setup guide link when needed. Put token-scope help with the
+  corresponding fields. Use the existing status payload to show **Test
+  authentication** when stored credentials are configured and **Scan now** in
+  browser-session mode. Retain the recent activity and connection error
+  feedback as secondary content. The manifest orders the app tokens first and
+  marks the browser-session fields advanced.
+- **Provider Usage** uses the existing provider list and discovery result to
+  select the primary action. Keep the rescan available when discovery reports an
+  empty list or a retryable failure. Show **Refresh usage** when the current
+  list has entries. Retain the existing custom editor and manifest fallback.
+- **GitHub Status** uses `SettingsSection` and `SettingsRow` where the host
+  exposes both. Keep the labeled, usable fallback on the supported older host.
+  The existing settings webhook writes instance state, so the control remains
+  an administrator action.
+- **Session Cost** marks the command override advanced and puts the two
+  thresholds first through the manifest annotation. Its toolbar and backend
+  need no new controls.
+
+Use the existing phone Settings route and a single scroll pane. Links,
+disclosures, switch rows, and primary setup actions have real 44px touch targets.
+The host and plugin slots provide the same actions for desktop and phone, with
+wrapped or stacked controls when the available width requires it.
+
 ## Compatibility
 
 | Consumer | Expected behavior | Evidence |
@@ -72,5 +158,9 @@ Voice already saves preferences immediately via per-user `host.storage` at `inst
 | New personal contributor | Member sees only personal controls and authorized detail | Authenticated packaged fixture |
 | Voice on existing host | Existing admin slot and settings values remain usable | Voice bundle smoke with legacy host UI |
 | Voice on updated host | One personal panel and host-styled rows | Real Voice package on desktop and phone with CSS loaded and blocked |
+| Old and new plugin manifests | Flat fields on earlier hosts. Optional fields group on the updated host. | Packaged Slack and Session Cost checks |
+| Workspace integration registration | Owner's link opens the native settings route while the contribution is active | Bitbucket and an owner-isolation fixture |
+| GitHub Status | One admin switch with the same stored value on either host presentation | Bundle and packaged phone checks |
 
-No package manifest schema, credential lookup, persistence key, dispatch, or transport changes are required.
+Credential lookup, persistence keys, dispatch, and transport keep their current
+contracts. The new manifest annotation affects display only.
