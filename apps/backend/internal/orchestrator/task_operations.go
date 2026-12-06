@@ -1828,7 +1828,7 @@ func (s *Service) promoteSelectedExplicitWorkflowSession(
 	if route != nil {
 		promoted, err = s.promoteWorkflowSessionRoute(ctx, taskID, session, route)
 	} else {
-		promoted, err = s.setNonterminalSessionPrimary(ctx, session.ID)
+		promoted, err = s.setNonterminalSessionPrimary(ctx, taskID, session.ID)
 	}
 	if err != nil {
 		return "", false, fmt.Errorf("promote explicit workflow session: %w", err)
@@ -6569,13 +6569,25 @@ func (s *Service) promoteNextPrimaryAfterRemoval(ctx context.Context, taskID, de
 // SetPrimarySession marks a session as the primary session for its task
 // and broadcasts a task.updated event so the frontend reflects the change.
 func (s *Service) SetPrimarySession(ctx context.Context, sessionID string) error {
-	if err := s.authorizeSession(ctx, sessionID); err != nil {
-		return err
+	return s.setPrimarySession(ctx, sessionID, false)
+}
+
+func (s *Service) setPrimarySession(ctx context.Context, sessionID string, reclaimPrevious bool) error {
+	finish, prepareErr := s.preparePrimarySessionReclaim(ctx, sessionID, reclaimPrevious)
+	if prepareErr != nil {
+		return prepareErr
 	}
+	defer func() {
+		if finish != nil {
+			finish(false)
+		}
+	}()
 
 	if err := s.repo.SetSessionPrimary(ctx, sessionID); err != nil {
 		return fmt.Errorf("failed to set session as primary: %w", err)
 	}
+	finish(true)
+	finish = nil
 	s.publishPrimarySessionUpdate(ctx, "", sessionID)
 	return nil
 }
