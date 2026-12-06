@@ -26,6 +26,7 @@ type Record struct {
 	ActorRole      string                 `json:"actor_role,omitempty"`
 	ActorSynthetic bool                   `json:"actor_synthetic,omitempty"`
 	Mode           llmproxy.Mode          `json:"mode"`
+	Adapter        llmproxy.AdapterID     `json:"adapter,omitempty"`
 	Generation     uint64                 `json:"credential_generation"`
 	Revision       uint64                 `json:"revision"`
 	RevokedThrough uint64                 `json:"revoked_through,omitempty"`
@@ -33,6 +34,39 @@ type Record struct {
 	Routes         []llmproxy.RouteStatus `json:"routes,omitempty"`
 	CredentialRefs []CredentialRef        `json:"credential_refs,omitempty"`
 	UpdatedAt      time.Time              `json:"updated_at"`
+}
+
+// RecordFromSession returns the committed broker record for a session. It is
+// exported so lifecycle recovery can restore the accepted launch mechanism.
+func RecordFromSession(session *models.TaskSession) Record {
+	return readRecord(session)
+}
+
+// Intent reconstructs the non-secret launch intent represented by an installed
+// record. Revoked, incomplete, or older records return ok=false.
+func (r Record) Intent() (llmproxy.Intent, bool) {
+	if !r.Installed || r.RevokedThrough >= r.Generation || len(r.Routes) == 0 ||
+		len(r.CredentialRefs) == 0 {
+		return llmproxy.Intent{}, false
+	}
+	intent := llmproxy.Intent{
+		Mode:        r.Mode,
+		Adapter:     r.Adapter,
+		Owner:       r.Owner,
+		Routes:      make([]llmproxy.Route, 0, len(r.Routes)),
+		Credentials: append([]llmproxy.CredentialRef(nil), r.CredentialRefs...),
+	}
+	for _, route := range r.Routes {
+		intent.Routes = append(intent.Routes, llmproxy.Route{
+			ID:       route.ID,
+			Provider: route.Provider,
+			AuthKind: route.AuthKind,
+		})
+	}
+	if err := intent.Validate(); err != nil {
+		return llmproxy.Intent{}, false
+	}
+	return intent, true
 }
 
 func readRecord(session *models.TaskSession) Record {

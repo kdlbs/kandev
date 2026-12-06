@@ -189,6 +189,7 @@ func buildDockerContainerConfig(req *ExecutorCreateRequest, executorType string)
 		ComparisonTargets:              req.ComparisonTargets,
 		AgentctlStartupConfig:          req.AgentctlStartupConfig,
 		ProviderGatewayAuth:            req.ProviderGatewayAuth,
+		LLMProxy:                       req.LLMProxy,
 		Metadata:                       req.Metadata,
 		OnProgress:                     req.OnProgress,
 		Network:                        containerNet,

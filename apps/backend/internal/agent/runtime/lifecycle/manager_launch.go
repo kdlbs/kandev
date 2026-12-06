@@ -1544,6 +1544,9 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 	if err := m.resolveAgentAuthMode(reqWithWorktree, agentConfig, profileInfo); err != nil {
 		return nil, nil, nil, err
 	}
+	if err := m.resolveConfiguredLLMProxyIntent(reqWithWorktree, agentConfig); err != nil {
+		return nil, nil, nil, err
+	}
 
 	env, err := m.buildEnvForExecution(ctx, executionID, reqWithWorktree, agentConfig, profileInfo)
 	if err != nil {
@@ -1551,8 +1554,7 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 	}
 	applyContainerAgentEnvironment(env, agentConfig, models.ExecutorType(reqWithWorktree.ExecutorType))
 	if reqWithWorktree.LLMProxy != nil {
-		filterProviderEnvByKeys(env, remoteauth.ProviderEnvKeys(agentConfig),
-			providerEnvKeyPrefixesForAgent(agentConfig, authmode.Executor))
+		filterProviderEnvByKeys(env, proxyLaunchStripKeys(reqWithWorktree, agentConfig), nil)
 	}
 
 	acpMcpServers, err := m.resolveMcpServersForLaunch(ctx, reqWithWorktree, agentConfig)
@@ -1670,6 +1672,19 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 		)
 		logOpenCodePluginEligibility(m.logger, pluginSkipReason, pluginRuntimeOptions)
 	}
+	observedRuntime := pluginRuntimeOptions.ManagedRuntimeVersion
+	if observedRuntime == "" {
+		observedRuntime = pluginRuntimeOptions.NativeRuntimeVersion
+	}
+	if err := validateLLMProxyAdapterRuntime(reqWithWorktree.LLMProxy, agentConfig, observedRuntime); err != nil {
+		return nil, nil, nil, err
+	}
+	if spec := agents.ProxyAdapterFor(agentConfig); spec != nil && spec.BinaryOverrideEnvVar != "" &&
+		strings.TrimSpace(env[spec.BinaryOverrideEnvVar]) != "" {
+		return nil, nil, nil, fmt.Errorf(
+			"llm proxy adapter %q cannot use an opaque %s override",
+			spec.ID, spec.BinaryOverrideEnvVar)
+	}
 	launchWrapper := launchwrapper.Spec{}
 	if agentConfig != nil {
 		launchWrapper = m.profileLaunchWrapper(profileInfo, agentConfig.ID())
@@ -1683,7 +1698,7 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 		AgentAuthModeExplicit:            reqWithWorktree.AgentAuthModeExplicit,
 		ExecutorProfileConfig:            reqWithWorktree.ExecutorProfileConfig,
 		ExecutorProfileResolved:          reqWithWorktree.ExecutorProfileResolved,
-		AgentProviderEnvKeys:             agentProviderEnvKeysForAgent(agentConfig, reqWithWorktree.AgentAuthMode, remoteauth.ProviderEnvKeys(agentConfig)),
+		AgentProviderEnvKeys:             agentProviderEnvKeysForPolicy(agentConfig, reqWithWorktree.AgentAuthMode, reqWithWorktree.LLMProxy, remoteauth.ProviderEnvKeys(agentConfig)),
 		AgentProviderEnvKeyPrefixes:      providerEnvKeyPrefixesForMode(agentConfig, reqWithWorktree.AgentAuthMode, reqWithWorktree.LLMProxy),
 		LLMProxy:                         reqWithWorktree.LLMProxy,
 		TaskID:                           reqWithWorktree.TaskID,
@@ -2207,12 +2222,8 @@ func (m *Manager) Launch(ctx context.Context, req *LaunchRequest) (*AgentExecuti
 			}
 			execution = value.(*AgentExecution)
 		} else {
-			if err := m.resolveLLMProxyIntent(req, execution.ID); err != nil {
+			if err := m.adoptPromotionLLMProxyIntent(ctx, req, execution); err != nil {
 				return nil, err
-			}
-			execution.LLMProxy = req.LLMProxy
-			if req.LLMProxy != nil {
-				execution.setMetadataValue(MetadataKeyLLMProxyIntent, *req.LLMProxy)
 			}
 			if err := m.promoteWorkspaceExecution(ctx, execution, req); err != nil {
 				return nil, err
@@ -2344,7 +2355,7 @@ func (m *Manager) promoteWorkspaceExecution(ctx context.Context, execution *Agen
 		authMode := req.AgentAuthMode
 		execution.AgentAuthMode = authMode
 		execution.AgentAuthModeExplicit = req.AgentAuthModeExplicit || req.LLMProxy != nil
-		execution.AgentProviderEnvKeys = agentProviderEnvKeysForAgent(agentConfig, authMode, remoteauth.ProviderEnvKeys(agentConfig))
+		execution.AgentProviderEnvKeys = agentProviderEnvKeysForPolicy(agentConfig, authMode, req.LLMProxy, remoteauth.ProviderEnvKeys(agentConfig))
 		execution.AgentProviderEnvKeyPrefixes = providerEnvKeyPrefixesForMode(agentConfig, authMode, req.LLMProxy)
 		execution.setMetadataValue(MetadataKeyAgentAuthMode, string(authMode))
 		if req.AgentAuthModeExplicit || req.LLMProxy != nil {
@@ -2518,6 +2529,14 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 		return nil, err
 	}
 	if err := m.resolveAgentAuthMode(req, agentConfig, profileInfo); err != nil {
+		return nil, err
+	}
+	// Resolve the selected credential route before replacement checks,
+	// environment preparation, setup scripts, or any legacy credential reveal.
+	if err := m.resolveConfiguredLLMProxyIntent(req, agentConfig); err != nil {
+		return nil, err
+	}
+	if err := m.restoreAcceptedLLMProxyIntent(ctx, req); err != nil {
 		return nil, err
 	}
 
@@ -3654,6 +3673,7 @@ func (m *Manager) configureAndStartAgentWithPreparedArgsAndPreparation(
 	if err := hydrateExecutionAgentAuthPolicy(execution); err != nil {
 		return "", err
 	}
+	m.hydrateLLMProxyProviderEnvKeys(execution)
 	env, err := m.environmentForPreparedLaunch(ctx, execution)
 	if err != nil {
 		return "", err

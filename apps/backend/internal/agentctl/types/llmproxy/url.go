@@ -63,6 +63,21 @@ func RejectCredentialQuery(rawQuery string) error {
 	return nil
 }
 
+// JoinUpstreamURLWithPrefix appends a validated suffix to the upstream base
+// and applies a route version prefix exactly once. A suffix that already
+// starts with the prefix (for example a client that sends /v1/responses) is
+// preserved unchanged.
+func JoinUpstreamURLWithPrefix(base *url.URL, suffix, versionPrefix string) (*url.URL, error) {
+	if versionPrefix != "" {
+		normalized := "/" + strings.Trim(versionPrefix, "/")
+		candidate := "/" + strings.TrimPrefix(suffix, "/")
+		if candidate != normalized && !strings.HasPrefix(candidate, normalized+"/") {
+			suffix = normalized + candidate
+		}
+	}
+	return JoinUpstreamURL(base, suffix)
+}
+
 // JoinUpstreamURL appends a validated relative suffix to the registered
 // upstream base. The registry entry supplies scheme, host, and base path.
 func JoinUpstreamURL(base *url.URL, suffix string) (*url.URL, error) {

@@ -50,6 +50,7 @@ type ResolveRequest struct {
 	Session        *models.TaskSession
 	Task           *models.Task
 	RouteID        string
+	AuthKind       llmproxy.AuthKind
 	Ref            CredentialRef
 	ActorUserID    string
 	ActorRole      string
@@ -72,6 +73,13 @@ func actorScopeFromRecord(record Record) actorScope {
 
 // CredentialResolver resolves one authorized credential reference.
 type CredentialResolver func(ctx context.Context, req ResolveRequest) (llmproxy.Credential, error)
+
+// CredentialAuthorizer rechecks live account and workspace entitlement before
+// the broker installs or resolves a credential reference.
+type CredentialAuthorizer func(ctx context.Context, req ResolveRequest) error
+
+// HandleResolver resolves one protected secret-use handle inside the backend.
+type HandleResolver func(ctx context.Context, req ResolveRequest) (llmproxy.Credential, error)
 
 // GenerationVerifier confirms the harness generation against live lifecycle
 // state. Nil falls back to committed session metadata.
@@ -96,6 +104,9 @@ type Broker struct {
 	log              *logger.Logger
 	now              func() time.Time
 	metrics          *Metrics
+	authorizeMu      sync.RWMutex
+	authorizeRef     CredentialAuthorizer
+	handleResolver   HandleResolver
 	tunnelsMu        sync.Mutex
 	tunnels          map[llmproxy.Owner]*brokerTunnel
 	tunnelLimits     TunnelLimits
@@ -132,6 +143,33 @@ func NewBroker(cfg BrokerConfig) *Broker {
 
 // Metrics returns the broker metric store.
 func (b *Broker) Metrics() *Metrics { return b.metrics }
+
+// SetCredentialAuthorizer wires the live workspace entitlement check used for
+// ordinary workspace secrets and protected handles.
+func (b *Broker) SetCredentialAuthorizer(authorizer CredentialAuthorizer) {
+	b.authorizeMu.Lock()
+	defer b.authorizeMu.Unlock()
+	b.authorizeRef = authorizer
+}
+
+// SetHandleResolver wires the backend-only protected handle resolver.
+func (b *Broker) SetHandleResolver(resolver HandleResolver) {
+	b.authorizeMu.Lock()
+	defer b.authorizeMu.Unlock()
+	b.handleResolver = resolver
+}
+
+func (b *Broker) credentialAuthorizer() CredentialAuthorizer {
+	b.authorizeMu.RLock()
+	defer b.authorizeMu.RUnlock()
+	return b.authorizeRef
+}
+
+func (b *Broker) protectedHandleResolver() HandleResolver {
+	b.authorizeMu.RLock()
+	defer b.authorizeMu.RUnlock()
+	return b.handleResolver
+}
 
 // Routes exposes the immutable registry for tunnel egress.
 func (b *Broker) Routes() *Registry { return b.routes }
@@ -265,6 +303,7 @@ type RouteSelection struct {
 // InstallOptions describes one binding install.
 type InstallOptions struct {
 	Mode        llmproxy.Mode
+	Adapter     llmproxy.AdapterID
 	Generation  uint64
 	Routes      []RouteSelection
 	Credentials []CredentialRef
@@ -288,8 +327,11 @@ func (b *Broker) Install(
 	if peer == nil {
 		return llmproxy.BindingStatus{}, fmt.Errorf("%w: binding peer is unavailable", ErrUnavailable)
 	}
-	session, _, record, err := b.loadAuthorizedRecord(ctx, evidence, false)
+	session, task, record, err := b.loadAuthorizedRecord(ctx, evidence, false)
 	if err != nil {
+		return llmproxy.BindingStatus{}, err
+	}
+	if err := b.validateCredentialRefs(ctx, session, task, evidence, opts); err != nil {
 		return llmproxy.BindingStatus{}, err
 	}
 	if opts.Generation == 0 {
@@ -332,7 +374,62 @@ func validateInstallOptions(opts InstallOptions) error {
 	if !opts.Mode.Valid() {
 		return fmt.Errorf("%w: unsupported delivery mode", ErrDenied)
 	}
-	return validateRouteSelections(opts.Routes, opts.Credentials)
+	if err := validateRouteSelections(opts.Routes, opts.Credentials); err != nil {
+		return err
+	}
+	hasHandle := false
+	for _, ref := range opts.Credentials {
+		if err := ref.Validate(); err != nil {
+			return fmt.Errorf("%w: %v", ErrDenied, err)
+		}
+		if ref.HasHandle() {
+			hasHandle = true
+		}
+	}
+	if hasHandle && opts.Mode != llmproxy.ModeA2 {
+		return fmt.Errorf("%w: protected handles require mode a2", ErrDenied)
+	}
+	return nil
+}
+
+func (b *Broker) validateCredentialRefs(
+	ctx context.Context,
+	session *models.TaskSession,
+	task *models.Task,
+	evidence PeerEvidence,
+	opts InstallOptions,
+) error {
+	if session == nil || task == nil {
+		return fmt.Errorf("%w: task evidence is unavailable", ErrDenied)
+	}
+	authorizer := b.credentialAuthorizer()
+	routeKinds := make(map[string]llmproxy.AuthKind, len(opts.Routes))
+	for _, route := range opts.Routes {
+		routeKinds[route.RouteID] = route.AuthKind
+	}
+	for _, ref := range opts.Credentials {
+		if ref.HasHandle() {
+			if ref.WorkspaceID != "" && ref.WorkspaceID != task.WorkspaceID {
+				return fmt.Errorf("%w: credential handle belongs to another workspace", ErrDenied)
+			}
+			if b.protectedHandleResolver() == nil {
+				return fmt.Errorf("%w: protected handle resolution is unavailable", ErrUnavailable)
+			}
+		}
+		if authorizer == nil {
+			continue
+		}
+		err := authorizer(ctx, ResolveRequest{
+			Session: session, Task: task, RouteID: ref.RouteID,
+			AuthKind: routeKinds[ref.RouteID], Ref: ref,
+			ActorUserID: evidence.ActorUserID, ActorRole: evidence.ActorRole,
+			ActorSynthetic: evidence.ActorSynthetic,
+		})
+		if err != nil {
+			return classifyAuthorizationError("authorize credential", err)
+		}
+	}
+	return nil
 }
 
 func nextBindingGeneration(record Record) uint64 {
@@ -468,6 +565,7 @@ func (b *Broker) buildBinding(
 			ID:                      route.Entry.ID,
 			Provider:                route.Entry.Provider,
 			AuthKind:                kind,
+			VersionPrefix:           route.Entry.VersionPrefix,
 			AllowPrivateDestination: route.Entry.AllowPrivateDestination,
 			PinnedAddresses:         append([]string(nil), route.Entry.PinnedAddresses...),
 		}
@@ -477,7 +575,8 @@ func (b *Broker) buildBinding(
 			if !ok {
 				return llmproxy.Binding{}, nil, fmt.Errorf("%w: missing credential for route %q", ErrDenied, route.Entry.ID)
 			}
-			credential, err := b.resolveCredential(ctx, session, actorScopeFromEvidence(evidence), route.Entry.ID, ref)
+			credential, err := b.resolveCredential(
+				ctx, session, actorScopeFromEvidence(evidence), route.Entry.ID, kind, ref)
 			if err != nil {
 				return llmproxy.Binding{}, nil, err
 			}
@@ -524,19 +623,34 @@ func (b *Broker) resolveCredential(
 	session *models.TaskSession,
 	actor actorScope,
 	routeID string,
+	authKind llmproxy.AuthKind,
 	ref CredentialRef,
 ) (llmproxy.Credential, error) {
-	if b.resolve == nil {
-		return llmproxy.Credential{}, fmt.Errorf("%w: credential source is unavailable", ErrUnavailable)
-	}
 	task, err := b.store.GetTask(ctx, session.TaskID)
 	if err != nil {
 		return llmproxy.Credential{}, fmt.Errorf("%w: read task for credential: %v", ErrUnavailable, err)
 	}
-	credential, err := b.resolve(ctx, ResolveRequest{
-		Session: session, Task: task, RouteID: routeID, Ref: ref,
+	req := ResolveRequest{
+		Session: session, Task: task, RouteID: routeID, AuthKind: authKind, Ref: ref,
 		ActorUserID: actor.userID, ActorRole: actor.role, ActorSynthetic: actor.synthetic,
-	})
+	}
+	if authorizer := b.credentialAuthorizer(); authorizer != nil {
+		if err := authorizer(ctx, req); err != nil {
+			return llmproxy.Credential{}, classifyAuthorizationError("authorize credential", err)
+		}
+	}
+	resolve := b.resolve
+	if ref.HasHandle() {
+		if handleResolver := b.protectedHandleResolver(); handleResolver != nil {
+			resolve = CredentialResolver(handleResolver)
+		} else {
+			resolve = nil
+		}
+	}
+	if resolve == nil {
+		return llmproxy.Credential{}, fmt.Errorf("%w: credential source is unavailable", ErrUnavailable)
+	}
+	credential, err := resolve(ctx, req)
 	if err != nil {
 		if errors.Is(err, ErrAuthRequired) {
 			return llmproxy.Credential{}, fmt.Errorf("%w: resolve credential: %v", ErrAuthRequired, err)
@@ -577,6 +691,7 @@ func (b *Broker) installRecord(
 		ActorRole:      current.ActorRole,
 		ActorSynthetic: current.ActorSynthetic,
 		Mode:           opts.Mode,
+		Adapter:        opts.Adapter,
 		Generation:     opts.Generation,
 		Revision:       current.Revision + 1,
 		RevokedThrough: current.RevokedThrough,
@@ -659,7 +774,7 @@ func (b *Broker) Reconcile(
 	if peer == nil {
 		return llmproxy.BindingStatus{}, fmt.Errorf("%w: binding peer is unavailable", ErrUnavailable)
 	}
-	session, _, record, err := b.loadAuthorizedRecord(ctx, evidence, true)
+	session, task, record, err := b.loadAuthorizedRecord(ctx, evidence, true)
 	if err != nil {
 		return llmproxy.BindingStatus{}, err
 	}
@@ -675,16 +790,23 @@ func (b *Broker) Reconcile(
 	}
 	opts := InstallOptions{
 		Mode:        record.Mode,
+		Adapter:     record.Adapter,
 		Generation:  record.Generation,
 		Credentials: append([]CredentialRef(nil), record.CredentialRefs...),
 	}
 	for _, route := range record.Routes {
 		opts.Routes = append(opts.Routes, RouteSelection{RouteID: route.ID, AuthKind: route.AuthKind})
 	}
+	// Credential references belong to the committed actor. The incoming
+	// request only proves the peer/owner tuple; it may carry no HTTP identity
+	// after a transport reconnect.
 	resolveEvidence := evidence
 	resolveEvidence.ActorUserID = record.ActorUserID
 	resolveEvidence.ActorRole = record.ActorRole
 	resolveEvidence.ActorSynthetic = record.ActorSynthetic
+	if err := b.validateCredentialRefs(ctx, session, task, resolveEvidence, opts); err != nil {
+		return llmproxy.BindingStatus{}, err
+	}
 	binding, _, err := b.buildBinding(ctx, session, resolveEvidence, opts)
 	if err != nil {
 		return llmproxy.BindingStatus{}, err
@@ -767,7 +889,8 @@ func (b *Broker) ResolveStream(
 	if !ok {
 		return nil, fmt.Errorf("%w: missing credential reference", ErrDenied)
 	}
-	credential, err := b.resolveCredential(ctx, session, actorScopeFromRecord(record), routeID, ref)
+	credential, err := b.resolveCredential(
+		ctx, session, actorScopeFromRecord(record), routeID, kind, ref)
 	if err != nil {
 		return nil, err
 	}
@@ -832,6 +955,16 @@ func (b *Broker) RecordGeneration(ctx context.Context, evidence PeerEvidence) (u
 		return 0, fmt.Errorf("%w: binding is not installed", ErrAuthRequired)
 	}
 	return record.Generation, nil
+}
+
+func classifyAuthorizationError(operation string, err error) error {
+	if errors.Is(err, ErrAuthRequired) {
+		return fmt.Errorf("%w: %s: %v", ErrAuthRequired, operation, err)
+	}
+	if errors.Is(err, ErrUnavailable) {
+		return fmt.Errorf("%w: %s: %v", ErrUnavailable, operation, err)
+	}
+	return fmt.Errorf("%w: %s: %v", ErrUnavailable, operation, err)
 }
 
 func classifyPeerError(operation string, err error) error {

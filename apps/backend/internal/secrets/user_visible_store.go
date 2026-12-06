@@ -174,6 +174,19 @@ func (s *UserVisibleStore) GetForWorkspace(ctx context.Context, id, workspaceID 
 	return s.scoped.GetForWorkspace(ctx, id, workspaceID)
 }
 
+// GetLLMProxyHandleForWorkspace forwards metadata-only protected-handle reads
+// for admission checks.
+func (s *UserVisibleStore) GetLLMProxyHandleForWorkspace(
+	ctx context.Context,
+	id, workspaceID string,
+) (*LLMProxySecretHandle, error) {
+	reader, ok := s.store.(LLMProxyHandleMetadataReader)
+	if !ok {
+		return nil, ErrNotFound
+	}
+	return reader.GetLLMProxyHandleForWorkspace(ctx, id, workspaceID)
+}
+
 // GetBindableForWorkspace returns a personal or Shared Workspace secret for
 // repository binding validation.
 func (s *UserVisibleStore) GetBindableForWorkspace(ctx context.Context, id, workspaceID string) (*Secret, error) {

@@ -12,6 +12,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/docker"
 	"github.com/kandev/kandev/internal/agent/kubernetes"
+	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/task/models"
 	pkgagent "github.com/kandev/kandev/pkg/agent"
@@ -162,6 +163,25 @@ func durableStateEligible(req *ExecutorCreateRequest) bool {
 	return spec != nil && durableStateSpecEligible(req, spec)
 }
 
+// stateCredentialDelivery classifies the trusted credential route. A proxy
+// intent is an independent delivery: only adapters with explicit qualification
+// may use durable state, and the raw credential env vars are already stripped.
+func stateCredentialDelivery(req *ExecutorCreateRequest, spec *agents.AgentStateSpec) (string, bool) {
+	if req != nil && req.LLMProxy != nil {
+		adapter := req.LLMProxy.Adapter
+		if adapter == "" && req.AgentConfig != nil {
+			if spec := agents.ProxyAdapterFor(req.AgentConfig); spec != nil {
+				adapter = spec.ID
+			}
+		}
+		if adapter != llmproxy.AdapterCodexACP {
+			return "", false
+		}
+		return agents.StateDeliveryLLMProxy, true
+	}
+	return spec.CredentialDelivery(req.Env, req.ProviderGatewayAuth != nil)
+}
+
 func hasCredentialConflict(env map[string]string, spec *agents.AgentStateSpec) bool {
 	if spec == nil {
 		return false
@@ -197,7 +217,7 @@ func durableStateSpecEligible(req *ExecutorCreateRequest, spec *agents.AgentStat
 	if hasCredentialConflict(req.Env, spec) {
 		return false
 	}
-	delivery, ok := spec.CredentialDelivery(req.Env, req.ProviderGatewayAuth != nil)
+	delivery, ok := stateCredentialDelivery(req, spec)
 	if !ok || !spec.DurableSafe(delivery) {
 		return false
 	}

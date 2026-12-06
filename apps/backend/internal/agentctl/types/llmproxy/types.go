@@ -16,6 +16,31 @@ import (
 // LLM proxy contract.
 const Capability = "llm_proxy.v1"
 
+// AdapterCapability is advertised by an agentctl build that can render typed
+// provider adapters inside the child process.
+const AdapterCapability = "llm_proxy_agent_adapters.v1"
+
+// AdapterID is the closed set of supported agent-side proxy renderers.
+type AdapterID string
+
+const (
+	AdapterCodexACP      AdapterID = "codex_acp"
+	AdapterCodexAppServe AdapterID = "codex_app_server"
+	AdapterClaude        AdapterID = "claude"
+	AdapterOpenCode      AdapterID = "opencode"
+	AdapterOMP           AdapterID = "omp"
+)
+
+// Valid reports whether the adapter is part of the closed contract.
+func (a AdapterID) Valid() bool {
+	switch a {
+	case AdapterCodexACP, AdapterCodexAppServe, AdapterClaude, AdapterOpenCode, AdapterOMP:
+		return true
+	default:
+		return false
+	}
+}
+
 // TunnelSubprotocol is the WebSocket subprotocol used by the opt-in Mode A2
 // control tunnel.
 const TunnelSubprotocol = "llm_proxy.v1"
@@ -142,6 +167,9 @@ type Route struct {
 	Provider    Provider `json:"provider"`
 	AuthKind    AuthKind `json:"auth_kind,omitempty"`
 	UpstreamURL string   `json:"upstream_url,omitempty"`
+	// VersionPrefix is the server route's version path. It is applied once to
+	// a versionless request and is never caller-controlled.
+	VersionPrefix string `json:"version_prefix,omitempty"`
 	// AllowPrivateDestination is set only by trusted gateway registry entries
 	// that pin a private address.
 	AllowPrivateDestination bool     `json:"allow_private_destination,omitempty"`
@@ -160,6 +188,12 @@ func (r Route) Validate() error {
 	if r.AuthKind != "" && !r.AuthKind.Valid() {
 		return fmt.Errorf("unsupported auth kind %q", r.AuthKind)
 	}
+	if r.VersionPrefix != "" {
+		if !strings.HasPrefix(r.VersionPrefix, "/") || strings.Contains(r.VersionPrefix, "..") ||
+			strings.ContainsAny(r.VersionPrefix, "\\\x00\r\n") {
+			return fmt.Errorf("unsupported version prefix %q", r.VersionPrefix)
+		}
+	}
 	for _, pinned := range r.PinnedAddresses {
 		if net.ParseIP(pinned) == nil {
 			return fmt.Errorf("invalid pinned address %q", pinned)
@@ -177,10 +211,37 @@ type RouteStatus struct {
 
 // CredentialRef points at an authorized credential source. Only references
 // cross the launch wire; credential material is resolved by the backend broker.
+// HandleID selects an admin-bound workspace secret-use handle and is valid only
+// with Mode A2.
 type CredentialRef struct {
-	RouteID  string `json:"route_id"`
-	SecretID string `json:"secret_id,omitempty"`
-	TokenID  string `json:"token_id,omitempty"`
+	RouteID     string `json:"route_id"`
+	SecretID    string `json:"secret_id,omitempty"`
+	TokenID     string `json:"token_id,omitempty"`
+	HandleID    string `json:"handle_id,omitempty"`
+	WorkspaceID string `json:"workspace_id,omitempty"`
+}
+
+// HasHandle reports whether the reference uses a protected secret-use handle.
+func (r CredentialRef) HasHandle() bool { return strings.TrimSpace(r.HandleID) != "" }
+
+// Validate checks that exactly one credential source is selected.
+func (r CredentialRef) Validate() error {
+	sources := 0
+	for _, value := range []string{r.SecretID, r.TokenID, r.HandleID} {
+		if strings.TrimSpace(value) != "" {
+			sources++
+		}
+	}
+	if sources != 1 {
+		return fmt.Errorf("credential reference for route %q must select exactly one source", r.RouteID)
+	}
+	if r.HasHandle() && strings.TrimSpace(r.WorkspaceID) == "" {
+		return fmt.Errorf("credential handle for route %q requires a workspace", r.RouteID)
+	}
+	if !r.HasHandle() && strings.TrimSpace(r.WorkspaceID) != "" {
+		return fmt.Errorf("workspace is only valid with a credential handle")
+	}
+	return nil
 }
 
 // Credential is RAM-held material for one route. ExpiresAt is set for
@@ -274,6 +335,7 @@ func sameRouteShape(left, right Route) bool {
 		left.Provider == right.Provider &&
 		left.AuthKind == right.AuthKind &&
 		left.UpstreamURL == right.UpstreamURL &&
+		left.VersionPrefix == right.VersionPrefix &&
 		left.AllowPrivateDestination == right.AllowPrivateDestination &&
 		slices.Equal(left.PinnedAddresses, right.PinnedAddresses)
 }
@@ -334,6 +396,7 @@ type BindingStatus struct {
 // material or upstream destinations.
 type Intent struct {
 	Mode        Mode            `json:"mode"`
+	Adapter     AdapterID       `json:"adapter,omitempty"`
 	Owner       Owner           `json:"owner"`
 	Routes      []Route         `json:"routes,omitempty"`
 	Credentials []CredentialRef `json:"credentials,omitempty"`
@@ -343,6 +406,9 @@ type Intent struct {
 func (i Intent) Validate() error {
 	if !i.Mode.Valid() {
 		return fmt.Errorf("unsupported delivery mode %q", i.Mode)
+	}
+	if i.Adapter != "" && !i.Adapter.Valid() {
+		return fmt.Errorf("unsupported proxy adapter %q", i.Adapter)
 	}
 	if err := i.Owner.Validate(); err != nil {
 		return err
@@ -358,17 +424,28 @@ func (i Intent) Validate() error {
 		routeIDs[route.ID] = struct{}{}
 	}
 	refs := make(map[string]struct{}, len(i.Credentials))
+	hasHandle := false
 	for _, ref := range i.Credentials {
+		if err := ref.Validate(); err != nil {
+			return err
+		}
+		if ref.HasHandle() {
+			hasHandle = true
+		}
 		if _, exists := refs[ref.RouteID]; exists {
 			return fmt.Errorf("duplicate credential reference for route %q", ref.RouteID)
 		}
 		refs[ref.RouteID] = struct{}{}
 	}
+	if hasHandle && i.Mode != ModeA2 {
+		return errors.New("protected credential handles require mode a2")
+	}
 	for _, route := range i.Routes {
 		if err := route.Validate(); err != nil {
 			return err
 		}
-		if route.UpstreamURL != "" || route.AllowPrivateDestination || len(route.PinnedAddresses) > 0 {
+		if route.UpstreamURL != "" || route.VersionPrefix != "" ||
+			route.AllowPrivateDestination || len(route.PinnedAddresses) > 0 {
 			return errors.New("launch intent must not carry route destinations")
 		}
 		if _, ok := refs[route.ID]; !ok {
@@ -410,6 +487,11 @@ func ValidateRouteID(routeID string) error {
 			return fmt.Errorf("route id %q has an unsupported path", routeID)
 		}
 		return nil
+	case "opencode":
+		if len(parts) != 2 || (parts[1] != "openai" && parts[1] != "anthropic") {
+			return fmt.Errorf("route id %q has an unsupported path", routeID)
+		}
+		return nil
 	case "gateway":
 		return validateGatewayRouteID(routeID, parts)
 	default:
@@ -437,9 +519,9 @@ func validateGatewayRouteID(routeID string, parts []string) error {
 // ProviderForRouteID returns the metric label for an authorized route ID.
 func ProviderForRouteID(routeID string) Provider {
 	switch {
-	case strings.HasPrefix(routeID, "/openai"):
+	case strings.HasPrefix(routeID, "/openai"), routeID == "/opencode/openai":
 		return ProviderOpenAI
-	case strings.HasPrefix(routeID, "/anthropic"):
+	case strings.HasPrefix(routeID, "/anthropic"), routeID == "/opencode/anthropic":
 		return ProviderAnthropic
 	case strings.HasPrefix(routeID, "/gemini"):
 		return ProviderGemini

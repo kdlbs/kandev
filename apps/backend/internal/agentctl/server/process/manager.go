@@ -144,6 +144,7 @@ type Manager struct {
 	llmProxyPendingNonce      string
 	llmProxyNonces            map[uint64]string
 	llmProxyEnv               []string
+	llmProxyDirs              map[string][]string
 	antigravityMCPInventoryMu sync.RWMutex
 	antigravityMCPNames       []string
 	antigravityMCPNamesKnown  bool
@@ -2322,6 +2323,7 @@ func (m *Manager) clearPendingLLMProxyNonce() {
 	if nonce != "" && m.llmProxy != nil {
 		m.llmProxy.EndProcess(nonce)
 	}
+	m.cleanupLLMProxyDirs(nonce)
 }
 
 func (m *Manager) endLLMProxyGeneration(generation uint64) {
@@ -2337,6 +2339,7 @@ func (m *Manager) endLLMProxyGeneration(generation uint64) {
 	if nonce != "" && proxy != nil {
 		proxy.EndProcess(nonce)
 	}
+	m.cleanupLLMProxyDirs(nonce)
 }
 
 // Start starts the agent process
@@ -2558,8 +2561,17 @@ func (m *Manager) startWithGeneration(
 		return 0, err
 	}
 
+	// Mint the proxy generation and render the typed adapter before the ACP
+	// adapter config captures provider gateway auth.
+	if err := m.prepareLLMProxyAdapter(); err != nil {
+		m.clearPendingLLMProxyNonce()
+		m.status.Store(StatusError)
+		return 0, err
+	}
+
 	// Build adapter config and create protocol adapter
 	if err := m.buildAdapterConfig(); err != nil {
+		m.clearPendingLLMProxyNonce()
 		m.status.Store(StatusError)
 		return 0, err
 	}
@@ -2917,9 +2929,6 @@ func (m *Manager) buildFinalCommand() error {
 	cmdArgs = append(cmdArgs, extraArgs...)
 
 	m.cfg.AgentEnv = launchwrapper.StripControlCredentials(m.cfg.AgentEnv)
-	if err := m.attachLLMProxyEnvironment(); err != nil {
-		return err
-	}
 	childEnv := m.cfg.AgentEnv
 	m.llmProxyMu.Lock()
 	if len(m.llmProxyEnv) > 0 {

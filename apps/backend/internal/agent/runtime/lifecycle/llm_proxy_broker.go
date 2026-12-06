@@ -9,7 +9,6 @@ import (
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
 	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/executors/authmode"
 	"github.com/kandev/kandev/internal/task/models"
 	"go.uber.org/zap"
 )
@@ -87,9 +86,14 @@ func (m *Manager) ensureLLMProxyExecution(ctx context.Context, execution *AgentE
 	if m.llmProxyBroker == nil {
 		return errors.New("llm proxy launch requires a configured credential broker")
 	}
-	if execution.AgentAuthMode != authmode.Executor {
-		execution.AgentAuthMode = authmode.Executor
-		execution.AgentAuthModeExplicit = true
+	// Proxy delivery suppresses raw provider credentials but keeps managed
+	// agent auth so the managed home and durable state policy still apply.
+	status, err := client.ProbeLLMProxyBinding(ctx, intent.Owner)
+	if err != nil {
+		return fmt.Errorf("probe llm proxy binding: %w", err)
+	}
+	if !status.Installed {
+		return m.provisionLLMProxy(ctx, execution, intent)
 	}
 	return m.reconcileLLMProxyBinding(ctx, execution, client)
 }
@@ -132,6 +136,7 @@ func (m *Manager) provisionLLMProxy(
 	evidence := llmProxyEvidence(ctx, execution, client)
 	options := brokerllm.InstallOptions{
 		Mode:        intent.Mode,
+		Adapter:     intent.Adapter,
 		Routes:      make([]brokerllm.RouteSelection, 0, len(intent.Routes)),
 		Credentials: append([]llmproxy.CredentialRef(nil), intent.Credentials...),
 	}
