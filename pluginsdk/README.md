@@ -33,6 +33,12 @@ for migration, compatibility, permissions, and packaging. The source move
 preserves the existing handshake and wire contract. Old source imports need
 migration; already built binaries retain their existing runtime contract.
 
+The optional sandbox provider contract defines policy compilation, runtime
+evidence, approvals, and reports. Provider authors can inspect the
+[Go contract](sandbox_provider.go) and [major 2 messages](sandbox_v2.go).
+Check that your target host supports sandbox provider dispatch before
+declaring the capability.
+
 Contributors run `go test -race ./...`, `go vet ./...`, and `make proto` from
 this module. The host's local replacement is a development dependency, not a
 plugin release pattern. The SDK is licensed under AGPL-3.0-only; see `LICENSE`.
