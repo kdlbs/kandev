@@ -348,9 +348,12 @@ func qualificationRouteSpec(routeID string) (qualificationRouteContract, bool) {
 			AuthKind: llmproxytypes.AuthBearer, VersionPrefix: "/v1",
 		}, true
 	case strings.HasPrefix(routeID, "/gateway/"):
+		// Production gateway registration maps operator config only; it does
+		// not set a version prefix, so the agent's versioned path is forwarded
+		// unchanged below the configured upstream path.
 		return qualificationRouteContract{
 			ID: routeID, Provider: llmproxytypes.ProviderGateway,
-			AuthKind: llmproxytypes.AuthBearer, VersionPrefix: "/v1",
+			AuthKind: llmproxytypes.AuthBearer,
 			BasePath: "/qualification-gateway",
 		}, true
 	case routeID == "/anthropic":
@@ -431,13 +434,15 @@ func assertQualificationRouteContract(t *testing.T, contract qualificationRouteC
 		t.Fatalf("build production route registry: %v", err)
 	}
 	if strings.HasPrefix(contract.ID, "/gateway/") {
+		// Model the operator-owned gateway entry produced by production
+		// wiring: the config supplies the upstream, auth kinds, and default,
+		// and never a version prefix.
 		entry := brokerllm.RegistryEntry{
 			ID:               contract.ID,
 			Provider:         llmproxytypes.ProviderGateway,
 			UpstreamURL:      "https://gateway.qualification.invalid" + contract.BasePath,
 			AllowedAuthKinds: []llmproxytypes.AuthKind{contract.AuthKind},
 			DefaultAuthKind:  contract.AuthKind,
-			VersionPrefix:    contract.VersionPrefix,
 		}
 		if err := registry.RegisterGateway(entry); err != nil {
 			t.Fatalf("register qualification gateway route: %v", err)
@@ -447,10 +452,17 @@ func assertQualificationRouteContract(t *testing.T, contract qualificationRouteC
 	if err != nil {
 		t.Fatalf("resolve production route %s: %v", contract.ID, err)
 	}
-	if route.Entry.Provider != contract.Provider || route.Entry.VersionPrefix != contract.VersionPrefix || auth != contract.AuthKind {
-		t.Fatalf("fixture contract %s/%s/%s does not match production %s/%s/%s",
-			contract.Provider, contract.AuthKind, contract.VersionPrefix,
-			route.Entry.Provider, auth, route.Entry.VersionPrefix)
+	_, defaultAuth, err := registry.Lookup(contract.ID, "")
+	if err != nil {
+		t.Fatalf("resolve production default auth for %s: %v", contract.ID, err)
+	}
+	if route.Entry.Provider != contract.Provider ||
+		route.Entry.VersionPrefix != contract.VersionPrefix ||
+		auth != contract.AuthKind ||
+		defaultAuth != contract.AuthKind {
+		t.Fatalf("fixture contract %s/%s/%s/%s does not match production %s/%s/%s/%s",
+			contract.Provider, contract.AuthKind, contract.VersionPrefix, contract.AuthKind,
+			route.Entry.Provider, auth, route.Entry.VersionPrefix, defaultAuth)
 	}
 }
 

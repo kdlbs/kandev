@@ -170,6 +170,7 @@ func (s *qualificationScanner) scan(stage string) (*qualificationScanReport, err
 				report.Unreadable = append(report.Unreadable, sanitizedScanPath(rootAbs, path))
 				return nil
 			}
+			s.scanName(report, root, rootAbs, path, entry.Name())
 			if info.Mode()&os.ModeSymlink != 0 {
 				report.Symlinks++
 				resolved, err := filepath.EvalSymlinks(path)
@@ -197,7 +198,6 @@ func (s *qualificationScanner) scan(stage string) (*qualificationScanReport, err
 			if !info.Mode().IsRegular() {
 				return nil
 			}
-			s.scanName(report, root, rootAbs, path, entry.Name())
 			report.Files++
 			data, readErr := os.ReadFile(path)
 			if readErr != nil {
@@ -479,6 +479,25 @@ func TestLLMProxyQualificationScanner(t *testing.T) {
 	}
 	if len(pathReport.Matches) == 0 {
 		t.Fatal("seeded encoded path leak was not detected")
+	}
+
+	symlinkRoot := filepath.Join(root, "symlink-leak")
+	if err := os.MkdirAll(symlinkRoot, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cleanTarget := filepath.Join(symlinkRoot, "clean.json")
+	if err := os.WriteFile(cleanTarget, []byte(`{"status":"clean"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(cleanTarget, filepath.Join(symlinkRoot, base64.RawURLEncoding.EncodeToString([]byte(secret))+".json")); err != nil {
+		t.Fatal(err)
+	}
+	symlinkReport, err := newQualificationScanner([]qualificationScanRoot{{Kind: "home", Path: symlinkRoot}}, []string{secret}).scan("symlink-name-leak")
+	if err != nil {
+		t.Fatalf("scan symlink name leak: %v", err)
+	}
+	if len(symlinkReport.Matches) == 0 {
+		t.Fatal("seeded encoded symlink-name leak was not detected")
 	}
 
 	missing := filepath.Join(root, "missing")

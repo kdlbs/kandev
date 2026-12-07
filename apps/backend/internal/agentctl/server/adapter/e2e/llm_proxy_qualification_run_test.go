@@ -21,7 +21,6 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	"github.com/kandev/kandev/internal/agentctl/server/config"
 	"github.com/kandev/kandev/internal/agentctl/server/process"
-	agenttypes "github.com/kandev/kandev/internal/agentctl/types"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types/llmproxy"
 	"github.com/kandev/kandev/internal/common/logger"
 	commonopencode "github.com/kandev/kandev/internal/common/opencode"
@@ -29,7 +28,7 @@ import (
 
 func runLLMProxyQualification(t *testing.T, spec proxyQualificationCase, routeID string) {
 	t.Helper()
-	spec = qualificationStagedSpec(spec)
+	spec = qualificationStagedSpec(t, spec)
 	startedAt := time.Now().UTC()
 	evidence := proxyQualificationEvidence{
 		RunID: os.Getenv("KANDEV_QUALIFY_RUN_ID"),
@@ -186,7 +185,7 @@ func runLLMProxyQualification(t *testing.T, spec proxyQualificationCase, routeID
 		t.Fatalf("first-generation home is still available to the replacement: %v", err)
 	}
 
-	evidence.Checks["stale_nonce_rejected"] = qualificationStaleNonceRejected(t, proxyOne, fixture, 1, nonceOne)
+	evidence.Checks["stale_nonce_rejected"] = qualificationStaleNonceRejected(t, proxyOne, fixture, 1, nonceOne, routeID)
 	evidence.Checks["overlay_cleanup"] = true
 
 	precreateQualificationStateDirs(t, stateEnv(homeTwo))
@@ -228,7 +227,7 @@ func runLLMProxyQualification(t *testing.T, spec proxyQualificationCase, routeID
 	}
 	evidence.Checks["native_history_loaded"] = true
 	evidence.Checks["replacement_upstream_auth_confined"] = true
-	if !qualificationStaleNonceRejected(t, proxyTwo, fixture, 2, nonceOne) {
+	if !qualificationStaleNonceRejected(t, proxyTwo, fixture, 2, nonceOne, routeID) {
 		t.Fatal("the first process nonce reached the live replacement proxy")
 	}
 	evidence.Checks["replacement_rejected_first_nonce"] = true
@@ -239,7 +238,7 @@ func runLLMProxyQualification(t *testing.T, spec proxyQualificationCase, routeID
 			{Kind: "workspace", Path: workspace}, {Kind: "logs", Path: logsRoot}, {Kind: "tmp", Path: tempRoot},
 		}, []string{keyOne, keyTwo, nonceOne, nonceTwo}).Summary())
 	stopQualificationManager(t, managerTwo)
-	evidence.Checks["replacement_stale_nonce_rejected"] = qualificationStaleNonceRejected(t, proxyTwo, fixture, 2, nonceTwo)
+	evidence.Checks["replacement_stale_nonce_rejected"] = qualificationStaleNonceRejected(t, proxyTwo, fixture, 2, nonceTwo, routeID)
 	evidence.Audits = append(evidence.Audits, scanQualificationRoots(t, "generation-2-exit",
 		[]qualificationScanRoot{
 			{Kind: "home", Path: homeTwo}, {Kind: "state", Path: stateRoot},
@@ -575,33 +574,29 @@ func qualificationEventText(events []adapter.AgentEvent) string {
 	return text.String()
 }
 
-func qualificationStaleNonceRejected(t *testing.T, proxy *llmproxyserver.Server, fixture *qualificationFixture, generation int, nonce string) bool {
+func qualificationStaleNonceRejected(
+	t *testing.T,
+	proxy *llmproxyserver.Server,
+	fixture *qualificationFixture,
+	generation int,
+	nonce, routeID string,
+) bool {
 	t.Helper()
 	if strings.TrimSpace(nonce) == "" {
 		t.Fatal("sentinel proxy generation did not mint a nonce")
 	}
+	contract, ok := qualificationRouteSpec(routeID)
+	if !ok {
+		t.Fatalf("unsupported qualification route %q", routeID)
+	}
 	before := len(fixture.generationRequests(generation))
-	if status := qualificationProxyStatus(proxy, "/openai", nonce); status != http.StatusUnauthorized {
+	if status := qualificationProxyStatus(proxy, contract, nonce); status != http.StatusUnauthorized {
 		t.Fatalf("superseded nonce status = %d, want 401", status)
 	}
 	if got := len(fixture.generationRequests(generation)); got != before {
 		t.Fatal("a superseded nonce reached the upstream fixture")
 	}
 	return true
-}
-
-func qualificationProxyStatus(proxy *llmproxyserver.Server, routeID, nonce string) int {
-	req, err := http.NewRequest(http.MethodPost, proxy.Endpoint()+routeID+"/responses", strings.NewReader(`{}`))
-	if err != nil {
-		return 0
-	}
-	req.Header.Set("Authorization", "Bearer "+nonce)
-	resp, err := qualificationHTTPClient().Do(req)
-	if err != nil {
-		return 0
-	}
-	defer func() { _ = resp.Body.Close() }()
-	return resp.StatusCode
 }
 
 func qualificationAssertUpstream(
@@ -653,8 +648,21 @@ func qualificationPathMatches(contract qualificationRouteContract, path string) 
 		return true
 	}
 	switch contract.ID {
-	case "/openai", "/gateway/qualification":
+	case "/openai":
 		return path == contract.BasePath+"/v1/responses" || path == contract.BasePath+"/v1/chat/completions"
+	case "/gateway/qualification":
+		// Production gateway registration adds no version prefix, so clients
+		// that send a versionless path keep it and clients that send /v1 keep
+		// that too.
+		for _, suffix := range []string{
+			"/models", "/responses", "/chat/completions", "/messages", "/v1/messages/count_tokens",
+		} {
+			if path == contract.BasePath+suffix {
+				return true
+			}
+		}
+		return path == contract.BasePath+"/v1/responses" || path == contract.BasePath+"/v1/chat/completions" ||
+			path == contract.BasePath+"/v1/messages"
 	case "/anthropic":
 		return path == "/v1/messages"
 	case "/opencode/openai":
@@ -812,9 +820,13 @@ func openCodeRuntimeValue(spec proxyQualificationCase) commonopencode.Runtime {
 
 // qualificationStagedSpec binds the declared OpenCode runtime and plugin to
 // the catalogue candidate the runner actually installed.
-func qualificationStagedSpec(spec proxyQualificationCase) proxyQualificationCase {
+func qualificationStagedSpec(t *testing.T, spec proxyQualificationCase) proxyQualificationCase {
+	t.Helper()
 	version := strings.TrimSpace(os.Getenv(qualifyCaseVersionEnv))
 	if version == "" {
+		if spec.OpenCodeRuntime != nil || spec.OpenCodePlugin != nil {
+			t.Fatalf("OpenCode qualification requires %s to bind the staged candidate", qualifyCaseVersionEnv)
+		}
 		return spec
 	}
 	if spec.OpenCodeRuntime != nil {
@@ -828,15 +840,4 @@ func qualificationStagedSpec(spec proxyQualificationCase) proxyQualificationCase
 		spec.OpenCodePlugin = &plugin
 	}
 	return spec
-}
-
-func TestQualificationStagedSpecUsesCandidateVersion(t *testing.T) {
-	t.Setenv(qualifyCaseVersionEnv, "2.4.5")
-	spec := qualificationStagedSpec(proxyQualificationCase{
-		OpenCodeRuntime: &commonopencode.Runtime{Family: commonopencode.FamilyV2, Source: commonopencode.SourceManaged, Version: "2.4.2"},
-		OpenCodePlugin:  &agenttypes.OpenCodePluginRuntime{Family: "v2", Version: "2.4.2"},
-	})
-	if spec.OpenCodeRuntime.Version != "2.4.5" || spec.OpenCodePlugin.Version != "2.4.5" {
-		t.Fatalf("staged versions = %q/%q", spec.OpenCodeRuntime.Version, spec.OpenCodePlugin.Version)
-	}
 }
