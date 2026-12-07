@@ -406,7 +406,19 @@ func claimUnnumberedCompletionState(current *AgentExecution, event *agentctl.Age
 	claim.readyPayload.AttemptID = event.AttemptID
 	claim.readyPayload.PromptGeneration = 0
 	copyDeliveryTerminalIdentity(&claim.readyPayload, event, current)
+	claim.readyPayload.NativeAsyncCompletion = isNativeAsyncIdleCompletion(event)
 	return claim
+}
+
+// isNativeAsyncIdleCompletion identifies the live, successful idle terminal
+// emitted when an asynchronous native output turn ends. Recovered terminals and
+// dispatched completions keep the submission-bound workflow path.
+func isNativeAsyncIdleCompletion(event *agentctl.AgentEvent) bool {
+	if event == nil || event.Recovered || event.PromptGeneration != 0 ||
+		event.DeliverySubmissionID != "" || event.DeliveryStreamID == "" || event.DeliverySequence == 0 {
+		return false
+	}
+	return streams.IsSyntheticAsyncTurnIdle(event.Data)
 }
 
 func (m *Manager) claimNumberedPromptCompletion(
