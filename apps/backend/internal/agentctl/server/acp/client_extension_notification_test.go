@@ -70,8 +70,13 @@ func TestClientDefaultRejectsCopilotVendorNotification(t *testing.T) {
 	})
 
 	got := make(chan string, 1)
+	barrier := make(chan struct{})
 	_ = NewClientSideConnectionWithLogger(
 		NewClient(WithExtensionNotificationHandler(func(method string, _ json.RawMessage) {
+			if method == "_barrier" {
+				close(barrier)
+				return
+			}
 			got <- method
 		})),
 		clientToAgentWriter,
@@ -87,16 +92,19 @@ func TestClientDefaultRejectsCopilotVendorNotification(t *testing.T) {
 		t.Fatalf("write vendor notification: %v", err)
 	}
 
-	// A standard request after the notification acts as an ordering barrier.
+	// This notification shares the SDK queue with extension notifications.
 	if err := writeJSONRPCLine(agentToClientWriter, map[string]any{
 		"jsonrpc": "2.0",
-		"id":      9,
-		"method":  "fs/read_text_file",
-		"params":  map[string]any{"sessionId": "s-1", "path": "/tmp/test.txt"},
+		"method":  "_barrier",
+		"params":  map[string]any{},
 	}); err != nil {
-		t.Fatalf("write barrier request: %v", err)
+		t.Fatalf("write barrier notification: %v", err)
 	}
-	_ = readJSONRPCLine(t, clientToAgentReader)
+	select {
+	case <-barrier:
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for notification barrier")
+	}
 
 	select {
 	case method := <-got:
