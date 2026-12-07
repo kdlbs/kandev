@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 )
 
@@ -67,6 +68,10 @@ type Adapter struct {
 	codexRefreshURL  string
 	httpClient       *http.Client
 	logf             func(format string, args ...any)
+
+	pendingMu     sync.Mutex
+	pendingClaude map[string]pendingClaudeRefresh
+	pendingCodex  map[string]pendingCodexRefresh
 }
 
 // New creates an adapter over the host home directory and the fixed provider

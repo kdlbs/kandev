@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -155,7 +156,9 @@ func TestAdapterHasClaudeSubscription(t *testing.T) {
 func TestAdapterClaudeRefreshCommitFailureIsVisible(t *testing.T) {
 	home := t.TempDir()
 	path := writeClaudeLogin(t, home, defaultClaudeOAuth(time.Now().Add(-time.Hour).UnixMilli()))
+	var refreshes atomic.Int32
 	refreshSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		refreshes.Add(1)
 		if err := os.WriteFile(path, []byte("{"), 0o600); err != nil {
 			t.Errorf("corrupt login: %v", err)
 		}
@@ -171,4 +174,16 @@ func TestAdapterClaudeRefreshCommitFailureIsVisible(t *testing.T) {
 	}
 	assertNoSentinels(t, "error", err.Error())
 	assertNoSentinels(t, "logs", logs.String())
+
+	writeClaudeLogin(t, home, defaultClaudeOAuth(time.Now().Add(-time.Hour).UnixMilli()))
+	credential, err := adapter.ResolveClaude(t.Context())
+	if err != nil || credential.AccessToken != "claude-new-access" {
+		t.Fatalf("retried commit = %+v, %v", credential, err)
+	}
+	if got := refreshes.Load(); got != 1 {
+		t.Fatalf("refresh exchanges = %d, want the retained pair committed without another exchange", got)
+	}
+	if oauth := readJSONFile(t, path)["claudeAiOauth"].(map[string]any); oauth["accessToken"] != "claude-new-access" {
+		t.Fatalf("retained pair not written back: %+v", oauth)
+	}
 }

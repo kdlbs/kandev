@@ -13,6 +13,11 @@ type claudeCredentials struct {
 	ClaudeAiOauth *claudeOAuthToken `json:"claudeAiOauth"`
 }
 
+type pendingClaudeRefresh struct {
+	observed  claudeOAuthToken
+	refreshed claudeOAuthToken
+}
+
 type claudeOAuthToken struct {
 	AccessToken      string `json:"accessToken"`
 	RefreshToken     string `json:"refreshToken,omitempty"`
@@ -42,6 +47,9 @@ func (a *Adapter) HasClaudeSubscription() bool {
 // refreshes and persists a login that is expired or inside the expiry margin.
 func (a *Adapter) ResolveClaude(ctx context.Context) (ClaudeCredential, error) {
 	path := a.ClaudeCredentialsPath()
+	if credential, ok := a.retryPendingClaude(path); ok {
+		return credential, nil
+	}
 	creds, err := readClaudeCredentials(path)
 	if err != nil {
 		return ClaudeCredential{}, err
@@ -94,11 +102,13 @@ func (a *Adapter) commitClaudeRefresh(
 	data, err := os.ReadFile(path)
 	if err != nil {
 		a.logError("claude usage: read refreshed login: %v\n", err)
+		a.rememberPendingClaude(path, observed, refreshed)
 		return ClaudeCredential{}, errors.New("claude login could not be updated after refresh")
 	}
 	var root map[string]any
 	if err := json.Unmarshal(data, &root); err != nil {
 		a.logError("claude usage: parse refreshed login: %v\n", err)
+		a.rememberPendingClaude(path, observed, refreshed)
 		return ClaudeCredential{}, errors.New("claude login could not be updated after refresh")
 	}
 	oauth, _ := root["claudeAiOauth"].(map[string]any)
@@ -115,20 +125,63 @@ func (a *Adapter) commitClaudeRefresh(
 	out, err := json.MarshalIndent(root, "", "  ")
 	if err != nil {
 		a.logError("claude usage: encode refreshed login: %v\n", err)
+		a.rememberPendingClaude(path, observed, refreshed)
 		return ClaudeCredential{}, errors.New("claude login could not be encoded after refresh")
 	}
 	live, committed, err := commitFileSnapshot(path, data, out, 0o600)
 	if err != nil {
 		a.logError("claude usage: persist refreshed token: %v\n", err)
+		a.rememberPendingClaude(path, observed, refreshed)
 		return ClaudeCredential{}, errors.New("claude login could not be persisted after refresh")
 	}
 	if !committed {
+		a.clearPendingClaude(path)
 		if current := claudeCredentialFromFile(live); current.AccessToken != "" {
 			return current, nil
 		}
 		return ClaudeCredential{}, errors.New("claude login changed while refreshing")
 	}
+	a.clearPendingClaude(path)
 	return claudeCredential(refreshed), nil
+}
+
+func (a *Adapter) rememberPendingClaude(path string, observed, refreshed *claudeOAuthToken) {
+	a.pendingMu.Lock()
+	defer a.pendingMu.Unlock()
+	if a.pendingClaude == nil {
+		a.pendingClaude = make(map[string]pendingClaudeRefresh)
+	}
+	a.pendingClaude[path] = pendingClaudeRefresh{observed: *observed, refreshed: *refreshed}
+}
+
+func (a *Adapter) clearPendingClaude(path string) {
+	a.pendingMu.Lock()
+	defer a.pendingMu.Unlock()
+	delete(a.pendingClaude, path)
+}
+
+func (a *Adapter) retryPendingClaude(path string) (ClaudeCredential, bool) {
+	a.pendingMu.Lock()
+	pending, ok := a.pendingClaude[path]
+	a.pendingMu.Unlock()
+	if !ok {
+		return ClaudeCredential{}, false
+	}
+	creds, err := readClaudeCredentials(path)
+	if err != nil || creds.ClaudeAiOauth == nil {
+		return claudeCredential(&pending.refreshed), true
+	}
+	if creds.ClaudeAiOauth.AccessToken != pending.observed.AccessToken ||
+		creds.ClaudeAiOauth.RefreshToken != pending.observed.RefreshToken {
+		a.clearPendingClaude(path)
+		return ClaudeCredential{}, false
+	}
+	credential, err := a.commitClaudeRefresh(&pending.observed, &pending.refreshed)
+	if err != nil {
+		return claudeCredential(&pending.refreshed), true
+	}
+	a.clearPendingClaude(path)
+	return credential, true
 }
 
 func claudeSnapshotMatches(oauth map[string]any, observed *claudeOAuthToken) bool {

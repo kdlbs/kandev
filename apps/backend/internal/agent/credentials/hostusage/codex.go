@@ -11,6 +11,11 @@ import (
 
 const codexOAuthClientID = "app_EMoamEEZ73f0CkXaXp7hrann"
 
+type pendingCodexRefresh struct {
+	observed  codexAuthTokens
+	refreshed codexAuthTokens
+}
+
 type codexAuthTokens struct {
 	IDToken      string `json:"id_token"`
 	AccessToken  string `json:"access_token"`
@@ -46,6 +51,9 @@ func (a *Adapter) HasCodexSubscription() bool {
 // ResolveCodex returns the current ChatGPT access token and account metadata.
 func (a *Adapter) ResolveCodex(_ context.Context) (CodexCredential, error) {
 	path := a.CodexAuthPath()
+	if credential, ok := a.retryPendingCodex(path); ok {
+		return credential, nil
+	}
 	auth, err := readCodexAuth(path)
 	if err != nil {
 		return CodexCredential{}, err
@@ -64,6 +72,9 @@ func (a *Adapter) RefreshCodex(
 	rejectedAccessToken string,
 ) (CodexCredential, error) {
 	path := a.CodexAuthPath()
+	if credential, ok := a.retryPendingCodex(path); ok {
+		return credential, nil
+	}
 	auth, err := readCodexAuth(path)
 	if err != nil {
 		return CodexCredential{}, err
@@ -125,11 +136,13 @@ func (a *Adapter) commitCodexRefresh(
 	data, err := os.ReadFile(path)
 	if err != nil {
 		a.logError("codex usage: read refreshed auth: %v\n", err)
+		a.rememberPendingCodex(path, observed, refreshed)
 		return CodexCredential{}, errors.New("codex login could not be updated after refresh")
 	}
 	var root map[string]any
 	if err := json.Unmarshal(data, &root); err != nil {
 		a.logError("codex usage: parse refreshed auth: %v\n", err)
+		a.rememberPendingCodex(path, observed, refreshed)
 		return CodexCredential{}, errors.New("codex login could not be updated after refresh")
 	}
 	tokens, _ := root["tokens"].(map[string]any)
@@ -148,20 +161,63 @@ func (a *Adapter) commitCodexRefresh(
 	out, err := json.MarshalIndent(root, "", "  ")
 	if err != nil {
 		a.logError("codex usage: encode refreshed auth: %v\n", err)
+		a.rememberPendingCodex(path, observed, refreshed)
 		return CodexCredential{}, errors.New("codex login could not be encoded after refresh")
 	}
 	live, committed, err := commitFileSnapshot(path, data, out, 0o600)
 	if err != nil {
 		a.logError("codex usage: persist refreshed tokens: %v\n", err)
+		a.rememberPendingCodex(path, observed, refreshed)
 		return CodexCredential{}, errors.New("codex login could not be persisted after refresh")
 	}
 	if !committed {
+		a.clearPendingCodex(path)
 		if current := codexCredentialFromFile(live); current.AccessToken != "" {
 			return current, nil
 		}
 		return CodexCredential{}, errors.New("codex login changed while refreshing")
 	}
+	a.clearPendingCodex(path)
 	return codexCredential(refreshed), nil
+}
+
+func (a *Adapter) rememberPendingCodex(path string, observed, refreshed *codexAuthTokens) {
+	a.pendingMu.Lock()
+	defer a.pendingMu.Unlock()
+	if a.pendingCodex == nil {
+		a.pendingCodex = make(map[string]pendingCodexRefresh)
+	}
+	a.pendingCodex[path] = pendingCodexRefresh{observed: *observed, refreshed: *refreshed}
+}
+
+func (a *Adapter) clearPendingCodex(path string) {
+	a.pendingMu.Lock()
+	defer a.pendingMu.Unlock()
+	delete(a.pendingCodex, path)
+}
+
+func (a *Adapter) retryPendingCodex(path string) (CodexCredential, bool) {
+	a.pendingMu.Lock()
+	pending, ok := a.pendingCodex[path]
+	a.pendingMu.Unlock()
+	if !ok {
+		return CodexCredential{}, false
+	}
+	auth, err := readCodexAuth(path)
+	if err != nil || auth.Tokens == nil {
+		return codexCredential(&pending.refreshed), true
+	}
+	if auth.Tokens.AccessToken != pending.observed.AccessToken ||
+		auth.Tokens.RefreshToken != pending.observed.RefreshToken {
+		a.clearPendingCodex(path)
+		return CodexCredential{}, false
+	}
+	credential, err := a.commitCodexRefresh(&pending.observed, &pending.refreshed)
+	if err != nil {
+		return codexCredential(&pending.refreshed), true
+	}
+	a.clearPendingCodex(path)
+	return credential, true
 }
 
 func codexSnapshotMatches(tokens map[string]any, observed *codexAuthTokens) bool {

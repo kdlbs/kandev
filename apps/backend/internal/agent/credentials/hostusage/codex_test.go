@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"sync/atomic"
 	"testing"
 )
 
@@ -181,7 +182,9 @@ func TestAdapterHasCodexSubscription(t *testing.T) {
 func TestAdapterCodexRefreshCommitFailureIsVisible(t *testing.T) {
 	home := t.TempDir()
 	path := writeCodexLogin(t, home, defaultCodexAuth())
+	var refreshes atomic.Int32
 	refreshSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		refreshes.Add(1)
 		if err := os.WriteFile(path, []byte("{"), 0o600); err != nil {
 			t.Errorf("corrupt login: %v", err)
 		}
@@ -197,4 +200,16 @@ func TestAdapterCodexRefreshCommitFailureIsVisible(t *testing.T) {
 	}
 	assertNoSentinels(t, "error", err.Error())
 	assertNoSentinels(t, "logs", logs.String())
+
+	writeCodexLogin(t, home, defaultCodexAuth())
+	credential, err := adapter.ResolveCodex(t.Context())
+	if err != nil || credential.AccessToken != "codex-new-access" {
+		t.Fatalf("retried commit = %+v, %v", credential, err)
+	}
+	if got := refreshes.Load(); got != 1 {
+		t.Fatalf("refresh exchanges = %d, want the retained pair committed without another exchange", got)
+	}
+	if tokens := readJSONFile(t, path)["tokens"].(map[string]any); tokens["access_token"] != "codex-new-access" {
+		t.Fatalf("retained pair not written back: %+v", tokens)
+	}
 }
