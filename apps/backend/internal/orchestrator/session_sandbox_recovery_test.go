@@ -124,38 +124,70 @@ func TestPassiveSandboxIdleSuspensionPreservesSession(t *testing.T) {
 }
 
 // @covers AC-EXECUTORS-K8S-SANDBOX-001.4
+func TestPassiveSandboxAgentStoppedIdleSuspensionPreservesSession(t *testing.T) {
+	svc, repo, launches := newSandboxIdleResumeFixtureWithState(t, kubeexecutor.SandboxKind, models.ExecutorIdleSuspensionAgentStopped)
+	ctx := t.Context()
+	beforeSession, err := repo.GetTaskSession(ctx, "session1")
+	require.NoError(t, err)
+	beforeRuntime, err := repo.GetExecutorRunningBySessionID(ctx, "session1")
+	require.NoError(t, err)
+
+	response, err := svc.LaunchSession(ctx, &LaunchSessionRequest{
+		TaskID: "task1", SessionID: "session1", Intent: IntentResume, ActivationSource: LaunchActivationSourceSessionOpen,
+	})
+	require.NoError(t, err)
+	require.True(t, response.Success)
+	require.Equal(t, activationDispositionSuppressed, response.ActivationDisposition)
+	require.Equal(t, autoResumeBlockedStoppedSandbox, response.ActivationReason)
+
+	afterSession, err := repo.GetTaskSession(ctx, "session1")
+	require.NoError(t, err)
+	require.Equal(t, beforeSession, afterSession)
+	afterRuntime, err := repo.GetExecutorRunningBySessionID(ctx, "session1")
+	require.NoError(t, err)
+	require.Equal(t, beforeRuntime, afterRuntime)
+	require.Equal(t, 0, *launches)
+}
+
+// @covers AC-EXECUTORS-K8S-SANDBOX-001.4
 func TestPassiveSandboxIdleSuspensionRetainsActionableResume(t *testing.T) {
-	for _, origin := range []launchOrigin{launchOriginManual, launchOriginAutomatic} {
-		t.Run(string(origin), func(t *testing.T) {
-			svc, repo, launches := newSandboxIdleResumeFixture(t, kubeexecutor.SandboxKind)
-			response, err := svc.LaunchSession(t.Context(), &LaunchSessionRequest{
-				TaskID: "task1", SessionID: "session1", Intent: IntentResume, ActivationSource: LaunchActivationSourceSessionFocus,
-			})
-			require.NoError(t, err)
-			require.Equal(t, activationDispositionSuppressed, response.ActivationDisposition)
-			var execution *executor.TaskExecution
-			if origin == launchOriginManual {
-				response, err = svc.LaunchSession(t.Context(), &LaunchSessionRequest{
-					TaskID: "task1", SessionID: "session1", Intent: IntentResume, ActivationSource: LaunchActivationSourceUserAction,
+	for _, suspensionState := range []string{models.ExecutorIdleSuspensionSuspended, models.ExecutorIdleSuspensionAgentStopped} {
+		for _, origin := range []launchOrigin{launchOriginManual, launchOriginAutomatic} {
+			t.Run(suspensionState+"/"+string(origin), func(t *testing.T) {
+				svc, repo, launches := newSandboxIdleResumeFixtureWithState(t, kubeexecutor.SandboxKind, suspensionState)
+				response, err := svc.LaunchSession(t.Context(), &LaunchSessionRequest{
+					TaskID: "task1", SessionID: "session1", Intent: IntentResume, ActivationSource: LaunchActivationSourceSessionFocus,
 				})
 				require.NoError(t, err)
-				require.True(t, response.Success)
-			} else {
-				// Actionable event wake uses automatic admission without passive browser access.
-				execution, err = svc.ResumeTaskSessionWithOptions(t.Context(), "task1", "session1", executor.ResumeOptions{Origin: string(origin)})
+				require.Equal(t, activationDispositionSuppressed, response.ActivationDisposition)
+				var execution *executor.TaskExecution
+				if origin == launchOriginManual {
+					response, err = svc.LaunchSession(t.Context(), &LaunchSessionRequest{
+						TaskID: "task1", SessionID: "session1", Intent: IntentResume, ActivationSource: LaunchActivationSourceUserAction,
+					})
+					require.NoError(t, err)
+					require.True(t, response.Success)
+				} else {
+					// Actionable event wake uses automatic admission without passive browser access.
+					execution, err = svc.ResumeTaskSessionWithOptions(t.Context(), "task1", "session1", executor.ResumeOptions{Origin: string(origin)})
+					require.NoError(t, err)
+					require.NotNil(t, execution)
+				}
+				require.Equal(t, 1, *launches)
+				after, err := repo.GetTaskSession(t.Context(), "session1")
 				require.NoError(t, err)
-				require.NotNil(t, execution)
-			}
-			require.Equal(t, 1, *launches)
-			after, err := repo.GetTaskSession(t.Context(), "session1")
-			require.NoError(t, err)
-			require.Equal(t, "native-conversation", after.DownstreamACPSessionID)
-			require.Equal(t, "environment", after.TaskEnvironmentID)
-		})
+				require.Equal(t, "native-conversation", after.DownstreamACPSessionID)
+				require.Equal(t, "environment", after.TaskEnvironmentID)
+			})
+		}
 	}
 }
 
 func newSandboxIdleResumeFixture(t *testing.T, rootKind string) (*Service, *sqliterepo.Repository, *int) {
+	return newSandboxIdleResumeFixtureWithState(t, rootKind, models.ExecutorIdleSuspensionSuspended)
+}
+
+func newSandboxIdleResumeFixtureWithState(t *testing.T, rootKind, idleSuspensionState string) (*Service, *sqliterepo.Repository, *int) {
 	t.Helper()
 	ctx := t.Context()
 	repo := setupTestRepo(t)
@@ -180,7 +212,7 @@ func newSandboxIdleResumeFixture(t *testing.T, rootKind string) (*Service, *sqli
 	require.NoError(t, repo.UpsertExecutorRunning(ctx, &models.ExecutorRunning{
 		ID: "session1", SessionID: "session1", TaskID: "task1", AgentExecutionID: "execution-before",
 		ExecutorID: "executor-kubernetes", Runtime: agentruntime.RuntimeKubernetes, Status: models.ExecutorRunningStatusStopped,
-		IdleSuspensionState: models.ExecutorIdleSuspensionSuspended, Resumable: true, ResumeToken: "native-conversation", CreatedAt: now, UpdatedAt: now,
+		IdleSuspensionState: idleSuspensionState, Resumable: true, ResumeToken: "native-conversation", CreatedAt: now, UpdatedAt: now,
 		Metadata: sandboxIdleResumeMetadata(t),
 	}))
 	launches := 0

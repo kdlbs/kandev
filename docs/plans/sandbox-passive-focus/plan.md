@@ -30,3 +30,9 @@ Use SQLite-backed launch regressions and existing Sandbox transition tests. Do n
 ## Delivery result
 
 Work order 01 is complete. The focused orchestrator and Sandbox lifecycle race tests, changed-file Go lint, public-doc checks, and specification checks passed. Two initial independent Ship reviews found no actionable issue. Post-publication CodeRabbit feedback led to the focused admission and documentation repairs recorded in the work order; the real browser/controller validation gap remains explicit. The work order records the original failing regression and the local verification limits. Publication follows local verification; shared-dev was not modified.
+
+## Maintainer review correction
+
+Passive activation now also stays suppressed while a Sandbox runtime row records `agent_stopped`. The idle-parking lifecycle can persist this state after it stops the agent and before it completes the Sandbox suspension. This closes the session-open failure window and preserves explicit Resume and actionable event wake. The correction implements the existing Sandbox activation contract in `AC-EXECUTORS-K8S-SANDBOX-001.4`; it does not change the public behavior or require a new specification.
+
+Work order 01 records the regression proof, the unchanged session and runtime state assertions, the manual and automatic activation controls, and the focused verification results.

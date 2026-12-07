@@ -22,7 +22,9 @@ func (s *Service) stoppedSandboxRequiresActivation(ctx context.Context, session 
 		if errors.Is(err, models.ErrExecutorRunningNotFound) {
 			return false
 		}
-		if err == nil && (running == nil || running.IdleSuspensionState != models.ExecutorIdleSuspensionSuspended) {
+		if err == nil && (running == nil ||
+			(running.IdleSuspensionState != models.ExecutorIdleSuspensionSuspended &&
+				running.IdleSuspensionState != models.ExecutorIdleSuspensionAgentStopped)) {
 			return false
 		}
 		// Unreadable provenance cannot authorize passive Sandbox activation.

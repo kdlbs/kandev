@@ -71,3 +71,37 @@ Public guidance now tells users to send a message for a waiting conversation and
 A real patched browser/controller acceptance run remains unverified. The maintained Kind fixture explicitly requires Linux/x64 (`requireSupportedHost` in `apps/web/e2e/fixtures/kubernetes-tools.ts`); this execution host is macOS/ARM64. No unsupported fixture bypass, shared-dev change, or new test infrastructure was introduced to claim that evidence. The review's end-to-end suggestion remains a validation follow-up for a supported isolated runner; implementation completion here refers to the local source repair and focused verification, not completed live acceptance.
 
 Post-review verification: the expanded orchestrator race selection passed (8.277s), changed-package Go lint passed with zero issues, public-doc validator tests passed (63 tests), all 57 public pages validated, and the documentation catalog/specification and diff checks passed. The unchanged Sandbox lifecycle race result above remains applicable because no lifecycle/runtime code changed in this remediation.
+
+## Maintainer review correction
+
+The passive activation guard now also blocks a Sandbox runtime row in the persisted `agent_stopped` state. The idle-parking lifecycle can write this state after stopping the agent and before it completes the Sandbox suspension. A SQLite-backed `LaunchSession` regression checks successful suppression, zero agent launches, and equal session and runtime records before and after the request. The actionable Resume test also covers manual and automatic activation from both `agent_stopped` and `suspended` rows.
+
+This implements the existing `AC-EXECUTORS-K8S-SANDBOX-001.4` contract. The user-visible behavior and public guidance do not change, so no requirement, system-design, or public-guide update is needed.
+
+### Review correction verification
+
+From `apps/backend`, the pre-fix regression failed as expected with `workspace Sandbox is paused`:
+
+```sh
+go test -p=2 -trimpath -run '^TestPassiveSandboxAgentStoppedIdleSuspensionPreservesSession$' ./internal/orchestrator -count=1 -timeout=5m
+```
+
+After the guard change, the focused Sandbox and actionable Resume tests passed in 2.290s:
+
+```sh
+go test -p=2 -trimpath -run '^(TestPassiveSandboxAgentStoppedIdleSuspensionPreservesSession|TestPassiveSandboxIdleSuspensionRetainsActionableResume)$' ./internal/orchestrator -count=1 -timeout=5m
+```
+
+The expanded race-enabled orchestrator selection passed in 10.262s:
+
+```sh
+go test -p=2 -trimpath -race ./internal/orchestrator -run 'TestPassiveSandbox|TestFocusTaskSession|TestIdleSuspensionResumeShortcut|TestSessionOpenRecovery|TestIdleFocusResumeRequiresExactDispatchClaim|TestDeferredIdleFocusResume' -count=1 -timeout=5m
+```
+
+Changed-file Go lint passed with zero issues. The first two attempts exceeded the local package-loading timeout while other worktrees were building; the retry passed after the Go cache warmed. The command was:
+
+```sh
+bash scripts/lint-go-changed apps/backend/internal/orchestrator/session_sandbox_recovery.go apps/backend/internal/orchestrator/session_sandbox_recovery_test.go
+```
+
+`git diff --check` passed.
