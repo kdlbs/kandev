@@ -124,9 +124,11 @@ A hidden button does not enforce management. Authenticated desktop tests use the
 
 ## Results
 
+PR remediation: reopen the existing Tools disclosure for a newly arriving MCP credential error even when another attention condition persists, while honoring later manual collapse and field edits. Keep the current desktop/phone composition. Extend the existing disclosure case and both shared browser journeys with denied-run hydration and causal save/usage/deletion response waits. Record the specification-linter test outcome explicitly. Focused rendered checks passed: 16 tests in the two affected frontend files, four desktop journeys (35.9s), and four phone journeys (36.9s). Full web lint and canonical typecheck passed. `python3 scripts/lint-spec-files.test.py` passed all 36 tests. Exact frontend commands are in the [PR remediation results](plan.md#pr-remediation-results); the managed desktop and phone commands below were rerun for the MCP-only specs with a fresh build followed by freshness-checked `--no-build`.
+
 Implemented Shared ownership/policy labels, manager-only editing with retained selection access, missing-reference preservation/deletion labels, localized safe MCP/input failures, correct automation MCP source/recovery, and 44px phone/coarse-pointer options. The existing editor Save ownership stays intact. All supported locales have matching keys.
 
-Final rendered evidence: four new desktop cases passed (1.0m), and eight phone cases passed (1.6m: four new plus four existing Shared-secret cases). The original four desktop Shared-secret cases also passed before the final MCP-only presentation corrections. Final screenshots were visually checked against UI-01/02/03: stacked phone fields, complete ownership/policy text, visible Save, disabled read-only metadata, safe unavailable context, and unchanged accepted-setup explanation. Phone assertions measure the picker trigger and Shared option at least 44 CSS pixels high.
+Original implementation rendered evidence: four new desktop cases passed (1.0m), and eight phone cases passed (1.6m: four new plus four existing Shared-secret cases). The original four desktop Shared-secret cases also passed before the final MCP-only presentation corrections. Final screenshots were visually checked against UI-01/02/03: stacked phone fields, complete ownership/policy text, visible Save, disabled read-only metadata, safe unavailable context, and unchanged accepted-setup explanation. Phone assertions measure the picker trigger and Shared option at least 44 CSS pixels high.
 
 The native automation journey saves an enabled repo-free automation as collaborator, narrows policy, triggers a real admitted failed firing with no task/session/turn or added use, restores policy, then triggers a distinct successful firing with actual saved-creator/run/input use attribution. There is no separate manual retry API. Live-update UI-03 presentation uses intercepted session state; actual rejection and persisted safe context are covered by backend/lifecycle integration. Stale-403 UI handling and backend permission rejection are also separate checks, not one end-to-end authorization history.
 
@@ -134,10 +136,10 @@ Commands passed from repository root:
 
 ```bash
 scripts/run-quiet e2e --summary -- env GOCACHE=/private/tmp/kandev-shared-mcp-go-cache TMPDIR=/private/tmp mise exec -- pnpm --dir apps/web e2e:run --host --project auth tests/auth/mcp-shared-secrets.spec.ts
-scripts/run-quiet e2e --summary -- env GOCACHE=/private/tmp/kandev-shared-mcp-go-cache TMPDIR=/private/tmp mise exec -- pnpm --dir apps/web e2e:run --host --no-build --project mobile-chrome tests/auth/mobile-shared-secrets.spec.ts tests/auth/mobile-mcp-shared-secrets.spec.ts
+scripts/run-quiet e2e --summary -- env GOCACHE=/private/tmp/kandev-shared-mcp-go-cache TMPDIR=/private/tmp mise exec -- pnpm --dir apps/web e2e:run --host --no-build --project mobile-chrome tests/auth/mobile-mcp-shared-secrets.spec.ts
 ```
 
-Final unit command from `apps/web` passed 78 tests in eight files:
+Original implementation unit command from `apps/web` passed 78 tests in eight files:
 
 ```bash
 mise exec -- pnpm exec vitest run components/settings/workspaces/mcp-definition-form.test.tsx components/settings/secret-delete-error.test.ts components/settings/secrets-delete-dialog.test.tsx components/task/chat/mcp-explorer/mcp-selection-presentation.test.ts components/automations/automation-credentials.test.tsx components/automations/automation-agent-tools-section.test.tsx components/automations/automation-editor-groups.test.tsx components/automations/automation-editor-save.test.ts
@@ -147,4 +149,4 @@ Full web lint and canonical `pnpm run typecheck` passed; affected checks passed 
 
 Public guides updated: `team-access.md` serves workspace administrators configuring access and Shared MCPs; `automation-and-mcp.md` serves automation authors/executor administrators configuring and diagnosing delivery. Public-doc validation passed for all 57 pages. Broader check failures/limits are recorded in the plan.
 
-No Kubernetes-specific or live-provider connection/tool-invocation result is claimed; the plan records the bounded transport evidence. Screenshots are local verification artifacts and are excluded from the proposed diff. A future PR still needs a fresh HTTPS Markdown screenshot attachment under its Screenshots section.
+No Kubernetes-specific or live-provider connection/tool-invocation result is claimed; the plan records the bounded transport evidence. Screenshots are local verification artifacts and are excluded from the proposed diff. PR #5773 includes commit-pinned HTTPS screenshots under its Screenshots section.

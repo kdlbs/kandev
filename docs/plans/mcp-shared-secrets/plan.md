@@ -149,6 +149,31 @@ Before runtime work relies on the old admission guard, establish the deliver -> 
 
 ## Verification results
 
+PR remediation implementation and local scoped verification are complete. Existing fixtures and work orders cover:
+
+- Task 02: settle MCP preparation failures as known-unsent before the correlated failure callback; cover runtime- and caller-admitted initial delivery. Extend launch failure controls to non-secret resolver errors.
+- Task 03: omit creation templates for existing normal-task targets and ignore stale continuation pointers under new-task policy.
+- Task 04: reveal newly arriving credential errors despite existing attention state, preserve manual collapse during edits, await causal browser responses, and check denied-run detail after reload.
+- Correct the existing design mapping table, Shared-only audit wording, and transport-before-secret sequence. Record the previously missing specification-linter test result.
+- Retain the documented conservative audit boundary: a Shared value returned by the secrets resolver keeps its use row even if later preparation aborts. A use row is not evidence of provider acceptance. Do not add a staged delivery ledger or delete exposure history.
+
+The original implementation results below remain historical evidence for unchanged paths.
+
+### PR remediation results
+
+The new target-selection, initial-settlement, and disclosure assertions first failed against the previous implementation. Focused race checks passed for lifecycle (13.822s), backendapp (4.156s), and orchestrator (3.924s):
+
+```bash
+GOCACHE=/private/tmp/kandev-shared-mcp-go-cache TMPDIR=/private/tmp GOMAXPROCS=2 mise exec -- go -C apps/backend test -p=2 -trimpath -tags fts5 -race ./internal/agent/runtime/lifecycle ./internal/backendapp ./internal/orchestrator -run '^TestUndeliveredInitialPrompt|^TestSharedMCP|^TestAutomationMCPCredential|^TestAutomationCredential|^TestCredentialValidator|^TestUndeliveredPromptDispatch$' -count=1 -timeout=3m
+mise exec -- pnpm --dir apps/web exec vitest run components/automations/automation-agent-tools-section.test.tsx components/automations/automation-credentials.test.tsx
+```
+
+Both frontend files passed (16 tests). Full web lint and canonical typecheck passed. Changed-Go lint passed with zero issues. `python3 scripts/lint-spec-files.test.py` passed all 36 tests; specification validation and all-spec lint passed. The fresh managed desktop run passed all four cases (35.9s), and the freshness-checked phone run passed all four cases (36.9s), including denied-run detail after reload and causal settings waits; Task 04 records the commands. The disclosure change is shared state behavior with no viewport-specific layout or interaction change; its focused rendered regression proves reopening and manual collapse.
+
+The contribution scope review found no unnecessary production, test, or document changes after trimming reviewer-provenance prose. No public-guide change is needed: remediation restores the existing continuation and failure contracts. Final-head combined-tree validation, hosted checks, and automated-review dispositions are tracked in PR #5773; local success does not establish merge readiness.
+
+### Original implementation results
+
 Implementation and scoped verification are complete on local macOS arm64 with the pinned Go 1.26.0 toolchain and single-worker managed browser runs. Broader repository checks are not all green; the limits below are separate from the feature evidence.
 
 | Check | Observed result |
@@ -174,7 +199,7 @@ Remaining broad-check limits:
 - Classic root `make typecheck` exhausted the Node heap at default and 8 GiB limits. The canonical web typecheck (`tsrs`) passed; the root aggregate remains failed.
 - The full web unit run was stopped after disk exhaustion. Isolated unchanged tooling suites reproduced two failures (`vitest-ci-sequencer.test.ts` runner integration and `native-catalog.test.ts` native IDs), with 29 passing tests. Their fixtures, implementations, configuration, and dependency lockfile are unchanged; no unrelated tooling repair is included.
 - `make test-cli test-scripts` passed all five CLI tests, then the script target stopped at the unchanged `dev-prod-db-path.test.sh` Windows Make-variable-home expectation. The script target is not claimed green.
-- Hosted CI, upstream acceptance, Kubernetes-specific transport, actual provider connection/tool invocation, release, and deployment remain unverified. A future PR needs a fresh HTTPS screenshot attachment and explicit disclosure of the two compatibility changes; resolving issue #5728's later phases is outside this package.
+- Hosted CI, upstream acceptance, Kubernetes-specific transport, actual provider connection/tool invocation, release, and deployment remain unverified. PR #5773 includes commit-pinned HTTPS screenshots and discloses both compatibility changes; resolving issue #5728's later phases is outside this package.
 
 
 ## Execution refresh: December 7, 2026

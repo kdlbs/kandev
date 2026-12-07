@@ -162,20 +162,30 @@ describe("AgentToolsDisclosure", () => {
     expect(isExpanded()).toBe("false");
   });
 
-  it.each(["save", "credential"])("opens for a %s problem after the editor loaded", (kind) => {
-    const { rerender } = renderDisclosure(form());
-    expect(isExpanded()).toBe("false");
-    const error =
-      kind === "credential"
-        ? { field: "Authorization", source: "MCP portal-shared", target: "mcpSelection" as const }
-        : undefined;
-    rerender(disclosure(form(), kind === "save", [GROUP], error));
-    expect(isExpanded()).toBe("true");
-    if (error)
-      expect(screen.getByRole("alert").textContent).toContain(
-        "Authorization from MCP server portal-shared is unavailable.",
+  it.each(["save", "credential", "credential with another problem"])(
+    "opens for a %s problem after the editor loaded",
+    (kind) => {
+      const priorProblem = kind === "credential with another problem";
+      const { rerender } = renderDisclosure(form(), priorProblem);
+      if (priorProblem) fireEvent.click(toolsToggle());
+      expect(isExpanded()).toBe("false");
+      const error =
+        kind !== "save"
+          ? { field: "Authorization", source: "MCP portal-shared", target: "mcpSelection" as const }
+          : undefined;
+      rerender(disclosure(form(), kind === "save" || priorProblem, [GROUP], error));
+      expect(isExpanded()).toBe("true");
+      if (error)
+        expect(screen.getByRole("alert").textContent).toContain(
+          "Authorization from MCP server portal-shared is unavailable.",
+        );
+      fireEvent.click(toolsToggle());
+      rerender(
+        disclosure(form({ name: "Edited" }), kind === "save" || priorProblem, [GROUP], error),
       );
-  });
+      expect(isExpanded()).toBe("false");
+    },
+  );
 
   it("says the tools could not load and opens to offer a retry", () => {
     mcpOptions.state.options = undefined;

@@ -64,12 +64,17 @@ export function isPluginToolsDirty(form: FormState, savedForm: FormState): boole
 }
 
 /** Opens once each time a problem appears, then follows the person's toggles. */
-function useAttentionDisclosure(needsAttention: boolean) {
+function useAttentionDisclosure(
+  needsAttention: boolean,
+  problem: AutomationCredentialError | null,
+) {
   const [open, setOpen] = useState(needsAttention);
   const [attention, setAttention] = useState(needsAttention);
-  if (attention !== needsAttention) {
+  const [seenProblem, setSeenProblem] = useState(problem);
+  if (attention !== needsAttention || seenProblem !== problem) {
     setAttention(needsAttention);
-    if (needsAttention) setOpen(true);
+    setSeenProblem(problem);
+    if ((needsAttention && !attention) || (problem && problem !== seenProblem)) setOpen(true);
   }
   return [open, setOpen] as const;
 }
@@ -135,6 +140,7 @@ export function AgentToolsDisclosure({
       optionsState.error ||
       mcp.saveFailed ||
       (showPluginTools && pluginToolsNeedReview(savedForm, pluginTools)),
+    mcpError,
   );
   const summary = toolsSummary({ form, optionsState, showPluginTools, t, language: i18n.language });
   return (

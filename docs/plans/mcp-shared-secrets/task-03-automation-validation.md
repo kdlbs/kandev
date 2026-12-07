@@ -77,6 +77,8 @@ Before a run exists there is no real run/session ID; preflight must not manufact
 
 ## Results
 
+PR remediation: normal-task templates apply only before task creation. For an existing normal-task target, omit the current template contribution and validate the target's actual selections and session exclusions. Extend the real SQLite target regression with an unavailable template-only binding: continued task succeeds, a new task fails, and an unavailable actual target binding still fails. Apply the saved-task fallback only under reuse-thread policy. Preserve private-run contribution behavior. Focused race verification passed; see the [PR remediation results](plan.md#pr-remediation-results) for the exact command and package outcomes.
+
 Implemented validation through the effective resolver with saved creator, actual executor/profile transport policy, current candidate MCP contribution, and actual target task/session. Explicit empty targets prevent stale continuation pointers affecting new tasks. Native continuation and reserved retry both carry session exclusions; preflight writes no use record. Same-named personal profile choices remain separate.
 
 Focused checks passed for selected Shared preflight denial/allow, unselected invalid definitions, validate-only output/use boundaries, candidate changes/clears and native continuation/reserved retry target propagation. Real SQLite `TestAutomationMCPCredentialTargetSessionSelections` has opposite controls: exclusion permits an unavailable inherited binding, session-only selection rejects, and validation leaves zero uses.

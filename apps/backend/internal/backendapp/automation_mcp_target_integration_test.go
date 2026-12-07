@@ -47,6 +47,11 @@ func TestAutomationMCPCredentialTargetSessionSelections(t *testing.T) {
 	require.NoError(t, repo.ReplaceMCPSelections(ctx, mcpconfig.SelectionScopeTaskSession, rc.WorkspaceID, "session-only", []string{f.definition.ID}))
 	require.NoError(t, validator.ValidateAutomationCredentials(automation.WithCredentialTarget(collaborator, rc.TaskID, ""), a, nil))
 	require.ErrorIs(t, validator.ValidateAutomationCredentials(automation.WithCredentialTarget(collaborator, rc.TaskID, "session-only"), a, nil), automation.ErrCredentialsUnavailable)
+	a.TaskMode = automation.TaskModeNormalTask
+	a.MCPSelection = &automation.MCPSelection{DefinitionIDs: []string{f.definition.ID}}
+	require.NoError(t, validator.ValidateAutomationCredentials(automation.WithCredentialTarget(collaborator, rc.TaskID, ""), a, nil), "a creation template cannot add an unused credential to a continued normal task")
+	require.ErrorIs(t, validator.ValidateAutomationCredentials(automation.WithCredentialTarget(collaborator, "", ""), a, nil), automation.ErrCredentialsUnavailable, "new tasks must validate the current template")
+	require.ErrorIs(t, validator.ValidateAutomationCredentials(automation.WithCredentialTarget(collaborator, rc.TaskID, "session-only"), a, nil), automation.ErrCredentialsUnavailable, "actual target inputs remain required independently of the template")
 	uses, err := f.store.(secrets.SharedSecretStore).ListSharedSecretUses(ctx, f.secretID, rc.WorkspaceID, 10)
 	require.NoError(t, err)
 	require.Empty(t, uses, "target preflight never records runtime use")

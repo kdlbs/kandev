@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -194,20 +195,24 @@ func (e *sharedMCPCreatingExecutor) CreateInstance(_ context.Context, request *E
 }
 
 func TestSharedMCPLaunchFailurePreventsRuntimeCreation(t *testing.T) {
-	manager := newTestManager(t)
-	backend := &sharedMCPCreatingExecutor{MockExecutor: &MockExecutor{name: executor.NameStandalone}}
-	manager.executorRegistry = NewExecutorRegistry(newTestLogger())
-	manager.executorRegistry.Register(backend)
-	manager.SetMCPResolver(&credentialMCPResolution{err: mcpconfig.ErrMCPSecretResolution})
-	request := &LaunchRequest{WorkspaceID: "workspace-1", TaskID: "task-1", SessionID: "session-1", Metadata: map[string]interface{}{}}
-	agent := &testAgent{id: "test-agent", enabled: true}
-	_, _, _, err := manager.launchBuildExecutorRequest(context.Background(), "execution-mcp", request, agent, nil, "", "", "", nil)
-	require.ErrorIs(t, err, mcpconfig.ErrMCPSecretResolution)
-	require.Zero(t, backend.creates)
-	manager.SetMCPResolver(&sessionMCPResolverFake{})
-	_, _, _, err = manager.launchBuildExecutorRequest(context.Background(), "execution-mcp", request, agent, nil, "", "", "", nil)
-	require.NoError(t, err)
-	require.Equal(t, 1, backend.creates, "control must reach the actual runtime creation boundary")
+	for _, failure := range []error{mcpconfig.ErrMCPSecretResolution, mcpconfig.ErrMCPEffectiveNameCollision, errors.New("catalog unavailable")} {
+		t.Run(failure.Error(), func(t *testing.T) {
+			manager := newTestManager(t)
+			backend := &sharedMCPCreatingExecutor{MockExecutor: &MockExecutor{name: executor.NameStandalone}}
+			manager.executorRegistry = NewExecutorRegistry(newTestLogger())
+			manager.executorRegistry.Register(backend)
+			manager.SetMCPResolver(&credentialMCPResolution{err: failure})
+			request := &LaunchRequest{WorkspaceID: "workspace-1", TaskID: "task-1", SessionID: "session-1", Metadata: map[string]interface{}{}}
+			agent := &testAgent{id: "test-agent", enabled: true}
+			_, _, _, err := manager.launchBuildExecutorRequest(context.Background(), "execution-mcp", request, agent, nil, "", "", "", nil)
+			require.ErrorIs(t, err, failure)
+			require.Zero(t, backend.creates)
+			manager.SetMCPResolver(&sessionMCPResolverFake{})
+			_, _, _, err = manager.launchBuildExecutorRequest(context.Background(), "execution-mcp", request, agent, nil, "", "", "", nil)
+			require.NoError(t, err)
+			require.Equal(t, 1, backend.creates, "control must reach the actual runtime creation boundary")
+		})
+	}
 }
 
 func TestSharedMCPPublicRecoveryRestoresExecutorActor(t *testing.T) {

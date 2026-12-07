@@ -175,7 +175,9 @@ export function registerMCPSharedSecretTests(mobile: boolean) {
         .getByTestId("settings-floating-save")
         .getByRole("button", { name: "Save changes" });
       if (mobile) expect((await save.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      const savedDefinition = waitForHttp(page, "POST", /\/mcp-servers$/);
       await clickOrTap(save, mobile);
+      await savedDefinition;
       await expect(form).toHaveCount(0);
       const created = (await definitions(setup)).filter(
         (entry) => entry.display_name === SERVER_NAME,
@@ -331,7 +333,9 @@ export function registerMCPSharedSecretTests(mobile: boolean) {
       const ownerPage = await setup.owner.newPage();
       watchWs(ownerPage);
       await ownerPage.goto(`/settings/workspaces/${setup.workspaceId}/secrets`);
+      const usageLoaded = waitForHttp(ownerPage, "GET", /\/secrets\/[^/]+\/uses$/);
       await sharedAction(ownerPage, "View usage", mobile);
+      await usageLoaded;
       const usage = ownerPage.getByTestId("secret-usage-dialog");
       await expect(usage).toContainText("Shared Collaborator");
       const [secret] = await listShared(setup.owner, setup);
@@ -460,6 +464,11 @@ export function registerMCPSharedSecretTests(mobile: boolean) {
           fullPage: true,
         });
 
+        await page.reload();
+        await expect(page.getByTestId("automation-credential-error")).toContainText(
+          "Authorization from MCP server portal-shared is unavailable.",
+        );
+
         await setPolicy("collaborators");
         await fire();
         await expect
@@ -495,7 +504,9 @@ export function registerMCPSharedSecretTests(mobile: boolean) {
       const page = await setup.owner.newPage();
       watchWs(page);
       await page.goto(`/settings/workspaces/${setup.workspaceId}/secrets`);
+      const referencesLoaded = waitForHttp(page, "GET", /\/secrets\/[^/]+\/references$/);
       await sharedAction(page, "Delete secret", mobile);
+      await referencesLoaded;
       const conflict = page.getByTestId("secret-delete-conflict-dialog");
       await expect(conflict).toHaveCount(1);
       await expect(conflict).toContainText(INPUT_NAME);

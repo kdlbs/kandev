@@ -327,8 +327,8 @@ Resolution follows this order:
 3. Load task and task-session selections.
 4. Union rows by definition ID, retain origins, then subtract session exclusions.
 5. Load enabled definitions and sort them by normalized runtime name.
-6. Resolve secret references on the server at the last responsible moment.
-7. Apply executor and provider transport policy.
+6. Apply executor and provider transport policy and reject runtime-name collisions.
+7. Resolve secret references only for the surviving servers at the last responsible moment.
 8. Add Kandev's internal task-aware MCP endpoint through its existing reserved
    path.
 

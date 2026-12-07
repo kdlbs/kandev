@@ -88,13 +88,14 @@ func (v lifecycleAutomationCredentialValidator) ValidateAutomationCredentials(
 		}
 		bindings = append(bindings, binding)
 	}
-	var definitionIDs []string
-	if a.MCPSelection != nil {
-		definitionIDs = append([]string(nil), a.MCPSelection.DefinitionIDs...)
-	}
 	target, bound := automation.CredentialTargetFromContext(ctx)
-	if !bound {
+	if !bound && a.ContinuationPolicy == automation.ContinuationPolicyReuseThread {
 		target.TaskID = a.ContinuationTaskID
+	}
+	var definitionIDs []string
+	// Normal-task templates seed new tasks; an existing target owns its choices.
+	if a.MCPSelection != nil && (a.TaskMode != automation.TaskModeNormalTask || target.TaskID == "") {
+		definitionIDs = append([]string(nil), a.MCPSelection.DefinitionIDs...)
 	}
 	err = v.manager.ValidateAutomationCredentialEnvironment(ctx, agentruntime.AutomationCredentialRequest{
 		AutomationID: a.ID, WorkspaceID: a.WorkspaceID, AgentProfileID: a.AgentProfileID,

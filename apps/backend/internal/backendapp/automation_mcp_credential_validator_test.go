@@ -21,7 +21,8 @@ func TestAutomationMCPCredentialValidatorProjectsSavedSelection(t *testing.T) {
 	}
 	a := &automation.Automation{ID: "automation", WorkspaceID: "workspace", CreatedByUserID: "creator",
 		AutomationRevision: 7, MCPSelectionRevision: 3, ContinuationTaskID: "continued-task",
-		MCPSelection: &automation.MCPSelection{DefinitionIDs: []string{"selected-mcp"}},
+		ContinuationPolicy: automation.ContinuationPolicyReuseThread,
+		MCPSelection:       &automation.MCPSelection{DefinitionIDs: []string{"selected-mcp"}},
 	}
 	require.NoError(t, validator.ValidateAutomationCredentials(t.Context(), a, nil))
 	require.Equal(t, []string{"selected-mcp"}, manager.environment.MCPDefinitionIDs)
@@ -30,6 +31,9 @@ func TestAutomationMCPCredentialValidatorProjectsSavedSelection(t *testing.T) {
 	require.Empty(t, manager.environment.SessionID)
 	a.MCPSelection.DefinitionIDs[0] = "changed-after-validation"
 	require.Equal(t, []string{"selected-mcp"}, manager.environment.MCPDefinitionIDs)
+	a.ContinuationPolicy = automation.ContinuationPolicyNewTask
+	require.NoError(t, validator.ValidateAutomationCredentials(t.Context(), a, nil))
+	require.Empty(t, manager.environment.TaskID, "new-task policy must not validate a stale continuation")
 }
 
 func TestAutomationMCPCredentialValidatorProjectsExplicitTarget(t *testing.T) {

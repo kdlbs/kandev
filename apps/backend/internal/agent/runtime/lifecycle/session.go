@@ -2104,16 +2104,17 @@ func (sm *SessionManager) sendPrompt(
 			return nil, err
 		}
 	}
-	if sm.preparePromptMCP != nil {
-		if err := sm.preparePromptMCP(preparedCtx, execution); err != nil {
-			sm.reportPromptFailure(execution, 0, err, callbacks.onAdmissionRejected, callbacks.initialPromptReservation)
-			return nil, err
-		}
-	}
 	initialDelivery, err := sm.persistInitialDeliveryBeforeDispatch(preparedCtx, execution, effectivePrompt, materializedAttachments, callbacks.deliverySubmissionID)
 	if err != nil {
 		sm.reportPromptFailure(execution, 0, err, callbacks.onFailure, callbacks.initialPromptReservation)
 		return nil, err
+	}
+	if sm.preparePromptMCP != nil {
+		if err := sm.preparePromptMCP(preparedCtx, execution); err != nil {
+			err = sm.settleUnsentInitialDelivery(preparedCtx, initialDelivery, &agentctl.RequestNotSentError{Err: err})
+			sm.reportPromptFailure(execution, 0, err, callbacks.onFailure, callbacks.initialPromptReservation)
+			return nil, err
+		}
 	}
 	promptGeneration, err := sm.admitPrompt(execution, validateStatus)
 	if err != nil {
