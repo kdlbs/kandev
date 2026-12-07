@@ -228,6 +228,15 @@ func (r *Repository) stepCompletionSignalMatchesGuardTx(ctx context.Context, tx 
 	if !ok || guard.SignalID == "" || guard.SessionID == "" {
 		return true, nil
 	}
+	if guard.ExpectedTurnID != "" {
+		latest, found, err := r.latestTurnIDForClaimTx(ctx, tx, guard.SessionID)
+		if err != nil {
+			return false, err
+		}
+		if !found || latest != guard.ExpectedTurnID {
+			return false, nil
+		}
+	}
 	metadata, err := r.readStepCompletionSessionMetadataTx(ctx, tx, taskID, guard.SessionID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {

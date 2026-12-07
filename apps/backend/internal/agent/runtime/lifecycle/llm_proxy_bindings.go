@@ -9,6 +9,7 @@ import (
 	brokerllm "github.com/kandev/kandev/internal/agent/llmproxy"
 	"github.com/kandev/kandev/internal/agent/remoteauth"
 	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
+	"github.com/kandev/kandev/internal/common/launchwrapper"
 	"github.com/kandev/kandev/internal/executors/authmode"
 	"github.com/kandev/kandev/internal/task/models"
 )
@@ -52,7 +53,7 @@ func (m *Manager) resolveConfiguredLLMProxyIntent(req *LaunchRequest, agentConfi
 
 func qualifiedProxyAdapter(agentConfig agents.Agent) (*agents.AgentProxyAdapterSpec, error) {
 	adapter := agents.ProxyAdapterFor(agentConfig)
-	if adapter == nil || !adapter.Qualified {
+	if adapter == nil || !adapter.AnyQualified() {
 		return nil, fmt.Errorf(
 			"%w: agent %q has no qualified llm proxy adapter; run the real-CLI qualification before enabling it",
 			remoteauth.ErrLLMProxyBindingConfig, agentConfig.ID())
@@ -219,13 +220,13 @@ func cloneLLMProxyIntent(intent *llmproxy.Intent) *llmproxy.Intent {
 	return &clone
 }
 
-// validateLLMProxyAdapterRuntime proves the adapter's independent runtime floor
-// against the effective launch. It runs after managed-runtime resolution and
-// before any worker is created.
+// validateLLMProxyAdapterRuntime proves the adapter's independent runtime
+// family, package, and inclusive floor against the effective launch. It runs
+// after managed-runtime resolution and before any worker is created.
 func validateLLMProxyAdapterRuntime(
 	intent *llmproxy.Intent,
 	agentConfig agents.Agent,
-	observedVersion string,
+	evidence agents.AgentProxyRuntimeEvidence,
 ) error {
 	if intent == nil || intent.Adapter == "" {
 		return nil
@@ -234,12 +235,21 @@ func validateLLMProxyAdapterRuntime(
 	if adapter == nil || adapter.ID != intent.Adapter {
 		return errors.New("llm proxy adapter does not match the selected agent")
 	}
-	if !adapter.Qualified {
+	if !adapter.AnyQualified() {
 		return fmt.Errorf("llm proxy adapter %q has no recorded qualification", adapter.ID)
 	}
-	if !agents.ProxyAdapterRuntimeEligible(adapter, observedVersion) {
-		return fmt.Errorf("llm proxy adapter %q requires observed runtime %s or newer",
-			adapter.ID, adapter.MinRuntimeVersion)
+	variant, ok := adapter.RuntimeVariantFor(evidence.Family)
+	if !ok || !variant.Qualified {
+		return fmt.Errorf("llm proxy adapter %q has no qualification for runtime family %q",
+			adapter.ID, evidence.Family)
+	}
+	if !agents.ProxyAdapterRuntimeEligibleFor(adapter, evidence) {
+		if variant.RuntimePackage != "" && evidence.Package != variant.RuntimePackage {
+			return fmt.Errorf("llm proxy adapter %q requires package %s; observed %q",
+				adapter.ID, variant.RuntimePackage, evidence.Package)
+		}
+		return fmt.Errorf("llm proxy adapter %q requires observed runtime %s or newer for family %q",
+			adapter.ID, variant.MinRuntimeVersion, evidence.Family)
 	}
 	return nil
 }
@@ -257,4 +267,30 @@ func (m *Manager) hydrateLLMProxyProviderEnvKeys(execution *AgentExecution) {
 	execution.AgentProviderEnvKeys = llmProxyStripKeys(agentConfig, execution.AgentProviderEnvKeys)
 	execution.AgentProviderEnvKeyPrefixes = providerEnvKeyPrefixesForMode(
 		agentConfig, execution.AgentAuthMode, execution.LLMProxy)
+}
+
+// validateLLMProxyBinaryOverride rejects a proxy launch whose effective
+// environment, profile launch wrapper, or executor template selects another
+// binary than the qualified managed runtime.
+func validateLLMProxyBinaryOverride(
+	agentConfig agents.Agent,
+	env map[string]string,
+	wrapper launchwrapper.Spec,
+	metadata map[string]interface{},
+) error {
+	spec := agents.ProxyAdapterFor(agentConfig)
+	if spec == nil || spec.BinaryOverrideEnvVar == "" {
+		return nil
+	}
+	req := &ExecutorCreateRequest{
+		AgentConfig:   agentConfig,
+		Env:           env,
+		LaunchWrapper: wrapper,
+		Metadata:      metadata,
+	}
+	if kubernetesAgentHasBinaryOverride(req, &agents.AgentStateSpec{BinaryOverrideEnvVar: spec.BinaryOverrideEnvVar}) {
+		return fmt.Errorf("llm proxy adapter %q cannot use an opaque %s override",
+			spec.ID, spec.BinaryOverrideEnvVar)
+	}
+	return nil
 }

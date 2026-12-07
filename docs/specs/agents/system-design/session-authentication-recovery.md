@@ -191,3 +191,11 @@ Existing decisions remain authoritative:
 - [Active recovery ownership](../../../decisions/2026-09-20-active-session-recovery-owner.md)
 
 The existing boundaries and this scoped design preserve the rationale; no separate architectural decision is required.
+
+## ACP status notifications
+
+Session connections and capability probes accept the advisory agent-to-client
+`auth/status_update` notification. Only an operation's actual authentication
+rejection establishes a recovery cause. The shared connection uses the SDK's
+exact notification allowlist, which leaves request dispatch and authentication
+error responses intact.

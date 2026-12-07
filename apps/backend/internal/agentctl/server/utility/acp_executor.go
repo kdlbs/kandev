@@ -1650,6 +1650,7 @@ var allowedProbeCommands = map[string]string{
 	"auggie":             "auggie",
 	"cursor-agent":       "cursor-agent",
 	"devin":              "devin",
+	"freehand":           "freehand",
 	"goose":              "goose",
 	"grok":               "grok",
 	"hermes":             "hermes",

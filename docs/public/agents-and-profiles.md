@@ -52,7 +52,7 @@ Open **Settings > Agents** (`/settings/agents`). Kandev scans the host on which 
 
 ![Settings > Agents showing detected agent CLIs, profiles, configured status, unavailable status, update indicators, and New profile controls.](../screenshots/settings-agents.png)
 
-The production registry currently shows Auggie, Claude, Codex, Copilot, Gemini, OpenCode, Amp, Qwen, iFlow (beta), Droid, Kilocode, Pi, Cursor, Kimi, Kiro, Qoder, Trae, `omp`, Devin, Grok, Hermes, Goose, Muse, Antigravity, and MiniMax. An entry is usable only when its executable is supported on the current platform and available to the Kandev process. Development and E2E profiles can add mock agents that are not product integrations.
+The production registry currently shows Auggie, Claude, Codex, Copilot, Gemini, OpenCode, Amp, Qwen, iFlow (beta), Droid, Kilocode, Pi, Cursor, Kimi, Kiro, Qoder, Trae, `omp`, Devin, Grok, Hermes, Goose, Muse, Antigravity, MiniMax, and FreeHand. An entry is usable only when its executable is supported on the current platform and available to the Kandev process. Development and E2E profiles can add mock agents that are not product integrations.
 
 Hermes launches with `hermes acp`. Install the required `hermes` executable from its **Settings > Agents** card, which runs the official Hermes installer. Hermes currently supports task and workspace sessions. Office-assigned skill injection is not yet supported.
 
@@ -271,6 +271,50 @@ The adapter starts sessions on the `model` in Muse's
 while the interactive `muse` CLI falls back to Meta's catalogue default. To
 pin one model for both, set it there, for example
 `{"schema_version": 1, "model": "muse-spark-1.3"}`.
+
+### FreeHand
+
+FreeHand runs through its native ACP v1 server at `freehand acp`. Kandev
+detects FreeHand when `freehand` is on the backend's `PATH` and answers
+`--version`. FreeHand owns the provider, model, and configuration, so Kandev
+adds no provider picker and shows no ACP model catalogue.
+
+Sign in on the Kandev host with `freehand login` for a ChatGPT Plus or Pro
+plan. The **Login** action runs only that ChatGPT sign-in. For another
+provider, run `freehand login <provider>` in a host shell, for example
+`freehand login copilot`, `freehand login anthropic`, or
+`freehand login bedrock`.
+FreeHand cannot use Claude or Antigravity subscription credentials; Anthropic
+models need an Anthropic API key or a supported cloud-provider sign-in. A
+profile with no model starts on FreeHand's configured default.
+
+On POSIX hosts, the FreeHand install action runs the official
+`https://raw.githubusercontent.com/microsoft/FreeHand/main/install.sh`
+installer and links the `freehand` command into the first writable directory on
+the backend's `PATH`. Windows has no automated install action because FreeHand
+supports native Windows only through WSL.
+
+FreeHand ACP does not request tool approvals. Its bash commands run with the
+user's file, network, and credential access, and **Auto-approve all
+permissions** has no effect. Treat FreeHand as outside Kandev's approval
+boundary and use it only in trusted workspaces.
+
+FreeHand profile CLI flags are not supported. Kandev appends them after `acp`,
+and FreeHand accepts provider and model flags only before `acp`. Configure
+provider overrides in FreeHand itself.
+
+For remote and container executors, select **Copy auth files** to deliver
+`~/.freehand/auth.json`. The copied file covers ChatGPT and API-key sign-ins.
+GitHub Copilot sign-in stays in FreeHand's separate SDK secure store and must
+be completed on the destination. Remote executors that support credential
+setup can also bind `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` from a secret.
+Selecting `ANTHROPIC_API_KEY` sets the destination provider to Anthropic;
+ChatGPT and OpenAI keep FreeHand's default otherwise. Docker executors use the
+copied auth file. Containers keep an isolated FreeHand home at
+`/root/.freehand`, which holds both the delivered sign-in and saved sessions;
+Kandev does not copy sessions, `config.json`, or the host home. A copied
+ChatGPT sign-in can refresh and invalidate the host copy. Renew it with
+`freehand login` on the host, then reset or reprovision the environment.
 
 ### Pi command surfaces
 

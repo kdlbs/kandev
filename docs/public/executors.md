@@ -374,6 +374,17 @@ Each entry selects a delivery `mode` and a bounded list of credentials. An ordin
 
 Proxy adapter declarations exist for Codex ACP, Codex app-server, Claude Code, OpenCode, and OMP. The live catalog decides which are qualified for selection. Unsupported agents, routes, and auth kinds, mixed handle and ordinary credentials, handles outside Mode A2, duplicate routes, and legacy credential conflicts return a validation error.
 
+| Agent and runtime | Qualified floor (inclusive) | Routes | Durable native state |
+| --- | --- | --- | --- |
+| Codex ACP (`@agentclientprotocol/codex-acp` with its bundled Codex) | `2.12.1` | `/openai`, `/gateway/<id>` | `CODEX_HOME` for API-key, gateway, and proxy delivery |
+| Codex app-server (`@openai/codex`) | Gated | `/openai`, `/gateway/<id>` | Not qualified |
+| Claude Code (`@agentclientprotocol/claude-agent-acp`) | `0.109.0` | `/anthropic` | `CLAUDE_CONFIG_DIR` for proxy delivery |
+| OpenCode V1 (`opencode-ai`) | `1.19.6` | `/opencode/openai`, `/opencode/anthropic` | Gated: MCP OAuth store not qualified |
+| OpenCode V2 (`@opencode/cli`) | `2.4.2` | `/opencode/openai`, `/opencode/anthropic` | Gated: MCP OAuth store not qualified |
+| OMP (native `omp`) | Gated | `/openai`, `/anthropic`, `/gateway/<id>` | Not qualified for remote executors |
+
+Each qualified row requires a worker that advertises `llm_proxy.v1`, and a typed launch also requires `llm_proxy_agent_adapters.v1`. A durable native state path also requires a private state plane such as Kubernetes `split-v1` or a managed Docker state volume. The Codex app-server and OMP rows remain gated. Codex app-server did not proxy its native WebSocket transport and persisted the proxy key in its shell snapshots. OMP was qualified only on a standalone controller binary; durable-state executors launch a different worker binary, so the remote delivery has no runtime evidence.
+
 The selection requires an explicit `config.auth_mode` of `managed`. A save with a nonempty binding sends `auth_mode: "managed"` even when the mode control did not change. A proxy launch strips raw provider environment values from the child and injects only a per-process loopback nonce. Existing profiles without the key, executor-mode profiles, copied OAuth files, and sessions that already run on an older helper keep their current behavior.
 
 #### Configure a proxy binding
@@ -465,7 +476,7 @@ The **LLM proxy secret-use handles** group shows create and revoke actions only 
 
 A handle's value cannot be revealed or edited, and its route and auth kind are fixed at creation. To rotate one, create a replacement, update every profile that references it, and revoke the old handle after the new profiles are saved. A revoked or missing handle remains visible on the profile as an unavailable reference for repair or removal.
 
-Handles require multi-user authentication. When authentication is disabled or the synthetic single-user identity is in use, the Secrets group explains the requirement and the handle list, create, and revoke endpoints return `403`.
+Handles require multi-user authentication. When authentication is disabled or the synthetic single-user identity is in use, the Secrets group explains the requirement and the handle list, create, and revoke endpoints return `403` with the message “Admin-bound secret-use handles require multi-user authentication.”
 
 Profile save rejects a handle reference through the existing profile invalid-config path, and launch fails closed. Ordinary `secret_id` bindings remain available in single-user mode.
 

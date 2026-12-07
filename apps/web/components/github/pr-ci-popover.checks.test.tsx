@@ -147,6 +147,27 @@ describe("PR check disclosure cancellation", () => {
     expect(screen.getByTestId("pr-popover-reconnect-link")).toBeTruthy();
   });
 
+  it("marks cold details for the desktop measurement without reserving body height", () => {
+    const populated = feedbackState.value!;
+    feedbackState.value = null;
+    feedbackState.loading = true;
+    const cold = renderPopover();
+    const coldBody = screen.getByTestId("pr-popover-scroll-body");
+    expect(coldBody.dataset.feedback).toBe("loading");
+    expect(coldBody.style.minHeight).toBe("");
+    cold.unmount();
+
+    // A loaded empty list is available feedback and must not keep the cold
+    // loading reserve.
+    feedbackState.loading = false;
+    feedbackState.value = { ...populated, checks: [] };
+    renderPopover();
+    const loadedBody = screen.getByTestId("pr-popover-scroll-body");
+    expect(loadedBody.dataset.feedback).toBe("available");
+    expect(loadedBody.style.minHeight).toBe("");
+    expect(screen.getByTestId(EMPTY_CHECKS_TEST_ID).textContent).toBe(NO_CHECKS_STARTED);
+  });
+
   it("retains cached check results while refreshing", () => {
     feedbackState.loading = true;
     renderPopover();

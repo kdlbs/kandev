@@ -160,7 +160,10 @@ build_fe() {
 
 build_backend_host() {
   log "building backend (host)"
-  local targets=(build build-e2e-delivery-fixture build-e2e-send-now-fixture)
+  local build_target=build
+  # Ordinary host profiles need the development set, not every remote platform.
+  if [[ "$MODE" == host ]] && ! is_container_project; then build_target=build-dev; fi
+  local targets=("$build_target" build-e2e-delivery-fixture build-e2e-send-now-fixture)
   # Both real-runtime projects need Linux helpers; the deprecated docker alias
   # is normalized to containers before this point.
   is_container_project && targets+=(build-agentctl-linux build-mock-agent-linux)

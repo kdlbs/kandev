@@ -20,8 +20,6 @@ import (
 	"github.com/kdlbs/kandev/pluginsdk"
 )
 
-const pluginRecoveryAuthSecretID = "plugin-recovery-diagnostics-auth"
-
 type pluginRecoveryDiagnosticsProfileLoader struct {
 	profile models.ExecutorProviderLaunchProfile
 	err     error
@@ -65,7 +63,8 @@ func newPluginRecoveryDiagnosticsFixture(
 
 	record := pluginExecutorRecoveryRecord(t, pluginExecutorPhaseReady, resource)
 	record.TransientAuthToken = ""
-	record.Metadata[MetadataKeyAuthTokenSecret] = pluginRecoveryAuthSecretID
+	authSecretID := kubernetesRuntimeSecretID(record.AgentExecutionID, runtimeAuthKind)
+	record.Metadata[MetadataKeyAuthTokenSecret] = authSecretID
 	store := &pluginExecutorManagerInventoryStore{pluginExecutorInventoryStoreFake: &pluginExecutorInventoryStoreFake{
 		record: record,
 		session: &models.TaskSession{
@@ -81,7 +80,7 @@ func newPluginRecoveryDiagnosticsFixture(
 	cleanupManagerStopCh(t, manager)
 	manager.SetExecutorRunningWriter(store)
 	secretStore := newInMemorySecretStore()
-	secretStore.store[pluginRecoveryAuthSecretID] = &secrets.SecretWithValue{Value: "agentctl-secret"}
+	secretStore.store[authSecretID] = &secrets.SecretWithValue{Value: "agentctl-secret"}
 	manager.secretStore = secretStore
 
 	snapshots := &task08RemoteSnapshotProvider{snapshots: map[string]*RemoteRecoverySnapshot{

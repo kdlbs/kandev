@@ -98,7 +98,7 @@ func TestLLMProxyCodexACPAdapter(t *testing.T) {
 	require.Contains(t, strings.Join(manager.cfg.AgentEnv, "\n"), "UNRELATED=1")
 	require.Contains(t, manager.cfg.StripEnv, "OPENAI_API_KEY")
 	require.NotContains(t, strings.Join(manager.trackerGitEnvironment(), "\n"), "OPENAI_API_KEY")
-	require.Contains(t, strings.Join(manager.llmProxyEnv, "\n"), llmProxyNonceEnv+"=")
+	require.NotContains(t, strings.Join(manager.llmProxyEnv, "\n"), llmProxyNonceEnv+"=")
 }
 
 func TestLLMProxyCodexAppServerAdapter(t *testing.T) {
@@ -126,6 +126,8 @@ func TestLLMProxyOpenCodeAdapter(t *testing.T) {
 	require.NoError(t, manager.prepareLLMProxyAdapter())
 	path := processEnvValue(manager.llmProxyEnv, "OPENCODE_CONFIG")
 	require.NotEmpty(t, path)
+	require.NotContains(t, filepath.Base(filepath.Dir(path)), manager.llmProxyPendingNonce[:12],
+		"proxy overlay names must not expose a nonce prefix")
 	info, err := os.Stat(path)
 	require.NoError(t, err)
 	if runtime.GOOS != "windows" {
@@ -160,6 +162,8 @@ func TestLLMProxyOMPAdapter(t *testing.T) {
 	require.NoError(t, manager.prepareLLMProxyAdapter())
 	configName := processEnvValue(manager.llmProxyEnv, "PI_CONFIG_DIR")
 	require.NotEmpty(t, configName)
+	require.NotContains(t, configName, manager.llmProxyPendingNonce[:12],
+		"proxy overlay names must not expose a nonce prefix")
 	require.False(t, filepath.IsAbs(configName))
 	require.NotEmpty(t, home)
 	contents, err := os.ReadFile(filepath.Join(home, configName, "agent", "models.yml"))
@@ -239,5 +243,25 @@ func TestLLMProxyRejectsDuplicateOpenAISlot(t *testing.T) {
 			manager := newLLMProxyAdapterManager(t, agentType, "/gateway/team")
 			require.NoError(t, manager.prepareLLMProxyAdapter())
 		})
+	}
+}
+
+func TestLLMProxyTypedAdaptersStripBinaryOverrides(t *testing.T) {
+	manager := newLLMProxyAdapterManager(t, "codex-acp", "/openai")
+	manager.cfg.AgentEnv = append(manager.cfg.AgentEnv, "CODEX_PATH=/opt/unqualified/codex")
+	require.NoError(t, manager.prepareLLMProxyAdapter())
+	require.Empty(t, processEnvValue(manager.cfg.AgentEnv, "CODEX_PATH"))
+	require.Empty(t, processEnvValue(manager.llmProxyEnv, "CODEX_PATH"))
+	require.Contains(t, strings.Join(manager.cfg.StripEnv, "\n"), "CODEX_PATH")
+}
+
+func TestLLMProxyCodexPolicyUsesChildHomeWhenCodexHomeIsUnset(t *testing.T) {
+	manager := newLLMProxyAdapterManager(t, "codex-acp", "/openai")
+	childHome := t.TempDir()
+	manager.cfg.AgentEnv = removeEnvKeys(manager.cfg.AgentEnv, []string{"CODEX_HOME", "HOME"})
+	manager.cfg.AgentEnv = append(manager.cfg.AgentEnv, "HOME="+childHome)
+	require.NoError(t, manager.prepareLLMProxyAdapter())
+	if _, err := os.Stat(filepath.Join(childHome, ".codex", "config.toml")); err != nil {
+		t.Fatalf("Codex child config was not written to HOME/.codex: %v", err)
 	}
 }

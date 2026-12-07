@@ -12,6 +12,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
 	wfmodels "github.com/kandev/kandev/internal/workflow/models"
+	"github.com/kandev/kandev/internal/worktree"
 
 	"github.com/kandev/kandev/internal/task/models"
 	tasksqlite "github.com/kandev/kandev/internal/task/repository/sqlite"
@@ -62,6 +63,34 @@ func TestCeilingReplayResultFromExecution(t *testing.T) {
 	require.ErrorIs(t, failed.err, context.Canceled)
 	invalid := ceilingReplayResultFromExecution(nil, &routingerr.BuiltCommandValidationError{Command: "continue", Cause: errors.New("flag is not allowed")})
 	require.Equal(t, ceilingReplayPermanentlyFailed, invalid.outcome)
+}
+
+func TestCeilingReplayClassifiesWorktreeRefusalOnlyWhenPermanent(t *testing.T) {
+	permanent := errors.Join(worktree.ErrReuseWorktreeUnavailable,
+		models.PermanentWorkspaceReuseError("canonical worktree belongs to another repository"))
+	for name, classify := range map[string]func(error) ceilingReplayResult{
+		"execution": func(err error) ceilingReplayResult {
+			return ceilingReplayResultFromExecution(nil, err)
+		},
+		"dispatch": func(err error) ceilingReplayResult {
+			return ceilingReplayDispatchFailure(err, "workspace preparation failed")
+		},
+	} {
+		t.Run(name+" permanent", func(t *testing.T) {
+			result := classify(permanent)
+			if result.outcome != ceilingReplayPermanentlyFailed || !errors.Is(result.err, worktree.ErrReuseWorktreeUnavailable) {
+				t.Fatalf("result = %#v, want permanent failure retaining reuse cause", result)
+			}
+		})
+
+		t.Run(name+" inconclusive", func(t *testing.T) {
+			transient := errors.Join(worktree.ErrReuseWorktreeUnavailable, context.DeadlineExceeded)
+			result := classify(transient)
+			if result.outcome != ceilingReplayFailed || !errors.Is(result.err, context.DeadlineExceeded) {
+				t.Fatalf("result = %#v, want retryable failure retaining inspection cause", result)
+			}
+		})
+	}
 }
 
 func TestSessionIDFromCeilingPayload(t *testing.T) {

@@ -79,7 +79,7 @@ func testSSHLiveDeliveryPermissionRecovery(t *testing.T, replaceAgent bool) {
 	manager := newTestManager(t)
 	manager.executorRegistry = NewExecutorRegistry(newTestLogger())
 	manager.executorRegistry.Register(rt)
-	manager.secretStore = &mockSecretStore{store: map[string]string{"test-auth": "refreshed-auth-token"}}
+	manager.secretStore = &mockSecretStore{store: map[string]string{kubernetesRuntimeSecretID(record.AgentExecutionID, runtimeAuthKind): "refreshed-auth-token"}}
 	writer := &captureExecutorRunningWriter{prior: record}
 	manager.SetExecutorRunningWriter(writer)
 	execution := &AgentExecution{
@@ -90,7 +90,7 @@ func testSSHLiveDeliveryPermissionRecovery(t *testing.T, replaceAgent bool) {
 		DeliveryStreamID: "stream-ssh", promptGeneration: 1,
 	}
 	execution.metadata = cloneSSHMetadata(prior.Metadata)
-	execution.setMetadataValue(MetadataKeyAuthTokenSecret, "test-auth")
+	execution.setMetadataValue(MetadataKeyAuthTokenSecret, kubernetesRuntimeSecretID(record.AgentExecutionID, runtimeAuthKind))
 	execution.setDeliverySubmissionID("prompt-ssh")
 	require.NoError(t, manager.executionStore.Add(execution))
 

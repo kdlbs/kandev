@@ -60,6 +60,107 @@ func TestNativeAsyncCompletionDoesNotPublishCompletedPromptOwner(t *testing.T) {
 	require.True(t, complete)
 }
 
+func TestNativeAsyncCompletionCarriesSettlementIdentity(t *testing.T) {
+	for _, tc := range []struct {
+		name                 string
+		event                agentctl.AgentEvent
+		promptGeneration     uint64
+		completionGeneration uint64
+		want                 bool
+	}{
+		{
+			name: "live idle completion",
+			event: agentctl.AgentEvent{
+				Type: streams.EventTypeComplete, SessionID: "session",
+				DeliveryStreamID: "stream", DeliverySequence: 4,
+				Data: map[string]any{
+					streams.AgentEventDataSynthetic:       true,
+					streams.AgentEventDataSyntheticReason: streams.SyntheticReasonAsyncTurnIdle,
+				},
+			},
+			want: true,
+		},
+		{
+			name: "recovered idle completion",
+			event: agentctl.AgentEvent{
+				Type: streams.EventTypeComplete, SessionID: "session", Recovered: true,
+				DeliveryStreamID: "stream", DeliverySequence: 4,
+				Data: map[string]any{
+					streams.AgentEventDataSynthetic:       true,
+					streams.AgentEventDataSyntheticReason: streams.SyntheticReasonAsyncTurnIdle,
+				},
+			},
+			want: false,
+		},
+		{
+			name: "idle completion without stream identity",
+			event: agentctl.AgentEvent{
+				Type: streams.EventTypeComplete, SessionID: "session",
+				Data: map[string]any{
+					streams.AgentEventDataSynthetic:       true,
+					streams.AgentEventDataSyntheticReason: streams.SyntheticReasonAsyncTurnIdle,
+				},
+			},
+			want: false,
+		},
+		{
+			name: "numbered dispatched completion",
+			event: agentctl.AgentEvent{
+				Type: streams.EventTypeComplete, SessionID: "session",
+				PromptGeneration: 1, DeliveryStreamID: "stream", DeliverySequence: 4,
+			},
+			promptGeneration: 1,
+			want:             false,
+		},
+		{
+			name: "other synthetic completion",
+			event: agentctl.AgentEvent{
+				Type: streams.EventTypeComplete, SessionID: "session",
+				DeliveryStreamID: "stream", DeliverySequence: 4,
+				Data: map[string]any{
+					streams.AgentEventDataSynthetic:       true,
+					streams.AgentEventDataSyntheticReason: streams.SyntheticReasonScheduleWakeup,
+				},
+			},
+			want: false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			manager, bus := createTestManagerWithTracking()
+			execution := createTestExecution("execution", "task", "session")
+			execution.promptTurnID = "completed-turn"
+			execution.promptGeneration = 10
+			execution.promptCompletionGeneration = 10
+			if tc.promptGeneration != 0 {
+				execution.promptGeneration = tc.promptGeneration
+				execution.promptCompletionGeneration = tc.completionGeneration
+			}
+			require.NoError(t, manager.executionStore.Add(execution))
+			manager.handleAgentEvent(execution, tc.event)
+
+			var readyPayloads []AgentEventPayload
+			for _, recorded := range bus.PublishedEvents {
+				if recorded.Event != nil && recorded.Event.Type == events.AgentReady {
+					readyPayloads = append(readyPayloads, recorded.Event.Data.(AgentEventPayload))
+				}
+			}
+			require.Len(t, readyPayloads, 1)
+			require.Equal(t, tc.want, readyPayloads[0].NativeAsyncCompletion)
+
+			var completePayloads []AgentStreamEventPayload
+			for _, recorded := range bus.PublishedEvents {
+				payload, ok := recorded.Event.Data.(AgentStreamEventPayload)
+				if recorded.Event != nil && ok && payload.Data.Type == streams.EventTypeComplete {
+					completePayloads = append(completePayloads, payload)
+				}
+			}
+			require.Len(t, completePayloads, 1)
+			require.Equal(t, tc.event.DeliveryStreamID, completePayloads[0].Data.DeliveryStreamID)
+			require.Equal(t, tc.event.DeliverySequence, completePayloads[0].Data.DeliverySequence)
+		})
+	}
+}
+
 // @covers AC-PLATFORM-PROMPT-COMPLETION-OWNERSHIP-001.4
 func TestNativeAsyncCompletionCannotSettleAdmittedBlockingPrompt(t *testing.T) {
 	manager, bus := createTestManagerWithTracking()
