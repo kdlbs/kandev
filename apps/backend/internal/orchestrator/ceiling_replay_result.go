@@ -5,6 +5,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
+	"github.com/kandev/kandev/internal/worktree"
 )
 
 // ceilingReplayResult pairs a replay's disposition with the failure that
@@ -66,6 +67,8 @@ func ceilingReplayResultFromExecution(execution *executor.TaskExecution, err err
 		return ceilingReplaySupersededResult()
 	case routingerr.IsBuiltCommandValidationError(err):
 		return ceilingReplayPermanentlyFailedResult(err, "launch validation failed")
+	case errors.Is(err, worktree.ErrReuseWorktreeUnavailable):
+		return ceilingReplayPermanentlyFailedResult(err, "required worktree is unavailable for reuse")
 	case err != nil:
 		return ceilingReplayFailedResult(err, "dispatch failed")
 	case execution == nil:
@@ -77,6 +80,9 @@ func ceilingReplayResultFromExecution(execution *executor.TaskExecution, err err
 
 func ceilingReplayDispatchFailure(err error, detail string) ceilingReplayResult {
 	if routingerr.IsBuiltCommandValidationError(err) {
+		return ceilingReplayPermanentlyFailedResult(err, detail)
+	}
+	if errors.Is(err, worktree.ErrReuseWorktreeUnavailable) {
 		return ceilingReplayPermanentlyFailedResult(err, detail)
 	}
 	return ceilingReplayFailedResult(err, detail)

@@ -45,6 +45,13 @@ func classifyLaunchFailure(err error) launchFailureClassification {
 			noRetry: true,
 		}
 	}
+	if errors.Is(err, worktree.ErrReuseWorktreeUnavailable) {
+		return launchFailureClassification{
+			code:    models.LaunchErrorCategoryGenericLaunchFailure,
+			message: "The required worktree is unavailable for reuse.",
+			noRetry: true,
+		}
+	}
 	switch {
 	case errors.Is(err, worktree.ErrWorkspaceCheckoutFailed):
 		return launchFailureClassification{

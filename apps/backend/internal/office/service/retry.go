@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math/rand"
 	"time"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
 	"github.com/kandev/kandev/internal/office/models"
+	"github.com/kandev/kandev/internal/worktree"
 )
 
 // MaxRetryCount is the maximum number of retry attempts before marking failed.
@@ -31,6 +33,9 @@ func (s *Service) HandleRunFailure(
 	ctx context.Context, run *models.Run, runErr error,
 ) error {
 	if routingerr.IsBuiltCommandValidationError(runErr) {
+		return s.escalateFailure(ctx, run, runErr)
+	}
+	if errors.Is(runErr, worktree.ErrReuseWorktreeUnavailable) {
 		return s.escalateFailure(ctx, run, runErr)
 	}
 	if run.RetryCount < MaxRetryCount {
