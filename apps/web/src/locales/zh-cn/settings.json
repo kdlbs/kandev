@@ -1039,11 +1039,11 @@
   "mcpSessionRevision": "目标修订版本 {{revision}}",
   "mcpSessionStateApplied": "配置已更新",
   "mcpSessionStatePending": "更改已保存，等待应用",
-  "mcpSessionStateDeferred": "已保存，将在代理下次启动时应用",
+  "mcpSessionStateDeferred": "更改已保存，稍后应用",
   "mcpSessionStateFailed": "无法应用更改",
   "mcpSessionStateAppliedDescription": "已将保存的配置应用到此代理。连接状态显示在“连接”中。",
   "mcpSessionStatePendingDescription": "当前配置仍在使用。代理空闲时将应用已保存的更改。",
-  "mcpSessionStateDeferredDescription": "当前配置仍在使用。代理再次启动时将应用已保存的更改。",
+  "mcpSessionStateDeferredDescription": "当前配置仍在使用。如果代理支持运行时更新，更改可以在发送下一条提示时应用。否则，更改会在代理下次启动时应用。",
   "mcpSessionStateFailedDescription": "保留上次接受的配置以供比较。请立即重试，或在代理下次启动时应用更改。",
   "mcpSessionRetry": "重试应用 MCP",
   "deleting": "正在删除...",
@@ -1574,5 +1574,11 @@
   "llmProxyHandlesRevokeConfirm": "撤销句柄",
   "llmProxyHandlesRevokeFailed": "无法撤销句柄。请重试。",
   "llmProxyHandlesRevokeAuthRequired": "撤销句柄需要多用户身份验证。",
-  "llmProxyHandlesRevokeForbidden": "你已无权撤销此句柄。"
+  "llmProxyHandlesRevokeForbidden": "你已无权撤销此句柄。",
+  "mcpReadOnly": "只读",
+  "mcpReadOnlyDescription": "你可以查看 MCP 服务器定义。管理定义需要工作区密钥管理权限。",
+  "mcpViewDefinition": "查看定义",
+  "secretReferenceMcp": "MCP 服务器“{{name}}”（{{key}}）",
+  "secretReferenceTypeMcp": "MCP 服务器",
+  "mcpSecretInputUnavailable": "此账户无法使用 MCP“{{server}}”的输入“{{input}}”。"
 }

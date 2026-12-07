@@ -1039,11 +1039,11 @@
   "mcpSessionRevision": "Revisão pretendida {{revision}}",
   "mcpSessionStateApplied": "Configuração atualizada",
   "mcpSessionStatePending": "Alterações guardadas, a aguardar aplicação",
-  "mcpSessionStateDeferred": "Guardado para o próximo arranque do agente",
+  "mcpSessionStateDeferred": "Alterações guardadas para mais tarde",
   "mcpSessionStateFailed": "Não foi possível aplicar as alterações",
   "mcpSessionStateAppliedDescription": "A configuração guardada foi aplicada a este agente. Consulte o estado das ligações em Ligações.",
   "mcpSessionStatePendingDescription": "A configuração atual continua em utilização. As alterações guardadas são aplicadas quando o agente estiver inativo.",
-  "mcpSessionStateDeferredDescription": "A configuração atual continua em utilização. As alterações guardadas são aplicadas quando o agente voltar a arrancar.",
+  "mcpSessionStateDeferredDescription": "A configuração atual continua em utilização. Se o agente suportar atualizações em tempo real, as alterações podem ser aplicadas no próximo prompt. Caso contrário, são aplicadas no próximo arranque do agente.",
   "mcpSessionStateFailedDescription": "A última configuração aceite é mantida para comparação. Tente novamente ou aplique as alterações no próximo arranque do agente.",
   "mcpSessionRetry": "Tentar aplicação MCP novamente",
   "deleting": "A eliminar...",
@@ -1574,5 +1574,11 @@
   "llmProxyHandlesRevokeConfirm": "Revogar identificador",
   "llmProxyHandlesRevokeFailed": "Não foi possível revogar o identificador. Tente novamente.",
   "llmProxyHandlesRevokeAuthRequired": "A revogação de identificadores requer autenticação multiusuário.",
-  "llmProxyHandlesRevokeForbidden": "Já não tem permissão para revogar este identificador."
+  "llmProxyHandlesRevokeForbidden": "Já não tem permissão para revogar este identificador.",
+  "mcpReadOnly": "Só de leitura",
+  "mcpReadOnlyDescription": "Pode ver as definições dos servidores MCP. Para gerir definições, é necessária permissão para gerir segredos da área de trabalho.",
+  "mcpViewDefinition": "Ver definição",
+  "secretReferenceMcp": "Servidor MCP \"{{name}}\" ({{key}})",
+  "secretReferenceTypeMcp": "Servidor MCP",
+  "mcpSecretInputUnavailable": "A entrada \"{{input}}\" do MCP \"{{server}}\" não está disponível para esta conta."
 }

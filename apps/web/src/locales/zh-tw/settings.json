@@ -1039,11 +1039,11 @@
   "mcpSessionRevision": "目標修訂版本 {{revision}}",
   "mcpSessionStateApplied": "設定已更新",
   "mcpSessionStatePending": "更改已儲存，等待應用",
-  "mcpSessionStateDeferred": "已儲存，將在代理下次啟動時應用",
+  "mcpSessionStateDeferred": "更改已儲存，稍後應用",
   "mcpSessionStateFailed": "無法應用更改",
   "mcpSessionStateAppliedDescription": "已將儲存的設定應用到此代理。連線狀態顯示在「連線」中。",
   "mcpSessionStatePendingDescription": "目前設定仍在使用。代理空閒時將應用已儲存的更改。",
-  "mcpSessionStateDeferredDescription": "目前設定仍在使用。代理再次啟動時將應用已儲存的更改。",
+  "mcpSessionStateDeferredDescription": "目前設定仍在使用。如果代理支援執行時更新，更改可以在傳送下一條提示時應用。否則，更改會在代理下次啟動時應用。",
   "mcpSessionStateFailedDescription": "保留上次接受的設定以供比較。請立即重試，或在代理下次啟動時應用更改。",
   "mcpSessionRetry": "重試應用 MCP",
   "deleting": "正在刪除...",
@@ -1574,5 +1574,11 @@
   "llmProxyHandlesRevokeConfirm": "撤銷控制代碼",
   "llmProxyHandlesRevokeFailed": "無法撤銷控制代碼。請重試。",
   "llmProxyHandlesRevokeAuthRequired": "撤銷控制代碼需要多使用者驗證。",
-  "llmProxyHandlesRevokeForbidden": "您已無權撤銷此控制代碼。"
+  "llmProxyHandlesRevokeForbidden": "您已無權撤銷此控制代碼。",
+  "mcpReadOnly": "只讀",
+  "mcpReadOnlyDescription": "你可以檢視 MCP 伺服器定義。管理定義需要工作區金鑰管理權限。",
+  "mcpViewDefinition": "檢視定義",
+  "secretReferenceMcp": "MCP 伺服器「{{name}}」（{{key}}）",
+  "secretReferenceTypeMcp": "MCP 伺服器",
+  "mcpSecretInputUnavailable": "此帳戶無法使用 MCP「{{server}}」的輸入「{{input}}」。"
 }

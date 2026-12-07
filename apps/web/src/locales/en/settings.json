@@ -1039,11 +1039,11 @@
   "mcpSessionRevision": "Desired revision {{revision}}",
   "mcpSessionStateApplied": "Setup up to date",
   "mcpSessionStatePending": "Changes saved, waiting to apply",
-  "mcpSessionStateDeferred": "Saved for the next agent start",
+  "mcpSessionStateDeferred": "Changes saved for later",
   "mcpSessionStateFailed": "Changes could not be applied",
   "mcpSessionStateAppliedDescription": "Your saved setup has been applied to this agent. Connection status is shown in Connections.",
   "mcpSessionStatePendingDescription": "Your current setup stays in use. Saved changes apply when the agent is idle.",
-  "mcpSessionStateDeferredDescription": "Your current setup stays in use. Saved changes apply when the agent starts again.",
+  "mcpSessionStateDeferredDescription": "Your current setup stays in use. If the agent supports live updates, changes can apply on your next prompt. Otherwise, they apply on the next agent start.",
   "mcpSessionStateFailedDescription": "The last accepted setup is kept for comparison. Retry now or apply the changes on the next agent start.",
   "mcpSessionRetry": "Retry MCP application",
   "deleting": "Deleting...",
@@ -1574,5 +1574,11 @@
   "llmProxyHandlesRevokeConfirm": "Revoke handle",
   "llmProxyHandlesRevokeFailed": "Couldn't revoke the handle. Try again.",
   "llmProxyHandlesRevokeAuthRequired": "Revoking handles requires multi-user authentication.",
-  "llmProxyHandlesRevokeForbidden": "You no longer have permission to revoke this handle."
+  "llmProxyHandlesRevokeForbidden": "You no longer have permission to revoke this handle.",
+  "mcpReadOnly": "Read only",
+  "mcpReadOnlyDescription": "You can view MCP server definitions. Managing definitions requires workspace secret management permission.",
+  "mcpViewDefinition": "View definition",
+  "secretReferenceMcp": "MCP server \"{{name}}\" ({{key}})",
+  "secretReferenceTypeMcp": "MCP server",
+  "mcpSecretInputUnavailable": "MCP \"{{server}}\" input \"{{input}}\" is unavailable to this account."
 }

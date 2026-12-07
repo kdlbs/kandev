@@ -1039,11 +1039,11 @@
   "mcpSessionRevision": "Ďēśĩŕēď ŕēvĩśĩōń {{revision}}",
   "mcpSessionStateApplied": "Śēţũƥ ũƥ ţō ďàţē",
   "mcpSessionStatePending": "Ćĥàńĝēś śàvēď, ŵàĩţĩńĝ ţō àƥƥĺŷ",
-  "mcpSessionStateDeferred": "Śàvēď ƒōŕ ţĥē ńēxţ àĝēńţ śţàŕţ",
+  "mcpSessionStateDeferred": "Ćĥàńĝēś śàvēď ƒōŕ ĺàţēŕ",
   "mcpSessionStateFailed": "Ćĥàńĝēś ćōũĺď ńōţ ƀē àƥƥĺĩēď",
   "mcpSessionStateAppliedDescription": "Ŷōũŕ śàvēď śēţũƥ ĥàś ƀēēń àƥƥĺĩēď ţō ţĥĩś àĝēńţ. Ćōńńēćţĩōń śţàţũś ĩś śĥōŵń ĩń Ćōńńēćţĩōńś.",
   "mcpSessionStatePendingDescription": "Ŷōũŕ ćũŕŕēńţ śēţũƥ śţàŷś ĩń ũśē. Śàvēď ćĥàńĝēś àƥƥĺŷ ŵĥēń ţĥē àĝēńţ ĩś ĩďĺē.",
-  "mcpSessionStateDeferredDescription": "Ŷōũŕ ćũŕŕēńţ śēţũƥ śţàŷś ĩń ũśē. Śàvēď ćĥàńĝēś àƥƥĺŷ ŵĥēń ţĥē àĝēńţ śţàŕţś àĝàĩń.",
+  "mcpSessionStateDeferredDescription": "Ŷōũŕ ćũŕŕēńţ śēţũƥ śţàŷś ĩń ũśē. Ĩƒ ţĥē àĝēńţ śũƥƥōŕţś ĺĩvē ũƥďàţēś, ćĥàńĝēś ćàń àƥƥĺŷ ōń ŷōũŕ ńēxţ ƥŕōḿƥţ. Ōţĥēŕŵĩśē, ţĥēŷ àƥƥĺŷ ōń ţĥē ńēxţ àĝēńţ śţàŕţ.",
   "mcpSessionStateFailedDescription": "Ţĥē ĺàśţ àććēƥţēď śēţũƥ ĩś ķēƥţ ƒōŕ ćōḿƥàŕĩśōń. Ŕēţŕŷ ńōŵ ōŕ àƥƥĺŷ ţĥē ćĥàńĝēś ōń ţĥē ńēxţ àĝēńţ śţàŕţ.",
   "mcpSessionRetry": "Ŕēţŕŷ ḾĆƤ àƥƥĺĩćàţĩōń",
   "deleting": "Ďēĺēţĩńĝ...",
@@ -1574,5 +1574,11 @@
   "llmProxyHandlesRevokeConfirm": "Ŕēvōķē ĥàńďĺē",
   "llmProxyHandlesRevokeFailed": "Ćōũĺďń'ţ ŕēvōķē ţĥē ĥàńďĺē. Ţŕŷ àĝàĩń.",
   "llmProxyHandlesRevokeAuthRequired": "Ŕēvōķĩńĝ ĥàńďĺēś ŕēqũĩŕēś ḿũĺţĩ-ũśēŕ àũţĥēńţĩćàţĩōń.",
-  "llmProxyHandlesRevokeForbidden": "Ŷōũ ńō ĺōńĝēŕ ĥàvē ƥēŕḿĩśśĩōń ţō ŕēvōķē ţĥĩś ĥàńďĺē."
+  "llmProxyHandlesRevokeForbidden": "Ŷōũ ńō ĺōńĝēŕ ĥàvē ƥēŕḿĩśśĩōń ţō ŕēvōķē ţĥĩś ĥàńďĺē.",
+  "mcpReadOnly": "Ŕēàď ōńĺŷ",
+  "mcpReadOnlyDescription": "Ŷōũ ćàń vĩēŵ ḾĆƤ śēŕvēŕ ďēƒĩńĩţĩōńś. Ḿàńàĝĩńĝ ďēƒĩńĩţĩōńś ŕēqũĩŕēś ŵōŕķśƥàćē śēćŕēţ ḿàńàĝēḿēńţ ƥēŕḿĩśśĩōń.",
+  "mcpViewDefinition": "Vĩēŵ ďēƒĩńĩţĩōń",
+  "secretReferenceMcp": "ḾĆƤ śēŕvēŕ \"{{name}}\" ({{key}})",
+  "secretReferenceTypeMcp": "ḾĆƤ śēŕvēŕ",
+  "mcpSecretInputUnavailable": "ḾĆƤ \"{{server}}\" ĩńƥũţ \"{{input}}\" ĩś ũńàvàĩĺàƀĺē ţō ţĥĩś àććōũńţ."
 }

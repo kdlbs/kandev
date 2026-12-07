@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { ApiError } from "@/lib/api/client";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
@@ -364,7 +365,11 @@ export function MCPMarketplace({
       });
       setSelected(null);
     } catch (cause) {
-      setInstallError(cause instanceof Error ? cause.message : t("settings:mcpInstallFailed"));
+      if (cause instanceof ApiError && cause.status === 403) {
+        setInstallError(t("settings:mcpReadOnlyDescription"));
+      } else {
+        setInstallError(cause instanceof Error ? cause.message : t("settings:mcpInstallFailed"));
+      }
     } finally {
       installingRef.current = false;
       setInstalling(false);

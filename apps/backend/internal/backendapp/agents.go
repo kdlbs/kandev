@@ -548,18 +548,9 @@ func configureMCPResolver(
 	}
 	mcpResolver.SetLegacyProvider(mcpService, importStates)
 	if secretStore != nil {
-		mcpResolver.SetSecretResolver(mcpSecretResolver(secretStore))
+		mcpResolver.SetSecretResolver(lifecycleMgr.ResolveMCPSecret)
 	}
 	lifecycleMgr.SetMCPResolver(mcpResolver)
-}
-
-func mcpSecretResolver(store secrets.SecretStore) mcpconfig.MCPSecretResolver {
-	return func(ctx context.Context, secretID, workspaceID string) (string, error) {
-		if scoped, ok := store.(secrets.ScopedSecretStore); ok {
-			return scoped.RevealForWorkspace(ctx, secretID, workspaceID)
-		}
-		return store.Reveal(ctx, secretID)
-	}
 }
 
 func credentialFilePath(cfg *config.Config) string {
