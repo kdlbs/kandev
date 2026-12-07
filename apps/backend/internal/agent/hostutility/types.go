@@ -138,6 +138,9 @@ type ProfileProbeContext struct {
 	CLIFlags               []string
 	CommandPrefix          []string
 	CopilotSelectedPlugins []string
+	// CredentialRevision is the safe revision of a resolved protected grant.
+	// It participates in cache identity instead of the token value.
+	CredentialRevision string
 }
 
 type ProfileCapabilityRequest struct {

@@ -165,6 +165,9 @@ func (s *Service) handleWorkspaceDeleted(ctx context.Context, event *bus.Event) 
 			UserRefreshTokenSecretKey(workspaceID, DefaultUserID),
 		)
 	}
+	if err := s.DeleteWorkspaceCopilotGrants(ctx, workspaceID); err != nil {
+		return fmt.Errorf("delete GitHub Copilot App grants: %w", err)
+	}
 	for _, key := range keys {
 		if err := deleteOptionalSecret(ctx, s.connectionSecrets, key); err != nil {
 			return fmt.Errorf("delete GitHub connection secret %q: %w", key, err)

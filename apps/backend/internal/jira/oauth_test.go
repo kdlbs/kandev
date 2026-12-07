@@ -171,13 +171,19 @@ func TestPersistRefreshedOAuthTokenOutlivesCanceledRequest(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	err := f.svc.persistRefreshedOAuthToken(ctx, "ws-1", "old-refresh", &mcpTokenResponse{
+	if err := f.secrets.Set(context.Background(), OAuthRefreshTokenKeyForWorkspace("ws-1"), "oauth_refresh_token", "old-refresh"); err != nil {
+		t.Fatalf("seed refresh token: %v", err)
+	}
+	state, err := f.svc.persistRefreshedOAuthToken(ctx, "ws-1", "old-refresh", "client-1", &mcpTokenResponse{
 		AccessToken:  "new-access",
 		RefreshToken: "new-refresh",
 		ExpiresIn:    300,
 	})
 	if err != nil {
 		t.Fatalf("persist refreshed token: %v", err)
+	}
+	if state != jiraOAuthCommitCommitted {
+		t.Fatal("persist refreshed token did not commit")
 	}
 	if got, _ := f.secrets.Reveal(context.Background(), OAuthRefreshTokenKeyForWorkspace("ws-1")); got != "new-refresh" {
 		t.Fatalf("refresh token = %q, want new-refresh", got)
@@ -194,14 +200,25 @@ func TestPersistRefreshedOAuthTokenOutlivesCanceledRequest(t *testing.T) {
 	}
 }
 
-func TestPerWorkspaceMutexReleasesUnusedEntry(t *testing.T) {
-	locks := newPerWorkspaceMutex()
-	locks.Lock("ws-1")
-	locks.Unlock("ws-1")
-
-	locks.mu.Lock()
-	defer locks.mu.Unlock()
-	if len(locks.locks) != 0 {
-		t.Fatalf("unused lock count = %d, want 0", len(locks.locks))
+func TestPersistRefreshedOAuthTokenRejectsReplacedGrant(t *testing.T) {
+	f := newSvcFixture(t)
+	if err := f.store.UpsertConfigForWorkspace(context.Background(), "ws-1", &JiraConfig{
+		WorkspaceID: "ws-1", SiteURL: "https://x.atlassian.net",
+		AuthMethod: AuthMethodOAuth, ClientID: "client-1", CloudID: "cloud-1",
+	}); err != nil {
+		t.Fatalf("seed config: %v", err)
+	}
+	if err := f.secrets.Set(context.Background(), OAuthRefreshTokenKeyForWorkspace("ws-1"), "oauth_refresh_token", "reconnected-refresh"); err != nil {
+		t.Fatalf("seed refresh token: %v", err)
+	}
+	state, err := f.svc.persistRefreshedOAuthToken(
+		context.Background(), "ws-1", "old-refresh", "client-1",
+		&mcpTokenResponse{AccessToken: "late-access", RefreshToken: "late-refresh", ExpiresIn: 300},
+	)
+	if err != nil || state != jiraOAuthCommitReplaced {
+		t.Fatalf("persist late refresh = %v, %v; want replaced", state, err)
+	}
+	if got, _ := f.secrets.Reveal(context.Background(), OAuthRefreshTokenKeyForWorkspace("ws-1")); got != "reconnected-refresh" {
+		t.Fatalf("refresh token = %q, want reconnected-refresh", got)
 	}
 }

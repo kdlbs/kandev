@@ -731,6 +731,9 @@ func startAgentInfrastructure(
 	}
 	lifecycleMgr.SetExecutionPolicy(services.ExecutionPolicy)
 	lifecycleMgr.SetAgentDeliveryRepository(repos.Task)
+	if services.GitHub != nil {
+		lifecycleMgr.SetCopilotAppGrantResolver(copilotAppGrantResolverAdapter{github: services.GitHub})
+	}
 	if services.DynamicProfileResolver != nil {
 		lifecycleMgr.SetResourceCircuitKeyResolver(services.DynamicProfileResolver.ResourceCircuitKeyForProfile)
 	}
@@ -790,6 +793,9 @@ func startAgentInfrastructure(
 		lifecycleMgr.SetLLMProxyBroker, lifecycleMgr.VerifyLLMProxyGeneration,
 		repos.Task, userSecretStore, cfg.LLMProxy, log,
 	)
+	if services.CredentialRefresh != nil && services.LLMProxyBroker != nil {
+		services.CredentialRefresh.SetRecorder(services.LLMProxyBroker.Metrics())
+	}
 	if services.GitHub != nil {
 		services.GitHub.SetExecutorContext(services.Task.PrepareAutonomousExecutor)
 	}

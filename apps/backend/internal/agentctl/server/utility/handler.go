@@ -84,6 +84,10 @@ func (h *Handler) handleProbe(c *gin.Context) {
 		c.AbortWithStatusJSON(http.StatusForbidden, ProbeResponse{Success: false, Error: "authenticated installer provenance is required for reusable repairs"})
 		return
 	}
+	if req.CopilotAppToken != "" && (h.authenticatedControl == nil || !h.authenticatedControl(c)) {
+		c.AbortWithStatusJSON(http.StatusForbidden, ProbeResponse{Success: false, Error: "authenticated control is required for Copilot App credential delivery"})
+		return
+	}
 
 	ctx, release, err := h.probes.begin(c.Request.Context())
 	if err != nil {

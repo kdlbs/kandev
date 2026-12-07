@@ -180,6 +180,10 @@ func (s *Service) buildDeploymentAppRuntimeWithClient(
 		return nil, err
 	}
 	oauth := NewGitHubOAuthClientForHost(config.ClientID, config.ClientSecret, host)
+	var personalOAuthClient personalOAuth = oauth
+	if s.newPersonalOAuth != nil {
+		personalOAuthClient = s.newPersonalOAuth(host, config.ClientID, config.ClientSecret)
+	}
 	personalRepo := s.personalConnections
 	if personalRepo == nil {
 		personalRepo = NewStorePersonalConnectionRepository(s.store, s.connectionSecrets)
@@ -191,8 +195,11 @@ func (s *Service) buildDeploymentAppRuntimeWithClient(
 		AppCredentialGeneration: resolved.Registration.CredentialGeneration,
 		ClientID:                config.ClientID,
 		CallbackURL:             baseURL + "/api/v1/github/app/registrations/" + resolved.Registration.ID + "/personal/callback",
-	}, flows, personalRepo, oauth)
+	}, flows, personalRepo, personalOAuthClient)
 	personal.SetWorkspaceMutationLock(s.workspaceConnectionMutationLock)
+	if s.credentialRefresh != nil {
+		personal.SetCredentialRefreshCoordinator(s.credentialRefresh)
+	}
 	registrationID := resolved.Registration.ID
 	generation := resolved.Registration.CredentialGeneration
 	tokens := NewAppInstallationTokenCache(registrationID, generation, appClient)

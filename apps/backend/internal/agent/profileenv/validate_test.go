@@ -30,6 +30,7 @@ func TestValidate(t *testing.T) {
 		{name: "empty key", entries: []models.ProfileEnvVar{{Key: "", Value: "x"}}, wantErr: "env_vars[0].key is required"},
 		{name: "invalid key", entries: []models.ProfileEnvVar{{Key: "BAD KEY", Value: "x"}}, wantErr: "POSIX environment identifier"},
 		{name: "reserved key", entries: []models.ProfileEnvVar{{Key: "KANDEV_TASK_ID", Value: "x"}}, wantErr: "is reserved"},
+		{name: "copilot grant selector", entries: []models.ProfileEnvVar{{Key: CopilotAppGrantKey, Value: "cpg_x"}}},
 		{name: "duplicate key", entries: []models.ProfileEnvVar{{Key: "FOO", Value: "a"}, {Key: "FOO", Value: "b"}}, wantErr: "duplicates"},
 		{name: "both value and secret", entries: []models.ProfileEnvVar{{Key: "FOO", Value: "a", SecretID: "sec-1"}}, wantErr: "not both"},
 		{name: "neither value nor secret", entries: []models.ProfileEnvVar{{Key: "FOO"}}, wantErr: "either value or secret_id"},

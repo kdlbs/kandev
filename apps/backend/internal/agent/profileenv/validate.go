@@ -21,6 +21,9 @@ const (
 	ReservedKey = "TASK_DESCRIPTION"
 	// ReservedPrefix identifies runtime-owned environment names.
 	ReservedPrefix = "KANDEV_"
+	// CopilotAppGrantKey is the one profile-controlled controller input in the
+	// reserved namespace. Lifecycle strips it before generic environment use.
+	CopilotAppGrantKey = "KANDEV_COPILOT_APP_GRANT"
 )
 
 var posixEnvIdentifier = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
@@ -58,7 +61,7 @@ func validateKey(key string, i int, seen map[string]int) error {
 	if !posixEnvIdentifier.MatchString(key) {
 		return fmt.Errorf("env_vars[%d].key must be a POSIX environment identifier", i)
 	}
-	if strings.HasPrefix(key, ReservedPrefix) || key == ReservedKey {
+	if (strings.HasPrefix(key, ReservedPrefix) && key != CopilotAppGrantKey) || key == ReservedKey {
 		return fmt.Errorf("env_vars[%d].key %q is reserved", i, key)
 	}
 	if first, exists := seen[key]; exists {

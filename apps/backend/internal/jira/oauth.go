@@ -16,6 +16,8 @@ import (
 	"time"
 
 	mcptransport "github.com/mark3labs/mcp-go/client/transport"
+
+	"github.com/kandev/kandev/internal/credentialrefresh"
 )
 
 // Atlassian MCP OAuth 2.1 endpoints. The MCP server acts as both
@@ -27,6 +29,14 @@ const (
 	mcpScopes               = "offline_access read:me read:account read:jira-user read:jira-work write:jira-work search:jira-work"
 	mcpStateTTL             = 10 * time.Minute
 	oauthPersistenceTimeout = 10 * time.Second
+)
+
+var (
+	// ErrJiraOAuthReauthorizationRequired reports that the stored grant can no
+	// longer rotate and the workspace must reconnect Jira.
+	ErrJiraOAuthReauthorizationRequired = errors.New("jira OAuth reauthentication required")
+	// ErrJiraOAuthRefreshUnavailable reports a retryable refresh failure.
+	ErrJiraOAuthRefreshUnavailable = errors.New("jira OAuth refresh is temporarily unavailable")
 )
 
 // mcpTokenResponse is the response from the token endpoint.
@@ -282,6 +292,8 @@ func (s *Service) CompleteOAuthFlow(ctx context.Context, code, state string) (*J
 	}
 	persistCtx, cancel := oauthPersistenceContext(ctx)
 	defer cancel()
+	s.oauthCommitMu.Lock()
+	defer s.oauthCommitMu.Unlock()
 	// Persist the rotating refresh token first. A later failure then leaves a
 	// credential that can recover, instead of retaining an invalidated token.
 	if err := s.secrets.Set(persistCtx, OAuthRefreshTokenKeyForWorkspace(st.WorkspaceID), "oauth_refresh_token", tok.RefreshToken); err != nil {
@@ -299,50 +311,187 @@ func (s *Service) CompleteOAuthFlow(ctx context.Context, code, state string) (*J
 
 // RefreshOAuthToken uses the stored refresh token to get a new access token.
 // PKCE-based flow: only client_id is sent (no client_secret). Refresh tokens
-// are rotating — the old one is invalidated and a new one is returned.
+// are rotating, so every concurrent caller for one workspace shares one
+// backend exchange.
 func (s *Service) RefreshOAuthToken(ctx context.Context, workspaceID, staleToken string) error {
 	resolvedWorkspaceID, err := s.resolveWorkspaceID(ctx, workspaceID)
 	if err != nil {
 		return err
 	}
 	workspaceID = resolvedWorkspaceID
-	s.oauthMu.Lock(workspaceID)
-	defer s.oauthMu.Unlock(workspaceID)
-	return s.refreshOAuthTokenLocked(ctx, workspaceID, staleToken)
-}
-
-func (s *Service) refreshOAuthTokenLocked(ctx context.Context, workspaceID, staleToken string) error {
-	// If another goroutine already rotated the token while we waited for the
-	// lock, skip: rotating again with the now-invalid refresh token would fail.
-	if s.oauthRefreshAlreadyCompleted(ctx, workspaceID, staleToken) {
+	if s.oauthRefresh == nil {
+		s.oauthRefresh = credentialrefresh.New(nil)
+	}
+	if staleToken != "" && s.oauthRefreshAlreadyCompleted(ctx, workspaceID, staleToken) {
 		return nil
 	}
-	refreshToken, err := s.secrets.Reveal(ctx, OAuthRefreshTokenKeyForWorkspace(workspaceID))
+	snapshot := ""
+	if staleToken == "" {
+		snapshot = s.currentOAuthAccessToken(ctx, workspaceID)
+	}
+	for attempt := 0; attempt < 2; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		value, err := s.oauthRefresh.Do(ctx, s.oauthRefreshKey(workspaceID), func(refreshCtx context.Context) (any, error) {
+			return s.rotateOAuthToken(refreshCtx, workspaceID, staleToken, snapshot, staleToken == "" && attempt > 0)
+		})
+		if err != nil {
+			return err
+		}
+		outcome, _ := value.(jiraOAuthRefreshOutcome)
+		if outcome.rotated || outcome.replaced || outcome.missing || staleToken != "" {
+			return s.settleOAuthRefreshOutcome(ctx, workspaceID, staleToken, snapshot, outcome)
+		}
+		if s.currentOAuthAccessToken(ctx, workspaceID) != snapshot {
+			return nil
+		}
+		if attempt == 0 {
+			continue
+		}
+		return ErrJiraOAuthRefreshUnavailable
+	}
+	return ErrJiraOAuthRefreshUnavailable
+}
+
+type jiraOAuthRefreshOutcome struct {
+	rotated  bool
+	replaced bool
+	missing  bool
+}
+
+func (s *Service) settleOAuthRefreshOutcome(
+	ctx context.Context,
+	workspaceID, staleToken, snapshot string,
+	outcome jiraOAuthRefreshOutcome,
+) error {
+	if outcome.rotated {
+		return nil
+	}
+	current := s.currentOAuthAccessToken(ctx, workspaceID)
+	if outcome.missing {
+		return ErrJiraOAuthReauthorizationRequired
+	}
+	if staleToken != "" {
+		if current == "" {
+			return ErrJiraOAuthReauthorizationRequired
+		}
+		if current != staleToken {
+			return nil
+		}
+		return ErrJiraOAuthRefreshUnavailable
+	}
+	if outcome.replaced {
+		if snapshot != "" && current == snapshot {
+			return ErrJiraOAuthReauthorizationRequired
+		}
+		return nil
+	}
+	if snapshot == "" || current != snapshot {
+		return nil
+	}
+	return ErrJiraOAuthRefreshUnavailable
+}
+
+func (s *Service) oauthRefreshKey(workspaceID string) string {
+	return credentialrefresh.ProviderJira + ":" + OAuthRefreshTokenKeyForWorkspace(workspaceID)
+}
+
+func (s *Service) currentOAuthAccessToken(ctx context.Context, workspaceID string) string {
+	token, err := s.secrets.Reveal(ctx, OAuthAccessTokenKeyForWorkspace(workspaceID))
 	if err != nil {
-		return fmt.Errorf("read refresh token: %w", err)
+		return ""
 	}
-	if refreshToken == "" {
-		return errors.New("no refresh token — re-authentication required")
-	}
-	cfg, err := s.store.GetConfigForWorkspace(ctx, workspaceID)
-	if err != nil {
-		return fmt.Errorf("read config: %w", err)
-	}
-	if cfg == nil {
-		return errors.New("no config for workspace")
+	return token
+}
+
+// rotateOAuthToken is the shared leader body. It re-reads the grant inside the
+// flight, keeps the rejected-token check authoritative, and never publishes a
+// candidate that failed persistence.
+func (s *Service) rotateOAuthToken(
+	ctx context.Context,
+	workspaceID, staleToken, snapshot string,
+	force bool,
+) (jiraOAuthRefreshOutcome, error) {
+	refreshToken, clientID, proceed, err := s.oauthRotationInputs(ctx, workspaceID, staleToken, snapshot, force)
+	if err != nil || !proceed {
+		return jiraOAuthRefreshOutcome{}, err
 	}
 	endpoints, err := discoverMCPOAuthEndpoints(ctx, newMCPOAuthHTTPClient())
 	if err != nil {
-		return err
+		return jiraOAuthRefreshOutcome{}, ErrJiraOAuthRefreshUnavailable
 	}
-	tok, err := refreshMCPToken(ctx, newMCPOAuthHTTPClient(), endpoints.Token, cfg.ClientID, refreshToken)
+	outcome := credentialrefresh.OutcomeUnavailable
+	defer func() {
+		s.oauthRefresh.Record(credentialrefresh.ProviderJira, outcome)
+	}()
+	tok, err := refreshMCPToken(ctx, newMCPOAuthHTTPClient(), endpoints.Token, clientID, refreshToken)
 	if err != nil {
-		return fmt.Errorf("refresh: %w", err)
+		if isDefinitiveJiraOAuthFailure(err) {
+			outcome = credentialrefresh.OutcomeAuthRequired
+			return jiraOAuthRefreshOutcome{}, ErrJiraOAuthReauthorizationRequired
+		}
+		return jiraOAuthRefreshOutcome{}, ErrJiraOAuthRefreshUnavailable
 	}
 	if tok.AccessToken == "" {
-		return errors.New("token endpoint returned an empty access token")
+		outcome = credentialrefresh.OutcomeAuthRequired
+		return jiraOAuthRefreshOutcome{}, ErrJiraOAuthReauthorizationRequired
 	}
-	return s.persistRefreshedOAuthToken(ctx, workspaceID, refreshToken, tok)
+	commit, err := s.persistRefreshedOAuthToken(ctx, workspaceID, refreshToken, clientID, tok)
+	if err != nil {
+		return jiraOAuthRefreshOutcome{}, ErrJiraOAuthRefreshUnavailable
+	}
+	switch commit {
+	case jiraOAuthCommitCommitted:
+		outcome = credentialrefresh.OutcomeOK
+		return jiraOAuthRefreshOutcome{rotated: true}, nil
+	case jiraOAuthCommitReplaced:
+		return jiraOAuthRefreshOutcome{replaced: true}, nil
+	case jiraOAuthCommitMissing:
+		return jiraOAuthRefreshOutcome{missing: true}, nil
+	default:
+		return jiraOAuthRefreshOutcome{}, ErrJiraOAuthRefreshUnavailable
+	}
+}
+
+// oauthRotationInputs decides whether this leader must exchange. It re-reads
+// the live grant and config inside the flight.
+func (s *Service) oauthRotationInputs(
+	ctx context.Context,
+	workspaceID, staleToken, snapshot string,
+	force bool,
+) (refreshToken, clientID string, proceed bool, err error) {
+	current := s.currentOAuthAccessToken(ctx, workspaceID)
+	if staleToken != "" && current != "" && current != staleToken {
+		return "", "", false, nil
+	}
+	if staleToken == "" && !force && snapshot != "" && current != snapshot {
+		return "", "", false, nil
+	}
+	refreshToken, err = s.secrets.Reveal(ctx, OAuthRefreshTokenKeyForWorkspace(workspaceID))
+	if err != nil {
+		return "", "", false, ErrJiraOAuthRefreshUnavailable
+	}
+	if refreshToken == "" {
+		return "", "", false, ErrJiraOAuthReauthorizationRequired
+	}
+	cfg, err := s.store.GetConfigForWorkspace(ctx, workspaceID)
+	if err != nil {
+		return "", "", false, ErrJiraOAuthRefreshUnavailable
+	}
+	if cfg == nil || cfg.AuthMethod != AuthMethodOAuth {
+		return "", "", false, ErrJiraOAuthReauthorizationRequired
+	}
+	return refreshToken, cfg.ClientID, true, nil
+}
+
+func isDefinitiveJiraOAuthFailure(err error) bool {
+	text := strings.ToLower(err.Error())
+	return strings.Contains(text, "invalid_grant") ||
+		strings.Contains(text, "invalid_client") ||
+		strings.Contains(text, "unauthorized") ||
+		strings.Contains(text, "returned 401") ||
+		strings.Contains(text, "returned 400")
 }
 
 func (s *Service) oauthRefreshAlreadyCompleted(ctx context.Context, workspaceID, staleToken string) bool {
@@ -353,29 +502,78 @@ func (s *Service) oauthRefreshAlreadyCompleted(ctx context.Context, workspaceID,
 	return err == nil && current != "" && current != staleToken
 }
 
+// persistRefreshedOAuthToken stores a rotated pair. The guard, writes, expiry,
+// and client invalidation share one short commit boundary so a reconnect or
+// disconnect cannot be overwritten by a late response.
+type jiraOAuthCommit uint8
+
+const (
+	jiraOAuthCommitDiscarded jiraOAuthCommit = iota
+	jiraOAuthCommitCommitted
+	jiraOAuthCommitReplaced
+	jiraOAuthCommitMissing
+)
+
 func (s *Service) persistRefreshedOAuthToken(
 	ctx context.Context,
-	workspaceID, previousRefreshToken string,
+	workspaceID, previousRefreshToken, clientID string,
 	tok *mcpTokenResponse,
-) error {
+) (jiraOAuthCommit, error) {
+	s.oauthCommitMu.Lock()
+	defer s.oauthCommitMu.Unlock()
 	persistCtx, cancel := oauthPersistenceContext(ctx)
 	defer cancel()
+	state, err := s.oauthGrantState(persistCtx, workspaceID, previousRefreshToken, clientID)
+	if err != nil {
+		return jiraOAuthCommitDiscarded, err
+	}
+	if state != jiraOAuthCommitDiscarded {
+		return state, nil
+	}
 	newRefreshToken := tok.RefreshToken
 	if newRefreshToken == "" {
 		newRefreshToken = previousRefreshToken
 	}
 	if err := s.secrets.Set(persistCtx, OAuthRefreshTokenKeyForWorkspace(workspaceID), "oauth_refresh_token", newRefreshToken); err != nil {
-		return fmt.Errorf("store refresh token: %w", err)
+		return jiraOAuthCommitDiscarded, fmt.Errorf("store refresh token: %w", err)
 	}
 	if err := s.secrets.Set(persistCtx, OAuthAccessTokenKeyForWorkspace(workspaceID), "oauth_access_token", tok.AccessToken); err != nil {
-		return fmt.Errorf("store access token: %w", err)
+		return jiraOAuthCommitDiscarded, fmt.Errorf("store access token: %w", err)
 	}
 	expiresAt := time.Now().Add(time.Duration(tok.ExpiresIn) * time.Second)
 	if err := s.store.UpdateTokenExpiryForWorkspace(persistCtx, workspaceID, expiresAt); err != nil {
-		return fmt.Errorf("update token expiry: %w", err)
+		return jiraOAuthCommitDiscarded, fmt.Errorf("update token expiry: %w", err)
 	}
 	s.invalidateClient(workspaceID)
-	return nil
+	return jiraOAuthCommitCommitted, nil
+}
+
+func (s *Service) oauthGrantState(
+	ctx context.Context,
+	workspaceID, previousRefreshToken, clientID string,
+) (jiraOAuthCommit, error) {
+	cfg, err := s.store.GetConfigForWorkspace(ctx, workspaceID)
+	if err != nil {
+		return jiraOAuthCommitDiscarded, err
+	}
+	if cfg == nil || cfg.AuthMethod != AuthMethodOAuth {
+		return jiraOAuthCommitMissing, nil
+	}
+	if cfg.ClientID != clientID {
+		return jiraOAuthCommitReplaced, nil
+	}
+	current, err := s.secrets.Reveal(ctx, OAuthRefreshTokenKeyForWorkspace(workspaceID))
+	if err != nil {
+		return jiraOAuthCommitDiscarded, err
+	}
+	switch current {
+	case "":
+		return jiraOAuthCommitMissing, nil
+	case previousRefreshToken:
+		return jiraOAuthCommitDiscarded, nil
+	default:
+		return jiraOAuthCommitReplaced, nil
+	}
 }
 
 // exchangeMCPCode swaps the authorization code for tokens using PKCE.
@@ -479,47 +677,4 @@ type accessibleResource struct {
 	Name   string   `json:"name"`
 	URL    string   `json:"url"`
 	Scopes []string `json:"scopes"`
-}
-
-// perWorkspaceMutex provides a lock per workspace ID for OAuth token refresh.
-type perWorkspaceMutex struct {
-	mu    sync.Mutex
-	locks map[string]*workspaceLock
-}
-
-type workspaceLock struct {
-	mu   sync.Mutex
-	refs int
-}
-
-func newPerWorkspaceMutex() *perWorkspaceMutex {
-	return &perWorkspaceMutex{locks: make(map[string]*workspaceLock)}
-}
-
-func (p *perWorkspaceMutex) Lock(workspaceID string) {
-	p.mu.Lock()
-	entry, ok := p.locks[workspaceID]
-	if !ok {
-		entry = &workspaceLock{}
-		p.locks[workspaceID] = entry
-	}
-	entry.refs++
-	p.mu.Unlock()
-	entry.mu.Lock()
-}
-
-func (p *perWorkspaceMutex) Unlock(workspaceID string) {
-	p.mu.Lock()
-	entry, ok := p.locks[workspaceID]
-	p.mu.Unlock()
-	if !ok {
-		return
-	}
-	entry.mu.Unlock()
-	p.mu.Lock()
-	entry.refs--
-	if entry.refs == 0 {
-		delete(p.locks, workspaceID)
-	}
-	p.mu.Unlock()
 }

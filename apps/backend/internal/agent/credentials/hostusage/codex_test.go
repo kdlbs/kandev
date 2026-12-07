@@ -1,0 +1,178 @@
+package hostusage
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+)
+
+func TestAdapterResolveCodexReturnsAccessAndAccount(t *testing.T) {
+	home := t.TempDir()
+	writeCodexLogin(t, home, defaultCodexAuth())
+
+	credential, err := New(home).ResolveCodex(t.Context())
+	if err != nil {
+		t.Fatalf("ResolveCodex: %v", err)
+	}
+	if credential.AccessToken != codexAccessSentinel || credential.AccountID != "acct-123" {
+		t.Fatalf("credential = %+v", credential)
+	}
+	assertNoRefreshSentinels(t, "credential", fmt.Sprintf("%+v", credential))
+}
+
+func TestAdapterRefreshCodexWritesBackRotatedTokens(t *testing.T) {
+	home := t.TempDir()
+	path := writeCodexLogin(t, home, defaultCodexAuth())
+	refreshSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var request codexRefreshRequest
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			t.Errorf("decode refresh request: %v", err)
+		}
+		if request.ClientID != codexOAuthClientID || request.GrantType != "refresh_token" ||
+			request.RefreshToken != codexRefreshSentinel {
+			t.Errorf("refresh request = %+v", request)
+		}
+		_, _ = w.Write([]byte(`{"id_token": "new-id", "access_token": "codex-new-access", "refresh_token": "codex-new-refresh"}`))
+	}))
+	defer refreshSrv.Close()
+
+	adapter := NewWithRefreshEndpoints(home, "http://127.0.0.1:1", refreshSrv.URL)
+	logs := captureAdapterLogs(adapter)
+	credential, err := adapter.RefreshCodex(t.Context(), codexAccessSentinel)
+	if err != nil {
+		t.Fatalf("RefreshCodex: %v", err)
+	}
+	if credential.AccessToken != "codex-new-access" || credential.AccountID != "acct-123" {
+		t.Fatalf("credential = %+v", credential)
+	}
+	assertNoRefreshSentinels(t, "credential", fmt.Sprintf("%+v", credential))
+	assertNoSentinels(t, "logs", logs.String())
+	if logs.String() != "" {
+		t.Fatalf("refresh logged an error: %s", logs.String())
+	}
+
+	root := readJSONFile(t, path)
+	if _, ok := root["OPENAI_API_KEY"]; !ok {
+		t.Fatalf("OPENAI_API_KEY dropped on writeback: %+v", root)
+	}
+	tokens := root["tokens"].(map[string]any)
+	if tokens["access_token"] != "codex-new-access" || tokens["refresh_token"] != "codex-new-refresh" ||
+		tokens["id_token"] != "new-id" || tokens["account_id"] != "acct-123" {
+		t.Fatalf("tokens not written back: %+v", tokens)
+	}
+	if lastRefresh, _ := root["last_refresh"].(string); lastRefresh == "2026-07-01T00:00:00Z" {
+		t.Fatalf("last_refresh not updated: %v", root["last_refresh"])
+	}
+}
+
+func TestAdapterRefreshCodexPreservesNewerLogin(t *testing.T) {
+	home := t.TempDir()
+	path := writeCodexLogin(t, home, defaultCodexAuth())
+	refreshSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writeCodexLogin(t, home, map[string]any{
+			"OPENAI_API_KEY": nil,
+			"tokens": map[string]any{
+				"id_token":      "newer-id",
+				"access_token":  "codex-newer-access",
+				"refresh_token": "codex-newer-refresh",
+				"account_id":    "acct-999",
+			},
+		})
+		_, _ = w.Write([]byte(`{"id_token": "rotated-id", "access_token": "codex-rotated-access", "refresh_token": "codex-rotated-refresh"}`))
+	}))
+	defer refreshSrv.Close()
+
+	adapter := NewWithRefreshEndpoints(home, "http://127.0.0.1:1", refreshSrv.URL)
+	credential, err := adapter.RefreshCodex(t.Context(), codexAccessSentinel)
+	if err != nil {
+		t.Fatalf("RefreshCodex: %v", err)
+	}
+	if credential.AccessToken != "codex-newer-access" || credential.AccountID != "acct-999" {
+		t.Fatalf("newer host login not preserved: %+v", credential)
+	}
+	tokens := readJSONFile(t, path)["tokens"].(map[string]any)
+	if tokens["access_token"] != "codex-newer-access" || tokens["refresh_token"] != "codex-newer-refresh" {
+		t.Fatalf("newer host login overwritten: %+v", tokens)
+	}
+}
+
+// A host CLI login that already replaced the rejected token is returned
+// without consuming its refresh grant.
+func TestAdapterRefreshCodexUsesReplacingLoginWithoutExchange(t *testing.T) {
+	home := t.TempDir()
+	writeCodexLogin(t, home, map[string]any{
+		"tokens": map[string]any{
+			"access_token":  "codex-newer-access",
+			"refresh_token": "codex-newer-refresh",
+			"account_id":    "acct-999",
+		},
+	})
+	refreshSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		t.Error("replaced login was refreshed")
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer refreshSrv.Close()
+
+	credential, err := NewWithRefreshEndpoints(home, "http://127.0.0.1:1", refreshSrv.URL).
+		RefreshCodex(t.Context(), "rejected-access")
+	if err != nil {
+		t.Fatalf("RefreshCodex: %v", err)
+	}
+	if credential.AccessToken != "codex-newer-access" || credential.AccountID != "acct-999" {
+		t.Fatalf("credential = %+v", credential)
+	}
+}
+
+func TestAdapterRefreshCodexRejectsEmptyAccessToken(t *testing.T) {
+	home := t.TempDir()
+	path := writeCodexLogin(t, home, defaultCodexAuth())
+	refreshSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"id_token": "new-id", "access_token": "", "refresh_token": "new-refresh"}`))
+	}))
+	defer refreshSrv.Close()
+
+	_, err := NewWithRefreshEndpoints(home, "http://127.0.0.1:1", refreshSrv.URL).
+		RefreshCodex(t.Context(), codexAccessSentinel)
+	if err == nil {
+		t.Fatal("RefreshCodex accepted an empty access token")
+	}
+	tokens := readJSONFile(t, path)["tokens"].(map[string]any)
+	if tokens["access_token"] != codexAccessSentinel || tokens["refresh_token"] != codexRefreshSentinel {
+		t.Fatalf("credentials were modified: %+v", tokens)
+	}
+}
+
+func TestAdapterRefreshCodexWithoutGrant(t *testing.T) {
+	home := t.TempDir()
+	writeCodexLogin(t, home, map[string]any{
+		"tokens": map[string]any{"access_token": codexAccessSentinel},
+	})
+
+	_, err := New(home).RefreshCodex(t.Context(), codexAccessSentinel)
+	if !errors.Is(err, ErrNoRefreshGrant) {
+		t.Fatalf("RefreshCodex error = %v, want ErrNoRefreshGrant", err)
+	}
+	assertNoSentinels(t, "error", err.Error())
+}
+
+func TestAdapterHasCodexSubscription(t *testing.T) {
+	missing := New(t.TempDir())
+	if missing.HasCodexSubscription() {
+		t.Fatal("expected false for a missing auth file")
+	}
+
+	apiKeyOnlyHome := t.TempDir()
+	writeCodexLogin(t, apiKeyOnlyHome, map[string]any{"OPENAI_API_KEY": "sk-test"})
+	if New(apiKeyOnlyHome).HasCodexSubscription() {
+		t.Fatal("expected false for an API-key-only auth.json")
+	}
+
+	withLogin := t.TempDir()
+	writeCodexLogin(t, withLogin, defaultCodexAuth())
+	if !New(withLogin).HasCodexSubscription() {
+		t.Fatal("expected true with OAuth tokens")
+	}
+}

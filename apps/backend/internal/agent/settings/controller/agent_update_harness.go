@@ -68,7 +68,11 @@ func (s *AgentUpdateJobStore) runHarness(
 	}
 	s.setStatus(job, dto.AgentUpdateJobStatusUpdating)
 	flusher := newUpdateOutputFlusher(s, job)
-	err := s.updater.RunUpdate(ctx, spec.UpdateCommand, flusher.append)
+	update := s.updater.RunUpdate
+	if trusted, ok := s.updater.(TrustedNativeUpdateRunner); ok {
+		update = trusted.RunTrustedNativeUpdate
+	}
+	err := update(ctx, spec.UpdateCommand, flusher.append)
 	flusher.flush()
 	if err != nil {
 		s.finishFailed(job, ctx, fmt.Errorf("harness update: %w", err), ref)

@@ -13,6 +13,9 @@ func (s *Service) mockAppRuntime(registration *AppRegistration) *githubAppRuntim
 		ClientID:                registration.ClientID, CallbackURL: base + "/personal/callback",
 	}, flows, NewStorePersonalConnectionRepository(s.store, s.connectionSecrets), remote)
 	personal.SetWorkspaceMutationLock(s.workspaceConnectionMutationLock)
+	if s.credentialRefresh != nil {
+		personal.SetCredentialRefreshCoordinator(s.credentialRefresh)
+	}
 	return &githubAppRuntime{
 		registrationID: registration.ID, source: DeploymentAppSourceManaged,
 		generation: registration.CredentialGeneration, appID: registration.AppID,

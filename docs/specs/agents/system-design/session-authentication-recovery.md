@@ -67,6 +67,15 @@ It constructs a typed error that preserves the existing diagnostic through `Unwr
 Unknown, malformed, oversized, or unsupported fields cannot create authentication evidence.
 Older peers without the projection retain existing compatibility behavior; no parser of arbitrary nested error prose is added.
 
+For a Copilot process that received a backend-managed App grant, an ACP
+authentication rejection retires the process instead of retaining it. The
+process environment holds a frozen access token, so the existing
+retain-runtime disposition cannot recover it. Orchestration settles the failed
+prompt once and stops only that execution generation. An explicit Resume then
+resolves the current committed grant, starts a replacement process in the same
+workspace and state layout, and loads the recorded native session ID. Other
+providers keep their existing disposition.
+
 ## Lifecycle propagation
 
 `bootstrapFailureFor` consumes the typed operation evidence before the unknown fallback.

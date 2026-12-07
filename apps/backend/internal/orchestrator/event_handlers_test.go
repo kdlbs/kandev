@@ -305,6 +305,7 @@ type mockAgentManager struct {
 	resolveProfileErr               error
 	restartProcessCalls             []string // tracks execution IDs passed to RestartAgentProcess
 	restartProcessErr               error
+	rejectCopilotGrantCalls         []string
 	promptErr                       error
 	promptResult                    *executor.PromptResult
 	promptAcceptedOnError           bool
@@ -477,6 +478,11 @@ func (m *mockAgentManager) ShouldApplyPreferredShell(string) bool { return false
 func (m *mockAgentManager) ValidateExecutorRuntime(string) error  { return nil }
 
 func (m *mockAgentManager) ValidateExecutionRuntime(context.Context, string, string, string) error {
+	return nil
+}
+
+func (m *mockAgentManager) RejectCopilotAppGrant(_ context.Context, executionID string) error {
+	m.rejectCopilotGrantCalls = append(m.rejectCopilotGrantCalls, executionID)
 	return nil
 }
 

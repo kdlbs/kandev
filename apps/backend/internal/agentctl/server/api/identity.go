@@ -35,6 +35,7 @@ var SurvivalCapabilities = []string{
 	agentctltypes.ManagedRuntimeRepairReuseCapability,
 	agentctltypes.AgentAuthPolicyCapability,
 	agentctltypes.ShellTerminalSettingsCapability,
+	agentctltypes.CopilotAppCredentialCapability,
 	opencode.CredentialCapability,
 	llmproxytypes.Capability,
 	llmproxytypes.AdapterCapability,

@@ -17,10 +17,23 @@ var metricProviders = []llmproxy.Provider{
 	llmproxy.ProviderUnknown,
 }
 
-var metricDeliveries = []llmproxy.Mode{
-	llmproxy.ModeA1,
-	llmproxy.ModeA1Static,
-	llmproxy.ModeA2,
+// Metrics-only provider labels for serialized credential refresh. They are
+// deliberately absent from llmproxy.Provider.Valid and the wire delivery
+// contract.
+const (
+	metricProviderGitHubApp = "github_app"
+	metricProviderJiraOAuth = "jira_oauth"
+	metricDeliveryRefresh   = "refresh"
+)
+
+var metricRefreshProviders = []string{metricProviderGitHubApp, metricProviderJiraOAuth}
+
+var metricDeliveries = []string{
+	string(llmproxy.ModeA1),
+	string(llmproxy.ModeA1Static),
+	string(llmproxy.ModeA2),
+	metricDeliveryRefresh,
+	"unknown",
 }
 
 const metricOutcomeUnavailable = "unavailable"
@@ -43,8 +56,8 @@ const (
 )
 
 type metricKey struct {
-	provider llmproxy.Provider
-	delivery llmproxy.Mode
+	provider string
+	delivery string
 	outcome  string
 }
 
@@ -72,11 +85,22 @@ func normalizeProvider(provider llmproxy.Provider) llmproxy.Provider {
 	return llmproxy.ProviderUnknown
 }
 
-func normalizeDelivery(mode llmproxy.Mode) llmproxy.Mode {
-	if mode.Valid() {
-		return mode
+func normalizeRefreshProvider(provider string) string {
+	switch provider {
+	case "github":
+		return metricProviderGitHubApp
+	case "jira":
+		return metricProviderJiraOAuth
+	default:
+		return string(llmproxy.ProviderUnknown)
 	}
-	return llmproxy.Mode("unknown")
+}
+
+func normalizeDelivery(mode llmproxy.Mode) string {
+	if mode.Valid() {
+		return string(mode)
+	}
+	return "unknown"
 }
 
 func normalizeOutcome(outcome string) string {
@@ -91,8 +115,27 @@ func normalizeOutcome(outcome string) string {
 // Request records one broker admission outcome.
 func (m *Metrics) Request(provider llmproxy.Provider, mode llmproxy.Mode, outcome string) {
 	key := metricKey{
-		provider: normalizeProvider(provider),
+		provider: string(normalizeProvider(provider)),
 		delivery: normalizeDelivery(mode),
+		outcome:  normalizeOutcome(outcome),
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.requests[key]++
+}
+
+// Refresh records one leader outcome per attempted rotating credential
+// exchange. It is the metrics-only delivery used by the serialized refresh
+// coordinator and never appears on the wire.
+func (m *Metrics) Refresh(provider, outcome string) {
+	m.RecordRefresh(provider, outcome)
+}
+
+// RecordRefresh implements the credential refresh recorder contract.
+func (m *Metrics) RecordRefresh(provider, outcome string) {
+	key := metricKey{
+		provider: normalizeRefreshProvider(provider),
+		delivery: metricDeliveryRefresh,
 		outcome:  normalizeOutcome(outcome),
 	}
 	m.mu.Lock()
@@ -168,14 +211,15 @@ func (m *Metrics) writePrometheus(w io.Writer) {
 	m.writeBytes(w)
 }
 
+// writeRequests writes the bounded request counter.
 func (m *Metrics) writeRequests(w io.Writer) bool {
 	if !writeMetricHeader(w, "agent_auth_broker_requests_total",
 		"Broker admission outcomes.", "counter") {
 		return false
 	}
-	deliveries := append([]llmproxy.Mode(nil), metricDeliveries...)
-	deliveries = append(deliveries, llmproxy.Mode("unknown"))
-	for _, provider := range metricProviders {
+	providers := metricProviderLabels()
+	deliveries := append([]string(nil), metricDeliveries...)
+	for _, provider := range providers {
 		for _, delivery := range deliveries {
 			for _, outcome := range metricOutcomes {
 				value := m.requests[metricKey{provider: provider, delivery: delivery, outcome: outcome}]
@@ -190,6 +234,14 @@ func (m *Metrics) writeRequests(w io.Writer) bool {
 		}
 	}
 	return true
+}
+
+func metricProviderLabels() []string {
+	labels := make([]string, 0, len(metricProviders)+len(metricRefreshProviders))
+	for _, provider := range metricProviders {
+		labels = append(labels, string(provider))
+	}
+	return append(labels, metricRefreshProviders...)
 }
 
 func (m *Metrics) writeActive(w io.Writer) bool {

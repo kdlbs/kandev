@@ -3923,6 +3923,12 @@ func (s *Service) handleRecoverableFailureLockedState(
 		zap.String("session_id", data.SessionID),
 		zap.String("error", data.ErrorMessage))
 
+	if isAuthenticationRecoveryFailure(data) && data.AgentExecutionID != "" {
+		if err := s.executor.RejectCopilotAppGrant(ctx, data.AgentExecutionID); err != nil {
+			s.logger.Warn("failed to record Copilot App grant rejection",
+				zap.String("execution_id", data.AgentExecutionID), zap.Error(err))
+		}
+	}
 	failedTurnID, turnSettled := s.settleRecoverableFailedTurn(ctx, data)
 	if !completionFollowUp {
 		s.reconcileCIAutoFixTurnBeforeCompletion(ctx, data.TaskID, data.SessionID, "")

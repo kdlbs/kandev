@@ -12,6 +12,7 @@ import (
 
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/common/securityutil"
+	"github.com/kandev/kandev/internal/credentialrefresh"
 	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/watchreset"
 )
@@ -65,11 +66,19 @@ type Service struct {
 	workspaceAuthorizer func(context.Context, string) error
 	// oauthStates holds pending OAuth CSRF states in memory.
 	oauthStates *mcpStateManager
-	// oauthMu provides per-workspace locks for token refresh to prevent
-	// concurrent refreshes from racing on the rotating refresh token.
-	oauthMu *perWorkspaceMutex
+	// oauthRefresh serializes rotating refresh-token exchanges per workspace.
+	oauthRefresh *credentialrefresh.Coordinator
+	// oauthCommitMu fences short grant writes against reconnect and disconnect.
+	oauthCommitMu sync.Mutex
 	// oauthRedirectURI is the fully-qualified callback URL. Set at Provide time.
 	oauthRedirectURI string
+}
+
+// SetCredentialRefreshCoordinator shares the backend refresh coordinator.
+func (s *Service) SetCredentialRefreshCoordinator(coordinator *credentialrefresh.Coordinator) {
+	if s != nil && coordinator != nil {
+		s.oauthRefresh = coordinator
+	}
 }
 
 // SetWorkspaceAuthorizer installs the per-user workspace access boundary applied
@@ -155,13 +164,13 @@ func NewService(store *Store, secrets SecretStore, clientFn ClientFactory, log *
 		clientFn = DefaultClientFactory
 	}
 	return &Service{
-		store:       store,
-		secrets:     secrets,
-		log:         log,
-		clientFn:    clientFn,
-		clients:     make(map[string]Client),
-		oauthStates: newMCPStateManager(),
-		oauthMu:     newPerWorkspaceMutex(),
+		store:        store,
+		secrets:      secrets,
+		log:          log,
+		clientFn:     clientFn,
+		clients:      make(map[string]Client),
+		oauthStates:  newMCPStateManager(),
+		oauthRefresh: credentialrefresh.New(nil),
 	}
 }
 
@@ -240,6 +249,8 @@ func (s *Service) SetConfigForWorkspace(ctx context.Context, workspaceID string,
 	if err := validateConfigRequest(req); err != nil {
 		return nil, fmt.Errorf("%w: %s", ErrInvalidConfig, err.Error())
 	}
+	s.oauthCommitMu.Lock()
+	defer s.oauthCommitMu.Unlock()
 	cfg := &JiraConfig{
 		SiteURL:           normalizeSiteURL(req.SiteURL),
 		Email:             req.Email,
@@ -300,6 +311,8 @@ func (s *Service) DeleteConfigForWorkspace(ctx context.Context, workspaceID stri
 	if err != nil {
 		return err
 	}
+	s.oauthCommitMu.Lock()
+	defer s.oauthCommitMu.Unlock()
 	if err := s.store.DeleteConfigForWorkspace(ctx, workspaceID); err != nil {
 		return err
 	}

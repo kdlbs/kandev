@@ -23,12 +23,6 @@ func (m *Manager) ResolveUtilityProfileEnvironment(ctx context.Context, agentNam
 		if m.secretStore == nil {
 			return "", errors.New("secret store unavailable")
 		}
-		if scoped, ok := m.secretStore.(secrets.ScopedSecretStore); ok {
-			return scoped.RevealGlobal(ctx, definition.SecretID)
-		}
-		if err := secrets.ValidateGlobalReference(ctx, m.secretStore, definition.SecretID); err != nil {
-			return "", err
-		}
-		return m.secretStore.Reveal(ctx, definition.SecretID)
+		return secrets.RevealSelected(ctx, m.secretStore, definition.SecretID, "")
 	})
 }

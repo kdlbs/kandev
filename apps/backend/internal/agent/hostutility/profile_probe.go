@@ -194,6 +194,7 @@ func (m *Manager) probeProfileCapabilitiesFlight(
 	probeReq := buildProbeRequest(inst, ia, req.Refresh, command)
 	probeReq.ProfileContext = true
 	probeReq.InferenceConfig.Env = mergeInferenceEnv(cloneStringMap(req.Context.Env), localEnv)
+	probeReq.CopilotAppToken = takeCopilotProbeToken(probeReq.InferenceConfig.Env)
 	probeReq.InstallContext = managedRuntimeProbeInstallContext(
 		probeReq.InferenceConfig,
 		managedruntime.RepairOwnerScopeProfile(req.Context.Scope),
@@ -376,6 +377,7 @@ func (m *Manager) resolveProfileModelConfigFlight(
 	probeReq.Mode = req.Mode
 	probeReq.ConfigOptions = cloneStringMap(req.ConfigOptions)
 	probeReq.InferenceConfig.Env = mergeInferenceEnv(cloneStringMap(req.ProfileContext.Env), localEnv)
+	probeReq.CopilotAppToken = takeCopilotProbeToken(probeReq.InferenceConfig.Env)
 	probeReq.InstallContext = managedRuntimeProbeInstallContext(
 		probeReq.InferenceConfig,
 		managedruntime.RepairOwnerScopeProfile(req.ProfileContext.Scope),

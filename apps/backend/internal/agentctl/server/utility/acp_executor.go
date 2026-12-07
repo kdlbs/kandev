@@ -630,6 +630,8 @@ func (e *ACPInferenceExecutor) Probe(ctx context.Context, req *ProbeRequest) (*P
 	cmd := exec.CommandContext(ctx, command, commandArgs...)
 	cmd.Dir = workDir
 	cmd.Env = env
+	applyCopilotProbeToken(cmd, req.CopilotAppToken)
+	applyCopilotProbeToken(cmd, req.CopilotAppToken)
 	configureACPCommand(cmd, e.logger)
 
 	// Keep the child's stderr. A probe that dies before answering otherwise

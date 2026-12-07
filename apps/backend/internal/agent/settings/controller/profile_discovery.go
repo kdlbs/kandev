@@ -149,9 +149,14 @@ func (c *Controller) resolveProfileProbeContext(
 	if err != nil {
 		return hostutility.ProfileProbeContext{}, ErrInvalidProfileDiscovery
 	}
+	credentialRevision, err := c.applyCopilotProbeGrant(ctx, registered.ID(), profile, launch.envVars, resolvedEnv)
+	if err != nil {
+		return hostutility.ProfileProbeContext{}, err
+	}
 	scope := profileProbeScope(authorizationScope, agentID, profile)
 	profileContext := hostutility.ProfileProbeContext{
 		Scope: scope, Env: resolvedEnv, CLIFlags: launch.cliTokens, CommandPrefix: launch.prefixTokens,
+		CredentialRevision: credentialRevision,
 	}
 	if len(launch.copilotPlugins) > 0 {
 		profileContext.CopilotSelectedPlugins = launch.copilotPlugins
@@ -233,8 +238,16 @@ func (c *Controller) resolveProfileDiscoveryProfile(
 	if err != nil {
 		return nil, err
 	}
-	if profile.AgentID != agentID || profile.WorkspaceID != "" || profile.Role != "" || profileKind(profile) != "concrete" {
+	if profile.AgentID != agentID || profile.Role != "" || profileKind(profile) != "concrete" {
 		return nil, ErrProfileDiscoveryMissing
+	}
+	if profile.WorkspaceID != "" {
+		if c.workspaceAuthorizer == nil {
+			return nil, ErrProfileDiscoveryMissing
+		}
+		if err := c.workspaceAuthorizer(ctx, profile.WorkspaceID); err != nil {
+			return nil, ErrProfileDiscoveryMissing
+		}
 	}
 	return profile, nil
 }
@@ -370,13 +383,7 @@ func (c *Controller) revealProfileDiscoverySecret(ctx context.Context, definitio
 	if c.secretStore == nil || definition.SecretID == "" {
 		return "", errors.New("secret resolver unavailable")
 	}
-	if scoped, ok := c.secretStore.(secrets.ScopedSecretStore); ok {
-		return scoped.RevealGlobal(ctx, definition.SecretID)
-	}
-	if err := secrets.ValidateGlobalReference(ctx, c.secretStore, definition.SecretID); err != nil {
-		return "", err
-	}
-	return c.secretStore.Reveal(ctx, definition.SecretID)
+	return secrets.RevealSelected(ctx, c.secretStore, definition.SecretID, "")
 }
 
 func profileFailureMessage(status hostutility.Status) string {

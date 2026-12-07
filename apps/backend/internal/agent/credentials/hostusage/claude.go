@@ -1,0 +1,152 @@
+package hostusage
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"time"
+)
+
+type claudeCredentials struct {
+	ClaudeAiOauth *claudeOAuthToken `json:"claudeAiOauth"`
+}
+
+type claudeOAuthToken struct {
+	AccessToken      string `json:"accessToken"`
+	RefreshToken     string `json:"refreshToken,omitempty"`
+	ExpiresAt        int64  `json:"expiresAt"` // Unix milliseconds
+	SubscriptionType string `json:"subscriptionType,omitempty"`
+}
+
+type claudeRefreshRequest struct {
+	GrantType    string `json:"grant_type"`
+	RefreshToken string `json:"refresh_token"`
+}
+
+type claudeRefreshResponse struct {
+	AccessToken  string `json:"access_token"`
+	RefreshToken string `json:"refresh_token"`
+	ExpiresIn    int64  `json:"expires_in"` // seconds
+}
+
+// HasClaudeSubscription reports whether the host Claude login file carries an
+// OAuth (subscription) access token. It never refreshes the login.
+func (a *Adapter) HasClaudeSubscription() bool {
+	creds, err := readClaudeCredentials(a.ClaudeCredentialsPath())
+	return err == nil && creds.ClaudeAiOauth != nil && creds.ClaudeAiOauth.AccessToken != ""
+}
+
+// ResolveClaude returns a usable access token plus the subscription plan. It
+// refreshes and persists a login that is expired or inside the expiry margin.
+func (a *Adapter) ResolveClaude(ctx context.Context) (ClaudeCredential, error) {
+	path := a.ClaudeCredentialsPath()
+	creds, err := readClaudeCredentials(path)
+	if err != nil {
+		return ClaudeCredential{}, err
+	}
+	token := creds.ClaudeAiOauth
+	if token == nil || token.AccessToken == "" {
+		return ClaudeCredential{}, fmt.Errorf("no Claude subscription login in %s", path)
+	}
+	if time.Until(time.UnixMilli(token.ExpiresAt)) > claudeExpiryMargin {
+		return claudeCredential(token), nil
+	}
+	if token.RefreshToken == "" {
+		return ClaudeCredential{}, fmt.Errorf("%w for the expired Claude login in %s", ErrNoRefreshGrant, path)
+	}
+	return a.refreshClaude(ctx, token)
+}
+
+func (a *Adapter) refreshClaude(ctx context.Context, observed *claudeOAuthToken) (ClaudeCredential, error) {
+	payload := claudeRefreshRequest{GrantType: "refresh_token", RefreshToken: observed.RefreshToken}
+	body, err := a.postRefresh(ctx, a.claudeRefreshURL, payload)
+	if err != nil {
+		return ClaudeCredential{}, fmt.Errorf("refresh Claude login: %w", err)
+	}
+	var response claudeRefreshResponse
+	if err := json.Unmarshal(body, &response); err != nil {
+		return ClaudeCredential{}, fmt.Errorf("decode refreshed Claude login: %w", err)
+	}
+	if response.AccessToken == "" {
+		return ClaudeCredential{}, errors.New("refreshed Claude login has no access token")
+	}
+	refreshed := &claudeOAuthToken{
+		AccessToken:      response.AccessToken,
+		RefreshToken:     response.RefreshToken,
+		ExpiresAt:        time.Now().Add(time.Duration(response.ExpiresIn) * time.Second).UnixMilli(),
+		SubscriptionType: observed.SubscriptionType,
+	}
+	if refreshed.RefreshToken == "" {
+		refreshed.RefreshToken = observed.RefreshToken
+	}
+	return a.commitClaudeRefresh(observed, refreshed)
+}
+
+// commitClaudeRefresh writes the rotated grant only while the host file still
+// matches the snapshot that produced the exchange. A newer host CLI login wins,
+// because the exchange may have consumed a grant the CLI has already replaced.
+func (a *Adapter) commitClaudeRefresh(
+	observed, refreshed *claudeOAuthToken,
+) (ClaudeCredential, error) {
+	path := a.ClaudeCredentialsPath()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		a.logError("claude usage: read refreshed login: %v\n", err)
+		return claudeCredential(refreshed), nil
+	}
+	var root map[string]any
+	if err := json.Unmarshal(data, &root); err != nil {
+		a.logError("claude usage: parse refreshed login: %v\n", err)
+		return claudeCredential(refreshed), nil
+	}
+	oauth, _ := root["claudeAiOauth"].(map[string]any)
+	if oauth == nil || !claudeSnapshotMatches(oauth, observed) {
+		if current := claudeCredentialFromRoot(oauth); current.AccessToken != "" {
+			return current, nil
+		}
+		return ClaudeCredential{}, errors.New("claude login changed while refreshing")
+	}
+	oauth["accessToken"] = refreshed.AccessToken
+	oauth["refreshToken"] = refreshed.RefreshToken
+	oauth["expiresAt"] = refreshed.ExpiresAt
+	root["claudeAiOauth"] = oauth
+	out, err := json.MarshalIndent(root, "", "  ")
+	if err != nil {
+		a.logError("claude usage: encode refreshed login: %v\n", err)
+		return claudeCredential(refreshed), nil
+	}
+	if err := writeFileAtomic(path, out, 0o600); err != nil {
+		a.logError("claude usage: persist refreshed token: %v\n", err)
+	}
+	return claudeCredential(refreshed), nil
+}
+
+func claudeSnapshotMatches(oauth map[string]any, observed *claudeOAuthToken) bool {
+	access, _ := oauth["accessToken"].(string)
+	refresh, _ := oauth["refreshToken"].(string)
+	return access == observed.AccessToken && refresh == observed.RefreshToken
+}
+
+func claudeCredentialFromRoot(oauth map[string]any) ClaudeCredential {
+	access, _ := oauth["accessToken"].(string)
+	plan, _ := oauth["subscriptionType"].(string)
+	return ClaudeCredential{AccessToken: access, Plan: plan}
+}
+
+func claudeCredential(token *claudeOAuthToken) ClaudeCredential {
+	return ClaudeCredential{AccessToken: token.AccessToken, Plan: token.SubscriptionType}
+}
+
+func readClaudeCredentials(path string) (*claudeCredentials, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", path, err)
+	}
+	var creds claudeCredentials
+	if err := json.Unmarshal(data, &creds); err != nil {
+		return nil, fmt.Errorf("parse %s: %w", path, err)
+	}
+	return &creds, nil
+}
