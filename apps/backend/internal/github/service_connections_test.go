@@ -20,6 +20,7 @@ type fakeConnectionSecrets struct {
 	setErrOnce      bool
 	revealErr       error
 	revealErrKey    string
+	revealCalls     int
 	existsErr       error
 	deleteErr       error
 	deleteErrKey    string
@@ -33,6 +34,7 @@ func newFakeConnectionSecrets() *fakeConnectionSecrets {
 func (f *fakeConnectionSecrets) Reveal(_ context.Context, id string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.revealCalls++
 	if f.revealErr != nil && (f.revealErrKey == "" || f.revealErrKey == id) {
 		return "", f.revealErr
 	}

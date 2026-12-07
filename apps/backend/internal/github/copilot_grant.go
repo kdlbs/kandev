@@ -2,9 +2,7 @@ package github
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -118,12 +116,22 @@ func copilotGrantCanonicalKey(host, appClientID string, githubUserID int64) stri
 	return copilotGrantRecordPrefix + hex.EncodeToString(sum[:16])
 }
 
-func newCopilotGrantID() (string, error) {
-	buffer := make([]byte, 18)
-	if _, err := rand.Read(buffer); err != nil {
-		return "", err
+// copilotGrantIDForKey derives the opaque grant reference from the canonical
+// record key. Lookups can therefore address the exact secret record without
+// listing or decrypting unrelated grants.
+func copilotGrantIDForKey(key string) string {
+	return "cpg_" + strings.TrimPrefix(key, copilotGrantRecordPrefix)
+}
+
+func copilotGrantKeyForID(grantID string) (string, bool) {
+	suffix, ok := strings.CutPrefix(strings.TrimSpace(grantID), "cpg_")
+	if !ok || len(suffix) != 32 {
+		return "", false
 	}
-	return "cpg_" + base64.RawURLEncoding.EncodeToString(buffer), nil
+	if _, err := hex.DecodeString(suffix); err != nil {
+		return "", false
+	}
+	return copilotGrantRecordPrefix + strings.ToLower(suffix), true
 }
 
 func (s *Service) copilotGrantClient(clientID, clientSecret string) *GitHubOAuthClient {
@@ -256,7 +264,7 @@ func (s *Service) storeCopilotGrant(
 	}
 	now := time.Now().UTC()
 	grantID, revision, createdAt, replay, err := copilotGrantImportTarget(
-		existing, found, workspaceID, userID, req, now,
+		existing, found, workspaceID, userID, req, key, now,
 	)
 	if err != nil {
 		return CopilotAppGrantInfo{}, err
@@ -285,14 +293,11 @@ func copilotGrantImportTarget(
 	found bool,
 	workspaceID, userID string,
 	req CopilotAppGrantImportRequest,
+	key string,
 	now time.Time,
 ) (string, int64, time.Time, *CopilotAppGrantInfo, error) {
 	if !found {
-		grantID, err := newCopilotGrantID()
-		if err != nil {
-			return "", 0, time.Time{}, nil, ErrCopilotAppGrantUnavailable
-		}
-		return grantID, 1, now, nil, nil
+		return copilotGrantIDForKey(key), 1, now, nil, nil
 	}
 	if existing.WorkspaceID != workspaceID || existing.UserID != userID {
 		return "", 0, time.Time{}, nil, ErrCopilotAppGrantForbidden
@@ -393,29 +398,18 @@ func (s *Service) findCopilotGrantByID(
 	ctx context.Context,
 	grantID string,
 ) (string, copilotGrantBundle, error) {
-	lister, ok := s.connectionSecrets.(interface {
-		ListIDs(context.Context) ([]string, error)
-	})
+	key, ok := copilotGrantKeyForID(grantID)
 	if !ok {
 		return "", copilotGrantBundle{}, ErrCopilotAppGrantRequired
 	}
-	ids, err := lister.ListIDs(ctx)
+	bundle, found, err := s.readCopilotGrant(ctx, key)
 	if err != nil {
 		return "", copilotGrantBundle{}, ErrCopilotAppGrantUnavailable
 	}
-	for _, key := range ids {
-		if !strings.HasPrefix(key, copilotGrantRecordPrefix) {
-			continue
-		}
-		bundle, found, err := s.readCopilotGrant(ctx, key)
-		if err != nil {
-			return "", copilotGrantBundle{}, ErrCopilotAppGrantUnavailable
-		}
-		if found && bundle.ID == grantID {
-			return key, bundle, nil
-		}
+	if !found {
+		return "", copilotGrantBundle{}, ErrCopilotAppGrantRequired
 	}
-	return "", copilotGrantBundle{}, ErrCopilotAppGrantRequired
+	return key, bundle, nil
 }
 
 // DeleteWorkspaceCopilotGrants removes every grant owned by a deleted

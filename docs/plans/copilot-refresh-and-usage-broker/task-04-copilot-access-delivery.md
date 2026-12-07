@@ -1,7 +1,7 @@
 ---
 id: "04-copilot-access-delivery"
 title: "Deliver the Copilot token at subprocess start"
-status: in_progress
+status: done
 wave: 3
 depends_on:
   - "03-copilot-app-grant"
@@ -133,12 +133,6 @@ pending live evidence about the vendor's credential writes.
 - `agent/agents/copilot_acp.go`, `lifecycle/remote_auth_mode_test.go`, and
   `agentctl/server/process/remote_auth_environment_test.go`.
 
-## Pending evidence
-
-`TestCopilotAppCredentialCoalescesAcrossSandboxes` (two sandboxes under `-race`)
-and the full compatibility fixture have not been added yet, so this work order
-remains in progress.
-
 ## Results
 
-Saved Copilot profiles select `KANDEV_COPILOT_APP_GRANT`. The selector is extracted before generic environment resolution, excluded from profile/secret expansion, definitions, installer input, and child environment, and recognized as implicit managed intent. Launch uses the authenticated actor captured at admission; background launches without one fail closed. The access token and revision cross only the authenticated one-shot start field. Launch revalidates the exact execution and startup attempt after the flight. Added production start, executor-mode, selector, actor, and superseded-attempt tests.
+Saved Copilot profiles select `KANDEV_COPILOT_APP_GRANT`. The selector is extracted before generic environment resolution, excluded from profile/secret expansion, definitions, installer input, and child environment, and recognized as implicit managed intent. Launch uses the authenticated actor captured at admission; background launches without one fail closed. The access token and revision cross only the authenticated one-shot start field. Launch revalidates the exact execution and startup attempt after the flight. Added production start, executor-mode, selector, actor, and superseded-attempt tests. `TestCopilotAppCredentialCoalescesAcrossSandboxes` runs two authenticated lifecycle sandboxes through one shared coordinator and a fake rotating issuer; both child starts receive the single committed token and the issuer performs exactly one exchange.

@@ -170,6 +170,7 @@ func TestTrustedNativeUpdateUsesNativeCheckEnvironment(t *testing.T) {
 		t.Setenv(key, "trusted-updater-sentinel-"+key)
 	}
 	t.Setenv("PI_BUILD_URL", "https://updates.example.invalid")
+	t.Setenv("GOOGLE_CLOUD_PROJECT", "release-project")
 	updater := &hostRuntimeUpdater{executor: execDirectCommandExecutor{}}
 	command := agents.NewCommand(os.Args[0], "update")
 	if err := updater.RunTrustedNativeUpdate(context.Background(), command, func(string) {}); err != nil {
@@ -183,6 +184,9 @@ func TestTrustedNativeUpdateUsesNativeCheckEnvironment(t *testing.T) {
 	}
 	if env["PI_BUILD_URL"] != "https://updates.example.invalid" {
 		t.Errorf("PI_BUILD_URL = %q, want the release selector", env["PI_BUILD_URL"])
+	}
+	if env["GOOGLE_CLOUD_PROJECT"] != "release-project" {
+		t.Errorf("GOOGLE_CLOUD_PROJECT = %q, want non-credential project selectors preserved", env["GOOGLE_CLOUD_PROJECT"])
 	}
 }
 

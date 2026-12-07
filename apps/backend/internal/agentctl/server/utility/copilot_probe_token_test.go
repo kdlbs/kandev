@@ -91,3 +91,48 @@ func TestProbeCopilotTokenRequiresExactInstance(t *testing.T) {
 		})
 	}
 }
+
+func TestProbeLegacyCopilotTokenRemainsInEnvironment(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	handler := NewHandler("", nil, zap.NewNop())
+	handler.acpExecutor = failingProbeExecutor{err: errors.New("probe reached executor")}
+	router := gin.New()
+	handler.RegisterRoutes(router.Group("/api/v1"))
+	body, err := json.Marshal(ProbeRequest{
+		AgentID: "managed-acp",
+		InferenceConfig: &InferenceConfigDTO{
+			Env: map[string]string{"COPILOT_GITHUB_TOKEN": "ghu_legacy_sentinel"},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/inference/probe", bytes.NewReader(body))
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+	if response.Code == http.StatusForbidden {
+		t.Fatalf("legacy probe token was rejected without instance identity: %s", response.Body.String())
+	}
+}
+
+func TestProbeCopilotTokenRejectsNonUUIDInstanceIdentity(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	handler := NewHandler("", nil, zap.NewNop())
+	handler.authenticatedControl = func(*gin.Context) bool { return true }
+	handler.SetInstanceID("not-a-uuid")
+	router := gin.New()
+	handler.RegisterRoutes(router.Group("/api/v1"))
+	body, err := json.Marshal(ProbeRequest{AgentID: "managed-acp", CopilotAppToken: "ghu_probe_sentinel"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/inference/probe", bytes.NewReader(body))
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set(instanceIDHeader, "not-a-uuid")
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("non-UUID instance probe = %d %s", response.Code, response.Body.String())
+	}
+}

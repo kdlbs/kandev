@@ -49,3 +49,29 @@ func TestProfileContextRevisionDistinguishesGrantIdentityAndLegacyTokens(t *test
 		t.Fatal("different legacy tokens shared a cache key")
 	}
 }
+
+func TestTakeCopilotProbeTokenLeavesLegacyTokenInEnvironment(t *testing.T) {
+	env := map[string]string{
+		"COPILOT_GITHUB_TOKEN": "ghu_legacy_sentinel",
+		"PATH":                 "/usr/bin",
+	}
+	if token := takeCopilotProbeToken(env); token != "" {
+		t.Fatalf("legacy token was moved out of the environment: %q", token)
+	}
+	if env["COPILOT_GITHUB_TOKEN"] != "ghu_legacy_sentinel" {
+		t.Fatalf("legacy token = %q, want it preserved", env["COPILOT_GITHUB_TOKEN"])
+	}
+}
+
+func TestTakeCopilotProbeTokenWithoutManagedTokenRemovesSelector(t *testing.T) {
+	env := map[string]string{
+		"KANDEV_COPILOT_APP_GRANT": "cpg_selector",
+		"PATH":                     "/usr/bin",
+	}
+	if token := takeCopilotProbeToken(env); token != "" {
+		t.Fatalf("selector without a resolved token produced %q", token)
+	}
+	if _, ok := env["KANDEV_COPILOT_APP_GRANT"]; ok {
+		t.Fatal("selector remained in the shared environment")
+	}
+}

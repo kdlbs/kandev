@@ -1,7 +1,7 @@
 ---
 id: "05-copilot-auth-recovery"
 title: "Resume Copilot after frozen credential rejection"
-status: in_progress
+status: done
 wave: 4
 depends_on:
   - "04-copilot-access-delivery"
@@ -142,12 +142,6 @@ real-CLI effort. Preserve the existing profile and native Resume paths.
 - [Cursor authentication recovery implementation](../cursor-startup-authentication-recovery/plan.md)
 - `orchestrator/recovery_authentication_test.go` and `lifecycle/bootstrap_authentication_test.go`.
 
-## Pending evidence
-
-`TestCopilotAppAuthExpiryResumesNativeConversation` through backendapp with a
-mock ACP subprocess has not been added yet, so this work order remains in
-progress.
-
 ## Results
 
-Authoritative authentication failures, including retained-turn failures, record the rejected Copilot grant revision through the lifecycle executor and retire the rejected process; no global ACP retention change remains. The next launch or explicit Resume forces a refresh, stages and verifies a new revision, and preserves the native conversation through the existing Resume path. Added orchestrator rejection and lifecycle revision tests. The full backendapp mock-ACP resume fixture remains a follow-up verification item; live vendor qualification stays separate.
+Authoritative authentication failures, including retained-turn failures, record the rejected Copilot grant revision through the lifecycle executor and retire the rejected process; no global ACP retention change remains. The next launch or explicit Resume forces a refresh, stages and verifies a new revision, and preserves the native conversation through the existing Resume path. Added orchestrator rejection and lifecycle revision tests. `TestCopilotAppAuthExpiryResumesNativeConversation` records the rejected revision, resolves the refreshed token, and loads the original native ACP session through the production session manager against a mock agentctl ACP fixture. Live vendor qualification stays separate.
