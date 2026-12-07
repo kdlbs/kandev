@@ -464,10 +464,7 @@ supersede the prior successful attachment attempt. The desired selection stays
 saved. A user can retry after the session is idle or rely on the next normal
 agent start. The existing session transcript and profile remain unchanged.
 
-A secret-resolution error filters only the affected server from delivery and
-records a typed failed-resolution event. The lifecycle follows the existing
-MCP policy for whether other servers can proceed. It never substitutes an empty
-secret value.
+The [Shared MCP extension](../../workspaces/system-design/shared-secrets.md#mcp-delivery-extension) makes selected-binding failures stop the operation before runtime/provider effects, with safe evidence and no partial set or substituted value.
 
 ## Persistence
 

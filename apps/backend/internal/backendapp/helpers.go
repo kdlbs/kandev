@@ -1881,6 +1881,7 @@ func configureMCPServices(
 	}
 	mcpCatalog := mcpconfig.NewCatalogService(catalogRepo)
 	mcpCatalog.SetWorkspaceAuthorizer(p.taskSvc.AuthorizeWorkspaceAccess)
+	configureMCPCatalogAuthority(p, mcpCatalog)
 	selectionRepo, ok := p.agentSettingsRepo.(mcpconfig.SelectionRepository)
 	if !ok {
 		return catalogRepo, mcpCatalog, nil
@@ -1954,6 +1955,7 @@ func registerSecondaryRoutes(
 		p.taskSvc.AuthorizeWorkspaceAccess,
 		marketplace,
 		mcpSelectionService,
+		func(catalog *mcpconfig.CatalogService) { configureMCPCatalogAuthority(p, catalog) },
 	)
 	p.log.Debug("Registered Agent Settings handlers (HTTP)")
 

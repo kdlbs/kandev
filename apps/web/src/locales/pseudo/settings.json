@@ -1535,5 +1535,11 @@
   "sshManager.binding.testPlatformFailed": "Ţĥē ŕēḿōţē ōƥēŕàţĩńĝ śŷśţēḿ ōŕ àŕćĥĩţēćţũŕē ĩś ũńśũƥƥōŕţēď.",
   "sshManager.binding.testRequestFailed": "Ķàńďēv ćōũĺď ńōţ ćōḿƥĺēţē ţĥē ēxēćũţōŕ ţēśţ. Ţŕŷ àĝàĩń.",
   "sshManager.binding.testGitUnconfirmed": "Ţĥē ţēśţ ćōũĺď ńōţ ćōńƒĩŕḿ ţĥàţ Ĝĩţ ĩś àvàĩĺàƀĺē.",
-  "sshManager.binding.testHelperUnconfirmed": "Ţĥē ţēśţ ćōũĺď ńōţ ćĥēćķ ŵĥēţĥēŕ ţĥē Ķàńďēv ŕũńţĩḿē ĥēĺƥēŕ ĩś ćàćĥēď."
+  "sshManager.binding.testHelperUnconfirmed": "Ţĥē ţēśţ ćōũĺď ńōţ ćĥēćķ ŵĥēţĥēŕ ţĥē Ķàńďēv ŕũńţĩḿē ĥēĺƥēŕ ĩś ćàćĥēď.",
+  "mcpReadOnly": "Ŕēàď ōńĺŷ",
+  "mcpReadOnlyDescription": "Ŷōũ ćàń vĩēŵ ḾĆƤ śēŕvēŕ ďēƒĩńĩţĩōńś. Ḿàńàĝĩńĝ ďēƒĩńĩţĩōńś ŕēqũĩŕēś ŵōŕķśƥàćē śēćŕēţ ḿàńàĝēḿēńţ ƥēŕḿĩśśĩōń.",
+  "mcpViewDefinition": "Vĩēŵ ďēƒĩńĩţĩōń",
+  "secretReferenceMcp": "ḾĆƤ śēŕvēŕ \"{{name}}\" ({{key}})",
+  "secretReferenceTypeMcp": "ḾĆƤ śēŕvēŕ",
+  "mcpSecretInputUnavailable": "ḾĆƤ \"{{server}}\" ĩńƥũţ \"{{input}}\" ĩś ũńàvàĩĺàƀĺē ţō ţĥĩś àććōũńţ."
 }

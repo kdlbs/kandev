@@ -16,11 +16,16 @@ import {
   type MCPOptionsState,
 } from "./automation-mcp-access";
 import { AutomationPluginTools, staleSelectionNames } from "./automation-plugin-tools";
+import {
+  AutomationCredentialErrorMessage,
+  type AutomationCredentialError,
+} from "./automation-credential-error";
 import { summarizeAgentTools } from "./agent-tools-summary";
 
 type UpdateField = <K extends keyof FormState>(key: K, value: FormState[K]) => void;
 
 export type AgentToolsDisclosureProps = {
+  credentialError?: AutomationCredentialError | null;
   form: FormState;
   savedForm: FormState;
   workspaceId: string;
@@ -115,6 +120,7 @@ export function AgentToolsDisclosure({
   updateField,
   mcp,
   pluginTools,
+  credentialError,
 }: AgentToolsDisclosureProps) {
   const { t, i18n } = useTranslation();
   const optionsState = useAutomationMCPOptions(
@@ -123,8 +129,10 @@ export function AgentToolsDisclosure({
     selectedRepositoryIds(form, supportsMultiRepo),
   );
   const showPluginTools = form.taskMode === "automation_run";
+  const mcpError = credentialError?.target === "mcpSelection" ? credentialError : null;
   const [open, setOpen] = useAttentionDisclosure(
-    optionsState.error ||
+    Boolean(mcpError) ||
+      optionsState.error ||
       mcp.saveFailed ||
       (showPluginTools && pluginToolsNeedReview(savedForm, pluginTools)),
   );
@@ -135,6 +143,7 @@ export function AgentToolsDisclosure({
       onOpenChange={setOpen}
       className="space-y-4"
       data-testid="automation-agent-tools"
+      data-credential-field="mcpSelection"
     >
       <CollapsibleTrigger
         className="group flex w-full cursor-pointer items-center gap-3 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
@@ -154,6 +163,7 @@ export function AgentToolsDisclosure({
         </span>
       </CollapsibleTrigger>
       <CollapsibleContent className="space-y-4">
+        {mcpError && <AutomationCredentialErrorMessage error={mcpError} />}
         <AutomationMCPAccess
           saveFailed={mcp.saveFailed}
           onReloadSaved={mcp.reload}

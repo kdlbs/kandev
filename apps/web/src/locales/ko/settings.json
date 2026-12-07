@@ -1535,5 +1535,11 @@
   "sshManager.binding.testPlatformFailed": "지원되지 않는 원격 운영 체제 또는 아키텍처입니다.",
   "sshManager.binding.testRequestFailed": "실행기 테스트를 완료할 수 없습니다. 다시 시도하세요.",
   "sshManager.binding.testGitUnconfirmed": "테스트에서 Git 사용 가능 여부를 확인하지 못했습니다.",
-  "sshManager.binding.testHelperUnconfirmed": "테스트에서 Kandev 런타임 도우미의 캐시 여부를 확인하지 못했습니다."
+  "sshManager.binding.testHelperUnconfirmed": "테스트에서 Kandev 런타임 도우미의 캐시 여부를 확인하지 못했습니다.",
+  "mcpReadOnly": "읽기 전용",
+  "mcpReadOnlyDescription": "MCP 서버 정의를 볼 수 있습니다. 정의를 관리하려면 워크스페이스 시크릿 관리 권한이 필요합니다.",
+  "mcpViewDefinition": "정의 보기",
+  "secretReferenceMcp": "MCP 서버 \"{{name}}\" ({{key}})",
+  "secretReferenceTypeMcp": "MCP 서버",
+  "mcpSecretInputUnavailable": "이 계정에서는 MCP \"{{server}}\"의 입력 \"{{input}}\"을 사용할 수 없습니다."
 }

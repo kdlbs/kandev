@@ -1254,6 +1254,10 @@ func (m *Manager) ResetAgentContext(ctx context.Context, executionID string) err
 	if err := execution.contextResetAdmissionError(); err != nil {
 		return err
 	}
+	ctx, err := m.sessionManager.admitExecutorPrompt(ctx, execution)
+	if err != nil {
+		return err
+	}
 	execution.remoteInstanceLifecycleMu.Lock()
 	defer execution.remoteInstanceLifecycleMu.Unlock()
 	if current, currentExists := m.executionStore.Get(executionID); !currentExists || current != execution {
@@ -1280,13 +1284,6 @@ func (m *Manager) ResetAgentContext(ctx context.Context, executionID string) err
 	// it must not replace the task's pre-reset restoration intent.
 	runtimeConfig := m.captureSessionRuntimeConfigForReset(ctx, execution)
 
-	// Clear the old catalog before creating the fresh session. The new
-	// session_models event is delivered asynchronously and must be the only
-	// catalog consulted by the reset decision.
-	_ = m.executionStore.WithLock(executionID, func(exec *AgentExecution) {
-		exec.SetModelState(nil)
-	})
-
 	// Resolve agent config and MCP servers for session reset
 	agentConfig, err := m.getAgentConfigForExecution(execution)
 	if err != nil {
@@ -1305,14 +1302,15 @@ func (m *Manager) ResetAgentContext(ctx context.Context, executionID string) err
 	if err != nil {
 		releaseClient()
 		execution.failContextReset(false, err.Error())
-		m.logger.Warn("cannot resolve MCP servers for session reset, falling back to process restart",
-			zap.String("execution_id", executionID), zap.Error(err))
-		if restartErr := m.restartAgentProcess(ctx, executionID, &runtimeConfig); restartErr != nil {
-			execution.failContextReset(true, restartErr.Error())
-			return restartErr
-		}
-		return nil
+		return err
 	}
+
+	// Clear the old catalog before creating the fresh session. The new
+	// session_models event is delivered asynchronously and must be the only
+	// catalog consulted by the reset decision.
+	_ = m.executionStore.WithLock(executionID, func(exec *AgentExecution) {
+		exec.SetModelState(nil)
+	})
 
 	ctx = operation.context(ctx)
 	mcpServers := operation.servers
@@ -1429,7 +1427,7 @@ func (m *Manager) ResetAgentContext(ctx context.Context, executionID string) err
 	for _, event := range execution.finishContextReset(newSessionID) {
 		m.handleAgentEventAfterContextReset(execution, event)
 	}
-	m.RequestSessionMCPReconfiguration(context.WithoutCancel(reconcileCtx), execution.SessionID)
+	m.requestBackgroundSessionMCPReconfiguration(context.WithoutCancel(reconcileCtx), execution.SessionID)
 	return nil
 }
 
@@ -1865,6 +1863,10 @@ func (m *Manager) RestartAgentProcess(ctx context.Context, executionID string) e
 	if !exists {
 		return fmt.Errorf("execution %q not found: %w", executionID, ErrExecutionNotFound)
 	}
+	ctx, err := m.sessionManager.admitExecutorPrompt(ctx, execution)
+	if err != nil {
+		return err
+	}
 	execution.remoteInstanceLifecycleMu.Lock()
 	defer execution.remoteInstanceLifecycleMu.Unlock()
 	if current, currentExists := m.executionStore.Get(executionID); !currentExists || current != execution {
@@ -1935,6 +1937,11 @@ func (m *Manager) restartAgentProcess(
 			current.CopilotSelectedPlugins = append([]string{}, preparation.profileInfo.CopilotSelectedPlugins...)
 		})
 	}
+	operation, err := m.prepareExecutionMCP(ctx, execution, preparation.agentConfig)
+	if err != nil {
+		return fmt.Errorf("resolve MCP config for restart: %w", err)
+	}
+
 	execution.beginStartupAttemptPreservingIdentity()
 
 	// 1. Close WebSocket streams (updates + workspace). Use per-stream Close
@@ -1966,11 +1973,6 @@ func (m *Manager) restartAgentProcess(
 	if err != nil {
 		m.updateExecutionError(executionID, "agentctl not ready after restart: "+err.Error())
 		return fmt.Errorf("agentctl not ready after restart: %w", err)
-	}
-
-	operation, err := m.prepareExecutionMCP(ctx, execution, preparation.agentConfig)
-	if err != nil {
-		return fmt.Errorf("failed to resolve MCP config for restart: %w", err)
 	}
 
 	// 5. Reconfigure and start new agent subprocess
@@ -2016,7 +2018,7 @@ func (m *Manager) restartAgentProcess(
 		return fmt.Errorf("failed to mark restarted agent ready: %w", err)
 	}
 	m.eventPublisher.PublishAgentEvent(ctx, events.AgentBootReady, execution)
-	m.RequestSessionMCPReconfiguration(context.WithoutCancel(ctx), execution.SessionID)
+	m.requestBackgroundSessionMCPReconfiguration(context.WithoutCancel(ctx), execution.SessionID)
 
 	m.logger.Info("agent process restarted with fresh context",
 		zap.String("execution_id", executionID),
@@ -3000,7 +3002,7 @@ func (m *Manager) markReadyEventForExecution(
 		m.eventPublisher.publishAgentEventPayload(ctx, eventType, payload)
 	}
 	if eventType == events.AgentReady || eventType == events.AgentBootReady {
-		m.RequestSessionMCPReconfiguration(context.WithoutCancel(ctx), updated.SessionID)
+		m.requestBackgroundSessionMCPReconfiguration(context.WithoutCancel(ctx), updated.SessionID)
 	}
 	return nil
 }

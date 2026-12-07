@@ -65,6 +65,7 @@ func (e *PendingDispatchedPromptTimeoutError) Error() string {
 
 // SessionManager handles ACP session initialization and management
 type SessionManager struct {
+	preparePromptMCP         func(context.Context, *AgentExecution) error
 	acpV2Enabled             bool
 	executorAdmission        func(context.Context, string, string, string) (context.Context, error)
 	logger                   *logger.Logger
@@ -2100,6 +2101,12 @@ func (sm *SessionManager) sendPrompt(
 				handler = callbacks.onFailure
 			}
 			sm.reportPromptFailure(execution, 0, err, handler, callbacks.initialPromptReservation)
+			return nil, err
+		}
+	}
+	if sm.preparePromptMCP != nil {
+		if err := sm.preparePromptMCP(preparedCtx, execution); err != nil {
+			sm.reportPromptFailure(execution, 0, err, callbacks.onAdmissionRejected, callbacks.initialPromptReservation)
 			return nil, err
 		}
 	}

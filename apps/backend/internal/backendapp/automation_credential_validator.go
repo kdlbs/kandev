@@ -88,8 +88,17 @@ func (v lifecycleAutomationCredentialValidator) ValidateAutomationCredentials(
 		}
 		bindings = append(bindings, binding)
 	}
+	var definitionIDs []string
+	if a.MCPSelection != nil {
+		definitionIDs = append([]string(nil), a.MCPSelection.DefinitionIDs...)
+	}
+	target, bound := automation.CredentialTargetFromContext(ctx)
+	if !bound {
+		target.TaskID = a.ContinuationTaskID
+	}
 	err = v.manager.ValidateAutomationCredentialEnvironment(ctx, agentruntime.AutomationCredentialRequest{
 		AutomationID: a.ID, WorkspaceID: a.WorkspaceID, AgentProfileID: a.AgentProfileID,
+		AutomationRevision: a.MCPSelectionRevision, MCPDefinitionIDs: definitionIDs, TaskID: target.TaskID, SessionID: target.SessionID,
 		ExecutorProfileID: a.ExecutorProfileID, RepositoryIDs: repositoryIDs, CredentialBindings: bindings,
 	})
 	if err == nil {

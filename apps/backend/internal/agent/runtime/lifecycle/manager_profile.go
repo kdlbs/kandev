@@ -101,7 +101,7 @@ func (m *Manager) resolveMcpServersForLaunch(ctx context.Context, req *LaunchReq
 		profileID := executionProfileID(req)
 		return m.resolveEffectiveMcpServers(ctx, mcpconfig.ResolutionContext{
 			WorkspaceID: req.WorkspaceID, RepositoryIDs: repositoryIDsFromLaunch(req),
-			ProfileID: profileID, TaskID: req.TaskID, SessionID: req.SessionID,
+			ProfileID: profileID, TaskID: req.TaskID, SessionID: req.SessionID, AutomationRunID: automationRunIDForLaunch(req),
 		}, profileID, req.Metadata, agentConfig, models.ExecutorType(req.ExecutorType).Runtime())
 	}
 	return m.resolveMcpServersWithParams(ctx, executionProfileID(req), req.Metadata, agentConfig)

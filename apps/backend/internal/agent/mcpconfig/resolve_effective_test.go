@@ -144,7 +144,7 @@ func TestResolverKeepsSecretValuesOutOfDecisionsAndUsesDeliveryOnly(t *testing.T
 	selectionRepo := newSelectionRepositoryFake()
 	selectionRepo.values[selectionRepo.key(SelectionScopeProfile, "workspace-1", "profile-1")] = []string{definition.ID}
 	resolver := NewResolver(catalogRepo, selectionRepo)
-	resolver.SetSecretResolver(func(context.Context, string, string) (string, error) {
+	resolver.SetSecretResolver(func(context.Context, MCPSecretRequest) (string, error) {
 		return "Bearer top-secret", nil
 	})
 	result, err := resolver.Resolve(context.Background(), ResolutionContext{

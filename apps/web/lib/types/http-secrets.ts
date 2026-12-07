@@ -38,7 +38,7 @@ export interface SecretUsage {
 
 /** A configuration resource that binds an environment key to a secret. */
 export interface SecretReference {
-  kind: "agent_profile" | "executor_profile" | "repository";
+  kind: "agent_profile" | "executor_profile" | "repository" | "mcp_server_definition";
   id?: string;
   name?: string;
   key?: string;

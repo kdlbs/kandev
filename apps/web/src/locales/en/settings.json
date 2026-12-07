@@ -1535,5 +1535,11 @@
   "sshManager.binding.testPlatformFailed": "The remote operating system or architecture is unsupported.",
   "sshManager.binding.testRequestFailed": "Kandev could not complete the executor test. Try again.",
   "sshManager.binding.testGitUnconfirmed": "The test could not confirm that Git is available.",
-  "sshManager.binding.testHelperUnconfirmed": "The test could not check whether the Kandev runtime helper is cached."
+  "sshManager.binding.testHelperUnconfirmed": "The test could not check whether the Kandev runtime helper is cached.",
+  "mcpReadOnly": "Read only",
+  "mcpReadOnlyDescription": "You can view MCP server definitions. Managing definitions requires workspace secret management permission.",
+  "mcpViewDefinition": "View definition",
+  "secretReferenceMcp": "MCP server \"{{name}}\" ({{key}})",
+  "secretReferenceTypeMcp": "MCP server",
+  "mcpSecretInputUnavailable": "MCP \"{{server}}\" input \"{{input}}\" is unavailable to this account."
 }

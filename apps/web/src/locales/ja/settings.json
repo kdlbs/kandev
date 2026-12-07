@@ -1535,5 +1535,11 @@
   "sshManager.binding.testPlatformFailed": "リモートの OS またはアーキテクチャはサポート対象外です。",
   "sshManager.binding.testRequestFailed": "エグゼキューターのテストを完了できませんでした。もう一度お試しください。",
   "sshManager.binding.testGitUnconfirmed": "テストでは Git を使用できるか確認できませんでした。",
-  "sshManager.binding.testHelperUnconfirmed": "テストでは Kandev のランタイムヘルパーがキャッシュされているか確認できませんでした。"
+  "sshManager.binding.testHelperUnconfirmed": "テストでは Kandev のランタイムヘルパーがキャッシュされているか確認できませんでした。",
+  "mcpReadOnly": "読み取り専用",
+  "mcpReadOnlyDescription": "MCP サーバー定義を表示できます。定義を管理するには、ワークスペースのシークレット管理権限が必要です。",
+  "mcpViewDefinition": "定義を表示",
+  "secretReferenceMcp": "MCP サーバー「{{name}}」({{key}})",
+  "secretReferenceTypeMcp": "MCP サーバー",
+  "mcpSecretInputUnavailable": "MCP「{{server}}」の入力「{{input}}」は、このアカウントでは利用できません。"
 }

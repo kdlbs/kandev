@@ -4,6 +4,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import type { SecretListItem } from "@/lib/types/http-secrets";
 
 const EMPTY_SECRET = "__mcp_no_secret__";
+const OPTION_CLASS = "max-md:min-h-11 [@media(any-pointer:coarse)]:min-h-11";
 
 export function MCPSecretSelect({
   id,
@@ -19,33 +20,59 @@ export function MCPSecretSelect({
   onChange: (value: string) => void;
 }) {
   const { t } = useTranslation();
+  const selected = items.find((item) => item.id === value);
+  const metadata = (item: SecretListItem) => {
+    if (item.owner_kind === "workspace") {
+      const policy =
+        item.use_policy === "collaborators"
+          ? t("settings:sharedSecretOwnerAndCollaborators")
+          : t("settings:sharedSecretOwnerOnly");
+      return `${t("settings:sharedSecretBadge")} / ${policy}`;
+    }
+    return item.scope === "workspace"
+      ? t("workspaces:workspaceSecretScope")
+      : t("workspaces:globalSecretScope");
+  };
   return (
-    <Select
-      value={value || EMPTY_SECRET}
-      onValueChange={(next) => onChange(next === EMPTY_SECRET ? "" : next)}
-    >
-      <SelectTrigger
-        id={id}
-        disabled={loading}
-        className={controlSizingClassName("standard", "min-w-0 w-full cursor-pointer")}
+    <div className="min-w-0 space-y-1">
+      <Select
+        value={value || EMPTY_SECRET}
+        onValueChange={(next) => onChange(next === EMPTY_SECRET ? "" : next)}
       >
-        <SelectValue placeholder={t("executors:selectASecret")} />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={EMPTY_SECRET}>{t("executors:none")}</SelectItem>
-        {value && !items.some((item) => item.id === value) && (
-          <SelectItem value={value}>{t("executors:missingSecretReference")}</SelectItem>
-        )}
-        {items.map((item) => (
-          <SelectItem key={item.id} value={item.id}>
-            {item.name} (
-            {item.scope === "workspace"
-              ? t("workspaces:workspaceSecretScope")
-              : t("workspaces:globalSecretScope")}
-            )
+        <SelectTrigger
+          id={id}
+          disabled={loading}
+          aria-describedby={selected?.owner_kind === "workspace" ? `${id}-policy` : undefined}
+          className={controlSizingClassName("standard", "min-w-0 w-full cursor-pointer")}
+        >
+          <SelectValue placeholder={t("executors:selectASecret")} />
+        </SelectTrigger>
+        <SelectContent position="popper" className="max-w-[calc(100vw-2rem)]">
+          <SelectItem value={EMPTY_SECRET} className={OPTION_CLASS}>
+            {t("executors:none")}
           </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+          {value && !items.some((item) => item.id === value) && (
+            <SelectItem value={value} className={OPTION_CLASS}>
+              {t("executors:missingSecretReference")}
+            </SelectItem>
+          )}
+          {items.map((item) => (
+            <SelectItem
+              key={item.id}
+              value={item.id}
+              description={metadata(item)}
+              className={OPTION_CLASS}
+            >
+              <span className="min-w-0 whitespace-normal wrap-anywhere">{item.name}</span>
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {selected?.owner_kind === "workspace" && (
+        <p id={`${id}-policy`} className="text-xs text-muted-foreground wrap-anywhere">
+          {metadata(selected)}
+        </p>
+      )}
+    </div>
   );
 }

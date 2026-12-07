@@ -1535,5 +1535,11 @@
   "sshManager.binding.testPlatformFailed": "不支援該遠端操作系統或架構。",
   "sshManager.binding.testRequestFailed": "Kandev 無法完成執行器測試。請重試。",
   "sshManager.binding.testGitUnconfirmed": "測試未能確認 Git 是否可用。",
-  "sshManager.binding.testHelperUnconfirmed": "測試未能檢查是否已快取 Kandev 執行時輔助程序。"
+  "sshManager.binding.testHelperUnconfirmed": "測試未能檢查是否已快取 Kandev 執行時輔助程序。",
+  "mcpReadOnly": "只讀",
+  "mcpReadOnlyDescription": "你可以查看 MCP 伺服器定義。管理定義需要工作區密鑰管理權限。",
+  "mcpViewDefinition": "查看定義",
+  "secretReferenceMcp": "MCP 伺服器「{{name}}」（{{key}}）",
+  "secretReferenceTypeMcp": "MCP 伺服器",
+  "mcpSecretInputUnavailable": "此帳戶無法使用 MCP「{{server}}」的輸入「{{input}}」。"
 }

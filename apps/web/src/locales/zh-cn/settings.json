@@ -1535,5 +1535,11 @@
   "sshManager.binding.testPlatformFailed": "不支持该远程操作系统或架构。",
   "sshManager.binding.testRequestFailed": "Kandev 无法完成执行器测试。请重试。",
   "sshManager.binding.testGitUnconfirmed": "测试未能确认 Git 是否可用。",
-  "sshManager.binding.testHelperUnconfirmed": "测试未能检查是否已缓存 Kandev 运行时辅助程序。"
+  "sshManager.binding.testHelperUnconfirmed": "测试未能检查是否已缓存 Kandev 运行时辅助程序。",
+  "mcpReadOnly": "只读",
+  "mcpReadOnlyDescription": "你可以查看 MCP 服务器定义。管理定义需要工作区密钥管理权限。",
+  "mcpViewDefinition": "查看定义",
+  "secretReferenceMcp": "MCP 服务器“{{name}}”（{{key}}）",
+  "secretReferenceTypeMcp": "MCP 服务器",
+  "mcpSecretInputUnavailable": "此账户无法使用 MCP“{{server}}”的输入“{{input}}”。"
 }

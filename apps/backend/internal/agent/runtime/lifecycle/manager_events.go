@@ -622,7 +622,7 @@ func (m *Manager) finishPromptCompletion(
 	// A session MCP selection may have arrived while this turn was active. The
 	// completion path transitions to Ready directly instead of going through
 	// MarkReady, so explicitly retry any deferred idle-session reconfiguration.
-	m.RequestSessionMCPReconfiguration(context.Background(), claim.execution.SessionID)
+	m.requestBackgroundSessionMCPReconfiguration(context.Background(), claim.execution.SessionID)
 }
 
 func completeEventStopReason(event *agentctl.AgentEvent) string {

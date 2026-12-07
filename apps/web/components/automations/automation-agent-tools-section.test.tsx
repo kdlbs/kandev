@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { AutomationCredentialError } from "./automation-credential-error";
 import type { FormState } from "./automation-payload";
 import { AgentToolsDisclosure } from "./automation-agent-tools-section";
 
@@ -82,10 +83,16 @@ const GROUP = {
   tools: [],
 };
 
-function disclosure(current: FormState, saveFailed = false, groups = [GROUP]) {
+function disclosure(
+  current: FormState,
+  saveFailed = false,
+  groups = [GROUP],
+  credentialError?: AutomationCredentialError,
+) {
   return (
     <AgentToolsDisclosure
       form={current}
+      credentialError={credentialError}
       savedForm={current}
       workspaceId="ws-1"
       supportsMultiRepo
@@ -155,11 +162,19 @@ describe("AgentToolsDisclosure", () => {
     expect(isExpanded()).toBe("false");
   });
 
-  it("opens by itself when a problem appears after the editor loaded", () => {
+  it.each(["save", "credential"])("opens for a %s problem after the editor loaded", (kind) => {
     const { rerender } = renderDisclosure(form());
     expect(isExpanded()).toBe("false");
-    rerender(disclosure(form(), true));
+    const error =
+      kind === "credential"
+        ? { field: "Authorization", source: "MCP portal-shared", target: "mcpSelection" as const }
+        : undefined;
+    rerender(disclosure(form(), kind === "save", [GROUP], error));
     expect(isExpanded()).toBe("true");
+    if (error)
+      expect(screen.getByRole("alert").textContent).toContain(
+        "Authorization from MCP server portal-shared is unavailable.",
+      );
   });
 
   it("says the tools could not load and opens to offer a retry", () => {

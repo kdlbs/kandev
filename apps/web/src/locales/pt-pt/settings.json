@@ -1535,5 +1535,11 @@
   "sshManager.binding.testPlatformFailed": "O sistema operativo ou a arquitetura remota não é compatível.",
   "sshManager.binding.testRequestFailed": "O Kandev não conseguiu concluir o teste do executor. Tente novamente.",
   "sshManager.binding.testGitUnconfirmed": "O teste não conseguiu confirmar a disponibilidade do Git.",
-  "sshManager.binding.testHelperUnconfirmed": "O teste não conseguiu verificar se o auxiliar de execução do Kandev está em cache."
+  "sshManager.binding.testHelperUnconfirmed": "O teste não conseguiu verificar se o auxiliar de execução do Kandev está em cache.",
+  "mcpReadOnly": "Só de leitura",
+  "mcpReadOnlyDescription": "Pode ver as definições dos servidores MCP. Para gerir definições, é necessária permissão para gerir segredos da área de trabalho.",
+  "mcpViewDefinition": "Ver definição",
+  "secretReferenceMcp": "Servidor MCP \"{{name}}\" ({{key}})",
+  "secretReferenceTypeMcp": "Servidor MCP",
+  "mcpSecretInputUnavailable": "A entrada \"{{input}}\" do MCP \"{{server}}\" não está disponível para esta conta."
 }
