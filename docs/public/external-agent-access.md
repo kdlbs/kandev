@@ -62,10 +62,10 @@ in that organization determine the token's reach.
 | `configure_execution` | Change execution-related settings when used with `workspaces` or `agent_profiles`. This is a separate opt-in. |
 | `delete` | Permanently delete eligible tasks, workspaces, workflows, steps, and profiles with the matching base grant. This is a separate opt-in. |
 
-Manage Kandev requires at least one base grant: `tasks`, `sessions`,
-`workspaces`, or `agent_profiles`. Configure agent execution and Permanent
-deletion start unchecked. A profile reference in an Office profile create
-requires `configure_execution`.
+Manage Kandev starts with the actions available to your account for the
+chosen workspaces. Choose at least one base grant. Configure agent execution
+and Permanent deletion start unchecked. A profile reference in an Office
+profile create requires `configure_execution`.
 
 Execution settings control later runs. When a workspace uses a local executor,
 an agent can run commands on the Kandev host under that policy. The external
@@ -76,7 +76,7 @@ before continuing.
 The token is shown once and expires 30 days after issuance. Copy it to the
 client's secret store. To rotate it, issue a replacement, verify discovery
 with the replacement, then revoke the old token. Revoke a token immediately if
-it may have leaked.
+it may have leaked. If revocation fails, retry from the token's row.
 
 ## Connect a client
 

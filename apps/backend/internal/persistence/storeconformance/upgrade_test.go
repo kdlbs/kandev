@@ -203,11 +203,11 @@ func TestPreviousStableUpgrade(t *testing.T) {
 			if err := checkSentinels(database, fixture); err != nil {
 				t.Fatalf("sentinels after initialization: %v", err)
 			}
+			if err := assertLegacyPATProjection(database); err != nil {
+				t.Fatalf("previous stable token read after upgrade: %v", err)
+			}
 			if err := seedExternalTokenUpgrade(database); err != nil {
 				t.Fatalf("seed external token upgrade: %v", err)
-			}
-			if err := assertExternalTokenUpgrade(database); err != nil {
-				t.Fatalf("external token upgrade: %v", err)
 			}
 			if err := runCurrentInitialization(database); err != nil {
 				t.Fatalf("schema replay: %v", err)
@@ -571,11 +571,17 @@ func validUpgradeIdentifierCharacter(character rune) bool {
 	return character == '_' || character == '-' || character >= 'a' && character <= 'z' || character >= '0' && character <= '9'
 }
 
-// seedExternalTokenUpgrade inserts one scoped token before the schema replay.
-// The post-replay assertion must not recreate it, or a replay that deleted the
-// row would pass unnoticed.
+// seedExternalTokenUpgrade restores the preview schema with both token formats.
 func seedExternalTokenUpgrade(engine testconformance.Engine) error {
 	ctx := context.Background()
+	for _, statement := range []string{
+		`ALTER TABLE auth_api_tokens ADD COLUMN workspace_id TEXT`,
+		`ALTER TABLE auth_api_tokens ADD COLUMN access TEXT`,
+	} {
+		if _, err := engine.DB.ExecContext(ctx, statement); err != nil {
+			return err
+		}
+	}
 	now := time.Now().UTC()
 	if _, err := engine.DB.ExecContext(ctx, engine.DB.Rebind(`
 		INSERT INTO auth_api_tokens
@@ -604,66 +610,50 @@ func seedExternalTokenUpgrade(engine testconformance.Engine) error {
 	return nil
 }
 
-// assertExternalTokenUpgrade proves the nullable workspace/access migration
-// preserves a legacy PAT and retains the scoped token through a same-database
-// schema replay. It runs on every explicit-tag engine and never seeds.
-func assertExternalTokenUpgrade(engine testconformance.Engine) error {
-	ctx := context.Background()
-	workspaceID := "fixture-v0930-task-workspace"
-	access := "create"
-	for _, tc := range []struct {
-		id                string
-		wantWorkspace     string
-		wantAccess        string
-		wantWorkspaceNull bool
-		wantAccessNull    bool
-	}{
-		{id: "fixture-v0930-pat", wantWorkspaceNull: true, wantAccessNull: true},
-		{id: "fixture-v0930-scoped-token", wantWorkspace: workspaceID, wantAccess: access},
-		{id: "fixture-v0930-extended-token", wantWorkspaceNull: true, wantAccessNull: true},
-	} {
-		var workspace, tokenAccess sql.NullString
-		if err := engine.DB.QueryRowxContext(ctx, engine.DB.Rebind(`
-			SELECT workspace_id, access FROM auth_api_tokens WHERE id = ?
-		`), tc.id).Scan(&workspace, &tokenAccess); err != nil {
-			return fmt.Errorf("read token %s: %w", tc.id, err)
-		}
-		if workspace.Valid != !tc.wantWorkspaceNull || tokenAccess.Valid != !tc.wantAccessNull {
-			return fmt.Errorf("token %s nullability = workspace:%v access:%v", tc.id, workspace.Valid, tokenAccess.Valid)
-		}
-		if tc.wantWorkspace != workspace.String || tc.wantAccess != tokenAccess.String {
-			return fmt.Errorf("token %s binding = workspace:%q access:%q", tc.id, workspace.String, tokenAccess.String)
-		}
-	}
+// assertLegacyPATProjection uses the strict mapping in releases that predate
+// external tokens.
+func assertLegacyPATProjection(engine testconformance.Engine) error {
 	var legacyProjection struct {
-		ID          string         `db:"id"`
-		UserID      string         `db:"user_id"`
-		Name        string         `db:"name"`
-		Prefix      string         `db:"prefix"`
-		TokenHash   string         `db:"token_sha256"`
-		CreatedAt   time.Time      `db:"created_at"`
-		LastUsedAt  sql.NullTime   `db:"last_used_at"`
-		ExpiresAt   sql.NullTime   `db:"expires_at"`
-		WorkspaceID sql.NullString `db:"workspace_id"`
-		Access      sql.NullString `db:"access"`
+		ID         string       `db:"id"`
+		UserID     string       `db:"user_id"`
+		Name       string       `db:"name"`
+		Prefix     string       `db:"prefix"`
+		TokenHash  string       `db:"token_sha256"`
+		CreatedAt  time.Time    `db:"created_at"`
+		LastUsedAt sql.NullTime `db:"last_used_at"`
+		ExpiresAt  sql.NullTime `db:"expires_at"`
 	}
-	if err := engine.DB.GetContext(ctx, &legacyProjection, engine.DB.Rebind(`
+	if err := engine.DB.GetContext(context.Background(), &legacyProjection, engine.DB.Rebind(`
 		SELECT * FROM auth_api_tokens WHERE id = ?
-	`), "fixture-v0930-extended-token"); err != nil {
+	`), "fixture-v0930-pat"); err != nil {
 		return fmt.Errorf("legacy SELECT * projection: %w", err)
 	}
-	if legacyProjection.WorkspaceID.Valid || legacyProjection.Access.Valid {
-		return fmt.Errorf("legacy projection saw extended binding: %+v", legacyProjection)
+	return nil
+}
+
+func assertExternalTokenUpgrade(engine testconformance.Engine) error {
+	if err := assertLegacyPATProjection(engine); err != nil {
+		return err
 	}
+	ctx := context.Background()
 	newStore, err := authstore.New(engine.DB, engine.DB)
 	if err != nil {
 		return fmt.Errorf("open new auth store: %w", err)
+	}
+	legacy, err := newStore.GetExternalAgentGrant(ctx, "fixture-v0930-scoped-token")
+	if err != nil {
+		return fmt.Errorf("read migrated single-workspace grant: %w", err)
+	}
+	if !legacy.LegacyBinding || legacy.WorkspaceScope.Mode != "selected" || legacy.Access != "create" ||
+		len(legacy.WorkspaceScope.WorkspaceIDs) != 1 || legacy.WorkspaceScope.WorkspaceIDs[0] != "fixture-v0930-task-workspace" ||
+		len(legacy.ManagementGrants) != 0 {
+		return fmt.Errorf("migrated single-workspace grant = %+v", legacy)
 	}
 	grant, err := newStore.GetExternalAgentGrant(ctx, "fixture-v0930-extended-token")
 	if err != nil {
 		return fmt.Errorf("read extended grant in new store: %w", err)
 	}
-	if grant.WorkspaceScope.Mode != "selected" || grant.Access != "manage" ||
+	if grant.LegacyBinding || grant.WorkspaceScope.Mode != "selected" || grant.Access != "manage" ||
 		len(grant.WorkspaceScope.WorkspaceIDs) != 2 || grant.WorkspaceScope.WorkspaceIDs[0] != "ws-a" ||
 		len(grant.ManagementGrants) != 1 || grant.ManagementGrants[0] != "tasks" {
 		return fmt.Errorf("extended grant after schema replay = %+v", grant)

@@ -370,7 +370,13 @@ func TestExternalAgentTokenListMarksStatus(t *testing.T) {
 		{UserID: user.ID, Name: "expired", Prefix: "p3", TokenHash: "h3", WorkspaceID: &expiredWorkspace, Access: &access, ExpiresAt: &past},
 	}
 	for _, record := range records {
-		if err := f.svc.store.CreateAPIToken(ctx, record); err != nil {
+		grant := store.ExternalAgentGrant{
+			WorkspaceScope: store.ExternalAgentWorkspaceScope{
+				Mode: store.ExternalAgentWorkspaceModeSelected, WorkspaceIDs: []string{*record.WorkspaceID},
+			},
+			Access: *record.Access, LegacyBinding: true,
+		}
+		if err := f.svc.store.CreateAPITokenWithExternalGrant(ctx, record, grant); err != nil {
 			t.Fatal(err)
 		}
 	}

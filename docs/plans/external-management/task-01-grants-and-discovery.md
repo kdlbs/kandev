@@ -109,6 +109,10 @@ workflow automation when applying the expanded grants.
 - `TestExternalAgentAPI(Selected|AllAccessible|Management)` and
   `TestWorkspaceListReportsMembershipLookupFailure` passed.
 - The previous-stable upgrade matrix passed on SQLite and PostgreSQL 18.
+- The published v0.106.0 binary still authenticated existing personal access
+  tokens and listed them after a binary rollback. This passed on SQLite and
+  PostgreSQL 18 with databases upgraded from the release and from the preview.
+  Single-workspace and management tokens survived migration and re-upgrade.
 - `make -C apps/backend check-external-openapi`,
   `go run ./cmd/sqlguard ./internal`, `gofmt -l`, and `git diff --check`
   passed.

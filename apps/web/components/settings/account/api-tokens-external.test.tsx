@@ -22,8 +22,6 @@ const TOKEN_TEST_IDS = {
   workspaceMode: "api-tokens-workspace-mode",
   submit: "api-tokens-mint-submit",
   error: "api-tokens-mint-error",
-  tasksGrant: "api-tokens-management-tasks",
-  sessionsGrant: "api-tokens-management-sessions",
   workspacesGrant: "api-tokens-management-workspaces",
   profilesGrant: "api-tokens-management-agent-profiles",
   configureExecution: "api-tokens-management-configure-execution",
@@ -40,12 +38,7 @@ vi.mock("@/lib/api/domains/auth-api", () => api);
 
 const store = vi.hoisted(() => ({
   auth: { mode: "enabled", user: { role: "member" } },
-  workspaces: {
-    items: [
-      { id: "ws-1", name: "Homelab" },
-      { id: "ws-2", name: "Lab" },
-    ],
-  },
+  workspaces: { items: [] as { id: string; name: string; scopes: string[] }[] },
 }));
 vi.mock("@/components/state-provider", () => ({
   useOptionalAppStore: (selector: (state: typeof store) => unknown) => selector(store),
@@ -74,8 +67,12 @@ beforeEach(async () => {
   store.auth.mode = "enabled";
   store.auth.user.role = "member";
   store.workspaces.items = [
-    { id: "ws-1", name: "Homelab" },
-    { id: "ws-2", name: "Lab" },
+    {
+      id: "ws-1",
+      name: "Homelab",
+      scopes: ["workspace.read", "workspace.manage", "task.write", "session.prompt"],
+    },
+    { id: "ws-2", name: "Lab", scopes: ["workspace.read"] },
   ];
   api.listTokens.mockResolvedValue({ tokens: [] });
   api.mintToken.mockImplementation(async ({ name }: { name: string }) => ({
@@ -129,6 +126,7 @@ describe("external agent token creation", () => {
   });
 
   it("creates an all-accessible management token with explicitly chosen opt-ins", async () => {
+    store.auth.user.role = "admin";
     await chooseExternalAgent();
     fireEvent.change(screen.getByTestId(TOKEN_TEST_IDS.name), {
       target: { value: "Release helper" },
@@ -221,9 +219,6 @@ describe("external management tokens without workspaces", () => {
     });
     fireEvent.click(screen.getByTestId(TOKEN_TEST_IDS.access));
     fireEvent.click(await screen.findByRole("option", { name: MANAGE_ACCESS_OPTION }));
-    fireEvent.click(screen.getByTestId(TOKEN_TEST_IDS.tasksGrant));
-    fireEvent.click(screen.getByTestId(TOKEN_TEST_IDS.sessionsGrant));
-    fireEvent.click(screen.getByTestId(TOKEN_TEST_IDS.profilesGrant));
     fireEvent.click(screen.getByTestId(TOKEN_TEST_IDS.workspaceMode));
     fireEvent.click(await screen.findByRole("option", { name: ALL_WORKSPACES_OPTION }));
 
@@ -252,13 +247,11 @@ describe("external management tokens without workspaces", () => {
     });
     fireEvent.click(screen.getByTestId(TOKEN_TEST_IDS.access));
     fireEvent.click(await screen.findByRole("option", { name: MANAGE_ACCESS_OPTION }));
-    fireEvent.click(screen.getByTestId(TOKEN_TEST_IDS.tasksGrant));
-    fireEvent.click(screen.getByTestId(TOKEN_TEST_IDS.sessionsGrant));
-    fireEvent.click(screen.getByTestId(TOKEN_TEST_IDS.workspacesGrant));
     fireEvent.click(screen.getByTestId(TOKEN_TEST_IDS.workspaceMode));
     fireEvent.click(await screen.findByRole("option", { name: ALL_WORKSPACES_OPTION }));
+    fireEvent.click(screen.getByTestId(TOKEN_TEST_IDS.workspacesGrant));
 
-    expect(screen.getByTestId(NO_WORKSPACES_TEST_ID)).not.toBeNull();
+    expect(screen.getByTestId(TOKEN_TEST_IDS.profilesGrant).hasAttribute("disabled")).toBe(true);
     expect(screen.getByTestId(TOKEN_TEST_IDS.submit).hasAttribute("disabled")).toBe(true);
     expect(api.mintExternalAgentToken).not.toHaveBeenCalled();
 
@@ -272,11 +265,9 @@ describe("external management tokens without workspaces", () => {
     });
     fireEvent.click(screen.getByTestId(TOKEN_TEST_IDS.access));
     fireEvent.click(await screen.findByRole("option", { name: MANAGE_ACCESS_OPTION }));
-    fireEvent.click(screen.getByTestId(TOKEN_TEST_IDS.tasksGrant));
-    fireEvent.click(screen.getByTestId(TOKEN_TEST_IDS.sessionsGrant));
-    fireEvent.click(screen.getByTestId(TOKEN_TEST_IDS.workspacesGrant));
     fireEvent.click(screen.getByTestId(TOKEN_TEST_IDS.workspaceMode));
     fireEvent.click(await screen.findByRole("option", { name: ALL_WORKSPACES_OPTION }));
+    fireEvent.click(screen.getByTestId(TOKEN_TEST_IDS.workspacesGrant));
 
     expect(screen.queryByTestId(NO_WORKSPACES_TEST_ID)).toBeNull();
     fireEvent.click(screen.getByTestId(TOKEN_TEST_IDS.submit));

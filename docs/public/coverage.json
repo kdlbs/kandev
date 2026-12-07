@@ -820,7 +820,7 @@
       ],
       "tests": [
         "apps/backend/internal/auth/service_external_tokens_test.go",
-        "apps/backend/internal/auth/store/external_token_migration_test.go",
+        "apps/backend/internal/auth/store/external_grants_test.go",
         "apps/backend/internal/backendapp/external_agent_api_test.go",
         "apps/backend/internal/backendapp/external_agent_openapi_test.go",
         "apps/backend/internal/launcher/remote/remote_test.go",

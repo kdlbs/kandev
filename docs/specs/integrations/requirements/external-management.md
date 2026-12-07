@@ -48,17 +48,21 @@ same external API.
   expiry, and revocation follow the existing external token lifecycle. To
   rotate a token, issue a replacement, verify it in the client, and revoke
   the old token. An existing single-workspace token retains its access.
+  A previous release can use its existing personal tokens after a
+  rollback with the upgraded database.
   A management grant applies only to the external HTTP API. Instance
   operators need a current tenant membership to issue and use it. Their
   permissions come from that membership and the relevant workspace scopes.
 - **AC-INTEGRATIONS-EXTERNAL-MANAGEMENT-001.5:** In Account > API Tokens, a
   user can issue, copy, inspect, and revoke the token on desktop and phone.
-  The form shows selected reach and actions before issuance and identifies
+  The form selects available base actions for the chosen reach, explains
+  unavailable actions, and identifies
   installation-wide profile authority. It explains that execution settings
   can allow commands to run on the Kandev host when a local executor is
   used. It also names the resources covered by permanent deletion. The list
   shows scope, grants, expiry, and current access without revealing
-  inaccessible workspace names. Closing the result clears the one-time
+  inaccessible workspace names. Keep the form open while creation is
+  pending. Show a failed revoke on its row. Closing the result clears the one-time
   secret.
 - **AC-INTEGRATIONS-EXTERNAL-MANAGEMENT-001.6:** The retained backend logs
   let an operator attribute an accepted external mutation to its token,

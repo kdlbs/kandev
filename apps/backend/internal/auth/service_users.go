@@ -100,6 +100,7 @@ func (s *Service) MintToken(ctx context.Context, userID, name string, ttlHours i
 		Name:      name,
 		Prefix:    prefix,
 		TokenHash: hash,
+		Kind:      store.APITokenKindPersonalAccess,
 	}
 	if ttlHours > 0 {
 		expires := time.Now().UTC().Add(time.Duration(ttlHours) * time.Hour)
@@ -108,7 +109,6 @@ func (s *Service) MintToken(ctx context.Context, userID, name string, ttlHours i
 	if err := s.store.CreateAPIToken(ctx, record); err != nil {
 		return nil, "", err
 	}
-	s.decorateAPIToken(ctx, record)
 	return record, token, nil
 }
 

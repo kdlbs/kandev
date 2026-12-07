@@ -156,10 +156,14 @@ The remaining backend work orders own OpenAPI and generated files.
 
 ## Results
 
-All 18 account token component tests passed, including first-workspace
+All 20 account token component tests passed, including first-workspace
 issuance for a member. Web type checks, lint, and localization passed.
 The managed `auth` project passed all three external-token
 tests, including desktop keyboard focus and the narrow drawer. The managed
 `mobile-chrome` project passed both external-token tests. The browser runs
 verified issued reach, archive and restore, and revocation. Captures of the
 desktop, narrow desktop, and phone forms were reviewed before publication.
+
+The workspace-owner browser scenario covers the permission-aware preset,
+visible issuance errors, a pending creation, and retry after a failed
+revocation. The revoked token fails on the external API.

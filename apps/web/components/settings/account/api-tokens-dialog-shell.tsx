@@ -18,6 +18,7 @@ import {
   DrawerTitle,
 } from "@kandev/ui/drawer";
 import { createFocusReturnHandler } from "@/lib/dialog-focus-return";
+import { SettingsErrorText } from "@/components/settings/settings-typography";
 
 export function TokenDialogShell({
   open,
@@ -26,6 +27,8 @@ export function TokenDialogShell({
   focusReturnRef,
   title,
   description,
+  error,
+  busy,
   body,
   footer,
 }: {
@@ -35,13 +38,23 @@ export function TokenDialogShell({
   focusReturnRef: RefObject<HTMLElement | null>;
   title: string;
   description: string;
+  error: string | null;
+  busy: boolean;
   body: ReactNode;
   footer: ReactNode;
 }) {
   const returnFocus = createFocusReturnHandler(focusReturnRef);
+  const errorMessage = error && (
+    <SettingsErrorText
+      className={isMobile ? "shrink-0 px-4" : "shrink-0"}
+      data-testid="api-tokens-mint-error"
+    >
+      {error}
+    </SettingsErrorText>
+  );
   if (isMobile) {
     return (
-      <Drawer open={open} onOpenChange={onOpenChange}>
+      <Drawer open={open} onOpenChange={onOpenChange} dismissible={!busy}>
         <DrawerContent
           data-testid="api-tokens-mint-dialog"
           className="flex max-h-[100dvh] flex-col"
@@ -57,6 +70,7 @@ export function TokenDialogShell({
           >
             {body}
           </div>
+          {errorMessage}
           <DrawerFooter className="shrink-0 flex-row justify-end pb-[calc(1rem+env(safe-area-inset-bottom))]">
             {footer}
           </DrawerFooter>
@@ -69,6 +83,7 @@ export function TokenDialogShell({
       <DialogContent
         data-testid="api-tokens-mint-dialog"
         className="flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden"
+        showCloseButton={!busy}
         onCloseAutoFocus={returnFocus}
       >
         <DialogHeader className="shrink-0">
@@ -81,6 +96,7 @@ export function TokenDialogShell({
         >
           {body}
         </div>
+        {errorMessage}
         <DialogFooter className="shrink-0">{footer}</DialogFooter>
       </DialogContent>
     </Dialog>

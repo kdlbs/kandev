@@ -52,6 +52,9 @@ The public management contract grows with explicit operations. Each
 operation keeps the authorization, validation, and side-effect rules of its
 owning service. Existing single-workspace grants retain their behavior.
 
+Keep external token bindings in a companion table. Older releases can use
+personal access tokens against the upgraded database.
+
 ## Alternatives considered
 
 - **Issue one token per workspace.** This handles a fixed set of workspaces.

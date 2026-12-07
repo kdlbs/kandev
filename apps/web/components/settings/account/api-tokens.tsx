@@ -28,15 +28,20 @@ import { settingsActionClassName } from "@/components/settings/settings-control"
 import { TokenDialogShell } from "./api-tokens-dialog-shell";
 import { ApiTokensDisabled, TokenRow } from "./api-tokens-rows";
 import {
+  availableManagementGrants,
+  validManagementSelection,
+  type TokenWorkspace,
+} from "./api-tokens-grants";
+import {
   MintTokenFormBody,
   type MintTokenFormProps,
   type TokenType,
   type WorkspaceScopeMode,
 } from "./api-tokens-external-fields";
 
-const EMPTY_WORKSPACES: { id: string; name: string }[] = [];
+const EMPTY_WORKSPACES: TokenWorkspace[] = [];
 const selectAuthMode = (state: { auth: { mode: string } }) => state.auth.mode;
-const selectWorkspaces = (state: { workspaces: { items: { id: string; name: string }[] } }) =>
+const selectWorkspaces = (state: { workspaces: { items: TokenWorkspace[] } }) =>
   state.workspaces.items;
 const selectIsAdmin = (state: {
   auth: { mode: "disabled" | "setup" | "enabled"; user?: { role?: string } | null };
@@ -47,15 +52,19 @@ function useTokensList() {
   const [tokens, setTokens] = useState<ApiToken[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const latestRead = useRef(0);
 
   const reload = useCallback(async () => {
+    const read = ++latestRead.current;
     setError(null);
     try {
       const res = await listTokens({ cache: "no-store" });
+      if (read !== latestRead.current) return;
       setTokens(res.tokens);
       setLoaded(true);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : t("account:failedToLoadTokens"));
+      if (read === latestRead.current)
+        setError(err instanceof ApiError ? err.message : t("account:failedToLoadTokens"));
     }
   }, [t]);
 
@@ -63,7 +72,13 @@ function useTokensList() {
     void reload();
   }, [reload]);
 
-  return { tokens, loaded, error, reload };
+  const revoke = async (id: string) => {
+    await revokeToken(id);
+    setTokens((current) => current.filter((token) => token.id !== id));
+    void reload();
+  };
+
+  return { tokens, loaded, error, reload, revoke };
 }
 
 function MintTokenResultBody({
@@ -103,16 +118,22 @@ function TokenDialogBody({
   copied,
   onCopy,
   form,
+  submitting,
 }: {
   rawToken: string | null;
   copied: boolean;
   onCopy: () => void;
   form: MintTokenFormProps;
+  submitting: boolean;
 }) {
   if (rawToken) {
     return <MintTokenResultBody rawToken={rawToken} copied={copied} onCopy={onCopy} />;
   }
-  return <MintTokenFormBody {...form} />;
+  return (
+    <fieldset className="min-w-0" disabled={submitting}>
+      <MintTokenFormBody {...form} />
+    </fieldset>
+  );
 }
 
 const mintDialogSecondaryButtonClassName =
@@ -147,7 +168,12 @@ function TokenDialogFooter({
   }
   return (
     <>
-      <Button variant="outline" className={mintDialogSecondaryButtonClassName} onClick={onCancel}>
+      <Button
+        variant="outline"
+        className={mintDialogSecondaryButtonClassName}
+        disabled={submitting}
+        onClick={onCancel}
+      >
         {t("account:cancel")}
       </Button>
       <Button
@@ -186,20 +212,13 @@ function buildExternalAgentRequest(
   return { name, workspace_scope: workspaceScope, access };
 }
 
-const DEFAULT_MANAGEMENT_GRANTS: ExternalAgentManagementGrant[] = [
-  "tasks",
-  "sessions",
-  "workspaces",
-  "agent_profiles",
-];
-
 type MintDialogResetters = {
   setName: (value: string) => void;
   setTokenType: (value: TokenType) => void;
   setWorkspaceScopeMode: (value: WorkspaceScopeMode) => void;
   setWorkspaceIDs: (value: string[]) => void;
   setAccess: (value: ExternalAgentAccess) => void;
-  setManagementGrants: (value: ExternalAgentManagementGrant[]) => void;
+  setManagementGrants: (value: ExternalAgentManagementGrant[] | null) => void;
   setError: (value: string | null) => void;
   setRawToken: (value: string | null) => void;
   setCopied: (value: boolean) => void;
@@ -212,7 +231,7 @@ function resetMintDialog(state: MintDialogResetters) {
   state.setWorkspaceScopeMode("selected");
   state.setWorkspaceIDs([]);
   state.setAccess("read");
-  state.setManagementGrants([...DEFAULT_MANAGEMENT_GRANTS]);
+  state.setManagementGrants(null);
   state.setError(null);
   state.setRawToken(null);
   state.setCopied(false);
@@ -250,9 +269,13 @@ async function submitMintTokenFromDialog(options: MintTokenSubmissionOptions) {
     options.setRawToken(res.token);
     options.onCreated();
   } catch (err) {
-    options.setError(
-      err instanceof ApiError ? err.message : options.translate("account:couldNotCreateToken"),
-    );
+    if (options.tokenType === "external_agent" && err instanceof ApiError && err.status === 403) {
+      options.setError(options.translate("account:tokenGrantPermissionDenied"));
+    } else {
+      options.setError(
+        err instanceof ApiError ? err.message : options.translate("account:couldNotCreateToken"),
+      );
+    }
   } finally {
     options.setSubmitting(false);
   }
@@ -266,7 +289,7 @@ function copyMintedToken(rawToken: string | null, setCopied: (value: boolean) =>
 }
 
 function useMintTokenDialogState(
-  workspaces: { id: string; name: string }[],
+  workspaces: TokenWorkspace[],
   isAdmin: boolean,
   onCreated: () => void,
 ) {
@@ -277,45 +300,44 @@ function useMintTokenDialogState(
   const [workspaceScopeMode, setWorkspaceScopeMode] = useState<WorkspaceScopeMode>("selected");
   const [workspaceIDs, setWorkspaceIDs] = useState<string[]>([]);
   const [access, setAccess] = useState<ExternalAgentAccess>("read");
-  const [managementGrants, setManagementGrants] = useState<ExternalAgentManagementGrant[]>([
-    ...DEFAULT_MANAGEMENT_GRANTS,
-  ]);
+  const [grantSelection, setManagementGrants] = useState<ExternalAgentManagementGrant[] | null>(
+    null,
+  );
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [rawToken, setRawToken] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
-  const handleOpenChange = (next: boolean) => {
-    if (!next)
-      resetMintDialog({
-        setName,
-        setTokenType,
-        setWorkspaceScopeMode,
-        setWorkspaceIDs,
-        setAccess,
-        setManagementGrants,
-        setError,
-        setRawToken,
-        setCopied,
-        workspaceSelectionInitialized,
-      });
-  };
+  const reset = () =>
+    resetMintDialog({
+      setName,
+      setTokenType,
+      setWorkspaceScopeMode,
+      setWorkspaceIDs,
+      setAccess,
+      setManagementGrants,
+      setError,
+      setRawToken,
+      setCopied,
+      workspaceSelectionInitialized,
+    });
 
   useEffect(() => {
-    if (
-      tokenType === "external_agent" &&
-      !workspaceSelectionInitialized.current &&
-      workspaces.length > 0
-    ) {
-      setWorkspaceIDs([workspaces[0].id]);
-      workspaceSelectionInitialized.current = true;
-    }
+    const first = workspaces[0];
+    if (tokenType !== "external_agent" || workspaceSelectionInitialized.current || !first) return;
+    setWorkspaceIDs([first.id]);
+    workspaceSelectionInitialized.current = true;
   }, [tokenType, workspaces]);
 
   const externalWorkspaceScope: ExternalAgentWorkspaceScope =
     workspaceScopeMode === "selected"
       ? { mode: "selected", workspace_ids: workspaceIDs }
       : { mode: "all_accessible" };
+  const availableGrants = availableManagementGrants(workspaces, externalWorkspaceScope, isAdmin);
+  const managementGrants = validManagementSelection(
+    grantSelection ?? availableGrants,
+    availableGrants,
+  );
   const hasWorkspaceReach =
     workspaceScopeMode === "selected" ? workspaceIDs.length > 0 : workspaces.length > 0;
   const canManageWithoutExistingWorkspace =
@@ -323,11 +345,7 @@ function useMintTokenDialogState(
     access === "manage" &&
     (managementGrants.includes("workspaces") ||
       (isAdmin && managementGrants.includes("agent_profiles")));
-  const hasValidManagementGrants =
-    access !== "manage" ||
-    managementGrants.some((grant) =>
-      ["tasks", "sessions", "workspaces", "agent_profiles"].includes(grant),
-    );
+  const hasValidManagementGrants = access !== "manage" || managementGrants.length > 0;
 
   const onSubmit = () =>
     submitMintTokenFromDialog({
@@ -343,7 +361,7 @@ function useMintTokenDialogState(
       translate: t,
     });
   const copy = () => copyMintedToken(rawToken, setCopied);
-  return {
+  const form: MintTokenFormProps = {
     name,
     setName,
     tokenType,
@@ -354,17 +372,22 @@ function useMintTokenDialogState(
     setWorkspaceIDs,
     access,
     setAccess,
+    availableGrants,
     managementGrants,
     setManagementGrants,
+    workspaces,
+    isAdmin,
+  };
+  return {
+    form,
     error,
     submitting,
     rawToken,
     copied,
-    externalWorkspaceScope,
     hasWorkspaceReach,
     canManageWithoutExistingWorkspace,
     hasValidManagementGrants,
-    handleOpenChange,
+    reset,
     onSubmit,
     copy,
   };
@@ -381,39 +404,23 @@ function MintTokenDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCreated: () => void;
-  workspaces: { id: string; name: string }[];
+  workspaces: TokenWorkspace[];
   isAdmin: boolean;
   focusReturnRef: RefObject<HTMLElement | null>;
 }) {
   const { t } = useTranslation();
   const { isMobile } = useResponsiveBreakpoint();
   const state = useMintTokenDialogState(workspaces, isAdmin, onCreated);
-  const {
-    name,
-    setName,
-    tokenType,
-    setTokenType,
-    workspaceScopeMode,
-    setWorkspaceScopeMode,
-    workspaceIDs,
-    setWorkspaceIDs,
-    access,
-    setAccess,
-    managementGrants,
-    setManagementGrants,
-    error,
-    submitting,
-    rawToken,
-    copied,
-  } = state;
+  const { form, error, submitting, rawToken, copied } = state;
   const handleOpenChange = (next: boolean) => {
-    state.handleOpenChange(next);
+    if (!next && submitting) return;
+    if (!next) state.reset();
     onOpenChange(next);
   };
 
-  const external = tokenType === "external_agent";
+  const external = form.tokenType === "external_agent";
   const canSubmit =
-    !!name &&
+    !!form.name &&
     (!external ||
       ((state.hasWorkspaceReach || state.canManageWithoutExistingWorkspace) &&
         state.hasValidManagementGrants)) &&
@@ -425,25 +432,14 @@ function MintTokenDialog({
   } else if (external) {
     description = t("account:createExternalAgentTokenDescription");
   }
-  const form = {
-    name,
-    setName,
-    tokenType,
-    setTokenType,
-    workspaceScopeMode,
-    setWorkspaceScopeMode,
-    workspaceIDs,
-    setWorkspaceIDs,
-    access,
-    setAccess,
-    managementGrants,
-    setManagementGrants,
-    workspaces,
-    isAdmin,
-    error,
-  };
   const body = (
-    <TokenDialogBody rawToken={rawToken} copied={copied} onCopy={state.copy} form={form} />
+    <TokenDialogBody
+      rawToken={rawToken}
+      copied={copied}
+      onCopy={state.copy}
+      form={form}
+      submitting={submitting}
+    />
   );
   return (
     <TokenDialogShell
@@ -453,6 +449,8 @@ function MintTokenDialog({
       focusReturnRef={focusReturnRef}
       title={title}
       description={description}
+      error={error}
+      busy={submitting}
       body={body}
       footer={
         <TokenDialogFooter
@@ -470,7 +468,7 @@ function MintTokenDialog({
 
 export function ApiTokens() {
   const { t } = useTranslation();
-  const { tokens, loaded, error, reload } = useTokensList();
+  const { tokens, loaded, error, reload, revoke } = useTokensList();
   const authMode = useOptionalAppStore(selectAuthMode, "enabled");
   const workspaces = useOptionalAppStore(selectWorkspaces, EMPTY_WORKSPACES);
   const isAdmin = useOptionalAppStore(selectIsAdmin, false);
@@ -484,11 +482,6 @@ export function ApiTokens() {
       </div>
     );
   }
-
-  const onRevoke = async (id: string) => {
-    await revokeToken(id);
-    await reload();
-  };
 
   return (
     <div className="min-w-0 space-y-3" data-testid="api-tokens-card">
@@ -511,7 +504,7 @@ export function ApiTokens() {
           </div>
         )}
         {loaded &&
-          tokens.map((token) => <TokenRow key={token.id} token={token} onRevoke={onRevoke} />)}
+          tokens.map((token) => <TokenRow key={token.id} token={token} onRevoke={revoke} />)}
         {loaded && tokens.length === 0 && !error && (
           <p className="text-sm text-muted-foreground" data-testid="api-tokens-empty">
             {t("account:noTokensYet")}

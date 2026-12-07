@@ -72,12 +72,13 @@ type ExternalAgentWorkspaceScope struct {
 	WorkspaceIDs []string `json:"workspace_ids,omitempty"`
 }
 
-// ExternalAgentGrant is the extended permission contract stored beside the
+// ExternalAgentGrant is the permission contract stored beside the
 // digest row so older binaries can continue scanning auth_api_tokens.
 type ExternalAgentGrant struct {
 	WorkspaceScope   ExternalAgentWorkspaceScope `json:"workspace_scope"`
 	Access           string                      `json:"access"`
 	ManagementGrants []string                    `json:"management_grants"`
+	LegacyBinding    bool                        `json:"-"`
 }
 
 // External agent token states reported by the account list.
@@ -87,9 +88,8 @@ const (
 	ExternalAgentStatusWorkspaceUnavailable = "workspace_unavailable"
 )
 
-// APIToken is an opaque bearer credential record. An external agent token
-// carries either a legacy workspace and access pair or a separate external grant.
-// Kind is derived from the binding.
+// APIToken is an opaque bearer credential record. The service projects
+// external grant metadata from auth_external_agent_grants.
 type APIToken struct {
 	ID                        string                       `db:"id" json:"id"`
 	UserID                    string                       `db:"user_id" json:"user_id"`
@@ -99,8 +99,8 @@ type APIToken struct {
 	CreatedAt                 time.Time                    `db:"created_at" json:"created_at"`
 	LastUsedAt                *time.Time                   `db:"last_used_at" json:"last_used_at"`
 	ExpiresAt                 *time.Time                   `db:"expires_at" json:"expires_at"`
-	WorkspaceID               *string                      `db:"workspace_id" json:"workspace_id,omitempty"`
-	Access                    *string                      `db:"access" json:"access,omitempty"`
+	WorkspaceID               *string                      `db:"-" json:"workspace_id,omitempty"`
+	Access                    *string                      `db:"-" json:"access,omitempty"`
 	Kind                      string                       `db:"-" json:"kind"`
 	Status                    string                       `db:"-" json:"status,omitempty"`
 	WorkspaceName             string                       `db:"-" json:"workspace_name,omitempty"`
@@ -109,12 +109,6 @@ type APIToken struct {
 	WorkspaceNames            *[]string                    `db:"-" json:"workspace_names,omitempty"`
 	UnavailableWorkspaceCount *int                         `db:"-" json:"unavailable_workspace_count,omitempty"`
 	CanManage                 *bool                        `db:"-" json:"can_manage,omitempty"`
-	ExternalGrant             *ExternalAgentGrant          `db:"-" json:"-"`
-}
-
-// IsExternalAgent reports whether the record is an external agent token.
-func (t *APIToken) IsExternalAgent() bool {
-	return t != nil && (t.ExternalGrant != nil || t.WorkspaceID != nil && t.Access != nil)
 }
 
 // Invite is a tokenized invitation URL minted by an admin.

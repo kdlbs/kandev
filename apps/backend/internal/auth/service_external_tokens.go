@@ -77,12 +77,18 @@ func (s *Service) MintExternalAgentToken(
 	expires := time.Now().UTC().Add(ExternalAgentTokenTTL)
 	record := &store.APIToken{
 		UserID: userID, Name: name, Prefix: prefix, TokenHash: hash,
-		ExpiresAt: &expires, WorkspaceID: &workspaceID, Access: &access,
+		ExpiresAt: &expires,
 	}
-	if err := s.store.CreateAPIToken(ctx, record); err != nil {
+	grant := store.ExternalAgentGrant{
+		WorkspaceScope: store.ExternalAgentWorkspaceScope{
+			Mode: store.ExternalAgentWorkspaceModeSelected, WorkspaceIDs: []string{workspaceID},
+		},
+		Access: access, LegacyBinding: true,
+	}
+	if err := s.store.CreateAPITokenWithExternalGrant(ctx, record, grant); err != nil {
 		return nil, "", err
 	}
-	_ = s.decorateLegacyAPIToken(ctx, record)
+	_ = s.decorateLegacyAPIToken(ctx, record, grant)
 	return record, token, nil
 }
 
@@ -120,7 +126,6 @@ func (s *Service) MintExternalAgentTokenWithGrant(
 	expires := time.Now().UTC().Add(ExternalAgentTokenTTL)
 	record := &store.APIToken{
 		UserID: userID, Name: name, Prefix: prefix, TokenHash: hash, ExpiresAt: &expires,
-		ExternalGrant: &normalized,
 	}
 	if err := s.store.CreateAPITokenWithExternalGrant(ctx, record, normalized); err != nil {
 		return nil, "", err
@@ -159,6 +164,10 @@ func NormalizeExternalAgentGrant(grant store.ExternalAgentGrant) (store.External
 	}
 	if err := normalizeExternalWorkspaceScope(&grant.WorkspaceScope); err != nil {
 		return store.ExternalAgentGrant{}, err
+	}
+	if grant.LegacyBinding && (grant.WorkspaceScope.Mode != store.ExternalAgentWorkspaceModeSelected ||
+		len(grant.WorkspaceScope.WorkspaceIDs) != 1 || grant.Access == store.ExternalAgentAccessManage) {
+		return store.ExternalAgentGrant{}, ErrExternalAgentGrantInvalid
 	}
 	if err := normalizeExternalManagementGrants(&grant); err != nil {
 		return store.ExternalAgentGrant{}, err
@@ -498,66 +507,45 @@ func (s *Service) ListTokens(ctx context.Context, userID string) ([]*store.APITo
 		return nil, err
 	}
 	for _, token := range tokens {
-		grant, extended, external, err := s.externalAgentGrantForRecord(ctx, token)
+		grant, err := s.externalAgentGrantForToken(ctx, token.ID)
 		if err != nil {
 			return nil, err
 		}
-		if !external {
+		if grant == nil {
 			token.Kind = store.APITokenKindPersonalAccess
 			continue
 		}
 		token.Kind = store.APITokenKindExternalAgent
-		if extended {
-			if err := s.decorateExtendedAPIToken(ctx, token, grant); err != nil {
-				return nil, err
-			}
-		} else if err := s.decorateLegacyAPIToken(ctx, token); err != nil {
+		if grant.LegacyBinding {
+			err = s.decorateLegacyAPIToken(ctx, token, *grant)
+		} else {
+			err = s.decorateExtendedAPIToken(ctx, token, *grant)
+		}
+		if err != nil {
 			return nil, err
 		}
 	}
 	return tokens, nil
 }
 
-func (s *Service) externalAgentGrantForRecord(
-	ctx context.Context, record *store.APIToken,
-) (store.ExternalAgentGrant, bool, bool, error) {
-	extended, err := s.store.GetExternalAgentGrant(ctx, record.ID)
-	if err == nil {
-		if record.WorkspaceID != nil || record.Access != nil {
-			return store.ExternalAgentGrant{}, false, false, ErrExternalAgentGrantInvalid
-		}
-		grant, normalizeErr := NormalizeExternalAgentGrant(*extended)
-		if normalizeErr != nil {
-			return store.ExternalAgentGrant{}, false, false, ErrExternalAgentGrantInvalid
-		}
-		record.ExternalGrant = &grant
-		return grant, true, true, nil
+func (s *Service) externalAgentGrantForToken(ctx context.Context, tokenID string) (*store.ExternalAgentGrant, error) {
+	stored, err := s.store.GetExternalAgentGrant(ctx, tokenID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, nil
 	}
-	if !errors.Is(err, store.ErrNotFound) {
-		return store.ExternalAgentGrant{}, false, false, s.lookupUnavailable("external_agent", "grant_read", err)
-	}
-	if record.WorkspaceID == nil && record.Access == nil {
-		return store.ExternalAgentGrant{}, false, false, nil
-	}
-	if record.WorkspaceID == nil || record.Access == nil {
-		return store.ExternalAgentGrant{}, false, false, ErrExternalAgentGrantInvalid
-	}
-	grant, err := NormalizeExternalAgentGrant(store.ExternalAgentGrant{
-		WorkspaceScope: store.ExternalAgentWorkspaceScope{
-			Mode: store.ExternalAgentWorkspaceModeSelected, WorkspaceIDs: []string{*record.WorkspaceID},
-		},
-		Access: *record.Access, ManagementGrants: []string{},
-	})
 	if err != nil {
-		return store.ExternalAgentGrant{}, false, false, ErrExternalAgentGrantInvalid
+		return nil, s.lookupUnavailable("external_agent", "grant_read", err)
 	}
-	return grant, false, true, nil
+	grant, err := NormalizeExternalAgentGrant(*stored)
+	if err != nil {
+		return nil, ErrExternalAgentGrantInvalid
+	}
+	return &grant, nil
 }
 
-func (s *Service) decorateLegacyAPIToken(ctx context.Context, token *store.APIToken) error {
-	if token == nil || !token.IsExternalAgent() {
-		return nil
-	}
+func (s *Service) decorateLegacyAPIToken(ctx context.Context, token *store.APIToken, grant store.ExternalAgentGrant) error {
+	token.WorkspaceID = &grant.WorkspaceScope.WorkspaceIDs[0]
+	token.Access = &grant.Access
 	token.Kind = store.APITokenKindExternalAgent
 	token.Status = store.ExternalAgentStatusActive
 	if token.ExpiresAt != nil && !time.Now().UTC().Before(*token.ExpiresAt) {
@@ -583,17 +571,6 @@ func (s *Service) decorateLegacyAPIToken(ctx context.Context, token *store.APITo
 	}
 	token.WorkspaceName = name
 	return nil
-}
-
-func (s *Service) decorateAPIToken(ctx context.Context, token *store.APIToken) {
-	if token == nil {
-		return
-	}
-	if !token.IsExternalAgent() {
-		token.Kind = store.APITokenKindPersonalAccess
-		return
-	}
-	_ = s.decorateLegacyAPIToken(ctx, token)
 }
 
 func (s *Service) decorateExtendedAPIToken(
@@ -698,14 +675,14 @@ func (s *Service) ResolveExternalAgentToken(
 		}
 		return authn.Identity{}, authn.ExternalAgentBinding{}, false, s.lookupUnavailable("external_agent", "token_read", err)
 	}
-	grant, extended, external, err := s.externalAgentGrantForRecord(ctx, record)
+	grant, err := s.externalAgentGrantForToken(ctx, record.ID)
 	if err != nil {
 		if errors.Is(err, ErrExternalAgentGrantInvalid) {
 			return authn.Identity{}, authn.ExternalAgentBinding{}, false, nil
 		}
 		return authn.Identity{}, authn.ExternalAgentBinding{}, false, err
 	}
-	if !external {
+	if grant == nil {
 		return authn.Identity{}, authn.ExternalAgentBinding{}, false, nil
 	}
 	now := time.Now().UTC()
@@ -719,7 +696,7 @@ func (s *Service) ResolveExternalAgentToken(
 	if record.LastUsedAt == nil || now.Sub(*record.LastUsedAt) > sessionTouchInterval {
 		_ = s.store.TouchAPIToken(ctx, record.ID, now)
 	}
-	return identity, bindingForExternalGrant(record.ID, grant, record, extended), true, nil
+	return identity, bindingForExternalGrant(record.ID, *grant), true, nil
 }
 
 func (s *Service) resolveExternalAgentTokenOwner(ctx context.Context, userID, tokenID string) (authn.Identity, bool, error) {
@@ -744,19 +721,14 @@ func (s *Service) resolveExternalAgentTokenOwner(ctx context.Context, userID, to
 	return identity, true, nil
 }
 
-func bindingForExternalGrant(
-	tokenID string, grant store.ExternalAgentGrant, record *store.APIToken, extended bool,
-) authn.ExternalAgentBinding {
+func bindingForExternalGrant(tokenID string, grant store.ExternalAgentGrant) authn.ExternalAgentBinding {
 	binding := authn.ExternalAgentBinding{
 		TokenID: tokenID, WorkspaceMode: grant.WorkspaceScope.Mode,
 		WorkspaceIDs: append([]string{}, grant.WorkspaceScope.WorkspaceIDs...),
-		Access:       grant.Access, ManagementGrants: append([]string{}, grant.ManagementGrants...), Extended: extended,
+		Access:       grant.Access, ManagementGrants: append([]string{}, grant.ManagementGrants...), Extended: !grant.LegacyBinding,
 	}
 	if grant.WorkspaceScope.Mode == store.ExternalAgentWorkspaceModeSelected && len(grant.WorkspaceScope.WorkspaceIDs) == 1 {
 		binding.WorkspaceID = grant.WorkspaceScope.WorkspaceIDs[0]
-	}
-	if record.WorkspaceID != nil {
-		binding.WorkspaceID = *record.WorkspaceID
 	}
 	return binding
 }

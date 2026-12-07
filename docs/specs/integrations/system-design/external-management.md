@@ -78,17 +78,17 @@ Require at least one base management grant. Reject either opt-in when its
 required base grant is absent. Apply the same role and target checks on
 every use of the opt-in.
 
-Normalize the original token to an explicit singleton at resolution. Store
-extended grants in `auth_external_agent_grants`, keyed by the existing
+Store single-workspace and extended grants in `auth_external_agent_grants`, keyed by
 `auth_api_tokens.id` and deleted with its token. Store the mode, access,
 selected IDs, and management grants as validated values with JSON arrays
-for the two sets. Insert the digest row and its grant in one transaction.
-Keep the original `workspace_id` and `access` columns null on these new
-digest rows. A separate table keeps older binaries' `SELECT *` token reads
-compatible. Their resolver rejects extended tokens because there is no
-original binding. A malformed grant or conflicting representations fail
-closed. Register the table and migration for SQLite and PostgreSQL and
-exercise rollback compatibility in the existing upgrade matrix.
+for the two sets. Preserve the original single-workspace response shape
+with a stored mode that resolves to one selected workspace. Insert the
+digest row and grant in one transaction. Preserve the original
+`auth_api_tokens` schema so older binaries can read personal tokens with
+`SELECT *`. Move inline bindings from preview builds before removing the
+two preview columns in the same transaction. Keep malformed or conflicting
+credentials unusable. Test preview migration and previous-release token
+reads on SQLite and PostgreSQL.
 
 Continue using the `kandev_agent_` prefix, digest storage, 30-day expiration,
 one-time secret response, and account-owned revoke route. For rotation,
@@ -368,15 +368,17 @@ Extend the existing External agent form and row in
 for the selection UI. The server verifies the grant at issuance.
 Default to one workspace and Read only. Selecting a set shows a
 multi-select list. Selecting all shows that the set follows account
-access. Selecting Manage Kandev shows its editable grant list. Place
+access. Selecting Manage Kandev selects the base actions available for
+that reach. The form explains unavailable actions. Place
 Configure agent execution and Permanent deletion below the base actions,
 both unchecked. Explain which resources can be deleted and that a local
 executor can run commands on the Kandev host. Keep the automation notice
 when tasks can be submitted. Show installation-wide profile authority
 when it applies. Display expiry, reach, issued grants, and current access
 in the account list. Show Read-only access when read rights remain and
-`can_manage` is false. Use the existing secure one-time copy and revoke
-interactions.
+`can_manage` is false. Keep the form open during creation. Show issuance
+errors next to the footer and failed revocations next to the affected
+token. Use the existing secure one-time copy interaction.
 
 Keep the desktop dialog and existing phone inset drawer. Reuse form and
 result state, current workspace selectors, and localized copy. The

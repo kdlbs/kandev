@@ -32,7 +32,7 @@ export async function seedExternalManagementTask(
   return task;
 }
 
-async function chooseSelect(page: Page, testId: string, optionName: string) {
+export async function chooseSelect(page: Page, testId: string, optionName: string) {
   await page.getByTestId(testId).click();
   await expect(page.getByRole("listbox")).toBeVisible();
   await page.getByRole("option", { name: optionName, exact: true }).click();

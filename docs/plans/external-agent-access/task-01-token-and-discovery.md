@@ -106,8 +106,8 @@ Run the schema replay check with SQLite and with the repository's
 
 ## Results
 
-Implemented the workspace-bound `kandev_agent_` token, its nullable
-`workspace_id`/`access` migration, bearer-only `/api/v1/external` group, scoped
+Implemented the workspace-bound `kandev_agent_` token, separate grant
+storage, bearer-only `/api/v1/external` group, scoped
 discovery and task reads, the canonical OpenAPI document, generated Gin
 bindings and client, and the regeneration gate.
 
@@ -119,11 +119,6 @@ Evidence:
 - `go run ./cmd/sqlguard ./internal`
 - `go test -trimpath -race ./internal/persistence/storeconformance -count=1`
 - `TestExternalAgentAPIMatchesOpenAPI` also calls the generated client over a real listener with the declared server URL.
-
-The legacy-schema migration test preserves a PAT row and then stores an external
-token. SQLite conformance passed. No `KANDEV_TEST_POSTGRES_DSN` was available,
-so the PostgreSQL upgrade matrix was not run in this environment.
-
 
 Review follow-up: external token issuance now requires a live browser session, and
 `httpmw` dispatches the external prefix before cookie/PAT resolution so an

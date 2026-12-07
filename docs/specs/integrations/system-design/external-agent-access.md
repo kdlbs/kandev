@@ -48,17 +48,17 @@ Both submission grants can trigger the destination's configured automation.
 The higher grant permits the caller to request an explicit launch in the
 create request.
 
-Reuse `auth_api_tokens` and the existing opaque secret generation, digest
-storage, and revocation path. Add nullable workspace and access fields. Existing
-PAT rows have both fields null. Require both fields for an external agent token.
-Give it a distinct `kandev_agent_` prefix and a fixed expiration 30 days after
-issuance. Return the date in `expires_at`. To rotate, issue a replacement for
-the same workspace. Update the agent's secret, check discovery, and revoke
-the old token.
+Reuse `auth_api_tokens` for the digest, expiration, and revocation path.
+Store the workspace and access binding in `auth_external_agent_grants`.
+Insert the token and grant in one transaction. Keep the token table shape
+compatible with older readers. Startup on SQLite and PostgreSQL moves
+inline bindings from preview builds to the grants table and removes the
+preview columns in the same transaction.
 
-Migration preserves existing tokens on SQLite and PostgreSQL. Older binaries
-reject the new prefix. The distinct issuance route also gates minting by
-server version.
+Give the token a distinct `kandev_agent_` prefix and a fixed expiration
+30 days after issuance. Older binaries reject this prefix. Return the date
+in `expires_at`. To rotate, issue a replacement for the same workspace.
+Update the agent's secret, check discovery, and revoke the old token.
 
 `GET /api/v1/auth/tokens` returns the account's own records. Add `kind`
 (`personal_access` or `external_agent`) to each record. External agent
@@ -210,11 +210,13 @@ an access level. Default to Read only and show the fixed 30-day validity.
 For either submission level, explain that submitting a task can trigger
 configured automation. The API checks the user's authorization at issuance.
 
-Use the current result view for Copy and Done, and clear the value on close.
+Keep the form open while token creation is pending. Use the result view
+for Copy and Done, and clear the value on close.
 Show the workspace, granted access, and expiration date with the existing
 list metadata. For an inactive binding show Expired or Workspace unavailable.
-Keep Revoke available. If the workspace label is unavailable, use generic
-copy. Use localized labels and error states.
+Keep Revoke available. Show a failed revocation on its row so the user can
+retry. If the workspace label is unavailable, use generic copy. Use localized
+labels and error states.
 [Token creation lifecycle](../../auth/system-design/personal-access-token-creation.md)
 
 With authentication disabled, keep API Tokens out of account navigation.

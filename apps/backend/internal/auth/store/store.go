@@ -191,28 +191,30 @@ func (s *Store) DeleteExpiredSessions(ctx context.Context, now time.Time) error 
 
 // CreateAPIToken inserts a PAT record.
 func (s *Store) CreateAPIToken(ctx context.Context, token *APIToken) error {
+	return s.insertAPIToken(ctx, s.db, token)
+}
+
+func (s *Store) insertAPIToken(ctx context.Context, executor sqlx.ExecerContext, token *APIToken) error {
 	if token.ID == "" {
 		token.ID = uuid.New().String()
 	}
 	token.CreatedAt = time.Now().UTC()
-	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
+	_, err := executor.ExecContext(ctx, s.db.Rebind(`
 		INSERT INTO auth_api_tokens
-			(id, user_id, name, prefix, token_sha256, created_at, last_used_at, expires_at, workspace_id, access)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			(id, user_id, name, prefix, token_sha256, created_at, last_used_at, expires_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 	`), token.ID, token.UserID, token.Name, token.Prefix, token.TokenHash, token.CreatedAt,
-		token.LastUsedAt, token.ExpiresAt, token.WorkspaceID, token.Access)
+		token.LastUsedAt, token.ExpiresAt)
 	return err
 }
 
-// CreateAPITokenWithExternalGrant atomically inserts the digest row and its
-// extended grant. The legacy token columns stay NULL for this token kind.
+// The storage mode preserves the original single-workspace response shape.
+const externalAgentLegacyWorkspaceMode = "legacy_single_workspace"
+
+// CreateAPITokenWithExternalGrant atomically inserts the digest row and grant.
 func (s *Store) CreateAPITokenWithExternalGrant(
 	ctx context.Context, token *APIToken, grant ExternalAgentGrant,
 ) error {
-	if token.ID == "" {
-		token.ID = uuid.New().String()
-	}
-	token.CreatedAt = time.Now().UTC()
 	workspaceIDs, err := json.Marshal(nonNilStrings(grant.WorkspaceScope.WorkspaceIDs))
 	if err != nil {
 		return fmt.Errorf("encode external agent workspace scope: %w", err)
@@ -226,19 +228,18 @@ func (s *Store) CreateAPITokenWithExternalGrant(
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, s.db.Rebind(`
-		INSERT INTO auth_api_tokens
-			(id, user_id, name, prefix, token_sha256, created_at, last_used_at, expires_at, workspace_id, access)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL)
-	`), token.ID, token.UserID, token.Name, token.Prefix, token.TokenHash, token.CreatedAt,
-		token.LastUsedAt, token.ExpiresAt); err != nil {
+	if err := s.insertAPIToken(ctx, tx, token); err != nil {
 		return err
+	}
+	mode := grant.WorkspaceScope.Mode
+	if grant.LegacyBinding {
+		mode = externalAgentLegacyWorkspaceMode
 	}
 	if _, err := tx.ExecContext(ctx, s.db.Rebind(`
 		INSERT INTO auth_external_agent_grants
 			(token_id, workspace_mode, access, workspace_ids_json, management_grants_json)
 		VALUES (?, ?, ?, ?, ?)
-	`), token.ID, grant.WorkspaceScope.Mode, grant.Access, string(workspaceIDs), string(managementGrants)); err != nil {
+	`), token.ID, mode, grant.Access, string(workspaceIDs), string(managementGrants)); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -272,6 +273,10 @@ func (s *Store) GetExternalAgentGrant(ctx context.Context, tokenID string) (*Ext
 	grant := &ExternalAgentGrant{
 		WorkspaceScope: ExternalAgentWorkspaceScope{Mode: row.WorkspaceMode},
 		Access:         row.Access,
+	}
+	if row.WorkspaceMode == externalAgentLegacyWorkspaceMode {
+		grant.WorkspaceScope.Mode = ExternalAgentWorkspaceModeSelected
+		grant.LegacyBinding = true
 	}
 	if err := json.Unmarshal([]byte(row.WorkspaceIDsJSON), &grant.WorkspaceScope.WorkspaceIDs); err != nil {
 		return nil, fmt.Errorf("decode external agent workspace IDs: %w", err)

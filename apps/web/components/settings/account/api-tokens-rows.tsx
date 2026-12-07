@@ -1,11 +1,14 @@
 "use client";
 
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
+import { Spinner } from "@kandev/ui/spinner";
 import { type ApiToken, type ExternalAgentManagementGrant } from "@/lib/api/domains/auth-api";
 import { formatDateTime } from "@/lib/i18n/formats";
 import { settingsActionClassName } from "@/components/settings/settings-control";
+import { SettingsErrorText } from "@/components/settings/settings-typography";
 import Link from "@/components/routing/app-link";
 
 function tokenAccessLabel(token: ApiToken, t: (key: string) => string) {
@@ -61,7 +64,53 @@ function hasReadOnlyAccess(token: ApiToken) {
   );
 }
 
-export function TokenRow({ token, onRevoke }: { token: ApiToken; onRevoke: (id: string) => void }) {
+function RevokeTokenAction({
+  id,
+  onRevoke,
+}: {
+  id: string;
+  onRevoke: (id: string) => Promise<void>;
+}) {
+  const { t } = useTranslation();
+  const [status, setStatus] = useState<"idle" | "pending" | "failed">("idle");
+  const pending = status === "pending";
+  const revoke = async () => {
+    setStatus("pending");
+    try {
+      await onRevoke(id);
+      setStatus("idle");
+    } catch {
+      setStatus("failed");
+    }
+  };
+  return (
+    <div className="flex flex-col items-start gap-1 sm:items-end">
+      <Button
+        size="sm"
+        variant="ghost"
+        className={settingsActionClassName("cursor-pointer text-destructive")}
+        onClick={() => void revoke()}
+        disabled={pending}
+        aria-busy={pending}
+        data-testid="api-tokens-revoke"
+      >
+        {pending && <Spinner className="size-3" aria-hidden="true" />}
+        {t("account:revoke")}
+      </Button>
+      {status === "failed" && (
+        <SettingsErrorText>{t("account:couldNotRevokeToken")}</SettingsErrorText>
+      )}
+    </div>
+  );
+}
+
+export function TokenRow({
+  token,
+  onRevoke,
+}: {
+  token: ApiToken;
+  onRevoke: (id: string) => Promise<void>;
+}) {
   const { t } = useTranslation();
   const external = token.kind === "external_agent";
   const status = external ? tokenStatusLabel(token, t) : "";
@@ -124,17 +173,7 @@ export function TokenRow({ token, onRevoke }: { token: ApiToken; onRevoke: (id: 
           )}
         </div>
       </div>
-      <Button
-        size="sm"
-        variant="ghost"
-        className={settingsActionClassName(
-          "cursor-pointer self-start text-destructive sm:self-auto",
-        )}
-        onClick={() => onRevoke(token.id)}
-        data-testid="api-tokens-revoke"
-      >
-        {t("account:revoke")}
-      </Button>
+      <RevokeTokenAction id={token.id} onRevoke={onRevoke} />
     </div>
   );
 }

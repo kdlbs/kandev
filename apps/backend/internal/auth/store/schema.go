@@ -46,9 +46,7 @@ func (s *Store) initSchema() error {
 			token_sha256 TEXT NOT NULL UNIQUE,
 			created_at %s NOT NULL,
 			last_used_at %s,
-			expires_at %s,
-			workspace_id TEXT,
-			access TEXT
+			expires_at %s
 		)`, timestampType, timestampType, timestampType),
 		`CREATE INDEX IF NOT EXISTS idx_auth_api_tokens_user ON auth_api_tokens(user_id)`,
 		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS auth_invites (
@@ -78,21 +76,6 @@ func (s *Store) initSchema() error {
 	); err != nil {
 		return fmt.Errorf("auth schema migration: %w", err)
 	}
-	// External agent tokens add a nullable workspace binding and access level.
-	// Existing PAT rows keep both columns NULL, which is how the credential
-	// resolver distinguishes the two kinds without a stored discriminator.
-	if err := migrate.Apply(
-		"auth_api_tokens.workspace_id",
-		`ALTER TABLE auth_api_tokens ADD COLUMN workspace_id TEXT`,
-	); err != nil {
-		return fmt.Errorf("auth schema migration: %w", err)
-	}
-	if err := migrate.Apply(
-		"auth_api_tokens.access",
-		`ALTER TABLE auth_api_tokens ADD COLUMN access TEXT`,
-	); err != nil {
-		return fmt.Errorf("auth schema migration: %w", err)
-	}
 	if err := migrate.Apply(
 		"auth_external_agent_grants",
 		`CREATE TABLE IF NOT EXISTS auth_external_agent_grants (
@@ -108,6 +91,9 @@ func (s *Store) initSchema() error {
 	}
 	if err := migrate.Err(); err != nil {
 		return fmt.Errorf("auth schema migration: %w", err)
+	}
+	if err := s.migrateInlineExternalAgentGrants(); err != nil {
+		return fmt.Errorf("auth external grant migration: %w", err)
 	}
 	return nil
 }

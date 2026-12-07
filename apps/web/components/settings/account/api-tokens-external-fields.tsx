@@ -10,6 +10,11 @@ import type {
   ExternalAgentWorkspaceScope,
 } from "@/lib/api/domains/auth-api";
 import { SettingsErrorText, SettingsFieldLabel } from "@/components/settings/settings-typography";
+import {
+  canSelectManagementGrant,
+  validManagementSelection,
+  type TokenWorkspace,
+} from "./api-tokens-grants";
 
 export type TokenType = "personal_access" | "external_agent";
 export type WorkspaceScopeMode = ExternalAgentWorkspaceScope["mode"];
@@ -25,11 +30,11 @@ export type MintTokenFormProps = {
   setWorkspaceIDs: (value: string[]) => void;
   access: ExternalAgentAccess;
   setAccess: (value: ExternalAgentAccess) => void;
+  availableGrants: ExternalAgentManagementGrant[];
   managementGrants: ExternalAgentManagementGrant[];
   setManagementGrants: (value: ExternalAgentManagementGrant[]) => void;
-  workspaces: { id: string; name: string }[];
+  workspaces: TokenWorkspace[];
   isAdmin: boolean;
-  error: string | null;
 };
 
 type GrantOption = {
@@ -89,6 +94,7 @@ type ExternalAgentFieldsProps = Pick<
   | "setWorkspaceIDs"
   | "access"
   | "setAccess"
+  | "availableGrants"
   | "managementGrants"
   | "setManagementGrants"
   | "workspaces"
@@ -99,11 +105,19 @@ type ManagementGrantRowProps = {
   option: GrantOption;
   checked: boolean;
   disabled: boolean;
+  unavailable: boolean;
   onChange: (value: boolean) => void;
 };
 
-function ManagementGrantRow({ option, checked, disabled, onChange }: ManagementGrantRowProps) {
+function ManagementGrantRow({
+  option,
+  checked,
+  disabled,
+  unavailable,
+  onChange,
+}: ManagementGrantRowProps) {
   const { t } = useTranslation();
+  const descriptionId = `${option.testId}-description`;
   return (
     <label
       htmlFor={option.testId}
@@ -117,62 +131,55 @@ function ManagementGrantRow({ option, checked, disabled, onChange }: ManagementG
         onCheckedChange={(value) => onChange(value === true)}
         data-testid={option.testId}
         aria-label={t(option.labelKey)}
+        aria-describedby={descriptionId}
       />
       <span className="min-w-0 flex-1">
         <span className="block font-medium">{t(option.labelKey)}</span>
         <span
           className="block text-xs text-muted-foreground"
-          data-testid={`${option.testId}-description`}
+          id={descriptionId}
+          data-testid={descriptionId}
         >
           {t(option.descriptionKey)}
+          {unavailable && (
+            <span className="block">
+              {t(
+                option.grant === "agent_profiles"
+                  ? "account:profileGrantUnavailable"
+                  : "account:managementGrantUnavailable",
+              )}
+            </span>
+          )}
         </span>
       </span>
     </label>
   );
 }
 
-function updateManagementGrants(
-  grants: ExternalAgentManagementGrant[],
-  grant: ExternalAgentManagementGrant,
-  checked: boolean,
-): ExternalAgentManagementGrant[] {
-  const next = new Set(grants);
-  if (checked) next.add(grant);
-  else next.delete(grant);
-  if (!next.has("workspaces") && !next.has("agent_profiles")) {
-    next.delete("configure_execution");
-  }
-  if (!next.has("tasks") && !next.has("workspaces") && !next.has("agent_profiles")) {
-    next.delete("delete");
-  }
-  return [...next];
-}
-
 function ManagementGrantsField({
+  availableGrants,
   managementGrants,
   setManagementGrants,
   isAdmin,
-}: Pick<ExternalAgentFieldsProps, "managementGrants" | "setManagementGrants" | "isAdmin">) {
+}: Pick<
+  ExternalAgentFieldsProps,
+  "availableGrants" | "managementGrants" | "setManagementGrants" | "isAdmin"
+>) {
   const { t } = useTranslation();
-  const hasExecutionTarget =
-    managementGrants.includes("workspaces") || managementGrants.includes("agent_profiles");
-  const hasDeletionTarget =
-    managementGrants.includes("tasks") ||
-    managementGrants.includes("workspaces") ||
-    managementGrants.includes("agent_profiles");
-  const hasBaseGrant = BASE_GRANTS.some((option) => managementGrants.includes(option.grant));
+  const hasBaseGrant = managementGrants.some((grant) => availableGrants.includes(grant));
   const onChange = (grant: ExternalAgentManagementGrant, checked: boolean) => {
-    setManagementGrants(updateManagementGrants(managementGrants, grant, checked));
+    const next = checked
+      ? [...managementGrants, grant]
+      : managementGrants.filter((value) => value !== grant);
+    setManagementGrants(validManagementSelection(next, availableGrants));
   };
   const row = (option: GrantOption) => (
     <ManagementGrantRow
       key={option.grant}
       option={option}
       checked={managementGrants.includes(option.grant)}
-      disabled={
-        (option.grant === "configure_execution" && !hasExecutionTarget) ||
-        (option.grant === "delete" && !hasDeletionTarget)
-      }
+      disabled={!canSelectManagementGrant(option.grant, availableGrants, managementGrants)}
+      unavailable={BASE_GRANTS.includes(option) && !availableGrants.includes(option.grant)}
       onChange={(checked) => onChange(option.grant, checked)}
     />
   );
@@ -354,23 +361,7 @@ function ExternalAgentFields(props: ExternalAgentFieldsProps) {
 }
 
 export function MintTokenFormBody(props: MintTokenFormProps) {
-  const {
-    name,
-    setName,
-    tokenType,
-    setTokenType,
-    workspaceScopeMode,
-    setWorkspaceScopeMode,
-    workspaceIDs,
-    setWorkspaceIDs,
-    access,
-    setAccess,
-    managementGrants,
-    setManagementGrants,
-    workspaces,
-    isAdmin,
-    error,
-  } = props;
+  const { name, setName, tokenType, setTokenType } = props;
   const { t } = useTranslation();
   const external = tokenType === "external_agent";
 
@@ -404,22 +395,8 @@ export function MintTokenFormBody(props: MintTokenFormProps) {
             onChange={(event) => setName(event.target.value)}
           />
         </div>
-        {external && (
-          <ExternalAgentFields
-            workspaceScopeMode={workspaceScopeMode}
-            setWorkspaceScopeMode={setWorkspaceScopeMode}
-            workspaceIDs={workspaceIDs}
-            setWorkspaceIDs={setWorkspaceIDs}
-            access={access}
-            setAccess={setAccess}
-            managementGrants={managementGrants}
-            setManagementGrants={setManagementGrants}
-            workspaces={workspaces}
-            isAdmin={isAdmin}
-          />
-        )}
+        {external && <ExternalAgentFields {...props} />}
       </div>
-      {error && <SettingsErrorText data-testid="api-tokens-mint-error">{error}</SettingsErrorText>}
     </>
   );
 }
