@@ -13,6 +13,11 @@ import (
 var nativeUpdateCheckCredentialEnvKeys = append(remoteauth.DefaultProviderEnvKeys(),
 	"CODEX_API_KEY",
 	"OPENCODE_CONFIG_CONTENT",
+	"AZURE_OPENAI_API_KEY",
+	"MISTRAL_API_KEY",
+	"AWS_ACCESS_KEY_ID",
+	"AWS_SECRET_ACCESS_KEY",
+	"AWS_SESSION_TOKEN",
 	"GITHUB_TOKEN",
 	"GH_TOKEN",
 	"GH_ENTERPRISE_TOKEN",
@@ -28,10 +33,10 @@ var nativeUpdateCheckCredentialEnvKeySet = func() map[string]struct{} {
 	return keys
 }()
 
-// nativeUpdateCheckControlEnvPrefixes are the reserved Kandev launch and
-// agentctl control namespaces. Their values belong to the host process and
+// nativeUpdateCheckControlEnvPrefixes are reserved Kandev launch, agentctl,
+// and provider-control namespaces. Their values belong to the host process and
 // must not reach a trusted updater.
-var nativeUpdateCheckControlEnvPrefixes = []string{"KANDEV_", "AGENTCTL_"}
+var nativeUpdateCheckControlEnvPrefixes = []string{"KANDEV_", "AGENTCTL_", "GOOGLE_CLOUD_"}
 
 const nativeUpdateCheckWindowsOS = "windows"
 

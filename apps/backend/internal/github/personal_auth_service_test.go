@@ -12,14 +12,15 @@ import (
 )
 
 type personalAuthMemoryRepository struct {
-	mu          sync.Mutex
-	workspace   *WorkspaceConnection
-	connection  *UserConnection
-	tokens      GitHubOAuthTokens
-	replaceErr  error
-	invalidated bool
-	version     int64
-	rotated     chan struct{}
+	mu              sync.Mutex
+	workspace       *WorkspaceConnection
+	connection      *UserConnection
+	tokens          GitHubOAuthTokens
+	replaceErr      error
+	replaceFailures int
+	invalidated     bool
+	version         int64
+	rotated         chan struct{}
 }
 
 func (r *personalAuthMemoryRepository) GetWorkspaceConnection(_ context.Context, _ string) (*WorkspaceConnection, error) {
@@ -68,6 +69,10 @@ func (r *personalAuthMemoryRepository) ReplacePersonalConnection(
 	defer r.mu.Unlock()
 	if r.replaceErr != nil {
 		return r.replaceErr
+	}
+	if r.replaceFailures > 0 {
+		r.replaceFailures--
+		return errors.New("temporary personal replacement failure")
 	}
 	if r.currentGenerationLocked() != expectedGeneration {
 		return ErrPersonalConnectionStale
@@ -697,4 +702,57 @@ func (r *personalAuthMemoryRepository) GetPersonalTokensForConnection(_ context.
 		return GitHubOAuthTokens{}, ErrPersonalConnectionStale
 	}
 	return r.tokens, nil
+}
+
+func TestPersonalAuthRetriesPendingReplacementAfterCommitFailure(t *testing.T) {
+	now := time.Date(2026, 7, 19, 12, 0, 0, 0, time.UTC)
+	repo := expiringPersonalAuthRepository(now)
+	repo.replaceFailures = 2
+	remote := &personalOAuthRemote{
+		fakeGitHubAppOAuth: fakeGitHubAppOAuth{user: GitHubOAuthUser{ID: 11, Login: "octocat"}, canAccess: true},
+		refreshed: GitHubOAuthTokens{
+			AccessToken: "new", RefreshToken: "new-refresh", AccessExpiresAt: now.Add(time.Hour),
+		},
+	}
+	service := NewPersonalAuthService(PersonalAuthConfig{RegistrationID: "registration-test"}, nil, repo, remote)
+	service.now = func() time.Time { return now }
+
+	if _, _, err := service.ResolvePersonalToken(context.Background(), "workspace-1", "user-1"); !errors.Is(err, ErrPersonalRefreshUnavailable) {
+		t.Fatalf("failed commit error = %v, want unavailable", err)
+	}
+	token, connection, err := service.ResolvePersonalToken(context.Background(), "workspace-1", "user-1")
+	if err != nil || token != "new" || connection.CredentialGeneration != 3 {
+		t.Fatalf("pending replacement = %q, %+v, %v", token, connection, err)
+	}
+	if got := remote.refreshes.Load(); got != 1 {
+		t.Fatalf("token exchanges = %d, want the retained pair committed without another exchange", got)
+	}
+}
+
+func TestPersonalAuthRetainsPairAcrossTransientVerificationFailure(t *testing.T) {
+	now := time.Date(2026, 7, 19, 12, 0, 0, 0, time.UTC)
+	repo := expiringPersonalAuthRepository(now)
+	remote := &personalOAuthRemote{
+		fakeGitHubAppOAuth: fakeGitHubAppOAuth{
+			user: GitHubOAuthUser{ID: 11, Login: "octocat"}, userErr: errors.New("temporary user lookup"),
+			userFailures: 2, canAccess: true,
+		},
+		refreshed: GitHubOAuthTokens{
+			AccessToken: "new", RefreshToken: "new-refresh", AccessExpiresAt: now.Add(time.Hour),
+		},
+	}
+	service := NewPersonalAuthService(PersonalAuthConfig{RegistrationID: "registration-test"}, nil, repo, remote)
+	service.now = func() time.Time { return now }
+
+	if _, _, err := service.ResolvePersonalToken(context.Background(), "workspace-1", "user-1"); !errors.Is(err, ErrPersonalRefreshUnavailable) {
+		t.Fatalf("verification failure error = %v, want unavailable", err)
+	}
+	remote.userErr = nil
+	token, connection, err := service.ResolvePersonalToken(context.Background(), "workspace-1", "user-1")
+	if err != nil || token != "new" || connection.CredentialGeneration != 3 {
+		t.Fatalf("retained pair = %q, %+v, %v", token, connection, err)
+	}
+	if got := remote.refreshes.Load(); got != 1 {
+		t.Fatalf("token exchanges = %d, want verification retried without another exchange", got)
+	}
 }

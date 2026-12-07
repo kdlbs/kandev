@@ -99,6 +99,9 @@ func (s *Service) recheckCopilotGrantRelease(
 	if err != nil {
 		return CopilotAppGrantAccess{}, err
 	}
+	if req.RejectedRevision >= current.Revision || current.RejectedRevision >= current.Revision {
+		return CopilotAppGrantAccess{}, ErrCopilotAppGrantConflict
+	}
 	if current.Revision == access.Revision && current.AccessToken == access.AccessToken {
 		return access, nil
 	}
@@ -129,12 +132,11 @@ func (s *Service) refreshCopilotGrant(
 	if err != nil {
 		return nil, err
 	}
-	if bundle.Status == copilotGrantStatusPending {
-		access, err := s.verifyPendingCopilotGrant(ctx, bundle)
-		if err != nil {
-			return nil, err
-		}
-		return access, nil
+	if access, ok, retryErr := s.stagedCopilotGrantRetry(ctx, bundle); ok || retryErr != nil {
+		return access, retryErr
+	}
+	if access, ok, pendingErr := s.pendingCopilotGrantAccess(ctx, bundle); ok {
+		return access, pendingErr
 	}
 	if bundle.Revision != observedRevision {
 		if copilotGrantAccessFresh(bundle, s.nowUTC()) && bundle.RejectedRevision < bundle.Revision {
@@ -142,8 +144,7 @@ func (s *Service) refreshCopilotGrant(
 		}
 		observedRevision = bundle.Revision
 	}
-	if bundle.RefreshToken == "" ||
-		(bundle.RefreshExpiresAt != nil && !bundle.RefreshExpiresAt.After(s.nowUTC())) {
+	if !copilotGrantCanRefresh(bundle, s.nowUTC()) {
 		return nil, s.invalidateCopilotGrant(ctx, bundle, ErrCopilotAppGrantRequired)
 	}
 	outcome := credentialrefresh.OutcomeUnavailable
@@ -157,7 +158,7 @@ func (s *Service) refreshCopilotGrant(
 		}
 		return nil, ErrCopilotAppGrantUnavailable
 	}
-	if err := validatePersonalTokens(refreshed, s.nowUTC()); err != nil {
+	if err := validateCopilotRotationTokens(refreshed, s.nowUTC()); err != nil {
 		outcome = credentialrefresh.OutcomeAuthRequired
 		return nil, s.invalidateCopilotGrant(ctx, bundle, ErrCopilotAppGrantRequired)
 	}
@@ -169,6 +170,34 @@ func (s *Service) refreshCopilotGrant(
 		return s.settleConcurrentCopilotRotation(ctx, req, pending)
 	}
 	return s.completeCopilotGrantRotation(ctx, pending, &outcome)
+}
+
+func (s *Service) stagedCopilotGrantRetry(
+	ctx context.Context,
+	bundle copilotGrantBundle,
+) (CopilotAppGrantAccess, bool, error) {
+	retried, ok, err := s.retryCopilotGrantStage(ctx, bundle.ID)
+	if err != nil || !ok {
+		return CopilotAppGrantAccess{}, ok, err
+	}
+	access, err := s.verifyPendingCopilotGrant(ctx, retried)
+	return access, true, err
+}
+
+func (s *Service) pendingCopilotGrantAccess(
+	ctx context.Context,
+	bundle copilotGrantBundle,
+) (CopilotAppGrantAccess, bool, error) {
+	if bundle.Status != copilotGrantStatusPending {
+		return CopilotAppGrantAccess{}, false, nil
+	}
+	access, err := s.verifyPendingCopilotGrant(ctx, bundle)
+	return access, true, err
+}
+
+func copilotGrantCanRefresh(bundle copilotGrantBundle, now time.Time) bool {
+	return bundle.RefreshToken != "" &&
+		(bundle.RefreshExpiresAt == nil || bundle.RefreshExpiresAt.After(now))
 }
 
 func (s *Service) settleConcurrentCopilotRotation(
@@ -210,9 +239,10 @@ func (s *Service) stageCopilotGrantRotation(
 	current.Revision++
 	current.UpdatedAt = s.nowUTC()
 	if err := s.writeCopilotGrant(ctx, s.copilotGrantKey(current), current); err != nil {
-		current.Revision--
+		s.rememberCopilotGrantRetry(current)
 		return copilotGrantBundle{}, false, ErrCopilotAppGrantUnavailable
 	}
+	s.clearCopilotGrantRetry(current.ID)
 	return current, true, nil
 }
 
@@ -221,8 +251,20 @@ func (s *Service) completeCopilotGrantRotation(
 	pending copilotGrantBundle,
 	outcome *string,
 ) (any, error) {
+	activated, err := s.verifyAndActivatePending(ctx, pending, outcome)
+	if err != nil {
+		return nil, err
+	}
+	return activated.access(), nil
+}
+
+func (s *Service) verifyAndActivatePending(
+	ctx context.Context,
+	pending copilotGrantBundle,
+	outcome *string,
+) (copilotGrantBundle, error) {
 	if pending.Pending == nil {
-		return nil, ErrCopilotAppGrantUnavailable
+		return copilotGrantBundle{}, ErrCopilotAppGrantUnavailable
 	}
 	definitive, verifyErr := s.verifyCopilotGrantUser(
 		ctx, pending.AppClientID, pending.AppClientSecret,
@@ -231,16 +273,16 @@ func (s *Service) completeCopilotGrantRotation(
 	if verifyErr != nil {
 		if definitive {
 			*outcome = credentialrefresh.OutcomeAuthRequired
-			return nil, s.invalidateCopilotGrant(ctx, pending, ErrCopilotAppGrantRequired)
+			return copilotGrantBundle{}, s.invalidateCopilotGrant(ctx, pending, ErrCopilotAppGrantRequired)
 		}
-		return nil, ErrCopilotAppGrantUnavailable
+		return copilotGrantBundle{}, ErrCopilotAppGrantUnavailable
 	}
 	activated, err := s.activateCopilotGrant(ctx, pending)
 	if err != nil {
-		return nil, err
+		return copilotGrantBundle{}, err
 	}
 	*outcome = credentialrefresh.OutcomeOK
-	return activated.access(), nil
+	return activated, nil
 }
 
 func (s *Service) verifyPendingCopilotGrant(
@@ -249,6 +291,9 @@ func (s *Service) verifyPendingCopilotGrant(
 ) (CopilotAppGrantAccess, error) {
 	if bundle.Pending == nil {
 		return CopilotAppGrantAccess{}, ErrCopilotAppGrantUnavailable
+	}
+	if bundle.Pending.AccessExpiresAt.Before(s.nowUTC()) {
+		return s.recoverExpiredPendingCopilotGrant(ctx, bundle)
 	}
 	definitive, err := s.verifyCopilotGrantUser(
 		ctx, bundle.AppClientID, bundle.AppClientSecret,
@@ -268,6 +313,43 @@ func (s *Service) verifyPendingCopilotGrant(
 		return activated.access(), nil
 	}
 	return CopilotAppGrantAccess{}, ErrCopilotAppGrantConflict
+}
+
+func (s *Service) recoverExpiredPendingCopilotGrant(
+	ctx context.Context,
+	bundle copilotGrantBundle,
+) (CopilotAppGrantAccess, error) {
+	if bundle.Pending == nil || bundle.Pending.RefreshToken == "" ||
+		(bundle.Pending.RefreshExpiresAt != nil && !bundle.Pending.RefreshExpiresAt.After(s.nowUTC())) {
+		return CopilotAppGrantAccess{}, s.invalidateCopilotGrant(ctx, bundle, ErrCopilotAppGrantRequired)
+	}
+	outcome := credentialrefresh.OutcomeUnavailable
+	defer func() { s.credentialRefresh.Record(credentialrefresh.ProviderGitHub, outcome) }()
+	client := s.copilotGrantClient(bundle.AppClientID, bundle.AppClientSecret)
+	refreshed, err := client.RefreshUserToken(ctx, bundle.Pending.RefreshToken)
+	if err != nil {
+		if isDefinitivePersonalAuthFailure(err) {
+			outcome = credentialrefresh.OutcomeAuthRequired
+			return CopilotAppGrantAccess{}, s.invalidateCopilotGrant(ctx, bundle, ErrCopilotAppGrantRequired)
+		}
+		return CopilotAppGrantAccess{}, ErrCopilotAppGrantUnavailable
+	}
+	if err := validateCopilotRotationTokens(refreshed, s.nowUTC()); err != nil {
+		outcome = credentialrefresh.OutcomeAuthRequired
+		return CopilotAppGrantAccess{}, s.invalidateCopilotGrant(ctx, bundle, ErrCopilotAppGrantRequired)
+	}
+	staged, ok, err := s.stageCopilotGrantRotation(ctx, bundle, bundle.Revision, refreshed)
+	if err != nil {
+		return CopilotAppGrantAccess{}, err
+	}
+	if !ok {
+		return CopilotAppGrantAccess{}, ErrCopilotAppGrantConflict
+	}
+	activated, err := s.verifyAndActivatePending(ctx, staged, &outcome)
+	if err != nil {
+		return CopilotAppGrantAccess{}, err
+	}
+	return activated.access(), nil
 }
 
 func (s *Service) verifyCopilotGrantUser(
@@ -310,6 +392,7 @@ func (s *Service) activateCopilotGrant(
 	if err := s.writeCopilotGrant(ctx, s.copilotGrantKey(current), current); err != nil {
 		return copilotGrantBundle{}, ErrCopilotAppGrantUnavailable
 	}
+	s.clearCopilotGrantRetry(current.ID)
 	return current, nil
 }
 
@@ -375,6 +458,58 @@ func (s *Service) RejectCopilotAppGrant(
 	current.UpdatedAt = s.nowUTC()
 	if err := s.writeCopilotGrant(ctx, s.copilotGrantKey(current), current); err != nil {
 		return ErrCopilotAppGrantUnavailable
+	}
+	return nil
+}
+
+func (s *Service) rememberCopilotGrantRetry(bundle copilotGrantBundle) {
+	s.copilotRetryMu.Lock()
+	defer s.copilotRetryMu.Unlock()
+	if s.copilotRetry == nil {
+		s.copilotRetry = make(map[string]copilotGrantBundle)
+	}
+	s.copilotRetry[bundle.ID] = bundle
+}
+
+func (s *Service) clearCopilotGrantRetry(grantID string) {
+	s.copilotRetryMu.Lock()
+	defer s.copilotRetryMu.Unlock()
+	delete(s.copilotRetry, grantID)
+}
+
+func (s *Service) retryCopilotGrantStage(
+	ctx context.Context,
+	grantID string,
+) (copilotGrantBundle, bool, error) {
+	s.copilotRetryMu.Lock()
+	bundle, ok := s.copilotRetry[grantID]
+	s.copilotRetryMu.Unlock()
+	if !ok {
+		return copilotGrantBundle{}, false, nil
+	}
+	_, current, err := s.findCopilotGrantByID(ctx, grantID)
+	if err != nil {
+		s.clearCopilotGrantRetry(grantID)
+		return copilotGrantBundle{}, false, ErrCopilotAppGrantRequired
+	}
+	if current.Revision != bundle.Revision-1 {
+		s.clearCopilotGrantRetry(grantID)
+		return copilotGrantBundle{}, false, ErrCopilotAppGrantConflict
+	}
+	if err := s.writeCopilotGrant(ctx, s.copilotGrantKey(bundle), bundle); err != nil {
+		return copilotGrantBundle{}, false, ErrCopilotAppGrantUnavailable
+	}
+	s.clearCopilotGrantRetry(grantID)
+	return bundle, true, nil
+}
+
+func validateCopilotRotationTokens(tokens GitHubOAuthTokens, now time.Time) error {
+	if tokens.AccessToken == "" || tokens.RefreshToken == "" ||
+		tokens.AccessExpiresAt.IsZero() || !tokens.AccessExpiresAt.After(now) {
+		return ErrCopilotAppGrantRequired
+	}
+	if tokens.RefreshExpiresAt != nil && !tokens.RefreshExpiresAt.After(now) {
+		return ErrCopilotAppGrantRequired
 	}
 	return nil
 }

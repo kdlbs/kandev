@@ -117,8 +117,16 @@ func (a *Adapter) commitClaudeRefresh(
 		a.logError("claude usage: encode refreshed login: %v\n", err)
 		return claudeCredential(refreshed), nil
 	}
-	if err := writeFileAtomic(path, out, 0o600); err != nil {
+	live, committed, err := commitFileSnapshot(path, data, out, 0o600)
+	if err != nil {
 		a.logError("claude usage: persist refreshed token: %v\n", err)
+		return claudeCredential(refreshed), nil
+	}
+	if !committed {
+		if current := claudeCredentialFromFile(live); current.AccessToken != "" {
+			return current, nil
+		}
+		return ClaudeCredential{}, errors.New("claude login changed while refreshing")
 	}
 	return claudeCredential(refreshed), nil
 }
@@ -127,6 +135,15 @@ func claudeSnapshotMatches(oauth map[string]any, observed *claudeOAuthToken) boo
 	access, _ := oauth["accessToken"].(string)
 	refresh, _ := oauth["refreshToken"].(string)
 	return access == observed.AccessToken && refresh == observed.RefreshToken
+}
+
+func claudeCredentialFromFile(data []byte) ClaudeCredential {
+	var root map[string]any
+	if json.Unmarshal(data, &root) != nil {
+		return ClaudeCredential{}
+	}
+	oauth, _ := root["claudeAiOauth"].(map[string]any)
+	return claudeCredentialFromRoot(oauth)
 }
 
 func claudeCredentialFromRoot(oauth map[string]any) ClaudeCredential {

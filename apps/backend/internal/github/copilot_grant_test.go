@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/credentialrefresh"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
 
 func TestCopilotAppGrantAuthorization(t *testing.T) {
@@ -253,12 +254,23 @@ func TestCopilotAppGrantRejectsBindingAliases(t *testing.T) {
 	}
 	reimportRequest := request
 	reimportRequest.AccessToken = "ghu_second"
+	reimportRequest.RefreshToken = "ghr_second"
 	reimport, err := service.ImportCopilotAppGrant(context.Background(), "user-1", reimportRequest)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if reimport.ID != first.ID || reimport.Revision != first.Revision+1 {
 		t.Fatalf("reimport = %+v, first = %+v", reimport, first)
+	}
+
+	idempotent, err := service.ImportCopilotAppGrant(context.Background(), "user-1", reimportRequest)
+	if err != nil || idempotent.Revision != reimport.Revision {
+		t.Fatalf("idempotent reimport = %+v, %v", idempotent, err)
+	}
+	consumed := reimportRequest
+	consumed.AccessToken = "ghu_consumed_candidate"
+	if _, err := service.ImportCopilotAppGrant(context.Background(), "user-1", consumed); !errors.Is(err, ErrCopilotAppGrantConflict) {
+		t.Fatalf("same-refresh reimport error = %v, want conflict", err)
 	}
 
 	alias := request
@@ -495,6 +507,7 @@ func TestCopilotAppGrantReleaseReturnsCurrentAuthorizedRevision(t *testing.T) {
 
 func TestCopilotAppGrantRotationCommitFailureReturnsNoCandidate(t *testing.T) {
 	service, secrets := newCopilotGrantTestService(t)
+	var refreshes atomic.Int64
 	service.newCopilotGrantClient = func(clientID, clientSecret string) *GitHubOAuthClient {
 		client := NewGitHubOAuthClient(clientID, clientSecret)
 		client.httpClient.Transport = copilotGrantRoundTrip(func(req *http.Request) (*http.Response, error) {
@@ -506,11 +519,12 @@ func TestCopilotAppGrantRotationCommitFailureReturnsNoCandidate(t *testing.T) {
 					"expires_at": time.Now().UTC().Add(8 * time.Hour).Format(time.RFC3339),
 				}), nil
 			case strings.HasSuffix(req.URL.Path, "/login/oauth/access_token"):
+				refreshes.Add(1)
 				return jsonResponse(http.StatusOK, map[string]any{
 					"access_token": "ghu_candidate", "refresh_token": "ghr_candidate", "expires_in": 3600,
 				}), nil
 			default:
-				return nil, nil
+				return jsonResponse(http.StatusOK, map[string]any{"id": 11, "login": "octocat"}), nil
 			}
 		})
 		return client
@@ -532,6 +546,16 @@ func TestCopilotAppGrantRotationCommitFailureReturnsNoCandidate(t *testing.T) {
 	})
 	if !errors.Is(err, ErrCopilotAppGrantUnavailable) || access.AccessToken != "" {
 		t.Fatalf("commit failure = %+v, %v; want unavailable with no token", access, err)
+	}
+	fake.setErr = nil
+	access, err = service.ResolveCopilotAppGrant(context.Background(), CopilotAppGrantResolveRequest{
+		ActorUserID: "user-1", WorkspaceID: "ws-1", GrantID: info.ID, Purpose: "copilot",
+	})
+	if err != nil || access.AccessToken != "ghu_candidate" {
+		t.Fatalf("retry after staging failure = %+v, %v", access, err)
+	}
+	if got := refreshes.Load(); got != 1 {
+		t.Fatalf("token exchanges = %d, want the staged pair retried without a new exchange", got)
 	}
 }
 
@@ -577,5 +601,211 @@ func TestCopilotAppGrantErrorsDoNotExposeProviderDiagnostics(t *testing.T) {
 	if strings.Contains(err.Error(), providerSentinel) || strings.Contains(err.Error(), "ghr_") ||
 		strings.Contains(err.Error(), "ghu_") {
 		t.Fatalf("error exposed provider diagnostics: %v", err)
+	}
+}
+
+func TestCopilotGrantRecheckRejectsRecordedRevision(t *testing.T) {
+	service, _ := newCopilotGrantTestService(t)
+	service.newCopilotGrantClient = func(clientID, clientSecret string) *GitHubOAuthClient {
+		client := NewGitHubOAuthClient(clientID, clientSecret)
+		client.httpClient.Transport = copilotGrantRoundTrip(func(*http.Request) (*http.Response, error) {
+			return jsonResponse(http.StatusOK, map[string]any{
+				"user":       map[string]any{"id": 11, "login": "octocat"},
+				"app":        map[string]any{"client_id": "client-1", "id": 101},
+				"expires_at": time.Now().UTC().Add(8 * time.Hour).Format(time.RFC3339),
+			}), nil
+		})
+		return client
+	}
+	now := time.Now().UTC()
+	info, err := service.ImportCopilotAppGrant(context.Background(), "user-1", CopilotAppGrantImportRequest{
+		WorkspaceID: "ws-1", AppClientID: "client-1", AppClientSecret: "secret-1",
+		AccessToken: "ghu_access", RefreshToken: "ghr_refresh",
+		AccessExpiresAt: now.Add(8 * time.Hour), RefreshExpiresAt: now.Add(24 * time.Hour),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := CopilotAppGrantResolveRequest{
+		ActorUserID: "user-1", WorkspaceID: "ws-1", GrantID: info.ID, Purpose: "copilot",
+	}
+	if err := service.RejectCopilotAppGrant(context.Background(), CopilotAppGrantResolveRequest{
+		ActorUserID: "user-1", WorkspaceID: "ws-1", GrantID: info.ID, Purpose: "copilot",
+		RejectedRevision: info.Revision,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.recheckCopilotGrantRelease(context.Background(), req, CopilotAppGrantAccess{
+		AccessToken: "ghu_access", Revision: info.Revision,
+	}); !errors.Is(err, ErrCopilotAppGrantConflict) {
+		t.Fatalf("recheck error = %v, want conflict", err)
+	}
+}
+
+func TestCopilotGrantRotationRequiresCompleteExpiringPair(t *testing.T) {
+	service, _ := newCopilotGrantTestService(t)
+	service.newCopilotGrantClient = func(clientID, clientSecret string) *GitHubOAuthClient {
+		client := NewGitHubOAuthClient(clientID, clientSecret)
+		client.httpClient.Transport = copilotGrantRoundTrip(func(req *http.Request) (*http.Response, error) {
+			switch {
+			case strings.HasSuffix(req.URL.Path, "/applications/client-1/token"):
+				return jsonResponse(http.StatusOK, map[string]any{
+					"user":       map[string]any{"id": 11, "login": "octocat"},
+					"app":        map[string]any{"client_id": "client-1", "id": 101},
+					"expires_at": time.Now().UTC().Add(8 * time.Hour).Format(time.RFC3339),
+				}), nil
+			case strings.HasSuffix(req.URL.Path, "/login/oauth/access_token"):
+				return jsonResponse(http.StatusOK, map[string]any{"access_token": "ghu_incomplete"}), nil
+			default:
+				return nil, nil
+			}
+		})
+		return client
+	}
+	now := time.Now().UTC()
+	info, err := service.ImportCopilotAppGrant(context.Background(), "user-1", CopilotAppGrantImportRequest{
+		WorkspaceID: "ws-1", AppClientID: "client-1", AppClientSecret: "secret-1",
+		AccessToken: "ghu_expired", RefreshToken: "ghr_refresh",
+		AccessExpiresAt: now.Add(8 * time.Hour), RefreshExpiresAt: now.Add(24 * time.Hour),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	expireCopilotGrant(t, service, info.ID)
+	access, err := service.ResolveCopilotAppGrant(context.Background(), CopilotAppGrantResolveRequest{
+		ActorUserID: "user-1", WorkspaceID: "ws-1", GrantID: info.ID, Purpose: "copilot",
+	})
+	if !errors.Is(err, ErrCopilotAppGrantRequired) || access.AccessToken != "" {
+		t.Fatalf("incomplete rotation = %+v, %v; want reauthorization", access, err)
+	}
+}
+
+func TestCopilotGrantRecoversExpiredPendingAccessToken(t *testing.T) {
+	service, _ := newCopilotGrantTestService(t)
+	var refreshes atomic.Int64
+	service.newCopilotGrantClient = func(clientID, clientSecret string) *GitHubOAuthClient {
+		client := NewGitHubOAuthClient(clientID, clientSecret)
+		client.httpClient.Transport = copilotGrantRoundTrip(func(req *http.Request) (*http.Response, error) {
+			switch {
+			case strings.HasSuffix(req.URL.Path, "/login/oauth/access_token"):
+				refreshes.Add(1)
+				return jsonResponse(http.StatusOK, map[string]any{
+					"access_token": "ghu_recovered", "refresh_token": "ghr_recovered", "expires_in": 3600,
+				}), nil
+			case strings.HasSuffix(req.URL.Path, "/user"):
+				return jsonResponse(http.StatusOK, map[string]any{"id": 11, "login": "octocat"}), nil
+			default:
+				return jsonResponse(http.StatusOK, map[string]any{
+					"user":       map[string]any{"id": 11, "login": "octocat"},
+					"app":        map[string]any{"client_id": "client-1", "id": 101},
+					"expires_at": time.Now().UTC().Add(8 * time.Hour).Format(time.RFC3339),
+				}), nil
+			}
+		})
+		return client
+	}
+	now := time.Now().UTC()
+	info, err := service.ImportCopilotAppGrant(context.Background(), "user-1", CopilotAppGrantImportRequest{
+		WorkspaceID: "ws-1", AppClientID: "client-1", AppClientSecret: "secret-1",
+		AccessToken: "ghu_initial", RefreshToken: "ghr_initial",
+		AccessExpiresAt: now.Add(8 * time.Hour), RefreshExpiresAt: now.Add(24 * time.Hour),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bundle := loadCopilotGrantBundle(t, service, info.ID)
+	bundle.Status = copilotGrantStatusPending
+	bundle.Pending = &copilotGrantTokens{
+		AccessToken: "ghu_staged_expired", RefreshToken: "ghr_staged",
+		AccessExpiresAt: now.Add(-time.Minute), RefreshExpiresAt: timePointer(now.Add(24 * time.Hour)),
+	}
+	bundle.Revision++
+	if err := service.writeCopilotGrant(context.Background(), service.copilotGrantKey(bundle), bundle); err != nil {
+		t.Fatal(err)
+	}
+	access, err := service.ResolveCopilotAppGrant(context.Background(), CopilotAppGrantResolveRequest{
+		ActorUserID: "user-1", WorkspaceID: "ws-1", GrantID: info.ID, Purpose: "copilot",
+	})
+	if err != nil || access.AccessToken != "ghu_recovered" {
+		t.Fatalf("recovered access = %+v, %v", access, err)
+	}
+	if got := refreshes.Load(); got != 1 {
+		t.Fatalf("staged refresh exchanges = %d, want 1", got)
+	}
+	activated := loadCopilotGrantBundle(t, service, info.ID)
+	if activated.Status != copilotGrantStatusActive || activated.AccessToken != "ghu_recovered" ||
+		activated.RefreshToken != "ghr_recovered" || activated.Pending != nil {
+		t.Fatalf("activated grant = %+v", activated)
+	}
+}
+
+func TestCopilotGrantImportFencedByWorkspaceDeletion(t *testing.T) {
+	service, secrets := newCopilotGrantTestService(t)
+	service.newCopilotGrantClient = func(clientID, clientSecret string) *GitHubOAuthClient {
+		client := NewGitHubOAuthClient(clientID, clientSecret)
+		client.httpClient.Transport = copilotGrantRoundTrip(func(*http.Request) (*http.Response, error) {
+			return jsonResponse(http.StatusOK, map[string]any{
+				"user":       map[string]any{"id": 11, "login": "octocat"},
+				"app":        map[string]any{"client_id": "client-1", "id": 101},
+				"expires_at": time.Now().UTC().Add(8 * time.Hour).Format(time.RFC3339),
+			}), nil
+		})
+		return client
+	}
+	authorizations := 0
+	service.workspaceAuthorizer = func(context.Context, string) error {
+		authorizations++
+		if authorizations > 1 {
+			return repoerrors.ErrWorkspaceNotFound
+		}
+		return nil
+	}
+	now := time.Now().UTC()
+	_, err := service.ImportCopilotAppGrant(context.Background(), "user-1", CopilotAppGrantImportRequest{
+		WorkspaceID: "ws-1", AppClientID: "client-1", AppClientSecret: "secret-1",
+		AccessToken: "ghu_access", RefreshToken: "ghr_refresh",
+		AccessExpiresAt: now.Add(8 * time.Hour), RefreshExpiresAt: now.Add(24 * time.Hour),
+	})
+	if !errors.Is(err, repoerrors.ErrWorkspaceNotFound) {
+		t.Fatalf("import error = %v, want workspace not found", err)
+	}
+	ids, listErr := secrets.ListIDs(context.Background())
+	if listErr != nil {
+		t.Fatal(listErr)
+	}
+	if len(ids) != 0 {
+		t.Fatalf("import stored grants after workspace deletion: %v", ids)
+	}
+}
+
+func TestDeleteWorkspaceGrantsContinuesAfterReadFailure(t *testing.T) {
+	service, secrets := newCopilotGrantTestService(t)
+	now := time.Now().UTC()
+	bad := copilotGrantBundle{
+		ID: "bad", WorkspaceID: "ws-1", UserID: "user-1", Host: "github.com",
+		AppClientID: "client-1", AppClientSecret: "secret", GitHubUserID: 11, Login: "octocat",
+		AccessToken: "ghu_bad", Status: copilotGrantStatusActive, Revision: 1,
+		CreatedAt: now, UpdatedAt: now,
+	}
+	good := bad
+	good.ID, good.GitHubUserID, good.AppClientID = "good", 12, "client-2"
+	for _, bundle := range []copilotGrantBundle{bad, good} {
+		if err := service.writeCopilotGrant(context.Background(), service.copilotGrantKey(bundle), bundle); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fake := secrets.(*fakeConnectionSecrets)
+	fake.revealErr = errors.New("secret read failed")
+	fake.revealErrKey = service.copilotGrantKey(bad)
+	err := service.DeleteWorkspaceCopilotGrants(context.Background(), "ws-1")
+	if err == nil || !strings.Contains(err.Error(), "secret read failed") {
+		t.Fatalf("cleanup error = %v, want the read failure", err)
+	}
+	fake.revealErr = nil
+	if _, found, _ := service.readCopilotGrant(context.Background(), service.copilotGrantKey(good)); found {
+		t.Fatal("cleanup stopped before deleting the healthy grant")
+	}
+	if _, found, _ := service.readCopilotGrant(context.Background(), service.copilotGrantKey(bad)); !found {
+		t.Fatal("failed grant record was unexpectedly removed")
 	}
 }

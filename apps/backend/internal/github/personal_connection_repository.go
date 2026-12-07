@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 )
 
 const (
@@ -21,6 +22,36 @@ type StorePersonalConnectionRepository struct {
 	secrets ConnectionSecretStore
 
 	mu sync.Mutex
+	// mutationEpoch is odd while a replacement or rollback is in flight and
+	// changes across every committed mutation. Readers use it to prove that the
+	// metadata and secrets they observed belong to one committed state without
+	// blocking workspace transitions for the duration of a secret read.
+	mutationEpoch atomic.Uint64
+}
+
+func (r *StorePersonalConnectionRepository) beginPersonalMutation() func() {
+	r.mutationEpoch.Add(1)
+	return func() { r.mutationEpoch.Add(1) }
+}
+
+// stableMutationEpoch waits for an in-flight replacement to finish, then
+// returns the even epoch that committed before the caller's reads begin.
+func (r *StorePersonalConnectionRepository) stableMutationEpoch(ctx context.Context) (uint64, error) {
+	for {
+		epoch := r.mutationEpoch.Load()
+		if epoch%2 == 0 {
+			return epoch, nil
+		}
+		r.mu.Lock()
+		epoch = r.mutationEpoch.Load()
+		r.mu.Unlock()
+		if epoch%2 == 0 {
+			return epoch, nil
+		}
+		if err := ctx.Err(); err != nil {
+			return 0, err
+		}
+	}
 }
 
 func NewStorePersonalConnectionRepository(
@@ -69,6 +100,10 @@ func (r *StorePersonalConnectionRepository) GetPersonalTokensForConnection(ctx c
 	if connection == nil {
 		return GitHubOAuthTokens{}, ErrGitHubPersonalRequired
 	}
+	epoch, err := r.stableMutationEpoch(ctx)
+	if err != nil {
+		return GitHubOAuthTokens{}, err
+	}
 	current, err := r.store.GetUserConnection(ctx, connection.WorkspaceID, connection.UserID)
 	if err != nil {
 		return GitHubOAuthTokens{}, err
@@ -87,6 +122,9 @@ func (r *StorePersonalConnectionRepository) GetPersonalTokensForConnection(ctx c
 	refresh, _, err := revealOptionalSecret(ctx, r.secrets, refreshKey)
 	if err != nil {
 		return GitHubOAuthTokens{}, err
+	}
+	if currentEpoch := r.mutationEpoch.Load(); currentEpoch != epoch || currentEpoch%2 != 0 {
+		return GitHubOAuthTokens{}, ErrPersonalConnectionStale
 	}
 	return GitHubOAuthTokens{
 		AccessToken:      access,
@@ -107,6 +145,8 @@ func (r *StorePersonalConnectionRepository) ReplacePersonalConnection(
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	finish := r.beginPersonalMutation()
+	defer finish()
 	return r.replacePersonalConnectionLocked(ctx, connection, tokens, expectedGeneration)
 }
 
@@ -172,6 +212,8 @@ func (r *StorePersonalConnectionRepository) ReplacePersonalConnectionForFlow(
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	finish := r.beginPersonalMutation()
+	defer finish()
 	workspace, err := r.store.GetWorkspaceConnection(ctx, connection.WorkspaceID)
 	if err != nil {
 		return err
@@ -190,6 +232,8 @@ func (r *StorePersonalConnectionRepository) MarkPersonalConnectionInvalid(
 ) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	finish := r.beginPersonalMutation()
+	defer finish()
 
 	connection, err := r.store.GetUserConnection(ctx, workspaceID, userID)
 	if err != nil || connection == nil {
@@ -213,6 +257,8 @@ func (r *StorePersonalConnectionRepository) RevokePersonalConnection(
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	finish := r.beginPersonalMutation()
+	defer finish()
 
 	connection, err := r.store.GetUserConnection(ctx, workspaceID, userID)
 	if err != nil {
@@ -230,6 +276,8 @@ func (r *StorePersonalConnectionRepository) RevokePersonalConnectionIfUnchanged(
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	finish := r.beginPersonalMutation()
+	defer finish()
 	current, err := r.store.GetUserConnection(ctx, expected.WorkspaceID, expected.UserID)
 	if err != nil || !sameUserConnectionVersion(current, expected) {
 		return false, err
@@ -310,6 +358,8 @@ func (r *StorePersonalConnectionRepository) TransitionWorkspacePersonalConnectio
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	finish := r.beginPersonalMutation()
+	defer finish()
 
 	connections, err := r.store.ListUserConnectionsByWorkspace(ctx, workspaceID)
 	if err != nil {

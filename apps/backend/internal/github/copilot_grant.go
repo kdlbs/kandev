@@ -14,6 +14,7 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/common/githubhost"
 )
 
@@ -32,6 +33,7 @@ var (
 	ErrCopilotAppGrantInvalid            = errors.New("the Copilot App grant is no longer usable")
 	ErrCopilotAppGrantForbidden          = errors.New("the Copilot App grant is not owned by this actor and workspace")
 	ErrCopilotAppGrantConflict           = errors.New("the Copilot App grant changed during rotation")
+	ErrCopilotAppGrantInvalidRequest     = errors.New("the Copilot App grant request is invalid")
 	ErrCopilotAppGrantVerificationFailed = errors.New("the Copilot App grant could not be verified")
 	ErrCopilotAppGrantUnavailable        = errors.New("copilot App grant storage is temporarily unavailable")
 )
@@ -186,13 +188,13 @@ func validateCopilotGrantImport(req CopilotAppGrantImportRequest) error {
 		strings.TrimSpace(req.AppClientSecret) == "" ||
 		req.AccessToken == "" ||
 		req.RefreshToken == "" {
-		return errors.New("workspace, App client, access token, and refresh token are required")
+		return fmt.Errorf("%w: workspace, App client, access token, and refresh token are required", ErrCopilotAppGrantInvalidRequest)
 	}
 	if !strings.HasPrefix(req.AccessToken, "ghu_") {
-		return errors.New("the grant must be an expiring GitHub App user-to-server token")
+		return fmt.Errorf("%w: the grant must be an expiring GitHub App user-to-server token", ErrCopilotAppGrantInvalidRequest)
 	}
 	if !req.RefreshExpiresAt.After(time.Now().UTC()) {
-		return errors.New("the grant refresh expiry must be in the future")
+		return fmt.Errorf("%w: the grant refresh expiry must be in the future", ErrCopilotAppGrantInvalidRequest)
 	}
 	return nil
 }
@@ -203,17 +205,17 @@ func validateCopilotGrantIdentity(
 	registeredClients map[string]bool,
 ) error {
 	if identity.User.ID <= 0 || strings.TrimSpace(identity.User.Login) == "" {
-		return errors.New("GitHub did not verify the grant's authorizing user")
+		return fmt.Errorf("%w: GitHub did not verify the grant's authorizing user", ErrCopilotAppGrantInvalidRequest)
 	}
 	appClientID := strings.TrimSpace(identity.App.ClientID)
 	if appClientID == "" || appClientID != req.AppClientID {
-		return errors.New("the grant was issued to a different GitHub App")
+		return fmt.Errorf("%w: the grant was issued to a different GitHub App", ErrCopilotAppGrantInvalidRequest)
 	}
 	if identity.ExpiresAt.IsZero() || !identity.ExpiresAt.After(time.Now().UTC()) {
-		return errors.New("the grant must be an expiring user-to-server token")
+		return fmt.Errorf("%w: the grant must be an expiring user-to-server token", ErrCopilotAppGrantInvalidRequest)
 	}
 	if registeredClients[appClientID] {
-		return errors.New("the grant must come from a dedicated Copilot App, not a Kandev integration App")
+		return fmt.Errorf("%w: the grant must come from a dedicated Copilot App, not a Kandev integration App", ErrCopilotAppGrantInvalidRequest)
 	}
 	return nil
 }
@@ -244,6 +246,9 @@ func (s *Service) storeCopilotGrant(
 ) (CopilotAppGrantInfo, error) {
 	s.copilotGrantMu.Lock()
 	defer s.copilotGrantMu.Unlock()
+	if err := s.authorizeWorkspaceAccess(ctx, workspaceID); err != nil {
+		return CopilotAppGrantInfo{}, err
+	}
 	host := githubhost.Public().String()
 	key := copilotGrantCanonicalKey(host, appClientID, identity.User.ID)
 	existing, found, err := s.readCopilotGrant(ctx, key)
@@ -251,17 +256,14 @@ func (s *Service) storeCopilotGrant(
 		return CopilotAppGrantInfo{}, ErrCopilotAppGrantUnavailable
 	}
 	now := time.Now().UTC()
-	grantID, revision, createdAt := "", int64(1), now
-	if found {
-		if existing.WorkspaceID != workspaceID || existing.UserID != userID {
-			return CopilotAppGrantInfo{}, ErrCopilotAppGrantForbidden
-		}
-		grantID, revision, createdAt = existing.ID, existing.Revision+1, existing.CreatedAt
-	} else {
-		grantID, err = newCopilotGrantID()
-		if err != nil {
-			return CopilotAppGrantInfo{}, ErrCopilotAppGrantUnavailable
-		}
+	grantID, revision, createdAt, replay, err := copilotGrantImportTarget(
+		existing, found, workspaceID, userID, req, now,
+	)
+	if err != nil {
+		return CopilotAppGrantInfo{}, err
+	}
+	if replay != nil {
+		return *replay, nil
 	}
 	bundle := copilotGrantBundle{
 		ID: grantID, WorkspaceID: workspaceID, UserID: userID,
@@ -277,6 +279,43 @@ func (s *Service) storeCopilotGrant(
 		return CopilotAppGrantInfo{}, ErrCopilotAppGrantUnavailable
 	}
 	return bundle.info(), nil
+}
+
+func copilotGrantImportTarget(
+	existing copilotGrantBundle,
+	found bool,
+	workspaceID, userID string,
+	req CopilotAppGrantImportRequest,
+	now time.Time,
+) (string, int64, time.Time, *CopilotAppGrantInfo, error) {
+	if !found {
+		grantID, err := newCopilotGrantID()
+		if err != nil {
+			return "", 0, time.Time{}, nil, ErrCopilotAppGrantUnavailable
+		}
+		return grantID, 1, now, nil, nil
+	}
+	if existing.WorkspaceID != workspaceID || existing.UserID != userID {
+		return "", 0, time.Time{}, nil, ErrCopilotAppGrantForbidden
+	}
+	if replay, ok, err := copilotGrantImportReplay(existing, req); ok || err != nil {
+		return "", 0, time.Time{}, replay, err
+	}
+	return existing.ID, existing.Revision + 1, existing.CreatedAt, nil, nil
+}
+
+func copilotGrantImportReplay(
+	existing copilotGrantBundle,
+	req CopilotAppGrantImportRequest,
+) (*CopilotAppGrantInfo, bool, error) {
+	if existing.Status == copilotGrantStatusInvalid || existing.RefreshToken != req.RefreshToken {
+		return nil, false, nil
+	}
+	if existing.AccessToken == req.AccessToken {
+		info := existing.info()
+		return &info, true, nil
+	}
+	return nil, false, ErrCopilotAppGrantConflict
 }
 
 func timePointer(value time.Time) *time.Time {
@@ -394,24 +433,27 @@ func (s *Service) DeleteWorkspaceCopilotGrants(ctx context.Context, workspaceID 
 	}
 	s.copilotGrantMu.Lock()
 	defer s.copilotGrantMu.Unlock()
-	ids, err := lister.ListIDs(ctx)
+	cleanupCtx := authn.WithIdentity(ctx, authn.Identity{Synthetic: true})
+	ids, err := lister.ListIDs(cleanupCtx)
 	if err != nil {
 		return err
 	}
+	var cleanupErrors []error
 	for _, key := range ids {
 		if !strings.HasPrefix(key, copilotGrantRecordPrefix) {
 			continue
 		}
-		bundle, found, err := s.readCopilotGrant(ctx, key)
-		if err != nil {
-			return err
+		bundle, found, readErr := s.readCopilotGrant(cleanupCtx, key)
+		if readErr != nil {
+			cleanupErrors = append(cleanupErrors, fmt.Errorf("read Copilot grant %q: %w", key, readErr))
+			continue
 		}
 		if !found || bundle.WorkspaceID != workspaceID {
 			continue
 		}
-		if err := s.connectionSecrets.Delete(ctx, key); err != nil {
-			return err
+		if deleteErr := s.connectionSecrets.Delete(cleanupCtx, key); deleteErr != nil {
+			cleanupErrors = append(cleanupErrors, fmt.Errorf("delete Copilot grant %q: %w", key, deleteErr))
 		}
 	}
-	return nil
+	return errors.Join(cleanupErrors...)
 }

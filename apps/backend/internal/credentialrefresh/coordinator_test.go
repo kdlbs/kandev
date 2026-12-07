@@ -156,3 +156,70 @@ func (r *countingRecorder) count() int {
 	defer r.mu.Unlock()
 	return r.recordings
 }
+
+func TestCoordinatorCloseDrainsAdmittedOperation(t *testing.T) {
+	coordinator := New(nil)
+	started := make(chan struct{})
+	release := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		_, err := coordinator.Do(context.Background(), "grant", func(context.Context) (any, error) {
+			close(started)
+			<-release
+			return "ok", nil
+		})
+		done <- err
+	}()
+	<-started
+	closed := make(chan error, 1)
+	go func() { closed <- coordinator.Close(context.Background()) }()
+	select {
+	case <-closed:
+		t.Fatal("Close returned before the admitted operation finished")
+	case <-time.After(20 * time.Millisecond):
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-closed; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := coordinator.Do(context.Background(), "new", func(context.Context) (any, error) {
+		return "unexpected", nil
+	}); !errors.Is(err, ErrCoordinatorClosed) {
+		t.Fatalf("operation after Close error = %v", err)
+	}
+}
+
+func TestCoordinatorCloseDrainsFlightAfterCallerCancellation(t *testing.T) {
+	coordinator := New(nil)
+	started := make(chan struct{})
+	release := make(chan struct{})
+	callerDone := make(chan error, 1)
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		_, err := coordinator.Do(ctx, "grant", func(context.Context) (any, error) {
+			close(started)
+			<-release
+			return "ok", nil
+		})
+		callerDone <- err
+	}()
+	<-started
+	cancel()
+	if err := <-callerDone; !errors.Is(err, context.Canceled) {
+		t.Fatalf("caller error = %v, want canceled", err)
+	}
+	closed := make(chan error, 1)
+	go func() { closed <- coordinator.Close(context.Background()) }()
+	select {
+	case <-closed:
+		t.Fatal("Close returned while the canceled caller's exchange was still running")
+	case <-time.After(20 * time.Millisecond):
+	}
+	close(release)
+	if err := <-closed; err != nil {
+		t.Fatal(err)
+	}
+}

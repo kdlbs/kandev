@@ -1,7 +1,7 @@
 ---
 id: "04-copilot-access-delivery"
 title: "Deliver the Copilot token at subprocess start"
-status: completed
+status: in_progress
 wave: 3
 depends_on:
   - "03-copilot-app-grant"
@@ -132,6 +132,12 @@ pending live evidence about the vendor's credential writes.
 - [Agent durable state matrix](../../specs/agents/system-design/agent-durable-state-contract.md#per-agent-contract-matrix)
 - `agent/agents/copilot_acp.go`, `lifecycle/remote_auth_mode_test.go`, and
   `agentctl/server/process/remote_auth_environment_test.go`.
+
+## Pending evidence
+
+`TestCopilotAppCredentialCoalescesAcrossSandboxes` (two sandboxes under `-race`)
+and the full compatibility fixture have not been added yet, so this work order
+remains in progress.
 
 ## Results
 

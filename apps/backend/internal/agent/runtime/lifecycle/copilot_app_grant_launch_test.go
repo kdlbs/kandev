@@ -44,12 +44,12 @@ func TestSelectCopilotAppGrantHonorsModeAndSource(t *testing.T) {
 		Key: CopilotAppGrantEnvKey, Value: "cpg_selector",
 	})
 	req := &LaunchRequest{ExecutorType: "ssh"}
-	selector, err := selectCopilotAppGrant(req, agents.NewCopilotACP(), profile)
+	selector, err := selectCopilotAppGrant(req, agents.NewCopilotACP(), profile, req.ExecutorProfileConfig)
 	if err != nil || selector != "cpg_selector" {
 		t.Fatalf("managed selection = %q, %v", selector, err)
 	}
 	req.ExecutorProfileConfig = map[string]string{authmode.ConfigKey: string(authmode.Executor)}
-	selector, err = selectCopilotAppGrant(req, agents.NewCopilotACP(), profile)
+	selector, err = selectCopilotAppGrant(req, agents.NewCopilotACP(), profile, req.ExecutorProfileConfig)
 	if err != nil || selector != "" {
 		t.Fatalf("executor selection = %q, %v; want none", selector, err)
 	}
@@ -58,16 +58,16 @@ func TestSelectCopilotAppGrantHonorsModeAndSource(t *testing.T) {
 		Key: CopilotAppGrantEnvKey, SecretID: "secret-1",
 	})
 	req.ExecutorProfileConfig = nil
-	if _, err := selectCopilotAppGrant(req, agents.NewCopilotACP(), secretProfile); err == nil {
+	if _, err := selectCopilotAppGrant(req, agents.NewCopilotACP(), secretProfile, req.ExecutorProfileConfig); err == nil {
 		t.Fatal("managed secret-backed selector was accepted")
 	}
 	req.ExecutorProfileConfig = map[string]string{authmode.ConfigKey: string(authmode.Executor)}
-	if _, err := selectCopilotAppGrant(req, agents.NewCopilotACP(), secretProfile); err != nil {
+	if _, err := selectCopilotAppGrant(req, agents.NewCopilotACP(), secretProfile, req.ExecutorProfileConfig); err != nil {
 		t.Fatalf("executor mode validated a stripped selector: %v", err)
 	}
 
 	req.ExecutorProfileConfig = nil
-	if _, err := selectCopilotAppGrant(req, agents.NewClaudeACP(), profile); err == nil {
+	if _, err := selectCopilotAppGrant(req, agents.NewClaudeACP(), profile, req.ExecutorProfileConfig); err == nil {
 		t.Fatal("a non-Copilot profile accepted a Copilot App grant selection")
 	}
 }
@@ -227,5 +227,24 @@ func TestCopilotSelectorIsRemovedFromLaunchMetadata(t *testing.T) {
 	}
 	if env["PATH"] != "/usr/bin" {
 		t.Fatal("unrelated metadata env was removed")
+	}
+}
+
+func TestRecoveredExecutorModePrecedesGrantSelection(t *testing.T) {
+	manager := &Manager{}
+	req := &LaunchRequest{
+		ExecutorType: "ssh",
+		Metadata: map[string]interface{}{
+			MetadataKeyAgentAuthMode: string(authmode.Executor),
+		},
+	}
+	profile := copilotGrantProfile(settingsmodels.ProfileEnvVar{
+		Key: CopilotAppGrantEnvKey, Value: "cpg_selector",
+	})
+	if err := manager.resolveAgentAuthMode(req, agents.NewCopilotACP(), profile); err != nil {
+		t.Fatal(err)
+	}
+	if req.AgentAuthMode != authmode.Executor || req.CopilotAppGrantID != "" {
+		t.Fatalf("mode=%s selector=%q", req.AgentAuthMode, req.CopilotAppGrantID)
 	}
 }

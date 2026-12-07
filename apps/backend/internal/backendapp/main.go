@@ -686,6 +686,15 @@ func startAgentInfrastructure(
 		restoreCleanups = append(restoreCleanups, stop)
 		return stop
 	}
+	if services.CredentialRefresh != nil {
+		// Registered before the pollers so restore quiesce drains admitted
+		// exchanges last, after every refresh producer has stopped.
+		addRuntimeCleanup(func() error {
+			closeCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			return services.CredentialRefresh.Close(closeCtx)
+		})
+	}
 	userSecretStore := secrets.NewUserVisibleStore(repos.Secrets)
 	mcpScopeResolver := mcpscope.NewResolver(
 		repos.Task,

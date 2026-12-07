@@ -74,12 +74,12 @@ func (m *Manager) resolveAgentAuthMode(req *LaunchRequest, agentConfig agents.Ag
 	if req == nil {
 		return nil
 	}
-	selector, err := selectCopilotAppGrant(req, agentConfig, profileInfo)
-	if err != nil {
-		return err
-	}
-	req.CopilotAppGrantID = selector
 	if !models.IsRemoteExecutorType(models.ExecutorType(req.ExecutorType)) {
+		selector, err := selectCopilotAppGrant(req, agentConfig, profileInfo, req.ExecutorProfileConfig)
+		if err != nil {
+			return err
+		}
+		req.CopilotAppGrantID = selector
 		req.AgentAuthMode = ""
 		req.AgentAuthModeExplicit = false
 		if req.Metadata != nil {
@@ -89,9 +89,8 @@ func (m *Manager) resolveAgentAuthMode(req *LaunchRequest, agentConfig agents.Ag
 		return nil
 	}
 	input := authmode.Input{
-		ExecutorType:              req.ExecutorType,
-		Config:                    req.ExecutorProfileConfig,
-		AgentProfileManagedIntent: selector != "",
+		ExecutorType: req.ExecutorType,
+		Config:       req.ExecutorProfileConfig,
 	}
 	if profileInfo != nil {
 		input.AgentDeclaresProviderEnv = remoteauth.DeclaresProviderEnv(agentConfig, profileInfo.EnvVars)
@@ -113,6 +112,12 @@ func (m *Manager) resolveAgentAuthMode(req *LaunchRequest, agentConfig agents.Ag
 			recovered = true
 		}
 	}
+	selector, err := selectCopilotAppGrant(req, agentConfig, profileInfo, input.Config)
+	if err != nil {
+		return err
+	}
+	req.CopilotAppGrantID = selector
+	input.AgentProfileManagedIntent = selector != ""
 	mode, explicit, resolveErr := authmode.ResolveDetails(input)
 	if resolveErr != nil {
 		return fmt.Errorf("resolve agent authentication mode: %w", resolveErr)

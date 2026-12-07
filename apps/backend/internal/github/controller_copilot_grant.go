@@ -6,6 +6,9 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
+
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
 
 // httpImportCopilotAppGrant accepts an operator-supplied, separately issued
@@ -19,7 +22,7 @@ func (c *Controller) httpImportCopilotAppGrant(ctx *gin.Context) {
 	}
 	info, err := c.service.ImportCopilotAppGrant(ctx.Request.Context(), currentGitHubUserID(ctx), req)
 	if err != nil {
-		writeCopilotGrantError(ctx, err)
+		c.writeCopilotGrantError(ctx, err)
 		return
 	}
 	ctx.JSON(http.StatusCreated, info)
@@ -33,29 +36,39 @@ func (c *Controller) httpRevokeCopilotAppGrant(ctx *gin.Context) {
 		return
 	}
 	if err := c.service.RevokeCopilotAppGrant(ctx.Request.Context(), currentGitHubUserID(ctx), grantID); err != nil {
-		writeCopilotGrantError(ctx, err)
+		c.writeCopilotGrantError(ctx, err)
 		return
 	}
 	ctx.Status(http.StatusNoContent)
 }
 
-func writeCopilotGrantError(ctx *gin.Context, err error) {
+func (c *Controller) writeCopilotGrantError(ctx *gin.Context, err error) {
 	status, code := http.StatusInternalServerError, "github_internal_error"
+	message := "Copilot App grant operation failed"
 	switch {
+	case errors.Is(err, ErrCopilotAppGrantInvalidRequest):
+		status, code, message = http.StatusBadRequest, "copilot_grant_invalid_request", err.Error()
+	case errors.Is(err, repoerrors.ErrWorkspaceNotFound):
+		status, code, message = http.StatusNotFound, "github_workspace_required", "workspace not found"
 	case errors.Is(err, ErrCopilotAppGrantRequired):
 		status, code = http.StatusUnauthorized, "copilot_grant_required"
 	case errors.Is(err, ErrCopilotAppGrantInvalid):
-		status, code = http.StatusUnauthorized, "copilot_grant_invalid"
+		status, code, message = http.StatusUnauthorized, "copilot_grant_invalid", err.Error()
 	case errors.Is(err, ErrCopilotAppGrantForbidden), errors.Is(err, ErrDeploymentAppOperatorRequired):
-		status, code = http.StatusForbidden, "copilot_grant_forbidden"
+		status, code, message = http.StatusForbidden, "copilot_grant_forbidden", err.Error()
 	case errors.Is(err, ErrCopilotAppGrantConflict):
-		status, code = http.StatusConflict, "copilot_grant_conflict"
+		status, code, message = http.StatusConflict, "copilot_grant_conflict", err.Error()
 	case errors.Is(err, ErrCopilotAppGrantVerificationFailed):
-		status, code = http.StatusBadRequest, "copilot_grant_invalid"
+		status, code, message = http.StatusBadRequest, "copilot_grant_invalid", err.Error()
 	case errors.Is(err, ErrCopilotAppGrantUnavailable):
-		status, code = http.StatusServiceUnavailable, "copilot_grant_unavailable"
+		status, code, message = http.StatusServiceUnavailable, "copilot_grant_unavailable", err.Error()
 	case errors.Is(err, ErrOAuthFlowStale), errors.Is(err, ErrGitHubWorkspaceRequired):
-		status, code = http.StatusBadRequest, "github_invalid_request"
+		status, code, message = http.StatusBadRequest, "github_invalid_request", err.Error()
+	default:
+		if c != nil && c.logger != nil {
+			// Preserve correlation without echoing provider or store text.
+			c.logger.Warn("Copilot App grant operation failed", zap.Error(err))
+		}
 	}
-	ctx.JSON(status, gin.H{"code": code, "error": err.Error()})
+	ctx.JSON(status, gin.H{"code": code, "error": message})
 }

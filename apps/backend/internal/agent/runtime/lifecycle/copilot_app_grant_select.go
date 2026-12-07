@@ -16,11 +16,16 @@ const copilotTokenEnvKey = "COPILOT_GITHUB_TOKEN"
 // profile before generic environment resolution. A selector supplied through
 // secret reference is rejected in managed mode; explicit executor mode only
 // strips it and never resolves it.
-func selectCopilotAppGrant(req *LaunchRequest, agentConfig agents.Agent, profileInfo *AgentProfileInfo) (string, error) {
+func selectCopilotAppGrant(
+	req *LaunchRequest,
+	agentConfig agents.Agent,
+	profileInfo *AgentProfileInfo,
+	authConfig map[string]string,
+) (string, error) {
 	if req == nil {
 		return "", nil
 	}
-	explicitExecutor := explicitExecutorAuthMode(req.ExecutorProfileConfig)
+	explicitExecutor := explicitExecutorAuthMode(authConfig)
 	selector, secretBacked := copilotSelectorFromProfile(profileInfo)
 	if selector == "" && !secretBacked {
 		return "", nil

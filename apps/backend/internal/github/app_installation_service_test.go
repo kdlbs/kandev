@@ -50,6 +50,7 @@ type fakeGitHubAppOAuth struct {
 	tokens          GitHubOAuthTokens
 	user            GitHubOAuthUser
 	userErr         error
+	userFailures    int
 	canAccess       bool
 	accessResults   []bool
 	accessCalls     int
@@ -81,6 +82,10 @@ func (f *fakeGitHubAppOAuth) ExchangeUserCode(
 }
 
 func (f *fakeGitHubAppOAuth) GetOAuthUser(_ context.Context, _ string) (GitHubOAuthUser, error) {
+	if f.userFailures > 0 {
+		f.userFailures--
+		return GitHubOAuthUser{}, f.userErr
+	}
 	return f.user, f.userErr
 }
 

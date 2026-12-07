@@ -5,6 +5,7 @@ package credentialrefresh
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 
@@ -36,13 +37,19 @@ type Recorder interface {
 	RecordRefresh(provider, outcome string)
 }
 
+// ErrCoordinatorClosed reports that shutdown no longer admits refresh work.
+var ErrCoordinatorClosed = errors.New("credential refresh coordinator is closed")
+
 // Coordinator coalesces concurrent rotations for one stored grant.
 type Coordinator struct {
 	group    singleflight.Group
 	recorder Recorder
 	timeout  time.Duration
 
-	recorderMu sync.RWMutex
+	recorderMu  sync.RWMutex
+	lifecycleMu sync.Mutex
+	closed      bool
+	inflight    sync.WaitGroup
 }
 
 // New creates an empty coordinator. A nil recorder records nothing.
@@ -75,16 +82,54 @@ func (c *Coordinator) Do(
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	c.lifecycleMu.Lock()
+	if c.closed {
+		c.lifecycleMu.Unlock()
+		return nil, ErrCoordinatorClosed
+	}
+	c.inflight.Add(1)
+	c.lifecycleMu.Unlock()
 	result := c.group.DoChan(key, func() (any, error) {
 		operationCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), c.timeout)
 		defer cancel()
 		return fn(operationCtx)
 	})
+	// A caller may cancel while the shared exchange keeps running. Release the
+	// admission slot only when the flight completes so Close drains the
+	// upstream rotation before the database pool closes.
+	settled := make(chan singleflight.Result, 1)
+	go func() {
+		value := <-result
+		c.inflight.Done()
+		settled <- value
+	}()
 	select {
 	case <-ctx.Done():
 		return nil, ctx.Err()
-	case value := <-result:
+	case value := <-settled:
 		return value.Val, value.Err
+	}
+}
+
+// Close stops admitting new operations and waits for admitted exchanges to
+// finish or for ctx to expire.
+func (c *Coordinator) Close(ctx context.Context) error {
+	if c == nil {
+		return nil
+	}
+	c.lifecycleMu.Lock()
+	c.closed = true
+	c.lifecycleMu.Unlock()
+	done := make(chan struct{})
+	go func() {
+		c.inflight.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
 	}
 }
 

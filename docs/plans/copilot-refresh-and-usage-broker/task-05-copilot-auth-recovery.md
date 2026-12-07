@@ -1,7 +1,7 @@
 ---
 id: "05-copilot-auth-recovery"
 title: "Resume Copilot after frozen credential rejection"
-status: completed
+status: in_progress
 wave: 4
 depends_on:
   - "04-copilot-access-delivery"
@@ -141,6 +141,12 @@ real-CLI effort. Preserve the existing profile and native Resume paths.
 - [Remote credential resume](../../specs/executors/system-design/resume-remote-auth.md)
 - [Cursor authentication recovery implementation](../cursor-startup-authentication-recovery/plan.md)
 - `orchestrator/recovery_authentication_test.go` and `lifecycle/bootstrap_authentication_test.go`.
+
+## Pending evidence
+
+`TestCopilotAppAuthExpiryResumesNativeConversation` through backendapp with a
+mock ACP subprocess has not been added yet, so this work order remains in
+progress.
 
 ## Results
 

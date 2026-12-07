@@ -543,8 +543,8 @@ func (s *Server) handleStart(c *gin.Context) {
 	var err error
 	options := agentctltypes.StartOptions{CopilotAppToken: req.CopilotAppToken}
 	if options.CopilotAppToken != "" {
-		if !c.GetBool(authenticatedControlContextKey) {
-			c.AbortWithStatusJSON(http.StatusForbidden, StartResponse{Success: false, Error: "authenticated control is required for Copilot App credential delivery"})
+		if !c.GetBool(authenticatedControlContextKey) || !exactInstanceRequest(c, s.cfg.InstanceID) {
+			c.AbortWithStatusJSON(http.StatusForbidden, StartResponse{Success: false, Error: "exact-instance authenticated control is required for Copilot App credential delivery"})
 			return
 		}
 	}

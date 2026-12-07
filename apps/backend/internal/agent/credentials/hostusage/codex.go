@@ -150,8 +150,16 @@ func (a *Adapter) commitCodexRefresh(
 		a.logError("codex usage: encode refreshed auth: %v\n", err)
 		return codexCredential(refreshed), nil
 	}
-	if err := writeFileAtomic(path, out, 0o600); err != nil {
+	live, committed, err := commitFileSnapshot(path, data, out, 0o600)
+	if err != nil {
 		a.logError("codex usage: persist refreshed tokens: %v\n", err)
+		return codexCredential(refreshed), nil
+	}
+	if !committed {
+		if current := codexCredentialFromFile(live); current.AccessToken != "" {
+			return current, nil
+		}
+		return CodexCredential{}, errors.New("codex login changed while refreshing")
 	}
 	return codexCredential(refreshed), nil
 }
@@ -160,6 +168,15 @@ func codexSnapshotMatches(tokens map[string]any, observed *codexAuthTokens) bool
 	access, _ := tokens["access_token"].(string)
 	refresh, _ := tokens["refresh_token"].(string)
 	return access == observed.AccessToken && refresh == observed.RefreshToken
+}
+
+func codexCredentialFromFile(data []byte) CodexCredential {
+	var root map[string]any
+	if json.Unmarshal(data, &root) != nil {
+		return CodexCredential{}
+	}
+	tokens, _ := root["tokens"].(map[string]any)
+	return codexCredentialFromRoot(tokens)
 }
 
 func codexCredentialFromRoot(tokens map[string]any) CodexCredential {

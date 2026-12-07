@@ -139,6 +139,8 @@ type Service struct {
 	personalConnections         *StorePersonalConnectionRepository
 	credentialRefresh           *credentialrefresh.Coordinator
 	copilotGrantMu              sync.Mutex
+	copilotRetryMu              sync.Mutex
+	copilotRetry                map[string]copilotGrantBundle
 	newCopilotGrantClient       func(clientID, clientSecret string) *GitHubOAuthClient
 	newPersonalOAuth            func(host githubhost.Host, clientID, clientSecret string) personalOAuth
 	resolver                    *CredentialResolver

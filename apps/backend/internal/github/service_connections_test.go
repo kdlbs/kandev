@@ -17,6 +17,9 @@ type fakeConnectionSecrets struct {
 	values          map[string]string
 	setErr          error
 	setErrKey       string
+	setErrOnce      bool
+	revealErr       error
+	revealErrKey    string
 	existsErr       error
 	deleteErr       error
 	deleteErrKey    string
@@ -30,6 +33,9 @@ func newFakeConnectionSecrets() *fakeConnectionSecrets {
 func (f *fakeConnectionSecrets) Reveal(_ context.Context, id string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.revealErr != nil && (f.revealErrKey == "" || f.revealErrKey == id) {
+		return "", f.revealErr
+	}
 	value, ok := f.values[id]
 	if !ok {
 		return "", errors.New("secret not found")
@@ -41,7 +47,11 @@ func (f *fakeConnectionSecrets) Set(_ context.Context, id, _ string, value strin
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.setErr != nil && (f.setErrKey == "" || f.setErrKey == id) {
-		return f.setErr
+		err := f.setErr
+		if f.setErrOnce {
+			f.setErr = nil
+		}
+		return err
 	}
 	f.values[id] = value
 	return nil

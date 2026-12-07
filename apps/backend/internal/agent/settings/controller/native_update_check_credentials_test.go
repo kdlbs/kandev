@@ -161,7 +161,11 @@ func TestTrustedNativeUpdateUsesNativeCheckEnvironment(t *testing.T) {
 	envDump := filepath.Join(t.TempDir(), "updater.env")
 	t.Setenv(nativeCheckHelperEnv, "dump")
 	t.Setenv(nativeCheckEnvDumpEnv, envDump)
-	sentinels := []string{"OPENAI_API_KEY", "COPILOT_GITHUB_TOKEN", "GITHUB_TOKEN", "KANDEV_API_KEY", "AGENTCTL_AUTH_TOKEN"}
+	sentinels := []string{
+		"OPENAI_API_KEY", "COPILOT_GITHUB_TOKEN", "GITHUB_TOKEN", "KANDEV_API_KEY", "AGENTCTL_AUTH_TOKEN",
+		"AZURE_OPENAI_API_KEY", "MISTRAL_API_KEY", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY",
+		"GOOGLE_CLOUD_ACCESS_TOKEN",
+	}
 	for _, key := range sentinels {
 		t.Setenv(key, "trusted-updater-sentinel-"+key)
 	}
