@@ -237,6 +237,7 @@
   "ioLoadHelp": "Número médio de tarefas em execução ou à espera de CPU durante o último minuto. Compare este valor com o número de núcleos de CPU do anfitrião.",
   "issuesNeedAttention_one": "{{count}} problema precisa da sua atenção",
   "issuesNeedAttention_other": "{{count}} problemas precisam da sua atenção",
+  "jobStateCancelled": "Cancelado",
   "jobStateDone": "Concluído",
   "jobStateFailed": "Falhou",
   "jobStateQueued": "Em fila",

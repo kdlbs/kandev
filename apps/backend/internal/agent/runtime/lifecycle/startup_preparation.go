@@ -67,8 +67,8 @@ func (m *Manager) initialRemoteRecoveryRecords(ctx context.Context, pluginRecord
 			continue
 		}
 		copyRecord := cloneRemoteRecoveryRecord(record)
-		copyRecord.TransientAuthToken = m.revealRuntimeSecret(ctx, copyRecord.Metadata, MetadataKeyAuthTokenSecret)
-		copyRecord.TransientBootstrapNonce = m.revealRuntimeSecret(ctx, copyRecord.Metadata, MetadataKeyBootstrapNonceSecret)
+		copyRecord.TransientAuthToken = m.revealRuntimeSecret(ctx, copyRecord, MetadataKeyAuthTokenSecret)
+		copyRecord.TransientBootstrapNonce = m.revealRuntimeSecret(ctx, copyRecord, MetadataKeyBootstrapNonceSecret)
 		if isTerminalExecutorRunningStatus(copyRecord.Status) {
 			pluginTerminalRecords = append(pluginTerminalRecords, copyRecord)
 		} else {

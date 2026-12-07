@@ -229,6 +229,12 @@ func (r *DockerExecutor) CreateInstance(ctx context.Context, req *ExecutorCreate
 	if err != nil {
 		return nil, fmt.Errorf("build container launch config: %w", err)
 	}
+	if containerCfg.StateVolume != "" {
+		if _, err := dockerClient.EnsureVolume(baseCtx, containerCfg.StateVolume, dockerStateVolumeLabels(req)); err != nil {
+			return nil, fmt.Errorf("prepare durable session state volume: %w", err)
+		}
+		req.Metadata[MetadataKeyDockerStateVolume] = containerCfg.StateVolume
+	}
 	result, err := containerMgr.LaunchContainer(ctx, containerCfg)
 	if err != nil {
 		return nil, fmt.Errorf("failed to launch container: %w", err)
@@ -303,10 +309,35 @@ func (r *DockerExecutor) tryReconnect(ctx context.Context, dockerClient *docker.
 	if errors.Is(reconnectErr, errReconnectOwnerBlocked) {
 		return nil, false, reconnectErr
 	}
+	if req.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) {
+		if err := r.replacePinnedDockerContainer(ctx, dockerClient, req, reconnectErr); err != nil {
+			return nil, false, err
+		}
+		return nil, false, nil
+	}
 	r.logger.Info("could not reconnect to existing container",
 		zap.String("previous_execution_id", req.PreviousExecutionID),
 		zap.Error(reconnectErr))
 	return nil, false, nil
+}
+
+func (r *DockerExecutor) replacePinnedDockerContainer(
+	ctx context.Context,
+	dockerClient *docker.Client,
+	req *ExecutorCreateRequest,
+	reconnectErr error,
+) error {
+	if !durableStateVolumeAvailable(ctx, dockerClient, req) {
+		return fmt.Errorf("pinned durable session state is unavailable on the retained Docker compute: %w", reconnectErr)
+	}
+	if containerRef, refErr := resolveReconnectContainerRef(req); refErr == nil && containerRef != "" {
+		if stopErr := dockerClient.StopContainer(ctx, containerRef, dockerStopContainerTimeout); stopErr != nil {
+			return fmt.Errorf("stop retained Docker container before pinned-state replacement: %w", stopErr)
+		}
+	}
+	r.logger.Info("retained Docker container is unavailable; launching a fresh container on the pinned state volume",
+		zap.String("previous_execution_id", req.PreviousExecutionID), zap.Error(reconnectErr))
+	return nil
 }
 
 // seedSessionDir copies the agent's auth files and selected configuration
@@ -325,6 +356,7 @@ func (r *DockerExecutor) seedSessionDir(ctx context.Context, req *ExecutorCreate
 		instanceRoot,
 		r.logger,
 		selectedBundles,
+		req.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) || suppressDirectProviderCredentials(req),
 		func(warnings []PortableConfigWarning) {
 			reportPortableConfigWarnings(req.OnProgress, warnings)
 		},
@@ -344,6 +376,15 @@ func (r *DockerExecutor) buildContainerLaunchConfig(req *ExecutorCreateRequest) 
 func (r *DockerExecutor) buildCreatedInstance(req *ExecutorCreateRequest, result *LaunchResult, containerIP string) *ExecutorInstance {
 	metadata := map[string]interface{}{
 		MetadataKeyIsRemote: true,
+	}
+	if volume := getMetadataString(req.Metadata, MetadataKeyDockerStateVolume); volume != "" {
+		metadata[MetadataKeyDockerStateVolume] = volume
+	}
+	if layout := getMetadataString(req.Metadata, MetadataKeyAgentStateLayout); layout != "" {
+		metadata[MetadataKeyAgentStateLayout] = layout
+	}
+	if dir := getMetadataString(req.Metadata, MetadataKeyAgentStateDir); dir != "" {
+		metadata[MetadataKeyAgentStateDir] = dir
 	}
 	if worktreeID := getMetadataString(req.Metadata, MetadataKeyWorktreeID); worktreeID != "" {
 		metadata["worktree_id"] = worktreeID
@@ -456,6 +497,9 @@ func (r *DockerExecutor) reconnectToContainer(ctx context.Context, dockerClient 
 	if err := r.validateRetainedDockerAuthMode(info, req); err != nil {
 		return nil, err
 	}
+	if err := verifyReconnectedDurableState(ctx, dockerClient, info, req); err != nil {
+		return nil, err
+	}
 
 	conn, err := r.bringupAgentctl(ctx, dockerClient, info.ID, containerIP, req)
 	if err != nil {
@@ -501,6 +545,8 @@ func (r *DockerExecutor) reconnectToContainer(ctx context.Context, dockerClient 
 			MetadataKeyContainerID:                    info.ID,
 			MetadataKeyReuseExistingProcess:           conn.reusingProcess,
 			MetadataKeyRemoteDockerAgentctlInstanceID: instanceID,
+			MetadataKeyDockerStateVolume:              getMetadataString(req.Metadata, MetadataKeyDockerStateVolume),
+			MetadataKeyAgentStateLayout:               getMetadataString(req.Metadata, MetadataKeyAgentStateLayout),
 		},
 		AuthToken: refreshedAuthToken,
 	}, nil
@@ -918,11 +964,20 @@ func (r *DockerExecutor) StopInstance(ctx context.Context, instance *ExecutorIns
 	// dir because a resume may re-attach to the same container and its bind
 	// mounts.
 	teardownContainer := shouldTeardownDockerContainer(instance.StopReason)
-	if shouldRunExecutorCleanup(instance.StopReason) && r.kandevHomeDir != "" && instance.InstanceID != "" {
+	if shouldRunSessionScopedCleanup(instance.StopReason) && r.kandevHomeDir != "" && instance.InstanceID != "" {
 		CleanupAgentSessionDir(InstanceSessionRoot(r.kandevHomeDir, instance.InstanceID), r.logger)
 	}
 
 	if instance.ContainerID == "" {
+		if removesOwnedTaskState(instance.StopReason) {
+			client, _, err := r.ensureClient()
+			if err != nil {
+				r.logger.Warn("skipping durable state volume cleanup: docker unavailable",
+					zap.String("instance_id", instance.InstanceID), zap.Error(err))
+			} else {
+				return cleanupDurableStateVolume(ctx, client, instance, r.logger)
+			}
+		}
 		return nil // No container to stop
 	}
 
@@ -959,14 +1014,14 @@ func (r *DockerExecutor) StopInstance(ctx context.Context, instance *ExecutorIns
 		if removeErr := dockerClient.RemoveContainer(cleanupCtx, instance.ContainerID, true); removeErr != nil {
 			return fmt.Errorf("failed to remove container after kill: %w", removeErr)
 		}
-		return nil
+		return cleanupDurableStateVolume(cleanupCtx, dockerClient, instance, r.logger)
 	}
 
 	if shouldRunExecutorCleanup(instance.StopReason) {
 		if err := containerMgr.StopContainer(cleanupCtx, instance.ContainerID, dockerStopContainerTimeout); err != nil {
 			return fmt.Errorf("failed to stop and remove container: %w", err)
 		}
-		return nil
+		return cleanupDurableStateVolume(cleanupCtx, dockerClient, instance, r.logger)
 	}
 
 	// Stale execution cleanup deliberately stops but preserves the container.

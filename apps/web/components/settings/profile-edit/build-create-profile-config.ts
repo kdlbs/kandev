@@ -5,12 +5,17 @@ import type {
 } from "@/components/settings/profile-edit/remote-credentials-card";
 import type { AdditionalNetworkRow } from "@/components/settings/profile-edit/use-docker-networks-form-state";
 import { applyDockerNetworks } from "@/components/settings/profile-edit/build-docker-network-config";
+import {
+  AUTH_MODE_CONFIG_KEY,
+  type AgentAuthMode,
+} from "@/components/settings/profile-edit/executor-profile-baselines";
 
 export type BuildProfileConfigInput = {
   isRemote: boolean;
   isSprites: boolean;
   isDocker: boolean;
   isLocalDocker: boolean;
+  authMode: AgentAuthMode;
   networkPolicyRules: NetworkPolicyRule[];
   remoteCredentials: string[];
   configBundleIds: string[];
@@ -27,51 +32,62 @@ export type BuildProfileConfigInput = {
   additionalNetworks: AdditionalNetworkRow[];
 };
 
+/** Configuration owned by the create form's Remote Credentials card. */
+export type BuildRemoteProfileConfigInput = Pick<
+  BuildProfileConfigInput,
+  | "authMode"
+  | "remoteCredentials"
+  | "configBundleIds"
+  | "agentEnvVars"
+  | "gitIdentityMode"
+  | "localGitIdentity"
+  | "gitUserName"
+  | "gitUserEmail"
+>;
+
 export function buildProfileConfig(
   input: BuildProfileConfigInput,
 ): Record<string, string> | undefined {
-  const {
-    isRemote,
-    isSprites,
-    networkPolicyRules,
-    remoteCredentials,
-    configBundleIds,
-    agentEnvVars,
-    gitIdentityMode,
-    localGitIdentity,
-    gitUserName,
-    gitUserEmail,
-  } = input;
-  const config: Record<string, string> = {};
+  const { isRemote, isSprites, networkPolicyRules } = input;
+  const config: Record<string, string> = isRemote ? buildRemoteProfileConfig(input) : {};
   if (isSprites && networkPolicyRules.length > 0) {
     config.sprites_network_policy_rules = JSON.stringify(networkPolicyRules);
   }
-  if (isRemote && remoteCredentials.length > 0) {
-    config.remote_credentials = JSON.stringify(remoteCredentials);
-  }
-  if (isRemote && configBundleIds.length > 0) {
-    config.agent_config_bundles = JSON.stringify(configBundleIds);
-  }
-  const nonNullEnvVars = Object.fromEntries(
-    Object.entries(agentEnvVars).filter(([, v]) => v != null),
-  );
-  if (isRemote && Object.keys(nonNullEnvVars).length > 0) {
-    config.remote_auth_secrets = JSON.stringify(nonNullEnvVars);
-  }
-  if (isRemote) {
-    const effectiveName =
-      gitIdentityMode === "local" ? localGitIdentity.userName.trim() : gitUserName.trim();
-    const effectiveEmail =
-      gitIdentityMode === "local" ? localGitIdentity.userEmail.trim() : gitUserEmail.trim();
-    if (effectiveName) {
-      config.git_user_name = effectiveName;
-    }
-    if (effectiveEmail) {
-      config.git_user_email = effectiveEmail;
-    }
-  }
   applyDockerCreateConfig(config, input);
   return Object.keys(config).length > 0 ? config : undefined;
+}
+
+/**
+ * Builds the profile configuration owned by the Remote Credentials card.
+ * Creation always records the displayed mode, including the default choice.
+ */
+export function buildRemoteProfileConfig(
+  input: BuildRemoteProfileConfigInput,
+): Record<string, string> {
+  const config: Record<string, string> = { [AUTH_MODE_CONFIG_KEY]: input.authMode };
+  if (input.remoteCredentials.length > 0) {
+    config.remote_credentials = JSON.stringify(input.remoteCredentials);
+  }
+  if (input.configBundleIds.length > 0) {
+    config.agent_config_bundles = JSON.stringify(input.configBundleIds);
+  }
+  const nonNullEnvVars = Object.fromEntries(
+    Object.entries(input.agentEnvVars).filter(([, value]) => value != null),
+  );
+  if (Object.keys(nonNullEnvVars).length > 0) {
+    config.remote_auth_secrets = JSON.stringify(nonNullEnvVars);
+  }
+  const effectiveName =
+    input.gitIdentityMode === "local"
+      ? input.localGitIdentity.userName.trim()
+      : input.gitUserName.trim();
+  const effectiveEmail =
+    input.gitIdentityMode === "local"
+      ? input.localGitIdentity.userEmail.trim()
+      : input.gitUserEmail.trim();
+  if (effectiveName) config.git_user_name = effectiveName;
+  if (effectiveEmail) config.git_user_email = effectiveEmail;
+  return config;
 }
 
 function applyDockerCreateConfig(

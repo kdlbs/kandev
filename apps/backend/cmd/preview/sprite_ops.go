@@ -226,8 +226,8 @@ func uploadSpriteBundleParts(ctx context.Context, bundle io.Reader, staging stri
 }
 
 // extractBundle extracts the bundle tarball and writes the startup script.
-func extractBundle(ctx context.Context, sprite *sprites.Sprite, port int) error {
-	script := buildExtractScript(port)
+func extractBundle(ctx context.Context, sprite *sprites.Sprite, port int, previewOrigin string) error {
+	script := buildExtractScript(port, previewOrigin)
 	stepCtx, cancel := context.WithTimeout(ctx, spriteStepTimeout)
 	defer cancel()
 
@@ -241,7 +241,7 @@ func extractBundle(ctx context.Context, sprite *sprites.Sprite, port int) error 
 	return nil
 }
 
-func buildExtractScript(backendPort int) string {
+func buildExtractScript(backendPort int, previewOrigin string) string {
 	return fmt.Sprintf(`set -e
 tar -xzf /tmp/kandev-preview.tar.gz -C /
 chmod +x /app/apps/backend/bin/kandev \
@@ -259,6 +259,10 @@ echo "==========================="
 cat > /app/start-kandev.sh << 'STARTSCRIPT'
 #!/bin/bash
 set -e
+# The origin is baked into the startup script on each deploy. Service
+# configuration arguments are not reliably updated for a service that already
+# exists, so an existing preview would otherwise keep starting without it.
+preview_origin=%s
 mkdir -p /data
 
 # Kill any agentctl orphans from previous runs.
@@ -277,6 +281,9 @@ export KANDEV_MOCK_AGENT=true
 # The preview service runs from /app, so the backend's relative dist probes do
 # not reach the packaged Vite build under /app/apps/web/dist.
 export KANDEV_WEB_DIST_DIR=/app/apps/web/dist
+# Browser origin checks use the public Sprite origin, not the internal host the
+# proxy forwards upstream.
+export KANDEV_PREVIEW_PUBLIC_ORIGIN="$preview_origin"
 
 # Launch through the CLI so the backend runs under the restart supervisor.
 exec kandev start \
@@ -285,7 +292,7 @@ exec kandev start \
   --headless \
   > /var/log/kandev.log 2>&1
 STARTSCRIPT
-chmod +x /app/start-kandev.sh`, backendPort)
+chmod +x /app/start-kandev.sh`, strconv.Quote(previewOrigin), backendPort)
 }
 
 // deployService stops any running kandev service, registers (or updates) its

@@ -14,7 +14,7 @@ acceptance_criteria:
   - AC-OFFICE-CONTROL-WAIT-001.4
   - AC-OFFICE-CONTROL-WAIT-001.5
 system_design:
-  - ../../specs/office/system-design/control-wait-reasons.md
+  - ../../specs/tasks/system-design/control-wait-reasons.md
 legacy_specs: []
 ---
 
@@ -22,17 +22,31 @@ legacy_specs: []
 
 ## Scope
 
-- `control_metrics.go`: add `wip_waiting_tasks` to the `dashboard?view=control` response.
-- `control_tasks.go` (repository): `ListControlTasks` with one derived `wait_reason` per row.
-- `control_tasks.go` (dashboard): opt-in `view=control` on the existing workspace task list route.
+- Add `wip_waiting_tasks` to the existing Workspace overview count response.
+- Add the task-owned `GET /api/v1/workspaces/:id/overview/tasks` read.
+- Use one database snapshot for the task page and its filtered total.
 
 ## Boundaries
 
 - No schema, write, flag, timer, or browser change.
-- Reasons come from recorded fields only; task and step names are never read.
+- Derive reasons from recorded state. Names are display fields.
 - Queue auto-run policy splits and shared capacity waiters stay out.
 
 ## Verification
 
-- `go test ./internal/office/dashboard ./internal/office/repository/sqlite`.
-- `python3 scripts/lint-spec-files.py --all`.
+Run from the repository root.
+Set `KANDEV_TEST_POSTGRES_DSN` to an isolated PostgreSQL test database to run
+the PostgreSQL cases.
+
+```bash
+(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 -v -run 'TestWorkspaceOverview|TestCompletionGateBatchBounds' ./internal/task/repository/sqlite ./internal/task/service ./internal/backendapp)
+python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.py --all
+```
+
+## Results
+
+- The SQLite and PostgreSQL repository checks passed with the race detector.
+- The task service and HTTP checks passed. They cover access, partial counts,
+  Office disabled, and repository errors.
+- The documentation catalog and specification checks passed.

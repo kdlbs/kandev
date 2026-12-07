@@ -275,6 +275,11 @@ func (a *Adapter) handleACPUpdate(
 	promptGeneration uint64,
 ) {
 	sessionID := string(n.SessionId)
+	if a.agentID == openCodeAgentID && n.Update.SessionInfoUpdate != nil {
+		info := *n.Update.SessionInfoUpdate
+		info.Meta = openCodeSessionInfoMeta(info.Meta)
+		n.Update.SessionInfoUpdate = &info
+	}
 	if a.agentID == cursorAgentID && a.ignoreCursorChildSession(sessionID) {
 		return
 	}
@@ -424,6 +429,7 @@ func (a *Adapter) handleACPUpdate(
 		if event != nil && event.Type == streams.EventTypeSessionModels && n.Update.ConfigOptionUpdate != nil {
 			leadingEvent = a.modeEventForConfigSnapshot(*event)
 		}
+		a.observeNativeRetry(event, promptGeneration, liveSessionOwned)
 		if event != nil && (a.observeCodexProviderEvidence(promptGeneration, event) ||
 			a.observeCursorRetriableEvidence(promptGeneration, event)) {
 			// Suppress provider control/evidence chunks. The adapter emits one

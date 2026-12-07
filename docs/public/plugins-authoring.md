@@ -940,7 +940,8 @@ to strings, but an unmounted name renders nowhere.
 | main-top-bar              | Home/Kanban/Tasks top bar or phone Plugins menu; a task toolbar from the same plugin takes precedence | MainTopBarSlotProps                                           |
 | app-status-bar-left       | Left side of desktop status bar or mobile status drawer                                               | AppStatusBarSlotProps                                         |
 | app-status-bar-right      | Right side of desktop status bar or mobile status drawer                                              | AppStatusBarSlotProps                                         |
-| plugin-settings           | Top of this plugin's Settings > Plugins page                                                          | { pluginId, status }; owner-scoped to the plugin being viewed |
+| plugin-personal-settings  | Top of this plugin's Settings > Plugins page, before shortcuts and installation settings              | PluginPersonalSettingsSlotProps; owner-scoped                  |
+| plugin-settings           | Administrator-only top of this plugin's Settings > Plugins page, above the settings form              | { pluginId, status }; owner-scoped to the plugin being viewed |
 | task-card-indicators      | Kanban card, beside the PR status icon                                                                | { taskId, workspaceId, workflowStepId }                       |
 | task-card-tags            | Kanban card, its own row below the badges row                                                         | { taskId, workspaceId, workflowStepId }                       |
 | task-row-metadata         | Sidebar task tree and `/tasks` rows                                                                   | TaskRowMetadataSlotProps                                      |
@@ -1134,8 +1135,8 @@ subscription vocabulary and wildcard rules are in the
 | Native task deletion       | `PluginOwnedTaskTrees().Preview`; legacy `Delete` remains in the v1 SDK                                                          | Preview is source-scoped; native deletion is a Human-only task UI action                                                                          | The current Host denies plugin `Delete` with `PermissionDenied` and `native_human_confirmation_required`; see [deletion consent](#native-task-deletion-consent)                                                                                                                           |
 | Exact execution controls   | `HostExecutionCommands(host)`: `EnsureTaskRun`, `StopTaskRun`, `CancelTurn`, `RecoverSession`, `CancelPendingTaskTransition`, `GetSessionModeContext`, `SetSessionMode`, `GetStepApproval`, `ApproveStep` | Writes require `api_write: execution` plus `host.v2.write:execution`; mode and step-approval reads require `api_read: sessions` plus `host.v2.read:sessions`; `ApproveStep` also needs a `step_approval` receipt for a linked user | Exact task/session versions, execution IDs, and the observed management claim generation fence controls; the Host derives the caller installation and serializes effects with ownership changes. Recovery uses normal launch admission; unsafe provider modes are filtered |
 | Linked human responses     | `HostHumanResponseDelegation(host)`: `LinkExternalIdentity`, `RequestHumanResponseReceipt`                                           | `api_write: human_responses`; receipts also need `host.v2.write:human_responses`                                                                  | Receipts are minted only for the Kandev user linked to the external account, when that user holds `session.control`; single-use, five minutes, payload- and revision-bound to the calling installation; `Interaction.ResolvedBy` names the user and surface                              |
-| Managed conversations      | `ExactHost.ManagedAgentConversations()`                                                                                          | `api_read` and/or `api_write: managed_agent_conversations`, plus matching Host v2 workspace grant                                                 | Installation-owned hidden conversations with revisioned launch settings, pause state, retained lifecycle, and durable mutation receipts                                                                                                                                                   |
-| Managed conversation input | `EnqueueInput`, `GetInput`, `ListInputs`, `CancelInput`, `Dispatch`                                                              | Reads use `api_read: managed_agent_conversations`; writes use `api_write: managed_agent_conversations`, plus the matching Host v2 workspace grant | Durable FIFO receipts, bounded sequence reads, exact active cancellation, and immediate dispatch whose `busy` result never queues                                                                                                                                                         |
+| Managed conversations      | `ExactHost.ManagedAgentConversations()`                                                                                          | `api_read` and/or `api_write: managed_agent_conversations`, plus matching Host v2 workspace grant                                                 | Installation-owned hidden conversations with revisioned launch settings, pause state, retained lifecycle, and durable mutation receipts. The agent profile's concrete provider must advertise restricted managed execution; no built-in agent does yet, so `Ensure` returns `UNSUPPORTED` with reason `agent_unsupported_for_managed_conversation` and creates nothing |
+| Managed conversation input | `EnqueueInput`, `GetInput`, `ListInputs`, `CancelInput`, `Dispatch`                                                              | Reads use `api_read: managed_agent_conversations`; writes use `api_write: managed_agent_conversations`, plus the matching Host v2 workspace grant | Durable FIFO receipts, bounded sequence reads, exact active cancellation, and immediate dispatch whose `busy` result never queues. `EnqueueInput` and `Dispatch` apply the same provider-support admission and return `UNSUPPORTED` / `agent_unsupported_for_managed_conversation` without storing input |
 | Managed conversation schedules | `HostManagedConversationSchedules(host)`: `List`, `Create`, `Update`, `SetEnabled`, `Delete`                              | Reads require `api_read: automations` plus `host.v2.read:automations`; writes require `api_write: automations` plus `host.v2.write:automations` | Installation-owned schedules use revisioned commands and durable receipts; delivery reauthorizes the retained destination and retries by occurrence ID                                                                                                                                   |
 | Sessions                   | Sessions().List, Sessions().CodeStats                                                                                            | api_read: sessions                                                                                                                                | Typed session and computed code-stat records                                                                                                                                                                                                                                              |
 | Workspaces                 | Workspaces().List                                                                                                                | api_read: workspaces                                                                                                                              | Instance-visible workspaces                                                                                                                                                                                                                                                               |
@@ -1773,6 +1774,15 @@ installation, workspace, and opaque instance key. Declare
 `api_write: ["managed_agent_conversations"]` for ensure, pause, or delete.
 Workspace managers grant the corresponding exact Host v2 read and write
 capabilities separately.
+
+The agent profile's concrete provider must advertise restricted managed
+execution support (`RuntimeConfig.SupportsManagedToolPolicy`). No built-in agent
+does yet. A dynamic routing profile is also rejected because routing could
+select another provider. Until a provider advertises support, `Ensure`,
+`EnqueueInput`, and `Dispatch` return `UNSUPPORTED` with reason
+`agent_unsupported_for_managed_conversation`. `Ensure` creates no conversation,
+and the input calls store no input. The launch-time capability check remains the
+final guard for recovery and races.
 
 `Ensure` creates a conversation when `ExpectedRevision` is zero. To update its
 profile, executor, or instructions, pass the revision returned by the previous
@@ -3564,11 +3574,13 @@ plugins at once. Available slots:
 | `main-top-bar`              | Default app top bar on desktop; phone Plugins menu unless the same plugin supplies task controls       | `MainTopBarSlotProps`           |
 | `app-status-bar-left`       | Default-left item in the global status surface                                                         | `AppStatusBarSlotProps`         |
 | `app-status-bar-right`      | Default-right item in the global status surface                                                        | `AppStatusBarSlotProps`         |
-| `plugin-settings`           | A plugin's own settings page (**Settings > Plugins > `<plugin>`**), at the top above the settings form | `{ pluginId, status }`          |
+| `plugin-personal-settings`  | A plugin's own settings page, before shortcuts and installation settings                               | `PluginPersonalSettingsSlotProps`; owner-scoped |
+| `plugin-settings`           | Administrator-only contribution above the plugin's installation settings form                          | `{ pluginId, status }`          |
 
-`plugin-settings` is the one exception to "every plugin's component renders":
-it is **owner-scoped**, so the host renders only the component registered by the
-plugin whose settings page is being viewed. See "Plugin settings page" below.
+`plugin-personal-settings` and `plugin-settings` are the two exceptions to
+"every plugin's component renders": both are **owner-scoped**, so the host
+renders only the component registered by the plugin whose settings page is
+being viewed. See "Plugin settings page" below.
 
 For a third-party service, use `registerIntegrationSettings(...)` instead of a
 `settings-nav` slot. Kandev adds the native integration index card, workspace settings
@@ -3808,29 +3820,51 @@ registry.registerComponent("main-top-bar", makeAppBarStatus(host));
 
 ### Plugin settings page
 
-Register a `plugin-settings` component to render your own UI inline on your
-plugin's administration page (**Settings > Plugins > `<plugin>`**), at the top above
-the schema-driven settings form. Use it for package/runtime health or custom controls
-alongside that form. Service credentials, provider health, defaults, and saved watches
-belong in `registerIntegrationSettings(...)`. The host passes:
+Register `plugin-personal-settings` for preferences each signed-in user can
+change, such as Voice Mode's enable switch and dictation language. Register
+`plugin-settings` for administrator-only installation controls or package
+status. Both render inline on **Settings > Plugins > `<plugin>`**; personal
+settings appear first, followed by shortcuts, then installation settings.
 
 ```ts
-type PluginSettingsSlotProps = {
+type PluginPersonalSettingsSlotProps = {
   pluginId: string; // the plugin whose settings page is being viewed (always yours)
+  status: "registered" | "active" | "error" | "disabled" | "uninstalled";
+  isAdministrator: boolean;
+  // Scoped to ui.keybindings: returns null for an undeclared binding.
+  shortcutLink(bindingId: string): {
+    href: string;
+    onClick(event: PluginShortcutLinkEvent): void;
+  } | null;
+};
+
+type PluginSettingsSlotProps = {
+  pluginId: string;
   status: "registered" | "active" | "error" | "disabled" | "uninstalled";
 };
 ```
 
-Unlike the other slots, `plugin-settings` is **owner-scoped**: the host renders
-only the component registered by the plugin currently being viewed, so your card
-appears on your own settings page and never on another plugin's; you do **not**
-need to gate on `slotProps.pluginId` yourself. The host provides no wrapper card,
-so your component owns its own card and can render `null` when it has nothing to
-show.
+Both slots are **owner-scoped**: the host renders only the component registered
+by the plugin currently being viewed, so your card appears on your own settings
+page and never on another plugin's. You do **not** need to gate on
+`slotProps.pluginId` yourself.
+
+Personal settings use the host's composition so structure survives a blocked
+plugin stylesheet. `host.ui.SettingsSection` supplies the group frame and
+`host.ui.SettingsRow` the label, description, control, and 44px switch target.
+Pass `descriptionId` when a non-DOM Radix control must reference its help
+directly; the adapter keeps draft and discovery-target props private.
+Older hosts do not have `SettingsRow`; feature-detect it and keep the legacy
+`plugin-settings` registration with the same semantic controls.
 
 ```js
 // inside initialize(registry, host):
-registry.registerComponent("plugin-settings", makeSettingsStatus(host));
+if (host.ui.SettingsRow) {
+  registry.registerComponent("plugin-personal-settings", PersonalSettings);
+} else {
+  registry.registerComponent("plugin-settings", PersonalSettings);
+}
+registry.registerComponent("plugin-settings", InstallationStatus);
 ```
 
 ### Global Status bar

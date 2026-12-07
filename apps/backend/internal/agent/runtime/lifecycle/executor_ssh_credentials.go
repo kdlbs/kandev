@@ -37,9 +37,9 @@ func (r *SSHExecutor) uploadCredentials(
 	platform SSHRemotePlatform,
 ) error {
 	catalog := r.buildRemoteAuthCatalog()
-	destinationOwnsAuth := executorOwnsAgentAuth(req)
+	suppressCredentials := suppressDirectProviderCredentials(req)
 	var fileMethods []remoteauth.Method
-	if !destinationOwnsAuth {
+	if !suppressCredentials {
 		if err := r.resolveAuthSecrets(ctx, req, catalog); err != nil {
 			return err
 		}
@@ -60,7 +60,7 @@ func (r *SSHExecutor) uploadCredentials(
 	if err != nil {
 		return err
 	}
-	if !destinationOwnsAuth {
+	if !suppressCredentials {
 		r.runAuthSetupScripts(ctx, client, req, catalog, platform)
 	}
 	var uploadErr error

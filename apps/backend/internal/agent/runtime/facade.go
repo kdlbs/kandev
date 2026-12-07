@@ -266,6 +266,9 @@ func launchRequestFromSpec(spec LaunchSpec) *lifecycle.LaunchRequest {
 		copy := *base
 		req = &copy
 	}
+	if spec.LLMProxy != nil {
+		req.LLMProxy = spec.LLMProxy
+	}
 	if spec.AgentProfileID != "" {
 		req.AgentProfileID = spec.AgentProfileID
 	}

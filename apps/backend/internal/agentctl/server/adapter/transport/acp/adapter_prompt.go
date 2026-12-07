@@ -120,8 +120,9 @@ func (a *Adapter) sendPrompt(
 	// must not consume pendingContext reserved for the next user prompt (e.g.
 	// fork_session resume context).
 	drop := expectSession != "" && (closed || sessionID != expectSession)
+	fenced := conn != nil && a.nativeRetryFencedConn == conn && a.nativeRetryFencedSessionID == sessionID
 	var pendingContext string
-	if !drop && expectSession == "" {
+	if !drop && !fenced && expectSession == "" {
 		pendingContext = a.pendingContext
 		a.pendingContext = "" // Clear after use
 	}
@@ -133,6 +134,10 @@ func (a *Adapter) sendPrompt(
 			zap.String("current_session", sessionID),
 			zap.Bool("closed", closed))
 		return nil
+	}
+
+	if fenced {
+		return errNativeRetrySessionFenced
 	}
 
 	if conn == nil {
@@ -215,7 +220,18 @@ func (a *Adapter) sendPrompt(
 		})
 	}()
 
-	if waitErr := a.waitForPromptRPCAfterUserCancel(turn, sessionID); waitErr != nil {
+	var nativeRetryTimeout *nativeRetryNotice
+	onRetryTimeout := func(n nativeRetryNotice) error {
+		var waitErr error
+		nativeRetryTimeout, waitErr = a.settleNativeRetry(traceCtx, conn, sessionID, turn, n)
+		return waitErr
+	}
+	if waitErr := a.waitForPromptRPCAfterUserCancel(turn, sessionID, onRetryTimeout); waitErr != nil {
+		if errors.Is(waitErr, ErrTurnCancelNotAcknowledged) {
+			a.fenceNativeRetrySession(conn, sessionID)
+			a.markQuotaNoticeSessionAmbiguous(sessionID)
+			turn.endTurn(waitErr)
+		}
 		promptSpan.RecordError(waitErr)
 		promptSpan.End()
 		a.clearPromptTraceCtx(turn)
@@ -240,6 +256,11 @@ func (a *Adapter) sendPrompt(
 			zap.String("session_id", sessionID),
 			zap.Uint64("prompt_generation", promptGeneration),
 			zap.Error(a.promptErrorForTrace(err)))
+		return nil
+	}
+	if nativeRetryTimeout != nil && nativeRetryCancellationAcknowledged(err, stopReason) &&
+		!turn.nativeRetryUserCancelled() {
+		a.emitNativeRetryFailure(conn, sessionID, turn, *nativeRetryTimeout)
 		return nil
 	}
 	if err != nil {

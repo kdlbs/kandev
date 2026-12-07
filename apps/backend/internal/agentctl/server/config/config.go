@@ -26,6 +26,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agentctl/acpcompat"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	llmproxytypes "github.com/kandev/kandev/internal/agentctl/types/llmproxy"
 	"github.com/kandev/kandev/internal/common/acpprovider"
 	commonconfig "github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
@@ -158,6 +159,15 @@ type Config struct {
 	// logged. It answers "is this the process a previous launch started",
 	// distinct from AuthToken which answers "is the caller authorized".
 	ServerIdentity string
+
+	// DurableStateRoot is the private per-session native state root this
+	// process may reconcile. It is fixed at provisioning from trusted executor
+	// identity (AGENTCTL_DURABLE_STATE_ROOT). Empty disables reconciliation.
+	DurableStateRoot string
+
+	// DurableStateOwner is the physical storage owner (task environment or
+	// task) provisioned with the root. Reconciliation must name it.
+	DurableStateOwner string
 
 	// DiagnosticLogPath is the durable file agentctl's own diagnostic
 	// output is written to while it may be running detached from any
@@ -390,6 +400,9 @@ type InstanceConfig struct {
 	// OpenCodePluginRuntime is the resolved OpenCode family/source/version for
 	// this launch. Nil keeps the integration off.
 	OpenCodePluginRuntime *agentctltypes.OpenCodePluginRuntime
+	// LLMProxy is the trusted Mechanism A launch intent. Nil disables the
+	// per-process loopback proxy injection.
+	LLMProxy *llmproxytypes.Intent `json:"-"`
 
 	// SessionID is the session ID for this agent instance (used in MCP tool calls)
 	SessionID string
@@ -638,6 +651,8 @@ func load(startup *commonconfig.AgentctlStartupConfig) *Config {
 		UnownedPeriod:              unownedPeriod,
 		DetachedEventLimit:         detachedEventLimit,
 		HomeDir:                    homeDir,
+		DurableStateRoot:           strings.TrimSpace(getEnv("AGENTCTL_DURABLE_STATE_ROOT", "")),
+		DurableStateOwner:          strings.TrimSpace(getEnv("AGENTCTL_DURABLE_STATE_OWNER", "")),
 		ServerIdentity:             generateSelfToken(),
 		DiagnosticLogPath:          resolveDiagnosticLogPath(homeDir),
 		AgentSurvivalEnabled:       agentSurvivalEnabled,
@@ -646,6 +661,9 @@ func load(startup *commonconfig.AgentctlStartupConfig) *Config {
 		SSHLaunchBinding:           sshLaunchBinding,
 	}
 
+	if token := strings.TrimSpace(os.Getenv("AGENTCTL_AUTH_TOKEN")); token != "" {
+		cfg.AuthToken = token
+	}
 	// Bootstrap nonce mode: agentctl generates its own token and the backend
 	// retrieves it via handshake using the nonce as proof-of-parentage.
 	if nonce := os.Getenv("AGENTCTL_BOOTSTRAP_NONCE"); nonce != "" {
@@ -912,6 +930,9 @@ func applyOverrides(cfg *InstanceConfig, overrides *InstanceOverrides) {
 	if overrides.AuthPolicy != nil {
 		cfg.AuthPolicy = overrides.AuthPolicy
 	}
+	if overrides.LLMProxy != nil {
+		cfg.LLMProxy = overrides.LLMProxy
+	}
 	if len(overrides.BaseBranches) > 0 {
 		cfg.BaseBranches = overrides.BaseBranches
 	}
@@ -1016,6 +1037,7 @@ type InstanceOverrides struct {
 	DeliveryHarnessGeneration    uint64
 	OpenCodePluginRuntime        *agentctltypes.OpenCodePluginRuntime
 	ManagedRuntimeInstallContext *agentctltypes.ManagedRuntimeInstallContext
+	LLMProxy                     *llmproxytypes.Intent
 }
 
 func cloneComparisonTargets(values map[string]models.ComparisonTarget) map[string]models.ComparisonTarget {

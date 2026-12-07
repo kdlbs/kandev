@@ -87,6 +87,10 @@ trust, each with its own window, so that I can adopt them one at a time.
   available to readers of the system settings; saving, analyzing, running, and
   cancelling shall require administrator admission. Engines other than SQLite
   shall report the policy as unsupported.
+- **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-001.10:** A stored setting the system
+  cannot read shall be treated as the default policy, with every target off, so
+  nothing is reduced. The status shall report that the stored setting was reset
+  and invalidate stale client revisions. The next valid write shall replace it.
 
 ### REQ-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-002: Succeeded cleanup-job snapshots
 
@@ -109,7 +113,8 @@ shrunk to their evidence, so that finished cleanups stop occupying storage.
   archive source evidence fields byte-for-byte, drop every other field, and add a
   `snapshot_reduced` marker that lists the removed fields and bytes. A snapshot
   that already carries the marker, has no other field, or whose evidence fields do
-  not have the types the reader decodes shall be left unchanged.
+  not satisfy the source-manifest or managed-deletion reader contract shall be
+  left unchanged.
 - **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-002.4:** Eligibility shall be checked
   again inside the writing transaction, and the write shall apply only to the
   exact stored value the reduction was computed from while the job is still

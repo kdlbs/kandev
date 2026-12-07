@@ -12,6 +12,15 @@ const CURRENT_PAGE = '[aria-current="page"]';
 const WORKSPACES_HREF = "/settings/workspaces";
 const WS_HREF = `${WORKSPACES_HREF}/ws-1`;
 
+const responsive = vi.hoisted(() => ({ isMobile: false }));
+
+vi.mock("@/hooks/use-responsive-breakpoint", () => ({
+  useResponsiveBreakpoint: () => ({
+    isMobile: responsive.isMobile,
+    isFinePointer: !responsive.isMobile,
+  }),
+}));
+
 const state = {
   auth: defaultAuthState.auth,
   features: defaultFeatureFlags,
@@ -80,6 +89,7 @@ vi.mock("@/components/integrations/integration-copy-config-menu", () => ({
 
 import { SettingsLayoutClient } from "./settings-layout-client";
 import { useSettingsSaveContributor } from "./settings-save-provider";
+import { ConfigChatHeaderActionContext } from "@/components/config-chat/config-chat-header-action";
 import { i18n } from "@/lib/i18n";
 
 function DirtySettings() {
@@ -200,6 +210,49 @@ describe("SettingsLayoutClient integrations actions", () => {
     } finally {
       await i18n.changeLanguage("en");
     }
+  });
+});
+
+describe("SettingsLayoutClient Configuration Chat action", () => {
+  afterEach(() => {
+    cleanup();
+    responsive.isMobile = false;
+  });
+
+  it("mounts the phone action in the Settings header", () => {
+    pathname = "/settings/general/appearance";
+    responsive.isMobile = true;
+    const setHeaderActionHost = vi.fn();
+
+    render(
+      <ConfigChatHeaderActionContext.Provider
+        value={{ headerActionHost: null, setHeaderActionHost }}
+      >
+        <SettingsLayoutClient>
+          <div>Settings page</div>
+        </SettingsLayoutClient>
+      </ConfigChatHeaderActionContext.Provider>,
+    );
+
+    const slot = screen.getByTestId("config-chat-header-action");
+    expect(setHeaderActionHost).toHaveBeenCalledWith(slot);
+  });
+
+  it("does not mount the header action on desktop", () => {
+    pathname = "/settings/general/appearance";
+    responsive.isMobile = false;
+
+    render(
+      <ConfigChatHeaderActionContext.Provider
+        value={{ headerActionHost: null, setHeaderActionHost: vi.fn() }}
+      >
+        <SettingsLayoutClient>
+          <div>Settings page</div>
+        </SettingsLayoutClient>
+      </ConfigChatHeaderActionContext.Provider>,
+    );
+
+    expect(screen.queryByTestId("config-chat-header-action")).toBeNull();
   });
 });
 

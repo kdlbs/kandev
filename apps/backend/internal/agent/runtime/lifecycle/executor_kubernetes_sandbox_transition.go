@@ -103,8 +103,6 @@ func (r *KubernetesExecutor) resumeSandboxPod(ctx context.Context, runtime *kube
 		if err := r.bootstrapPod(ctx, runtime, req, pod, profile, req.BootstrapNonce, binary); err != nil {
 			return nil, err
 		}
-		req.Metadata[MetadataKeyKubernetesPodUID] = string(pod.UID)
-		req.Metadata[MetadataKeyKubernetesPodName] = pod.Name
 	}
 	return pod, nil
 }

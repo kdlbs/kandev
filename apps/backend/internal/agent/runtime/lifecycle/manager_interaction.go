@@ -1575,6 +1575,9 @@ func (m *Manager) StopAgentWithReason(ctx context.Context, executionID string, r
 		return err
 	}
 	defer activityLease.Release()
+	if reason != StopReasonBackendShutdown && !preserveRuntime {
+		m.revokeLLMProxyBinding(stopCtx, execution)
+	}
 	// Keep the execution's running activity lease until backend teardown
 	// succeeds. A failed stop remains retryable, so maintenance must not treat
 	// a potentially live runtime as idle. RemoveExecution releases the lease on
@@ -1687,7 +1690,7 @@ func (m *Manager) StopAgentWithReason(ctx context.Context, executionID string, r
 	stopWatch.advance(stopWaitRuntimeCleanup)
 	if execution.RuntimeName == executor.NameKubernetes && (backendForce || shouldRunExecutorCleanup(reason)) {
 		cleanupCtx, cancelCleanup := kubernetesDurableContext(ctx)
-		err := m.deleteKubernetesRuntimeSecrets(cleanupCtx, execution.MetadataSnapshot())
+		err := m.deleteKubernetesRuntimeSecrets(cleanupCtx, buildRunningFromExecution(execution, nil))
 		cancelCleanup()
 		if err != nil {
 			return fmt.Errorf("delete runtime secrets for execution %s: %w", executionID, err)
@@ -2363,7 +2366,7 @@ func (m *Manager) ResolveTaskEnvironmentID(ctx context.Context, sessionID string
 func (m *Manager) IsRemoteSession(ctx context.Context, sessionID string) bool {
 	// Check in-memory execution first (fast path).
 	if execution, exists := m.executionStore.GetBySessionID(sessionID); exists {
-		if execution.RuntimeName == executor.NameSprites {
+		if execution.RuntimeName == executor.NameSprites || execution.RuntimeName == executor.NamePluginRemote {
 			return true
 		}
 		return execution.metadataBool(MetadataKeyIsRemote)
@@ -2381,7 +2384,8 @@ func (m *Manager) IsRemoteSession(ctx context.Context, sessionID string) bool {
 		return true
 	}
 	// Backwards compatibility: old records may only have RuntimeName set.
-	return info.RuntimeName == executor.NameSprites || info.RuntimeName == executor.NameRemoteDocker
+	return info.RuntimeName == executor.NameSprites || info.RuntimeName == executor.NameRemoteDocker ||
+		info.RuntimeName == executor.NamePluginRemote
 }
 
 // ShouldUseContainerShell checks whether a session's shell should run inside a container/sandbox
@@ -2392,7 +2396,8 @@ func (m *Manager) ShouldUseContainerShell(ctx context.Context, sessionID string)
 	if execution, exists := m.executionStore.GetBySessionID(sessionID); exists {
 		// Docker and Sprites executors run shells inside the container/sandbox
 		if execution.RuntimeName == executor.NameDocker ||
-			execution.RuntimeName == executor.NameSprites {
+			execution.RuntimeName == executor.NameSprites ||
+			execution.RuntimeName == executor.NamePluginRemote {
 			return true
 		}
 		return execution.metadataBool(MetadataKeyIsRemote)
@@ -2412,7 +2417,8 @@ func (m *Manager) ShouldUseContainerShell(ctx context.Context, sessionID string)
 	// Backwards compatibility: old records may only have RuntimeName set.
 	return info.RuntimeName == executor.NameDocker ||
 		info.RuntimeName == executor.NameSprites ||
-		info.RuntimeName == executor.NameRemoteDocker
+		info.RuntimeName == executor.NameRemoteDocker ||
+		info.RuntimeName == executor.NamePluginRemote
 }
 
 // GetAvailableCommandsForSession returns the available slash commands for a session.

@@ -15,6 +15,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
+	"github.com/kandev/kandev/internal/agentctl/llmproxy"
 	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	"github.com/kandev/kandev/internal/agentctl/server/config"
 	"github.com/kandev/kandev/internal/agentctl/server/process"
@@ -58,6 +59,10 @@ type Server struct {
 	// running control server alongside it relies on.
 	credentialSource InstanceCredentialSource
 
+	// llmProxy is the per-instance loopback credential proxy. Nil disables
+	// the protected binding routes while still advertising the capability.
+	llmProxy *llmproxy.Server
+
 	upgrader websocket.Upgrader
 }
 
@@ -67,6 +72,12 @@ type Server struct {
 // once, before the server starts accepting requests.
 func (s *Server) SetCredentialSource(src InstanceCredentialSource) {
 	s.credentialSource = src
+}
+
+// SetLLMProxy wires the per-instance loopback credential proxy. Call once,
+// before the server starts accepting requests.
+func (s *Server) SetLLMProxy(proxy *llmproxy.Server) {
+	s.llmProxy = proxy
 }
 
 // NewServer creates a new API server for an agent instance.
@@ -141,6 +152,7 @@ func (s *Server) setupRoutes() {
 
 		// Process control
 		api.POST("/agent/configure", s.handleAgentConfigure)
+		api.POST("/agent/stop", s.handleAgentStop)
 		api.GET("/agent/launch-wrapper", s.handleLaunchWrapper)
 		api.POST("/agent/opencode/credentials", s.handleOpenCodeCredentials)
 		api.GET("/agent/opencode/credentials", s.handleOpenCodeCredentialStatus)
@@ -148,6 +160,14 @@ func (s *Server) setupRoutes() {
 		api.POST("/agent/background-work/action", s.handleBackgroundWorkAction)
 		api.POST("/start", s.handleStart)
 		api.POST("/stop", s.handleStop)
+
+		// LLM credential proxy control and Mode A2 tunnel. Every route requires
+		// positive instance control authentication.
+		api.GET("/llm-proxy/binding", s.handleLLMProxyBindingProbe)
+		api.PUT("/llm-proxy/binding", s.handleLLMProxyBindingInstall)
+		api.POST("/llm-proxy/revoke", s.handleLLMProxyRevoke)
+		api.GET("/llm-proxy/tunnel", s.handleLLMProxyTunnel)
+		api.GET("/llm-proxy/metrics", s.handleLLMProxyMetrics)
 
 		// Agent stream: bidirectional WebSocket for agent events, MCP, and agent operations
 		// (initialize, session/new, session/load, prompt, cancel, stderr, permissions/respond)
@@ -228,6 +248,7 @@ func (s *Server) setupRoutes() {
 
 		// Per-terminal shell sessions (for remote executor multi-terminal support)
 		api.POST("/shell/terminal/start", s.handleShellTerminalStart)
+		api.GET("/shell/terminals", s.handleShellTerminalList)
 		api.GET("/shell/terminal/:id/stream", s.handleShellTerminalStreamWS)
 		api.GET("/shell/terminal/:id/buffer", s.handleShellTerminalBuffer)
 		api.DELETE("/shell/terminal/:id", s.handleShellTerminalStop)
@@ -585,9 +606,10 @@ func (a *optionalArgs) UnmarshalJSON(data []byte) error {
 }
 
 type AgentConfigureResponse struct {
-	Success bool   `json:"success"`
-	Message string `json:"message,omitempty"`
-	Error   string `json:"error,omitempty"`
+	Success   bool   `json:"success"`
+	Message   string `json:"message,omitempty"`
+	Error     string `json:"error,omitempty"`
+	ErrorCode string `json:"error_code,omitempty"`
 }
 
 func (s *Server) handleAgentConfigure(c *gin.Context) {
@@ -636,9 +658,16 @@ func (s *Server) handleAgentConfigure(c *gin.Context) {
 	if configureErr != nil {
 		s.logger.Error("failed to configure agent",
 			append(s.agentConfigureFailureFields(configureErr), zap.Error(configureErr))...)
-		c.JSON(http.StatusInternalServerError, AgentConfigureResponse{
-			Success: false,
-			Error:   configureErr.Error(),
+		statusCode := http.StatusInternalServerError
+		errorCode := ""
+		if errors.Is(configureErr, process.ErrConfigureWhileRunning) {
+			statusCode = http.StatusConflict
+			errorCode = agentctltypes.AgentConfigureErrorCodeAgentRunning
+		}
+		c.JSON(statusCode, AgentConfigureResponse{
+			Success:   false,
+			Error:     configureErr.Error(),
+			ErrorCode: errorCode,
 		})
 		return
 	}
@@ -674,6 +703,22 @@ func (s *Server) handleStop(c *gin.Context) {
 	c.JSON(http.StatusOK, StopResponse{
 		Success: true,
 		Message: "agent stopped",
+	})
+}
+
+func (s *Server) handleAgentStop(c *gin.Context) {
+	if err := s.procMgr.StopAgentProcess(c.Request.Context()); err != nil {
+		s.logger.Error("failed to stop agent process", zap.Error(err))
+		c.JSON(http.StatusInternalServerError, StopResponse{
+			Success: false,
+			Error:   err.Error(),
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, StopResponse{
+		Success: true,
+		Message: "agent process stopped",
 	})
 }
 

@@ -641,7 +641,17 @@ type LaunchAgentRequest struct {
 	// every managed runtime value and can perform the final strict resolution.
 	EnvironmentDefinitions        []runtimeenv.Definition
 	EnvironmentResolutionRequired bool
-	ACPSessionID                  string // ACP session ID to resume, if available
+	// StateLayout is the session's pinned native state location. Persist is
+	// invoked before any lifecycle path may create native state.
+	StateLayout        string
+	StateLayoutKnown   bool
+	PersistStateLayout func(context.Context, string) error
+	// DurableStateKeepHashes is the complete authoritative session set for
+	// the physical state root this launch may reconcile. An incomplete read
+	// leaves it nil and skips the sweep.
+	DurableStateKeepHashes   []string
+	DurableStateKeepHashesFn func(context.Context) ([]string, error)
+	ACPSessionID             string // ACP session ID to resume, if available
 	// Durable delivery identity is persisted with the session continuity
 	// record and propagated to agentctl for generation fencing.
 	DeliveryStreamID            string
