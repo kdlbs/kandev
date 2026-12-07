@@ -1,7 +1,7 @@
 ---
 id: "08-pr-review-evidence"
 title: "Deliver screenshot pairs and reviewer links"
-status: in_progress
+status: done
 wave: 4
 depends_on:
   - "01-office-task-detail"
@@ -200,4 +200,11 @@ Sequential in the primary session.
 
 ## Results
 
-Pending.
+Captured 25 matched pairs from base `abcb68da6b6d` and UI revision `d563d8f856dc`.
+The seed was `3eb7cd12f371`. Chromium 149.0.7827.55 used the
+light theme and English at 1440 × 960 and on Pixel 5. The same scenarios and
+viewports were used on both revisions.
+
+Verified all 11 desktop links and the 10 phone destinations in a fresh isolated
+candidate. The task preview is a wide-screen destination. The PR supplies the
+paired captures, reviewer routes, and commands for a separate local instance.
