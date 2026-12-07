@@ -362,6 +362,10 @@ If the destination has no usable login, the agent CLI reports its provider authe
 
 ### Managed Codex and Claude Code setup
 
+For Codex, sign in with the controller account that owns `~/.codex/auth.json`, then open the Codex row and select **Copy auth files**. For a Claude Code subscription, run `claude setup-token` on the controller account, store the token as a Global secret, then select the `CLAUDE_CODE_OAUTH_TOKEN` secret in the Claude row. The separate `ANTHROPIC_API_KEY` route uses a stored API key and does not create an OAuth credential file. Both Claude routes can be saved independently.
+
+Credential lifetime depends on the executor. Kubernetes keeps managed agent authentication files in the memory-backed `/run/kandev` directory, outside the workspace and managed PVC, so they end with the Pod. Local Docker stores its per-execution credential files under `<KANDEV_HOME_DIR>/agent-sessions/` on the controller host and mounts them into the container; they persist on the controller until cleanup. Remote Docker delivers them through the Docker Engine API into container-managed storage, so they end with the container and are not written to either host home. Sprites and SSH write selected files under the destination user's home, where they can outlive the session; Sprites removes them with the sandbox, while SSH leaves them until the remote account or files are cleaned up. Provider login and token refresh remain the source of truth for subscription credentials. If the provider login expires, renew it at the source and re-provision the environment.
+
 ### Managed LLM proxy bindings
 
 An administrator can route a managed remote launch through the agent's loopback LLM proxy instead of delivering the upstream key to the environment. The executor profile stores this opt-in as `config.llm_proxy_bindings`. The config value is a string containing a JSON object keyed by concrete agent ID.
@@ -500,10 +504,6 @@ Create request:
 ```
 
 `auth_kind` may be omitted to use the route default. The route and auth kind must pass the live catalog. The response never includes `value`.
-
-For Codex, sign in with the controller account that owns `~/.codex/auth.json`, then open the Codex row and select **Copy auth files**. For a Claude Code subscription, run `claude setup-token` on the controller account, store the token as a Global secret, then select the `CLAUDE_CODE_OAUTH_TOKEN` secret in the Claude row. The separate `ANTHROPIC_API_KEY` route uses a stored API key and does not create an OAuth credential file. Both Claude routes can be saved independently.
-
-Credential lifetime depends on the executor. Kubernetes keeps managed agent authentication files in the memory-backed `/run/kandev` directory, outside the workspace and managed PVC, so they end with the Pod. Local Docker stores its per-execution credential files under `<KANDEV_HOME_DIR>/agent-sessions/` on the controller host and mounts them into the container; they persist on the controller until cleanup. Remote Docker delivers them through the Docker Engine API into container-managed storage, so they end with the container and are not written to either host home. Sprites and SSH write selected files under the destination user's home, where they can outlive the session; Sprites removes them with the sandbox, while SSH leaves them until the remote account or files are cleaned up. Provider login and token refresh remain the source of truth for subscription credentials. If the provider login expires, renew it at the source and re-provision the environment.
 
 ### Downtime and remote agent survival
 
