@@ -497,6 +497,7 @@ test("selecting a cold tab keeps the footer inside a sparse pinned card", async 
     pr_title: "Cold second PR",
     head_branch: "feature/second",
     base_branch: "main",
+    author_login: "",
     state: "open",
     checks_state: "pending",
     checks_total: 3,

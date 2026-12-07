@@ -80,6 +80,7 @@ UI-01 maps to AC 001.1, 001.4, 001.7, and 001.8. UI-02 maps to AC 001.4 and
 Each command starts from the repository root.
 
 ```bash
+(cd apps && pnpm install --frozen-lockfile)
 (cd apps/web && pnpm exec oxlint -c oxlint.config.mjs --deny-warnings components/github e2e/tests/pr/pr-status-popover-stability.spec.ts)
 (cd apps/web && pnpm e2e:run --host --shards 1 --project chromium e2e/tests/pr/pr-status-popover-stability.spec.ts e2e/tests/pr/pr-topbar-popover.spec.ts e2e/tests/pr/pr-multi-popover.spec.ts -- --retries=0)
 (cd apps/web && pnpm e2e:run --host --shards 1 --project mobile-chrome e2e/tests/pr/mobile-pr-ci-chip.spec.ts -- --retries=0)
