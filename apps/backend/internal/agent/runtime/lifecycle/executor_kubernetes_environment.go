@@ -11,7 +11,6 @@ import (
 	"github.com/kandev/kandev/internal/agent/executor"
 	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
 	p "github.com/kandev/kandev/internal/mcp/profile"
-	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -166,11 +165,19 @@ func (r *KubernetesExecutor) attachKubernetesEnvironmentRequest(ctx context.Cont
 	if record.ControlSecretID == "" || record.BootstrapSecretID == "" {
 		return fmt.Errorf("%w: retained Kubernetes control credentials are missing", models.ErrWorkspaceReuseUnsafe)
 	}
-	token, err := r.secretStore.Reveal(ctx, record.ControlSecretID)
+	control, err := kubernetesEnvironmentSecret(record, MetadataKeyAuthTokenSecret)
 	if err != nil {
 		return err
 	}
-	nonce, err := r.secretStore.Reveal(ctx, record.BootstrapSecretID)
+	bootstrap, err := kubernetesEnvironmentSecret(record, MetadataKeyBootstrapNonceSecret)
+	if err != nil {
+		return err
+	}
+	token, err := control.reveal(ctx, r.secretStore)
+	if err != nil {
+		return err
+	}
+	nonce, err := bootstrap.reveal(ctx, r.secretStore)
 	if err != nil {
 		return err
 	}
@@ -190,6 +197,8 @@ func (r *KubernetesExecutor) attachKubernetesEnvironmentRequest(ctx context.Cont
 		}
 		req.Metadata[key] = value
 	}
+	req.Metadata[MetadataKeyAuthTokenSecret] = control.id
+	req.Metadata[MetadataKeyBootstrapNonceSecret] = bootstrap.id
 	req.Metadata[metadataKubernetesTaskOwned] = true
 	// A resumed session retains its own instance independently of sibling inventory.
 	req.Metadata[MetadataKeyKubernetesAgentctlInstanceID] = remoteID
@@ -214,25 +223,25 @@ func (r *KubernetesExecutor) persistKubernetesEnvironmentSecrets(ctx context.Con
 		target           *string
 		name, value, key string
 	}{
-		{&record.ControlSecretID, "agentctl-auth", instance.AuthToken, MetadataKeyAuthTokenSecret},
-		{&record.BootstrapSecretID, "agentctl-bootstrap", instance.BootstrapNonce, MetadataKeyBootstrapNonceSecret},
+		{&record.ControlSecretID, runtimeAuthKind, instance.AuthToken, MetadataKeyAuthTokenSecret},
+		{&record.BootstrapSecretID, runtimeBootstrapKind, instance.BootstrapNonce, MetadataKeyBootstrapNonceSecret},
 	}
 	for _, item := range refs {
 		if item.value == "" {
 			return errors.New("kubernetes environment control credential is empty")
 		}
-		*item.target = kubernetesRuntimeSecretID(record.EnvironmentID, item.name)
-		name := item.name + "-" + record.EnvironmentID
-		if _, err := r.secretStore.Get(ctx, *item.target); errors.Is(err, secrets.ErrNotFound) {
-			if err := r.secretStore.Create(ctx, &secrets.SecretWithValue{Secret: secrets.Secret{ID: *item.target, Name: name}, Value: item.value}); err != nil {
-				return err
-			}
-		} else if err != nil {
+		id := *item.target
+		if id == "" || replaceCredentials {
+			id = kubernetesRuntimeSecretID(record.EnvironmentID, item.name)
+		}
+		*item.target = id
+		ref, err := kubernetesEnvironmentSecret(record, item.key)
+		if err != nil {
 			return err
-		} else if replaceCredentials {
-			if err := r.secretStore.Update(ctx, *item.target, &secrets.UpdateSecretRequest{Value: &item.value}); err != nil {
-				return err
-			}
+		}
+		name := item.name + "-" + record.EnvironmentID
+		if _, err := storeRuntimeSecret(ctx, r.secretStore, ref, name, item.value, replaceCredentials); err != nil {
+			return err
 		}
 		instance.Metadata[item.key] = *item.target
 		record.Metadata[item.key] = *item.target

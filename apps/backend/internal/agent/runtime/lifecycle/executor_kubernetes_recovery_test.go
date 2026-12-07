@@ -387,7 +387,9 @@ func newKubernetesRecoveryFixture(t *testing.T, managedPVC bool) *kubernetesReco
 		persistedMetadata[key] = value
 	}
 	fixture.secretStore = newInMemorySecretStore()
-	controlSecretID := "recovery-control-token-" + created.InstanceID
+	controlSecretID := kubernetesRuntimeSecretID(
+		getMetadataString(persistedMetadata, MetadataKeyKubernetesResourceInstanceID), runtimeAuthKind,
+	)
 	require.NoError(t, fixture.secretStore.Create(context.Background(), &secrets.SecretWithValue{
 		Secret: secrets.Secret{ID: controlSecretID, Name: controlSecretID}, Value: created.AuthToken,
 	}))

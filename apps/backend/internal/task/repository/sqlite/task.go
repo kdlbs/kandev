@@ -3986,14 +3986,33 @@ func (r *Repository) deleteTaskWithVacatedStep(
 	claim *managed.DeleteClaim,
 	expectedWorkspaceID string,
 ) (string, error) {
+	usageDeleted := false
+	if r.usageHistoryLifecycle != nil && r.usageHistoryIsEnabled() {
+		if err := r.usageHistoryLifecycle.PreserveTaskUsage(ctx, id, expectedWorkspaceID); err != nil {
+			if expectedWorkspaceID != "" && errors.Is(err, sql.ErrNoRows) {
+				return "", fmt.Errorf("%w: %s", ErrTaskNotFound, id)
+			}
+			return "", fmt.Errorf("preserve task usage before deletion: %w", err)
+		}
+		defer func() {
+			if !usageDeleted {
+				_ = r.usageHistoryLifecycle.ReleaseTaskUsage(context.Background(), id)
+			}
+		}()
+	}
 	tx, err := r.db.BeginTxx(ctx, r.hierarchyTxOptions())
 	if err != nil {
 		return "", err
 	}
 	defer func() { _ = tx.Rollback() }()
-	vacatedStepID, sessions, err := r.prepareTaskDeletionInTx(ctx, tx, id, claim)
+	vacatedStepID, sessions, err := r.prepareTaskDeletionInTx(ctx, tx, id, claim, expectedWorkspaceID)
 	if err != nil {
 		return "", err
+	}
+	if r.usageHistoryLifecycle != nil {
+		if err := r.usageHistoryLifecycle.CompleteTaskUsageTx(ctx, tx, id); err != nil {
+			return "", fmt.Errorf("detach retained task usage before deletion: %w", err)
+		}
 	}
 	if err := r.deleteTaskRowInTx(ctx, tx, id, expectedWorkspaceID); err != nil {
 		return "", err
@@ -4007,6 +4026,7 @@ func (r *Repository) deleteTaskWithVacatedStep(
 	if err := tx.Commit(); err != nil {
 		return "", err
 	}
+	usageDeleted = true
 	r.notifyTaskQueuePurged(ctx, id)
 	return vacatedStepID, nil
 }
@@ -4016,6 +4036,7 @@ func (r *Repository) prepareTaskDeletionInTx(
 	tx *sqlx.Tx,
 	id string,
 	claim *managed.DeleteClaim,
+	expectedWorkspaceID string,
 ) (string, []string, error) {
 	if err := r.lockTaskHierarchy(ctx, tx, nil, []string{id}); err != nil {
 		return "", nil, err
@@ -4041,6 +4062,9 @@ func (r *Repository) prepareTaskDeletionInTx(
 	}
 	if !found {
 		return "", nil, fmt.Errorf("%w: %s", ErrTaskNotFound, id)
+	}
+	if err := r.requireTaskWorkspaceInTx(ctx, tx, id, expectedWorkspaceID); err != nil {
+		return "", nil, err
 	}
 	if err := r.validateTaskDeletionTx(ctx, tx, id, claim); err != nil {
 		return "", nil, err
@@ -5837,15 +5861,23 @@ func (r *Repository) purgeQueueSessionPoliciesInTx(
 	tx *sqlx.Tx,
 	sessionIDs []string,
 ) error {
+	// Queue policy storage is optional when task storage is used without the
+	// queue repository. Probe before DELETE: PostgreSQL marks the transaction
+	// failed after a missing-table statement even if the caller treats that
+	// error as an optional no-op.
+	present, err := internaldb.TableExists(tx, "queue_session_state")
+	if err != nil {
+		return fmt.Errorf("check queue session policy table: %w", err)
+	}
+	if !present {
+		return nil
+	}
 	for _, sessionID := range sessionIDs {
 		if _, err := tx.ExecContext(
 			ctx,
 			r.db.Rebind(`DELETE FROM queue_session_state WHERE session_id = ?`),
 			sessionID,
 		); err != nil {
-			if internaldb.IsMissingTableError(err) {
-				return nil
-			}
 			return fmt.Errorf("purge queue session policy for %s: %w", sessionID, err)
 		}
 	}

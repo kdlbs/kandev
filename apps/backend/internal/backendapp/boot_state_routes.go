@@ -719,6 +719,7 @@ func mapUserSettingsState(response userdto.UserSettingsResponse, workspaceID str
 		"sidebarViews":                      mapSidebarViews(settings.SidebarViews),
 		"sidebarViewsByWorkspace":           settings.SidebarViewsByWorkspace,
 		"sidebarLayoutsByWorkspace":         settings.SidebarLayoutsByWorkspace,
+		"officeTaskFiltersByWorkspace":      settings.OfficeTaskFiltersByWorkspace,
 		"sidebarActiveViewId":               nullString(settings.SidebarActiveViewID),
 		"sidebarDraft":                      mapSidebarDraft(settings.SidebarDraft),
 		"threadViews":                       mapThreadViews(settings.ThreadViews),

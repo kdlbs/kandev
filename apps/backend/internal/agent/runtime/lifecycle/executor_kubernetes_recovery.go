@@ -345,12 +345,12 @@ func (r *KubernetesExecutor) restoreKubernetesRecoveryEnvironment(
 		return nil
 	}
 	for metadataKey, rawID := range req.Metadata {
-		if !strings.HasPrefix(metadataKey, "env_secret_id_") {
+		if !strings.HasPrefix(metadataKey, "env_secret_id_") || IsRuntimeSecretMetadataKey(metadataKey) {
 			continue
 		}
 		envKey := strings.TrimPrefix(metadataKey, "env_secret_id_")
 		secretID, ok := rawID.(string)
-		if !ok || strings.TrimSpace(secretID) == "" || !kubernetesEnvironmentKey.MatchString(envKey) ||
+		if !ok || strings.TrimSpace(secretID) == "" || secrets.IsInternalID(secretID) || !kubernetesEnvironmentKey.MatchString(envKey) ||
 			isKubernetesOwnedControlEnvironmentKey(envKey) {
 			continue
 		}

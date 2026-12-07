@@ -9,22 +9,91 @@ import (
 	"testing"
 
 	storageworkspaces "github.com/kandev/kandev/internal/system/storage/workspaces"
+	taskmodels "github.com/kandev/kandev/internal/task/models"
 )
+
+type getWorktreeLookupErrorStore struct {
+	Store
+	err error
+}
+
+func (s getWorktreeLookupErrorStore) GetWorktreeByID(context.Context, string) (*Worktree, error) {
+	return nil, s.err
+}
 
 func TestCreate_ReuseRequiredRejectsMissingCanonicalWorktree(t *testing.T) {
 	mgr := newRecreateTestManager(t)
 
-	_, err := mgr.Create(context.Background(), CreateRequest{
-		TaskID:         "task-1",
-		SessionID:      "session-2",
-		RepositoryID:   "repository-1",
-		RepositoryPath: t.TempDir(),
-		BaseBranch:     "main",
-		WorktreeID:     "canonical-worktree",
-		ReuseRequired:  true,
+	_, err := mgr.reuseRequiredWorktree(context.Background(), CreateRequest{
+		TaskEnvironmentID: "environment-1",
+		RepositoryID:      "repository-1",
+		WorktreeID:        "canonical-worktree",
 	})
 	if !errors.Is(err, ErrReuseWorktreeUnavailable) {
 		t.Fatalf("Create() error = %v, want ErrReuseWorktreeUnavailable", err)
+	}
+	if !errors.Is(err, taskmodels.ErrWorkspaceReusePermanent) {
+		t.Fatalf("Create() error = %v, want permanent workspace refusal", err)
+	}
+}
+
+func TestCreate_ReuseRequiredKeepsLookupErrorsRetryable(t *testing.T) {
+	lookupErr := errors.New("temporary database read failure")
+	store := getWorktreeLookupErrorStore{Store: newMockStore(), err: lookupErr}
+	mgr, err := NewManager(newTestConfig(t), store, newTestLogger())
+	if err != nil {
+		t.Fatalf("NewManager() error = %v", err)
+	}
+
+	_, err = mgr.reuseRequiredWorktree(context.Background(), CreateRequest{
+		TaskEnvironmentID: "environment-1",
+		RepositoryID:      "repository-1",
+		WorktreeID:        "canonical-worktree",
+	})
+	if !errors.Is(err, lookupErr) || !errors.Is(err, ErrReuseWorktreeUnavailable) {
+		t.Fatalf("Create() error = %v, want lookup and reuse identities", err)
+	}
+	if errors.Is(err, taskmodels.ErrWorkspaceReusePermanent) {
+		t.Fatalf("Create() error = %v, temporary lookup failure must remain retryable", err)
+	}
+}
+
+func TestClassifyUnavailableReusableWorktreeKeepsGitDirectoryInspectionRetryable(t *testing.T) {
+	mgr, err := NewManager(newTestConfig(t), newMockStore(), newTestLogger())
+	if err != nil {
+		t.Fatalf("NewManager() error = %v", err)
+	}
+	err = mgr.classifyUnavailableReusableWorktree(context.Background(), CreateRequest{
+		RepositoryPath: filepath.Join(t.TempDir(), "missing-repository"),
+	}, &Worktree{Branch: "feature/pr-branch"})
+	if !errors.Is(err, os.ErrNotExist) || !errors.Is(err, ErrReuseWorktreeUnavailable) {
+		t.Fatalf("classifyUnavailableReusableWorktree() error = %v, want filesystem and reuse identities", err)
+	}
+	if errors.Is(err, taskmodels.ErrWorkspaceReusePermanent) {
+		t.Fatalf("classifyUnavailableReusableWorktree() error = %v, want retryable inspection failure", err)
+	}
+}
+
+func TestCreate_ReuseRequiredMarksCanonicalMetadataMismatchPermanent(t *testing.T) {
+	store := newMockStore()
+	store.worktrees["canonical-worktree"] = &Worktree{
+		ID:                "canonical-worktree",
+		TaskEnvironmentID: "environment-1",
+		RepositoryID:      "other-repository",
+		Status:            StatusActive,
+	}
+	mgr, err := NewManager(newTestConfig(t), store, newTestLogger())
+	if err != nil {
+		t.Fatalf("NewManager() error = %v", err)
+	}
+
+	_, err = mgr.reuseRequiredWorktree(context.Background(), CreateRequest{
+		TaskEnvironmentID: "environment-1",
+		RepositoryID:      "repository-1",
+		WorktreeID:        "canonical-worktree",
+	})
+	if !errors.Is(err, ErrReuseWorktreeUnavailable) || !errors.Is(err, taskmodels.ErrWorkspaceReusePermanent) {
+		t.Fatalf("Create() error = %v, want permanent reuse refusal", err)
 	}
 }
 
@@ -63,6 +132,9 @@ func TestCreate_ReuseRequiredReportsUnrecoverableBranch(t *testing.T) {
 	}
 	if !errors.Is(err, ErrReuseWorktreeUnavailable) {
 		t.Fatalf("Create() error = %v, want ErrReuseWorktreeUnavailable context", err)
+	}
+	if !errors.Is(err, taskmodels.ErrWorkspaceReusePermanent) {
+		t.Fatalf("Create() error = %v, want permanent workspace refusal", err)
 	}
 	var branchErr *BranchUnrecoverableError
 	if !errors.As(err, &branchErr) || branchErr.BranchName() != "feature/pr-branch" {
@@ -159,6 +231,9 @@ esac`)
 	}
 	if !errors.Is(err, ErrAuthFailed) {
 		t.Fatalf("Create() error = %v, want ErrAuthFailed from the remote probe", err)
+	}
+	if errors.Is(err, taskmodels.ErrWorkspaceReusePermanent) {
+		t.Fatalf("Create() error = %v, failed remote probe must remain retryable", err)
 	}
 }
 

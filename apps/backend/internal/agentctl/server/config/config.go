@@ -403,6 +403,10 @@ type InstanceConfig struct {
 	// LLMProxy is the trusted Mechanism A launch intent. Nil disables the
 	// per-process loopback proxy injection.
 	LLMProxy *llmproxytypes.Intent `json:"-"`
+	// LLMProxyNonceObserved receives each minted per-process nonce for
+	// qualification and diagnostics. It is never serialized and callers must
+	// not log or persist the value.
+	LLMProxyNonceObserved func(nonce string) `json:"-"`
 
 	// SessionID is the session ID for this agent instance (used in MCP tool calls)
 	SessionID string

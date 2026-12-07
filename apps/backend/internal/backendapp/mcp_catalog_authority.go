@@ -1,0 +1,28 @@
+package backendapp
+
+import (
+	"context"
+	"errors"
+
+	"github.com/kandev/kandev/internal/agent/mcpconfig"
+	"github.com/kandev/kandev/internal/authz"
+	"github.com/kandev/kandev/internal/secrets"
+)
+
+func configureMCPCatalogAuthority(p routeParams, catalog *mcpconfig.CatalogService) {
+	catalog.SetManagementAuthorizer(func(ctx context.Context, workspaceID string) error {
+		return p.taskSvc.AuthorizeWorkspaceScope(ctx, workspaceID, authz.ScopeSecretManage)
+	})
+	catalog.SetSecretBindingValidator(func(ctx context.Context, workspaceID, secretID string) error {
+		if p.secretsSvc == nil {
+			return errors.New("secret metadata is unavailable")
+		}
+		if _, err := p.secretsSvc.GetWorkspaceSecret(ctx, secretID, workspaceID); err == nil {
+			return nil
+		} else if !errors.Is(err, secrets.ErrNotFound) {
+			return err
+		}
+		_, err := p.secretsSvc.GetForWorkspace(ctx, secretID, workspaceID)
+		return err
+	})
+}

@@ -29,6 +29,9 @@ func (sharedSecretNotPermittedError) SafeSecretReason() string {
 // Shared secret under the secret's current use policy and workspace role.
 var ErrSharedSecretNotPermitted error = sharedSecretNotPermittedError{}
 
+// ErrSecretActorRequired rejects authenticated runtime resolution without an account.
+var ErrSecretActorRequired = errors.New("secret resolution requires an authenticated actor")
+
 // ErrSharedSecretNotTransferable reports that copy or move was requested for a
 // workspace-owned secret. Shared secrets cannot leave their workspace.
 var ErrSharedSecretNotTransferable = errors.New("shared secrets cannot be copied or moved")
@@ -194,6 +197,12 @@ func (s *Service) ResolveWorkspaceValue(
 	use WorkspaceSecretUse,
 	secretID, workspaceID string,
 ) (string, error) {
+	if s.authenticationEnabled() {
+		identity, ok := authn.IdentityFromContext(ctx)
+		if !ok || identity.Synthetic || identity.UserID == "" {
+			return "", ErrSecretActorRequired
+		}
+	}
 	if secretID == "" || workspaceID == "" {
 		return "", fmt.Errorf("%w: %s", ErrNotFound, secretID)
 	}

@@ -8224,7 +8224,8 @@ func (s *Service) processOnTurnCompleteViaEngineWithCause(
 		return false
 	}
 	effect := workflowEffectFromContext(ctx)
-	if effect != nil && agentDeliveryEffectCarriesDeliveryIdentity(effect) && !isBoundAgentDeliveryWorkflowEffect(effect) {
+	if effect != nil && agentDeliveryEffectCarriesDeliveryIdentity(effect) && !isBoundAgentDeliveryWorkflowEffect(effect) &&
+		nativeAsyncStepCompletionTurnID(ctx) == "" {
 		s.logger.Warn("deferring workflow completion with incomplete delivery identity",
 			zap.String("task_id", taskID), zap.String("effect_key", effect.EffectKey))
 		s.surfaceDeferredOfficeCompletion(ctx, taskID, session.ID)
@@ -8237,6 +8238,10 @@ func (s *Service) processOnTurnCompleteViaEngineWithCause(
 		}
 		return false
 	}
+	if _, authorized := nativeAsyncStepCompletionAuthorizationFromContext(ctx); authorized &&
+		s.beforeNativeAsyncStepCompletionEvaluation != nil {
+		s.beforeNativeAsyncStepCompletionEvaluation()
+	}
 	task, err := s.repo.GetTask(ctx, taskID)
 	if err != nil {
 		s.logger.Warn("failed to load task for on_turn_complete",
@@ -8248,6 +8253,16 @@ func (s *Service) processOnTurnCompleteViaEngineWithCause(
 	unlock, task, proceed := s.acquireTurnCompletionCriticalSection(ctx, taskID, session, task)
 	defer unlock()
 	if !proceed {
+		return false
+	}
+	if authorization, authorized := nativeAsyncStepCompletionAuthorizationFromContext(ctx); authorized &&
+		!s.nativeAsyncAuthorizationMatchesSource(ctx, authorization, taskID, session, task) {
+		s.turnCompletionConsumedGeneration.CompareAndDelete(session.ID, session.UpdatedAt)
+		s.logger.Warn("rejecting asynchronous completion whose source step, entry, or gate changed",
+			zap.String("task_id", taskID),
+			zap.String("session_id", session.ID),
+			zap.String("expected_step_id", authorization.stepID),
+			zap.String("current_step_id", task.WorkflowStepID))
 		return false
 	}
 	if s.workflowEffectAlreadyApplied(ctx, workflowEffectFromContext(ctx)) {
@@ -8322,6 +8337,25 @@ func (s *Service) processOnTurnCompleteViaEngineWithCause(
 		zap.String("session_id", session.ID),
 		zap.String("from_step_id", result.FromStepID),
 		zap.String("to_step_id", result.ToStepID))
+
+	if authorization, authorized := nativeAsyncStepCompletionAuthorizationFromContext(ctx); authorized {
+		currentTask, loadErr := s.repo.GetTask(ctx, taskID)
+		if loadErr != nil || !s.nativeAsyncAuthorizationMatchesSource(ctx, authorization, taskID, session, currentTask) {
+			s.releaseTurnCompletionGenerationForCompletion(ctx, taskID, authorization.stepID, session)
+			s.logger.Warn("rejecting asynchronous completion whose source changed before apply",
+				zap.String("task_id", taskID),
+				zap.String("expected_step_id", authorization.stepID))
+			return false
+		}
+		if result.FromStepID != authorization.stepID {
+			s.releaseTurnCompletionGenerationForCompletion(ctx, taskID, authorization.stepID, session)
+			s.logger.Warn("rejecting asynchronous completion whose engine source changed",
+				zap.String("task_id", taskID),
+				zap.String("expected_step_id", authorization.stepID),
+				zap.String("engine_from_step_id", result.FromStepID))
+			return false
+		}
+	}
 
 	if cause == turnCompletionCauseUserCancellation {
 		evaluationCtx = cancellationTransitionAttribution(evaluationCtx)

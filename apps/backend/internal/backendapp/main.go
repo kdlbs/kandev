@@ -670,7 +670,7 @@ func startAgentInfrastructure(
 	runCleanups func(),
 	cancelWorkers context.CancelFunc,
 ) bool {
-	restoreCleanups := make([]func() error, 0)
+	restoreCleanups := []func() error{repos.UsageHistoryStop}
 	var databaseQuiesce func() error
 	addRuntimeCleanup := func(fn func() error) func() error {
 		if fn == nil {
@@ -3363,8 +3363,10 @@ func buildHTTPServer(
 	if services.Automation != nil && services.Automation.Service != nil {
 		automationSecretReferences = services.Automation.Service.Store()
 	}
+	mcpSecretReferences, _ := repos.AgentSettings.(secretMCPCatalogReferenceReader)
 	secretsSvc.SetReferenceChecker(secretReferenceChecker{
 		agents: repos.AgentSettings, tasks: repos.Task, automations: automationSecretReferences,
+		mcpCatalog:         mcpSecretReferences,
 		authorizeWorkspace: services.Task.AuthorizeWorkspaceAccess,
 	}.list)
 	// Workspace classification happens here, at the wiring boundary, where both
@@ -3418,6 +3420,7 @@ func buildHTTPServer(
 		taskRepo:                      repos.Task,
 		officeRepo:                    repos.Office,
 		analyticsRepo:                 repos.Analytics,
+		usageHistoryControl:           repos.usageHistoryControl,
 		orchestratorSvc:               orchestratorSvc,
 		lifecycleMgr:                  lifecycleMgr,
 		llmProxyBroker:                services.LLMProxyBroker,

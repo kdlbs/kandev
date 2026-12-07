@@ -129,7 +129,7 @@ The form can save an empty agent or executor selection, but launch still needs a
 
 ### Automation credentials
 
-When an automation is enabled, **Save** checks that its known agent-profile, executor-profile, and repository secret references are readable by its creator. A failed check names the field and source, then keeps the draft in the editor. Turn **Enabled** off to save the draft while you repair access. Kandev checks the current references again before each launch, including scheduled and manual runs.
+When an automation is enabled, **Save** checks that its known agent-profile, executor-profile, repository, and selected MCP secret references are readable by its creator. A failed check names the field and source, then keeps the draft in the editor. Turn **Enabled** off to save the draft while you repair access. Kandev checks the current references again before each launch, including scheduled and manual runs.
 
 Credential choices apply to automation-history runs that create a new task, use fixed agent and executor profiles, and start from a manual or scheduled trigger. Task-based webhook and provider-event runs keep checking their existing references. Continued-task runs and managed-conversation delivery do not use these choice controls.
 
@@ -137,7 +137,17 @@ For a supported secret-backed environment field on a shared agent or executor pr
 
 A personal Workspace secret already bound to a selected repository needs owner approval before an automation creator can use it. The current workspace owner can grant that exact secret at that repository field on one saved automation, if the owner also owns the secret. The approval applies to that automation's fixed creator; another automation needs its own grant. Revoking approval blocks future starts, retries, prompts, and runtime attachments. A process that already received the value keeps it until it stops. Portable exports omit grants. See [Team Access](team-access.md#what-stays-with-the-owner) and [Executor profiles](executors.md#automation-credential-bindings).
 
-A **Shared** secret needs no per-automation approval when the creator is eligible under its use policy. The editor shows that the field is available through the policy. Under **Workspace owner only**, a manager can grant it to one automation like a personal Workspace secret. When the creator is not eligible, the editor names the affected repository and key as unavailable, and a launch records one failed run. Use implies read access; see [Shared secrets](team-access.md#shared-secrets).
+A **Shared** secret in a repository or selected MCP needs no per-automation approval when the creator is eligible under its use policy. The editor shows that the field is available through the policy. Under **Workspace owner only**, a manager can grant an existing repository binding to one automation like a personal Workspace secret. MCP inputs have no per-automation grant in this release. When the creator is not eligible, the editor names the affected repository/key or MCP/input as unavailable, and a launch records one failed run. Use implies read access; see [Shared secrets](team-access.md#shared-secrets).
+
+### Shared credentials for workspace MCPs
+
+A workspace manager can bind a Shared secret directly to a remote MCP header or a local MCP environment input. Select the definition for the task, profile, or automation in its workspace. No repository is required to deliver that MCP credential. The creator still needs separately usable agent and executor credentials.
+
+An effective MCP binding that cannot resolve blocks startup or the requested reconfiguration. Kandev records Shared credential use before releasing its value; a storage failure also blocks delivery. This replaces the previous behavior of omitting a server with an unavailable personal credential. Existing successful personal references keep their IDs and ownership.
+
+Live changes apply only when the provider supports them. If a turn completes without an attributable caller for new credential delivery, the change waits for the next admitted prompt or supported process start. The next caller is checked before the update and prompt are sent. A failed update keeps the previous accepted setup. Role or policy restoration permits a subsequent explicit retry; it does not itself prove that a provider reloaded configuration.
+
+Use exposes the credential inside the task executor. Revocation blocks future delivery and prompt/shell admission, including after the MCP selection is removed. A running process retains values it already received; transcript access keeps its existing rules. See [Shared secrets](team-access.md#shared-secrets).
 
 ### What a firing produces
 

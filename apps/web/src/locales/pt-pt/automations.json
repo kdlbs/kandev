@@ -459,5 +459,7 @@
   "credentialGrantRuntimeEffect": "O agente pode ler este segredo durante uma execução da automatização. A revogação bloqueia novos arranques, tentativas, prompts e anexos ao runtime. Um processo em execução mantém o valor atual até parar.",
   "credentialGrantConfirm": "Autorizar utilização",
   "credentialGrantFailed": "Não foi possível atualizar esta autorização de segredo de Workspace. Recarregue e tente novamente.",
-  "credentialWorkspaceSharedAvailable": "Disponível pela política de utilização do segredo partilhado"
+  "credentialWorkspaceSharedAvailable": "Disponível pela política de utilização do segredo partilhado",
+  "credentialMCPSource": "Servidor MCP {{name}}",
+  "credentialChooseMCP": "Reveja os servidores MCP selecionados ou peça ao proprietário da área de trabalho para restaurar o acesso."
 }

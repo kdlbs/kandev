@@ -6,6 +6,7 @@ requirements:
   - REQ-WORKSPACES-SHARED-SECRETS-002
   - REQ-WORKSPACES-SHARED-SECRETS-003
   - REQ-WORKSPACES-SHARED-SECRETS-004
+  - REQ-WORKSPACES-SHARED-SECRETS-005
 ---
 
 # Shared secrets system design
@@ -29,6 +30,7 @@ The [decision record](../../../decisions/2026-11-30-workspace-shared-secrets.md)
 | `REQ-WORKSPACES-SHARED-SECRETS-002` | [Use eligibility](#use-eligibility), [Runtime resolution](#runtime-resolution), [Prompt and shell admission](#prompt-and-shell-admission) |
 | `REQ-WORKSPACES-SHARED-SECRETS-003` | [Automations](#automations), [Web UI](#web-ui) |
 | `REQ-WORKSPACES-SHARED-SECRETS-004` | [Usage record](#usage-record), [Web UI](#web-ui) |
+| `REQ-WORKSPACES-SHARED-SECRETS-005` | [MCP delivery extension](#mcp-delivery-extension) |
 
 ## Data model
 
@@ -190,3 +192,51 @@ Every eligibility lookup error denies use.
 - Admission: prompt and exec denial after a policy narrows or a role is lowered. Read access stays.
 - Automation: a collaborator creator enables and runs without a grant under `collaborators`. Under `owner`, the grant path works with the workspace as owner.
 - E2E: an owner creates a Shared secret and binds it. A collaborator runs a task, and the owner sees the usage entry, on desktop and phone.
+
+## MCP delivery extension
+
+This extension adds MCP delivery to the existing workspace contract for [issue #5728, step 1](https://github.com/kdlbs/kandev/issues/5728#issuecomment-7418025064). The agent system continues to own catalog definitions, effective selection, transport policy, and accepted attachment state. This system owns credential eligibility and historical use. See the [implementation plan](../../../plans/mcp-shared-secrets/plan.md).
+
+### Resolution request and wiring
+
+Retain `MCPSecretBinding {input_name, secret_id}`. Extend the internal `MCPSecretResolver` request with trusted workspace/task/session/run identity, definition/input identity, and validation-only intent. Derive the actor from authenticated or restored execution authority, not request JSON or catalog authorship. Reuse `WorkspaceSecretUse`, with a namespaced `EnvKey` such as `mcp.<definition-id>.<input-name>`; no schema change is planned.
+
+`backendapp/agents.go` creates the MCP resolver before `backendapp/main.go` creates and wires the Shared-aware secrets service. Complete the callback wiring at that existing service-composition boundary, or delegate through the manager's existing `secretRuntimeResolver`. Do not retain the raw-store/unscoped fallback for catalog bindings, create another secrets service, or copy policy into mcpconfig. An unwired authenticated runtime path fails closed. Preserve the existing user-visible-secret restrictions.
+
+Catalog save validates new or changed reference visibility using metadata only, after management authorization. Same-workspace Shared metadata uses `GetWorkspaceSecret`; Global/personal references keep their existing visibility rules. Preserve an unchanged unavailable reference across unrelated edits so it can be diagnosed or removed. Saving never resolves a value or writes a use. Reject new duplicate destination names, including case-insensitive duplicate HTTP headers, and literal/secret ambiguity; do not invent cross-destination conflicts between an MCP header and a profile environment variable.
+
+### Selection, validation, and delivery
+
+Keep the existing selection snapshot and session exclusions as the sole composition owner. Compose applicable repository/profile/task/session/automation contributions, subtract exclusions, check enabled state, and apply provider/executor policy and runtime-name validation before resolving bindings. Do not enumerate all workspace definitions as a substitute. Validate-only and real delivery share this traversal; validation returns no executable server values and writes no runtime-use rows. Existing personal validation may decrypt internally under the current secrets service contract, but no value crosses the validation boundary.
+
+Resolve each surviving binding through `ResolveWorkspaceValue`. A real Shared-secret delivery supplies the task/session/run/input context, checks current authority, and inserts the existing usage row before returning the value. Personal-secret delivery writes no Shared use row. If later bindings or provider acceptance fail, retain earlier Shared use rows conservatively; those values have crossed the resolver boundary. Do not claim that a use proves provider acceptance or a successful tool connection.
+
+A selected bound-secret failure aborts the operation. Remove both suppression points: `mcpconfig.Resolver.resolveDefinition` converting secret errors to a decision, and `Manager.launchBuildExecutorRequest` logging resolver errors and proceeding to `CreateInstance`. Preserve sanitized failure evidence outside executable server values. All resolver errors, including name collisions and catalog read failures, prevent runtime creation. Disabled, missing-definition, excluded, and unsupported-transport decisions retain their separate existing contracts.
+
+### Actor, lifecycle, and admission
+
+Use the admitted launch actor at initial delivery and the operation actor on interactive reconfiguration. Restore durable execution authority where recovery is autonomous; restore automation creator authority using existing task/executor admission. Never substitute the catalog author, current workspace owner, or last successful caller when authority is absent or denied. Carry `automation_run_id` through retained execution metadata as existing environment resolution does. Reset and restart use existing executor admission to restore the durable session actor before credential preparation. Background status/completion notifications carry no user credential authority: defer their MCP update until the next admitted prompt or process operation, then resolve as that caller. Do not persist or reuse the last selection editor as a credential actor. A prompt preparation failure before provider dispatch is known-unsent: settle an initial durable submission before reporting the correlated lifecycle failure, and preserve unsent classification for ordinary dispatch recovery.
+
+Reuse `prepareExecutionMCP` and the existing prepared operation across supported start/load/resume/reset/reconfiguration paths. It already pairs ephemeral delivery with safe accepted-setup metadata. Preserve process-generation guards, startup/prompt lock ordering, deadlines, capability-based deferral, and caller cancellation. An unsupported live change remains deferred until an actual process start; tests must not treat a same-process acknowledgement as new CLI configuration delivery.
+
+Audit rows make existing `AuthorizeSharedSecretTaskUse` apply to prompts and terminals. Preserve the original prompt/exec action when coordinator permission selection upgrades its scope to `workspace.manage`; the higher scope must not bypass Shared-secret checks. Check authenticated internal/recovery entry paths explicitly instead of relying on identity-less bypasses. Existing transcript access, repository grants, deleted-secret owner exception, and task-wide historical exposure remain unchanged. Removing an MCP selection does not erase exposure.
+
+### Automation preflight
+
+Extend `lifecycleAutomationCredentialValidator.ValidateAutomationCredentials` and its lifecycle request with the automation MCP contribution. Use saved creator authority and the same effective-selection traversal in validation-only mode at enabled-save, enablement, and launch. Before a run exists, use the automation's profile/repository/definition selections; at launch also use the actual target task/session where applicable. Represent the actual target as a typed context containing both task and session IDs; an explicitly empty target suppresses stale saved target pointers when creating a new task. Only reuse-thread validation without a bound target may fall back to the saved continuation task. A normal-task template contributes only when creating a task; existing targets use their own selections. Known continuations and reserved retries include the actual session, including its exclusions and selections. Preserve existing process-bound selection semantics; preflight success is not lasting authorization.
+
+The delivery path rechecks authority and supplies a real run ID. Owner-only MCP secrets do not gain per-automation grants in this phase. Personal profile choices remain keyed to profile inputs and cannot override an MCP input with a matching name. Membership/creator changes between validation and execution must be caught at delivery. Workspace-less legacy/probe paths cannot obtain catalog Shared bindings.
+
+### Management, references, and UI
+
+Apply separate catalog read and management authorizers at the service boundary. Read retains workspace reach; create/update/delete and marketplace installation require `secret.manage`, including edits that only change command, URL, transport, or plaintext configuration. Reuse native workspace decisions and authentication-disabled handling. Keep task/session selection authorization separate. Org administrator status does not supply private-workspace reach.
+
+Extend `backendapp.secretReferenceChecker` to enumerate catalog bindings, reuse workspace redaction for inaccessible targets, and include MCP references in normal delete conflicts. Keep usage rows on forced deletion. Update frontend reference presentation for the MCP reference kind.
+
+Reuse `useWorkspaceSecretOptions`, `MCPSecretSelect`, existing settings surfaces, and authoritative workspace decisions. Label Shared ownership and use policy; show definitions read-only without management scope and reject stale direct mutations in the backend. Preserve selected missing references, shared Save ownership, keyboard access, and wrapping/touch geometry. Localize copy in all supported locales. Render safe MCP/input failure reasons without raw store errors, values, full URLs, headers, or arguments. For `failure_code: secret_resolution_failed`, the existing persisted `failure_summary` carries JSON with only `runtime_name` and `input_name`. The UI translates those safe fields; legacy or malformed summaries use the generic localized reason. Other failure codes retain their existing representation. No new settings panel or credential editor is needed.
+
+### Compatibility and verification boundary
+
+Successful existing personal references retain their identity and scope. Two intentional behavior changes apply: catalog mutation requires `secret.manage`, and an unresolved selected bound credential fails the whole operation instead of silently dropping one MCP. Public docs explain both compatibility changes. No automatic rebind, ownership migration, grant, new configuration, dependency, or schema is introduced. Older binaries do not enforce the new runtime boundary; downgrade is a loss of enforcement, not an accepted rollout strategy.
+
+The scenario matrix and exact commands in the plan distinguish static source evidence, new regression expectations, isolated rendered/E2E evidence, and conditional Kubernetes verification. Real shared-dev settings and schedules remain untouched by this package.

@@ -1118,6 +1118,37 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 			return
 		}
 	}
+	// A native idle terminal is only authoritative for the turn that produced
+	// it. A canonical output turn may advance the workflow immediately; an
+	// ordinary turn still owns normal readiness but has no proof for that
+	// advancement; anything else is a delayed terminal and must not close or
+	// complete a successor.
+	nativeAsyncOwned := false
+	if data.NativeAsyncCompletion {
+		switch s.nativeAsyncTerminalDisposition(ctx, data, turnAtEventFire) {
+		case nativeAsyncTerminalStale:
+			if turnAtEventFire == "" {
+				// No active turn exists to protect. Preserve ordinary readiness
+				// (queue and clarification settlement) without claiming workflow
+				// advancement.
+				nativeAsyncOwned = true
+				break
+			}
+			s.markReadyTurnForTerminal(
+				data.SessionID, data.AgentExecutionID, data.PromptGeneration,
+				"", data.DeliveryStreamID, data.DeliverySequence, true,
+			)
+			s.logger.Debug("dropping native asynchronous completion that does not own the active turn",
+				zap.String("task_id", data.TaskID),
+				zap.String("session_id", data.SessionID),
+				zap.String("turn_id", turnAtEventFire),
+				zap.String("delivery_stream_id", data.DeliveryStreamID),
+				zap.Uint64("delivery_sequence", data.DeliverySequence))
+			return
+		case nativeAsyncTerminalCanonical, nativeAsyncTerminalOrdinary:
+			nativeAsyncOwned = true
+		}
+	}
 
 	// A turn completed successfully — clear any transient retry budget so a
 	// later, unrelated provider overload starts its backoff fresh at attempt 1.
@@ -1128,7 +1159,10 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 	// this same completion is published (and processed) after this handler
 	// returns, by which point completeTurnForSession below has already
 	// removed it from activeTurns. See markReadyTurn's doc comment.
-	s.markReadyTurn(data.SessionID, data.AgentExecutionID, data.PromptGeneration, turnAtEventFire)
+	s.markReadyTurnForTerminal(
+		data.SessionID, data.AgentExecutionID, data.PromptGeneration, turnAtEventFire,
+		data.DeliveryStreamID, data.DeliverySequence, false,
+	)
 	if err := s.settleManagedInputTurn(
 		ctx, data.TaskID, data.SessionID, turnAtEventFire, data.AgentExecutionID,
 		messagequeue.ManagedInputStateCompleted, "",
@@ -1190,7 +1224,14 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 		return
 	}
 
-	if s.drainQueuedBeforeWorkflowTransition(completionCtx, data.TaskID, data.SessionID, session) {
+	drainCtx := completionCtx
+	if nativeAsyncOwned {
+		// A native idle terminal has no submission-bound delivery effect. Queued
+		// input keeps its existing priority and must not wait on that missing
+		// binding before workflow evaluation.
+		drainCtx = withoutWorkflowEffect(completionCtx)
+	}
+	if s.drainQueuedBeforeWorkflowTransition(drainCtx, data.TaskID, data.SessionID, session) {
 		return
 	}
 	settlementCtx := context.WithoutCancel(completionCtx)
@@ -1218,6 +1259,7 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 		// Uses the engine when available; falls back to legacy evaluation.
 		// The ViaEngine method handles setSessionWaitingForInput internally when no transition occurs.
 		transitionCtx := agentCompletionTransitionAttribution(completionCtx, data)
+		transitionCtx, _ = s.nativeAsyncStepCompletionContext(transitionCtx, data, turnAtEventFire, session)
 		cause := turnCompletionCauseAgentTurn
 		if data.DeliveryOutcome == string(models.DeliverySubmissionCancelled) {
 			cause = turnCompletionCauseUserCancellation

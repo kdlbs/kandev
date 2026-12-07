@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
 	automationpkg "github.com/kandev/kandev/internal/automation"
 	"github.com/kandev/kandev/internal/secrets"
@@ -28,7 +29,12 @@ type secretAutomationReferenceReader interface {
 	GetAutomation(context.Context, string) (*automationpkg.Automation, error)
 }
 
+type secretMCPCatalogReferenceReader interface {
+	ListMCPServerDefinitions(context.Context, string) ([]*mcpconfig.MCPServerDefinition, error)
+}
+
 type secretReferenceChecker struct {
+	mcpCatalog         secretMCPCatalogReferenceReader
 	agents             secretAgentReferenceReader
 	tasks              secretTaskReferenceReader
 	automations        secretAutomationReferenceReader
@@ -56,7 +62,12 @@ func (c secretReferenceChecker) list(ctx context.Context, id string) ([]secrets.
 	if err != nil {
 		return nil, err
 	}
-	return append(refs, automationRefs...), nil
+	refs = append(refs, automationRefs...)
+	mcpRefs, err := c.mcpReferences(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return append(refs, mcpRefs...), nil
 }
 
 func (c secretReferenceChecker) agentReferences(ctx context.Context, id string) ([]secrets.Reference, error) {

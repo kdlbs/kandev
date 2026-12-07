@@ -88,14 +88,15 @@ func (f *pluginExecutorInventoryStoreFake) CheckpointPluginExecutorInventory(_ c
 		return err
 	}
 	inventory.Revision = record.ExpectedPluginExecutorRevision + 1
-	data, err = json.Marshal(map[string]interface{}{MetadataKeyPluginExecutor: inventory})
+	data, err = json.Marshal(inventory)
 	if err != nil {
 		return err
 	}
-	copy.Metadata = make(map[string]interface{})
-	if err := json.Unmarshal(data, &copy.Metadata); err != nil {
+	var envelope map[string]interface{}
+	if err := json.Unmarshal(data, &envelope); err != nil {
 		return err
 	}
+	copy.Metadata[MetadataKeyPluginExecutor] = envelope
 	f.record = &copy
 	record.UpdatedAt = copy.UpdatedAt
 	record.Metadata = copy.Metadata
@@ -218,6 +219,12 @@ func TestPluginExecutorRestartRecovery(t *testing.T) {
 		t.Fatalf("recovered instances = %#v", instances)
 	}
 	defer instances[0].Client.Close()
+	if remote, _ := instances[0].Metadata[MetadataKeyIsRemote].(bool); !remote {
+		t.Fatalf("recovered instance metadata %q = %v, want true", MetadataKeyIsRemote, instances[0].Metadata[MetadataKeyIsRemote])
+	}
+	if remote, _ := store.record.Metadata[MetadataKeyIsRemote].(bool); !remote {
+		t.Fatalf("stored record metadata %q = %v, want true", MetadataKeyIsRemote, store.record.Metadata[MetadataKeyIsRemote])
+	}
 	if !instances[0].CopilotNativeSessionEvents {
 		t.Fatal("recovered plugin instance lost the adopted native subscription state")
 	}

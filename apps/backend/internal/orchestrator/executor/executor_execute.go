@@ -2289,6 +2289,7 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 		if err != nil {
 			return nil, err
 		}
+		persistedEnvironmentID := session.TaskEnvironmentID
 		assignLaunchTaskEnvironmentID(session, existingEnv)
 
 		// A sibling can be prepared while the elected materializer is still
@@ -2431,8 +2432,14 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 			req.Attachments = opts.Attachments
 		}
 
+		// Compare the stored binding when a new Office session selects its task's
+		// existing workspace before the launch persists that binding.
+		admissionSession := *session
+		if persistedEnvironmentID == "" && existingEnv != nil && existingEnv.TaskID == task.ID {
+			admissionSession.TaskEnvironmentID = ""
+		}
 		var recoveryAdmission *worktree.RecoveryAdmission
-		recoveryAdmission, err = e.admitSelectedWorktreeRecovery(ctx, task.ID, session, existingEnv, req.ExecutorType, false, 0, true)
+		recoveryAdmission, err = e.admitSelectedWorktreeRecovery(ctx, task.ID, &admissionSession, existingEnv, req.ExecutorType, false, 0, true)
 		if err != nil {
 			return nil, err
 		}
@@ -3162,6 +3169,11 @@ func (e *Executor) durableStateKeepHashes(ctx context.Context, session *models.T
 // or repo-less tasks it has length <=1 and the legacy single-repo path runs unchanged.
 func (e *Executor) buildLaunchAgentRequest(ctx context.Context, task *v1.Task, session *models.TaskSession, agentProfileID, executorID, prompt string, repoInfo *repoInfo, allRepos []*repoInfo, workspaceReuseRequired bool, existingEnv *models.TaskEnvironment) (*LaunchAgentRequest, executorConfig, error) {
 	metadata := cloneMetadata(task.Metadata)
+	for key := range metadata {
+		if lifecycle.IsRuntimeSecretMetadataKey(key) {
+			delete(metadata, key)
+		}
+	}
 	if session.ExecutorProfileID != "" {
 		if metadata == nil {
 			metadata = make(map[string]interface{})

@@ -1148,6 +1148,7 @@ type routeParams struct {
 	taskRepo                      *sqliterepo.Repository
 	officeRepo                    *officesqlite.Repository
 	analyticsRepo                 analyticsrepository.Repository
+	usageHistoryControl           *usageHistoryProjectionControl
 	orchestratorSvc               *orchestrator.Service
 	lifecycleMgr                  *lifecycle.Manager
 	llmProxyBroker                *brokerllm.Broker
@@ -1923,7 +1924,7 @@ func registerTaskRoutes(
 		processHandlers.SetTerminalService(p.services.Terminal)
 	}
 	taskhandlers.RegisterWorkspaceFileRoutes(p.router, processHandlers)
-	analyticshandlers.RegisterStatsRoutes(p.router, p.analyticsRepo, p.taskSvc, p.log)
+	analyticshandlers.RegisterStatsRoutes(p.router, p.analyticsRepo, p.taskSvc, p.log, p.features.UsageHistory)
 	agenthandlers.RegisterShellRoutes(p.router, p.lifecycleMgr, p.log)
 	if p.services.Share != nil {
 		p.services.Share.RegisterRoutes(p.router)
@@ -1944,6 +1945,7 @@ func configureMCPServices(
 	}
 	mcpCatalog := mcpconfig.NewCatalogService(catalogRepo)
 	mcpCatalog.SetWorkspaceAuthorizer(p.taskSvc.AuthorizeWorkspaceAccess)
+	configureMCPCatalogAuthority(p, mcpCatalog)
 	selectionRepo, ok := p.agentSettingsRepo.(mcpconfig.SelectionRepository)
 	if !ok {
 		return catalogRepo, mcpCatalog, nil
@@ -2017,6 +2019,7 @@ func registerSecondaryRoutes(
 		p.taskSvc.AuthorizeWorkspaceAccess,
 		marketplace,
 		mcpSelectionService,
+		func(catalog *mcpconfig.CatalogService) { configureMCPCatalogAuthority(p, catalog) },
 	)
 	p.log.Debug("Registered Agent Settings handlers (HTTP)")
 
@@ -2269,6 +2272,7 @@ func registerSecondaryRoutes(
 		p.router, p.agentSettingsController, p.runtimeUpdateNotifier, p.e2eRuntimeUpdateHooks, p.log,
 	)
 	registerE2EStartupPageFixtureRoute(p.router, p.log)
+	registerE2EUsageHistoryRoutes(p.router, p.taskSvc, p.analyticsRepo, p.dbPool, p.usageHistoryControl)
 	registerE2ECapacityRetryClockRoutes(p.router, p.services.capacityRetryClock)
 
 	if officetestharness.Enabled() {

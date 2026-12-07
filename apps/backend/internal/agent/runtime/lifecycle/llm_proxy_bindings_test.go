@@ -43,13 +43,13 @@ func TestResolveConfiguredLLMProxyIntentRequiresQualification(t *testing.T) {
 		WorkspaceID: "ws-1",
 		ExecutorProfileConfig: map[string]string{
 			"auth_mode": "managed",
-			remoteauth.LLMProxyBindingsConfigKey: `{"codex-acp": {"mode": "a1_static", "credentials": [
+			remoteauth.LLMProxyBindingsConfigKey: `{"codex-app-server": {"mode": "a1_static", "credentials": [
 				{"route_id": "/openai", "secret_id": "secret-1"}]}}`,
 		},
 		AgentAuthMode:         authmode.Managed,
 		AgentAuthModeExplicit: true,
 	}
-	err := manager.resolveConfiguredLLMProxyIntent(req, agents.NewCodexACP())
+	err := manager.resolveConfiguredLLMProxyIntent(req, agents.NewCodexAppServer(true))
 	require.Error(t, err)
 	require.Nil(t, req.LLMProxy)
 	require.Contains(t, err.Error(), "qualified")
@@ -152,14 +152,49 @@ func TestResolveConfiguredLLMProxyIntentHandleForcesA2(t *testing.T) {
 func TestValidateLLMProxyAdapterRuntime(t *testing.T) {
 	t.Parallel()
 
-	agent := &qualifiedCodexAgent{CodexACP: agents.NewCodexACP()}
+	agent := agents.NewCodexACP()
 	intent := &llmproxy.Intent{Adapter: llmproxy.AdapterCodexACP}
-	require.NoError(t, validateLLMProxyAdapterRuntime(intent, agent, "2.12.1"))
-	require.NoError(t, validateLLMProxyAdapterRuntime(intent, agent, "2.13.0"))
-	require.Error(t, validateLLMProxyAdapterRuntime(intent, agent, "2.11.9"))
-	require.Error(t, validateLLMProxyAdapterRuntime(intent, agent, ""))
+	evidence := func(version string) agents.AgentProxyRuntimeEvidence {
+		return agents.AgentProxyRuntimeEvidence{Package: "@agentclientprotocol/codex-acp", Version: version}
+	}
+	require.NoError(t, validateLLMProxyAdapterRuntime(intent, agent, evidence("2.12.1")))
+	require.NoError(t, validateLLMProxyAdapterRuntime(intent, agent, evidence("2.13.0")))
+	require.Error(t, validateLLMProxyAdapterRuntime(intent, agent, evidence("2.11.9")))
+	require.Error(t, validateLLMProxyAdapterRuntime(intent, agent, evidence("")))
+	require.Error(t, validateLLMProxyAdapterRuntime(intent, agent, evidence("not-semver")))
+	require.Error(t, validateLLMProxyAdapterRuntime(intent, agent,
+		agents.AgentProxyRuntimeEvidence{Package: "@openai/codex", Version: "0.172.0"}))
 	require.Error(t, validateLLMProxyAdapterRuntime(
-		&llmproxy.Intent{Adapter: llmproxy.AdapterClaude}, agent, "2.12.1"))
+		&llmproxy.Intent{Adapter: llmproxy.AdapterClaude}, agent, evidence("2.12.1")))
+}
+
+func TestValidateLLMProxyAdapterRuntimeUsesSelectedOpenCodeFamily(t *testing.T) {
+	t.Parallel()
+
+	agent := agents.NewOpenCodeACP()
+	intent := &llmproxy.Intent{Adapter: llmproxy.AdapterOpenCode}
+	v1 := agents.AgentProxyRuntimeEvidence{Package: "opencode-ai", Version: "1.19.6", Family: "v1"}
+	v2 := agents.AgentProxyRuntimeEvidence{Package: "@opencode/cli", Version: "2.4.2", Family: "v2"}
+	require.NoError(t, validateLLMProxyAdapterRuntime(intent, agent, v1))
+	require.NoError(t, validateLLMProxyAdapterRuntime(intent, agent, v2))
+	// Cross-family evidence cannot satisfy the selected family.
+	require.Error(t, validateLLMProxyAdapterRuntime(intent, agent,
+		agents.AgentProxyRuntimeEvidence{Package: "opencode-ai", Version: "1.19.6", Family: "v2"}))
+	require.Error(t, validateLLMProxyAdapterRuntime(intent, agent,
+		agents.AgentProxyRuntimeEvidence{Package: "@opencode/cli", Version: "2.4.2", Family: "v1"}))
+	require.Error(t, validateLLMProxyAdapterRuntime(intent, agent,
+		agents.AgentProxyRuntimeEvidence{Package: "opencode-ai", Version: "1.19.6"}))
+	require.Error(t, validateLLMProxyAdapterRuntime(intent, agent,
+		agents.AgentProxyRuntimeEvidence{Package: "opencode-ai", Version: "1.18.0", Family: "v1"}))
+}
+
+func TestValidateLLMProxyAdapterRuntimeKeepsOMPGated(t *testing.T) {
+	t.Parallel()
+
+	agent := agents.NewOmpACP()
+	intent := &llmproxy.Intent{Adapter: llmproxy.AdapterOMP}
+	require.Error(t, validateLLMProxyAdapterRuntime(intent, agent,
+		agents.AgentProxyRuntimeEvidence{Version: "19.4.7", Native: true}))
 }
 
 func TestRestoreAcceptedLLMProxyIntentFromExecution(t *testing.T) {
@@ -331,4 +366,41 @@ func TestRestoreAcceptedLLMProxyIntentFromStoppedRecord(t *testing.T) {
 	require.NotNil(t, req.LLMProxy)
 	require.Equal(t, llmproxy.ModeA2, req.LLMProxy.Mode)
 	require.Equal(t, "secret-1", req.LLMProxy.Credentials[0].SecretID)
+}
+
+func TestResolveConfiguredLLMProxyIntentForQualifiedAgents(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name    string
+		agent   agents.Agent
+		routeID string
+		adapter llmproxy.AdapterID
+	}{
+		{"codex", agents.NewCodexACP(), "/openai", llmproxy.AdapterCodexACP},
+		{"claude", agents.NewClaudeACP(), "/anthropic", llmproxy.AdapterClaude},
+		{"opencode", agents.NewOpenCodeACP(), "/opencode/openai", llmproxy.AdapterOpenCode},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			manager := &Manager{}
+			req := &LaunchRequest{
+				WorkspaceID: "ws-1",
+				ExecutorProfileConfig: map[string]string{
+					"auth_mode": "managed",
+					remoteauth.LLMProxyBindingsConfigKey: `{"` + tc.agent.ID() + `": {"mode": "a1_static", "credentials": [
+						{"route_id": "` + tc.routeID + `", "secret_id": "secret-1"}]}}`,
+				},
+				AgentAuthMode:         authmode.Managed,
+				AgentAuthModeExplicit: true,
+			}
+			require.NoError(t, manager.resolveConfiguredLLMProxyIntent(req, tc.agent))
+			require.NotNil(t, req.LLMProxy)
+			require.Equal(t, tc.adapter, req.LLMProxy.Adapter)
+			require.Len(t, req.LLMProxy.Routes, 1)
+			require.Equal(t, tc.routeID, req.LLMProxy.Routes[0].ID)
+		})
+	}
 }

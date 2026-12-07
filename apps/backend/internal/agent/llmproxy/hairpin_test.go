@@ -425,7 +425,9 @@ func TestLLMProxyHairpinGatewayPathAndAuth(t *testing.T) {
 	}
 	captured := make(chan capturedRequest, 1)
 	upstream := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		captured <- capturedRequest{path: r.URL.Path, auth: r.Header.Get("Authorization")}
+		if r.URL.Path != "/base/ready" {
+			captured <- capturedRequest{path: r.URL.Path, auth: r.Header.Get("Authorization")}
+		}
 		_, _ = io.WriteString(w, "ok")
 	}))
 	defer upstream.Close()
@@ -464,6 +466,9 @@ func TestLLMProxyHairpinGatewayPathAndAuth(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer fixture.broker.StopTunnel(fixture.owner)
+	waitFor(t, func() bool {
+		return probeLLMProxyStatus(helper.Endpoint(), nonce, "/gateway/acme/ready") == http.StatusOK
+	})
 	req, _ := http.NewRequest(http.MethodGet, helper.Endpoint()+"/gateway/acme/models", nil)
 	req.Header.Set("Authorization", "Bearer "+nonce)
 	resp, err := http.DefaultClient.Do(req)
