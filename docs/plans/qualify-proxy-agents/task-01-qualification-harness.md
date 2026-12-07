@@ -151,7 +151,11 @@ Implemented on 2026-12-06.
   nested MCP auth stores.
 - The runner owns only a new scratch subdirectory and writes evidence under a
   new run ID. Pre-existing scratch paths and stale evidence are regression
-  tests.
+  tests. Its mount namespace binds `/tmp`, `/var/tmp`, and `/dev/shm` to the
+  audited case temp root; a confined-write control proves absolute temp writes
+  remain auditable.
+- SQLite scans fail the audit on snapshot, table-list, column, row, and
+  iteration errors; a corrupt-store control covers the incomplete read.
 - Verification:
   - `node --check scripts/qualify-proxy-agents.mjs` passed.
   - `go test -tags 'fts5 e2e' ./internal/agentctl/server/adapter/e2e

@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -276,6 +277,7 @@ func isSQLiteBytes(data []byte) bool {
 func (s *qualificationScanner) scanSQLite(report *qualificationScanReport, root qualificationScanRoot, rootAbs, path string) {
 	dir, err := os.MkdirTemp("", "kandev-qualification-sqlite-")
 	if err != nil {
+		report.Unreadable = append(report.Unreadable, sanitizedScanPath(rootAbs, path)+" (sqlite snapshot directory)")
 		return
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
@@ -311,9 +313,17 @@ func (s *qualificationScanner) scanSQLite(report *qualificationScanReport, root 
 	var tables []string
 	for rows.Next() {
 		var name string
-		if scanErr := rows.Scan(&name); scanErr == nil {
-			tables = append(tables, name)
+		if scanErr := rows.Scan(&name); scanErr != nil {
+			report.Unreadable = append(report.Unreadable, sanitizedScanPath(rootAbs, path)+" (sqlite table list read)")
+			_ = rows.Close()
+			return
 		}
+		tables = append(tables, name)
+	}
+	if err := rows.Err(); err != nil {
+		report.Unreadable = append(report.Unreadable, sanitizedScanPath(rootAbs, path)+" (sqlite table list iteration)")
+		_ = rows.Close()
+		return
 	}
 	_ = rows.Close()
 	for _, table := range tables {
@@ -339,9 +349,17 @@ func (s *qualificationScanner) scanSQLiteTable(
 		var name, columnType string
 		var notNull, primaryKey int
 		var defaultValue any
-		if scanErr := columns.Scan(&cid, &name, &columnType, &notNull, &defaultValue, &primaryKey); scanErr == nil {
-			names = append(names, name)
+		if scanErr := columns.Scan(&cid, &name, &columnType, &notNull, &defaultValue, &primaryKey); scanErr != nil {
+			report.Unreadable = append(report.Unreadable, sanitizedScanPath(rootAbs, path)+" (sqlite column read)")
+			_ = columns.Close()
+			return
 		}
+		names = append(names, name)
+	}
+	if err := columns.Err(); err != nil {
+		report.Unreadable = append(report.Unreadable, sanitizedScanPath(rootAbs, path)+" (sqlite column iteration)")
+		_ = columns.Close()
+		return
 	}
 	_ = columns.Close()
 	if len(names) == 0 {
@@ -365,7 +383,8 @@ func (s *qualificationScanner) scanSQLiteTable(
 	}
 	for values.Next() {
 		if scanErr := values.Scan(pointers...); scanErr != nil {
-			continue
+			report.Unreadable = append(report.Unreadable, sanitizedScanPath(rootAbs, path)+" (sqlite row read)")
+			return
 		}
 		for _, value := range scanTargets {
 			var data []byte
@@ -389,6 +408,9 @@ func (s *qualificationScanner) scanSQLiteTable(
 				}
 			}
 		}
+	}
+	if err := values.Err(); err != nil {
+		report.Unreadable = append(report.Unreadable, sanitizedScanPath(rootAbs, path)+" (sqlite row iteration)")
 	}
 }
 
@@ -597,5 +619,43 @@ func TestLLMProxyQualificationScannerNestedMCPAuth(t *testing.T) {
 	}
 	if len(report.Matches) == 0 {
 		t.Fatal("nested MCP auth credential was not detected")
+	}
+}
+
+// TestLLMProxyQualificationScannerRejectsCorruptSQLite covers a damaged
+// native database that cannot be fully read.
+func TestLLMProxyQualificationScannerRejectsCorruptSQLite(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "state.db")
+	data := append([]byte("SQLite format 3\x00"), bytes.Repeat([]byte{0x7f}, 256)...)
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	report, err := newQualificationScanner([]qualificationScanRoot{{Kind: "state", Path: root}}, []string{"sk-unused-control"}).scan("corrupt-sqlite")
+	if err == nil || report.Complete() {
+		t.Fatalf("corrupt SQLite store passed the audit: %s", report.Summary())
+	}
+}
+
+// TestLLMProxyQualificationWriteConfinement proves absolute temp paths used
+// by a CLI remain inside the audited case root under the runner's mount
+// namespace.
+func TestLLMProxyQualificationWriteConfinement(t *testing.T) {
+	if os.Getenv("KANDEV_QUALIFY_CONFINED_WRITE") != "1" {
+		t.Skip("write confinement is only exercised by the isolated runner")
+	}
+	root := filepath.Join(os.Getenv(qualifyRootEnv), "tmp")
+	name := "kandev-confinement-" + strconv.FormatInt(time.Now().UnixNano(), 10)
+	for _, directory := range []string{"/tmp", "/var/tmp", "/dev/shm"} {
+		if _, err := os.Stat(directory); err != nil {
+			continue
+		}
+		target := filepath.Join(directory, name)
+		if err := os.WriteFile(target, []byte("confined"), 0o600); err != nil {
+			t.Fatalf("write through %s: %v", directory, err)
+		}
+		if _, err := os.Stat(filepath.Join(root, name)); err != nil {
+			t.Fatalf("%s write escaped the audited root: %v", directory, err)
+		}
 	}
 }

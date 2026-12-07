@@ -191,10 +191,7 @@ func codexProxyShellExcludes(current any) []string {
 	case []string:
 		exclude = append(exclude, values...)
 	}
-	for index := 0; index <= 8; index++ {
-		exclude = append(exclude, fmt.Sprintf("CODEX_ACP_PROVIDER_HEADER_%d", index))
-	}
-	exclude = append(exclude, "OPENAI_API_KEY", "CODEX_API_KEY", "KANDEV_LLM_PROXY_NONCE")
+	exclude = append(exclude, agents.CodexProxyShellEnvironmentExcludes()...)
 	return uniqueStrings(exclude)
 }
 

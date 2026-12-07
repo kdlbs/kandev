@@ -166,15 +166,26 @@ func (a *CodexACP) Runtime() *RuntimeConfig {
 	}
 }
 
+// CodexProxyShellEnvironmentExcludes returns the fixed exclusion set shared
+// by the durable config overlay and the agentctl launch overlay. The ACP
+// bridge passes the gateway nonce to Codex through CODEX_ACP_PROVIDER_HEADER_*
+// variables.
+func CodexProxyShellEnvironmentExcludes() []string {
+	names := make([]string, 0, 12)
+	for index := 0; index <= 8; index++ {
+		names = append(names, fmt.Sprintf("CODEX_ACP_PROVIDER_HEADER_%d", index))
+	}
+	return append(names, "OPENAI_API_KEY", "CODEX_API_KEY", "KANDEV_LLM_PROXY_NONCE")
+}
+
 // mergeCodexShellEnvironmentExcludes keeps proxy control credentials out of
-// shell snapshots and tool subprocess environments. The ACP bridge passes the
-// gateway nonce to Codex through CODEX_ACP_PROVIDER_HEADER_* variables.
+// shell snapshots and tool subprocess environments.
 func mergeCodexShellEnvironmentExcludes(values map[string]interface{}) {
 	policy, _ := values["shell_environment_policy"].(map[string]interface{})
 	if policy == nil {
 		policy = map[string]interface{}{}
 	}
-	exclude := make([]string, 0, 10)
+	exclude := make([]string, 0, 16)
 	switch current := policy["exclude"].(type) {
 	case []interface{}:
 		for _, item := range current {
@@ -185,11 +196,17 @@ func mergeCodexShellEnvironmentExcludes(values map[string]interface{}) {
 	case []string:
 		exclude = append(exclude, current...)
 	}
-	for index := 1; index <= 8; index++ {
-		exclude = append(exclude, fmt.Sprintf("CODEX_ACP_PROVIDER_HEADER_%d", index))
+	exclude = append(exclude, CodexProxyShellEnvironmentExcludes()...)
+	seen := make(map[string]struct{}, len(exclude))
+	unique := exclude[:0]
+	for _, name := range exclude {
+		if _, ok := seen[name]; ok {
+			continue
+		}
+		seen[name] = struct{}{}
+		unique = append(unique, name)
 	}
-	exclude = append(exclude, "OPENAI_API_KEY", "CODEX_API_KEY", "KANDEV_LLM_PROXY_NONCE")
-	policy["exclude"] = exclude
+	policy["exclude"] = unique
 	values["shell_environment_policy"] = policy
 }
 

@@ -240,8 +240,8 @@ record for every row, and Task 08 uses Task 07's qualified matrix.
   snapshots. Claude and the OpenCode Anthropic route used the production
   `x-api-key` contract, and the Codex gateway case preserved its registered
   base path. OpenCode V2 ran the real V2 runtime and plugin layer and waited
-  for plugin readiness. The final run-scoped matrix
-  `run-1796607748849-0a0631f056c6` reported `failed: false`, exact route
+  for plugin readiness. The mount namespace confines absolute temp writes to the audited case root, and OpenCode declarations use the staged candidate version. The final run-scoped matrix
+  `run-1796612182420-1cb606050ba0` reported `failed: false`, exact route
   sets, and all required checks.
 - Streaming controls prove buffered text and missing completion fail closed.
   The scanner follows and checks symlinks, fails on unauditable stores, and

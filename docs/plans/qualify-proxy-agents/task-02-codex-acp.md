@@ -116,8 +116,9 @@ Passed on 2026-12-06 for the catalogue candidate
   provider credentials from shell snapshots.
 - The harness now captures the actual first and replacement nonces from the
   manager seam. It asserts both stay out of the child environment, upstream
-  requests, and every audited store, and rejects the first nonce on the
-  replacement proxy. A seeded native-metadata leak control must fail.
+  requests, and every audited store; rejects the first nonce while the
+  replacement proxy is still live; and removes the first home before the
+  replacement starts. A seeded native-metadata leak control must fail.
 - `node scripts/qualify-codex-acp-auth.mjs` still passed its gateway,
   ephemeral API-key, and deliberate unsafe API-key control scenarios.
 

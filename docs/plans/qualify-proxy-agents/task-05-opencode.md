@@ -117,9 +117,9 @@ Both families passed independently on 2026-12-06.
   matrix, retained `XDG_DATA_HOME`, and clean audits.
 - The provider overlay used the V1 `options` / V2 `settings` shapes from the
   production typed adapter. The V2 case selected the real V2 runtime and
-  plugin inputs, asserted the composed child `OPENCODE_CONFIG_CONTENT`
-  contained the V2 provider layer and plugin entry, and waited for plugin
-  readiness. The retained XDG data contained only the OpenCode session
+  plugin inputs, bound both declarations to the staged candidate version,
+  asserted the composed child `OPENCODE_CONFIG_CONTENT` contained the V2
+  provider layer and plugin entry, and waited for plugin readiness. The retained XDG data contained only the OpenCode session
   database; no auth or MCP credential store was written.
 - `/opencode/anthropic` used the production `x-api-key` contract and `/v1`
   prefix; `/opencode/openai` used bearer and `/v1`.

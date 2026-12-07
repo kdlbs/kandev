@@ -39,7 +39,7 @@ const OMP_FLOOR = "19.4.7";
 const CASES = {
   harness: {
     id: "harness",
-    test: "TestLLMProxyQualification(Harness|Scanner|ScannerSQLite|StreamingControls|ScannerRejectsUnauditableStore|BufferedTextFailsClosed)",
+    test: "TestLLMProxyQualification(Harness|Scanner|ScannerSQLite|StreamingControls|ScannerRejectsUnauditableStore|BufferedTextFailsClosed|ScannerRejectsCorruptSQLite|WriteConfinement)",
     required: true,
     expectedRecords: 1,
     expectedRoutes: ["controls"],
@@ -55,7 +55,7 @@ const CASES = {
     required: true,
     expectedRecords: 2,
     expectedRoutes: ["/openai", "/gateway/qualification"],
-    requiredChecks: ["first_turn_streamed", "replacement_streamed", "native_session_identity", "native_history_loaded", "stale_nonce_rejected", "overlay_cleanup", "complete_audits", "debug_logs_present"],
+    requiredChecks: ["first_turn_streamed", "replacement_streamed", "replacement_rejected_first_nonce", "native_session_identity", "native_history_loaded", "stale_nonce_rejected", "overlay_cleanup", "complete_audits", "debug_logs_present"],
     prepare: prepareNodeBridge,
   },
   "codex-app-server": {
@@ -76,7 +76,7 @@ const CASES = {
     required: true,
     expectedRecords: 1,
     expectedRoutes: ["/anthropic"],
-    requiredChecks: ["first_turn_streamed", "replacement_streamed", "native_session_identity", "native_history_loaded", "stale_nonce_rejected", "overlay_cleanup", "complete_audits", "debug_logs_present"],
+    requiredChecks: ["first_turn_streamed", "replacement_streamed", "replacement_rejected_first_nonce", "native_session_identity", "native_history_loaded", "stale_nonce_rejected", "overlay_cleanup", "complete_audits", "debug_logs_present"],
     prepare: prepareNodeBridge,
   },
   "opencode-v1": {
@@ -88,7 +88,7 @@ const CASES = {
     required: true,
     expectedRecords: 2,
     expectedRoutes: ["/opencode/openai", "/opencode/anthropic"],
-    requiredChecks: ["first_turn_streamed", "replacement_streamed", "native_session_identity", "native_history_loaded", "stale_nonce_rejected", "overlay_cleanup", "complete_audits", "debug_logs_present", "opencode_family_overlay"],
+    requiredChecks: ["first_turn_streamed", "replacement_streamed", "replacement_rejected_first_nonce", "native_session_identity", "native_history_loaded", "stale_nonce_rejected", "overlay_cleanup", "complete_audits", "debug_logs_present", "opencode_family_overlay"],
     prepare: prepareOpenCode,
   },
   "opencode-v2": {
@@ -100,7 +100,7 @@ const CASES = {
     required: true,
     expectedRecords: 2,
     expectedRoutes: ["/opencode/openai", "/opencode/anthropic"],
-    requiredChecks: ["first_turn_streamed", "replacement_streamed", "native_session_identity", "native_history_loaded", "stale_nonce_rejected", "overlay_cleanup", "complete_audits", "debug_logs_present", "opencode_family_overlay", "opencode_plugin_ready"],
+    requiredChecks: ["first_turn_streamed", "replacement_streamed", "replacement_rejected_first_nonce", "native_session_identity", "native_history_loaded", "stale_nonce_rejected", "overlay_cleanup", "complete_audits", "debug_logs_present", "opencode_family_overlay", "opencode_plugin_ready"],
     prepare: prepareOpenCode,
   },
   "omp-acp": {
@@ -381,9 +381,17 @@ const LOOPBACK_SETUP =
   "if command -v ip >/dev/null 2>&1; then ip link set lo up; elif command -v ifconfig >/dev/null 2>&1; then ifconfig lo up; else exit 1; fi";
 
 function isolationAvailable() {
-  const probe = run("unshare", ["-Urn", "--map-root-user", "sh", "-c", `${LOOPBACK_SETUP}; echo isolated`], {
-    timeout: 60_000,
-  });
+  const probe = run(
+    "unshare",
+    [
+      "-Urnm",
+      "--map-root-user",
+      "sh",
+      "-c",
+      `set -e; src=$(mktemp -d -p /run); mount --bind "$src" /tmp; mount --bind "$src" /var/tmp; [ ! -d /dev/shm ] || mount --bind "$src" /dev/shm; ${LOOPBACK_SETUP}; echo isolated`,
+    ],
+    { timeout: 60_000 },
+  );
   return probe.status === 0 && String(probe.stdout ?? "").includes("isolated");
 }
 
@@ -391,9 +399,22 @@ function isolatedRunner(binary, args, env, useIsolation) {
   if (!useIsolation) {
     return { command: binary, args, env };
   }
+  const caseRoot = env.KANDEV_QUALIFY_ROOT;
+  const writeRoot = path.join(caseRoot, "tmp");
+  fs.mkdirSync(writeRoot, { recursive: true });
   return {
     command: "unshare",
-    args: ["-Urn", "--map-root-user", "sh", "-c", `${LOOPBACK_SETUP}; exec "$@"`, "sh", binary, ...args],
+    args: [
+      "-Urnm",
+      "--map-root-user",
+      "sh",
+      "-c",
+      `set -e; src="$1"; shift; mount --bind "$src" /tmp; mount --bind "$src" /var/tmp; [ ! -d /dev/shm ] || mount --bind "$src" /dev/shm; ${LOOPBACK_SETUP}; exec "$@"`,
+      "sh",
+      writeRoot,
+      binary,
+      ...args,
+    ],
     env,
   };
 }
@@ -463,13 +484,13 @@ function main(argv = process.argv.slice(2)) {
     }
   }
   const scratchBase =
-    process.env.KANDEV_QUALIFY_SCRATCH || os.tmpdir();
+    process.env.KANDEV_QUALIFY_SCRATCH || os.homedir();
   fs.mkdirSync(scratchBase, { recursive: true });
   const scratchRoot = fs.mkdtempSync(path.join(scratchBase, "kandev-proxy-qualify-"));
-  const evidenceBase = options.evidenceDir || os.tmpdir();
-  fs.mkdirSync(evidenceBase, { recursive: true });
   const runId = `${Date.now()}-${crypto.randomBytes(6).toString("hex")}`;
-  const evidenceDir = path.join(evidenceBase, `run-${runId}`);
+  const evidenceDir = path.join(scratchRoot, "evidence");
+  const evidenceOutputBase = options.evidenceDir || os.homedir();
+  const evidenceOutputDir = path.join(evidenceOutputBase, `run-${runId}`);
   fs.mkdirSync(evidenceDir, { recursive: true });
 
   const isolate = options.isolate ? isolationAvailable() : false;
@@ -503,6 +524,7 @@ function main(argv = process.argv.slice(2)) {
       }
       const goTemp = path.join(scratchRoot, "go-tmp", caseId);
       fs.mkdirSync(goTemp, { recursive: true });
+      fs.mkdirSync(path.join(caseRoot, "tmp"), { recursive: true });
       const env = {
         ...vendorEnvironment(caseRoot),
         TMPDIR: goTemp,
@@ -515,6 +537,7 @@ function main(argv = process.argv.slice(2)) {
         KANDEV_QUALIFY_CASE_VERSION: prepared.runtimeVersion,
         KANDEV_DEBUG_AGENT_MESSAGES: "true",
         KANDEV_DEBUG_LOG_DIR: path.join(caseRoot, "logs"),
+        KANDEV_QUALIFY_CONFINED_WRITE: isolate ? "1" : "0",
       };
       if (caseSpec.commandEnv && prepared.command) {
         env[caseSpec.commandEnv] = prepared.command;
@@ -581,9 +604,10 @@ function main(argv = process.argv.slice(2)) {
   } finally {
     summary.completedAt = new Date().toISOString();
     summary.failed = failed;
-    const summaryPath = path.join(evidenceDir, "qualification-summary.json");
-    fs.writeFileSync(summaryPath, `${JSON.stringify(summary, null, 2)}\n`);
-    process.stdout.write(`evidence: ${summaryPath}\n`);
+    fs.writeFileSync(path.join(evidenceDir, "qualification-summary.json"), `${JSON.stringify(summary, null, 2)}\n`);
+    fs.mkdirSync(evidenceOutputBase, { recursive: true });
+    fs.cpSync(evidenceDir, evidenceOutputDir, { recursive: true, force: true });
+    process.stdout.write(`evidence: ${path.join(evidenceOutputDir, "qualification-summary.json")}\n`);
     if (!options.keep && fs.existsSync(scratchRoot)) {
       fs.rmSync(scratchRoot, { recursive: true, force: true });
     } else {

@@ -20,6 +20,7 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/server/adapter"
 	"github.com/kandev/kandev/internal/agentctl/server/config"
 	"github.com/kandev/kandev/internal/agentctl/server/process"
+	agenttypes "github.com/kandev/kandev/internal/agentctl/types"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types/llmproxy"
 	"github.com/kandev/kandev/internal/common/logger"
 	commonopencode "github.com/kandev/kandev/internal/common/opencode"
@@ -27,6 +28,7 @@ import (
 
 func runLLMProxyQualification(t *testing.T, spec proxyQualificationCase, routeID string) {
 	t.Helper()
+	spec = qualificationStagedSpec(spec)
 	startedAt := time.Now().UTC()
 	evidence := proxyQualificationEvidence{
 		RunID: os.Getenv("KANDEV_QUALIFY_RUN_ID"),
@@ -173,6 +175,12 @@ func runLLMProxyQualification(t *testing.T, spec proxyQualificationCase, routeID
 			{Kind: "workspace", Path: workspace}, {Kind: "logs", Path: logsRoot}, {Kind: "tmp", Path: tempRoot},
 		}, []string{keyOne, nonceOne}).Summary())
 	assertQualificationOverlayCleanup(t, homeOne)
+	if err := os.RemoveAll(homeOne); err != nil {
+		t.Fatalf("remove first-generation home before replacement: %v", err)
+	}
+	if _, err := os.Stat(homeOne); !os.IsNotExist(err) {
+		t.Fatalf("first-generation home is still available to the replacement: %v", err)
+	}
 
 	evidence.Checks["stale_nonce_rejected"] = qualificationStaleNonceRejected(t, proxyOne, fixture, 1, nonceOne)
 	evidence.Checks["overlay_cleanup"] = true
@@ -216,6 +224,10 @@ func runLLMProxyQualification(t *testing.T, spec proxyQualificationCase, routeID
 	}
 	evidence.Checks["native_history_loaded"] = true
 	evidence.Checks["replacement_upstream_auth_confined"] = true
+	if !qualificationStaleNonceRejected(t, proxyTwo, fixture, 2, nonceOne) {
+		t.Fatal("the first process nonce reached the live replacement proxy")
+	}
+	evidence.Checks["replacement_rejected_first_nonce"] = true
 	evidence.Checks["replacement_child_without_upstream_key"] = qualificationChildEnvironmentExcludes(t, managerTwo, spec.NonceEnvVar, keyTwo, nonceTwo)
 	evidence.Audits = append(evidence.Audits, scanQualificationRoots(t, "generation-2-live",
 		[]qualificationScanRoot{
@@ -224,9 +236,6 @@ func runLLMProxyQualification(t *testing.T, spec proxyQualificationCase, routeID
 		}, []string{keyOne, keyTwo, nonceOne, nonceTwo}).Summary())
 	stopQualificationManager(t, managerTwo)
 	evidence.Checks["replacement_stale_nonce_rejected"] = qualificationStaleNonceRejected(t, proxyTwo, fixture, 2, nonceTwo)
-	if !qualificationStaleNonceRejected(t, proxyTwo, fixture, 2, nonceOne) {
-		t.Fatal("the first process nonce reached the replacement proxy")
-	}
 	evidence.Audits = append(evidence.Audits, scanQualificationRoots(t, "generation-2-exit",
 		[]qualificationScanRoot{
 			{Kind: "home", Path: homeTwo}, {Kind: "state", Path: stateRoot},
@@ -793,4 +802,35 @@ func openCodeRuntimeValue(spec proxyQualificationCase) commonopencode.Runtime {
 		return commonopencode.Runtime{}
 	}
 	return *spec.OpenCodeRuntime
+}
+
+// qualificationStagedSpec binds the declared OpenCode runtime and plugin to
+// the catalogue candidate the runner actually installed.
+func qualificationStagedSpec(spec proxyQualificationCase) proxyQualificationCase {
+	version := strings.TrimSpace(os.Getenv(qualifyCaseVersionEnv))
+	if version == "" {
+		return spec
+	}
+	if spec.OpenCodeRuntime != nil {
+		runtime := *spec.OpenCodeRuntime
+		runtime.Version = version
+		spec.OpenCodeRuntime = &runtime
+	}
+	if spec.OpenCodePlugin != nil {
+		plugin := *spec.OpenCodePlugin
+		plugin.Version = version
+		spec.OpenCodePlugin = &plugin
+	}
+	return spec
+}
+
+func TestQualificationStagedSpecUsesCandidateVersion(t *testing.T) {
+	t.Setenv(qualifyCaseVersionEnv, "2.4.5")
+	spec := qualificationStagedSpec(proxyQualificationCase{
+		OpenCodeRuntime: &commonopencode.Runtime{Family: commonopencode.FamilyV2, Source: commonopencode.SourceManaged, Version: "2.4.2"},
+		OpenCodePlugin:  &agenttypes.OpenCodePluginRuntime{Family: "v2", Version: "2.4.2"},
+	})
+	if spec.OpenCodeRuntime.Version != "2.4.5" || spec.OpenCodePlugin.Version != "2.4.5" {
+		t.Fatalf("staged versions = %q/%q", spec.OpenCodeRuntime.Version, spec.OpenCodePlugin.Version)
+	}
 }

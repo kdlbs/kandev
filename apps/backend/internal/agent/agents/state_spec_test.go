@@ -169,6 +169,20 @@ approval_policy = "never"
 	if !foundHeader {
 		t.Fatalf("gateway header was not excluded from shell snapshots: %#v", excludes)
 	}
+	first := append([]interface{}(nil), excludes...)
+	mergedAgain, err := spec.EphemeralStoreConfig(merged)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var again map[string]interface{}
+	if err := toml.Unmarshal(mergedAgain, &again); err != nil {
+		t.Fatal(err)
+	}
+	againPolicy, _ := again["shell_environment_policy"].(map[string]interface{})
+	againExcludes, _ := againPolicy["exclude"].([]interface{})
+	if len(againExcludes) != len(first) {
+		t.Fatalf("exclude list grew on merge: %d -> %d", len(first), len(againExcludes))
+	}
 
 	replaced, err := spec.EphemeralStoreConfig([]byte(`cli_auth_credentials_store = "file"`))
 	if err != nil {

@@ -58,10 +58,12 @@ func (m *Manager) buildPromotedAgentCommand(
 	if err := validateLLMProxyAdapterRuntime(req.LLMProxy, agentConfig, proxyRuntimeEvidence(agentConfig, options)); err != nil {
 		return agentCommands{}, false, err
 	}
-	if err := validateLLMProxyBinaryOverride(
-		agentConfig, nil, m.profileLaunchWrapper(profile, agentConfig.ID()), execution.MetadataSnapshot(),
-	); err != nil {
-		return agentCommands{}, false, err
+	if req.LLMProxy != nil {
+		if err := validateLLMProxyBinaryOverride(
+			agentConfig, nil, m.profileLaunchWrapper(profile, agentConfig.ID()), execution.MetadataSnapshot(),
+		); err != nil {
+			return agentCommands{}, false, err
+		}
 	}
 	cmds, err := m.buildAgentCommandWithRuntimeOptions(ctx, req, profile, agentConfig, runtime, preferNative, options)
 	if err != nil {
