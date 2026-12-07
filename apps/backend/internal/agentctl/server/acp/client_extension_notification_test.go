@@ -1,8 +1,11 @@
 package acp
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -67,12 +70,18 @@ func TestClientDefaultRejectsCopilotVendorNotification(t *testing.T) {
 	})
 
 	got := make(chan string, 1)
-	_ = acpsdk.NewClientSideConnection(
+	barrier := make(chan struct{})
+	_ = NewClientSideConnectionWithLogger(
 		NewClient(WithExtensionNotificationHandler(func(method string, _ json.RawMessage) {
+			if method == "_barrier" {
+				close(barrier)
+				return
+			}
 			got <- method
 		})),
 		clientToAgentWriter,
 		agentToClientReader,
+		nil,
 	)
 
 	if err := writeJSONRPCLine(agentToClientWriter, map[string]any{
@@ -83,20 +92,54 @@ func TestClientDefaultRejectsCopilotVendorNotification(t *testing.T) {
 		t.Fatalf("write vendor notification: %v", err)
 	}
 
-	// A standard request after the notification acts as an ordering barrier.
+	// This notification shares the SDK queue with extension notifications.
 	if err := writeJSONRPCLine(agentToClientWriter, map[string]any{
 		"jsonrpc": "2.0",
-		"id":      9,
-		"method":  "fs/read_text_file",
-		"params":  map[string]any{"sessionId": "s-1", "path": "/tmp/test.txt"},
+		"method":  "_barrier",
+		"params":  map[string]any{},
 	}); err != nil {
-		t.Fatalf("write barrier request: %v", err)
+		t.Fatalf("write barrier notification: %v", err)
 	}
-	_ = readJSONRPCLine(t, clientToAgentReader)
+	select {
+	case <-barrier:
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for notification barrier")
+	}
 
 	select {
 	case method := <-got:
 		t.Fatalf("unexpected handler dispatch for %q without opt-in", method)
 	default:
+	}
+}
+
+func TestAuthStatusNotificationDoesNotLogProtocolError(t *testing.T) {
+	// The following extension notification is a barrier on the SDK notification queue.
+	peer, send := io.Pipe()
+	t.Cleanup(func() {
+		_ = send.Close()
+		_ = peer.Close()
+	})
+	barrier := make(chan struct{})
+	client := NewClient(WithExtensionNotificationHandler(func(method string, _ json.RawMessage) {
+		if method == "_barrier" {
+			close(barrier)
+		}
+	}))
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelError}))
+	_ = NewClientSideConnectionWithLogger(client, io.Discard, peer, logger)
+	for _, method := range []string{"auth/status_update", "_barrier"} {
+		if err := writeJSONRPCLine(send, map[string]any{"jsonrpc": "2.0", "method": method, "params": map[string]any{}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	select {
+	case <-barrier:
+	case <-time.After(time.Second):
+		t.Fatal("connection did not process the next notification")
+	}
+	if strings.Contains(logs.String(), "auth/status_update") {
+		t.Fatalf("unexpected auth status error: %s", logs.String())
 	}
 }
