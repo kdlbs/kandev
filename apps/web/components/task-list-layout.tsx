@@ -24,7 +24,7 @@ export function TaskListRowTitle({ className, ...props }: ComponentProps<"span">
     <span
       {...props}
       className={cn(
-        "line-clamp-2 min-w-0 flex-1 text-sm leading-5 font-medium [overflow-wrap:anywhere] max-md:line-clamp-1 max-md:text-[13px]",
+        "min-w-0 flex-1 text-sm leading-5 font-medium [overflow-wrap:anywhere] max-md:truncate max-md:text-[13px] md:line-clamp-2",
         className,
       )}
     />

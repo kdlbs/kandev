@@ -173,7 +173,9 @@ function TaskOpenButton({
     >
       {compact ? (
         <span className="flex min-h-0 min-w-0 flex-1 flex-col justify-center leading-tight">
-          <TaskListRowTitle title={task.title}>{task.title}</TaskListRowTitle>
+          <TaskListRowTitle title={task.title} className="flex-none">
+            {task.title}
+          </TaskListRowTitle>
           <span className="flex min-w-0 items-center gap-1">
             <TaskRowStatus task={task} compact />
             {isRunning && <ExecutionIndicator status={task.status} isRunning />}

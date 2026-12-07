@@ -103,7 +103,8 @@ test.describe("Office task list on mobile", () => {
         const created = await officeApi.createProject(workspaceId, project);
         projectIds.push(String(created.id));
       }
-      const task = await apiClient.createTask(workspaceId, "Ship status updates", {
+      const taskTitle = "Ship status updates to customers across different regions";
+      const task = await apiClient.createTask(workspaceId, taskTitle, {
         workflow_id: workflowId,
         priority: "high",
       });
@@ -123,8 +124,16 @@ test.describe("Office task list on mobile", () => {
       const disclosure = row.getByRole("button", { name: "Collapse", exact: true });
       const properties = row.getByTestId(`office-task-row-properties-${task.id}`);
       const settings = testPage.getByTestId("office-task-mobile-view-settings-trigger");
+      const title = row.getByText(taskTitle, { exact: true });
 
       await expect(row.getByText("In Review", { exact: true })).toBeVisible();
+      await expect(title).toBeVisible();
+      const lineCount = await title.evaluate((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return new Set(Array.from(range.getClientRects(), (rect) => rect.top)).size;
+      });
+      expect(lineCount).toBe(1);
       await expect(settings).toHaveAccessibleName("View settings");
       await expect(settings).toHaveText("");
       expect((await requireBox(row, "compact phone row")).height).toBeLessThanOrEqual(60);
