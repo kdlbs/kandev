@@ -11,11 +11,12 @@ import { useTranslation } from "react-i18next";
 
 type ProjectPickerProps = {
   task: Task;
+  touchSized?: boolean;
 };
 
 const NO_PROJECT = "__none__";
 
-export function ProjectPicker({ task }: ProjectPickerProps) {
+export function ProjectPicker({ task, touchSized = false }: ProjectPickerProps) {
   const { t } = useTranslation();
   const projects = useAppStore(selectOfficeProjects);
   const mutate = useOptimisticTaskMutation();
@@ -72,12 +73,14 @@ export function ProjectPicker({ task }: ProjectPickerProps) {
       options={options}
       value={currentValue}
       onValueChange={handleSelect}
+      ariaLabel={t("office:project")}
       placeholder={t("task:noProject")}
       searchPlaceholder={t("task:searchProjects")}
       emptyMessage={t("task:noProjectsFound")}
-      triggerClassName="h-7 w-full justify-end px-2"
+      triggerClassName={touchSized ? "h-11 w-full justify-end px-2" : "h-7 w-full justify-end px-2"}
       popoverAlign="end"
       testId="project-picker-trigger"
+      touchTarget={touchSized}
     />
   );
 }

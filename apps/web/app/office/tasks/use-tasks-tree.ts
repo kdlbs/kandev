@@ -27,25 +27,49 @@ const FALLBACK_PRIORITY_ORDER: Record<string, number> = {
   none: 4,
 };
 
+export function filterOfficeTasks(tasks: OfficeTask[], filters: TaskFilterState): OfficeTask[] {
+  return tasks.filter((task) => matchesFilters(task, filters));
+}
+
 function matchesFilters(task: OfficeTask, filters: TaskFilterState): boolean {
-  if (filters.search && !task.title.toLowerCase().includes(filters.search.toLowerCase())) {
-    return false;
-  }
-  if (filters.statuses.length > 0 && !filters.statuses.includes(task.status)) return false;
-  if (filters.priorities.length > 0 && !filters.priorities.includes(task.priority)) return false;
-  if (
-    filters.assigneeIds.length > 0 &&
-    (!task.assigneeAgentProfileId || !filters.assigneeIds.includes(task.assigneeAgentProfileId))
-  ) {
-    return false;
-  }
-  if (
-    filters.projectIds.length > 0 &&
-    (!task.projectId || !filters.projectIds.includes(task.projectId))
-  ) {
-    return false;
-  }
-  return true;
+  return (
+    matchesSearch(task, filters.search) &&
+    matchesStatusAndPriority(task, filters) &&
+    matchesAssigneeAndProject(task, filters)
+  );
+}
+
+function matchesSearch(task: OfficeTask, search: string): boolean {
+  return !search || task.title.toLowerCase().includes(search.toLowerCase());
+}
+
+function matchesStatusAndPriority(task: OfficeTask, filters: TaskFilterState): boolean {
+  const statusMatches = filters.statuses.length === 0 || filters.statuses.includes(task.status);
+  const priorityMatches =
+    filters.priorities.length === 0 || filters.priorities.includes(task.priority);
+  return statusMatches && priorityMatches;
+}
+
+function matchesAssigneeAndProject(task: OfficeTask, filters: TaskFilterState): boolean {
+  return matchesAssignee(task, filters.assigneeIds) && matchesProject(task, filters.projectIds);
+}
+
+function matchesAssignee(task: OfficeTask, assigneeIds: string[]): boolean {
+  if (assigneeIds.length === 0) return true;
+  const assignedToSomeone = Boolean(task.assigneeAgentProfileId || task.assigneeUserId);
+  const matchesUnassigned = assigneeIds.includes("__unassigned__") && !assignedToSomeone;
+  const matchesAssignee = Boolean(
+    (task.assigneeAgentProfileId && assigneeIds.includes(task.assigneeAgentProfileId)) ||
+    (task.assigneeUserId && assigneeIds.includes(task.assigneeUserId)),
+  );
+  return matchesUnassigned || matchesAssignee;
+}
+
+function matchesProject(task: OfficeTask, projectIds: string[]): boolean {
+  if (projectIds.length === 0) return true;
+  const matchesNoProject = projectIds.includes("__unassigned__") && !task.projectId;
+  const matchesProject = Boolean(task.projectId && projectIds.includes(task.projectId));
+  return matchesNoProject || matchesProject;
 }
 
 type SortContext = {
@@ -117,7 +141,7 @@ export function buildTaskTreeNodes({
   statusOrder: Record<string, number>;
   priorityOrder: Record<string, number>;
 }): FlatTaskNode[] {
-  const filtered = tasks.filter((i) => matchesFilters(i, filters));
+  const filtered = filterOfficeTasks(tasks, filters);
   const sortCtx: SortContext = {
     field: sortField,
     dir: sortDir,

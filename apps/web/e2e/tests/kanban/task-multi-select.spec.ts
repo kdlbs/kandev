@@ -319,14 +319,14 @@ test("All Workflows bulk move keeps the selected workflow", async ({
   });
   const board = new KanbanPage(testPage);
   await board.goto();
-  await testPage.getByTestId("display-button").click();
+  await testPage.getByTestId("task-listing-filter-button").click();
   await expandDisplaySettingsGroup(testPage, "filters");
   await testPage.getByTestId("display-workflow-filter").click();
   await testPage
     .getByRole("listbox")
     .getByRole("option", { name: "All Workflows", exact: true })
     .click();
-  await testPage.getByTestId("display-button").click({ force: true });
+  await testPage.getByTestId("task-listing-filter-button").click({ force: true });
   await board.selectTask(selected.id);
   await board.bulkMoveButton.click();
   await board.bulkMoveStepOption(target.id).click();

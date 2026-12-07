@@ -1148,10 +1148,9 @@ In **List**, choose **Active**, **Archived**, or **All** above the task rows.
 Active includes completed tasks that you did not archive. Search combines with
 the workflow and repository filters. The result count and pages use that same scope.
 
-On desktop, the workflow and repository selectors sit beside **Clear filters**.
-On a phone, search stays visible. Tap **Filters** to select a workflow or
-repository in a bottom drawer. Selections apply immediately. **Done** closes
-the drawer. Sort and grouping remain in **View options**.
+Open **Filter** to choose a workflow or repository. On a phone, open **View
+options** to find those controls. Search stays visible above the results. Use
+**Display** to change how List groups and sorts tasks.
 
 Remove a selected filter with its clear button, or choose **Clear filters** to
 clear search, workflow, and repository together. Clearing keeps the archive
@@ -1273,11 +1272,12 @@ limits apply to each selected value, not to the combined selection.
 
 - Search matches tasks without changing their state.
 - On Kanban and Pipeline boards, selecting a repository includes tasks linked to it, including tasks whose primary repository is different.
-- The display menu groups its controls into collapsible sections. Board **Filters** cover **Workflow**, **Repository**, and **Priority**. List has its own workflow and repository controls above the rows. Registered plugin filters remain in display settings when available. **Sort**, **Preview panel**, and **List rows** appear where applicable. Each section shows its current values while collapsed.
+- **Filter** controls which tasks appear. On the board, it includes **Workflow**, **Repository**, **Priority**, and any available plugin filters. In List, it includes workflow and repository selection.
+- **Display** controls how results appear. Select **Show card details** on the board to see available secondary metadata. Card titles can wrap to two lines.
 - In Kanban/Pipeline, each workflow lane has a **Columns** menu to hide individual steps. Unticking a step hides its column and tasks on that board, scoped to its own workflow. Tick it again to show it.
 - The optional **Auto-hide empty columns** setting collapses unoccupied steps without changing manual choices. Auto-hidden steps return as move destinations while a task is being moved. Manually hidden steps remain unavailable for pointer and bulk moves.
-- On phones, tap the listing-title dropdown to open **View options**. Change display settings or columns for the focused workflow there.
-- In **List**, the display menu can enable **Show task details** to include available repository, description, pull-request, session, parent, review, and archive context in each row. This option is off by default and follows the user across devices.
+- On phones, use **View options** to change the display or the columns of the focused workflow.
+- In **List**, select **Display** and turn on **Show task details** to see available repository, description, pull-request, session, parent, review, and archive context in each row. This option is off by default and follows the user across devices.
 - **List** can group by **Workflow step**, **Workflow**, **Repository**, or **None**. Workflow step uses configured step names and order, such as Backlog, Work, or Review. The icon on each task still shows its runtime status, which can differ from its workflow step. Old State grouping preferences and links open workflow step grouping.
 - **List** can sort by updated time, created time, or title in either direction.
 - **Archived** shows archived tasks only. **All** combines active and archived tasks.
@@ -1311,6 +1311,10 @@ A workflow sets task steps, prompts, agent profiles, session rules, and automati
 - Start with **Kanban** for basic task tracking.
 - Choose **Custom** to set step prompts, agent profiles, session behavior, auto-start actions, transitions, and WIP limits.
 - Keep a **Review** or **Do nothing** step when a person must approve the work.
+
+Select a workflow step to edit its agent, instructions, or transitions. On a phone, use **Back** to return to the step list with your draft. Select **Save changes** in workflow settings to apply the edits.
+
+Use **View tasks** on a saved workflow to open the task list for that workflow.
 
 [Workflow Tips](workflow-tips.md#build-a-custom-workflow) explains templates, step settings, transitions, and safe authoring. For reset recovery, see [Workflow Tips](workflow-tips.md#recover-from-a-context-reset-failure). Use [Workflow import and export](workflow-import-export.md) to copy definitions, or [Workflow sync](workflow-sync.md) to keep them in a GitHub repository.
 

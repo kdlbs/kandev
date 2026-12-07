@@ -52,6 +52,8 @@ export type MobileDisplayOptionsProps = {
   onTogglePreviewOnClick: ((checked: boolean) => void) | undefined;
   tasksListShowDetails: boolean;
   onToggleTasksListShowDetails: (checked: boolean) => void;
+  kanbanShowCardDetails: boolean;
+  onToggleKanbanShowCardDetails: (checked: boolean) => void;
   showTaskDetails: boolean;
   showWorkflow: boolean;
   showRepository: boolean;
@@ -246,7 +248,7 @@ function MobilePluginFilterSection({
   );
 }
 
-type MobileDisplaySettingsGroup = "filters" | "sort" | "preview" | "list-rows";
+type MobileDisplaySettingsGroup = "filters" | "sort" | "preview" | "list-rows" | "card-details";
 type MobileDisplaySettingsExpansion = Record<MobileDisplaySettingsGroup, boolean>;
 
 const COLLAPSED_MOBILE_DISPLAY_SETTINGS: MobileDisplaySettingsExpansion = {
@@ -254,6 +256,7 @@ const COLLAPSED_MOBILE_DISPLAY_SETTINGS: MobileDisplaySettingsExpansion = {
   sort: false,
   preview: false,
   "list-rows": false,
+  "card-details": false,
 };
 
 function MobileDisplayGroup({
@@ -402,6 +405,29 @@ function MobileListRowsGroup({ settings, expanded, onExpandedChange }: MobileDis
   );
 }
 
+function MobileCardDetailsGroup({ settings, expanded, onExpandedChange }: MobileDisplayGroupProps) {
+  const { t } = useTranslation();
+  return (
+    <MobileDisplayGroup
+      group="card-details"
+      title={t("kanban:showCardDetails")}
+      summary={buildDisplayBooleanSummary(t, settings.kanbanShowCardDetails)}
+      expanded={expanded}
+      onExpandedChange={onExpandedChange}
+    >
+      <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium">
+        <Checkbox
+          data-testid="mobile-kanban-card-details-toggle"
+          checked={settings.kanbanShowCardDetails}
+          onCheckedChange={(checked) => settings.onToggleKanbanShowCardDetails(checked === true)}
+        />
+        <span>{t("kanban:showCardDetails")}</span>
+      </label>
+      <p className="pl-6 text-xs text-muted-foreground">{t("kanban:showCardDetailsDescription")}</p>
+    </MobileDisplayGroup>
+  );
+}
+
 function updateMobileDisplayGroup(
   setExpandedGroups: Dispatch<SetStateAction<MobileDisplaySettingsExpansion>>,
   group: MobileDisplaySettingsGroup,
@@ -410,10 +436,97 @@ function updateMobileDisplayGroup(
   setExpandedGroups((current) => ({ ...current, [group]: expanded }));
 }
 
+type MobileDisplaySectionsProps = {
+  settings: MobileDisplayOptionsProps;
+  section: "all" | "filters" | "display";
+  expandedGroups: MobileDisplaySettingsExpansion;
+  setExpandedGroups: Dispatch<SetStateAction<MobileDisplaySettingsExpansion>>;
+};
+
+function MobileFilterSection({
+  settings,
+  section,
+  expandedGroups,
+  setExpandedGroups,
+  showFilters,
+}: MobileDisplaySectionsProps & { showFilters: boolean }) {
+  if (section === "display" || !showFilters) {
+    return null;
+  }
+  return (
+    <MobileFiltersGroup
+      settings={settings}
+      expanded={expandedGroups.filters}
+      onExpandedChange={(expanded) =>
+        updateMobileDisplayGroup(setExpandedGroups, "filters", expanded)
+      }
+    />
+  );
+}
+
+function MobileDisplaySections({
+  settings,
+  section,
+  expandedGroups,
+  setExpandedGroups,
+}: MobileDisplaySectionsProps) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {section !== "filters" && settings.showBoardControls && (
+        <MobileSortGroup
+          settings={settings}
+          expanded={expandedGroups.sort}
+          onExpandedChange={(expanded) =>
+            updateMobileDisplayGroup(setExpandedGroups, "sort", expanded)
+          }
+        />
+      )}
+      {section !== "filters" && settings.showPreviewPanel && (
+        <MobilePreviewGroup
+          settings={settings}
+          expanded={expandedGroups.preview}
+          onExpandedChange={(expanded) =>
+            updateMobileDisplayGroup(setExpandedGroups, "preview", expanded)
+          }
+        />
+      )}
+      {section !== "filters" && settings.showBoardControls && (
+        <MobileCardDetailsGroup
+          settings={settings}
+          expanded={expandedGroups["card-details"]}
+          onExpandedChange={(expanded) =>
+            updateMobileDisplayGroup(setExpandedGroups, "card-details", expanded)
+          }
+        />
+      )}
+      {section !== "filters" && settings.showTaskDetails && (
+        <MobileListRowsGroup
+          settings={settings}
+          expanded={expandedGroups["list-rows"]}
+          onExpandedChange={(expanded) =>
+            updateMobileDisplayGroup(setExpandedGroups, "list-rows", expanded)
+          }
+        />
+      )}
+      {section !== "filters" && settings.columnsSection && (
+        <div className={mobileFieldClass}>
+          <label className={mobileFieldLabelClass}>{t("kanban:columns")}</label>
+          <ColumnsMenu {...settings.columnsSection} touchTargets />
+        </div>
+      )}
+      {section !== "filters" && settings.tasksListOptions && (
+        <MobileTasksListOptions options={settings.tasksListOptions} />
+      )}
+    </>
+  );
+}
+
 export function MobileDisplayOptions({
   open,
+  section = "all",
   ...settings
-}: MobileDisplayOptionsProps & { open: boolean }) {
+}: MobileDisplayOptionsProps & { open: boolean; section?: "all" | "filters" | "display" }) {
   const { t } = useTranslation();
   const [expandedGroups, setExpandedGroups] = useState(COLLAPSED_MOBILE_DISPLAY_SETTINGS);
   useEffect(() => {
@@ -428,50 +541,22 @@ export function MobileDisplayOptions({
 
   return (
     <div className="space-y-4">
-      <label className={mobileSectionTitleClass}>{t("kanban:displayOptions")}</label>
-      {showFilters && (
-        <MobileFiltersGroup
-          settings={settings}
-          expanded={expandedGroups.filters}
-          onExpandedChange={(expanded) =>
-            updateMobileDisplayGroup(setExpandedGroups, "filters", expanded)
-          }
-        />
+      {section === "all" && (
+        <label className={mobileSectionTitleClass}>{t("kanban:displayOptions")}</label>
       )}
-      {settings.showBoardControls && (
-        <MobileSortGroup
-          settings={settings}
-          expanded={expandedGroups.sort}
-          onExpandedChange={(expanded) =>
-            updateMobileDisplayGroup(setExpandedGroups, "sort", expanded)
-          }
-        />
-      )}
-      {settings.showPreviewPanel && (
-        <MobilePreviewGroup
-          settings={settings}
-          expanded={expandedGroups.preview}
-          onExpandedChange={(expanded) =>
-            updateMobileDisplayGroup(setExpandedGroups, "preview", expanded)
-          }
-        />
-      )}
-      {settings.showTaskDetails && (
-        <MobileListRowsGroup
-          settings={settings}
-          expanded={expandedGroups["list-rows"]}
-          onExpandedChange={(expanded) =>
-            updateMobileDisplayGroup(setExpandedGroups, "list-rows", expanded)
-          }
-        />
-      )}
-      {settings.columnsSection && (
-        <div className={mobileFieldClass}>
-          <label className={mobileFieldLabelClass}>{t("kanban:columns")}</label>
-          <ColumnsMenu {...settings.columnsSection} touchTargets />
-        </div>
-      )}
-      {settings.tasksListOptions && <MobileTasksListOptions options={settings.tasksListOptions} />}
+      <MobileFilterSection
+        settings={settings}
+        section={section}
+        expandedGroups={expandedGroups}
+        setExpandedGroups={setExpandedGroups}
+        showFilters={showFilters}
+      />
+      <MobileDisplaySections
+        settings={settings}
+        section={section}
+        expandedGroups={expandedGroups}
+        setExpandedGroups={setExpandedGroups}
+      />
     </div>
   );
 }

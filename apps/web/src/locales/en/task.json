@@ -1,5 +1,6 @@
 {
   "postMessageTool": "Kandev: posted message",
+  "properties": "Properties",
   "workspaceSourcePlacementUnchanged": "Working directory, agent session, and running processes stay unchanged.",
   "repositorySetsSaveDuplicateRows_one": "{{count}} additional row is not included. Only the first row for each repository is saved, including its base choice.",
   "repositorySetsSaveDuplicateRows_other": "{{count}} additional rows are not included. Only the first row for each repository is saved, including its base choice.",
@@ -1580,7 +1581,7 @@
   "waitingReasonQuotaHelp": "The task will try again after its current wait.",
   "waitingReasonQuotaNextRetry": "The next retry is at {{time}}.",
   "turnFinishedAwaitingInstruction": "Turn finished, awaiting instruction",
-  "quorumAwaiting": "Awaiting {{received}} of {{required}} {{role}} decisions",
+  "quorumAwaiting": "{{received}} of {{required}} {{role}} decisions received",
   "quorumStuck": "Stuck",
   "quorumStuckPendingReevaluation": "Blocked: no active session to re-evaluate this step",
   "ranCommands_one": "· ran {{count}} command",

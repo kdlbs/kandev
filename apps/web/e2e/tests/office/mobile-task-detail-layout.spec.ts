@@ -1,0 +1,138 @@
+import { expect, test } from "../../fixtures/office-fixture";
+import { waitForHttp } from "../../helpers/causal-waits";
+import { waitForFiniteAnimations } from "../../helpers/animations";
+
+test.describe("Office task detail on mobile", () => {
+  test("opens the full-width task page, changes a property, and returns to the task", async ({
+    testPage,
+    apiClient,
+    officeSeed,
+    seedData,
+  }) => {
+    const task = await apiClient.createTaskWithAgent(
+      officeSeed.workspaceId,
+      "Mobile Full Width Task",
+      seedData.agentProfileId,
+      {
+        workflow_id: officeSeed.workflowId,
+        description: "This description uses the full task content width.",
+        start_agent: false,
+      },
+    );
+    await apiClient.createTask(officeSeed.workspaceId, "Mobile Full Width Subtask", {
+      workflow_id: officeSeed.workflowId,
+      parent_id: task.id,
+    });
+
+    await testPage.goto("/office/tasks");
+    const row = testPage.getByTestId(`office-task-row-${task.id}`);
+    await expect(row).toBeVisible({ timeout: 10_000 });
+    await row.locator("[data-office-task-open]").tap();
+
+    await expect(testPage).toHaveURL(new RegExp(`/office/tasks/${task.id}$`));
+    const title = testPage.getByTestId("office-task-title");
+    await expect(title).toHaveText("Mobile Full Width Task");
+    await expect(title).toHaveCount(1);
+    await expect(testPage.getByTestId("office-task-description")).toContainText(
+      "This description uses the full task content width.",
+    );
+
+    const advancedActions = testPage.getByTestId("office-task-advanced-actions");
+    await expect(advancedActions).toBeVisible();
+    expect((await advancedActions.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    await advancedActions.tap();
+    await expect(testPage.getByRole("menuitem", { name: "Advanced" })).toBeVisible();
+    await expect(testPage.getByRole("menuitem", { name: /open in advanced view/i })).toBeVisible();
+    await testPage.keyboard.press("Escape");
+
+    const viewportWidth = await testPage.evaluate(() => window.innerWidth);
+    const contentBox = await testPage.getByTestId("office-task-body-content").boundingBox();
+    expect(contentBox).not.toBeNull();
+    expect(contentBox!.width).toBeGreaterThan(viewportWidth * 0.8);
+    expect(contentBox!.x).toBeGreaterThanOrEqual(0);
+    expect(contentBox!.x + contentBox!.width).toBeLessThanOrEqual(viewportWidth);
+    await expect(
+      testPage.locator('[data-testid="child-issues-list"], [data-testid="subtask-stepper"]'),
+    ).toHaveCount(1);
+    const documentWidth = await testPage.evaluate(() => ({
+      client: document.documentElement.clientWidth,
+      scroll: document.documentElement.scrollWidth,
+    }));
+    expect(documentWidth.scroll).toBeLessThanOrEqual(documentWidth.client);
+
+    const propertiesTrigger = testPage.getByTestId("office-task-properties-trigger");
+    await propertiesTrigger.tap();
+    const propertiesSheet = testPage.getByTestId("office-task-properties-sheet");
+    await expect(propertiesSheet).toBeVisible();
+
+    const priorityTrigger = propertiesSheet.getByTestId("priority-picker-trigger");
+    await expect(priorityTrigger).toBeVisible();
+    expect((await priorityTrigger.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    await priorityTrigger.tap();
+    const highOption = propertiesSheet.getByTestId("priority-picker-option-high");
+    await expect(highOption).toBeVisible();
+    await waitForFiniteAnimations(propertiesSheet);
+    expect((await highOption.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    const priorityUpdate = waitForHttp(
+      testPage,
+      "PATCH",
+      new RegExp(`/api/v1/office/tasks/${task.id}$`),
+    );
+    await highOption.tap();
+    expect((await priorityUpdate).ok()).toBeTruthy();
+    await expect(priorityTrigger).toContainText(/High/i);
+
+    const closeProperties = propertiesSheet.getByRole("button", { name: "Close", exact: true });
+    expect((await closeProperties.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    await closeProperties.tap();
+    await expect(propertiesSheet).toBeHidden();
+    await expect(propertiesTrigger).toBeFocused();
+    await expect(title).toBeVisible();
+
+    await testPage.reload();
+    await expect(testPage.getByTestId("office-task-title")).toHaveText("Mobile Full Width Task");
+    await propertiesTrigger.tap();
+    await expect(priorityTrigger).toContainText(/High/i);
+  });
+
+  test("shows the pending approval summary while phone Properties is closed (AC-OFFICE-TASK-WORKSPACE-001.2)", async ({
+    testPage,
+    apiClient,
+    officeApi,
+    officeSeed,
+  }) => {
+    const approver = (await officeApi.createAgent(officeSeed.workspaceId, {
+      name: "Mobile Review Approver",
+      role: "worker",
+    })) as Record<string, unknown>;
+    expect(approver.id).toBeTruthy();
+    const task = await apiClient.createTask(officeSeed.workspaceId, "Mobile Review Summary", {
+      workflow_id: officeSeed.workflowId,
+    });
+    const attached = await apiClient.rawRequest(
+      "POST",
+      `/api/v1/office/tasks/${task.id}/approvers`,
+      {
+        agent_profile_id: approver.id as string,
+      },
+    );
+    expect(attached.ok).toBe(true);
+    const reviewStatus = await apiClient.rawRequest("PATCH", `/api/v1/office/tasks/${task.id}`, {
+      status: "in_review",
+    });
+    expect(reviewStatus.ok).toBe(true);
+
+    await testPage.goto(`/office/tasks/${task.id}`);
+    const summary = testPage.getByTestId("pending-approval-badge");
+    await expect(summary).toBeVisible({ timeout: 10_000 });
+    await expect(summary).toContainText(/awaiting approval/i);
+    const sheet = testPage.getByTestId("office-task-properties-sheet");
+    await expect(sheet).toBeHidden();
+    await testPage.getByTestId("office-task-properties-trigger").tap();
+    const sheetBox = await sheet.boundingBox();
+    expect(sheetBox).not.toBeNull();
+    const pickerBox = await sheet.getByTestId("status-picker-trigger").boundingBox();
+    expect(pickerBox).not.toBeNull();
+    expect(pickerBox!.x + pickerBox!.width).toBeLessThanOrEqual(sheetBox!.x + sheetBox!.width);
+  });
+});

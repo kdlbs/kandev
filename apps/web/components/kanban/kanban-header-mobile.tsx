@@ -19,8 +19,11 @@ type KanbanHeaderMobileProps = {
   workspaceLabel: string;
   searchQuery?: string;
   onSearchChange?: (query: string) => void;
+  workflowScope?: string | null;
+  repositoryScope?: string | null;
   isSearchLoading?: boolean;
   tasksListOptions?: TasksListDisplayOptions;
+  taskListFilterContent?: ReactNode;
   taskListingControls?: ReactNode;
   mobileListingStatus?: ReactNode;
 };
@@ -38,8 +41,11 @@ export function KanbanHeaderMobile({
   workspaceLabel,
   searchQuery = "",
   onSearchChange,
+  workflowScope,
+  repositoryScope,
   isSearchLoading = false,
   tasksListOptions,
+  taskListFilterContent,
   taskListingControls,
   mobileListingStatus,
 }: KanbanHeaderMobileProps) {
@@ -108,10 +114,13 @@ export function KanbanHeaderMobile({
         onCloseAutoFocus={restoreMenuFocus}
         workspaceId={workspaceId}
         currentPage={currentPage}
+        workflowScope={workflowScope}
+        repositoryScope={repositoryScope}
         searchQuery={searchQuery}
         onSearchChange={onSearchChange}
         isSearchLoading={isSearchLoading}
         tasksListOptions={tasksListOptions}
+        taskListFilterContent={taskListFilterContent}
         listingControls={taskListingControls}
         pageActions={
           <MobileListingMenuActions

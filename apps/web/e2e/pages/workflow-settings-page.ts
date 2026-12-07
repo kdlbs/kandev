@@ -25,6 +25,7 @@ export async function seedWorkflowListView(
 export class WorkflowSettingsPage {
   readonly page: Page;
   readonly addWorkflowButton: Locator;
+  readonly workflowActionsMenu: Locator;
   readonly createDialog: Locator;
   readonly workflowNameInput: Locator;
   readonly confirmCreateButton: Locator;
@@ -34,6 +35,7 @@ export class WorkflowSettingsPage {
   constructor(page: Page) {
     this.page = page;
     this.addWorkflowButton = page.getByTestId("add-workflow-button");
+    this.workflowActionsMenu = page.getByTestId("workflow-actions-menu-trigger");
     this.createDialog = page.getByTestId("create-workflow-dialog");
     this.workflowNameInput = page.getByTestId("workflow-name-input");
     this.confirmCreateButton = page.getByTestId("confirm-create-workflow");
@@ -111,27 +113,25 @@ export class WorkflowSettingsPage {
 
   /** The pipeline step nodes within a specific workflow card. */
   stepNodes(card: Locator): Locator {
-    return card.locator('[data-slot="alert-dialog-trigger"], .group.relative').filter({
-      has: this.page.locator(".rounded-full"),
-    });
+    return card.locator('[data-testid^="workflow-step-node-"]');
   }
 
   /** Find a step node by its name text within a card. */
   stepNodeByName(card: Locator, stepName: string): Locator {
-    return card.locator(".group.relative").filter({ hasText: stepName });
+    return this.stepNodes(card).filter({ hasText: stepName });
   }
 
-  completeTaskOnEnterCheckbox(card: Locator, stepId: string): Locator {
-    return card.getByTestId(`${stepId}-complete-task-on-enter-checkbox`);
+  completeTaskOnEnterCheckbox(_card: Locator, stepId: string): Locator {
+    return this.page.getByTestId(`${stepId}-complete-task-on-enter-checkbox`);
   }
 
-  completeTaskOnEnterHelp(card: Locator, stepId: string): Locator {
-    return card.getByTestId(`${stepId}-complete-task-on-enter-help`);
+  completeTaskOnEnterHelp(_card: Locator, stepId: string): Locator {
+    return this.page.getByTestId(`${stepId}-complete-task-on-enter-help`);
   }
 
   async reorderStep(card: Locator, fromName: string, toName: string): Promise<void> {
-    const source = this.stepNodeByName(card, fromName).locator("button").first();
-    const target = this.stepNodeByName(card, toName);
+    const source = this.stepNodeByName(card, fromName).getByTestId("workflow-step-drag-handle");
+    const target = this.stepNodeByName(card, toName).getByTestId("workflow-step-select");
     const sourceBox = await source.boundingBox();
     const targetBox = await target.boundingBox();
     if (!sourceBox || !targetBox) throw new Error(`Cannot drag ${fromName} to ${toName}`);
@@ -157,16 +157,62 @@ export class WorkflowSettingsPage {
 
   /** Select a step and return its configuration panel. */
   async selectStep(card: Locator, stepName: string, touch = false): Promise<Locator> {
-    const currentName = card.getByPlaceholder("Step name");
+    const node = this.stepNodeByName(card, stepName);
+    const stepId = await node.getAttribute("data-step-id");
+    if (!stepId) throw new Error(`Workflow step ${stepName} has no stable id`);
+    const panel = this.workflowStepPanel(stepId);
+    const currentName = panel.getByPlaceholder("Step name");
     const alreadySelected =
       (await currentName.isVisible().catch(() => false)) &&
       (await currentName.inputValue().catch(() => "")) === stepName;
     if (!alreadySelected) {
-      await this.activate(this.stepNodeByName(card, stepName), touch);
+      await this.closeStepEditor(touch);
+      await this.activate(node.getByTestId("workflow-step-select"), touch);
     }
     await expect(currentName).toHaveValue(stepName);
-    return currentName.locator(
-      "xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' rounded-lg ')][1]",
+    return panel;
+  }
+
+  workflowStepPanel(stepId: string): Locator {
+    return this.page.getByTestId(`workflow-step-panel-${stepId}`);
+  }
+
+  workflowStepEditorDialog(stepId?: string): Locator {
+    const dialog = this.page.getByTestId("workflow-step-editor-dialog");
+    return stepId ? dialog.filter({ has: this.workflowStepPanel(stepId) }) : dialog;
+  }
+
+  workflowStepEditorBack(): Locator {
+    return this.page.getByTestId("workflow-step-editor-back");
+  }
+
+  async closeStepEditor(touch = false): Promise<void> {
+    const editor = this.workflowStepEditorDialog();
+    if (await editor.isVisible()) {
+      await this.activate(this.workflowStepEditorBack(), touch);
+      await expect(editor).toBeHidden();
+    }
+  }
+
+  workflowTasksLink(workflowId: string): Locator {
+    return this.page.getByTestId(`workflow-view-tasks-${workflowId}`);
+  }
+
+  async openWorkflowActions(touch = false): Promise<void> {
+    await this.activate(this.workflowActionsMenu, touch);
+    await expect(this.page.getByRole("menuitem", { name: "Import", exact: true })).toBeVisible();
+  }
+
+  async openImportAction(touch = false): Promise<void> {
+    await this.openWorkflowActions(touch);
+    await this.activate(this.page.getByRole("menuitem", { name: "Import", exact: true }), touch);
+  }
+
+  async openExportAllAction(touch = false): Promise<void> {
+    await this.openWorkflowActions(touch);
+    await this.activate(
+      this.page.getByRole("menuitem", { name: "Export All", exact: true }),
+      touch,
     );
   }
 
@@ -223,6 +269,7 @@ export class WorkflowSettingsPage {
 
   /** Submit the route-level action without waiting for a possible guard dialog. */
   async submitSaveChanges(touch = false): Promise<void> {
+    await this.closeStepEditor(touch);
     await expect(this.floatingSave).toBeVisible();
     await this.activate(this.floatingSave.getByRole("button", { name: /save changes/i }), touch);
   }
@@ -354,8 +401,8 @@ export class WorkflowSettingsPage {
   }
 
   /** The step agent profile and session policy selector in a workflow card. */
-  stepAgentProfileSelect(card: Locator): Locator {
-    return card.getByTestId("step-agent-profile-select");
+  stepAgentProfileSelect(_card: Locator): Locator {
+    return this.page.getByTestId("step-agent-profile-select");
   }
 
   /** The nested session lifecycle entry in the selected step's profile selector. */
@@ -393,10 +440,7 @@ export class WorkflowSettingsPage {
   async clickDeleteStepButton(card: Locator, stepName: string) {
     const node = this.stepNodeByName(card, stepName);
     await node.hover();
-    await node
-      .locator("button")
-      .filter({ has: this.page.locator(".tabler-icon-trash") })
-      .click();
+    await node.getByTestId("workflow-step-delete").click();
   }
 
   private async activate(locator: Locator, touch: boolean) {

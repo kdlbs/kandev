@@ -26,12 +26,19 @@ export function useServerSearch(workspaceId: string | null) {
     releaseOfficeTaskSummaryOwner(store, summaryOwner);
   }, [store, summaryOwner]);
 
-  const patchSearchResult = useCallback((taskId: string, patch: Partial<OfficeTask>) => {
-    setResults(
-      (current) =>
-        current?.map((task) => (task.id === taskId ? { ...task, ...patch } : task)) ?? current,
-    );
-  }, []);
+  const patchSearchResult = useCallback(
+    (taskId: string, patch: Partial<OfficeTask>, shouldKeep?: (task: OfficeTask) => boolean) => {
+      setResults(
+        (current) =>
+          current?.flatMap((task) => {
+            if (task.id !== taskId) return [task];
+            const updated = { ...task, ...patch };
+            return shouldKeep && !shouldKeep(updated) ? [] : [updated];
+          }) ?? current,
+      );
+    },
+    [],
+  );
 
   const search = useCallback(
     (query: string) => {

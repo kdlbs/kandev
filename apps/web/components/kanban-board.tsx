@@ -12,6 +12,8 @@ import type { WorkflowsState } from "@/lib/state/slices";
 import { type MoveTaskError } from "@/hooks/use-drag-and-drop";
 import { SwimlaneContainer } from "./kanban/swimlane-container";
 import { KanbanHeader } from "./kanban/kanban-header";
+import { KanbanCardDetailsProvider } from "./kanban-card-details-context";
+import { useKanbanCardDetails } from "@/hooks/use-kanban-card-details";
 import { MobileFab } from "./kanban/mobile-fab";
 import { PullToRefresh } from "./mobile/pull-to-refresh";
 import { MobileSearchBar } from "./kanban/mobile-search-bar";
@@ -35,17 +37,7 @@ import type { KanbanState, WorkflowSnapshotData } from "@/lib/state/slices/kanba
 import { usePluginTaskFilters } from "@/hooks/use-plugin-task-filters";
 import { HomepageCommands } from "./homepage-commands";
 import { linkToTask } from "@/lib/links";
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogCancel,
-  AlertDialogAction,
-} from "@kandev/ui/alert-dialog";
-import { IconAlertTriangle } from "@tabler/icons-react";
+import { ApprovalWarningDialog } from "./kanban/approval-warning-dialog";
 import { useTranslation } from "react-i18next";
 
 function useWorkflowSelection({
@@ -304,8 +296,13 @@ function useKanbanBoardSetup(
   onBeforeEdit: KanbanBoardProps["onBeforeEdit"],
 ) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { isMobile } = useResponsiveBreakpoint();
-  const [searchQuery, setSearchQuery] = useState("");
+  const routeSearchQuery = searchParams.get("q") ?? "";
+  const [searchQuery, setSearchQuery] = useState(routeSearchQuery);
+  useEffect(() => {
+    setSearchQuery(routeSearchQuery);
+  }, [routeSearchQuery]);
   const {
     store,
     kanbanViewMode,
@@ -400,6 +397,7 @@ function useKanbanBoardSetup(
 
 export function KanbanBoard({ onPreviewTask, onOpenTask, onBeforeEdit }: KanbanBoardProps = {}) {
   const s = useKanbanBoardSetup(onPreviewTask, onOpenTask, onBeforeEdit);
+  const { showCardDetails } = useKanbanCardDetails();
   const isMobileSearchOpen = useAppStore((state) => state.mobileKanban.isSearchOpen);
   const setMobileSearchOpen = useAppStore((state) => state.setMobileKanbanSearchOpen);
   const { taskMatchesPluginFilters } = usePluginTaskFilters();
@@ -459,31 +457,33 @@ export function KanbanBoard({ onPreviewTask, onOpenTask, onBeforeEdit }: KanbanB
           onToggle={s.multiSelect.toggleMultiSelect}
         />
       )}
-      <KanbanSwimlanes
-        viewMode={s.kanbanViewMode || ""}
-        workflowFilter={s.workflowsState.activeId}
-        onPreviewTask={s.handleCardClick}
-        onOpenTask={s.handleOpenTask}
-        onEditTask={s.handleEdit}
-        onDeleteTask={s.handleDelete}
-        onArchiveTask={s.handleArchive}
-        onMoveError={s.handleMoveError}
-        deletingTaskId={s.deletingTaskId}
-        archivingTaskId={s.archivingTaskId}
-        showMaximizeButton={s.enablePreviewOnClick}
-        searchQuery={s.searchQuery}
-        selectedRepositoryIds={s.userSettings.repositoryIds}
-        matchesPluginTaskFilters={matchesPluginTaskFilters}
-        selectedIds={s.multiSelect.selectedIds}
-        onToggleSelect={s.multiSelect.toggleSelect}
-        onSelectRange={s.multiSelect.selectRange}
-        isMultiSelectMode={s.multiSelect.isMultiSelectMode}
-        onToggleMultiSelect={s.multiSelect.toggleMultiSelect}
-        onWorkflowChange={s.handleWorkflowChange}
-        isMobile={s.isMobile}
-        onRefresh={s.refresh}
-        onSnapshotDemandChange={s.setWorkflowSnapshotScope}
-      />
+      <KanbanCardDetailsProvider value={showCardDetails}>
+        <KanbanSwimlanes
+          viewMode={s.kanbanViewMode || ""}
+          workflowFilter={s.workflowsState.activeId}
+          onPreviewTask={s.handleCardClick}
+          onOpenTask={s.handleOpenTask}
+          onEditTask={s.handleEdit}
+          onDeleteTask={s.handleDelete}
+          onArchiveTask={s.handleArchive}
+          onMoveError={s.handleMoveError}
+          deletingTaskId={s.deletingTaskId}
+          archivingTaskId={s.archivingTaskId}
+          showMaximizeButton={s.enablePreviewOnClick}
+          searchQuery={s.searchQuery}
+          selectedRepositoryIds={s.userSettings.repositoryIds}
+          matchesPluginTaskFilters={matchesPluginTaskFilters}
+          selectedIds={s.multiSelect.selectedIds}
+          onToggleSelect={s.multiSelect.toggleSelect}
+          onSelectRange={s.multiSelect.selectRange}
+          isMultiSelectMode={s.multiSelect.isMultiSelectMode}
+          onToggleMultiSelect={s.multiSelect.toggleMultiSelect}
+          onWorkflowChange={s.handleWorkflowChange}
+          isMobile={s.isMobile}
+          onRefresh={s.refresh}
+          onSnapshotDemandChange={s.setWorkflowSnapshotScope}
+        />
+      </KanbanCardDetailsProvider>
       <TaskMultiSelectToolbar
         selectedIds={s.multiSelect.selectedIds}
         steps={s.multiSelectSteps}
@@ -591,37 +591,6 @@ function KanbanBoardDialogs({
         handleGoToTask={handleGoToTask}
       />
     </>
-  );
-}
-
-function ApprovalWarningDialog({
-  moveError,
-  setMoveError,
-  handleGoToTask,
-}: {
-  moveError: MoveTaskError | null;
-  setMoveError: (error: MoveTaskError | null) => void;
-  handleGoToTask: () => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <AlertDialog open={!!moveError} onOpenChange={(open) => !open && setMoveError(null)}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle className="flex items-center gap-2">
-            <IconAlertTriangle className="h-5 w-5 text-amber-500" />
-            {t("kanban:approvalRequired")}
-          </AlertDialogTitle>
-          <AlertDialogDescription>{moveError?.message}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>{t("kanban:dismiss")}</AlertDialogCancel>
-          {moveError?.taskId && (
-            <AlertDialogAction onClick={handleGoToTask}>{t("kanban:goToTask")}</AlertDialogAction>
-          )}
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
   );
 }
 

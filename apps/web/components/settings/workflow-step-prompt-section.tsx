@@ -16,20 +16,20 @@ export function StepPromptSection({
   savedStep,
   localPrompt,
   onLocalPromptChange,
-  debouncedUpdatePrompt,
+  onUpdatePrompt,
   readOnly,
 }: {
   step: WorkflowStep;
   savedStep?: WorkflowStep;
   localPrompt: string;
   onLocalPromptChange: (prompt: string) => void;
-  debouncedUpdatePrompt: (prompt: string) => void;
+  onUpdatePrompt: (prompt: string) => void;
   readOnly: boolean;
 }) {
   const { t } = useTranslation();
   const placeholders = useMemo(() => stepPromptPlaceholders(t), [t]);
   return (
-    <div className="space-y-2">
+    <div className="space-y-2" data-testid="workflow-step-instructions">
       <div className="flex items-center gap-1.5">
         <Label
           htmlFor={`${step.id}-prompt`}
@@ -37,7 +37,13 @@ export function StepPromptSection({
         >
           {t("workflows:stepPrompt")}
         </Label>
-        <HelpTip text={t("workflows:stepPromptHelp", { taskPrompt: "{{task_prompt}}" })} />
+        <HelpTip
+          mobileTouchTarget
+          text={t("workflows:stepPromptUsageHint", {
+            open: "{{",
+            taskPrompt: "{{task_prompt}}",
+          })}
+        />
       </div>
       {!readOnly && (
         <div className="flex flex-wrap items-center gap-1.5">
@@ -48,7 +54,7 @@ export function StepPromptSection({
               type="button"
               onClick={() => {
                 onLocalPromptChange(template.prompt);
-                debouncedUpdatePrompt(template.prompt);
+                onUpdatePrompt(template.prompt);
               }}
               className="cursor-pointer rounded-md border border-border bg-muted/50 px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
@@ -62,7 +68,7 @@ export function StepPromptSection({
         onChange={(value) => {
           if (readOnly) return;
           onLocalPromptChange(value);
-          debouncedUpdatePrompt(value);
+          onUpdatePrompt(value);
         }}
         language="markdown"
         readOnly={readOnly}
@@ -72,12 +78,6 @@ export function StepPromptSection({
         isDirty={!savedStep || localPrompt !== (savedStep.prompt ?? "")}
         dirtyLevel="container"
       />
-      <p className="text-[11px] text-muted-foreground/60">
-        {t("workflows:stepPromptUsageHint", {
-          open: "{{",
-          taskPrompt: "{{task_prompt}}",
-        })}
-      </p>
     </div>
   );
 }

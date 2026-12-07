@@ -175,9 +175,9 @@ test.describe("Routines UI", () => {
 
     await comboboxNear(testPage, "Assignee").click();
     await testPage.getByRole("option", { name: agentName, exact: true }).click();
-    await comboboxNear(testPage, "Concurrency policy").click();
+    await testPage.getByTestId("routine-concurrency-policy").click();
     await testPage.getByRole("option", { name: "Always create" }).click();
-    await comboboxNear(testPage, "Catch-up policy").click();
+    await testPage.getByTestId("routine-catch-up-policy").click();
     await testPage.getByRole("option", { name: "Skip missed" }).click();
     await textboxNear(testPage, "Cron expression").fill("15 3 * * *");
     await textboxNear(testPage, "Timezone").fill("Europe/London");
@@ -197,8 +197,8 @@ test.describe("Routines UI", () => {
     await testPage.waitForLoadState("load");
     await expect(testPage.getByText(name)).toBeVisible({ timeout: 10_000 });
     await expect(comboboxNear(testPage, "Assignee")).toHaveText(agentName);
-    await expect(comboboxNear(testPage, "Concurrency policy")).toHaveText("Always create");
-    await expect(comboboxNear(testPage, "Catch-up policy")).toHaveText("Skip missed");
+    await expect(testPage.getByTestId("routine-concurrency-policy")).toHaveText("Always create");
+    await expect(testPage.getByTestId("routine-catch-up-policy")).toHaveText("Skip missed");
     await expect(textboxNear(testPage, "Cron expression")).toHaveValue("15 3 * * *");
     await expect(textboxNear(testPage, "Timezone")).toHaveValue("Europe/London");
 
@@ -279,8 +279,8 @@ test.describe("Routines UI", () => {
     await testPage.goto(`/office/routines/${routine.id}`);
     await expect(testPage.getByText(name)).toBeVisible({ timeout: 10_000 });
     await expect(comboboxNear(testPage, "Assignee")).toHaveText(agentName);
-    await expect(comboboxNear(testPage, "Concurrency policy")).toHaveText("Always create");
-    await expect(comboboxNear(testPage, "Catch-up policy")).toHaveText("Skip missed");
+    await expect(testPage.getByTestId("routine-concurrency-policy")).toHaveText("Always create");
+    await expect(testPage.getByTestId("routine-catch-up-policy")).toHaveText("Skip missed");
   });
 
   // Review round 1 (Codex-2): handleCreate's post-create refetch used to be
@@ -411,7 +411,7 @@ test.describe("Routines UI", () => {
 
     await testPage.goto(`/office/routines/${routine.id}`);
     await expect(testPage.getByText(name)).toBeVisible({ timeout: 10_000 });
-    await expect(testPage.getByText("Next fire: -")).toBeVisible({ timeout: 10_000 });
+    await expect(testPage.getByText("Next run: -")).toBeVisible({ timeout: 10_000 });
     await expect(
       testPage.getByText(new Date(cron!.next_run_at as string).toLocaleString()),
     ).toHaveCount(0);

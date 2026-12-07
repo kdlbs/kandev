@@ -1,14 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { IconPlus, IconSearch, IconList, IconColumns3, IconListTree } from "@tabler/icons-react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { IconAdjustmentsHorizontal, IconPlus, IconSearch } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
-import { controlSizingClassName } from "@kandev/ui/control-sizing";
-import { Input } from "@kandev/ui/input";
-import { Separator } from "@kandev/ui/separator";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { Checkbox } from "@kandev/ui/checkbox";
+import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@kandev/ui/drawer";
+import { Input } from "@kandev/ui/input";
 import { Label } from "@kandev/ui/label";
+import { TaskListingToolbarControls } from "@/components/task-listing-toolbar-controls";
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import type {
   TaskFilterState,
   TaskViewMode,
@@ -21,9 +21,7 @@ import { TaskSort } from "./task-sort";
 import { TaskGroup } from "./task-group";
 import { useTranslation } from "react-i18next";
 
-const VIEW_BUTTON_CLASS = controlSizingClassName("icon", "cursor-pointer");
-
-type IssuesToolbarProps = {
+type TasksToolbarProps = {
   viewMode: TaskViewMode;
   nestingEnabled: boolean;
   filters: TaskFilterState;
@@ -42,64 +40,140 @@ type IssuesToolbarProps = {
   onNewIssue?: () => void;
 };
 
-function ViewModeToggles({
+function TaskDisplayControls({
   viewMode,
   nestingEnabled,
-  onViewModeChange,
+  sortField,
+  sortDir,
+  groupBy,
+  showSystem,
   onToggleNesting,
+  onSortFieldChange,
+  onSortDirChange,
+  onGroupByChange,
+  onShowSystemChange,
+}: Pick<
+  TasksToolbarProps,
+  | "viewMode"
+  | "nestingEnabled"
+  | "sortField"
+  | "sortDir"
+  | "groupBy"
+  | "showSystem"
+  | "onToggleNesting"
+  | "onSortFieldChange"
+  | "onSortDirChange"
+  | "onGroupByChange"
+  | "onShowSystemChange"
+>) {
+  const { t } = useTranslation();
+  return (
+    <div className="space-y-4" data-testid="office-task-display-controls">
+      <TaskGroup groupBy={groupBy} onGroupByChange={onGroupByChange} />
+      <TaskSort
+        field={sortField}
+        dir={sortDir}
+        onFieldChange={onSortFieldChange}
+        onDirChange={onSortDirChange}
+      />
+      {viewMode === "list" && (
+        <Label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-border px-3 text-sm">
+          <Checkbox checked={nestingEnabled} onCheckedChange={onToggleNesting} />
+          {t("office:toggleNesting")}
+        </Label>
+      )}
+      <Label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-border px-3 text-sm">
+        <Checkbox
+          checked={showSystem}
+          onCheckedChange={(checked) => onShowSystemChange(checked === true)}
+        />
+        {t("office:showSystemTasks")}
+      </Label>
+    </div>
+  );
+}
+
+function MobileTaskToolbarActions({
+  viewMode,
+  onViewModeChange,
+  filterContent,
+  displayContent,
+  onNewIssue,
 }: {
   viewMode: TaskViewMode;
-  nestingEnabled: boolean;
-  onViewModeChange: (mode: TaskViewMode) => void;
-  onToggleNesting: () => void;
+  onViewModeChange: TasksToolbarProps["onViewModeChange"];
+  filterContent: ReactNode;
+  displayContent: ReactNode;
+  onNewIssue?: () => void;
+}) {
+  const { t } = useTranslation();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  return (
+    <>
+      <Button
+        variant="outline"
+        size="icon"
+        aria-label={t("office:newTask")}
+        data-testid="office-new-task-button"
+        className="size-11 min-h-11 min-w-11 cursor-pointer"
+        onClick={onNewIssue}
+      >
+        <IconPlus className="size-4" />
+      </Button>
+      <Drawer open={settingsOpen} onOpenChange={setSettingsOpen}>
+        <Button
+          variant="outline"
+          aria-label={t("kanban:viewSettings")}
+          aria-expanded={settingsOpen}
+          data-testid="office-task-mobile-view-settings-trigger"
+          className="h-11 min-h-11 shrink-0 cursor-pointer gap-1.5 px-3"
+          onClick={() => setSettingsOpen(true)}
+        >
+          <IconAdjustmentsHorizontal className="size-4" />
+          <span className="hidden min-[380px]:inline">{t("kanban:viewSettings")}</span>
+        </Button>
+        <DrawerContent
+          className="max-h-[85dvh] overflow-hidden"
+          data-testid="office-task-mobile-view-settings"
+        >
+          <DrawerHeader className="shrink-0 text-left">
+            <DrawerTitle>{t("kanban:viewSettings")}</DrawerTitle>
+          </DrawerHeader>
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+            <TaskListingToolbarControls
+              view={viewMode}
+              onViewChange={onViewModeChange}
+              presentation="menu"
+              filterContent={filterContent}
+              displayContent={displayContent}
+            />
+          </div>
+        </DrawerContent>
+      </Drawer>
+    </>
+  );
+}
+
+function TaskSearchField({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
 }) {
   const { t } = useTranslation();
   return (
-    <>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            variant={viewMode === "list" ? "secondary" : "ghost"}
-            size="icon-sm"
-            className={VIEW_BUTTON_CLASS}
-            onClick={() => onViewModeChange("list")}
-          >
-            <IconList className="h-4 w-4" />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>{t("office:listView")}</TooltipContent>
-      </Tooltip>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            data-testid="task-view-board"
-            variant={viewMode === "board" ? "secondary" : "ghost"}
-            size="icon-sm"
-            className={VIEW_BUTTON_CLASS}
-            onClick={() => onViewModeChange("board")}
-          >
-            <IconColumns3 className="h-4 w-4" />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>{t("office:boardView")}</TooltipContent>
-      </Tooltip>
-      <Separator orientation="vertical" className="h-6 mx-1" />
-      {viewMode === "list" && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant={nestingEnabled ? "secondary" : "ghost"}
-              size="icon-sm"
-              className={VIEW_BUTTON_CLASS}
-              onClick={onToggleNesting}
-            >
-              <IconListTree className="h-4 w-4" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{t("office:toggleNesting")}</TooltipContent>
-        </Tooltip>
-      )}
-    </>
+    <div className="relative min-w-0 flex-1 sm:max-w-[300px]">
+      <IconSearch className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+      <Input
+        data-testid="office-task-search"
+        aria-label={t("office:searchTasks")}
+        placeholder={t("office:searchTasks")}
+        className="h-11 pl-8"
+        value={value}
+        onChange={onChange}
+      />
+    </div>
   );
 }
 
@@ -120,66 +194,73 @@ export function TasksToolbar({
   onSearchChange,
   onShowSystemChange,
   onNewIssue,
-}: IssuesToolbarProps) {
+}: TasksToolbarProps) {
   const { t } = useTranslation();
+  const { isMobile } = useResponsiveBreakpoint();
   const [searchValue, setSearchValue] = useState(filters.search);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const handleSearchInput = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      const val = e.target.value;
-      setSearchValue(val);
+  useEffect(() => setSearchValue(filters.search), [filters.search]);
+  useEffect(
+    () => () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
-      debounceRef.current = setTimeout(() => onSearchChange(val), 250);
+    },
+    [],
+  );
+
+  const handleSearchInput = useCallback(
+    (event: React.ChangeEvent<HTMLInputElement>) => {
+      const value = event.target.value;
+      setSearchValue(value);
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+      debounceRef.current = setTimeout(() => onSearchChange(value), 250);
     },
     [onSearchChange],
   );
-
-  useEffect(() => {
-    return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-    };
-  }, []);
+  const filterContent = <TaskFilters filters={filters} onFilterChange={onFilterChange} />;
+  const displayContent = (
+    <TaskDisplayControls
+      viewMode={viewMode}
+      nestingEnabled={nestingEnabled}
+      sortField={sortField}
+      sortDir={sortDir}
+      groupBy={groupBy}
+      showSystem={showSystem}
+      onToggleNesting={onToggleNesting}
+      onSortFieldChange={onSortFieldChange}
+      onSortDirChange={onSortDirChange}
+      onGroupByChange={onGroupByChange}
+      onShowSystemChange={onShowSystemChange}
+    />
+  );
 
   return (
-    <div className="flex flex-wrap items-center gap-2 md:flex-nowrap">
-      <Button className={controlSizingClassName("standard", "cursor-pointer")} onClick={onNewIssue}>
-        <IconPlus className="h-4 w-4 mr-1" />
-        {t("office:newTask")}
-      </Button>
-      <div className="relative order-2 w-full min-w-0 md:order-none md:w-auto md:max-w-[300px] md:flex-1">
-        <IconSearch className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-        <Input
-          placeholder={t("office:searchTasks")}
-          className={controlSizingClassName("standard", "pl-8")}
-          value={searchValue}
-          onChange={handleSearchInput}
-        />
+    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        <TaskSearchField value={searchValue} onChange={handleSearchInput} />
+        {isMobile ? (
+          <MobileTaskToolbarActions
+            viewMode={viewMode}
+            onViewModeChange={onViewModeChange}
+            filterContent={filterContent}
+            displayContent={displayContent}
+            onNewIssue={onNewIssue}
+          />
+        ) : (
+          <Button className="min-h-11 shrink-0 cursor-pointer" onClick={onNewIssue}>
+            <IconPlus className="mr-1 size-4" />
+            {t("office:newTask")}
+          </Button>
+        )}
       </div>
-      <Label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none max-md:min-h-[44px] [@media(any-pointer:coarse)]:min-h-[44px]">
-        <Checkbox
-          checked={showSystem}
-          onCheckedChange={(v) => onShowSystemChange(v === true)}
-          className="cursor-pointer"
+      {!isMobile && (
+        <TaskListingToolbarControls
+          view={viewMode}
+          onViewChange={onViewModeChange}
+          filterContent={filterContent}
+          displayContent={displayContent}
         />
-        {t("office:showSystemTasks")}
-      </Label>
-      <div className="order-3 flex w-full flex-wrap items-center gap-1 md:order-none md:ml-auto md:w-auto md:flex-nowrap">
-        <ViewModeToggles
-          viewMode={viewMode}
-          nestingEnabled={nestingEnabled}
-          onViewModeChange={onViewModeChange}
-          onToggleNesting={onToggleNesting}
-        />
-        <TaskFilters filters={filters} onFilterChange={onFilterChange} />
-        <TaskSort
-          field={sortField}
-          dir={sortDir}
-          onFieldChange={onSortFieldChange}
-          onDirChange={onSortDirChange}
-        />
-        {viewMode === "list" && <TaskGroup groupBy={groupBy} onGroupByChange={onGroupByChange} />}
-      </div>
+      )}
     </div>
   );
 }

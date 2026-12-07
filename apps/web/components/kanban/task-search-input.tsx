@@ -14,6 +14,7 @@ interface TaskSearchInputProps {
   isLoading?: boolean;
   className?: string;
   autoFocus?: boolean;
+  testId?: string;
 }
 
 export function TaskSearchInput({
@@ -24,6 +25,7 @@ export function TaskSearchInput({
   isLoading = false,
   className,
   autoFocus = false,
+  testId,
 }: TaskSearchInputProps) {
   const [localValue, setLocalValue] = useState(value);
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -89,6 +91,7 @@ export function TaskSearchInput({
         value={localValue}
         onChange={handleChange}
         placeholder={placeholder}
+        data-testid={testId}
         className="pl-8 pr-8 w-full border border-border text-[16px] md:text-[16px] lg:text-xs/relaxed"
       />
       {localValue && !isLoading && (

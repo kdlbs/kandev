@@ -53,6 +53,7 @@ export type TasksListViewProps = TasksListReadFeedbackProps & {
   facetOptions?: ReadonlyArray<{ value: string; label: string }>;
   facetValues?: Record<string, readonly TaskListFacetValue[]>;
   workflowStepPreviews?: TaskListStepPreviews;
+  toolbarInHeader?: boolean;
   tasks: Task[];
   workflows: TaskListWorkflow[];
   repositories: Repository[];
@@ -98,6 +99,7 @@ export function TasksListView({
   facetOptions,
   facetValues = {},
   workflowStepPreviews = {},
+  toolbarInHeader = false,
 }: TasksListViewProps) {
   const { t } = useTranslation();
   const hasFilters = hasListFilters(filters);
@@ -118,6 +120,7 @@ export function TasksListView({
           tasksListGroup={tasksListGroup}
           onTasksListGroupChange={onTasksListGroupChange}
           facetOptions={facetOptions}
+          toolbarInHeader={toolbarInHeader}
         />
         <TaskListResultBoundary
           readError={readError}

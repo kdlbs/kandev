@@ -1,5 +1,6 @@
 {
   "postMessageTool": "Ķàńďēv: ƥōśţēď ḿēśśàĝē",
+  "properties": "Ƥŕōƥēŕţĩēś",
   "workspaceSourcePlacementUnchanged": "Ŵōŕķĩńĝ ďĩŕēćţōŕŷ, àĝēńţ śēśśĩōń, àńď ŕũńńĩńĝ ƥŕōćēśśēś śţàŷ ũńćĥàńĝēď.",
   "repositorySetsSaveDuplicateRows_one": "{{count}} àďďĩţĩōńàĺ ŕōŵ ĩś ńōţ ĩńćĺũďēď. Ōńĺŷ ţĥē ƒĩŕśţ ŕōŵ ƒōŕ ēàćĥ ŕēƥōśĩţōŕŷ ĩś śàvēď, ĩńćĺũďĩńĝ ĩţś ƀàśē ćĥōĩćē.",
   "repositorySetsSaveDuplicateRows_other": "{{count}} àďďĩţĩōńàĺ ŕōŵś àŕē ńōţ ĩńćĺũďēď. Ōńĺŷ ţĥē ƒĩŕśţ ŕōŵ ƒōŕ ēàćĥ ŕēƥōśĩţōŕŷ ĩś śàvēď, ĩńćĺũďĩńĝ ĩţś ƀàśē ćĥōĩćē.",
@@ -1580,7 +1581,7 @@
   "waitingReasonQuotaHelp": "Ţĥē ţàśķ ŵĩĺĺ ţŕŷ àĝàĩń àƒţēŕ ĩţś ćũŕŕēńţ ŵàĩţ.",
   "waitingReasonQuotaNextRetry": "Ţĥē ńēxţ ŕēţŕŷ ĩś àţ {{time}}.",
   "turnFinishedAwaitingInstruction": "Ţũŕń ƒĩńĩśĥēď, àŵàĩţĩńĝ ĩńśţŕũćţĩōń",
-  "quorumAwaiting": "Àŵàĩţĩńĝ {{received}} ōƒ {{required}} {{role}} ďēćĩśĩōńś",
+  "quorumAwaiting": "{{received}} ōƒ {{required}} {{role}} ďēćĩśĩōńś ŕēćēĩvēď",
   "quorumStuck": "Śţũćķ",
   "quorumStuckPendingReevaluation": "Ɓĺōćķēď: ńō àćţĩvē śēśśĩōń ţō ŕē-ēvàĺũàţē ţĥĩś śţēƥ",
   "ranCommands_one": "· ŕàń {{count}} ćōḿḿàńď",

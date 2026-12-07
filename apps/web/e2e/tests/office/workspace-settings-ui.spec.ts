@@ -3,6 +3,39 @@ import { waitForHttp } from "../../helpers/causal-waits";
 import { officeTopbarTitle } from "../../helpers/office-topbar";
 
 test.describe("Workspace settings UI", () => {
+  test("groups configuration actions under one Configuration and sync heading", async ({
+    testPage,
+  }) => {
+    await testPage.goto("/office/workspace/settings");
+
+    await expect(
+      testPage.getByRole("heading", { name: "Configuration and sync", exact: true }),
+    ).toBeVisible();
+    await expect(testPage.getByText("Configuration", { exact: true })).toHaveCount(0);
+    for (const label of ["Local files", "Repository operations", "Scheduled sync"]) {
+      await expect(testPage.getByText(label, { exact: true })).toBeVisible();
+    }
+    await expect(testPage.getByRole("button", { name: "Export", exact: true })).toBeVisible();
+  });
+
+  test("opens routing overrides in a focused desktop dialog", async ({ testPage }) => {
+    await testPage.goto("/office/workspace/routing");
+
+    const openOverrides = testPage.getByRole("button", { name: "Open overrides", exact: true });
+    await expect(openOverrides).toBeVisible();
+    await expect(testPage.getByRole("combobox", { name: "CEO", exact: true })).toHaveCount(0);
+    await openOverrides.click();
+
+    const overrides = testPage.getByTestId("routing-overrides-surface");
+    await expect(overrides).toBeVisible();
+    await expect(
+      overrides.getByRole("heading", { name: "Role and event overrides", exact: true }),
+    ).toBeVisible();
+    await expect(overrides.getByRole("combobox", { name: "CEO", exact: true })).toBeVisible();
+    await overrides.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(overrides).not.toBeVisible();
+  });
+
   test("renaming the workspace persists and updates the sidebar", async ({
     testPage,
     apiClient,

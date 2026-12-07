@@ -40,7 +40,7 @@ test.describe("Mobile display settings groups", () => {
     await mobile.goto();
     const card = await openMobileMenu(testPage);
 
-    for (const group of ["filters", "sort", "preview"] as const) {
+    for (const group of ["filters", "sort", "preview", "card-details"] as const) {
       await expect(card.getByTestId(`mobile-display-settings-${group}-toggle`)).toHaveAttribute(
         "aria-expanded",
         "false",
@@ -51,9 +51,12 @@ test.describe("Mobile display settings groups", () => {
     await expandDisplaySettingsGroup(testPage, "filters", "mobile");
     await expandDisplaySettingsGroup(testPage, "sort", "mobile");
     await expandDisplaySettingsGroup(testPage, "preview", "mobile");
+    await expandDisplaySettingsGroup(testPage, "card-details", "mobile");
 
     await expect(card.getByTestId("mobile-board-sort")).toBeVisible();
     await expect(card.getByTestId("mobile-display-preview-toggle")).toBeVisible();
+    const cardDetails = card.getByTestId("mobile-kanban-card-details-toggle");
+    await expect(cardDetails).toBeVisible();
     for (const token of PRIORITY_TOKENS) {
       const option = card.getByTestId(`mobile-priority-filter-option-${token}`);
       await expect(option).toBeVisible();
@@ -64,6 +67,7 @@ test.describe("Mobile display settings groups", () => {
     await expectTouchControl(card.getByTestId("mobile-display-settings-preview-toggle"));
     await expectTouchControl(card.getByTestId("mobile-board-sort"));
     await expectTouchControl(card.getByTestId("mobile-display-preview-toggle").locator("xpath=.."));
+    await expectTouchControl(cardDetails.locator("xpath=.."));
 
     const scroll = testPage.getByTestId("mobile-home-menu-scroll");
     await expect(scroll).toHaveCSS("overflow-y", "auto");
@@ -80,6 +84,28 @@ test.describe("Mobile display settings groups", () => {
       "false",
     );
     await expect(reopened.getByTestId("mobile-board-sort")).toHaveCount(0);
+    await expect(
+      reopened.getByTestId("mobile-display-settings-card-details-toggle"),
+    ).toHaveAttribute("aria-expanded", "false");
+  });
+
+  test("remembers the Board card details choice after reload", async ({ testPage }) => {
+    const mobile = new MobileKanbanPage(testPage);
+    await mobile.goto();
+    let card = await openMobileMenu(testPage);
+    await expandDisplaySettingsGroup(testPage, "card-details", "mobile");
+    const checkbox = card.getByTestId("mobile-kanban-card-details-toggle");
+    await expect(checkbox).toHaveAttribute("data-state", "checked");
+    await checkbox.tap();
+    await expect(checkbox).toHaveAttribute("data-state", "unchecked");
+    await testPage.reload();
+
+    card = await openMobileMenu(testPage);
+    await expandDisplaySettingsGroup(testPage, "card-details", "mobile");
+    await expect(card.getByTestId("mobile-kanban-card-details-toggle")).toHaveAttribute(
+      "data-state",
+      "unchecked",
+    );
   });
 
   // @covers AC-TASKS-LIST-ARCHIVE-FILTERS-003.2 AC-TASKS-LIST-ARCHIVE-FILTERS-003.5

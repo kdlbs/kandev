@@ -14,7 +14,7 @@ test.describe("Office reviewer exclusion setup warnings on mobile", () => {
     try {
       const settings = new WorkflowSettingsPage(testPage);
       await settings.goto(officeSeed.workspaceId);
-      await testPage.getByRole("button", { name: "Import", exact: true }).tap();
+      await settings.openImportAction(true);
       const dialog = testPage.getByRole("dialog");
       await dialog.locator("textarea").fill(authorExclusionWorkflowYaml(name));
       await dialog.getByRole("button", { name: "Import", exact: true }).tap();

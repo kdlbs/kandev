@@ -1,7 +1,71 @@
 import { test, expect } from "../../fixtures/test-base";
+import { waitForFiniteAnimations } from "../../helpers/animations";
 import { WorkflowSettingsPage } from "../../pages/workflow-settings-page";
 
 test.describe("Workflow settings on mobile", () => {
+  test("opens a full-height step editor and keeps its draft when Back returns to the list", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    const workflow = await apiClient.createWorkflow(seedData.workspaceId, "Mobile Focused Editor");
+    const step = await apiClient.createWorkflowStep(workflow.id, "Review", 0, {
+      is_start_step: true,
+    });
+    const page = new WorkflowSettingsPage(testPage);
+    await page.goto(seedData.workspaceId, { listView: null });
+
+    await page.compactRow(workflow.id).tap();
+    const card = testPage.getByTestId(`workflow-card-${workflow.id}`);
+    await expect(card).toBeVisible();
+    const panel = await page.selectStep(card, "Review", true);
+    const editor = page.workflowStepEditorDialog(step.id);
+    await expect(editor).toBeVisible();
+    await expect(editor.getByRole("heading", { name: "Review", exact: true })).toBeVisible();
+    await waitForFiniteAnimations(editor);
+    const viewport = await testPage.evaluate(() => ({
+      width: window.innerWidth,
+      height: window.innerHeight,
+    }));
+    const [editorBox, backBox] = await Promise.all([
+      editor.boundingBox(),
+      page.workflowStepEditorBack().boundingBox(),
+    ]);
+    expect(editorBox).not.toBeNull();
+    expect(backBox).not.toBeNull();
+    expect(editorBox!.x).toBeCloseTo(0, 0);
+    expect(editorBox!.y).toBeCloseTo(0, 0);
+    expect(editorBox!.width).toBeGreaterThanOrEqual(viewport.width - 1);
+    expect(editorBox!.height).toBeGreaterThanOrEqual(viewport.height - 1);
+    expect(backBox!.height).toBeGreaterThanOrEqual(44);
+
+    const nameInput = panel.getByPlaceholder("Step name");
+    await nameInput.fill("Review draft");
+    await page.workflowStepEditorBack().tap();
+    await expect(editor).not.toBeVisible();
+    const stepButton = page
+      .stepNodeByName(card, "Review draft")
+      .getByTestId("workflow-step-select");
+    await expect(stepButton).toContainText("Review draft");
+    await expect(stepButton).toBeFocused();
+    await expect(page.workflowTasksLink(workflow.id)).toBeVisible();
+    expect(
+      await testPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
+    ).toBe(false);
+
+    await page.saveChanges(true);
+    const { steps } = await apiClient.listWorkflowSteps(workflow.id);
+    expect(steps.find((item) => item.id === step.id)?.name).toBe("Review draft");
+
+    await testPage.setViewportSize({ width: 1023, height: 900 });
+    await expect(testPage.getByTestId("workflow-step-editor-narrow-layout")).toBeVisible();
+    await page.stepNodeByName(card, "Review draft").getByTestId("workflow-step-select").tap();
+    await expect(editor).toBeVisible();
+    await testPage.setViewportSize({ width: 1024, height: 900 });
+    await expect(testPage.getByTestId("workflow-step-editor-wide-layout")).toBeVisible();
+    await expect(page.workflowStepPanel(step.id)).toBeVisible();
+  });
+
   test("keeps the workflow reorder handle inside the card with a touch-sized target", async ({
     testPage,
     seedData,
@@ -119,13 +183,13 @@ test.describe("Workflow settings on mobile", () => {
 
     const agentProfileHelpId = `${workStep.id}-agent-profile-help`;
     const originalSessionHelpId = `${workStep.id}-override-original-session-help`;
-    const helpOrder = await card
+    const helpOrder = await testPage
       .locator(`[data-testid="${agentProfileHelpId}"], [data-testid="${originalSessionHelpId}"]`)
       .evaluateAll((elements) => elements.map((element) => element.getAttribute("data-testid")));
     expect(helpOrder).toEqual([agentProfileHelpId, originalSessionHelpId]);
 
-    await card.getByLabel("Override original session options").tap();
-    const editor = card.getByTestId(`${workStep.id}-session-config-editor`);
+    await testPage.getByLabel("Override original session options").tap();
+    const editor = testPage.getByTestId(`${workStep.id}-session-config-editor`);
     const rule = editor.getByTestId("session-config-rule-0");
     await expect(rule).toBeVisible();
 
@@ -184,9 +248,9 @@ test.describe("Workflow settings on mobile", () => {
 
     const card = await page.findWorkflowCard("Mobile Child Completion Settings");
     await expect(card).toBeVisible();
-    await page.stepNodeByName(card, "Waiting").click();
+    await page.selectStep(card, "Waiting", true);
 
-    const childrenCompletedHelp = card.getByTestId(`${waitStep.id}-children-completed-help`);
+    const childrenCompletedHelp = testPage.getByTestId(`${waitStep.id}-children-completed-help`);
     await expect(childrenCompletedHelp).toBeVisible();
     await childrenCompletedHelp.tap();
     const childrenCompletedDrawer = testPage.getByRole("dialog", {
@@ -207,7 +271,7 @@ test.describe("Workflow settings on mobile", () => {
     await testPage.keyboard.press("Escape");
     await expect(childrenCompletedDrawer).toHaveCount(0);
 
-    const childCompletionSelect = card.getByTestId(
+    const childCompletionSelect = testPage.getByTestId(
       `${waitStep.id}-children-completed-transition-select`,
     );
     await expect(childCompletionSelect).toBeVisible();
@@ -219,6 +283,7 @@ test.describe("Workflow settings on mobile", () => {
       beforeSave.steps.find((step) => step.id === waitStep.id)?.events?.on_children_completed,
     ).toBeUndefined();
 
+    await page.closeStepEditor(true);
     const floatingSave = page.floatingSave;
     await expect(floatingSave).toBeVisible();
     const saveButton = floatingSave.getByRole("button", { name: "Save changes" });
@@ -231,11 +296,12 @@ test.describe("Workflow settings on mobile", () => {
       afterSave.steps.find((step) => step.id === waitStep.id)?.events?.on_children_completed,
     ).toEqual([{ type: "move_to_next" }]);
 
+    await page.selectStep(card, "Waiting", true);
     const viewportWidth = await testPage.evaluate(() => window.innerWidth);
     const editorControls = [
-      card.getByPlaceholder("Step name"),
+      testPage.getByPlaceholder("Step name"),
       childCompletionSelect,
-      card.getByRole("button", { name: "Delete", exact: true }),
+      testPage.getByRole("button", { name: "Delete", exact: true }),
     ];
     for (const control of editorControls) {
       const box = await control.boundingBox();
@@ -349,8 +415,9 @@ test.describe("Workflow settings on mobile", () => {
     const card = await page.findWorkflowCard("Mobile WIP Guidance");
     await page.selectStep(card, "Review", true);
 
-    const guidanceHelp = card.getByTestId(`${reviewStep.id}-pull-from-guidance-help`);
+    const guidanceHelp = testPage.getByTestId(`${reviewStep.id}-pull-from-guidance-help`);
     await expect(guidanceHelp).toBeVisible();
+    await waitForFiniteAnimations(page.workflowStepEditorDialog(reviewStep.id));
     const helpBox = await guidanceHelp.boundingBox();
     expect(helpBox?.width ?? 0).toBeGreaterThanOrEqual(44);
     expect(helpBox?.height ?? 0).toBeGreaterThanOrEqual(44);
@@ -366,7 +433,7 @@ test.describe("Workflow settings on mobile", () => {
     await expect(guidanceDrawer).toHaveCount(0);
     await expect(guidanceHelp).toBeFocused();
 
-    await card.getByTestId(`${reviewStep.id}-pull-from-step-select`).tap();
+    await testPage.getByTestId(`${reviewStep.id}-pull-from-step-select`).tap();
     await testPage.getByRole("option", { name: "Backlog" }).tap();
     await guidanceHelp.tap();
     await expect(guidanceDrawer).toContainText(

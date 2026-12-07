@@ -29,7 +29,7 @@ test.describe("Tasks (Issues)", () => {
     await expect(officeTopbarTitle(testPage)).toHaveText(/Tasks/i, { timeout: 10_000 });
     const main = testPage.locator("main");
     for (const title of titles) await expect(main.getByText(title, { exact: true })).toBeVisible();
-    const row = main.getByRole("button", { name: /Task List Alpha/ });
+    const row = main.getByTestId(`office-task-row-${created[0].id}`);
     await expect(row.locator(".font-mono")).toBeAttached();
     await officeApi.updateTaskStatus(created[0].id, "in_progress", "Starting work");
     await expect(main.getByText(titles[0], { exact: true })).toBeVisible();
@@ -75,9 +75,90 @@ test.describe("Tasks (Issues)", () => {
     expect(childTitleBox).not.toBeNull();
     expect(childTitleBox!.x).toBeGreaterThan(parentTitleBox!.x + 16);
 
-    const parentRow = testPage.getByRole("button", { name: new RegExp(parentTitle) });
+    const parentRow = testPage.getByTestId(`office-task-row-${parent.id}`);
     await parentRow.getByRole("button", { name: "Collapse" }).click();
     await expect(testPage.getByText(childTitle)).toBeHidden();
+  });
+
+  test("priority grouping updates after an inline priority edit", async ({
+    testPage,
+    apiClient,
+    officeApi,
+    officeSeed,
+  }) => {
+    const task = await apiClient.createTask(officeSeed.workspaceId, "Inline Group Priority Task", {
+      workflow_id: officeSeed.workflowId,
+      priority: "high",
+    });
+
+    await testPage.goto("/office/tasks");
+    await testPage.getByTestId("task-listing-display-button").click();
+    await testPage.getByTestId("office-task-group-select").click();
+    await testPage.getByTestId("office-task-group-option-priority").click();
+    await testPage.keyboard.press("Escape");
+    await expect(testPage.getByTestId("task-listing-display-content")).toBeHidden();
+
+    const row = testPage.getByTestId(`office-task-row-${task.id}`);
+    await expect(
+      testPage
+        .getByTestId("office-task-group-priority-high")
+        .getByTestId(`office-task-row-${task.id}`),
+    ).toBeVisible();
+    await row.getByTestId("priority-picker-trigger").click();
+    await row.getByTestId("priority-picker-option-low").click();
+
+    await expect(
+      testPage
+        .getByTestId("office-task-group-priority-low")
+        .getByTestId(`office-task-row-${task.id}`),
+    ).toBeVisible({
+      timeout: 15_000,
+    });
+    const saved = (await officeApi.getTask(task.id)) as {
+      task: { priority?: string };
+    };
+    expect(saved.task.priority).toBe("low");
+  });
+
+  test("opens a wide task peek and restores the list row focus when it closes", async ({
+    testPage,
+    apiClient,
+    officeSeed,
+  }) => {
+    const task = await apiClient.createTask(officeSeed.workspaceId, "Wide Peek Focus Task", {
+      workflow_id: officeSeed.workflowId,
+    });
+
+    await testPage.goto("/office/tasks");
+    const row = testPage.getByTestId(`office-task-row-${task.id}`);
+    await expect(row).toBeVisible({ timeout: 10_000 });
+    await row.scrollIntoViewIfNeeded();
+    await row.focus();
+    const main = testPage.locator('main[data-office-route="/office/tasks"]');
+    await main.evaluate((element) => {
+      element.scrollTop = Math.min(120, element.scrollHeight - element.clientHeight);
+    });
+    await row.scrollIntoViewIfNeeded();
+    const listScrollBefore = await main.evaluate((element) => element.scrollTop);
+    await row.locator("[data-office-task-open]").click();
+
+    await expect(testPage).toHaveURL(new RegExp(`/office/tasks\\?peek=${task.id}$`));
+    const pane = testPage.getByTestId("office-task-peek-panel");
+    await expect(pane).toBeVisible();
+    await expect(testPage.getByTestId("office-task-open-full")).toHaveAttribute(
+      "href",
+      `/office/tasks/${task.id}`,
+    );
+    const paneTitle = pane.getByTestId("office-task-title");
+    await expect(paneTitle).toHaveText("Wide Peek Focus Task");
+    await expect(paneTitle).toHaveCount(1);
+    await expect(pane.getByTestId("office-task-properties-trigger")).toBeVisible();
+
+    await testPage.getByTestId("office-task-peek-close").click();
+    await expect(testPage).toHaveURL(/\/office\/tasks$/);
+    await expect(row).toBeVisible();
+    await expect(row.locator("[data-office-task-open]")).toBeFocused();
+    await expect(main).toHaveJSProperty("scrollTop", listScrollBefore);
   });
 
   test("task search returns matching results and an empty array for no match", async ({
@@ -130,7 +211,7 @@ test.describe("Tasks (Issues)", () => {
     });
 
     await testPage.goto("/office/tasks");
-    await testPage.getByTestId("task-view-board").click();
+    await testPage.getByTestId("task-listing-view-board").click();
 
     const card = testPage.getByTestId(`board-card-${task.id}`);
     await expect(card).toBeVisible({ timeout: 15_000 });
@@ -193,7 +274,7 @@ test.describe("Tasks (Issues)", () => {
     });
 
     await testPage.goto("/office/tasks");
-    await testPage.getByTestId("task-view-board").click();
+    await testPage.getByTestId("task-listing-view-board").click();
 
     const searchInput = testPage.getByPlaceholder(/search tasks/i);
     const searchResponse = testPage.waitForResponse(

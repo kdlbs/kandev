@@ -46,6 +46,7 @@ const TAGS_SLOT = "task-card-tags";
 const INDICATOR_TEST_ID = "plugin-indicator";
 const TITLE_TEST_ID = "task-card-title";
 const SLOT_PROPS_TEXT = "task-1|ws-1|step-1";
+const TASK_DESCRIPTION = "Task description";
 
 function SlotPropsProbe({ testId, slotProps }: { testId: string; slotProps?: unknown }) {
   const props = slotProps as { taskId: string; workspaceId: string; workflowStepId: string };
@@ -79,6 +80,36 @@ describe("KanbanCardBody — task-card-indicators slot", () => {
     render(<KanbanCardBody task={TASK} repositoryChips={[]} />);
 
     expect(screen.getByTestId(INDICATOR_TEST_ID).textContent).toBe(SLOT_PROPS_TEXT);
+  });
+});
+
+describe("KanbanCardBody — secondary details", () => {
+  it("hides only repository chips and descriptions when card details are disabled", () => {
+    const { container } = render(
+      <KanbanCardBody
+        task={{ ...TASK, description: TASK_DESCRIPTION }}
+        repositoryChips={[{ label: "kdlbs/kandev" }]}
+        showCardDetails={false}
+      />,
+    );
+
+    expect(screen.queryByText(TASK_DESCRIPTION)).toBeNull();
+    expect(container.querySelector('[data-testid="task-repo-chip"]')).toBeNull();
+    expect(screen.getByTestId(TITLE_TEST_ID).textContent).toBe(TASK.title);
+  });
+
+  it("shows repository chips and descriptions by default", () => {
+    const { container } = render(
+      <KanbanCardBody
+        task={{ ...TASK, description: TASK_DESCRIPTION }}
+        repositoryChips={[{ label: "kdlbs/kandev" }]}
+      />,
+    );
+
+    expect(screen.getByTestId("kanban-card-description").textContent).toBe(TASK_DESCRIPTION);
+    expect(container.querySelector('[data-testid="task-repo-chip"]')?.textContent).toBe(
+      "kdlbs/kandev",
+    );
   });
 });
 

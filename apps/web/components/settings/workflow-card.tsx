@@ -38,6 +38,7 @@ import { useAppStore } from "@/components/state-provider";
 import { WorkflowCompactRow, type WorkflowReadOnlyReason } from "./workflow-compact-row";
 import { WorkflowCardDisclosureBody, useWorkflowCardDisclosure } from "./workflow-card-disclosure";
 import { WorkflowAdvancedSettings } from "./workflow-advanced-settings";
+import { WorkflowTasksLink } from "./workflow-tasks-link";
 
 const TEMP_WORKFLOW_PREFIX = "temp-workflow-";
 
@@ -194,6 +195,7 @@ type WorkflowCardBodyProps = {
   savedWorkflowSteps: WorkflowStep[];
   diagnostics: WorkflowReplayCycleDiagnostic[];
   mutationPending: boolean;
+  compact: boolean;
   /** Read-only reason label: Improve Kandev workspace vs GitHub sync. */
   isImproveWorkspace?: boolean;
   stepActions: {
@@ -296,6 +298,7 @@ function WorkflowCardBody({
   savedWorkflowSteps,
   diagnostics,
   mutationPending,
+  compact,
   isImproveWorkspace,
   stepActions,
   readOnly,
@@ -305,7 +308,10 @@ function WorkflowCardBody({
 
   return (
     <>
-      <Label>{t("workflows:workflowDetails")}</Label>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Label>{t("workflows:workflowDetails")}</Label>
+        {!compact && <WorkflowTasksLink workflow={workflow} />}
+      </div>
       <div className="flex flex-col gap-3 md:flex-row md:items-end md:gap-2">
         <WorkflowNameField
           workflow={workflow}
@@ -579,6 +585,7 @@ export function WorkflowCard(props: WorkflowCardProps) {
               savedWorkflowSteps={visibleSavedSteps}
               diagnostics={s.mutationGuard.diagnostics}
               mutationPending={s.mutationGuard.isMutationPending}
+              compact={compact}
               isImproveWorkspace={props.isImproveWorkspace}
               stepActions={s.stepActions}
               readOnly={s.readOnly}

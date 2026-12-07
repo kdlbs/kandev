@@ -27,7 +27,7 @@ test.describe("Task listing display preferences", () => {
 
     await kanban.viewToggleKanban.click();
     await expect(kanban.viewToggleKanban).toHaveAttribute("data-state", "on");
-    await testPage.getByTestId("view-toggle-list").click();
+    await testPage.getByTestId("task-listing-view-list").click();
     await expect(testPage).toHaveURL(/\/tasks/);
     await expect(testPage.getByTestId("tasks-list")).toBeVisible();
 
@@ -78,7 +78,7 @@ test.describe("Task listing display preferences", () => {
     await expect(row).toBeVisible();
     await expect(row).not.toContainText(RICH_TASK_DESCRIPTION);
 
-    await testPage.getByTestId("display-button").click();
+    await testPage.getByTestId("task-listing-display-button").click();
     await expandDisplaySettingsGroup(testPage, "list-rows");
     await testPage.getByText("Show task details", { exact: true }).click();
     await expect(row).toContainText(SEEDED_REPOSITORY_LABEL);
@@ -95,5 +95,90 @@ test.describe("Task listing display preferences", () => {
     await expect
       .poll(async () => (await apiClient.getUserSettings()).settings.tasks_list_show_details)
       .toBe(true);
+  });
+
+  test("carries search and supported scope when switching between Board and List", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    const title = "Scope carries between task views";
+    await apiClient.createTask(seedData.workspaceId, title, {
+      workflow_id: seedData.workflowId,
+      workflow_step_id: seedData.startStepId,
+      repository_ids: [seedData.repositoryId],
+    });
+    await apiClient.saveUserSettings({
+      workspace_id: seedData.workspaceId,
+      workflow_filter_id: seedData.workflowId,
+      repository_ids: [seedData.repositoryId],
+    });
+
+    await testPage.goto(
+      `/?home=overview&workspaceId=${seedData.workspaceId}&workflowId=${seedData.workflowId}&q=${encodeURIComponent(title)}`,
+    );
+    const kanban = new KanbanPage(testPage);
+    await expect(kanban.taskCardByTitle(title)).toBeVisible();
+    await expect(testPage.getByPlaceholder("Search tasks...").first()).toHaveValue(title);
+
+    await testPage.getByTestId("task-listing-view-list").click();
+    await expect(testPage.getByTestId("tasks-list")).toBeVisible();
+    await expect(testPage).toHaveURL((url) => {
+      return (
+        url.pathname === "/tasks" &&
+        url.searchParams.get("q") === title &&
+        url.searchParams.get("workflow") === seedData.workflowId &&
+        url.searchParams.get("repository") === seedData.repositoryId
+      );
+    });
+    await expect(testPage.getByTestId("tasks-list-row-title")).toContainText(title);
+
+    await testPage.getByTestId("task-listing-view-board").click();
+    await expect(kanban.board).toBeVisible();
+    await expect(testPage).toHaveURL((url) => {
+      return (
+        url.pathname === "/" &&
+        url.searchParams.get("q") === title &&
+        url.searchParams.get("workspaceId") === seedData.workspaceId &&
+        url.searchParams.get("workflowId") === seedData.workflowId
+      );
+    });
+    await expect(kanban.taskCardByTitle(title)).toBeVisible();
+    await expect(testPage.getByPlaceholder("Search tasks...").first()).toHaveValue(title);
+    await expect
+      .poll(async () => (await apiClient.getUserSettings()).settings.repository_ids)
+      .toEqual([seedData.repositoryId]);
+  });
+
+  test("carries a repository from a direct List link to Board", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    const linkedTitle = "Task from the linked repository";
+    const unrelatedTitle = "Task outside the linked repository";
+    const scope = {
+      workflow_id: seedData.workflowId,
+      workflow_step_id: seedData.startStepId,
+    };
+    await apiClient.createTask(seedData.workspaceId, linkedTitle, {
+      ...scope,
+      repository_ids: [seedData.repositoryId],
+    });
+    await apiClient.createTask(seedData.workspaceId, unrelatedTitle, scope);
+    await apiClient.saveUserSettings({ workspace_id: seedData.workspaceId, repository_ids: [] });
+
+    await testPage.goto(
+      `/tasks?workspace=${seedData.workspaceId}&workflow=${seedData.workflowId}&repository=${seedData.repositoryId}`,
+    );
+    await expect(testPage.getByTestId("tasks-list-row-title")).toHaveText([linkedTitle]);
+    await testPage.getByTestId("task-listing-view-board").click();
+
+    const board = new KanbanPage(testPage);
+    await expect(board.taskCardByTitle(linkedTitle)).toBeVisible();
+    await expect(board.taskCardByTitle(unrelatedTitle)).toHaveCount(0);
+    await expect
+      .poll(async () => (await apiClient.getUserSettings()).settings.repository_ids)
+      .toEqual([seedData.repositoryId]);
   });
 });

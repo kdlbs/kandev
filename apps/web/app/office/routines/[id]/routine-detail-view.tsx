@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "@/lib/routing/client-router";
 import { IconPlayerPlay, IconDeviceFloppy } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
@@ -133,7 +133,7 @@ export function RoutineDetailView({ initialRoutine, initialTriggers }: RoutineDe
   const { t } = useTranslation();
   const router = useRouter();
   const agents = useAppStore(selectOfficeAgentProfiles);
-  const [routine] = useState(initialRoutine);
+  const [routine, setRoutine] = useState(initialRoutine);
   const [triggers, setTriggers] = useState<RoutineTrigger[] | null>(initialTriggers);
   const [draft, setDraft] = useState<DraftState>(buildDraft(initialRoutine, initialTriggers));
   const [saving, setSaving] = useState(false);
@@ -142,8 +142,15 @@ export function RoutineDetailView({ initialRoutine, initialTriggers }: RoutineDe
     [],
   );
 
+  useEffect(() => setRoutine(initialRoutine), [initialRoutine]);
+  useEffect(() => setTriggers(initialTriggers), [initialTriggers]);
+
   const cronTrigger = triggers?.find((t) => t.kind === "cron");
   const lastFired = cronTrigger?.lastFiredAt ?? null;
+  const nextRunAt =
+    isRoutineFiring(routine.status) && cronTrigger?.enabled
+      ? (cronTrigger.nextRunAt ?? null)
+      : null;
 
   const handleSave = useCallback(async () => {
     if (triggers === null) {
@@ -152,7 +159,8 @@ export function RoutineDetailView({ initialRoutine, initialTriggers }: RoutineDe
     }
     setSaving(true);
     try {
-      await updateRoutine(routine.id, buildUpdatePatch(draft));
+      const savedRoutine = await updateRoutine(routine.id, buildUpdatePatch(draft));
+      setRoutine((current) => ({ ...current, ...savedRoutine }));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("office:failedToSaveRoutine"));
       setSaving(false);
@@ -191,8 +199,6 @@ export function RoutineDetailView({ initialRoutine, initialTriggers }: RoutineDe
   }, [routine.id]);
 
   useOfficeTopbar({
-    // The draft is the live name; `routine` is frozen at mount, so a saved
-    // rename would otherwise keep the old title until a reload.
     title: draft.name,
     parents: [{ label: t("office:routines"), href: "/office/routines" }],
     actions: (
@@ -210,17 +216,68 @@ export function RoutineDetailView({ initialRoutine, initialTriggers }: RoutineDe
 
   return (
     <div className="p-6 space-y-6 max-w-3xl">
-      <DetailGeneralCard draft={draft} update={update} agents={agents} />
-      <DetailTriggerCard draft={draft} update={update} />
-      <DetailReadOnlyCard
+      <RoutineSavedOverview
         routine={routine}
-        lastFiredAt={lastFired}
-        nextRunAt={
-          isRoutineFiring(draft.status ?? routine.status) ? (cronTrigger?.nextRunAt ?? null) : null
-        }
+        triggers={triggers}
+        agents={agents}
+        nextRunAt={nextRunAt}
       />
+      <DetailGeneralCard draft={draft} update={update} agents={agents} />
+      <DetailRunBehaviorCard draft={draft} update={update} />
+      <DetailTriggerCard draft={draft} update={update} />
+      <DetailReadOnlyCard routine={routine} lastFiredAt={lastFired} />
     </div>
   );
+}
+
+function RoutineSavedOverview({
+  routine,
+  triggers,
+  agents,
+  nextRunAt,
+}: {
+  routine: Routine;
+  triggers: RoutineTrigger[] | null;
+  agents: Array<{ id: string; name: string }>;
+  nextRunAt: string | null;
+}) {
+  const { t } = useTranslation();
+  const assignee =
+    agents.find((agent) => agent.id === routine.assigneeAgentProfileId)?.name ??
+    t("office:unassigned");
+  const status = savedRoutineStatus(routine.status, t);
+  const schedule = savedRoutineSchedule(triggers, t);
+  return (
+    <div
+      data-testid="routine-saved-overview"
+      className="min-w-0 break-words rounded-lg border border-border bg-muted/20 p-3 text-sm leading-relaxed"
+    >
+      <div>{t("office:routineSavedOverview", { assignee, status, schedule })}</div>
+      <div className="text-muted-foreground">
+        {t("office:routineNextRun", {
+          when: nextRunAt ? new Date(nextRunAt).toLocaleString() : "-",
+        })}
+      </div>
+    </div>
+  );
+}
+
+function savedRoutineStatus(status: string, t: TFunction): string {
+  if (isRoutineFiring(status)) return t("office:routineEnabled");
+  if (status === "paused") return t("office:routineStatusPaused");
+  if (status === "archived") return t("office:routineStatusArchived");
+  return status || t("common:unknown");
+}
+
+function savedRoutineSchedule(triggers: RoutineTrigger[] | null, t: TFunction): string {
+  if (triggers === null) return t("common:unknown");
+  const cron = triggers.find((trigger) => trigger.kind === "cron");
+  if (cron) {
+    if (!cron.cronExpression) return t("office:scheduleStateBroken");
+    return `${cron.cronExpression} (${cron.timezone || "UTC"})`;
+  }
+  if (triggers.some((trigger) => trigger.kind === "webhook")) return t("office:webhook");
+  return t("office:scheduleStateNoSchedule");
 }
 
 function DetailGeneralCard({
@@ -241,18 +298,6 @@ function DetailGeneralCard({
       <CardContent className="space-y-4">
         <BasicGeneralFields draft={draft} update={update} />
         <StatusAndAssigneeFields draft={draft} update={update} agents={agents} />
-        <PolicyFields draft={draft} update={update} />
-        {draft.catchUpPolicy === "summarize_missed" && (
-          <Field label={t("office:catchUpMax")}>
-            <Input
-              type="number"
-              min={1}
-              value={draft.catchUpMax}
-              onChange={(e) => update({ catchUpMax: e.target.value })}
-              onBlur={(e) => update({ catchUpMax: String(coerceCatchUpMax(e.target.value)) })}
-            />
-          </Field>
-        )}
       </CardContent>
     </Card>
   );
@@ -293,13 +338,13 @@ function StatusAndAssigneeFields({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="grid grid-cols-2 gap-4">
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
       <Field label={t("common:status")}>
         <Select
           value={draft.status ?? ""}
           onValueChange={(v) => update({ status: v as DraftState["status"] })}
         >
-          <SelectTrigger className="cursor-pointer">
+          <SelectTrigger className="w-full cursor-pointer">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -320,7 +365,7 @@ function StatusAndAssigneeFields({
           value={draft.assigneeAgentProfileId}
           onValueChange={(v) => update({ assigneeAgentProfileId: v })}
         >
-          <SelectTrigger className="cursor-pointer">
+          <SelectTrigger className="w-full cursor-pointer">
             <SelectValue placeholder={t("office:unassigned")} />
           </SelectTrigger>
           <SelectContent>
@@ -336,6 +381,37 @@ function StatusAndAssigneeFields({
   );
 }
 
+function DetailRunBehaviorCard({
+  draft,
+  update,
+}: {
+  draft: DraftState;
+  update: (patch: Partial<DraftState>) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Card data-testid="routine-run-behavior">
+      <CardHeader>
+        <CardTitle className="text-sm font-medium">{t("office:routineRunBehavior")}</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <PolicyFields draft={draft} update={update} />
+        {draft.catchUpPolicy === "summarize_missed" && (
+          <Field label={t("office:catchUpMax")}>
+            <Input
+              type="number"
+              min={1}
+              value={draft.catchUpMax}
+              onChange={(e) => update({ catchUpMax: e.target.value })}
+              onBlur={(e) => update({ catchUpMax: String(coerceCatchUpMax(e.target.value)) })}
+            />
+          </Field>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 function PolicyFields({
   draft,
   update,
@@ -345,14 +421,17 @@ function PolicyFields({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="grid grid-cols-2 gap-4">
-      <Field label={t("office:concurrencyPolicy")}>
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <Field label={t("office:routineIfRunActive")}>
         <Select
           value={draft.concurrencyPolicy}
           onValueChange={(v) => update({ concurrencyPolicy: v })}
         >
-          <SelectTrigger className="cursor-pointer">
-            <SelectValue />
+          <SelectTrigger
+            data-testid="routine-concurrency-policy"
+            className="min-w-0 w-full cursor-pointer whitespace-normal h-auto max-md:h-auto [@media(pointer:coarse)]:h-auto [&_[data-slot=select-value]]:line-clamp-none [&_[data-slot=select-value]]:whitespace-normal [&_[data-slot=select-value]]:break-words"
+          >
+            <SelectValue className="min-w-0 flex-1 whitespace-normal break-words" />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="skip_if_active" className="cursor-pointer">
@@ -367,10 +446,13 @@ function PolicyFields({
           </SelectContent>
         </Select>
       </Field>
-      <Field label={t("office:catchUpPolicy")}>
+      <Field label={t("office:routineIfRunMissed")}>
         <Select value={draft.catchUpPolicy} onValueChange={(v) => update({ catchUpPolicy: v })}>
-          <SelectTrigger className="cursor-pointer">
-            <SelectValue />
+          <SelectTrigger
+            data-testid="routine-catch-up-policy"
+            className="min-w-0 w-full cursor-pointer whitespace-normal h-auto max-md:h-auto [@media(pointer:coarse)]:h-auto [&_[data-slot=select-value]]:line-clamp-none [&_[data-slot=select-value]]:whitespace-normal [&_[data-slot=select-value]]:break-words"
+          >
+            <SelectValue className="min-w-0 flex-1 whitespace-normal break-words" />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="summarize_missed" className="cursor-pointer">
@@ -397,16 +479,16 @@ function DetailTriggerCard({
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-sm font-medium">{t("office:trigger")}</CardTitle>
+        <CardTitle className="text-sm font-medium">{t("office:routineWhenItRuns")}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <Field label={t("office:kind")}>
             <Select
               value={draft.triggerKind}
               onValueChange={(v) => update({ triggerKind: v as DraftState["triggerKind"] })}
             >
-              <SelectTrigger className="cursor-pointer">
+              <SelectTrigger className="w-full cursor-pointer">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -446,15 +528,13 @@ function DetailTriggerCard({
 function DetailReadOnlyCard({
   routine,
   lastFiredAt,
-  nextRunAt,
 }: {
   routine: Routine;
   lastFiredAt: string | null;
-  nextRunAt: string | null;
 }) {
   const { t } = useTranslation();
   return (
-    <Card>
+    <Card data-testid="routine-schedule-card">
       <CardHeader>
         <CardTitle className="text-sm font-medium">{t("office:schedule")}</CardTitle>
       </CardHeader>
@@ -467,11 +547,6 @@ function DetailReadOnlyCard({
         <div>
           {t("office:lastFired", { when: lastFiredAt ? timeAgo(lastFiredAt) : t("office:never") })}
         </div>
-        <div>
-          {t("office:nextFire", {
-            when: nextRunAt ? new Date(nextRunAt).toLocaleString() : "-",
-          })}
-        </div>
       </CardContent>
     </Card>
   );
@@ -479,7 +554,7 @@ function DetailReadOnlyCard({
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="space-y-1.5">
+    <div className="min-w-0 space-y-1.5">
       <Label>{label}</Label>
       {children}
     </div>

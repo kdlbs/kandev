@@ -10,10 +10,13 @@ import { StatusIcon } from "./status-icon";
 import { STATUS_LABEL_KEYS } from "../lib/label-keys";
 import { useBoardDrag } from "./use-board-drag";
 import { useTranslation } from "react-i18next";
+import { Button } from "@kandev/ui/button";
+import { IconPlus } from "@tabler/icons-react";
+import { OFFICE_TASK_CREATION_STATUSES } from "../components/new-task-draft";
 
 // `labelKey`, not `label` — see the note in `status-labels.ts`. The workspace's
 // own status metadata wins when present, and its labels are workspace data.
-const FALLBACK_COLUMNS: { status: OfficeTaskStatus; labelKey: string }[] = [
+export const FALLBACK_COLUMNS: { status: OfficeTaskStatus; labelKey: string }[] = [
   { status: "backlog", labelKey: STATUS_LABEL_KEYS.backlog },
   { status: "todo", labelKey: STATUS_LABEL_KEYS.todo },
   { status: "in_progress", labelKey: STATUS_LABEL_KEYS.in_progress },
@@ -28,6 +31,9 @@ const CARD_CLASS = "rounded-md border border-border bg-card p-3";
 type TaskBoardProps = {
   tasks: OfficeTask[];
   onTaskPatch?: (taskId: string, patch: Partial<OfficeTask>) => void;
+  selectedTaskId?: string | null;
+  onOpenTask?: (taskId: string) => void;
+  onAddTask?: (status: OfficeTaskStatus) => void;
 };
 
 function CardBody({ task }: { task: OfficeTask }) {
@@ -42,18 +48,31 @@ function CardBody({ task }: { task: OfficeTask }) {
   );
 }
 
-function BoardCard({ task }: { task: OfficeTask }) {
+function BoardCard({
+  task,
+  selected,
+  onOpenTask,
+}: {
+  task: OfficeTask;
+  selected: boolean;
+  onOpenTask?: (taskId: string) => void;
+}) {
   const router = useRouter();
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: task.id });
-  const open = () => router.push(`/office/tasks/${task.id}`);
+  const open = () => {
+    if (onOpenTask) onOpenTask(task.id);
+    else router.push(`/office/tasks/${encodeURIComponent(task.id)}`);
+  };
 
   return (
     <div
       ref={setNodeRef}
+      data-office-task-id={task.id}
       data-testid={`board-card-${task.id}`}
       className={cn(
         CARD_CLASS,
         "hover:bg-accent/50 transition-colors cursor-pointer",
+        selected && "ring-1 ring-primary/50",
         // The card in flight is drawn by the DragOverlay; fading the original
         // keeps it from reading as a duplicate.
         isDragging && "opacity-40",
@@ -74,11 +93,18 @@ function BoardColumn({
   label,
   status,
   tasks,
+  selectedTaskId,
+  onOpenTask,
+  onAddTask,
 }: {
   label: string;
   status: OfficeTaskStatus;
   tasks: OfficeTask[];
+  selectedTaskId?: string | null;
+  onOpenTask?: (taskId: string) => void;
+  onAddTask?: (status: OfficeTaskStatus) => void;
 }) {
+  const { t } = useTranslation();
   const { setNodeRef, isOver } = useDroppable({ id: status });
 
   return (
@@ -109,8 +135,28 @@ function BoardColumn({
           className="flex flex-col gap-1.5 px-1 pb-2 min-h-[64px]"
         >
           {tasks.map((task) => (
-            <BoardCard key={task.id} task={task} />
+            <BoardCard
+              key={task.id}
+              task={task}
+              selected={selectedTaskId === task.id}
+              onOpenTask={onOpenTask}
+            />
           ))}
+          {onAddTask &&
+            OFFICE_TASK_CREATION_STATUSES.includes(
+              status as (typeof OFFICE_TASK_CREATION_STATUSES)[number],
+            ) && (
+              <Button
+                type="button"
+                variant="ghost"
+                className="min-h-11 w-full justify-start cursor-pointer text-muted-foreground"
+                data-testid={`office-board-add-task-${status}`}
+                onClick={() => onAddTask(status)}
+              >
+                <IconPlus className="mr-1 size-4" aria-hidden="true" />
+                {t("office:newTask")}
+              </Button>
+            )}
         </div>
       </ScrollArea>
     </div>
@@ -135,7 +181,13 @@ export function groupTasksByStatus(
   return grouped;
 }
 
-export function TaskBoard({ tasks, onTaskPatch }: TaskBoardProps) {
+export function TaskBoard({
+  tasks,
+  onTaskPatch,
+  selectedTaskId,
+  onOpenTask,
+  onAddTask,
+}: TaskBoardProps) {
   const { t } = useTranslation();
   const meta = useAppStore((s) => s.office.meta);
   const { activeTaskId, sensors, handleDragStart, handleDragEnd, handleDragCancel } = useBoardDrag(
@@ -167,6 +219,9 @@ export function TaskBoard({ tasks, onTaskPatch }: TaskBoardProps) {
             label={col.label}
             status={col.status}
             tasks={grouped.get(col.status) ?? []}
+            selectedTaskId={selectedTaskId}
+            onOpenTask={onOpenTask}
+            onAddTask={onAddTask}
           />
         ))}
       </div>

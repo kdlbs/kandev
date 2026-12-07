@@ -1,36 +1,23 @@
 "use client";
 
-import { IconFilter } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { Checkbox } from "@kandev/ui/checkbox";
-import { controlSizingClassName } from "@kandev/ui/control-sizing";
-import {
-  Drawer,
-  DrawerClose,
-  DrawerContent,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerTitle,
-  DrawerTrigger,
-} from "@kandev/ui/drawer";
-import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
 import { Separator } from "@kandev/ui/separator";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { useAppStore } from "@/components/state-provider";
+import {
+  selectOfficeAgentProfiles,
+  selectOfficeProjects,
+} from "@/lib/state/slices/office/selectors";
 import type {
   TaskFilterState,
   OfficeTaskStatus,
   OfficeTaskPriority,
 } from "@/lib/state/slices/office/types";
-import { selectOfficeProjects } from "@/lib/state/slices/office/selectors";
-import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { StatusIcon } from "./status-icon";
 import { PRIORITY_LABEL_KEYS, STATUS_LABEL_KEYS } from "../lib/label-keys";
 import { useTranslation } from "react-i18next";
+import type { ReactNode } from "react";
 
-// `labelKey`, not `label` — module scope, so a `t()` here would freeze at the
-// boot locale; the component resolves at render. The `value`s are the wire
-// status/priority ids and stay untranslated.
 const FALLBACK_STATUSES: { value: OfficeTaskStatus; labelKey: string }[] = [
   { value: "backlog", labelKey: STATUS_LABEL_KEYS.backlog },
   { value: "todo", labelKey: STATUS_LABEL_KEYS.todo },
@@ -45,189 +32,198 @@ const FALLBACK_PRIORITIES: { value: OfficeTaskPriority; labelKey: string }[] = (
   ["critical", "high", "medium", "low", "none"] as const
 ).map((value) => ({ value, labelKey: PRIORITY_LABEL_KEYS[value] }));
 
-type IssueFiltersProps = {
+type TaskFiltersProps = {
   filters: TaskFilterState;
   onFilterChange: (filters: Partial<TaskFilterState>) => void;
 };
 
-function toggleInArray<T>(arr: T[], value: T): T[] {
-  return arr.includes(value) ? arr.filter((v) => v !== value) : [...arr, value];
+function toggleInArray<T>(values: T[], value: T): T[] {
+  return values.includes(value) ? values.filter((item) => item !== value) : [...values, value];
 }
 
-function ProjectFilter({ filters, onFilterChange }: IssueFiltersProps) {
-  const { t } = useTranslation();
-  const projects = useAppStore(selectOfficeProjects);
-  const projectId = filters.projectIds[0] ?? "";
+function FilterOption({
+  checked,
+  label,
+  onChange,
+  testId,
+  icon,
+}: {
+  checked: boolean;
+  label: string;
+  onChange: () => void;
+  testId?: string;
+  icon?: ReactNode;
+}) {
   return (
-    <label className="flex flex-col gap-1 text-xs font-medium">
-      {t("office:project")}
-      <select
-        className={controlSizingClassName(
-          "standard",
-          "w-full rounded border bg-background px-2 text-sm",
-        )}
-        value={projectId}
-        onChange={(event) =>
-          onFilterChange({ projectIds: event.target.value ? [event.target.value] : [] })
-        }
-      >
-        <option value="">{t("office:all")}</option>
-        {projectId && !projects.some((project) => project.id === projectId) && (
-          <option value={projectId} disabled>
-            {t("common:unavailable")}
-          </option>
-        )}
-        {projects.map((project) => (
-          <option key={project.id} value={project.id}>
-            {project.name}
-          </option>
-        ))}
-      </select>
+    <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-2 text-sm hover:bg-muted/70">
+      <Checkbox checked={checked} onCheckedChange={onChange} data-testid={testId} />
+      {icon}
+      <span className="min-w-0 flex-1 truncate">{label}</span>
     </label>
   );
 }
 
-export function TaskFilters({ filters, onFilterChange }: IssueFiltersProps) {
+type FilterChoice = { value: string; label: string; checked: boolean; icon?: ReactNode };
+
+function FilterSection({
+  title,
+  choices,
+  onChange,
+}: {
+  title: string;
+  choices: FilterChoice[];
+  onChange: (value: string) => void;
+}) {
+  return (
+    <fieldset className="space-y-1">
+      <legend className="px-2 text-xs font-medium text-muted-foreground">{title}</legend>
+      {choices.map((choice) => (
+        <FilterOption
+          key={choice.value}
+          checked={choice.checked}
+          label={choice.label}
+          icon={choice.icon}
+          onChange={() => onChange(choice.value)}
+        />
+      ))}
+    </fieldset>
+  );
+}
+
+type FilterChoicesOptions = {
+  filters: TaskFilterState;
+  statuses: Array<{ value: OfficeTaskStatus; label: string }>;
+  priorities: Array<{ value: OfficeTaskPriority; label: string }>;
+  agents: ReturnType<typeof selectOfficeAgentProfiles>;
+  projects: ReturnType<typeof selectOfficeProjects>;
+  t: ReturnType<typeof useTranslation>["t"];
+};
+
+function makeFilterChoices({
+  filters,
+  statuses,
+  priorities,
+  agents,
+  projects,
+  t,
+}: FilterChoicesOptions) {
+  return {
+    statuses: statuses.map((status) => ({
+      value: status.value,
+      label: status.label,
+      checked: filters.statuses.includes(status.value),
+      icon: <StatusIcon status={status.value} className="h-3.5 w-3.5 shrink-0" />,
+    })),
+    priorities: priorities.map((priority) => ({
+      value: priority.value,
+      label: priority.label,
+      checked: filters.priorities.includes(priority.value),
+    })),
+    assignees: [
+      {
+        value: "__unassigned__",
+        label: t("office:unassigned"),
+        checked: filters.assigneeIds.includes("__unassigned__"),
+      },
+      ...agents.map((agent) => ({
+        value: agent.id,
+        label: agent.name,
+        checked: filters.assigneeIds.includes(agent.id),
+      })),
+    ],
+    projects: [
+      {
+        value: "__unassigned__",
+        label: t("office:noProject"),
+        checked: filters.projectIds.includes("__unassigned__"),
+      },
+      ...projects.map((project) => ({
+        value: project.id,
+        label: project.name,
+        checked: filters.projectIds.includes(project.id),
+      })),
+    ],
+  };
+}
+
+export function TaskFilters({ filters, onFilterChange }: TaskFiltersProps) {
   const { t } = useTranslation();
-  const { isMobile, isFinePointer } = useResponsiveBreakpoint();
+  const meta = useAppStore((s) => s.office.meta);
+  const agents = useAppStore(selectOfficeAgentProfiles);
+  const projects = useAppStore(selectOfficeProjects);
+  const statuses = meta
+    ? meta.statuses.map((status) => ({ value: status.id as OfficeTaskStatus, label: status.label }))
+    : FALLBACK_STATUSES.map((status) => ({ value: status.value, label: t(status.labelKey) }));
+  const priorities = meta
+    ? meta.priorities.map((priority) => ({
+        value: priority.id as OfficeTaskPriority,
+        label: priority.label,
+      }))
+    : FALLBACK_PRIORITIES.map((priority) => ({
+        value: priority.value,
+        label: t(priority.labelKey),
+      }));
+  const choices = makeFilterChoices({ filters, statuses, priorities, agents, projects, t });
   const activeCount =
     filters.statuses.length +
     filters.priorities.length +
     filters.assigneeIds.length +
     filters.projectIds.length;
-  const label = t("office:filter");
-  const trigger = (
-    <Button
-      aria-label={label}
-      variant={activeCount > 0 ? "secondary" : "ghost"}
-      size="icon"
-      className={controlSizingClassName("icon", "relative cursor-pointer")}
-    >
-      <IconFilter className="size-4" aria-hidden="true" />
-      {activeCount > 0 && (
-        <span className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-primary text-[10px] text-primary-foreground">
-          {activeCount}
-        </span>
-      )}
-    </Button>
-  );
-  const fields = (
-    <FilterFields filters={filters} onFilterChange={onFilterChange} activeCount={activeCount} />
-  );
-  if (isMobile || !isFinePointer) {
-    return (
-      <Drawer>
-        <DrawerTrigger asChild>{trigger}</DrawerTrigger>
-        <DrawerContent
-          aria-describedby={undefined}
-          className="data-[vaul-drawer-direction=bottom]:max-h-[85dvh]"
-        >
-          <DrawerHeader className="shrink-0">
-            <DrawerTitle>{label}</DrawerTitle>
-          </DrawerHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-2">
-            {fields}
-          </div>
-          <DrawerFooter className="shrink-0 pb-[max(1rem,env(safe-area-inset-bottom))]">
-            <DrawerClose asChild>
-              <Button className={controlSizingClassName("standard", "cursor-pointer")}>
-                {t("task:done")}
-              </Button>
-            </DrawerClose>
-          </DrawerFooter>
-        </DrawerContent>
-      </Drawer>
-    );
-  }
-  return (
-    <Popover>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-        </TooltipTrigger>
-        <TooltipContent>{label}</TooltipContent>
-      </Tooltip>
-      <PopoverContent
-        className="w-56 max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-3"
-        align="end"
-      >
-        {fields}
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-function FilterFields({
-  filters,
-  onFilterChange,
-  activeCount,
-}: IssueFiltersProps & { activeCount: number }) {
-  const { t } = useTranslation();
-  const meta = useAppStore((s) => s.office.meta);
-  const STATUSES = meta
-    ? meta.statuses.map((s) => ({ value: s.id as OfficeTaskStatus, label: s.label }))
-    : FALLBACK_STATUSES.map((s) => ({ value: s.value, label: t(s.labelKey) }));
-  const PRIORITIES = meta
-    ? meta.priorities.map((p) => ({ value: p.id as OfficeTaskPriority, label: p.label }))
-    : FALLBACK_PRIORITIES.map((p) => ({ value: p.value, label: t(p.labelKey) }));
 
   return (
-    <>
-      <ProjectFilter filters={filters} onFilterChange={onFilterChange} />
-      <Separator className="my-2" />
-      <p className="text-xs font-medium mb-2">{t("common:status")}</p>
-      <div className="flex flex-col gap-1.5">
-        {STATUSES.map((s) => (
-          <label
-            key={s.value}
-            className="flex items-center gap-2 text-sm cursor-pointer max-md:min-h-[44px] [@media(any-pointer:coarse)]:min-h-[44px]"
-          >
-            <Checkbox
-              checked={filters.statuses.includes(s.value)}
-              onCheckedChange={() =>
-                onFilterChange({ statuses: toggleInArray(filters.statuses, s.value) })
-              }
-              className="cursor-pointer"
-            />
-            <StatusIcon status={s.value} className="h-3.5 w-3.5" />
-            {s.label}
-          </label>
-        ))}
-      </div>
-      <Separator className="my-2" />
-      <p className="text-xs font-medium mb-2">{t("office:priority")}</p>
-      <div className="flex flex-col gap-1.5">
-        {PRIORITIES.map((p) => (
-          <label
-            key={p.value}
-            className="flex items-center gap-2 text-sm cursor-pointer max-md:min-h-[44px] [@media(any-pointer:coarse)]:min-h-[44px]"
-          >
-            <Checkbox
-              checked={filters.priorities.includes(p.value)}
-              onCheckedChange={() =>
-                onFilterChange({ priorities: toggleInArray(filters.priorities, p.value) })
-              }
-              className="cursor-pointer"
-            />
-            {p.label}
-          </label>
-        ))}
-      </div>
-      {activeCount > 0 && (
+    <div className="space-y-3" data-testid="office-task-filter-controls">
+      <FilterSection
+        title={t("common:status")}
+        choices={choices.statuses}
+        onChange={(value) =>
+          onFilterChange({ statuses: toggleInArray(filters.statuses, value as OfficeTaskStatus) })
+        }
+      />
+      <Separator />
+      <FilterSection
+        title={t("office:priority")}
+        choices={choices.priorities}
+        onChange={(value) =>
+          onFilterChange({
+            priorities: toggleInArray(filters.priorities, value as OfficeTaskPriority),
+          })
+        }
+      />
+      {agents.length > 0 && (
         <>
-          <Separator className="my-2" />
-          <Button
-            variant="ghost"
-            size="sm"
-            className={controlSizingClassName("standard", "w-full cursor-pointer")}
-            onClick={() =>
-              onFilterChange({ statuses: [], priorities: [], assigneeIds: [], projectIds: [] })
+          <Separator />
+          <FilterSection
+            title={t("office:assignee")}
+            choices={choices.assignees}
+            onChange={(value) =>
+              onFilterChange({ assigneeIds: toggleInArray(filters.assigneeIds, value) })
             }
-          >
-            {t("office:clearFilters")}
-          </Button>
+          />
         </>
       )}
-    </>
+      {projects.length > 0 && (
+        <>
+          <Separator />
+          <FilterSection
+            title={t("office:project")}
+            choices={choices.projects}
+            onChange={(value) =>
+              onFilterChange({ projectIds: toggleInArray(filters.projectIds, value) })
+            }
+          />
+        </>
+      )}
+      {activeCount > 0 && (
+        <Button
+          variant="ghost"
+          className="min-h-11 w-full cursor-pointer"
+          onClick={() =>
+            onFilterChange({ statuses: [], priorities: [], assigneeIds: [], projectIds: [] })
+          }
+        >
+          {t("office:clearFilters")}
+        </Button>
+      )}
+    </div>
   );
 }

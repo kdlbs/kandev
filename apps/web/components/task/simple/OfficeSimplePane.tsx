@@ -5,7 +5,6 @@ import { useTranslation } from "react-i18next";
 import Link from "@/components/routing/app-link";
 import TaskLink from "@/components/routing/task-link";
 import {
-  IconCopy,
   IconPlayerPause,
   IconPlayerPlay,
   IconPlus,
@@ -17,8 +16,9 @@ import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
 import { Label } from "@kandev/ui/label";
 import { Switch } from "@kandev/ui/switch";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { TaskProperties } from "./task-properties";
+import { OfficeTaskDetailHeader } from "./office-task-detail-header";
+import { OfficeTaskMobileActions } from "./office-task-mobile-actions";
 import { ChatActivityTabs } from "./chat-activity-tabs";
 import { ExecutionIndicator } from "@/app/office/components/execution-indicator";
 import { useOfficeTopbar } from "@/app/office/components/office-topbar-context";
@@ -32,7 +32,6 @@ import { StatusIcon } from "@/app/office/tasks/[id]/status-icon";
 import { StageProgressBar } from "./stage-progress-bar";
 import { SubtaskStepper } from "./subtask-stepper";
 import { hasBlockerChain } from "./workflow-sort";
-import { copyToClipboard } from "@/lib/utils/copy-to-clipboard";
 import { NewTaskDialog } from "@/app/office/components/new-task-dialog";
 import { ActiveSessionRefProvider } from "./components/active-session-ref-context";
 import { TopbarWorkingIndicator } from "./components/topbar-working-indicator";
@@ -57,6 +56,7 @@ import type {
 } from "@/app/office/tasks/[id]/types";
 import { toast } from "@/lib/toast/sonner";
 import { useTaskStatusSummary } from "@/hooks/domains/task/use-task-status-summary";
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 
 const COMMENTABLE_DONE_SESSION_STATES = new Set<TaskSession["state"]>([
   "CREATED",
@@ -75,6 +75,8 @@ type OfficeSimplePaneProps = {
   sessions: TaskSession[];
   onToggleAdvanced?: () => void;
   onCommentsChanged?: () => void;
+  surface?: "page" | "peek";
+  onClose?: () => void;
 };
 
 function useChatTaskWithLiveStatusSummary(task: Task): Task {
@@ -120,90 +122,77 @@ function taskCrumbParents(task: Task, tasksLabel: string): ParentCrumb[] {
   return parents;
 }
 
-function useSimplePaneTopbar(task: Task, onToggleAdvanced?: () => void) {
+function useSimplePaneTopbar(task: Task, onToggleAdvanced?: () => void, active = true) {
   const { t } = useTranslation();
+  const { isMobile } = useResponsiveBreakpoint();
   const isRunning = useAppStore((state) => selectOfficeTaskIsRunning(state, task));
-  useOfficeTopbar({
-    title: task.title,
-    parents: taskCrumbParents(task, t("task:tasks")),
-    leftActions: <TopbarWorkingIndicator taskId={task.id} />,
-    actions: (
-      <>
-        <ExecutionIndicator status={task.status} isRunning={isRunning} />
-        {onToggleAdvanced && (
-          <div className="flex items-center gap-2">
-            <Label
-              htmlFor="advanced-toggle"
-              className="text-xs text-muted-foreground cursor-pointer"
-            >
-              {t("task:advanced")}
-            </Label>
-            <Switch
-              id="advanced-toggle"
-              checked={false}
-              onCheckedChange={() => onToggleAdvanced()}
-            />
-          </div>
-        )}
-        <TaskLink
-          taskId={task.id}
-          className="text-xs text-muted-foreground underline-offset-2 hover:underline cursor-pointer whitespace-nowrap"
-          data-testid="task-cross-link"
-        >
-          {t("task:openInAdvancedView")}
-        </TaskLink>
-      </>
-    ),
-  });
-}
-
-function TaskHeaderRow({ task, activeHold }: { task: Task; activeHold: TreeHold | null }) {
-  const { t } = useTranslation();
-  return (
-    <div className="flex items-center gap-2">
-      <StatusIcon status={task.status} />
-      <span className="text-sm font-mono text-muted-foreground">{task.identifier}</span>
-      {task.projectName && <Badge variant="outline">{task.projectName}</Badge>}
-      {activeHold?.mode === "pause" && <Badge variant="outline">{t("task:paused")}</Badge>}
-      {activeHold?.mode === "cancel" && <Badge variant="outline">{t("task:cancelledTree")}</Badge>}
-      <div className="ml-auto">
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-8 w-8 cursor-pointer"
-              onClick={() => void copyToClipboard(task.identifier)}
-            >
-              <IconCopy className="h-4 w-4" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{t("task:copyIdentifier")}</TooltipContent>
-        </Tooltip>
-      </div>
-    </div>
+  useOfficeTopbar(
+    active
+      ? {
+          title: t("task:task"),
+          parents: taskCrumbParents(task, t("task:tasks")),
+          leftActions: <TopbarWorkingIndicator taskId={task.id} />,
+          actions: (
+            <>
+              <ExecutionIndicator status={task.status} isRunning={isRunning} />
+              {isMobile ? (
+                <OfficeTaskMobileActions taskId={task.id} onToggleAdvanced={onToggleAdvanced} />
+              ) : (
+                <>
+                  {onToggleAdvanced && (
+                    <div className="flex items-center gap-2">
+                      <Label
+                        htmlFor="advanced-toggle"
+                        className="text-xs text-muted-foreground cursor-pointer"
+                      >
+                        {t("task:advanced")}
+                      </Label>
+                      <Switch
+                        id="advanced-toggle"
+                        checked={false}
+                        onCheckedChange={() => onToggleAdvanced()}
+                      />
+                    </div>
+                  )}
+                  <TaskLink
+                    taskId={task.id}
+                    className="text-xs text-muted-foreground underline-offset-2 hover:underline cursor-pointer whitespace-nowrap"
+                    data-testid="task-cross-link"
+                  >
+                    {t("task:openInAdvancedView")}
+                  </TaskLink>
+                </>
+              )}
+            </>
+          ),
+        }
+      : null,
   );
 }
 
 function ChildIssuesList({
   items,
   activeHold,
+  touchSized,
 }: {
   items: Task["children"];
   activeHold: TreeHold | null;
+  touchSized: boolean;
 }) {
   const { t } = useTranslation();
   if (items.length === 0) return null;
   const holdLabel = activeHold?.mode === "pause" ? t("task:paused") : t("task:cancelledTree");
   return (
     <div className="mt-8" data-testid="child-issues-list">
-      <h2 className="text-sm font-semibold mb-4">{t("task:subTasks")}</h2>
+      <h2 className="text-sm font-semibold mb-4">
+        {t("task:subtasksHeading", { count: items.length })}
+      </h2>
       <div className="border border-border rounded-lg divide-y divide-border">
         {items.map((child) => (
           <Link
             key={child.id}
             href={`/office/tasks/${child.id}`}
-            className="flex cursor-pointer items-center gap-2 px-4 py-2.5 text-sm transition-colors hover:bg-muted/50"
+            className={`flex cursor-pointer items-center gap-2 px-4 py-2.5 text-sm transition-colors hover:bg-muted/50 ${touchSized ? "min-h-11" : ""}`}
           >
             <StatusIcon status={child.status} className="h-3.5 w-3.5 shrink-0" />
             <span className="text-xs text-muted-foreground font-mono shrink-0">
@@ -218,6 +207,28 @@ function ChildIssuesList({
   );
 }
 
+function TaskRelatedSections({
+  task,
+  activeHold,
+  touchSized,
+}: {
+  task: Task;
+  activeHold: TreeHold | null;
+  touchSized: boolean;
+}) {
+  return (
+    <>
+      <TaskDocuments taskId={task.id} />
+      <TaskContextSection taskId={task.id} revisionKey={task.updatedAt} />
+      {hasBlockerChain(task.children) ? (
+        <SubtaskStepper items={task.children} activeHold={activeHold} touchSized={touchSized} />
+      ) : (
+        <ChildIssuesList items={task.children} activeHold={activeHold} touchSized={touchSized} />
+      )}
+    </>
+  );
+}
+
 // Takes a catalog key rather than resolved copy: the call sites are plain
 // click handlers, and the success toast has to resolve at click time.
 type TreeActionRunner = (action: () => Promise<unknown>, messageKey: string) => Promise<void>;
@@ -228,12 +239,14 @@ function PauseResumeButton({
   hasTree,
   busy,
   runAction,
+  touchSized,
 }: {
   taskId: string;
   activeHold: TreeHold | null;
   hasTree: boolean;
   busy: boolean;
   runAction: TreeActionRunner;
+  touchSized: boolean;
 }) {
   const { t } = useTranslation();
   // The success-toast keys are hoisted out of JSX: they are catalog keys, not
@@ -245,7 +258,7 @@ function PauseResumeButton({
       <Button
         variant="outline"
         size="sm"
-        className="cursor-pointer"
+        className={`cursor-pointer ${touchSized ? "min-h-11" : ""}`}
         disabled={busy}
         onClick={handleResume}
       >
@@ -258,7 +271,7 @@ function PauseResumeButton({
     <Button
       variant="outline"
       size="sm"
-      className="cursor-pointer"
+      className={`cursor-pointer ${touchSized ? "min-h-11" : ""}`}
       disabled={busy || activeHold?.mode === "cancel"}
       onClick={handlePause}
     >
@@ -274,6 +287,7 @@ function CancelRestoreButton({
   busy,
   onCancel,
   runAction,
+  touchSized,
 }: {
   taskId: string;
   activeHold: TreeHold | null;
@@ -281,6 +295,7 @@ function CancelRestoreButton({
   busy: boolean;
   onCancel: () => void;
   runAction: TreeActionRunner;
+  touchSized: boolean;
 }) {
   const { t } = useTranslation();
   const handleRestore = () => runAction(() => restoreTaskTree(taskId), "task:taskTreeRestored");
@@ -289,7 +304,7 @@ function CancelRestoreButton({
       <Button
         variant="outline"
         size="sm"
-        className="cursor-pointer"
+        className={`cursor-pointer ${touchSized ? "min-h-11" : ""}`}
         disabled={busy}
         onClick={handleRestore}
       >
@@ -302,7 +317,7 @@ function CancelRestoreButton({
     <Button
       variant="destructive"
       size="sm"
-      className="cursor-pointer"
+      className={`cursor-pointer ${touchSized ? "min-h-11" : ""}`}
       disabled={busy}
       onClick={onCancel}
     >
@@ -316,11 +331,13 @@ function TreeControls({
   preview,
   activeHold,
   onChanged,
+  touchSized,
 }: {
   task: Task;
   preview: TreePreview | null;
   activeHold: TreeHold | null;
   onChanged: () => Promise<void>;
+  touchSized: boolean;
 }) {
   const { t } = useTranslation();
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -355,6 +372,7 @@ function TreeControls({
         hasTree={hasTree}
         busy={busy}
         runAction={runAction}
+        touchSized={touchSized}
       />
       <CancelRestoreButton
         taskId={task.id}
@@ -363,6 +381,7 @@ function TreeControls({
         busy={busy}
         onCancel={() => setCancelOpen(true)}
         runAction={runAction}
+        touchSized={touchSized}
       />
       {preview && hasTree && (
         <span className="inline-flex items-center text-xs text-muted-foreground">
@@ -386,12 +405,14 @@ function TaskActionRow({
   activeHold,
   onTreeChanged,
   onNewSubIssue,
+  touchSized,
 }: {
   task: Task;
   treePreview: TreePreview | null;
   activeHold: TreeHold | null;
   onTreeChanged: () => Promise<void>;
   onNewSubIssue: () => void;
+  touchSized: boolean;
 }) {
   const { t } = useTranslation();
   const attachInputRef = useRef<HTMLInputElement>(null);
@@ -421,13 +442,18 @@ function TaskActionRow({
   return (
     <>
       <div className="flex gap-2 mt-6">
-        <Button variant="outline" size="sm" className="cursor-pointer" onClick={onNewSubIssue}>
+        <Button
+          variant="outline"
+          size="sm"
+          className={`cursor-pointer ${touchSized ? "min-h-11" : ""}`}
+          onClick={onNewSubIssue}
+        >
           <IconPlus className="h-3.5 w-3.5 mr-1" /> {t("task:newSubTask")}
         </Button>
         <Button
           variant="outline"
           size="sm"
-          className="cursor-pointer"
+          className={`cursor-pointer ${touchSized ? "min-h-11" : ""}`}
           onClick={() => attachInputRef.current?.click()}
         >
           <IconPaperclip className="h-3.5 w-3.5 mr-1" /> {t("task:attachFiles")}
@@ -445,6 +471,7 @@ function TaskActionRow({
         preview={treePreview}
         activeHold={activeHold}
         onChanged={onTreeChanged}
+        touchSized={touchSized}
       />
     </>
   );
@@ -494,62 +521,76 @@ export function OfficeSimplePane({
   sessions,
   onToggleAdvanced,
   onCommentsChanged,
+  surface = "page",
+  onClose,
 }: OfficeSimplePaneProps) {
+  const { t } = useTranslation();
   const [subIssueOpen, setSubIssueOpen] = useState(false);
   const [scrollParent, setScrollParent] = useState<HTMLDivElement | null>(null);
   const { treePreview, activeHold, refreshTreePreview } = useTaskTreePreview(task.id);
   const chatTask = useChatTaskWithLiveStatusSummary(task);
+  const { isMobile, isFinePointer } = useResponsiveBreakpoint();
+  const touchSized = isMobile || !isFinePointer;
 
-  useSimplePaneTopbar(task, onToggleAdvanced);
+  useSimplePaneTopbar(task, onToggleAdvanced, surface === "page");
 
   return (
     <ActiveSessionRefProvider>
-      <div className="flex h-full">
-        <div
-          ref={setScrollParent}
-          data-selection-dock-host=""
-          className="flex-1 min-w-0 overflow-y-auto p-6"
-        >
-          <TaskHeaderRow task={task} activeHold={activeHold} />
-          {task.executionPolicy && (
-            <StageProgressBar
-              executionPolicy={task.executionPolicy}
-              executionState={task.executionState}
+      <div className="flex h-full min-h-0 flex-col" data-testid="office-simple-task-detail">
+        <OfficeTaskDetailHeader
+          task={task}
+          activeHold={activeHold}
+          isMobile={isMobile}
+          touchSized={touchSized}
+          surface={surface}
+          onClose={onClose}
+        />
+        <div className="flex min-h-0 flex-1">
+          <div
+            ref={setScrollParent}
+            data-selection-dock-host=""
+            data-testid="office-task-body-content"
+            className="flex-1 min-w-0 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:p-6"
+          >
+            {task.executionPolicy && (
+              <StageProgressBar
+                executionPolicy={task.executionPolicy}
+                executionState={task.executionState}
+              />
+            )}
+            <TaskTitleEditable taskId={task.id} title={task.title} />
+            <h2 className="mt-6 text-sm font-semibold">{t("task:description2")}</h2>
+            <TaskDescriptionEditable
+              taskId={task.id}
+              description={task.description}
+              sessions={sessions}
             />
+            <TaskActionRow
+              task={task}
+              treePreview={treePreview}
+              activeHold={activeHold}
+              onTreeChanged={refreshTreePreview}
+              onNewSubIssue={() => setSubIssueOpen(true)}
+              touchSized={touchSized}
+            />
+            <TaskRelatedSections task={task} activeHold={activeHold} touchSized={touchSized} />
+            <ChatActivityTabs
+              task={chatTask}
+              comments={comments}
+              timeline={timeline}
+              activity={activity}
+              sessions={sessions}
+              scrollParent={scrollParent}
+              readOnly={commentsReadOnly(task, sessions)}
+              onCommentsChanged={onCommentsChanged}
+              touchSized={touchSized}
+            />
+          </div>
+          {!isMobile && surface !== "peek" && (
+            <div className="w-80 shrink-0 overflow-y-auto border-l border-border p-4">
+              <TaskProperties task={task} touchSized={touchSized} />
+            </div>
           )}
-          <TaskTitleEditable taskId={task.id} title={task.title} />
-          <TaskDescriptionEditable
-            taskId={task.id}
-            description={task.description}
-            sessions={sessions}
-          />
-          <TaskActionRow
-            task={task}
-            treePreview={treePreview}
-            activeHold={activeHold}
-            onTreeChanged={refreshTreePreview}
-            onNewSubIssue={() => setSubIssueOpen(true)}
-          />
-          <TaskDocuments taskId={task.id} />
-          <TaskContextSection taskId={task.id} revisionKey={task.updatedAt} />
-          <ChatActivityTabs
-            task={chatTask}
-            comments={comments}
-            timeline={timeline}
-            activity={activity}
-            sessions={sessions}
-            scrollParent={scrollParent}
-            readOnly={commentsReadOnly(task, sessions)}
-            onCommentsChanged={onCommentsChanged}
-          />
-          {hasBlockerChain(task.children) ? (
-            <SubtaskStepper items={task.children} activeHold={activeHold} />
-          ) : (
-            <ChildIssuesList items={task.children} activeHold={activeHold} />
-          )}
-        </div>
-        <div className="w-80 border-l border-border shrink-0 overflow-y-auto p-4">
-          <TaskProperties task={task} />
         </div>
         <NewTaskDialog
           open={subIssueOpen}

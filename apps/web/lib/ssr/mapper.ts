@@ -2,6 +2,7 @@ import type { AppState, KanbanState } from "@/lib/state/store";
 import { primaryTaskRepository } from "@/lib/types/http";
 import type { WorkflowSnapshot, WorkflowStep, Message, Task } from "@/lib/types/http";
 import { pickAssignee, pickPendingAction, workspaceModeFromMetadata } from "@/lib/kanban/map-task";
+import { parseTaskLabelNames } from "@/lib/tasks/parse-task-labels";
 import {
   isPRReviewFromMetadata,
   isIssueWatchFromMetadata,
@@ -63,18 +64,6 @@ function primaryExecutorFields(task: Task) {
     primaryExecutorName: task.primary_executor_name ?? undefined,
     isRemoteExecutor: task.is_remote_executor ?? false,
   };
-}
-
-function parseLabels(value: string | undefined): string[] {
-  if (!value) return [];
-  try {
-    const parsed: unknown = JSON.parse(value);
-    return Array.isArray(parsed)
-      ? parsed.filter((label): label is string => typeof label === "string")
-      : [];
-  } catch {
-    return [];
-  }
 }
 
 // eslint-disable-next-line max-lines-per-function -- The boot mapper projects one complete task record for hydration.
@@ -144,7 +133,7 @@ export function snapshotToState(snapshot: WorkflowSnapshot): Partial<AppState> {
         ...primaryExecutorFields(task),
         primaryAgentProfileId: task.primary_agent_profile_id ?? undefined,
         primaryAgentName: task.primary_agent_name ?? undefined,
-        labels: parseLabels(task.labels),
+        labels: parseTaskLabelNames(task.labels),
         primarySessionPendingAction: pickPendingAction(task.primary_session_pending_action),
         taskPendingAction: pickPendingAction(task.task_pending_action),
         foregroundActivity: task.foreground_activity ?? undefined,

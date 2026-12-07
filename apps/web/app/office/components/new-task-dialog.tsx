@@ -22,11 +22,13 @@ import { NewTaskBottomBar } from "./new-task-bottom-bar";
 import { NewTaskAttachmentComposer } from "./new-task-attachment-composer";
 import { useTaskTitleSelectionRestore } from "@/hooks/use-task-title-selection-restore";
 import { useTranslation } from "react-i18next";
+import type { TaskPriority } from "@/lib/types/http";
+import type { OfficeTaskStatus } from "@/lib/state/slices/office/types";
 
-function buildMetadata(draft: IssueDraft): Record<string, unknown> | undefined {
-  const meta: Record<string, unknown> = {};
-  if (draft.status && draft.status !== "todo") meta.initial_status = draft.status;
-  return Object.keys(meta).length > 0 ? meta : undefined;
+function initialTaskState(status: string) {
+  if (status === "backlog") return "BACKLOG";
+  if (status === "in_progress") return "IN_PROGRESS";
+  return undefined;
 }
 
 type NewIssueDialogProps = {
@@ -35,6 +37,8 @@ type NewIssueDialogProps = {
   parentTaskId?: string;
   defaultProjectId?: string;
   defaultAssigneeId?: string;
+  defaultStatus?: OfficeTaskStatus;
+  defaultPriority?: TaskPriority;
 };
 
 export function NewTaskDialog({
@@ -43,17 +47,29 @@ export function NewTaskDialog({
   parentTaskId,
   defaultProjectId,
   defaultAssigneeId,
+  defaultStatus,
+  defaultPriority,
 }: NewIssueDialogProps) {
   const workspaceId = useAppStore((s) => s.workspaces.activeId);
+  const sessionKey = [
+    workspaceId ?? "none",
+    parentTaskId ?? "",
+    defaultProjectId ?? "",
+    defaultAssigneeId ?? "",
+    defaultStatus ?? "",
+    defaultPriority ?? "",
+  ].join(":");
   return (
     <NewTaskDialogSession
-      key={`${workspaceId ?? "none"}:${parentTaskId ?? ""}`}
+      key={sessionKey}
       open={open}
       workspaceId={workspaceId}
       onOpenChange={onOpenChange}
       parentTaskId={parentTaskId}
       defaultProjectId={defaultProjectId}
       defaultAssigneeId={defaultAssigneeId}
+      defaultStatus={defaultStatus}
+      defaultPriority={defaultPriority}
     />
   );
 }
@@ -103,10 +119,10 @@ function useNewTaskSubmission({
         description: draft.description.trim() || undefined,
         parent_id: parentTaskId,
         priority: draft.priority,
+        state: initialTaskState(draft.status),
         project_id: draft.projectId || undefined,
         assignee_agent_profile_id: draft.assigneeId || undefined,
         attachments: toMessageAttachments(attachmentController.attachments),
-        metadata: buildMetadata(draft),
       });
       attachmentController.clearAttachments({ deleteStaged: false });
       attachmentController.setAccepting(true);
@@ -147,10 +163,14 @@ function NewTaskDialogSession({
   parentTaskId,
   defaultProjectId,
   defaultAssigneeId,
+  defaultStatus,
+  defaultPriority,
 }: NewIssueDialogProps & { workspaceId: string | null }) {
   const { draft, updateDraft, clearDraft } = useIssueDraft(workspaceId, parentTaskId, {
     projectId: defaultProjectId,
     assigneeId: defaultAssigneeId,
+    status: defaultStatus,
+    priority: defaultPriority,
   });
   // The saved descriptor set seeds the controller once; later writes go the
   // other way, from ready controller state into the draft record.

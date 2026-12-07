@@ -51,4 +51,28 @@ describe("useServerSearch", () => {
       expect.objectContaining({ id: "task-1", status: "in_progress" }),
     ]);
   });
+
+  it("removes a searched result when an inline edit no longer matches active filters", async () => {
+    mockSearchTasks.mockResolvedValue({ tasks: [searchedTask] });
+    const { result } = renderHook(() => useServerSearch("workspace-1"), {
+      wrapper: ({ children }: { children: ReactNode }) =>
+        createElement(StateProvider, null, children),
+    });
+
+    await act(async () => {
+      result.current.triggerSearch("searched");
+      await new Promise((resolve) => setTimeout(resolve, 350));
+    });
+    await waitFor(() => expect(result.current.searchResults).toEqual([searchedTask]));
+
+    act(() =>
+      result.current.patchSearchResult(
+        "task-1",
+        { priority: "high" },
+        (task) => task.priority === "low",
+      ),
+    );
+
+    expect(result.current.searchResults).toEqual([]);
+  });
 });

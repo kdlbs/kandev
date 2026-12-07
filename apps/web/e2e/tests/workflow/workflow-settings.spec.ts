@@ -75,9 +75,51 @@ test.describe("Workflow settings", () => {
     expect(cancelRowBox).not.toBeNull();
     expect(labelBox).not.toBeNull();
     expect(helpBox).not.toBeNull();
-    expect(cancelRowBox!.height).toBeCloseTo(signalRowBox!.height, 1);
+    expect(cancelRowBox!.x).toBeCloseTo(signalRowBox!.x, 1);
+    expect(helpBox!.y + helpBox!.height / 2).toBeCloseTo(labelBox!.y + labelBox!.height / 2, 1);
+    expect(helpBox!.x + helpBox!.width).toBeLessThanOrEqual(cancelRowBox!.x + cancelRowBox!.width);
     expect(helpBox!.x - (labelBox!.x + labelBox!.width)).toBeGreaterThanOrEqual(0);
     expect(helpBox!.x - (labelBox!.x + labelBox!.width)).toBeLessThanOrEqual(12);
+  });
+
+  test("shows the selected step inspector beside its overview and primary controls first", async ({
+    testPage,
+    seedData,
+  }) => {
+    const page = new WorkflowSettingsPage(testPage);
+    await testPage.setViewportSize({ width: 1440, height: 1000 });
+    await page.goto(seedData.workspaceId);
+    const card = await page.findWorkflowCard("E2E Workflow");
+    const selected = seedData.steps[1] ?? seedData.steps[0]!;
+    const panel = await page.selectStep(card, selected.name);
+    const layout = card.getByTestId("workflow-step-editor-wide-layout");
+    const overview = layout.getByTestId("workflow-step-overview");
+    const inspector = layout.getByTestId("workflow-step-inspector");
+    const [overviewBox, inspectorBox] = await Promise.all([
+      overview.boundingBox(),
+      inspector.boundingBox(),
+    ]);
+
+    expect(overviewBox).not.toBeNull();
+    expect(inspectorBox).not.toBeNull();
+    expect(inspectorBox!.x).toBeGreaterThanOrEqual(overviewBox!.x + overviewBox!.width - 1);
+    await expect(
+      page.stepNodeByName(card, selected.name).getByTestId("workflow-step-select"),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(panel.getByTestId("workflow-step-instructions")).toBeVisible();
+    await expect(panel.getByTestId("workflow-step-transitions")).toBeVisible();
+    await expect(panel.getByTestId("workflow-step-advanced-settings")).toBeVisible();
+
+    const sectionOrder = await panel
+      .locator(
+        '[data-testid="workflow-step-instructions"], [data-testid="workflow-step-transitions"], [data-testid="workflow-step-advanced-settings"]',
+      )
+      .evaluateAll((items) => items.map((item) => item.getAttribute("data-testid")));
+    expect(sectionOrder).toEqual([
+      "workflow-step-instructions",
+      "workflow-step-transitions",
+      "workflow-step-advanced-settings",
+    ]);
   });
 
   test("configures the original session with the shared model settings picker", async ({
@@ -316,7 +358,7 @@ test.describe("Workflow settings", () => {
 
     const card = await page.findWorkflowCard("Child Completion Settings");
     await expect(card).toBeVisible();
-    await page.stepNodeByName(card, "Waiting for Children").click();
+    await page.selectStep(card, "Waiting for Children");
 
     await card.getByTestId(`${waitStep.id}-children-completed-help`).hover();
     const childrenCompletedTooltip = testPage.getByRole("tooltip");
@@ -361,7 +403,7 @@ test.describe("Workflow settings", () => {
 
     const card = await page.findWorkflowCard("WIP Settings");
     await expect(card).toBeVisible();
-    await page.stepNodeByName(card, "Review").click();
+    await page.selectStep(card, "Review");
 
     const guidanceHelp = card.getByTestId(`${reviewStep.id}-pull-from-guidance-help`);
     await expect(guidanceHelp).toBeVisible();
@@ -410,8 +452,7 @@ test.describe("Workflow settings", () => {
     await expect(card).toBeVisible();
 
     // Click on the first step to open config panel
-    const stepNode = page.stepNodeByName(card, step.name);
-    await stepNode.click();
+    await page.selectStep(card, step.name);
 
     // Find the step name input in the config panel and rename it
     const nameInput = card.getByPlaceholder("Step name");

@@ -88,8 +88,10 @@ function defaultDisplaySettings() {
     repositoriesLoading: false,
     allRepositoriesSelected: true,
     selectedRepositoryId: null,
+    selectedRepositoryIds: [],
     enablePreviewOnClick: false,
     tasksListShowDetails: false,
+    kanbanShowCardDetails: true,
     eligibleWorkflows: [],
     snapshots: {},
     hiddenWorkflowStepIds: {},
@@ -100,6 +102,7 @@ function defaultDisplaySettings() {
     onRepositoryChange: vi.fn(),
     onTogglePreviewOnClick: vi.fn(),
     onToggleTasksListShowDetails: vi.fn(),
+    onToggleKanbanShowCardDetails: vi.fn(),
     onToggleStepVisibility: vi.fn(),
     onToggleAutoHideEmpty: vi.fn(),
     effectiveTaskListingView: "kanban",
@@ -113,7 +116,7 @@ function renderSheet(props: Partial<ComponentProps<typeof MobileMenuSheet>> = {}
   return render(<MobileMenuSheet open onOpenChange={vi.fn()} currentPage="kanban" {...props} />);
 }
 
-function expandGroup(group: "filters" | "sort" | "preview" | "list-rows") {
+function expandGroup(group: "filters" | "sort" | "preview" | "list-rows" | "card-details") {
   fireEvent.click(mobileGroupToggle(group));
 }
 
@@ -122,7 +125,7 @@ const MOBILE_BOARD_SORT_TEST_ID = "mobile-board-sort";
 const MOBILE_CRITICAL_PRIORITY_TEST_ID = "mobile-priority-filter-option-critical";
 const ARIA_EXPANDED_ATTRIBUTE = "aria-expanded";
 
-function mobileGroupToggle(group: "filters" | "sort" | "preview" | "list-rows") {
+function mobileGroupToggle(group: "filters" | "sort" | "preview" | "list-rows" | "card-details") {
   return screen.getByTestId(`${MOBILE_DISPLAY_SETTINGS_PREFIX}${group}-toggle`);
 }
 
@@ -141,7 +144,7 @@ describe("MobileMenuSheet — grouped display settings", () => {
   it("starts collapsed and expands each available group independently", () => {
     renderSheet();
 
-    for (const group of ["filters", "sort", "preview"] as const) {
+    for (const group of ["filters", "sort", "preview", "card-details"] as const) {
       expect(mobileGroupToggle(group).getAttribute(ARIA_EXPANDED_ATTRIBUTE)).toBe("false");
     }
     expect(screen.queryByTestId(MOBILE_BOARD_SORT_TEST_ID)).toBeNull();
