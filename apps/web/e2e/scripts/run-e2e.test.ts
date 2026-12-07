@@ -292,16 +292,22 @@ describe("run-e2e.sh", () => {
   ])(
     "builds the required backend targets for %s / %s",
     (mode, project, buildTarget, needsLinuxHelpers) => {
-      const binDir = fs.mkdtempSync(path.join(os.tmpdir(), "kandev-e2e-runner-"));
+      const binDir = fs.mkdtempSync(path.join(os.tmpdir(), "kandev e2e runner "));
       const makeLogFile = path.join(binDir, "make.log");
       const pnpmLogFile = path.join(binDir, "pnpm.log");
       tempDirs.push(binDir);
       tempFiles.push("/tmp/e2e-host-shard-1.log");
 
+      const scriptsDir = path.join(binDir, "repo with spaces/apps/web/e2e/scripts");
+      fs.mkdirSync(scriptsDir, { recursive: true });
+      for (const name of ["run-e2e.sh", "resource-guard.sh"]) {
+        fs.copyFileSync(path.join(__dirname, name), path.join(scriptsDir, name));
+      }
+
       const makePath = path.join(binDir, "make");
       fs.writeFileSync(
         makePath,
-        '#!/usr/bin/env sh\nprintf \'%s\\n\' "$*" >> "$KANDEV_RUNNER_MAKE_LOG"\nexit 0\n',
+        '#!/usr/bin/env node\nrequire("node:fs").appendFileSync(process.env.KANDEV_RUNNER_MAKE_LOG, JSON.stringify(process.argv.slice(2)) + "\\n");\n',
       );
       fs.chmodSync(makePath, 0o755);
 
@@ -319,7 +325,7 @@ describe("run-e2e.sh", () => {
 
       const result = spawnSync(
         "bash",
-        [scriptPath, `--${mode}`, "--project", project, "--", "--help"],
+        [path.join(scriptsDir, "run-e2e.sh"), `--${mode}`, "--project", project, "--", "--help"],
         {
           encoding: "utf8",
           env: runnerEnv(binDir, {
@@ -330,15 +336,23 @@ describe("run-e2e.sh", () => {
       );
 
       expect(result.status).toBe(0);
-      const makeInvocations = fs.readFileSync(makeLogFile, "utf8").trim().split("\n");
-      const targets = makeInvocations[0].split(" ").slice(2);
+      const makeInvocations = fs
+        .readFileSync(makeLogFile, "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line) as string[]);
+      expect(makeInvocations[0].slice(0, 2)).toEqual([
+        "-C",
+        path.join(binDir, "repo with spaces/apps/backend"),
+      ]);
+      const targets = makeInvocations[0].slice(2);
       expect(targets).toEqual([
         buildTarget,
         "build-e2e-delivery-fixture",
         "build-e2e-send-now-fixture",
         ...(needsLinuxHelpers ? ["build-agentctl-linux", "build-mock-agent-linux"] : []),
       ]);
-      expect(makeInvocations[1]).toContain("e2e-plugin-ui e2e-plugin-package");
+      expect(makeInvocations[1].slice(2)).toEqual(["e2e-plugin-ui", "e2e-plugin-package"]);
     },
   );
 
