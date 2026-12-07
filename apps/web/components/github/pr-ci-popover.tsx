@@ -1,8 +1,18 @@
 "use client";
 
-import { useCallback, useMemo } from "react";
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type CSSProperties,
+} from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
+import { PopoverContent } from "@kandev/ui/popover";
+import { cn } from "@/lib/utils";
 import { useToast } from "@/components/toast-provider";
 import { useTaskSessionId, useTaskWorkspaceId } from "@/components/task/task-workspace-context";
 import { formatCompactDuration } from "@/lib/i18n/formats";
@@ -58,7 +68,79 @@ function normalizedReviewState(pr: TaskPR): "approved" | "changes_requested" | "
 }
 
 export const PR_CI_DESKTOP_POPOVER_CLASS =
-  "h-[min(28rem,calc(100dvh-2rem))] max-h-[var(--radix-popover-content-available-height)] max-w-[calc(100vw-1rem)] overflow-hidden motion-reduce:animate-none";
+  "max-h-[min(28rem,calc(100dvh-2rem),var(--radix-popover-content-available-height,100dvh))] max-w-[calc(100vw-1rem)] overflow-hidden motion-reduce:animate-none";
+
+const PR_CI_DESKTOP_FALLBACK_HEIGHT = "min(28rem, calc(100dvh - 2rem))";
+const PR_CI_DETAILS_LOADING_MIN_HEIGHT = "9rem";
+
+type OpeningHeight = number | "fallback" | null;
+
+/**
+ * Sizes a desktop GitHub disclosure from its content at opening and holds that
+ * height for the visible frame. Later details scroll inside the existing body;
+ * the next opening measures again. The content is measured at its natural
+ * height first, so a sparse card never starts at the fallback cap.
+ */
+function usePRCIDesktopOpeningHeight(open: boolean) {
+  const [node, setNode] = useState<HTMLDivElement | null>(null);
+  const [height, setHeight] = useState<OpeningHeight>(null);
+  const attachedNodeRef = useRef<HTMLDivElement | null>(null);
+  // Radix composes the forwarded ref and reattaches it on floating-ui updates.
+  // Ignore those detach/attach pairs so a pinned opening is not measured again.
+  const attachNode = useCallback((next: HTMLDivElement | null) => {
+    if (!next || attachedNodeRef.current === next) return;
+    attachedNodeRef.current = next;
+    setNode(next);
+  }, []);
+  useLayoutEffect(() => {
+    if (!open || !node) return;
+    // The cold loading reserve belongs only to the desktop opening measurement.
+    // The scroll body itself must stay shrinkable inside short drawers and a
+    // frame that was already sized from another PR's cached content.
+    const loadingBody = node.querySelector<HTMLElement>(
+      '[data-testid="pr-popover-scroll-body"][data-feedback="loading"]',
+    );
+    const previousMinHeight = loadingBody?.style.minHeight ?? "";
+    if (loadingBody) loadingBody.style.minHeight = PR_CI_DETAILS_LOADING_MIN_HEIGHT;
+    const previous = node.style.height;
+    node.style.height = "auto";
+    // offsetHeight ignores the opening scale transform, unlike a rect.
+    const natural = node.offsetHeight;
+    node.style.height = previous;
+    if (loadingBody) loadingBody.style.minHeight = previousMinHeight;
+    if (natural <= 0) {
+      setHeight("fallback");
+      return;
+    }
+    // Apply the pinned height before the state-driven render so the first
+    // frame never paints the fallback size.
+    node.style.height = `${natural}px`;
+    setHeight(natural);
+  }, [node, open]);
+  const style: CSSProperties | undefined =
+    height == null
+      ? undefined
+      : { height: height === "fallback" ? PR_CI_DESKTOP_FALLBACK_HEIGHT : `${height}px` };
+  return { contentRef: attachNode, style };
+}
+
+/** Desktop `PopoverContent` shared by the GitHub PR status disclosure entry points. */
+export function PRCIDesktopPopoverContent({
+  open,
+  className,
+  style,
+  ...props
+}: ComponentProps<typeof PopoverContent> & { open: boolean }) {
+  const opening = usePRCIDesktopOpeningHeight(open);
+  return (
+    <PopoverContent
+      ref={opening.contentRef}
+      className={cn(PR_CI_DESKTOP_POPOVER_CLASS, className)}
+      style={{ ...style, ...opening.style }}
+      {...props}
+    />
+  );
+}
 
 export function deriveAggregateCounts(pr: TaskPR): CountsView {
   // A display observation without selected detail rows has no job counts.
@@ -385,6 +467,7 @@ export function PRCIPopover({
       <div
         key={pr.id}
         data-testid="pr-popover-scroll-body"
+        data-feedback={feedback || authLost ? "available" : "loading"}
         role="region"
         aria-label={t("github:pullRequestCiStatusReviewsAnd")}
         tabIndex={0}
