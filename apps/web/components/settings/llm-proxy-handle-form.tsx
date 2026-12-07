@@ -341,6 +341,7 @@ export function LLMProxyHandleForm({
     allowedAuthKinds.includes(authKind);
 
   const close = () => {
+    if (creating || submittingRef.current) return;
     setValue("");
     onCancel();
   };

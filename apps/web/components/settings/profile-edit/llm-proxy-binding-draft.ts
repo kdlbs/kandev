@@ -120,6 +120,7 @@ function parseBinding(agentId: string, value: unknown): LLMProxyBindingDraft | n
 }
 
 function parseBindingMode(value: unknown): LLMProxyMode | null {
+  if (value !== undefined && value !== null && typeof value !== "string") return null;
   const mode = readString(value) || LLM_PROXY_MODE_A1_STATIC;
   if (mode !== LLM_PROXY_MODE_A1_STATIC && mode !== LLM_PROXY_MODE_A2) return null;
   return mode;
@@ -411,6 +412,7 @@ export type LLMProxyProfileValidationError =
   | "auth_mode_required"
   | "legacy_conflict"
   | "reference_unavailable"
+  | "reference_unknown"
   | "conflict";
 
 export type LLMProxyProfileValidationInput = {
@@ -423,6 +425,7 @@ export type LLMProxyProfileValidationInput = {
   referenceStatus?: Record<string, LLMProxyReferenceStatus>;
   conflict?: boolean;
   baseline?: LLMProxyBindingsDraft;
+  requireKnownReferences?: boolean;
 };
 
 /**
@@ -440,6 +443,7 @@ export function validateLLMProxyProfileBindings({
   referenceStatus,
   conflict,
   baseline,
+  requireKnownReferences,
 }: LLMProxyProfileValidationInput): LLMProxyProfileValidationError | null {
   if (!isRemote) return null;
   if (conflict) return "conflict";
@@ -462,6 +466,7 @@ export function validateLLMProxyProfileBindings({
       selectedIds,
       agentEnvVars,
       referenceStatus,
+      requireKnownReferences,
     });
     if (error) return error;
   }
@@ -477,6 +482,7 @@ function validateProfileBinding({
   selectedIds,
   agentEnvVars,
   referenceStatus,
+  requireKnownReferences,
 }: {
   agentId: string;
   binding: LLMProxyBindingDraft;
@@ -486,6 +492,7 @@ function validateProfileBinding({
   selectedIds: string[];
   agentEnvVars: Record<string, string | null>;
   referenceStatus?: Record<string, LLMProxyReferenceStatus>;
+  requireKnownReferences?: boolean;
 }): LLMProxyProfileValidationError | null {
   const unchanged =
     saved !== undefined && llmProxyBindingsEqual({ [agentId]: binding }, { [agentId]: saved });
@@ -496,6 +503,8 @@ function validateProfileBinding({
   if (hasLegacySelectionsForAgent(agentId, selectedIds, agentEnvVars)) {
     return "legacy_conflict";
   }
-  if (referenceStatus?.[agentId] === "unavailable") return "reference_unavailable";
+  const status = referenceStatus?.[agentId];
+  if (status === "unavailable") return "reference_unavailable";
+  if (requireKnownReferences && status !== "available") return "reference_unknown";
   return null;
 }

@@ -155,7 +155,14 @@ export function useLLMProxyBindingsState(profile: ExecutorProfile) {
     doc.setConflict(null);
   }, [doc]);
 
-  const keepLocalConflict = useCallback(() => doc.setConflict(null), [doc]);
+  const keepLocalConflict = useCallback(() => {
+    const observed = doc.conflict;
+    if (!observed) return;
+    doc.setBaselineValue(observed.bindings);
+    doc.setStoredRawValue(observed.raw);
+    doc.setStoredPresent(observed.present);
+    doc.setConflict(null);
+  }, [doc]);
 
   const setBinding = useCallback(
     (agentId: string, binding: LLMProxyBindingDraft) => {

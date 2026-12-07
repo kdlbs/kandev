@@ -139,19 +139,19 @@ test.describe("LLM proxy binding creation on mobile", () => {
     backend,
     testPage,
   }) => {
-    await backend.restart({ KANDEV_MOCK_PROVIDERS: "codex-acp" });
-    const secret = await apiClient.createSecret("E2E mobile create proxy", "mobile-value");
-    await testPage.route("**/api/v1/docker/build", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/x-ndjson",
-        body: JSON.stringify({ stream: "Successfully built\n" }) + "\n",
-      });
-    });
-    await waitForLLMProxyCatalogAdapter(testPage, "codex-acp");
-    await interceptLLMProxyCatalog(testPage, { agentId: "codex-acp", qualified: true });
     let profileId: string | null = null;
     try {
+      await backend.restart({ KANDEV_MOCK_PROVIDERS: "codex-acp" });
+      const secret = await apiClient.createSecret("E2E mobile create proxy", "mobile-value");
+      await testPage.route("**/api/v1/docker/build", async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/x-ndjson",
+          body: JSON.stringify({ stream: "Successfully built\n" }) + "\n",
+        });
+      });
+      await waitForLLMProxyCatalogAdapter(testPage, "codex-acp");
+      await interceptLLMProxyCatalog(testPage, { agentId: "codex-acp", qualified: true });
       await testPage.goto("/settings/executors/new/local_docker");
       await testPage.getByRole("button", { name: "Use defaults" }).tap();
       await testPage.getByRole("button", { name: "Build Image" }).tap();
@@ -184,7 +184,21 @@ test.describe("LLM proxy binding creation on mobile", () => {
         mode: "a1_static",
         credentials: [{ route_id: "/openai", secret_id: secret.id }],
       });
-      profileId = (await (await created).json()).id;
+      const response = await created;
+      expect(response.ok()).toBe(true);
+      const createdProfile = await response.json();
+      expect(createdProfile.id).toBeTruthy();
+      profileId = createdProfile.id;
+      const persisted = await apiClient.getExecutorProfile(
+        createdProfile.executor_id,
+        createdProfile.id,
+      );
+      expect(
+        JSON.parse(persisted.config.llm_proxy_bindings)["codex-acp"].credentials[0],
+      ).toMatchObject({
+        route_id: "/openai",
+        secret_id: secret.id,
+      });
       await expectNoHorizontalOverflow(testPage);
     } finally {
       if (profileId) await apiClient.deleteExecutorProfile(profileId).catch(() => {});

@@ -649,5 +649,6 @@
   "llmProxyReferenceUnavailable": "Uma referência de segredo ou identificador guardada não está disponível. Reabra o editor para reparar ou remover este vínculo.",
   "llmProxyError_conflict": "Resolva a alteração do vínculo do proxy feita noutro local antes de guardar.",
   "llmProxyEditorConflictTitle": "Substituir o vínculo do proxy atualizado?",
-  "llmProxyEditorConflictDescription": "O vínculo do proxy guardado de {{agent}} foi alterado enquanto este editor estava aberto. Aplicar este rascunho substitui-o."
+  "llmProxyEditorConflictDescription": "O vínculo do proxy guardado de {{agent}} foi alterado enquanto este editor estava aberto. Aplicar este rascunho substitui-o.",
+  "llmProxyError_reference_unknown": "A aguardar metadados de segredos e identificadores. Tente novamente antes de criar o perfil."
 }

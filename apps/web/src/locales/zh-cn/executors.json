@@ -649,5 +649,6 @@
   "llmProxyReferenceUnavailable": "已保存的密钥或句柄引用不可用。请重新打开编辑器以修复或移除此绑定。",
   "llmProxyError_conflict": "保存前请先协调在其他地方进行的代理绑定更改。",
   "llmProxyEditorConflictTitle": "替换已更新的代理绑定？",
-  "llmProxyEditorConflictDescription": "此编辑器打开期间，{{agent}} 的已保存代理绑定已更改。应用此草稿将替换它。"
+  "llmProxyEditorConflictDescription": "此编辑器打开期间，{{agent}} 的已保存代理绑定已更改。应用此草稿将替换它。",
+  "llmProxyError_reference_unknown": "正在等待密钥和句柄元数据。请重试后再创建配置文件。"
 }

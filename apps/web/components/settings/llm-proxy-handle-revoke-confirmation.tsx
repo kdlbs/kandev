@@ -61,7 +61,7 @@ export function LLMProxyHandleRevokeConfirmation({
   const cancelLabel = t("settings:cancel");
   const confirmLabel = t("settings:llmProxyHandlesRevokeConfirm");
   const close = (next: boolean) => {
-    if (!next) onCancel();
+    if (!next && !busy && !desktop.pending) onCancel();
   };
   const restoreFocus = () => triggerRef.current?.focus({ preventScroll: true });
   const mobileDescription = (

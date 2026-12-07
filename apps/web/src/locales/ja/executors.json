@@ -649,5 +649,6 @@
   "llmProxyReferenceUnavailable": "保存済みのシークレットまたはハンドル参照を利用できません。エディターを開き直して、このバインディングを修復または削除してください。",
   "llmProxyError_conflict": "保存する前に、別の場所で行われたプロキシバインディングの変更を調整してください。",
   "llmProxyEditorConflictTitle": "更新されたプロキシバインディングを置き換えますか？",
-  "llmProxyEditorConflictDescription": "このエディターを開いている間に {{agent}} の保存済みプロキシバインディングが変更されました。この下書きを適用すると置き換えられます。"
+  "llmProxyEditorConflictDescription": "このエディターを開いている間に {{agent}} の保存済みプロキシバインディングが変更されました。この下書きを適用すると置き換えられます。",
+  "llmProxyError_reference_unknown": "シークレットとハンドルのメタデータを待機しています。プロファイルを作成する前に再試行してください。"
 }

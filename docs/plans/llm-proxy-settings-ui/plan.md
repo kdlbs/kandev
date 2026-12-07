@@ -480,7 +480,7 @@ Implementation verification is recorded in each work order and passed:
 
 - Backend: catalog HTTP/projection tests, remote-auth and llm-proxy packages,
   secrets, task service, agentctl duplicate-slot evidence, and `go build ./...`.
-- Web: 213 focused Vitest cases across profile-edit, handle, catalog, and API
+- Web: 214 focused Vitest cases across profile-edit, handle, catalog, and API
   suites; `typecheck`, `lint`, `i18n:check`, and the production Vite build.
 - Docs: public docs validation, `list-docs validate`, spec lint, and
   `git diff --check`.

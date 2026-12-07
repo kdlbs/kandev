@@ -107,6 +107,27 @@ describe("useLLMProxyBindingsState acknowledged saves", () => {
     expect(result.current.bindings).toEqual({ "codex-acp": bindingA, "omp-acp": bindingB });
   });
 
+  it("keeps local changes without re-raising the same conflict", () => {
+    const rawA = serializeLLMProxyBindings({ "codex-acp": bindingA });
+    const rawB = serializeLLMProxyBindings({ "codex-acp": bindingB });
+    const { result, rerender } = renderHook(
+      ({ config }: { config: Record<string, string> }) => useLLMProxyBindingsState(profile(config)),
+      { initialProps: { config: { [LLM_PROXY_BINDINGS_CONFIG_KEY]: rawA } } },
+    );
+    act(() => result.current.setBinding("codex-acp", bindingB));
+    rerender({ config: { [LLM_PROXY_BINDINGS_CONFIG_KEY]: rawB } });
+    expect(result.current.conflict).not.toBeNull();
+
+    act(() => result.current.keepLocalConflict());
+    expect(result.current.conflict).toBeNull();
+    expect(result.current.baseline).toEqual({ "codex-acp": bindingB });
+    expect(result.current.storedRaw).toBe(rawB);
+    expect(result.current.bindings).toEqual({ "codex-acp": bindingB });
+
+    rerender({ config: { [LLM_PROXY_BINDINGS_CONFIG_KEY]: rawB } });
+    expect(result.current.conflict).toBeNull();
+  });
+
   it("keeps a newer observed binding after an in-flight save acknowledges", () => {
     const rawA = serializeLLMProxyBindings({ "codex-acp": bindingA });
     const rawB = serializeLLMProxyBindings({ "codex-acp": bindingB });

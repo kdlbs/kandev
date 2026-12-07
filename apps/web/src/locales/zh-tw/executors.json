@@ -649,5 +649,6 @@
   "llmProxyReferenceUnavailable": "已儲存的金鑰或控制程式碼引用不可用。請重新開啟編輯器以修復或移除此繫結。",
   "llmProxyError_conflict": "儲存前請先協調在其他地方進行的代理繫結更改。",
   "llmProxyEditorConflictTitle": "替換已更新的代理繫結？",
-  "llmProxyEditorConflictDescription": "此編輯器開啟期間，{{agent}} 的已儲存代理繫結已更改。應用此草稿將替換它。"
+  "llmProxyEditorConflictDescription": "此編輯器開啟期間，{{agent}} 的已儲存代理繫結已更改。應用此草稿將替換它。",
+  "llmProxyError_reference_unknown": "正在等待金鑰和控制程式碼後設資料。請重試後再建立設定檔。"
 }

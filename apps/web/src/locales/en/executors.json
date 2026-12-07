@@ -649,5 +649,6 @@
   "llmProxyReferenceUnavailable": "A saved secret or handle reference is unavailable. Reopen the editor to repair or remove this binding.",
   "llmProxyError_conflict": "Reconcile the proxy binding change from elsewhere before saving.",
   "llmProxyEditorConflictTitle": "Replace the updated proxy binding?",
-  "llmProxyEditorConflictDescription": "The saved proxy binding for {{agent}} changed while this editor was open. Applying this draft replaces it."
+  "llmProxyEditorConflictDescription": "The saved proxy binding for {{agent}} changed while this editor was open. Applying this draft replaces it.",
+  "llmProxyError_reference_unknown": "Waiting for secret and handle metadata. Retry before creating the profile."
 }

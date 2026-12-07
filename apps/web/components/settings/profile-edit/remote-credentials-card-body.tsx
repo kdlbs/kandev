@@ -296,7 +296,13 @@ function ProxyInvalidNotice({ llmProxy }: { llmProxy?: LLMProxyCredentialsConfig
       className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm"
     >
       <span>{t("executors:llmProxySavedInvalid")}</span>
-      <Button type="button" variant="outline" size="sm" onClick={llmProxy.onClearAll}>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+        onClick={llmProxy.onClearAll}
+      >
         {t("executors:llmProxyClearAll")}
       </Button>
     </div>

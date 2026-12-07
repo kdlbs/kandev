@@ -74,6 +74,7 @@ export function useCreateRemoteCredentials(executorType: ExecutorType) {
     catalog: llmProxyCatalog.catalog,
     isRemote: isRemoteExecutorType(executorType),
     referenceStatus,
+    requireKnownReferences: true,
   });
 
   const reset = useCallback(() => {
