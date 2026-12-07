@@ -890,6 +890,28 @@ func (m *Manager) resolveManagedRuntimeCommandOptions(
 	return m.resolveOtherManagedRuntimeOptions(ctx, agentConfig, managed)
 }
 
+// proxyRuntimeEvidence converts the effective command selection into the
+// exact package or native identity that proxy admission must prove.
+func proxyRuntimeEvidence(agentConfig agents.Agent, options agents.CommandOptions) agents.AgentProxyRuntimeEvidence {
+	evidence := agents.AgentProxyRuntimeEvidence{Family: string(options.ManagedRuntimeFamily)}
+	if options.ManagedRuntimeSource == managedruntime.OpenCodeSourceNative || options.NativeRuntimeVersionEvidence != "" {
+		evidence.Native = true
+		evidence.Version = options.NativeRuntimeVersionEvidence
+		return evidence
+	}
+	if managed, ok := agentConfig.(agents.ManagedNPMRuntimeAgent); ok && options.ManagedRuntimeVersion != "" {
+		runtimeSpec := managed.ManagedNPMRuntime()
+		if openCode, ok := agentConfig.(*agents.OpenCodeACP); ok && options.ManagedRuntimeFamily != "" {
+			if familySpec, err := openCode.ManagedNPMRuntimeForFamily(options.ManagedRuntimeFamily); err == nil {
+				runtimeSpec = familySpec
+			}
+		}
+		evidence.Package = runtimeSpec.Package
+		evidence.Version = options.ManagedRuntimeVersion
+	}
+	return evidence
+}
+
 func (m *Manager) resolveOpenCodeCommandOptions(
 	ctx context.Context,
 	runtime agentruntime.Runtime,
@@ -1677,20 +1699,9 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 		)
 		logOpenCodePluginEligibility(m.logger, pluginSkipReason, pluginRuntimeOptions)
 	}
-	observedRuntime := pluginRuntimeOptions.ManagedRuntimeVersion
-	if observedRuntime == "" {
-		observedRuntime = pluginRuntimeOptions.NativeRuntimeVersion
-	}
-	if err := validateLLMProxyAdapterRuntime(reqWithWorktree.LLMProxy, agentConfig, observedRuntime); err != nil {
+	proxyEvidence := proxyRuntimeEvidence(agentConfig, pluginRuntimeOptions)
+	if err := validateLLMProxyAdapterRuntime(reqWithWorktree.LLMProxy, agentConfig, proxyEvidence); err != nil {
 		return nil, nil, nil, err
-	}
-	if reqWithWorktree.LLMProxy != nil {
-		if spec := agents.ProxyAdapterFor(agentConfig); spec != nil && spec.BinaryOverrideEnvVar != "" &&
-			strings.TrimSpace(env[spec.BinaryOverrideEnvVar]) != "" {
-			return nil, nil, nil, fmt.Errorf(
-				"llm proxy adapter %q cannot use an opaque %s override",
-				spec.ID, spec.BinaryOverrideEnvVar)
-		}
 	}
 	launchWrapper := launchwrapper.Spec{}
 	if agentConfig != nil {
@@ -1755,6 +1766,10 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 		AgentctlStartupConfig:            agentctlStartupConfigForExecutor(m.agentctlStartupConfig, reqWithWorktree.ExecutorType),
 		OpenCodePluginRuntime:            openCodePluginRuntime,
 		ManagedRuntimeVersion:            pluginRuntimeOptions.ManagedRuntimeVersion,
+		ManagedRuntimeFamily:             pluginRuntimeOptions.ManagedRuntimeFamily,
+		ManagedRuntimeSource:             pluginRuntimeOptions.ManagedRuntimeSource,
+		NativeRuntimeVersion:             pluginRuntimeOptions.NativeRuntimeVersion,
+		NativeRuntimeVersionEvidence:     pluginRuntimeOptions.NativeRuntimeVersionEvidence,
 		OnProgress:                       onProgress,
 		RemoteContributions:              remoteContributions,
 		ContributionDestinations:         contributionDestinations,
@@ -1767,6 +1782,11 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 		ManagedRuntimeOwnerUserID:        reqWithWorktree.ManagedRuntimeOwnerUserID,
 	}
 	execReq.PreferACPV2 = m.prefersACPV2(reqWithWorktree, execReq, rt.Name())
+	if reqWithWorktree.LLMProxy != nil {
+		if err := validateLLMProxyBinaryOverride(agentConfig, execReq.Env, execReq.LaunchWrapper, execReq.Metadata); err != nil {
+			return nil, nil, nil, err
+		}
+	}
 	if reqWithWorktree.ExecutorType == string(models.ExecutorTypePluginRemote) {
 		if err := m.preparePluginExecutorLaunch(ctx, execReq, metadata, reqWithWorktree.TaskEnvironmentID); err != nil {
 			return nil, nil, nil, err
@@ -2990,11 +3010,28 @@ func (m *Manager) buildExecutionAgentCommand(
 	ctx context.Context, req *LaunchRequest, execReq *ExecutorCreateRequest, profile *AgentProfileInfo,
 	agentConfig agents.Agent, runtime agentruntime.Runtime, preferNative bool,
 ) (agentCommands, error) {
-	if execReq.PreferACPV2 {
-		return m.buildAgentCommandWithRuntimeOptions(ctx, req, profile, agentConfig, runtime, false,
-			agents.CommandOptions{ManagedRuntimeVersion: execReq.ManagedRuntimeVersion})
+	// Use the exact selection that admission validated. Re-resolving here
+	// could start a different package or family after executor preparation.
+	// Retained/legacy recovery requests that carry no runtime identity fall
+	// back to the resolver once; cold launches always carry one.
+	if execReq.ManagedRuntimeVersion == "" && execReq.ManagedRuntimeFamily == "" &&
+		execReq.NativeRuntimeVersion == "" && execReq.NativeRuntimeVersionEvidence == "" {
+		if execReq.PreferACPV2 {
+			preferNative = false
+		}
+		return m.buildAgentCommandWithContext(ctx, req, profile, agentConfig, runtime, preferNative)
 	}
-	return m.buildAgentCommandWithContext(ctx, req, profile, agentConfig, runtime, preferNative)
+	effective := agents.CommandOptions{
+		ManagedRuntimeVersion:        execReq.ManagedRuntimeVersion,
+		ManagedRuntimeFamily:         execReq.ManagedRuntimeFamily,
+		ManagedRuntimeSource:         execReq.ManagedRuntimeSource,
+		NativeRuntimeVersion:         execReq.NativeRuntimeVersion,
+		NativeRuntimeVersionEvidence: execReq.NativeRuntimeVersionEvidence,
+	}
+	if execReq.PreferACPV2 {
+		preferNative = false
+	}
+	return m.buildAgentCommandWithRuntimeOptions(ctx, req, profile, agentConfig, runtime, preferNative, effective)
 }
 
 // registerAndPublishExecution does the post-spawn lockstep dance: track in the

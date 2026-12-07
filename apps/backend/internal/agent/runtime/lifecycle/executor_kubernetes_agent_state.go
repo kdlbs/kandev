@@ -19,8 +19,8 @@ import (
 
 	"github.com/kandev/kandev/internal/agent/agents"
 	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
+	"github.com/kandev/kandev/internal/agent/managedruntime"
 	"github.com/kandev/kandev/internal/agent/remoteauth"
-	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
 	"github.com/kandev/kandev/internal/executors/authmode"
 	"github.com/kandev/kandev/internal/task/models"
@@ -54,7 +54,7 @@ func kubernetesResolveAgentState(req *ExecutorCreateRequest) (kubernetesAgentSta
 	if spec == nil || spec.StateSubdir == "" || spec.StateEnvVar == "" {
 		return kubernetesAgentStatePlan{}, false
 	}
-	if !spec.Qualified || hasCredentialConflict(req.Env, spec) {
+	if !spec.AnyRuntimeQualified() || hasCredentialConflict(req.Env, spec) {
 		return kubernetesAgentStatePlan{}, false
 	}
 	if !kubernetesAgentStateEligible(req, spec) {
@@ -269,26 +269,40 @@ func kubernetesAgentStateRuntimeQualified(
 	req *ExecutorCreateRequest,
 	spec *agents.AgentStateSpec,
 ) bool {
-	if spec.MinRuntimeVersion == "" {
+	variant, ok := spec.RuntimeVariantFor(string(req.ManagedRuntimeFamily))
+	if !ok || !variant.Qualified || variant.MinRuntimeVersion == "" {
 		return false
 	}
-	minimum, err := semver.NewVersion(spec.MinRuntimeVersion)
+	minimum, err := semver.NewVersion(variant.MinRuntimeVersion)
 	if err != nil {
 		return false
 	}
-	if spec.RuntimePackage == "" {
-		return nativeRuntimeAtLeast(req.NativeRuntimeVersion, minimum)
+	if variant.RuntimePackage == "" {
+		return nativeRuntimeAtLeast(req.NativeRuntimeVersionEvidence, minimum)
+	}
+	if req.ManagedRuntimeSource == managedruntime.OpenCodeSourceNative {
+		// A native OpenCode binary does not prove the selected managed package.
+		return false
 	}
 	managed, ok := req.AgentConfig.(agents.ManagedNPMRuntimeAgent)
 	if !ok {
 		return false
 	}
 	runtimeSpec := managed.ManagedNPMRuntime()
-	if runtimeSpec.Package != spec.RuntimePackage {
+	if openCode, ok := req.AgentConfig.(*agents.OpenCodeACP); ok && req.ManagedRuntimeFamily != "" {
+		familySpec, err := openCode.ManagedNPMRuntimeForFamily(req.ManagedRuntimeFamily)
+		if err != nil {
+			return false
+		}
+		runtimeSpec = familySpec
+	}
+	if runtimeSpec.Package != variant.RuntimePackage {
 		return false
 	}
 	command := req.AgentConfig.BuildCommand(agents.CommandOptions{
 		ManagedRuntimeVersion: req.ManagedRuntimeVersion,
+		ManagedRuntimeFamily:  req.ManagedRuntimeFamily,
+		ManagedRuntimeSource:  req.ManagedRuntimeSource,
 	})
 	invocation, ok := runtimeSpec.MatchRuntimeCommand(command.Args())
 	if !ok {
@@ -452,16 +466,7 @@ func kubernetesAgentCredentialDelivery(
 	spec *agents.AgentStateSpec,
 ) (string, bool) {
 	if req != nil && req.LLMProxy != nil {
-		adapter := req.LLMProxy.Adapter
-		if adapter == "" && req.AgentConfig != nil {
-			if spec := agents.ProxyAdapterFor(req.AgentConfig); spec != nil {
-				adapter = spec.ID
-			}
-		}
-		if adapter != llmproxy.AdapterCodexACP {
-			return "", false
-		}
-		return agents.StateDeliveryLLMProxy, true
+		return proxyStateCredentialDelivery(req)
 	}
 	if req.ProviderGatewayAuth != nil {
 		return agents.StateDeliveryGateway, true

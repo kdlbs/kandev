@@ -25,6 +25,13 @@ var opencodeACPLogoDark []byte
 
 const opencodeACPPackage = managedruntime.OpenCodeV1Package
 
+// Proxy qualification floors observed through the real V1 and V2 CLIs. The
+// families are independent: neither floor may admit the other package.
+const (
+	opencodeACPV1ProxyMinRuntimeVersion = "1.19.6"
+	opencodeACPV2ProxyMinRuntimeVersion = "2.4.2"
+)
+
 // OpenCodeACPAgentID is the registry identifier for OpenCode's ACP provider.
 const OpenCodeACPAgentID = "opencode-acp"
 
@@ -46,6 +53,7 @@ var (
 	_ HostUtilityInferenceAgent = (*OpenCodeACP)(nil)
 	_ ManagedNPMRuntimeAgent    = (*OpenCodeACP)(nil)
 	_ NativeBinaryAgent         = (*OpenCodeACP)(nil)
+	_ StateSpecAgent            = (*OpenCodeACP)(nil)
 )
 
 // OpenCodeACP is the ACP protocol variant of OpenCode.
@@ -354,6 +362,32 @@ func OpenCodeACPArgsForVersion(version string) ([]string, error) {
 		return nil, fmt.Errorf("native OpenCode major %d is not supported", major)
 	}
 	return []string{"acp", "--print-logs"}, nil
+}
+
+// StateSpec locates native OpenCode session data below XDG_DATA_HOME. The
+// observed proxy runs retained only the session database and no credential or
+// MCP auth material. V1 and V2 have independent runtime floors.
+func (a *OpenCodeACP) StateSpec() *AgentStateSpec {
+	return &AgentStateSpec{
+		StateSubdir:           "xdg-data",
+		StateEnvVar:           "XDG_DATA_HOME",
+		DurableSafeDeliveries: []string{StateDeliveryLLMProxy},
+		Qualified:             true,
+		RuntimeVariants: []AgentStateRuntimeSpec{
+			{
+				Family:            string(managedruntime.OpenCodeFamilyV1),
+				RuntimePackage:    opencodeACPPackage,
+				MinRuntimeVersion: opencodeACPV1ProxyMinRuntimeVersion,
+				Qualified:         true,
+			},
+			{
+				Family:            string(managedruntime.OpenCodeFamilyV2),
+				RuntimePackage:    managedruntime.OpenCodeV2Package,
+				MinRuntimeVersion: opencodeACPV2ProxyMinRuntimeVersion,
+				Qualified:         true,
+			},
+		},
+	}
 }
 
 func (a *OpenCodeACP) Runtime() *RuntimeConfig {

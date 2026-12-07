@@ -166,6 +166,33 @@ func (a *CodexACP) Runtime() *RuntimeConfig {
 	}
 }
 
+// mergeCodexShellEnvironmentExcludes keeps proxy control credentials out of
+// shell snapshots and tool subprocess environments. The ACP bridge passes the
+// gateway nonce to Codex through CODEX_ACP_PROVIDER_HEADER_* variables.
+func mergeCodexShellEnvironmentExcludes(values map[string]interface{}) {
+	policy, _ := values["shell_environment_policy"].(map[string]interface{})
+	if policy == nil {
+		policy = map[string]interface{}{}
+	}
+	exclude := make([]string, 0, 10)
+	switch current := policy["exclude"].(type) {
+	case []interface{}:
+		for _, item := range current {
+			if text, ok := item.(string); ok {
+				exclude = append(exclude, text)
+			}
+		}
+	case []string:
+		exclude = append(exclude, current...)
+	}
+	for index := 1; index <= 8; index++ {
+		exclude = append(exclude, fmt.Sprintf("CODEX_ACP_PROVIDER_HEADER_%d", index))
+	}
+	exclude = append(exclude, "OPENAI_API_KEY", "CODEX_API_KEY", "KANDEV_LLM_PROXY_NONCE")
+	policy["exclude"] = exclude
+	values["shell_environment_policy"] = policy
+}
+
 func (a *CodexACP) RemoteAuth() *RemoteAuth {
 	return &RemoteAuth{
 		Methods: []RemoteAuthMethod{
@@ -194,7 +221,7 @@ func (a *CodexACP) StateSpec() *AgentStateSpec {
 		StateSubdir:           "codex",
 		StateEnvVar:           "CODEX_HOME",
 		CredentialEnvVars:     []string{"OPENAI_API_KEY", "CODEX_API_KEY"},
-		DurableSafeDeliveries: []string{StateDeliveryAPIKey, StateDeliveryGateway},
+		DurableSafeDeliveries: []string{StateDeliveryAPIKey, StateDeliveryGateway, StateDeliveryLLMProxy},
 		StateConfigRelPath:    "config.toml",
 		StateConfigKey:        "cli_auth_credentials_store",
 		StateConfigValue:      codexEphemeralAuthStore,
@@ -216,6 +243,7 @@ func mergeCodexEphemeralAuthStore(existing []byte) ([]byte, error) {
 		}
 	}
 	values["cli_auth_credentials_store"] = codexEphemeralAuthStore
+	mergeCodexShellEnvironmentExcludes(values)
 	merged, err := toml.Marshal(values)
 	if err != nil {
 		return nil, fmt.Errorf("encode Codex config.toml: %w", err)

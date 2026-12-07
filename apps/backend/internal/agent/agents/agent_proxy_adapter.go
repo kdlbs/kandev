@@ -1,12 +1,34 @@
 package agents
 
 import (
+	"context"
 	"strings"
 
 	"github.com/Masterminds/semver/v3"
 
+	"github.com/kandev/kandev/internal/agent/managedruntime"
 	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
 )
+
+// AgentProxyAdapterRuntimeSpec describes one qualified runtime family for an
+// adapter. OpenCode V1 and V2 are independent families with their own package
+// and inclusive floor.
+type AgentProxyAdapterRuntimeSpec struct {
+	Family            string
+	RuntimePackage    string
+	MinRuntimeVersion string
+	Qualified         bool
+}
+
+// AgentProxyRuntimeEvidence is the effective runtime identity presented to
+// proxy admission. Package is empty for a native binary. Native evidence must
+// identify the binary the executor will actually launch.
+type AgentProxyRuntimeEvidence struct {
+	Package string
+	Version string
+	Family  string
+	Native  bool
+}
 
 // AgentProxyAdapterSpec declares how one agent consumes the agentctl loopback
 // LLM proxy. The backend uses RouteIDs and AllowGateway for profile validation;
@@ -27,14 +49,69 @@ type AgentProxyAdapterSpec struct {
 	RuntimePackage string
 	// MinRuntimeVersion is the inclusive observed-runtime floor.
 	MinRuntimeVersion string
+	// RuntimeVariants declares independent runtime families under one adapter
+	// ID. When set, admission selects the family from the effective launch and
+	// applies that family's own package and floor.
+	RuntimeVariants []AgentProxyAdapterRuntimeSpec
 	// BinaryOverrideEnvVar disqualifies a launch that selects another binary.
 	BinaryOverrideEnvVar string
+}
+
+// RuntimeVariantFor returns the runtime declaration for one effective family.
+// A single-family spec accepts an empty family; a multi-family spec requires a
+// declared family and fails closed for unknown or absent identity.
+func (s *AgentProxyAdapterSpec) RuntimeVariantFor(family string) (AgentProxyAdapterRuntimeSpec, bool) {
+	if s == nil {
+		return AgentProxyAdapterRuntimeSpec{}, false
+	}
+	family = strings.TrimSpace(family)
+	if len(s.RuntimeVariants) == 0 {
+		if family != "" {
+			return AgentProxyAdapterRuntimeSpec{}, false
+		}
+		return AgentProxyAdapterRuntimeSpec{
+			RuntimePackage:    s.RuntimePackage,
+			MinRuntimeVersion: s.MinRuntimeVersion,
+			Qualified:         s.Qualified,
+		}, true
+	}
+	for _, variant := range s.RuntimeVariants {
+		if variant.Family == family {
+			return variant, true
+		}
+	}
+	return AgentProxyAdapterRuntimeSpec{}, false
+}
+
+// AnyQualified reports whether at least one runtime family is qualified. It is
+// used for ID-only consumers that need to know whether a qualified runtime
+// exists before the effective family is known.
+func (s *AgentProxyAdapterSpec) AnyQualified() bool {
+	if s == nil {
+		return false
+	}
+	if s.Qualified {
+		return true
+	}
+	for _, variant := range s.RuntimeVariants {
+		if variant.Qualified {
+			return true
+		}
+	}
+	return false
 }
 
 // AgentProxyAdapter is implemented by agents that can render a typed proxy
 // adapter inside agentctl.
 type AgentProxyAdapter interface {
 	ProxyAdapter() *AgentProxyAdapterSpec
+}
+
+// NativeRuntimeVersionAgent is implemented by agents that launch a native
+// binary and can report its exact version with a credential-free command. The
+// lifecycle probes it only where the binary runs on the controller host.
+type NativeRuntimeVersionAgent interface {
+	ProbeNativeRuntimeVersion(ctx context.Context) (string, error)
 }
 
 // ProxyAdapterFor returns the agent's proxy adapter declaration, or nil when
@@ -62,7 +139,11 @@ func ProxyAdapterSpecForID(agentID string) *AgentProxyAdapterSpec {
 	case "claude-acp":
 		return (&ClaudeACP{}).ProxyAdapter()
 	case "opencode-acp":
-		return (&OpenCodeACP{}).ProxyAdapter()
+		spec := (&OpenCodeACP{}).ProxyAdapter()
+		// ID-only consumers only need to know whether a qualified runtime
+		// exists; launch validation still selects the family.
+		spec.Qualified = spec.AnyQualified()
+		return spec
 	case "omp-acp":
 		return (&OmpACP{}).ProxyAdapter()
 	default:
@@ -78,7 +159,33 @@ func ProxyAdapterRuntimeEligible(spec *AgentProxyAdapterSpec, observedVersion st
 		strings.TrimSpace(observedVersion) == "" {
 		return false
 	}
-	floor, err := semver.NewVersion(spec.MinRuntimeVersion)
+	return versionAtLeast(observedVersion, spec.MinRuntimeVersion)
+}
+
+// ProxyAdapterRuntimeEligibleFor proves the effective runtime family, package
+// or native identity, and inclusive floor together. Mismatched or missing
+// evidence fails closed.
+func ProxyAdapterRuntimeEligibleFor(spec *AgentProxyAdapterSpec, evidence AgentProxyRuntimeEvidence) bool {
+	if spec == nil {
+		return false
+	}
+	variant, ok := spec.RuntimeVariantFor(evidence.Family)
+	if !ok || !variant.Qualified || variant.MinRuntimeVersion == "" ||
+		strings.TrimSpace(evidence.Version) == "" {
+		return false
+	}
+	if variant.RuntimePackage == "" {
+		if !evidence.Native {
+			return false
+		}
+	} else if evidence.Native || strings.TrimSpace(evidence.Package) != variant.RuntimePackage {
+		return false
+	}
+	return versionAtLeast(evidence.Version, variant.MinRuntimeVersion)
+}
+
+func versionAtLeast(observedVersion, minimum string) bool {
+	floor, err := semver.NewVersion(strings.TrimSpace(strings.TrimPrefix(minimum, "v")))
 	if err != nil {
 		return false
 	}
@@ -114,6 +221,7 @@ func (a *CodexACP) ProxyAdapter() *AgentProxyAdapterSpec {
 		AllowGateway:         true,
 		CredentialEnvKeys:    []string{"OPENAI_API_KEY", "CODEX_API_KEY"},
 		BaseURLEnvKeys:       []string{"OPENAI_BASE_URL"},
+		Qualified:            true,
 		RuntimePackage:       codexACPPackage,
 		MinRuntimeVersion:    codexACPMinRuntimeVersion,
 		BinaryOverrideEnvVar: "CODEX_PATH",
@@ -138,6 +246,7 @@ func (a *ClaudeACP) ProxyAdapter() *AgentProxyAdapterSpec {
 		RouteIDs:          []string{"/anthropic"},
 		CredentialEnvKeys: []string{"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"},
 		BaseURLEnvKeys:    []string{"ANTHROPIC_BASE_URL"},
+		Qualified:         true,
 		RuntimePackage:    claudeACPPackage,
 		MinRuntimeVersion: claudeACPMinRuntimeVersion,
 	}
@@ -149,8 +258,23 @@ func (a *OpenCodeACP) ProxyAdapter() *AgentProxyAdapterSpec {
 		RouteIDs:          []string{"/opencode/openai", "/opencode/anthropic"},
 		CredentialEnvKeys: []string{"OPENAI_API_KEY", "ANTHROPIC_API_KEY", "OPENCODE_CONFIG_CONTENT"},
 		BaseURLEnvKeys:    []string{"OPENAI_BASE_URL", "ANTHROPIC_BASE_URL", "OPENCODE_CONFIG"},
-		RuntimePackage:    opencodeACPPackage,
-		MinRuntimeVersion: "1.19.6",
+		// Both families are enabled independently. ID-only qualification is
+		// derived from these entries; launch admission requires the selected
+		// family's own package and floor.
+		RuntimeVariants: []AgentProxyAdapterRuntimeSpec{
+			{
+				Family:            string(managedruntime.OpenCodeFamilyV1),
+				RuntimePackage:    opencodeACPPackage,
+				MinRuntimeVersion: opencodeACPV1ProxyMinRuntimeVersion,
+				Qualified:         true,
+			},
+			{
+				Family:            string(managedruntime.OpenCodeFamilyV2),
+				RuntimePackage:    managedruntime.OpenCodeV2Package,
+				MinRuntimeVersion: opencodeACPV2ProxyMinRuntimeVersion,
+				Qualified:         true,
+			},
+		},
 	}
 }
 
@@ -167,5 +291,10 @@ func (a *OmpACP) ProxyAdapter() *AgentProxyAdapterSpec {
 			"ANTHROPIC_BASE_URL", "OPENAI_BASE_URL", "OPENROUTER_BASE_URL", "XAI_BASE_URL",
 			"GROQ_BASE_URL", "GEMINI_BASE_URL", "GOOGLE_BASE_URL",
 		},
+		// The real-CLI run established a standalone floor only. Durable-state
+		// executors launch a different worker binary, so the delivery remains
+		// gated until that runtime supplies equivalent evidence.
+		Qualified:         false,
+		MinRuntimeVersion: ompProxyMinRuntimeVersion,
 	}
 }

@@ -365,3 +365,11 @@ func envKeyStripped(stripEnv []string, key string) bool {
 	}
 	return false
 }
+
+// OpenCodePluginReady reports whether the attached integration plugin host
+// completed its activation handshake. It is a diagnostic for launch
+// qualification and never exposes plugin secrets.
+func (m *Manager) OpenCodePluginReady() bool {
+	host := m.openCodePlugin()
+	return host != nil && host.Ready()
+}
