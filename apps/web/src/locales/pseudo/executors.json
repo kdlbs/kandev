@@ -650,5 +650,7 @@
   "llmProxyError_conflict": "Ŕēćōńćĩĺē ţĥē ƥŕōxŷ ƀĩńďĩńĝ ćĥàńĝē ƒŕōḿ ēĺśēŵĥēŕē ƀēƒōŕē śàvĩńĝ.",
   "llmProxyEditorConflictTitle": "Ŕēƥĺàćē ţĥē ũƥďàţēď ƥŕōxŷ ƀĩńďĩńĝ?",
   "llmProxyEditorConflictDescription": "Ţĥē śàvēď ƥŕōxŷ ƀĩńďĩńĝ ƒōŕ {{agent}} ćĥàńĝēď ŵĥĩĺē ţĥĩś ēďĩţōŕ ŵàś ōƥēń. Àƥƥĺŷĩńĝ ţĥĩś ďŕàƒţ ŕēƥĺàćēś ĩţ.",
-  "llmProxyError_reference_unknown": "Ŵàĩţĩńĝ ƒōŕ śēćŕēţ àńď ĥàńďĺē ḿēţàďàţà. Ŕēţŕŷ ƀēƒōŕē ćŕēàţĩńĝ ţĥē ƥŕōƒĩĺē."
+  "llmProxyError_reference_unknown": "Ŵàĩţĩńĝ ƒōŕ śēćŕēţ àńď ĥàńďĺē ḿēţàďàţà. Ŕēţŕŷ ƀēƒōŕē ćŕēàţĩńĝ ţĥē ƥŕōƒĩĺē.",
+  "llmProxyLoadingSecrets": "Ĺōàďĩńĝ śţōŕēď śēćŕēţś...",
+  "llmProxySecretsUnavailable": "Śţōŕēď śēćŕēţś ćōũĺď ńōţ ƀē ĺōàďēď. Ŕēōƥēń ţĥē ēďĩţōŕ ţō ŕēţŕŷ."
 }

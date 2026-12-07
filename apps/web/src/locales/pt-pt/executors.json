@@ -650,5 +650,7 @@
   "llmProxyError_conflict": "Resolva a alteração do vínculo do proxy feita noutro local antes de guardar.",
   "llmProxyEditorConflictTitle": "Substituir o vínculo do proxy atualizado?",
   "llmProxyEditorConflictDescription": "O vínculo do proxy guardado de {{agent}} foi alterado enquanto este editor estava aberto. Aplicar este rascunho substitui-o.",
-  "llmProxyError_reference_unknown": "A aguardar metadados de segredos e identificadores. Tente novamente antes de criar o perfil."
+  "llmProxyError_reference_unknown": "A aguardar metadados de segredos e identificadores. Tente novamente antes de criar o perfil.",
+  "llmProxyLoadingSecrets": "A carregar segredos guardados...",
+  "llmProxySecretsUnavailable": "Não foi possível carregar os segredos guardados. Reabra o editor para tentar novamente."
 }

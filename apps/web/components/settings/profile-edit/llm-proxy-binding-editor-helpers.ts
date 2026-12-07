@@ -103,8 +103,24 @@ export function availableSecretsFor(
 }
 
 export function nextGroupIndex(groups: string[][], rows: EditorRow[]): number {
-  const used = new Set(rows.map((row) => row.groupIndex));
+  const used = new Set<number>();
+  for (const row of rows) {
+    const index = groups.findIndex((group) => group.includes(row.routeId));
+    if (index >= 0) used.add(index);
+  }
   return groups.findIndex((_, index) => !used.has(index));
+}
+
+/** Clears workspace-scoped references while keeping Global secret choices. */
+export function rowsAfterWorkspaceChange(
+  rows: EditorRow[],
+  globalSecretIds: Set<string>,
+): EditorRow[] {
+  return rows.map((row) => ({
+    ...row,
+    secretId: globalSecretIds.has(row.secretId) ? row.secretId : "",
+    handleId: "",
+  }));
 }
 
 export function routesForGroup(

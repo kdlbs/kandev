@@ -9,14 +9,29 @@ import type { SecretListItem } from "@/lib/types/http-secrets";
 
 export function SecretChoice({
   secrets,
+  loading,
+  error,
   value,
   onChange,
 }: {
   secrets: SecretListItem[];
+  loading: boolean;
+  error: boolean;
   value: string;
   onChange: (secretId: string) => void;
 }) {
   const { t } = useTranslation();
+  if (loading) {
+    return (
+      <p className="flex items-center gap-2 text-sm text-muted-foreground">
+        <IconLoader2 className="size-4 animate-spin" />
+        {t("executors:llmProxyLoadingSecrets")}
+      </p>
+    );
+  }
+  if (error) {
+    return <p className="text-sm text-destructive">{t("executors:llmProxySecretsUnavailable")}</p>;
+  }
   if (secrets.length === 0) {
     return <p className="text-sm text-muted-foreground">{t("executors:llmProxyNoSecrets")}</p>;
   }

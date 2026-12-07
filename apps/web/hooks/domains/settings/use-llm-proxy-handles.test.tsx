@@ -245,6 +245,82 @@ describe("useLLMProxyHandles mutations", () => {
     expect(result.current.error).toBeNull();
     expect(transport.list).toHaveBeenCalledTimes(2);
   });
+});
+
+describe("useLLMProxyHandles create fencing", () => {
+  it("ignores a create that completes after returning to the original context", async () => {
+    const oldRow = handle({ workspace_id: "ws-1" });
+    const nextRow = handle({ workspace_id: "ws-2" });
+    const created = handle({ workspace_id: "ws-1", name: "Late key" });
+    const create = deferred<LLMProxySecretHandle>();
+    transport.list
+      .mockResolvedValueOnce([oldRow])
+      .mockResolvedValueOnce([nextRow])
+      .mockResolvedValueOnce([oldRow]);
+    transport.create.mockReturnValueOnce(create.promise);
+    const { result, rerender } = renderHandles();
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+
+    let pending: Promise<LLMProxySecretHandle> | undefined;
+    act(() => {
+      pending = result.current.create({
+        name: "Late key",
+        route_id: "/openai",
+        auth_kind: "authorization_bearer",
+        value: "late-value",
+      });
+    });
+    expect(result.current.creating).toBe(true);
+
+    rerender({ workspaceId: "ws-2", enabled: true, identityKey: "user-1" });
+    await waitFor(() => expect(result.current.handles).toEqual([nextRow]));
+    expect(result.current.creating).toBe(false);
+
+    rerender({ workspaceId: "ws-1", enabled: true, identityKey: "user-1" });
+    await waitFor(() => expect(result.current.handles).toEqual([oldRow]));
+
+    await act(async () => {
+      create.resolve(created);
+      await pending;
+    });
+    expect(result.current.handles).toEqual([oldRow]);
+    expect(result.current.creating).toBe(false);
+  });
+});
+
+describe("useLLMProxyHandles revoke fencing", () => {
+  it("ignores a revoke that completes after returning to the original context", async () => {
+    const oldRow = handle({ workspace_id: "ws-1" });
+    const nextRow = handle({ workspace_id: "ws-2" });
+    const revoke = deferred<void>();
+    transport.list
+      .mockResolvedValueOnce([oldRow])
+      .mockResolvedValueOnce([nextRow])
+      .mockResolvedValueOnce([oldRow]);
+    transport.revoke.mockReturnValueOnce(revoke.promise);
+    const { result, rerender } = renderHandles();
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+
+    let pending: Promise<void> | undefined;
+    act(() => {
+      pending = result.current.revoke(oldRow.id);
+    });
+    expect(result.current.revokingId).toBe(oldRow.id);
+
+    rerender({ workspaceId: "ws-2", enabled: true, identityKey: "user-1" });
+    await waitFor(() => expect(result.current.handles).toEqual([nextRow]));
+    expect(result.current.revokingId).toBeNull();
+
+    rerender({ workspaceId: "ws-1", enabled: true, identityKey: "user-1" });
+    await waitFor(() => expect(result.current.handles).toEqual([oldRow]));
+
+    await act(async () => {
+      revoke.resolve();
+      await pending;
+    });
+    expect(result.current.handles).toEqual([oldRow]);
+    expect(result.current.revokingId).toBeNull();
+  });
 
   it("does not strand a new context's rows or busy state after a late revoke", async () => {
     const oldRow = handle({ workspace_id: "ws-1" });

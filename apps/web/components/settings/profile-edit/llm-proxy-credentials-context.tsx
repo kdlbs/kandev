@@ -20,7 +20,7 @@ import {
   hasLegacySelectionsForAgent,
   hasLLMProxyBindings,
   llmProxyAdapterFor,
-  llmProxyBindingsEqual,
+  llmProxyBindingChangedWhileOpen,
   withoutLegacySelectionsForAgent,
   type LLMProxyBindingDraft,
   type LLMProxyBindingsDraft,
@@ -129,9 +129,7 @@ function useLLMProxyActions(config: LLMProxyCredentialsConfig) {
     (agentId: string, binding: LLMProxyBindingDraft) => {
       const current = config.bindings[agentId];
       const opened = editorRequest?.agentId === agentId ? editorRequest.binding : undefined;
-      const openedDocument = opened ? { [agentId]: opened } : {};
-      const changedWhileOpen =
-        current !== undefined && !llmProxyBindingsEqual({ [agentId]: current }, openedDocument);
+      const changedWhileOpen = llmProxyBindingChangedWhileOpen(agentId, current, opened);
       if (changedWhileOpen) {
         setEditorRequest(null);
         setConflict({

@@ -197,6 +197,19 @@ export function llmProxyBindingsEqual(
   return serializeLLMProxyBindings(left) === serializeLLMProxyBindings(right);
 }
 
+/** Whether an agent binding changed between opening the editor and applying it. */
+export function llmProxyBindingChangedWhileOpen(
+  agentId: string,
+  current: LLMProxyBindingDraft | undefined,
+  opened: LLMProxyBindingDraft | undefined,
+): boolean {
+  if (current === undefined && opened === undefined) return false;
+  return !llmProxyBindingsEqual(
+    current ? { [agentId]: current } : {},
+    opened ? { [agentId]: opened } : {},
+  );
+}
+
 /** Returns the route metadata by id from a loaded catalog. */
 export function llmProxyRouteMap(catalog: LLMProxyCatalog | null): Map<string, LLMProxyRoute> {
   return new Map((catalog?.routes ?? []).map((route) => [route.route_id, route]));

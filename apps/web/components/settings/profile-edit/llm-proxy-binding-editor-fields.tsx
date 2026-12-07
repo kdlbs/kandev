@@ -13,6 +13,7 @@ import { LLM_PROXY_MODE_A1_STATIC, LLM_PROXY_MODE_A2 } from "./llm-proxy-binding
 import { HandleChoice, SecretChoice } from "./llm-proxy-binding-editor-choices";
 import {
   WORKSPACE_GLOBAL,
+  nextGroupIndex,
   routesForGroup,
   type EditorRow,
 } from "./llm-proxy-binding-editor-helpers";
@@ -29,6 +30,8 @@ export type EditorFieldsProps = {
   workspaces: Array<{ id: string; name: string }>;
   authEnabled: boolean;
   secrets: SecretListItem[];
+  secretsLoading: boolean;
+  secretsError: boolean;
   handles: LLMProxySecretHandle[];
   handlesLoading: boolean;
   handlesLoaded: boolean;
@@ -58,6 +61,8 @@ export function LLMProxyEditorFields({
   workspaces,
   authEnabled,
   secrets,
+  secretsLoading,
+  secretsError,
   handles,
   handlesLoading,
   handlesLoaded,
@@ -75,8 +80,7 @@ export function LLMProxyEditorFields({
   error,
 }: EditorFieldsProps) {
   const { t } = useTranslation();
-  const usedGroups = new Set(rows.map((row) => row.groupIndex));
-  const canAddRoute = groups.some((_, index) => !usedGroups.has(index));
+  const canAddRoute = nextGroupIndex(groups, rows) >= 0;
   return (
     <div className="min-w-0 space-y-4">
       {!adapterQualified && (
@@ -99,6 +103,8 @@ export function LLMProxyEditorFields({
         source={source}
         authEnabled={authEnabled}
         secrets={secrets}
+        secretsLoading={secretsLoading}
+        secretsError={secretsError}
         handles={handles}
         handlesLoading={handlesLoading}
         handlesLoaded={handlesLoaded}
@@ -266,6 +272,8 @@ function RouteList({
   source,
   authEnabled,
   secrets,
+  secretsLoading,
+  secretsError,
   handles,
   handlesLoading,
   handlesLoaded,
@@ -285,6 +293,8 @@ function RouteList({
   source: LLMProxyCredentialSource;
   authEnabled: boolean;
   secrets: SecretListItem[];
+  secretsLoading: boolean;
+  secretsError: boolean;
   handles: LLMProxySecretHandle[];
   handlesLoading: boolean;
   handlesLoaded: boolean;
@@ -311,6 +321,8 @@ function RouteList({
           source={source}
           authEnabled={authEnabled}
           secrets={secrets}
+          secretsLoading={secretsLoading}
+          secretsError={secretsError}
           handles={handles}
           handlesLoading={handlesLoading}
           handlesLoaded={handlesLoaded}
@@ -350,6 +362,8 @@ function RouteRow({
   source,
   authEnabled,
   secrets,
+  secretsLoading,
+  secretsError,
   handles,
   handlesLoading,
   handlesLoaded,
@@ -369,6 +383,8 @@ function RouteRow({
   source: LLMProxyCredentialSource;
   authEnabled: boolean;
   secrets: SecretListItem[];
+  secretsLoading: boolean;
+  secretsError: boolean;
   handles: LLMProxySecretHandle[];
   handlesLoading: boolean;
   handlesLoaded: boolean;
@@ -411,6 +427,8 @@ function RouteRow({
         source={source}
         authEnabled={authEnabled}
         secrets={secrets}
+        secretsLoading={secretsLoading}
+        secretsError={secretsError}
         handles={routeHandles}
         selectedHandle={selectedHandle}
         handlesLoading={handlesLoading}
@@ -432,6 +450,8 @@ function RouteCredentialFields({
   source,
   authEnabled,
   secrets,
+  secretsLoading,
+  secretsError,
   handles,
   selectedHandle,
   handlesLoading,
@@ -448,6 +468,8 @@ function RouteCredentialFields({
   source: LLMProxyCredentialSource;
   authEnabled: boolean;
   secrets: SecretListItem[];
+  secretsLoading: boolean;
+  secretsError: boolean;
   handles: LLMProxySecretHandle[];
   selectedHandle?: LLMProxySecretHandle;
   handlesLoading: boolean;
@@ -503,6 +525,8 @@ function RouteCredentialFields({
         ) : (
           <SecretChoice
             secrets={secrets}
+            loading={secretsLoading}
+            error={secretsError}
             value={row.secretId}
             onChange={(secretId) => onSecretChange(index, secretId)}
           />

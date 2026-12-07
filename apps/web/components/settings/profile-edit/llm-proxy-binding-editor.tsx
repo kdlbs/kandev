@@ -45,7 +45,9 @@ import {
   initialEditorWorkspace,
   initialRows,
   nextGroupIndex,
+  personalSecrets,
   referencedCredentialsAvailable,
+  rowsAfterWorkspaceChange,
   selectableRouteGroups,
   type EditorRow,
 } from "./llm-proxy-binding-editor-helpers";
@@ -68,14 +70,17 @@ type LLMProxyBindingEditorProps = {
   onClose: () => void;
 };
 
+type EditorDraftContext = {
+  groups: string[][];
+  routes: ReturnType<typeof llmProxyRouteMap>;
+  activeWorkspaceId: string | undefined;
+  workspaces: Array<{ id: string; name: string }>;
+  globalSecretIds: Set<string>;
+};
+
 /** Owns the shared editor draft for one agent. */
-function useEditorDraft(
-  request: LLMProxyBindingEditorRequest | null,
-  groups: string[][],
-  routes: ReturnType<typeof llmProxyRouteMap>,
-  activeWorkspaceId: string | undefined,
-  workspaces: Array<{ id: string; name: string }>,
-) {
+function useEditorDraft(request: LLMProxyBindingEditorRequest | null, context: EditorDraftContext) {
+  const { groups, routes, activeWorkspaceId, workspaces, globalSecretIds } = context;
   const [mode, setMode] = useState<LLMProxyMode>(LLM_PROXY_MODE_A1_STATIC);
   const [source, setSource] = useState<LLMProxyCredentialSource>("secret");
   const [workspaceId, setWorkspaceId] = useState("");
@@ -122,11 +127,14 @@ function useEditorDraft(
     setError(null);
   }, []);
 
-  const changeWorkspace = useCallback((next: string) => {
-    setWorkspaceId(next);
-    setRows((current) => current.map((row) => ({ ...row, secretId: "", handleId: "" })));
-    setError(null);
-  }, []);
+  const changeWorkspace = useCallback(
+    (next: string) => {
+      setWorkspaceId(next);
+      setRows((current) => rowsAfterWorkspaceChange(current, globalSecretIds));
+      setError(null);
+    },
+    [globalSecretIds],
+  );
 
   return {
     mode,
@@ -232,6 +240,19 @@ function useReferenceResetGuard(
   };
 }
 
+function useEditorSecrets(workspaceId: string, globalSecrets: SecretListItem[]) {
+  const scoped = useSecrets(
+    workspaceId === WORKSPACE_GLOBAL ? "global" : "workspace",
+    workspaceId && workspaceId !== WORKSPACE_GLOBAL ? workspaceId : undefined,
+  );
+  const secrets = availableSecretsFor(workspaceId, globalSecrets, scoped.items);
+  return {
+    secrets,
+    secretsLoading: scoped.loading && secrets.length === 0,
+    secretsError: scoped.error && secrets.length === 0,
+  };
+}
+
 export function LLMProxyBindingEditor({
   request,
   catalog,
@@ -249,18 +270,27 @@ export function LLMProxyBindingEditor({
     () => selectableRouteGroups(adapter?.route_groups ?? [], routes),
     [adapter?.route_groups, routes],
   );
-  const draft = useEditorDraft(request, groups, routes, activeWorkspaceId, workspaces);
+  const globalSecretIds = useMemo(
+    () => new Set(personalSecrets(globalSecrets).map((secret) => secret.id)),
+    [globalSecrets],
+  );
+  const draft = useEditorDraft(request, {
+    groups,
+    routes,
+    activeWorkspaceId,
+    workspaces,
+    globalSecretIds,
+  });
   const resetGuard = useReferenceResetGuard(draft, workspaces);
   const handles = useLLMProxyHandles({
     workspaceId: draft.source === "handle" ? draft.workspaceId : undefined,
     enabled: draft.source === "handle" && authEnabled && Boolean(draft.workspaceId),
     identityKey,
   });
-  const scopedSecrets = useSecrets(
-    "workspace",
-    draft.workspaceId && draft.workspaceId !== WORKSPACE_GLOBAL ? draft.workspaceId : undefined,
+  const { secrets, secretsLoading, secretsError } = useEditorSecrets(
+    draft.workspaceId,
+    globalSecrets,
   );
-  const secrets = availableSecretsFor(draft.workspaceId, globalSecrets, scopedSecrets.items);
 
   const { addRoute, selectHandle, apply } = useEditorActions({
     request,
@@ -287,6 +317,8 @@ export function LLMProxyBindingEditor({
       workspaces={workspaces}
       authEnabled={authEnabled}
       secrets={secrets}
+      secretsLoading={secretsLoading}
+      secretsError={secretsError}
       handles={handles.handles}
       handlesLoading={handles.loading}
       handlesLoaded={handles.loaded}

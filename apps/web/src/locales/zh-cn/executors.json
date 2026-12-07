@@ -650,5 +650,7 @@
   "llmProxyError_conflict": "保存前请先协调在其他地方进行的代理绑定更改。",
   "llmProxyEditorConflictTitle": "替换已更新的代理绑定？",
   "llmProxyEditorConflictDescription": "此编辑器打开期间，{{agent}} 的已保存代理绑定已更改。应用此草稿将替换它。",
-  "llmProxyError_reference_unknown": "正在等待密钥和句柄元数据。请重试后再创建配置文件。"
+  "llmProxyError_reference_unknown": "正在等待密钥和句柄元数据。请重试后再创建配置文件。",
+  "llmProxyLoadingSecrets": "正在加载已保存的密钥...",
+  "llmProxySecretsUnavailable": "无法加载已保存的密钥。请重新打开编辑器重试。"
 }

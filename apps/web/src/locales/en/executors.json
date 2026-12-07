@@ -650,5 +650,7 @@
   "llmProxyError_conflict": "Reconcile the proxy binding change from elsewhere before saving.",
   "llmProxyEditorConflictTitle": "Replace the updated proxy binding?",
   "llmProxyEditorConflictDescription": "The saved proxy binding for {{agent}} changed while this editor was open. Applying this draft replaces it.",
-  "llmProxyError_reference_unknown": "Waiting for secret and handle metadata. Retry before creating the profile."
+  "llmProxyError_reference_unknown": "Waiting for secret and handle metadata. Retry before creating the profile.",
+  "llmProxyLoadingSecrets": "Loading stored secrets...",
+  "llmProxySecretsUnavailable": "Stored secrets could not be loaded. Reopen the editor to retry."
 }

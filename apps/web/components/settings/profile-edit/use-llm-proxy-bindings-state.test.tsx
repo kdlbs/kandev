@@ -28,6 +28,11 @@ const bindingB: LLMProxyBindingDraft = {
   credentials: [{ ...bindingA.credentials[0], secretId: "secret-b" }],
 };
 
+const bindingC: LLMProxyBindingDraft = {
+  ...bindingA,
+  credentials: [{ ...bindingA.credentials[0], secretId: "secret-c" }],
+};
+
 function profile(config: Record<string, string>): ExecutorProfile {
   return { id: "profile-1", executor_id: "executor-1", name: "Profile", config } as ExecutorProfile;
 }
@@ -106,7 +111,9 @@ describe("useLLMProxyBindingsState acknowledged saves", () => {
     expect(result.current.baseline).toEqual({ "codex-acp": bindingA });
     expect(result.current.bindings).toEqual({ "codex-acp": bindingA, "omp-acp": bindingB });
   });
+});
 
+describe("useLLMProxyBindingsState observed updates", () => {
   it("keeps local changes without re-raising the same conflict", () => {
     const rawA = serializeLLMProxyBindings({ "codex-acp": bindingA });
     const rawB = serializeLLMProxyBindings({ "codex-acp": bindingB });
@@ -126,6 +133,29 @@ describe("useLLMProxyBindingsState acknowledged saves", () => {
 
     rerender({ config: { [LLM_PROXY_BINDINGS_CONFIG_KEY]: rawB } });
     expect(result.current.conflict).toBeNull();
+  });
+
+  it("tracks the latest observed update while a conflict is active", () => {
+    const rawA = serializeLLMProxyBindings({ "codex-acp": bindingA });
+    const rawB = serializeLLMProxyBindings({ "codex-acp": bindingB });
+    const rawC = serializeLLMProxyBindings({ "codex-acp": bindingC });
+    const { result, rerender } = renderHook(
+      ({ config }: { config: Record<string, string> }) => useLLMProxyBindingsState(profile(config)),
+      { initialProps: { config: { [LLM_PROXY_BINDINGS_CONFIG_KEY]: rawA } } },
+    );
+    act(() => result.current.setBinding("codex-acp", bindingB));
+    act(() => result.current.beginSave());
+    rerender({ config: { [LLM_PROXY_BINDINGS_CONFIG_KEY]: rawB } });
+    expect(result.current.conflict?.raw).toBe(rawB);
+
+    rerender({ config: { [LLM_PROXY_BINDINGS_CONFIG_KEY]: rawC } });
+    expect(result.current.conflict?.raw).toBe(rawC);
+    expect(result.current.conflict?.bindings).toEqual({ "codex-acp": bindingC });
+
+    act(() => result.current.acknowledgeSave({ [LLM_PROXY_BINDINGS_CONFIG_KEY]: rawA }));
+    expect(result.current.conflict?.raw).toBe(rawC);
+    act(() => result.current.useObservedConflict());
+    expect(result.current.baseline).toEqual({ "codex-acp": bindingC });
   });
 
   it("keeps a newer observed binding after an in-flight save acknowledges", () => {

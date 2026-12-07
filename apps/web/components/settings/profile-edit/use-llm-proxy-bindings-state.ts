@@ -69,9 +69,19 @@ function useBindingDocumentState(profile: ExecutorProfile, savingRef: { current:
   );
 
   useEffect(() => {
-    if (conflictRef.current) return;
     const next = parseLLMProxyBindings(profile.config);
     if (next.raw === storedRawRef.current) return;
+    const observed = conflictRef.current;
+    if (observed && observed.raw !== next.raw) {
+      setConflict({
+        status: next.status,
+        bindings: next.bindings,
+        raw: next.raw,
+        present: next.status !== "absent",
+      });
+      return;
+    }
+    if (observed) return;
     const pristine = llmProxyBindingsEqual(bindingsRef.current, baselineRef.current);
     if (pristine && !savingRef.current) {
       adoptParsed(next);
@@ -88,7 +98,7 @@ function useBindingDocumentState(profile: ExecutorProfile, savingRef: { current:
       raw: next.raw,
       present: next.status !== "absent",
     });
-  }, [configFingerprint, adoptParsed, savingRef, setConflict, setStoredRawValue]);
+  }, [configFingerprint, adoptParsed, savingRef, setConflict, setStoredPresent, setStoredRawValue]);
 
   return {
     bindings,

@@ -650,5 +650,7 @@
   "llmProxyError_conflict": "保存する前に、別の場所で行われたプロキシバインディングの変更を調整してください。",
   "llmProxyEditorConflictTitle": "更新されたプロキシバインディングを置き換えますか？",
   "llmProxyEditorConflictDescription": "このエディターを開いている間に {{agent}} の保存済みプロキシバインディングが変更されました。この下書きを適用すると置き換えられます。",
-  "llmProxyError_reference_unknown": "シークレットとハンドルのメタデータを待機しています。プロファイルを作成する前に再試行してください。"
+  "llmProxyError_reference_unknown": "シークレットとハンドルのメタデータを待機しています。プロファイルを作成する前に再試行してください。",
+  "llmProxyLoadingSecrets": "保存済みシークレットを読み込んでいます...",
+  "llmProxySecretsUnavailable": "保存済みシークレットを読み込めませんでした。エディターを開き直して再試行してください。"
 }

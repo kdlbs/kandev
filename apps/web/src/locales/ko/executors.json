@@ -650,5 +650,7 @@
   "llmProxyError_conflict": "저장하기 전에 다른 곳에서 변경된 프록시 바인딩을 조정하세요.",
   "llmProxyEditorConflictTitle": "업데이트된 프록시 바인딩을 교체하시겠습니까?",
   "llmProxyEditorConflictDescription": "이 편집기를 여는 동안 {{agent}}의 저장된 프록시 바인딩이 변경되었습니다. 이 초안을 적용하면 교체됩니다.",
-  "llmProxyError_reference_unknown": "시크릿 및 핸들 메타데이터를 기다리는 중입니다. 프로필을 만들기 전에 다시 시도하세요."
+  "llmProxyError_reference_unknown": "시크릿 및 핸들 메타데이터를 기다리는 중입니다. 프로필을 만들기 전에 다시 시도하세요.",
+  "llmProxyLoadingSecrets": "저장된 시크릿을 불러오는 중...",
+  "llmProxySecretsUnavailable": "저장된 시크릿을 불러오지 못했습니다. 편집기를 다시 열어 재시도하세요."
 }

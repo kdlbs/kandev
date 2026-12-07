@@ -5,6 +5,7 @@ import {
   createLLMProxyCredential,
   evaluateLLMProxyReferenceStatus,
   hasLegacySelectionsForAgent,
+  llmProxyBindingChangedWhileOpen,
   llmProxyBindingsEqual,
   parseLLMProxyBindings,
   serializeLLMProxyBindings,
@@ -206,6 +207,31 @@ describe("serializeLLMProxyBindings", () => {
         [CODEX]: binding([secretCredential({ secretId: "secret-2" })]),
       }),
     ).toBe(false);
+  });
+});
+
+describe("llmProxyBindingChangedWhileOpen", () => {
+  it("detects an externally removed binding that was open in the editor", () => {
+    expect(llmProxyBindingChangedWhileOpen(CODEX, undefined, binding())).toBe(true);
+  });
+
+  it("detects an externally added binding that was open without one", () => {
+    expect(llmProxyBindingChangedWhileOpen(CODEX, binding(), undefined)).toBe(true);
+  });
+
+  it("ignores unchanged and never-opened agents", () => {
+    expect(llmProxyBindingChangedWhileOpen(CODEX, binding(), binding())).toBe(false);
+    expect(llmProxyBindingChangedWhileOpen(CODEX, undefined, undefined)).toBe(false);
+  });
+
+  it("detects an externally replaced binding", () => {
+    expect(
+      llmProxyBindingChangedWhileOpen(
+        CODEX,
+        binding([secretCredential({ secretId: "secret-2" })]),
+        binding(),
+      ),
+    ).toBe(true);
   });
 });
 

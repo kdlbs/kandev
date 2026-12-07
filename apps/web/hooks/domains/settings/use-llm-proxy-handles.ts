@@ -141,7 +141,7 @@ async function reconcileFailedRevoke(
 type MutationOptions = {
   workspaceId?: string;
   contextKey: string;
-  contextRef: { current: string };
+  contextGeneration: { current: number };
   refresh: () => void;
   setHandles: Dispatch<SetStateAction<LLMProxySecretHandle[]>>;
   setLoaded: Dispatch<SetStateAction<boolean>>;
@@ -149,10 +149,12 @@ type MutationOptions = {
   setListedKey: Dispatch<SetStateAction<string>>;
 };
 
+type MutationState = { generation: number; operation: number };
+
 function useHandleMutations({
   workspaceId,
   contextKey,
-  contextRef,
+  contextGeneration,
   refresh,
   setHandles,
   setLoaded,
@@ -160,59 +162,55 @@ function useHandleMutations({
   setListedKey,
 }: MutationOptions) {
   const operationSequence = useRef(0);
-  const [creating, setCreating] = useState<{ context: string; operation: number } | null>(null);
-  const [revoking, setRevoking] = useState<{
-    context: string;
-    operation: number;
-    handleId: string;
-  } | null>(null);
+  const [creating, setCreating] = useState<MutationState | null>(null);
+  const [revoking, setRevoking] = useState<(MutationState & { handleId: string }) | null>(null);
 
   const create = useCallback(
     async (payload: CreateLLMProxySecretHandleRequest): Promise<LLMProxySecretHandle> => {
       if (!workspaceId) throw new Error("workspace is required");
-      const requestContext = contextKey;
+      const requestGeneration = contextGeneration.current;
       const operation = operationSequence.current + 1;
       operationSequence.current = operation;
-      setCreating({ context: requestContext, operation });
+      setCreating({ generation: requestGeneration, operation });
       try {
         const handle = await createLLMProxySecretHandle(workspaceId, payload);
-        if (contextRef.current === requestContext) {
+        if (contextGeneration.current === requestGeneration) {
           setHandles((current) => [...current.filter((item) => item.id !== handle.id), handle]);
           setLoaded(true);
-          setListedKey(requestContext);
+          setListedKey(contextKey);
           refresh();
         }
         return handle;
       } catch (failure) {
-        if (contextRef.current === requestContext) refresh();
+        if (contextGeneration.current === requestGeneration) refresh();
         throw failure;
       } finally {
         setCreating((current) => (current?.operation === operation ? null : current));
       }
     },
-    [contextKey, contextRef, refresh, setHandles, setListedKey, setLoaded, workspaceId],
+    [contextGeneration, contextKey, refresh, setHandles, setListedKey, setLoaded, workspaceId],
   );
 
   const revoke = useCallback(
     async (handleId: string): Promise<void> => {
       if (!workspaceId) throw new Error("workspace is required");
-      const requestContext = contextKey;
+      const requestGeneration = contextGeneration.current;
       const operation = operationSequence.current + 1;
       operationSequence.current = operation;
-      setRevoking({ context: requestContext, operation, handleId });
+      setRevoking({ generation: requestGeneration, operation, handleId });
       try {
         await revokeLLMProxySecretHandle(workspaceId, handleId);
-        if (contextRef.current === requestContext) {
+        if (contextGeneration.current === requestGeneration) {
           setHandles((current) => current.filter((item) => item.id !== handleId));
           refresh();
         }
       } catch (failure) {
         const reconciled = await reconcileFailedRevoke(workspaceId, handleId, failure);
-        if (reconciled && contextRef.current === requestContext) {
+        if (reconciled && contextGeneration.current === requestGeneration) {
           setHandles(reconciled);
           setLoaded(true);
           setError(null);
-          setListedKey(requestContext);
+          setListedKey(contextKey);
           return;
         }
         throw failure;
@@ -220,7 +218,16 @@ function useHandleMutations({
         setRevoking((current) => (current?.operation === operation ? null : current));
       }
     },
-    [contextKey, contextRef, refresh, setError, setHandles, setListedKey, setLoaded, workspaceId],
+    [
+      contextGeneration,
+      contextKey,
+      refresh,
+      setError,
+      setHandles,
+      setListedKey,
+      setLoaded,
+      workspaceId,
+    ],
   );
 
   return { create, revoke, creating, revoking };
@@ -232,8 +239,12 @@ export function useLLMProxyHandles({
   identityKey,
 }: UseLLMProxyHandlesOptions) {
   const contextKey = `${workspaceId ?? ""}\u0000${identityKey}`;
-  const contextRef = useRef(contextKey);
-  contextRef.current = contextKey;
+  const contextGeneration = useRef(0);
+  const previousContextKey = useRef(contextKey);
+  if (previousContextKey.current !== contextKey) {
+    previousContextKey.current = contextKey;
+    contextGeneration.current += 1;
+  }
   const [handles, setHandles] = useState<LLMProxySecretHandle[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -256,7 +267,7 @@ export function useLLMProxyHandles({
   const mutations = useHandleMutations({
     workspaceId,
     contextKey,
-    contextRef,
+    contextGeneration,
     refresh,
     setHandles,
     setLoaded,
@@ -273,7 +284,10 @@ export function useLLMProxyHandles({
     refresh,
     create: mutations.create,
     revoke: mutations.revoke,
-    creating: mutations.creating?.context === contextKey,
-    revokingId: mutations.revoking?.context === contextKey ? mutations.revoking.handleId : null,
+    creating: mutations.creating?.generation === contextGeneration.current,
+    revokingId:
+      mutations.revoking?.generation === contextGeneration.current
+        ? mutations.revoking.handleId
+        : null,
   };
 }
