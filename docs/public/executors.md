@@ -455,7 +455,7 @@ An operator who can edit the executor profile and has `workspace.read` plus `ses
 1. Open **Settings > Workspaces > _workspace_ > Secrets**.
 2. In **LLM proxy secret-use handles**, select **Add handle**.
 3. Enter a display name, choose a route and an allowed auth kind, enter the upstream key, and select **Create**. The form sends the value only in the create request; no list or response returns it. Creation needs a current route and auth kind, so a route discovery outage disables **Create** but not listing or revoking existing handles.
-4. To rotate or remove a handle, select **Revoke** and confirm. The confirmation names the handle and warns that future proxy requests fail until the referencing profile is repaired. Revocation deletes the handle; it does not edit saved profile references.
+4. To remove a handle, select **Revoke** and confirm. The confirmation names the handle and warns that future proxy requests fail until the referencing profile is repaired. Revocation deletes the handle; it does not edit saved profile references. To rotate a key, follow the replacement sequence below instead of revoking first.
 
 The **LLM proxy secret-use handles** group shows create and revoke actions only to a current installation administrator who also has `workspace.read`, `session.prompt`, and `secret.manage` in that workspace. Members with `workspace.read` and `session.prompt` see metadata only. A member without those scopes sees an explanation.
 
