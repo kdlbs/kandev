@@ -52,7 +52,7 @@ func qualificationHTTPClient() *http.Client {
 func TestLLMProxyQualificationHarness(t *testing.T) {
 	harnessEvidence := proxyQualificationEvidence{
 		RunID: os.Getenv("KANDEV_QUALIFY_RUN_ID"), Case: "harness", Route: "controls",
-		Outcome: "passed", Checks: map[string]bool{"scanner_controls": true},
+		Outcome: "passed", Checks: map[string]bool{},
 		StartedAt: time.Now().UTC(),
 	}
 	defer func() {
@@ -148,6 +148,8 @@ func TestLLMProxyQualificationHarness(t *testing.T) {
 		t.Fatalf("run harness scanner control: %v", err)
 	}
 	requireCleanQualificationScan(t, report)
+	assertQualificationScannerLeakControl(t, nonce)
+	harnessEvidence.Checks["scanner_controls"] = true
 }
 
 // TestLLMProxyCodexACPQualification runs the managed bridge and its bundled

@@ -156,6 +156,10 @@ Implemented on 2026-12-06.
   remain auditable.
 - SQLite scans fail the audit on snapshot, table-list, column, row, and
   iteration errors; a corrupt-store control covers the incomplete read.
+- Proxy forwarding rejects `HTTP(S)_PROXY` values with embedded userinfo in
+  both the runner and the Go child environment; credential-free proxy settings
+  still pass. Scratch removal runs in `finally`, so isolation and compile
+  failures leave no scratch tree behind.
 - Verification:
   - `node --check scripts/qualify-proxy-agents.mjs` passed.
   - `go test -tags 'fts5 e2e' ./internal/agentctl/server/adapter/e2e

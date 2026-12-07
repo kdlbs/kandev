@@ -5,6 +5,7 @@ import (
 	"context"
 	_ "embed"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -100,7 +101,9 @@ func (a *OmpACP) BuildCommand(opts CommandOptions) Command {
 // ProbeNativeRuntimeVersion reports the exact native OMP binary version. The
 // command is credential-free and reads no user profile.
 func (a *OmpACP) ProbeNativeRuntimeVersion(ctx context.Context) (string, error) {
-	output, err := exec.CommandContext(ctx, ompACPBin, "--version").Output()
+	cmd := exec.CommandContext(ctx, ompACPBin, "--version")
+	cmd.Env = ompProbeEnvironment()
+	output, err := cmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("probe omp runtime version: %w", err)
 	}
@@ -109,10 +112,26 @@ func (a *OmpACP) ProbeNativeRuntimeVersion(ctx context.Context) (string, error) 
 		return "", fmt.Errorf("omp runtime version output is empty")
 	}
 	candidate := strings.TrimPrefix(fields[0], "omp/")
-	if _, err := semver.NewVersion(candidate); err != nil {
+	version, err := semver.NewVersion(candidate)
+	if err != nil {
 		return "", fmt.Errorf("omp runtime version %q is not a stable semver: %w", candidate, err)
 	}
+	if version.Prerelease() != "" {
+		return "", fmt.Errorf("omp runtime version %q is not a stable semver", candidate)
+	}
 	return candidate, nil
+}
+
+// ompProbeEnvironment keeps platform launch variables but never forwards
+// provider credentials, agent-profile directories, or proxy userinfo.
+func ompProbeEnvironment() []string {
+	var env []string
+	for _, key := range []string{"PATH", "SystemRoot", "ComSpec", "PATHEXT", "TMPDIR", "TMP", "TEMP", "LANG", "LC_ALL"} {
+		if value := os.Getenv(key); value != "" {
+			env = append(env, key+"="+value)
+		}
+	}
+	return env
 }
 
 func (a *OmpACP) HarnessUpdate() HarnessUpdateSpec {

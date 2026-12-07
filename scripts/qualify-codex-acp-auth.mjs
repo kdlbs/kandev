@@ -14,6 +14,8 @@ import path from "node:path";
 import readline from "node:readline";
 import { fileURLToPath } from "node:url";
 
+import { credentialFreeProxyEnvironment } from "./qualify-environment.mjs";
+
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const versionsFile = path.join(
   repoRoot,
@@ -43,11 +45,7 @@ function isolatedEnvironment(codexHome, extra = {}) {
     "TMPDIR",
     "TEMP",
     "TMP",
-    "HTTP_PROXY",
-    "HTTPS_PROXY",
     "NO_PROXY",
-    "http_proxy",
-    "https_proxy",
     "no_proxy",
     "SystemRoot",
     "ComSpec",
@@ -61,6 +59,7 @@ function isolatedEnvironment(codexHome, extra = {}) {
   for (const key of passThrough) {
     if (process.env[key]) env[key] = process.env[key];
   }
+  Object.assign(env, credentialFreeProxyEnvironment());
   return { ...env, ...extra };
 }
 

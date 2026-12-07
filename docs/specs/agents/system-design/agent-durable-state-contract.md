@@ -167,7 +167,9 @@ production.
   worker runtimes supply evidence.
   Copied Codex `auth.json`, MCP OAuth stores, direct API-key deliveries that
   were not separately audited, and all other consumer OAuth flows remain
-  ephemeral.
+  ephemeral. The qualified `codex-acp` direct API-key and gateway deliveries
+  are the audited exceptions recorded in the matrix above; their qualification
+  proves `cli_auth_credentials_store = "ephemeral"` leaves no `auth.json`.
 - Operator-selected `PortableConfig` files (`codex.config`, `claude.settings`,
   `pi.config`, MCP configs) are non-auth user configuration. Operators must not
   embed raw secrets in them. Qualified bundles remain Tier 2 sensitive durable

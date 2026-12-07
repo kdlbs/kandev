@@ -21,6 +21,8 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
+import { credentialFreeProxyEnvironment } from "./qualify-environment.mjs";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
@@ -356,11 +358,12 @@ function vendorEnvironment(caseRoot) {
     GIT_CONFIG_GLOBAL: path.join(home, ".gitconfig"),
   };
   for (const key of [
-    "PATH", "SystemRoot", "ComSpec", "PATHEXT", "HTTP_PROXY", "HTTPS_PROXY",
-    "NO_PROXY", "http_proxy", "https_proxy", "no_proxy", "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS",
+    "PATH", "SystemRoot", "ComSpec", "PATHEXT",
+    "NO_PROXY", "no_proxy", "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS",
   ]) {
     if (process.env[key]) env[key] = process.env[key];
   }
+  Object.assign(env, credentialFreeProxyEnvironment());
   return env;
 }
 
@@ -499,20 +502,21 @@ function main(argv = process.argv.slice(2)) {
   const evidenceOutputDir = path.join(evidenceOutputBase, `run-${runId}`);
   fs.mkdirSync(evidenceDir, { recursive: true });
 
-  const isolate = options.isolate ? isolationAvailable() : false;
-  if (options.isolate && !isolate) {
-    throw new Error("loopback-only isolation is unavailable; qualify on a host with unshare user/network namespaces");
-  }
-  const binary = compileQualificationBinary(scratchRoot);
   const summary = {
     runId,
     startedAt: new Date().toISOString(),
-    isolation: isolate ? "unshare-loopback" : "disabled",
+    isolation: "disabled",
     catalogue: options.catalogue,
     cases: [],
   };
   let failed = false;
   try {
+    const isolate = options.isolate ? isolationAvailable() : false;
+    if (options.isolate && !isolate) {
+      throw new Error("loopback-only isolation is unavailable; qualify on a host with unshare user/network namespaces");
+    }
+    summary.isolation = isolate ? "unshare-loopback" : "disabled";
+    const binary = compileQualificationBinary(scratchRoot);
     for (const caseId of options.cases) {
       const caseSpec = CASES[caseId];
       const caseRoot = path.join(scratchRoot, "cases", caseId);
@@ -613,6 +617,10 @@ function main(argv = process.argv.slice(2)) {
         process.stderr.write(`FAIL ${caseId}: ${redact(error.message)}\n`);
       }
     }
+  } catch (error) {
+    failed = true;
+    summary.error = redact(error.message);
+    throw error;
   } finally {
     summary.completedAt = new Date().toISOString();
     summary.failed = failed;

@@ -117,7 +117,10 @@ func runLLMProxyQualification(t *testing.T, spec proxyQualificationCase, routeID
 		}
 		return env
 	}
-	allow := qualificationBaseEnvironment()
+	allow, err := qualificationBaseEnvironment()
+	if err != nil {
+		t.Fatalf("qualification proxy environment: %v", err)
+	}
 	precreateQualificationStateDirs(t, stateEnv(homeOne))
 
 	keyOne := qualificationUpstreamKey(t, 1)
@@ -280,21 +283,6 @@ func precreateQualificationStateDirs(t *testing.T, env map[string]string) {
 			t.Fatalf("create qualification state directory %s: %v", key, err)
 		}
 	}
-}
-
-func qualificationBaseEnvironment() map[string]string {
-	allow := map[string]string{}
-	for _, key := range []string{
-		"PATH", "SYSTEMROOT", "ComSpec", "PATHEXT", "HTTP_PROXY", "HTTPS_PROXY",
-		"NO_PROXY", "http_proxy", "https_proxy", "no_proxy", "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS",
-	} {
-		if value := os.Getenv(key); value != "" {
-			allow[key] = value
-		}
-	}
-	allow["NO_PROXY"] = appendLoopbackNoProxy(allow["NO_PROXY"])
-	allow["no_proxy"] = allow["NO_PROXY"]
-	return allow
 }
 
 func startQualificationManager(
