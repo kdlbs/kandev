@@ -1,8 +1,16 @@
 package utility
 
 import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os/exec"
 	"testing"
+
+	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 )
 
 func TestApplyCopilotProbeTokenUsesPrivateChildEnvironment(t *testing.T) {
@@ -46,4 +54,40 @@ func envMapForTest(env []string) map[string]string {
 		}
 	}
 	return values
+}
+
+func TestProbeCopilotTokenRequiresExactInstance(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	handler := NewHandler("", nil, zap.NewNop())
+	handler.authenticatedControl = func(*gin.Context) bool { return true }
+	handler.SetInstanceID(probeDiagnosticTestInstanceID)
+	handler.acpExecutor = failingProbeExecutor{err: errors.New("probe reached executor")}
+	router := gin.New()
+	handler.RegisterRoutes(router.Group("/api/v1"))
+	body, err := json.Marshal(ProbeRequest{AgentID: "managed-acp", CopilotAppToken: "ghu_probe_sentinel"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name   string
+		header string
+		status int
+	}{
+		{name: "missing", header: "", status: http.StatusForbidden},
+		{name: "mismatch", header: "44444444-4444-4444-8444-444444444444", status: http.StatusForbidden},
+		{name: "matching", header: probeDiagnosticTestInstanceID, status: http.StatusInternalServerError},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodPost, "/api/v1/inference/probe", bytes.NewReader(body))
+			request.Header.Set("Content-Type", "application/json")
+			if tc.header != "" {
+				request.Header.Set(instanceIDHeader, tc.header)
+			}
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, request)
+			if response.Code != tc.status {
+				t.Fatalf("probe status = %d, want %d: %s", response.Code, tc.status, response.Body.String())
+			}
+		})
+	}
 }

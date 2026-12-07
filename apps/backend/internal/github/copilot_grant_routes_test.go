@@ -37,7 +37,6 @@ func TestCopilotGrantHTTPRoutesAuthorizeAndRedact(t *testing.T) {
 		encoded, _ := json.Marshal(CopilotAppGrantImportRequest{
 			WorkspaceID: "ws-1", AppClientID: "client-copilot", AppClientSecret: "secret-1",
 			AccessToken: "ghu_access", RefreshToken: "ghr_refresh",
-			AccessExpiresAt:  time.Now().UTC().Add(8 * time.Hour),
 			RefreshExpiresAt: time.Now().UTC().Add(24 * time.Hour),
 		})
 		return bytes.NewBuffer(encoded)
@@ -100,7 +99,7 @@ func TestCopilotGrantImportMapsWorkspaceAndValidationErrors(t *testing.T) {
 	valid, _ := json.Marshal(CopilotAppGrantImportRequest{
 		WorkspaceID: "ws-1", AppClientID: "client-1", AppClientSecret: "secret-1",
 		AccessToken: "ghu_access", RefreshToken: "ghr_refresh",
-		AccessExpiresAt: time.Now().UTC().Add(time.Hour), RefreshExpiresAt: time.Now().UTC().Add(time.Hour),
+		RefreshExpiresAt: time.Now().UTC().Add(time.Hour),
 	})
 	request := httptest.NewRequest(http.MethodPost, "/api/v1/github/copilot/grants", bytes.NewReader(valid))
 	request = request.WithContext(authn.WithIdentity(request.Context(), admin))
@@ -121,5 +120,20 @@ func TestCopilotGrantImportMapsWorkspaceAndValidationErrors(t *testing.T) {
 	router.ServeHTTP(response, request)
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("invalid import = %d %s", response.Code, response.Body.String())
+	}
+}
+
+func TestCopilotGrantRevokeUnknownReturnsNotFound(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	service, _ := newWorkspaceConnectionService(t, "admin")
+	router := gin.New()
+	NewController(service, testLogger(t)).RegisterHTTPRoutes(router)
+	admin := authn.Identity{UserID: "admin-1", Role: authn.RoleAdmin}
+	request := httptest.NewRequest(http.MethodDelete, "/api/v1/github/copilot/grants/cpg_missing", nil)
+	request = request.WithContext(authn.WithIdentity(request.Context(), admin))
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("unknown revoke = %d %s", response.Code, response.Body.String())
 	}
 }

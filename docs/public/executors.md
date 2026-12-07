@@ -366,9 +366,10 @@ A Copilot profile can use a separately issued GitHub App user-to-server grant.
 The grant must come from a dedicated GitHub App that is not registered as a
 Kandev integration. An administrator imports it for a workspace with
 `POST /api/v1/github/copilot/grants`. The request contains the App client ID and
-secret, an expiring `ghu_` access token and its refresh token, and both expiry
-times. Kandev verifies the token with GitHub, binds the grant to the calling
-account and workspace, and returns an opaque reference such as `cpg_...`.
+secret, an expiring `ghu_` access token and its refresh token, and the refresh
+token's expiry. Kandev verifies the token and its access expiry with GitHub,
+binds the grant to the calling account and workspace, and returns an opaque
+reference such as `cpg_...`.
 
 Add that reference as the literal value of `KANDEV_COPILOT_APP_GRANT` in the
 saved Copilot profile. In **Kandev managed** mode, Kandev resolves the grant at

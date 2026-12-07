@@ -38,7 +38,7 @@ func TestCopilotAppGrantAuthorization(t *testing.T) {
 	info, err := service.ImportCopilotAppGrant(context.Background(), "user-1", CopilotAppGrantImportRequest{
 		WorkspaceID: "ws-1", AppClientID: "client-1", AppClientSecret: "secret-1",
 		AccessToken: "ghu_access", RefreshToken: "ghr_refresh",
-		AccessExpiresAt: now.Add(8 * time.Hour), RefreshExpiresAt: now.Add(24 * time.Hour),
+		RefreshExpiresAt: now.Add(24 * time.Hour),
 	})
 	if err != nil {
 		t.Fatalf("ImportCopilotAppGrant() error = %v", err)
@@ -115,7 +115,7 @@ func TestCopilotAppGrantRotation(t *testing.T) {
 	info, err := service.ImportCopilotAppGrant(context.Background(), "user-1", CopilotAppGrantImportRequest{
 		WorkspaceID: "ws-1", AppClientID: "client-1", AppClientSecret: "secret-1",
 		AccessToken: "ghu_expired", RefreshToken: "ghr_refresh",
-		AccessExpiresAt: now.Add(8 * time.Hour), RefreshExpiresAt: now.Add(24 * time.Hour),
+		RefreshExpiresAt: now.Add(24 * time.Hour),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -216,7 +216,7 @@ func TestCopilotAppGrantWorkspaceCleanup(t *testing.T) {
 	info, err := service.ImportCopilotAppGrant(context.Background(), "user-1", CopilotAppGrantImportRequest{
 		WorkspaceID: "ws-1", AppClientID: "client-1", AppClientSecret: "secret-1",
 		AccessToken: "ghu_access", RefreshToken: "ghr_refresh",
-		AccessExpiresAt: now.Add(8 * time.Hour), RefreshExpiresAt: now.Add(24 * time.Hour),
+		RefreshExpiresAt: now.Add(24 * time.Hour),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -246,7 +246,7 @@ func TestCopilotAppGrantRejectsBindingAliases(t *testing.T) {
 	request := CopilotAppGrantImportRequest{
 		WorkspaceID: "ws-1", AppClientID: " client-1 ", AppClientSecret: "secret-1",
 		AccessToken: "ghu_access", RefreshToken: "ghr_refresh",
-		AccessExpiresAt: now.Add(8 * time.Hour), RefreshExpiresAt: now.Add(24 * time.Hour),
+		RefreshExpiresAt: now.Add(24 * time.Hour),
 	}
 	first, err := service.ImportCopilotAppGrant(context.Background(), "user-1", request)
 	if err != nil {
@@ -300,7 +300,7 @@ func TestCopilotAppGrantImportFailsClosedOnLookupError(t *testing.T) {
 	if _, err := service.ImportCopilotAppGrant(context.Background(), "user-1", CopilotAppGrantImportRequest{
 		WorkspaceID: "ws-1", AppClientID: "client-1", AppClientSecret: "secret-1",
 		AccessToken: "ghu_access", RefreshToken: "ghr_refresh",
-		AccessExpiresAt: now.Add(8 * time.Hour), RefreshExpiresAt: now.Add(24 * time.Hour),
+		RefreshExpiresAt: now.Add(24 * time.Hour),
 	}); !errors.Is(err, ErrCopilotAppGrantUnavailable) {
 		t.Fatalf("import error = %v, want unavailable", err)
 	}
@@ -345,7 +345,7 @@ func TestCopilotAppGrantLateFailureDoesNotOverwriteReimport(t *testing.T) {
 	request := CopilotAppGrantImportRequest{
 		WorkspaceID: "ws-1", AppClientID: "client-1", AppClientSecret: "secret-1",
 		AccessToken: "ghu_first", RefreshToken: "ghr_first",
-		AccessExpiresAt: now.Add(8 * time.Hour), RefreshExpiresAt: now.Add(24 * time.Hour),
+		RefreshExpiresAt: now.Add(24 * time.Hour),
 	}
 	first, err := service.ImportCopilotAppGrant(context.Background(), "user-1", request)
 	if err != nil {
@@ -413,7 +413,7 @@ func TestCopilotAppGrantRejectedRevisionForcesRotation(t *testing.T) {
 	info, err := service.ImportCopilotAppGrant(context.Background(), "user-1", CopilotAppGrantImportRequest{
 		WorkspaceID: "ws-1", AppClientID: "client-1", AppClientSecret: "secret-1",
 		AccessToken: "ghu_rejected", RefreshToken: "ghr_refresh",
-		AccessExpiresAt: now.Add(8 * time.Hour), RefreshExpiresAt: now.Add(24 * time.Hour),
+		RefreshExpiresAt: now.Add(24 * time.Hour),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -476,7 +476,7 @@ func TestCopilotAppGrantReleaseReturnsCurrentAuthorizedRevision(t *testing.T) {
 	request := CopilotAppGrantImportRequest{
 		WorkspaceID: "ws-1", AppClientID: "client-1", AppClientSecret: "secret-1",
 		AccessToken: "ghu_expired", RefreshToken: "ghr_first",
-		AccessExpiresAt: now.Add(8 * time.Hour), RefreshExpiresAt: now.Add(24 * time.Hour),
+		RefreshExpiresAt: now.Add(24 * time.Hour),
 	}
 	first, err := service.ImportCopilotAppGrant(context.Background(), "user-1", request)
 	if err != nil {
@@ -533,7 +533,7 @@ func TestCopilotAppGrantRotationCommitFailureReturnsNoCandidate(t *testing.T) {
 	info, err := service.ImportCopilotAppGrant(context.Background(), "user-1", CopilotAppGrantImportRequest{
 		WorkspaceID: "ws-1", AppClientID: "client-1", AppClientSecret: "secret-1",
 		AccessToken: "ghu_expired", RefreshToken: "ghr_refresh",
-		AccessExpiresAt: now.Add(8 * time.Hour), RefreshExpiresAt: now.Add(24 * time.Hour),
+		RefreshExpiresAt: now.Add(24 * time.Hour),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -586,7 +586,7 @@ func TestCopilotAppGrantErrorsDoNotExposeProviderDiagnostics(t *testing.T) {
 	info, err := service.ImportCopilotAppGrant(context.Background(), "user-1", CopilotAppGrantImportRequest{
 		WorkspaceID: "ws-1", AppClientID: "client-1", AppClientSecret: "secret-1",
 		AccessToken: "ghu_expired", RefreshToken: "ghr_refresh",
-		AccessExpiresAt: now.Add(8 * time.Hour), RefreshExpiresAt: now.Add(24 * time.Hour),
+		RefreshExpiresAt: now.Add(24 * time.Hour),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -621,7 +621,7 @@ func TestCopilotGrantRecheckRejectsRecordedRevision(t *testing.T) {
 	info, err := service.ImportCopilotAppGrant(context.Background(), "user-1", CopilotAppGrantImportRequest{
 		WorkspaceID: "ws-1", AppClientID: "client-1", AppClientSecret: "secret-1",
 		AccessToken: "ghu_access", RefreshToken: "ghr_refresh",
-		AccessExpiresAt: now.Add(8 * time.Hour), RefreshExpiresAt: now.Add(24 * time.Hour),
+		RefreshExpiresAt: now.Add(24 * time.Hour),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -666,7 +666,7 @@ func TestCopilotGrantRotationRequiresCompleteExpiringPair(t *testing.T) {
 	info, err := service.ImportCopilotAppGrant(context.Background(), "user-1", CopilotAppGrantImportRequest{
 		WorkspaceID: "ws-1", AppClientID: "client-1", AppClientSecret: "secret-1",
 		AccessToken: "ghu_expired", RefreshToken: "ghr_refresh",
-		AccessExpiresAt: now.Add(8 * time.Hour), RefreshExpiresAt: now.Add(24 * time.Hour),
+		RefreshExpiresAt: now.Add(24 * time.Hour),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -708,7 +708,7 @@ func TestCopilotGrantRecoversExpiredPendingAccessToken(t *testing.T) {
 	info, err := service.ImportCopilotAppGrant(context.Background(), "user-1", CopilotAppGrantImportRequest{
 		WorkspaceID: "ws-1", AppClientID: "client-1", AppClientSecret: "secret-1",
 		AccessToken: "ghu_initial", RefreshToken: "ghr_initial",
-		AccessExpiresAt: now.Add(8 * time.Hour), RefreshExpiresAt: now.Add(24 * time.Hour),
+		RefreshExpiresAt: now.Add(24 * time.Hour),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -764,7 +764,7 @@ func TestCopilotGrantImportFencedByWorkspaceDeletion(t *testing.T) {
 	_, err := service.ImportCopilotAppGrant(context.Background(), "user-1", CopilotAppGrantImportRequest{
 		WorkspaceID: "ws-1", AppClientID: "client-1", AppClientSecret: "secret-1",
 		AccessToken: "ghu_access", RefreshToken: "ghr_refresh",
-		AccessExpiresAt: now.Add(8 * time.Hour), RefreshExpiresAt: now.Add(24 * time.Hour),
+		RefreshExpiresAt: now.Add(24 * time.Hour),
 	})
 	if !errors.Is(err, repoerrors.ErrWorkspaceNotFound) {
 		t.Fatalf("import error = %v, want workspace not found", err)

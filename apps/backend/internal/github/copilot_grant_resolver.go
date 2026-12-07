@@ -27,14 +27,7 @@ func (s *Service) ResolveCopilotAppGrant(
 	if err != nil {
 		return CopilotAppGrantAccess{}, err
 	}
-	if bundle.Status == copilotGrantStatusPending {
-		access, err := s.verifyPendingCopilotGrant(ctx, bundle)
-		if err != nil {
-			return CopilotAppGrantAccess{}, err
-		}
-		return s.recheckCopilotGrantRelease(ctx, req, access)
-	}
-	if !copilotGrantNeedsRefresh(bundle, req) {
+	if bundle.Status != copilotGrantStatusPending && !copilotGrantNeedsRefresh(bundle, req) {
 		return bundle.access(), nil
 	}
 	observedRevision := bundle.Revision

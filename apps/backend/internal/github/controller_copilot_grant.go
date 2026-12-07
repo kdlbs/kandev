@@ -36,6 +36,10 @@ func (c *Controller) httpRevokeCopilotAppGrant(ctx *gin.Context) {
 		return
 	}
 	if err := c.service.RevokeCopilotAppGrant(ctx.Request.Context(), currentGitHubUserID(ctx), grantID); err != nil {
+		if errors.Is(err, ErrCopilotAppGrantRequired) {
+			ctx.JSON(http.StatusNotFound, gin.H{"code": "copilot_grant_not_found", "error": "Copilot App grant not found"})
+			return
+		}
 		c.writeCopilotGrantError(ctx, err)
 		return
 	}
