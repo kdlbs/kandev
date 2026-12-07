@@ -137,7 +137,7 @@ function TaskPropertiesDrawer({ task, touchSized }: { task: Task; touchSized: bo
         className="flex max-h-[85dvh] flex-col overflow-hidden pb-[max(1rem,env(safe-area-inset-bottom))]"
         data-testid="office-task-properties-sheet"
       >
-        <DrawerHeader className="flex shrink-0 items-center justify-between px-4 py-2 text-left">
+        <DrawerHeader className="shrink-0 flex-row items-center justify-between px-4 py-2">
           <DrawerTitle>{t("task:properties")}</DrawerTitle>
           <DrawerClose asChild>
             <Button
