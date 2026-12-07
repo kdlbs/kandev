@@ -3,7 +3,7 @@
 import { memo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { IconChevronDown } from "@tabler/icons-react";
-import { Popover, PopoverAnchor, PopoverContent } from "@kandev/ui/popover";
+import { Popover, PopoverAnchor } from "@kandev/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import {
   ContextMenu,
@@ -39,7 +39,7 @@ import { PRStatusGlyph } from "@/components/github/pr-status-glyph";
 import { PRTopbarEntryStatus, useTaskPREntryStatus } from "@/components/github/pr-entry-status";
 import { aggregatePRCIState, getPRCIState } from "@/components/github/pr-ci-state";
 import { prIdentitySlug, prTaskKey } from "@/components/github/pr-utils";
-import { PR_CI_DESKTOP_POPOVER_CLASS, PRCIPopover } from "@/components/github/pr-ci-popover";
+import { PRCIDesktopPopoverContent, PRCIPopover } from "@/components/github/pr-ci-popover";
 import { MultiPRCIPopover } from "@/components/github/multi-pr-ci-popover";
 import { useAppStore } from "@/components/state-provider";
 import {
@@ -284,11 +284,12 @@ function PRSingleButton({
         <PopoverAnchor asChild>
           <ContextMenuTrigger asChild>{button}</ContextMenuTrigger>
         </PopoverAnchor>
-        <PopoverContent
+        <PRCIDesktopPopoverContent
+          open={open}
           data-testid="pr-topbar-popover"
           align="end"
           sideOffset={4}
-          className={`w-80 ${PR_CI_DESKTOP_POPOVER_CLASS}`}
+          className="w-80"
           onMouseEnter={onContentEnter}
           onMouseMove={onContentEnter}
           onMouseLeave={onContentLeave}
@@ -297,7 +298,7 @@ function PRSingleButton({
           onOpenAutoFocus={(e) => e.preventDefault()}
         >
           <PRCIPopover pr={pr} enabled={open} refreshTaskPR={refreshTaskPR} />
-        </PopoverContent>
+        </PRCIDesktopPopoverContent>
       </Popover>
       <PRTopbarUnlinkContextContent
         prs={[pr]}
@@ -395,11 +396,12 @@ function PRMultiDesktopSurface({
     <ContextMenu onOpenChange={onContextMenuOpenChange}>
       <Popover open={interactions.open} onOpenChange={interactions.onOpenChange}>
         {dropdown}
-        <PopoverContent
+        <PRCIDesktopPopoverContent
+          open={interactions.open}
           data-testid="pr-topbar-popover"
           align="end"
           sideOffset={4}
-          className={`w-96 ${PR_CI_DESKTOP_POPOVER_CLASS}`}
+          className="w-96"
           onMouseEnter={interactions.onContentEnter}
           onMouseMove={interactions.onContentEnter}
           onMouseLeave={interactions.onContentLeave}
@@ -415,7 +417,7 @@ function PRMultiDesktopSurface({
             onCollapseFocus={() => focusAfterCollapse(triggerRef)}
             onOpenDetailPanel={onOpenDetailPanel}
           />
-        </PopoverContent>
+        </PRCIDesktopPopoverContent>
       </Popover>
       <PRTopbarUnlinkContextContent
         prs={prs}
