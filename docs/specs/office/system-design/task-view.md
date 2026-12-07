@@ -10,8 +10,10 @@ requirements:
 For AC-OFFICE-TASK-VIEW-001.1, partition tasks by stable property ID before building each
 filtered, sorted tree. Preserve same-group nesting. A child in a different
 group joins the sorted roots of its own section. Resolve names using Office metadata,
-workspace project and agent selectors, and loaded parent titles. Distinguish
-a missing reference from a genuinely empty value. Hide empty groups and
+workspace project and agent selectors, and loaded parent titles. An unresolved
+reference has an Unknown heading. Tasks without an assignment share a
+separate heading. Status and priority sections follow the Office metadata order.
+Other sections follow their heading order. Hide empty groups and
 show the existing empty state once. Keep board workflow columns and drag
 semantics; expose the grouping control in list mode and restore it on return.
 

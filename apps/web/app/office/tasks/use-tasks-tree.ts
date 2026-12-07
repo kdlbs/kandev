@@ -198,7 +198,7 @@ export function useIssuesTree(opts: UseIssuesTreeOptions, groupBy: TaskGroupBy) 
   }, [meta]);
 
   return useMemo(() => {
-    return Array.from(partitionTasks(tasks, groupBy), ([key, members]) => ({
+    const groups = Array.from(partitionTasks(tasks, groupBy), ([key, members]) => ({
       key,
       nodes: buildTaskTreeNodes({
         tasks: members,
@@ -211,6 +211,15 @@ export function useIssuesTree(opts: UseIssuesTreeOptions, groupBy: TaskGroupBy) 
         priorityOrder: PRIORITY_ORDER,
       }),
     })).filter((group) => group.nodes.length);
+    if (groupBy === "status" || groupBy === "priority") {
+      const order: Partial<Record<string, number>> =
+        groupBy === "status" ? STATUS_ORDER : PRIORITY_ORDER;
+      groups.sort(
+        (a, b) =>
+          (order[a.key] ?? Number.MAX_SAFE_INTEGER) - (order[b.key] ?? Number.MAX_SAFE_INTEGER),
+      );
+    }
+    return groups;
   }, [
     tasks,
     filters,

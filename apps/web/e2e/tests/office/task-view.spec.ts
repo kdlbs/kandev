@@ -8,8 +8,9 @@ test("groups studio projects and restores the filtered, sorted task list after r
   testPage: page,
 }, testInfo) => {
   const names = ["Atlas", "Beacon", "Cinder"];
+  const priorities = ["low", "medium", "high"];
   const projectIds = new Map<string, string>();
-  for (const name of names) {
+  for (const [index, name] of names.entries()) {
     const res = await apiClient.rawRequest(
       "POST",
       `/api/v1/office/workspaces/${officeSeed.workspaceId}/projects`,
@@ -19,6 +20,7 @@ test("groups studio projects and restores the filtered, sorted task list after r
     const body = await res.json();
     const projectId = body.project?.id ?? body.id;
     projectIds.set(name, projectId);
+    let parentId: string | undefined;
     for (const title of ["Arrival", "Departure"]) {
       const task = await apiClient.rawRequest("POST", "/api/v1/tasks", {
         title: name + " " + title,
@@ -26,8 +28,15 @@ test("groups studio projects and restores the filtered, sorted task list after r
         workspace_id: officeSeed.workspaceId,
         workflow_id: officeSeed.workflowId,
         project_id: projectId,
+        priority: priorities[index],
+        parent_id: parentId,
       });
       expect(task.ok).toBeTruthy();
+      if (name === "Beacon" && title === "Arrival") {
+        const created = await task.json();
+        parentId = created.task?.id ?? created.id;
+        expect(parentId).toBeTruthy();
+      }
     }
   }
   watchWs(page);
@@ -47,9 +56,31 @@ test("groups studio projects and restores the filtered, sorted task list after r
   await page.goto("/office/tasks");
   await initial;
   const button = (name: string) => page.getByRole("button", { name, exact: true });
-  await button("Group by").click();
-  await button("Project").click();
-  await page.keyboard.press("Escape");
+  const groupBy = async (name: string) => {
+    await button("Group by").click();
+    await button(name).click();
+    await page.keyboard.press("Escape");
+  };
+  await groupBy("Priority");
+  await expect(page.getByRole("heading", { name: /^(High|Medium|Low)$/ })).toHaveText([
+    "High",
+    "Medium",
+    "Low",
+  ]);
+  await page.screenshot({ path: testInfo.outputPath("priority-groups-desktop.png") });
+
+  await groupBy("Parent");
+  const search = page.getByPlaceholder("Search tasks...");
+  const childOnly = waitForHttp(page, "GET", /\/tasks\/search$/, {
+    predicate: (response) => new URL(response.url()).searchParams.get("q") === "Beacon Departure",
+  });
+  await search.fill("Beacon Departure");
+  await childOnly;
+  await expect(page.getByRole("heading", { name: "Unknown", exact: true })).toBeVisible();
+  await expect(page.getByText("Beacon Departure", { exact: true })).toBeVisible();
+  await search.clear();
+
+  await groupBy("Project");
   for (const name of names)
     await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
   await expect(button("Project")).toBeHidden();

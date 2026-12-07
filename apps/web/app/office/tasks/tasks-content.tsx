@@ -144,16 +144,17 @@ function GroupedLists({
   );
   const labeled = groups.map((group) => ({
     ...group,
-    label: labels.get(group.key) ?? (group.key || emptyLabel),
+    label: labels.get(group.key) ?? (group.key ? t("common:unknown") : emptyLabel),
   }));
-  return labeled
-    .sort((a, b) => a.label.localeCompare(b.label))
-    .map((group) => (
-      <section key={group.key}>
-        <h2 className="mb-2 text-sm font-medium">{group.label}</h2>
-        {renderList(group.nodes)}
-      </section>
-    ));
+  if (groupBy !== "status" && groupBy !== "priority") {
+    labeled.sort((a, b) => a.label.localeCompare(b.label));
+  }
+  return labeled.map((group) => (
+    <section key={group.key}>
+      <h2 className="mb-2 text-sm font-medium">{group.label}</h2>
+      {renderList(group.nodes)}
+    </section>
+  ));
 }
 
 function metadataLabels(

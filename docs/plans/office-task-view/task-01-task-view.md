@@ -107,3 +107,6 @@ setup skipped and a foreground fixture child process.
   and touch target sizes.
 - Typechecking, changed-file lint, settings catalog checks, specification
   validation, and public documentation validation passed.
+- The desktop and phone browser cases verified that priority headings follow
+  metadata order. The desktop case also verified that a child task stays
+  visible under Unknown when its parent is outside the search results.

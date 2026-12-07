@@ -7,7 +7,7 @@ test("filters grouped Office tasks from the phone drawer and restores the projec
   apiClient,
   officeSeed,
   testPage: page,
-}) => {
+}, testInfo) => {
   const { workspaceId, workflowId } = officeSeed;
   const projectResponse = await apiClient.rawRequest(
     "POST",
@@ -17,15 +17,16 @@ test("filters grouped Office tasks from the phone drawer and restores the projec
   expect(projectResponse.ok).toBeTruthy();
   const project = await projectResponse.json();
   const projectId = project.project?.id ?? project.id;
-  for (const [title, project_id] of [
-    ["Phone project task", projectId],
-    ["Other project task", officeSeed.projectId],
+  for (const [title, project_id, priority] of [
+    ["Phone project task", projectId, "medium"],
+    ["Other project task", officeSeed.projectId, "low"],
   ]) {
     const response = await apiClient.rawRequest("POST", "/api/v1/tasks", {
       title,
       workspace_id: workspaceId,
       workflow_id: workflowId,
       project_id,
+      priority,
     });
     expect(response.ok).toBeTruthy();
   }
@@ -40,9 +41,15 @@ test("filters grouped Office tasks from the phone drawer and restores the projec
   await page.goto("/office/tasks");
   await firstPage;
   const groupButton = page.getByRole("button", { name: "Group by", exact: true });
-  await groupButton.tap();
-  await page.getByRole("button", { name: "Project", exact: true }).tap();
-  await groupButton.tap();
+  const groupBy = async (name: string) => {
+    await groupButton.tap();
+    await page.getByRole("button", { name, exact: true }).tap();
+    await groupButton.tap();
+  };
+  await groupBy("Priority");
+  await expect(page.getByRole("heading", { name: /^(Medium|Low)$/ })).toHaveText(["Medium", "Low"]);
+  await page.screenshot({ path: testInfo.outputPath("priority-groups-phone.png") });
+  await groupBy("Project");
 
   const trigger = page.getByRole("button", { name: "Filter", exact: true });
   expect((await trigger.boundingBox())!.height).toBeGreaterThanOrEqual(44);
