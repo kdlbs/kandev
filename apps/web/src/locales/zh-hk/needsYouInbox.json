@@ -69,7 +69,7 @@
   "pr.health.invalid_query": "GitHub 無法檢查這些拉取要求。請重試或檢查工作區設定。",
   "pr.health.incomplete": "部分拉取要求狀態仍未知。請載入更多或重試。",
   "unansweredTitle": "未回答（代理程式未在等待）",
-  "unansweredDescription": "在有人回答之前代理程式就已繼續工作的問題。回答會作為新訊息傳送到任務；代理程式不會因這些問題而暫停。超過工作區的保留期後會自動關閉。",
+  "unansweredDescription": "在有人回答之前代理程式就已繼續工作的問題。回答會作為新訊息傳送到任務；代理程式不會因這些問題而暫停。提問 14 天後會從此清單中移除。",
   "unansweredLoadFailed": "無法載入未回答的問題。請重試。",
   "unansweredClose": "關閉",
   "unansweredCloseFailed": "無法關閉此問題。請重試。",

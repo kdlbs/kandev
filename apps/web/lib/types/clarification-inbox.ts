@@ -50,7 +50,7 @@ export type ClarificationInboxUnansweredBundle = ClarificationInboxBundle & {
 };
 
 export type ClarificationInboxUnansweredPage = {
-  /** False while the workspace setting is off; the section is then not shown. */
+  /** Unanswered questions from the last 14 days; the section is shown only while the Needs-you Inbox feature is on. */
   bundles: ClarificationInboxUnansweredBundle[];
   count: number;
   next_cursor?: string;
