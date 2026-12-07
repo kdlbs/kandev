@@ -22,6 +22,8 @@ import type { Task } from "./[id]/types";
 import type { OfficeTask } from "@/lib/state/slices/office/types";
 import { PriorityPicker } from "@/components/task/simple/components/priority-picker";
 import { ProjectPicker } from "@/components/task/simple/components/project-picker";
+import { cn } from "@/lib/utils";
+import { TASK_ROW_WIDE_CONTENTS } from "./task-row-layout";
 
 function toOfficeTaskPatch(patch: Partial<Task>): Partial<OfficeTask> {
   const officePatch: Partial<OfficeTask> = {};
@@ -102,11 +104,13 @@ export function TaskRowProperties({
   onTaskPatch,
   touchSized,
   mobile = false,
+  wideColumns,
 }: {
   task: OfficeTask;
   onTaskPatch?: (taskId: string, patch: Partial<OfficeTask>) => void;
   touchSized: boolean;
   mobile?: boolean;
+  wideColumns?: boolean;
 }) {
   const mappedTask = useMemo(() => mapOfficeTaskToTask(task), [task]);
   const [optimisticTask, setOptimisticTask] = useState(mappedTask);
@@ -133,7 +137,10 @@ export function TaskRowProperties({
 
   return (
     <div
-      className={mobile ? "shrink-0" : "flex shrink-0 items-center gap-1"}
+      className={cn(
+        mobile ? "shrink-0" : "flex shrink-0 items-center gap-1",
+        !mobile && wideColumns && TASK_ROW_WIDE_CONTENTS,
+      )}
       onClick={(event) => event.stopPropagation()}
       onKeyDown={(event) => event.stopPropagation()}
     >
@@ -142,13 +149,24 @@ export function TaskRowProperties({
           <MobilePropertiesDrawer task={optimisticTask} touchSized={touchSized} />
         ) : (
           <>
-            <PriorityPicker
-              task={optimisticTask}
-              allowNone
-              touchSized={touchSized}
-              triggerClassName="w-24 justify-between gap-1 px-1.5 text-xs"
-            />
-            <div className="w-28 min-w-0 shrink-0">
+            <div
+              className={cn("w-24 min-w-0 shrink-0", wideColumns && "@min-[64rem]:w-full")}
+              data-testid={`office-task-row-column-priority-${task.id}`}
+            >
+              <PriorityPicker
+                task={optimisticTask}
+                allowNone
+                touchSized={touchSized}
+                triggerClassName={cn(
+                  "w-24 justify-start gap-1.5 px-1.5 text-xs [&>svg:last-child]:ml-auto",
+                  wideColumns && "@min-[64rem]:w-full",
+                )}
+              />
+            </div>
+            <div
+              className={cn("w-28 min-w-0 shrink-0", wideColumns && "@min-[64rem]:w-full")}
+              data-testid={`office-task-row-column-project-${task.id}`}
+            >
               <ProjectPicker task={optimisticTask} touchSized={touchSized} rowTreatment />
             </div>
           </>

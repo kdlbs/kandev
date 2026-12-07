@@ -125,6 +125,8 @@ adds no request. Steps render in `position` order as a color dot plus name,
 with a chevron separator, inside one `min-w-0 truncate` container. The step
 count uses plural keys (`workflows:compactStepCount_one`/`_other`). While steps
 load, the step region shows `workflows:loadingWorkflowSteps`.
+When a row opens, its header keeps the workflow name, markers, and task link.
+The expanded editor shows the steps and workflow details.
 
 Markers are non-interactive `Badge`s inside the header button. The existing
 `WorkflowSyncedBadge` has a focusable tooltip trigger, which would be invalid

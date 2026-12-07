@@ -79,7 +79,7 @@ export class WorkflowSettingsPage {
             .filter((testId): testId is string => Boolean(testId)),
         );
         for (const testId of testIds) {
-          const input = this.page.getByTestId(testId).locator("input").first();
+          const input = this.page.getByTestId(testId).getByTestId("workflow-edit-name-input");
           if ((await input.inputValue({ timeout: 500 }).catch(() => null)) === name) {
             return testId;
           }
@@ -116,9 +116,11 @@ export class WorkflowSettingsPage {
     return card.locator('[data-testid^="workflow-step-node-"]');
   }
 
-  /** Find a step node by its name text within a card. */
+  /** Find the step's selection control within a workflow card. */
   stepNodeByName(card: Locator, stepName: string): Locator {
-    return this.stepNodes(card).filter({ hasText: stepName });
+    return this.stepNodes(card).filter({
+      has: this.page.getByRole("button", { name: `Select step: ${stepName}`, exact: true }),
+    });
   }
 
   completeTaskOnEnterCheckbox(_card: Locator, stepId: string): Locator {
@@ -312,7 +314,7 @@ export class WorkflowSettingsPage {
     const count = await cards.count();
     const names: string[] = [];
     for (let i = 0; i < count; i++) {
-      const input = cards.nth(i).locator("input").first();
+      const input = cards.nth(i).getByTestId("workflow-edit-name-input");
       names.push(await input.inputValue());
     }
     return names;

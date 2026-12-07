@@ -6,22 +6,10 @@ import { DndContext, closestCenter, PointerSensor, useSensor, useSensors } from 
 import {
   SortableContext,
   horizontalListSortingStrategy,
-  useSortable,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
-import {
-  IconGripVertical,
-  IconPlus,
-  IconTrash,
-  IconChevronRight,
-  IconCheck,
-  IconRosetteNumber1,
-  IconAlertTriangle,
-} from "@tabler/icons-react";
-import { StepCapabilityIcons } from "@/components/step-capability-icons";
+import { IconPlus } from "@tabler/icons-react";
 import { ScrollArea, ScrollBar } from "@kandev/ui/scroll-area";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@kandev/ui/tooltip";
 import type { WorkflowStep } from "@/lib/types/http";
 import type { WorkflowReplayCycleDiagnostic } from "@/lib/workflows/replay-cycle-analysis";
 import { cn } from "@/lib/utils";
@@ -34,6 +22,7 @@ import {
   reorderWorkflowSteps,
   restoreWorkflowSourceStep,
 } from "./workflow-pipeline-editor-actions";
+import { WorkflowPipelineNode } from "./workflow-pipeline-editor-node";
 import { isWorkflowStepDirty } from "./workflow-dirty-state";
 import { WorkflowCycleDiagnostic } from "./workflow-cycle-diagnostic";
 import { getWorkflowSessionTargetIssue } from "./workflow-session-target-validation";
@@ -50,242 +39,29 @@ type WorkflowPipelineEditorProps = {
   onSessionConfigResolutionPendingChange?: (pending: boolean) => void;
 };
 
-// --- Helpers ---
-
-function getTransitionType(step: WorkflowStep): string {
-  const action = step.events?.on_turn_complete?.find((a) =>
-    ["move_to_next", "move_to_previous", "move_to_step"].includes(a.type),
-  );
-  return action?.type ?? "none";
-}
-
-// The transition `type`s are wire values; only the connector caption is copy,
-// so the mapping yields a catalog key that the caller resolves at render.
-function transitionLabelKey(step: WorkflowStep): string {
-  const type = getTransitionType(step);
-  if (type === "move_to_next") return "workflows:transitionAuto";
-  if (type === "move_to_previous") return "workflows:transitionBack";
-  if (type === "move_to_step") return "workflows:transitionGoto";
-  return "workflows:transitionManual";
-}
-
-// --- Pipeline Node ---
-
-type PipelineNodeProps = {
-  step: WorkflowStep;
-  isDirty: boolean;
-  isReplayCycleAffected: boolean;
-  isInvalidSessionTarget: boolean;
-  isSelected: boolean;
-  vertical: boolean;
-  setSelectionButtonRef: (node: HTMLButtonElement | null) => void;
-  onSelect: () => void;
-  onRemove: () => void;
-  readOnly?: boolean;
-};
-
-function InvalidSessionTargetIndicator() {
-  const { t } = useTranslation();
-  return (
-    <IconAlertTriangle
-      className="h-3.5 w-3.5 shrink-0 text-destructive"
-      aria-label={t("workflows:sessionTargetRepairTitle")}
-    />
-  );
-}
-
-type PipelineNodeSelectionButtonProps = Pick<
-  PipelineNodeProps,
-  | "step"
-  | "isReplayCycleAffected"
-  | "isInvalidSessionTarget"
-  | "isSelected"
-  | "vertical"
-  | "setSelectionButtonRef"
-  | "onSelect"
-  | "readOnly"
->;
-
-function PipelineNodeSelectionButton({
-  step,
-  isReplayCycleAffected,
-  isInvalidSessionTarget,
-  isSelected,
-  vertical,
-  setSelectionButtonRef,
-  onSelect,
-  readOnly = false,
-}: PipelineNodeSelectionButtonProps) {
-  const { t } = useTranslation();
-  return (
-    <button
-      ref={setSelectionButtonRef}
-      type="button"
-      onClick={onSelect}
-      aria-label={`${t("workflows:selectStep")}: ${step.name}`}
-      aria-pressed={isSelected}
-      data-testid="workflow-step-select"
-      className={cn(
-        "flex items-center gap-2 rounded-lg border-2 px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        vertical ? "min-h-12 w-full max-w-none" : "min-h-12 min-w-[120px] max-w-[160px]",
-        !readOnly && "pl-9 pr-10",
-        readOnly && "min-w-0",
-        isSelected
-          ? "border-primary bg-primary/5"
-          : "border-border bg-card hover:border-primary/50",
-        isReplayCycleAffected && "border-dashed border-amber-500 ring-1 ring-amber-500/30",
-      )}
-    >
-      {step.is_start_step && (
-        <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span className="flex shrink-0 items-center justify-center rounded-full bg-amber-500 p-0.5 text-white">
-                <IconRosetteNumber1 className="h-3.5 w-3.5" aria-hidden="true" />
-              </span>
-            </TooltipTrigger>
-            <TooltipContent>{t("workflows:startStep")}</TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
-      )}
-      {isInvalidSessionTarget && <InvalidSessionTargetIndicator />}
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="flex min-w-0 items-center gap-1.5">
-          <span className={cn("h-3 w-3 shrink-0 rounded-full", step.color)} aria-hidden="true" />
-          <span className="truncate text-sm font-medium">{step.name}</span>
-        </span>
-        <StepCapabilityIcons
-          events={step.events}
-          agentProfileId={step.agent_profile_id}
-          fallback={
-            <span className="text-xs text-muted-foreground/50">
-              {t("workflows:transitionManual")}
-            </span>
-          }
-        />
-        {isReplayCycleAffected && (
-          <span
-            className="flex items-center gap-1 text-xs font-medium text-amber-700 dark:text-amber-300"
-            aria-label={t("workflows:stepIsPartOfReplayCycle", { stepName: step.name })}
-          >
-            <IconAlertTriangle className="size-3 shrink-0" aria-hidden="true" />
-            {t("workflows:cycle")}
-          </span>
-        )}
-      </span>
-      {isSelected && (
-        <IconCheck
-          className="h-4 w-4 shrink-0 text-primary"
-          aria-hidden="true"
-          data-testid="workflow-step-selected-indicator"
-        />
-      )}
-    </button>
-  );
-}
-
-function PipelineNode({
-  step,
-  isDirty,
-  isReplayCycleAffected,
-  isInvalidSessionTarget,
-  isSelected,
-  vertical,
-  setSelectionButtonRef,
-  onSelect,
-  onRemove,
-  readOnly = false,
-}: PipelineNodeProps) {
-  const { t } = useTranslation();
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: step.id,
-    disabled: readOnly,
-  });
-
-  const style = { transform: CSS.Transform.toString(transform), transition };
-
-  return (
-    <div
-      ref={setNodeRef}
-      style={style}
-      className={cn("group relative min-w-0", isDragging && "z-50 opacity-50")}
-      data-settings-dirty={isDirty}
-      data-workflow-replay-cycle={isReplayCycleAffected}
-      data-workflow-invalid-session-target={isInvalidSessionTarget}
-      data-settings-dirty-level="container"
-      data-testid={`workflow-step-node-${step.id}`}
-      data-step-id={step.id}
-    >
-      <PipelineNodeSelectionButton
-        step={step}
-        isReplayCycleAffected={isReplayCycleAffected}
-        isInvalidSessionTarget={isInvalidSessionTarget}
-        isSelected={isSelected}
-        vertical={vertical}
-        setSelectionButtonRef={setSelectionButtonRef}
-        onSelect={onSelect}
-        readOnly={readOnly}
-      />
-      {!readOnly && (
-        <button
-          type="button"
-          className="absolute left-0 top-1/2 flex h-7 w-7 -translate-y-1/2 cursor-grab items-center justify-center rounded text-muted-foreground/60 hover:bg-muted hover:text-foreground active:cursor-grabbing max-md:h-11 max-md:w-11 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
-          aria-label={t("workflows:reorderWorkflow", { name: step.name })}
-          data-testid="workflow-step-drag-handle"
-          {...attributes}
-          {...listeners}
-        >
-          <IconGripVertical className="h-3.5 w-3.5" aria-hidden="true" />
-        </button>
-      )}
-      {!readOnly && (
-        <button
-          type="button"
-          className="absolute right-0 top-1/2 hidden h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full bg-destructive text-destructive-foreground hover:bg-destructive/90 focus-visible:flex group-hover:flex [@media(pointer:coarse)]:flex max-md:h-11 max-md:w-11"
-          aria-label={t("workflows:deleteStep")}
-          data-testid="workflow-step-delete"
-          onClick={onRemove}
-        >
-          <IconTrash className="h-3.5 w-3.5" aria-hidden="true" />
-        </button>
-      )}
-    </div>
-  );
-}
-
 // --- Connector ---
 
-function PipelineConnector({
-  labelKey,
-  vertical = false,
-}: {
-  labelKey: string;
-  vertical?: boolean;
-}) {
-  const { t } = useTranslation();
+function PipelineConnector({ vertical = false }: { vertical?: boolean }) {
   if (vertical) {
     return (
       <div
-        className="flex items-center gap-2 py-1 pl-4"
+        className="flex h-6 items-stretch justify-center"
         data-testid="workflow-step-transition-connector"
+        data-flow-kind="ordered-sequence"
+        aria-hidden="true"
       >
-        <IconChevronRight
-          className="h-3 w-3 rotate-90 text-muted-foreground/60"
-          aria-hidden="true"
-        />
-        <span className="text-[10px] leading-none text-muted-foreground">{t(labelKey)}</span>
+        <span className="w-px bg-border" />
       </div>
     );
   }
   return (
-    <div className="flex flex-col items-center justify-center shrink-0 px-1">
-      <div className="flex items-center gap-0.5 text-muted-foreground/60">
-        <div className="w-4 h-px bg-border" />
-        <IconChevronRight className="h-3 w-3" />
-      </div>
-      <span className="text-[10px] text-muted-foreground/50 leading-none mt-0.5">
-        {t(labelKey)}
-      </span>
+    <div
+      className="flex w-4 shrink-0 items-center"
+      data-testid="workflow-step-transition-connector"
+      data-flow-kind="ordered-sequence"
+      aria-hidden="true"
+    >
+      <span className="h-px w-full bg-border" />
     </div>
   );
 }
@@ -321,11 +97,11 @@ function PipelineArea({
 }: PipelineAreaProps) {
   const { t } = useTranslation();
   return (
-    <div className={cn("px-1 py-2", vertical ? "w-full min-w-0" : "w-max max-w-none")}>
+    <div className={cn("min-w-full px-4 py-3", vertical ? "w-full" : "w-max max-w-none")}>
       <div
         className={cn(
           "min-w-0",
-          vertical ? "grid gap-1" : "flex w-max min-w-full items-center gap-0",
+          vertical ? "grid gap-0" : "flex w-max min-w-full items-center gap-0",
         )}
         role="list"
         data-testid="workflow-step-list"
@@ -336,19 +112,16 @@ function PipelineArea({
             className={cn("min-w-0", !vertical && "flex shrink-0 items-center")}
             role="listitem"
           >
-            {index > 0 && (
-              <PipelineConnector
-                labelKey={transitionLabelKey(steps[index - 1])}
-                vertical={vertical}
-              />
-            )}
-            <PipelineNode
+            {index > 0 && <PipelineConnector vertical={vertical} />}
+            <WorkflowPipelineNode
               step={step}
               isDirty={isWorkflowStepDirty(step, savedStepsById.get(step.id))}
               isReplayCycleAffected={affectedStepIds.has(step.id)}
               isInvalidSessionTarget={getWorkflowSessionTargetIssue(step, steps) !== undefined}
               isSelected={selectedStepId === step.id}
               vertical={vertical}
+              hasIncoming={index > 0}
+              hasOutgoing={index < steps.length - 1}
               setSelectionButtonRef={(node) => setSelectionButtonRef(step.id, node)}
               onSelect={() => onSelectStep(step.id)}
               onRemove={() => onRemoveStep(step.id)}
@@ -357,22 +130,24 @@ function PipelineArea({
           </div>
         ))}
       </div>
-      <button
-        ref={addStepButtonRef}
-        type="button"
-        onClick={readOnly ? undefined : onAddStep}
-        disabled={readOnly}
-        aria-label={t("workflows:addStep")}
-        data-testid="add-step-button"
-        className={cn(
-          controlSizingClassName(vertical ? "standard" : "icon"),
-          "flex shrink-0 cursor-pointer items-center justify-center rounded-lg border border-dashed border-border text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50",
-          vertical && "w-full justify-start gap-2 px-3",
-        )}
-      >
-        <IconPlus className="h-4 w-4" />
-        {vertical && t("workflows:addStep")}
-      </button>
+      <div className={cn("mt-2 flex", vertical ? "justify-stretch" : "justify-end")}>
+        <button
+          ref={addStepButtonRef}
+          type="button"
+          onClick={readOnly ? undefined : onAddStep}
+          disabled={readOnly}
+          aria-label={t("workflows:addStep")}
+          data-testid="add-step-button"
+          className={cn(
+            controlSizingClassName(vertical ? "standard" : "icon"),
+            "flex shrink-0 cursor-pointer items-center justify-center rounded-lg border border-dashed border-border text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50",
+            vertical && "w-full justify-start gap-2 px-3",
+          )}
+        >
+          <IconPlus className="h-4 w-4" />
+          {vertical && t("workflows:addStep")}
+        </button>
+      </div>
     </div>
   );
 }
@@ -458,7 +233,15 @@ function WorkflowPipelineOverview({
   );
 
   return (
-    <div className="min-w-0" data-testid="workflow-step-overview">
+    <div
+      className="min-w-0 rounded-xl border border-border/70 bg-background/70"
+      data-testid="workflow-step-overview"
+      style={{
+        backgroundImage:
+          "radial-gradient(circle, color-mix(in oklab, var(--muted-foreground) 18%, transparent) 0.8px, transparent 0.8px)",
+        backgroundSize: "16px 16px",
+      }}
+    >
       {isNarrow ? (
         sortedPipeline
       ) : (
@@ -497,7 +280,7 @@ function WorkflowPipelineEditorLayout({
         </div>
       ) : (
         <div
-          className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]"
+          className="grid min-w-0 items-start gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]"
           data-testid="workflow-step-editor-wide-layout"
         >
           {overview}

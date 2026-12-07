@@ -6,9 +6,11 @@ test.describe("Office task list on mobile", () => {
   test("searches, groups by priority, collapses a group, and opens a task", async ({
     testPage,
     apiClient,
+    officeApi,
     officeSeed,
   }) => {
     const token = `Mobile Group ${Date.now()}`;
+    const labelName = `mobile-${Date.now()}`;
     const highTask = await apiClient.createTask(officeSeed.workspaceId, `${token} High`, {
       workflow_id: officeSeed.workflowId,
       priority: "high",
@@ -17,7 +19,15 @@ test.describe("Office task list on mobile", () => {
       workflow_id: officeSeed.workflowId,
       priority: "low",
     });
+    const addedLabel = (await officeApi.addLabel(
+      officeSeed.workspaceId,
+      lowTask.id,
+      labelName,
+    )) as {
+      label: { color: string };
+    };
 
+    await testPage.setViewportSize({ width: 320, height: 800 });
     await testPage.goto("/office/tasks");
     await testPage.getByTestId("office-task-search").fill(token);
     await expect(testPage.getByTestId(`office-task-row-${highTask.id}`)).toBeVisible({
@@ -34,17 +44,42 @@ test.describe("Office task list on mobile", () => {
 
     const highGroup = testPage.getByTestId("office-task-group-priority-high");
     const lowGroup = testPage.getByTestId("office-task-group-priority-low");
+    const highHeader = highGroup.getByTestId("office-task-group-header-priority-high");
+    const chevronHitArea = highGroup.getByTestId(
+      "office-task-group-chevron-hit-area-priority-high",
+    );
     await expect(highGroup).toBeVisible();
+    await expect(highHeader).toHaveClass(/bg-muted\/75/);
+    await expect(highHeader).toHaveCSS("border-bottom-width", "0px");
     await expect(highGroup.getByTestId("office-task-group-count-priority-high")).toHaveText("1");
     await expect(lowGroup.getByTestId(`office-task-row-${lowTask.id}`)).toBeVisible();
+    const searchBox = await requireBox(testPage.getByTestId("office-task-search"), "task search");
+    const groupHeaderBox = await requireBox(highHeader, "priority group band");
+    expect(groupHeaderBox.y - (searchBox.y + searchBox.height)).toBeGreaterThanOrEqual(12);
+    const chevronBox = await requireBox(chevronHitArea, "group chevron hit area");
+    expect(chevronBox.width).toBeGreaterThanOrEqual(44);
+    expect(chevronBox.height).toBeGreaterThanOrEqual(44);
 
     await highGroup.getByTestId("office-task-group-toggle-priority-high").tap();
     await expect(highGroup.getByTestId(`office-task-row-${highTask.id}`)).toBeHidden();
     await expect(lowGroup.getByTestId(`office-task-row-${lowTask.id}`)).toBeVisible();
 
-    await lowGroup.locator("[data-office-task-open]").tap();
+    await testPage.getByTestId("office-task-search").clear();
+    const lowRow = lowGroup.getByTestId(`office-task-row-${lowTask.id}`);
+    const labelPreview = lowRow.getByTestId(`office-task-label-preview-${lowTask.id}`);
+    await expect(labelPreview).toContainText(labelName);
+    await expect(labelPreview.locator("[data-label-color]")).toHaveAttribute(
+      "data-label-color",
+      addedLabel.label.color,
+    );
+    expect((await requireBox(lowRow, "labeled phone task row")).height).toBeLessThanOrEqual(60);
+    await lowRow.locator("[data-office-task-open]").tap();
     await expect(testPage).toHaveURL(new RegExp(`/office/tasks/${lowTask.id}$`));
     await expect(testPage.getByTestId("office-task-title")).toHaveText(`${token} Low`);
+    await testPage.getByTestId("office-task-properties-trigger").tap();
+    const properties = testPage.getByTestId("office-task-properties-sheet");
+    await expect(properties).toBeVisible();
+    await expect(properties.getByTestId("labels-picker-trigger")).toContainText(labelName);
   });
 
   test("keeps narrow phone rows compact with touch-sized property controls", async ({

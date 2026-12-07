@@ -13,27 +13,71 @@ import { useTranslation } from "react-i18next";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { TaskRowProperties } from "./task-row-properties";
 import { STATUS_LABEL_KEYS } from "../lib/label-keys";
+import {
+  TASK_ROW_WIDE_GRID,
+  TASK_ROW_WIDE_GRID_COLUMNS,
+  TASK_ROW_WIDE_HIDDEN,
+  TASK_ROW_WIDE_VISIBLE,
+} from "./task-row-layout";
 
-type TaskLabel = { name: string; color: string } | string;
+type TaskLabel = { name: string; color?: string } | string;
 
-function TaskLabels({ labels }: { labels: unknown }) {
+function TaskLabelChip({
+  label,
+  compact = false,
+  testId,
+}: {
+  label: TaskLabel;
+  compact?: boolean;
+  testId?: string;
+}) {
+  const name = typeof label === "string" ? label : label.name;
+  const color = typeof label === "string" ? undefined : label.color;
+  return (
+    <span
+      data-testid={testId}
+      className={cn(
+        "inline-flex min-w-0 items-center truncate rounded-full border border-border/80 bg-background/70 font-medium text-foreground/80",
+        compact
+          ? "max-w-24 shrink gap-1 px-1 py-0 text-[10px] leading-4"
+          : "max-w-28 shrink-0 gap-1.5 px-1.5 py-0.5 text-[11px]",
+      )}
+    >
+      <span
+        className={cn("size-1.5 shrink-0 rounded-full", !color && "bg-muted-foreground/60")}
+        style={color ? { backgroundColor: color } : undefined}
+        data-label-color={color ?? "muted"}
+        aria-hidden="true"
+      />
+      <span className="min-w-0 truncate">{name}</span>
+    </span>
+  );
+}
+
+function TaskLabels({ labels, taskId }: { labels: unknown; taskId?: string }) {
   if (!Array.isArray(labels) || labels.length === 0) return null;
   return (
-    <span className="flex shrink-0 items-center gap-1 overflow-hidden">
-      {labels.map((label: TaskLabel) => {
-        const name = typeof label === "string" ? label : label.name;
-        const color = typeof label === "string" ? undefined : label.color;
-        return (
-          <span
-            key={name}
-            className="inline-flex max-w-28 truncate rounded-full px-2 py-0.5 text-xs font-medium"
-            style={color ? { backgroundColor: `${color}20`, color } : undefined}
-          >
-            {name}
-          </span>
-        );
-      })}
+    <span className="flex min-w-0 shrink-0 items-center gap-1 overflow-hidden">
+      {labels.map((label: TaskLabel, index: number) => (
+        <TaskLabelChip
+          key={`${typeof label === "string" ? label : label.name}-${index}`}
+          label={label}
+          testId={taskId ? `office-task-label-chip-${taskId}-${index}` : undefined}
+        />
+      ))}
     </span>
+  );
+}
+
+function TaskLabelPreview({ task }: { task: OfficeTask }) {
+  const firstLabel = Array.isArray(task.labels) ? task.labels[0] : undefined;
+  if (!firstLabel) return null;
+  return (
+    <TaskLabelChip
+      label={firstLabel as TaskLabel}
+      compact
+      testId={`office-task-label-preview-${task.id}`}
+    />
   );
 }
 
@@ -138,10 +182,11 @@ function TaskOpenButton({
             <TaskRowStatus task={task} compact />
             {isRunning && <ExecutionIndicator status={task.status} isRunning />}
             {task.identifier && (
-              <span className="truncate font-mono text-[10px] text-muted-foreground">
+              <span className="max-w-20 min-w-0 shrink truncate font-mono text-[10px] text-muted-foreground">
                 {task.identifier}
               </span>
             )}
+            <TaskLabelPreview task={task} />
           </span>
         </span>
       ) : (
@@ -166,6 +211,7 @@ function TaskOpenButton({
 function TaskRowContent({
   task,
   isMobile,
+  grouped,
   isRunning,
   selected,
   touchSized,
@@ -175,6 +221,7 @@ function TaskRowContent({
 }: {
   task: OfficeTask;
   isMobile: boolean;
+  grouped: boolean;
   isRunning: boolean;
   selected: boolean;
   touchSized: boolean;
@@ -203,9 +250,21 @@ function TaskRowContent({
   }
 
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-2">
-      <RunningStatus task={task} isRunning={isRunning} />
-      <div className="flex min-w-0 flex-1 items-center gap-2">
+    <div
+      className={cn(
+        "flex min-w-0 flex-1 items-center gap-2",
+        grouped && TASK_ROW_WIDE_GRID,
+        grouped && TASK_ROW_WIDE_GRID_COLUMNS,
+      )}
+    >
+      <div
+        data-testid={`office-task-row-column-title-${task.id}`}
+        className={cn(
+          "flex min-w-0 flex-1 items-center gap-2",
+          grouped && "@min-[64rem]:pl-[var(--office-task-row-indent)]",
+        )}
+      >
+        <RunningStatus task={task} isRunning={isRunning} />
         <TaskOpenButton
           task={task}
           selected={selected}
@@ -213,12 +272,28 @@ function TaskRowContent({
           isRunning={isRunning}
           onTaskOpen={onTaskOpen}
         />
-        <div className="max-w-[140px] min-w-0 shrink-0 overflow-hidden">
-          <TaskLabels labels={task.labels} />
-        </div>
       </div>
-      <TaskRowProperties task={task} onTaskPatch={onTaskPatch} touchSized={touchSized} />
-      <div className="flex shrink-0 items-center gap-2 @min-[46rem]:w-44">
+      <div
+        className={cn(
+          "max-w-[140px] min-w-0 shrink-0 overflow-hidden",
+          grouped && TASK_ROW_WIDE_HIDDEN,
+        )}
+      >
+        <TaskLabels labels={task.labels} />
+      </div>
+      <TaskRowProperties
+        task={task}
+        onTaskPatch={onTaskPatch}
+        touchSized={touchSized}
+        wideColumns={grouped}
+      />
+      <div
+        className={cn("hidden min-w-0 overflow-hidden", grouped && TASK_ROW_WIDE_VISIBLE)}
+        data-testid={`office-task-row-column-labels-${task.id}`}
+      >
+        <TaskLabels labels={task.labels} taskId={task.id} />
+      </div>
+      <div className="flex shrink-0 items-center gap-2 @min-[46rem]:w-44 @min-[64rem]:w-44">
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
           <ExecutionIndicator status={task.status} isRunning={isRunning} />
           {agentName && (
@@ -240,6 +315,7 @@ export function TaskRow({
   level,
   hasChildren,
   expanded,
+  grouped = false,
   onToggleExpand,
   agentName,
   selectedTaskId,
@@ -250,6 +326,7 @@ export function TaskRow({
   level: number;
   hasChildren: boolean;
   expanded: boolean;
+  grouped?: boolean;
   onToggleExpand: (id: string) => void;
   agentName?: string;
   selectedTaskId?: string | null;
@@ -273,9 +350,15 @@ export function TaskRow({
       className={cn(
         "flex min-h-10 items-center gap-2 px-4 py-1.5 text-sm transition-colors hover:bg-muted/40",
         isMobile && "min-h-12 gap-2 px-3 py-1",
+        grouped && "@min-[64rem]:!pl-4",
         selected && "bg-muted ring-1 ring-inset ring-primary/40",
       )}
-      style={{ paddingLeft: `${isMobile ? 12 + Math.min(level, 2) * 16 : 16 + level * 24}px` }}
+      style={
+        {
+          paddingLeft: `${isMobile ? 12 + Math.min(level, 2) * 16 : 16 + level * 24}px`,
+          "--office-task-row-indent": `${level * 24}px`,
+        } as React.CSSProperties
+      }
       data-selected={selected || undefined}
       onClick={handleClick}
       tabIndex={-1}
@@ -297,6 +380,7 @@ export function TaskRow({
       <TaskRowContent
         task={task}
         isMobile={isMobile}
+        grouped={grouped}
         isRunning={isRunning}
         selected={selected}
         touchSized={touchSized}

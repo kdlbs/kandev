@@ -60,8 +60,9 @@ See [UI-03 Office task list and board](plan.md#ui-03-office-task-list-and-board)
 
 ```text
 Desktop: [Search____] [New task] [Board icon | List icon] [Filter icon] [Display icon]
-         v High (2 loaded)                                       [+]
-           Send incident updates   [High] [Status portal] [...]
+         Title                    Priority  Project         Labels
+         v High (2 loaded)                                               [+]
+           Send incident updates  High      Status portal   [customer-facing]
 Phone:   [Search tasks________] [+] [View settings icon]
          v High (2) then title, status, and a Properties icon
          Board shows [In review 2 v]

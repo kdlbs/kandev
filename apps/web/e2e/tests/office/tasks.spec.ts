@@ -1,3 +1,4 @@
+import type { Locator, Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/office-fixture";
 import { officeTopbarTitle } from "../../helpers/office-topbar";
 import { waitForHttp } from "../../helpers/causal-waits";
@@ -8,6 +9,29 @@ import {
   requireBox,
 } from "../../helpers/layout-assertions";
 import { closeTaskListingPanel, openTaskListingPanel } from "../../helpers/task-listing-toolbar";
+
+async function assertGroupedColumnsAligned(page: Page, row: Locator, taskId: string) {
+  const pairs = [
+    [page.getByTestId("office-task-group-column-title"), row.locator("[data-office-task-open]")],
+    [
+      page.getByTestId("office-task-group-column-priority"),
+      row.getByTestId(`office-task-row-column-priority-${taskId}`),
+    ],
+    [
+      page.getByTestId("office-task-group-column-project"),
+      row.getByTestId(`office-task-row-column-project-${taskId}`),
+    ],
+    [
+      page.getByTestId("office-task-group-column-labels"),
+      row.getByTestId(`office-task-row-column-labels-${taskId}`),
+    ],
+  ] as const;
+  for (const [heading, field] of pairs) {
+    const headingBox = await requireBox(heading, "task column heading");
+    const fieldBox = await requireBox(field, "task row field");
+    expect(fieldBox.x).toBeCloseTo(headingBox.x, 0);
+  }
+}
 
 test.describe("Tasks (Issues)", () => {
   test("tasks list renders multiple persisted tasks, identifiers and newly created tasks after reload", async ({
@@ -144,11 +168,15 @@ test.describe("Tasks (Issues)", () => {
       workflow_id: workflowId,
       priority: "high",
     });
+    const labelName = `review-ready-${Date.now()}`;
+    const addedLabel = (await officeApi.addLabel(workspaceId, parent.id, labelName)) as {
+      label: { color: string };
+    };
     const child = await apiClient.createTask(workspaceId, "Check email templates", {
       workflow_id: workflowId,
       parent_id: parent.id,
     });
-    await apiClient.createTask(workspaceId, "Publish the incident guide", {
+    const lowPriorityTask = await apiClient.createTask(workspaceId, "Publish the incident guide", {
       workflow_id: workflowId,
       priority: "low",
     });
@@ -158,7 +186,7 @@ test.describe("Tasks (Issues)", () => {
     });
     expect(updated.status).toBe(200);
 
-    await testPage.setViewportSize({ width: 1180, height: 900 });
+    await testPage.setViewportSize({ width: 1600, height: 900 });
     await testPage.goto("/office/tasks");
     const display = await openTaskListingPanel(testPage, "display");
     await display.getByTestId("office-task-group-select").click();
@@ -166,16 +194,32 @@ test.describe("Tasks (Issues)", () => {
     await closeTaskListingPanel(testPage, "display");
 
     const group = testPage.getByTestId("office-task-group-priority-high");
+    const lowGroup = testPage.getByTestId("office-task-group-priority-low");
+    const groupHeader = group.getByTestId("office-task-group-header-priority-high");
+    const columnHeaders = testPage.getByTestId("office-task-group-column-headers");
     const parentRow = group.getByTestId(`office-task-row-${parent.id}`);
     const childRow = group.getByTestId(`office-task-row-${child.id}`);
     const disclosure = parentRow.getByRole("button", { name: "Collapse", exact: true });
     const title = parentRow.locator("[data-office-task-open]");
     const projectControl = parentRow.getByTestId("project-picker-trigger");
     const projectChevron = projectControl.locator("svg.tabler-icon-chevron-down");
+    const labelChip = parentRow.getByTestId(`office-task-label-chip-${parent.id}-0`);
 
+    await expect(columnHeaders).toBeVisible();
+    for (const column of ["title", "priority", "project", "labels"])
+      await expect(testPage.getByTestId(`office-task-group-column-${column}`)).toBeVisible();
+    await expect(group.getByTestId("office-task-group-name-priority-high")).toHaveText("High");
     await expect(childRow).toBeVisible();
+    await expect(groupHeader).toHaveClass(/bg-muted\/75/);
+    await expect(groupHeader).toHaveCSS("border-bottom-width", "0px");
     await expect(group).toHaveCSS("border-left-width", "0px");
     await expect(parentRow).toHaveCSS("border-radius", "0px");
+    await expect(labelChip).toContainText(labelName);
+    await expect(labelChip).toHaveClass(/border-border\/80/);
+    await expect(labelChip.locator("[data-label-color]")).toHaveAttribute(
+      "data-label-color",
+      addedLabel.label.color,
+    );
     expect((await requireBox(parentRow, "compact parent row")).height).toBeLessThanOrEqual(42);
     await assertVerticalCentersAligned(disclosure, title, "parent disclosure and title");
     await expectLocatorContainedBy(projectChevron, projectControl, "project chevron");
@@ -186,6 +230,19 @@ test.describe("Tasks (Issues)", () => {
       "child project",
     );
     expect(parentProject.x).toBeCloseTo(childProject.x, 0);
+    const highPriorityLabel = parentRow.getByTestId("priority-picker-trigger").getByText("High", {
+      exact: true,
+    });
+    const lowPriorityLabel = lowGroup
+      .getByTestId(`office-task-row-${lowPriorityTask.id}`)
+      .getByTestId("priority-picker-trigger")
+      .getByText("Low", { exact: true });
+    expect((await requireBox(highPriorityLabel, "high priority label")).x).toBeCloseTo(
+      (await requireBox(lowPriorityLabel, "low priority label")).x,
+      0,
+    );
+
+    await assertGroupedColumnsAligned(testPage, parentRow, parent.id);
 
     await disclosure.click();
     await expect(childRow).toBeHidden();

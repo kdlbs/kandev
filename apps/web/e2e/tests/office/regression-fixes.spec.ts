@@ -1,4 +1,7 @@
 import { test, expect } from "../../fixtures/office-fixture";
+import { waitForHttp } from "../../helpers/causal-waits";
+import { requireBox } from "../../helpers/layout-assertions";
+import { closeTaskListingPanel, openTaskListingPanel } from "../../helpers/task-listing-toolbar";
 
 /**
  * Regression net for fixes shipped after the office lifecycle work
@@ -109,7 +112,7 @@ test.describe("Office regression net", () => {
     expect(fetched).toBeTruthy();
   });
 
-  test("task detail page renders the topbar breadcrumb", async ({
+  test("task detail renders its breadcrumb and starts at the title", async ({
     testPage,
     apiClient,
     officeSeed,
@@ -122,6 +125,10 @@ test.describe("Office regression net", () => {
     const task = await apiClient.createTask(officeSeed.workspaceId, "Topbar visible task", {
       workflow_id: officeSeed.workflowId,
     });
+    const updated = await apiClient.rawRequest("PATCH", `/api/v1/office/tasks/${task.id}`, {
+      status: "in_review",
+    });
+    expect(updated.ok).toBe(true);
 
     await testPage.goto(`/office/tasks/${task.id}`);
 
@@ -136,6 +143,13 @@ test.describe("Office regression net", () => {
         name: /^Tasks$/,
       }),
     ).toBeVisible();
+    const detail = testPage.getByTestId("office-simple-task-detail");
+    const body = detail.getByTestId("office-task-body-content");
+    await expect(body.getByTestId("office-task-title")).toHaveText("Topbar visible task");
+    const detailBounds = await requireBox(detail, "Office detail");
+    const bodyBounds = await requireBox(body, "Office task content");
+    expect(bodyBounds.y - detailBounds.y).toBeLessThanOrEqual(2);
+    await expect(detail.getByTestId("status-picker-trigger")).toContainText("In Review");
   });
 
   test("agent detail page renders an initials avatar (no generic robot icon)", async ({
@@ -206,15 +220,22 @@ test.describe("Office regression net", () => {
     // client-side re-filter in use-tasks-tree.ts's matchesFilters
     // compared the raw status again and dropped the task a second time.
     await testPage.getByTestId("task-listing-view-list").click();
-    await testPage.getByTestId("task-listing-filter-button").click();
-    await testPage
+    const filter = await openTaskListingPanel(testPage, "filter");
+    const checkbox = filter
       .getByTestId("office-task-filter-controls")
-      .getByRole("checkbox", {
-        name: "Todo",
-        exact: true,
-      })
-      .click();
-    await testPage.keyboard.press("Escape");
+      .getByRole("checkbox", { name: "Todo", exact: true });
+    const [saved] = await Promise.all([
+      waitForHttp(testPage, "PATCH", /\/api\/v1\/user\/settings$/, {
+        predicate: (response) => Boolean(response.request().postDataJSON().office_task_filters),
+      }),
+      checkbox.check(),
+    ]);
+    expect(saved.ok()).toBe(true);
+    await closeTaskListingPanel(testPage, "filter");
     await expect(testPage.getByText(title)).toBeVisible({ timeout: 10_000 });
+    const reset = await apiClient.rawRequest("PATCH", "/api/v1/user/settings", {
+      office_task_filters: { workspace_id: officeSeed.workspaceId, statuses: [] },
+    });
+    expect(reset.ok).toBe(true);
   });
 });

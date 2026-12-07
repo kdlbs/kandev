@@ -27,7 +27,6 @@ import { QuorumStatusBadge } from "./components/quorum-status-badge";
 
 type OfficeTaskDetailHeaderProps = {
   task: Task;
-  activeHold: TreeHold | null;
   isMobile: boolean;
   touchSized: boolean;
   surface: "page" | "peek";
@@ -36,7 +35,6 @@ type OfficeTaskDetailHeaderProps = {
 
 export function OfficeTaskDetailHeader({
   task,
-  activeHold,
   isMobile,
   touchSized,
   surface,
@@ -48,26 +46,112 @@ export function OfficeTaskDetailHeader({
     else router.push("/office/tasks");
   };
 
+  if (surface !== "peek" && !isMobile && !onClose) return null;
+
   return (
-    <header className="shrink-0 border-b border-border bg-background px-4 py-2 md:px-6">
+    <header className="shrink-0 bg-background px-4 py-2 md:px-6">
       {surface === "peek" ? (
-        <PeekHeader task={task} onClose={close} />
+        <PeekHeader task={task} onClose={close} touchSized={touchSized} />
       ) : (
-        (isMobile || onClose) && <BackToTasksHeader touchSized={touchSized} onClose={close} />
+        <BackToTasksHeader touchSized={touchSized} onClose={close} />
       )}
-      <TaskStatusSummary
-        task={task}
-        activeHold={activeHold}
-        isMobile={isMobile}
-        touchSized={touchSized}
-        showProperties={isMobile || surface === "peek"}
-        showIdentifier={surface !== "peek"}
-      />
     </header>
   );
 }
 
-function PeekHeader({ task, onClose }: { task: Task; onClose: () => void }) {
+type OfficeTaskDetailMetadataProps = {
+  task: Task;
+  activeHold: TreeHold | null;
+  isMobile: boolean;
+  touchSized: boolean;
+  surface: "page" | "peek";
+};
+
+export function OfficeTaskDetailMetadata({
+  task,
+  activeHold,
+  isMobile,
+  touchSized,
+  surface,
+}: OfficeTaskDetailMetadataProps) {
+  const { t } = useTranslation();
+  const compact = isMobile || surface === "peek";
+  const identifier = surface === "page" ? task.identifier : "";
+
+  if (!compact && !identifier && !activeHold) return null;
+
+  return (
+    <div className="mt-1 space-y-1" data-testid="office-task-status-summary">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        {compact && (
+          <span className="inline-flex min-w-0 items-center gap-1.5 text-sm font-medium">
+            <StatusIcon status={task.status} />
+            {t(STATUS_LABEL_KEYS[normalizeTaskStatus(task.status)])}
+          </span>
+        )}
+        {identifier && (
+          <TaskIdentifier identifier={identifier} copy={!compact} touchSized={touchSized} />
+        )}
+        {compact && task.projectName && (
+          <Badge variant="outline" className="max-w-[40%] truncate">
+            {task.projectName}
+          </Badge>
+        )}
+        {activeHold && (
+          <ResponsiveBadge touchSized={touchSized}>
+            {t(activeHold.mode === "pause" ? "task:paused" : "task:cancelledTree")}
+          </ResponsiveBadge>
+        )}
+        {compact && <TaskPropertiesDrawer task={task} touchSized={touchSized} />}
+      </div>
+      {compact && (
+        <div className="flex min-w-0 flex-wrap items-center gap-1 empty:hidden [&_[data-testid=pending-approval-badge]]:max-w-full [&_[data-testid=pending-approval-badge]]:whitespace-normal [&_[data-testid=quorum-status-badge]]:max-w-full [&_[data-testid=quorum-status-badge]]:whitespace-normal">
+          <QuorumStatusBadge task={task} />
+          <PendingApprovalBadge task={task} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TaskIdentifier({
+  identifier,
+  copy,
+  touchSized,
+}: {
+  identifier: string;
+  copy: boolean;
+  touchSized: boolean;
+}) {
+  const { t } = useTranslation();
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1 font-mono text-xs text-muted-foreground">
+      {identifier}
+      {copy && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className={touchSized ? "size-11 cursor-pointer" : "size-7 cursor-pointer"}
+          aria-label={t("task:copyIdentifier")}
+          onClick={() => void copyToClipboard(identifier)}
+        >
+          <IconCopy className="size-4" aria-hidden="true" />
+        </Button>
+      )}
+    </span>
+  );
+}
+
+function PeekHeader({
+  task,
+  onClose,
+  touchSized,
+}: {
+  task: Task;
+  onClose: () => void;
+  touchSized: boolean;
+}) {
   const { t } = useTranslation();
   return (
     <div
@@ -79,7 +163,7 @@ function PeekHeader({ task, onClose }: { task: Task; onClose: () => void }) {
         <Link
           href={`/office/tasks/${encodeURIComponent(task.id)}`}
           data-testid="office-task-open-full"
-          className="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+          className={`inline-flex cursor-pointer items-center gap-1 rounded text-xs text-muted-foreground hover:bg-muted hover:text-foreground ${touchSized ? "min-h-11 px-3" : "min-h-7 px-2"}`}
         >
           <IconExternalLink className="size-3.5" />
           {t("common:openFullPage")}
@@ -88,7 +172,7 @@ function PeekHeader({ task, onClose }: { task: Task; onClose: () => void }) {
           type="button"
           variant="ghost"
           size="icon"
-          className="size-7 cursor-pointer"
+          className={`${touchSized ? "size-11" : "size-7"} cursor-pointer`}
           aria-label={t("common:close")}
           data-testid="office-task-peek-close"
           onClick={onClose}
@@ -103,7 +187,7 @@ function PeekHeader({ task, onClose }: { task: Task; onClose: () => void }) {
 function BackToTasksHeader({ touchSized, onClose }: { touchSized: boolean; onClose: () => void }) {
   const { t } = useTranslation();
   return (
-    <div className="mb-2 flex min-h-10 items-center" data-testid="office-task-page-header">
+    <div className="flex min-h-10 items-center" data-testid="office-task-page-header">
       <Button
         type="button"
         variant="ghost"
@@ -126,7 +210,7 @@ function TaskPropertiesDrawer({ task, touchSized }: { task: Task; touchSized: bo
         <Button
           type="button"
           variant="outline"
-          className={`cursor-pointer whitespace-nowrap px-3 ${touchSized ? "min-h-11" : "h-7 min-h-7 text-xs"}`}
+          className={`ml-auto shrink-0 cursor-pointer whitespace-nowrap px-3 ${touchSized ? "min-h-11" : "h-7 min-h-7 text-xs"}`}
           data-testid="office-task-properties-trigger"
         >
           {t("task:properties")}
@@ -158,70 +242,6 @@ function TaskPropertiesDrawer({ task, touchSized }: { task: Task; touchSized: bo
         </div>
       </DrawerContent>
     </Drawer>
-  );
-}
-
-function TaskStatusSummary({
-  task,
-  activeHold,
-  isMobile,
-  touchSized,
-  showProperties,
-  showIdentifier,
-}: {
-  task: Task;
-  activeHold: TreeHold | null;
-  isMobile: boolean;
-  touchSized: boolean;
-  showProperties: boolean;
-  showIdentifier: boolean;
-}) {
-  const { t } = useTranslation();
-  const status = normalizeTaskStatus(task.status);
-  return (
-    <div
-      className="flex min-w-0 flex-wrap items-center gap-2"
-      data-testid="office-task-status-summary"
-    >
-      <StatusIcon status={task.status} />
-      <span className="min-w-0 text-sm font-medium">{t(STATUS_LABEL_KEYS[status])}</span>
-      {showIdentifier && (
-        <span className="shrink-0 font-mono text-xs text-muted-foreground">{task.identifier}</span>
-      )}
-      {task.projectName && (
-        <Badge variant="outline" className="max-w-[40%] truncate">
-          {task.projectName}
-        </Badge>
-      )}
-      {activeHold?.mode === "pause" && (
-        <ResponsiveBadge touchSized={isMobile}>{t("task:paused")}</ResponsiveBadge>
-      )}
-      {activeHold?.mode === "cancel" && (
-        <ResponsiveBadge touchSized={isMobile}>{t("task:cancelledTree")}</ResponsiveBadge>
-      )}
-      {isMobile && (
-        <div className="flex min-w-0 flex-wrap items-center gap-1 [&_[data-testid=pending-approval-badge]]:max-w-full [&_[data-testid=pending-approval-badge]]:whitespace-normal [&_[data-testid=quorum-status-badge]]:max-w-full [&_[data-testid=quorum-status-badge]]:whitespace-normal">
-          <QuorumStatusBadge task={task} />
-          <PendingApprovalBadge task={task} />
-        </div>
-      )}
-      <div className="ml-auto flex shrink-0 items-center gap-1">
-        {showProperties ? (
-          <TaskPropertiesDrawer task={task} touchSized={touchSized} />
-        ) : (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="size-7 cursor-pointer"
-            aria-label={t("task:copyIdentifier")}
-            onClick={() => void copyToClipboard(task.identifier)}
-          >
-            <IconCopy className="size-4" />
-          </Button>
-        )}
-      </div>
-    </div>
   );
 }
 

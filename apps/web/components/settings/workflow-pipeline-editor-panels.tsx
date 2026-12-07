@@ -57,8 +57,11 @@ export function StepConfigHeader({
 }: StepConfigHeaderProps) {
   const { t } = useTranslation();
   return (
-    <div className="flex flex-col gap-3 border-b border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+    <div className="space-y-3 border-b border-border px-4 py-3">
+      <div className="space-y-1.5">
+        <Label htmlFor={`${step.id}-name`} className="text-xs text-muted-foreground">
+          {t("workflows:stepNamePlaceholder")}
+        </Label>
         <Input
           id={`${step.id}-name`}
           value={localName}
@@ -69,9 +72,22 @@ export function StepConfigHeader({
           }}
           placeholder={t("workflows:stepNamePlaceholder")}
           disabled={readOnly}
-          className={settingsControlClassName("w-full sm:max-w-[240px]")}
+          className={settingsControlClassName("w-full")}
           data-settings-dirty={!savedStep || localName !== savedStep.name}
         />
+      </div>
+      <div className="space-y-1.5">
+        <Label className="text-xs text-muted-foreground">{t("workflows:agentProfile")}</Label>
+        <WorkflowStepAgentProfileSelector
+          step={step}
+          savedStep={savedStep}
+          steps={steps}
+          onUpdate={onUpdate}
+          onRestoreSource={onRestoreSource}
+          readOnly={readOnly}
+        />
+      </div>
+      <div className="flex items-center justify-between gap-3">
         <Select
           value={step.color}
           onValueChange={(value) => {
@@ -81,7 +97,7 @@ export function StepConfigHeader({
           disabled={readOnly}
         >
           <SelectTrigger
-            className={settingsControlClassName("w-full sm:w-[120px]")}
+            className={settingsControlClassName("w-[120px]")}
             data-settings-dirty={isWorkflowStepValueDirty(step, savedStep, (item) => item.color)}
           >
             <SelectValue placeholder={t("workflows:color")} />
@@ -97,27 +113,19 @@ export function StepConfigHeader({
             ))}
           </SelectContent>
         </Select>
-        <WorkflowStepAgentProfileSelector
-          step={step}
-          savedStep={savedStep}
-          steps={steps}
-          onUpdate={onUpdate}
-          onRestoreSource={onRestoreSource}
-          readOnly={readOnly}
-        />
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={onRemove}
+          disabled={readOnly}
+          className={settingsActionClassName(
+            "cursor-pointer text-destructive hover:text-destructive",
+          )}
+        >
+          <IconTrash className="mr-1 h-3.5 w-3.5" />
+          {t("workflows:delete")}
+        </Button>
       </div>
-      <Button
-        type="button"
-        variant="ghost"
-        onClick={onRemove}
-        disabled={readOnly}
-        className={settingsActionClassName(
-          "self-end cursor-pointer text-destructive hover:text-destructive sm:self-auto",
-        )}
-      >
-        <IconTrash className="h-3.5 w-3.5 mr-1" />
-        {t("workflows:delete")}
-      </Button>
     </div>
   );
 }
@@ -469,7 +477,7 @@ export function StepTransitionsSection({
           {t("workflows:transitions")}
         </Label>
       </div>
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <TurnStartSelect
           step={step}
           savedStep={savedStep}

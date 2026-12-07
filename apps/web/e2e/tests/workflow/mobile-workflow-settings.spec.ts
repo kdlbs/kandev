@@ -319,7 +319,7 @@ test.describe("Workflow settings on mobile", () => {
     await page.goto(seedData.workspaceId);
 
     const card = await page.findWorkflowCard("E2E Workflow");
-    const nameInput = card.locator("input").first();
+    const nameInput = card.getByTestId("workflow-edit-name-input");
     await nameInput.fill("Mobile Workflow Draft");
     await expect(page.floatingSave).toBeVisible();
     await expect(nameInput).toHaveAttribute("data-settings-dirty", "true");
@@ -328,7 +328,7 @@ test.describe("Workflow settings on mobile", () => {
     const viewportWidth = await testPage.evaluate(() => window.innerWidth);
     const controls = [
       page.addWorkflowButton,
-      card.locator("input").first(),
+      card.getByTestId("workflow-edit-name-input"),
       page.workflowAgentProfileSelect(card),
       page.deleteWorkflowButton(card),
       page.floatingSave.getByRole("button", { name: "Save changes" }),

@@ -20,9 +20,9 @@ requirements:
 `useIssueData` and `useTaskOptimisticHelpers` in the Office task route remain the task data and edit owners.
 Extract the shared detail content for the selected task from the route wrapper.
 Render one simple task body at a time. Use `OfficeSimplePane`, `TaskProperties`, and `ChatActivityTabs` for the shared controls.
-Place one editable title in the body. The shell uses the task identifier when available.
+Place one editable title at the start of the body. The shell uses the task identifier when available. Put identifier copy and hold indicators near the title.
 
-Use the current review status summary and pending decision controls.
+Use the status control in the full desktop Properties rail. Put compact status and the Properties action near the title on phones and in the task preview. Keep pending decisions visible and preserve the separate execution indicator.
 Keep the blocker-aware subtask stepper as the subtask list when it applies.
 Move secondary tree commands into the task menu and use their existing confirmations.
 Preserve the visible workspace pause control.
@@ -53,11 +53,11 @@ Parent grouping uses the direct relationship and presents flat rows so it does n
 When a referenced parent is unavailable, use an unavailable label without fetching unauthorized properties.
 Use explicit Unassigned, No project, and No parent groups for records with absent values.
 Key collapse state by workspace, field, and group identity.
-Use a continuous list with single horizontal dividers. Align group and subtask disclosures beside their titles, and use indentation to identify children.
-Keep the desktop project control within its column so the picker arrow stays clear of activity metadata.
+Use full-width muted group headings with space above the bands and a tight leading inset. Separate task rows with light dividers. Put the group count beside its label and indent subtasks.
+On wide lists, align the property headings and row fields. Show labels as outlined chips with colored dots. Keep the project arrow within its field.
 
 Use the standard task property pickers and Office update path for priority and project changes.
-On phones, keep the title and status in the row and expose its property pickers through a touch-sized icon.
+On phones, keep the title and status in the row. Show the first label beside the status when one exists. Expose row property pickers through a touch-sized icon.
 Keep the row's focus target after regrouping. Reuse its optimistic rollback and authoritative data refresh.
 Opening Add task uses `NewTaskDialog`, the existing task submission, and valid group defaults.
 Use defaults for a fresh draft and preserve an existing draft. Show required fields before submission.

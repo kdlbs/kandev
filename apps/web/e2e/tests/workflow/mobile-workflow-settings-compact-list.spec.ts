@@ -36,7 +36,7 @@ test.describe("Workflow settings compact list on mobile", () => {
 
     await row.tap();
     await expect(card).toHaveAttribute("data-expanded", "true");
-    await expect(card.locator("input").first()).toBeVisible();
+    await expect(card.getByTestId("workflow-edit-name-input")).toBeVisible();
     expect(
       await testPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
     ).toBe(false);

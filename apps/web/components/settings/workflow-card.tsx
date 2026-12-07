@@ -219,9 +219,10 @@ function WorkflowNameField({
   "workflow" | "savedWorkflow" | "onUpdateWorkflow" | "readOnly" | "isImproveWorkspace"
 >) {
   const { t } = useTranslation();
+  const nameInputId = `workflow-name-${workflow.id}`;
   return (
     <div className="flex-1 space-y-1.5">
-      <Label className="flex items-center gap-2">
+      <Label htmlFor={nameInputId} className="flex items-center gap-2">
         <span>{t("workflows:workflowName")}</span>
         {readOnly && workflow.source === "github" && (
           <WorkflowSyncedBadge sourcePath={workflow.source_path} />
@@ -235,6 +236,8 @@ function WorkflowNameField({
         )}
       </Label>
       <Input
+        id={nameInputId}
+        data-testid="workflow-edit-name-input"
         value={workflow.name}
         onChange={(e) => onUpdateWorkflow({ name: e.target.value })}
         disabled={readOnly}
@@ -308,6 +311,24 @@ function WorkflowCardBody({
 
   return (
     <>
+      <div className="space-y-2">
+        <Label>{t("workflows:workflowSteps")}</Label>
+        {workflowLoading ? (
+          <div className="text-sm text-muted-foreground">{t("workflows:loadingWorkflowSteps")}</div>
+        ) : (
+          <WorkflowPipelineEditor
+            steps={workflowSteps}
+            savedSteps={savedWorkflowSteps}
+            diagnostics={diagnostics}
+            onUpdateStep={stepActions.handleUpdateWorkflowStep}
+            onAddStep={stepActions.handleAddWorkflowStep}
+            onRemoveStep={stepActions.handleRemoveWorkflowStep}
+            onReorderSteps={stepActions.handleReorderWorkflowSteps}
+            readOnly={mutationPending || readOnly}
+            onSessionConfigResolutionPendingChange={onSessionConfigResolutionPendingChange}
+          />
+        )}
+      </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Label>{t("workflows:workflowDetails")}</Label>
         {!compact && <WorkflowTasksLink workflow={workflow} />}
@@ -345,24 +366,6 @@ function WorkflowCardBody({
         readOnly={readOnly}
         onUpdate={onAutoApproveForkCIChange}
       />
-      <div className="space-y-2">
-        <Label>{t("workflows:workflowSteps")}</Label>
-        {workflowLoading ? (
-          <div className="text-sm text-muted-foreground">{t("workflows:loadingWorkflowSteps")}</div>
-        ) : (
-          <WorkflowPipelineEditor
-            steps={workflowSteps}
-            savedSteps={savedWorkflowSteps}
-            diagnostics={diagnostics}
-            onUpdateStep={stepActions.handleUpdateWorkflowStep}
-            onAddStep={stepActions.handleAddWorkflowStep}
-            onRemoveStep={stepActions.handleRemoveWorkflowStep}
-            onReorderSteps={stepActions.handleReorderWorkflowSteps}
-            readOnly={mutationPending || readOnly}
-            onSessionConfigResolutionPendingChange={onSessionConfigResolutionPendingChange}
-          />
-        )}
-      </div>
     </>
   );
 }

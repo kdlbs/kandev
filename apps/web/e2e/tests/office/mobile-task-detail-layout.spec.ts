@@ -33,6 +33,17 @@ test.describe("Office task detail on mobile", () => {
     const title = testPage.getByTestId("office-task-title");
     await expect(title).toHaveText("Mobile Full Width Task");
     await expect(title).toHaveCount(1);
+    const body = testPage.getByTestId("office-task-body-content");
+    const statusSummary = body.getByTestId("office-task-status-summary");
+    await expect(statusSummary).toBeVisible();
+    const titleBox = await title.boundingBox();
+    const statusSummaryBox = await statusSummary.boundingBox();
+    expect(titleBox).not.toBeNull();
+    expect(statusSummaryBox).not.toBeNull();
+    expect(statusSummaryBox!.y).toBeGreaterThanOrEqual(titleBox!.y + titleBox!.height);
+    const propertiesTrigger = statusSummary.getByTestId("office-task-properties-trigger");
+    await expect(propertiesTrigger).toBeVisible();
+    expect((await propertiesTrigger.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
     await expect(testPage.getByTestId("office-task-description")).toContainText(
       "This description uses the full task content width.",
     );
@@ -46,7 +57,7 @@ test.describe("Office task detail on mobile", () => {
     await testPage.keyboard.press("Escape");
 
     const viewportWidth = await testPage.evaluate(() => window.innerWidth);
-    const contentBox = await testPage.getByTestId("office-task-body-content").boundingBox();
+    const contentBox = await body.boundingBox();
     expect(contentBox).not.toBeNull();
     expect(contentBox!.width).toBeGreaterThan(viewportWidth * 0.8);
     expect(contentBox!.x).toBeGreaterThanOrEqual(0);
@@ -60,7 +71,6 @@ test.describe("Office task detail on mobile", () => {
     }));
     expect(documentWidth.scroll).toBeLessThanOrEqual(documentWidth.client);
 
-    const propertiesTrigger = testPage.getByTestId("office-task-properties-trigger");
     await propertiesTrigger.tap();
     const propertiesSheet = testPage.getByTestId("office-task-properties-sheet");
     await expect(propertiesSheet).toBeVisible();
@@ -123,12 +133,31 @@ test.describe("Office task detail on mobile", () => {
     expect(reviewStatus.ok).toBe(true);
 
     await testPage.goto(`/office/tasks/${task.id}`);
-    const summary = testPage.getByTestId("pending-approval-badge");
+    const body = testPage.getByTestId("office-task-body-content");
+    const title = body.getByTestId("office-task-title");
+    const statusSummary = body.getByTestId("office-task-status-summary");
+    await expect(statusSummary).toBeVisible({ timeout: 10_000 });
+    await expect(statusSummary).toContainText(/In Review/i);
+    const titleBox = await title.boundingBox();
+    const statusSummaryBox = await statusSummary.boundingBox();
+    expect(titleBox).not.toBeNull();
+    expect(statusSummaryBox).not.toBeNull();
+    expect(statusSummaryBox!.y).toBeGreaterThanOrEqual(titleBox!.y + titleBox!.height);
+    const summary = statusSummary.getByTestId("pending-approval-badge");
     await expect(summary).toBeVisible({ timeout: 10_000 });
     await expect(summary).toContainText(/awaiting approval/i);
     const sheet = testPage.getByTestId("office-task-properties-sheet");
     await expect(sheet).toBeHidden();
-    await testPage.getByTestId("office-task-properties-trigger").tap();
+    const propertiesTrigger = statusSummary.getByTestId("office-task-properties-trigger");
+    const [propertiesBox, badgeBox] = await Promise.all([
+      propertiesTrigger.boundingBox(),
+      summary.boundingBox(),
+    ]);
+    expect(propertiesBox).not.toBeNull();
+    expect(badgeBox).not.toBeNull();
+    expect(propertiesBox!.height).toBeGreaterThanOrEqual(44);
+    expect(propertiesBox!.y + propertiesBox!.height).toBeLessThanOrEqual(badgeBox!.y);
+    await propertiesTrigger.tap();
     const sheetBox = await sheet.boundingBox();
     expect(sheetBox).not.toBeNull();
     const pickerBox = await sheet.getByTestId("status-picker-trigger").boundingBox();

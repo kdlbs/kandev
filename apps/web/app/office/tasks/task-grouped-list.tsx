@@ -1,6 +1,13 @@
 "use client";
 
-import { IconChevronDown, IconPlus } from "@tabler/icons-react";
+import {
+  IconChevronDown,
+  IconFlag3,
+  IconFolder,
+  IconHierarchy2,
+  IconPlus,
+  IconUser,
+} from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { cn } from "@/lib/utils";
 import type { OfficeTask, TaskGroupBy } from "@/lib/state/slices/office/types";
@@ -10,6 +17,9 @@ import { TaskRow } from "./task-row";
 import { useTranslation } from "react-i18next";
 import { OFFICE_TASK_CREATION_STATUSES } from "../components/new-task-draft";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { PRIORITY_OPTIONS } from "@/components/task/simple/components/priority-picker";
+import { StatusIcon } from "./status-icon";
+import { TASK_ROW_WIDE_GRID_COLUMNS, TASK_ROW_WIDE_VISIBLE } from "./task-row-layout";
 
 type GroupedTaskListProps = {
   groups: OfficeTaskGroup[];
@@ -39,8 +49,74 @@ function loadedCountLabel(
   return hasMore ? t("office:taskGroupCountLoaded", { count }) : String(count);
 }
 
+function GroupFieldIcon({
+  groupBy,
+  value,
+}: {
+  groupBy: Exclude<TaskGroupBy, "none">;
+  value: string;
+}) {
+  if (groupBy === "status") return <StatusIcon status={value} className="shrink-0" />;
+  if (groupBy === "priority") {
+    const priority = PRIORITY_OPTIONS.find((option) => option.value === value);
+    if (priority) {
+      const Icon = priority.icon;
+      return (
+        <span className="inline-flex shrink-0" aria-hidden="true">
+          <Icon className={cn("size-4", priority.iconClass)} />
+        </span>
+      );
+    }
+    return <IconFlag3 className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />;
+  }
+
+  const className = "size-4 shrink-0 text-muted-foreground";
+  switch (groupBy) {
+    case "assignee":
+      return <IconUser className={className} aria-hidden="true" />;
+    case "project":
+      return <IconFolder className={className} aria-hidden="true" />;
+    case "parent":
+      return <IconHierarchy2 className={className} aria-hidden="true" />;
+  }
+}
+
+function TaskGroupColumnHeaders() {
+  const { t } = useTranslation();
+  return (
+    <div
+      className={cn(
+        "hidden items-center gap-2 px-4 text-[10px] font-medium uppercase tracking-wide text-muted-foreground",
+        TASK_ROW_WIDE_VISIBLE,
+      )}
+      data-testid="office-task-group-column-headers"
+    >
+      <span className="size-4 shrink-0" aria-hidden="true" />
+      <div className={cn("grid min-w-0 flex-1 gap-2", TASK_ROW_WIDE_GRID_COLUMNS)}>
+        <div className="min-w-0 pl-6">
+          <span className="block truncate" data-testid="office-task-group-column-title">
+            {t("common:title")}
+          </span>
+        </div>
+        <span className="truncate" data-testid="office-task-group-column-priority">
+          {t("office:priority")}
+        </span>
+        <span className="truncate" data-testid="office-task-group-column-project">
+          {t("office:project")}
+        </span>
+        <span className="truncate" data-testid="office-task-group-column-labels">
+          {t("task:labels")}
+        </span>
+        <span aria-hidden="true" />
+      </div>
+    </div>
+  );
+}
+
 function TaskGroupHeader({
   group,
+  groupBy,
+  groupValue,
   testGroupKey,
   collapsed,
   hasMore,
@@ -49,6 +125,8 @@ function TaskGroupHeader({
   onAddTask,
 }: {
   group: OfficeTaskGroup;
+  groupBy: Exclude<TaskGroupBy, "none">;
+  groupValue: string;
   testGroupKey: string;
   collapsed: boolean;
   hasMore: boolean;
@@ -62,9 +140,10 @@ function TaskGroupHeader({
   const disclosureSlot = touchSized ? "size-11" : "size-4";
   return (
     <div
+      data-testid={`office-task-group-header-${testGroupKey}`}
       className={cn(
-        "flex min-h-9 items-center gap-2 bg-muted/30 px-4",
-        touchSized && "min-h-12 px-3",
+        "flex min-h-10 items-center gap-2 rounded-sm bg-muted/75 px-2.5",
+        touchSized && "min-h-12 px-1",
       )}
     >
       <button
@@ -79,15 +158,25 @@ function TaskGroupHeader({
         )}
         onClick={onToggle}
       >
-        <span className={cn("inline-flex shrink-0 items-center justify-center", disclosureSlot)}>
+        <span
+          className={cn("inline-flex shrink-0 items-center justify-center", disclosureSlot)}
+          data-testid={`office-task-group-chevron-hit-area-${testGroupKey}`}
+        >
           <IconChevronDown
             className={cn("size-4 transition-transform", collapsed && "-rotate-90")}
             aria-hidden="true"
+            data-testid={`office-task-group-chevron-${testGroupKey}`}
           />
         </span>
-        <span className="min-w-0 truncate text-sm font-medium">{group.label}</span>
+        <GroupFieldIcon groupBy={groupBy} value={groupValue} />
         <span
-          className="shrink-0 text-xs text-muted-foreground"
+          className="min-w-0 truncate text-sm font-medium"
+          data-testid={`office-task-group-name-${testGroupKey}`}
+        >
+          {group.label}
+        </span>
+        <span
+          className="shrink-0 rounded-full bg-background/70 px-1.5 py-0.5 text-[10px] tabular-nums text-muted-foreground"
           data-testid={`office-task-group-count-${testGroupKey}`}
         >
           {loadedCountLabel(group.count, hasMore, t)}
@@ -126,56 +215,62 @@ export function TaskGroupedList({
   onAddTask,
 }: GroupedTaskListProps) {
   return (
-    <div className="divide-y divide-border/70" data-testid={`office-task-grouped-list-${groupBy}`}>
-      {groups.map((group) => {
-        const collapsed = collapsedGroupKeys.has(group.key);
-        const testGroupKey = group.key.replace(/[^a-zA-Z0-9_-]/g, "-");
-        const validCreationStatus = OFFICE_TASK_CREATION_STATUSES.some(
-          (status) => status === group.value,
-        );
-        const canAdd =
-          !group.key.includes("parent:unavailable") &&
-          (groupBy !== "status" || validCreationStatus) &&
-          (groupBy !== "priority" || group.value !== "none");
-        return (
-          <section
-            key={group.key}
-            className="min-w-0"
-            data-testid={`office-task-group-${testGroupKey}`}
-          >
-            <TaskGroupHeader
-              group={group}
-              testGroupKey={testGroupKey}
-              collapsed={collapsed}
-              hasMore={hasMore}
-              canAdd={canAdd}
-              onToggle={() => onToggleGroup(group.key)}
-              onAddTask={onAddTask}
-            />
-            {!collapsed && (
-              <div
-                id={`office-task-group-content-${testGroupKey}`}
-                className="divide-y divide-border border-t border-border/70"
-              >
-                {group.nodes.map((node) => (
-                  <TaskRow
-                    key={node.task.id}
-                    task={node.task}
-                    level={node.level}
-                    hasChildren={node.hasChildren}
-                    expanded={expandedTaskIds.has(node.task.id)}
-                    onToggleExpand={onToggleTaskExpand}
-                    agentName={nodeAgentName(node, agentMap)}
-                    selectedTaskId={selectedTaskId}
-                    onOpenTask={onOpenTask}
-                    onTaskPatch={onTaskPatch}
-                  />
-                ))}
-              </div>
-            )}
-          </section>
-        );
-      })}
+    <div className="@container min-w-0 pt-4" data-testid={`office-task-grouped-list-${groupBy}`}>
+      <TaskGroupColumnHeaders />
+      <div className="space-y-3 @min-[64rem]:mt-3">
+        {groups.map((group) => {
+          const collapsed = collapsedGroupKeys.has(group.key);
+          const testGroupKey = group.key.replace(/[^a-zA-Z0-9_-]/g, "-");
+          const validCreationStatus = OFFICE_TASK_CREATION_STATUSES.some(
+            (status) => status === group.value,
+          );
+          const canAdd =
+            !group.key.includes("parent:unavailable") &&
+            (groupBy !== "status" || validCreationStatus) &&
+            (groupBy !== "priority" || group.value !== "none");
+          return (
+            <section
+              key={group.key}
+              className="min-w-0"
+              data-testid={`office-task-group-${testGroupKey}`}
+            >
+              <TaskGroupHeader
+                group={group}
+                groupBy={groupBy}
+                groupValue={group.value}
+                testGroupKey={testGroupKey}
+                collapsed={collapsed}
+                hasMore={hasMore}
+                canAdd={canAdd}
+                onToggle={() => onToggleGroup(group.key)}
+                onAddTask={onAddTask}
+              />
+              {!collapsed && (
+                <div
+                  id={`office-task-group-content-${testGroupKey}`}
+                  className="divide-y divide-border/70"
+                >
+                  {group.nodes.map((node) => (
+                    <TaskRow
+                      key={node.task.id}
+                      task={node.task}
+                      level={node.level}
+                      hasChildren={node.hasChildren}
+                      expanded={expandedTaskIds.has(node.task.id)}
+                      grouped
+                      onToggleExpand={onToggleTaskExpand}
+                      agentName={nodeAgentName(node, agentMap)}
+                      selectedTaskId={selectedTaskId}
+                      onOpenTask={onOpenTask}
+                      onTaskPatch={onTaskPatch}
+                    />
+                  ))}
+                </div>
+              )}
+            </section>
+          );
+        })}
+      </div>
     </div>
   );
 }

@@ -1313,7 +1313,7 @@ A workflow sets task steps, prompts, agent profiles, session rules, and automati
 - Choose **Custom** to set step prompts, agent profiles, session behavior, auto-start actions, transitions, and WIP limits.
 - Keep a **Review** or **Do nothing** step when a person must approve the work.
 
-Select a workflow step to edit its agent, instructions, or transitions. On a phone, use **Back** to return to the step list with your draft. Select **Save changes** in workflow settings to apply the edits.
+The workflow opens to its steps first. Select a step card to edit its agent, instructions, or transitions in the panel. On a phone, select the step from the list and use **Back** to return with your draft. Select **Save changes** in workflow settings to apply the edits.
 
 Use **View tasks** on a saved workflow to open the task list for that workflow.
 

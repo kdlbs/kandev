@@ -82,7 +82,7 @@ test.describe("Workflow settings", () => {
     expect(helpBox!.x - (labelBox!.x + labelBox!.width)).toBeLessThanOrEqual(12);
   });
 
-  test("shows the selected step inspector beside its overview and primary controls first", async ({
+  test("shows the ordered steps before workflow details with a focused inspector", async ({
     testPage,
     seedData,
   }) => {
@@ -95,6 +95,7 @@ test.describe("Workflow settings", () => {
     const layout = card.getByTestId("workflow-step-editor-wide-layout");
     const overview = layout.getByTestId("workflow-step-overview");
     const inspector = layout.getByTestId("workflow-step-inspector");
+    const workflowName = card.getByTestId("workflow-edit-name-input");
     const [overviewBox, inspectorBox] = await Promise.all([
       overview.boundingBox(),
       inspector.boundingBox(),
@@ -103,9 +104,30 @@ test.describe("Workflow settings", () => {
     expect(overviewBox).not.toBeNull();
     expect(inspectorBox).not.toBeNull();
     expect(inspectorBox!.x).toBeGreaterThanOrEqual(overviewBox!.x + overviewBox!.width - 1);
-    await expect(
-      page.stepNodeByName(card, selected.name).getByTestId("workflow-step-select"),
-    ).toHaveAttribute("aria-pressed", "true");
+    expect(inspectorBox!.width).toBeGreaterThanOrEqual(400);
+    await expect(page.stepNodes(card)).toHaveCount(4);
+    expect(
+      await overview
+        .locator('[data-slot="scroll-area-viewport"]')
+        .evaluate((element) => element.scrollWidth > element.clientWidth + 1),
+    ).toBe(false);
+    await expect(workflowName).toBeVisible();
+    expect(
+      await card.evaluate((element) => {
+        const steps = element.querySelector('[data-testid="workflow-step-overview"]');
+        const details = element.querySelector('[data-testid="workflow-edit-name-input"]');
+        return Boolean(
+          steps &&
+          details &&
+          (steps.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+        );
+      }),
+    ).toBe(true);
+    const selectedButton = page
+      .stepNodeByName(card, selected.name)
+      .getByTestId("workflow-step-select");
+    await expect(selectedButton).toHaveAttribute("aria-pressed", "true");
+    await expect(selectedButton.getByTestId("workflow-step-selected-indicator")).toBeVisible();
     await expect(panel.getByTestId("workflow-step-instructions")).toBeVisible();
     await expect(panel.getByTestId("workflow-step-transitions")).toBeVisible();
     await expect(panel.getByTestId("workflow-step-advanced-settings")).toBeVisible();
@@ -259,7 +281,10 @@ test.describe("Workflow settings", () => {
     const card = await page.findWorkflowCard("Template Test Workflow");
     await expect(card).toBeVisible();
     await expect(card).toHaveAttribute("data-settings-dirty", "true");
-    await expect(card.locator("input").first()).toHaveAttribute("data-settings-dirty", "true");
+    await expect(card.getByTestId("workflow-edit-name-input")).toHaveAttribute(
+      "data-settings-dirty",
+      "true",
+    );
     await expect(page.stepNodeByName(card, "Backlog")).toHaveAttribute(
       "data-settings-dirty",
       "true",
@@ -296,8 +321,8 @@ test.describe("Workflow settings", () => {
     // Custom workflows get default steps (Todo, In Progress, Review, Done)
     await expect(card.getByText("Todo")).toBeVisible();
     await expect(card.getByText("In Progress")).toBeVisible();
-    await expect(card.getByText("Review")).toBeVisible();
-    await expect(card.getByText("Done")).toBeVisible();
+    await expect(page.stepNodeByName(card, "Review")).toBeVisible();
+    await expect(page.stepNodeByName(card, "Done")).toBeVisible();
 
     await page.saveChanges();
     await page.goto(seedData.workspaceId);
@@ -510,7 +535,7 @@ test.describe("Workflow settings", () => {
     // Cancel — step should still exist
     await page.stepDeleteDialog.getByRole("button", { name: "Cancel" }).click();
     await expect(page.stepDeleteDialog).not.toBeVisible();
-    await expect(card.getByText("Review")).toBeVisible();
+    await expect(page.stepNodeByName(card, "Review")).toBeVisible();
 
     // Delete again and confirm
     await page.clickDeleteStepButton(card, "Review");
@@ -559,7 +584,7 @@ test.describe("Workflow settings", () => {
     await page.goto(seedData.workspaceId);
 
     const card = await page.findWorkflowCard(workflow.name);
-    const nameInput = card.locator("input").first();
+    const nameInput = card.getByTestId("workflow-edit-name-input");
     await nameInput.fill("Manually Saved Workflow Name");
 
     await expect(nameInput).toHaveAttribute("data-settings-dirty", "true");
@@ -632,7 +657,7 @@ test.describe("Workflow settings", () => {
     await expect(descriptionInput).toHaveValue("Old description");
 
     // Local, unsaved edit to a different field (name) — must survive the cross-tab sync below.
-    const nameInput = card.locator("input").first();
+    const nameInput = card.getByTestId("workflow-edit-name-input");
     await nameInput.fill("Unsaved local name");
     await expect(nameInput).toHaveAttribute("data-settings-dirty", "true");
 
@@ -767,8 +792,8 @@ test.describe("Seed protection", () => {
     await page.goto(seedData.workspaceId);
     const kanbanCard = await page.findWorkflowCard("My Kanban");
     await expect(kanbanCard).toBeVisible();
-    await expect(kanbanCard.getByText("Backlog")).toBeVisible();
-    await expect(kanbanCard.getByText("Review")).toBeVisible();
+    await expect(page.stepNodeByName(kanbanCard, "Backlog")).toBeVisible();
+    await expect(page.stepNodeByName(kanbanCard, "Review")).toBeVisible();
 
     const prCard = await page.findWorkflowCard("My PR Review");
     await expect(prCard).toBeVisible();

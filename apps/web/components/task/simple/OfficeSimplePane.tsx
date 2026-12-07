@@ -17,7 +17,7 @@ import { Button } from "@kandev/ui/button";
 import { Label } from "@kandev/ui/label";
 import { Switch } from "@kandev/ui/switch";
 import { TaskProperties } from "./task-properties";
-import { OfficeTaskDetailHeader } from "./office-task-detail-header";
+import { OfficeTaskDetailHeader, OfficeTaskDetailMetadata } from "./office-task-detail-header";
 import { OfficeTaskMobileActions } from "./office-task-mobile-actions";
 import { ChatActivityTabs } from "./chat-activity-tabs";
 import { ExecutionIndicator } from "@/app/office/components/execution-indicator";
@@ -539,7 +539,6 @@ export function OfficeSimplePane({
       <div className="flex h-full min-h-0 flex-col" data-testid="office-simple-task-detail">
         <OfficeTaskDetailHeader
           task={task}
-          activeHold={activeHold}
           isMobile={isMobile}
           touchSized={touchSized}
           surface={surface}
@@ -552,13 +551,20 @@ export function OfficeSimplePane({
             data-testid="office-task-body-content"
             className="flex-1 min-w-0 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:p-6"
           >
+            <TaskTitleEditable taskId={task.id} title={task.title} />
+            <OfficeTaskDetailMetadata
+              task={task}
+              activeHold={activeHold}
+              isMobile={isMobile}
+              touchSized={touchSized}
+              surface={surface}
+            />
             {task.executionPolicy && (
               <StageProgressBar
                 executionPolicy={task.executionPolicy}
                 executionState={task.executionState}
               />
             )}
-            <TaskTitleEditable taskId={task.id} title={task.title} />
             <h2 className="mt-6 text-sm font-semibold">{t("task:description2")}</h2>
             <TaskDescriptionEditable
               taskId={task.id}

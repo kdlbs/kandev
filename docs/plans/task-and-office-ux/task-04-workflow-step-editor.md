@@ -28,7 +28,7 @@ Keep the compact workflows list and make the step editor the focus of an open wo
 ## In scope
 
 - Keep workspace and per-workflow actions reachable. Use Add workflow as the primary page command.
-- Show steps with the selected step's agent, instructions, and transitions in an adjacent editor.
+- Show steps before workflow-wide fields. Use connected step cards in a dotted work area and show the selected step's agent, instructions, and transitions in an adjacent editor.
 - Use a vertical step list and full-height editor on phones. Reuse the route save provider.
 - Link to Tasks scoped to the current workflow. Preserve workflow-card and settings-search links.
 
@@ -47,7 +47,7 @@ Keep the compact workflows list and make the step editor the focus of an open wo
 See [UI-04 Workflow settings](plan.md#ui-04-workflow-settings) and the acceptance IDs above.
 
 ```text
-Desktop: Backlog > Work > [Review] > Done | Agent
+Desktop: [Backlog]──[Work]──[Review]──[Done] | Agent
         [View tasks]                      | Instructions
                                           | Transitions
                                           | Advanced

@@ -97,6 +97,7 @@ describe("WorkflowCompactRow", () => {
     const button = screen.getByRole("button", { name: "Show or hide details for Development" });
     expect(button.getAttribute("aria-expanded")).toBe("true");
     expect(button.getAttribute("aria-controls")).toBe("workflow-body-wf-1");
+    expect(within(button).queryByTestId("workflow-compact-steps")).toBeNull();
   });
 
   it("describes the ordered steps, count, profile, and status", () => {

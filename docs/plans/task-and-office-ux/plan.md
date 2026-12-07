@@ -108,7 +108,7 @@ Assignee                  Morgan
 Project            Status portal
 ```
 
-In the full desktop detail, properties can use a right rail.
+In the full desktop detail, the title starts the brief and status is in the right rail.
 On phones, the task body and properties sheet each scroll within their own surface.
 See `AC-OFFICE-TASK-WORKSPACE-001.1` through `001.6`.
 
@@ -137,15 +137,16 @@ See `AC-UI-TASK-VIEW-CONTROLS-001.1` through `001.5` and `002.1` through `002.4`
 
 ### UI-03 Office task list and board
 
-Open this view from Office Tasks. The current Group by Priority control leaves a flat list.
-The new layout shows groups with their own Add task actions and readable phone rows.
+Open this view from Office Tasks. Tinted group headers contain the collapse and Add actions.
+Wide lists align the task properties in columns and display labels as outlined chips.
 
 ```text
 Desktop
 Tasks [Search_______] [New task] [Board icon | List icon] [Filter icon] [Display icon]
-v High (2 loaded)                                      [+]
-  Send incident updates             [High] [Status portal] [...]
-  Review access rules               [High] [Status portal] [...]
+Title                          Priority    Project         Labels
+v High (2 loaded)                                                  [+]
+  Send incident updates        High        Status portal   [customer-facing]
+  Review access rules          High        Status portal
 > Medium (3 loaded)
 [Load more]
 
@@ -162,15 +163,15 @@ See `AC-OFFICE-TASK-WORKSPACE-002.1` through `002.8`.
 
 ### UI-04 Workflow settings
 
-Open Development from workspace Workflows. The current editor expands step fields below the pipeline.
-The new layout gives direct access to one step's settings.
+Open Development from workspace Workflows. The step cards show the workflow order.
+Selecting a card opens that step's settings.
 
 ```text
 Desktop
 Workflows              [Add workflow] [...]
 Development  Backlog > Work > Review > Done
 --------------------------------------------
-Backlog > Work > [Review] > Done | Review
+ [Backlog]──[Work]──[Review]──[Done] | Review
 View tasks                     | Agent         [Reviewer v]
                                | Instructions  [           ]
                                | Transitions
@@ -325,6 +326,8 @@ Managed Playwright passed 153 desktop and 62 phone cases, including the targeted
 The specification and public documentation checks passed. The PR documentation validator accepted all eight work orders.
 The review follow-up passed 54 targeted unit tests, 48 desktop browser cases, and 41 phone browser cases.
 The compact-list follow-up passed 20 targeted unit tests, 36 desktop browser cases, and 22 phone browser cases.
+After bringing in workspace view preferences from main, 34 focused unit tests passed. A fresh phone browser restored the saved project filter from the server.
+The grouped table, title-first task detail, and step editor refinements passed 80 focused unit tests, 84 desktop browser cases, and 21 phone browser cases.
 The screenshot pairs and reviewer links are recorded in work order 08 and the PR.
 
 ## Risks

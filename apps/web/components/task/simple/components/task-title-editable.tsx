@@ -119,7 +119,7 @@ export function TaskTitleEditable({ taskId, title }: TaskTitleEditableProps) {
       <h1
         data-testid="office-task-title"
         tabIndex={0}
-        className="text-xl font-semibold mt-4 rounded-sm outline-none focus-visible:ring-[2px] focus-visible:ring-ring/35"
+        className="text-xl font-semibold rounded-sm outline-none focus-visible:ring-[2px] focus-visible:ring-ring/35"
         onDoubleClick={activate}
         onKeyDown={handleHeadingKeyDown}
       >
@@ -157,7 +157,7 @@ function TitleInput({
   const isInvalid = trimmedDraft.length === 0;
 
   return (
-    <div className="mt-4">
+    <div>
       <Input
         ref={inputRef}
         data-testid="office-task-title-input"
