@@ -66,23 +66,23 @@ func TestAdditionalAgentStateSpecsMatchRecordedDeliveries(t *testing.T) {
 	}
 }
 
-func TestOpenCodeStateSpecQualifiesBothFamiliesIndependently(t *testing.T) {
+func TestOpenCodeStateSpecKeepsDurableStateGated(t *testing.T) {
 	spec := StateSpecFor(NewOpenCodeACP())
 	if spec == nil {
 		t.Fatal("opencode-acp has no state spec")
 	}
-	if !spec.Qualified || spec.StateSubdir != "xdg-data" || spec.StateEnvVar != "XDG_DATA_HOME" {
+	if spec.Qualified || spec.StateSubdir != "xdg-data" || spec.StateEnvVar != "XDG_DATA_HOME" {
 		t.Fatalf("opencode state spec = %#v", spec)
 	}
 	if !spec.DurableSafe(StateDeliveryLLMProxy) || spec.DurableSafe(StateDeliveryAPIKey) {
 		t.Fatalf("opencode deliveries = %v", spec.DurableSafeDeliveries)
 	}
 	v1, ok := spec.RuntimeVariantFor("v1")
-	if !ok || !v1.Qualified || v1.RuntimePackage != "opencode-ai" || v1.MinRuntimeVersion != "1.19.6" {
+	if !ok || v1.Qualified || v1.RuntimePackage != "opencode-ai" || v1.MinRuntimeVersion != "1.19.6" {
 		t.Fatalf("opencode v1 variant = %#v, %v", v1, ok)
 	}
 	v2, ok := spec.RuntimeVariantFor("v2")
-	if !ok || !v2.Qualified || v2.RuntimePackage != "@opencode/cli" || v2.MinRuntimeVersion != "2.4.2" {
+	if !ok || v2.Qualified || v2.RuntimePackage != "@opencode/cli" || v2.MinRuntimeVersion != "2.4.2" {
 		t.Fatalf("opencode v2 variant = %#v, %v", v2, ok)
 	}
 	if _, ok := spec.RuntimeVariantFor("v3"); ok {

@@ -892,9 +892,14 @@ func (m *Manager) resolveManagedRuntimeCommandOptions(
 
 // proxyRuntimeEvidence converts the effective command selection into the
 // exact package or native identity that proxy admission must prove.
-func proxyRuntimeEvidence(agentConfig agents.Agent, options agents.CommandOptions) agents.AgentProxyRuntimeEvidence {
+func proxyRuntimeEvidence(
+	agentConfig agents.Agent,
+	options agents.CommandOptions,
+	runtime agentruntime.Runtime,
+) agents.AgentProxyRuntimeEvidence {
 	evidence := agents.AgentProxyRuntimeEvidence{Family: string(options.ManagedRuntimeFamily)}
-	if options.ManagedRuntimeSource == managedruntime.OpenCodeSourceNative || options.NativeRuntimeVersionEvidence != "" {
+	if runtime == agentruntime.RuntimeStandalone &&
+		(options.ManagedRuntimeSource == managedruntime.OpenCodeSourceNative || options.NativeRuntimeVersionEvidence != "") {
 		evidence.Native = true
 		evidence.Version = options.NativeRuntimeVersionEvidence
 		return evidence
@@ -1699,7 +1704,7 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 		)
 		logOpenCodePluginEligibility(m.logger, pluginSkipReason, pluginRuntimeOptions)
 	}
-	proxyEvidence := proxyRuntimeEvidence(agentConfig, pluginRuntimeOptions)
+	proxyEvidence := proxyRuntimeEvidence(agentConfig, pluginRuntimeOptions, rt.Name())
 	if err := validateLLMProxyAdapterRuntime(reqWithWorktree.LLMProxy, agentConfig, proxyEvidence); err != nil {
 		return nil, nil, nil, err
 	}

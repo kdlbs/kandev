@@ -134,8 +134,8 @@ production qualification floor must come from an executed passing version.
 | Codex ACP, `@agentclientprotocol/codex-acp` at candidate `>=2.12.1` with its bundled Codex | ACP `authenticate(gateway)`, `/openai` and one registered OpenAI-compatible `/gateway/<id>` | ACP resume/load, `CODEX_HOME` and default `.codex`. Check the ephemeral TOML setting, rollouts, SQLite, auth files, and debug logs. |
 | Codex app-server, candidate `>=0.172.0` | Native app-server, `OPENAI_BASE_URL` and local bearer via `OPENAI_API_KEY`, same OpenAI and gateway cases | `thread/list`, `thread/resume`, `turn/start` and `CODEX_HOME`. Check managed settings, restored thread, and both config/auth locations. |
 | Claude ACP, candidate `>=0.109.0` | Bundled Claude SDK, `/anthropic`, prefix-only `ANTHROPIC_BASE_URL` plus `ANTHROPIC_AUTH_TOKEN` | ACP resume/load, `CLAUDE_CONFIG_DIR`, default Claude state, JSONL projects, and credentials/MCP stores. Check exact Messages path and auth. |
-| OpenCode V1, `opencode-ai` candidate `>=1.19.6` | `/opencode/openai` and `/opencode/anthropic`, V1 provider options and indirect env | Same-family ACP native ID, `XDG_DATA_HOME`, default data and config, SQLite and WAL. |
-| OpenCode V2, `@opencode/cli` candidate `>=2.4.2` | Same route families, V2 provider settings and actual plugin composition | Same-family ACP native ID with V2 selected, independent data and auth-store audit. OAuth bootstrap keeps its own rules. |
+| OpenCode V1, `opencode-ai` candidate `>=1.19.6` | `/opencode/openai` and `/opencode/anthropic`, V1 provider options and indirect env | Proxy qualified. Durable `XDG_DATA_HOME` gated pending an MCP OAuth store control. |
+| OpenCode V2, `@opencode/cli` candidate `>=2.4.2` | Same route families, V2 provider settings and actual plugin composition | Proxy qualified. Durable `XDG_DATA_HOME` gated pending an MCP OAuth store control. OAuth bootstrap keeps its own rules. |
 | OMP, observed native version | `omp acp`, OpenAI and Anthropic plus one registered gateway, home-relative `PI_CONFIG_DIR` and indirect `models.yml` key | ACP resume/load, `PI_CODING_AGENT_DIR` input and effective XDG session path, isolated config overlay and default OMP stores. |
 
 A failed or unavailable row remains gated. If one adapter flag would admit
@@ -241,7 +241,7 @@ record for every row, and Task 08 uses Task 07's qualified matrix.
   `x-api-key` contract, and the Codex gateway case preserved its registered
   base path. OpenCode V2 ran the real V2 runtime and plugin layer and waited
   for plugin readiness. The mount namespace confines absolute temp writes to the audited case root, and OpenCode declarations use the staged candidate version. The final run-scoped matrix
-  `run-1796612182420-1cb606050ba0` reported `failed: false`, exact route
+  `run-1796613352345-beaba356f0d8` reported `failed: false`, exact route
   sets, and all required checks.
 - Streaming controls prove buffered text and missing completion fail closed.
   The scanner follows and checks symlinks, fails on unauditable stores, and

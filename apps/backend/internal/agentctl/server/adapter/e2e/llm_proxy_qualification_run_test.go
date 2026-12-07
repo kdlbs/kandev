@@ -460,6 +460,9 @@ func collectQualificationTurn(
 	if !collector.waitForComplete(ctx, promptGeneration) {
 		t.Fatalf("qualification turn did not report a completion event for prompt generation %d", promptGeneration)
 	}
+	if fixture.terminalTimedOut(generation) {
+		t.Fatalf("qualification turn completed after a terminal gate timeout")
+	}
 	events := collector.snapshot()
 	AssertNoErrors(t, events)
 	return events

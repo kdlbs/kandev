@@ -132,7 +132,7 @@ Implemented on 2026-12-06.
   catalogue and asserts a nonzero runner exit without a PR.
 - Ran the qualification run block locally with a staged catalogue and all
   enabled rows. The final run-scoped matrix
-  `run-1796612182420-1cb606050ba0` passed Codex ACP, Claude, and both
+  `run-1796613352345-beaba356f0d8` passed Codex ACP, Claude, and both
   OpenCode families with exact route sets and required checks. OMP remains
   outside the npm updater and is optional/gated.
 - `node --test scripts/update-agent-runtime-pins.test.mjs`,

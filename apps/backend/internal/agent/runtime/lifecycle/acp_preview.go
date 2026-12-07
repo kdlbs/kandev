@@ -55,7 +55,7 @@ func (m *Manager) buildPromotedAgentCommand(
 	if err != nil {
 		return agentCommands{}, false, err
 	}
-	if err := validateLLMProxyAdapterRuntime(req.LLMProxy, agentConfig, proxyRuntimeEvidence(agentConfig, options)); err != nil {
+	if err := validateLLMProxyAdapterRuntime(req.LLMProxy, agentConfig, proxyRuntimeEvidence(agentConfig, options, runtime)); err != nil {
 		return agentCommands{}, false, err
 	}
 	if req.LLMProxy != nil {

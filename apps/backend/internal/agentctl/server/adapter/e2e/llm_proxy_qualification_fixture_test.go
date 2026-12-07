@@ -128,6 +128,12 @@ func (f *qualificationFixture) waitTerminal(generation int) bool {
 	if disabled || gate == nil {
 		return true
 	}
+	f.mu.Lock()
+	timedOut := gate.timedOut
+	f.mu.Unlock()
+	if timedOut {
+		return false
+	}
 	select {
 	case <-gate.ch:
 		f.mu.Lock()
@@ -456,5 +462,19 @@ func TestLLMProxyQualificationBufferedTextFailsClosed(t *testing.T) {
 	}
 	if !fixture.terminalTimedOut(1) {
 		t.Fatal("buffered-text gate timeout was not recorded")
+	}
+	second, err := http.NewRequest(http.MethodPost, proxy.Endpoint()+"/openai/responses", strings.NewReader(`{"model":"gpt-4o-mini","input":[]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	second.Header.Set("Authorization", "Bearer "+env[llmproxyserver.EnvToken])
+	secondResp, err := qualificationHTTPClient().Do(second)
+	if err != nil {
+		t.Fatalf("retry buffered-text proxy: %v", err)
+	}
+	defer func() { _ = secondResp.Body.Close() }()
+	retryBody, _ := io.ReadAll(secondResp.Body)
+	if bytes.Contains(retryBody, []byte("response.completed")) {
+		t.Fatal("retry after a timed-out stream released a terminal event")
 	}
 }

@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	brokerllm "github.com/kandev/kandev/internal/agent/llmproxy"
 	llmproxyserver "github.com/kandev/kandev/internal/agentctl/llmproxy"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
 	llmproxytypes "github.com/kandev/kandev/internal/agentctl/types/llmproxy"
@@ -348,7 +349,7 @@ func qualificationRouteSpec(routeID string) (qualificationRouteContract, bool) {
 		}, true
 	case strings.HasPrefix(routeID, "/gateway/"):
 		return qualificationRouteContract{
-			ID: routeID, Provider: llmproxytypes.ProviderOpenAI,
+			ID: routeID, Provider: llmproxytypes.ProviderGateway,
 			AuthKind: llmproxytypes.AuthBearer, VersionPrefix: "/v1",
 			BasePath: "/qualification-gateway",
 		}, true
@@ -385,6 +386,7 @@ func installQualificationProxy(
 	if !ok {
 		t.Fatalf("unsupported qualification route %q", routeID)
 	}
+	assertQualificationRouteContract(t, contract)
 	fixture.startGeneration(generation, upstreamKey, contract.AuthKind)
 	roots := x509.NewCertPool()
 	roots.AddCert(fixture.server.Certificate())
@@ -420,4 +422,44 @@ func installQualificationProxy(
 		t.Fatalf("install qualification binding generation %d: %v", generation, err)
 	}
 	return proxy, owner
+}
+
+func assertQualificationRouteContract(t *testing.T, contract qualificationRouteContract) {
+	t.Helper()
+	registry, err := brokerllm.NewBuiltinRegistry(nil)
+	if err != nil {
+		t.Fatalf("build production route registry: %v", err)
+	}
+	if strings.HasPrefix(contract.ID, "/gateway/") {
+		entry := brokerllm.RegistryEntry{
+			ID:               contract.ID,
+			Provider:         llmproxytypes.ProviderGateway,
+			UpstreamURL:      "https://gateway.qualification.invalid" + contract.BasePath,
+			AllowedAuthKinds: []llmproxytypes.AuthKind{contract.AuthKind},
+			DefaultAuthKind:  contract.AuthKind,
+			VersionPrefix:    contract.VersionPrefix,
+		}
+		if err := registry.RegisterGateway(entry); err != nil {
+			t.Fatalf("register qualification gateway route: %v", err)
+		}
+	}
+	route, auth, err := registry.Lookup(contract.ID, contract.AuthKind)
+	if err != nil {
+		t.Fatalf("resolve production route %s: %v", contract.ID, err)
+	}
+	if route.Entry.Provider != contract.Provider || route.Entry.VersionPrefix != contract.VersionPrefix || auth != contract.AuthKind {
+		t.Fatalf("fixture contract %s/%s/%s does not match production %s/%s/%s",
+			contract.Provider, contract.AuthKind, contract.VersionPrefix,
+			route.Entry.Provider, auth, route.Entry.VersionPrefix)
+	}
+}
+
+func TestQualificationRouteContractsMatchProduction(t *testing.T) {
+	for _, routeID := range []string{"/openai", "/anthropic", "/opencode/openai", "/opencode/anthropic", "/gateway/qualification"} {
+		contract, ok := qualificationRouteSpec(routeID)
+		if !ok {
+			t.Fatalf("missing qualification contract for %s", routeID)
+		}
+		assertQualificationRouteContract(t, contract)
+	}
 }

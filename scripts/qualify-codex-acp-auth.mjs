@@ -80,11 +80,17 @@ function compareStableVersions(left, right) {
 
 function installRuntime(root) {
   const installDir = path.join(root, "install");
+  const installHome = path.join(root, "install-home");
   fs.mkdirSync(installDir, { recursive: true });
+  fs.mkdirSync(installHome, { recursive: true });
+  const installEnv = isolatedEnvironment(installHome, {
+    npm_config_cache: path.join(root, "npm-cache"),
+    CI: "1",
+  });
   const install = spawnSync(
     "npm",
     ["install", "--prefix", installDir, "--no-audit", "--no-fund", `${packageName}@${version}`],
-    { stdio: "inherit", env: process.env },
+    { cwd: installDir, stdio: "inherit", env: installEnv },
   );
   if (install.status !== 0) {
     throw new Error(`npm install ${packageName}@${version} failed (${install.status})`);

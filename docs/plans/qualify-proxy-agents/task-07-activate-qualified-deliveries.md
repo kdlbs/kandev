@@ -163,7 +163,7 @@ executor will never launch.
 
 Implemented on 2026-12-06 from the passing records in Tasks 02, 04, and 05.
 
-- Activated Codex ACP, Claude ACP, and both OpenCode families. Codex
+- Activated the Codex ACP, Claude ACP, and both OpenCode proxy families. Codex
   app-server and OMP remain gated with their observed failure/evidence
   records. OMP has no evidence for the actual remote worker binary.
 - Added family-aware runtime evidence (`AgentProxyRuntimeEvidence`) and
@@ -174,7 +174,8 @@ Implemented on 2026-12-06 from the passing records in Tasks 02, 04, and 05.
   is qualified; launch validation still proves the selected family.
 - Replaced the Codex-only durable-state proxy branch with a typed
   intent/agent match. Newly promoted state declarations list only
-  `llm_proxy`. Codex ACP keeps its established API-key and gateway
+  `llm_proxy`. OpenCode durable state stays gated because its MCP OAuth store
+  was not qualified. Codex ACP keeps its established API-key and gateway
   eligibility.
 - Removed the unconditional OMP version probe from ordinary launches. OMP
   stays ineligible for proxy and durable-state delivery until a

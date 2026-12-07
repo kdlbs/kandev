@@ -113,7 +113,7 @@ production.
 | `codex-acp` | `CODEX_HOME=/var/lib/kandev/sessions/<hash>/codex` + `cli_auth_credentials_store = "ephemeral"` | API key, ACP gateway, Mechanism A proxy (**[Qualified]** `@agentclientprotocol/codex-acp@2.12.1` with bundled `codex-cli 0.172.0`; audit `auth.json`; the proxy delivery also audits shell snapshots. A `CODEX_PATH` override disqualifies this route.) | Existing ACP `authenticate(gateway)` (`internal/common/acpprovider`), with the nonce kept in ACP metadata rather than the process environment | Leave `CODEX_HOME`, `OPENAI_API_KEY`, `config.toml`, `auth.json` untouched |
 | `codex-app-server` | `CODEX_HOME` + `cli_auth_credentials_store = "ephemeral"` | Gated (**[Qualify]** the native `@openai/codex app-server` launch and resume path independently of ACP) | `OPENAI_BASE_URL` + `OPENAI_API_KEY=<nonce>` | Leave `CODEX_HOME` and auth untouched |
 | `claude-acp` | `CLAUDE_CONFIG_DIR=/var/lib/kandev/sessions/<hash>/claude` | Mechanism A proxy (**[Qualified]** `@agentclientprotocol/claude-agent-acp@0.109.0`; `.claude.json` inside `$CLAUDE_CONFIG_DIR` wrote no secret. Direct `ANTHROPIC_API_KEY` and OAuth copy deliveries remain unqualified.) | `ANTHROPIC_BASE_URL=http://127.0.0.1:<port>/anthropic` (origin-only) + `ANTHROPIC_AUTH_TOKEN=<nonce>` | Do not set `CLAUDE_CONFIG_DIR` or `ANTHROPIC_*`; skip `SetupScript` |
-| `opencode-acp` (v1 & v2) | `XDG_DATA_HOME=/var/lib/kandev/sessions/<hash>/xdg-data` | Mechanism A proxy (**[Qualified]** `opencode-ai@1.19.6` and `@opencode/cli@2.4.2` independently; retained XDG data held only session state. v2 personal OAuth stays on ephemeral `opencode-credential-bootstrap.v1`.) | Ephemeral `/run/kandev` `OPENCODE_CONFIG` with `{env:KANDEV_LLM_PROXY_NONCE}` | Leave `$XDG_DATA_HOME` / `$XDG_CONFIG_HOME` untouched; skip export |
+| `opencode-acp` (v1 & v2) | `XDG_DATA_HOME=/var/lib/kandev/sessions/<hash>/xdg-data` | Gated: the proxy adapter is qualified, but durable state is not. OpenCode keeps its MCP OAuth store under `XDG_DATA_HOME`, and no qualification run has exercised an MCP OAuth login or an exclusion control. | Ephemeral `/run/kandev` `OPENCODE_CONFIG` with `{env:KANDEV_LLM_PROXY_NONCE}` | Leave `$XDG_DATA_HOME` / `$XDG_CONFIG_HOME` untouched; skip export |
 | `copilot-acp` | `COPILOT_HOME` (**[Qualify]** with the `.copilot` store audit) | `COPILOT_GITHUB_TOKEN` (**[Qualify]** no env token writes in the relocated or default store) | Mechanism B (`COPILOT_GITHUB_TOKEN`) + backend serialized refresh coordinator (**[Qualify]** org App and user-to-server tokens) | Omit `COPILOT_GITHUB_TOKEN`; isolate managed Git `GH_TOKEN` from subprocess |
 | `cursor-acp` | `CURSOR_CONFIG_DIR` (**[Qualify]** on the remote platform) | `CURSOR_API_KEY` (**[Qualify]** no key cache in the relocated or default `.cursor` store; audit MCP OAuth separately) | Mechanism B (`CURSOR_API_KEY`; HTTP/2 proprietary protocol has no LLM base URL) | Leave `~/.cursor` untouched; omit `CURSOR_API_KEY` / `CURSOR_AUTH_TOKEN` |
 | `omp-acp` | `PI_CODING_AGENT_DIR` (**[Qualify]** a worker-side native `omp` runtime; standalone controller evidence does not prove the durable-state worker) | Gated: direct env-key and proxy deliveries are not qualified for remote durable-state executors | Ephemeral `models.yml` with `baseUrl` + `apiKey: KANDEV_LLM_PROXY_NONCE` (no literal secret) | Leave `~/.omp/agent/` untouched; `omp update --check` stays credential-free |
@@ -162,9 +162,9 @@ production.
 - Agent qualification must verify that CLI-managed MCP OAuth stores are either
   excluded from durable state or kept in ephemeral `/run/kandev` storage before
   the agent may opt into `durable_state_root`. Current proxy evidence covers
-  `codex-acp` `CODEX_HOME`, `claude-acp` `CLAUDE_CONFIG_DIR`, and both
-  OpenCode families under `XDG_DATA_HOME`. OMP remains gated until the actual
-  remote worker binary supplies evidence.
+  `codex-acp` `CODEX_HOME` and `claude-acp` `CLAUDE_CONFIG_DIR`. OpenCode and
+  OMP durable state remain gated until their native credential/MCP stores and
+  worker runtimes supply evidence.
   Copied Codex `auth.json`, MCP OAuth stores, direct API-key deliveries that
   were not separately audited, and all other consumer OAuth flows remain
   ephemeral.

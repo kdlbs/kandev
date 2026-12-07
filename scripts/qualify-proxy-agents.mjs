@@ -39,7 +39,7 @@ const OMP_FLOOR = "19.4.7";
 const CASES = {
   harness: {
     id: "harness",
-    test: "TestLLMProxyQualification(Harness|Scanner|ScannerSQLite|StreamingControls|ScannerRejectsUnauditableStore|BufferedTextFailsClosed|ScannerRejectsCorruptSQLite|WriteConfinement)",
+    test: "TestLLMProxyQualification(Harness|Scanner|ScannerSQLite|StreamingControls|ScannerRejectsUnauditableStore|BufferedTextFailsClosed|ScannerRejectsCorruptSQLite|WriteConfinement|QualificationRouteContractsMatchProduction)",
     required: true,
     expectedRecords: 1,
     expectedRoutes: ["controls"],

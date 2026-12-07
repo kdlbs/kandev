@@ -371,8 +371,8 @@ An administrator can route a managed remote launch through the agent's loopback 
 | Codex ACP (`@agentclientprotocol/codex-acp` with its bundled Codex) | `2.12.1` | `/openai`, `/gateway/<id>` | `CODEX_HOME` for API-key, gateway, and proxy delivery |
 | Codex app-server (`@openai/codex`) | Gated | `/openai`, `/gateway/<id>` | Not qualified |
 | Claude Code (`@agentclientprotocol/claude-agent-acp`) | `0.109.0` | `/anthropic` | `CLAUDE_CONFIG_DIR` for proxy delivery |
-| OpenCode V1 (`opencode-ai`) | `1.19.6` | `/opencode/openai`, `/opencode/anthropic` | `XDG_DATA_HOME` for proxy delivery |
-| OpenCode V2 (`@opencode/cli`) | `2.4.2` | `/opencode/openai`, `/opencode/anthropic` | `XDG_DATA_HOME` for proxy delivery |
+| OpenCode V1 (`opencode-ai`) | `1.19.6` | `/opencode/openai`, `/opencode/anthropic` | Gated: MCP OAuth store not qualified |
+| OpenCode V2 (`@opencode/cli`) | `2.4.2` | `/opencode/openai`, `/opencode/anthropic` | Gated: MCP OAuth store not qualified |
 | OMP (native `omp`) | Gated | `/openai`, `/anthropic`, `/gateway/<id>` | Not qualified for remote executors |
 
 Each qualified row requires a worker that advertises `llm_proxy.v1`, and a typed launch also requires `llm_proxy_agent_adapters.v1`. A durable native state path also requires a private state plane such as Kubernetes `split-v1` or a managed Docker state volume. The Codex app-server and OMP rows remain gated. Codex app-server did not proxy its native WebSocket transport and persisted the proxy key in its shell snapshots. OMP was qualified only on a standalone controller binary; durable-state executors launch a different worker binary, so the remote delivery has no runtime evidence.

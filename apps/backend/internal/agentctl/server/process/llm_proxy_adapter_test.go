@@ -254,3 +254,14 @@ func TestLLMProxyTypedAdaptersStripBinaryOverrides(t *testing.T) {
 	require.Empty(t, processEnvValue(manager.llmProxyEnv, "CODEX_PATH"))
 	require.Contains(t, strings.Join(manager.cfg.StripEnv, "\n"), "CODEX_PATH")
 }
+
+func TestLLMProxyCodexPolicyUsesChildHomeWhenCodexHomeIsUnset(t *testing.T) {
+	manager := newLLMProxyAdapterManager(t, "codex-acp", "/openai")
+	childHome := t.TempDir()
+	manager.cfg.AgentEnv = removeEnvKeys(manager.cfg.AgentEnv, []string{"CODEX_HOME", "HOME"})
+	manager.cfg.AgentEnv = append(manager.cfg.AgentEnv, "HOME="+childHome)
+	require.NoError(t, manager.prepareLLMProxyAdapter())
+	if _, err := os.Stat(filepath.Join(childHome, ".codex", "config.toml")); err != nil {
+		t.Fatalf("Codex child config was not written to HOME/.codex: %v", err)
+	}
+}

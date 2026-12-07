@@ -3701,7 +3701,7 @@ func (m *Manager) buildFreshAgentCommandWithProfile(
 	if err := validateLLMProxyAdapterRuntime(
 		execution.LLMProxy,
 		agentConfig,
-		proxyRuntimeEvidence(agentConfig, managedRuntimeOptions),
+		proxyRuntimeEvidence(agentConfig, managedRuntimeOptions, execution.RuntimeName),
 	); err != nil {
 		return agentCommands{}, err
 	}

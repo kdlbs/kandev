@@ -364,27 +364,28 @@ func OpenCodeACPArgsForVersion(version string) ([]string, error) {
 	return []string{"acp", "--print-logs"}, nil
 }
 
-// StateSpec locates native OpenCode session data below XDG_DATA_HOME. The
-// observed proxy runs retained only the session database and no credential or
-// MCP auth material. V1 and V2 have independent runtime floors.
+// StateSpec locates native OpenCode session data below XDG_DATA_HOME. MCP
+// OAuth stores share that directory, and no qualification run has exercised
+// OpenCode's MCP OAuth control, so durable state remains gated for both
+// families. The loopback proxy delivery is still qualified.
 func (a *OpenCodeACP) StateSpec() *AgentStateSpec {
 	return &AgentStateSpec{
 		StateSubdir:           "xdg-data",
 		StateEnvVar:           "XDG_DATA_HOME",
 		DurableSafeDeliveries: []string{StateDeliveryLLMProxy},
-		Qualified:             true,
+		Qualified:             false,
 		RuntimeVariants: []AgentStateRuntimeSpec{
 			{
 				Family:            string(managedruntime.OpenCodeFamilyV1),
 				RuntimePackage:    opencodeACPPackage,
 				MinRuntimeVersion: opencodeACPV1ProxyMinRuntimeVersion,
-				Qualified:         true,
+				Qualified:         false,
 			},
 			{
 				Family:            string(managedruntime.OpenCodeFamilyV2),
 				RuntimePackage:    managedruntime.OpenCodeV2Package,
 				MinRuntimeVersion: opencodeACPV2ProxyMinRuntimeVersion,
-				Qualified:         true,
+				Qualified:         false,
 			},
 		},
 	}

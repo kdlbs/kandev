@@ -123,12 +123,13 @@ Both families passed independently on 2026-12-06.
   database; no auth or MCP credential store was written.
 - `/opencode/anthropic` used the production `x-api-key` contract and `/v1`
   prefix; `/opencode/openai` used bearer and `/v1`.
-- Activated both families with independent inclusive floors. The ID-level
-  declaration is derived from the family entries and reports qualified only
-  when at least one family entry is qualified; launch admission still
-  requires the selected family's package and floor.
-- Added `XDG_DATA_HOME` durable state for proxy delivery after the real audit
-  kept session data and no credential material.
+- Activated both proxy families with independent inclusive floors. The
+  ID-level declaration is derived from the family entries and reports
+  qualified only when at least one family entry is qualified; launch admission
+  still requires the selected family's package and floor.
+- Kept `XDG_DATA_HOME` durable state gated. OpenCode keeps its MCP OAuth store
+  under that directory, and the qualification does not exercise an MCP OAuth
+  login or an exclusion control. Proxy delivery remains qualified.
 
 Commands:
 

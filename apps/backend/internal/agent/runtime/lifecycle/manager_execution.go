@@ -1408,12 +1408,14 @@ func (m *Manager) prepareExecutionCreateRequestForPurpose(
 	if err := resolveLLMProxyExecutionIntent(preparation.request, executionID); err != nil {
 		return nil, err
 	}
-	if err := validateLLMProxyAdapterRuntime(
-		preparation.request.LLMProxy,
-		agentConfig,
-		proxyRuntimeEvidence(agentConfig, managedRuntimeOptions),
-	); err != nil {
-		return nil, err
+	if agentLaunch {
+		if err := validateLLMProxyAdapterRuntime(
+			preparation.request.LLMProxy,
+			agentConfig,
+			proxyRuntimeEvidence(agentConfig, managedRuntimeOptions, models.ExecutorType(info.ExecutorType).Runtime()),
+		); err != nil {
+			return nil, err
+		}
 	}
 	m.wireKubernetesInventoryPersistence(preparation.request, info.ExecutorType)
 	m.wirePluginExecutorInventoryPersistence(preparation.request, info.ExecutorType)

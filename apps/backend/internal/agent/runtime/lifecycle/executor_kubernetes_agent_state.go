@@ -19,7 +19,6 @@ import (
 
 	"github.com/kandev/kandev/internal/agent/agents"
 	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
-	"github.com/kandev/kandev/internal/agent/managedruntime"
 	"github.com/kandev/kandev/internal/agent/remoteauth"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
 	"github.com/kandev/kandev/internal/executors/authmode"
@@ -279,10 +278,6 @@ func kubernetesAgentStateRuntimeQualified(
 	}
 	if variant.RuntimePackage == "" {
 		return nativeRuntimeAtLeast(req.NativeRuntimeVersionEvidence, minimum)
-	}
-	if req.ManagedRuntimeSource == managedruntime.OpenCodeSourceNative {
-		// A native OpenCode binary does not prove the selected managed package.
-		return false
 	}
 	managed, ok := req.AgentConfig.(agents.ManagedNPMRuntimeAgent)
 	if !ok {

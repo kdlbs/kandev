@@ -202,7 +202,10 @@ func codexProxyShellExcludes(current any) []string {
 func (m *Manager) prepareCodexProxyDiagnosticsConfig() error {
 	home := strings.TrimSpace(processEnvValue(m.cfg.AgentEnv, "CODEX_HOME"))
 	if home == "" {
-		root := strings.TrimSpace(m.cfg.HomeDir)
+		root := strings.TrimSpace(processEnvValue(m.cfg.AgentEnv, "HOME"))
+		if root == "" {
+			root = strings.TrimSpace(m.cfg.HomeDir)
+		}
 		if root == "" {
 			return nil
 		}

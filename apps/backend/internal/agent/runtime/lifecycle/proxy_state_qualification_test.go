@@ -23,91 +23,67 @@ func proxyStateRequest(agent agents.Agent, adapter llmproxy.AdapterID) *Executor
 	return req
 }
 
+type proxyDurableStateCase struct {
+	name    string
+	request func() *ExecutorCreateRequest
+	want    bool
+}
+
+func proxyDurableStateCases() []proxyDurableStateCase {
+	return []proxyDurableStateCase{
+		{"codex proxy", func() *ExecutorCreateRequest {
+			req := proxyStateRequest(agents.NewCodexACP(), llmproxy.AdapterCodexACP)
+			req.ManagedRuntimeVersion = "2.12.1"
+			return req
+		}, true},
+		{"claude proxy", func() *ExecutorCreateRequest {
+			req := proxyStateRequest(agents.NewClaudeACP(), llmproxy.AdapterClaude)
+			req.ManagedRuntimeVersion = "0.109.0"
+			return req
+		}, true},
+		{"omp native runtime remains gated", func() *ExecutorCreateRequest {
+			req := proxyStateRequest(agents.NewOmpACP(), llmproxy.AdapterOMP)
+			req.NativeRuntimeVersion = "19.4.7"
+			req.NativeRuntimeVersionEvidence = "19.4.7"
+			return req
+		}, false},
+		{"unsupported adapter intent", func() *ExecutorCreateRequest {
+			req := proxyStateRequest(agents.NewCodexACP(), llmproxy.AdapterClaude)
+			req.ManagedRuntimeVersion = "2.12.1"
+			return req
+		}, false},
+		{"legacy Codex Core intent keeps ephemeral layout", func() *ExecutorCreateRequest {
+			req := proxyStateRequest(agents.NewCodexACP(), "")
+			req.ManagedRuntimeVersion = "2.12.1"
+			return req
+		}, false},
+		{"legacy Claude Core intent", func() *ExecutorCreateRequest {
+			req := proxyStateRequest(agents.NewClaudeACP(), "")
+			req.ManagedRuntimeVersion = "0.109.0"
+			return req
+		}, false},
+		{"unqualified app-server adapter", func() *ExecutorCreateRequest {
+			req := proxyStateRequest(agents.NewCodexAppServer(true), llmproxy.AdapterCodexAppServe)
+			req.ManagedRuntimeVersion = "0.172.0"
+			return req
+		}, false},
+		{"claude direct API key remains ephemeral", func() *ExecutorCreateRequest {
+			req := durableStateRequest(kubeexecutor.StorageLayoutSplitV1)
+			req.AgentConfig = agents.NewClaudeACP()
+			req.Env = map[string]string{"ANTHROPIC_API_KEY": "sk-test"}
+			req.ManagedRuntimeVersion = "0.109.0"
+			return req
+		}, false},
+		{"omp missing native evidence", func() *ExecutorCreateRequest {
+			return proxyStateRequest(agents.NewOmpACP(), llmproxy.AdapterOMP)
+		}, false},
+	}
+}
+
 func TestProxyDurableStateUsesTypedIntentAndProvenDelivery(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name    string
-		request func() *ExecutorCreateRequest
-		want    bool
-	}{
-		{
-			name: "codex proxy",
-			request: func() *ExecutorCreateRequest {
-				req := proxyStateRequest(agents.NewCodexACP(), llmproxy.AdapterCodexACP)
-				req.ManagedRuntimeVersion = "2.12.1"
-				return req
-			},
-			want: true,
-		},
-		{
-			name: "claude proxy",
-			request: func() *ExecutorCreateRequest {
-				req := proxyStateRequest(agents.NewClaudeACP(), llmproxy.AdapterClaude)
-				req.ManagedRuntimeVersion = "0.109.0"
-				return req
-			},
-			want: true,
-		},
-		{
-			name: "omp native runtime remains gated",
-			request: func() *ExecutorCreateRequest {
-				req := proxyStateRequest(agents.NewOmpACP(), llmproxy.AdapterOMP)
-				req.NativeRuntimeVersion = "19.4.7"
-				req.NativeRuntimeVersionEvidence = "19.4.7"
-				return req
-			},
-		},
-		{
-			name: "unsupported adapter intent",
-			request: func() *ExecutorCreateRequest {
-				req := proxyStateRequest(agents.NewCodexACP(), llmproxy.AdapterClaude)
-				req.ManagedRuntimeVersion = "2.12.1"
-				return req
-			},
-		},
-		{
-			name: "legacy Codex Core intent keeps ephemeral layout",
-			request: func() *ExecutorCreateRequest {
-				req := proxyStateRequest(agents.NewCodexACP(), "")
-				req.ManagedRuntimeVersion = "2.12.1"
-				return req
-			},
-		},
-		{
-			name: "legacy Claude Core intent",
-			request: func() *ExecutorCreateRequest {
-				req := proxyStateRequest(agents.NewClaudeACP(), "")
-				req.ManagedRuntimeVersion = "0.109.0"
-				return req
-			},
-		},
-		{
-			name: "unqualified app-server adapter",
-			request: func() *ExecutorCreateRequest {
-				req := proxyStateRequest(agents.NewCodexAppServer(true), llmproxy.AdapterCodexAppServe)
-				req.ManagedRuntimeVersion = "0.172.0"
-				return req
-			},
-		},
-		{
-			name: "claude direct API key remains ephemeral",
-			request: func() *ExecutorCreateRequest {
-				req := durableStateRequest(kubeexecutor.StorageLayoutSplitV1)
-				req.AgentConfig = agents.NewClaudeACP()
-				req.Env = map[string]string{"ANTHROPIC_API_KEY": "sk-test"}
-				req.ManagedRuntimeVersion = "0.109.0"
-				return req
-			},
-		},
-		{
-			name: "omp missing native evidence",
-			request: func() *ExecutorCreateRequest {
-				return proxyStateRequest(agents.NewOmpACP(), llmproxy.AdapterOMP)
-			},
-		},
-	}
-	for _, tc := range cases {
+	for _, tc := range proxyDurableStateCases() {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -127,18 +103,15 @@ func TestProxyDurableStateSeparatesOpenCodeFamilies(t *testing.T) {
 	v1.ManagedRuntimeFamily = managedruntime.OpenCodeFamilyV1
 	v1.ManagedRuntimeVersion = "1.19.6"
 	v1.ManagedRuntimeSource = managedruntime.OpenCodeSourceManaged
-	plan, ok := kubernetesResolveAgentState(v1)
-	require.True(t, ok)
-	require.Equal(t, agents.StateDeliveryLLMProxy, plan.Delivery)
-	require.Contains(t, plan.Dir, "xdg-data")
+	_, ok := kubernetesResolveAgentState(v1)
+	require.False(t, ok, "OpenCode durable state is gated pending an MCP OAuth control")
 
 	v2 := proxyStateRequest(agents.NewOpenCodeACP(), llmproxy.AdapterOpenCode)
 	v2.ManagedRuntimeFamily = managedruntime.OpenCodeFamilyV2
 	v2.ManagedRuntimeVersion = "2.4.2"
 	v2.ManagedRuntimeSource = managedruntime.OpenCodeSourceManaged
-	plan, ok = kubernetesResolveAgentState(v2)
-	require.True(t, ok)
-	require.Equal(t, agents.StateDeliveryLLMProxy, plan.Delivery)
+	_, ok = kubernetesResolveAgentState(v2)
+	require.False(t, ok, "OpenCode durable state is gated pending an MCP OAuth control")
 
 	crossFamily := proxyStateRequest(agents.NewOpenCodeACP(), llmproxy.AdapterOpenCode)
 	crossFamily.ManagedRuntimeFamily = managedruntime.OpenCodeFamilyV2
@@ -167,7 +140,7 @@ func TestProxyDurableStateSeparatesOpenCodeFamilies(t *testing.T) {
 	nativeSource.NativeRuntimeVersion = "1.19.6"
 	nativeSource.NativeRuntimeVersionEvidence = "1.19.6"
 	_, ok = kubernetesResolveAgentState(nativeSource)
-	require.False(t, ok, "a native OpenCode binary does not prove the managed package floor")
+	require.False(t, ok, "OpenCode durable state is gated pending an MCP OAuth control")
 }
 
 func TestProxyRuntimeEvidenceUsesEffectivePackageOrNativeIdentity(t *testing.T) {
@@ -177,7 +150,7 @@ func TestProxyRuntimeEvidenceUsesEffectivePackageOrNativeIdentity(t *testing.T) 
 		ManagedRuntimeFamily:  managedruntime.OpenCodeFamilyV2,
 		ManagedRuntimeSource:  managedruntime.OpenCodeSourceManaged,
 		ManagedRuntimeVersion: "2.4.2",
-	})
+	}, agentruntime.RuntimeDocker)
 	require.Equal(t, agents.AgentProxyRuntimeEvidence{
 		Package: "@opencode/cli", Version: "2.4.2", Family: "v2",
 	}, openCodeEvidence)
@@ -187,14 +160,14 @@ func TestProxyRuntimeEvidenceUsesEffectivePackageOrNativeIdentity(t *testing.T) 
 		ManagedRuntimeSource:         managedruntime.OpenCodeSourceNative,
 		NativeRuntimeVersion:         "1.19.6",
 		NativeRuntimeVersionEvidence: "",
-	})
+	}, agentruntime.RuntimeStandalone)
 	require.True(t, nativeEvidence.Native)
 	require.Empty(t, nativeEvidence.Version, "a fallback native version is not observed evidence")
 
 	ompEvidence := proxyRuntimeEvidence(agents.NewOmpACP(), agents.CommandOptions{
 		NativeRuntimeVersion:         "19.4.7",
 		NativeRuntimeVersionEvidence: "19.4.7",
-	})
+	}, agentruntime.RuntimeStandalone)
 	require.Equal(t, agents.AgentProxyRuntimeEvidence{Version: "19.4.7", Native: true}, ompEvidence)
 }
 
@@ -232,4 +205,17 @@ func TestProxyBinaryOverrideRejectsWrapperAndWorkerEnv(t *testing.T) {
 		map[string]interface{}{},
 	))
 	require.NoError(t, validateLLMProxyBinaryOverride(agent, nil, launchwrapper.Spec{}, map[string]interface{}{}))
+}
+
+func TestProxyRuntimeEvidenceUsesManagedFallbackForRemoteNativeSelection(t *testing.T) {
+	t.Parallel()
+
+	evidence := proxyRuntimeEvidence(agents.NewOpenCodeACP(), agents.CommandOptions{
+		ManagedRuntimeFamily:  managedruntime.OpenCodeFamilyV2,
+		ManagedRuntimeSource:  managedruntime.OpenCodeSourceNative,
+		ManagedRuntimeVersion: "2.4.2",
+	}, agentruntime.RuntimeDocker)
+	require.Equal(t, agents.AgentProxyRuntimeEvidence{
+		Package: "@opencode/cli", Version: "2.4.2", Family: "v2",
+	}, evidence)
 }
