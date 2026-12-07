@@ -647,5 +647,7 @@
   "llmProxyError_auth_mode_required": "LLM 代理繫結需要 Kandev 管理的驗證模式。",
   "llmProxyError_legacy_conflict": "已儲存的代理繫結與同一代理的舊版認證資訊選擇衝突。",
   "llmProxyReferenceUnavailable": "已儲存的金鑰或控制程式碼引用不可用。請重新開啟編輯器以修復或移除此繫結。",
-  "llmProxyError_conflict": "儲存前請先協調在其他地方進行的代理繫結更改。"
+  "llmProxyError_conflict": "儲存前請先協調在其他地方進行的代理繫結更改。",
+  "llmProxyEditorConflictTitle": "替換已更新的代理繫結？",
+  "llmProxyEditorConflictDescription": "此編輯器開啟期間，{{agent}} 的已儲存代理繫結已更改。應用此草稿將替換它。"
 }

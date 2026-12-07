@@ -647,5 +647,7 @@
   "llmProxyError_auth_mode_required": "Os vínculos do proxy LLM requerem o modo de autenticação gerido por Kandev.",
   "llmProxyError_legacy_conflict": "Um vínculo de proxy guardado entra em conflito com seleções de credenciais legadas do mesmo agente.",
   "llmProxyReferenceUnavailable": "Uma referência de segredo ou identificador guardada não está disponível. Reabra o editor para reparar ou remover este vínculo.",
-  "llmProxyError_conflict": "Resolva a alteração do vínculo do proxy feita noutro local antes de guardar."
+  "llmProxyError_conflict": "Resolva a alteração do vínculo do proxy feita noutro local antes de guardar.",
+  "llmProxyEditorConflictTitle": "Substituir o vínculo do proxy atualizado?",
+  "llmProxyEditorConflictDescription": "O vínculo do proxy guardado de {{agent}} foi alterado enquanto este editor estava aberto. Aplicar este rascunho substitui-o."
 }

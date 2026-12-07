@@ -647,5 +647,7 @@
   "llmProxyError_auth_mode_required": "LLM proxy bindings require Kandev managed authentication mode.",
   "llmProxyError_legacy_conflict": "A saved proxy binding conflicts with legacy credential selections for the same agent.",
   "llmProxyReferenceUnavailable": "A saved secret or handle reference is unavailable. Reopen the editor to repair or remove this binding.",
-  "llmProxyError_conflict": "Reconcile the proxy binding change from elsewhere before saving."
+  "llmProxyError_conflict": "Reconcile the proxy binding change from elsewhere before saving.",
+  "llmProxyEditorConflictTitle": "Replace the updated proxy binding?",
+  "llmProxyEditorConflictDescription": "The saved proxy binding for {{agent}} changed while this editor was open. Applying this draft replaces it."
 }

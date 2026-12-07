@@ -422,6 +422,7 @@ export type LLMProxyProfileValidationInput = {
   isRemote: boolean;
   referenceStatus?: Record<string, LLMProxyReferenceStatus>;
   conflict?: boolean;
+  baseline?: LLMProxyBindingsDraft;
 };
 
 /**
@@ -438,9 +439,11 @@ export function validateLLMProxyProfileBindings({
   isRemote,
   referenceStatus,
   conflict,
+  baseline,
 }: LLMProxyProfileValidationInput): LLMProxyProfileValidationError | null {
-  if (!isRemote || !hasLLMProxyBindings(bindings)) return null;
+  if (!isRemote) return null;
   if (conflict) return "conflict";
+  if (!hasLLMProxyBindings(bindings)) return null;
   if (authMode === "executor") return "auth_mode_required";
   const limits = catalog?.limits ?? DEFAULT_LIMITS;
   if (Object.keys(bindings).length > limits.max_agents) return "too_many_agents";
@@ -450,12 +453,49 @@ export function validateLLMProxyProfileBindings({
     return "too_large";
   }
   for (const [agentId, binding] of Object.entries(bindings)) {
+    const error = validateProfileBinding({
+      agentId,
+      binding,
+      saved: baseline?.[agentId],
+      catalog,
+      limits,
+      selectedIds,
+      agentEnvVars,
+      referenceStatus,
+    });
+    if (error) return error;
+  }
+  return null;
+}
+
+function validateProfileBinding({
+  agentId,
+  binding,
+  saved,
+  catalog,
+  limits,
+  selectedIds,
+  agentEnvVars,
+  referenceStatus,
+}: {
+  agentId: string;
+  binding: LLMProxyBindingDraft;
+  saved?: LLMProxyBindingDraft;
+  catalog: LLMProxyCatalog | null;
+  limits: LLMProxyCatalogLimits;
+  selectedIds: string[];
+  agentEnvVars: Record<string, string | null>;
+  referenceStatus?: Record<string, LLMProxyReferenceStatus>;
+}): LLMProxyProfileValidationError | null {
+  const unchanged =
+    saved !== undefined && llmProxyBindingsEqual({ [agentId]: binding }, { [agentId]: saved });
+  if (!unchanged) {
     const validation = validateLLMProxyBinding(agentId, binding, catalog, limits);
     if (validation) return validation;
-    if (hasLegacySelectionsForAgent(agentId, selectedIds, agentEnvVars)) {
-      return "legacy_conflict";
-    }
-    if (referenceStatus?.[agentId] === "unavailable") return "reference_unavailable";
   }
+  if (hasLegacySelectionsForAgent(agentId, selectedIds, agentEnvVars)) {
+    return "legacy_conflict";
+  }
+  if (referenceStatus?.[agentId] === "unavailable") return "reference_unavailable";
   return null;
 }

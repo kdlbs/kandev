@@ -426,20 +426,6 @@ describe("validateLLMProxyProfileBindings", () => {
     ).toBe("unqualified_adapter");
   });
 
-  it("blocks an unresolved observed conflict", () => {
-    expect(
-      validateLLMProxyProfileBindings({
-        bindings: bindingFor(CODEX),
-        authMode: "managed",
-        selectedIds: [],
-        agentEnvVars: {},
-        catalog,
-        isRemote: true,
-        conflict: true,
-      }),
-    ).toBe("conflict");
-  });
-
   it("blocks confirmed unavailable references", () => {
     expect(
       validateLLMProxyProfileBindings({
@@ -471,6 +457,61 @@ describe("initialEditorWorkspace", () => {
       ),
     ).toBe("ws-saved");
     expect(initialEditorWorkspace(undefined, "ws-active", [{ id: "ws-active" }])).toBe("ws-active");
+  });
+});
+
+describe("validateLLMProxyProfileBindings unchanged baselines", () => {
+  it("skips catalog checks only for an unchanged saved binding", () => {
+    const saved = { [CODEX]: binding([secretCredential()]) };
+    expect(
+      validateLLMProxyProfileBindings({
+        bindings: saved,
+        baseline: saved,
+        authMode: "managed",
+        selectedIds: [],
+        agentEnvVars: {},
+        catalog: null,
+        isRemote: true,
+      }),
+    ).toBeNull();
+    expect(
+      validateLLMProxyProfileBindings({
+        bindings: saved,
+        baseline: {},
+        authMode: "managed",
+        selectedIds: [],
+        agentEnvVars: {},
+        catalog: null,
+        isRemote: true,
+      }),
+    ).toBe("unsupported_agent");
+  });
+});
+
+describe("validateLLMProxyProfileBindings conflicts", () => {
+  it("blocks an unresolved observed conflict", () => {
+    expect(
+      validateLLMProxyProfileBindings({
+        bindings: { [CODEX]: binding([secretCredential()]) },
+        authMode: "managed",
+        selectedIds: [],
+        agentEnvVars: {},
+        catalog,
+        isRemote: true,
+        conflict: true,
+      }),
+    ).toBe("conflict");
+    expect(
+      validateLLMProxyProfileBindings({
+        bindings: {},
+        authMode: "managed",
+        selectedIds: [],
+        agentEnvVars: {},
+        catalog,
+        isRemote: true,
+        conflict: true,
+      }),
+    ).toBe("conflict");
   });
 });
 

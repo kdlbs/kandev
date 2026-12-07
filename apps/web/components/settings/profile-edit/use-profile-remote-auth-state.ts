@@ -94,6 +94,8 @@ export function useProfileRemoteAuthState(profile: ExecutorProfile) {
     removeLLMProxyBinding: llmProxy.removeBinding,
     clearLLMProxyBindings: llmProxy.clearAll,
     acknowledgeLLMProxySave: (config?: Record<string, string>) => llmProxy.acknowledgeSave(config),
+    beginLLMProxySave: llmProxy.beginSave,
+    endLLMProxySave: llmProxy.endSave,
     reset,
   };
 }

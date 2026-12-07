@@ -26,7 +26,7 @@ export type LLMProxyObservedConflict = {
   present: boolean;
 };
 
-function useBindingDocumentState(profile: ExecutorProfile) {
+function useBindingDocumentState(profile: ExecutorProfile, savingRef: { current: boolean }) {
   const configFingerprint = JSON.stringify(profile.config ?? {});
   const initial = useRef(parseLLMProxyBindings(profile.config));
   const [bindings, setBindingsState] = useState<LLMProxyBindingsDraft>(initial.current.bindings);
@@ -34,7 +34,8 @@ function useBindingDocumentState(profile: ExecutorProfile) {
   const [storedRaw, setStoredRaw] = useState(initial.current.raw);
   const [storedPresent, setStoredPresent] = useState(initial.current.status !== "absent");
   const [invalid, setInvalid] = useState(initial.current.status === "invalid");
-  const [conflict, setConflict] = useState<LLMProxyObservedConflict | null>(null);
+  const [conflict, setConflictState] = useState<LLMProxyObservedConflict | null>(null);
+  const conflictRef = useRef<LLMProxyObservedConflict | null>(null);
   const bindingsRef = useRef(bindings);
   const baselineRef = useRef(baseline);
   const storedRawRef = useRef(storedRaw);
@@ -51,6 +52,10 @@ function useBindingDocumentState(profile: ExecutorProfile) {
     storedRawRef.current = next;
     setStoredRaw(next);
   }, []);
+  const setConflict = useCallback((next: LLMProxyObservedConflict | null) => {
+    conflictRef.current = next;
+    setConflictState(next);
+  }, []);
   const adoptParsed = useCallback(
     (parsed: ParsedLLMProxyBindings) => {
       setBaselineValue(parsed.bindings);
@@ -64,10 +69,11 @@ function useBindingDocumentState(profile: ExecutorProfile) {
   );
 
   useEffect(() => {
+    if (conflictRef.current) return;
     const next = parseLLMProxyBindings(profile.config);
     if (next.raw === storedRawRef.current) return;
     const pristine = llmProxyBindingsEqual(bindingsRef.current, baselineRef.current);
-    if (pristine) {
+    if (pristine && !savingRef.current) {
       adoptParsed(next);
       return;
     }
@@ -82,7 +88,7 @@ function useBindingDocumentState(profile: ExecutorProfile) {
       raw: next.raw,
       present: next.status !== "absent",
     });
-  }, [configFingerprint, adoptParsed, setStoredRawValue]);
+  }, [configFingerprint, adoptParsed, savingRef, setConflict, setStoredRawValue]);
 
   return {
     bindings,
@@ -91,6 +97,7 @@ function useBindingDocumentState(profile: ExecutorProfile) {
     storedPresent,
     invalid,
     conflict,
+    conflictRef,
     bindingsRef,
     baselineRef,
     replaceBindings,
@@ -111,7 +118,14 @@ function useBindingDocumentState(profile: ExecutorProfile) {
  * is surfaced instead of silently replacing local edits.
  */
 export function useLLMProxyBindingsState(profile: ExecutorProfile) {
-  const doc = useBindingDocumentState(profile);
+  const savingRef = useRef(false);
+  const doc = useBindingDocumentState(profile, savingRef);
+  const beginSave = useCallback(() => {
+    savingRef.current = true;
+  }, []);
+  const endSave = useCallback(() => {
+    savingRef.current = false;
+  }, []);
 
   const acknowledgeSave = useCallback(
     (config?: Record<string, string>) => {
@@ -121,8 +135,12 @@ export function useLLMProxyBindingsState(profile: ExecutorProfile) {
       doc.setStoredRawValue(parsed.raw);
       doc.setStoredPresent(parsed.status !== "absent");
       doc.setInvalid(!editedDuringRequest && parsed.status === "invalid");
-      doc.setConflict(null);
-      if (!editedDuringRequest) doc.replaceBindings(parsed.bindings);
+      const observed = doc.conflictRef.current;
+      const keepConflict =
+        observed !== null && !llmProxyBindingsEqual(observed.bindings, parsed.bindings);
+      doc.setConflict(keepConflict ? observed : null);
+      savingRef.current = false;
+      if (!editedDuringRequest && !keepConflict) doc.replaceBindings(parsed.bindings);
     },
     [doc],
   );
@@ -181,6 +199,8 @@ export function useLLMProxyBindingsState(profile: ExecutorProfile) {
     storedPresent: doc.storedPresent,
     invalid: doc.invalid,
     conflict: doc.conflict,
+    beginSave,
+    endSave,
     acknowledgeSave,
     useObservedConflict,
     keepLocalConflict,

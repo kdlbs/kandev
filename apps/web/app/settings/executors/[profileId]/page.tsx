@@ -74,6 +74,7 @@ import { useProfileRuntimeFormState } from "@/components/settings/profile-edit/u
 import { useGitIdentityState } from "@/components/settings/profile-edit/use-git-identity-state";
 import { useProfileRemoteAuthState } from "@/components/settings/profile-edit/use-profile-remote-auth-state";
 import { validateLLMProxyProfileBindings } from "@/components/settings/profile-edit/llm-proxy-binding-draft";
+import { useProfileSaveWithProxyAck } from "@/components/settings/profile-edit/use-profile-save-with-proxy-ack";
 import { KubernetesProfileSections } from "@/components/settings/kubernetes-profile-sections";
 import { KubernetesReadOnlyNotice } from "@/components/settings/kubernetes-read-only-notice";
 import { KubernetesProfileClusterSection } from "@/components/settings/kubernetes-profile-cluster-section";
@@ -517,6 +518,7 @@ function profileEditInvalidReason(
     isRemote: form.isRemote,
     referenceStatus: form.llmProxyReferenceStatus,
     conflict: form.llmProxyConflict,
+    baseline: form.baselineLLMProxyBindings,
   });
   if (validation) return t(`executors:llmProxyError_${validation}`);
   return profileSaveInvalidReason(form, canManageKubernetes, t);
@@ -540,13 +542,7 @@ function ProfileEditForm({ executor, profile }: { executor: Executor; profile: E
     ? kubernetesExecutorInvalidReason(connection.form, canManageKubernetes, t)
     : undefined;
   const invalidReason = connectionInvalidReason ?? profileInvalidReason;
-  const saveProfileWithProxyAck = useCallback(
-    async (payload: ExecutorProfileSavePayload) => {
-      await persistence.save(payload);
-      form.acknowledgeLLMProxySave(payload.config);
-    },
-    [form, persistence],
-  );
+  const saveProfileWithProxyAck = useProfileSaveWithProxyAck(form, persistence.save);
   const baselineReady = useProfileSettingsSave({
     executorId: executor.id,
     profileId: profile.id,

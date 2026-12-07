@@ -20,6 +20,7 @@ import {
   hasLegacySelectionsForAgent,
   hasLLMProxyBindings,
   llmProxyAdapterFor,
+  llmProxyBindingsEqual,
   withoutLegacySelectionsForAgent,
   type LLMProxyBindingDraft,
   type LLMProxyBindingsDraft,
@@ -50,7 +51,7 @@ export type LLMProxyCredentialsConfig = {
 };
 
 type ConflictState = {
-  kind: "mode" | "legacy" | "binding";
+  kind: "mode" | "legacy" | "binding" | "editor";
   agentId?: string;
   onConfirm: () => void;
 };
@@ -126,6 +127,20 @@ function useLLMProxyActions(config: LLMProxyCredentialsConfig) {
 
   const applyBinding = useCallback(
     (agentId: string, binding: LLMProxyBindingDraft) => {
+      const current = config.bindings[agentId];
+      const opened = editorRequest?.agentId === agentId ? editorRequest.binding : undefined;
+      const openedDocument = opened ? { [agentId]: opened } : {};
+      const changedWhileOpen =
+        current !== undefined && !llmProxyBindingsEqual({ [agentId]: current }, openedDocument);
+      if (changedWhileOpen) {
+        setEditorRequest(null);
+        setConflict({
+          kind: "editor",
+          agentId,
+          onConfirm: () => config.onChange(agentId, binding),
+        });
+        return;
+      }
       const replaceLegacy = () => {
         const next = withoutLegacySelectionsForAgent(
           agentId,
@@ -141,7 +156,7 @@ function useLLMProxyActions(config: LLMProxyCredentialsConfig) {
       }
       config.onChange(agentId, binding);
     },
-    [config],
+    [config, editorRequest],
   );
 
   const configureAgent = useCallback(
@@ -238,6 +253,13 @@ function conflictCopy(t: Translate, conflict: ConflictState) {
       title: t("executors:llmProxyModeClearTitle"),
       description: t("executors:llmProxyModeClearDescription"),
       confirmLabel: t("executors:llmProxySwitchAndClear"),
+    };
+  }
+  if (conflict.kind === "editor") {
+    return {
+      title: t("executors:llmProxyEditorConflictTitle"),
+      description: t("executors:llmProxyEditorConflictDescription", { agent }),
+      confirmLabel: t("executors:llmProxyReplace"),
     };
   }
   if (conflict.kind === "binding") {

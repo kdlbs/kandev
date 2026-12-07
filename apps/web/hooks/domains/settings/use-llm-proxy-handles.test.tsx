@@ -271,5 +271,9 @@ describe("useLLMProxyHandles mutations", () => {
     });
     expect(result.current.handles).toEqual([nextRow]);
     expect(result.current.revokingId).toBeNull();
+
+    transport.list.mockResolvedValueOnce([oldRow]);
+    rerender({ workspaceId: "ws-1", enabled: true, identityKey: "user-1" });
+    expect(result.current.revokingId).toBeNull();
   });
 });

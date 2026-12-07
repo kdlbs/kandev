@@ -38,7 +38,6 @@ func newCatalogRegistry(t *testing.T) *brokerllm.Registry {
 
 func newCatalogRouter(t *testing.T, broker *brokerllm.Broker, lister catalogAgentLister) *gin.Engine {
 	t.Helper()
-	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	router.Use(func(c *gin.Context) {
 		c.Header("X-Catalog-Middleware", "applied")
