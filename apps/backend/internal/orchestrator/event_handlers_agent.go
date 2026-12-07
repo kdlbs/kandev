@@ -1123,10 +1123,17 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 	// ordinary turn still owns normal readiness but has no proof for that
 	// advancement; anything else is a delayed terminal and must not close or
 	// complete a successor.
-	nativeAsyncOrdinary := false
+	nativeAsyncOwned := false
 	if data.NativeAsyncCompletion {
 		switch s.nativeAsyncTerminalDisposition(ctx, data, turnAtEventFire) {
 		case nativeAsyncTerminalStale:
+			if turnAtEventFire == "" {
+				// No active turn exists to protect. Preserve ordinary readiness
+				// (queue and clarification settlement) without claiming workflow
+				// advancement.
+				nativeAsyncOwned = true
+				break
+			}
 			s.markReadyTurnForTerminal(
 				data.SessionID, data.AgentExecutionID, data.PromptGeneration,
 				"", data.DeliveryStreamID, data.DeliverySequence, true,
@@ -1138,8 +1145,8 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 				zap.String("delivery_stream_id", data.DeliveryStreamID),
 				zap.Uint64("delivery_sequence", data.DeliverySequence))
 			return
-		case nativeAsyncTerminalOrdinary:
-			nativeAsyncOrdinary = true
+		case nativeAsyncTerminalCanonical, nativeAsyncTerminalOrdinary:
+			nativeAsyncOwned = true
 		}
 	}
 
@@ -1218,10 +1225,10 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 	}
 
 	drainCtx := completionCtx
-	if nativeAsyncOrdinary {
-		// Ordinary readiness owns queue settlement, but the terminal cannot
-		// prove the workflow transition. Do not make the queue wait on an
-		// incomplete delivery effect.
+	if nativeAsyncOwned {
+		// A native idle terminal has no submission-bound delivery effect. Queued
+		// input keeps its existing priority and must not wait on that missing
+		// binding before workflow evaluation.
 		drainCtx = withoutWorkflowEffect(completionCtx)
 	}
 	if s.drainQueuedBeforeWorkflowTransition(drainCtx, data.TaskID, data.SessionID, session) {

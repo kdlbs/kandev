@@ -202,4 +202,10 @@ Static-review follow-up:
   path.
 - Workflow evaluation pins the qualified task, session, step, entry, signal,
   and closed turn, and rejects a changed source or gate before applying.
+- Turn-origin stamping happens once when a stream frame creates its turn, not
+  on every event.
+- Canonical completions also give an auto-run queued prompt priority over the
+  workflow transition.
+- A complete stream frame that arrives before its readiness mark resolves its
+  owner from stored turn state instead of dropping completion and Git refresh.
 - The follow-up focused race suites and changed-package lint passed again.

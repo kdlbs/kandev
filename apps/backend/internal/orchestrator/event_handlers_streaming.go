@@ -732,8 +732,7 @@ func (s *Service) handleToolCallEvent(ctx context.Context, payload *lifecycle.Ag
 	}
 
 	if s.messageCreator != nil {
-		turnID := s.getActiveTurnID(payload.SessionID)
-		s.stampTurnDeliveryOrigin(ctx, payload, turnID)
+		turnID := s.getActiveTurnIDForStreamEvent(ctx, payload)
 		if payload.Data.CanonicalProjection {
 			s.publishCanonicalMessageEvent(ctx, payload)
 		} else if err := s.messageCreator.CreateToolCallMessage(
@@ -825,9 +824,22 @@ func (s *Service) saveAgentTextIfPresent(ctx context.Context, payload *lifecycle
 	if payload.Data.Text == "" || payload.SessionID == "" {
 		return
 	}
-	turnID := s.getActiveTurnID(payload.SessionID)
-	s.stampTurnDeliveryOrigin(ctx, payload, turnID)
+	turnID := s.getActiveTurnIDForStreamEvent(ctx, payload)
 	s.saveAgentTextForTurn(ctx, payload, turnID)
+}
+
+// getActiveTurnIDForStreamEvent is getActiveTurnID for live stream frames. A
+// turn created by this frame records its opening position exactly once; an
+// adopted turn already owns its provenance.
+func (s *Service) getActiveTurnIDForStreamEvent(
+	ctx context.Context,
+	payload *lifecycle.AgentStreamEventPayload,
+) string {
+	turnID, created := s.startTurnForSessionWithOwnership(ctx, payload.SessionID)
+	if created {
+		s.stampTurnDeliveryOrigin(ctx, payload, turnID)
+	}
+	return turnID
 }
 
 // stampTurnDeliveryOrigin records the stream position that lazily created an
@@ -840,13 +852,6 @@ func (s *Service) stampTurnDeliveryOrigin(
 	if payload == nil || payload.Data == nil || turnID == "" || s.turnService == nil ||
 		payload.Data.DeliveryStreamID == "" || payload.Data.DeliverySequence == 0 ||
 		strings.HasPrefix(turnID, canonicalDeliveryTurnIDPrefix) {
-		return
-	}
-	turn, err := s.turnService.GetTurn(ctx, turnID)
-	if err != nil || turn == nil {
-		return
-	}
-	if models.StringFromAny(turn.Metadata[models.TurnMetaKeyDeliveryStreamIDAtStart]) != "" {
 		return
 	}
 	updates := map[string]interface{}{
@@ -958,8 +963,7 @@ func (s *Service) handleStreamingEventKind(
 		s.appendStreamingChunk(ctx, kind, messageID, payload.TaskID, payload.Data.Text, appendFn)
 		return
 	}
-	turnID := s.getActiveTurnID(payload.SessionID)
-	s.stampTurnDeliveryOrigin(ctx, payload, turnID)
+	turnID := s.getActiveTurnIDForStreamEvent(ctx, payload)
 	s.createStreamingChunk(ctx, kind, messageID, payload.TaskID, payload.Data.Text, payload.SessionID, turnID, createFn)
 }
 
@@ -1160,8 +1164,7 @@ func (s *Service) persistToolUpdateMessage(ctx context.Context, payload *lifecyc
 		// card to, which is why this branch alone may lazily start one.
 		// Recording subagent context must never create a turn merely to
 		// label a row — see nonCreatingActiveTurnID.
-		turnID = s.getActiveTurnID(payload.SessionID)
-		s.stampTurnDeliveryOrigin(ctx, payload, turnID)
+		turnID = s.getActiveTurnIDForStreamEvent(ctx, payload)
 	} else {
 		turnID = s.nonCreatingActiveTurnID(ctx, payload.SessionID)
 	}
@@ -3730,11 +3733,35 @@ func (s *Service) resolveCompleteEventTurnID(
 	}
 	if payload.Data.PromptGeneration == 0 && payload.Data.DeliverySubmissionID == "" &&
 		streams.IsSyntheticAsyncTurnIdle(payload.Data.Data) {
-		// READY rejected this native idle terminal or has not settled it yet.
-		// Never infer a successor from the live active turn.
+		if turnID := s.nativeAsyncStreamTerminalTurn(ctx, payload); turnID != "" {
+			return turnID, false
+		}
+		// No owned turn can be proven without the readiness mark; never infer a
+		// successor, but keep the frame out of turn settlement.
 		return "", true
 	}
 	return s.currentTurnIDForSession(ctx, payload.SessionID), false
+}
+
+// nativeAsyncStreamTerminalTurn resolves a native idle terminal's owner from
+// stored turn state when the local readiness mark is absent (NATS reordering or
+// another backend instance).
+func (s *Service) nativeAsyncStreamTerminalTurn(
+	ctx context.Context,
+	payload *lifecycle.AgentStreamEventPayload,
+) string {
+	turnID := s.currentTurnIDForSession(ctx, payload.SessionID)
+	data := watcher.AgentEventData{
+		TaskID: payload.TaskID, SessionID: payload.SessionID,
+		DeliveryStreamID: payload.Data.DeliveryStreamID, DeliverySequence: payload.Data.DeliverySequence,
+		PromptGeneration:      payload.Data.PromptGeneration,
+		DeliverySubmissionID:  payload.Data.DeliverySubmissionID,
+		NativeAsyncCompletion: true,
+	}
+	if s.nativeAsyncTerminalDisposition(ctx, data, turnID) == nativeAsyncTerminalStale {
+		return ""
+	}
+	return turnID
 }
 
 func (s *Service) flushTerminalCompleteStream(

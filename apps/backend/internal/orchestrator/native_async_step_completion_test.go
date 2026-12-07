@@ -345,6 +345,51 @@ func TestNativeAsyncStepCompletionPreservesOrdinaryReadiness(t *testing.T) {
 	require.True(t, pending, "without canonical proof the signal stays for normal recovery")
 }
 
+func TestNativeAsyncStepCompletionSettlesStreamWithoutReadyMark(t *testing.T) {
+	fixture := newNativeAsyncStepCompletionFixture(t, false)
+	fixture.svc.handleAgentStreamEvent(t.Context(), nativeAsyncCompleteStream(fixture.profileSwitchFixture))
+
+	stored, err := fixture.repo.GetTurn(t.Context(), fixture.turnID)
+	require.NoError(t, err)
+	require.NotNil(t, stored.CompletedAt,
+		"a reordered stream frame must resolve the owned turn from stored state")
+}
+
+func TestNativeAsyncStepCompletionQueuesCanonicalFollowUpBeforeReview(t *testing.T) {
+	fixture := newNativeAsyncStepCompletionFixture(t, true)
+	fixture.agentMgr.isAgentRunning = true
+	fixture.agentMgr.isAgentReadyFn = func(context.Context, string) bool { return true }
+	fixture.agentMgr.promptDone = make(chan struct{})
+
+	_, err := fixture.svc.messageQueue.QueueMessage(
+		t.Context(), fixture.current.ID, "t1", "queued follow-up", "",
+		messagequeue.QueuedByUser, false, nil,
+	)
+	require.NoError(t, err)
+	require.NoError(t, fixture.svc.messageQueue.SetAutoRun(t.Context(), fixture.current.ID, true))
+
+	dispatchNativeAsyncTerminal(t, fixture, fixture.terminal)
+	select {
+	case <-fixture.agentMgr.promptDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("canonical completion did not dispatch the auto-run queued prompt")
+	}
+
+	task, err := fixture.repo.GetTask(t.Context(), "t1")
+	require.NoError(t, err)
+	require.Equal(t, "step-a", task.WorkflowStepID,
+		"a queued follow-up must run before the review transition")
+	fixture.agentMgr.mu.Lock()
+	prompts := append([]string(nil), fixture.agentMgr.capturedPrompts...)
+	fixture.agentMgr.mu.Unlock()
+	require.Equal(t, []string{"queued follow-up"}, prompts)
+	session, err := fixture.repo.GetTaskSession(t.Context(), fixture.current.ID)
+	require.NoError(t, err)
+	pending, ok := models.LoadPendingStepSignal(session.Metadata)
+	require.True(t, ok)
+	require.Equal(t, fixture.signal.SignalID, pending.SignalID)
+}
+
 func TestNativeAsyncStepCompletionRejectsSourceMoveBetweenQualificationAndEvaluation(t *testing.T) {
 	fixture := newNativeAsyncStepCompletionFixture(t, false)
 	fixture.svc.beforeNativeAsyncStepCompletionEvaluation = func() {
