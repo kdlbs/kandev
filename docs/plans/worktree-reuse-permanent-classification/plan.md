@@ -11,9 +11,15 @@ system_design:
 
 ## Overview
 
-Classify `worktree.ErrReuseWorktreeUnavailable` as a permanent launch failure
-across the ceiling replay, launch failure classification, and office run retry
-paths.
+Mark only confirmed worktree reuse refusals as permanent. Keep inconclusive
+database, Git, and filesystem inspections retryable. When a replay stops after
+Office binds its run to a session, settle that exact claim before clearing the
+deferred launch.
+
+## Requirements and design
+
+- [Requirements](../../specs/tasks/requirements/worktree-reuse-permanent-classification.md)
+- [System design](../../specs/tasks/system-design/worktree-reuse-permanent-classification.md)
 
 ## Tasks
 
