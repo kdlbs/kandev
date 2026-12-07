@@ -172,6 +172,30 @@ Both frontend files passed (16 tests). Full web lint and canonical typecheck pas
 
 The contribution scope review found no unnecessary production, test, or document changes after trimming reviewer-provenance prose. No public-guide change is needed: remediation restores the existing continuation and failure contracts. Final-head combined-tree validation, hosted checks, and automated-review dispositions are tracked in PR #5773; local success does not establish merge readiness.
 
+### CI fixup verification
+
+All five failing browser cases reproduced on the CI merge revision with retries disabled. The taskless Office cases failed at prompt preparation because the run had no task-session ID. The settings tests matched two fields with the same label.
+
+Prompt preparation reads MCP state only for executions with a task-session ID. The two settings tests select the named environment and secret binding groups. This restores the existing Office and settings behavior.
+
+The lifecycle race check passed. All 13 browser cases passed with retries disabled, including the five CI regressions and eight authenticated Shared MCP cases.
+
+```bash
+GOMAXPROCS=2 go -C apps/backend test -p=2 -trimpath -tags fts5 -race \
+  ./internal/agent/runtime/lifecycle \
+  -run '^Test(PreparePromptMCP|UndeliveredInitialPrompt|SharedMCP|MCPSessionExclusion|NativeAsync)' \
+  -count=1 -timeout=3m
+CI=true KANDEV_E2E_STRICT_WS=1 scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:raw \
+  --project=chromium --project=auth --project=mobile-chrome \
+  e2e/tests/office/taskless-routine-session.spec.ts \
+  e2e/tests/office/taskless-routine-permission.spec.ts \
+  e2e/tests/settings/workspace-mcp-configuration.spec.ts \
+  e2e/tests/settings/mobile-workspace-mcp-configuration.spec.ts \
+  e2e/tests/auth/mcp-shared-secrets.spec.ts e2e/tests/auth/mobile-mcp-shared-secrets.spec.ts \
+  --grep 'Office taskless routine|preserves arguments and configures values|Shared MCP (phone|desktop)' \
+  --retries=0 --reporter=list
+```
+
 ### Original implementation results
 
 Implementation and scoped verification are complete on local macOS arm64 with the pinned Go 1.26.0 toolchain and single-worker managed browser runs. Broader repository checks are not all green; the limits below are separate from the feature evidence.

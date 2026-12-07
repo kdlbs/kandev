@@ -95,6 +95,8 @@ The two existing suppression points can independently allow partial launch. Hist
 
 ## Results
 
+CI fixup restored prompt delivery for taskless Office runs. The SQLite regression reproduced the invalid state lookup. Three Office browser cases passed after the fix, covering routine completion and both permission decisions. [CI fixup verification](plan.md#ci-fixup-verification)
+
 PR remediation: retain ordinary admission before MCP preparation, but classify preparation rejection as known-unsent and settle any initial durable submission before invoking the correlated failure callback. Extend the existing initial-delivery regression for both caller and runtime admission. Extend the launch-side-effects case with name-collision and catalog-read errors. Preserve conservative Shared-secret use rows after a resolver has returned a value, even if a later input fails; do not introduce a second delivery ledger or erase exposure history. Focused race verification passed; see the [PR remediation results](plan.md#pr-remediation-results) for the exact command and package outcomes. After simplifying the four-case test table, the exact `TestUndeliveredInitialPromptSettlesBeforeFailureCallback` selection passed again with the same race flags (3.516s).
 
 Implemented typed contextual resolution through the existing secret service, filter-before-resolution, fatal credential errors, launch/reset/restart effect ordering, deferred background changes applied at the next admitted prompt, real-actor enforcement, and coordinator prompt admission.

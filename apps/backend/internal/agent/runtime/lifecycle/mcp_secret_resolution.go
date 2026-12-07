@@ -30,7 +30,7 @@ func (m *Manager) requestBackgroundSessionMCPReconfiguration(ctx context.Context
 }
 
 func (m *Manager) preparePromptMCP(ctx context.Context, execution *AgentExecution) error {
-	if m.mcpStateRepo == nil {
+	if m.mcpStateRepo == nil || execution.SessionID == "" {
 		return nil
 	}
 	return m.applyPendingSessionMCP(ctx, execution.SessionID)
