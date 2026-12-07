@@ -959,7 +959,10 @@ func validateFocusActivationIntent(req *LaunchSessionRequest) error {
 func (s *Service) passiveLaunchResponse(
 	ctx context.Context, req *LaunchSessionRequest, intent SessionIntent,
 ) *LaunchSessionResponse {
-	if req == nil || req.ActivationSource != LaunchActivationSourceSessionOpen || s.repo == nil {
+	if req == nil || s.repo == nil {
+		return nil
+	}
+	if req.ActivationSource != LaunchActivationSourceSessionOpen && req.ActivationSource != LaunchActivationSourceSessionFocus {
 		return nil
 	}
 	switch intent {

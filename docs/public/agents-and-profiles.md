@@ -985,8 +985,10 @@ session and use its normal controls. Kandev resumes it when the session can run;
 the automatic session ceiling still applies unless you explicitly start,
 resume, or use Send Now on the session.
 
-Opening or refocusing a conversation parked by the ACP idle policy also uses
-automatic admission. With **Limit automatic sessions** enabled and capacity
+Opening or refocusing a conversation parked by the ACP idle policy normally uses
+automatic admission. [Agent Sandbox conversations](executors.md#run-tasks-with-agent-sandbox)
+stay parked on focus; use **Resume** or send a message to continue.
+With **Limit automatic sessions** enabled and capacity
 full, it stays parked without a manual-override notice. A queued focus resume,
 including a completed conversation, retries when capacity is available and
 only while the same conversation remains idle-suspended. Explicit **Resume**

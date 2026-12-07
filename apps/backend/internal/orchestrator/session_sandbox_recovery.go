@@ -18,7 +18,10 @@ func (s *Service) stoppedSandboxRequiresActivation(ctx context.Context, session 
 	switch session.State {
 	case models.TaskSessionStateCancelled, models.TaskSessionStateCompleted, models.TaskSessionStateFailed:
 	default:
-		return false
+		running, err := s.repo.GetExecutorRunningBySessionID(ctx, session.ID)
+		if err != nil || running == nil || running.IdleSuspensionState != models.ExecutorIdleSuspensionSuspended {
+			return false
+		}
 	}
 	reader, ok := s.repo.(interface {
 		GetKubernetesEnvironment(context.Context, string) (*models.KubernetesEnvironment, error)
