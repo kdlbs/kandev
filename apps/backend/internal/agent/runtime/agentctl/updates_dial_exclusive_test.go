@@ -20,11 +20,11 @@ func newExclusiveDialTestClient(t *testing.T) (*Client, *atomic.Int32) {
 	var dials atomic.Int32
 	done := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		dials.Add(1)
 		conn, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
 			return
 		}
-		dials.Add(1)
 		defer func() { _ = conn.Close() }()
 		<-done
 	}))
@@ -60,7 +60,7 @@ func TestExclusiveUpdatesDialRefusesWhileStreamConnected(t *testing.T) {
 		t.Fatal("exclusive dial replaced the connected stream")
 	}
 	if got := dials.Load(); got != 1 {
-		t.Fatalf("server accepted %d stream connections, want 1", got)
+		t.Fatalf("server received %d stream dial requests, want 1", got)
 	}
 }
 
@@ -87,11 +87,7 @@ func TestExclusiveUpdatesDialConnectsWhenNoStream(t *testing.T) {
 	if !c.HasAgentStream() {
 		t.Fatal("exclusive dial did not attach a stream")
 	}
-	deadline := time.Now().Add(time.Second)
-	for dials.Load() != 1 && time.Now().Before(deadline) {
-		time.Sleep(time.Millisecond)
-	}
 	if got := dials.Load(); got != 1 {
-		t.Fatalf("server accepted %d stream connections, want 1", got)
+		t.Fatalf("server received %d stream dial requests, want 1", got)
 	}
 }
