@@ -263,6 +263,10 @@ func (s *Service) authorizeTaskScopeAction(ctx context.Context, taskID string, s
 // authorizeTaskScopeActionWorkspace applies task access rules and returns the
 // workspace ID from the task snapshot used for authorization.
 func (s *Service) authorizeTaskScopeActionWorkspace(ctx context.Context, taskID string, scope authz.Scope, action models.WorkspaceCollaborationAction) (string, error) {
+	credentialScope := scope
+	if action == models.CollaborationPrompt {
+		credentialScope = authz.ScopeSessionPrompt
+	}
 	if !s.needsWorkspaceAuthorization(ctx) {
 		return "", nil
 	}
@@ -296,7 +300,7 @@ func (s *Service) authorizeTaskScopeActionWorkspace(ctx context.Context, taskID 
 		if s.collaborationApplies(ctx) {
 			return "", repoerrors.ErrTaskNotFound
 		}
-		if err := s.authorizeAutomationCredentialScope(ctx, taskID, scope); err != nil {
+		if err := s.authorizeAutomationCredentialScope(ctx, taskID, credentialScope); err != nil {
 			return "", err
 		}
 		return task.WorkspaceID, nil
@@ -315,7 +319,7 @@ func (s *Service) authorizeTaskScopeActionWorkspace(ctx context.Context, taskID 
 	if err := s.authorizeWorkspaceCollaboration(ctx, task.WorkspaceID, action); err != nil {
 		return "", err
 	}
-	if err := s.authorizeAutomationCredentialScope(ctx, taskID, scope); err != nil {
+	if err := s.authorizeAutomationCredentialScope(ctx, taskID, credentialScope); err != nil {
 		return "", err
 	}
 	return task.WorkspaceID, nil

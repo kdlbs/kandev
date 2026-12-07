@@ -22,6 +22,10 @@ var (
 
 type AutomationCredentialRequest struct {
 	AutomationID       string
+	AutomationRevision int64
+	MCPDefinitionIDs   []string
+	TaskID             string
+	SessionID          string
 	WorkspaceID        string
 	AgentProfileID     string
 	ExecutorProfileID  string
@@ -51,9 +55,9 @@ type automationCredentialExecutorReader interface {
 	GetExecutor(context.Context, string) (*models.Executor, error)
 }
 
-// ValidateAutomationCredentialEnvironment resolves the known profile and
-// repository sources through the runtime environment merger, then discards
-// every resolved value. Dynamic profiles and repositories selected only by a
+// ValidateAutomationCredentialEnvironment resolves the known profile,
+// repository and effective MCP sources through the runtime resolvers, then
+// discards every resolved value. Dynamic profiles and repositories selected only by a
 // future event are validated at launch when their source is known.
 func (m *Manager) ValidateAutomationCredentialEnvironment(ctx context.Context, req AutomationCredentialRequest) error {
 	if err := ctx.Err(); err != nil {
@@ -87,6 +91,9 @@ func (m *Manager) ValidateAutomationCredentialEnvironment(ctx context.Context, r
 		return err
 	}
 	if err := validateAutomationProfileProviderSecret(ctx, profileInfo, visibleSecrets); err != nil {
+		return err
+	}
+	if err := m.validateAutomationMCPCredentials(ctx, req, executorProfile); err != nil {
 		return err
 	}
 	return m.validateAutomationRemoteCredentials(

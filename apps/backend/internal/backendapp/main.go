@@ -3362,8 +3362,10 @@ func buildHTTPServer(
 	if services.Automation != nil && services.Automation.Service != nil {
 		automationSecretReferences = services.Automation.Service.Store()
 	}
+	mcpSecretReferences, _ := repos.AgentSettings.(secretMCPCatalogReferenceReader)
 	secretsSvc.SetReferenceChecker(secretReferenceChecker{
 		agents: repos.AgentSettings, tasks: repos.Task, automations: automationSecretReferences,
+		mcpCatalog:         mcpSecretReferences,
 		authorizeWorkspace: services.Task.AuthorizeWorkspaceAccess,
 	}.list)
 	// Workspace classification happens here, at the wiring boundary, where both

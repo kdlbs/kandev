@@ -156,14 +156,18 @@ A workspace owner can also create a **Shared** secret. It belongs to the workspa
 
 Each Shared secret has a use policy:
 
-- **Workspace owner only** is the default. Only the current owner can use it at runtime, and a manager can still approve it for one automation.
+- **Workspace owner only** is the default. Only the current owner can use it at runtime. A manager can still approve an existing repository binding for one automation; that grant does not cover MCP inputs.
 - **Owner and collaborators** lets the owner and every collaborator use it in their own tasks and automations. Viewers are never eligible.
 
 Use implies read access. A person who can use a Shared secret can obtain its value through an agent, a setup script, or a shell in a task that received it. The editor states this before the owner confirms collaborator sharing.
 
 Kandev checks the current policy and the account's current workspace role at every start, resume, retry, and prompt or shell admission. Removing a member or narrowing a policy blocks the next resolution and the next prompt or shell request. A process that already received the value keeps it until it stops. Reading the task or its transcript still follows `workspace.read`.
 
-A Shared secret cannot be copied, moved, or converted from a personal secret. It binds through repositories only.
+A Shared secret cannot be copied, moved, or converted from a personal secret. It can bind to repository environment variables or directly to an MCP definition in the same workspace. For MCP, select it beside a remote header or local server environment input. The picker shows **Shared** and its use policy. Repository-free tasks can use the selected MCP without a repository binding.
+
+Workspace `secret.manage` is required to create, install, edit, disable, or delete MCP definitions, including their commands, URLs, and bindings. Collaborators can inspect definitions and select permitted tools for their tasks. Shared use does not grant management authority. An unavailable credential for an effective, transport-permitted MCP stops the operation; Kandev does not silently attach a partial MCP set. This also applies to existing personal MCP references.
+
+Automation runs resolve MCP credentials as their creator. Repository approval grants do not authorize MCP inputs. Shared MCP access does not supply an agent profile's provider key or an executor's credentials; those selections must be usable independently. Org-wide credentials and different provider keys per workspace are separate capabilities.
 
 A manager can select **View usage** from the Shared secret's actions menu. The list shows the latest 50 uses with the account, task, and time.
 
@@ -188,7 +192,7 @@ Every guarded action names a scope. These strings appear in the API and are what
 | `session.control` | Stop or cancel a running agent |
 | `session.exec` | Terminal, shell, file writes, port previews, VS Code, LSP |
 | `repository.manage` | Add or remove workspace repositories |
-| `secret.manage` | Workspace secrets and integration credentials |
+| `secret.manage` | Workspace secrets, integration credentials, and MCP definition management |
 | `member.manage` | Add or remove members, transfer ownership |
 | `org.members.manage` | Invite, create, disable and re-role users |
 | `org.settings.manage` | Org-wide settings and defaults |
