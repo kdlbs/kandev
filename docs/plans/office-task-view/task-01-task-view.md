@@ -110,3 +110,5 @@ setup skipped and a foreground fixture child process.
 - The desktop and phone browser cases verified that priority headings follow
   metadata order. The desktop case also verified that a child task stays
   visible under Unknown when its parent is outside the search results.
+- The Office Tasks pseudo-locale case verified that the page renders a
+  translated workspace selection prompt when no workspace is active.

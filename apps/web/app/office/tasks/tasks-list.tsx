@@ -7,6 +7,7 @@ import { selectOfficeAgentProfiles } from "@/lib/state/slices/office/selectors";
 import { useOfficeRefetch } from "@/hooks/use-office-refetch";
 import type { OfficeTask } from "@/lib/state/slices/office/types";
 import { NewTaskDialog } from "../components/new-task-dialog";
+import { EmptyState } from "../components/shared/empty-state";
 import { TasksToolbar } from "./tasks-toolbar";
 import { TasksContent } from "./tasks-content";
 import { getExpandableTaskIds, useIssuesTree } from "./use-tasks-tree";
@@ -15,7 +16,7 @@ import { usePaginatedTasks } from "./use-paginated-tasks";
 import { useTranslation } from "react-i18next";
 import { bindTaskViewPreferences } from "./task-view-preferences";
 import { importLegacyTaskFilters, useOfficeTaskFilters } from "./task-filter-settings";
-import { t } from "@/lib/i18n";
+import { t as i18nT } from "@/lib/i18n";
 import { toast } from "@/lib/toast/sonner";
 
 const SHOW_SYSTEM_STORAGE_KEY = "kandev-tasks-show-system";
@@ -80,6 +81,7 @@ function useExpandedTaskIds(
 }
 
 export function TasksList() {
+  const { t } = useTranslation();
   const workspaceId = useAppStore((s) => s.workspaces.activeId);
   const store = useAppStoreApi();
   const [ready, setReady] = useState<string | null>(null);
@@ -93,7 +95,7 @@ export function TasksList() {
     const imported = importLegacyTaskFilters(store, workspaceId);
     if (imported) {
       void imported
-        .catch(() => toast.error(t("office:failedToSaveSettings")))
+        .catch(() => toast.error(i18nT("office:failedToSaveSettings")))
         .finally(() => {
           if (active) setReady(workspaceId);
         });
@@ -105,7 +107,8 @@ export function TasksList() {
       unsubscribe();
     };
   }, [store, workspaceId]);
-  if (!workspaceId || ready !== workspaceId) return null;
+  if (!workspaceId) return <EmptyState message={t("task:reasonSelectWorkspace")} />;
+  if (ready !== workspaceId) return <EmptyState message={t("office:loadingTasks")} />;
   return <WorkspaceTasks key={workspaceId} workspaceId={workspaceId} />;
 }
 

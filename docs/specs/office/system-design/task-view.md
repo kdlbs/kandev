@@ -32,6 +32,8 @@ the settings write so an older browser cannot replace a saved choice.
 The browser stores the sort, group, view mode, and nesting choice in a versioned
 workspace record. The page reads these choices before its first task request.
 Search text, query results, and pagination stay in memory.
+The page prompts the user to select a workspace when none is active. It shows a
+loading message while it reads that workspace's preferences.
 
 For AC-OFFICE-TASK-VIEW-001.4, page requests carry the workspace, query, and
 first-page request identity. A load-more response applies only to the same
