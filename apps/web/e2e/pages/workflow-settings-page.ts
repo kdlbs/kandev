@@ -119,7 +119,12 @@ export class WorkflowSettingsPage {
   /** Find the step's selection control within a workflow card. */
   stepNodeByName(card: Locator, stepName: string): Locator {
     return this.stepNodes(card).filter({
-      has: this.page.getByRole("button", { name: `Select step: ${stepName}`, exact: true }),
+      // The phone editor hides the step list until Back closes the dialog.
+      has: this.page.getByRole("button", {
+        name: `Select step: ${stepName}`,
+        exact: true,
+        includeHidden: true,
+      }),
     });
   }
 
