@@ -114,3 +114,74 @@ func TestPersonalAuthRefreshRedactsProviderDiagnostics(t *testing.T) {
 		t.Fatalf("error exposed provider diagnostics: %v", err)
 	}
 }
+
+func TestPersonalAuthRetainedPairSurvivesAppRuntimeReplacement(t *testing.T) {
+	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	store := newTestStore(t)
+	connectionSecrets := newFakeConnectionSecrets()
+	service := NewService(nil, AuthMethodNone, nil, store, nil, testLogger(t))
+	service.SetConnectionSecretStore(connectionSecrets)
+	service.SetCredentialRefreshCoordinator(credentialrefresh.New(nil))
+	remote := &personalOAuthRemote{
+		fakeGitHubAppOAuth: fakeGitHubAppOAuth{
+			user: GitHubOAuthUser{ID: 11, Login: "octocat"}, canAccess: true,
+		},
+		refreshed: GitHubOAuthTokens{
+			AccessToken: "rotated-access", RefreshToken: "rotated-refresh",
+			AccessExpiresAt: now.Add(8 * time.Hour),
+		},
+	}
+	service.newPersonalOAuth = func(githubhost.Host, string, string) personalOAuth { return remote }
+	repository := NewStorePersonalConnectionRepository(store, connectionSecrets)
+	service.personalConnections = repository
+	seedConnectionWorkspaces(t, store, "workspace-1")
+	seedStoreAppRegistration(t, store)
+	workspace := activeAppWorkspace("workspace-1", 42)
+	workspace.AppRegistrationID = "registration-store-test"
+	workspace.GitHubHost = defaultGitHubHost
+	if err := store.UpsertWorkspaceConnection(context.Background(), workspace); err != nil {
+		t.Fatal(err)
+	}
+	connection := &UserConnection{
+		WorkspaceID: "workspace-1", UserID: "user-1", AppRegistrationID: "registration-store-test",
+		GitHubUserID: 11, Login: "octocat", Status: ConnectionStatusActive,
+		AccessExpiresAt: now.Add(time.Minute), CredentialGeneration: 1,
+	}
+	if err := repository.ReplacePersonalConnection(context.Background(), connection, GitHubOAuthTokens{
+		AccessToken: "old-access", RefreshToken: "old-refresh", AccessExpiresAt: now.Add(time.Minute),
+	}, 0); err != nil {
+		t.Fatal(err)
+	}
+	first := service.currentAppRegistrationRuntime("registration-store-test")
+	if first == nil || first.personalAuth == nil {
+		first = nil
+	}
+	resolved := testResolvedAppRegistration(t, "registration-store-test", 101, 1)
+	if err := service.ApplyAppRegistrationRuntime(resolved); err != nil {
+		t.Fatal(err)
+	}
+	first = service.currentAppRegistrationRuntime("registration-store-test")
+	first.personalAuth.now = func() time.Time { return now }
+	connectionSecrets.setErr = errors.New("temporary personal replacement failure")
+	connectionSecrets.setErrKey = UserAccessTokenSecretKey("workspace-1", "user-1")
+	if _, _, err := first.personalAuth.ResolvePersonalToken(context.Background(), "workspace-1", "user-1"); !errors.Is(err, ErrPersonalRefreshUnavailable) {
+		t.Fatalf("failed commit error = %v, want unavailable", err)
+	}
+	replacement := testResolvedAppRegistration(t, "registration-store-test", 101, 2)
+	if err := service.ApplyAppRegistrationRuntime(replacement); err != nil {
+		t.Fatal(err)
+	}
+	second := service.currentAppRegistrationRuntime("registration-store-test")
+	if second == first || second.personalAuth == nil {
+		t.Fatal("runtime replacement did not build a new personal auth service")
+	}
+	connectionSecrets.setErr = nil
+	second.personalAuth.now = func() time.Time { return now }
+	token, refreshed, err := second.personalAuth.ResolvePersonalToken(context.Background(), "workspace-1", "user-1")
+	if err != nil || token != "rotated-access" || refreshed.CredentialGeneration != 2 {
+		t.Fatalf("retained pair after replacement = %q, %+v, %v", token, refreshed, err)
+	}
+	if got := remote.refreshes.Load(); got != 1 {
+		t.Fatalf("token exchanges = %d, want the retained pair reused", got)
+	}
+}

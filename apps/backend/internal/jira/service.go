@@ -70,6 +70,10 @@ type Service struct {
 	oauthRefresh *credentialrefresh.Coordinator
 	// oauthCommitMu fences short grant writes against reconnect and disconnect.
 	oauthCommitMu sync.Mutex
+	// oauthPending retains a rotated pair whose persistence failed so the next
+	// flight can commit it instead of replaying the consumed refresh token.
+	oauthPendingMu sync.Mutex
+	oauthPending   map[string]jiraPendingOAuth
 	// oauthRedirectURI is the fully-qualified callback URL. Set at Provide time.
 	oauthRedirectURI string
 }

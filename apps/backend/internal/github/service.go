@@ -137,6 +137,7 @@ type Service struct {
 	secretManager               SecretManager
 	connectionSecrets           ConnectionSecretStore
 	personalConnections         *StorePersonalConnectionRepository
+	personalPending             *personalPendingStore
 	credentialRefresh           *credentialrefresh.Coordinator
 	copilotGrantMu              sync.Mutex
 	copilotRetryMu              sync.Mutex
@@ -298,6 +299,7 @@ func NewService(client Client, authMethod string, secrets SecretProvider, store 
 		passiveFallbackTargetCursors: make(map[string]int),
 		passiveWorkspaceRefreshAt:    make(map[string]time.Time),
 		appRegistrationRuntimes:      make(map[string]*githubAppRuntime),
+		personalPending:              newPersonalPendingStore(),
 		stopCtx:                      stopCtx,
 		stopCancel:                   stopCancel,
 		clock:                        time.Now,

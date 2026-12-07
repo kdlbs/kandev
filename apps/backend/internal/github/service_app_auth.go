@@ -197,6 +197,9 @@ func (s *Service) buildDeploymentAppRuntimeWithClient(
 		CallbackURL:             baseURL + "/api/v1/github/app/registrations/" + resolved.Registration.ID + "/personal/callback",
 	}, flows, personalRepo, personalOAuthClient)
 	personal.SetWorkspaceMutationLock(s.workspaceConnectionMutationLock)
+	if s.personalPending != nil {
+		personal.setPersonalPendingStore(s.personalPending)
+	}
 	if s.credentialRefresh != nil {
 		personal.SetCredentialRefreshCoordinator(s.credentialRefresh)
 	}

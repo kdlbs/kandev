@@ -83,9 +83,17 @@ type PersonalAuthService struct {
 	oauth                 personalOAuth
 	now                   func() time.Time
 	refresh               *credentialrefresh.Coordinator
-	pendingMu             sync.Mutex
-	pending               map[string]personalPendingReplacement
+	pendingStore          *personalPendingStore
 	workspaceMutationLock func(string) *sync.Mutex
+}
+
+type personalPendingStore struct {
+	mu      sync.Mutex
+	entries map[string]personalPendingReplacement
+}
+
+func newPersonalPendingStore() *personalPendingStore {
+	return &personalPendingStore{entries: make(map[string]personalPendingReplacement)}
 }
 
 type personalPendingReplacement struct {
@@ -108,12 +116,21 @@ func NewPersonalAuthService(
 ) *PersonalAuthService {
 	return &PersonalAuthService{
 		config: config, flows: flows, repo: repo, oauth: oauth, now: time.Now,
-		refresh: credentialrefresh.New(nil),
+		refresh: credentialrefresh.New(nil), pendingStore: newPersonalPendingStore(),
 	}
 }
 
 // SetCredentialRefreshCoordinator shares one serialized refresh coordinator
 // across App runtimes and provider consumers.
+// SetPersonalPendingStore shares retained replacement pairs across App runtime
+// replacements. A rotated pair must survive the runtime that started the
+// exchange so a transient commit failure does not replay the consumed token.
+func (s *PersonalAuthService) setPersonalPendingStore(store *personalPendingStore) {
+	if s != nil && store != nil {
+		s.pendingStore = store
+	}
+}
+
 func (s *PersonalAuthService) SetCredentialRefreshCoordinator(coordinator *credentialrefresh.Coordinator) {
 	if s != nil && coordinator != nil {
 		s.refresh = coordinator
@@ -529,16 +546,13 @@ func (s *PersonalAuthService) rememberPendingPersonalPair(
 	installationID int64,
 	verified bool,
 ) {
-	s.pendingMu.Lock()
-	if s.pending == nil {
-		s.pending = make(map[string]personalPendingReplacement)
-	}
-	s.pending[personalPendingKey(workspaceID, userID)] = personalPendingReplacement{
+	s.pendingStore.mu.Lock()
+	s.pendingStore.entries[personalPendingKey(workspaceID, userID)] = personalPendingReplacement{
 		connection: connection, tokens: tokens,
 		expectedGeneration: expectedGeneration,
 		installationID:     installationID, verified: verified,
 	}
-	s.pendingMu.Unlock()
+	s.pendingStore.mu.Unlock()
 }
 
 func (s *PersonalAuthService) retryPendingPersonalReplacement(
@@ -546,9 +560,9 @@ func (s *PersonalAuthService) retryPendingPersonalReplacement(
 	workspaceID, userID string,
 	connection *UserConnection,
 ) (string, *UserConnection, error) {
-	s.pendingMu.Lock()
-	pending, ok := s.pending[personalPendingKey(workspaceID, userID)]
-	s.pendingMu.Unlock()
+	s.pendingStore.mu.Lock()
+	pending, ok := s.pendingStore.entries[personalPendingKey(workspaceID, userID)]
+	s.pendingStore.mu.Unlock()
 	if !ok {
 		return "", nil, nil
 	}
@@ -584,9 +598,9 @@ func (s *PersonalAuthService) retryPendingPersonalReplacement(
 }
 
 func (s *PersonalAuthService) clearPendingPersonalReplacement(workspaceID, userID string) {
-	s.pendingMu.Lock()
-	delete(s.pending, personalPendingKey(workspaceID, userID))
-	s.pendingMu.Unlock()
+	s.pendingStore.mu.Lock()
+	delete(s.pendingStore.entries, personalPendingKey(workspaceID, userID))
+	s.pendingStore.mu.Unlock()
 }
 
 func (s *PersonalAuthService) verifyRefreshedPersonalUser(

@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -220,5 +221,80 @@ func TestPersistRefreshedOAuthTokenRejectsReplacedGrant(t *testing.T) {
 	}
 	if got, _ := f.secrets.Reveal(context.Background(), OAuthRefreshTokenKeyForWorkspace("ws-1")); got != "reconnected-refresh" {
 		t.Fatalf("refresh token = %q, want reconnected-refresh", got)
+	}
+}
+
+type failSetSecretStore struct {
+	*fakeSecretStore
+	mu       sync.Mutex
+	failKey  string
+	failures int
+}
+
+func (s *failSetSecretStore) Set(ctx context.Context, id, name, value string) error {
+	s.mu.Lock()
+	if id == s.failKey && s.failures > 0 {
+		s.failures--
+		s.mu.Unlock()
+		return errors.New("temporary secret store failure")
+	}
+	s.mu.Unlock()
+	return s.fakeSecretStore.Set(ctx, id, name, value)
+}
+
+func TestRotateOAuthTokenRetainsPairUntilCommitSucceeds(t *testing.T) {
+	f := newSvcFixture(t)
+	if err := f.store.UpsertConfigForWorkspace(context.Background(), "ws-1", &JiraConfig{
+		WorkspaceID: "ws-1", SiteURL: "https://x.atlassian.net",
+		AuthMethod: AuthMethodOAuth, ClientID: "client-1", CloudID: "cloud-1",
+	}); err != nil {
+		t.Fatalf("seed config: %v", err)
+	}
+	if err := f.secrets.Set(context.Background(), OAuthRefreshTokenKeyForWorkspace("ws-1"), "oauth_refresh_token", "old-refresh"); err != nil {
+		t.Fatalf("seed refresh: %v", err)
+	}
+	failing := &failSetSecretStore{
+		fakeSecretStore: f.secrets,
+		failKey:         OAuthAccessTokenKeyForWorkspace("ws-1"),
+		failures:        2,
+	}
+	f.svc.secrets = failing
+	var exchanges int
+	withDefaultOAuthTransport(t, oauthRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch req.URL.Path {
+		case "/.well-known/oauth-protected-resource":
+			return oauthResponse(http.StatusOK, `{"authorization_servers":["https://auth.example"]}`), nil
+		case "/.well-known/openid-configuration":
+			return oauthResponse(http.StatusOK, `{"issuer":"https://auth.example","authorization_endpoint":"https://auth.example/authorize","token_endpoint":"https://auth.example/token","registration_endpoint":"https://auth.example/register","response_types_supported":["code"]}`), nil
+		case "/token":
+			exchanges++
+			return oauthResponse(http.StatusOK, `{"access_token":"new-access","refresh_token":"new-refresh","expires_in":300}`), nil
+		default:
+			return oauthResponse(http.StatusNotFound, "not found"), nil
+		}
+	}))
+
+	if _, err := f.svc.rotateOAuthToken(context.Background(), "ws-1", "", "", false); !errors.Is(err, ErrJiraOAuthRefreshUnavailable) {
+		t.Fatalf("first commit error = %v, want unavailable", err)
+	}
+	if pending, ok := f.svc.pendingOAuth("ws-1"); !ok || pending.token.AccessToken != "new-access" {
+		t.Fatalf("pending pair = %+v, present=%v", pending.token, ok)
+	}
+	if got, _ := f.secrets.Reveal(context.Background(), OAuthRefreshTokenKeyForWorkspace("ws-1")); got != "new-refresh" {
+		t.Fatalf("refresh token after failed commit = %q, want new-refresh", got)
+	}
+
+	outcome, err := f.svc.rotateOAuthToken(context.Background(), "ws-1", "", "", false)
+	if err != nil || !outcome.rotated {
+		t.Fatalf("retried commit = %+v, %v; want rotated", outcome, err)
+	}
+	if exchanges != 1 {
+		t.Fatalf("token exchanges = %d, want the retained pair committed without another exchange", exchanges)
+	}
+	if _, ok := f.svc.pendingOAuth("ws-1"); ok {
+		t.Fatal("committed pending pair was not cleared")
+	}
+	if got, _ := f.secrets.Reveal(context.Background(), OAuthAccessTokenKeyForWorkspace("ws-1")); got != "new-access" {
+		t.Fatalf("access token = %q, want new-access", got)
 	}
 }

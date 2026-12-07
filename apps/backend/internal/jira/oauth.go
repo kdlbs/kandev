@@ -405,6 +405,35 @@ func (s *Service) currentOAuthAccessToken(ctx context.Context, workspaceID strin
 	return token
 }
 
+// jiraPendingOAuth retains a rotated pair until its store commit succeeds.
+type jiraPendingOAuth struct {
+	previousRefreshToken string
+	clientID             string
+	token                mcpTokenResponse
+}
+
+func (s *Service) rememberPendingOAuth(workspaceID string, pending jiraPendingOAuth) {
+	s.oauthPendingMu.Lock()
+	if s.oauthPending == nil {
+		s.oauthPending = make(map[string]jiraPendingOAuth)
+	}
+	s.oauthPending[workspaceID] = pending
+	s.oauthPendingMu.Unlock()
+}
+
+func (s *Service) pendingOAuth(workspaceID string) (jiraPendingOAuth, bool) {
+	s.oauthPendingMu.Lock()
+	defer s.oauthPendingMu.Unlock()
+	pending, ok := s.oauthPending[workspaceID]
+	return pending, ok
+}
+
+func (s *Service) clearPendingOAuth(workspaceID string) {
+	s.oauthPendingMu.Lock()
+	delete(s.oauthPending, workspaceID)
+	s.oauthPendingMu.Unlock()
+}
+
 // rotateOAuthToken is the shared leader body. It re-reads the grant inside the
 // flight, keeps the rejected-token check authoritative, and never publishes a
 // candidate that failed persistence.
@@ -413,6 +442,20 @@ func (s *Service) rotateOAuthToken(
 	workspaceID, staleToken, snapshot string,
 	force bool,
 ) (jiraOAuthRefreshOutcome, error) {
+	outcome := credentialrefresh.OutcomeUnavailable
+	defer func() {
+		s.oauthRefresh.Record(credentialrefresh.ProviderJira, outcome)
+	}()
+	if pending, ok := s.pendingOAuth(workspaceID); ok {
+		commit, err := s.persistRefreshedOAuthToken(
+			ctx, workspaceID, pending.previousRefreshToken, pending.clientID, &pending.token,
+		)
+		if err != nil {
+			return jiraOAuthRefreshOutcome{}, ErrJiraOAuthRefreshUnavailable
+		}
+		s.clearPendingOAuth(workspaceID)
+		return s.pendingOAuthCommitOutcome(commit, &outcome)
+	}
 	refreshToken, clientID, proceed, err := s.oauthRotationInputs(ctx, workspaceID, staleToken, snapshot, force)
 	if err != nil || !proceed {
 		return jiraOAuthRefreshOutcome{}, err
@@ -421,10 +464,6 @@ func (s *Service) rotateOAuthToken(
 	if err != nil {
 		return jiraOAuthRefreshOutcome{}, ErrJiraOAuthRefreshUnavailable
 	}
-	outcome := credentialrefresh.OutcomeUnavailable
-	defer func() {
-		s.oauthRefresh.Record(credentialrefresh.ProviderJira, outcome)
-	}()
 	tok, err := refreshMCPToken(ctx, newMCPOAuthHTTPClient(), endpoints.Token, clientID, refreshToken)
 	if err != nil {
 		if isDefinitiveJiraOAuthFailure(err) {
@@ -437,17 +476,34 @@ func (s *Service) rotateOAuthToken(
 		outcome = credentialrefresh.OutcomeAuthRequired
 		return jiraOAuthRefreshOutcome{}, ErrJiraOAuthReauthorizationRequired
 	}
+	s.rememberPendingOAuth(workspaceID, jiraPendingOAuth{
+		previousRefreshToken: refreshToken, clientID: clientID, token: *tok,
+	})
 	commit, err := s.persistRefreshedOAuthToken(ctx, workspaceID, refreshToken, clientID, tok)
+	if err != nil {
+		// GitHub consumed the predecessor. Retry the commit once inside the
+		// flight and keep the pair for the next flight if the store still fails.
+		commit, err = s.persistRefreshedOAuthToken(ctx, workspaceID, refreshToken, clientID, tok)
+	}
 	if err != nil {
 		return jiraOAuthRefreshOutcome{}, ErrJiraOAuthRefreshUnavailable
 	}
+	s.clearPendingOAuth(workspaceID)
+	return s.pendingOAuthCommitOutcome(commit, &outcome)
+}
+
+func (s *Service) pendingOAuthCommitOutcome(
+	commit jiraOAuthCommit,
+	outcome *string,
+) (jiraOAuthRefreshOutcome, error) {
 	switch commit {
 	case jiraOAuthCommitCommitted:
-		outcome = credentialrefresh.OutcomeOK
+		*outcome = credentialrefresh.OutcomeOK
 		return jiraOAuthRefreshOutcome{rotated: true}, nil
 	case jiraOAuthCommitReplaced:
 		return jiraOAuthRefreshOutcome{replaced: true}, nil
 	case jiraOAuthCommitMissing:
+		*outcome = credentialrefresh.OutcomeAuthRequired
 		return jiraOAuthRefreshOutcome{missing: true}, nil
 	default:
 		return jiraOAuthRefreshOutcome{}, ErrJiraOAuthRefreshUnavailable
@@ -523,16 +579,16 @@ func (s *Service) persistRefreshedOAuthToken(
 	defer s.oauthCommitMu.Unlock()
 	persistCtx, cancel := oauthPersistenceContext(ctx)
 	defer cancel()
-	state, err := s.oauthGrantState(persistCtx, workspaceID, previousRefreshToken, clientID)
+	newRefreshToken := tok.RefreshToken
+	if newRefreshToken == "" {
+		newRefreshToken = previousRefreshToken
+	}
+	state, err := s.oauthGrantState(persistCtx, workspaceID, previousRefreshToken, newRefreshToken, clientID)
 	if err != nil {
 		return jiraOAuthCommitDiscarded, err
 	}
 	if state != jiraOAuthCommitDiscarded {
 		return state, nil
-	}
-	newRefreshToken := tok.RefreshToken
-	if newRefreshToken == "" {
-		newRefreshToken = previousRefreshToken
 	}
 	if err := s.secrets.Set(persistCtx, OAuthRefreshTokenKeyForWorkspace(workspaceID), "oauth_refresh_token", newRefreshToken); err != nil {
 		return jiraOAuthCommitDiscarded, fmt.Errorf("store refresh token: %w", err)
@@ -550,7 +606,7 @@ func (s *Service) persistRefreshedOAuthToken(
 
 func (s *Service) oauthGrantState(
 	ctx context.Context,
-	workspaceID, previousRefreshToken, clientID string,
+	workspaceID, previousRefreshToken, newRefreshToken, clientID string,
 ) (jiraOAuthCommit, error) {
 	cfg, err := s.store.GetConfigForWorkspace(ctx, workspaceID)
 	if err != nil {
@@ -569,7 +625,9 @@ func (s *Service) oauthGrantState(
 	switch current {
 	case "":
 		return jiraOAuthCommitMissing, nil
-	case previousRefreshToken:
+	case previousRefreshToken, newRefreshToken:
+		// The new value means an earlier attempt wrote the refresh secret but
+		// did not finish the access token or expiry; complete that commit.
 		return jiraOAuthCommitDiscarded, nil
 	default:
 		return jiraOAuthCommitReplaced, nil

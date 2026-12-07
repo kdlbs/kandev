@@ -2,6 +2,7 @@ package github
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -484,9 +485,12 @@ func (s *Service) retryCopilotGrantStage(
 		return copilotGrantBundle{}, false, nil
 	}
 	_, current, err := s.findCopilotGrantByID(ctx, grantID)
-	if err != nil {
+	if errors.Is(err, ErrCopilotAppGrantRequired) {
 		s.clearCopilotGrantRetry(grantID)
 		return copilotGrantBundle{}, false, ErrCopilotAppGrantRequired
+	}
+	if err != nil {
+		return copilotGrantBundle{}, false, ErrCopilotAppGrantUnavailable
 	}
 	if current.Revision != bundle.Revision-1 {
 		s.clearCopilotGrantRetry(grantID)

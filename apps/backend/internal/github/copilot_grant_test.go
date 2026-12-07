@@ -548,6 +548,15 @@ func TestCopilotAppGrantRotationCommitFailureReturnsNoCandidate(t *testing.T) {
 		t.Fatalf("commit failure = %+v, %v; want unavailable with no token", access, err)
 	}
 	fake.setErr = nil
+	stored := loadCopilotGrantBundle(t, service, info.ID)
+	fake.revealErr = errors.New("transient store read failure")
+	fake.revealErrKey = service.copilotGrantKey(stored)
+	fake.revealErrOnce = true
+	if _, err := service.ResolveCopilotAppGrant(context.Background(), CopilotAppGrantResolveRequest{
+		ActorUserID: "user-1", WorkspaceID: "ws-1", GrantID: info.ID, Purpose: "copilot",
+	}); !errors.Is(err, ErrCopilotAppGrantUnavailable) {
+		t.Fatalf("transient lookup error = %v, want unavailable with the pair retained", err)
+	}
 	access, err = service.ResolveCopilotAppGrant(context.Background(), CopilotAppGrantResolveRequest{
 		ActorUserID: "user-1", WorkspaceID: "ws-1", GrantID: info.ID, Purpose: "copilot",
 	})
