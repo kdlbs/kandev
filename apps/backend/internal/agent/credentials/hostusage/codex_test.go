@@ -213,3 +213,23 @@ func TestAdapterCodexRefreshCommitFailureIsVisible(t *testing.T) {
 		t.Fatalf("retained pair not written back: %+v", tokens)
 	}
 }
+
+func TestAdapterCodexDoesNotReturnRejectedRetainedPair(t *testing.T) {
+	home := t.TempDir()
+	path := writeCodexLogin(t, home, defaultCodexAuth())
+	refreshSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if err := os.WriteFile(path, []byte("{"), 0o600); err != nil {
+			t.Errorf("corrupt login: %v", err)
+		}
+		_, _ = w.Write([]byte(`{"id_token": "new-id", "access_token": "codex-new-access", "refresh_token": "codex-new-refresh"}`))
+	}))
+	defer refreshSrv.Close()
+
+	adapter := NewWithRefreshEndpoints(home, "http://127.0.0.1:1", refreshSrv.URL)
+	if _, err := adapter.RefreshCodex(t.Context(), codexAccessSentinel); err == nil {
+		t.Fatal("initial commit failure was hidden")
+	}
+	if credential, err := adapter.RefreshCodex(t.Context(), "codex-new-access"); err == nil || credential.AccessToken != "" {
+		t.Fatalf("rejected retained pair was returned: %+v, %v", credential, err)
+	}
+}

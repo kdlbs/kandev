@@ -8,6 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/kandev/kandev/internal/agent/agents"
 	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
@@ -20,6 +21,8 @@ import (
 // exchange for concurrent callers holding the same grant.
 type coalescingCopilotGrantResolver struct {
 	coordinator *credentialrefresh.Coordinator
+	arrived     atomic.Int32
+	start       chan struct{}
 	entered     chan struct{}
 	release     chan struct{}
 	exchanges   atomic.Int32
@@ -29,9 +32,14 @@ func (r *coalescingCopilotGrantResolver) ResolveCopilotAppGrant(
 	ctx context.Context,
 	req CopilotAppGrantRequest,
 ) (CopilotAppGrantToken, error) {
-	r.entered <- struct{}{}
+	r.arrived.Add(1)
+	<-r.start
 	value, err := r.coordinator.Do(ctx, "copilot:"+req.GrantID, func(context.Context) (any, error) {
 		r.exchanges.Add(1)
+		select {
+		case r.entered <- struct{}{}:
+		default:
+		}
 		<-r.release
 		return CopilotAppGrantToken{AccessToken: "ghu_coalesced", Revision: 2}, nil
 	})
@@ -52,7 +60,8 @@ func (r *coalescingCopilotGrantResolver) RejectCopilotAppGrant(
 func TestCopilotAppCredentialCoalescesAcrossSandboxes(t *testing.T) {
 	resolver := &coalescingCopilotGrantResolver{
 		coordinator: credentialrefresh.New(nil),
-		entered:     make(chan struct{}, 2),
+		start:       make(chan struct{}),
+		entered:     make(chan struct{}, 1),
 		release:     make(chan struct{}),
 	}
 	type sandbox struct {
@@ -113,9 +122,17 @@ func TestCopilotAppCredentialCoalescesAcrossSandboxes(t *testing.T) {
 		errs <- err
 	}
 	go launch(first)
-	<-resolver.entered
 	go launch(second)
+	deadline := time.Now().Add(5 * time.Second)
+	for resolver.arrived.Load() < 2 {
+		if time.Now().After(deadline) {
+			t.Fatal("both sandboxes did not reach the shared resolver")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	close(resolver.start)
 	<-resolver.entered
+	time.Sleep(100 * time.Millisecond)
 	close(resolver.release)
 	for range 2 {
 		if err := <-errs; err != nil {

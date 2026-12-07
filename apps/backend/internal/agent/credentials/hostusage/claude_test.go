@@ -187,3 +187,23 @@ func TestAdapterClaudeRefreshCommitFailureIsVisible(t *testing.T) {
 		t.Fatalf("retained pair not written back: %+v", oauth)
 	}
 }
+
+func TestAdapterClaudeDoesNotReturnExpiredRetainedPair(t *testing.T) {
+	home := t.TempDir()
+	path := writeClaudeLogin(t, home, defaultClaudeOAuth(time.Now().Add(-time.Hour).UnixMilli()))
+	refreshSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if err := os.WriteFile(path, []byte("{"), 0o600); err != nil {
+			t.Errorf("corrupt login: %v", err)
+		}
+		_, _ = w.Write([]byte(`{"access_token": "claude-expired-access", "refresh_token": "claude-expired-refresh", "expires_in": -1}`))
+	}))
+	defer refreshSrv.Close()
+
+	adapter := NewWithRefreshEndpoints(home, refreshSrv.URL, "http://127.0.0.1:1")
+	if _, err := adapter.ResolveClaude(t.Context()); err == nil {
+		t.Fatal("initial commit failure was hidden")
+	}
+	if credential, err := adapter.ResolveClaude(t.Context()); err == nil || credential.AccessToken != "" {
+		t.Fatalf("expired retained pair was returned: %+v, %v", credential, err)
+	}
+}

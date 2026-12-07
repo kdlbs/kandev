@@ -47,8 +47,8 @@ func (a *Adapter) HasClaudeSubscription() bool {
 // refreshes and persists a login that is expired or inside the expiry margin.
 func (a *Adapter) ResolveClaude(ctx context.Context) (ClaudeCredential, error) {
 	path := a.ClaudeCredentialsPath()
-	if credential, ok := a.retryPendingClaude(path); ok {
-		return credential, nil
+	if credential, ok, pendingErr := a.retryPendingClaude(path); ok {
+		return credential, pendingErr
 	}
 	creds, err := readClaudeCredentials(path)
 	if err != nil {
@@ -160,28 +160,37 @@ func (a *Adapter) clearPendingClaude(path string) {
 	delete(a.pendingClaude, path)
 }
 
-func (a *Adapter) retryPendingClaude(path string) (ClaudeCredential, bool) {
+func (a *Adapter) retryPendingClaude(path string) (ClaudeCredential, bool, error) {
 	a.pendingMu.Lock()
 	pending, ok := a.pendingClaude[path]
 	a.pendingMu.Unlock()
 	if !ok {
-		return ClaudeCredential{}, false
+		return ClaudeCredential{}, false, nil
 	}
+	usable := pending.refreshed.ExpiresAt > time.Now().Add(claudeExpiryMargin).UnixMilli()
 	creds, err := readClaudeCredentials(path)
 	if err != nil || creds.ClaudeAiOauth == nil {
-		return claudeCredential(&pending.refreshed), true
+		if !usable {
+			a.clearPendingClaude(path)
+			return ClaudeCredential{}, true, errors.New("claude login could not be updated after refresh")
+		}
+		return claudeCredential(&pending.refreshed), true, nil
 	}
 	if creds.ClaudeAiOauth.AccessToken != pending.observed.AccessToken ||
 		creds.ClaudeAiOauth.RefreshToken != pending.observed.RefreshToken {
 		a.clearPendingClaude(path)
-		return ClaudeCredential{}, false
+		return ClaudeCredential{}, false, nil
 	}
 	credential, err := a.commitClaudeRefresh(&pending.observed, &pending.refreshed)
 	if err != nil {
-		return claudeCredential(&pending.refreshed), true
+		if !usable {
+			a.clearPendingClaude(path)
+			return ClaudeCredential{}, true, errors.New("claude login could not be updated after refresh")
+		}
+		return claudeCredential(&pending.refreshed), true, nil
 	}
 	a.clearPendingClaude(path)
-	return credential, true
+	return credential, true, nil
 }
 
 func claudeSnapshotMatches(oauth map[string]any, observed *claudeOAuthToken) bool {

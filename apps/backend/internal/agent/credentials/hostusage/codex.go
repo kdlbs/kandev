@@ -51,7 +51,7 @@ func (a *Adapter) HasCodexSubscription() bool {
 // ResolveCodex returns the current ChatGPT access token and account metadata.
 func (a *Adapter) ResolveCodex(_ context.Context) (CodexCredential, error) {
 	path := a.CodexAuthPath()
-	if credential, ok := a.retryPendingCodex(path); ok {
+	if credential, ok := a.retryPendingCodex(path, ""); ok {
 		return credential, nil
 	}
 	auth, err := readCodexAuth(path)
@@ -72,7 +72,7 @@ func (a *Adapter) RefreshCodex(
 	rejectedAccessToken string,
 ) (CodexCredential, error) {
 	path := a.CodexAuthPath()
-	if credential, ok := a.retryPendingCodex(path); ok {
+	if credential, ok := a.retryPendingCodex(path, rejectedAccessToken); ok {
 		return credential, nil
 	}
 	auth, err := readCodexAuth(path)
@@ -196,11 +196,15 @@ func (a *Adapter) clearPendingCodex(path string) {
 	delete(a.pendingCodex, path)
 }
 
-func (a *Adapter) retryPendingCodex(path string) (CodexCredential, bool) {
+func (a *Adapter) retryPendingCodex(path, rejectedAccessToken string) (CodexCredential, bool) {
 	a.pendingMu.Lock()
 	pending, ok := a.pendingCodex[path]
 	a.pendingMu.Unlock()
 	if !ok {
+		return CodexCredential{}, false
+	}
+	if rejectedAccessToken != "" && rejectedAccessToken == pending.refreshed.AccessToken {
+		a.clearPendingCodex(path)
 		return CodexCredential{}, false
 	}
 	auth, err := readCodexAuth(path)
