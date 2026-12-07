@@ -12,3 +12,11 @@
 ### Worktrees
 
 A fresh worktree does not share `apps/node_modules/`. Run `pnpm install --frozen-lockfile` from `apps/` before pnpm commands or commits. Missing dependencies also break the commit hook.
+
+### Go build caches
+
+Build/test targets and selected-package lint default to `-trimpath` so identical packages can reuse cached artifacts across worktrees. The lint wrapper preserves an explicit `GOFLAGS` trimpath setting, including `-trimpath=false` for diagnostics that need absolute paths.
+
+When an experiment replaces `HOME`, set `GOCACHE` explicitly to a shared build cache unless cache isolation is part of the experiment. Resolve the shared path with `go env GOCACHE` before replacing `HOME`; changing `HOME` also changes Go's default cache location. Reuse the path instead of copying the cache into each experiment.
+
+If an experiment needs a private cache, give it an owner and a disk budget. Record `du -sh` usage after major build/test stages and stop further builds when the budget is exceeded. Preserve results separately, then remove only the experiment-owned cache after all its Go processes exit. Go's age-based trimming runs through Go commands and does not provide a byte limit or background cleanup for abandoned caches.

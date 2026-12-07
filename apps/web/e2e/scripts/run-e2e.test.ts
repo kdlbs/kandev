@@ -282,47 +282,65 @@ describe("run-e2e.sh", () => {
     expect(result.stdout).toBe("CONTAINERS=unset DOCKER=unset");
   });
 
-  it("builds the Linux helper targets for the deprecated docker project", () => {
-    const binDir = fs.mkdtempSync(path.join(os.tmpdir(), "kandev-e2e-runner-"));
-    const makeLogFile = path.join(binDir, "make.log");
-    const pnpmLogFile = path.join(binDir, "pnpm.log");
-    tempDirs.push(binDir);
-    tempFiles.push("/tmp/e2e-host-shard-1.log");
+  it.each([
+    ["host", "chromium", "build-dev", false],
+    ["host", "mobile-chrome", "build-dev", false],
+    ["host", "containers", "build", true],
+    ["host", "kubernetes-compat", "build", true],
+    ["host", "docker", "build", true],
+    ["docker", "chromium", "build", false],
+  ])(
+    "builds the required backend targets for %s / %s",
+    (mode, project, buildTarget, needsLinuxHelpers) => {
+      const binDir = fs.mkdtempSync(path.join(os.tmpdir(), "kandev-e2e-runner-"));
+      const makeLogFile = path.join(binDir, "make.log");
+      const pnpmLogFile = path.join(binDir, "pnpm.log");
+      tempDirs.push(binDir);
+      tempFiles.push("/tmp/e2e-host-shard-1.log");
 
-    const makePath = path.join(binDir, "make");
-    fs.writeFileSync(
-      makePath,
-      '#!/usr/bin/env sh\nprintf \'%s\\n\' "$*" >> "$KANDEV_RUNNER_MAKE_LOG"\nexit 0\n',
-    );
-    fs.chmodSync(makePath, 0o755);
+      const makePath = path.join(binDir, "make");
+      fs.writeFileSync(
+        makePath,
+        '#!/usr/bin/env sh\nprintf \'%s\\n\' "$*" >> "$KANDEV_RUNNER_MAKE_LOG"\nexit 0\n',
+      );
+      fs.chmodSync(makePath, 0o755);
 
-    const pnpmPath = path.join(binDir, "pnpm");
-    fs.writeFileSync(
-      pnpmPath,
-      '#!/usr/bin/env sh\nprintf \'%s\\n\' "$*" >> "$KANDEV_RUNNER_PNPM_LOG"\nexit 0\n',
-    );
-    fs.chmodSync(pnpmPath, 0o755);
+      const pnpmPath = path.join(binDir, "pnpm");
+      fs.writeFileSync(
+        pnpmPath,
+        '#!/usr/bin/env sh\nprintf \'%s\\n\' "$*" >> "$KANDEV_RUNNER_PNPM_LOG"\nexit 0\n',
+      );
+      fs.chmodSync(pnpmPath, 0o755);
 
-    const result = spawnSync(
-      "bash",
-      [scriptPath, "--host", "--project", "docker", "--", "--help"],
-      {
-        encoding: "utf8",
-        env: runnerEnv(binDir, {
-          KANDEV_RUNNER_MAKE_LOG: makeLogFile,
-          KANDEV_RUNNER_PNPM_LOG: pnpmLogFile,
-        }),
-      },
-    );
+      if (mode === "docker") {
+        fakeExecutable(binDir, "docker", "#!/usr/bin/env sh\nexit 0\n");
+        fakeExecutable(binDir, "rm", "#!/usr/bin/env sh\nexit 0\n");
+      }
 
-    expect(result.status).toBe(0);
-    const makeInvocations = fs.readFileSync(makeLogFile, "utf8").trim().split("\n");
-    expect(
-      makeInvocations.some(
-        (args) => args.includes("build-agentctl-linux") && args.includes("build-mock-agent-linux"),
-      ),
-    ).toBe(true);
-  });
+      const result = spawnSync(
+        "bash",
+        [scriptPath, `--${mode}`, "--project", project, "--", "--help"],
+        {
+          encoding: "utf8",
+          env: runnerEnv(binDir, {
+            KANDEV_RUNNER_MAKE_LOG: makeLogFile,
+            KANDEV_RUNNER_PNPM_LOG: pnpmLogFile,
+          }),
+        },
+      );
+
+      expect(result.status).toBe(0);
+      const makeInvocations = fs.readFileSync(makeLogFile, "utf8").trim().split("\n");
+      const targets = makeInvocations[0].split(" ").slice(2);
+      expect(targets).toEqual([
+        buildTarget,
+        "build-e2e-delivery-fixture",
+        "build-e2e-send-now-fixture",
+        ...(needsLinuxHelpers ? ["build-agentctl-linux", "build-mock-agent-linux"] : []),
+      ]);
+      expect(makeInvocations[1]).toContain("e2e-plugin-ui e2e-plugin-package");
+    },
+  );
 
   it("rejects more than the local shard budget without an explicit opt-in", () => {
     const binDir = fs.mkdtempSync(path.join(os.tmpdir(), "kandev-e2e-runner-"));

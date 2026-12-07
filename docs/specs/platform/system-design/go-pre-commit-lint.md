@@ -44,6 +44,10 @@ When `GOFLAGS` has no `-p=N` setting, the wrapper appends `-p=$GOMAXPROCS` to
 bound Go build workers without dropping other flags. An explicit `-p=N`
 remains authoritative.
 
+The wrapper also defaults to `-trimpath`, matching Make build/test targets and
+CI. Existing `-trimpath` or `-trimpath=<value>` flags remain authoritative,
+including `-trimpath=false` for diagnostics that need absolute source paths.
+
 `GOMEMLIMIT` is a soft target for each Go process, not a ceiling on RSS or the
 combined process tree. Selected packages can still have large dependencies.
 Harness instructions run lint and race/build suites sequentially and leave

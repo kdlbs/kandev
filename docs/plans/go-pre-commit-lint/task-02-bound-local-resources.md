@@ -94,3 +94,20 @@ use. CI retains coverage of unchanged reverse dependents.
 - `git diff --check` passed. Full Go lint was not needed: the implementation
   changes only the shell wrapper and harness; the process-boundary fixture
   verifies the linter's flags and environment without analysis of the backend.
+
+### Cache reuse follow-up
+
+The wrapper now defaults to `-trimpath` alongside its existing resource defaults.
+Explicit trimpath settings and unrelated Go flags remain authoritative. This
+extends the flag-preservation boundary in AC-PLATFORM-GO-PRE-COMMIT-LINT-001.8.
+
+The 10-test recording-linter suite passed with `TMPDIR=/private/tmp`; the new
+override case covers `-trimpath=false`, and existing cases verify the default,
+other flags, and resource overrides. Before the change, the default and
+unrelated-flag cases failed on the missing `-trimpath` flag. A disposable Go
+1.26.0 fixture confirmed identical trimmed source in two checkout paths uses
+the same cached artifact; ordinary untrimmed compilation used different artifacts.
+
+Contributor tooling guidance now documents shared versus experiment-owned
+caches, disk-budget checkpoints, and teardown ownership. No global Go settings
+or automatic cache deletion are introduced.

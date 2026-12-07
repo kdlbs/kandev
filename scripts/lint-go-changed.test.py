@@ -96,7 +96,7 @@ class ChangedGoLintTest(unittest.TestCase):
             "cwd": str(self.repo / "apps/backend"),
             "args": ["run", "./internal/first", f"--new-from-rev={self.base}", "--timeout=5m",
                      "--concurrency=2"],
-            "env": {"GOMEMLIMIT": "3GiB", "GOMAXPROCS": "2", "GOFLAGS": "-p=2"},
+            "env": {"GOMEMLIMIT": "3GiB", "GOMAXPROCS": "2", "GOFLAGS": "-trimpath -p=2"},
         }])
         self.assertEqual(other.read_text(), unstaged)
 
@@ -135,13 +135,22 @@ class ChangedGoLintTest(unittest.TestCase):
         self.assertIn("--concurrency=4", call["args"])
 
     def test_bounds_build_workers_without_dropping_other_go_flags(self):
-        self.env["GOFLAGS"] = "-trimpath -tags=fts5"
+        self.env["GOFLAGS"] = "-tags=fts5"
 
         result = self.run_hook("--files", "apps/backend/internal/first/one.go")
 
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         call, = self.lint_calls()
-        self.assertEqual(call["env"]["GOFLAGS"], "-trimpath -tags=fts5 -p=2")
+        self.assertEqual(call["env"]["GOFLAGS"], "-tags=fts5 -trimpath -p=2")
+
+    def test_preserves_explicit_trimpath_override(self):
+        self.env["GOFLAGS"] = "-trimpath=false"
+
+        result = self.run_hook("--files", "apps/backend/internal/first/one.go")
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        call, = self.lint_calls()
+        self.assertEqual(call["env"]["GOFLAGS"], "-trimpath=false -p=2")
 
     def test_non_go_commit_skips_lint(self):
         self.write("README.md", "Fixture\n")
@@ -201,7 +210,7 @@ class ChangedGoLintTest(unittest.TestCase):
             "cwd": str(self.repo / "apps/backend"),
             "args": ["run", "./internal/first", f"--new-from-rev={self.base}", "--timeout=5m",
                      "--concurrency=2"],
-            "env": {"GOMEMLIMIT": "3GiB", "GOMAXPROCS": "2", "GOFLAGS": "-p=2"},
+            "env": {"GOMEMLIMIT": "3GiB", "GOMAXPROCS": "2", "GOFLAGS": "-trimpath -p=2"},
         }])
 
 
