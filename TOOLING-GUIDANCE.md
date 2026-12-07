@@ -15,7 +15,7 @@ A fresh worktree does not share `apps/node_modules/`. Run `pnpm install --frozen
 
 ### Go build caches
 
-Build/test targets and selected-package lint default to `-trimpath` so identical packages can reuse cached artifacts across worktrees. The lint wrapper preserves an explicit `GOFLAGS` trimpath setting, including `-trimpath=false` for diagnostics that need absolute paths.
+Build/test targets use `-trimpath` so identical packages can reuse cached artifacts across worktrees. Selected-package lint defaults `GOFLAGS` to `-trimpath` when it is unset or empty. Non-empty caller flags retain control of trimpath, including `-trimpath=false` for diagnostics that need absolute paths.
 
 When an experiment replaces `HOME`, set `GOCACHE` explicitly to a shared build cache unless cache isolation is part of the experiment. Resolve the shared path with `go env GOCACHE` before replacing `HOME`; changing `HOME` also changes Go's default cache location. Reuse the path instead of copying the cache into each experiment.
 

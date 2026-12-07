@@ -141,16 +141,26 @@ class ChangedGoLintTest(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         call, = self.lint_calls()
-        self.assertEqual(call["env"]["GOFLAGS"], "-tags=fts5 -trimpath -p=2")
+        self.assertEqual(call["env"]["GOFLAGS"], "-tags=fts5 -p=2")
 
     def test_preserves_explicit_trimpath_override(self):
-        self.env["GOFLAGS"] = "-trimpath=false"
+        for flags in (
+            "-trimpath=false",
+            "-tags=fts5\t-trimpath=false",
+            "-tags=fts5\n-trimpath=false",
+            "'-trimpath=false'",
+            '\"-trimpath=false\"',
+            "--trimpath=false",
+        ):
+            with self.subTest(flags=flags):
+                self.env["GOFLAGS"] = flags
+                self.calls.unlink(missing_ok=True)
 
-        result = self.run_hook("--files", "apps/backend/internal/first/one.go")
+                result = self.run_hook("--files", "apps/backend/internal/first/one.go")
 
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        call, = self.lint_calls()
-        self.assertEqual(call["env"]["GOFLAGS"], "-trimpath=false -p=2")
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                call, = self.lint_calls()
+                self.assertEqual(call["env"]["GOFLAGS"], f"{flags} -p=2")
 
     def test_non_go_commit_skips_lint(self):
         self.write("README.md", "Fixture\n")
