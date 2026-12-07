@@ -26,6 +26,7 @@ type KanbanHeaderMobileProps = {
   taskListFilterContent?: ReactNode;
   taskListingControls?: ReactNode;
   mobileListingStatus?: ReactNode;
+  mobileActions?: ReactNode;
 };
 
 const MODE_LABELS: Record<TaskListingPage, string> = {
@@ -33,6 +34,19 @@ const MODE_LABELS: Record<TaskListingPage, string> = {
   tasks: "kanban:list",
   threads: "threads:title",
 };
+
+function useMobileListingSearch(onSearchChange: KanbanHeaderMobileProps["onSearchChange"]) {
+  const isSearchOpen = useAppStore((state) => state.mobileKanban.isSearchOpen);
+  const setSearchOpen = useAppStore((state) => state.setMobileKanbanSearchOpen);
+
+  function toggleSearch() {
+    setSearchOpen(!isSearchOpen);
+    // A hidden search must not leave the listing filtered.
+    if (isSearchOpen) onSearchChange?.("");
+  }
+
+  return { isSearchOpen, toggleSearch };
+}
 
 export function KanbanHeaderMobile({
   workspaceId,
@@ -48,12 +62,12 @@ export function KanbanHeaderMobile({
   taskListFilterContent,
   taskListingControls,
   mobileListingStatus,
+  mobileActions,
 }: KanbanHeaderMobileProps) {
   const { t } = useTranslation();
   const isMenuOpen = useAppStore((state) => state.mobileKanban.isMenuOpen);
   const setMenuOpen = useAppStore((state) => state.setMobileKanbanMenuOpen);
-  const isSearchOpen = useAppStore((state) => state.mobileKanban.isSearchOpen);
-  const setSearchOpen = useAppStore((state) => state.setMobileKanbanSearchOpen);
+  const { isSearchOpen, toggleSearch } = useMobileListingSearch(onSearchChange);
   const openerRef = useRef<HTMLButtonElement | null>(null);
   const restoreFocusRef = useRef(true);
 
@@ -73,13 +87,6 @@ export function KanbanHeaderMobile({
     if (restoreFocusRef.current && openerRef.current?.isConnected) {
       openerRef.current.focus({ preventScroll: true });
     }
-  }
-
-  function toggleSearch() {
-    const next = !isSearchOpen;
-    setSearchOpen(next);
-    // A hidden search must not leave the listing filtered.
-    if (!next) onSearchChange?.("");
   }
 
   return (
@@ -105,7 +112,12 @@ export function KanbanHeaderMobile({
         showStatusTrigger={false}
         homeAffordance="none"
         freeWidth="lead"
-        actions={<AppNavSheet />}
+        actions={
+          <>
+            {mobileActions}
+            <AppNavSheet />
+          </>
+        }
       />
       <MobileMenuSheet
         listingOnly

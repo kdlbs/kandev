@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { useRouter, useSearchParams } from "@/lib/routing/client-router";
 import { Button } from "@kandev/ui/button";
+import { IconListCheck, IconX } from "@tabler/icons-react";
 import { Task } from "./kanban-card";
 import { TaskCreateDialog } from "./task-create-dialog";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
@@ -434,6 +435,12 @@ export function KanbanBoard({ onPreviewTask, onOpenTask, onBeforeEdit }: KanbanB
         workspaceId={s.workspaceState.activeId ?? undefined}
         searchQuery={s.searchQuery}
         onSearchChange={s.setSearchQuery}
+        mobileActions={
+          <MobileSelectionToggle
+            active={s.multiSelect.isMultiSelectMode}
+            onToggle={s.multiSelect.toggleMultiSelect}
+          />
+        }
       />
       {s.isMobile && isMobileSearchOpen && (
         <MobileSearchBar searchQuery={s.searchQuery} onSearchChange={s.setSearchQuery} />
@@ -451,12 +458,6 @@ export function KanbanBoard({ onPreviewTask, onOpenTask, onBeforeEdit }: KanbanB
         setMoveError={s.setMoveError}
         handleGoToTask={s.handleGoToTask}
       />
-      {s.isMobile && (
-        <MobileSelectionToggle
-          active={s.multiSelect.isMultiSelectMode}
-          onToggle={s.multiSelect.toggleMultiSelect}
-        />
-      )}
       <KanbanCardDetailsProvider value={showCardDetails}>
         <KanbanSwimlanes
           viewMode={s.kanbanViewMode || ""}
@@ -596,17 +597,21 @@ function KanbanBoardDialogs({
 
 function MobileSelectionToggle({ active, onToggle }: { active: boolean; onToggle: () => void }) {
   const { t } = useTranslation();
+  const label = t("kanban:selectTasks");
+  const Icon = active ? IconX : IconListCheck;
   return (
-    <div className="px-2 py-1">
-      <Button
-        variant="outline"
-        className="cursor-pointer"
-        aria-pressed={active}
-        onClick={onToggle}
-        data-testid="mobile-select-tasks"
-      >
-        {t(active ? "kanban:cancelTaskSelection" : "kanban:selectTasks")}
-      </Button>
-    </div>
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      className="h-11 w-11 aria-pressed:bg-muted"
+      aria-label={label}
+      title={active ? t("kanban:cancelTaskSelection") : label}
+      aria-pressed={active}
+      onClick={onToggle}
+      data-testid="mobile-select-tasks"
+    >
+      <Icon aria-hidden="true" className="size-4" />
+    </Button>
   );
 }

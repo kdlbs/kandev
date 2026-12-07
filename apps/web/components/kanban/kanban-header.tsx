@@ -32,6 +32,7 @@ type KanbanHeaderProps = {
   taskListingControls?: ReactNode;
   taskListFilterContent?: ReactNode;
   mobileListingStatus?: ReactNode;
+  mobileActions?: ReactNode;
 };
 
 function getWorkspaceLabel(
@@ -139,6 +140,7 @@ type ResponsiveKanbanHeaderProps = Pick<
   | "taskListingControls"
   | "taskListFilterContent"
   | "mobileListingStatus"
+  | "mobileActions"
 > & {
   isMobile: boolean;
   isTablet: boolean;
@@ -162,6 +164,7 @@ function renderMobileHeader({
   title,
   workspaceLabel,
   mobileListingStatus,
+  mobileActions,
   taskListingControls,
   taskListFilterContent,
   searchQuery,
@@ -178,6 +181,7 @@ function renderMobileHeader({
       title={title}
       workspaceLabel={workspaceLabel}
       mobileListingStatus={mobileListingStatus}
+      mobileActions={mobileActions}
       taskListingControls={taskListingControls}
       taskListFilterContent={taskListFilterContent}
       searchQuery={searchQuery}
@@ -289,6 +293,7 @@ export function KanbanHeader({
   taskListingControls,
   taskListFilterContent,
   mobileListingStatus,
+  mobileActions,
 }: KanbanHeaderProps) {
   const { t } = useTranslation();
   const { isMobile, isTablet } = useResponsiveBreakpoint();
@@ -334,6 +339,7 @@ export function KanbanHeader({
         taskListingControls={taskListingControls}
         taskListFilterContent={taskListFilterContent}
         mobileListingStatus={mobileListingStatus}
+        mobileActions={mobileActions}
         toggleValue={toggleValue}
         handleViewChange={handleViewChange}
         title={title}

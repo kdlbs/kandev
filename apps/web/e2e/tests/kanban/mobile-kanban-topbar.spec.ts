@@ -142,7 +142,7 @@ test.describe("Shared phone listing topbar", () => {
     testPage,
   }) => {
     test.setTimeout(120_000);
-    for (const width of [360, 393]) {
+    for (const width of [320, 393]) {
       await testPage.setViewportSize({ width, height: 851 });
       for (const [route, label] of [
         ["/?home=overview", "Board"],
@@ -160,15 +160,20 @@ test.describe("Shared phone listing topbar", () => {
         const header = testPage.locator("header").first();
         const context = header.getByTestId("mobile-topbar-page-context");
         const menu = header.getByTestId("app-nav-trigger");
+        const selection = header.getByRole("button", { name: "Select tasks", exact: true });
         await expect(context).toContainText(label);
         await expect(header.getByTestId("mobile-topbar-brand")).toHaveCount(0);
         await expect(header.getByTestId("mobile-topbar-action-strip")).toHaveCount(0);
+        await expect(selection).toHaveCount(label === "Board" ? 1 : 0);
         const headerBox = await requireBox(header, "shared phone header");
         expect(headerBox.height).toBeCloseTo(56, 0);
-        for (const target of [context, menu]) {
+        const controls = label === "Board" ? [context, selection, menu] : [context, menu];
+        for (const target of controls) {
           const box = await requireBox(target, "phone header control");
           expect(box.height).toBeGreaterThanOrEqual(44);
           expect(box.width).toBeGreaterThanOrEqual(44);
+          expect(box.y).toBeGreaterThanOrEqual(headerBox.y);
+          expect(box.y + box.height).toBeLessThanOrEqual(headerBox.y + headerBox.height);
           expect(box.x + box.width).toBeLessThanOrEqual(width);
         }
         await assertNoDocumentHorizontalOverflow(testPage, `${label} at ${width}px`);

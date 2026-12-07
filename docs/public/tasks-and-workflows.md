@@ -1294,7 +1294,7 @@ On phones, Kanban focuses one workflow and one step at a time. The board navigat
 
 Use a bulk color when a group of tasks should share the same personal marker:
 
-1. On desktop, select sidebar rows with `Cmd/Ctrl`-click or select cards on the board. On a phone, choose **Select tasks** above the Kanban board, then tap the cards.
+1. On desktop, select sidebar rows with `Cmd/Ctrl`-click or select cards on the board. On a phone, tap the **Select tasks** icon beside the Board menu, then tap the cards.
 2. Open **Color** from the menu for a selected sidebar row or from the board selection bar.
 3. Choose one of the seven colors. Choose **None** to clear existing manual colors from the selection.
 
