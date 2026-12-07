@@ -43,7 +43,7 @@ const CASES = {
     required: true,
     expectedRecords: 1,
     expectedRoutes: ["controls"],
-    requiredChecks: ["scanner_controls"],
+    requiredChecks: ["scanner_controls", "route_contracts"],
     description: "TLS fixture, binding, nonce, route, and scanner self-tests",
   },
   "codex-acp": {

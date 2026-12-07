@@ -140,6 +140,9 @@ func TestLLMProxyQualificationHarness(t *testing.T) {
 		t.Fatalf("replacement nonce status = %d, want 200", status)
 	}
 
+	assertQualificationRouteContracts(t)
+	harnessEvidence.Checks["route_contracts"] = true
+
 	report, err := newQualificationScanner([]qualificationScanRoot{{Kind: "fixture", Path: t.TempDir()}}, []string{keyOne}).scan("harness")
 	if err != nil {
 		t.Fatalf("run harness scanner control: %v", err)
@@ -466,7 +469,12 @@ func assertQualificationRouteContract(t *testing.T, contract qualificationRouteC
 	}
 }
 
-func TestQualificationRouteContractsMatchProduction(t *testing.T) {
+func TestLLMProxyQualificationRouteContractsMatchProduction(t *testing.T) {
+	assertQualificationRouteContracts(t)
+}
+
+func assertQualificationRouteContracts(t *testing.T) {
+	t.Helper()
 	for _, routeID := range []string{"/openai", "/anthropic", "/opencode/openai", "/opencode/anthropic", "/gateway/qualification"} {
 		contract, ok := qualificationRouteSpec(routeID)
 		if !ok {
