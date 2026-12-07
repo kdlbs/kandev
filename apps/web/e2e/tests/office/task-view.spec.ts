@@ -57,9 +57,11 @@ test("groups studio projects and restores the filtered, sorted task list after r
   await initial;
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   const groupBy = async (name: string) => {
+    const option = button(name);
     await button("Group by").click();
-    await button(name).click();
+    await option.click();
     await page.keyboard.press("Escape");
+    await expect(option).toBeHidden();
   };
   await groupBy("Priority");
   await expect(page.getByRole("heading", { name: /^(High|Medium|Low)$/ })).toHaveText([
@@ -67,7 +69,10 @@ test("groups studio projects and restores the filtered, sorted task list after r
     "Medium",
     "Low",
   ]);
-  await page.screenshot({ path: testInfo.outputPath("priority-groups-desktop.png") });
+  await page.screenshot({
+    animations: "disabled",
+    path: testInfo.outputPath("priority-groups-desktop.png"),
+  });
 
   await groupBy("Parent");
   const search = page.getByPlaceholder("Search tasks...");

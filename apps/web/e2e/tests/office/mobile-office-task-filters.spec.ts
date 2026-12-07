@@ -42,13 +42,18 @@ test("filters grouped Office tasks from the phone drawer and restores the projec
   await firstPage;
   const groupButton = page.getByRole("button", { name: "Group by", exact: true });
   const groupBy = async (name: string) => {
+    const option = page.getByRole("button", { name, exact: true });
     await groupButton.tap();
-    await page.getByRole("button", { name, exact: true }).tap();
+    await option.tap();
     await groupButton.tap();
+    await expect(option).toBeHidden();
   };
   await groupBy("Priority");
   await expect(page.getByRole("heading", { name: /^(Medium|Low)$/ })).toHaveText(["Medium", "Low"]);
-  await page.screenshot({ path: testInfo.outputPath("priority-groups-phone.png") });
+  await page.screenshot({
+    animations: "disabled",
+    path: testInfo.outputPath("priority-groups-phone.png"),
+  });
   await groupBy("Project");
 
   const trigger = page.getByRole("button", { name: "Filter", exact: true });
