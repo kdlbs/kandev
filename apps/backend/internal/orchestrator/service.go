@@ -1078,6 +1078,10 @@ type Service struct {
 	// onProcessOnEnterComplete is a package-test hook for synchronizing with
 	// applyEngineTransition's asynchronous processOnEnter goroutine.
 	onProcessOnEnterComplete func()
+	// beforeNativeAsyncStepCompletionEvaluation is a package-test hook that
+	// runs after asynchronous completion qualification and before the engine
+	// reloads the task.
+	beforeNativeAsyncStepCompletionEvaluation func()
 	// queuedMoveExitStart and queuedMoveExitComplete are package-test hooks
 	// for the durable source-exit barrier.
 	onQueuedMoveExitStart             func()
