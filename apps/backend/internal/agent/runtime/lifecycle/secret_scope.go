@@ -4,8 +4,15 @@ import (
 	"context"
 	"errors"
 
+	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/secrets"
 )
+
+// runtimeSecretContext is used only after runtimeSecretRef verifies ownership
+// and purpose. The store leaves these credentials independent of user ownership.
+func runtimeSecretContext(ctx context.Context) context.Context {
+	return authn.WithIdentity(ctx, authn.Identity{Synthetic: true})
+}
 
 func revealGlobalSecret(ctx context.Context, store secrets.SecretStore, id string) (string, error) {
 	if store == nil {

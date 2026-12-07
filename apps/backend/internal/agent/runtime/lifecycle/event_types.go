@@ -81,6 +81,10 @@ type AgentEventPayload struct {
 	// Storage is the immutable host-owned storage evidence captured at the
 	// terminal failure boundary. It never contains provider prose.
 	Storage *models.AgentErrorStorage `json:"storage,omitempty"`
+
+	// NativeAsyncCompletion marks a live native idle terminal that closed an
+	// asynchronous output turn rather than a dispatched prompt.
+	NativeAsyncCompletion bool `json:"native_async_completion,omitempty"`
 }
 
 // PromptAttemptEvidence is the immutable lifecycle snapshot attached to a
@@ -239,26 +243,34 @@ type AgentStreamEventData struct {
 	ACPSessionID string `json:"acp_session_id,omitempty"`
 	// OperationID carries a provider operation identity when the protocol
 	// emits one. Native Codex turn IDs use it at turn boundaries.
-	OperationID                 string                              `json:"operation_id,omitempty"`
-	ProtocolMessageID           string                              `json:"protocol_message_id,omitempty"`
-	Text                        string                              `json:"text,omitempty"`
-	ProviderDiagnosticCandidate bool                                `json:"provider_diagnostic_candidate,omitempty"`
-	ToolCallID                  string                              `json:"tool_call_id,omitempty"`
-	ToolName                    string                              `json:"tool_name,omitempty"`
-	ToolTitle                   string                              `json:"tool_title,omitempty"`
-	ToolStatus                  string                              `json:"tool_status,omitempty"`
-	Error                       string                              `json:"error,omitempty"`
-	PromptFailureDisposition    streams.PromptFailureDisposition    `json:"prompt_failure_disposition,omitempty"`
-	ProviderError               *streams.ProviderError              `json:"provider_error,omitempty"`
-	SessionStatus               string                              `json:"session_status,omitempty"` // "resumed" or "new" for session_status events
-	SessionSettingsPolicy       streams.SessionSettingsPolicy       `json:"session_settings_policy,omitempty"`
-	SessionSettingsGeneration   uint64                              `json:"session_settings_generation,omitempty"`
-	PromptGeneration            uint64                              `json:"prompt_generation,omitempty"`
-	TurnID                      string                              `json:"turn_id,omitempty"`
-	ConfigurationCommandResult  *streams.ConfigurationCommandResult `json:"configuration_result,omitempty"`
-	Data                        interface{}                         `json:"data,omitempty"`
-	CanonicalProjection         bool                                `json:"canonical_projection,omitempty"`
-	ShellOutputHasContent       bool                                `json:"shell_output_has_content,omitempty"`
+	OperationID                 string                           `json:"operation_id,omitempty"`
+	ProtocolMessageID           string                           `json:"protocol_message_id,omitempty"`
+	Text                        string                           `json:"text,omitempty"`
+	ProviderDiagnosticCandidate bool                             `json:"provider_diagnostic_candidate,omitempty"`
+	ToolCallID                  string                           `json:"tool_call_id,omitempty"`
+	ToolName                    string                           `json:"tool_name,omitempty"`
+	ToolTitle                   string                           `json:"tool_title,omitempty"`
+	ToolStatus                  string                           `json:"tool_status,omitempty"`
+	Error                       string                           `json:"error,omitempty"`
+	PromptFailureDisposition    streams.PromptFailureDisposition `json:"prompt_failure_disposition,omitempty"`
+	ProviderError               *streams.ProviderError           `json:"provider_error,omitempty"`
+	SessionStatus               string                           `json:"session_status,omitempty"` // "resumed" or "new" for session_status events
+	SessionSettingsPolicy       streams.SessionSettingsPolicy    `json:"session_settings_policy,omitempty"`
+	SessionSettingsGeneration   uint64                           `json:"session_settings_generation,omitempty"`
+	PromptGeneration            uint64                           `json:"prompt_generation,omitempty"`
+	// DeliveryStreamID, DeliveryIncarnationID, DeliveryHarnessGeneration,
+	// DeliverySequence, and DeliverySubmissionID carry the same durable terminal
+	// identity as the companion agent.ready payload.
+	DeliveryStreamID           string                              `json:"delivery_stream_id,omitempty"`
+	DeliveryIncarnationID      string                              `json:"delivery_incarnation_id,omitempty"`
+	DeliveryHarnessGeneration  uint64                              `json:"delivery_harness_generation,omitempty"`
+	DeliverySequence           uint64                              `json:"delivery_sequence,omitempty"`
+	DeliverySubmissionID       string                              `json:"delivery_submission_id,omitempty"`
+	TurnID                     string                              `json:"turn_id,omitempty"`
+	ConfigurationCommandResult *streams.ConfigurationCommandResult `json:"configuration_result,omitempty"`
+	Data                       interface{}                         `json:"data,omitempty"`
+	CanonicalProjection        bool                                `json:"canonical_projection,omitempty"`
+	ShellOutputHasContent      bool                                `json:"shell_output_has_content,omitempty"`
 
 	// ConversationReceipt covers only committed host source mutations.
 	ConversationReceipt *models.ConversationMutationReceipt `json:"conversation_receipt,omitempty"`

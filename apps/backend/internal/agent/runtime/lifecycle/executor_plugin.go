@@ -633,8 +633,16 @@ func clonePluginExecutorStringMap(source map[string]string) map[string]string {
 	return cloned
 }
 
+// clonePluginExecutorMetadata copies execution metadata and marks it remote.
+// Plugin executors run agentctl and the workspace inside the provider's runtime,
+// so shells and terminals must route through agentctl rather than the host.
+// Every plugin execution/record metadata map is built through this helper
+// (create, retained attach, recovery, inventory checkpoints), keeping the flag
+// consistent with the other remote executors.
 func clonePluginExecutorMetadata(source map[string]interface{}) map[string]interface{} {
-	return cloneKubernetesMetadata(source)
+	metadata := cloneKubernetesMetadata(source)
+	metadata[MetadataKeyIsRemote] = true
+	return metadata
 }
 
 func (r *PluginRemoteExecutor) recoverOrRetainFailedProvision(

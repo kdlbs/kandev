@@ -2317,7 +2317,9 @@ func newResumeLaunchRequest(
 	metadata := map[string]interface{}{}
 	if session.Metadata != nil {
 		for key, value := range session.Metadata {
-			metadata[key] = value
+			if !lifecycle.IsRuntimeSecretMetadataKey(key) {
+				metadata[key] = value
+			}
 		}
 	}
 	if session.ExecutorProfileID != "" {

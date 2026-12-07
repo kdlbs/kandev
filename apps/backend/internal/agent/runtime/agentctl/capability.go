@@ -3,10 +3,13 @@ package client
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
 )
+
+var ErrCapabilityUnsupported = errors.New("agentctl capability unavailable")
 
 // RequireCapability fails closed when the target agentctl does not advertise
 // the named capability. Retained sidecars may ignore newer request fields, so
@@ -24,8 +27,8 @@ func (c *Client) RequireCapability(ctx context.Context, capability string) error
 	if resp.StatusCode != http.StatusOK {
 		if resp.StatusCode == http.StatusNotFound {
 			return fmt.Errorf(
-				"agentctl does not support %s; update the execution runtime before retrying",
-				capability,
+				"%w: agentctl does not support %s; update the execution runtime before retrying",
+				ErrCapabilityUnsupported, capability,
 			)
 		}
 		return fmt.Errorf("read agentctl identity: status %d", resp.StatusCode)
@@ -40,7 +43,7 @@ func (c *Client) RequireCapability(ctx context.Context, capability string) error
 		return nil
 	}
 	return fmt.Errorf(
-		"agentctl does not support %s; update the execution runtime before retrying",
-		capability,
+		"%w: agentctl does not support %s; update the execution runtime before retrying",
+		ErrCapabilityUnsupported, capability,
 	)
 }

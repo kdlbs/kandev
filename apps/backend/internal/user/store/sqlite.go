@@ -756,6 +756,7 @@ func marshalUserSettingsPayload(settings *models.UserSettings) ([]byte, error) {
 		"sidebar_views":                            sidebarViews,
 		"sidebar_views_by_workspace":               settings.SidebarViewsByWorkspace,
 		"sidebar_layouts_by_workspace":             settings.SidebarLayoutsByWorkspace,
+		"office_task_filters_by_workspace":         settings.OfficeTaskFiltersByWorkspace,
 		"sidebar_workspace_version":                settings.SidebarWorkspaceVersion,
 		"sidebar_active_view_id":                   settings.SidebarActiveViewID,
 		"sidebar_draft":                            settings.SidebarDraft,
@@ -860,6 +861,7 @@ func defaultUserSettings(userID string) *models.UserSettings {
 		LspStatusLocation:                 models.LspStatusLocationToolbar,
 		SavedLayouts:                      []models.SavedLayout{},
 		SidebarLayoutsByWorkspace:         map[string]models.SidebarLayout{},
+		OfficeTaskFiltersByWorkspace:      map[string]models.OfficeTaskFilters{},
 		ChatSubmitKey:                     "cmd_enter",
 		KeyboardShortcuts:                 map[string]interface{}{},
 		TerminalLinkBehavior:              "new_tab",
@@ -956,6 +958,7 @@ func scanUserSettings(scanner interface{ Scan(dest ...any) error }, userID strin
 		SavedLayouts                      []models.SavedLayout                    `json:"saved_layouts"`
 		SidebarViewsByWorkspace           map[string]models.SidebarWorkspaceState `json:"sidebar_views_by_workspace"`
 		SidebarLayoutsByWorkspace         map[string]models.SidebarLayout         `json:"sidebar_layouts_by_workspace"`
+		OfficeTaskFiltersByWorkspace      map[string]models.OfficeTaskFilters     `json:"office_task_filters_by_workspace"`
 		SidebarWorkspaceVersion           int                                     `json:"sidebar_workspace_version"`
 		SidebarViews                      json.RawMessage                         `json:"sidebar_views"`
 		SidebarActiveViewID               json.RawMessage                         `json:"sidebar_active_view_id"`
@@ -1116,6 +1119,9 @@ func scanUserSettings(scanner interface{ Scan(dest ...any) error }, userID strin
 	}
 	settings.SidebarViewsByWorkspace = payload.SidebarViewsByWorkspace
 	settings.SidebarLayoutsByWorkspace = payload.SidebarLayoutsByWorkspace
+	if payload.OfficeTaskFiltersByWorkspace != nil {
+		settings.OfficeTaskFiltersByWorkspace = payload.OfficeTaskFiltersByWorkspace
+	}
 	if settings.SidebarLayoutsByWorkspace == nil {
 		settings.SidebarLayoutsByWorkspace = map[string]models.SidebarLayout{}
 	}
