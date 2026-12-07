@@ -241,7 +241,7 @@ record for every row, and Task 08 uses Task 07's qualified matrix.
   `x-api-key` contract, and the Codex gateway case preserved its registered
   base path. OpenCode V2 ran the real V2 runtime and plugin layer and waited
   for plugin readiness. The mount namespace confines absolute temp writes to the audited case root, and OpenCode declarations use the staged candidate version. The final run-scoped matrix
-  `run-1796613352345-beaba356f0d8` reported `failed: false`, exact route
+  `run-1796615235969-9e672c64b7af` reported `failed: false`, exact route
   sets, and all required checks.
 - Streaming controls prove buffered text and missing completion fail closed.
   The scanner follows and checks symlinks, fails on unauditable stores, and

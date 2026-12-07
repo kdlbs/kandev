@@ -122,7 +122,8 @@ Implemented on 2026-12-06.
   bypass it. Vendor installs and probes use scratch homes and a minimal
   environment, and the runner removes only its own fresh scratch subtree.
 - Kept the OMP native check outside the npm updater; the local runner uses
-  `KANDEV_QUALIFY_OMP_BIN` or downloads the published asset.
+  `KANDEV_QUALIFY_OMP_BIN` or an `omp` found on `PATH`, and fails when neither
+  is present.
 - Replaced the exact bundled-Codex equality in
   `scripts/qualify-codex-acp-auth.mjs` with an inclusive `0.172.0` identity
   floor. The independent app-server catalogue entry no longer has to match
@@ -132,10 +133,12 @@ Implemented on 2026-12-06.
   catalogue and asserts a nonzero runner exit without a PR.
 - Ran the qualification run block locally with a staged catalogue and all
   enabled rows. The final run-scoped matrix
-  `run-1796613352345-beaba356f0d8` passed Codex ACP, Claude, and both
+  `run-1796615235969-9e672c64b7af` passed Codex ACP, Claude, and both
   OpenCode families with exact route sets and required checks. OMP remains
   outside the npm updater and is optional/gated.
 - `node --test scripts/update-agent-runtime-pins.test.mjs`,
   `python3 .github/scripts/update-agent-runtime-pins-workflow-contract_test.py`,
   `python3 .github/scripts/lint-action-pinning_test.py`, and
-  `zizmor .github/workflows/update-agent-runtime-pins.yml` passed.
+  `zizmor .github/workflows` passed.
+- `node scripts/qualify-codex-acp-auth.mjs` passed all Phase 1A controls, and
+  `git diff --check` reported no whitespace errors.

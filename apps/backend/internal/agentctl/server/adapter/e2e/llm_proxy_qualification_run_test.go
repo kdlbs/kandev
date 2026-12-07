@@ -18,6 +18,7 @@ import (
 
 	llmproxyserver "github.com/kandev/kandev/internal/agentctl/llmproxy"
 	"github.com/kandev/kandev/internal/agentctl/server/adapter"
+	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	"github.com/kandev/kandev/internal/agentctl/server/config"
 	"github.com/kandev/kandev/internal/agentctl/server/process"
 	agenttypes "github.com/kandev/kandev/internal/agentctl/types"
@@ -138,6 +139,8 @@ func runLLMProxyQualification(t *testing.T, spec proxyQualificationCase, routeID
 	}
 	evidence.SessionID = sessionID
 	selectQualificationModel(t, routeID, adapterOne)
+	shared.FlushACPLogs()
+	debugBefore := qualificationDebugLogSizes(t, debugRoot)
 	eventsOne := collectQualificationTurn(t, managerOne, adapterOne, fixture, 1, qualificationTurnOnePrompt, qualificationTurnOneMarker, 1)
 	if text := qualificationEventText(eventsOne); !strings.Contains(text, qualificationTurnOneMarker) {
 		t.Fatalf("first turn response did not contain the streamed fixture marker: %q", text)
@@ -152,7 +155,8 @@ func runLLMProxyQualification(t *testing.T, spec proxyQualificationCase, routeID
 	}
 	evidence.Checks["first_turn_streamed"] = true
 	evidence.Checks["upstream_auth_confined"] = true
-	evidence.Checks["debug_logs_present"] = qualificationDebugLogsPresent(t, debugRoot)
+	shared.FlushACPLogs()
+	evidence.Checks["debug_logs_present"] = qualificationDebugLogsPresent(t, debugRoot, debugBefore)
 	assertQualificationScannerLeakControl(t, nonceOne)
 	if spec.OpenCodeRuntime != nil {
 		assertOpenCodeQualificationLayers(t, managerOne, spec, routeID)
@@ -665,8 +669,7 @@ func qualificationPathMatches(contract qualificationRouteContract, path string) 
 func qualificationChildEnvironmentExcludes(t *testing.T, manager *process.Manager, nonceEnv, upstreamKey, nonce string) bool {
 	t.Helper()
 	if runtime.GOOS != "linux" {
-		t.Logf("child environment inspection is unavailable on %s", runtime.GOOS)
-		return true
+		t.Fatalf("child environment inspection requires Linux, got %s", runtime.GOOS)
 	}
 	pid := manager.AgentPID()
 	if pid <= 0 {

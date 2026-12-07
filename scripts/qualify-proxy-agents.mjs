@@ -315,6 +315,9 @@ function prepareOmp({ env }) {
   if (!binary || !fs.existsSync(binary)) {
     throw new Error(`OMP binary does not exist: ${binary || "<empty>"}`);
   }
+  if (/\s/.test(binary)) {
+    throw new Error(`OMP binary path contains whitespace and cannot be staged as one command argument: ${binary}`);
+  }
   const probe = run(binary, ["--version"], { env, timeout: 120_000 });
   requireSuccess(probe, "OMP version probe");
   const observed = String(probe.stdout ?? "").trim();
@@ -485,6 +488,9 @@ function main(argv = process.argv.slice(2)) {
   }
   const scratchBase =
     process.env.KANDEV_QUALIFY_SCRATCH || os.homedir();
+  if (/\s/.test(scratchBase)) {
+    throw new Error("KANDEV_QUALIFY_SCRATCH must not contain whitespace; the Go side splits the staged command with strings.Fields");
+  }
   fs.mkdirSync(scratchBase, { recursive: true });
   const scratchRoot = fs.mkdtempSync(path.join(scratchBase, "kandev-proxy-qualify-"));
   const runId = `${Date.now()}-${crypto.randomBytes(6).toString("hex")}`;
@@ -522,83 +528,89 @@ function main(argv = process.argv.slice(2)) {
         if (caseSpec.required || options.cases.includes(caseId)) failed = true;
         continue;
       }
-      const goTemp = path.join(scratchRoot, "go-tmp", caseId);
-      fs.mkdirSync(goTemp, { recursive: true });
-      fs.mkdirSync(path.join(caseRoot, "tmp"), { recursive: true });
-      const env = {
-        ...vendorEnvironment(caseRoot),
-        TMPDIR: goTemp,
-        TMP: goTemp,
-        TEMP: goTemp,
-        KANDEV_PROXY_QUALIFY: "1",
-        KANDEV_QUALIFY_RUN_ID: runId,
-        KANDEV_QUALIFY_EVIDENCE: caseEvidenceDir,
-        KANDEV_QUALIFY_ROOT: caseRoot,
-        KANDEV_QUALIFY_CASE_VERSION: prepared.runtimeVersion,
-        KANDEV_DEBUG_AGENT_MESSAGES: "true",
-        KANDEV_DEBUG_LOG_DIR: path.join(caseRoot, "logs"),
-        KANDEV_QUALIFY_CONFINED_WRITE: isolate ? "1" : "0",
-      };
-      if (caseSpec.commandEnv && prepared.command) {
-        env[caseSpec.commandEnv] = prepared.command;
-      }
-      const invocation = isolatedRunner(binary, caseArgs(caseSpec), env, isolate);
-      const result = run(invocation.command, invocation.args, {
-        cwd: repoRoot,
-        env: invocation.env,
-        timeout: 13 * 60 * 1000,
-      });
-      const evidence = readCaseEvidence(caseEvidenceDir, caseId, runId);
-      const passedEvidence = evidence.filter((entry) => entry.outcome === "passed");
-      const expectedRecords = caseSpec.expectedRecords ?? 1;
-      const checksComplete = evidence.every((entry) =>
-        entry.case === caseId &&
-        (prepared.runtimeVersion === "" || entry.runtime_version === prepared.runtimeVersion) &&
-        (caseSpec.requiredChecks ?? []).every((check) => entry.checks?.[check] === true),
-      );
-      const auditsComplete =
-        caseId === "harness" ||
-        evidence.every((entry) => Array.isArray(entry.audits) && entry.audits.length >= 2);
-      const expectedRoutes = caseSpec.expectedRoutes ?? [];
-      const observedRoutes = evidence.map((entry) => entry.route).sort();
-      const routesComplete =
-        expectedRoutes.length === 0 ||
-        (observedRoutes.length === expectedRoutes.length &&
-          [...expectedRoutes].sort().every((route, index) => route === observedRoutes[index]));
-      const outcome =
-        result.status === 0 &&
-        evidence.length === expectedRecords &&
-        passedEvidence.length === evidence.length &&
-        checksComplete &&
-        auditsComplete &&
-        routesComplete
-          ? "passed"
-          : "failed";
-      if (outcome !== "passed") failed = true;
-      summary.cases.push({
-        case: caseId,
-        outcome,
-        exitStatus: result.status,
-        runtimeVersion: prepared.runtimeVersion,
-        provenance: prepared.provenance,
-        evidence: evidence.map((entry) => ({
-          route: entry.route,
-          outcome: entry.outcome,
-          checks: entry.checks,
-          audits: entry.audits,
-          upstreamPaths: entry.upstream_paths,
-        })),
-      });
-      if (outcome === "passed") {
-        process.stdout.write(`PASS ${caseId} (${evidence.length} route record(s))\n`);
-      } else {
-        const output = `${result.stdout ?? ""}\n${result.stderr ?? ""}`.trim();
-        process.stderr.write(`FAIL ${caseId} (exit ${result.status}):\n${redact(output).slice(-6000)}\n`);
-        if (evidence.length !== (caseSpec.expectedRecords ?? 1)) {
-          process.stderr.write(
-            `FAIL ${caseId}: expected ${caseSpec.expectedRecords ?? 1} route record(s), observed ${evidence.length}\n`,
-          );
+      try {
+        const goTemp = path.join(scratchRoot, "go-tmp", caseId);
+        fs.mkdirSync(goTemp, { recursive: true });
+        fs.mkdirSync(path.join(caseRoot, "tmp"), { recursive: true });
+        const env = {
+          ...vendorEnvironment(caseRoot),
+          TMPDIR: goTemp,
+          TMP: goTemp,
+          TEMP: goTemp,
+          KANDEV_PROXY_QUALIFY: "1",
+          KANDEV_QUALIFY_RUN_ID: runId,
+          KANDEV_QUALIFY_EVIDENCE: caseEvidenceDir,
+          KANDEV_QUALIFY_ROOT: caseRoot,
+          KANDEV_QUALIFY_CASE_VERSION: prepared.runtimeVersion,
+          KANDEV_DEBUG_AGENT_MESSAGES: "true",
+          KANDEV_DEBUG_LOG_DIR: path.join(caseRoot, "logs"),
+          KANDEV_QUALIFY_CONFINED_WRITE: isolate ? "1" : "0",
+        };
+        if (caseSpec.commandEnv && prepared.command) {
+          env[caseSpec.commandEnv] = prepared.command;
         }
+        const invocation = isolatedRunner(binary, caseArgs(caseSpec), env, isolate);
+        const result = run(invocation.command, invocation.args, {
+          cwd: repoRoot,
+          env: invocation.env,
+          timeout: 13 * 60 * 1000,
+        });
+        const evidence = readCaseEvidence(caseEvidenceDir, caseId, runId);
+        const passedEvidence = evidence.filter((entry) => entry.outcome === "passed");
+        const expectedRecords = caseSpec.expectedRecords ?? 1;
+        const checksComplete = evidence.every((entry) =>
+          entry.case === caseId &&
+          (prepared.runtimeVersion === "" || entry.runtime_version === prepared.runtimeVersion) &&
+          (caseSpec.requiredChecks ?? []).every((check) => entry.checks?.[check] === true),
+        );
+        const auditsComplete =
+          caseId === "harness" ||
+          evidence.every((entry) => Array.isArray(entry.audits) && entry.audits.length >= 2);
+        const expectedRoutes = caseSpec.expectedRoutes ?? [];
+        const observedRoutes = evidence.map((entry) => entry.route).sort();
+        const routesComplete =
+          expectedRoutes.length === 0 ||
+          (observedRoutes.length === expectedRoutes.length &&
+            [...expectedRoutes].sort().every((route, index) => route === observedRoutes[index]));
+        const outcome =
+          result.status === 0 &&
+          evidence.length === expectedRecords &&
+          passedEvidence.length === evidence.length &&
+          checksComplete &&
+          auditsComplete &&
+          routesComplete
+            ? "passed"
+            : "failed";
+        if (outcome !== "passed") failed = true;
+        summary.cases.push({
+          case: caseId,
+          outcome,
+          exitStatus: result.status,
+          runtimeVersion: prepared.runtimeVersion,
+          provenance: prepared.provenance,
+          evidence: evidence.map((entry) => ({
+            route: entry.route,
+            outcome: entry.outcome,
+            checks: entry.checks,
+            audits: entry.audits,
+            upstreamPaths: entry.upstream_paths,
+          })),
+        });
+        if (outcome === "passed") {
+          process.stdout.write(`PASS ${caseId} (${evidence.length} route record(s))\n`);
+        } else {
+          const output = `${result.stdout ?? ""}\n${result.stderr ?? ""}`.trim();
+          process.stderr.write(`FAIL ${caseId} (exit ${result.status}):\n${redact(output).slice(-6000)}\n`);
+          if (evidence.length !== (caseSpec.expectedRecords ?? 1)) {
+            process.stderr.write(
+              `FAIL ${caseId}: expected ${caseSpec.expectedRecords ?? 1} route record(s), observed ${evidence.length}\n`,
+            );
+          }
+        }
+      } catch (error) {
+        failed = true;
+        summary.cases.push({ case: caseId, outcome: "failed", failure: redact(error.message) });
+        process.stderr.write(`FAIL ${caseId}: ${redact(error.message)}\n`);
       }
     }
   } finally {

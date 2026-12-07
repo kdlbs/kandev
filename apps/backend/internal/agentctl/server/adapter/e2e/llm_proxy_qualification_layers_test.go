@@ -108,24 +108,60 @@ func minInt(left, right int) int {
 	return right
 }
 
-func qualificationDebugLogsPresent(t *testing.T, root string) bool {
+func qualificationDebugLogSizes(t *testing.T, root string) map[string]int64 {
 	t.Helper()
-	count := 0
+	sizes := map[string]int64{}
 	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if entry.IsDir() {
+		if entry.IsDir() || !qualificationDebugLogName(entry.Name()) {
 			return nil
 		}
-		count++
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		sizes[path] = info.Size()
 		return nil
 	})
 	if err != nil {
 		t.Fatalf("read qualification debug log root: %v", err)
 	}
-	if count == 0 {
-		t.Fatal("qualification debug logging produced no auditable files")
+	return sizes
+}
+
+func qualificationDebugLogName(name string) bool {
+	if !strings.HasSuffix(name, ".jsonl") {
+		return false
+	}
+	return strings.HasPrefix(name, "raw-") || strings.HasPrefix(name, "normalized-")
+}
+
+func qualificationDebugLogsPresent(t *testing.T, root string, before map[string]int64) bool {
+	t.Helper()
+	grew := false
+	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() || !qualificationDebugLogName(entry.Name()) {
+			return nil
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		if info.Size() > before[path] {
+			grew = true
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("read qualification debug log root: %v", err)
+	}
+	if !grew {
+		t.Fatal("qualification debug logging produced no new nonempty raw or normalized log file")
 	}
 	return true
 }
