@@ -168,6 +168,13 @@ func classifyLaunchFailure(err error) launchFailureClassification {
 			noRetry: true,
 		}
 	}
+	if errors.Is(err, worktree.ErrReuseWorktreeUnavailable) {
+		return launchFailureClassification{
+			code:    models.LaunchErrorCategoryGenericLaunchFailure,
+			message: "The required task worktree is unavailable for reuse. Restore the task workspace, then start again.",
+			noRetry: true,
+		}
+	}
 	switch {
 	case isExecutorRuntimeUnavailable(err):
 		return launchFailureClassification{

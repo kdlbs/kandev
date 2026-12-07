@@ -14,6 +14,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
 	"github.com/kandev/kandev/internal/office/models"
 	taskmodels "github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/worktree"
 )
 
 // MaxRetryCount is the maximum number of retry attempts before marking failed.
@@ -30,7 +31,8 @@ var retryDelays = []time.Duration{
 // HandleRunFailure handles a failed run by scheduling a retry or
 // marking it as permanently failed and escalating to the CEO agent.
 // A launch-validation failure and an explicitly permanent workspace refusal
-// are never retried. Other workspace errors may be inconclusive repository
+// (including a required worktree proven unavailable for reuse) are never
+// retried. Other workspace errors may be inconclusive repository
 // reads or ownership races, so they keep the bounded retry path. Inheritance
 // that is still pending on a live parent is recorded once before retry.
 func (s *Service) HandleRunFailure(
@@ -43,7 +45,8 @@ func (s *Service) HandleRunFailure(
 	}
 	pendingInheritance := errors.Is(runErr, taskmodels.ErrInheritedWorkspacePending)
 	if routingerr.IsBuiltCommandValidationError(runErr) ||
-		errors.Is(runErr, taskmodels.ErrWorkspaceReusePermanent) {
+		errors.Is(runErr, taskmodels.ErrWorkspaceReusePermanent) ||
+		errors.Is(runErr, worktree.ErrReuseWorktreeUnavailable) {
 		return s.escalateFailure(ctx, run, runErr)
 	}
 	if pendingInheritance && run.RetryCount == 0 {
