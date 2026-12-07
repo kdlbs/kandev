@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"testing"
 	"time"
 )
@@ -149,4 +150,25 @@ func TestAdapterHasClaudeSubscription(t *testing.T) {
 	if !New(withLogin).HasClaudeSubscription() {
 		t.Fatal("expected true with OAuth credentials")
 	}
+}
+
+func TestAdapterClaudeRefreshCommitFailureIsVisible(t *testing.T) {
+	home := t.TempDir()
+	path := writeClaudeLogin(t, home, defaultClaudeOAuth(time.Now().Add(-time.Hour).UnixMilli()))
+	refreshSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if err := os.WriteFile(path, []byte("{"), 0o600); err != nil {
+			t.Errorf("corrupt login: %v", err)
+		}
+		_, _ = w.Write([]byte(`{"access_token": "claude-new-access", "refresh_token": "claude-new-refresh", "expires_in": 3600}`))
+	}))
+	defer refreshSrv.Close()
+
+	adapter := NewWithRefreshEndpoints(home, refreshSrv.URL, "http://127.0.0.1:1")
+	logs := captureAdapterLogs(adapter)
+	_, err := adapter.ResolveClaude(t.Context())
+	if err == nil {
+		t.Fatal("ResolveClaude reported success after the rotated login could not be persisted")
+	}
+	assertNoSentinels(t, "error", err.Error())
+	assertNoSentinels(t, "logs", logs.String())
 }

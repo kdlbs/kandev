@@ -3,12 +3,15 @@ package github
 import (
 	"context"
 	"errors"
+	"net/http"
 	"net/url"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/kandev/kandev/internal/credentialrefresh"
 )
 
 type personalAuthMemoryRepository struct {
@@ -785,5 +788,43 @@ func TestPersonalAuthRetainsRotatedPairOnTransientInstallationCheck(t *testing.T
 	}
 	if got := remote.refreshes.Load(); got != 1 {
 		t.Fatalf("token exchanges = %d, want one", got)
+	}
+}
+
+type personalOutcomeRecorder struct {
+	outcome string
+}
+
+func (r *personalOutcomeRecorder) RecordRefresh(_, outcome string) {
+	r.outcome = outcome
+}
+
+func TestPersonalAuthDefinitiveVerificationFailureIsNotRetained(t *testing.T) {
+	now := time.Date(2026, 7, 19, 12, 0, 0, 0, time.UTC)
+	repo := expiringPersonalAuthRepository(now)
+	remote := &personalOAuthRemote{
+		fakeGitHubAppOAuth: fakeGitHubAppOAuth{
+			userErr: &GitHubAPIError{StatusCode: http.StatusUnauthorized}, canAccess: true,
+		},
+		refreshed: GitHubOAuthTokens{
+			AccessToken: "new", RefreshToken: "new-refresh", AccessExpiresAt: now.Add(time.Hour),
+		},
+	}
+	service := NewPersonalAuthService(PersonalAuthConfig{RegistrationID: "registration-test"}, nil, repo, remote)
+	service.now = func() time.Time { return now }
+	recorder := &personalOutcomeRecorder{}
+	service.refresh.SetRecorder(recorder)
+
+	if _, _, err := service.ResolvePersonalToken(context.Background(), "workspace-1", "user-1"); !errors.Is(err, ErrPersonalTokenInvalid) {
+		t.Fatalf("definitive verification error = %v, want token invalid", err)
+	}
+	if !repo.invalidated {
+		t.Fatal("definitive verification failure did not invalidate the connection")
+	}
+	if len(service.pendingStore.entries) != 0 {
+		t.Fatalf("definitive failure retained a pending pair: %+v", service.pendingStore.entries)
+	}
+	if recorder.outcome != credentialrefresh.OutcomeAuthRequired {
+		t.Fatalf("recorded outcome = %q, want auth_required", recorder.outcome)
 	}
 }

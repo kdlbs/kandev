@@ -125,12 +125,12 @@ func (a *Adapter) commitCodexRefresh(
 	data, err := os.ReadFile(path)
 	if err != nil {
 		a.logError("codex usage: read refreshed auth: %v\n", err)
-		return codexCredential(refreshed), nil
+		return CodexCredential{}, errors.New("codex login could not be updated after refresh")
 	}
 	var root map[string]any
 	if err := json.Unmarshal(data, &root); err != nil {
 		a.logError("codex usage: parse refreshed auth: %v\n", err)
-		return codexCredential(refreshed), nil
+		return CodexCredential{}, errors.New("codex login could not be updated after refresh")
 	}
 	tokens, _ := root["tokens"].(map[string]any)
 	if tokens == nil || !codexSnapshotMatches(tokens, observed) {
@@ -148,12 +148,12 @@ func (a *Adapter) commitCodexRefresh(
 	out, err := json.MarshalIndent(root, "", "  ")
 	if err != nil {
 		a.logError("codex usage: encode refreshed auth: %v\n", err)
-		return codexCredential(refreshed), nil
+		return CodexCredential{}, errors.New("codex login could not be encoded after refresh")
 	}
 	live, committed, err := commitFileSnapshot(path, data, out, 0o600)
 	if err != nil {
 		a.logError("codex usage: persist refreshed tokens: %v\n", err)
-		return codexCredential(refreshed), nil
+		return CodexCredential{}, errors.New("codex login could not be persisted after refresh")
 	}
 	if !committed {
 		if current := codexCredentialFromFile(live); current.AccessToken != "" {

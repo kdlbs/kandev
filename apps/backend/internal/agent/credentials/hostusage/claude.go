@@ -94,12 +94,12 @@ func (a *Adapter) commitClaudeRefresh(
 	data, err := os.ReadFile(path)
 	if err != nil {
 		a.logError("claude usage: read refreshed login: %v\n", err)
-		return claudeCredential(refreshed), nil
+		return ClaudeCredential{}, errors.New("claude login could not be updated after refresh")
 	}
 	var root map[string]any
 	if err := json.Unmarshal(data, &root); err != nil {
 		a.logError("claude usage: parse refreshed login: %v\n", err)
-		return claudeCredential(refreshed), nil
+		return ClaudeCredential{}, errors.New("claude login could not be updated after refresh")
 	}
 	oauth, _ := root["claudeAiOauth"].(map[string]any)
 	if oauth == nil || !claudeSnapshotMatches(oauth, observed) {
@@ -115,12 +115,12 @@ func (a *Adapter) commitClaudeRefresh(
 	out, err := json.MarshalIndent(root, "", "  ")
 	if err != nil {
 		a.logError("claude usage: encode refreshed login: %v\n", err)
-		return claudeCredential(refreshed), nil
+		return ClaudeCredential{}, errors.New("claude login could not be encoded after refresh")
 	}
 	live, committed, err := commitFileSnapshot(path, data, out, 0o600)
 	if err != nil {
 		a.logError("claude usage: persist refreshed token: %v\n", err)
-		return claudeCredential(refreshed), nil
+		return ClaudeCredential{}, errors.New("claude login could not be persisted after refresh")
 	}
 	if !committed {
 		if current := claudeCredentialFromFile(live); current.AccessToken != "" {

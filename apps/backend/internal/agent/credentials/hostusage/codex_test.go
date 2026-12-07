@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"testing"
 )
 
@@ -175,4 +176,25 @@ func TestAdapterHasCodexSubscription(t *testing.T) {
 	if !New(withLogin).HasCodexSubscription() {
 		t.Fatal("expected true with OAuth tokens")
 	}
+}
+
+func TestAdapterCodexRefreshCommitFailureIsVisible(t *testing.T) {
+	home := t.TempDir()
+	path := writeCodexLogin(t, home, defaultCodexAuth())
+	refreshSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if err := os.WriteFile(path, []byte("{"), 0o600); err != nil {
+			t.Errorf("corrupt login: %v", err)
+		}
+		_, _ = w.Write([]byte(`{"id_token": "new-id", "access_token": "codex-new-access", "refresh_token": "codex-new-refresh"}`))
+	}))
+	defer refreshSrv.Close()
+
+	adapter := NewWithRefreshEndpoints(home, "http://127.0.0.1:1", refreshSrv.URL)
+	logs := captureAdapterLogs(adapter)
+	_, err := adapter.RefreshCodex(t.Context(), codexAccessSentinel)
+	if err == nil {
+		t.Fatal("RefreshCodex reported success after the rotated login could not be persisted")
+	}
+	assertNoSentinels(t, "error", err.Error())
+	assertNoSentinels(t, "logs", logs.String())
 }

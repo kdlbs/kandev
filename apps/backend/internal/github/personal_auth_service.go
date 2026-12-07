@@ -483,7 +483,8 @@ func (s *PersonalAuthService) refreshPersonalToken(
 	}
 	user, err := s.verifyRefreshedPersonalUser(ctx, workspaceID, userID, installationID, connection, refreshed)
 	if err != nil {
-		if isDefinitivePersonalAuthFailure(err) || errors.Is(err, ErrPersonalIdentityChanged) ||
+		if isDefinitivePersonalAuthFailure(err) || errors.Is(err, ErrPersonalTokenInvalid) ||
+			errors.Is(err, ErrPersonalIdentityChanged) ||
 			errors.Is(err, ErrInstallationAssociationUnverified) {
 			outcome = credentialrefresh.OutcomeAuthRequired
 			return "", nil, err
