@@ -588,29 +588,32 @@ func (s *Service) settleOrphanedBackgroundWorkOnStartup(ctx context.Context) {
 	}
 }
 
-func (s *Service) repairUnverifiedBackgroundWorkOnStartup(ctx context.Context, sessionID string) {
+func (s *Service) repairUnverifiedBackgroundWorkOnStartup(ctx context.Context, sessionID string) bool {
 	repairer := s.backgroundWorkRepairer()
 	if repairer == nil {
-		return
+		return false
 	}
 	repaired, err := repairer.RepairUnverifiedBackgroundWorkloads(ctx, sessionID)
 	if err != nil {
 		s.logger.Warn("failed to repair unverified background work on startup",
 			zap.String("session_id", sessionID), zap.Error(err))
-		return
+		return false
 	}
 	if s.eventBus == nil || len(repaired) == 0 {
-		return
+		return true
 	}
 	subject := events.BuildBackgroundWorkUpdatedSubject(sessionID)
 	for i := range repaired {
 		obs := repaired[i]
 		_ = s.eventBus.Publish(ctx, subject, bus.NewEvent(events.BackgroundWorkUpdated, "orchestrator", &obs))
 	}
+	return true
 }
 
 // repairDeferredBackgroundWork runs the startup repair after the exact remote
-// owner that startup preserved reattaches. It never starts a new agent.
+// owner that startup preserved reattaches. It keeps the pending entry until a
+// repair succeeds so a transient write failure can retry on the next lifecycle
+// event. It never starts a new agent.
 func (s *Service) repairDeferredBackgroundWork(ctx context.Context, sessionID, executionID string) {
 	if sessionID == "" || executionID == "" {
 		return
@@ -619,6 +622,8 @@ func (s *Service) repairDeferredBackgroundWork(ctx context.Context, sessionID, e
 	if !ok || value != executionID {
 		return
 	}
-	s.deferredBackgroundWorkRepair.Delete(sessionID)
-	s.repairUnverifiedBackgroundWorkOnStartup(ctx, sessionID)
+	if !s.repairUnverifiedBackgroundWorkOnStartup(ctx, sessionID) {
+		return
+	}
+	s.deferredBackgroundWorkRepair.CompareAndDelete(sessionID, executionID)
 }

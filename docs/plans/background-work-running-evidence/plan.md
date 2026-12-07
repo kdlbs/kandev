@@ -257,9 +257,10 @@ legacy rows on startup.
   behind an optimistic revision fence with retry, preserved accepted launch
   metadata and capabilities, suppressed publication after failed persistence,
   paginated startup repair with a keyset cursor, and deferred retained remote
-  repair until the exact owner reattaches. The affected Go suites, backend
-  build, changed-package lint, and both desktop and phone browser specs passed
-  again after these changes.
+  repair until the exact owner reattaches, keeping the pending entry across a
+  transient write failure so a later lifecycle event retries it. The affected
+  Go suites, backend build, changed-package lint, and both desktop and phone
+  browser specs passed again after these changes.
 
 ## Documentation
 

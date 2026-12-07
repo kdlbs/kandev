@@ -474,6 +474,20 @@ func TestStartupRepairsBackgroundWorkAfterRemoteReattach(t *testing.T) {
 	require.Equal(t, "running", work.State, "startup must defer a pending remote owner")
 	require.Empty(t, backgroundWorkUpdates(recorded))
 
+	_, err = repo.DB().Exec(`CREATE TRIGGER reject_deferred_repair BEFORE UPDATE ON task_session_background_runs
+		BEGIN SELECT RAISE(ABORT, 'injected deferred repair failure'); END`)
+	require.NoError(t, err)
+	svc.handleAgentRunning(ctx, watcher.AgentEventData{
+		TaskID: taskID, SessionID: sessionID, AgentExecutionID: executionID,
+	})
+	work, err = repo.GetBackgroundWorkload(ctx, sessionID, "shell-remote")
+	require.NoError(t, err)
+	require.Equal(t, "running", work.State, "a failed repair must keep the pending entry")
+	_, pending := svc.deferredBackgroundWorkRepair.Load(sessionID)
+	require.True(t, pending, "transient repair failure must remain retryable")
+
+	_, err = repo.DB().Exec(`DROP TRIGGER reject_deferred_repair`)
+	require.NoError(t, err)
 	svc.handleAgentRunning(ctx, watcher.AgentEventData{
 		TaskID: taskID, SessionID: sessionID, AgentExecutionID: executionID,
 	})
@@ -484,4 +498,6 @@ func TestStartupRepairsBackgroundWorkAfterRemoteReattach(t *testing.T) {
 	updates := backgroundWorkUpdates(recorded)
 	require.Len(t, updates, 1)
 	require.Equal(t, "shell-remote", updates[0].WorkID)
+	_, pending = svc.deferredBackgroundWorkRepair.Load(sessionID)
+	require.False(t, pending, "successful repair clears the pending entry")
 }
