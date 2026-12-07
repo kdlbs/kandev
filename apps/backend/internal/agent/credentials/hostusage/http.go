@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -34,7 +35,25 @@ func (a *Adapter) postRefresh(ctx context.Context, endpoint string, payload any)
 		return nil, fmt.Errorf("read response: %w", err)
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("status %d", resp.StatusCode)
+		return nil, &refreshStatusError{status: resp.StatusCode}
 	}
 	return respBody, nil
+}
+
+type refreshStatusError struct {
+	status int
+}
+
+func (e *refreshStatusError) Error() string {
+	return fmt.Sprintf("status %d", e.status)
+}
+
+func isDefinitiveRefreshError(err error) bool {
+	var statusErr *refreshStatusError
+	if !errors.As(err, &statusErr) {
+		return false
+	}
+	return statusErr.status == http.StatusBadRequest ||
+		statusErr.status == http.StatusUnauthorized ||
+		statusErr.status == http.StatusForbidden
 }

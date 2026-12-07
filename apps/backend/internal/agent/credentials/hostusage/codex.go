@@ -206,9 +206,24 @@ func (a *Adapter) retryPendingCodex(
 	if !ok {
 		return CodexCredential{}, false, nil
 	}
+	auth, err := readCodexAuth(path)
+	if err != nil || auth.Tokens == nil {
+		if rejectedAccessToken != "" && rejectedAccessToken == pending.refreshed.AccessToken {
+			return CodexCredential{}, true, err
+		}
+		return codexCredential(&pending.refreshed), true, nil
+	}
+	if auth.Tokens.AccessToken != pending.observed.AccessToken ||
+		auth.Tokens.RefreshToken != pending.observed.RefreshToken {
+		a.clearPendingCodex(path)
+		return CodexCredential{}, false, nil
+	}
 	if rejectedAccessToken != "" && rejectedAccessToken == pending.refreshed.AccessToken {
 		refreshed, err := a.exchangeCodex(ctx, &pending.refreshed)
 		if err != nil {
+			if isDefinitiveRefreshError(err) {
+				a.clearPendingCodex(path)
+			}
 			return CodexCredential{}, true, err
 		}
 		credential, err := a.commitCodexRefresh(&pending.observed, refreshed)
@@ -217,15 +232,6 @@ func (a *Adapter) retryPendingCodex(
 		}
 		a.clearPendingCodex(path)
 		return credential, true, nil
-	}
-	auth, err := readCodexAuth(path)
-	if err != nil || auth.Tokens == nil {
-		return codexCredential(&pending.refreshed), true, nil
-	}
-	if auth.Tokens.AccessToken != pending.observed.AccessToken ||
-		auth.Tokens.RefreshToken != pending.observed.RefreshToken {
-		a.clearPendingCodex(path)
-		return CodexCredential{}, false, nil
 	}
 	credential, err := a.commitCodexRefresh(&pending.observed, &pending.refreshed)
 	if err != nil {

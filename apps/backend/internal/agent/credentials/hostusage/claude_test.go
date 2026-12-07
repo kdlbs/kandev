@@ -224,3 +224,29 @@ func TestAdapterClaudeReexchangesExpiredRetainedPair(t *testing.T) {
 		t.Fatalf("refresh exchanges = %d, want two", calls.Load())
 	}
 }
+
+func TestAdapterClaudeDiscardsExpiredPairWhenHostLoginChanged(t *testing.T) {
+	home := t.TempDir()
+	path := writeClaudeLogin(t, home, map[string]any{
+		"accessToken": "claude-newer-access", "refreshToken": "claude-newer-refresh",
+		"expiresAt": claudeFutureExpiry(), "subscriptionType": "pro",
+	})
+	adapter := NewWithRefreshEndpoints(home, "http://127.0.0.1:1", "http://127.0.0.1:1")
+	adapter.rememberPendingClaude(path, &claudeOAuthToken{
+		AccessToken: "claude-old-access", RefreshToken: "claude-old-refresh",
+	}, &claudeOAuthToken{
+		AccessToken: "claude-retained-access", RefreshToken: "claude-retained-refresh",
+		ExpiresAt: time.Now().Add(-time.Minute).UnixMilli(),
+	})
+
+	credential, err := adapter.ResolveClaude(t.Context())
+	if err != nil || credential.AccessToken != "claude-newer-access" {
+		t.Fatalf("newer host login = %+v, %v", credential, err)
+	}
+	adapter.pendingMu.Lock()
+	_, retained := adapter.pendingClaude[path]
+	adapter.pendingMu.Unlock()
+	if retained {
+		t.Fatal("expired retained pair blocked the newer host login")
+	}
+}

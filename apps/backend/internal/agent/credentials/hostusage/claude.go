@@ -178,18 +178,24 @@ func (a *Adapter) retryPendingClaude(
 		return ClaudeCredential{}, false, nil
 	}
 	usable := pending.refreshed.ExpiresAt > time.Now().Add(claudeExpiryMargin).UnixMilli()
-	if !usable {
-		credential, err := a.refreshClaudeFrom(ctx, &pending.refreshed, &pending.observed)
-		return credential, true, err
-	}
 	creds, err := readClaudeCredentials(path)
 	if err != nil || creds.ClaudeAiOauth == nil {
+		if !usable {
+			return ClaudeCredential{}, true, err
+		}
 		return claudeCredential(&pending.refreshed), true, nil
 	}
 	if creds.ClaudeAiOauth.AccessToken != pending.observed.AccessToken ||
 		creds.ClaudeAiOauth.RefreshToken != pending.observed.RefreshToken {
 		a.clearPendingClaude(path)
 		return ClaudeCredential{}, false, nil
+	}
+	if !usable {
+		credential, err := a.refreshClaudeFrom(ctx, &pending.refreshed, &pending.observed)
+		if err != nil && isDefinitiveRefreshError(err) {
+			a.clearPendingClaude(path)
+		}
+		return credential, true, err
 	}
 	credential, err := a.commitClaudeRefresh(&pending.observed, &pending.refreshed)
 	if err != nil {

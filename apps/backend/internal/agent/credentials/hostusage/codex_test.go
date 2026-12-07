@@ -250,3 +250,32 @@ func TestAdapterCodexReexchangesRejectedRetainedPair(t *testing.T) {
 		t.Fatalf("refresh exchanges = %d, want two", calls.Load())
 	}
 }
+
+func TestAdapterCodexDiscardsRejectedPairWhenHostLoginChanged(t *testing.T) {
+	home := t.TempDir()
+	path := writeCodexLogin(t, home, map[string]any{
+		"OPENAI_API_KEY": nil,
+		"last_refresh":   "2026-07-01T00:00:00Z",
+		"tokens": map[string]any{
+			"id_token": "newer-id", "access_token": "codex-newer-access",
+			"refresh_token": "codex-newer-refresh", "account_id": "acct-123",
+		},
+	})
+	adapter := NewWithRefreshEndpoints(home, "http://127.0.0.1:1", "http://127.0.0.1:1")
+	adapter.rememberPendingCodex(path, &codexAuthTokens{
+		AccessToken: codexAccessSentinel, RefreshToken: codexRefreshSentinel,
+	}, &codexAuthTokens{
+		AccessToken: "codex-retained-access", RefreshToken: "codex-retained-refresh",
+	})
+
+	credential, err := adapter.RefreshCodex(t.Context(), "codex-retained-access")
+	if err != nil || credential.AccessToken != "codex-newer-access" {
+		t.Fatalf("newer host login = %+v, %v", credential, err)
+	}
+	adapter.pendingMu.Lock()
+	_, retained := adapter.pendingCodex[path]
+	adapter.pendingMu.Unlock()
+	if retained {
+		t.Fatal("rejected retained pair blocked the newer host login")
+	}
+}
