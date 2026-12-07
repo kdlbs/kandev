@@ -124,6 +124,8 @@ A hidden button does not enforce management. Authenticated desktop tests use the
 
 ## Results
 
+The QA follow-up adds coverage for desktop alignment, long names at 320px, deferred application timing, and the message shown after a failed automation credential check. [QA follow-up verification](plan.md#qa-follow-up-verification)
+
 The settings tests now select inputs within each accessible group. The desktop and phone cases passed and verified that arguments, literal values, and secret references persisted correctly. [CI fixup verification](plan.md#ci-fixup-verification)
 
 PR remediation: reopen the existing Tools disclosure for a newly arriving MCP credential error even when another attention condition persists, while honoring later manual collapse and field edits. Keep the current desktop/phone composition. Extend the existing disclosure case and both shared browser journeys with denied-run hydration and causal save/usage/deletion response waits. Record the specification-linter test outcome explicitly. Focused rendered checks passed: 16 tests in the two affected frontend files, four desktop journeys (35.9s), and four phone journeys (36.9s). Full web lint and canonical typecheck passed. `python3 scripts/lint-spec-files.test.py` passed all 36 tests. Exact frontend commands are in the [PR remediation results](plan.md#pr-remediation-results); the managed desktop and phone commands below were rerun for the MCP-only specs with a fresh build followed by freshness-checked `--no-build`.

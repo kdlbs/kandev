@@ -1,8 +1,11 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { backendFixture as test } from "../../fixtures/backend";
 import { waitForHttp, watchWs } from "../../helpers/causal-waits";
 import { waitForFiniteAnimations } from "../../helpers/animations";
-import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
+import {
+  assertNoDocumentHorizontalOverflow,
+  assertVerticalCentersAligned,
+} from "../../helpers/layout-assertions";
 import type { MCPServerDefinition } from "../../../lib/types/http-mcp";
 import type { SecretUsage } from "../../../lib/types/http-secrets";
 import type { Automation, AutomationRun } from "../../../lib/types/automation";
@@ -20,6 +23,8 @@ import {
 const SERVER_NAME = "Portal Shared MCP";
 const INPUT_NAME = "Authorization";
 const TASK_TITLE = "Collaborator repo-free Shared MCP task";
+const LONG_SECRET_NAME =
+  "Shared documentation search credential for the Atlas platform and infrastructure team";
 
 async function definitions(setup: SharedSetup) {
   const response = await setup.owner.request.get(
@@ -42,6 +47,55 @@ async function openDefinition(page: Page, setup: SharedSetup, mobile: boolean, r
   const form = page.getByTestId("mcp-definition-form");
   await expect(form).toHaveCount(1);
   return form;
+}
+
+async function checkNarrowBindingPicker(page: Page, selector: Locator) {
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: 660 });
+  await selector.tap();
+  const option = page.getByRole("option").filter({ hasText: LONG_SECRET_NAME });
+  await expect(option).toContainText("Shared / Owner and collaborators");
+  await option.tap();
+  await expect(selector).toContainText(LONG_SECRET_NAME);
+  await expect(selector).toHaveAccessibleDescription("Shared / Owner and collaborators");
+  await expect(page.getByRole("listbox")).toBeHidden();
+  expect((await selector.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  const textFits = await selector.evaluate((trigger) => {
+    const label = trigger.querySelector("[data-slot=select-value]")!;
+    const text = document.createRange();
+    text.selectNodeContents(label);
+    const lines = [...text.getClientRects()];
+    const bounds = trigger.getBoundingClientRect();
+    return (
+      lines.length > 0 &&
+      lines.every((line) => line.top >= bounds.top - 1 && line.bottom <= bounds.bottom + 1)
+    );
+  });
+  expect(textFits, "The selected credential name fits within the 320px picker").toBe(true);
+  await assertNoDocumentHorizontalOverflow(page, "320px Shared MCP binding picker");
+  const bindings = page
+    .getByTestId("mcp-definition-form")
+    .getByRole("group", { name: "Secret bindings", exact: true });
+  await bindings.screenshot({ path: test.info().outputPath("shared-mcp-narrow-binding.png") });
+  await page.setViewportSize(viewport);
+  await selector.tap();
+  await page.getByRole("option").filter({ hasText: SHARED_NAME }).tap();
+}
+
+async function createLongBindingSecret(setup: SharedSetup) {
+  const response = await setup.owner.request.post(`${setup.baseUrl}/api/v1/secrets`, {
+    headers: { "X-Kandev-Interim-Settings-Interlock": setup.interlock },
+    data: {
+      name: LONG_SECRET_NAME,
+      value: "synthetic-long-name-value",
+      scope: "workspace",
+      workspace_id: setup.workspaceId,
+      owner_kind: "workspace",
+      use_policy: "collaborators",
+    },
+  });
+  expect(response.status(), await response.text()).toBe(201);
+  return ((await response.json()) as { id: string }).id;
 }
 
 async function createRepoFreeTask(setup: SharedSetup, definitionId: string) {
@@ -133,6 +187,7 @@ export function registerMCPSharedSecretTests(mobile: boolean) {
       const page = await setup.owner.newPage();
       await createSharedViaUI(page, setup, mobile);
       const [secret] = await listShared(setup.owner, setup);
+      const longSecretID = mobile ? await createLongBindingSecret(setup) : undefined;
       await page.goto(`/settings/workspaces/${setup.workspaceId}/mcp-servers`);
       const settings = page.getByTestId("workspace-mcp-settings");
       await expect(settings).toHaveCount(1);
@@ -148,7 +203,8 @@ export function registerMCPSharedSecretTests(mobile: boolean) {
         form.getByRole("button", { name: "Add secret binding", exact: true }),
         mobile,
       );
-      await form.locator("#mcp-secret-name-0").fill(INPUT_NAME);
+      const input = form.getByLabel("Input name 1", { exact: true });
+      await input.fill(INPUT_NAME);
       const selector = form.getByLabel("Secret 1", { exact: true });
       await clickOrTap(selector, mobile);
       const option = page.getByRole("option").filter({ hasText: SHARED_NAME });
@@ -163,6 +219,14 @@ export function registerMCPSharedSecretTests(mobile: boolean) {
       await expect(form.locator("#mcp-secret-reference-0-policy")).toHaveText(
         "Shared / Owner and collaborators",
       );
+      await expect(page.getByRole("listbox")).toBeHidden();
+      if (mobile) {
+        await checkNarrowBindingPicker(page, selector);
+      } else {
+        const remove = form.getByRole("button", { name: "Remove input 1" });
+        await assertVerticalCentersAligned(input, selector, "Input name and picker");
+        await assertVerticalCentersAligned(remove, selector, "Remove and picker");
+      }
       await assertNoDocumentHorizontalOverflow(page, "Shared MCP binding form");
       await form
         .locator("#mcp-secret-reference-0-policy")
@@ -186,6 +250,13 @@ export function registerMCPSharedSecretTests(mobile: boolean) {
       expect(created[0].secret_bindings).toEqual([
         { input_name: INPUT_NAME, secret_id: secret.id },
       ]);
+      if (longSecretID) {
+        const response = await setup.owner.request.delete(
+          `${setup.baseUrl}/api/v1/secrets/${longSecretID}?workspace_id=${setup.workspaceId}`,
+          { headers: { "X-Kandev-Interim-Settings-Interlock": setup.interlock } },
+        );
+        expect(response.ok(), await response.text()).toBe(true);
+      }
       await page.reload();
       const saved = await openDefinition(page, setup, mobile);
       await expect(saved.getByLabel("Secret 1", { exact: true })).toContainText(SHARED_NAME);
@@ -324,9 +395,9 @@ export function registerMCPSharedSecretTests(mobile: boolean) {
         ),
       ).toBeVisible();
       await assertNoDocumentHorizontalOverflow(page, "Shared MCP unavailable credential context");
-      await page.screenshot({
+      await waitForFiniteAnimations(failureExplorer);
+      await failureExplorer.screenshot({
         path: test.info().outputPath("shared-mcp-unavailable.png"),
-        fullPage: true,
       });
       await page.close();
 
@@ -459,15 +530,17 @@ export function registerMCPSharedSecretTests(mobile: boolean) {
         await expect(page.getByTestId("automation-credential-error")).toContainText(
           "Authorization from MCP server portal-shared is unavailable.",
         );
-        await page.screenshot({
-          path: test.info().outputPath("shared-mcp-automation-denied.png"),
-          fullPage: true,
-        });
+        await expect(page.getByTestId("automation-run-read-restricted")).toHaveCount(0);
 
         await page.reload();
         await expect(page.getByTestId("automation-credential-error")).toContainText(
           "Authorization from MCP server portal-shared is unavailable.",
         );
+        await expect(page.getByTestId("automation-run-read-restricted")).toHaveCount(0);
+        await page.screenshot({
+          path: test.info().outputPath("shared-mcp-automation-denied.png"),
+          fullPage: true,
+        });
 
         await setPolicy("collaborators");
         await fire();

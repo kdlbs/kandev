@@ -21,6 +21,9 @@ export function MCPSecretSelect({
 }) {
   const { t } = useTranslation();
   const selected = items.find((item) => item.id === value);
+  const none = t("executors:none");
+  const missing = t("executors:missingSecretReference");
+  const selectedLabel = selected?.name ?? (value ? missing : none);
   const metadata = (item: SecretListItem) => {
     if (item.owner_kind === "workspace") {
       const policy =
@@ -43,17 +46,24 @@ export function MCPSecretSelect({
           id={id}
           disabled={loading}
           aria-describedby={selected?.owner_kind === "workspace" ? `${id}-policy` : undefined}
-          className={controlSizingClassName("standard", "min-w-0 w-full cursor-pointer")}
+          className={controlSizingClassName(
+            "standard",
+            "min-w-0 w-full cursor-pointer *:data-[slot=select-value]:min-w-0",
+          )}
         >
-          <SelectValue placeholder={t("executors:selectASecret")} />
+          <SelectValue>
+            <span className="min-w-0 truncate" title={selectedLabel}>
+              {selectedLabel}
+            </span>
+          </SelectValue>
         </SelectTrigger>
         <SelectContent position="popper" className="max-w-[calc(100vw-2rem)]">
           <SelectItem value={EMPTY_SECRET} className={OPTION_CLASS}>
-            {t("executors:none")}
+            {none}
           </SelectItem>
-          {value && !items.some((item) => item.id === value) && (
+          {value && !selected && (
             <SelectItem value={value} className={OPTION_CLASS}>
-              {t("executors:missingSecretReference")}
+              {missing}
             </SelectItem>
           )}
           {items.map((item) => (

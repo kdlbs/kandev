@@ -83,11 +83,12 @@ Expand table identifiers to their full IDs in test annotations when useful. Role
 
 ## ASCII UI preview
 
-`UI-01: MCP credential binding`, Settings > Workspace > MCP > definition, manager view. Applies to `AC-WORKSPACES-SHARED-SECRETS-005.9`. One shared composition: desktop uses the existing inline row; phones stack input and selector in the existing scrolling form. Ownership/policy text wraps, keyboard labels persist, and phone actions retain 44px targets.
+`UI-01: MCP credential binding`, Settings > Workspace > MCP > definition, manager view. Applies to `AC-WORKSPACES-SHARED-SECRETS-005.9`. Desktop aligns the input, picker, and remove button in one row. Phones stack the fields in the scrolling form with 44px targets. Long selected names truncate inside the picker. The dropdown wraps full options and the ownership and policy text stays below the picker.
 
 ```text
 Input name       Secret reference
-[Authorization]  [portal-dev (Shared / Owner and collaborators) v]
+[Authorization]  [portal-dev                          v]  [Remove]
+                  Shared / Owner and collaborators
 Bound credentials are available inside the task executor.
                                              [Save changes]
 ```
@@ -195,6 +196,16 @@ CI=true KANDEV_E2E_STRICT_WS=1 scripts/run-quiet e2e --summary -- pnpm --dir app
   --grep 'Office taskless routine|preserves arguments and configures values|Shared MCP (phone|desktop)' \
   --retries=0 --reporter=list
 ```
+
+### QA follow-up verification
+
+The desktop regression checks alignment after the Shared policy appears. The 320px phone regression checks that the long selected name fits inside the 44px picker and that the policy remains accessible. The full name remains available in the picker options.
+
+The authenticated journeys verify manager save, collaborator read and selection, usage attribution, deletion conflicts, and a denied automation firing followed by a successful firing after access is restored. The failed run shows the credential error before and after reload. Desktop and phone checks verify both application timings in the deferred notice.
+
+All 74 focused frontend tests and the 10 screenshot journeys passed. Web lint, type checking, locale parity, and specification validation passed. The browser runs used a fresh web build and the existing verified backend binaries. Locale generation updated the modification time of an identical backend file, so the browser runs skipped the timestamp check after confirming the backend source diff was empty.
+
+The screenshots use disposable workspaces and synthetic credentials. The deferred and failed MCP application notices use fixture responses. Backend lifecycle tests cover prompt-time application separately.
 
 ### Original implementation results
 
