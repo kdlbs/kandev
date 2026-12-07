@@ -51,6 +51,7 @@ type fakeGitHubAppOAuth struct {
 	user            GitHubOAuthUser
 	userErr         error
 	userFailures    int
+	accessErr       error
 	canAccess       bool
 	accessResults   []bool
 	accessCalls     int
@@ -90,6 +91,9 @@ func (f *fakeGitHubAppOAuth) GetOAuthUser(_ context.Context, _ string) (GitHubOA
 }
 
 func (f *fakeGitHubAppOAuth) UserCanAccessInstallation(_ context.Context, _ string, _ int64) (bool, error) {
+	if f.accessErr != nil {
+		return false, f.accessErr
+	}
 	if f.accessCalls < len(f.accessResults) {
 		result := f.accessResults[f.accessCalls]
 		f.accessCalls++

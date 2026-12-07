@@ -612,12 +612,16 @@ func (s *PersonalAuthService) verifyRefreshedPersonalUser(
 		return GitHubOAuthUser{}, ErrPersonalIdentityChanged
 	}
 	accessible, err := s.oauth.UserCanAccessInstallation(ctx, refreshed.AccessToken, installationID)
-	if err != nil || !accessible {
-		associationErr := associationError(err)
-		if err == nil || isDefinitivePersonalAuthFailure(err) {
-			s.markInvalid(ctx, workspaceID, userID, connection.CredentialGeneration, associationErr)
+	if err != nil {
+		if !isDefinitivePersonalAuthFailure(err) {
+			return GitHubOAuthUser{}, ErrPersonalRefreshUnavailable
 		}
-		return GitHubOAuthUser{}, associationErr
+		s.markInvalid(ctx, workspaceID, userID, connection.CredentialGeneration, ErrInstallationAssociationUnverified)
+		return GitHubOAuthUser{}, ErrInstallationAssociationUnverified
+	}
+	if !accessible {
+		s.markInvalid(ctx, workspaceID, userID, connection.CredentialGeneration, ErrInstallationAssociationUnverified)
+		return GitHubOAuthUser{}, ErrInstallationAssociationUnverified
 	}
 	return user, nil
 }

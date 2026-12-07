@@ -414,6 +414,7 @@ func (s *Service) invalidateCopilotGrant(
 	if err := s.writeCopilotGrant(ctx, s.copilotGrantKey(current), current); err != nil {
 		return ErrCopilotAppGrantUnavailable
 	}
+	s.clearCopilotGrantRetry(current.ID)
 	return cause
 }
 
@@ -474,6 +475,8 @@ func (s *Service) retryCopilotGrantStage(
 	ctx context.Context,
 	grantID string,
 ) (copilotGrantBundle, bool, error) {
+	s.copilotGrantMu.Lock()
+	defer s.copilotGrantMu.Unlock()
 	s.copilotRetryMu.Lock()
 	bundle, ok := s.copilotRetry[grantID]
 	s.copilotRetryMu.Unlock()

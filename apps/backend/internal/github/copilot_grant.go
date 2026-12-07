@@ -285,6 +285,7 @@ func (s *Service) storeCopilotGrant(
 	if err := s.writeCopilotGrant(ctx, key, bundle); err != nil {
 		return CopilotAppGrantInfo{}, ErrCopilotAppGrantUnavailable
 	}
+	s.clearCopilotGrantRetry(bundle.ID)
 	return bundle.info(), nil
 }
 
@@ -391,6 +392,7 @@ func (s *Service) RevokeCopilotAppGrant(ctx context.Context, userID, grantID str
 	if err := s.connectionSecrets.Delete(ctx, key); err != nil {
 		return ErrCopilotAppGrantUnavailable
 	}
+	s.clearCopilotGrantRetry(grantID)
 	return nil
 }
 
@@ -446,6 +448,8 @@ func (s *Service) DeleteWorkspaceCopilotGrants(ctx context.Context, workspaceID 
 		}
 		if deleteErr := s.connectionSecrets.Delete(cleanupCtx, key); deleteErr != nil {
 			cleanupErrors = append(cleanupErrors, fmt.Errorf("delete Copilot grant %q: %w", key, deleteErr))
+		} else {
+			s.clearCopilotGrantRetry(bundle.ID)
 		}
 	}
 	return errors.Join(cleanupErrors...)
