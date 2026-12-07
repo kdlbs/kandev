@@ -51,8 +51,8 @@ func (a *Adapter) HasCodexSubscription() bool {
 // ResolveCodex returns the current ChatGPT access token and account metadata.
 func (a *Adapter) ResolveCodex(_ context.Context) (CodexCredential, error) {
 	path := a.CodexAuthPath()
-	if credential, ok := a.retryPendingCodex(path, ""); ok {
-		return credential, nil
+	if credential, ok, pendingErr := a.retryPendingCodex(context.Background(), path, ""); ok {
+		return credential, pendingErr
 	}
 	auth, err := readCodexAuth(path)
 	if err != nil {
@@ -72,8 +72,8 @@ func (a *Adapter) RefreshCodex(
 	rejectedAccessToken string,
 ) (CodexCredential, error) {
 	path := a.CodexAuthPath()
-	if credential, ok := a.retryPendingCodex(path, rejectedAccessToken); ok {
-		return credential, nil
+	if credential, ok, pendingErr := a.retryPendingCodex(ctx, path, rejectedAccessToken); ok {
+		return credential, pendingErr
 	}
 	auth, err := readCodexAuth(path)
 	if err != nil {
@@ -196,32 +196,43 @@ func (a *Adapter) clearPendingCodex(path string) {
 	delete(a.pendingCodex, path)
 }
 
-func (a *Adapter) retryPendingCodex(path, rejectedAccessToken string) (CodexCredential, bool) {
+func (a *Adapter) retryPendingCodex(
+	ctx context.Context,
+	path, rejectedAccessToken string,
+) (CodexCredential, bool, error) {
 	a.pendingMu.Lock()
 	pending, ok := a.pendingCodex[path]
 	a.pendingMu.Unlock()
 	if !ok {
-		return CodexCredential{}, false
+		return CodexCredential{}, false, nil
 	}
 	if rejectedAccessToken != "" && rejectedAccessToken == pending.refreshed.AccessToken {
+		refreshed, err := a.exchangeCodex(ctx, &pending.refreshed)
+		if err != nil {
+			return CodexCredential{}, true, err
+		}
+		credential, err := a.commitCodexRefresh(&pending.observed, refreshed)
+		if err != nil {
+			return CodexCredential{}, true, err
+		}
 		a.clearPendingCodex(path)
-		return CodexCredential{}, false
+		return credential, true, nil
 	}
 	auth, err := readCodexAuth(path)
 	if err != nil || auth.Tokens == nil {
-		return codexCredential(&pending.refreshed), true
+		return codexCredential(&pending.refreshed), true, nil
 	}
 	if auth.Tokens.AccessToken != pending.observed.AccessToken ||
 		auth.Tokens.RefreshToken != pending.observed.RefreshToken {
 		a.clearPendingCodex(path)
-		return CodexCredential{}, false
+		return CodexCredential{}, false, nil
 	}
 	credential, err := a.commitCodexRefresh(&pending.observed, &pending.refreshed)
 	if err != nil {
-		return codexCredential(&pending.refreshed), true
+		return codexCredential(&pending.refreshed), true, nil
 	}
 	a.clearPendingCodex(path)
-	return credential, true
+	return credential, true, nil
 }
 
 func codexSnapshotMatches(tokens map[string]any, observed *codexAuthTokens) bool {

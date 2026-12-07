@@ -214,14 +214,23 @@ func TestAdapterCodexRefreshCommitFailureIsVisible(t *testing.T) {
 	}
 }
 
-func TestAdapterCodexDoesNotReturnRejectedRetainedPair(t *testing.T) {
+func TestAdapterCodexReexchangesRejectedRetainedPair(t *testing.T) {
 	home := t.TempDir()
 	path := writeCodexLogin(t, home, defaultCodexAuth())
-	refreshSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		if err := os.WriteFile(path, []byte("{"), 0o600); err != nil {
-			t.Errorf("corrupt login: %v", err)
+	var calls atomic.Int32
+	var secondRefreshToken string
+	refreshSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var request codexRefreshRequest
+		_ = json.NewDecoder(r.Body).Decode(&request)
+		if calls.Add(1) == 1 {
+			if err := os.WriteFile(path, []byte("{"), 0o600); err != nil {
+				t.Errorf("corrupt login: %v", err)
+			}
+			_, _ = w.Write([]byte(`{"id_token": "new-id", "access_token": "codex-new-access", "refresh_token": "codex-new-refresh"}`))
+			return
 		}
-		_, _ = w.Write([]byte(`{"id_token": "new-id", "access_token": "codex-new-access", "refresh_token": "codex-new-refresh"}`))
+		secondRefreshToken = request.RefreshToken
+		_, _ = w.Write([]byte(`{"id_token": "second-id", "access_token": "codex-second-access", "refresh_token": "codex-second-refresh"}`))
 	}))
 	defer refreshSrv.Close()
 
@@ -229,7 +238,15 @@ func TestAdapterCodexDoesNotReturnRejectedRetainedPair(t *testing.T) {
 	if _, err := adapter.RefreshCodex(t.Context(), codexAccessSentinel); err == nil {
 		t.Fatal("initial commit failure was hidden")
 	}
-	if credential, err := adapter.RefreshCodex(t.Context(), "codex-new-access"); err == nil || credential.AccessToken != "" {
-		t.Fatalf("rejected retained pair was returned: %+v, %v", credential, err)
+	writeCodexLogin(t, home, defaultCodexAuth())
+	credential, err := adapter.RefreshCodex(t.Context(), "codex-new-access")
+	if err != nil || credential.AccessToken != "codex-second-access" {
+		t.Fatalf("reexchanged pair = %+v, %v", credential, err)
+	}
+	if secondRefreshToken != "codex-new-refresh" {
+		t.Fatalf("reexchange used refresh token %q, want the retained successor", secondRefreshToken)
+	}
+	if calls.Load() != 2 {
+		t.Fatalf("refresh exchanges = %d, want two", calls.Load())
 	}
 }

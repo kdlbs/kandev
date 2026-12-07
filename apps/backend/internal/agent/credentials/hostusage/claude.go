@@ -47,7 +47,7 @@ func (a *Adapter) HasClaudeSubscription() bool {
 // refreshes and persists a login that is expired or inside the expiry margin.
 func (a *Adapter) ResolveClaude(ctx context.Context) (ClaudeCredential, error) {
 	path := a.ClaudeCredentialsPath()
-	if credential, ok, pendingErr := a.retryPendingClaude(path); ok {
+	if credential, ok, pendingErr := a.retryPendingClaude(ctx, path); ok {
 		return credential, pendingErr
 	}
 	creds, err := readClaudeCredentials(path)
@@ -68,7 +68,14 @@ func (a *Adapter) ResolveClaude(ctx context.Context) (ClaudeCredential, error) {
 }
 
 func (a *Adapter) refreshClaude(ctx context.Context, observed *claudeOAuthToken) (ClaudeCredential, error) {
-	payload := claudeRefreshRequest{GrantType: "refresh_token", RefreshToken: observed.RefreshToken}
+	return a.refreshClaudeFrom(ctx, observed, observed)
+}
+
+func (a *Adapter) refreshClaudeFrom(
+	ctx context.Context,
+	exchange, commit *claudeOAuthToken,
+) (ClaudeCredential, error) {
+	payload := claudeRefreshRequest{GrantType: "refresh_token", RefreshToken: exchange.RefreshToken}
 	body, err := a.postRefresh(ctx, a.claudeRefreshURL, payload)
 	if err != nil {
 		return ClaudeCredential{}, fmt.Errorf("refresh Claude login: %w", err)
@@ -84,12 +91,12 @@ func (a *Adapter) refreshClaude(ctx context.Context, observed *claudeOAuthToken)
 		AccessToken:      response.AccessToken,
 		RefreshToken:     response.RefreshToken,
 		ExpiresAt:        time.Now().Add(time.Duration(response.ExpiresIn) * time.Second).UnixMilli(),
-		SubscriptionType: observed.SubscriptionType,
+		SubscriptionType: exchange.SubscriptionType,
 	}
 	if refreshed.RefreshToken == "" {
-		refreshed.RefreshToken = observed.RefreshToken
+		refreshed.RefreshToken = exchange.RefreshToken
 	}
-	return a.commitClaudeRefresh(observed, refreshed)
+	return a.commitClaudeRefresh(commit, refreshed)
 }
 
 // commitClaudeRefresh writes the rotated grant only while the host file still
@@ -160,7 +167,10 @@ func (a *Adapter) clearPendingClaude(path string) {
 	delete(a.pendingClaude, path)
 }
 
-func (a *Adapter) retryPendingClaude(path string) (ClaudeCredential, bool, error) {
+func (a *Adapter) retryPendingClaude(
+	ctx context.Context,
+	path string,
+) (ClaudeCredential, bool, error) {
 	a.pendingMu.Lock()
 	pending, ok := a.pendingClaude[path]
 	a.pendingMu.Unlock()
@@ -168,12 +178,12 @@ func (a *Adapter) retryPendingClaude(path string) (ClaudeCredential, bool, error
 		return ClaudeCredential{}, false, nil
 	}
 	usable := pending.refreshed.ExpiresAt > time.Now().Add(claudeExpiryMargin).UnixMilli()
+	if !usable {
+		credential, err := a.refreshClaudeFrom(ctx, &pending.refreshed, &pending.observed)
+		return credential, true, err
+	}
 	creds, err := readClaudeCredentials(path)
 	if err != nil || creds.ClaudeAiOauth == nil {
-		if !usable {
-			a.clearPendingClaude(path)
-			return ClaudeCredential{}, true, errors.New("claude login could not be updated after refresh")
-		}
 		return claudeCredential(&pending.refreshed), true, nil
 	}
 	if creds.ClaudeAiOauth.AccessToken != pending.observed.AccessToken ||
@@ -183,10 +193,6 @@ func (a *Adapter) retryPendingClaude(path string) (ClaudeCredential, bool, error
 	}
 	credential, err := a.commitClaudeRefresh(&pending.observed, &pending.refreshed)
 	if err != nil {
-		if !usable {
-			a.clearPendingClaude(path)
-			return ClaudeCredential{}, true, errors.New("claude login could not be updated after refresh")
-		}
 		return claudeCredential(&pending.refreshed), true, nil
 	}
 	a.clearPendingClaude(path)

@@ -188,14 +188,23 @@ func TestAdapterClaudeRefreshCommitFailureIsVisible(t *testing.T) {
 	}
 }
 
-func TestAdapterClaudeDoesNotReturnExpiredRetainedPair(t *testing.T) {
+func TestAdapterClaudeReexchangesExpiredRetainedPair(t *testing.T) {
 	home := t.TempDir()
 	path := writeClaudeLogin(t, home, defaultClaudeOAuth(time.Now().Add(-time.Hour).UnixMilli()))
-	refreshSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		if err := os.WriteFile(path, []byte("{"), 0o600); err != nil {
-			t.Errorf("corrupt login: %v", err)
+	var calls atomic.Int32
+	var secondRefreshToken string
+	refreshSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var request claudeRefreshRequest
+		_ = json.NewDecoder(r.Body).Decode(&request)
+		if calls.Add(1) == 1 {
+			if err := os.WriteFile(path, []byte("{"), 0o600); err != nil {
+				t.Errorf("corrupt login: %v", err)
+			}
+			_, _ = w.Write([]byte(`{"access_token": "claude-expired-access", "refresh_token": "claude-expired-refresh", "expires_in": -1}`))
+			return
 		}
-		_, _ = w.Write([]byte(`{"access_token": "claude-expired-access", "refresh_token": "claude-expired-refresh", "expires_in": -1}`))
+		secondRefreshToken = request.RefreshToken
+		_, _ = w.Write([]byte(`{"access_token": "claude-second-access", "refresh_token": "claude-second-refresh", "expires_in": 3600}`))
 	}))
 	defer refreshSrv.Close()
 
@@ -203,7 +212,15 @@ func TestAdapterClaudeDoesNotReturnExpiredRetainedPair(t *testing.T) {
 	if _, err := adapter.ResolveClaude(t.Context()); err == nil {
 		t.Fatal("initial commit failure was hidden")
 	}
-	if credential, err := adapter.ResolveClaude(t.Context()); err == nil || credential.AccessToken != "" {
-		t.Fatalf("expired retained pair was returned: %+v, %v", credential, err)
+	writeClaudeLogin(t, home, defaultClaudeOAuth(time.Now().Add(-time.Hour).UnixMilli()))
+	credential, err := adapter.ResolveClaude(t.Context())
+	if err != nil || credential.AccessToken != "claude-second-access" {
+		t.Fatalf("reexchanged pair = %+v, %v", credential, err)
+	}
+	if secondRefreshToken != "claude-expired-refresh" {
+		t.Fatalf("reexchange used refresh token %q, want the retained successor", secondRefreshToken)
+	}
+	if calls.Load() != 2 {
+		t.Fatalf("refresh exchanges = %d, want two", calls.Load())
 	}
 }
