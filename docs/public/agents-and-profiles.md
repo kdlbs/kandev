@@ -987,7 +987,8 @@ resume, or use Send Now on the session.
 
 Opening or refocusing a conversation parked by the ACP idle policy normally uses
 automatic admission. [Agent Sandbox conversations](executors.md#run-tasks-with-agent-sandbox)
-stay parked on focus; use **Resume** or send a message to continue.
+stay parked on focus. Send a message to continue a waiting conversation.
+For a stopped or failed conversation, use **Resume** when that action is available.
 With **Limit automatic sessions** enabled and capacity
 full, it stays parked without a manual-override notice. A queued focus resume,
 including a completed conversation, retries when capacity is available and

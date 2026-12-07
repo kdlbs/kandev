@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -251,4 +252,69 @@ func sandboxIdleResumeMetadata(t *testing.T) map[string]interface{} {
 		lifecycle.MetadataKeyAuthTokenSecret:                 "recorded-auth-secret",
 		lifecycle.MetadataKeyBootstrapNonceSecret:            "recorded-nonce-secret",
 	}
+}
+
+func TestPassiveSandboxFocusDoesNotPreemptQueuedPodAdmission(t *testing.T) {
+	svc, repo, _ := newSandboxIdleResumeFixture(t, "")
+	record := models.CeilingRecordKeys(models.CeilingDeferral{
+		Kind: models.CeilingLaunchResume, Origin: string(launchOriginAutomatic), QueuedAt: time.Now().UTC(),
+		Payload: map[string]interface{}{metaKeySessionID: "session1", resumePayloadIdleProvenanceKey: true},
+	})
+	require.NoError(t, repo.SetTaskMetadataKey(t.Context(), "task1", models.MetaKeyDeferredLaunch, record))
+	request := &LaunchSessionRequest{TaskID: "task1", SessionID: "session1", Intent: IntentResume, ActivationSource: LaunchActivationSourceSessionFocus}
+	require.Nil(t, svc.passiveLaunchResponse(t.Context(), request, IntentResume), "focus must reach its existing admission path")
+	request.ActivationSource = LaunchActivationSourceSessionOpen
+	response := svc.passiveLaunchResponse(t.Context(), request, IntentResume)
+	require.NotNil(t, response)
+	require.Equal(t, activationDispositionQueued, response.ActivationDisposition)
+}
+
+func TestPassiveSandboxProvenanceReadFailurePreservesSession(t *testing.T) {
+	for _, source := range []LaunchActivationSource{LaunchActivationSourceSessionOpen, LaunchActivationSourceSessionFocus} {
+		t.Run(string(source), func(t *testing.T) {
+			svc, repo, launches := newSandboxIdleResumeFixture(t, kubeexecutor.SandboxKind)
+			before, err := repo.GetTaskSession(t.Context(), "session1")
+			require.NoError(t, err)
+			inventory, err := repo.GetExecutorRunningBySessionID(t.Context(), "session1")
+			require.NoError(t, err)
+			// Fail eligibility reads but allow the intervening candidate read.
+			svc.repo = &sandboxProvenanceFailureStore{Repository: repo, failReads: map[int]bool{1: true, 3: true}}
+			response, err := svc.LaunchSession(t.Context(), &LaunchSessionRequest{
+				TaskID: "task1", SessionID: "session1", Intent: IntentResume, ActivationSource: source,
+			})
+			require.NoError(t, err)
+			require.Equal(t, activationDispositionSuppressed, response.ActivationDisposition)
+			require.Equal(t, autoResumeBlockedStoppedSandbox, response.ActivationReason)
+			after, err := repo.GetTaskSession(t.Context(), "session1")
+			require.NoError(t, err)
+			require.Equal(t, before, after)
+			afterInventory, err := repo.GetExecutorRunningBySessionID(t.Context(), "session1")
+			require.NoError(t, err)
+			require.Equal(t, inventory, afterInventory)
+			require.Zero(t, *launches)
+		})
+	}
+}
+
+func TestPassiveSandboxProvenanceReadFailureDoesNotClassifyPlainPod(t *testing.T) {
+	svc, repo, _ := newSandboxIdleResumeFixture(t, "")
+	svc.repo = &sandboxProvenanceFailureStore{Repository: repo, failReads: map[int]bool{1: true}}
+	response := svc.passiveLaunchResponse(t.Context(), &LaunchSessionRequest{
+		TaskID: "task1", SessionID: "session1", Intent: IntentResume, ActivationSource: LaunchActivationSourceSessionOpen,
+	}, IntentResume)
+	require.Nil(t, response, "only canonical Sandbox inventory can establish the Sandbox activation boundary")
+}
+
+type sandboxProvenanceFailureStore struct {
+	*sqliterepo.Repository
+	failReads map[int]bool
+	reads     atomic.Int64
+}
+
+func (s *sandboxProvenanceFailureStore) GetExecutorRunningBySessionID(ctx context.Context, id string) (*models.ExecutorRunning, error) {
+	read := int(s.reads.Add(1))
+	if s.failReads[read] {
+		return nil, errors.New("runtime inventory temporarily unavailable")
+	}
+	return s.Repository.GetExecutorRunningBySessionID(ctx, id)
 }

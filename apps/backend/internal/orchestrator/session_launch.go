@@ -990,6 +990,9 @@ func (s *Service) passiveLaunchResponse(
 		}
 	}
 	allowed, reason := s.autoResumeEligibility(ctx, task, session)
+	if req.ActivationSource == LaunchActivationSourceSessionFocus && reason != autoResumeBlockedStoppedSandbox {
+		return nil
+	}
 	if allowed || (intent == IntentRestoreWorkspace && reason != autoResumeBlockedStoppedSandbox) {
 		return nil
 	}

@@ -29,4 +29,4 @@ Use SQLite-backed launch regressions and existing Sandbox transition tests. Do n
 
 ## Delivery result
 
-Work order 01 is complete. The focused orchestrator and Sandbox lifecycle race tests, changed-file Go lint, public-doc checks, and specification checks passed. Two independent Ship reviews found no actionable issue. The work order records the original failing regression and the local verification limits. Publication follows local verification; shared-dev was not modified.
+Work order 01 is complete. The focused orchestrator and Sandbox lifecycle race tests, changed-file Go lint, public-doc checks, and specification checks passed. Two initial independent Ship reviews found no actionable issue. Post-publication CodeRabbit feedback led to the focused admission and documentation repairs recorded in the work order; the real browser/controller validation gap remains explicit. The work order records the original failing regression and the local verification limits. Publication follows local verification; shared-dev was not modified.
