@@ -65,6 +65,7 @@ type Manifest struct {
 	RepositoryProviders []string `yaml:"repository_providers,omitempty" json:"repository_providers,omitempty"`
 	// ExecutorProviders declares remote compute providers this plugin owns.
 	ExecutorProviders []ExecutorProvider `yaml:"executor_providers,omitempty" json:"executor_providers,omitempty"`
+	SandboxProviders  []SandboxProvider  `yaml:"sandbox_providers,omitempty" json:"sandbox_providers,omitempty"`
 	// SourceIssueProviders declares tracker provider IDs this plugin owns while
 	// active. Ownership is checked across active plugins by the runtime
 	// registry, and jira/linear stay reserved for the native integrations.
@@ -210,6 +211,7 @@ type Capabilities struct {
 	// ExecutorProvider permits the plugin to allocate and manage remote
 	// execution environments through the host's operation-scoped provider API.
 	ExecutorProvider bool `yaml:"executor_provider,omitempty" json:"executor_provider,omitempty"`
+	SandboxProvider  bool `yaml:"sandbox_provider,omitempty" json:"sandbox_provider,omitempty"`
 }
 
 // ExecutorProvider describes one provider implementation owned by a plugin.
