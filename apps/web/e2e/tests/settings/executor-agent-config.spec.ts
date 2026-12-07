@@ -572,8 +572,13 @@ test.describe("LLM proxy bindings", () => {
     try {
       await testPage.goto(`/settings/executors/${profile.id}`);
       await testPage.getByRole("radio", { name: MANAGED_MODE }).check();
-      await expect(testPage.getByText(/route discovery is unavailable/i)).toBeVisible();
-      await expect(testPage.getByRole("button", { name: "Retry" }).first()).toBeVisible();
+      const notice = testPage
+        .getByRole("alert")
+        .filter({ hasText: /route discovery is unavailable/i });
+      await expect(notice).toBeVisible();
+      const retry = notice.getByRole("button", { name: "Retry" });
+      await expect(retry).toHaveCount(1);
+      await expect(retry).toBeVisible();
     } finally {
       await apiClient.deleteExecutor(executor.id).catch(() => {});
     }

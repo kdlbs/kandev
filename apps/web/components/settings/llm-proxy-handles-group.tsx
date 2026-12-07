@@ -112,12 +112,32 @@ type HandleUiOptions = {
   contextKey: string;
 };
 
+function useContextVersion(contextKey: string) {
+  const version = useRef(0);
+  const previousContextKey = useRef(contextKey);
+  if (previousContextKey.current !== contextKey) {
+    previousContextKey.current = contextKey;
+    version.current += 1;
+  }
+  return version;
+}
+
+function revokeConfirmationKey(handle: LLMProxySecretHandle | null): string {
+  return handle ? handle.id : "closed";
+}
+
 /** Owns the create drawer state, revoke confirmation, and focus return. */
-function useLLMProxyHandleUi({ handlesState, canRead, canCreate, contextKey }: HandleUiOptions) {
+export function useLLMProxyHandleUi({
+  handlesState,
+  canRead,
+  canCreate,
+  contextKey,
+}: HandleUiOptions) {
   const [formOpen, setFormOpen] = useState(false);
   const [revokeTarget, setRevokeTarget] = useState<LLMProxySecretHandle | null>(null);
   const [revokeError, setRevokeError] = useState<LLMProxyHandlesError>(null);
-  const revokeInFlight = useRef(false);
+  const revokeInFlight = useRef<string | null>(null);
+  const contextVersion = useContextVersion(contextKey);
   const addButtonRef = useRef<HTMLButtonElement | null>(null);
   const revokeFocusRef = useRef<HTMLElement | null>(null);
   const rowActionRefs = useRef(new Map<string, HTMLButtonElement>());
@@ -156,15 +176,19 @@ function useLLMProxyHandleUi({ handlesState, canRead, canCreate, contextKey }: H
   };
 
   const confirmRevoke = async () => {
-    if (!revokeTarget || revokeInFlight.current) return;
-    revokeInFlight.current = true;
+    if (!revokeTarget) return;
     const target = revokeTarget;
+    const requestKey = `${contextKey}:${target.id}`;
+    if (revokeInFlight.current === requestKey) return;
+    revokeInFlight.current = requestKey;
+    const requestVersion = contextVersion.current;
     const handles = handlesState.handles;
     const index = handles.findIndex((handle) => handle.id === target.id);
     const nextId = handles[index + 1]?.id ?? handles[index - 1]?.id;
     setRevokeError(null);
     try {
       await handlesState.revoke(target.id);
+      if (contextVersion.current !== requestVersion) return;
       const next =
         (nextId ? rowActionRefs.current.get(nextId) : undefined) ??
         addButtonRef.current ??
@@ -177,16 +201,19 @@ function useLLMProxyHandleUi({ handlesState, canRead, canCreate, contextKey }: H
         });
       }
     } catch (failure) {
-      setRevokeError(classifyLLMProxyHandlesError(failure));
+      if (contextVersion.current === requestVersion) {
+        setRevokeError(classifyLLMProxyHandlesError(failure));
+      }
       throw failure;
     } finally {
-      revokeInFlight.current = false;
+      if (revokeInFlight.current === requestKey) revokeInFlight.current = null;
     }
   };
 
   const createHandle = async (payload: CreateLLMProxySecretHandleRequest) => {
+    const requestVersion = contextVersion.current;
     const created = await handlesState.create(payload);
-    setFormOpen(false);
+    if (contextVersion.current === requestVersion) setFormOpen(false);
     return created;
   };
 
@@ -449,6 +476,7 @@ export function LLMProxyHandlesGroup({ workspaceId }: { workspaceId: string }) {
         />
       )}
       <LLMProxyHandleRevokeConfirmation
+        key={revokeConfirmationKey(ui.revokeTarget)}
         open={ui.revokeTarget !== null}
         handle={ui.revokeTarget}
         targetKey={ui.revokeTarget?.id ?? ""}

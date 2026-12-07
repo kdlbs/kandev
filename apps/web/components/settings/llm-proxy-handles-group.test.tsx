@@ -1,7 +1,15 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LLMProxyRoute, LLMProxySecretHandle } from "@/lib/api/domains/llm-proxy-api";
-import { LLMProxyHandlesGroup } from "./llm-proxy-handles-group";
+import { LLMProxyHandlesGroup, useLLMProxyHandleUi } from "./llm-proxy-handles-group";
 
 const mocks = vi.hoisted(() => ({
   auth: {
@@ -240,6 +248,85 @@ describe("LLMProxyHandlesGroup create form", () => {
     expect(name.value).toBe("  Team key  ");
     expect(value.value).toBe("");
     expect(form.textContent).not.toContain("private server details");
+  });
+});
+
+type HandleUiOptions = Parameters<typeof useLLMProxyHandleUi>[0];
+
+function handleUiState(): HandleUiOptions["handlesState"] {
+  return {
+    handles: [HANDLE],
+    create: mocks.create,
+    revoke: mocks.revoke,
+    revokingId: null,
+  } as unknown as HandleUiOptions["handlesState"];
+}
+
+function renderHandleUi(contextKey = "ws-1:user-1") {
+  return renderHook(
+    ({ key }: { key: string }) =>
+      useLLMProxyHandleUi({
+        handlesState: handleUiState(),
+        canRead: true,
+        canCreate: true,
+        contextKey: key,
+      }),
+    { initialProps: { key: contextKey } },
+  );
+}
+
+describe("useLLMProxyHandleUi context changes", () => {
+  it("does not let an in-flight revoke block a revoke in the new context", async () => {
+    const pending = deferred<void>();
+    mocks.revoke.mockReturnValueOnce(pending.promise);
+    const other = { ...HANDLE, id: "handle-2", name: "Other key" };
+    const { result, rerender } = renderHandleUi();
+    act(() => result.current.openRevoke(HANDLE, document.createElement("button")));
+
+    let first: Promise<void> | undefined;
+    act(() => {
+      first = result.current.confirmRevoke();
+    });
+    await waitFor(() => expect(mocks.revoke).toHaveBeenCalledWith(HANDLE.id));
+
+    rerender({ key: "ws-2:user-1" });
+    act(() => result.current.openRevoke(other, document.createElement("button")));
+    await act(async () => {
+      await result.current.confirmRevoke();
+    });
+
+    expect(mocks.revoke).toHaveBeenCalledWith(other.id);
+    expect(mocks.revoke).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      pending.resolve();
+      await first;
+    });
+  });
+
+  it("does not close a form opened after the creating context changed", async () => {
+    const pending = deferred<LLMProxySecretHandle>();
+    mocks.create.mockReturnValueOnce(pending.promise);
+    const { result, rerender } = renderHandleUi();
+
+    let first: Promise<unknown> | undefined;
+    act(() => {
+      first = result.current.createHandle({
+        name: "First key",
+        route_id: ROUTE_ID,
+        auth_kind: "x_api_key",
+        value: "first-value",
+      });
+    });
+    expect(result.current.formOpen).toBe(false);
+
+    rerender({ key: "ws-2:user-1" });
+    act(() => result.current.setFormOpen(true));
+    await act(async () => {
+      pending.resolve(HANDLE);
+      await first;
+    });
+
+    expect(result.current.formOpen).toBe(true);
   });
 });
 
