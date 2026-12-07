@@ -208,21 +208,15 @@ func TestResolverRejectsInternalCopilotGrantSecretReferences(t *testing.T) {
 	selectionRepo.values[selectionRepo.key(SelectionScopeProfile, "workspace-1", "profile-1")] = []string{definition.ID}
 	resolver := NewResolver(catalogRepo, selectionRepo)
 	called := false
-	resolver.SetSecretResolver(func(context.Context, string, string) (string, error) {
+	resolver.SetSecretResolver(func(context.Context, MCPSecretRequest) (string, error) {
 		called = true
 		return "leaked", nil
 	})
-	result, err := resolver.Resolve(context.Background(), ResolutionContext{
+	_, err = resolver.Resolve(context.Background(), ResolutionContext{
 		WorkspaceID: "workspace-1", ProfileID: "profile-1",
 	}, Policy{AllowHTTP: true})
-	if err != nil {
-		t.Fatalf("Resolve error = %v", err)
-	}
-	if len(result.Servers) != 0 {
-		t.Fatalf("internal grant reference produced a server: %+v", result.Servers)
-	}
-	if len(result.Decisions) != 1 || result.Decisions[0].ReasonCode != "secret_resolution_failed" {
-		t.Fatalf("decisions = %+v, want secret resolution failure", result.Decisions)
+	if !errors.Is(err, ErrMCPSecretResolution) {
+		t.Fatalf("Resolve error = %v, want secret resolution rejection", err)
 	}
 	if called {
 		t.Fatal("internal Copilot grant reference reached the MCP secret resolver")
