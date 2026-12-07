@@ -70,7 +70,7 @@ func recordBackgroundWorkHandler(
 			Output:    req.Output,
 			Revision:  req.Revision,
 		}
-		committed, err := taskSvc.RecordBackgroundWorkloadObservationWithResult(
+		committed, _, err := taskSvc.RecordBackgroundWorkloadObservationWithResult(
 			c.Request.Context(), obs, session.TaskID, req.SessionID,
 		)
 		if err != nil {

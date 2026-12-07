@@ -25,8 +25,8 @@ func (s *Service) handleBackgroundWorkUpdatedEvent(ctx context.Context, payload 
 	}
 	obs := *payload.Data.BackgroundWork
 	obs.SessionID = sessionID
-	published := s.recordBackgroundWorkObservation(ctx, obs, payload.TaskID, sessionID)
-	if s.eventBus != nil {
+	published, changed := s.recordBackgroundWorkObservation(ctx, obs, payload.TaskID, sessionID)
+	if s.eventBus != nil && changed {
 		subject := events.BuildBackgroundWorkUpdatedSubject(sessionID)
 		_ = s.eventBus.Publish(ctx, subject, bus.NewEvent(events.BackgroundWorkUpdated, "orchestrator", &published))
 	}
@@ -40,33 +40,35 @@ func (s *Service) recordBackgroundWorkObservation(
 	ctx context.Context,
 	obs streams.WorkloadRunObservation,
 	taskID, sessionID string,
-) streams.WorkloadRunObservation {
+) (streams.WorkloadRunObservation, bool) {
 	if s.backgroundWorkObserver == nil {
-		return obs
+		return obs, true
 	}
 	if recorder, ok := s.backgroundWorkObserver.(BackgroundWorkRecordingObserver); ok {
-		committed, err := recorder.RecordBackgroundWorkloadObservationWithResult(ctx, obs, taskID, sessionID)
+		committed, changed, err := recorder.RecordBackgroundWorkloadObservationWithResult(ctx, obs, taskID, sessionID)
 		if err != nil {
 			s.logger.Warn("failed to record background workload observation",
 				zap.String("session_id", sessionID),
 				zap.String("work_id", obs.WorkID),
 				zap.Error(err))
-			return obs
+			return obs, false
 		}
 		// An adapter declaration wins over the projected row; a frame without
-		// one keeps the declaration already recorded for this workload. Dynamic
-		// availability always follows the committed state.
-		if obs.Capabilities.HasDeclaration() {
+		// one keeps the declaration already recorded for this workload. A
+		// launch replay only fills missing metadata and must not replace the
+		// accepted live capabilities. Dynamic availability always follows the
+		// committed state.
+		if !obs.LaunchOnly && obs.Capabilities.HasDeclaration() {
 			committed.Capabilities = obs.Capabilities
 		}
 		committed.Capabilities = streams.ApplyWorkloadActionAvailability(
 			committed.Capabilities,
 			committed.State,
 		)
-		return committed
+		return committed, changed
 	}
 	_ = s.backgroundWorkObserver.RecordBackgroundWorkloadObservation(ctx, obs, taskID, sessionID)
-	return obs
+	return obs, true
 }
 
 func (s *Service) handleBackgroundWorkOutputEvent(ctx context.Context, payload *runtime.AgentStreamEventPayload) {
@@ -93,8 +95,15 @@ func buildObservationFromNormalized(payload *runtime.AgentStreamEventPayload, or
 	if bw == nil {
 		return nil
 	}
+	launchOnly := bw.Detached && bw.Unverified && !bw.Ended
 	state := streams.RunStateRunning
-	if bw.Ended || (!bw.Detached && isTerminalToolStatus(payload.Data.ToolStatus)) {
+	switch {
+	case launchOnly:
+		// An identified launch without later liveness evidence enters History
+		// as Unknown. The launch tool completing is not terminal evidence for
+		// the workload it started.
+		state = streams.RunStateUnknown
+	case bw.Ended || (!bw.Detached && isTerminalToolStatus(payload.Data.ToolStatus)):
 		state = streams.RunStateCompleted
 		if payload.Data.ToolStatus == agentEventFailed || payload.Data.ToolStatus == agentEventError {
 			state = streams.RunStateFailed
@@ -103,6 +112,9 @@ func buildObservationFromNormalized(payload *runtime.AgentStreamEventPayload, or
 	title := payload.Data.ToolTitle
 	if title == "" {
 		title = payload.Data.ToolName
+	}
+	if title == "" && bw.Kind == streams.BackgroundWorkKindShell {
+		title = shellObservationTitle(payload.Data.Normalized)
 	}
 	if title == "" && bw.Kind == streams.BackgroundWorkKindMonitor {
 		title = monitorObservationTitle(payload.Data.Normalized)
@@ -127,6 +139,7 @@ func buildObservationFromNormalized(payload *runtime.AgentStreamEventPayload, or
 		ParentWorkID: payload.Data.ParentToolCallID,
 		SourceCallID: payload.Data.ToolCallID,
 		OriginTurnID: originTurnID,
+		LaunchOnly:   launchOnly,
 	}
 	if bw.Capabilities != nil {
 		obs.Capabilities = *bw.Capabilities
@@ -136,6 +149,19 @@ func buildObservationFromNormalized(payload *runtime.AgentStreamEventPayload, or
 		obs.FinishedAt = &finishedAt
 	}
 	return obs
+}
+
+func shellObservationTitle(payload *streams.NormalizedPayload) string {
+	if payload == nil || payload.ShellExec() == nil {
+		return ""
+	}
+	shell := payload.ShellExec()
+	for _, title := range []string{shell.Description, shell.Command} {
+		if title = strings.TrimSpace(title); title != "" {
+			return title
+		}
+	}
+	return ""
 }
 
 func subagentObservationTitle(payload *streams.NormalizedPayload) string {
@@ -228,8 +254,8 @@ func (s *Service) recordBackgroundWorkObservationFromToolPayload(ctx context.Con
 	}
 
 	if s.backgroundWorkObserver != nil {
-		published := s.recordBackgroundWorkObservation(ctx, obs, payload.TaskID, payload.SessionID)
-		if s.eventBus != nil {
+		published, changed := s.recordBackgroundWorkObservation(ctx, obs, payload.TaskID, payload.SessionID)
+		if s.eventBus != nil && changed {
 			subject := events.BuildBackgroundWorkUpdatedSubject(payload.SessionID)
 			_ = s.eventBus.Publish(ctx, subject, bus.NewEvent(events.BackgroundWorkUpdated, "orchestrator", &published))
 		}
@@ -253,6 +279,12 @@ type BackgroundWorkSettler interface {
 	ListSessionIDsWithOpenBackgroundWork(ctx context.Context) ([]string, error)
 }
 
+// BackgroundWorkRepairer reclassifies retained legacy launches whose stored
+// evidence cannot establish current liveness.
+type BackgroundWorkRepairer interface {
+	RepairUnverifiedBackgroundWorkloads(ctx context.Context, sessionID string) ([]streams.WorkloadRunObservation, error)
+}
+
 // BackgroundWorkRecordingObserver optionally reports the committed projection
 // after recording an observation. Publishers use it to carry the durable
 // revision and retained output instead of the adapter's raw frame.
@@ -261,15 +293,21 @@ type BackgroundWorkRecordingObserver interface {
 		ctx context.Context,
 		obs streams.WorkloadRunObservation,
 		taskID, sessionID string,
-	) (streams.WorkloadRunObservation, error)
+	) (streams.WorkloadRunObservation, bool, error)
 }
 
 var _ BackgroundWorkSettler = (*taskservice.Service)(nil)
 var _ BackgroundWorkRecordingObserver = (*taskservice.Service)(nil)
+var _ BackgroundWorkRepairer = (*taskservice.Service)(nil)
 
 func (s *Service) backgroundWorkSettler() BackgroundWorkSettler {
 	settler, _ := s.backgroundWorkObserver.(BackgroundWorkSettler)
 	return settler
+}
+
+func (s *Service) backgroundWorkRepairer() BackgroundWorkRepairer {
+	repairer, _ := s.backgroundWorkObserver.(BackgroundWorkRepairer)
+	return repairer
 }
 
 func backgroundWorkCleanupContext(ctx context.Context) (context.Context, context.CancelFunc) {
@@ -519,7 +557,8 @@ func (s *Service) settleBackgroundWorkLocked(ctx context.Context, sessionID stri
 // settleOrphanedBackgroundWorkOnStartup ends open workloads of every session
 // that has no live agent after a backend restart. A live agent keeps its work
 // open because it can still report completion, and a failed probe is treated
-// as live.
+// as live. Retained runtimes first repair legacy unverified launches whose
+// evidence cannot establish current activity.
 func (s *Service) settleOrphanedBackgroundWorkOnStartup(ctx context.Context) {
 	settler := s.backgroundWorkSettler()
 	if settler == nil {
@@ -532,14 +571,54 @@ func (s *Service) settleOrphanedBackgroundWorkOnStartup(ctx context.Context) {
 	}
 	for _, sessionID := range sessionIDs {
 		if row, err := s.repo.GetExecutorRunningBySessionID(ctx, sessionID); err == nil && row != nil && s.hasPendingRemoteRecovery(sessionID, row.AgentExecutionID) {
+			s.deferredBackgroundWorkRepair.Store(sessionID, row.AgentExecutionID)
 			continue
 		}
 		if s.agentManager != nil {
 			running, err := s.probeAgentRunning(ctx, sessionID)
-			if err != nil || running {
+			if err != nil {
+				continue
+			}
+			if running {
+				s.repairUnverifiedBackgroundWorkOnStartup(ctx, sessionID)
 				continue
 			}
 		}
 		s.settleBackgroundWorkAfterTeardown(ctx, sessionID, "")
 	}
+}
+
+func (s *Service) repairUnverifiedBackgroundWorkOnStartup(ctx context.Context, sessionID string) {
+	repairer := s.backgroundWorkRepairer()
+	if repairer == nil {
+		return
+	}
+	repaired, err := repairer.RepairUnverifiedBackgroundWorkloads(ctx, sessionID)
+	if err != nil {
+		s.logger.Warn("failed to repair unverified background work on startup",
+			zap.String("session_id", sessionID), zap.Error(err))
+		return
+	}
+	if s.eventBus == nil || len(repaired) == 0 {
+		return
+	}
+	subject := events.BuildBackgroundWorkUpdatedSubject(sessionID)
+	for i := range repaired {
+		obs := repaired[i]
+		_ = s.eventBus.Publish(ctx, subject, bus.NewEvent(events.BackgroundWorkUpdated, "orchestrator", &obs))
+	}
+}
+
+// repairDeferredBackgroundWork runs the startup repair after the exact remote
+// owner that startup preserved reattaches. It never starts a new agent.
+func (s *Service) repairDeferredBackgroundWork(ctx context.Context, sessionID, executionID string) {
+	if sessionID == "" || executionID == "" {
+		return
+	}
+	value, ok := s.deferredBackgroundWorkRepair.Load(sessionID)
+	if !ok || value != executionID {
+		return
+	}
+	s.deferredBackgroundWorkRepair.Delete(sessionID)
+	s.repairUnverifiedBackgroundWorkOnStartup(ctx, sessionID)
 }
