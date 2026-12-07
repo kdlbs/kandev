@@ -39,6 +39,7 @@ function useBindingDocumentState(profile: ExecutorProfile, savingRef: { current:
   const bindingsRef = useRef(bindings);
   const baselineRef = useRef(baseline);
   const storedRawRef = useRef(storedRaw);
+  const clearedInvalidRef = useRef(false);
 
   const replaceBindings = useCallback((next: LLMProxyBindingsDraft) => {
     bindingsRef.current = next;
@@ -64,13 +65,17 @@ function useBindingDocumentState(profile: ExecutorProfile, savingRef: { current:
       setStoredPresent(parsed.status !== "absent");
       setInvalid(parsed.status === "invalid");
       setConflict(null);
+      clearedInvalidRef.current = false;
     },
     [replaceBindings, setBaselineValue, setStoredRawValue],
   );
 
   useEffect(() => {
     const next = parseLLMProxyBindings(profile.config);
-    if (next.raw === storedRawRef.current) return;
+    if (next.raw === storedRawRef.current) {
+      if (conflictRef.current) setConflict(null);
+      return;
+    }
     const observed = conflictRef.current;
     if (observed && observed.raw !== next.raw) {
       setConflict({
@@ -82,7 +87,8 @@ function useBindingDocumentState(profile: ExecutorProfile, savingRef: { current:
       return;
     }
     if (observed) return;
-    const pristine = llmProxyBindingsEqual(bindingsRef.current, baselineRef.current);
+    const pristine =
+      !clearedInvalidRef.current && llmProxyBindingsEqual(bindingsRef.current, baselineRef.current);
     if (pristine && !savingRef.current) {
       adoptParsed(next);
       return;
@@ -118,6 +124,7 @@ function useBindingDocumentState(profile: ExecutorProfile, savingRef: { current:
     setConflict,
     adoptParsed,
     storedRawRef,
+    clearedInvalidRef,
   };
 }
 
@@ -149,6 +156,7 @@ export function useLLMProxyBindingsState(profile: ExecutorProfile) {
       const keepConflict =
         observed !== null && !llmProxyBindingsEqual(observed.bindings, parsed.bindings);
       doc.setConflict(keepConflict ? observed : null);
+      doc.clearedInvalidRef.current = false;
       savingRef.current = false;
       if (!editedDuringRequest && !keepConflict) doc.replaceBindings(parsed.bindings);
     },
@@ -163,6 +171,7 @@ export function useLLMProxyBindingsState(profile: ExecutorProfile) {
     doc.setStoredPresent(doc.conflict.present);
     doc.setInvalid(doc.conflict.status === "invalid");
     doc.setConflict(null);
+    doc.clearedInvalidRef.current = false;
   }, [doc]);
 
   const keepLocalConflict = useCallback(() => {
@@ -172,6 +181,7 @@ export function useLLMProxyBindingsState(profile: ExecutorProfile) {
     doc.setStoredRawValue(observed.raw);
     doc.setStoredPresent(observed.present);
     doc.setConflict(null);
+    doc.clearedInvalidRef.current = false;
   }, [doc]);
 
   const setBinding = useCallback(
@@ -195,6 +205,7 @@ export function useLLMProxyBindingsState(profile: ExecutorProfile) {
   );
 
   const clearAll = useCallback(() => {
+    if (doc.invalid) doc.clearedInvalidRef.current = true;
     doc.replaceBindings({});
     doc.setInvalid(false);
   }, [doc]);
@@ -207,6 +218,7 @@ export function useLLMProxyBindingsState(profile: ExecutorProfile) {
     doc.setStoredPresent(parsed.status !== "absent");
     doc.setInvalid(parsed.status === "invalid");
     doc.setConflict(null);
+    doc.clearedInvalidRef.current = false;
   }, [doc, profile.config]);
 
   return {

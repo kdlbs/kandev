@@ -135,6 +135,44 @@ describe("useLLMProxyBindingsState observed updates", () => {
     expect(result.current.conflict).toBeNull();
   });
 
+  it("clears a conflict when the server returns to the stored document", () => {
+    const rawA = serializeLLMProxyBindings({ "codex-acp": bindingA });
+    const rawB = serializeLLMProxyBindings({ "codex-acp": bindingB });
+    const { result, rerender } = renderHook(
+      ({ config }: { config: Record<string, string> }) => useLLMProxyBindingsState(profile(config)),
+      { initialProps: { config: { [LLM_PROXY_BINDINGS_CONFIG_KEY]: rawA } } },
+    );
+    act(() => result.current.setBinding("codex-acp", bindingB));
+    rerender({ config: { [LLM_PROXY_BINDINGS_CONFIG_KEY]: rawB } });
+    expect(result.current.conflict?.raw).toBe(rawB);
+
+    rerender({ config: { [LLM_PROXY_BINDINGS_CONFIG_KEY]: rawA } });
+    expect(result.current.conflict).toBeNull();
+    expect(result.current.bindings).toEqual({ "codex-acp": bindingB });
+  });
+});
+
+describe("useLLMProxyBindingsState document repair", () => {
+  it("keeps a cleared malformed document dirty across a profile refresh", () => {
+    const invalidRaw = "{not-json";
+    const rawC = serializeLLMProxyBindings({ "codex-acp": bindingC });
+    const { result, rerender } = renderHook(
+      ({ config }: { config: Record<string, string> }) => useLLMProxyBindingsState(profile(config)),
+      { initialProps: { config: { [LLM_PROXY_BINDINGS_CONFIG_KEY]: invalidRaw } } },
+    );
+    expect(result.current.invalid).toBe(true);
+
+    act(() => result.current.clearAll());
+    expect(result.current.invalid).toBe(false);
+    expect(result.current.bindings).toEqual({});
+
+    rerender({ config: { [LLM_PROXY_BINDINGS_CONFIG_KEY]: rawC } });
+    expect(result.current.bindings).toEqual({});
+    expect(result.current.conflict?.raw).toBe(rawC);
+  });
+});
+
+describe("useLLMProxyBindingsState conflict updates", () => {
   it("tracks the latest observed update while a conflict is active", () => {
     const rawA = serializeLLMProxyBindings({ "codex-acp": bindingA });
     const rawB = serializeLLMProxyBindings({ "codex-acp": bindingB });
