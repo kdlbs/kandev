@@ -19,10 +19,10 @@ UI owns this reusable toolbar and its display preferences. Each task surface kee
 
 #### Acceptance criteria
 
-- **AC-UI-TASK-VIEW-CONTROLS-001.1:** Regular and Office task views shall offer labeled Board, List, Filter, and Display controls in one task toolbar. The active view shall be identifiable without color.
+- **AC-UI-TASK-VIEW-CONTROLS-001.1:** Regular and Office task toolbars shall offer icon-only Board, List, Filter, and Display controls with accessible names and tooltips. The active view shall be identifiable without color.
 - **AC-UI-TASK-VIEW-CONTROLS-001.2:** When a user switches views in the same workspace, the destination shall retain the search and supported filters. View-specific choices shall restore when the user returns.
 - **AC-UI-TASK-VIEW-CONTROLS-001.3:** Filter shall open task inclusion controls. Display shall expose the active view's grouping, ordering, and presentation controls where available. Users shall be able to inspect active selections.
-- **AC-UI-TASK-VIEW-CONTROLS-001.4:** On phones, search shall accept readable text and view settings shall open in a bottom sheet. Changed toolbar controls shall have at least 44 CSS pixels of touch area.
+- **AC-UI-TASK-VIEW-CONTROLS-001.4:** On phones, search shall accept readable text. View settings shall open in a bottom sheet with labeled choices. The Office View settings icon shall have an accessible name. Changed toolbar controls shall have at least 44 CSS pixels of touch area.
 - **AC-UI-TASK-VIEW-CONTROLS-001.5:** In regular task views, existing saved listing modes, explicit destinations, startup behavior, archive scope, and plugin controls shall remain reachable and retain their behavior.
 
 ### REQ-UI-TASK-VIEW-CONTROLS-002: Readable regular board cards

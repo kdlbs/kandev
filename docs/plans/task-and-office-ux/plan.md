@@ -119,7 +119,7 @@ The new layout uses one task toolbar and legible cards. The mobile toolbar opens
 
 ```text
 Desktop
-Tasks [Board | List] [Search____________] [Filter] [Display]
+Tasks [Board icon | List icon] [Search_______] [Filter icon] [Display icon]
 Backlog 2               In progress 2       Review 1
 +--------------------+  +----------------+
 | Add incident       |  | Update email   |
@@ -142,21 +142,18 @@ The new layout shows groups with their own Add task actions and readable phone r
 
 ```text
 Desktop
-Tasks [Board | List] [Search_________] [Filter] [Display] [New task]
-v High (2 loaded)
+Tasks [Search_______] [New task] [Board icon | List icon] [Filter icon] [Display icon]
+v High (2 loaded)                                      [+]
   Send incident updates             [High] [Status portal] [...]
   Review access rules               [High] [Status portal] [...]
-  + Add task
 > Medium (3 loaded)
 [Load more]
 
 Phone
-Tasks            [View settings] [+]
-[Search tasks_____________________]
-v High (2)
-  Send incident updates
-  In review        High          [...]
-  + Add task
+[Search tasks_____________________] [+] [View settings icon]
+v High (2)                                      [+]
+  Send incident updates              [Properties icon]
+  In Review
 Board: [In review 2 v] then its cards
 ```
 
@@ -327,6 +324,7 @@ The web build, typecheck, lint, localization, and 229 targeted unit tests passed
 Managed Playwright passed 153 desktop and 62 phone cases, including the targeted reruns.
 The specification and public documentation checks passed. The PR documentation validator accepted all eight work orders.
 The review follow-up passed 54 targeted unit tests, 48 desktop browser cases, and 41 phone browser cases.
+The compact-list follow-up passed 20 targeted unit tests, 36 desktop browser cases, and 22 phone browser cases.
 The screenshot pairs and reviewer links are recorded in work order 08 and the PR.
 
 ## Risks

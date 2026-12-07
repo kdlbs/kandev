@@ -18,7 +18,8 @@ requirements:
 ## Toolbar and navigation
 
 `KanbanHeader` and the Office `TasksToolbar` share the order and accessible names of the task controls.
-Share the view switch and action presentation. Each surface supplies its current labels and handlers.
+The toolbar uses square icon triggers with tooltips and accessible names. The view switch retains its selected state.
+Each surface supplies its current labels and handlers. The phone sheet uses visible labels for its choices.
 The regular toolbar keeps Pipeline, Graph, and Threads available in the existing navigation.
 
 The regular surface uses `resolveTaskListingNavigation` for explicit view changes and `useTaskListingView` for its remembered view.

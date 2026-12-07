@@ -59,12 +59,14 @@ type PriorityPickerProps = {
   task: Task;
   allowNone?: boolean;
   touchSized?: boolean;
+  triggerClassName?: string;
 };
 
 export function PriorityPicker({
   task,
   allowNone = false,
   touchSized = false,
+  triggerClassName,
 }: PriorityPickerProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -103,11 +105,12 @@ export function PriorityPicker({
           className={cn(
             "ml-auto inline-flex cursor-pointer items-center gap-1.5 rounded px-2 py-1 hover:bg-muted",
             touchSized && "min-h-11",
+            triggerClassName,
           )}
         >
-          <CurrentIcon className={cn("h-3.5 w-3.5", current.iconClass)} />
-          <span>{t(current.labelKey)}</span>
-          <IconChevronDown className="h-3 w-3 opacity-50" />
+          <CurrentIcon className={cn("h-3.5 w-3.5 shrink-0", current.iconClass)} />
+          <span className="truncate">{t(current.labelKey)}</span>
+          <IconChevronDown className="h-3 w-3 shrink-0 opacity-50" />
         </button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-44 p-1" portal={false} role="listbox">

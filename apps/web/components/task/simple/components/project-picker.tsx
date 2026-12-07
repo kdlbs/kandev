@@ -12,11 +12,25 @@ import { useTranslation } from "react-i18next";
 type ProjectPickerProps = {
   task: Task;
   touchSized?: boolean;
+  rowTreatment?: boolean;
 };
 
 const NO_PROJECT = "__none__";
 
-export function ProjectPicker({ task, touchSized = false }: ProjectPickerProps) {
+function projectTriggerClassName(touchSized: boolean, rowTreatment: boolean): string {
+  if (rowTreatment && touchSized) {
+    return "h-11 w-full min-w-0 justify-between overflow-hidden px-1.5 text-xs";
+  }
+  if (rowTreatment) return "h-7 w-full min-w-0 justify-between overflow-hidden px-1.5 text-xs";
+  if (touchSized) return "h-11 w-full justify-end px-2";
+  return "h-7 w-full justify-end px-2";
+}
+
+export function ProjectPicker({
+  task,
+  touchSized = false,
+  rowTreatment = false,
+}: ProjectPickerProps) {
   const { t } = useTranslation();
   const projects = useAppStore(selectOfficeProjects);
   const mutate = useOptimisticTaskMutation();
@@ -32,6 +46,13 @@ export function ProjectPicker({ task, touchSized = false }: ProjectPickerProps) 
       value: p.id,
       label: p.name,
       keywords: [p.name],
+      renderTriggerLabel: rowTreatment
+        ? () => (
+            <span className="truncate" title={p.name}>
+              {p.name}
+            </span>
+          )
+        : undefined,
       renderLabel: () => (
         <span className="flex items-center gap-2">
           {p.color && (
@@ -45,7 +66,7 @@ export function ProjectPicker({ task, touchSized = false }: ProjectPickerProps) 
       ),
     }));
     return [noOpt, ...projectOpts];
-  }, [projects, t]);
+  }, [projects, rowTreatment, t]);
 
   const currentValue = task.projectId || NO_PROJECT;
 
@@ -77,7 +98,7 @@ export function ProjectPicker({ task, touchSized = false }: ProjectPickerProps) 
       placeholder={t("task:noProject")}
       searchPlaceholder={t("task:searchProjects")}
       emptyMessage={t("task:noProjectsFound")}
-      triggerClassName={touchSized ? "h-11 w-full justify-end px-2" : "h-7 w-full justify-end px-2"}
+      triggerClassName={projectTriggerClassName(touchSized, rowTreatment)}
       popoverAlign="end"
       testId="project-picker-trigger"
       touchTarget={touchSized}

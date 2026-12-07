@@ -31,12 +31,12 @@ Office owns the task workspace because it presents Office status, relationships,
 #### Acceptance criteria
 
 - **AC-OFFICE-TASK-WORKSPACE-002.1:** The Office list shall support None, Status, Priority, Assignee, Project, and Parent grouping. Group headings shall identify the group and count matching loaded tasks.
-- **AC-OFFICE-TASK-WORKSPACE-002.2:** Groups shall collapse independently. When nesting is enabled, children stay with their visible parent. Parent grouping shall list children under their parent and place unparented tasks in a separate group.
+- **AC-OFFICE-TASK-WORKSPACE-002.2:** Groups shall collapse independently. Group headings and task rows shall use single dividers, with disclosure controls beside their titles. When nesting is enabled, children stay with their visible parent. Parent grouping shall list children under their parent and place unparented tasks in a separate group.
 - **AC-OFFICE-TASK-WORKSPACE-002.3:** When a user filters, searches, or loads more tasks, the list shall recompute groups from matching loaded tasks. Counts shall identify their scope when more pages exist.
 - **AC-OFFICE-TASK-WORKSPACE-002.4:** An authorized user shall be able to change priority or project from a row without opening the task. Success shall update the group. Failure shall show an error and restore the row.
 - **AC-OFFICE-TASK-WORKSPACE-002.5:** An eligible group or board column shall offer Add task with its valid defaults. When required data is missing, the user shall supply it in the standard task form.
 - **AC-OFFICE-TASK-WORKSPACE-002.6:** Switching views shall retain the Office search and filters. Board columns shall show matching task records independent of list group collapse. Board moves shall use existing Office rules.
-- **AC-OFFICE-TASK-WORKSPACE-002.7:** On phones, task rows shall prioritize the title and use visible secondary controls. The board shall show one focused status with a status picker and touch actions.
+- **AC-OFFICE-TASK-WORKSPACE-002.7:** On phones, compact task rows shall show the title and status. A visible, touch-sized row control shall expose the task's priority and project. The board shall show one focused status with a status picker and touch actions.
 - **AC-OFFICE-TASK-WORKSPACE-002.8:** When a focused status becomes unavailable, the board shall choose the first available status with matches. If all statuses are empty, it shall select the first available status.
 
 ## Out of scope

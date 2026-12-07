@@ -1272,6 +1272,7 @@ limits apply to each selected value, not to the combined selection.
 
 - Search matches tasks without changing their state.
 - On Kanban and Pipeline boards, selecting a repository includes tasks linked to it, including tasks whose primary repository is different.
+- The task toolbar uses icons. Hover or focus an icon to see its label.
 - **Filter** controls which tasks appear. On the board, it includes **Workflow**, **Repository**, **Priority**, and any available plugin filters. In List, it includes workflow and repository selection.
 - **Display** controls how results appear. Select **Show card details** on the board to see available secondary metadata. Card titles can wrap to two lines.
 - In Kanban/Pipeline, each workflow lane has a **Columns** menu to hide individual steps. Unticking a step hides its column and tasks on that board, scoped to its own workflow. Tick it again to show it.

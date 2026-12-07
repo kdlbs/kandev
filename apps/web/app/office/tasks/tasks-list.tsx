@@ -76,7 +76,7 @@ function TasksListLayout({
         hidden={Boolean(peekTaskId && !isFullDesktop)}
         data-testid="office-task-list-surface"
       >
-        <div className="space-y-4 p-6">
+        <div className="@container px-3 py-4 md:p-6">
           <div ref={toolbarFocusRef} tabIndex={-1} data-testid="office-tasks-toolbar-focus">
             {children}
           </div>

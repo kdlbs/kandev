@@ -115,7 +115,7 @@ function MobileTaskToolbarActions({
         size="icon"
         aria-label={t("office:newTask")}
         data-testid="office-new-task-button"
-        className="size-11 min-h-11 min-w-11 cursor-pointer"
+        className="cursor-pointer"
         onClick={onNewIssue}
       >
         <IconPlus className="size-4" />
@@ -123,14 +123,14 @@ function MobileTaskToolbarActions({
       <Drawer open={settingsOpen} onOpenChange={setSettingsOpen}>
         <Button
           variant="outline"
+          size="icon"
           aria-label={t("kanban:viewSettings")}
           aria-expanded={settingsOpen}
           data-testid="office-task-mobile-view-settings-trigger"
-          className="h-11 min-h-11 shrink-0 cursor-pointer gap-1.5 px-3"
+          className="shrink-0 cursor-pointer"
           onClick={() => setSettingsOpen(true)}
         >
           <IconAdjustmentsHorizontal className="size-4" />
-          <span className="hidden min-[380px]:inline">{t("kanban:viewSettings")}</span>
         </Button>
         <DrawerContent
           className="max-h-[85dvh] overflow-hidden"
@@ -169,7 +169,7 @@ function TaskSearchField({
         data-testid="office-task-search"
         aria-label={t("office:searchTasks")}
         placeholder={t("office:searchTasks")}
-        className="h-11 pl-8"
+        className="pl-8"
         value={value}
         onChange={onChange}
       />
@@ -247,7 +247,7 @@ export function TasksToolbar({
             onNewIssue={onNewIssue}
           />
         ) : (
-          <Button className="min-h-11 shrink-0 cursor-pointer" onClick={onNewIssue}>
+          <Button className="shrink-0 cursor-pointer" onClick={onNewIssue}>
             <IconPlus className="mr-1 size-4" />
             {t("office:newTask")}
           </Button>

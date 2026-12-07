@@ -59,12 +59,11 @@ Make Office groups real and give users task actions in the list. Use the same Of
 See [UI-03 Office task list and board](plan.md#ui-03-office-task-list-and-board) and the acceptance IDs above.
 
 ```text
-Desktop: [Board | List] [Search____] [Filter] [Display] [New task]
-         v High (2 loaded)
+Desktop: [Search____] [New task] [Board icon | List icon] [Filter icon] [Display icon]
+         v High (2 loaded)                                       [+]
            Send incident updates   [High] [Status portal] [...]
-           + Add task
-Phone:   [Search tasks________] [View settings]
-         v High (2) then title and status on separate lines
+Phone:   [Search tasks________] [+] [View settings icon]
+         v High (2) then title, status, and a Properties icon
          Board shows [In review 2 v]
 ```
 
@@ -114,3 +113,4 @@ Sequential in the primary session.
 ## Results
 
 Desktop and phone checks passed for Office grouping and task actions. The phone Board status selector and move action passed with the existing task API.
+The compact-list checks covered group boundaries, aligned project controls, and priority and project edits in the phone Properties sheet at 320 pixels.

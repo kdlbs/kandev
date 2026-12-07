@@ -1,6 +1,13 @@
 import { test, expect } from "../../fixtures/office-fixture";
 import { officeTopbarTitle } from "../../helpers/office-topbar";
 import { waitForHttp } from "../../helpers/causal-waits";
+import {
+  assertVerticalCentersAligned,
+  expectElementsNotToIntersect,
+  expectLocatorContainedBy,
+  requireBox,
+} from "../../helpers/layout-assertions";
+import { closeTaskListingPanel, openTaskListingPanel } from "../../helpers/task-listing-toolbar";
 
 test.describe("Tasks (Issues)", () => {
   test("tasks list renders multiple persisted tasks, identifiers and newly created tasks after reload", async ({
@@ -119,6 +126,70 @@ test.describe("Tasks (Issues)", () => {
       task: { priority?: string };
     };
     expect(saved.task.priority).toBe("low");
+  });
+
+  test("keeps grouped rows flat and their disclosures and properties aligned", async ({
+    testPage,
+    apiClient,
+    officeApi,
+    officeSeed,
+  }) => {
+    const workspaceId = officeSeed.workspaceId;
+    const workflowId = officeSeed.workflowId;
+    const project = await officeApi.createProject(
+      workspaceId,
+      "Long project name for the customer incident communication portal",
+    );
+    const parent = await apiClient.createTask(workspaceId, "Review the incident delivery plan", {
+      workflow_id: workflowId,
+      priority: "high",
+    });
+    const child = await apiClient.createTask(workspaceId, "Check email templates", {
+      workflow_id: workflowId,
+      parent_id: parent.id,
+    });
+    await apiClient.createTask(workspaceId, "Publish the incident guide", {
+      workflow_id: workflowId,
+      priority: "low",
+    });
+    const updated = await apiClient.rawRequest("PATCH", `/api/v1/office/tasks/${parent.id}`, {
+      project_id: project.id,
+      status: "in_review",
+    });
+    expect(updated.status).toBe(200);
+
+    await testPage.setViewportSize({ width: 1180, height: 900 });
+    await testPage.goto("/office/tasks");
+    const display = await openTaskListingPanel(testPage, "display");
+    await display.getByTestId("office-task-group-select").click();
+    await testPage.getByTestId("office-task-group-option-priority").click();
+    await closeTaskListingPanel(testPage, "display");
+
+    const group = testPage.getByTestId("office-task-group-priority-high");
+    const parentRow = group.getByTestId(`office-task-row-${parent.id}`);
+    const childRow = group.getByTestId(`office-task-row-${child.id}`);
+    const disclosure = parentRow.getByRole("button", { name: "Collapse", exact: true });
+    const title = parentRow.locator("[data-office-task-open]");
+    const projectControl = parentRow.getByTestId("project-picker-trigger");
+    const projectChevron = projectControl.locator("svg.tabler-icon-chevron-down");
+
+    await expect(childRow).toBeVisible();
+    await expect(group).toHaveCSS("border-left-width", "0px");
+    await expect(parentRow).toHaveCSS("border-radius", "0px");
+    expect((await requireBox(parentRow, "compact parent row")).height).toBeLessThanOrEqual(42);
+    await assertVerticalCentersAligned(disclosure, title, "parent disclosure and title");
+    await expectLocatorContainedBy(projectChevron, projectControl, "project chevron");
+    await expectElementsNotToIntersect(projectControl, parentRow.getByText(/^In review$/i));
+    const parentProject = await requireBox(projectControl, "parent project");
+    const childProject = await requireBox(
+      childRow.getByTestId("project-picker-trigger"),
+      "child project",
+    );
+    expect(parentProject.x).toBeCloseTo(childProject.x, 0);
+
+    await disclosure.click();
+    await expect(childRow).toBeHidden();
+    await expect(group.getByTestId("office-task-group-count-priority-high")).toHaveText("2");
   });
 
   test("restores a searched task when a priority edit fails under an active filter", async ({

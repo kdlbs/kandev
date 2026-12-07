@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TASKS_LIST_SORT_OPTIONS, TASKS_LIST_GROUP_OPTIONS } from "@/lib/tasks/tasks-list-options";
 import { pluginRegistry } from "@/lib/plugins/registry";
+import { TooltipProvider } from "@kandev/ui/tooltip";
 import type { ComponentProps } from "react";
 import type { KanbanDisplayDropdown } from "@/components/kanban-display-dropdown";
 import { TasksListControls, TasksListHeaderToolbar } from "./tasks-list-controls";
@@ -101,6 +102,7 @@ describe("shared task-list toolbar", () => {
         onTasksListGroupChange={vi.fn()}
         onViewChange={onViewChange}
       />,
+      { wrapper: TooltipProvider },
     );
 
     expect(screen.getByTestId("task-listing-view-list").getAttribute("data-state")).toBe("on");

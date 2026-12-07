@@ -59,9 +59,9 @@ An assignment wake requires a workflow step that permits automatic agent start a
 
 ## Find and follow work
 
-Open **Tasks** and choose **Board** or **List**. Use **Filter** to narrow the results and **Display** to change grouping, sorting, and nesting. **Show system tasks** includes internal work such as channel tasks. On a phone, open **View settings** to find these controls.
+Open **Tasks** and choose **Board** or **List** with the toolbar icons. Use **Filter** to narrow the results and **Display** to change grouping, sorting, and nesting. **Show system tasks** includes internal work such as channel tasks. On a phone, tap the **View settings** icon to find these controls.
 
-In **List**, group by priority or project to see how many loaded tasks are in each group. Change a task's priority or project in its row. Use **Add task** in a group to carry its priority or project into the creation dialog.
+In **List**, group by priority or project to see how many loaded tasks are in each group. Change a task's priority or project in its row on desktop. On a phone, tap the row's **Properties** button to edit these fields. Use the plus button in a group heading to carry its priority or project into the creation dialog.
 
 ![Office task board grouping customer portal tasks into Todo, In Progress, and In Review status columns](../screenshots/office-task-board.png)
 

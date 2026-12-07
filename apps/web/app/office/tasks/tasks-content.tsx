@@ -64,7 +64,7 @@ function IssueListView({
     );
 
   return (
-    <div className="border border-border rounded-lg divide-y divide-border">
+    <div className="divide-y divide-border/70">
       {flatNodes.map((node) => (
         <TaskRow
           key={node.task.id}

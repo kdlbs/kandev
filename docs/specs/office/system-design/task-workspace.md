@@ -53,8 +53,11 @@ Parent grouping uses the direct relationship and presents flat rows so it does n
 When a referenced parent is unavailable, use an unavailable label without fetching unauthorized properties.
 Use explicit Unassigned, No project, and No parent groups for records with absent values.
 Key collapse state by workspace, field, and group identity.
+Use a continuous list with single horizontal dividers. Align group and subtask disclosures beside their titles, and use indentation to identify children.
+Keep the desktop project control within its column so the picker arrow stays clear of activity metadata.
 
-Use the standard task property pickers and Office update path for inline priority and project changes.
+Use the standard task property pickers and Office update path for priority and project changes.
+On phones, keep the title and status in the row and expose its property pickers through a touch-sized icon.
 Keep the row's focus target after regrouping. Reuse its optimistic rollback and authoritative data refresh.
 Opening Add task uses `NewTaskDialog`, the existing task submission, and valid group defaults.
 Use defaults for a fresh draft and preserve an existing draft. Show required fields before submission.
