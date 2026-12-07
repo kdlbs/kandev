@@ -13,6 +13,16 @@ func (a *lifecycleAdapter) RejectCopilotAppGrant(ctx context.Context, executionI
 	return a.mgr.RejectCopilotAppGrant(ctx, executionID)
 }
 
+// HasCopilotAppGrant reports whether the execution has a managed Copilot grant
+// binding. The orchestrator asserts this production adapter before rejecting.
+func (a *lifecycleAdapter) HasCopilotAppGrant(executionID string) bool {
+	if a == nil || a.mgr == nil {
+		return false
+	}
+	return a.mgr.HasCopilotAppGrant(executionID)
+}
+
 var _ interface {
 	RejectCopilotAppGrant(context.Context, string) error
+	HasCopilotAppGrant(string) bool
 } = (*lifecycleAdapter)(nil)
