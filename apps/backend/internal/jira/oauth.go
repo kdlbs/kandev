@@ -481,7 +481,7 @@ func (s *Service) rotateOAuthToken(
 	})
 	commit, err := s.persistRefreshedOAuthToken(ctx, workspaceID, refreshToken, clientID, tok)
 	if err != nil {
-		// GitHub consumed the predecessor. Retry the commit once inside the
+		// The issuer consumed the predecessor. Retry the commit once inside the
 		// flight and keep the pair for the next flight if the store still fails.
 		commit, err = s.persistRefreshedOAuthToken(ctx, workspaceID, refreshToken, clientID, tok)
 	}

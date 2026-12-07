@@ -23,7 +23,5 @@ func applyCopilotProbeToken(cmd *exec.Cmd, token string) {
 		filtered = append(filtered, entry)
 	}
 	cmd.Env = filtered
-	if token != "" {
-		cmd.Env = append(cmd.Env, "COPILOT_GITHUB_TOKEN="+token)
-	}
+	cmd.Env = append(cmd.Env, "COPILOT_GITHUB_TOKEN="+token)
 }
