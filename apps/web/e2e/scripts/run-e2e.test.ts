@@ -296,7 +296,6 @@ describe("run-e2e.sh", () => {
       const makeLogFile = path.join(binDir, "make.log");
       const pnpmLogFile = path.join(binDir, "pnpm.log");
       tempDirs.push(binDir);
-      tempFiles.push("/tmp/e2e-host-shard-1.log");
 
       const scriptsDir = path.join(binDir, "repo with spaces/apps/web/e2e/scripts");
       fs.mkdirSync(scriptsDir, { recursive: true });

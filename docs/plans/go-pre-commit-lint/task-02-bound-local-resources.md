@@ -103,8 +103,10 @@ extends the flag-preservation boundary in AC-PLATFORM-GO-PRE-COMMIT-LINT-001.8.
 
 The 10-test recording-linter suite passed with `TMPDIR=/private/tmp`; the new
 override case covers `-trimpath=false` with whitespace, quoting, and long-flag
-forms; existing cases verify the default, other flags, and resource overrides. Before the change, the default and
-unrelated-flag cases failed on the missing `-trimpath` flag. A disposable Go
+forms; existing cases verify the default, other flags, and resource overrides.
+Before the change, the default-flags case failed because the wrapper did not
+pass `-trimpath`. The unrelated-flags case already passed with
+`-tags=fts5 -p=2`. A disposable Go
 1.26.0 fixture confirmed identical trimmed source in two checkout paths uses
 the same cached artifact; ordinary untrimmed compilation used different artifacts.
 
