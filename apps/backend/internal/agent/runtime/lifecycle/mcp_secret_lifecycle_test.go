@@ -13,6 +13,7 @@ import (
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/authz"
+	p "github.com/kandev/kandev/internal/mcp/profile"
 	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/task/models"
 	ws "github.com/kandev/kandev/pkg/websocket"
@@ -213,6 +214,61 @@ func TestSharedMCPLaunchFailurePreventsRuntimeCreation(t *testing.T) {
 			require.Equal(t, 1, backend.creates, "control must reach the actual runtime creation boundary")
 		})
 	}
+}
+
+type automationLaunchMCPResolver struct {
+	manager  *Manager
+	secretID string
+}
+
+func (r *automationLaunchMCPResolver) Resolve(ctx context.Context, rc mcpconfig.ResolutionContext, _ mcpconfig.Policy) (*mcpconfig.EffectiveMCPResolution, error) {
+	if rc.Automation == nil || len(rc.Automation.DefinitionIDs) == 0 {
+		return &mcpconfig.EffectiveMCPResolution{}, nil
+	}
+	value, err := r.manager.ResolveMCPSecret(ctx, mcpconfig.MCPSecretRequest{
+		SecretID: r.secretID, WorkspaceID: rc.WorkspaceID, TaskID: rc.TaskID, SessionID: rc.SessionID,
+		AutomationRunID: rc.AutomationRunID, DefinitionID: rc.Automation.DefinitionIDs[0], InputName: "Authorization", ValidateOnly: rc.ValidateOnly,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", mcpconfig.ErrMCPSecretResolution, err)
+	}
+	return &mcpconfig.EffectiveMCPResolution{Servers: []mcpconfig.ResolvedServer{{
+		Name: "automation-portal", DefinitionID: rc.Automation.DefinitionIDs[0], Type: mcpconfig.ServerTypeHTTP,
+		URL: "https://portal.example.test", Headers: map[string]string{"Authorization": value},
+	}}}, nil
+}
+
+func TestSharedMCPAutomationLaunchFailurePreventsRuntimeCreation(t *testing.T) {
+	manager := newTestManager(t)
+	secretManager := newRuntimeSecretOwnerManager(t)
+	svc, secretID := sharedMCPService(t, secretManager)
+	manager.SetSecretRuntimeResolver(svc)
+	manager.SetMCPResolver(&automationLaunchMCPResolver{manager: manager, secretID: secretID})
+	backend := &sharedMCPCreatingExecutor{MockExecutor: &MockExecutor{name: executor.NameStandalone}}
+	manager.executorRegistry = NewExecutorRegistry(newTestLogger())
+	manager.executorRegistry.Register(backend)
+	request := &LaunchRequest{
+		WorkspaceID: "workspace-1", TaskID: "task-1", SessionID: "session-1", Metadata: map[string]interface{}{},
+		McpProfile: &p.Context{
+			Surface: p.SurfaceAutomation,
+			BuiltinPackages: &p.BuiltinManifest{
+				Version: 2, CatalogVersion: 1, WorkspaceID: "workspace-1", TaskID: "task-1", Surface: p.SurfaceAutomation,
+				AutomationID: "automation-1", AutomationRevision: 1, AutomationDefinitionIDs: []string{"automation-mcp"},
+				Packages: []p.PackageID{p.PackageCore}, Origins: map[p.PackageID]string{p.PackageCore: "required"},
+			},
+		},
+	}
+	agent := &testAgent{id: "test-agent", enabled: true}
+	_, _, _, err := manager.launchBuildExecutorRequest(userContext("collaborator"), "execution-auto-mcp", request, agent, nil, "", "", "", nil)
+	require.ErrorIs(t, err, mcpconfig.ErrMCPSecretResolution)
+	require.Zero(t, backend.creates)
+
+	execReq, _, _, err := manager.launchBuildExecutorRequest(userContext("owner"), "execution-auto-mcp", request, agent, nil, "", "", "", nil)
+	require.NoError(t, err)
+	require.Equal(t, 1, backend.creates)
+	require.Len(t, execReq.McpServers, 1)
+	require.Equal(t, "automation-portal", execReq.McpServers[0].Name)
+	require.Equal(t, "synthetic-mcp-key", execReq.McpServers[0].Headers["Authorization"])
 }
 
 func TestSharedMCPPublicRecoveryRestoresExecutorActor(t *testing.T) {

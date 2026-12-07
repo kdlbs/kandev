@@ -97,14 +97,21 @@ func (m *Manager) resolveMcpServersForLaunch(ctx context.Context, req *LaunchReq
 	if req == nil {
 		return nil, nil
 	}
+	return m.resolveMcpServersForLaunchWithMetadata(ctx, req, req.Metadata, agentConfig)
+}
+
+func (m *Manager) resolveMcpServersForLaunchWithMetadata(ctx context.Context, req *LaunchRequest, metadata map[string]interface{}, agentConfig agents.Agent) ([]agentctltypes.McpServer, error) {
+	if req == nil {
+		return nil, nil
+	}
 	if m.mcpResolver != nil && req.WorkspaceID != "" {
 		profileID := executionProfileID(req)
 		return m.resolveEffectiveMcpServers(ctx, mcpconfig.ResolutionContext{
 			WorkspaceID: req.WorkspaceID, RepositoryIDs: repositoryIDsFromLaunch(req),
 			ProfileID: profileID, TaskID: req.TaskID, SessionID: req.SessionID, AutomationRunID: automationRunIDForLaunch(req),
-		}, profileID, req.Metadata, agentConfig, models.ExecutorType(req.ExecutorType).Runtime())
+		}, profileID, metadata, agentConfig, models.ExecutorType(req.ExecutorType).Runtime())
 	}
-	return m.resolveMcpServersWithParams(ctx, executionProfileID(req), req.Metadata, agentConfig)
+	return m.resolveMcpServersWithParams(ctx, executionProfileID(req), metadata, agentConfig)
 }
 
 func (m *Manager) resolveEffectiveMcpServers(

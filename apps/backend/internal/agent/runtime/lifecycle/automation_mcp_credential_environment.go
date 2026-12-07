@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
+	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -26,7 +27,21 @@ func (m *Manager) validateAutomationMCPCredentials(ctx context.Context, req Auto
 		WorkspaceID: req.WorkspaceID, RepositoryIDs: req.RepositoryIDs, ProfileID: req.AgentProfileID,
 		TaskID: req.TaskID, SessionID: req.SessionID, ValidateOnly: true,
 	}
-	if len(req.MCPDefinitionIDs) > 0 {
+	if req.SessionID != "" {
+		if raw, ok := m.retainedExecutionMetadataForSession(ctx, req.SessionID, mcpprofile.BuiltinBindingMetadataKey); ok {
+			if binding, parseErr := mcpprofile.ParseBuiltinBindingMetadata(raw); parseErr == nil && binding.BuiltinPackages != nil && binding.BuiltinPackages.AutomationID != "" {
+				manifest := binding.BuiltinPackages
+				rc.Automation = &mcpconfig.AutomationMCPContribution{
+					AutomationID:  manifest.AutomationID,
+					WorkspaceID:   manifest.WorkspaceID,
+					TaskID:        manifest.TaskID,
+					Revision:      manifest.AutomationRevision,
+					DefinitionIDs: append([]string(nil), manifest.AutomationDefinitionIDs...),
+				}
+			}
+		}
+	}
+	if rc.Automation == nil && len(req.MCPDefinitionIDs) > 0 {
 		rc.Automation = &mcpconfig.AutomationMCPContribution{
 			AutomationID: req.AutomationID, WorkspaceID: req.WorkspaceID, TaskID: req.TaskID,
 			Revision: req.AutomationRevision, DefinitionIDs: append([]string(nil), req.MCPDefinitionIDs...),

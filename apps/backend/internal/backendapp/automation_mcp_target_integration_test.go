@@ -56,3 +56,47 @@ func TestAutomationMCPCredentialTargetSessionSelections(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, uses, "target preflight never records runtime use")
 }
+
+func TestAutomationMCPCredentialContinuationIgnoresTemplateChanges(t *testing.T) {
+	f := newSharedMCPFixture(t)
+	ownerCtx := sharedMCPContext("owner")
+	collaborator := sharedMCPContext("collaborator")
+
+	// Create a second Shared secret restricted to owner-only and an MCP server B bound to it.
+	secretB, err := f.service.Create(ownerCtx, &secrets.CreateSecretRequest{
+		Name: "OWNER_ONLY_MCP", Value: "owner-only-value", Scope: secrets.ScopeWorkspace,
+		WorkspaceID: f.definition.WorkspaceID, OwnerKind: secrets.OwnerKindWorkspace, UsePolicy: secrets.UsePolicyOwner,
+	})
+	require.NoError(t, err)
+	serverB, err := f.catalog.Create(ownerCtx, mcpconfig.CreateDefinitionInput{
+		WorkspaceID: f.definition.WorkspaceID, RuntimeName: "owner-tools", DisplayName: "Owner tools",
+		ExecutionMode: mcpconfig.ExecutionModeRemote, Transport: mcpconfig.ServerTypeHTTP,
+		Configuration:  mcpconfig.MCPServerConfiguration{URL: "https://owner.example.test"},
+		SecretBindings: []mcpconfig.MCPSecretBinding{{InputName: "Authorization", SecretID: secretB.ID}},
+	})
+	require.NoError(t, err)
+
+	require.NoError(t, f.h.taskRepo.CreateExecutor(ownerCtx, &models.Executor{ID: "cont-local", Name: "Local", Type: models.ExecutorTypeLocal}))
+	require.NoError(t, f.h.taskRepo.CreateExecutorProfile(ownerCtx, &models.ExecutorProfile{ID: "cont-profile", Name: "Local", ExecutorID: "cont-local"}))
+	manager := &lifecycle.Manager{}
+	manager.SetMCPResolver(f.resolver)
+	manager.SetExecutorProfileReader(f.h.taskRepo)
+	validator := lifecycleAutomationCredentialValidator{
+		manager: manager,
+		prepareCreator: func(ctx context.Context, _, _, _ string) (context.Context, error) {
+			return ctx, nil
+		},
+	}
+
+	// Automation template was changed to serverB (inaccessible to collaborator), while the
+	// continued normal task still has only server A (f.definition.ID) in task_mcp_selections.
+	a := &automation.Automation{
+		ID: "automation", WorkspaceID: f.definition.WorkspaceID, ExecutorProfileID: "cont-profile",
+		TaskMode: automation.TaskModeNormalTask, ContinuationTaskID: f.resolutionContext().TaskID,
+		MCPSelection: &automation.MCPSelection{DefinitionIDs: []string{serverB.ID}},
+	}
+	// Continuing the existing task succeeds because it uses the task's saved selections (server A).
+	require.NoError(t, validator.ValidateAutomationCredentials(automation.WithCredentialTarget(collaborator, f.resolutionContext().TaskID, f.resolutionContext().SessionID), a, nil))
+	// Creating a new task with an empty target validates the new template (server B) and fails.
+	require.ErrorIs(t, validator.ValidateAutomationCredentials(automation.WithCredentialTarget(collaborator, "", ""), a, nil), automation.ErrCredentialsUnavailable)
+}
