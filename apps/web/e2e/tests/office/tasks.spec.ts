@@ -1,5 +1,6 @@
 import { test, expect } from "../../fixtures/office-fixture";
 import { officeTopbarTitle } from "../../helpers/office-topbar";
+import { waitForHttp } from "../../helpers/causal-waits";
 
 test.describe("Tasks (Issues)", () => {
   test("tasks list renders multiple persisted tasks, identifiers and newly created tasks after reload", async ({
@@ -118,6 +119,71 @@ test.describe("Tasks (Issues)", () => {
       task: { priority?: string };
     };
     expect(saved.task.priority).toBe("low");
+  });
+
+  test("restores a searched task when a priority edit fails under an active filter", async ({
+    testPage,
+    apiClient,
+    officeSeed,
+  }) => {
+    const title = "Search rollback task";
+    const task = await apiClient.createTask(officeSeed.workspaceId, title, {
+      workflow_id: officeSeed.workflowId,
+      priority: "high",
+    });
+    await testPage.goto("/office/tasks");
+    await testPage.getByTestId("task-listing-filter-button").click();
+    await testPage
+      .getByTestId("office-task-filter-controls")
+      .getByRole("checkbox", { name: "High", exact: true })
+      .click();
+    await testPage.keyboard.press("Escape");
+    const searched = waitForHttp(testPage, "GET", /\/office\/workspaces\/[^/]+\/tasks\/search$/);
+    await testPage.getByTestId("office-task-search").fill(title);
+    await searched;
+    const row = testPage.getByTestId(`office-task-row-${task.id}`);
+    const updatePath = `/api/v1/office/tasks/${task.id}`;
+    await testPage.route(`**${updatePath}`, (route) =>
+      route.request().method() === "PATCH"
+        ? route.fulfill({ status: 409, json: { error: "Priority change rejected" } })
+        : route.continue(),
+    );
+    const priority = row.getByTestId("priority-picker-trigger");
+    await priority.click();
+    const rejected = waitForHttp(testPage, "PATCH", new RegExp(`${updatePath}$`));
+    await row.getByTestId("priority-picker-option-low").click();
+    expect((await rejected).status()).toBe(409);
+    await expect(priority).toContainText("High");
+  });
+
+  test("sorts loaded and searched Office Board cards by title", async ({
+    testPage,
+    apiClient,
+    officeSeed,
+  }) => {
+    const titles = ["Board ordering Alpha", "Board ordering Zulu"];
+    for (const title of titles) {
+      await apiClient.createTask(officeSeed.workspaceId, title, {
+        workflow_id: officeSeed.workflowId,
+      });
+    }
+    await testPage.goto("/office/tasks");
+    await testPage.getByTestId("task-listing-view-board").click();
+    await testPage.getByTestId("task-listing-display-button").click();
+    await testPage.getByTestId("office-task-sort-select").click();
+    await testPage.getByRole("option", { name: "Title", exact: true }).click();
+    await testPage.getByTestId("office-task-sort-asc").click();
+    await testPage.keyboard.press("Escape");
+    const cards = testPage.getByTestId("board-column-todo").getByText(/^Board ordering /);
+    await expect(cards).toHaveText(titles);
+
+    const searched = waitForHttp(testPage, "GET", /\/office\/workspaces\/[^/]+\/tasks\/search$/);
+    await testPage.getByTestId("office-task-search").fill("Board ordering");
+    await searched;
+    await testPage.getByTestId("task-listing-display-button").click();
+    await testPage.getByTestId("office-task-sort-desc").click();
+    await testPage.keyboard.press("Escape");
+    await expect(cards).toHaveText([...titles].reverse());
   });
 
   test("opens a wide task peek and restores the list row focus when it closes", async ({

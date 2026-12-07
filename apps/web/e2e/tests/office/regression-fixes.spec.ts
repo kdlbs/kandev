@@ -196,10 +196,8 @@ test.describe("Office regression net", () => {
     // --- Board view: pre-fix groupTasksByStatus keyed the column map on
     // the raw task.status, so "CREATED" matched no column and the task
     // disappeared from the board entirely.
-    await testPage.locator("button:has(svg.tabler-icon-columns-3)").click();
-    const todoColumn = testPage
-      .getByText("Todo", { exact: true })
-      .locator("xpath=ancestor::div[contains(@class,'min-w-[240px]')]");
+    await testPage.getByTestId("task-listing-view-board").click();
+    const todoColumn = testPage.getByTestId("board-column-todo");
     await expect(todoColumn.getByText(title)).toBeVisible({ timeout: 10_000 });
 
     // --- List view + Todo status filter: the server-side query already
@@ -207,9 +205,15 @@ test.describe("Office regression net", () => {
     // SCHEDULING} and returns the row correctly, but pre-fix the
     // client-side re-filter in use-tasks-tree.ts's matchesFilters
     // compared the raw status again and dropped the task a second time.
-    await testPage.locator("button:has(svg.tabler-icon-list)").click();
-    await testPage.locator("button:has(svg.tabler-icon-filter)").click();
-    await testPage.getByText("Todo", { exact: true }).click();
+    await testPage.getByTestId("task-listing-view-list").click();
+    await testPage.getByTestId("task-listing-filter-button").click();
+    await testPage
+      .getByTestId("office-task-filter-controls")
+      .getByRole("checkbox", {
+        name: "Todo",
+        exact: true,
+      })
+      .click();
     await testPage.keyboard.press("Escape");
     await expect(testPage.getByText(title)).toBeVisible({ timeout: 10_000 });
   });

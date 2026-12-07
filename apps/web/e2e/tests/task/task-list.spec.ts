@@ -3,9 +3,14 @@ import { test, expect } from "../../fixtures/test-base";
 import { waitForHttp } from "../../helpers/causal-waits";
 import { closeTaskListingPanel, openTaskListingPanel } from "../../helpers/task-listing-toolbar";
 
-async function selectListOption(page: Page, testId: string, optionLabel: string) {
-  const display = await openTaskListingPanel(page, "display");
-  await display.getByTestId(testId).click();
+async function selectListOption(
+  page: Page,
+  testId: string,
+  optionLabel: string,
+  panel: "display" | "filter" = "display",
+) {
+  const controls = await openTaskListingPanel(page, panel);
+  await controls.getByTestId(testId).click();
   await page.getByRole("listbox").getByRole("option", { name: optionLabel, exact: true }).click();
 }
 
@@ -412,9 +417,11 @@ test.describe("Task List", () => {
       const workflowName = (await apiClient.listWorkflows(seedData.workspaceId)).workflows.find(
         (workflow) => workflow.id === seedData.workflowId,
       )!.name;
-      await selectListOption(testPage, "tasks-list-workflow-filter", workflowName);
-      await selectListOption(testPage, "tasks-list-repository-filter", "E2E Repo");
-      await testPage.getByTestId("tasks-list-archive-all").click();
+      await selectListOption(testPage, "tasks-list-workflow-filter", workflowName, "filter");
+      await selectListOption(testPage, "tasks-list-repository-filter", "E2E Repo", "filter");
+      const filters = await openTaskListingPanel(testPage, "filter");
+      await filters.getByTestId("tasks-list-archive-all").click();
+      await closeTaskListingPanel(testPage, "filter");
       const input = testPage.getByTestId("tasks-list-search");
       const listPath = /\/api\/v1\/workspaces\/[^/]+\/tasks$/;
       const loaded = waitForHttp(testPage, "GET", listPath, {

@@ -3,7 +3,6 @@ import { useAppStore } from "@/components/state-provider";
 import type {
   OfficeTask,
   OfficeTaskStatus,
-  TaskGroupBy,
   TaskSortField,
   TaskSortDir,
   TaskFilterState,
@@ -102,6 +101,31 @@ function compareIssues(a: OfficeTask, b: OfficeTask, ctx: SortContext): number {
   return ctx.dir === "asc" ? cmp : -cmp;
 }
 
+function computeTaskLevels(sorted: OfficeTask[]): Map<string, number> {
+  const byID = new Map(sorted.map((task) => [task.id, task]));
+  const levels = new Map<string, number>();
+
+  function levelFor(task: OfficeTask, seen: Set<string>): number {
+    const cached = levels.get(task.id);
+    if (cached !== undefined) return cached;
+    if (!task.parentId || !byID.has(task.parentId) || seen.has(task.id)) {
+      levels.set(task.id, 0);
+      return 0;
+    }
+    seen.add(task.id);
+    const parent = byID.get(task.parentId);
+    const level = parent ? levelFor(parent, seen) + 1 : 0;
+    seen.delete(task.id);
+    levels.set(task.id, level);
+    return level;
+  }
+
+  for (const task of sorted) {
+    levelFor(task, new Set());
+  }
+  return levels;
+}
+
 export type FlatTaskNode = {
   task: OfficeTask;
   level: number;
@@ -128,7 +152,7 @@ export function getExpandableTaskIds(tasks: OfficeTask[]): Set<string> {
   return expandableIds;
 }
 
-export function buildTaskTreeNodes({
+export function buildTaskTree({
   tasks,
   filters,
   sortField,
@@ -140,7 +164,7 @@ export function buildTaskTreeNodes({
 }: UseIssuesTreeOptions & {
   statusOrder: Record<string, number>;
   priorityOrder: Record<string, number>;
-}): FlatTaskNode[] {
+}): { orderedTasks: OfficeTask[]; flatNodes: FlatTaskNode[] } {
   const filtered = filterOfficeTasks(tasks, filters);
   const sortCtx: SortContext = {
     field: sortField,
@@ -148,16 +172,20 @@ export function buildTaskTreeNodes({
     statusOrder,
     priorityOrder,
   };
-  const sorted = [...filtered].sort((a, b) => compareIssues(a, b, sortCtx));
+  const sorted = filtered.sort((a, b) => compareIssues(a, b, sortCtx));
 
   if (!nestingEnabled) {
-    return sorted.map((task) => ({ task, level: 0, hasChildren: false }));
+    return {
+      orderedTasks: sorted,
+      flatNodes: sorted.map((task) => ({ task, level: 0, hasChildren: false })),
+    };
   }
 
   const sortedIds = new Set(sorted.map((task) => task.id));
+  const levels = computeTaskLevels(sorted);
   const childrenMap = new Map<string | undefined, OfficeTask[]>();
   for (const task of sorted) {
-    const key = task.parentId && sortedIds.has(task.parentId) ? task.parentId : undefined;
+    const key = task.parentId ?? "__root__";
     const list = childrenMap.get(key);
     if (list) {
       list.push(task);
@@ -168,7 +196,8 @@ export function buildTaskTreeNodes({
 
   const result: FlatTaskNode[] = [];
   function walk(parentId: string | undefined, level: number) {
-    const children = childrenMap.get(parentId) ?? [];
+    const key = parentId ?? "__root__";
+    const children = childrenMap.get(key) ?? [];
     for (const task of children) {
       const kids = childrenMap.get(task.id) ?? [];
       const hasChildren = kids.length > 0;
@@ -180,30 +209,27 @@ export function buildTaskTreeNodes({
   }
   walk(undefined, 0);
 
-  return result;
-}
-
-const groupFields = {
-  status: "status",
-  priority: "priority",
-  project: "projectId",
-  assignee: "assigneeAgentProfileId",
-  parent: "parentId",
-} as const;
-
-export function partitionTasks(tasks: OfficeTask[], groupBy: TaskGroupBy) {
-  if (groupBy === "none") return new Map([["", tasks]]);
-  const groups = new Map<string, OfficeTask[]>();
-  for (const task of tasks) {
-    const key = task[groupFields[groupBy]] ?? "";
-    const group = groups.get(key);
-    if (group) group.push(task);
-    else groups.set(key, [task]);
+  const renderedIds = new Set(result.map((n) => n.task.id));
+  function appendOrphanSubtree(task: OfficeTask) {
+    if (renderedIds.has(task.id)) return;
+    const kids = childrenMap.get(task.id) ?? [];
+    const hasChildren = kids.length > 0;
+    result.push({ task, level: levels.get(task.id) ?? 0, hasChildren });
+    renderedIds.add(task.id);
+    if (hasChildren && expandedIds.has(task.id)) {
+      for (const child of kids) appendOrphanSubtree(child);
+    }
   }
-  return groups;
+  for (const task of sorted) {
+    if (!renderedIds.has(task.id) && task.parentId && !sortedIds.has(task.parentId)) {
+      appendOrphanSubtree(task);
+    }
+  }
+
+  return { orderedTasks: sorted, flatNodes: result };
 }
 
-export function useIssuesTree(opts: UseIssuesTreeOptions, groupBy: TaskGroupBy) {
+export function useTaskTree(opts: UseIssuesTreeOptions) {
   const { tasks, filters, sortField, sortDir, nestingEnabled, expandedIds } = opts;
   const meta = useAppStore((s) => s.office.meta);
 
@@ -222,28 +248,16 @@ export function useIssuesTree(opts: UseIssuesTreeOptions, groupBy: TaskGroupBy) 
   }, [meta]);
 
   return useMemo(() => {
-    const groups = Array.from(partitionTasks(tasks, groupBy), ([key, members]) => ({
-      key,
-      nodes: buildTaskTreeNodes({
-        tasks: members,
-        filters,
-        sortField,
-        sortDir,
-        nestingEnabled,
-        expandedIds,
-        statusOrder: STATUS_ORDER,
-        priorityOrder: PRIORITY_ORDER,
-      }),
-    })).filter((group) => group.nodes.length);
-    if (groupBy === "status" || groupBy === "priority") {
-      const order: Partial<Record<string, number>> =
-        groupBy === "status" ? STATUS_ORDER : PRIORITY_ORDER;
-      groups.sort(
-        (a, b) =>
-          (order[a.key] ?? Number.MAX_SAFE_INTEGER) - (order[b.key] ?? Number.MAX_SAFE_INTEGER),
-      );
-    }
-    return groups;
+    return buildTaskTree({
+      tasks,
+      filters,
+      sortField,
+      sortDir,
+      nestingEnabled,
+      expandedIds,
+      statusOrder: STATUS_ORDER,
+      priorityOrder: PRIORITY_ORDER,
+    });
   }, [
     tasks,
     filters,
@@ -251,7 +265,6 @@ export function useIssuesTree(opts: UseIssuesTreeOptions, groupBy: TaskGroupBy) 
     sortDir,
     nestingEnabled,
     expandedIds,
-    groupBy,
     STATUS_ORDER,
     PRIORITY_ORDER,
   ]);

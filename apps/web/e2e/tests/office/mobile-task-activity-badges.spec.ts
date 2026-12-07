@@ -16,9 +16,7 @@ test("Office review status stays readable in the phone task list", async ({
   expect(update.status).toBe(200);
 
   await testPage.goto("/office/tasks");
-  const row = testPage.getByRole("button", {
-    name: /Review the Windows build from the outpost patrol milestone/,
-  });
-  await expect(row.getByText("In review", { exact: true })).toBeInViewport({ ratio: 1 });
+  const row = testPage.getByTestId(`office-task-row-${task.id}`);
+  await expect(row.getByText("In Review", { exact: true })).toBeInViewport({ ratio: 1 });
   await expect(row.getByText("Live", { exact: true })).toHaveCount(0);
 });

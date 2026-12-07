@@ -1,15 +1,30 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TASKS_LIST_SORT_OPTIONS, TASKS_LIST_GROUP_OPTIONS } from "@/lib/tasks/tasks-list-options";
+import { pluginRegistry } from "@/lib/plugins/registry";
+import type { ComponentProps } from "react";
+import type { KanbanDisplayDropdown } from "@/components/kanban-display-dropdown";
 import { TasksListControls, TasksListHeaderToolbar } from "./tasks-list-controls";
 
 vi.mock("@/components/kanban-display-dropdown", () => ({
-  KanbanDisplayDropdown: () => <div data-testid="list-details-display-control" />,
+  KanbanDisplayDropdown: ({
+    section,
+    pluginFilters,
+  }: ComponentProps<typeof KanbanDisplayDropdown>) =>
+    section === "filters" ? (
+      <div>{pluginFilters?.map((filter) => filter.label).join(", ")}</div>
+    ) : (
+      <div data-testid="list-details-display-control" />
+    ),
 }));
 
 const facetOptions = [{ value: "facet:plugin:tags", label: "tasks:groupByState" }];
+const pluginId = "task-tools";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  pluginRegistry.unregisterPlugin(pluginId);
+});
 
 function openToolbarPanel(testId: string) {
   const trigger = screen.getByTestId(testId);
@@ -59,6 +74,12 @@ describe("desktop task-list facet options", () => {
 describe("shared task-list toolbar", () => {
   it("keeps view, scope filters, archive filters, and list display options together", () => {
     const onViewChange = vi.fn();
+    pluginRegistry.forPlugin(pluginId).registerTaskFilter({
+      id: "tags",
+      label: "Plugin tags",
+      getOptions: () => [{ value: "bug", label: "Bug" }],
+      matches: () => true,
+    });
     render(
       <TasksListHeaderToolbar
         archiveMode="active"
@@ -90,6 +111,9 @@ describe("shared task-list toolbar", () => {
     expect(screen.getByTestId("task-listing-filter-content").textContent).toContain("Archived");
     expect(screen.getByTestId("tasks-list-workflow-filter")).toBeTruthy();
     expect(screen.getByTestId("tasks-list-repository-filter")).toBeTruthy();
+    expect(
+      within(screen.getByTestId("task-listing-filter-content")).getByText("Plugin tags"),
+    ).toBeTruthy();
 
     fireEvent.keyDown(document, { key: "Escape" });
     openToolbarPanel("task-listing-display-button");

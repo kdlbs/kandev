@@ -14,6 +14,7 @@ const mockAppState = {
     snapshots: {} as Record<string, { tasks: Array<{ id: string; title: string }> }>,
   },
   taskPRs: { byTaskId: {} as Record<string, unknown> },
+  repositories: { itemsByWorkspaceId: {} },
 };
 
 vi.mock("@/components/state-provider", () => ({
@@ -31,6 +32,8 @@ vi.mock("@/components/gitlab/mr-task-icon", () => ({
 import { pluginRegistry } from "@/lib/plugins/registry";
 import { t } from "@/lib/i18n";
 import { KanbanCardBody, renderTaskStatusIcon } from "./kanban-card-content";
+import { KanbanCardDetailsProvider } from "./kanban-card-details-context";
+import { KanbanCardPreview } from "./kanban-card-preview";
 import type { Task } from "./kanban-card";
 
 const TASK: Task = {
@@ -110,6 +113,17 @@ describe("KanbanCardBody — secondary details", () => {
     expect(container.querySelector('[data-testid="task-repo-chip"]')?.textContent).toBe(
       "kdlbs/kandev",
     );
+  });
+
+  it("keeps the drag preview compact when card details are disabled", () => {
+    render(
+      <KanbanCardDetailsProvider value={false}>
+        <KanbanCardPreview task={{ ...TASK, description: TASK_DESCRIPTION }} />
+      </KanbanCardDetailsProvider>,
+    );
+
+    expect(screen.queryByText(TASK_DESCRIPTION)).toBeNull();
+    expect(screen.getByTestId(TITLE_TEST_ID).textContent).toBe(TASK.title);
   });
 });
 

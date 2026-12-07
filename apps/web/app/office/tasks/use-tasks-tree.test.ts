@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  buildTaskTreeNodes,
-  partitionTasks,
-  getExpandableTaskIds,
-  type FlatTaskNode,
-} from "./use-tasks-tree";
+import { buildTaskTree, getExpandableTaskIds } from "./use-tasks-tree";
 import type {
   OfficeTask,
   TaskFilterState,
@@ -63,8 +58,8 @@ function buildNodes(
   sortField: TaskSortField = "title",
   sortDir: TaskSortDir = "asc",
   filters: TaskFilterState = FILTERS,
-): FlatTaskNode[] {
-  return buildTaskTreeNodes({
+) {
+  return buildTaskTree({
     tasks,
     filters,
     sortField,
@@ -88,7 +83,7 @@ describe("office task tree", () => {
     const parent = task("parent", "Parent");
     const child = task("child", "Child", parent.id);
 
-    const nodes = buildNodes([parent, child], new Set([parent.id]));
+    const { flatNodes: nodes } = buildNodes([parent, child], new Set([parent.id]));
 
     expect(nodes.map((node) => [node.task.id, node.level, node.hasChildren])).toEqual([
       [parent.id, 0, true],
@@ -100,15 +95,16 @@ describe("office task tree", () => {
     const parent = task("parent", "Parent");
     const child = task("child", "Child", parent.id);
 
-    const nodes = buildNodes([parent, child], new Set());
+    const { orderedTasks, flatNodes: nodes } = buildNodes([parent, child], new Set());
 
     expect(nodes.map((node) => node.task.id)).toEqual([parent.id]);
+    expect(orderedTasks.map((task) => task.id)).toEqual([child.id, parent.id]);
   });
 
   it("keeps filtered orphans visible at the top level", () => {
     const child = task("child", "Child", "missing-parent");
 
-    const nodes = buildNodes([child], new Set());
+    const { flatNodes: nodes } = buildNodes([child], new Set());
 
     expect(nodes.map((node) => [node.task.id, node.level, node.hasChildren])).toEqual([
       [child.id, 0, false],
@@ -120,7 +116,7 @@ describe("office task tree", () => {
     const child = task("child", "Visible child", parent.id);
     const grandchild = task("grandchild", "Visible grandchild", child.id);
 
-    const nodes = buildTaskTreeNodes({
+    const { flatNodes: nodes } = buildTaskTree({
       tasks: [parent, child, grandchild],
       filters: { ...FILTERS, search: "Visible" },
       sortField: "title",
@@ -139,14 +135,14 @@ describe("office task tree", () => {
 
   // office.tasks.items is normalized to the canonical OfficeTaskStatus
   // vocabulary at ingestion (office-slice.ts setTasks/appendTasks/
-  // patchTaskInStore), so buildTaskTreeNodes only ever sees canonical
+  // patchTaskInStore), so buildTaskTree only ever sees canonical
   // values — coverage for the raw-backend-status case (e.g. "CREATED")
   // lives in office-tasks.test.ts instead.
   it("filters to the todo status", () => {
     const todo = task("todo-task", "Todo task", undefined, "todo");
     const done = task("done-task", "Done task", undefined, "done");
 
-    const nodes = buildNodes([todo, done], new Set(), "title", "asc", {
+    const { flatNodes: nodes } = buildNodes([todo, done], new Set(), "title", "asc", {
       ...FILTERS,
       statuses: ["todo"],
     });
@@ -159,25 +155,13 @@ describe("office task tree", () => {
     const inProgress = task("in-progress", "In progress task", undefined, "in_progress");
     const cancelled = task("cancelled", "Cancelled task", undefined, "cancelled");
 
-    const nodes = buildNodes([cancelled, inProgress, todo], new Set(), "status", "asc");
+    const { flatNodes: nodes } = buildNodes(
+      [cancelled, inProgress, todo],
+      new Set(),
+      "status",
+      "asc",
+    );
 
     expect(nodes.map((node) => node.task.id)).toEqual([todo.id, inProgress.id, cancelled.id]);
   });
-});
-
-it("partitions every project by ID before resolving the task hierarchy", () => {
-  const tasks = Array.from({ length: 50 }, (_, i) => ({
-    ...task(String(i), "Title"),
-    projectId: "project-" + i,
-  }));
-  const child = { ...task("child", "Elsewhere", "0"), projectId: tasks[49].projectId };
-  const groups = partitionTasks([...tasks, child, task("other", "Other")], "project");
-  expect(groups.size).toBe(51);
-  expect(
-    buildNodes(groups.get(tasks[49].projectId)!, new Set()).map((n) => [n.task.id, n.level]),
-  ).toEqual([
-    ["child", 0],
-    ["49", 0],
-  ]);
-  expect(groups.get("")?.map((t) => t.id)).toEqual(["other"]);
 });

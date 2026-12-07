@@ -57,7 +57,7 @@ function FilterOption({
   return (
     <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-2 text-sm hover:bg-muted/70">
       <Checkbox checked={checked} onCheckedChange={onChange} data-testid={testId} />
-      {icon}
+      {icon && <span aria-hidden="true">{icon}</span>}
       <span className="min-w-0 flex-1 truncate">{label}</span>
     </label>
   );

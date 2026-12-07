@@ -29,7 +29,7 @@ type KanbanHeaderMobileProps = {
 };
 
 const MODE_LABELS: Record<TaskListingPage, string> = {
-  kanban: "kanban:kanban",
+  kanban: "kanban:board",
   tasks: "kanban:list",
   threads: "threads:title",
 };
@@ -130,7 +130,7 @@ export function KanbanHeaderMobile({
             currentPage={currentPage}
             open={isMenuOpen}
             closeMenu={closeMenuForAction}
-            onToggleSearch={onSearchChange ? toggleSearch : undefined}
+            onToggleSearch={currentPage !== "tasks" && onSearchChange ? toggleSearch : undefined}
             isSearchOpen={isSearchOpen}
             returnFocusRef={openerRef}
           />

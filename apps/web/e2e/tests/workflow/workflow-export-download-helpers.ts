@@ -5,14 +5,16 @@ import { WorkflowSettingsPage } from "../../pages/workflow-settings-page";
 export async function openExport(page: Page, workspaceId: string, single: boolean, touch: boolean) {
   const settings = new WorkflowSettingsPage(page);
   await settings.goto(workspaceId);
-  const button = single
-    ? (await settings.findWorkflowCard("Café 雪 workflow")).getByRole("button", {
-        name: "Export",
-        exact: true,
-      })
-    : page.getByRole("button", { name: "Export All", exact: true });
-  if (touch) await button.tap();
-  else await button.click();
+  if (single) {
+    const button = (await settings.findWorkflowCard("Café 雪 workflow")).getByRole("button", {
+      name: "Export",
+      exact: true,
+    });
+    if (touch) await button.tap();
+    else await button.click();
+  } else {
+    await settings.openExportAllAction(touch);
+  }
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
   await expect(dialog.locator("textarea")).toHaveValue(/Café 雪 workflow/);

@@ -14,7 +14,7 @@ import type {
   TaskSortDir,
   TaskSortField,
 } from "@/lib/state/slices/office/types";
-import { filterOfficeTasks, getExpandableTaskIds, useIssuesTree } from "./use-tasks-tree";
+import { filterOfficeTasks, getExpandableTaskIds, useTaskTree } from "./use-tasks-tree";
 import type { OfficeTaskGroup } from "./task-grouping";
 import { OFFICE_TASK_CREATION_STATUSES } from "../components/new-task-draft";
 import { PRIORITY_LABEL_KEYS, STATUS_LABEL_KEYS } from "../lib/label-keys";
@@ -153,7 +153,7 @@ export function useTaskListRows({
   const matchingTasks = filterOfficeTasks(activeIssues, treeFilters);
   const treeNestingEnabled = nestingEnabled && groupBy !== "parent";
   const expandedIds = useExpandedTaskIds(matchingTasks, collapsedIds, treeNestingEnabled);
-  const flatNodes = useIssuesTree({
+  const { orderedTasks, flatNodes } = useTaskTree({
     tasks: activeIssues,
     filters: treeFilters,
     sortField,
@@ -161,7 +161,7 @@ export function useTaskListRows({
     nestingEnabled: treeNestingEnabled,
     expandedIds,
   });
-  return { expandedIds, filteredTasks: matchingTasks, flatNodes, treeNestingEnabled };
+  return { expandedIds, filteredTasks: orderedTasks, flatNodes, treeNestingEnabled };
 }
 
 export function useCollapsedTaskGroups(workspaceId: string | null) {

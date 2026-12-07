@@ -11,6 +11,7 @@ import {
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import { KanbanDisplayDropdown } from "@/components/kanban-display-dropdown";
 import { TaskListingToolbarControls } from "@/components/task-listing-toolbar-controls";
+import { usePluginTaskFilters } from "@/hooks/use-plugin-task-filters";
 import {
   TasksListFilters,
   TasksListScopeFields,
@@ -117,6 +118,7 @@ export function TasksListHeaderToolbar({
   onViewChange: (view: "board" | "list") => void;
 }) {
   const { t } = useTranslation();
+  const pluginTaskFilters = usePluginTaskFilters();
   const sortOptions = [
     ...TASKS_LIST_SORT_OPTIONS.map((option) => ({
       value: option.value,
@@ -140,6 +142,15 @@ export function TasksListHeaderToolbar({
         <div className="space-y-4" data-testid="tasks-list-toolbar-filters">
           <TasksListArchiveModes value={archiveMode} onChange={onArchiveModeChange} />
           <TasksListScopeFields {...filters} />
+          {pluginTaskFilters.filters.length > 0 && (
+            <KanbanDisplayDropdown
+              currentPage="tasks"
+              section="filters"
+              pluginFilters={pluginTaskFilters.filters}
+              pluginFilterSelections={pluginTaskFilters.selections}
+              onPluginFilterChange={pluginTaskFilters.setFilterSelection}
+            />
+          )}
         </div>
       }
       displayContent={

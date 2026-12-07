@@ -8,7 +8,7 @@ import {
   selectOfficeProjects,
 } from "@/lib/state/slices/office/selectors";
 import { useOfficeRefetch } from "@/hooks/use-office-refetch";
-import type { OfficeTask, OfficeTaskStatus } from "@/lib/state/slices/office/types";
+import type { OfficeTaskStatus } from "@/lib/state/slices/office/types";
 import { NewTaskDialog } from "../components/new-task-dialog";
 import { TasksToolbar } from "./tasks-toolbar";
 import { TasksContent } from "./tasks-content";
@@ -30,7 +30,6 @@ import {
   useTaskTreeExpansion,
 } from "./task-list-model";
 import { OFFICE_TASK_CREATION_STATUSES } from "../components/new-task-draft";
-import { filterOfficeTasks } from "./use-tasks-tree";
 
 function useTaskListStoreState() {
   const workspaceId = useAppStore((state) => state.workspaces.activeId);
@@ -121,17 +120,6 @@ function useTaskListActions(state: TaskListStoreState, runtime: TaskListRuntime)
     },
     [state.setTaskFilters, runtime.triggerSearch],
   );
-  const searchResultFilters = useMemo(() => ({ ...state.filters, search: "" }), [state.filters]);
-  const handleSearchResultPatch = useCallback(
-    (taskId: string, patch: Partial<OfficeTask>) => {
-      runtime.patchSearchResult(
-        taskId,
-        patch,
-        (candidate) => filterOfficeTasks([candidate], searchResultFilters).length > 0,
-      );
-    },
-    [runtime.patchSearchResult, searchResultFilters],
-  );
   const openNewTask = useCallback(
     (defaults: NewTaskDefaults) => {
       runtime.setNewTaskDefaults(defaults);
@@ -177,7 +165,6 @@ function useTaskListActions(state: TaskListStoreState, runtime: TaskListRuntime)
   return {
     handleFilterChange,
     handleSearchChange,
-    handleSearchResultPatch,
     handleAddTaskToGroup,
     handleAddTaskForStatus,
     handleNewTask,
@@ -285,7 +272,7 @@ function TaskListBody({
         onToggleExpand={runtime.handleToggleExpand}
         onToggleGroup={runtime.toggleGroup}
         agentMap={runtime.agentMap}
-        onTaskPatch={runtime.searchResults ? actions.handleSearchResultPatch : undefined}
+        onTaskPatch={runtime.searchResults ? runtime.patchSearchResult : undefined}
         selectedTaskId={peekTaskId}
         onOpenTask={openTask}
         onAddTask={actions.handleAddTaskToGroup}

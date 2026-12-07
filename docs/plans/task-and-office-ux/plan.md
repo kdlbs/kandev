@@ -326,6 +326,7 @@ See [capture and publication steps](task-08-pr-review-evidence.md).
 The web build, typecheck, lint, localization, and 229 targeted unit tests passed.
 Managed Playwright passed 153 desktop and 62 phone cases, including the targeted reruns.
 The specification and public documentation checks passed. The PR documentation validator accepted all eight work orders.
+The review follow-up passed 54 targeted unit tests, 48 desktop browser cases, and 41 phone browser cases.
 The screenshot pairs and reviewer links are recorded in work order 08 and the PR.
 
 ## Risks
