@@ -1280,6 +1280,7 @@ limits apply to each selected value, not to the combined selection.
 - On phones, use **View options** to change the display or the columns of the focused workflow.
 - In **List**, select **Display** and turn on **Show task details** to see available repository, description, pull-request, session, parent, review, and archive context in each row. This option is off by default and follows the user across devices.
 - **List** can group by **Workflow step**, **Workflow**, **Repository**, or **None**. Workflow step uses configured step names and order, such as Backlog, Work, or Review. The icon on each task still shows its runtime status, which can differ from its workflow step. Old State grouping preferences and links open workflow step grouping.
+- Select a group heading to hide or show its tasks. The count stays visible when the group is collapsed.
 - **List** can sort by updated time, created time, or title in either direction.
 - **Archived** shows archived tasks only. **All** combines active and archived tasks.
 - List page sizes are 10, 25, or 50; the default is 25.

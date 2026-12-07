@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { IconAdjustmentsHorizontal, IconPlus, IconSearch } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { Checkbox } from "@kandev/ui/checkbox";
+import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@kandev/ui/drawer";
 import { Input } from "@kandev/ui/input";
 import { Label } from "@kandev/ui/label";
@@ -11,15 +12,15 @@ import { TaskListingToolbarControls } from "@/components/task-listing-toolbar-co
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import type {
   TaskFilterState,
-  TaskViewMode,
-  TaskSortField,
-  TaskSortDir,
   TaskGroupBy,
+  TaskSortDir,
+  TaskSortField,
+  TaskViewMode,
 } from "@/lib/state/slices/office/types";
-import { TaskFilters } from "./task-filters";
-import { TaskSort } from "./task-sort";
-import { TaskGroup } from "./task-group";
 import { useTranslation } from "react-i18next";
+import { TaskFilters } from "./task-filters";
+import { TaskGroup } from "./task-group";
+import { TaskSort } from "./task-sort";
 
 type TasksToolbarProps = {
   viewMode: TaskViewMode;
@@ -67,9 +68,14 @@ function TaskDisplayControls({
   | "onShowSystemChange"
 >) {
   const { t } = useTranslation();
+  const toggleLabelClassName = controlSizingClassName(
+    "standard",
+    "flex cursor-pointer items-center gap-2 rounded-md border border-border px-3 text-sm",
+  );
+
   return (
     <div className="space-y-4" data-testid="office-task-display-controls">
-      <TaskGroup groupBy={groupBy} onGroupByChange={onGroupByChange} />
+      {viewMode === "list" && <TaskGroup groupBy={groupBy} onGroupByChange={onGroupByChange} />}
       <TaskSort
         field={sortField}
         dir={sortDir}
@@ -77,12 +83,12 @@ function TaskDisplayControls({
         onDirChange={onSortDirChange}
       />
       {viewMode === "list" && (
-        <Label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-border px-3 text-sm">
+        <Label className={toggleLabelClassName}>
           <Checkbox checked={nestingEnabled} onCheckedChange={onToggleNesting} />
           {t("office:toggleNesting")}
         </Label>
       )}
-      <Label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-border px-3 text-sm">
+      <Label className={toggleLabelClassName}>
         <Checkbox
           checked={showSystem}
           onCheckedChange={(checked) => onShowSystemChange(checked === true)}
@@ -108,6 +114,7 @@ function MobileTaskToolbarActions({
 }) {
   const { t } = useTranslation();
   const [settingsOpen, setSettingsOpen] = useState(false);
+
   return (
     <>
       <Button
@@ -118,7 +125,7 @@ function MobileTaskToolbarActions({
         className="cursor-pointer"
         onClick={onNewIssue}
       >
-        <IconPlus className="size-4" />
+        <IconPlus className="size-4" aria-hidden="true" />
       </Button>
       <Drawer open={settingsOpen} onOpenChange={setSettingsOpen}>
         <Button
@@ -130,7 +137,7 @@ function MobileTaskToolbarActions({
           className="shrink-0 cursor-pointer"
           onClick={() => setSettingsOpen(true)}
         >
-          <IconAdjustmentsHorizontal className="size-4" />
+          <IconAdjustmentsHorizontal className="size-4" aria-hidden="true" />
         </Button>
         <DrawerContent
           className="max-h-[85dvh] overflow-hidden"
@@ -159,11 +166,11 @@ function TaskSearchField({
   onChange,
 }: {
   value: string;
-  onChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
+  onChange: (event: ChangeEvent<HTMLInputElement>) => void;
 }) {
   const { t } = useTranslation();
   return (
-    <div className="relative min-w-0 flex-1 sm:max-w-[300px]">
+    <div className="relative min-w-0 flex-1 md:max-w-[300px]">
       <IconSearch className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input
         data-testid="office-task-search"
@@ -209,7 +216,7 @@ export function TasksToolbar({
   );
 
   const handleSearchInput = useCallback(
-    (event: React.ChangeEvent<HTMLInputElement>) => {
+    (event: ChangeEvent<HTMLInputElement>) => {
       const value = event.target.value;
       setSearchValue(value);
       if (debounceRef.current) clearTimeout(debounceRef.current);
@@ -233,9 +240,17 @@ export function TasksToolbar({
       onShowSystemChange={onShowSystemChange}
     />
   );
+  const activeFilterCount =
+    filters.statuses.length +
+    filters.priorities.length +
+    filters.assigneeIds.length +
+    filters.projectIds.length;
 
   return (
-    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+    <div
+      className="mb-4 flex flex-col gap-2 md:flex-row md:items-center"
+      data-testid="office-task-toolbar"
+    >
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <TaskSearchField value={searchValue} onChange={handleSearchInput} />
         {isMobile ? (
@@ -248,7 +263,7 @@ export function TasksToolbar({
           />
         ) : (
           <Button className="shrink-0 cursor-pointer" onClick={onNewIssue}>
-            <IconPlus className="mr-1 size-4" />
+            <IconPlus className="mr-1 size-4" aria-hidden="true" />
             {t("office:newTask")}
           </Button>
         )}
@@ -259,6 +274,7 @@ export function TasksToolbar({
           onViewChange={onViewModeChange}
           filterContent={filterContent}
           displayContent={displayContent}
+          filterSummary={activeFilterCount > 0 ? String(activeFilterCount) : undefined}
         />
       )}
     </div>

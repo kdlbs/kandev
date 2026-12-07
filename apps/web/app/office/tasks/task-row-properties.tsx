@@ -12,6 +12,7 @@ import {
   DrawerTitle,
   DrawerTrigger,
 } from "@kandev/ui/drawer";
+import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
 import { useTranslation } from "react-i18next";
 import {
   TaskOptimisticContextProvider,
@@ -43,23 +44,55 @@ function PropertyControl({ label, children }: { label: string; children: React.R
   );
 }
 
-function MobilePropertiesDrawer({ task, touchSized }: { task: Task; touchSized: boolean }) {
+function PropertyFields({ task, touchSized }: { task: Task; touchSized: boolean }) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
   return (
-    <Drawer open={open} onOpenChange={setOpen}>
-      <DrawerTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="size-11 shrink-0 cursor-pointer"
-          aria-label={`${t("task:properties")}: ${task.title}`}
-          data-testid={`office-task-row-properties-${task.id}`}
-        >
-          <IconAdjustmentsHorizontal className="size-4 -translate-y-1.5" aria-hidden="true" />
-        </Button>
-      </DrawerTrigger>
+    <>
+      <PropertyControl label={t("office:priority")}>
+        <PriorityPicker
+          task={task}
+          allowNone
+          touchSized={touchSized}
+          triggerClassName="w-full justify-between"
+        />
+      </PropertyControl>
+      <PropertyControl label={t("office:project")}>
+        <ProjectPicker task={task} touchSized={touchSized} />
+      </PropertyControl>
+    </>
+  );
+}
+
+function CompactProperties({ task, touchSized }: { task: Task; touchSized: boolean }) {
+  const { t } = useTranslation();
+  const trigger = (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      className={cn("shrink-0 cursor-pointer", touchSized && "size-11")}
+      aria-label={`${t("task:properties")}: ${task.title}`}
+      data-testid={`office-task-row-properties-${task.id}`}
+    >
+      <IconAdjustmentsHorizontal
+        className={cn("size-4", touchSized && "-translate-y-1.5")}
+        aria-hidden="true"
+      />
+    </Button>
+  );
+  if (!touchSized) {
+    return (
+      <Popover>
+        <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+        <PopoverContent align="end" className="w-56 space-y-3" aria-label={t("task:properties")}>
+          <PropertyFields task={task} touchSized={false} />
+        </PopoverContent>
+      </Popover>
+    );
+  }
+  return (
+    <Drawer>
+      <DrawerTrigger asChild>{trigger}</DrawerTrigger>
       <DrawerContent
         className="max-h-[80dvh] pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
         data-testid={`office-task-row-properties-drawer-${task.id}`}
@@ -82,17 +115,7 @@ function MobilePropertiesDrawer({ task, touchSized }: { task: Task; touchSized: 
           </DrawerClose>
         </DrawerHeader>
         <div className="flex flex-col gap-3 px-4 pb-2" data-vaul-no-drag>
-          <PropertyControl label={t("office:priority")}>
-            <PriorityPicker
-              task={task}
-              allowNone
-              touchSized={touchSized}
-              triggerClassName="w-full justify-between"
-            />
-          </PropertyControl>
-          <PropertyControl label={t("office:project")}>
-            <ProjectPicker task={task} touchSized={touchSized} />
-          </PropertyControl>
+          <PropertyFields task={task} touchSized />
         </div>
       </DrawerContent>
     </Drawer>
@@ -103,13 +126,13 @@ export function TaskRowProperties({
   task,
   onTaskPatch,
   touchSized,
-  mobile = false,
+  compact = false,
   wideColumns,
 }: {
   task: OfficeTask;
   onTaskPatch?: (taskId: string, patch: Partial<OfficeTask>) => void;
   touchSized: boolean;
-  mobile?: boolean;
+  compact?: boolean;
   wideColumns?: boolean;
 }) {
   const mappedTask = useMemo(() => mapOfficeTaskToTask(task), [task]);
@@ -138,15 +161,15 @@ export function TaskRowProperties({
   return (
     <div
       className={cn(
-        mobile ? "shrink-0" : "flex shrink-0 items-center gap-1",
-        !mobile && wideColumns && TASK_ROW_WIDE_CONTENTS,
+        compact ? "shrink-0" : "flex shrink-0 items-center gap-1",
+        !compact && wideColumns && TASK_ROW_WIDE_CONTENTS,
       )}
       onClick={(event) => event.stopPropagation()}
       onKeyDown={(event) => event.stopPropagation()}
     >
       <TaskOptimisticContextProvider value={context}>
-        {mobile ? (
-          <MobilePropertiesDrawer task={optimisticTask} touchSized={touchSized} />
+        {compact ? (
+          <CompactProperties task={optimisticTask} touchSized={touchSized} />
         ) : (
           <>
             <div

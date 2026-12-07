@@ -2,24 +2,27 @@
 
 import type { FlatTaskNode } from "./use-tasks-tree";
 import type {
-  TaskViewMode,
   OfficeTask,
   OfficeTaskStatus,
+  TaskFilterState,
   TaskGroupBy,
+  TaskViewMode,
 } from "@/lib/state/slices/office/types";
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { useAppStore } from "@/components/state-provider";
+import { TaskListRows } from "@/components/task-list-layout";
+import { EmptyState } from "../components/shared/empty-state";
 import { TaskRow } from "./task-row";
 import { FALLBACK_COLUMNS, TaskBoard } from "./task-board";
 import { MobileTaskBoard } from "./mobile-task-board";
 import { TaskGroupedList } from "./task-grouped-list";
 import type { OfficeTaskGroup } from "./task-grouping";
-import { EmptyState } from "../components/shared/empty-state";
 import { useTranslation } from "react-i18next";
-import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
-import { useAppStore } from "@/components/state-provider";
 
-type IssuesContentProps = {
+type TasksContentProps = {
   viewMode: TaskViewMode;
   isLoading: boolean;
+  filters: TaskFilterState;
   flatNodes: FlatTaskNode[];
   filteredTasks: OfficeTask[];
   expandedIds: Set<string>;
@@ -55,16 +58,17 @@ function IssueListView({
   onTaskPatch?: (taskId: string, patch: Partial<OfficeTask>) => void;
 }) {
   const { t } = useTranslation();
-  if (flatNodes.length === 0)
+  if (flatNodes.length === 0) {
     return (
       <EmptyState
         message={t("office:noTasksFound")}
         description={t("office:createATaskOrLetAgents")}
       />
     );
+  }
 
   return (
-    <div className="divide-y divide-border/70">
+    <TaskListRows>
       {flatNodes.map((node) => (
         <TaskRow
           key={node.task.id}
@@ -79,7 +83,7 @@ function IssueListView({
           onTaskPatch={onTaskPatch}
         />
       ))}
-    </div>
+    </TaskListRows>
   );
 }
 
@@ -91,6 +95,7 @@ function resolveAgent(task: OfficeTask, agentMap: Map<string, string>): string |
 export function TasksContent({
   viewMode,
   isLoading,
+  filters,
   flatNodes,
   filteredTasks,
   expandedIds,
@@ -106,11 +111,10 @@ export function TasksContent({
   onOpenTask,
   onAddTask,
   onAddTaskForStatus,
-}: IssuesContentProps) {
+}: TasksContentProps) {
   const { t } = useTranslation();
   const { isMobile } = useResponsiveBreakpoint();
   const meta = useAppStore((state) => state.office.meta);
-  const statusFilters = useAppStore((state) => state.office.tasks.filters.statuses);
   if (isLoading) return <EmptyState message={t("office:loadingTasks")} />;
 
   if (viewMode === "board") {
@@ -124,8 +128,8 @@ export function TasksContent({
           label: t(column.labelKey),
         }));
     const columns =
-      statusFilters.length > 0
-        ? allColumns.filter((column) => statusFilters.includes(column.status))
+      filters.statuses.length > 0
+        ? allColumns.filter((column) => filters.statuses.includes(column.status))
         : allColumns;
 
     if (isMobile) {
@@ -151,7 +155,7 @@ export function TasksContent({
   }
 
   if (groupBy !== "none") {
-    if (flatNodes.length === 0) {
+    if (groups.length === 0) {
       return (
         <EmptyState
           message={t("office:noTasksFound")}

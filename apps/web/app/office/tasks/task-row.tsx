@@ -5,6 +5,7 @@ import { IconChevronRight, IconLoader2 } from "@tabler/icons-react";
 import { cn, formatRelativeTime } from "@/lib/utils";
 import { CompositorSpin } from "@kandev/ui/compositor-spin";
 import { useAppStore } from "@/components/state-provider";
+import { TaskListChip, TaskListRow, TaskListRowTitle } from "@/components/task-list-layout";
 import { selectOfficeTaskIsRunning } from "@/lib/state/slices/office/selectors";
 import type { OfficeTask } from "@/lib/state/slices/office/types";
 import { StatusIcon } from "./status-icon";
@@ -34,14 +35,9 @@ function TaskLabelChip({
   const name = typeof label === "string" ? label : label.name;
   const color = typeof label === "string" ? undefined : label.color;
   return (
-    <span
+    <TaskListChip
       data-testid={testId}
-      className={cn(
-        "inline-flex min-w-0 items-center truncate rounded-full border border-border/80 bg-background/70 font-medium text-foreground/80",
-        compact
-          ? "max-w-24 shrink gap-1 px-1 py-0 text-[10px] leading-4"
-          : "max-w-28 shrink-0 gap-1.5 px-1.5 py-0.5 text-[11px]",
-      )}
+      className={compact ? "max-w-24 shrink gap-1 px-1 py-0 text-[10px]" : "max-w-28 shrink-0"}
     >
       <span
         className={cn("size-1.5 shrink-0 rounded-full", !color && "bg-muted-foreground/60")}
@@ -50,7 +46,7 @@ function TaskLabelChip({
         aria-hidden="true"
       />
       <span className="min-w-0 truncate">{name}</span>
-    </span>
+    </TaskListChip>
   );
 }
 
@@ -150,13 +146,13 @@ function TaskRowStatus({ task, compact = false }: { task: OfficeTask; compact?: 
 function TaskOpenButton({
   task,
   selected,
-  isMobile,
+  compact,
   isRunning,
   onTaskOpen,
 }: {
   task: OfficeTask;
   selected: boolean;
-  isMobile: boolean;
+  compact: boolean;
   isRunning: boolean;
   onTaskOpen: () => void;
 }) {
@@ -166,8 +162,8 @@ function TaskOpenButton({
       type="button"
       data-office-task-open={task.id}
       className={cn(
-        "flex min-h-6 min-w-0 flex-1 cursor-pointer items-center gap-2 truncate bg-transparent p-0 text-left font-medium",
-        isMobile && "min-h-11 flex-col items-stretch justify-center gap-0",
+        "flex min-h-6 min-w-0 flex-1 cursor-pointer items-center gap-2 bg-transparent p-0 text-left max-md:min-h-11",
+        compact && "flex-col items-stretch justify-center gap-0",
       )}
       aria-pressed={selected}
       onClick={(event) => {
@@ -175,9 +171,9 @@ function TaskOpenButton({
         onTaskOpen();
       }}
     >
-      {isMobile ? (
+      {compact ? (
         <span className="flex min-h-0 min-w-0 flex-1 flex-col justify-center leading-tight">
-          <span className="block truncate text-[13px] leading-5">{task.title}</span>
+          <TaskListRowTitle title={task.title}>{task.title}</TaskListRowTitle>
           <span className="flex min-w-0 items-center gap-1">
             <TaskRowStatus task={task} compact />
             {isRunning && <ExecutionIndicator status={task.status} isRunning />}
@@ -190,9 +186,9 @@ function TaskOpenButton({
           </span>
         </span>
       ) : (
-        <span className="min-w-0 flex-1 truncate">{task.title}</span>
+        <TaskListRowTitle title={task.title}>{task.title}</TaskListRowTitle>
       )}
-      {!isMobile && (
+      {!compact && (
         <>
           <span className="shrink-0 font-mono text-xs font-normal text-muted-foreground">
             {task.identifier}
@@ -210,7 +206,7 @@ function TaskOpenButton({
 
 function TaskRowContent({
   task,
-  isMobile,
+  compact,
   grouped,
   isRunning,
   selected,
@@ -220,7 +216,7 @@ function TaskRowContent({
   onTaskPatch,
 }: {
   task: OfficeTask;
-  isMobile: boolean;
+  compact: boolean;
   grouped: boolean;
   isRunning: boolean;
   selected: boolean;
@@ -229,22 +225,22 @@ function TaskRowContent({
   onTaskOpen: () => void;
   onTaskPatch?: (taskId: string, patch: Partial<OfficeTask>) => void;
 }) {
-  if (isMobile) {
+  if (compact) {
     return (
       <div className="flex min-w-0 flex-1 items-center gap-1">
         <div className="flex min-w-0 flex-1 items-center gap-2">
-          <div className="flex h-11 w-4 shrink-0 items-start justify-center pt-2">
+          <div className="flex w-4 shrink-0 items-start justify-center self-start pt-0.5 max-md:pt-2">
             <RunningStatus task={task} isRunning={isRunning} />
           </div>
           <TaskOpenButton
             task={task}
             selected={selected}
-            isMobile
+            compact
             isRunning={isRunning}
             onTaskOpen={onTaskOpen}
           />
         </div>
-        <TaskRowProperties task={task} onTaskPatch={onTaskPatch} touchSized mobile />
+        <TaskRowProperties task={task} onTaskPatch={onTaskPatch} touchSized={touchSized} compact />
       </div>
     );
   }
@@ -252,7 +248,7 @@ function TaskRowContent({
   return (
     <div
       className={cn(
-        "flex min-w-0 flex-1 items-center gap-2",
+        "flex min-w-0 flex-1 flex-wrap items-center gap-2",
         grouped && TASK_ROW_WIDE_GRID,
         grouped && TASK_ROW_WIDE_GRID_COLUMNS,
       )}
@@ -260,7 +256,7 @@ function TaskRowContent({
       <div
         data-testid={`office-task-row-column-title-${task.id}`}
         className={cn(
-          "flex min-w-0 flex-1 items-center gap-2",
+          "flex min-w-0 flex-[1_1_12rem] items-center gap-2",
           grouped && "@min-[64rem]:pl-[var(--office-task-row-indent)]",
         )}
       >
@@ -268,7 +264,7 @@ function TaskRowContent({
         <TaskOpenButton
           task={task}
           selected={selected}
-          isMobile={false}
+          compact={false}
           isRunning={isRunning}
           onTaskOpen={onTaskOpen}
         />
@@ -334,8 +330,10 @@ export function TaskRow({
   onTaskPatch?: (taskId: string, patch: Partial<OfficeTask>) => void;
 }) {
   const router = useRouter();
-  const { isMobile, isFinePointer } = useResponsiveBreakpoint();
+  const { isMobile, isFinePointer, isFullDesktop } = useResponsiveBreakpoint();
   const touchSized = isMobile || !isFinePointer;
+  const compact = !isFullDesktop || Boolean(selectedTaskId);
+  const indent = compact ? Math.min(level, 2) * 16 : level * 24;
   const isRunning = useAppStore((state) => selectOfficeTaskIsRunning(state, task));
   const selected = selectedTaskId === task.id;
   const handleClick = () => {
@@ -344,19 +342,17 @@ export function TaskRow({
   };
 
   return (
-    <div
+    <TaskListRow
       data-office-task-id={task.id}
       data-testid={`office-task-row-${task.id}`}
       className={cn(
-        "flex min-h-10 items-center gap-2 px-4 py-1.5 text-sm transition-colors hover:bg-muted/40",
-        isMobile && "min-h-12 gap-2 px-3 py-1",
         grouped && "@min-[64rem]:!pl-4",
         selected && "bg-muted ring-1 ring-inset ring-primary/40",
       )}
       style={
         {
-          paddingLeft: `${isMobile ? 12 + Math.min(level, 2) * 16 : 16 + level * 24}px`,
-          "--office-task-row-indent": `${level * 24}px`,
+          paddingLeft: `${(isMobile ? 12 : 16) + indent}px`,
+          "--office-task-row-indent": `${indent}px`,
         } as React.CSSProperties
       }
       data-selected={selected || undefined}
@@ -379,7 +375,7 @@ export function TaskRow({
       />
       <TaskRowContent
         task={task}
-        isMobile={isMobile}
+        compact={compact}
         grouped={grouped}
         isRunning={isRunning}
         selected={selected}
@@ -388,6 +384,6 @@ export function TaskRow({
         onTaskOpen={handleClick}
         onTaskPatch={onTaskPatch}
       />
-    </div>
+    </TaskListRow>
   );
 }

@@ -12,7 +12,7 @@ requirements:
 
 | Requirement | Design section |
 | --- | --- |
-| `REQ-UI-TASK-VIEW-CONTROLS-001` | [Toolbar and navigation](#toolbar-and-navigation) |
+| `REQ-UI-TASK-VIEW-CONTROLS-001` | [Toolbar and navigation](#toolbar-and-navigation), [Task list presentation](#task-list-presentation) |
 | `REQ-UI-TASK-VIEW-CONTROLS-002` | [Card presentation](#card-presentation) |
 
 ## Toolbar and navigation
@@ -43,6 +43,14 @@ List owns its archive and repository actions. Retain active plugin filters on el
 On phones, `KanbanHeaderMobile` and `MobileMenuSheet` own view settings and one sheet scroll region.
 Reuse their labeled controls and safe-area handling. Keep search readable and selectable.
 The Office presentation and its grouping rules are in [Office task browsing and details](../../office/system-design/task-workspace.md).
+
+## Task list presentation
+
+Regular and Office List share the row frame, title, separators, and group headings.
+Headings show a disclosure control and count. Each surface owns its group identity and collapse state.
+Regular List keeps collapse local to the current list. It keeps its task metadata, archive actions, and rich details preference.
+Desktop rows can show two lines of title text. Phone rows use one title line to keep the list compact.
+The row reserves space for the title and keeps actions reachable at narrow widths.
 
 ## Card presentation
 

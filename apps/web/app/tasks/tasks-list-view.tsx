@@ -3,7 +3,7 @@
 import type { TasksListArchiveMode } from "@/lib/tasks/tasks-list-query";
 import type { DeleteTaskParams } from "@/lib/api/domains/kanban-api";
 
-import { useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import type { PaginationState } from "@tanstack/react-table";
 import { Button } from "@kandev/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
@@ -11,6 +11,7 @@ import { IconArchive, IconArchiveOff, IconLoader, IconTrash } from "@tabler/icon
 import { TaskArchiveConfirmation } from "@/components/task/task-archive-confirmation";
 import { cleanupSharesParentWorkspace } from "@/components/task/task-cleanup-summary";
 import { TaskDeleteConfirmDialog } from "@/components/task/task-delete-confirm-dialog";
+import { TaskListGroupHeader, TaskListRow, TaskListRows } from "@/components/task-list-layout";
 import { type Repository, type Task } from "@/lib/types/http";
 import { isTaskInFlight } from "@/lib/ui/state-icons";
 import { formatRelativeTime } from "@/lib/utils";
@@ -242,7 +243,7 @@ function TaskRows({
   }
 
   return (
-    <div className="space-y-5" data-testid="tasks-list">
+    <div className="min-w-0 space-y-3" data-testid="tasks-list">
       {sections.map((section) => (
         <TaskListSectionView
           key={section.key}
@@ -305,7 +306,7 @@ function flattenTaskTree(nodes: TaskTreeNode[]): TaskTreeNode[] {
   return nodes.flatMap((node) => [node, ...flattenTaskTree(node.children)]);
 }
 
-function TaskListRow({
+function RegularTaskRow({
   task,
   level,
   repositories,
@@ -334,12 +335,12 @@ function TaskListRow({
   const isArchived = !!task.archived_at;
 
   return (
-    <div
+    <TaskListRow
       role="button"
       tabIndex={0}
       data-testid="tasks-list-row"
       data-level={level}
-      className="grid min-h-12 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-2 text-sm transition-colors hover:bg-muted/60 cursor-pointer"
+      className="grid cursor-pointer grid-cols-[minmax(0,1fr)_auto]"
       onClick={() => onRowClick(task)}
       onKeyDown={(event) => {
         if (event.target !== event.currentTarget) return;
@@ -356,7 +357,7 @@ function TaskListRow({
         parentTasks={parentTasks}
         showTaskDetails={showTaskDetails}
       />
-      <div className="flex items-center justify-between gap-3 md:justify-end">
+      <div className="flex items-center justify-end gap-2">
         <span className="hidden text-xs text-muted-foreground sm:inline">
           {formatRelativeTime(task.updated_at)}
         </span>
@@ -373,7 +374,7 @@ function TaskListRow({
           onDelete={onDelete}
         />
       </div>
-    </div>
+    </TaskListRow>
   );
 }
 
@@ -398,38 +399,53 @@ function TaskListSectionView({
   onDelete: (taskId: string, opts?: DeleteTaskParams) => Promise<void>;
   onRowClick: (task: Task) => void;
 }) {
+  const { isMobile, isFinePointer } = useResponsiveBreakpoint();
+  const [collapsed, setCollapsed] = useState(false);
+  const contentId = useId();
   const rows = flattenTaskTree(section.nodes);
   return (
-    <section className="space-y-2" data-testid="tasks-list-section">
+    <section className="min-w-0" data-testid="tasks-list-section">
       {section.title && (
-        <div className="flex items-center gap-2 px-1 text-xs font-semibold uppercase tracking-normal text-muted-foreground">
-          {section.color && (
-            <span
-              className="h-2 w-2 shrink-0 rounded-full"
-              style={{ backgroundColor: section.color }}
-            />
-          )}
-          <span>{section.title}</span>
-          <span className="text-muted-foreground/70">{rows.length}</span>
-        </div>
+        <TaskListGroupHeader
+          label={section.title}
+          count={rows.length}
+          icon={
+            section.color && (
+              <span
+                aria-hidden="true"
+                className="size-2 shrink-0 rounded-full"
+                style={{ backgroundColor: section.color }}
+              />
+            )
+          }
+          touchSized={isMobile || !isFinePointer}
+          toggleProps={{
+            "aria-label": section.title,
+            "aria-expanded": !collapsed,
+            "aria-controls": contentId,
+            "data-testid": "tasks-list-group-toggle",
+            onClick: () => setCollapsed((state) => !state),
+          }}
+        />
       )}
-      <div className="rounded-lg border border-border divide-y divide-border overflow-hidden">
-        {rows.map(({ task, level }) => (
-          <TaskListRow
-            key={task.id}
-            task={task}
-            level={level}
-            repositories={repositories}
-            parentTasks={parentTasks}
-            showTaskDetails={showTaskDetails}
-            deletingTaskId={deletingTaskId}
-            onArchive={onArchive}
-            onUnarchive={onUnarchive}
-            onDelete={onDelete}
-            onRowClick={onRowClick}
-          />
-        ))}
-      </div>
+      <TaskListRows id={contentId} hidden={collapsed}>
+        {!collapsed &&
+          rows.map(({ task, level }) => (
+            <RegularTaskRow
+              key={task.id}
+              task={task}
+              level={level}
+              repositories={repositories}
+              parentTasks={parentTasks}
+              showTaskDetails={showTaskDetails}
+              deletingTaskId={deletingTaskId}
+              onArchive={onArchive}
+              onUnarchive={onUnarchive}
+              onDelete={onDelete}
+              onRowClick={onRowClick}
+            />
+          ))}
+      </TaskListRows>
     </section>
   );
 }

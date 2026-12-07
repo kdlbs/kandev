@@ -63,7 +63,7 @@ Open **Tasks** and choose **Board** or **List** with the toolbar icons. Use **Fi
 
 Use **Display** to set grouping, sorting, and nesting. The browser remembers these choices and your view for each workspace. **Show system tasks** includes internal work such as channel tasks. On a phone, tap **View settings** to find these controls.
 
-In **List**, each shaded group heading shows a count of loaded tasks. Subtasks nest under a parent in the same group. Wide grouped lists align priority, project, and label chips in columns. Edit priority or project in the desktop row or tap its **Properties** icon on a phone. Use the plus button in a group heading to carry its priority or project into the creation dialog.
+In **List**, each shaded group heading shows a count of loaded tasks. Select the heading to hide or show its tasks. Subtasks nest under a parent in the same group. Wide grouped lists align priority, project, and label chips in columns. When the task preview is open or you are on a phone, use the row's **Properties** icon to edit priority or project. Use the plus button in a group heading to carry its priority or project into the creation dialog.
 
 ![Office task board grouping customer portal tasks into Todo, In Progress, and In Review status columns](../screenshots/office-task-board.png)
 

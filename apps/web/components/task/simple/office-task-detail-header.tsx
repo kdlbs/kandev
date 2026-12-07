@@ -49,7 +49,7 @@ export function OfficeTaskDetailHeader({
   if (surface !== "peek" && !isMobile && !onClose) return null;
 
   return (
-    <header className="shrink-0 bg-background px-4 py-2 md:px-6">
+    <header className="min-w-0 shrink-0 bg-background px-4 py-2 md:px-6">
       {surface === "peek" ? (
         <PeekHeader task={task} onClose={close} touchSized={touchSized} />
       ) : (
@@ -155,10 +155,12 @@ function PeekHeader({
   const { t } = useTranslation();
   return (
     <div
-      className="mb-2 flex min-h-8 items-center justify-between gap-3"
+      className="mb-2 flex min-h-8 min-w-0 items-center justify-between gap-3"
       data-testid="office-task-peek-header"
     >
-      <span className="truncate font-mono text-xs text-muted-foreground">{task.identifier}</span>
+      <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
+        {task.identifier}
+      </span>
       <div className="flex shrink-0 items-center gap-1">
         <Link
           href={`/office/tasks/${encodeURIComponent(task.id)}`}

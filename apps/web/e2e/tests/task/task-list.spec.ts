@@ -231,6 +231,20 @@ test.describe("Task List", () => {
     await expect
       .poll(() => taskRowTitles(testPage))
       .toEqual(["Duplicate group Alpha", "Duplicate group Beta"]);
+
+    const firstGroup = sections
+      .nth(0)
+      .getByRole("button", { name: "Duplicate Group", exact: true });
+    await expect(firstGroup).toHaveAttribute("aria-expanded", "true");
+    await firstGroup.press("Enter");
+    await expect(firstGroup).toHaveAttribute("aria-expanded", "false");
+    await expect(firstGroup).toBeFocused();
+    await expect(testPage.getByTestId("tasks-list-row-title")).toHaveText(["Duplicate group Beta"]);
+    await firstGroup.press("Space");
+    await expect(testPage.getByTestId("tasks-list-row-title")).toHaveText([
+      "Duplicate group Alpha",
+      "Duplicate group Beta",
+    ]);
   });
 
   test("cold list groups by configured steps across workflows", async ({

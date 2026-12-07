@@ -9,13 +9,15 @@ test.describe("Office task detail on mobile", () => {
     officeSeed,
     seedData,
   }) => {
+    const taskTitle = `Mobile ${"W".repeat(53)}`;
+    const taskDescription = `This description uses the full task content width. ${"B".repeat(900)}`;
     const task = await apiClient.createTaskWithAgent(
       officeSeed.workspaceId,
-      "Mobile Full Width Task",
+      taskTitle,
       seedData.agentProfileId,
       {
         workflow_id: officeSeed.workflowId,
-        description: "This description uses the full task content width.",
+        description: taskDescription,
         start_agent: false,
       },
     );
@@ -31,7 +33,7 @@ test.describe("Office task detail on mobile", () => {
 
     await expect(testPage).toHaveURL(new RegExp(`/office/tasks/${task.id}$`));
     const title = testPage.getByTestId("office-task-title");
-    await expect(title).toHaveText("Mobile Full Width Task");
+    await expect(title).toHaveText(taskTitle);
     await expect(title).toHaveCount(1);
     const body = testPage.getByTestId("office-task-body-content");
     const statusSummary = body.getByTestId("office-task-status-summary");
@@ -44,9 +46,29 @@ test.describe("Office task detail on mobile", () => {
     const propertiesTrigger = statusSummary.getByTestId("office-task-properties-trigger");
     await expect(propertiesTrigger).toBeVisible();
     expect((await propertiesTrigger.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
-    await expect(testPage.getByTestId("office-task-description")).toContainText(
-      "This description uses the full task content width.",
-    );
+    const description = testPage.getByTestId("office-task-description");
+    await expect(description).toHaveText(taskDescription);
+    const [titleMetrics, descriptionMetrics] = await Promise.all([
+      title.evaluate((element) => ({
+        clientWidth: element.clientWidth,
+        height: element.getBoundingClientRect().height,
+        scrollWidth: element.scrollWidth,
+      })),
+      description.evaluate((element) => ({
+        clientWidth: element.clientWidth,
+        height: element.getBoundingClientRect().height,
+        scrollWidth: element.scrollWidth,
+      })),
+    ]);
+    expect(titleMetrics.scrollWidth).toBeLessThanOrEqual(titleMetrics.clientWidth);
+    expect(titleMetrics.height).toBeGreaterThan(40);
+    expect(descriptionMetrics.scrollWidth).toBeLessThanOrEqual(descriptionMetrics.clientWidth);
+    expect(descriptionMetrics.height).toBeGreaterThan(100);
+    const bodyWidth = await body.evaluate((element) => ({
+      clientWidth: element.clientWidth,
+      scrollWidth: element.scrollWidth,
+    }));
+    expect(bodyWidth.scrollWidth).toBeLessThanOrEqual(bodyWidth.clientWidth);
 
     const advancedActions = testPage.getByTestId("office-task-advanced-actions");
     await expect(advancedActions).toBeVisible();
@@ -100,7 +122,7 @@ test.describe("Office task detail on mobile", () => {
     await expect(title).toBeVisible();
 
     await testPage.reload();
-    await expect(testPage.getByTestId("office-task-title")).toHaveText("Mobile Full Width Task");
+    await expect(testPage.getByTestId("office-task-title")).toHaveText(taskTitle);
     await propertiesTrigger.tap();
     await expect(priorityTrigger).toContainText(/High/i);
   });

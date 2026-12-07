@@ -319,13 +319,21 @@ test.describe("Tasks (Issues)", () => {
     apiClient,
     officeSeed,
   }) => {
-    const task = await apiClient.createTask(officeSeed.workspaceId, "Wide Peek Focus Task", {
+    const title = `Wide ${"W".repeat(54)}`;
+    const description = `Long detail text ${"B".repeat(2400)}`;
+    const task = await apiClient.createTask(officeSeed.workspaceId, title, {
       workflow_id: officeSeed.workflowId,
+      description,
     });
 
+    await testPage.setViewportSize({ width: 1600, height: 900 });
     await testPage.goto("/office/tasks");
     const row = testPage.getByTestId(`office-task-row-${task.id}`);
     await expect(row).toBeVisible({ timeout: 10_000 });
+    const sourceTitle = row.getByText(title, { exact: true });
+    await expect(sourceTitle).toBeVisible();
+    expect((await requireBox(sourceTitle, "source row title")).width).toBeGreaterThanOrEqual(100);
+    await expectLocatorContainedBy(sourceTitle, row, "source row title");
     await row.scrollIntoViewIfNeeded();
     await row.focus();
     const main = testPage.locator('main[data-office-route="/office/tasks"]');
@@ -339,14 +347,64 @@ test.describe("Tasks (Issues)", () => {
     await expect(testPage).toHaveURL(new RegExp(`/office/tasks\\?peek=${task.id}$`));
     const pane = testPage.getByTestId("office-task-peek-panel");
     await expect(pane).toBeVisible();
+    const [rowBox, paneBox] = await Promise.all([
+      requireBox(row, "source task row"),
+      requireBox(pane, "task detail pane"),
+    ]);
+    expect(rowBox.x + rowBox.width).toBeLessThanOrEqual(paneBox.x + 1);
     await expect(testPage.getByTestId("office-task-open-full")).toHaveAttribute(
       "href",
       `/office/tasks/${task.id}`,
     );
     const paneTitle = pane.getByTestId("office-task-title");
-    await expect(paneTitle).toHaveText("Wide Peek Focus Task");
+    await expect(paneTitle).toHaveText(title);
     await expect(paneTitle).toHaveCount(1);
     await expect(pane.getByTestId("office-task-properties-trigger")).toBeVisible();
+    const body = pane.getByTestId("office-task-body-content");
+    const bodyBox = await requireBox(body, "task detail scroll area");
+    expect(bodyBox.x).toBeGreaterThanOrEqual(paneBox.x - 1);
+    expect(bodyBox.x + bodyBox.width).toBeLessThanOrEqual(paneBox.x + paneBox.width + 1);
+    await expectLocatorContainedBy(paneTitle, body, "detail title");
+    const detailDescription = pane.getByTestId("office-task-description");
+    await expect(detailDescription).toContainText(description);
+    const [titleMetrics, descriptionMetrics] = await Promise.all([
+      paneTitle.evaluate((element) => ({
+        clientWidth: element.clientWidth,
+        height: element.getBoundingClientRect().height,
+        scrollWidth: element.scrollWidth,
+      })),
+      detailDescription.evaluate((element) => ({
+        clientWidth: element.clientWidth,
+        height: element.getBoundingClientRect().height,
+        scrollWidth: element.scrollWidth,
+      })),
+    ]);
+    expect(titleMetrics.scrollWidth).toBeLessThanOrEqual(titleMetrics.clientWidth);
+    expect(titleMetrics.height).toBeGreaterThan(40);
+    expect(descriptionMetrics.scrollWidth).toBeLessThanOrEqual(descriptionMetrics.clientWidth);
+    expect(descriptionMetrics.height).toBeGreaterThan(100);
+    const bodyWidth = await body.evaluate((element) => ({
+      clientWidth: element.clientWidth,
+      scrollWidth: element.scrollWidth,
+    }));
+    expect(bodyWidth.scrollWidth).toBeLessThanOrEqual(bodyWidth.clientWidth);
+
+    const rowProperties = row.getByTestId(`office-task-row-properties-${task.id}`);
+    await rowProperties.click();
+    const propertiesDialog = testPage.getByRole("dialog", { name: "Properties" });
+    await expect(propertiesDialog).toBeVisible();
+    await expect(propertiesDialog.getByTestId("priority-picker-trigger")).toBeVisible();
+    await expect(propertiesDialog.getByTestId("project-picker-trigger")).toBeVisible();
+    await testPage.keyboard.press("Escape");
+    await expect(propertiesDialog).toBeHidden();
+    await expect(pane).toBeVisible();
+
+    const mainScrollBeforeDetailScroll = await main.evaluate((element) => element.scrollTop);
+    await body.evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
+    expect(await body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+    await expect(main).toHaveJSProperty("scrollTop", mainScrollBeforeDetailScroll);
 
     await testPage.getByTestId("office-task-peek-close").click();
     await expect(testPage).toHaveURL(/\/office\/tasks$/);

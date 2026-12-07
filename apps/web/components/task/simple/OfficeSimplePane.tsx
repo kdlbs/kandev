@@ -536,7 +536,7 @@ export function OfficeSimplePane({
 
   return (
     <ActiveSessionRefProvider>
-      <div className="flex h-full min-h-0 flex-col" data-testid="office-simple-task-detail">
+      <div className="flex h-full min-h-0 min-w-0 flex-col" data-testid="office-simple-task-detail">
         <OfficeTaskDetailHeader
           task={task}
           isMobile={isMobile}
@@ -544,12 +544,12 @@ export function OfficeSimplePane({
           surface={surface}
           onClose={onClose}
         />
-        <div className="flex min-h-0 flex-1">
+        <div className="flex min-h-0 min-w-0 flex-1">
           <div
             ref={setScrollParent}
             data-selection-dock-host=""
             data-testid="office-task-body-content"
-            className="flex-1 min-w-0 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:p-6"
+            className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:p-6"
           >
             <TaskTitleEditable taskId={task.id} title={task.title} />
             <OfficeTaskDetailMetadata
@@ -593,7 +593,7 @@ export function OfficeSimplePane({
             />
           </div>
           {!isMobile && surface !== "peek" && (
-            <div className="w-80 shrink-0 overflow-y-auto border-l border-border p-4">
+            <div className="min-h-0 w-80 shrink-0 overflow-y-auto border-l border-border p-4">
               <TaskProperties task={task} touchSized={touchSized} />
             </div>
           )}

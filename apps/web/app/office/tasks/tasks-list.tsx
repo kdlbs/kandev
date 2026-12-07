@@ -67,16 +67,16 @@ function TasksListLayout({
 }) {
   return (
     <div
-      className={peekTaskId ? "flex h-full min-h-0" : undefined}
+      className={peekTaskId ? "flex h-full min-h-0 min-w-0" : undefined}
       data-testid={peekTaskId ? "office-task-list-peek-layout" : undefined}
     >
       <section
-        className={taskListSurfaceClass(peekTaskId, isFullDesktop)}
+        className={`min-w-0 ${taskListSurfaceClass(peekTaskId, isFullDesktop)}`}
         aria-hidden={Boolean(peekTaskId && !isFullDesktop)}
         hidden={Boolean(peekTaskId && !isFullDesktop)}
         data-testid="office-task-list-surface"
       >
-        <div className="@container px-3 py-4 md:p-6">
+        <div className="@container min-w-0 px-3 py-4 md:p-6">
           <div ref={toolbarFocusRef} tabIndex={-1} data-testid="office-tasks-toolbar-focus">
             {children}
           </div>

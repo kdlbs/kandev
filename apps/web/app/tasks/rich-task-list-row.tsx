@@ -7,6 +7,7 @@ import { RegisteredChangeRequestTaskIcon } from "@/components/integrations/regis
 import { TaskRowMetadata } from "@/components/task/task-row-plugin-slots";
 import { MRTaskIcon } from "@/components/gitlab/mr-task-icon";
 import { TaskPriorityIndicator } from "@/components/task/task-priority-indicator";
+import { TaskListChip, TaskListRowTitle } from "@/components/task-list-layout";
 import { taskPRInfoFromSummary } from "@/lib/task-pr-info";
 import { useTaskPendingInput, type PendingInput } from "@/hooks/use-task-pending-input";
 import { getTaskStateIcon } from "@/lib/ui/state-icons";
@@ -57,9 +58,9 @@ function PrimaryTaskLine({
         launchQueue: task.status_summary?.launch_queue,
         quotaWait: task.status_summary?.quota_wait,
       })}
-      <span className="min-w-0 truncate font-medium" data-testid="tasks-list-row-title">
+      <TaskListRowTitle title={task.title} data-testid="tasks-list-row-title">
         {task.title}
-      </span>
+      </TaskListRowTitle>
       <TaskPriorityIndicator priority={task.priority} testId="tasks-list-row-priority" />
       {showContributions && (
         <span
@@ -78,30 +79,25 @@ function PrimaryTaskLine({
 }
 
 function RichMetadataBadges({ details }: { details: RichTaskRowDetails }) {
+  const { t } = useTranslation();
   if (details.repositoryLabels.length === 0 && !details.sessionCount && !details.parentTitle) {
     return null;
   }
   return (
     <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5 pl-6">
       {details.repositoryLabels.map((label) => (
-        <Badge
-          key={label}
-          variant="secondary"
-          className="max-w-full truncate px-1.5 py-0 text-[10px]"
-        >
-          {label}
-        </Badge>
+        <TaskListChip key={label}>
+          <span className="truncate">{label}</span>
+        </TaskListChip>
       ))}
       {details.parentTitle && (
-        <Badge variant="outline" className="max-w-full gap-1 truncate px-1.5 py-0 text-[10px]">
+        <TaskListChip>
           <IconSubtask className="h-3 w-3 shrink-0" />
           <span className="truncate">{details.parentTitle}</span>
-        </Badge>
+        </TaskListChip>
       )}
       {details.sessionCount && (
-        <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
-          {details.sessionCount} sessions
-        </Badge>
+        <TaskListChip>{t("task:sessionCount", { count: details.sessionCount })}</TaskListChip>
       )}
     </div>
   );
@@ -203,7 +199,7 @@ export function TaskListRowPrimaryContent({
         taskId={task.id}
         workflowStepId={task.workflow_step_id}
         surface="task-list"
-        className="flex min-w-0 shrink items-center gap-1 overflow-hidden"
+        className="flex max-w-[35%] min-w-0 shrink items-center gap-1 overflow-hidden"
       />
     </div>
   );

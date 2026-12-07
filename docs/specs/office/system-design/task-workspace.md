@@ -30,6 +30,7 @@ Preserve the visible workspace pause control.
 Existing comment run links and session links supply activity destinations. A missing or unreadable run gets the current unavailable treatment.
 
 A wide desktop Tasks view holds one selected task beside the list or board.
+Each pane stays within its own width. The preview and full task page wrap long title and description text.
 Keep that view mounted. If the task disappears or access is denied, show its existing recovery state and let the user close the detail.
 Closing returns focus to the originating task. If that row is gone, focus the containing group or Tasks toolbar.
 The full-page link uses the canonical task route. Closing a peek and leaving a direct task route retain their distinct navigation.
@@ -53,11 +54,13 @@ Parent grouping uses the direct relationship and presents flat rows so it does n
 When a referenced parent is unavailable, use an unavailable label without fetching unauthorized properties.
 Use explicit Unassigned, No project, and No parent groups for records with absent values.
 Key collapse state by workspace, field, and group identity.
-Use full-width muted group headings with space above the bands and a tight leading inset. Separate task rows with light dividers. Put the group count beside its label and indent subtasks.
+Use the shared task list row and group headings. Put the group count beside its label and indent subtasks.
 On wide lists, align the property headings and row fields. Show labels as outlined chips with colored dots. Keep the project arrow within its field.
+Put the standard content gap after the Office Tasks toolbar in List and Board.
 
 Use the standard task property pickers and Office update path for priority and project changes.
-On phones, keep the title and status in the row. Show the first label beside the status when one exists. Expose row property pickers through a touch-sized icon.
+Keep the title and status readable in the list beside a preview and at phone widths.
+Show the first label beside the status when one exists. Keep row edits available through a Properties popover on desktop and a touch-sized Properties button with a sheet on phones.
 Keep the row's focus target after regrouping. Reuse its optimistic rollback and authoritative data refresh.
 Opening Add task uses `NewTaskDialog`, the existing task submission, and valid group defaults.
 Use defaults for a fresh draft and preserve an existing draft. Show required fields before submission.

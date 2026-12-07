@@ -24,6 +24,7 @@ UI owns this reusable toolbar and its display preferences. Each task surface kee
 - **AC-UI-TASK-VIEW-CONTROLS-001.3:** Filter shall open task inclusion controls. Display shall expose the active view's grouping, ordering, and presentation controls where available. Users shall be able to inspect active selections.
 - **AC-UI-TASK-VIEW-CONTROLS-001.4:** On phones, search shall accept readable text. View settings shall open in a bottom sheet with labeled choices. The Office View settings icon shall have an accessible name. Changed toolbar controls shall have at least 44 CSS pixels of touch area.
 - **AC-UI-TASK-VIEW-CONTROLS-001.5:** In regular task views, existing saved listing modes, explicit destinations, startup behavior, archive scope, and plugin controls shall remain reachable and retain their behavior.
+- **AC-UI-TASK-VIEW-CONTROLS-001.6:** Regular and Office task lists shall use consistent row density, separators, and collapsible group headings with counts. Task titles shall take priority when a list narrows. Each list shall keep its existing task actions available.
 
 ### REQ-UI-TASK-VIEW-CONTROLS-002: Readable regular board cards
 

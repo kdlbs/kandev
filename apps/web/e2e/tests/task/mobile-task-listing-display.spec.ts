@@ -1,5 +1,5 @@
 import { expect, test } from "../../fixtures/test-base";
-import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
+import { assertNoDocumentHorizontalOverflow, requireBox } from "../../helpers/layout-assertions";
 import { KanbanPage } from "../../pages/kanban-page";
 
 test.describe("Mobile task listing controls", () => {
@@ -15,7 +15,7 @@ test.describe("Mobile task listing controls", () => {
       repository_ids: [seedData.repositoryId],
     });
 
-    await testPage.goto("/tasks");
+    await testPage.goto("/tasks?group=workflow_step");
     const search = testPage.getByTestId("tasks-list-search");
     await expect(search).toBeVisible();
     await search.fill("Phone listing search");
@@ -40,7 +40,24 @@ test.describe("Mobile task listing controls", () => {
     await expect(controls.getByTestId("mobile-tasks-list-sort")).toBeVisible();
     await expect(controls.getByTestId("mobile-tasks-list-group")).toBeVisible();
 
-    await assertNoDocumentHorizontalOverflow(testPage, "mobile task listing controls");
+    await testPage.keyboard.press("Escape");
+    await testPage.setViewportSize({ width: 320, height: 851 });
+    const section = testPage.getByTestId("tasks-list-section").filter({ hasText: title });
+    const titleGroup = await section
+      .getByTestId("tasks-list-group-toggle")
+      .getAttribute("aria-label");
+    const toggle = testPage.getByRole("button", { name: titleGroup!, exact: true });
+    expect((await requireBox(toggle, "phone group toggle")).height).toBeGreaterThanOrEqual(44);
+    const rowTitle = testPage.getByTestId("tasks-list-row-title");
+    await toggle.tap();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(rowTitle).toBeHidden();
+    await toggle.tap();
+    await expect(rowTitle).toHaveText(title);
+    await assertNoDocumentHorizontalOverflow(
+      testPage,
+      "mobile task listing controls and grouped rows",
+    );
   });
 
   test("opens Board with the repository from a direct List link", async ({

@@ -1,14 +1,8 @@
 "use client";
 
-import {
-  IconChevronDown,
-  IconFlag3,
-  IconFolder,
-  IconHierarchy2,
-  IconPlus,
-  IconUser,
-} from "@tabler/icons-react";
+import { IconFlag3, IconFolder, IconHierarchy2, IconPlus, IconUser } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
+import { TaskListGroupHeader, TaskListRows } from "@/components/task-list-layout";
 import { cn } from "@/lib/utils";
 import type { OfficeTask, TaskGroupBy } from "@/lib/state/slices/office/types";
 import type { OfficeTaskGroup } from "./task-grouping";
@@ -137,66 +131,44 @@ function TaskGroupHeader({
   const { t } = useTranslation();
   const { isMobile, isFinePointer } = useResponsiveBreakpoint();
   const touchSized = isMobile || !isFinePointer;
-  const disclosureSlot = touchSized ? "size-11" : "size-4";
   return (
-    <div
-      data-testid={`office-task-group-header-${testGroupKey}`}
-      className={cn(
-        "flex min-h-10 items-center gap-2 rounded-sm bg-muted/75 px-2.5",
-        touchSized && "min-h-12 px-1",
-      )}
-    >
-      <button
-        type="button"
-        aria-expanded={!collapsed}
-        aria-controls={`office-task-group-content-${testGroupKey}`}
-        aria-label={`${t(collapsed ? "office:expandTaskGroup" : "office:collapseTaskGroup")}: ${group.label}`}
-        data-testid={`office-task-group-toggle-${testGroupKey}`}
-        className={cn(
-          "flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left hover:text-foreground",
-          touchSized ? "min-h-11" : "min-h-7",
-        )}
-        onClick={onToggle}
-      >
-        <span
-          className={cn("inline-flex shrink-0 items-center justify-center", disclosureSlot)}
-          data-testid={`office-task-group-chevron-hit-area-${testGroupKey}`}
-        >
-          <IconChevronDown
-            className={cn("size-4 transition-transform", collapsed && "-rotate-90")}
-            aria-hidden="true"
-            data-testid={`office-task-group-chevron-${testGroupKey}`}
-          />
-        </span>
-        <GroupFieldIcon groupBy={groupBy} value={groupValue} />
-        <span
-          className="min-w-0 truncate text-sm font-medium"
-          data-testid={`office-task-group-name-${testGroupKey}`}
-        >
-          {group.label}
-        </span>
-        <span
-          className="shrink-0 rounded-full bg-background/70 px-1.5 py-0.5 text-[10px] tabular-nums text-muted-foreground"
-          data-testid={`office-task-group-count-${testGroupKey}`}
-        >
+    <TaskListGroupHeader
+      testId={`office-task-group-header-${testGroupKey}`}
+      chevronHitAreaTestId={`office-task-group-chevron-hit-area-${testGroupKey}`}
+      chevronTestId={`office-task-group-chevron-${testGroupKey}`}
+      touchSized={touchSized}
+      toggleProps={{
+        "aria-expanded": !collapsed,
+        "aria-controls": `office-task-group-content-${testGroupKey}`,
+        "aria-label": `${t(collapsed ? "office:expandTaskGroup" : "office:collapseTaskGroup")}: ${group.label}`,
+        "data-testid": `office-task-group-toggle-${testGroupKey}`,
+        onClick: onToggle,
+      }}
+      icon={<GroupFieldIcon groupBy={groupBy} value={groupValue} />}
+      label={<span data-testid={`office-task-group-name-${testGroupKey}`}>{group.label}</span>}
+      count={
+        <span data-testid={`office-task-group-count-${testGroupKey}`}>
           {loadedCountLabel(group.count, hasMore, t)}
         </span>
-      </button>
-      {canAdd && onAddTask && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className={cn("shrink-0 cursor-pointer", touchSized ? "size-11" : "size-7 min-h-7")}
-          aria-label={`${t("office:newTask")}: ${group.label}`}
-          title={`${t("office:newTask")}: ${group.label}`}
-          data-testid={`office-task-group-add-${testGroupKey}`}
-          onClick={() => onAddTask(group)}
-        >
-          <IconPlus className="size-4" aria-hidden="true" />
-        </Button>
-      )}
-    </div>
+      }
+      action={
+        canAdd &&
+        onAddTask && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className={cn("shrink-0 cursor-pointer", touchSized ? "size-11" : "size-7 min-h-7")}
+            aria-label={`${t("office:newTask")}: ${group.label}`}
+            title={`${t("office:newTask")}: ${group.label}`}
+            data-testid={`office-task-group-add-${testGroupKey}`}
+            onClick={() => onAddTask(group)}
+          >
+            <IconPlus className="size-4" aria-hidden="true" />
+          </Button>
+        )
+      }
+    />
   );
 }
 
@@ -215,7 +187,7 @@ export function TaskGroupedList({
   onAddTask,
 }: GroupedTaskListProps) {
   return (
-    <div className="@container min-w-0 pt-4" data-testid={`office-task-grouped-list-${groupBy}`}>
+    <div className="@container min-w-0" data-testid={`office-task-grouped-list-${groupBy}`}>
       <TaskGroupColumnHeaders />
       <div className="space-y-3 @min-[64rem]:mt-3">
         {groups.map((group) => {
@@ -246,10 +218,7 @@ export function TaskGroupedList({
                 onAddTask={onAddTask}
               />
               {!collapsed && (
-                <div
-                  id={`office-task-group-content-${testGroupKey}`}
-                  className="divide-y divide-border/70"
-                >
+                <TaskListRows id={`office-task-group-content-${testGroupKey}`}>
                   {group.nodes.map((node) => (
                     <TaskRow
                       key={node.task.id}
@@ -265,7 +234,7 @@ export function TaskGroupedList({
                       onTaskPatch={onTaskPatch}
                     />
                   ))}
-                </div>
+                </TaskListRows>
               )}
             </section>
           );
