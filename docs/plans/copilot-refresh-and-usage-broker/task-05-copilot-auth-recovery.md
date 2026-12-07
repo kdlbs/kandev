@@ -144,4 +144,4 @@ real-CLI effort. Preserve the existing profile and native Resume paths.
 
 ## Results
 
-Authoritative authentication failures record the rejected Copilot grant revision through the lifecycle executor before cleanup; no global ACP retention change remains. The next launch or explicit Resume forces a refresh, stages and verifies a new revision, and preserves the native conversation through the existing Resume path. Added orchestrator rejection and lifecycle revision tests. The full backendapp mock-ACP resume fixture remains a follow-up verification item; live vendor qualification stays separate.
+Authoritative authentication failures, including retained-turn failures, record the rejected Copilot grant revision through the lifecycle executor and retire the rejected process; no global ACP retention change remains. The next launch or explicit Resume forces a refresh, stages and verifies a new revision, and preserves the native conversation through the existing Resume path. Added orchestrator rejection and lifecycle revision tests. The full backendapp mock-ACP resume fixture remains a follow-up verification item; live vendor qualification stays separate.

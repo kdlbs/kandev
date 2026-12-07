@@ -147,6 +147,7 @@ type profileContextIdentity struct {
 	LaunchWrapper      launchwrapper.Spec `json:"launch_wrapper,omitzero"`
 	Env                []profileEnvValue  `json:"env"`
 	StripEnv           []string           `json:"strip_env"`
+	CredentialIdentity string             `json:"credential_identity,omitempty"`
 	CredentialRevision string             `json:"credential_revision,omitempty"`
 	RuntimeGeneration  uint64             `json:"runtime_generation"`
 	ContextGeneration  uint64             `json:"context_generation"`
@@ -166,7 +167,9 @@ func profileContextRevision(key []byte, context ProfileProbeContext, agentType, 
 	env := make([]profileEnvValue, 0, len(envKeys))
 	for _, name := range envKeys {
 		value := context.Env[name]
-		if strings.EqualFold(name, "COPILOT_GITHUB_TOKEN") {
+		if strings.EqualFold(name, "COPILOT_GITHUB_TOKEN") && context.CredentialRevision != "" {
+			// Managed grants are keyed by their opaque identity and revision.
+			// Legacy profile tokens keep their HMACed value in the identity.
 			value = ""
 		}
 		env = append(env, profileEnvValue{Key: name, Value: value})
@@ -178,6 +181,7 @@ func profileContextRevision(key []byte, context ProfileProbeContext, agentType, 
 		CopilotPlugins: append([]string(nil), context.CopilotSelectedPlugins...),
 		LaunchWrapper:  launchwrapper.Profile(context.CommandPrefix), Env: env,
 		StripEnv:           append([]string(nil), stripEnv...),
+		CredentialIdentity: context.CredentialIdentity,
 		CredentialRevision: context.CredentialRevision,
 		RuntimeGeneration:  runtimeGeneration, ContextGeneration: contextGeneration,
 	}

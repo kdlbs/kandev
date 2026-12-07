@@ -20,24 +20,32 @@ func TestTakeCopilotProbeTokenMovesValueOutOfSharedEnvironment(t *testing.T) {
 	}
 }
 
-func TestProfileContextRevisionUsesSafeGrantRevision(t *testing.T) {
+func TestProfileContextRevisionDistinguishesGrantIdentityAndLegacyTokens(t *testing.T) {
 	base := ProfileProbeContext{
 		Scope: "user-1", Env: map[string]string{
 			"PATH": "/usr/bin", "COPILOT_GITHUB_TOKEN": "ghu_one",
 		},
-		CredentialRevision: "1",
+		CredentialIdentity: "cpg_one", CredentialRevision: "1",
+	}
+	otherGrant := base
+	otherGrant.CredentialIdentity = "cpg_two"
+	first := profileContextRevision(nil, base, "copilot-acp", "acp", []string{"copilot"}, false, nil, 1, 1)
+	if profileContextRevision(nil, otherGrant, "copilot-acp", "acp", []string{"copilot"}, false, nil, 1, 1) == first {
+		t.Fatal("different grant identities shared a cache key")
 	}
 	rotated := base
-	rotated.Env = map[string]string{
-		"PATH": "/usr/bin", "COPILOT_GITHUB_TOKEN": "ghu_two",
-	}
-	first := profileContextRevision(nil, base, "copilot-acp", "acp", []string{"copilot"}, false, nil, 1, 1)
-	same := profileContextRevision(nil, rotated, "copilot-acp", "acp", []string{"copilot"}, false, nil, 1, 1)
-	if first != same {
-		t.Fatal("raw grant token changed the probe cache identity")
-	}
 	rotated.CredentialRevision = "2"
 	if profileContextRevision(nil, rotated, "copilot-acp", "acp", []string{"copilot"}, false, nil, 1, 1) == first {
 		t.Fatal("safe grant revision did not change the probe cache identity")
+	}
+	legacyOne := ProfileProbeContext{
+		Scope: "user-1", Env: map[string]string{"COPILOT_GITHUB_TOKEN": "ghu_legacy_one"},
+	}
+	legacyTwo := ProfileProbeContext{
+		Scope: "user-1", Env: map[string]string{"COPILOT_GITHUB_TOKEN": "ghu_legacy_two"},
+	}
+	if profileContextRevision(nil, legacyOne, "copilot-acp", "acp", []string{"copilot"}, false, nil, 1, 1) ==
+		profileContextRevision(nil, legacyTwo, "copilot-acp", "acp", []string{"copilot"}, false, nil, 1, 1) {
+		t.Fatal("different legacy tokens shared a cache key")
 	}
 }

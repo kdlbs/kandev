@@ -10,7 +10,7 @@ import (
 // so it cannot reach configure, installer, journal, or diagnostic data.
 func applyCopilotProbeToken(cmd *exec.Cmd, token string) {
 	token = strings.TrimSpace(token)
-	if cmd == nil {
+	if cmd == nil || token == "" {
 		return
 	}
 	filtered := cmd.Env[:0]

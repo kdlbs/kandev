@@ -306,6 +306,7 @@ type mockAgentManager struct {
 	restartProcessCalls             []string // tracks execution IDs passed to RestartAgentProcess
 	restartProcessErr               error
 	rejectCopilotGrantCalls         []string
+	hasCopilotGrant                 bool
 	promptErr                       error
 	promptResult                    *executor.PromptResult
 	promptAcceptedOnError           bool
@@ -485,6 +486,8 @@ func (m *mockAgentManager) RejectCopilotAppGrant(_ context.Context, executionID 
 	m.rejectCopilotGrantCalls = append(m.rejectCopilotGrantCalls, executionID)
 	return nil
 }
+
+func (m *mockAgentManager) HasCopilotAppGrant(string) bool { return m.hasCopilotGrant }
 
 func (m *mockAgentManager) LaunchAgent(ctx context.Context, req *executor.LaunchAgentRequest) (*executor.LaunchAgentResponse, error) {
 	if m.launchAgentFunc != nil {

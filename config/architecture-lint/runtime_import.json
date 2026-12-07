@@ -43,10 +43,6 @@
       "path": "apps/backend/internal/backendapp/adapters.go"
     },
     {
-      "import": "github.com/kandev/kandev/internal/agent/runtime/lifecycle",
-      "path": "apps/backend/internal/backendapp/copilot_app_grant_adapter.go"
-    },
-    {
       "import": "github.com/kandev/kandev/internal/agent/runtime/agentctl",
       "path": "apps/backend/internal/backendapp/agentctl.go"
     },

@@ -45,28 +45,28 @@ func (c *Controller) applyCopilotProbeGrant(
 	profile *models.AgentProfile,
 	envVars []dto.ProfileEnvVarDTO,
 	resolvedEnv map[string]string,
-) (string, error) {
+) (string, string, error) {
 	grantID, err := copilotGrantSelector(envVars)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	removeEnvKey(resolvedEnv, copilotAppGrantEnvKey)
 	if grantID == "" {
-		return "", nil
+		return "", "", nil
 	}
 	if agentID != agents.CopilotACPAgentID || profile == nil ||
 		strings.TrimSpace(profile.WorkspaceID) == "" || c.copilotGrantProbe == nil {
-		return "", ErrInvalidProfileDiscovery
+		return "", "", ErrInvalidProfileDiscovery
 	}
 	if existing := envValueFor(resolvedEnv, copilotTokenEnvKey); existing != "" {
-		return "", ErrInvalidProfileDiscovery
+		return "", "", ErrInvalidProfileDiscovery
 	}
 	token, revision, err := c.copilotGrantProbe.ResolveCopilotGrantForProbe(ctx, profile.WorkspaceID, grantID)
 	if err != nil || strings.TrimSpace(token) == "" {
-		return "", ErrInvalidProfileDiscovery
+		return "", "", ErrInvalidProfileDiscovery
 	}
 	resolvedEnv[copilotTokenEnvKey] = token
-	return revision, nil
+	return grantID, revision, nil
 }
 
 func copilotGrantSelector(envVars []dto.ProfileEnvVarDTO) (string, error) {

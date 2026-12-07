@@ -68,8 +68,8 @@ func TestProfileProbeUsesBackendCredentialAuthority(t *testing.T) {
 	if _, ok := request.Env[copilotAppGrantEnvKey]; ok {
 		t.Fatal("probe env retained the grant selector")
 	}
-	if request.CredentialRevision != "7" {
-		t.Fatalf("credential revision = %q", request.CredentialRevision)
+	if request.CredentialIdentity != "cpg_selector" || request.CredentialRevision != "7" {
+		t.Fatalf("credential identity/revision = %q/%q", request.CredentialIdentity, request.CredentialRevision)
 	}
 }
 

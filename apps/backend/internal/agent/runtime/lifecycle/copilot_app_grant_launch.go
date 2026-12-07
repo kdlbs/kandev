@@ -115,6 +115,20 @@ func (m *Manager) RejectCopilotAppGrant(ctx context.Context, executionID string)
 	})
 }
 
+// HasCopilotAppGrant reports whether the execution was launched with a
+// managed Copilot App grant binding.
+func (m *Manager) HasCopilotAppGrant(executionID string) bool {
+	if m == nil || m.executionStore == nil {
+		return false
+	}
+	execution, ok := m.executionStore.Get(executionID)
+	if !ok || execution == nil {
+		return false
+	}
+	grantID, revision, _, _ := execution.copilotGrantBinding()
+	return grantID != "" && revision > 0
+}
+
 // copilotGrantLaunchCurrent verifies the exact admitted launch after a slow
 // grant refresh. A superseded attempt must not deliver its token.
 func (m *Manager) copilotGrantLaunchCurrent(execution *AgentExecution, startupGeneration uint64) bool {

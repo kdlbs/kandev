@@ -149,13 +149,14 @@ func (c *Controller) resolveProfileProbeContext(
 	if err != nil {
 		return hostutility.ProfileProbeContext{}, ErrInvalidProfileDiscovery
 	}
-	credentialRevision, err := c.applyCopilotProbeGrant(ctx, registered.ID(), profile, launch.envVars, resolvedEnv)
+	credentialIdentity, credentialRevision, err := c.applyCopilotProbeGrant(ctx, registered.ID(), profile, launch.envVars, resolvedEnv)
 	if err != nil {
 		return hostutility.ProfileProbeContext{}, err
 	}
 	scope := profileProbeScope(authorizationScope, agentID, profile)
 	profileContext := hostutility.ProfileProbeContext{
 		Scope: scope, Env: resolvedEnv, CLIFlags: launch.cliTokens, CommandPrefix: launch.prefixTokens,
+		CredentialIdentity: credentialIdentity,
 		CredentialRevision: credentialRevision,
 	}
 	if len(launch.copilotPlugins) > 0 {
