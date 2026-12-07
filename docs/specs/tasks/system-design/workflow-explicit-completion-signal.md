@@ -329,9 +329,10 @@ successor signal or dispatch its entry actions.
 
 If the terminal or signal evidence is unavailable, the normal readiness and
 signal recovery paths own settlement. The pending signal stays available to
-the subscriber or watchdog under its own eligibility rules. Office stall
-handling and the general reconciliation rules for earlier accepted signals
-remain governed by their existing contracts.
+the subscriber or watchdog under its own eligibility rules. Journal-less or
+legacy terminals without a delivery stream ID and sequence deliberately do not
+take the immediate path. Office stall handling and the general reconciliation
+rules for earlier accepted signals remain governed by their existing contracts.
 
 ## Verification
 
