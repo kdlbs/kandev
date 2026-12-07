@@ -9,12 +9,14 @@ const copilotAppGrantEnvKey = "KANDEV_COPILOT_APP_GRANT"
 // injected only at the child process boundary. A legacy literal or secret
 // COPILOT_GITHUB_TOKEN stays in the environment unless the profile selected a
 // managed grant, so older helpers and non-grant profiles keep working.
-func takeCopilotProbeToken(env map[string]string) string {
+func takeCopilotProbeToken(env map[string]string, managed bool) string {
 	selectorKey := findCopilotEnvKey(env, copilotAppGrantEnvKey)
-	if selectorKey == "" {
+	if selectorKey != "" {
+		delete(env, selectorKey)
+	}
+	if !managed && selectorKey == "" {
 		return ""
 	}
-	delete(env, selectorKey)
 	tokenKey := findCopilotEnvKey(env, "COPILOT_GITHUB_TOKEN")
 	if tokenKey == "" {
 		return ""

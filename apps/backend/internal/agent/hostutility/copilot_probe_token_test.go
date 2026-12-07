@@ -8,7 +8,7 @@ func TestTakeCopilotProbeTokenMovesValueOutOfSharedEnvironment(t *testing.T) {
 		"KANDEV_COPILOT_APP_GRANT": "cpg_selector",
 		"PATH":                     "/usr/bin",
 	}
-	token := takeCopilotProbeToken(env)
+	token := takeCopilotProbeToken(env, false)
 	if token != "ghu_sentinel" {
 		t.Fatalf("token = %q", token)
 	}
@@ -55,11 +55,25 @@ func TestTakeCopilotProbeTokenLeavesLegacyTokenInEnvironment(t *testing.T) {
 		"COPILOT_GITHUB_TOKEN": "ghu_legacy_sentinel",
 		"PATH":                 "/usr/bin",
 	}
-	if token := takeCopilotProbeToken(env); token != "" {
+	if token := takeCopilotProbeToken(env, false); token != "" {
 		t.Fatalf("legacy token was moved out of the environment: %q", token)
 	}
 	if env["COPILOT_GITHUB_TOKEN"] != "ghu_legacy_sentinel" {
 		t.Fatalf("legacy token = %q, want it preserved", env["COPILOT_GITHUB_TOKEN"])
+	}
+}
+
+func TestTakeCopilotProbeTokenUsesControllerManagedIdentity(t *testing.T) {
+	env := map[string]string{
+		"COPILOT_GITHUB_TOKEN": "ghu_managed_sentinel",
+		"PATH":                 "/usr/bin",
+	}
+	token := takeCopilotProbeToken(env, true)
+	if token != "ghu_managed_sentinel" {
+		t.Fatalf("managed token = %q", token)
+	}
+	if _, ok := env["COPILOT_GITHUB_TOKEN"]; ok {
+		t.Fatal("managed token remained in the shared environment")
 	}
 }
 
@@ -68,7 +82,7 @@ func TestTakeCopilotProbeTokenWithoutManagedTokenRemovesSelector(t *testing.T) {
 		"KANDEV_COPILOT_APP_GRANT": "cpg_selector",
 		"PATH":                     "/usr/bin",
 	}
-	if token := takeCopilotProbeToken(env); token != "" {
+	if token := takeCopilotProbeToken(env, false); token != "" {
 		t.Fatalf("selector without a resolved token produced %q", token)
 	}
 	if _, ok := env["KANDEV_COPILOT_APP_GRANT"]; ok {
