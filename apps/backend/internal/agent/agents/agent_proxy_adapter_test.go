@@ -33,6 +33,20 @@ func TestAgentProxyAdapterDeclarations(t *testing.T) {
 	require.Nil(t, ProxyAdapterFor(NewGemini()))
 }
 
+func TestAgentProxyAdapterActivationMatchesQualificationEvidence(t *testing.T) {
+	t.Parallel()
+
+	for _, agent := range []Agent{NewCodexACP(), NewClaudeACP(), NewOpenCodeACP()} {
+		spec := ProxyAdapterFor(agent)
+		require.NotNil(t, spec, agent.ID())
+		require.True(t, spec.AnyQualified(), "%s must be qualified by the real-CLI matrix", agent.ID())
+	}
+	require.False(t, ProxyAdapterFor(NewCodexAppServer(true)).AnyQualified(),
+		"codex app-server has no passing real-CLI proxy record")
+	require.True(t, ProxyAdapterSpecForID("opencode-acp").Qualified,
+		"ID-only consumers must see that at least one OpenCode family qualified")
+}
+
 func TestProxyAdapterSpecForID(t *testing.T) {
 	t.Parallel()
 
@@ -59,4 +73,47 @@ func TestProxyAdapterRuntimeEligibility(t *testing.T) {
 	require.False(t, ProxyAdapterRuntimeEligible(spec, ""))
 	require.False(t, ProxyAdapterRuntimeEligible(&AgentProxyAdapterSpec{MinRuntimeVersion: "2.12.1"}, "2.12.1"))
 	require.False(t, ProxyAdapterRuntimeEligible(&AgentProxyAdapterSpec{Qualified: true}, "2.12.1"))
+}
+
+func TestProxyAdapterRuntimeEligibleForFamilyAndPackage(t *testing.T) {
+	t.Parallel()
+
+	spec := ProxyAdapterFor(NewOpenCodeACP())
+	require.True(t, ProxyAdapterRuntimeEligibleFor(spec, AgentProxyRuntimeEvidence{
+		Package: "opencode-ai", Version: "1.19.6", Family: "v1",
+	}))
+	require.True(t, ProxyAdapterRuntimeEligibleFor(spec, AgentProxyRuntimeEvidence{
+		Package: "@opencode/cli", Version: "2.4.2", Family: "v2",
+	}))
+	require.False(t, ProxyAdapterRuntimeEligibleFor(spec, AgentProxyRuntimeEvidence{
+		Package: "@opencode/cli", Version: "1.19.6", Family: "v1",
+	}))
+	require.False(t, ProxyAdapterRuntimeEligibleFor(spec, AgentProxyRuntimeEvidence{
+		Package: "opencode-ai", Version: "1.19.6", Family: "v2",
+	}))
+	require.False(t, ProxyAdapterRuntimeEligibleFor(spec, AgentProxyRuntimeEvidence{
+		Package: "opencode-ai", Version: "1.19.6",
+	}))
+	require.False(t, ProxyAdapterRuntimeEligibleFor(spec, AgentProxyRuntimeEvidence{
+		Package: "opencode-ai", Version: "1.19.5", Family: "v1",
+	}))
+}
+
+func TestProxyAdapterOMPRequiresNativeEvidence(t *testing.T) {
+	t.Parallel()
+
+	spec := ProxyAdapterFor(NewOmpACP())
+	require.False(t, spec.Qualified, "OMP remote runtime evidence is not established")
+	require.False(t, ProxyAdapterRuntimeEligibleFor(spec, AgentProxyRuntimeEvidence{
+		Version: "19.4.7", Native: true,
+	}))
+	require.False(t, ProxyAdapterRuntimeEligibleFor(spec, AgentProxyRuntimeEvidence{
+		Version: "19.4.7",
+	}))
+	require.False(t, ProxyAdapterRuntimeEligibleFor(spec, AgentProxyRuntimeEvidence{
+		Package: "@oh-my-pi/pi-coding-agent", Version: "19.4.7",
+	}))
+	require.False(t, ProxyAdapterRuntimeEligibleFor(spec, AgentProxyRuntimeEvidence{
+		Version: "19.4.6", Native: true,
+	}))
 }

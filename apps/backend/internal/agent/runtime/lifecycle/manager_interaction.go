@@ -3698,6 +3698,21 @@ func (m *Manager) buildFreshAgentCommandWithProfile(
 	if err != nil {
 		return agentCommands{}, err
 	}
+	if err := validateLLMProxyAdapterRuntime(
+		execution.LLMProxy,
+		agentConfig,
+		proxyRuntimeEvidence(agentConfig, managedRuntimeOptions, execution.RuntimeName),
+	); err != nil {
+		return agentCommands{}, err
+	}
+	if execution.LLMProxy != nil {
+		if err := validateLLMProxyBinaryOverride(
+			agentConfig, execution.LocalRuntimeEnv,
+			m.profileLaunchWrapper(profileInfo, agentConfig.ID()), execution.MetadataSnapshot(),
+		); err != nil {
+			return agentCommands{}, err
+		}
+	}
 
 	opts := agents.CommandOptions{
 		Model:            model,

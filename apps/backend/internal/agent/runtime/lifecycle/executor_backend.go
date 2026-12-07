@@ -860,6 +860,7 @@ type ExecutorCreateRequest struct {
 	ManagedRuntimeFamily             managedruntime.OpenCodeFamily
 	ManagedRuntimeSource             managedruntime.OpenCodeSource
 	NativeRuntimeVersion             string
+	NativeRuntimeVersionEvidence     string
 	// OpenCodePluginRuntime is the typed resolved runtime evidence for the
 	// Kandev integration plugin. Nil keeps the integration off.
 	OpenCodePluginRuntime *agentctltypes.OpenCodePluginRuntime

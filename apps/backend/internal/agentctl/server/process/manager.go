@@ -2291,9 +2291,13 @@ func (m *Manager) attachLLMProxyEnvironment() error {
 	if err != nil {
 		return err
 	}
+	nonce := env[llmproxyserver.EnvToken]
 	m.llmProxyMu.Lock()
-	m.llmProxyPendingNonce = env[llmproxyserver.EnvToken]
+	m.llmProxyPendingNonce = nonce
 	m.llmProxyMu.Unlock()
+	if m.cfg.LLMProxyNonceObserved != nil && nonce != "" {
+		m.cfg.LLMProxyNonceObserved(nonce)
+	}
 	m.llmProxyMu.Lock()
 	m.llmProxyEnv = m.llmProxyEnv[:0]
 	for key, value := range env {
@@ -2930,12 +2934,6 @@ func (m *Manager) buildFinalCommand() error {
 	cmdArgs = append(cmdArgs, extraArgs...)
 
 	m.cfg.AgentEnv = launchwrapper.StripControlCredentials(m.cfg.AgentEnv)
-	childEnv := m.cfg.AgentEnv
-	m.llmProxyMu.Lock()
-	if len(m.llmProxyEnv) > 0 {
-		childEnv = append(append([]string(nil), m.cfg.AgentEnv...), m.llmProxyEnv...)
-	}
-	m.llmProxyMu.Unlock()
 	logicalCommand := append([]string{m.cfg.AgentArgs[0]}, cmdArgs...)
 	m.managedRuntimeCommand = append([]string(nil), logicalCommand...)
 	commandArgs, err := m.prepareManagedRuntimeCommand(logicalCommand)
@@ -2956,6 +2954,15 @@ func (m *Manager) buildFinalCommand() error {
 	cmdArgs = finalArgs[1:]
 
 	m.prepareOpenCodePlugin()
+
+	// Compose the child environment after plugin preparation so the final
+	// OPENCODE_CONFIG_CONTENT reaches the process.
+	childEnv := m.cfg.AgentEnv
+	m.llmProxyMu.Lock()
+	if len(m.llmProxyEnv) > 0 {
+		childEnv = append(append([]string(nil), m.cfg.AgentEnv...), m.llmProxyEnv...)
+	}
+	m.llmProxyMu.Unlock()
 
 	// NOTE: We intentionally don't use exec.CommandContext here because we don't want
 	// the HTTP request context to kill the agent process when the request completes.
