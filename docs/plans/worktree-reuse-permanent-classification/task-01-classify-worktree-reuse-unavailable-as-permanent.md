@@ -69,14 +69,15 @@ From the repository root:
 cd apps/backend && go test ./internal/worktree ./internal/agent/runtime/lifecycle ./internal/office/repository/sqlite ./internal/office/service ./internal/orchestrator ./internal/orchestrator/executor
 ```
 
-This command was not run because the PR review instructions prohibit local
-test and validation commands. The pull request's existing CI failures remain
-with the contributor.
+The focused package test command was not run because the PR review
+instructions prohibit local test runs. The required commit hooks passed:
+harness lint, documentation catalog validation, architecture lint,
+specification lint, `gofmt`, and changed-package Go lint. The pull request's
+existing CI failures remain with the contributor.
 
 ## Result
 
 Implemented the marker distinction and exact Office claim settlement. Added
 focused regression tests for wrapped permanent refusals, retryable inspection
 failures, retained recovery actions, successor claims, and failed replay
-cleanup. Formatted changed Go files. Local tests and other validation were not
-run.
+cleanup. Formatted changed Go files. Local tests were not run.
