@@ -35,15 +35,22 @@ func Validate(entries []models.ProfileEnvVar) error {
 		return fmt.Errorf("at most %d entries allowed", MaxEntries)
 	}
 	seen := make(map[string]int, len(entries))
+	const selectorSeenKey = "\x00copilot-app-grant-selector"
 	for i, entry := range entries {
 		key := strings.TrimSpace(entry.Key)
 		if key != entry.Key {
 			return fmt.Errorf("env_vars[%d].key must be a POSIX environment identifier", i)
 		}
+		if strings.EqualFold(key, CopilotAppGrantKey) {
+			if first, exists := seen[selectorSeenKey]; exists {
+				return fmt.Errorf("env_vars[%d].key duplicates env_vars[%d].key", i, first)
+			}
+			seen[selectorSeenKey] = i
+		}
 		if err := validateKey(key, i, seen); err != nil {
 			return err
 		}
-		seen[strings.ToUpper(key)] = i
+		seen[key] = i
 		if err := validateValue(entry, i); err != nil {
 			return err
 		}
@@ -66,7 +73,7 @@ func validateKey(key string, i int, seen map[string]int) error {
 		strings.EqualFold(key, ReservedKey) {
 		return fmt.Errorf("env_vars[%d].key %q is reserved", i, key)
 	}
-	if first, exists := seen[strings.ToUpper(key)]; exists {
+	if first, exists := seen[key]; exists {
 		return fmt.Errorf("env_vars[%d].key duplicates env_vars[%d].key", i, first)
 	}
 	return nil

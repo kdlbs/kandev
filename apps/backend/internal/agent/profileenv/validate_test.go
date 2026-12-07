@@ -33,6 +33,9 @@ func TestValidate(t *testing.T) {
 		{name: "copilot grant selector", entries: []models.ProfileEnvVar{{Key: CopilotAppGrantKey, Value: "cpg_x"}}},
 		{name: "copilot grant selector mixed case", entries: []models.ProfileEnvVar{{Key: "kandev_copilot_app_grant", Value: "cpg_x"}}},
 		{name: "lowercase reserved prefix", entries: []models.ProfileEnvVar{{Key: "kandev_task_id", Value: "x"}}, wantErr: "is reserved"},
+		{name: "case-distinct POSIX keys", entries: []models.ProfileEnvVar{
+			{Key: "NPM_CONFIG_REGISTRY", Value: "https://registry.example"}, {Key: "npm_config_registry", Value: "https://registry.example"},
+		}},
 		{name: "case variant selector duplicate", entries: []models.ProfileEnvVar{
 			{Key: CopilotAppGrantKey, Value: "cpg_one"}, {Key: "kandev_copilot_app_grant", Value: "cpg_two"},
 		}, wantErr: "duplicates"},
