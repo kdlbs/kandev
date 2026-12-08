@@ -147,9 +147,18 @@ func TestDeleteWorkspaceUsesTaskLifecycleDeleter(t *testing.T) {
 	ctx := context.Background()
 	taskSvc := &fakeWorkspaceTaskService{
 		workspace: &taskmodels.Workspace{ID: "ws-delete", Name: "default"},
-		tasks:     []*taskmodels.Task{{ID: "task-1", WorkspaceID: "ws-delete"}},
+		tasks: []*taskmodels.Task{
+			{ID: "task-1", WorkspaceID: "ws-delete"},
+			{ID: "chat-task", WorkspaceID: "ws-delete", Origin: taskmodels.TaskOriginOfficeAgentChat},
+		},
 	}
 	svc := newTestService(t, service.ServiceOptions{TaskWorkspace: taskSvc})
+	svc.ExecSQL(t, `INSERT INTO workspaces(id,office_workflow_id) VALUES('ws-delete','office-flow')`)
+	message, err := svc.RepoForTest().SaveAgentChatMessage(ctx, "ws-delete", "agent-delete", "owner", "workspace-delete", "Keep this conversation private", "")
+	if err != nil {
+		t.Fatalf("save chat message: %v", err)
+	}
+	taskSvc.tasks[1].ID = message.TaskID
 	var deleted []string
 	svc.SetTaskTreeDeleter(func(_ context.Context, taskID string) error {
 		deleted = append(deleted, taskID)
@@ -160,10 +169,13 @@ func TestDeleteWorkspaceUsesTaskLifecycleDeleter(t *testing.T) {
 		t.Fatalf("DeleteWorkspace: %v", err)
 	}
 	if len(deleted) != 1 || deleted[0] != "task-1" {
-		t.Fatalf("lifecycle-deleted tasks = %#v, want task-1", deleted)
+		t.Fatalf("lifecycle-deleted tasks = %#v, want only task-1", deleted)
 	}
 	if len(taskSvc.deletedTasks) != 0 {
 		t.Fatalf("legacy task deletes = %#v, want none", taskSvc.deletedTasks)
+	}
+	if got, err := svc.RepoForTest().AgentChatRecipient(ctx, message.TaskID); err != nil || got != "" {
+		t.Fatalf("workspace cleanup retained agent chat mapping %q: %v", got, err)
 	}
 }
 

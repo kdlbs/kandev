@@ -75,6 +75,9 @@ class PRWalkthroughWorkflowContractTest(unittest.TestCase):
         self.assertIn("vars.PR_WALKTHROUGH_ENABLED == 'true'", self.generation)
         self.assertIn("vars.PR_WALKTHROUGH_ENABLED == 'true'", self.publication)
         self.assertNotIn("OPENCODE_REVIEW_ENABLED", self.workflow)
+        self.assertIn("environment: opencode-review-trusted", self.same_repo_review)
+        self.assertNotIn("opencode-review-trusted", self.fork_review)
+        self.assertNotIn("opencode-review-trusted", self.workflow)
 
     def test_generation_is_limited_to_authorized_repository_events(self) -> None:
         self.assertIn("pull_request_target:", self.workflow)

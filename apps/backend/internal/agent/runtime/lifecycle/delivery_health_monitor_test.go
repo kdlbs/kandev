@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -445,6 +446,20 @@ func TestDeliveryHealthMonitorSurvivesSuccessfulStreamSetup(t *testing.T) {
 	manager.deliveryHealthRecoveryCooldown = time.Hour
 	t.Cleanup(manager.Wait)
 	manager.connectUpdatesStream(execution, nil)
+	firstValue, loaded := manager.deliveryAttachments.Load(execution.ID)
+	if !loaded {
+		t.Fatal("connected stream did not install a delivery health monitor")
+	}
+	firstAttachment := firstValue.(*deliveryStreamAttachment)
+	if err := manager.dialUpdatesStream(execution, nil, updatesStreamDialOptions{
+		reattach: true, startupGeneration: execution.startupAttemptSnapshot(),
+	}); !errors.Is(err, agentctl.ErrUpdatesStreamAlreadyActive) {
+		t.Fatalf("reattach dial error = %v, want active-stream refusal", err)
+	}
+	currentValue, loaded := manager.deliveryAttachments.Load(execution.ID)
+	if !loaded || currentValue != firstAttachment || firstAttachment.isClosed() {
+		t.Fatal("refused reattach replaced the monitor for the connected stream")
+	}
 
 	seeReconnecting, seeUncertain := false, false
 	deadline := time.After(5 * time.Second)

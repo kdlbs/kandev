@@ -675,5 +675,16 @@
   "organizationOutsideWorkspaceScope": "ワークスペースのリポジトリ範囲では、この組織は許可されていません。",
   "noOrganizationsFound": "組織が見つかりません。",
   "couldNotLoadOrganizations": "組織を読み込めませんでした: {{message}}",
-  "refreshOrganizations": "組織を再読み込み"
+  "refreshOrganizations": "組織を再読み込み",
+  "autoApproveCI": "CIの自動承認",
+  "autoApproveCIOn": "オン",
+  "autoApproveCIOnVia": "{{workflow}}でオン",
+  "autoApproveCIOff": "オフ",
+  "automationNoneEnabled": "有効なし",
+  "automationEnabled_one": "{{count}}件有効",
+  "automationEnabled_other": "{{count}}件有効",
+  "forkCIApprovalErrorPermission": "GitHub接続にActions実行の承認権限がありません。Actionsの書き込み権限を確認してください。",
+  "forkCIApprovalErrorAmbiguous": "この実行がどのプルリクエストのものか確認できませんでした。GitHubで手動で承認してください。",
+  "forkCIApprovalErrorRejected": "GitHubが承認リクエストを拒否しました。GitHubで手動で承認してください。",
+  "forkCIApprovalErrorUnavailable": "この実行を確認できませんでした。GitHubで手動で承認してください。"
 }

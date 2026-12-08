@@ -13,6 +13,7 @@ import {
   runtimeCleanupFailureCauses,
   sessionRecoveryFailureCauses,
   sessionRecoveryGuardDetails,
+  sessionRecoveryGuardMessage,
   sessionDeliveryRecoveryResponse,
   sessionDeliveryRecoveryMessage,
 } from "./session-recovery-service";
@@ -163,6 +164,29 @@ describe("session recovery service", () => {
       retryable: true,
       session_id: "session-1",
     });
+  });
+
+  it("localizes the two failed recovery reasons of a retryable refusal", () => {
+    const t = (key: string) => key;
+    expect(
+      sessionRecoveryGuardMessage(
+        {
+          kind: "session_recovery_in_progress",
+          retryable: true,
+          reason: "executor_plugin_unavailable",
+        },
+        t,
+      ),
+    ).toBe("task:sessionRecoveryGuardPluginUnavailable");
+    expect(
+      sessionRecoveryGuardMessage(
+        { kind: "session_recovery_in_progress", retryable: true, reason: "remote_recovery_failed" },
+        t,
+      ),
+    ).toBe("task:sessionRecoveryGuardRecoveryFailed");
+    expect(
+      sessionRecoveryGuardMessage({ kind: "session_recovery_in_progress", retryable: true }, t),
+    ).toBe("task:sessionRecoveryGuardInProgress");
   });
 
   it("returns the details for a non-retryable unstoppable-agent refusal", () => {

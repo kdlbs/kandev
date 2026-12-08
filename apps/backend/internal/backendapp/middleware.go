@@ -9,12 +9,31 @@ import (
 	"github.com/kandev/kandev/internal/common/httpmw"
 )
 
+// originPolicyMiddleware binds the configured browser origin policy to each
+// request before the CORS and WebSocket origin checks run.
+func originPolicyMiddleware(policy httpmw.OriginPolicy) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Request = c.Request.WithContext(httpmw.WithOriginPolicy(c.Request.Context(), policy))
+		c.Next()
+	}
+}
+
+// browserRequestOriginAllowed applies the request-bound browser origin policy
+// to WebSocket upgraders that accept a predicate.
+func browserRequestOriginAllowed(r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true
+	}
+	return httpmw.AllowedRequestOrigin(origin, r)
+}
+
 // corsMiddleware returns a CORS middleware for HTTP and WebSocket connections.
 func corsMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if origin := c.Request.Header.Get("Origin"); origin != "" {
 			opaqueRuntime := origin == "null" && strings.HasPrefix(c.Request.URL.Path, "/api/v1/plugins/web-apps/runtime/")
-			if !opaqueRuntime && !httpmw.AllowedOrigin(origin, c.Request.Host) {
+			if !opaqueRuntime && !httpmw.AllowedRequestOrigin(origin, c.Request) {
 				// Disallowed cross-origin browser request: reject every method
 				// (including GET/HEAD) with 403. Letting one reach the handler
 				// yields nothing legitimate — a response the browser could read
@@ -43,7 +62,7 @@ func corsMiddleware() gin.HandlerFunc {
 			c.Header("Access-Control-Allow-Origin", "*")
 		}
 		c.Header("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, DELETE, OPTIONS")
-		c.Header("Access-Control-Allow-Headers", "Origin, Content-Type, Authorization, If-Match, Last-Event-ID, X-Kandev-Interim-Settings-Interlock, Upgrade, Connection, Sec-WebSocket-Key, Sec-WebSocket-Version, Sec-WebSocket-Protocol")
+		c.Header("Access-Control-Allow-Headers", "Origin, Content-Type, Authorization, If-Match, Last-Event-ID, X-Kandev-Interim-Settings-Interlock, X-Kandev-Restore-Recovery, Upgrade, Connection, Sec-WebSocket-Key, Sec-WebSocket-Version, Sec-WebSocket-Protocol")
 		c.Header("Access-Control-Expose-Headers", "WWW-Authenticate")
 
 		if c.Request.Method == "OPTIONS" {

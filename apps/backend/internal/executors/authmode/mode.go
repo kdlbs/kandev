@@ -92,6 +92,10 @@ type Input struct {
 	// declares provider authentication environment for the selected agent.
 	// Ordinary environment and repository Git credentials do not count.
 	AgentDeclaresProviderEnv bool
+	// AgentProfileManagedIntent reports a profile-selected managed credential
+	// that is not represented as provider environment, such as a protected
+	// Copilot App grant selector.
+	AgentProfileManagedIntent bool
 }
 
 // Resolve returns the effective agent authentication mode. An explicit
@@ -119,7 +123,7 @@ func ResolveDetails(input Input) (Mode, bool, error) {
 	if err != nil {
 		return "", false, err
 	}
-	if managedIntent || input.AgentDeclaresProviderEnv {
+	if managedIntent || input.AgentDeclaresProviderEnv || input.AgentProfileManagedIntent {
 		return Managed, false, nil
 	}
 	if models.ExecutorType(strings.TrimSpace(input.ExecutorType)) == models.ExecutorTypeSSH {

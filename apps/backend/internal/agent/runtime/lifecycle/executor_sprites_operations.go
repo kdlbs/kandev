@@ -22,6 +22,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle/skill"
 	"github.com/kandev/kandev/internal/common/constants"
 	"github.com/kandev/kandev/internal/scriptengine"
+	"github.com/kandev/kandev/internal/task/models"
 )
 
 // validSlugRe matches slugs that are safe for use in shell commands and file paths.
@@ -268,6 +269,9 @@ func (r *SpritesExecutor) runPrepareScript(
 	r.logger.Debug("running prepare script")
 	cmd := sprite.CommandContext(stepCtx, "bash", "-c", script)
 	cmd.Env = r.buildSpriteEnv(req.Env, req.AgentctlStartupConfig)
+	if req.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) {
+		cmd.Env = append(cmd.Env, "AGENTCTL_AUTH_TOKEN="+getMetadataString(req.Metadata, MetadataKeySpritesControlToken))
+	}
 
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -378,7 +382,22 @@ func (r *SpritesExecutor) resolvePrepareScript(req *ExecutorCreateRequest) (stri
 			injectGitHubTokenIntoCloneURL,
 		))
 
-	return resolver.Resolve(script), nil
+	if req.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) &&
+		getMetadataString(req.Metadata, MetadataKeySpritesControlToken) == "" {
+		token, err := generateBootstrapNonce()
+		if err != nil {
+			return "", err
+		}
+		if req.Metadata == nil {
+			req.Metadata = map[string]interface{}{}
+		}
+		req.Metadata[MetadataKeySpritesControlToken] = token
+	}
+	resolved := resolver.Resolve(script)
+	if exports := spritesDurableStateEnv(req); exports != "" {
+		resolved = exports + "\n" + resolved
+	}
+	return resolved, nil
 }
 
 // collectAgentInstallScripts extracts agent IDs from the executor profile metadata

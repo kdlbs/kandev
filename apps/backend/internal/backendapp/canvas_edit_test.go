@@ -294,10 +294,11 @@ func (f *fakeCanvasEditArtifactStore) ReadFiles(webapp.Artifact) (map[string][]b
 }
 
 type fakeCanvasEditLauncher struct {
-	launchErr      error
-	launchResponse *orchestrator.LaunchSessionResponse
-	launchRequest  *orchestrator.LaunchSessionRequest
-	prompt         string
+	launchErr          error
+	launchResponse     *orchestrator.LaunchSessionResponse
+	launchRequest      *orchestrator.LaunchSessionRequest
+	prompt             string
+	promptDispatchOnly bool
 }
 
 func (f *fakeCanvasEditLauncher) LaunchSession(_ context.Context, request *orchestrator.LaunchSessionRequest) (*orchestrator.LaunchSessionResponse, error) {
@@ -305,8 +306,9 @@ func (f *fakeCanvasEditLauncher) LaunchSession(_ context.Context, request *orche
 	return f.launchResponse, f.launchErr
 }
 
-func (f *fakeCanvasEditLauncher) PromptTask(_ context.Context, _, _, prompt, _ string, _ bool, _ []v1.MessageAttachment, _ bool) (*orchestrator.PromptResult, error) {
+func (f *fakeCanvasEditLauncher) PromptTask(_ context.Context, _, _, prompt, _ string, _ bool, _ []v1.MessageAttachment, dispatchOnly bool) (*orchestrator.PromptResult, error) {
 	f.prompt = prompt
+	f.promptDispatchOnly = dispatchOnly
 	return &orchestrator.PromptResult{}, nil
 }
 

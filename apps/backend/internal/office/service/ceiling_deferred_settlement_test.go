@@ -332,7 +332,7 @@ func TestCeilingDeferredLaunchDroppedFailsParkedRun(t *testing.T) {
 	ctx := context.Background()
 	run := parkCeilingDeferredRun(t, svc)
 
-	require.NoError(t, svc.CeilingDeferredLaunchDropped(ctx, "t-cap", run.ID, "superseded", "destination changed"))
+	require.NoError(t, svc.CeilingDeferredLaunchDropped(ctx, "t-cap", run.ID, "", time.Time{}, "superseded", "destination changed"))
 
 	got, err := svc.RepoForTest().GetRunByID(ctx, run.ID)
 	require.NoError(t, err)
@@ -342,9 +342,62 @@ func TestCeilingDeferredLaunchDroppedFailsParkedRun(t *testing.T) {
 	require.NotNil(t, got.FinishedAt)
 
 	// A stale second drop is a no-op.
-	require.NoError(t, svc.CeilingDeferredLaunchDropped(ctx, "t-cap", run.ID, "superseded", "second"))
+	require.NoError(t, svc.CeilingDeferredLaunchDropped(ctx, "t-cap", run.ID, "", time.Time{}, "superseded", "second"))
 	got, err = svc.RepoForTest().GetRunByID(ctx, run.ID)
 	require.NoError(t, err)
 	require.Equal(t, service.RunStatusFailed, string(got.Status))
 	require.Contains(t, got.ErrorMessage, "destination changed")
+}
+
+func TestCeilingDeferredLaunchDroppedFailsExactClaimedReplay(t *testing.T) {
+	svc := newTestService(t)
+	ctx := context.Background()
+	run := parkCeilingDeferredRun(t, svc)
+
+	claimedAt, err := svc.CeilingDeferredLaunchSessionPrepared(ctx, "t-cap", run.ID, "session-1")
+	require.NoError(t, err)
+	require.False(t, claimedAt.IsZero())
+	claimed, err := svc.RepoForTest().GetRunByID(ctx, run.ID)
+	require.NoError(t, err)
+	require.Equal(t, service.RunStatusClaimed, string(claimed.Status))
+	require.Equal(t, "session-1", claimed.SessionID)
+
+	require.NoError(t, svc.CeilingDeferredLaunchDropped(
+		ctx, "t-cap", run.ID, "session-1", claimedAt, "launch_failed", "workspace preparation failed",
+	))
+	failed, err := svc.RepoForTest().GetRunByID(ctx, run.ID)
+	require.NoError(t, err)
+	require.Equal(t, service.RunStatusFailed, string(failed.Status))
+	require.Equal(t, "session-1", failed.SessionID)
+	require.Contains(t, failed.ErrorMessage, "workspace preparation failed")
+
+	// Retrying the same drop after a lost task-record clear is idempotent.
+	require.NoError(t, svc.CeilingDeferredLaunchDropped(
+		ctx, "t-cap", run.ID, "session-1", claimedAt, "launch_failed", "duplicate",
+	))
+	failed, err = svc.RepoForTest().GetRunByID(ctx, run.ID)
+	require.NoError(t, err)
+	require.Contains(t, failed.ErrorMessage, "workspace preparation failed")
+}
+
+func TestCeilingDeferredLaunchDroppedPreservesSuccessorClaim(t *testing.T) {
+	svc := newTestService(t)
+	ctx := context.Background()
+	run := parkCeilingDeferredRun(t, svc)
+
+	claimedAt, err := svc.CeilingDeferredLaunchSessionPrepared(ctx, "t-cap", run.ID, "session-1")
+	require.NoError(t, err)
+	successorClaimAt := claimedAt.Add(time.Second)
+	svc.ExecSQL(t, `UPDATE runs SET claimed_at = ?, session_id = ? WHERE id = ?`,
+		successorClaimAt, "session-successor", run.ID)
+
+	err = svc.CeilingDeferredLaunchDropped(
+		ctx, "t-cap", run.ID, "session-1", claimedAt, "launch_failed", "stale workspace failure",
+	)
+	require.Error(t, err)
+	current, err := svc.RepoForTest().GetRunByID(ctx, run.ID)
+	require.NoError(t, err)
+	require.Equal(t, service.RunStatusClaimed, string(current.Status))
+	require.Equal(t, "session-successor", current.SessionID)
+	require.True(t, current.ClaimedAt.Equal(successorClaimAt))
 }

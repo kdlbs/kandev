@@ -37,16 +37,17 @@ type ProfileStore interface {
 
 // Sentinel errors for agent validation.
 var (
-	ErrAgentNameRequired      = errors.New("agent name is required")
-	ErrAgentNameAlreadyExists = errors.New("agent name already exists")
-	ErrAgentRoleInvalid       = errors.New("invalid agent role")
-	ErrAgentCEOAlreadyExists  = errors.New("workspace already has a CEO agent")
-	ErrAgentCEOReportsTo      = errors.New("CEO agent must be the workspace root")
-	ErrAgentReportsToInvalid  = errors.New("reports_to agent does not exist in this workspace")
-	ErrAgentReportsToSelf     = errors.New("agent cannot report to itself")
-	ErrAgentReportsToCycle    = errors.New("agent reporting structure cannot contain a cycle")
-	ErrAgentStatusTransition  = errors.New("invalid status transition")
-	ErrAgentStatusStale       = errors.New("agent status changed before recovery")
+	ErrAgentNameRequired       = errors.New("agent name is required")
+	ErrAgentNameAlreadyExists  = errors.New("agent name already exists")
+	ErrAgentRoleInvalid        = errors.New("invalid agent role")
+	ErrAgentCEOAlreadyExists   = errors.New("workspace already has a CEO agent")
+	ErrAgentCEOReportsTo       = errors.New("CEO agent must be the workspace root")
+	ErrAgentReportsToInvalid   = errors.New("reports_to agent does not exist in this workspace")
+	ErrAgentReportsToSelf      = errors.New("agent cannot report to itself")
+	ErrAgentReportsToCycle     = errors.New("agent reporting structure cannot contain a cycle")
+	ErrAgentStatusTransition   = errors.New("invalid status transition")
+	ErrAgentStatusStale        = errors.New("agent status changed before recovery")
+	ErrAgentPermissionsChanged = shared.ErrAgentPermissionsChanged
 )
 
 // GovernanceSettingsReader reads workspace governance settings.
@@ -217,6 +218,14 @@ func (s *AgentService) GetAgentInstance(ctx context.Context, idOrName string) (*
 // Implements shared.AgentReader.
 func (s *AgentService) ListAgentInstances(ctx context.Context, wsID string) ([]*models.AgentInstance, error) {
 	return s.ListAgentsFromConfig(ctx, wsID)
+}
+
+// CountAgentInstancesByWorkspaceIDs returns agent totals for the supplied
+// workspaces without loading complete agent profiles.
+func (s *AgentService) CountAgentInstancesByWorkspaceIDs(
+	ctx context.Context, workspaceIDs []string,
+) (map[string]models.AgentWorkspaceCounts, error) {
+	return s.repo.CountAgentInstancesByWorkspaceIDs(ctx, workspaceIDs)
 }
 
 // ListAgentInstancesByIDs returns agent instances whose ids are in `ids`.
@@ -656,6 +665,21 @@ func (s *AgentService) UpdateAgentInstance(ctx context.Context, agent *models.Ag
 		return err
 	}
 	if err := s.repo.UpdateAgentInstance(ctx, agent); err != nil {
+		return fmt.Errorf("update agent: %w", err)
+	}
+	return nil
+}
+
+// UpdateAgentInstancePatch persists a partial agent update without replacing
+// permissions unless the caller supplied that field. Explicit replacements
+// compare the stored value with the caller's original snapshot.
+func (s *AgentService) UpdateAgentInstancePatch(
+	ctx context.Context, agent *models.AgentInstance, expectedPermissions *string,
+) error {
+	if err := s.validateAgentUpdate(ctx, agent); err != nil {
+		return err
+	}
+	if err := s.repo.UpdateAgentInstancePatch(ctx, agent, expectedPermissions); err != nil {
 		return fmt.Errorf("update agent: %w", err)
 	}
 	return nil

@@ -16,6 +16,7 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/server/adapter"
 	"github.com/kandev/kandev/internal/agentctl/server/config"
 	"github.com/kandev/kandev/internal/agentctl/server/shell"
+	"github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/githubauth"
 )
 
@@ -557,7 +558,7 @@ func TestManager_BeginStopWaitsForInFlightAdmission(t *testing.T) {
 	if err := mgr.StartVscode(context.Background(), "dark"); !errors.Is(err, ErrManagerStopping) {
 		t.Fatalf("StartVscode() error = %v, want manager-stopping error", err)
 	}
-	if _, err := mgr.ShellManager().Start("terminal", shell.DefaultConfig(t.TempDir())); err == nil {
+	if _, err := mgr.ShellManager().Start(shell.DefaultConfig(t.TempDir()), types.ShellTerminalStartRequest{TerminalID: "terminal"}); err == nil {
 		t.Fatal("terminal shell Start() succeeded after BeginStop()")
 	}
 }

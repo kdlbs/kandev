@@ -11,7 +11,7 @@ import {
   IconUnlink,
 } from "@tabler/icons-react";
 import { useOpenTaskGraph } from "@/hooks/domains/task/use-open-task-graph";
-import { ContextMenuItem, ContextMenuSeparator } from "@kandev/ui/context-menu";
+import { ContextMenuItem, ContextMenuSeparator } from "./task-action-sheet-items";
 import { useTranslation } from "react-i18next";
 import { useTaskTurnError } from "@/hooks/use-task-turn-error";
 import type { TaskSwitcherItem } from "./task-switcher-types";

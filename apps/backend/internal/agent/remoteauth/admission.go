@@ -45,6 +45,8 @@ type AdmissionInput struct {
 	ProviderEnvKeyPrefixes []string
 	Catalog                Catalog
 	SecretStore            secrets.SecretStore
+	// ValidateOrgSecret checks eligibility and readability without returning a value.
+	ValidateOrgSecret func(context.Context, string, string) (bool, error)
 }
 
 // ValidateCredentialAdmission checks the selected agent profile and executor
@@ -55,8 +57,28 @@ type AdmissionInput struct {
 // After those checks, at least one file route or nonempty catalog env route
 // must remain.
 func ValidateCredentialAdmission(ctx context.Context, input AdmissionInput) error {
+	ctx = context.WithValue(ctx, orgAdmissionContextKey{}, orgAdmissionValidation{validate: input.ValidateOrgSecret, workspaceID: input.WorkspaceID})
 	if err := admissionCanceled(ctx); err != nil {
 		return err
+	}
+	if err := ValidateProxyBindingsConfig(input.ExecutorConfig); err != nil {
+		return fmt.Errorf("%w: %v", ErrAdmissionRefused, err)
+	}
+	bindings, err := ProxyBindingsFromConfig(input.ExecutorConfig)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrAdmissionRefused, err)
+	}
+	binding, hasProxyBinding := ProxyBindingFor(bindings, input.AgentID)
+	if hasProxyBinding {
+		if input.AuthMode != "" && input.AuthMode != authmode.Managed {
+			return refuse("llm proxy bindings require managed authentication")
+		}
+		if binding.HasHandle() && input.WorkspaceID == "" {
+			return refuse("protected llm proxy handles require a task workspace")
+		}
+		if proxyBindingConflictsWithProviderEnv(input) {
+			return refuse("llm proxy binding conflicts with provider environment for the selected agent")
+		}
 	}
 	// The destination owns provider authentication in executor mode. This
 	// branch must precede catalog lookup so agent families without a remote
@@ -64,10 +86,6 @@ func ValidateCredentialAdmission(ctx context.Context, input AdmissionInput) erro
 	// environment bindings are still validated.
 	if input.AuthMode == authmode.Executor {
 		return validateExecutorModeEnvironment(ctx, input)
-	}
-	spec, ok := specForAgent(input.Catalog, input.AgentID)
-	if !ok {
-		return refuse("agent family has no remote credential specification")
 	}
 	profileEnvVars := admissionEnvVars(input.ProfileEnvVars)
 	executorEnvVars := admissionEnvVars(input.ExecutorEnvVars)
@@ -83,6 +101,19 @@ func ValidateCredentialAdmission(ctx context.Context, input AdmissionInput) erro
 		admissionProviderKeys(input.ProviderEnvKeys, input.ProviderEnvKeyPrefixes, definitions))
 	if err := runtimeenv.Validate(definitions); err != nil {
 		return refuse("invalid effective environment: " + err.Error())
+	}
+	if hasProxyBinding {
+		if err := validateProxyBindingReferences(ctx, input, binding); err != nil {
+			return err
+		}
+		if _, err := resolveAdmissionEnvironment(ctx, definitions, input.SecretStore); err != nil {
+			return err
+		}
+		return admissionCanceled(ctx)
+	}
+	spec, ok := specForAgent(input.Catalog, input.AgentID)
+	if !ok {
+		return refuse("agent family has no remote credential specification")
 	}
 	if len(spec.Methods) == 0 {
 		return validateMethodsLessAdmission(ctx, definitions, input.SecretStore)
@@ -261,6 +292,108 @@ func admissionProviderKeys(exact, prefixes []string, definitions []runtimeenv.De
 	return set
 }
 
+// proxyBindingConflictsWithProviderEnv reports whether the agent profile or
+// executor profile still declares a provider credential for the same agent.
+func proxyBindingConflictsWithProviderEnv(input AdmissionInput) bool {
+	keys := providerEnvKeySet(input.ProviderEnvKeys)
+	prefixes := input.ProviderEnvKeyPrefixes
+	for _, definition := range admissionDefinitions(
+		admissionEnvVars(input.ProfileEnvVars), admissionEnvVars(input.ExecutorEnvVars)) {
+		if _, ok := keys[definition.Key]; ok {
+			return true
+		}
+		for _, prefix := range prefixes {
+			if prefix != "" && strings.HasPrefix(definition.Key, prefix) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// validateProxyBindingReferences verifies that every selected credential
+// reference exists with matching metadata before the proxy becomes the
+// credential route. It never decrypts a protected handle.
+func validateProxyBindingReferences(ctx context.Context, input AdmissionInput, binding ProxyBinding) error {
+	if len(binding.Credentials) == 0 {
+		return refuse("llm proxy binding selects no credentials")
+	}
+	for _, credential := range binding.Credentials {
+		if credential.HandleID != "" {
+			reader, ok := input.SecretStore.(secrets.LLMProxyHandleMetadataReader)
+			if !ok {
+				return refuse("protected llm proxy handle storage is unavailable")
+			}
+			handle, err := reader.GetLLMProxyHandleForWorkspace(ctx, credential.HandleID, credential.WorkspaceID)
+			if err != nil {
+				return refuse("protected llm proxy handle is unavailable or not authorized")
+			}
+			if handle.RouteID != credential.RouteID || handle.AuthKind != string(credential.AuthKind) {
+				return refuse("protected llm proxy handle metadata does not match the selected route")
+			}
+			if input.WorkspaceID != "" && credential.WorkspaceID != input.WorkspaceID {
+				return refuse("protected llm proxy handle belongs to another workspace")
+			}
+			continue
+		}
+		if handled, err := validateOrgAdmissionReference(ctx, credential.SecretID); handled {
+			if err != nil {
+				return refuse("llm proxy credential reference is unavailable")
+			}
+			continue
+		}
+		if err := validateProxySecretReference(ctx, input.SecretStore, credential.SecretID, input.WorkspaceID); err != nil {
+			return refuse("llm proxy credential reference is unavailable")
+		}
+	}
+	return nil
+}
+
+func validateProxySecretReference(
+	ctx context.Context,
+	store secrets.SecretStore,
+	secretID, workspaceID string,
+) error {
+	if store == nil || strings.TrimSpace(secretID) == "" {
+		return errors.New("secret reference is required")
+	}
+	if strings.TrimSpace(workspaceID) == "" {
+		secret, err := store.Get(ctx, secretID)
+		if err != nil {
+			return err
+		}
+		if normalizeSecretScope(secret.Scope) != secrets.ScopeGlobal {
+			return errors.New("workspace secret requires a task workspace")
+		}
+		return nil
+	}
+	if scoped, ok := store.(secrets.ScopedSecretStore); ok {
+		secret, err := scoped.GetForWorkspace(ctx, secretID, workspaceID)
+		if err != nil {
+			return err
+		}
+		if normalizeSecretScope(secret.Scope) == secrets.ScopeWorkspace && secret.WorkspaceID != workspaceID {
+			return errors.New("secret reference belongs to another workspace")
+		}
+		return nil
+	}
+	secret, err := store.Get(ctx, secretID)
+	if err != nil {
+		return err
+	}
+	if normalizeSecretScope(secret.Scope) != secrets.ScopeGlobal {
+		return errors.New("workspace secret requires scoped storage")
+	}
+	return nil
+}
+
+func normalizeSecretScope(scope secrets.SecretScope) secrets.SecretScope {
+	if scope == "" {
+		return secrets.ScopeGlobal
+	}
+	return scope
+}
+
 func providerEnvKeySet(keys []string) map[string]struct{} {
 	if len(keys) == 0 {
 		return nil
@@ -376,6 +509,15 @@ func validateAuthenticationBindings(
 		if store == nil {
 			return refuse("secret store is unavailable")
 		}
+		if handled, err := validateOrgAdmissionReference(ctx, secretID); handled {
+			if err != nil {
+				if isCancellation(err) {
+					return fmt.Errorf("%w: authentication binding check canceled: %w", ErrAdmissionRefused, err)
+				}
+				return refuse("configured authentication binding is empty or unreadable")
+			}
+			continue
+		}
 		value, err := revealSelectedBinding(ctx, store, secretID, workspaceID)
 		if err != nil {
 			if isCancellation(err) {
@@ -400,22 +542,25 @@ func revealSelectedBinding(
 	return secrets.RevealSelected(ctx, store, secretID, workspaceID)
 }
 
-func resolveAdmissionEnvironment(ctx context.Context, definitions []runtimeenv.Definition, store secrets.SecretStore) (map[string]string, error) {
+func resolveAdmissionEnvironment(ctx context.Context, definitions []runtimeenv.Definition, store secrets.SecretStore) (map[string]bool, error) {
 	if len(definitions) == 0 {
-		return map[string]string{}, nil
+		return map[string]bool{}, nil
 	}
-	resolved, _, err := runtimeenv.Resolve(ctx, definitions, func(ctx context.Context, definition runtimeenv.Definition) (string, error) {
+	validated, err := runtimeenv.Preflight(ctx, definitions, func(ctx context.Context, definition runtimeenv.Definition) (string, bool, error) {
 		if err := ctx.Err(); err != nil {
-			return "", fmt.Errorf("admission canceled: %w", err)
+			return "", false, fmt.Errorf("admission canceled: %w", err)
+		}
+		if handled, err := validateOrgAdmissionReference(ctx, definition.SecretID); handled {
+			return "", false, err
 		}
 		value, err := revealGlobalSecret(ctx, store, definition.SecretID)
 		if err != nil {
-			return "", err
+			return "", false, err
 		}
 		if definition.SecretID != "" && (strings.TrimSpace(value) == "" || strings.Contains(value, "\x00")) {
-			return "", fmt.Errorf("secret value is empty or invalid")
+			return "", false, fmt.Errorf("secret value is empty or invalid")
 		}
-		return value, nil
+		return value, true, nil
 	})
 	if err != nil {
 		if isCancellation(err) {
@@ -423,7 +568,7 @@ func resolveAdmissionEnvironment(ctx context.Context, definitions []runtimeenv.D
 		}
 		return nil, refuse("required environment binding is unavailable: " + err.Error())
 	}
-	return resolved, nil
+	return validated, nil
 }
 
 func revealGlobalSecret(ctx context.Context, store secrets.SecretStore, id string) (string, error) {
@@ -443,7 +588,7 @@ func hasAdmissionRoute(
 	spec *Spec,
 	configuredFiles []string,
 	configuredSecrets map[string]string,
-	resolved map[string]string,
+	resolved map[string]bool,
 ) bool {
 	fileSelection := make(map[string]struct{}, len(configuredFiles))
 	for _, methodID := range configuredFiles {
@@ -452,7 +597,7 @@ func hasAdmissionRoute(
 	for _, method := range spec.Methods {
 		switch method.Type {
 		case methodTypeEnv:
-			if strings.TrimSpace(resolved[method.EnvVar]) != "" {
+			if resolved[method.EnvVar] {
 				return true
 			}
 			if configuredSecrets[method.MethodID] != "" {

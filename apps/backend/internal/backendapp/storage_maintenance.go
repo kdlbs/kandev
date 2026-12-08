@@ -756,6 +756,8 @@ func dockerSummaryMap(summary dockerstore.Analysis) map[string]any {
 		"unused_image_bytes": summary.UnusedImageBytes, "warnings": summary.Warnings,
 		"managed_container_count": summary.ManagedContainerCount,
 		"managed_container_bytes": summary.ManagedContainerBytes,
+		"managed_volume_count":    summary.ManagedVolumeCount,
+		"managed_volume_bytes":    summary.ManagedVolumeBytes,
 	}
 }
 

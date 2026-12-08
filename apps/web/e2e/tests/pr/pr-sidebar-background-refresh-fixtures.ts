@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Page, WebSocketRoute } from "@playwright/test";
 import type { ApiClient } from "../../helpers/api-client";
 import type { SeedData } from "../../fixtures/test-base";
 
@@ -54,6 +54,65 @@ export function recordGatewayFrames(page: Page) {
       return sent.filter(
         (frame) => frame.action === "github.task_pr.sync" && frame.payload?.task_id === taskId,
       );
+    },
+  };
+}
+
+type GatewayRequestFrame = {
+  action?: string;
+  payload?: { task_id?: string };
+};
+
+function parseGatewayRequest(message: string | Buffer): GatewayRequestFrame | null {
+  const text =
+    typeof message === "string"
+      ? message
+      : new TextDecoder("utf-8", { fatal: false }).decode(message);
+  try {
+    const frame = JSON.parse(text) as GatewayRequestFrame;
+    return frame && typeof frame === "object" ? frame : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Hold the target task's `github.task_pr.sync` request on the gateway socket
+ * so the entry indicator can be observed before the detail response. Other
+ * frames stay live, and the release forwards every held request.
+ */
+export async function holdTaskPRSync(page: Page, targetTaskId: string) {
+  let holding = true;
+  let heldResolve: (() => void) | undefined;
+  const firstHeld = new Promise<void>((resolve) => {
+    heldResolve = resolve;
+  });
+  const held: Array<{ message: string | Buffer; server: WebSocketRoute }> = [];
+
+  await page.routeWebSocket(/\/ws(?:\?.*)?$/, (client) => {
+    const server = client.connectToServer();
+    client.onMessage((message) => {
+      const frame = parseGatewayRequest(message);
+      if (
+        holding &&
+        frame?.action === "github.task_pr.sync" &&
+        frame.payload?.task_id === targetTaskId
+      ) {
+        held.push({ message, server });
+        heldResolve?.();
+        return;
+      }
+      server.send(message);
+    });
+  });
+
+  return {
+    waitForRequest(): Promise<void> {
+      return firstHeld;
+    },
+    release(): void {
+      holding = false;
+      for (const item of held.splice(0)) item.server.send(item.message);
     },
   };
 }

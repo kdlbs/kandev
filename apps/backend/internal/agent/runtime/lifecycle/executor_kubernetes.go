@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/kandev/kandev/internal/agent/agents"
 	"os"
 	"path"
 	"strconv"
@@ -14,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"go.uber.org/zap"
 	corev1 "k8s.io/api/core/v1"
 
 	"github.com/kandev/kandev/internal/agent/executor"
@@ -48,14 +50,16 @@ var errKubernetesLifecycleRequestIncomplete = errors.New("kubernetes lifecycle r
 // KubernetesExecutor owns Kubernetes Pod/PVC lifecycle and process-local
 // forwards. Cluster clients are initialized lazily from the selected executor.
 type KubernetesExecutor struct {
-	environmentStore  KubernetesEnvironmentStore
-	secretStore       secrets.SecretStore
-	agentctlResolver  *AgentctlResolver
-	logger            *logger.Logger
-	clientFactory     kubernetesRuntimeClientFactory
-	resolveBinary     kubernetesAgentctlBinaryResolver
-	healthRetryDelay  time.Duration
-	launchTimingClock func() time.Time
+	environmentStore      KubernetesEnvironmentStore
+	secretStore           secrets.SecretStore
+	resolveRecoverySecret func(context.Context, *ExecutorCreateRequest, string, string) (string, error)
+	recoveryAgent         func(context.Context, string) (agents.Agent, error)
+	agentctlResolver      *AgentctlResolver
+	logger                *logger.Logger
+	clientFactory         kubernetesRuntimeClientFactory
+	resolveBinary         kubernetesAgentctlBinaryResolver
+	healthRetryDelay      time.Duration
+	launchTimingClock     func() time.Time
 
 	mu                   sync.Mutex
 	sessions             map[string]*kubernetesSession
@@ -456,6 +460,7 @@ func (r *KubernetesExecutor) connectNewAgentctl(
 	if err != nil {
 		return nil, nil, "", 0, fmt.Errorf("kubernetes lifecycle: create agentctl instance: %w", err)
 	}
+	r.reconcileKubernetesDurableState(ctx, control, req)
 	if createResponse.Port < 1 || createResponse.Port > 65535 {
 		return nil, nil, "", 0, fmt.Errorf("kubernetes lifecycle: invalid agentctl instance port %d", createResponse.Port)
 	}
@@ -470,6 +475,28 @@ func (r *KubernetesExecutor) connectNewAgentctl(
 		return nil, nil, "", 0, fmt.Errorf("kubernetes lifecycle: instance health: %w", err)
 	}
 	return client, forward, token, createResponse.Port, nil
+}
+
+// reconcileKubernetesDurableState performs the inventory-fenced sweep after a
+// new, retained, or reattached controller is authenticated.
+func (r *KubernetesExecutor) reconcileKubernetesDurableState(
+	ctx context.Context,
+	control *agentctl.ControlClient,
+	req *ExecutorCreateRequest,
+) {
+	if req == nil || control == nil || req.StateLayout != string(models.TaskSessionStateLayoutDurableStateV1) {
+		return
+	}
+	if _, err := control.ReconcileDurableState(ctx, func(keepCtx context.Context) ([]string, error) {
+		keep, complete := durableStateKeepSet(keepCtx, req.DurableStateKeepHashesFn, req.DurableStateKeepHashes)
+		if !complete {
+			return nil, fmt.Errorf("durable state keep set is incomplete")
+		}
+		return keep, nil
+	}); err != nil {
+		r.logger.Warn("failed to reconcile Kubernetes durable session state",
+			zap.String("session_id", req.SessionID), zap.Error(err))
+	}
 }
 
 // applyKubernetesDurableJournalPath places delivery state on a volume that

@@ -76,6 +76,21 @@ describe("project store actions", () => {
     expect(projectsOf(store, WS)[0].name).toBe("Project 1");
   });
 
+  it("allows one project save at a time per workspace and project", () => {
+    const store = makeStore();
+
+    expect(store.getState().beginProjectSave(WS, "p1")).toBe(true);
+    expect(store.getState().beginProjectSave(WS, "p1")).toBe(false);
+    expect(store.getState().beginProjectSave(OTHER_WS, "p1")).toBe(true);
+
+    store.getState().finishProjectSave(WS, "p1");
+
+    expect(store.getState().beginProjectSave(WS, "p1")).toBe(true);
+    expect(store.getState().office.projectSavesInProgressByWorkspaceId[OTHER_WS]?.["p1"]).toBe(
+      true,
+    );
+  });
+
   it("removeProject removes by id", () => {
     const store = makeStore();
     store

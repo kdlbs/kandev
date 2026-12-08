@@ -76,6 +76,12 @@ func (m *Manager) selectedProviderDefinition(
 		SecretID: secretID,
 		Origin:   runtimeenv.OriginManagedCredentials,
 	}
+	if secrets.IsOrgSecretID(secretID) {
+		if _, err := m.ValidateOrgSecretReference(ctx, secretID, req.WorkspaceID); err != nil {
+			return runtimeenv.Definition{}, false, fmt.Errorf("%w: secret for %s", ErrSelectedAuthUnavailable, method.EnvVar)
+		}
+		return definition, true, nil
+	}
 	if m.secretStore == nil {
 		return runtimeenv.Definition{}, false, fmt.Errorf("%w: secret store is unavailable", ErrSelectedAuthUnavailable)
 	}

@@ -3,13 +3,23 @@ package orchestrator
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
+	"time"
 
+	"github.com/jmoiron/sqlx"
+	_ "github.com/mattn/go-sqlite3"
 	"github.com/stretchr/testify/require"
 
+	settingsstore "github.com/kandev/kandev/internal/agent/settings/store"
+	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/office/repository/sqlite"
+	officeservice "github.com/kandev/kandev/internal/office/service"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
+	runsmodels "github.com/kandev/kandev/internal/runs/models"
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/worktree"
 )
 
 type recordedCeilingReplay struct {
@@ -17,7 +27,8 @@ type recordedCeilingReplay struct {
 }
 
 type recordedCeilingDrop struct {
-	taskID, causingRunID, reasonCode, detail string
+	taskID, causingRunID, sessionID, reasonCode, detail string
+	claimedAt                                           time.Time
 }
 
 type recordingCeilingSettler struct {
@@ -31,12 +42,12 @@ type recordingCeilingSettler struct {
 
 func (r *recordingCeilingSettler) CeilingDeferredLaunchSessionPrepared(
 	_ context.Context, taskID, causingRunID, sessionID string,
-) error {
+) (time.Time, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.prepared = append(r.prepared, recordedCeilingReplay{taskID: taskID, causingRunID: causingRunID, sessionID: sessionID})
 	r.events = append(r.events, "prepared")
-	return nil
+	return time.Unix(1, 0).UTC(), nil
 }
 
 func (r *recordingCeilingSettler) CeilingDeferredLaunchReplayed(
@@ -50,11 +61,11 @@ func (r *recordingCeilingSettler) CeilingDeferredLaunchReplayed(
 }
 
 func (r *recordingCeilingSettler) CeilingDeferredLaunchDropped(
-	_ context.Context, taskID, causingRunID, reasonCode, detail string,
+	_ context.Context, taskID, causingRunID, sessionID string, claimedAt time.Time, reasonCode, detail string,
 ) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.dropped = append(r.dropped, recordedCeilingDrop{taskID, causingRunID, reasonCode, detail})
+	r.dropped = append(r.dropped, recordedCeilingDrop{taskID, causingRunID, sessionID, reasonCode, detail, claimedAt})
 	return r.dropErr
 }
 
@@ -144,6 +155,78 @@ func TestCeilingDeferredNotificationsRequireCausingRunID(t *testing.T) {
 	require.Len(t, settler.dropped, 1)
 	require.Equal(t, "office-run-1", settler.dropped[0].causingRunID)
 	require.Equal(t, "superseded", settler.dropped[0].reasonCode)
+}
+
+func TestCeilingDropPassesExactBoundOfficeClaim(t *testing.T) {
+	settler := &recordingCeilingSettler{}
+	svc := &Service{ceilingDeferredLaunchSettler: settler}
+	deferral := models.CeilingDeferral{Payload: map[string]interface{}{ceilingPayloadCausingRunIDKey: "office-run-1"}}
+	claim := &ceilingDeferredLaunchClaim{svc: svc, taskID: "task", deferral: deferral, held: true}
+	ctx := withCeilingDispatchClaim(context.Background(), claim)
+
+	require.NoError(t, svc.bindCeilingDeferredLaunchSession(ctx, "task", "office-run-1", "session-bound"))
+	require.NoError(t, svc.notifyCeilingDeferredLaunchDropped(ctx, "task", deferral, "workspace_refused", "workspace is unavailable"))
+
+	require.Len(t, settler.dropped, 1)
+	require.Equal(t, "session-bound", settler.dropped[0].sessionID)
+	require.Equal(t, time.Unix(1, 0).UTC(), settler.dropped[0].claimedAt)
+}
+
+func TestCeilingReplayWorkspaceFailureFailsBoundOfficeRunAndClearsDeferral(t *testing.T) {
+	ctx := context.Background()
+	launchErr := fmt.Errorf("synchronous workspace preparation failed: %w", errors.Join(
+		worktree.ErrReuseWorktreeUnavailable,
+		models.PermanentWorkspaceReuseError("the required worktree cannot be reused"),
+	))
+	f := newLaunchFailureReplayFixture(t, "office-workspace-failure", launchErr)
+
+	officeDB, err := sqlx.Open("sqlite3", ":memory:")
+	require.NoError(t, err)
+	officeDB.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = officeDB.Close() })
+	_, _, err = settingsstore.Provide(officeDB, officeDB, nil)
+	require.NoError(t, err)
+	officeRepo, err := sqlite.NewWithDB(officeDB, officeDB, nil)
+	require.NoError(t, err)
+	office := officeservice.NewService(officeservice.ServiceOptions{Repo: officeRepo, Logger: logger.Default()})
+	run := &runsmodels.Run{
+		AgentProfileID: "office-agent",
+		Reason:         "task_assigned",
+		Payload:        `{"task_id":"office-workspace-failure"}`,
+		Status:         "queued",
+		CoalescedCount: 1,
+	}
+	require.NoError(t, officeRepo.CreateRun(ctx, run))
+	require.NoError(t, officeRepo.ParkRunForProviderCapacity(
+		ctx, run.ID, string(runsmodels.RoutingBlockedActionRequired), time.Time{},
+	))
+	office.AppendRunEvent(ctx, run.ID, "adapter.invoke", "info", map[string]interface{}{
+		"phase":  "deferred",
+		"reason": "session_ceiling",
+	})
+
+	deferral, err := models.ReadCeilingDeferral(deferredLaunchOf(t, f.svc, f.taskID))
+	require.NoError(t, err)
+	deferral.Payload[ceilingPayloadCausingRunIDKey] = run.ID
+	_, prior, err := f.repo.GetTaskDeferredLaunch(ctx, f.taskID)
+	require.NoError(t, err)
+	wrote, lostCompare, err := f.repo.SetTaskDeferredLaunchIfUnchanged(
+		ctx, f.taskID, prior, models.CeilingRecordKeys(deferral),
+	)
+	require.NoError(t, err)
+	require.True(t, wrote)
+	require.False(t, lostCompare)
+	f.svc.SetCeilingDeferredLaunchSettler(office)
+
+	f.svc.drainDeferredCeilingLaunches(ctx)
+
+	failed, err := officeRepo.GetRunByID(ctx, run.ID)
+	require.NoError(t, err)
+	require.Equal(t, officeservice.RunStatusFailed, string(failed.Status))
+	require.NotEmpty(t, failed.SessionID, "the failure must settle the exact session that the replay bound")
+	require.NotNil(t, failed.ClaimedAt)
+	require.Contains(t, failed.ErrorMessage, "synchronous workspace preparation failed")
+	require.False(t, f.ceilingDeferred(t), "the matching deferral is cleared after the Office run fails")
 }
 
 func TestCeilingDropRetainsRecordWhenCallerSettlementFails(t *testing.T) {
