@@ -1,5 +1,7 @@
 "use client";
 
+import { SecretOptionsStatus } from "@/components/settings/secret-options-status";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { executorProfileSettingsPath } from "@/lib/settings/executor-settings-routes";
@@ -237,6 +239,8 @@ function useCreateProfileFormState(executorType: ExecutorType) {
     setConfigBundleIds: remote.setConfigBundleIds,
     agentEnvVars: remote.agentEnvVars,
     handleAgentEnvVarChange: remote.handleAgentEnvVarChange,
+    llmProxyBindings: remote.llmProxyBindings,
+    llmProxyValidation: remote.llmProxyValidation,
     localGitIdentity: remote.localGitIdentity,
     gitIdentityMode: remote.gitIdentityMode,
     setGitIdentityMode: remote.setGitIdentityMode,
@@ -316,7 +320,7 @@ function CreateProfileSections({
           secretId={form.spritesSecretId}
           baselineSecretId={null}
           onSecretIdChange={form.setSpritesSecretId}
-          secrets={secrets}
+          secrets={secrets.filter((secret) => secret.owner_kind !== "org")}
         />
       )}
       {form.isDocker && (
@@ -426,6 +430,7 @@ function getCreateDisabledReasonKey(
   if (form.isRemote && !form.gitIdentityLoaded) return "executors:loadingExecutor";
   if (!form.name.trim()) return "executors:enterAProfileName";
   if (form.mcpPolicyErrorKey) return form.mcpPolicyErrorKey;
+  if (form.llmProxyValidation) return `executors:llmProxyError_${form.llmProxyValidation}`;
   if (spritesTokenMissing) return "executors:addASpritesApiKeyBeforeCreating";
   if (form.isDocker) {
     if (!form.imageTag.trim()) return "executors:enterAnImageTagBeforeCreating";
@@ -450,6 +455,7 @@ function buildCreateProfilePayload(form: ReturnType<typeof useCreateProfileFormS
       remoteCredentials: form.remoteCredentials,
       configBundleIds: form.configBundleIds,
       agentEnvVars: form.agentEnvVars,
+      llmProxyBindings: form.llmProxyBindings,
       gitIdentityMode: form.gitIdentityMode,
       localGitIdentity: form.localGitIdentity,
       gitUserName: form.gitUserName,
@@ -475,7 +481,11 @@ function CreateProfileForm({
   typeInfo: ExecutorTypeInfo;
 }) {
   const { t } = useTranslation();
-  const { items: secrets } = useSecrets();
+  const {
+    items: secrets,
+    loading: secretsLoading,
+    failed: secretsFailed,
+  } = useSecrets("global", undefined, undefined, true);
   const form = useCreateProfileFormState(executorType);
   const { saving, error, handleSave } = useCreateProfileSave(typeInfo.executorId);
   const spritesTokenMissing = form.isSprites && !form.spritesSecretId;
@@ -498,6 +508,7 @@ function CreateProfileForm({
   return (
     <div className="space-y-8">
       <CreateProfileHeader type={executorType} typeInfo={typeInfo} />
+      <SecretOptionsStatus loading={secretsLoading} failed={secretsFailed} />
       <fieldset disabled={saving} className="space-y-8">
         <CreateProfileSections executorType={executorType} form={form} secrets={secrets} />
       </fieldset>

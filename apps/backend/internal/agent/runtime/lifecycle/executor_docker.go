@@ -356,7 +356,7 @@ func (r *DockerExecutor) seedSessionDir(ctx context.Context, req *ExecutorCreate
 		instanceRoot,
 		r.logger,
 		selectedBundles,
-		req.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1),
+		req.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) || suppressDirectProviderCredentials(req),
 		func(warnings []PortableConfigWarning) {
 			reportPortableConfigWarnings(req.OnProgress, warnings)
 		},

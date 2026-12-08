@@ -162,6 +162,35 @@ func durableStateEligible(req *ExecutorCreateRequest) bool {
 	return spec != nil && durableStateSpecEligible(req, spec)
 }
 
+// stateCredentialDelivery classifies the trusted credential route. A proxy
+// intent is an independent delivery: only adapters with explicit qualification
+// may use durable state, and the raw credential env vars are already stripped.
+func stateCredentialDelivery(req *ExecutorCreateRequest, spec *agents.AgentStateSpec) (string, bool) {
+	if req != nil && req.LLMProxy != nil {
+		return proxyStateCredentialDelivery(req)
+	}
+	return spec.CredentialDelivery(req.Env, req.ProviderGatewayAuth != nil)
+}
+
+// proxyStateCredentialDelivery accepts only a typed intent that names the
+// qualified adapter for the selected agent. Missing identity, a mismatched
+// adapter, or an unqualified declaration fails closed.
+func proxyStateCredentialDelivery(req *ExecutorCreateRequest) (string, bool) {
+	if req == nil || req.LLMProxy == nil || req.AgentConfig == nil {
+		return "", false
+	}
+	if req.LLMProxy.Adapter == "" {
+		// A generic Core intent keeps its existing ephemeral state layout. The
+		// typed adapter contract is required for new durable eligibility.
+		return "", false
+	}
+	adapter := agents.ProxyAdapterFor(req.AgentConfig)
+	if adapter == nil || adapter.ID != req.LLMProxy.Adapter || !adapter.AnyQualified() {
+		return "", false
+	}
+	return agents.StateDeliveryLLMProxy, true
+}
+
 func hasCredentialConflict(env map[string]string, spec *agents.AgentStateSpec) bool {
 	if spec == nil {
 		return false
@@ -190,14 +219,15 @@ func durableStateStorageEligible(req *ExecutorCreateRequest) bool {
 }
 
 func durableStateSpecEligible(req *ExecutorCreateRequest, spec *agents.AgentStateSpec) bool {
-	if !spec.Qualified || spec.StateSubdir == "" || spec.StateEnvVar == "" ||
-		spec.MinRuntimeVersion == "" || !agentRunsDurableStateProtocol(req) {
+	variant, ok := spec.RuntimeVariantFor(string(req.ManagedRuntimeFamily))
+	if !spec.AnyRuntimeQualified() || !ok || !variant.Qualified || variant.MinRuntimeVersion == "" ||
+		spec.StateSubdir == "" || spec.StateEnvVar == "" || !agentRunsDurableStateProtocol(req) {
 		return false
 	}
 	if hasCredentialConflict(req.Env, spec) {
 		return false
 	}
-	delivery, ok := spec.CredentialDelivery(req.Env, req.ProviderGatewayAuth != nil)
+	delivery, ok := stateCredentialDelivery(req, spec)
 	if !ok || !spec.DurableSafe(delivery) {
 		return false
 	}

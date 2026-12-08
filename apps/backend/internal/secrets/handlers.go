@@ -13,6 +13,8 @@ import (
 	ws "github.com/kandev/kandev/pkg/websocket"
 )
 
+const queryTrue = "true"
+
 // Handler provides HTTP and WebSocket handlers for secrets CRUD.
 type Handler struct {
 	service *Service
@@ -44,6 +46,9 @@ func (h *Handler) registerHTTP(router *gin.Engine) {
 	api.POST("/secrets/:id/reveal", h.httpRevealSecret)
 	api.POST("/secrets/:id/copy", h.httpCopySecret)
 	api.POST("/secrets/:id/move", h.httpMoveSecret)
+	api.GET("/workspaces/:id/llm-proxy-secret-handles", h.httpListLLMProxyHandles)
+	api.POST("/workspaces/:id/llm-proxy-secret-handles", h.httpCreateLLMProxyHandle)
+	api.DELETE("/workspaces/:id/llm-proxy-secret-handles/:handle_id", h.httpRevokeLLMProxyHandle)
 }
 
 // registerWS registers the secrets WebSocket actions on the dispatcher.
@@ -85,9 +90,11 @@ func (h *Handler) httpCreateSecret(c *gin.Context) {
 // httpListSecrets handles GET /api/v1/secrets.
 func (h *Handler) httpListSecrets(c *gin.Context) {
 	opts := SecretListOptions{
+		OwnerKind:     SecretOwnerKind(c.Query("owner_kind")),
+		IncludeOrg:    c.Query("include_org") == queryTrue,
 		Scope:         SecretScope(c.Query("scope")),
 		WorkspaceID:   c.Query("workspace_id"),
-		IncludeGlobal: c.Query("include_global") == "true",
+		IncludeGlobal: c.Query("include_global") == queryTrue,
 	}
 	if opts.Scope == "" && opts.WorkspaceID != "" {
 		opts.Scope = ScopeWorkspace
@@ -143,6 +150,21 @@ func (h *Handler) httpListSecretReferences(c *gin.Context) {
 
 // httpListSecretUses handles GET /api/v1/secrets/:id/uses.
 func (h *Handler) httpListSecretUses(c *gin.Context) {
+	if IsOrgSecretID(c.Param("id")) {
+		uses, err := h.service.ListOrgSecretUses(c.Request.Context(), c.Param("id"), 50)
+		if err != nil {
+			status := http.StatusInternalServerError
+			if errors.Is(err, ErrForbidden) {
+				status = http.StatusForbidden
+			} else if errors.Is(err, ErrNotFound) || errors.Is(err, ErrOrgSecretNotPermitted) {
+				status = http.StatusNotFound
+			}
+			c.JSON(status, gin.H{"error": "organization secret usage is unavailable"})
+			return
+		}
+		c.JSON(http.StatusOK, uses)
+		return
+	}
 	workspaceID := c.Query("workspace_id")
 	if workspaceID == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "workspace_id is required"})
@@ -226,9 +248,11 @@ func (h *Handler) httpRevealSecret(c *gin.Context) {
 // wsList handles the secrets.list WebSocket action.
 func (h *Handler) wsList(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
 	var req struct {
-		Scope         SecretScope `json:"scope"`
-		WorkspaceID   string      `json:"workspace_id"`
-		IncludeGlobal bool        `json:"include_global"`
+		OwnerKind     SecretOwnerKind `json:"owner_kind"`
+		IncludeOrg    bool            `json:"include_org"`
+		Scope         SecretScope     `json:"scope"`
+		WorkspaceID   string          `json:"workspace_id"`
+		IncludeGlobal bool            `json:"include_global"`
 	}
 	if err := msg.ParsePayload(&req); err != nil {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "invalid payload: "+err.Error(), nil)
@@ -237,7 +261,7 @@ func (h *Handler) wsList(ctx context.Context, msg *ws.Message) (*ws.Message, err
 		req.Scope = ScopeWorkspace
 	}
 	items, err := h.service.ListScoped(ctx, SecretListOptions{
-		Scope: req.Scope, WorkspaceID: req.WorkspaceID, IncludeGlobal: req.IncludeGlobal,
+		Scope: req.Scope, WorkspaceID: req.WorkspaceID, IncludeGlobal: req.IncludeGlobal, OwnerKind: req.OwnerKind, IncludeOrg: req.IncludeOrg,
 	})
 	if err != nil {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, err.Error(), nil)
@@ -342,7 +366,7 @@ func (h *Handler) updateSecretForWorkspace(ctx context.Context, id, workspaceID 
 // deleteSecret deletes a secret, resolving workspace-scoped access from the
 // request's workspace_id query parameter.
 func (h *Handler) deleteSecret(c *gin.Context, id string) error {
-	return h.deleteSecretForWorkspace(c.Request.Context(), id, c.Query("workspace_id"), c.Query("force") == "true")
+	return h.deleteSecretForWorkspace(c.Request.Context(), id, c.Query("workspace_id"), c.Query("force") == queryTrue)
 }
 
 // deleteSecretForWorkspace deletes a secret, targeting the workspace when

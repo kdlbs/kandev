@@ -57,11 +57,22 @@ func TestPublishPostedMessageIgnoresCallsFromAnEarlierGeneration(t *testing.T) {
 	h := newPostedMessageHarness(t, deliverylimits.MaxEventBytes)
 	h.send(postToolCallInGeneration("stale", 3), adapter.AgentEvent{Type: adapter.EventTypeMessageChunk, Text: "next turn", PromptGeneration: 4}, textEvent("sync"))
 
-	result := requirePublishBlocks(t, h, "fresh")
+	// Pairing starts after forwardUpdates records the committed tool call.
+	barrier := &h.manager.postedMessages
+	barrier.mu.Lock()
+	callObserved := barrier.waitChLocked()
+	barrier.mu.Unlock()
 	h.send(postToolCallInGeneration("current", 4))
-	require.NoError(t, <-result)
+	select {
+	case <-callObserved:
+	case <-time.After(10 * time.Second):
+		h.close()
+		t.Fatal("current tool call was not observed")
+	}
 
+	_, err := h.manager.PublishPostedMessage(context.Background(), "fresh")
 	events := h.stop()
+	require.NoError(t, err)
 	require.Equal(t, []string{"tool:stale", "message_chunk:next turn", "message_chunk:sync", "tool:current", "post:fresh"}, eventSummary(events))
 	require.Equal(t, uint64(4), events[4].PromptGeneration)
 }

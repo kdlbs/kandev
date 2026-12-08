@@ -49,6 +49,11 @@ func (m *Manager) provisionOpenCodeCredentials(ctx context.Context, execution *A
 	if execution.AgentID != openCodeCredentialAgentID || execution.RuntimeName == agentruntime.RuntimeStandalone {
 		return nil
 	}
+	if execution.LLMProxy != nil {
+		// A proxy launch owns the provider layer. Bootstrap credentials would
+		// be a second, conflicting source and must not be copied.
+		return nil
+	}
 	mode := execution.AgentAuthMode
 	if mode == "" {
 		if raw, _ := execution.MetadataSnapshot()[MetadataKeyAgentAuthMode].(string); raw != "" {

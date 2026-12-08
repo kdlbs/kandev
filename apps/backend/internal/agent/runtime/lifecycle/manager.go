@@ -14,6 +14,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/copilotplugins"
 	"github.com/kandev/kandev/internal/agent/docker"
 	"github.com/kandev/kandev/internal/agent/executor"
+	brokerllm "github.com/kandev/kandev/internal/agent/llmproxy"
 	"github.com/kandev/kandev/internal/agent/managedruntime"
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	"github.com/kandev/kandev/internal/agent/registry"
@@ -67,6 +68,9 @@ type Manager struct {
 	// copilotPlugins is the bounded native inventory runner. Tests inject a
 	// fake so plugin resolution never requires an installed Copilot runtime.
 	copilotPlugins copilotplugins.Runner
+	// copilotAppGrants resolves a saved protected Copilot App grant only at
+	// the authenticated start boundary.
+	copilotAppGrants CopilotAppGrantResolver
 	// passthroughRunnerOverride is a test seam for the interactive process
 	// boundary. Production always resolves the executor-backed runner.
 	passthroughRunnerOverride executionPassthroughRunner
@@ -88,6 +92,7 @@ type Manager struct {
 
 	// Refactored components for separation of concerns
 	executionStore *ExecutionStore        // Thread-safe execution tracking
+	llmProxyBroker *brokerllm.Broker      // Optional Mechanism A credential broker
 	commandBuilder *CommandBuilder        // Builds agent commands from registry config
 	sessionManager *SessionManager        // Handles ACP session initialization
 	streamManager  *StreamManager         // Manages WebSocket streams
@@ -615,6 +620,7 @@ func NewManager(
 	// Set session manager dependencies for full orchestration
 	sessionManager.SetDependencies(eventPublisher, mgr.streamManager, executionStore, historyManager)
 	sessionManager.SetPromptStarter(mgr.BeginPrompt)
+	sessionManager.preparePromptMCP = mgr.preparePromptMCP
 	sessionManager.persistPromptTurnBinding = mgr.persistExecutorRunningResult
 	sessionManager.SetInitialPromptFailureHandler(mgr.handleInitialPromptFailure)
 	sessionManager.SetTurnChangeCaptureCallbacks(mgr.admitTurnChangeCapture, mgr.failTurnChangeDispatch)

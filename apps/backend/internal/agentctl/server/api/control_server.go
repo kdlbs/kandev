@@ -238,6 +238,16 @@ func (m *ControlServer) handleCreateInstance(c *gin.Context) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "authenticated control is required for scoped instance authentication"})
 		return
 	}
+	if req.LLMProxy != nil {
+		if !c.GetBool(controlAuthorizationConsumedContextKey) {
+			c.JSON(http.StatusForbidden, gin.H{"error": "authenticated control is required for the llm proxy"})
+			return
+		}
+		if err := req.LLMProxy.Validate(); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid llm proxy intent: " + err.Error()})
+			return
+		}
+	}
 
 	// Validate required fields
 	if req.WorkspacePath == "" {

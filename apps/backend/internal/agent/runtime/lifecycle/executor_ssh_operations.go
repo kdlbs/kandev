@@ -1358,7 +1358,7 @@ func sshRemoteAgentEnv(req *ExecutorCreateRequest) map[string]string {
 			env[key] = value
 		}
 	}
-	if executorOwnsAgentAuth(req) {
+	if suppressDirectProviderCredentials(req) {
 		filterProviderEnvByKeys(env, req.AgentProviderEnvKeys, req.AgentProviderEnvKeyPrefixes)
 	}
 	if len(env) == 0 {

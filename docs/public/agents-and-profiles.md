@@ -52,7 +52,7 @@ Open **Settings > Agents** (`/settings/agents`). Kandev scans the host on which 
 
 ![Settings > Agents showing detected agent CLIs, profiles, configured status, unavailable status, update indicators, and New profile controls.](../screenshots/settings-agents.png)
 
-The production registry currently shows Auggie, Claude, Codex, Copilot, Gemini, OpenCode, Amp, Qwen, iFlow (beta), Droid, Kilocode, Pi, Cursor, Kimi, Kiro, Qoder, Trae, `omp`, Devin, Grok, Hermes, Goose, Muse, Antigravity, and MiniMax. An entry is usable only when its executable is supported on the current platform and available to the Kandev process. Development and E2E profiles can add mock agents that are not product integrations.
+The production registry currently shows Auggie, Claude, Codex, Copilot, Gemini, OpenCode, Amp, Qwen, iFlow (beta), Droid, Kilocode, Pi, Cursor, Kimi, Kiro, Qoder, Trae, `omp`, Devin, Grok, Hermes, Goose, Muse, Antigravity, MiniMax, and FreeHand. An entry is usable only when its executable is supported on the current platform and available to the Kandev process. Development and E2E profiles can add mock agents that are not product integrations.
 
 Hermes launches with `hermes acp`. Install the required `hermes` executable from its **Settings > Agents** card, which runs the official Hermes installer. Hermes currently supports task and workspace sessions. Office-assigned skill injection is not yet supported.
 
@@ -101,7 +101,7 @@ Provider support differs, and Kandev shows only what the connected runtime verif
 
 - **Claude ACP and native Codex** report job lifecycle and, for native Codex, supported job actions. Explicit controls appear only for an advertised capability.
 - **Codex ACP 2.8.0 and 2.9.0 with ACP v2 preview** report detached terminals and child sessions from live background snapshots when **Agent background work** is also enabled. Kandev retains available terminal output and exit status. This ACP adapter does not expose workload controls.
-- **OpenCode ACP** reports a detached shell launch with its native shell identity. With the optional integration plugin enabled on an eligible OpenCode v2 runtime (2.2.0 or later), Kandev can settle that job when the native shell exits. Without the plugin, or on any other runtime, the job stays inspectable and its later activity remains unknown. Neither path provides live output or process controls, and the original launch banner stays in the tool message.
+- **OpenCode ACP** reports a detached shell launch with its native shell identity. A confirmed launch enters History as **Unknown** immediately because the runtime cannot verify that the shell is still active; it does not count as a running job. With the optional integration plugin enabled on an eligible OpenCode v2 runtime (2.2.0 or later), Kandev can move that same job to its reported completed, failed, or interrupted outcome when the native shell exits. Without the plugin, or on any other runtime, the job stays inspectable and its later activity remains unknown. Neither path provides live output or process controls, and the original launch banner stays in the tool message.
 - **Cursor ACP** reports background subagents when the CLI supports child lifecycle notifications. A child appears in Active while it runs and moves to History when Cursor reports its outcome. Cursor can deliver the result in the original chat turn.
 - **Other ACP agents** keep their existing behavior when they do not report background lifecycle.
 
@@ -271,6 +271,50 @@ The adapter starts sessions on the `model` in Muse's
 while the interactive `muse` CLI falls back to Meta's catalogue default. To
 pin one model for both, set it there, for example
 `{"schema_version": 1, "model": "muse-spark-1.3"}`.
+
+### FreeHand
+
+FreeHand runs through its native ACP v1 server at `freehand acp`. Kandev
+detects FreeHand when `freehand` is on the backend's `PATH` and answers
+`--version`. FreeHand owns the provider, model, and configuration, so Kandev
+adds no provider picker and shows no ACP model catalogue.
+
+Sign in on the Kandev host with `freehand login` for a ChatGPT Plus or Pro
+plan. The **Login** action runs only that ChatGPT sign-in. For another
+provider, run `freehand login <provider>` in a host shell, for example
+`freehand login copilot`, `freehand login anthropic`, or
+`freehand login bedrock`.
+FreeHand cannot use Claude or Antigravity subscription credentials; Anthropic
+models need an Anthropic API key or a supported cloud-provider sign-in. A
+profile with no model starts on FreeHand's configured default.
+
+On POSIX hosts, the FreeHand install action runs the official
+`https://raw.githubusercontent.com/microsoft/FreeHand/main/install.sh`
+installer and links the `freehand` command into the first writable directory on
+the backend's `PATH`. Windows has no automated install action because FreeHand
+supports native Windows only through WSL.
+
+FreeHand ACP does not request tool approvals. Its bash commands run with the
+user's file, network, and credential access, and **Auto-approve all
+permissions** has no effect. Treat FreeHand as outside Kandev's approval
+boundary and use it only in trusted workspaces.
+
+FreeHand profile CLI flags are not supported. Kandev appends them after `acp`,
+and FreeHand accepts provider and model flags only before `acp`. Configure
+provider overrides in FreeHand itself.
+
+For remote and container executors, select **Copy auth files** to deliver
+`~/.freehand/auth.json`. The copied file covers ChatGPT and API-key sign-ins.
+GitHub Copilot sign-in stays in FreeHand's separate SDK secure store and must
+be completed on the destination. Remote executors that support credential
+setup can also bind `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` from a secret.
+Selecting `ANTHROPIC_API_KEY` sets the destination provider to Anthropic;
+ChatGPT and OpenAI keep FreeHand's default otherwise. Docker executors use the
+copied auth file. Containers keep an isolated FreeHand home at
+`/root/.freehand`, which holds both the delivered sign-in and saved sessions;
+Kandev does not copy sessions, `config.json`, or the host home. A copied
+ChatGPT sign-in can refresh and invalidate the host copy. Renew it with
+`freehand login` on the host, then reset or reprovision the environment.
 
 ### Pi command surfaces
 
@@ -941,8 +985,11 @@ session and use its normal controls. Kandev resumes it when the session can run;
 the automatic session ceiling still applies unless you explicitly start,
 resume, or use Send Now on the session.
 
-Opening or refocusing a conversation parked by the ACP idle policy also uses
-automatic admission. With **Limit automatic sessions** enabled and capacity
+Opening or refocusing a conversation parked by the ACP idle policy normally uses
+automatic admission. [Agent Sandbox conversations](executors.md#run-tasks-with-agent-sandbox)
+stay parked on focus. Send a message to continue a waiting conversation.
+For a stopped or failed conversation, use **Resume** when that action is available.
+With **Limit automatic sessions** enabled and capacity
 full, it stays parked without a manual-override notice. A queued focus resume,
 including a completed conversation, retries when capacity is available and
 only while the same conversation remains idle-suspended. Explicit **Resume**
@@ -1188,20 +1235,20 @@ Wrapping alone does not establish a sandbox policy. The wrapper owns its access 
 
 ## Environment variables and secrets
 
-Create reusable secrets at **Settings > Secrets** (`/settings/general/secrets`), then select a secret reference in a profile environment entry. Secret names are 1–100 characters and values are 1–10,000 characters. Editing a secret with a blank value keeps the saved value.
+Create reusable secrets at **Settings > Global Secrets** (`/settings/general/secrets`), then select a secret reference in a profile environment entry. Secret names are 1–100 characters and values are 1–10,000 characters. Editing a secret with a blank value keeps the saved value.
 
 Kandev has two secret scopes:
 
 - **Global** secrets are available to the current user across their workspaces. When authentication is disabled, Global is install-global.
-- **Workspace** secrets belong to one workspace and can be selected by that workspace's repositories. Shared agent or executor profile environment entries use Global secrets only. A selected managed authentication method can use a Workspace secret when the task's authorized workspace can access it.
+- **Workspace** secrets belong to one workspace and can be selected by that workspace's repositories. Shared agent or executor profile environment entries use personal Global or eligible Org secrets. A selected managed authentication method can use a Workspace secret when the task's authorized workspace can access it.
 
-The General page manages Global secrets. Manage Workspace secrets from **Settings > Workspaces > _workspace_ > Secrets**. Agent and executor profile selectors intentionally show Global secrets only; a Workspace reference saved through an older or direct API path is rejected when the profile is saved or launched.
+The Global Secrets page manages personal Global and administrator-managed Org secrets. Manage Workspace secrets from **Settings > Workspaces > _workspace_ > Secrets**. Agent and executor profile selectors show personal Global and eligible Org secrets; a Workspace reference saved through an older or direct API path is rejected when the profile is saved or launched.
 
-To rotate a secret, choose **Edit**, change the name or value, and save. The edit form replaces that secret’s row, hiding any previously revealed value. After saving, choose **Reveal** to fetch the current value. These controls are also available on phones. Saving does not change the environment of an already-running process or an open terminal. To use the new value in a task, stop its sessions, preserve uncommitted work, use **Reset Environment**, and launch a new session; a restart or warm resume can retain the old environment snapshot. For Sprites, verify the old sandbox was destroyed.
+To rotate a secret, choose **Edit**, change the name or value, and save. The edit form replaces that secret’s row, hiding any previously revealed value. After saving, choose **Reveal** to fetch the current value. These controls are also available on phones. Org values rotate under the same ID; current access policy is checked before delivery. Saving does not change the environment of an already-running process or an open terminal. To use the new value in a task, stop its sessions, preserve uncommitted work, use **Reset Environment**, and launch a new session; a restart or warm resume can retain the old environment snapshot. For Sprites, verify the old sandbox was destroyed.
 
-Copy or move a secret between scopes from the **Copy/Move** action on any secret row. The dialog picks Copy or Move, chooses a destination (Global or another workspace), and lets you edit the target name; it is pre-filled as `<name> (from Global)` or `<name> (from <workspace name>)` so copied secrets keep their origin visible. Moving removes the original after the copy is safely in place, and the value is transferred server-side between encrypted rows. It is never shown or copied through the browser. A target name that already exists in the destination blocks the action until you rename it.
+Copy or move a secret between scopes from the **Copy/Move** action on a personal secret row. Shared and Org secrets cannot be copied or moved. The dialog picks Copy or Move, chooses a destination (Global or another workspace), and lets you edit the target name; it is pre-filled as `<name> (from Global)` or `<name> (from <workspace name>)` so copied secrets keep their origin visible. Moving removes the original after the copy is safely in place, and the value is transferred server-side between encrypted rows. It is never shown or copied through the browser. A target name that already exists in the destination blocks the action until you rename it.
 
-Kandev encrypts secret values at rest with AES-256-GCM. The encryption key is `<KANDEV_HOME_DIR>/data/master.key` (by default `~/.kandev/data/master.key`) and is created with owner-only file permissions. `KANDEV_DATABASE_PATH` does not relocate this key. Protect and back it up with the Kandev database; losing it makes stored values unreadable. Anyone with access to the Secrets settings can reveal the plaintext.
+Kandev encrypts secret values at rest with AES-256-GCM. The encryption key is `<KANDEV_HOME_DIR>/data/master.key` (by default `~/.kandev/data/master.key`) and is created with owner-only file permissions. `KANDEV_DATABASE_PATH` does not relocate this key. Protect and back it up with the Kandev database; losing it makes stored values unreadable. Reveal requires the saved secret's management authority; reaching the Secrets settings alone does not grant access.
 
 Profile environment rules are:
 
@@ -1212,19 +1259,19 @@ Profile environment rules are:
 - `TASK_DESCRIPTION` and every `KANDEV_*` key are reserved;
 - an entry must use either a literal value or a secret reference, never both.
 
-Kandev resolves secret references at process launch and cold resume. A deleted, missing, or unreadable secret blocks launch before the agent starts. The error identifies the environment key and its source.
+Kandev resolves secret references at process launch and cold resume. Required references must be readable before the agent starts. Org references always fail closed, including paths that allow an unavailable personal environment entry to be omitted. Resolution errors identify the environment key and its source.
 
 Secret deletion is blocked while an agent profile, executor profile, or repository environment references the secret. When you select Delete, Kandev checks first. If the secret is in use, a dialog lists the affected resources and does not offer a delete action. Remove or replace those references before deleting the secret.
 
 If a reference is already broken, open the named profile and select the replacement secret for the affected key, save, and retry. For a visible repository reference, open that repository's environment settings and replace the binding. A redacted `repository` reference means the repository is in a workspace that you cannot access; a workspace user with edit permission must locate and replace the binding in that workspace's repository settings. If no such user exists, ask a workspace owner or administrator to grant access or repair the binding. Creating a secret with the same name does not repair the reference because each secret has a separate ID.
 
-API clients can explicitly force deletion. This leaves broken references and blocks future launches until those references are repaired. See the [secret deletion API contract](websocket-api.md#settings-secrets-and-automations).
+API clients can explicitly force deletion. This leaves broken references; repair them before launching affected tasks. Deleting an Org secret also preserves restrictions on tasks that already received it; replacing a profile binding does not remove that history. See [Org secrets](team-access.md#org-secrets). See the [secret deletion API contract](websocket-api.md#settings-secrets-and-automations).
 
-Repositories can bind an environment key to a Global secret or to a Workspace secret from the same workspace under **Settings > Workspaces > _workspace_ > Repositories**. A task inherits bindings from every attached repository. Repository bindings are secret references, never values, and a repository binding to a deleted or unreadable secret blocks that task's launch. If two sources provide the same key, Kandev deduplicates an identical secret reference and rejects every other collision; repository order never chooses a winner.
+Repositories can bind an environment key to a Global secret, an eligible [Org secret](team-access.md#org-secrets), or a Workspace secret from the same workspace under **Settings > Workspaces > _workspace_ > Repositories**. A task inherits bindings from every attached repository. Repository bindings are secret references, never values, and a repository binding to a deleted or unreadable secret blocks that task's launch. If two sources provide the same key, Kandev deduplicates an identical secret reference and rejects every other collision; repository order never chooses a winner.
 
 Literal values remain in profile configuration. A secret reference avoids copying a token there, but the selected agent and its child processes still receive the plaintext at runtime. Use narrowly scoped credentials, and keep read-only review profiles separate from profiles allowed to publish, merge, deploy, or administer external systems.
 
-For Claude on a remote executor, an `ANTHROPIC_API_KEY` entry in the agent profile is enough in **Kandev managed** mode. You do not need to select the same secret again on the executor profile. `ANTHROPIC_API_KEY` and `CLAUDE_CODE_OAUTH_TOKEN` are separate routes: the API-key route does not write an OAuth credential file, and the OAuth route keeps its existing setup script. Both bindings can be saved independently in executor settings. A guarded workflow preview or apply validates every retained profile and executor binding for the current user. It rejects a missing, deleted, workspace-scoped, unreadable, or empty binding even when another valid route exists. A valid API key therefore does not hide an unusable retained OAuth secret; repair or remove that binding if you no longer use it. This admission checks configuration only; the provider still decides at execution time whether it accepts the credential. These agent-profile environment entries use Global secrets. A selected managed Claude method in **Remote Credentials** resolves the stored secret's own scope and can use a Workspace secret that the task's authorized workspace can access. **Use remote host credentials** on the executor profile leaves Claude authentication to the destination and skips these managed deliveries; see [Remote Credentials](executors.md#remote-credentials).
+For Claude on a remote executor, an `ANTHROPIC_API_KEY` entry in the agent profile is enough in **Kandev managed** mode. You do not need to select the same secret again on the executor profile. `ANTHROPIC_API_KEY` and `CLAUDE_CODE_OAUTH_TOKEN` are separate routes: the API-key route does not write an OAuth credential file, and the OAuth route keeps its existing setup script. Both bindings can be saved independently in executor settings. A guarded workflow preview or apply validates every retained profile and executor binding for the current user. It rejects a missing, deleted, workspace-scoped, unreadable, or empty binding even when another valid route exists. A valid API key therefore does not hide an unusable retained OAuth secret; repair or remove that binding if you no longer use it. This admission checks configuration only; the provider still decides at execution time whether it accepts the credential. These agent-profile environment entries use personal Global or eligible Org secrets. A selected managed Claude method in **Remote Credentials** resolves the stored secret's own scope and can use a Workspace secret that the task's authorized workspace can access. **Use remote host credentials** on the executor profile leaves Claude authentication to the destination and skips these managed deliveries; see [Remote Credentials](executors.md#remote-credentials).
 
 ## Permissions and unattended work
 

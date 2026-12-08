@@ -150,6 +150,25 @@ func TestRemoteAuthAdmissionBindingScopes(t *testing.T) {
 	})
 }
 
+func TestProviderEnvKeysExcludeOpenCodeConfig(t *testing.T) {
+	t.Parallel()
+
+	openCode := agents.NewOpenCodeACP()
+	keys := ProviderEnvKeys(openCode)
+	require.NotContains(t, keys, "OPENCODE_CONFIG")
+	require.NotContains(t, keys, "OPENCODE_CONFIG_CONTENT")
+	require.NotContains(t, DefaultProviderEnvKeys(), "OPENCODE_CONFIG")
+	require.NotContains(t, DefaultProviderEnvKeys(), "OPENCODE_CONFIG_CONTENT")
+	for _, key := range []string{"OPENCODE_CONFIG", "OPENCODE_CONFIG_CONTENT"} {
+		require.False(t, DeclaresProviderEnv(openCode, []models.ProfileEnvVar{
+			{Key: key, Value: "/home/user/opencode.json"},
+		}), "%s must not imply managed provider intent", key)
+	}
+	require.True(t, DeclaresProviderEnv(openCode, []models.ProfileEnvVar{
+		{Key: "OPENAI_API_KEY", Value: "key"},
+	}))
+}
+
 func TestProviderEnvKeysIncludesAgentAliases(t *testing.T) {
 	t.Parallel()
 

@@ -12,6 +12,7 @@ test.describe("Picker feedback", () => {
     apiClient,
     seedData,
   }) => {
+    const ws = watchWs(testPage);
     const task = await apiClient.createTask(seedData.workspaceId, "First launch feedback", {
       description: "/e2e:simple-message",
       workflow_id: seedData.workflowId,
@@ -45,7 +46,12 @@ test.describe("Picker feedback", () => {
     await expect(feedback.locator("code")).toHaveText(["Plan Mock", "Mock Smart"]);
     await testPage.keyboard.press("Escape");
 
+    const firstTurnCompleted = ws.waitForEvent("session.turn.completed", {
+      where: (payload) => payload.session_id === task.session_id,
+      timeout: 30_000,
+    });
     await testPage.getByTestId("task-description-start-button").click();
+    await firstTurnCompleted;
     await expect(
       session.activeChat().getByText("This is a simple mock response for e2e testing."),
     ).toBeVisible({ timeout: 30_000 });

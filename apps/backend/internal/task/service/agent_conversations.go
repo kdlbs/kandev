@@ -105,7 +105,19 @@ type agentConversationSessionRepo interface {
 // Ensure needs to gate hidden-conversation creation on a usable profile.
 type AgentConversationProfileInfo struct {
 	Enabled bool
+	// SupportsManagedToolPolicy reports that the profile's concrete agent can
+	// enforce the managed tool policy.
+	SupportsManagedToolPolicy bool
 }
+
+// ErrManagedAgentUnsupported reports a managed conversation refused because
+// the profile's concrete agent cannot enforce the managed tool policy. It
+// wraps a gRPC FailedPrecondition so callers that only inspect the status code
+// still receive a transport-compatible failure.
+var ErrManagedAgentUnsupported = fmt.Errorf(
+	"managed conversation agent is unsupported: %w",
+	status.Error(codes.FailedPrecondition, "agent does not support managed tool policy"),
+)
 
 // agentConversationProfileRepo is the narrow read-only interface Ensure uses
 // to validate a plugin-configured agent profile before creating (or
@@ -482,6 +494,26 @@ func (s *AgentConversationService) validateProfile(ctx context.Context, profileI
 		return false, nil
 	}
 	return true, nil
+}
+
+// requireManagedAgentSupport rejects a profile whose concrete agent cannot
+// enforce the managed tool policy. It fails open only when no profile
+// validator is wired, matching validateProfile's test-service behavior.
+func (s *AgentConversationService) requireManagedAgentSupport(ctx context.Context, profileID string) error {
+	if s.profile == nil {
+		return nil
+	}
+	if profileID == "" {
+		return ErrManagedAgentUnsupported
+	}
+	info, ok, err := s.profile.GetProfile(ctx, profileID)
+	if err != nil {
+		return fmt.Errorf("failed to resolve managed conversation agent profile: %w", err)
+	}
+	if !ok || !info.SupportsManagedToolPolicy {
+		return ErrManagedAgentUnsupported
+	}
+	return nil
 }
 
 // repairIfNeeded repairs a managed conversation whose primary session is

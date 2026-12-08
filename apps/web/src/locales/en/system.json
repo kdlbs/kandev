@@ -238,6 +238,7 @@
   "ioLoadHelp": "Average number of tasks running or waiting for CPU during the last minute. Compare this value with the host's CPU core count.",
   "issuesNeedAttention_one": "{{count}} issue needs your attention",
   "issuesNeedAttention_other": "{{count}} issues need your attention",
+  "jobStateCancelled": "Cancelled",
   "jobStateDone": "Done",
   "jobStateFailed": "Failed",
   "jobStateQueued": "Queued",

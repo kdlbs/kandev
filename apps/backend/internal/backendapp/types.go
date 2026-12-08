@@ -6,6 +6,7 @@ import (
 	"github.com/kandev/kandev/internal/sshconnections"
 	taskusage "github.com/kandev/kandev/internal/task/usage"
 
+	brokerllm "github.com/kandev/kandev/internal/agent/llmproxy"
 	"github.com/kandev/kandev/internal/agent/managedruntime"
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
 	dynamicruntime "github.com/kandev/kandev/internal/agent/runtime/dynamic"
@@ -17,6 +18,7 @@ import (
 	"github.com/kandev/kandev/internal/automation"
 	canvasservice "github.com/kandev/kandev/internal/canvas"
 	"github.com/kandev/kandev/internal/coordinator"
+	"github.com/kandev/kandev/internal/credentialrefresh"
 	editorservice "github.com/kandev/kandev/internal/editors/service"
 	editorstore "github.com/kandev/kandev/internal/editors/store"
 	"github.com/kandev/kandev/internal/executors/policy"
@@ -61,11 +63,13 @@ import (
 )
 
 type Repositories struct {
-	RequiredStores                   *requiredstores.Tracker
 	gitCredentialReissueSigner       *gitcredentials.ReissueCapabilitySigner
 	gitCredentialReissueSignerSource string
+	RequiredStores                   *requiredstores.Tracker
 	Task                             *sqliterepo.Repository
 	Analytics                        analyticsrepository.Repository
+	UsageHistoryStop                 func() error
+	usageHistoryControl              *usageHistoryProjectionControl
 	AgentSettings                    settingsstore.Repository
 	User                             userstore.Repository
 	SSHConnections                   *sshconnections.Store
@@ -90,6 +94,8 @@ type Repositories struct {
 }
 
 type Services struct {
+	LLMProxyBroker           *brokerllm.Broker
+	CredentialRefresh        *credentialrefresh.Coordinator
 	ExecutionPolicy          *policy.Policy
 	capacityRetryClock       *e2eCapacityRetryClock
 	TurnHistoryStore         *taskchanges.GitHistoryStore

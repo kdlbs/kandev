@@ -48,7 +48,7 @@ func TestKubernetesTaskPodStopPreservesSibling(t *testing.T) {
 	require.Empty(t, f.resources.deletedPods)
 	require.Empty(t, f.resources.deletedPVCs)
 	require.NoError(t, a.Client.Health(ctx))
-	require.NoError(t, f.manager.deleteKubernetesRuntimeSecrets(ctx, b.Metadata))
+	require.NoError(t, f.manager.deleteKubernetesRuntimeSecrets(ctx, &models.ExecutorRunning{TaskID: b.TaskID, Runtime: b.RuntimeName, AgentExecutionID: b.InstanceID, Metadata: b.Metadata}))
 	_, err := f.secretStore.Reveal(ctx, getMetadataString(a.Metadata, MetadataKeyAuthTokenSecret))
 	require.NoError(t, err)
 	_, active, _ := f.control.snapshot()

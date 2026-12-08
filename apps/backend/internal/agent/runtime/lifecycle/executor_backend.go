@@ -17,6 +17,7 @@ import (
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/acpcompat"
 	"github.com/kandev/kandev/internal/agentctl/server/process"
+	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/acpprovider"
 	commonconfig "github.com/kandev/kandev/internal/common/config"
@@ -398,6 +399,7 @@ var persistentMetadataKeys = map[string]bool{
 	MetadataKeySSHIdentityGeneration:        true,
 	MetadataKeySSHBastionIdentityGeneration: true,
 	MetadataKeyResourceCircuitIdentity:      true,
+	MetadataKeyLLMProxyIntent:               true,
 	"kandev.builtin_mcp_binding":            true,
 	// Sprites runtime
 	MetadataKeySpriteName:      true,
@@ -541,6 +543,7 @@ var persistentMetadataPrefixes = []string{
 // process and end up sharing its ACP session and instance port.
 var sessionScopedMetadataKeys = map[string]bool{
 	MetadataKeyResourceCircuitIdentity:   true,
+	MetadataKeyLLMProxyIntent:            true,
 	"kandev.builtin_mcp_binding":         true,
 	idleActivityMetadataKey:              true,
 	metadataKeySSHPassthroughState:       true,
@@ -750,6 +753,9 @@ type ExecutorCreateRequest struct {
 	// AgentProviderEnvKeyPrefixes are provider key prefixes such as
 	// GOOGLE_CLOUD_ that cannot be enumerated as exact names.
 	AgentProviderEnvKeyPrefixes []string
+	// LLMProxy is the trusted Mechanism A launch intent. Nil uses the legacy
+	// credential delivery policy.
+	LLMProxy *llmproxy.Intent
 	// ExecutorProfileConfig is the authorized executor profile config that
 	// selected credential methods and non-auth bundles.
 	ExecutorProfileConfig map[string]string
@@ -851,9 +857,13 @@ type ExecutorCreateRequest struct {
 	// environment for reusable managed npm repairs. Empty disables reuse.
 	ManagedRuntimeInstallerEnvDigest string
 	ManagedRuntimeOwnerUserID        string
+	LaunchActorUserID                string
+	LaunchActorSynthetic             bool
+	CopilotAppGrantID                string
 	ManagedRuntimeFamily             managedruntime.OpenCodeFamily
 	ManagedRuntimeSource             managedruntime.OpenCodeSource
 	NativeRuntimeVersion             string
+	NativeRuntimeVersionEvidence     string
 	// OpenCodePluginRuntime is the typed resolved runtime evidence for the
 	// Kandev integration plugin. Nil keeps the integration off.
 	OpenCodePluginRuntime *agentctltypes.OpenCodePluginRuntime
@@ -1140,10 +1150,14 @@ func (ri *ExecutorInstance) ToAgentExecution(req *ExecutorCreateRequest) *AgentE
 		DeliveryStreamID:                 req.DeliveryStreamID,
 		DeliveryIncarnationID:            req.DeliveryIncarnationID,
 		DeliveryHarnessGeneration:        req.DeliveryHarnessGeneration,
+		LLMProxy:                         req.LLMProxy,
 		ForceContextContinuation:         req.ForceContextContinuation,
 		ReplacesNativeConversation:       req.ReplacesNativeConversation,
 		ManagedRuntimeInstallerEnvDigest: req.ManagedRuntimeInstallerEnvDigest,
 		ManagedRuntimeOwnerUserID:        req.ManagedRuntimeOwnerUserID,
+		LaunchActorUserID:                req.LaunchActorUserID,
+		LaunchActorSynthetic:             req.LaunchActorSynthetic,
+		CopilotAppGrantID:                req.CopilotAppGrantID,
 		RuntimeName:                      ri.RuntimeName,
 		attachedExistingCompute:          ri.ReusedWorkspace,
 		Status:                           v1.AgentStatusRunning,

@@ -15,11 +15,14 @@ import (
 	"github.com/kandev/kandev/internal/common/config"
 	gateways "github.com/kandev/kandev/internal/gateway/websocket"
 	officeagents "github.com/kandev/kandev/internal/office/agents"
+	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/service"
 	userstore "github.com/kandev/kandev/internal/user/store"
+	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
 const workspaceOverviewCountsRoute = "/api/v1/workspaces/overview/counts"
+const workspaceOverviewTasksRoutePattern = "/api/v1/workspaces/:id/overview/tasks"
 
 func workspaceOverviewRouteFixture(
 	t *testing.T,
@@ -55,19 +58,30 @@ func TestWorkspaceOverviewRoutesFollowIntegratedControl(t *testing.T) {
 	t.Run("enabled with Office disabled", func(t *testing.T) {
 		router, _, _ := workspaceOverviewRouteFixture(t, true, nil)
 		require.True(t, hasRoute(router.Routes(), "GET", workspaceOverviewCountsRoute))
+		require.True(t, hasRoute(router.Routes(), "GET", workspaceOverviewTasksRoutePattern))
 	})
 
 	t.Run("disabled", func(t *testing.T) {
 		router, _, _ := workspaceOverviewRouteFixture(t, false, nil)
 		require.False(t, hasRoute(router.Routes(), "GET", workspaceOverviewCountsRoute))
+		require.False(t, hasRoute(router.Routes(), "GET", workspaceOverviewTasksRoutePattern))
 	})
 }
 
 // @covers AC-TASKS-WORKSPACE-OVERVIEW-COUNTS-001.1
 // @covers AC-TASKS-WORKSPACE-OVERVIEW-COUNTS-001.3
 func TestWorkspaceOverviewRoutesReadLocalWorkspaceCounts(t *testing.T) {
-	router, taskSvc, _ := workspaceOverviewRouteFixture(t, true, nil)
+	router, taskSvc, harness := workspaceOverviewRouteFixture(t, true, nil)
 	workspaceID := seedOwnedWorkspace(t, taskSvc, userstore.DefaultUserID)
+	for id, state := range map[string]v1.TaskState{
+		"waiting-for-wip":            v1.TaskStateInProgress,
+		"failed-with-old-wip-record": v1.TaskStateFailed,
+	} {
+		require.NoError(t, harness.taskRepo.CreateTask(t.Context(), &models.Task{
+			ID: id, WorkspaceID: workspaceID, Title: id, State: state,
+			WorkflowStepID: "queued-step", QueuedForStepID: "queued-step",
+		}))
+	}
 	req := httptest.NewRequest(http.MethodGet, workspaceOverviewCountsRoute, nil)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -79,6 +93,7 @@ func TestWorkspaceOverviewRoutesReadLocalWorkspaceCounts(t *testing.T) {
 			WorkspaceID       string `json:"workspace_id"`
 			Status            string `json:"status"`
 			WaitingInputTasks *int   `json:"waiting_input_tasks"`
+			WIPWaitingTasks   *int   `json:"wip_waiting_tasks"`
 		} `json:"workspaces"`
 		Partial bool `json:"partial"`
 	}
@@ -88,7 +103,8 @@ func TestWorkspaceOverviewRoutesReadLocalWorkspaceCounts(t *testing.T) {
 		WorkspaceID       string `json:"workspace_id"`
 		Status            string `json:"status"`
 		WaitingInputTasks *int   `json:"waiting_input_tasks"`
-	}{WorkspaceID: workspaceID, Status: "ready", WaitingInputTasks: intPointer(0)})
+		WIPWaitingTasks   *int   `json:"wip_waiting_tasks"`
+	}{WorkspaceID: workspaceID, Status: "ready", WaitingInputTasks: intPointer(0), WIPWaitingTasks: intPointer(1)})
 }
 
 // @covers AC-TASKS-WORKSPACE-OVERVIEW-COUNTS-001.2

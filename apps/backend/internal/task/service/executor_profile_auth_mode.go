@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/kandev/kandev/internal/agent/remoteauth"
 	"github.com/kandev/kandev/internal/executors/authmode"
 	"github.com/kandev/kandev/internal/executors/launchclass"
 	"github.com/kandev/kandev/internal/task/models"
@@ -20,6 +21,12 @@ const executorProfileProxyUpstreamKey = "proxy_upstream_url"
 // grants no administrator authority over the reserved upstream key.
 func (s *Service) validateExecutorProfileAuthConfig(ctx context.Context, config map[string]string) error {
 	if err := authmode.ValidateConfig(config); err != nil {
+		return fmt.Errorf("%w: %w", ErrInvalidExecutorConfig, err)
+	}
+	if err := remoteauth.ValidateProxyBindingsConfig(config); err != nil {
+		return fmt.Errorf("%w: %w", ErrInvalidExecutorConfig, err)
+	}
+	if err := s.validateLLMProxyBindingRoutes(ctx, config); err != nil {
 		return fmt.Errorf("%w: %w", ErrInvalidExecutorConfig, err)
 	}
 	forbidden, rerr := s.executorProfileProxyUpstreamConflict(ctx, config)
@@ -57,6 +64,9 @@ func (s *Service) executorProfileProxyUpstreamConflict(
 // who saved it earlier.
 func validateExecutorProfileLaunchPolicy(config map[string]string) error {
 	if err := authmode.ValidateConfig(config); err != nil {
+		return fmt.Errorf("%w: %w", launchclass.ErrProviderMisconfigured, err)
+	}
+	if err := remoteauth.ValidateProxyBindingsConfig(config); err != nil {
 		return fmt.Errorf("%w: %w", launchclass.ErrProviderMisconfigured, err)
 	}
 	if strings.TrimSpace(config[executorProfileProxyUpstreamKey]) != "" {

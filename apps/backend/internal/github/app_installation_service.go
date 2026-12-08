@@ -282,11 +282,8 @@ func validGitHubAppSlug(slug string) bool {
 	return true
 }
 
-func associationError(err error) error {
-	if err == nil {
-		return ErrInstallationAssociationUnverified
-	}
-	return fmt.Errorf("%w: %v", ErrInstallationAssociationUnverified, err)
+func associationError(error) error {
+	return ErrInstallationAssociationUnverified
 }
 
 func consumeCallbackFlow(

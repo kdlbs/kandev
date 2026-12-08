@@ -12,6 +12,15 @@ import type {
   GitIdentityMode,
   GitIdentityState,
 } from "@/components/settings/profile-edit/remote-credentials-card";
+import {
+  cloneLLMProxyBindings,
+  validateLLMProxyProfileBindings,
+  type LLMProxyBindingDraft,
+  type LLMProxyBindingsDraft,
+} from "@/components/settings/profile-edit/llm-proxy-binding-draft";
+import { useLLMProxyCatalog } from "@/hooks/domains/settings/use-llm-proxy-catalog";
+import { useLLMProxyReferenceAvailability } from "@/components/settings/profile-edit/use-llm-proxy-reference-availability";
+import { useOptionalAppStore } from "@/components/state-provider";
 
 /**
  * Create-flow draft for the Remote Credentials card. Credential methods,
@@ -24,11 +33,49 @@ export function useCreateRemoteCredentials(executorType: ExecutorType) {
   const [configBundleIds, setConfigBundleIds] = useState<string[]>([]);
   const [agentEnvVars, setAgentEnvVars] = useState<Record<string, string | null>>({});
   const [networkPolicyRules, setNetworkPolicyRules] = useState<NetworkPolicyRule[]>([]);
+  const [llmProxyBindings, setLLMProxyBindings] = useState<LLMProxyBindingsDraft>({});
+  const llmProxyCatalog = useLLMProxyCatalog();
+  const authModeState = useOptionalAppStore((state) => state.auth.mode, "disabled");
+  const authenticated = useOptionalAppStore((state) => state.auth.authenticated, false);
+  const userId = useOptionalAppStore((state) => state.auth.user?.id ?? "", "");
+  const referenceStatus = useLLMProxyReferenceAvailability({
+    bindings: llmProxyBindings,
+    authEnabled: authModeState !== "disabled" && authenticated,
+    identityKey: `${authModeState}:${userId}`,
+  });
   const gitIdentity = useCreateGitIdentityState(isRemoteExecutorType(executorType));
 
   const handleAgentEnvVarChange = useCallback((agentId: string, secretId: string | null) => {
     setAgentEnvVars((previous) => ({ ...previous, [agentId]: secretId }));
   }, []);
+  const replaceLegacySelections = useCallback(
+    (nextSelectedIds: string[], nextEnvVars: Record<string, string | null>) => {
+      setRemoteCredentials(nextSelectedIds);
+      setAgentEnvVars(nextEnvVars);
+    },
+    [],
+  );
+  const setLLMProxyBinding = useCallback((agentId: string, binding: LLMProxyBindingDraft) => {
+    setLLMProxyBindings((current) => ({ ...cloneLLMProxyBindings(current), [agentId]: binding }));
+  }, []);
+  const removeLLMProxyBinding = useCallback((agentId: string) => {
+    setLLMProxyBindings((current) => {
+      const next = cloneLLMProxyBindings(current);
+      delete next[agentId];
+      return next;
+    });
+  }, []);
+
+  const llmProxyValidation = validateLLMProxyProfileBindings({
+    bindings: llmProxyBindings,
+    authMode,
+    selectedIds: remoteCredentials,
+    agentEnvVars,
+    catalog: llmProxyCatalog.catalog,
+    isRemote: isRemoteExecutorType(executorType),
+    referenceStatus,
+    requireKnownReferences: true,
+  });
 
   const reset = useCallback(() => {
     setAuthMode(defaultAuthMode(executorType));
@@ -36,6 +83,7 @@ export function useCreateRemoteCredentials(executorType: ExecutorType) {
     setConfigBundleIds([]);
     setAgentEnvVars({});
     setNetworkPolicyRules([]);
+    setLLMProxyBindings({});
     gitIdentity.resetGitIdentity();
   }, [executorType, gitIdentity]);
 
@@ -50,6 +98,16 @@ export function useCreateRemoteCredentials(executorType: ExecutorType) {
     handleAgentEnvVarChange,
     networkPolicyRules,
     setNetworkPolicyRules,
+    llmProxyBindings,
+    llmProxyValidation,
+    llmProxyCatalog: llmProxyCatalog.catalog,
+    llmProxyCatalogState: llmProxyCatalog.state,
+    retryLLMProxyCatalog: llmProxyCatalog.retry,
+    llmProxyReferenceStatus: referenceStatus,
+    setLLMProxyBinding,
+    removeLLMProxyBinding,
+    clearLLMProxyBindings: () => setLLMProxyBindings({}),
+    replaceLegacySelections,
     reset,
     ...gitIdentity,
   };
@@ -188,5 +246,20 @@ export function remoteCredentialsCardProps(
     onGitUserNameChange: draft.setGitUserName,
     onGitUserEmailChange: draft.setGitUserEmail,
     localGitIdentity: draft.localGitIdentity,
+    llmProxy: {
+      bindings: draft.llmProxyBindings,
+      baselineBindings: {},
+      catalog: draft.llmProxyCatalog,
+      catalogState: draft.llmProxyCatalogState,
+      retryCatalog: draft.retryLLMProxyCatalog,
+      referenceStatus: draft.llmProxyReferenceStatus,
+      disabled: false,
+      selectedIds: draft.remoteCredentials,
+      agentEnvVars: draft.agentEnvVars,
+      onChange: draft.setLLMProxyBinding,
+      onRemove: draft.removeLLMProxyBinding,
+      onClearAll: draft.clearLLMProxyBindings,
+      onReplaceLegacySelections: draft.replaceLegacySelections,
+    },
   };
 }

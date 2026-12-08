@@ -337,6 +337,13 @@ func (m *Manager) preflightRemoteContributionPushes(ctx context.Context, executi
 	sort.Strings(keys)
 	for _, key := range keys {
 		result, err := client.GitPushPreflight(preflightCtx, key, agentctl.PushOptions{})
+		// The HTTP client can return a successful response at the same time the
+		// shared budget expires. Check the budget after the request as well as
+		// relying on request cancellation so a late response cannot extend the
+		// operation beyond its single deadline.
+		if err == nil {
+			err = preflightCtx.Err()
+		}
 		if err != nil {
 			return &BootstrapFailure{
 				Operation: bootstrapOperation(execution),
@@ -541,8 +548,12 @@ func (m *Manager) finalizeBootMessage(execution *AgentExecution, msg *models.Mes
 // buildEnvForExecution builds environment variables for any runtime.
 // This is the unified method used by the runtime interface.
 func (m *Manager) buildEnvForExecution(ctx context.Context, executionID string, req *LaunchRequest, agentConfig agents.Agent, profileInfo *AgentProfileInfo) (map[string]string, error) {
+	ctx = m.launchSecretContext(ctx, req)
 	if req.EnvironmentFinalized {
-		env := cloneStringMap(req.Env)
+		env := envWithoutCopilotSelector(req.Env)
+		if req.LLMProxy != nil {
+			filterProviderEnvByKeys(env, proxyLaunchStripKeys(req, agentConfig), nil)
+		}
 		if err := spillLargeWakePayloadEnv(env, req.WorkspacePath, m.logger.Zap()); err != nil {
 			return nil, err
 		}
@@ -559,11 +570,9 @@ func (m *Manager) buildEnvForExecution(ctx context.Context, executionID string, 
 		return env, nil
 	}
 
-	env := make(map[string]string)
-
-	// Copy request environment
-	for k, v := range req.Env {
-		env[k] = v
+	env := envWithoutCopilotSelector(req.Env)
+	if env == nil {
+		env = make(map[string]string)
 	}
 
 	// partial=true: a broken secret reference on one profile env var drops that
@@ -571,9 +580,12 @@ func (m *Manager) buildEnvForExecution(ctx context.Context, executionID string, 
 	// at session launch (AC-004.1). Required keys (the OpenAI-compatible
 	// provider key) are checked fail-closed upstream in resolveProviderGatewayAuth.
 	mergeProfileInfo := profileInfo
-	if req.AgentAuthMode == authmode.Executor {
+	if req.LLMProxy != nil {
+		mergeProfileInfo = proxyProfileInfo(profileInfo, agentConfig)
+	} else if req.AgentAuthMode == authmode.Executor {
 		mergeProfileInfo = executorModeProfileInfo(profileInfo, agentConfig)
 	}
+	mergeProfileInfo = profileWithoutCopilotSelector(mergeProfileInfo)
 	if mergeProfileInfo != nil {
 		if err := m.mergeAgentProfileEnvFromInfoWithPartial(ctx, mergeProfileInfo, env, true); err != nil {
 			return nil, fmt.Errorf("resolve agent profile environment: %w", err)
@@ -584,9 +596,13 @@ func (m *Manager) buildEnvForExecution(ctx context.Context, executionID string, 
 		}
 	}
 
-	selectedDefinitions, err := m.selectedProviderDefinitions(ctx, req, agentConfig)
-	if err != nil {
-		return nil, err
+	var selectedDefinitions []runtimeenv.Definition
+	var selectedDefinitionsErr error
+	if req.LLMProxy == nil {
+		selectedDefinitions, selectedDefinitionsErr = m.selectedProviderDefinitions(ctx, req, agentConfig)
+		if selectedDefinitionsErr != nil {
+			return nil, selectedDefinitionsErr
+		}
 	}
 	if len(selectedDefinitions) > 0 {
 		use := secrets.WorkspaceSecretUse{
@@ -628,19 +644,23 @@ func (m *Manager) buildEnvForExecution(ctx context.Context, executionID string, 
 	}
 
 	// Add required credentials from agent config
-	if req.AgentAuthMode != authmode.Executor && m.credsMgr != nil && agentConfig != nil {
+	if req.AgentAuthMode != authmode.Executor && req.LLMProxy == nil && m.credsMgr != nil && agentConfig != nil {
 		for _, credKey := range agentConfig.Runtime().RequiredEnv {
 			if value, err := m.credsMgr.GetCredentialValue(ctx, credKey); err == nil && value != "" {
 				env[credKey] = value
 			}
 		}
 	}
-	if req.AgentAuthMode == authmode.Executor {
-		filterProviderEnvByKeys(env, remoteauth.ProviderEnvKeys(agentConfig), providerEnvKeyPrefixesForAgent(agentConfig, req.AgentAuthMode))
+	if req.LLMProxy != nil {
+		filterProviderEnvByKeys(env, proxyLaunchStripKeys(req, agentConfig), nil)
+	} else if req.AgentAuthMode == authmode.Executor {
+		filterProviderEnvByKeys(env, remoteauth.ProviderEnvKeys(agentConfig),
+			providerEnvKeyPrefixesForMode(agentConfig, req.AgentAuthMode, nil))
 	}
 	if req.managedGoCachePath != "" {
 		env["GOCACHE"] = req.managedGoCachePath
 	}
+	stripCopilotAppGrantSelector(env)
 
 	if err := spillLargeWakePayloadEnv(env, req.WorkspacePath, m.logger.Zap()); err != nil {
 		return nil, err

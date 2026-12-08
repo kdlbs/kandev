@@ -628,9 +628,20 @@ func (t *promptTurnState) cursorRetriableFailureDetails() (bool, string, time.Ti
 type asyncTurnFinalizer struct {
 	messageID   string
 	activeTools map[string]struct{}
+	launches    map[string]asyncLaunchRetirement
 	timer       *time.Timer
 	seq         uint64
 	promptEpoch uint64
+}
+
+// asyncLaunchRetirement captures the exact native ownership of an unverified
+// launch before the finalizer releases its epoch lock.
+type asyncLaunchRetirement struct {
+	SessionID        string
+	NativeSessionID  string
+	NativeGeneration uint64
+	ToolCallID       string
+	WorkID           string
 }
 
 // promptCancelJoinTimeout is the production default and preserves existing direct-test behavior.

@@ -213,6 +213,9 @@ func (a *MockAgent) Runtime() *RuntimeConfig {
 		Protocol:        agent.ProtocolACP,
 		ProjectSkillDir: DefaultProjectSkillDir,
 		UserSkillDir:    ".mock-agent/skills",
+		// The deterministic E2E peer stands in for a provider that can enforce
+		// the managed tool policy. No production adapter advertises it yet.
+		SupportsManagedToolPolicy: true,
 		SessionConfig: SessionConfig{
 			NativeSessionResume: true,
 			CanRecover:          &canRecover,

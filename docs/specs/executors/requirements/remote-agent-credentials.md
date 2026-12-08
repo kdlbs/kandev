@@ -119,6 +119,10 @@ parity.
 - **AC-EXECUTORS-REMOTE-AGENT-CREDENTIALS-002.6:** Public documentation under
   `docs/public/**` shall document `split-v1` durable state, `managed` vs
   `executor` auth mode, and remote credential copy/offline behavior.
+- **AC-EXECUTORS-REMOTE-AGENT-CREDENTIALS-002.7:** When Kubernetes provisions
+  managed agent auth, it shall run each declared environment auth setup script
+  whose variable has a non-empty resolved value. Each script shall run in the
+  main container with the session's home and credential environment.
 
 ### REQ-EXECUTORS-REMOTE-AGENT-CREDENTIALS-003: Offline-capable two-hop `agentctl` loopback proxy (`llm_proxy.v1`)
 

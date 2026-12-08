@@ -18,7 +18,16 @@ func (s *Service) stoppedSandboxRequiresActivation(ctx context.Context, session 
 	switch session.State {
 	case models.TaskSessionStateCancelled, models.TaskSessionStateCompleted, models.TaskSessionStateFailed:
 	default:
-		return false
+		running, err := s.repo.GetExecutorRunningBySessionID(ctx, session.ID)
+		if errors.Is(err, models.ErrExecutorRunningNotFound) {
+			return false
+		}
+		if err == nil && (running == nil ||
+			(running.IdleSuspensionState != models.ExecutorIdleSuspensionSuspended &&
+				running.IdleSuspensionState != models.ExecutorIdleSuspensionAgentStopped)) {
+			return false
+		}
+		// Unreadable provenance cannot authorize passive Sandbox activation.
 	}
 	reader, ok := s.repo.(interface {
 		GetKubernetesEnvironment(context.Context, string) (*models.KubernetesEnvironment, error)

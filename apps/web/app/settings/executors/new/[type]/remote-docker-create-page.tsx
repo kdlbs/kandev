@@ -1,5 +1,7 @@
 "use client";
 
+import { SecretOptionsStatus } from "@/components/settings/secret-options-status";
+
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useRouter } from "@/lib/routing/client-router";
@@ -40,9 +42,14 @@ const EXECUTORS_ROUTE = "/settings/executors";
  * hub, which lists profiles rather than executors.
  */
 export function RemoteDockerCreatePage() {
+  const { t } = useTranslation();
   const router = useRouter();
   const store = useAppStoreApi();
-  const { items: secrets } = useSecrets();
+  const {
+    items: secrets,
+    loading: secretsLoading,
+    failed: secretsFailed,
+  } = useSecrets("global", undefined, undefined, true);
   const remote = useCreateRemoteCredentials("remote_docker");
   const [owner, setOwner] = useState("");
   const [saving, setSaving] = useState(false);
@@ -52,11 +59,15 @@ export function RemoteDockerCreatePage() {
       setSaving(true);
       try {
         await remote.ensureGitIdentityLoaded();
+        if (remote.llmProxyValidation) {
+          throw new Error(t(`executors:llmProxyError_${remote.llmProxyValidation}`));
+        }
         const profileConfig = buildRemoteProfileConfig({
           authMode: remote.authMode,
           remoteCredentials: remote.remoteCredentials,
           configBundleIds: remote.configBundleIds,
           agentEnvVars: remote.agentEnvVars,
+          llmProxyBindings: remote.llmProxyBindings,
           gitIdentityMode: remote.gitIdentityMode,
           localGitIdentity: remote.localGitIdentity,
           gitUserName: remote.gitUserName,
@@ -101,7 +112,7 @@ export function RemoteDockerCreatePage() {
         setSaving(false);
       }
     },
-    [router, store, owner, remote],
+    [router, store, owner, remote, t],
   );
 
   return (
@@ -109,6 +120,7 @@ export function RemoteDockerCreatePage() {
       <RemoteDockerCreateHeader />
       <RemoteDockerAuthorityNotice />
       <ExecutorOwnerChoice value={owner} onChange={setOwner} creating baseline="" />
+      <SecretOptionsStatus loading={secretsLoading} failed={secretsFailed} />
       <fieldset disabled={saving}>
         <RemoteCredentialsCard
           {...remoteCredentialsCardProps("remote_docker", remote)}

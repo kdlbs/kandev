@@ -372,7 +372,9 @@ func (m *Manager) settlePendingRemoteStop(
 			return false, fmt.Errorf("resolve current Kubernetes cleanup connection: %w", err)
 		}
 		cleanupCtx, cancel := kubernetesDurableContext(ctx)
-		cleanupErr := m.deleteKubernetesRuntimeSecrets(cleanupCtx, metadata)
+		cleanupRecord := *entry.record
+		cleanupRecord.Metadata = metadata
+		cleanupErr := m.deleteKubernetesRuntimeSecrets(cleanupCtx, &cleanupRecord)
 		cancel()
 		if cleanupErr != nil {
 			return false, fmt.Errorf("delete Kubernetes runtime secrets: %w", cleanupErr)
@@ -439,8 +441,8 @@ func persistedRemoteStopInstance(
 		WorkspacePath:  record.WorktreePath,
 		Metadata:       record.Metadata,
 		StopReason:     reason,
-		AuthToken:      manager.revealRuntimeSecret(ctx, record.Metadata, MetadataKeyAuthTokenSecret),
-		BootstrapNonce: manager.revealRuntimeSecret(ctx, record.Metadata, MetadataKeyBootstrapNonceSecret),
+		AuthToken:      manager.revealRuntimeSecret(ctx, record, MetadataKeyAuthTokenSecret),
+		BootstrapNonce: manager.revealRuntimeSecret(ctx, record, MetadataKeyBootstrapNonceSecret),
 	}
 	return instance
 }

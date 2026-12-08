@@ -5,7 +5,13 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import { Input } from "@kandev/ui/input";
 import { Textarea } from "@kandev/ui/textarea";
-import type { SecretOwnerKind, SharedSecretUsePolicy } from "@/lib/types/http-secrets";
+import type {
+  SecretOwnerKind,
+  OrgSecretAccessPolicy,
+  SharedSecretUsePolicy,
+} from "@/lib/types/http-secrets";
+import { SettingsRow } from "./settings-group";
+import { OrgSecretFields, OrgOwnershipChoice } from "./secrets-org-fields";
 import { SecretsOwnershipFields } from "./secrets-shared-fields";
 
 export type SecretFormState = {
@@ -13,6 +19,8 @@ export type SecretFormState = {
   value: string;
   ownerKind: SecretOwnerKind;
   usePolicy: SharedSecretUsePolicy;
+  accessPolicy?: OrgSecretAccessPolicy;
+  allowedWorkspaceIds?: string[];
 };
 
 export const defaultFormState: SecretFormState = {
@@ -32,8 +40,19 @@ function ownershipPatch(ownerKind: SecretOwnerKind): Partial<SecretFormState> {
 function ownershipIsDirty(formState: SecretFormState, baseline?: SecretFormState) {
   return (
     Boolean(baseline) &&
-    (formState.ownerKind !== baseline?.ownerKind || formState.usePolicy !== baseline?.usePolicy)
+    (formState.ownerKind !== baseline?.ownerKind ||
+      formState.usePolicy !== baseline?.usePolicy ||
+      formState.accessPolicy !== baseline?.accessPolicy ||
+      JSON.stringify(formState.allowedWorkspaceIds) !==
+        JSON.stringify(baseline?.allowedWorkspaceIds))
   );
+}
+
+function secretDirtyFields(state: SecretFormState, baseline?: SecretFormState) {
+  return {
+    nameIsDirty: Boolean(baseline) && state.name.trim() !== baseline?.name,
+    valueIsDirty: Boolean(baseline) && state.value !== baseline?.value,
+  };
 }
 
 type SecretFormProps = {
@@ -48,6 +67,7 @@ type SecretFormProps = {
   showSubmit?: boolean;
   baselineState?: SecretFormState;
   canCreateShared?: boolean;
+  canCreateOrg?: boolean;
   editing?: boolean;
   editingShared?: boolean;
   shareTriggerRef?: Ref<HTMLButtonElement>;
@@ -67,14 +87,14 @@ export function SecretForm({
   showSubmit = true,
   baselineState,
   canCreateShared = false,
+  canCreateOrg = false,
   editing = false,
   editingShared = false,
   shareTriggerRef,
   onUsePolicyChange,
 }: SecretFormProps) {
   const { t } = useTranslation();
-  const nameIsDirty = Boolean(baselineState) && formState.name.trim() !== baselineState?.name;
-  const valueIsDirty = Boolean(baselineState) && formState.value !== baselineState?.value;
+  const { nameIsDirty, valueIsDirty } = secretDirtyFields(formState, baselineState);
   const ownerKindChange = (ownerKind: SecretOwnerKind) => onFormChange(ownershipPatch(ownerKind));
   return (
     <div
@@ -84,26 +104,51 @@ export function SecretForm({
       }
     >
       <div className="text-sm font-medium text-foreground">{title}</div>
-      <div className="space-y-2">
-        <Input
-          value={formState.name}
-          onChange={(e) => onFormChange({ name: e.target.value })}
-          aria-label={t("settings:name")}
-          placeholder={t("settings:nameEGOpenaiProductionKey")}
+      {canCreateOrg && !editing && (
+        <OrgOwnershipChoice
+          ownerKind={formState.ownerKind}
+          onChange={onFormChange}
           disabled={isBusy}
-          data-settings-dirty={nameIsDirty}
         />
-        <Textarea
-          value={formState.value}
-          onChange={(e) => onFormChange({ value: e.target.value })}
-          aria-label={t("settings:secretValue")}
-          placeholder={t("settings:secretValue")}
-          rows={2}
-          className="resize-y font-mono text-sm"
-          disabled={isBusy}
-          data-settings-dirty={valueIsDirty}
+      )}
+      <div className="space-y-2">
+        <SettingsRow
+          controlWrapperClassName="w-full md:w-1/2"
+          label={t("settings:name")}
+          control={
+            <Input
+              value={formState.name}
+              onChange={(e) => onFormChange({ name: e.target.value })}
+              aria-label={t("settings:name")}
+              placeholder={t("settings:nameEGOpenaiProductionKey")}
+              disabled={isBusy}
+              data-settings-dirty={nameIsDirty}
+            />
+          }
+        />
+        <SettingsRow
+          controlWrapperClassName="w-full md:w-1/2"
+          label={t("settings:secretValue")}
+          control={
+            <Textarea
+              value={formState.value}
+              onChange={(e) => onFormChange({ value: e.target.value })}
+              aria-label={t("settings:secretValue")}
+              placeholder={t("settings:secretValue")}
+              rows={2}
+              className="resize-y font-mono text-sm"
+              disabled={isBusy}
+              data-settings-dirty={valueIsDirty}
+            />
+          }
         />
       </div>
+      <OrgSecretFields
+        formState={formState}
+        onFormChange={onFormChange}
+        canCreate={canCreateOrg}
+        disabled={isBusy}
+      />
       <SecretsOwnershipFields
         ownerKind={formState.ownerKind}
         usePolicy={formState.usePolicy}

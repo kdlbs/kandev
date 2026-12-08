@@ -22,6 +22,20 @@ export type ExecutorProfileSavePayload = {
   env_vars: ProfileEnvVar[];
 };
 
+// A binding can force an explicit managed mode on the wire without the
+// operator changing the mode control. That implicit value must not dirty the
+// mode contribution after the request succeeds.
+function acknowledgedAuthMode(
+  payload: ExecutorProfileSavePayload,
+  authMode?: AuthModeDraft,
+): AuthModeDraft["draft"] {
+  const payloadMode = payloadAuthMode(payload);
+  const binding = payload.config?.llm_proxy_bindings;
+  const bindingForcesManaged = Boolean(binding) && binding !== "{}" && payloadMode === "managed";
+  if (bindingForcesManaged && (authMode?.draft ?? null) === null) return null;
+  return payloadMode ?? authMode?.draft ?? authMode?.baseline ?? null;
+}
+
 type ExecutorProfileSaveContributorOptions = {
   enabled?: boolean;
   executorId: string;
@@ -78,7 +92,7 @@ export function useExecutorProfileSaveContributor({
       });
     }
     setSavedRevision(payloadRevision);
-    auth.markSaved(payloadAuthMode(payload) ?? authMode?.baseline ?? null);
+    auth.markSaved(acknowledgedAuthMode(payload, authMode));
   };
   const allowed = !isKubernetes || canManageKubernetes;
   const isDirty = payloadRevision !== savedRevision || auth.pending;

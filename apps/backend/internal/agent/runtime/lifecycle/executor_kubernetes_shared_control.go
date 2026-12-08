@@ -11,8 +11,9 @@ import (
 	corev1 "k8s.io/api/core/v1"
 )
 
-func (r *KubernetesExecutor) connectSharedKubernetesAgentctl(ctx context.Context, runtime *kubernetesRuntimeClient, req *ExecutorCreateRequest, pod *corev1.Pod, remoteID string) (_ *agentctl.Client, _ kubeexecutor.PortForwardSession, _ string, _ int, returnedErr error) {
-	if err := r.prepareSharedKubernetesCredentials(ctx, runtime, req, pod, getMetadataString(req.Metadata, MetadataKeyKubernetesMainContainer)); err != nil {
+func (r *KubernetesExecutor) connectSharedKubernetesAgentctl(ctx context.Context, runtime *kubernetesRuntimeClient, req *ExecutorCreateRequest, pod *corev1.Pod, remoteID string, restarted bool) (_ *agentctl.Client, _ kubeexecutor.PortForwardSession, _ string, _ int, returnedErr error) {
+	container := getMetadataString(req.Metadata, MetadataKeyKubernetesMainContainer)
+	if err := r.prepareSharedKubernetesReconnect(ctx, runtime, req, pod, container, restarted); err != nil {
 		return nil, nil, "", 0, err
 	}
 	forward, control, err := r.connectHealthyKubernetesControl(ctx, runtime, pod)
@@ -22,16 +23,17 @@ func (r *KubernetesExecutor) connectSharedKubernetesAgentctl(ctx context.Context
 	defer func() { _ = forward.Close() }()
 	unlock := r.lockInstance("control:" + req.TaskEnvironmentID)
 	defer unlock()
-	token, err := r.sharedKubernetesControlToken(ctx, req)
+	ref, err := r.kubernetesControlSecret(ctx, req)
 	if err != nil {
 		return nil, nil, "", 0, err
 	}
-	secretID := getMetadataString(req.Metadata, MetadataKeyAuthTokenSecret)
+	token, err := r.sharedKubernetesControlToken(ctx, ref, req.AuthToken)
+	if err != nil {
+		return nil, nil, "", 0, err
+	}
 	control.SetAuthToken(token)
 	prepareNewInstance := func() error {
-		return r.prepareSharedKubernetesAgentConfig(
-			ctx, runtime, req, pod, getMetadataString(req.Metadata, MetadataKeyKubernetesMainContainer),
-		)
+		return r.prepareSharedKubernetesAgentConfig(ctx, runtime, req, pod, container)
 	}
 	response, created, err := getOrCreateSharedKubernetesInstance(ctx, control, req, remoteID, prepareNewInstance)
 	defer func() {
@@ -43,8 +45,8 @@ func (r *KubernetesExecutor) connectSharedKubernetesAgentctl(ctx context.Context
 	}()
 	if isAgentctlAuthError(err) && req.BootstrapNonce != "" {
 		token, err = control.Handshake(ctx, req.BootstrapNonce)
-		if err == nil && r.secretStore != nil && secretID != "" {
-			err = r.persistSharedKubernetesControlToken(ctx, secretID, token)
+		if err == nil && r.secretStore != nil && ref.internal {
+			err = r.persistSharedKubernetesControlToken(ctx, ref, token)
 		}
 		if err == nil {
 			response, created, err = getOrCreateSharedKubernetesInstance(ctx, control, req, remoteID, prepareNewInstance)
@@ -65,6 +67,28 @@ func (r *KubernetesExecutor) connectSharedKubernetesAgentctl(ctx context.Context
 		return nil, nil, "", 0, err
 	}
 	return client, instanceForward, token, response.Port, nil
+}
+
+// prepareSharedKubernetesReconnect restores the memory-backed control credential
+// when the Pod restarted without losing its disk-backed runtime volume, then
+// refreshes the session credentials derived from the current request.
+func (r *KubernetesExecutor) prepareSharedKubernetesReconnect(
+	ctx context.Context,
+	runtime *kubernetesRuntimeClient,
+	req *ExecutorCreateRequest,
+	pod *corev1.Pod,
+	container string,
+	restarted bool,
+) error {
+	if !restarted {
+		restarted = r.kubernetesWorkerWaitingForAuthVolume(ctx, runtime, pod, container)
+	}
+	if restarted {
+		if err := r.restoreKubernetesAuthVolume(ctx, runtime, req, pod, container); err != nil {
+			return err
+		}
+	}
+	return r.prepareSharedKubernetesCredentials(ctx, runtime, req, pod, container)
 }
 
 // getOrCreateSharedKubernetesInstance reattaches to an existing instance
@@ -110,25 +134,24 @@ func getOrCreateSharedKubernetesInstance(
 	return response, true, createErr
 }
 
-func (r *KubernetesExecutor) sharedKubernetesControlToken(ctx context.Context, req *ExecutorCreateRequest) (string, error) {
-	id := getMetadataString(req.Metadata, MetadataKeyAuthTokenSecret)
-	if r.secretStore == nil || id == "" {
-		return req.AuthToken, nil
+func (r *KubernetesExecutor) sharedKubernetesControlToken(ctx context.Context, ref runtimeSecretRef, fallback string) (string, error) {
+	if r.secretStore == nil || ref.id == "" {
+		return fallback, nil
 	}
 	r.mu.Lock()
-	pending := r.pendingControlTokens[id]
+	pending := r.pendingControlTokens[ref.id]
 	r.mu.Unlock()
 	if pending == "" {
 		var err error
-		pending, err = r.secretStore.Reveal(ctx, kubernetesControlRecoverySecretID(id))
+		pending, err = ref.recovery().reveal(ctx, r.secretStore)
 		if err != nil && !errors.Is(err, secrets.ErrNotFound) {
 			return "", err
 		}
 	}
 	if pending != "" {
-		if err := r.persistSharedKubernetesControlToken(ctx, id, pending); err != nil {
+		if err := r.persistSharedKubernetesControlToken(ctx, ref, pending); err != nil {
 			return "", err
 		}
 	}
-	return r.secretStore.Reveal(ctx, id)
+	return ref.reveal(ctx, r.secretStore)
 }

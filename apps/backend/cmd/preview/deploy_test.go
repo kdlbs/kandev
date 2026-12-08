@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -161,6 +162,37 @@ func TestDeployArtifactsRejectsMissingArtifactWhenBuildDisabled(t *testing.T) {
 	}
 	if deployed {
 		t.Fatal("deployArtifactsWithHooks() deployed a missing artifact")
+	}
+}
+
+func TestCompletePreviewDeploymentWithholdsURLOnReadinessFailure(t *testing.T) {
+	readyErr := errors.New("entry module: status 403")
+	got, err := completePreviewDeployment(context.Background(), "https://preview.example", func(context.Context, string) error {
+		return readyErr
+	})
+	if !errors.Is(err, readyErr) {
+		t.Fatalf("completePreviewDeployment() error = %v, want readiness failure", err)
+	}
+	if got != "" {
+		t.Fatalf("completePreviewDeployment() URL = %q, want empty on failure", got)
+	}
+}
+
+func TestCompletePreviewDeploymentReturnsURLOnReadinessSuccess(t *testing.T) {
+	const previewURL = "https://preview.example"
+	checked := ""
+	got, err := completePreviewDeployment(context.Background(), previewURL, func(_ context.Context, url string) error {
+		checked = url
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("completePreviewDeployment() error = %v", err)
+	}
+	if got != previewURL {
+		t.Fatalf("completePreviewDeployment() URL = %q, want %q", got, previewURL)
+	}
+	if checked != previewURL {
+		t.Fatalf("readiness checked %q, want %q", checked, previewURL)
 	}
 }
 
