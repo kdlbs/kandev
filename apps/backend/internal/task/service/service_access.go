@@ -779,12 +779,12 @@ func (s *Service) filterWorkspacesForCaller(ctx context.Context, workspaces []*m
 	memberRoles, err := s.workspaces.ListWorkspaceIDsForMember(ctx, subject.UserID)
 	if err != nil {
 		s.logger.Warn("workspace membership list failed")
-		return nil, err
+		return nil, errors.Join(errAccessLookupFailed, err)
 	}
 
 	inherited, err := s.inheritedRolesFor(ctx, subject.UserID, workspaces)
 	if err != nil {
-		return nil, err
+		return nil, errors.Join(errAccessLookupFailed, err)
 	}
 
 	visible := make([]*models.Workspace, 0, len(workspaces))

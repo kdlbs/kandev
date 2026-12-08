@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"testing"
 	"time"
 
@@ -11,8 +12,9 @@ import (
 )
 
 func TestUsageHistoryTaskDeleteBackfillsLegacyAndDetachesLinks(t *testing.T) {
+	ctx := context.Background()
 	repo := newUsageEventsTestRepo(t)
-	if err := repo.CreateWorkspace(context.Background(), &models.Workspace{ID: "ws-1", Name: "Usage history"}); err != nil {
+	if err := repo.CreateWorkspace(ctx, &models.Workspace{ID: "ws-1", Name: "Usage history"}); err != nil {
 		t.Fatalf("create workspace: %v", err)
 	}
 	analyticsRepo, err := analyticssqlite.NewWithDB(repo.db, repo.db)
@@ -26,8 +28,18 @@ func TestUsageHistoryTaskDeleteBackfillsLegacyAndDetachesLinks(t *testing.T) {
 	insertUsageEventRow(t, repo, "legacy-delete-event", "task-history-delete", "session-history-delete")
 	seedLegacyExternalUsage(t, repo, "task-history-delete", "session-history-delete", "legacy-delete")
 
-	if err := repo.DeleteTask(context.Background(), "task-history-delete"); err != nil {
-		t.Fatalf("DeleteTask: %v", err)
+	if _, err := repo.DeleteTaskWithVacatedStepInWorkspace(ctx, "task-history-delete", "ws-other"); !errors.Is(err, ErrTaskNotFound) {
+		t.Fatalf("delete outside the admitted workspace = %v, want not found", err)
+	}
+	var earlyCopies int
+	if err := repo.db.Get(&earlyCopies, `SELECT COUNT(*) FROM session_usage_buckets WHERE source_record_id = 'legacy-delete-event'`); err != nil {
+		t.Fatalf("count retained rows after rejected deletion: %v", err)
+	}
+	if earlyCopies != 0 {
+		t.Fatalf("retained rows after rejected deletion = %d, want 0", earlyCopies)
+	}
+	if _, err := repo.DeleteTaskWithVacatedStepInWorkspace(ctx, "task-history-delete", "ws-1"); err != nil {
+		t.Fatalf("delete inside the admitted workspace: %v", err)
 	}
 
 	var retained struct {

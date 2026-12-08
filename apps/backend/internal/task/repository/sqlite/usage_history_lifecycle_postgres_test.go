@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -39,8 +40,11 @@ func TestUsageHistoryPostgresTaskDeletePreservesLegacySources(t *testing.T) {
 	}
 	seedPostgresLegacyUsage(t, db, "usage-lifecycle-pg-task", "usage-lifecycle-pg-session", "usage-lifecycle-pg-external")
 
-	if err := taskRepo.DeleteTask(ctx, "usage-lifecycle-pg-task"); err != nil {
-		t.Fatalf("delete task through lifecycle: %v", err)
+	if _, err := taskRepo.DeleteTaskWithVacatedStepInWorkspace(ctx, "usage-lifecycle-pg-task", "other-workspace"); !errors.Is(err, ErrTaskNotFound) {
+		t.Fatalf("delete outside the admitted workspace = %v, want not found", err)
+	}
+	if _, err := taskRepo.DeleteTaskWithVacatedStepInWorkspace(ctx, "usage-lifecycle-pg-task", "usage-lifecycle-pg-ws"); err != nil {
+		t.Fatalf("delete inside the admitted workspace: %v", err)
 	}
 	var nativeCount int
 	if err := db.Get(&nativeCount, db.Rebind(`SELECT COUNT(*) FROM session_usage_buckets WHERE source = 'native' AND source_record_id = ?`), event.UsageEventID); err != nil {

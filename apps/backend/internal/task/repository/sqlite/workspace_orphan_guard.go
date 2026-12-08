@@ -48,6 +48,10 @@ func (r *Repository) SetTaskWorkspaceMetadataIfUnchanged(
 		b.WriteString(` AND COALESCE(CASE WHEN json_valid(metadata) AND json_type(metadata,'$.workspace.mode') = 'text' THEN json_extract(metadata,'$.workspace.mode') END,'') = ?`)
 		args = append(args, guard.ExpectedMode)
 	}
+	if guard.RequireWorkspaceID != "" {
+		b.WriteString(` AND workspace_id = ?`)
+		args = append(args, guard.RequireWorkspaceID)
+	}
 
 	if guard.RequireParentID != "" {
 		b.WriteString(` AND parent_id = ?`)

@@ -1,0 +1,3043 @@
+openapi: 3.0.3
+info:
+  title: Kandev External Agent API
+  version: 1.0.0
+  description: |
+    A bearer-only HTTP surface for agents outside Kandev. Tokens carry a
+    selected or all-accessible workspace scope and issued operation grants.
+    The token owner's current Kandev permissions apply on every request.
+servers:
+  - url: /api/v1/external
+security:
+  - bearerAuth: []
+paths:
+  /agents:
+    get:
+      operationId: listAgents
+      summary: List installed agent families and safe global profiles
+      responses:
+        '200':
+          description: Installed agent families and global profile summaries
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagedAgentsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /agents/{agent_id}/profiles:
+    get:
+      operationId: listAgentProfiles
+      summary: List global profiles for an installed agent family
+      parameters:
+        - $ref: '#/components/parameters/AgentId'
+      responses:
+        '200':
+          description: Global profiles for the selected agent family
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentProfilesResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    post:
+      operationId: createAgentProfile
+      summary: Create a global profile for an installed agent family
+      parameters:
+        - $ref: '#/components/parameters/AgentId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAgentProfileRequest'
+      responses:
+        '201':
+          description: Created global profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentProfileResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /agents/{agent_id}/profiles/{profile_id}:
+    parameters:
+      - $ref: '#/components/parameters/AgentId'
+      - $ref: '#/components/parameters/ProfileId'
+    patch:
+      operationId: updateAgentProfile
+      summary: Update a global profile using native validation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAgentProfileRequest'
+      responses:
+        '200':
+          description: Updated global profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentProfileResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    delete:
+      operationId: deleteAgentProfile
+      summary: Delete a global profile after native reference checks
+      responses:
+        '200':
+          description: Deleted global profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentProfileResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /workspaces/{workspace_id}/agents:
+    get:
+      operationId: listOfficeAgentProfiles
+      summary: List Office profiles in a managed workspace
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+      responses:
+        '200':
+          description: Workspace-owned Office profile summaries
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentProfilesResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    post:
+      operationId: createOfficeAgentProfile
+      summary: Create a workspace-owned Office profile with native defaults
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOfficeAgentProfileRequest'
+      responses:
+        '201':
+          description: Created Office profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentProfileResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /workspaces/{workspace_id}/agents/{agent_id}/profiles/{profile_id}:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/AgentId'
+      - $ref: '#/components/parameters/ProfileId'
+    patch:
+      operationId: updateOfficeAgentProfile
+      summary: Update an Office profile using native profile validation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAgentProfileRequest'
+      responses:
+        '200':
+          description: Updated Office profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentProfileResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    delete:
+      operationId: deleteOfficeAgentProfile
+      summary: Delete an Office profile through native lifecycle cleanup
+      responses:
+        '200':
+          description: Deleted Office profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentProfileResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /capabilities:
+    get:
+      operationId: getCapabilities
+      summary: Discover issued grants and currently available operations
+      responses:
+        '200':
+          description: The caller's issued grants and effective operations
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CapabilitiesResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /workspaces:
+    get:
+      operationId: listWorkspaces
+      summary: List currently reachable workspaces within the token scope
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceLimit'
+        - $ref: '#/components/parameters/WorkspaceCursor'
+      responses:
+        '200':
+          description: Accessible workspaces ordered by workspace ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspacesResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    post:
+      operationId: createWorkspace
+      summary: Create a workspace in the caller's personal placement
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateWorkspaceRequest'
+      responses:
+        '201':
+          description: Created workspace
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagedWorkspace'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /workspaces/{workspace_id}:
+    get:
+      operationId: getWorkspace
+      summary: Read a workspace configuration
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+      responses:
+        '200':
+          description: Workspace configuration
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagedWorkspace'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    patch:
+      operationId: updateWorkspace
+      summary: Update workspace configuration
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateWorkspaceRequest'
+      responses:
+        '200':
+          description: Updated workspace
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagedWorkspace'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The workspace changed since the supplied version
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    delete:
+      operationId: deleteWorkspace
+      summary: Delete a workspace after confirming its current name
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteWorkspaceRequest'
+      responses:
+        '200':
+          description: Workspace deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The confirmation name does not match the current workspace name
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /workspaces/{workspace_id}/workflows:
+    get:
+      operationId: listWorkflows
+      summary: List workflows in a workspace
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+      responses:
+        '200':
+          description: Workspace workflows
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    post:
+      operationId: createWorkflow
+      summary: Create a native workflow in a workspace
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateWorkflowRequest'
+      responses:
+        '201':
+          description: Created workflow
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagedWorkflow'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /workspaces/{workspace_id}/workflows/{workflow_id}:
+    get:
+      operationId: getWorkflow
+      summary: Read a workflow in its owning workspace
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/WorkflowId'
+      responses:
+        '200':
+          description: Workflow configuration
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagedWorkflow'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    patch:
+      operationId: updateWorkflow
+      summary: Update a workflow using the native version fence
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/WorkflowId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateWorkflowRequest'
+      responses:
+        '200':
+          description: Updated workflow
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagedWorkflow'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The workflow changed since the supplied version
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    delete:
+      operationId: deleteWorkflow
+      summary: Delete a workflow and its native workflow configuration
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/WorkflowId'
+      responses:
+        '200':
+          description: Workflow deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /workspaces/{workspace_id}/workflows/{workflow_id}/steps:
+    get:
+      operationId: listWorkflowSteps
+      summary: List steps after checking stored workflow ownership
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/WorkflowId'
+      responses:
+        '200':
+          description: Workflow steps in current position order
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowStepsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    post:
+      operationId: createWorkflowStep
+      summary: Append a workflow step through native validation
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/WorkflowId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateWorkflowStepRequest'
+      responses:
+        '201':
+          description: Created step
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowStep'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /workspaces/{workspace_id}/workflows/{workflow_id}/steps/reorder:
+    put:
+      operationId: reorderWorkflowSteps
+      summary: Reorder steps after requiring configure_execution
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/WorkflowId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReorderWorkflowStepsRequest'
+      responses:
+        '200':
+          description: Step order updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /workspaces/{workspace_id}/workflows/{workflow_id}/steps/{step_id}:
+    get:
+      operationId: getWorkflowStep
+      summary: Read a step after checking stored workflow ownership
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/WorkflowId'
+        - $ref: '#/components/parameters/StepId'
+      responses:
+        '200':
+          description: Workflow step
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowStep'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    patch:
+      operationId: updateWorkflowStep
+      summary: Update an editable workflow step through native validation
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/WorkflowId'
+        - $ref: '#/components/parameters/StepId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateWorkflowStepRequest'
+      responses:
+        '200':
+          description: Updated step
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowStep'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The workflow is read-only, the step changed, or its stored events contain unavailable task targets
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    delete:
+      operationId: deleteWorkflowStep
+      summary: Delete a workflow step after checking the delete opt-in
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/WorkflowId'
+        - $ref: '#/components/parameters/StepId'
+      responses:
+        '200':
+          description: Workflow step deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /workspaces/{workspace_id}/task-options:
+    get:
+      operationId: getTaskOptions
+      summary: Discover workflows, repositories, agents, projects, and capabilities
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+      responses:
+        '200':
+          description: Task creation options
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskOptions'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /workspaces/{workspace_id}/tasks:
+    get:
+      operationId: listTasks
+      summary: List tasks in deterministic updated-descending order
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - name: archive
+          in: query
+          description: Task managers can select active, archived, or all tasks.
+          schema:
+            $ref: '#/components/schemas/TaskArchiveFilter'
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: Task page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    post:
+      operationId: submitTask
+      summary: Create a task, or return the task already holding external_id
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTaskRequest'
+      responses:
+        '200':
+          description: Created task or the existing task for this external_id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateTaskResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /workspaces/{workspace_id}/tasks/{task_id}:
+    get:
+      operationId: getTask
+      summary: Read a task's status and placement
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Task status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    patch:
+      operationId: updateTask
+      summary: Edit a task using native task update admission
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/TaskId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskUpdateRequest'
+      responses:
+        '200':
+          description: Updated task
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    delete:
+      operationId: deleteTask
+      summary: Delete a task after a credential-bound cleanup preview
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/TaskId'
+        - $ref: '#/components/parameters/TaskDeleteConfirmation'
+        - $ref: '#/components/parameters/Cascade'
+        - $ref: '#/components/parameters/DiscardWorktreeChanges'
+        - $ref: '#/components/parameters/WorkspaceCleanup'
+        - $ref: '#/components/parameters/AllowUnverifiedWorkspaceChanges'
+      responses:
+        '200':
+          description: Task deletion committed, with native cleanup progress
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskDeleteResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /workspaces/{workspace_id}/tasks/{task_id}/move:
+    post:
+      operationId: moveTask
+      summary: Move a task within its current workspace
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/TaskId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskMoveRequest'
+      responses:
+        '200':
+          description: Task move result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskMoveResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /workspaces/{workspace_id}/tasks/{task_id}/transfer:
+    post:
+      operationId: transferTask
+      summary: Transfer a task to another reachable workspace
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/TaskId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskTransferRequest'
+      responses:
+        '200':
+          description: Audited task transfer receipt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskTransferResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /workspaces/{workspace_id}/tasks/{task_id}/archive:
+    post:
+      operationId: archiveTask
+      summary: Archive a task and optionally its native task tree
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/TaskId'
+        - $ref: '#/components/parameters/Cascade'
+      responses:
+        '200':
+          description: Archive lifecycle outcome
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskArchiveResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /workspaces/{workspace_id}/tasks/{task_id}/unarchive:
+    post:
+      operationId: unarchiveTask
+      summary: Restore the task tree owned by the native archive cascade
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/TaskId'
+      responses:
+        '200':
+          description: Restore lifecycle and recovery outcome
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskUnarchiveResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /workspaces/{workspace_id}/tasks/{task_id}/delete-preflight:
+    post:
+      operationId: preflightTaskDelete
+      summary: Inspect native worktree protection and issue a delete confirmation
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/TaskId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskDeletePreflightRequest'
+      responses:
+        '200':
+          description: Current cleanup inspection and credential-bound confirmation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskDeletePreflightResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /workspaces/{workspace_id}/tasks/{task_id}/sessions:
+    get:
+      operationId: listTaskSessions
+      summary: List sessions for a task the account can currently read
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/TaskId'
+      responses:
+        '200':
+          description: Sessions ordered by most recently started
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskSessionsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    post:
+      operationId: startTaskSession
+      summary: Start a session through the native task and workflow admission
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/TaskId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskSessionStartRequest'
+      responses:
+        '200':
+          description: Session launch result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskSessionLaunchResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /workspaces/{workspace_id}/tasks/{task_id}/sessions/{session_id}/resume:
+    post:
+      operationId: resumeTaskSession
+      summary: Resume the exact observed session incarnation
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/TaskId'
+        - $ref: '#/components/parameters/SessionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskSessionResumeRequest'
+      responses:
+        '200':
+          description: Session launch result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskSessionLaunchResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /workspaces/{workspace_id}/tasks/{task_id}/sessions/{session_id}/messages:
+    post:
+      operationId: sendTaskMessage
+      summary: Admit one idempotent follow-up to a session
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/TaskId'
+        - $ref: '#/components/parameters/SessionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskMessageRequest'
+      responses:
+        '200':
+          description: Durable message admission receipt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskMessageResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /workspaces/{workspace_id}/tasks/{task_id}/sessions/{session_id}/messages/{client_message_id}:
+    get:
+      operationId: getTaskMessageReceipt
+      summary: Read the durable receipt for an admitted follow-up
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/TaskId'
+        - $ref: '#/components/parameters/SessionId'
+        - $ref: '#/components/parameters/ClientMessageId'
+        - $ref: '#/components/parameters/SessionIncarnationId'
+      responses:
+        '200':
+          description: Message receipt without prompt content
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskMessageReceiptResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /workspaces/{workspace_id}/tasks/{task_id}/sessions/{session_id}/stop:
+    post:
+      operationId: stopTaskSession
+      summary: Stop the expected active turn in the observed session incarnation
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/TaskId'
+        - $ref: '#/components/parameters/SessionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskSessionStopRequest'
+      responses:
+        '200':
+          description: Stop admitted for the expected turn
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskSessionStopResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /questions:
+    get:
+      operationId: listQuestions
+      summary: List pending ordinary clarifications in currently reachable workspaces
+      parameters:
+        - name: workspace_id
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Questions filtered before cursor paging
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuestionsResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /workspaces/{workspace_id}/questions/{pending_id}/respond:
+    post:
+      operationId: respondQuestion
+      summary: Resolve an ordinary clarification through the shared claim and delivery path
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/PendingId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuestionResponseRequest'
+      responses:
+        '200':
+          description: Recorded winning answer or rejection
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuestionResponseResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: kandev_agent
+  parameters:
+    AgentId:
+      name: agent_id
+      in: path
+      required: true
+      schema:
+        type: string
+    ProfileId:
+      name: profile_id
+      in: path
+      required: true
+      schema:
+        type: string
+    WorkspaceId:
+      name: workspace_id
+      in: path
+      required: true
+      schema:
+        type: string
+    WorkflowId:
+      name: workflow_id
+      in: path
+      required: true
+      schema:
+        type: string
+    StepId:
+      name: step_id
+      in: path
+      required: true
+      schema:
+        type: string
+    WorkspaceLimit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 50
+    WorkspaceCursor:
+      name: cursor
+      in: query
+      required: false
+      schema:
+        type: string
+    TaskId:
+      name: task_id
+      in: path
+      required: true
+      schema:
+        type: string
+    SessionId:
+      name: session_id
+      in: path
+      required: true
+      schema:
+        type: string
+    ClientMessageId:
+      name: client_message_id
+      in: path
+      required: true
+      schema:
+        type: string
+    SessionIncarnationId:
+      name: session_incarnation_id
+      in: query
+      required: true
+      schema:
+        type: string
+    PendingId:
+      name: pending_id
+      in: path
+      required: true
+      schema:
+        type: string
+    TaskDeleteConfirmation:
+      name: X-Kandev-Task-Delete-Confirmation
+      in: header
+      required: false
+      schema:
+        type: string
+    Cascade:
+      name: cascade
+      in: query
+      required: false
+      schema:
+        type: boolean
+        default: false
+    DiscardWorktreeChanges:
+      name: discard_worktree_changes
+      in: query
+      required: false
+      schema:
+        type: boolean
+        default: false
+    WorkspaceCleanup:
+      name: workspace_cleanup
+      in: query
+      required: false
+      schema:
+        $ref: '#/components/schemas/WorkspaceCleanupMode'
+    AllowUnverifiedWorkspaceChanges:
+      name: allow_unverified_workspace_changes
+      in: query
+      required: false
+      schema:
+        type: boolean
+        default: false
+  responses:
+    BadRequest:
+      description: Invalid input
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Missing, invalid, expired, or revoked token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: The token or user lacks the required access
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Resource absent or inaccessible in the bound workspace
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: Project workspace membership changed during creation
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    InternalError:
+      description: Internal read or write failure
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    TooLarge:
+      description: Request body exceeds 1 MiB
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    TooManyRequests:
+      description: Durable session queue is full
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unavailable:
+      description: Credential or persistence lookup unavailable
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    PreconditionRequired:
+      description: A current task delete confirmation is required
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+        code:
+          type: string
+    Workspace:
+      type: object
+      required: [id, name, mode]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        mode:
+          type: string
+          enum: [kanban, office]
+        operations:
+          $ref: '#/components/schemas/WorkspaceOperations'
+    ManagedWorkspace:
+      type: object
+      required: [id, name, description, acp_idle_suspension_enabled, acp_idle_timeout_minutes, created_at, updated_at]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        default_executor_id:
+          type: string
+        default_environment_id:
+          type: string
+        default_agent_profile_id:
+          type: string
+        default_config_agent_profile_id:
+          type: string
+        acp_idle_suspension_enabled:
+          type: boolean
+        acp_idle_timeout_minutes:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    CreateWorkspaceRequest:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+        description:
+          type: string
+        default_executor_id:
+          type: string
+        default_environment_id:
+          type: string
+        default_agent_profile_id:
+          type: string
+        default_config_agent_profile_id:
+          type: string
+    UpdateWorkspaceRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        expected_updated_at:
+          type: string
+          format: date-time
+        name:
+          type: string
+          minLength: 1
+        description:
+          type: string
+        default_executor_id:
+          type: string
+        default_environment_id:
+          type: string
+        default_agent_profile_id:
+          type: string
+        default_config_agent_profile_id:
+          type: string
+        acp_idle_suspension_enabled:
+          type: boolean
+        acp_idle_timeout_minutes:
+          type: integer
+          minimum: 1
+    DeleteWorkspaceRequest:
+      type: object
+      required: [confirm_name]
+      additionalProperties: false
+      properties:
+        confirm_name:
+          type: string
+          minLength: 1
+    SuccessResponse:
+      type: object
+      required: [success]
+      properties:
+        success:
+          type: boolean
+    WorkflowsResponse:
+      type: object
+      required: [workflows]
+      properties:
+        workflows:
+          type: array
+          items:
+            $ref: '#/components/schemas/ManagedWorkflow'
+    ManagedWorkflow:
+      type: object
+      required: [id, workspace_id, name, description, prompt, sort_order, auto_approve_fork_ci, created_at, updated_at]
+      properties:
+        id:
+          type: string
+        workspace_id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        prompt:
+          type: string
+        agent_profile_id:
+          type: string
+        workflow_template_id:
+          type: string
+        sort_order:
+          type: integer
+        auto_approve_fork_ci:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    CreateWorkflowRequest:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+        description:
+          type: string
+        prompt:
+          type: string
+        workflow_template_id:
+          type: string
+    UpdateWorkflowRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        expected_updated_at:
+          type: string
+          format: date-time
+        name:
+          type: string
+          minLength: 1
+        description:
+          type: string
+        prompt:
+          type: string
+        agent_profile_id:
+          type: string
+        auto_approve_fork_ci:
+          type: boolean
+    WorkflowStepsResponse:
+      type: object
+      required: [steps]
+      properties:
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkflowStep'
+    WorkflowStep:
+      type: object
+      required: [id, workflow_id, name, position, color, events, allow_manual_move, is_start_step, show_in_command_panel, auto_archive_after_hours, disable_unclassified_fallback, auto_advance_requires_signal, cancel_triggers_turn_complete, complete_task_on_enter, order_revision, created_at, updated_at]
+      properties:
+        id:
+          type: string
+        workflow_id:
+          type: string
+        name:
+          type: string
+        position:
+          type: integer
+        color:
+          type: string
+        stage_type:
+          type: string
+          enum: [work, review, approval, custom, hold]
+        prompt:
+          type: string
+        events:
+          type: object
+          additionalProperties: true
+        allow_manual_move:
+          type: boolean
+        is_start_step:
+          type: boolean
+        show_in_command_panel:
+          type: boolean
+        auto_archive_after_hours:
+          type: integer
+        agent_profile_id:
+          type: string
+        profile_session_start_policy:
+          type: string
+        profile_session_end_policy:
+          type: string
+        disable_unclassified_fallback:
+          type: boolean
+        session_target:
+          $ref: '#/components/schemas/WorkflowSessionTarget'
+        wip_limit:
+          type: integer
+        pull_from_step_id:
+          type: string
+        auto_advance_requires_signal:
+          type: boolean
+        cancel_triggers_turn_complete:
+          type: boolean
+        complete_task_on_enter:
+          type: boolean
+        order_revision:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    WorkflowSessionTarget:
+      type: object
+      required: [kind]
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [initial, step]
+        step_id:
+          type: string
+    WorkflowStepAction:
+      type: object
+      required: [type]
+      properties:
+        type:
+          type: string
+        config:
+          type: object
+          additionalProperties: true
+    WorkflowStepEvents:
+      type: object
+      additionalProperties: false
+      properties:
+        on_enter:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkflowStepAction'
+        on_turn_start:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkflowStepAction'
+        on_turn_complete:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkflowStepAction'
+        on_exit:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkflowStepAction'
+        on_comment:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkflowStepAction'
+        on_blocker_resolved:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkflowStepAction'
+        on_children_completed:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkflowStepAction'
+        on_approval_resolved:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkflowStepAction'
+        on_heartbeat:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkflowStepAction'
+        on_budget_alert:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkflowStepAction'
+        on_agent_error:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkflowStepAction'
+        on_pr_merged:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkflowStepAction'
+        on_pr_closed:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkflowStepAction'
+    CreateWorkflowStepRequest:
+      type: object
+      required: [name, color]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+        color:
+          type: string
+        show_in_command_panel:
+          type: boolean
+        stage_type:
+          type: string
+          enum: [work, review, approval, custom, hold]
+        prompt:
+          type: string
+        events:
+          $ref: '#/components/schemas/WorkflowStepEvents'
+        allow_manual_move:
+          type: boolean
+        is_start_step:
+          type: boolean
+        agent_profile_id:
+          type: string
+        auto_advance_requires_signal:
+          type: boolean
+        cancel_triggers_turn_complete:
+          type: boolean
+        complete_task_on_enter:
+          type: boolean
+        profile_session_start_policy:
+          type: string
+        profile_session_end_policy:
+          type: string
+        disable_unclassified_fallback:
+          type: boolean
+        session_target:
+          $ref: '#/components/schemas/WorkflowSessionTarget'
+        wip_limit:
+          type: integer
+          minimum: 0
+        pull_from_step_id:
+          type: string
+    UpdateWorkflowStepRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+        position:
+          type: integer
+          minimum: 0
+        color:
+          type: string
+        show_in_command_panel:
+          type: boolean
+        stage_type:
+          type: string
+          enum: [work, review, approval, custom, hold]
+        prompt:
+          type: string
+        events:
+          $ref: '#/components/schemas/WorkflowStepEvents'
+        allow_manual_move:
+          type: boolean
+        is_start_step:
+          type: boolean
+        auto_archive_after_hours:
+          type: integer
+          minimum: 0
+        agent_profile_id:
+          type: string
+        auto_advance_requires_signal:
+          type: boolean
+        cancel_triggers_turn_complete:
+          type: boolean
+        complete_task_on_enter:
+          type: boolean
+        profile_session_start_policy:
+          type: string
+        profile_session_end_policy:
+          type: string
+        disable_unclassified_fallback:
+          type: boolean
+        session_target:
+          $ref: '#/components/schemas/WorkflowSessionTarget'
+        wip_limit:
+          type: integer
+          minimum: 0
+        pull_from_step_id:
+          type: string
+    ReorderWorkflowStepsRequest:
+      type: object
+      required: [step_ids]
+      additionalProperties: false
+      properties:
+        step_ids:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: string
+    WorkspacesResponse:
+      type: object
+      required: [workspaces]
+      properties:
+        workspaces:
+          type: array
+          items:
+            $ref: '#/components/schemas/Workspace'
+        next_cursor:
+          type: string
+    WorkspaceScope:
+      type: object
+      required: [mode]
+      properties:
+        mode:
+          type: string
+          enum: [selected, all_accessible]
+        workspace_ids:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+    ExternalOperations:
+      type: object
+      required: [read, write, organization_read, organization_write]
+      properties:
+        read:
+          type: array
+          items:
+            type: string
+        write:
+          type: array
+          items:
+            type: string
+        organization_read:
+          type: array
+          items:
+            type: string
+        organization_write:
+          type: array
+          items:
+            type: string
+    WorkspaceOperations:
+      type: object
+      required: [read, write]
+      properties:
+        read:
+          type: array
+          items:
+            type: string
+        write:
+          type: array
+          items:
+            type: string
+    CapabilitiesResponse:
+      type: object
+      required: [access, workspace_scope, management_grants, accessible_workspace_ids, operations]
+      properties:
+        access:
+          type: string
+          enum: [read, create, create_and_start, manage]
+        workspace_scope:
+          $ref: '#/components/schemas/WorkspaceScope'
+        management_grants:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            enum: [tasks, sessions, workspaces, agent_profiles, configure_execution, delete]
+        accessible_workspace_ids:
+          type: array
+          items:
+            type: string
+        operations:
+          $ref: '#/components/schemas/ExternalOperations'
+    Workflow:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+    Repository:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        default_branch:
+          type: string
+    AgentProfile:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+    Agent:
+      type: object
+      required: [id, name, profiles]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        profiles:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentProfile'
+    ManagedAgentsResponse:
+      type: object
+      required: [agents]
+      properties:
+        agents:
+          type: array
+          items:
+            $ref: '#/components/schemas/ManagedAgent'
+    ManagedAgent:
+      type: object
+      required: [id, name, profiles]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        profiles:
+          type: array
+          items:
+            $ref: '#/components/schemas/ManagedAgentProfile'
+    AgentProfilesResponse:
+      type: object
+      required: [profiles]
+      properties:
+        profiles:
+          type: array
+          items:
+            $ref: '#/components/schemas/ManagedAgentProfile'
+    AgentProfileResponse:
+      type: object
+      required: [profile]
+      properties:
+        profile:
+          $ref: '#/components/schemas/ManagedAgentProfile'
+    ManagedAgentProfile:
+      type: object
+      required: [id, agent_id, kind, name, model, auto_fallback, require_exact_model, enabled]
+      properties:
+        id:
+          type: string
+        agent_id:
+          type: string
+        kind:
+          type: string
+        name:
+          type: string
+        role:
+          type: string
+        agent_display_name:
+          type: string
+        model:
+          type: string
+        fallback_model:
+          type: string
+        auto_fallback:
+          type: boolean
+        require_exact_model:
+          type: boolean
+        enabled:
+          type: boolean
+        workspace_id:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    CreateOfficeAgentProfileRequest:
+      type: object
+      required: [name, role]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+        role:
+          type: string
+          enum: [ceo, worker, specialist, assistant, security, qa, devops]
+        icon:
+          type: string
+        agent_profile_id:
+          type: string
+    CreateAgentProfileRequest:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+        model:
+          type: string
+        fallback_model:
+          type: string
+        execution_grade:
+          type: string
+        auto_fallback:
+          type: boolean
+        require_exact_model:
+          type: boolean
+        mode:
+          type: string
+        config_options:
+          type: object
+          additionalProperties:
+            type: string
+        allow_indexing:
+          type: boolean
+        auto_approve:
+          type: boolean
+        cli_passthrough:
+          type: boolean
+        cli_flags:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentProfileCLIFlag'
+        command_prefix:
+          type: string
+        provider_kind:
+          type: string
+        provider_base_url:
+          type: string
+        provider_api_key_secret_id:
+          type: string
+        cursor_mcp_auth_enabled:
+          type: boolean
+        cursor_plugins_mcp_enabled:
+          type: boolean
+        mcp_selection_mode:
+          type: string
+        mcp_selected_servers:
+          type: array
+          items:
+            type: string
+        copilot_selected_plugins:
+          type: array
+          items:
+            type: string
+    UpdateAgentProfileRequest:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+        model:
+          type: string
+        fallback_model:
+          type: string
+        execution_grade:
+          type: string
+        auto_fallback:
+          type: boolean
+        require_exact_model:
+          type: boolean
+        mode:
+          type: string
+        config_options:
+          type: object
+          additionalProperties:
+            type: string
+        allow_indexing:
+          type: boolean
+        auto_approve:
+          type: boolean
+        cli_passthrough:
+          type: boolean
+        cli_flags:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentProfileCLIFlag'
+        enabled:
+          type: boolean
+        command_prefix:
+          type: string
+        provider_kind:
+          type: string
+        provider_base_url:
+          type: string
+        provider_api_key_secret_id:
+          type: string
+        cursor_mcp_auth_enabled:
+          type: boolean
+        cursor_plugins_mcp_enabled:
+          type: boolean
+        mcp_selection_mode:
+          type: string
+        mcp_selected_servers:
+          type: array
+          items:
+            type: string
+        copilot_selected_plugins:
+          type: array
+          items:
+            type: string
+    AgentProfileCLIFlag:
+      type: object
+      required: [flag, enabled]
+      additionalProperties: false
+      properties:
+        flag:
+          type: string
+        enabled:
+          type: boolean
+    Project:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+    Capabilities:
+      type: object
+      required: [create_task, start_agent]
+      properties:
+        create_task:
+          type: boolean
+        start_agent:
+          type: boolean
+    TaskOptions:
+      type: object
+      required: [workflows, repositories, agents, projects, capabilities]
+      properties:
+        workflows:
+          type: array
+          items:
+            $ref: '#/components/schemas/Workflow'
+        repositories:
+          type: array
+          items:
+            $ref: '#/components/schemas/Repository'
+        agents:
+          type: array
+          items:
+            $ref: '#/components/schemas/Agent'
+        projects:
+          type: array
+          items:
+            $ref: '#/components/schemas/Project'
+        capabilities:
+          $ref: '#/components/schemas/Capabilities'
+    TaskSession:
+      type: object
+      required: [id, task_id, workspace_id, session_incarnation_id, state, is_primary, started_at, updated_at]
+      properties:
+        id:
+          type: string
+        task_id:
+          type: string
+        workspace_id:
+          type: string
+        session_incarnation_id:
+          type: string
+        name:
+          type: string
+        state:
+          type: string
+        agent_profile_id:
+          type: string
+        is_primary:
+          type: boolean
+        started_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    TaskSessionsResponse:
+      type: object
+      required: [sessions]
+      properties:
+        sessions:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaskSession'
+    TaskSessionStartRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        prompt:
+          type: string
+    TaskSessionResumeRequest:
+      type: object
+      required: [session_incarnation_id]
+      additionalProperties: false
+      properties:
+        session_incarnation_id:
+          type: string
+    TaskSessionLaunchResponse:
+      type: object
+      required: [success, task_id]
+      properties:
+        success:
+          type: boolean
+        in_progress:
+          type: boolean
+        task_id:
+          type: string
+        session_id:
+          type: string
+        state:
+          type: string
+        agent_profile_id:
+          type: string
+        session:
+          $ref: '#/components/schemas/TaskSession'
+    TaskMessageRequest:
+      type: object
+      required: [session_incarnation_id, client_message_id, content]
+      additionalProperties: false
+      properties:
+        session_incarnation_id:
+          type: string
+        client_message_id:
+          type: string
+          format: uuid
+        content:
+          type: string
+        delivery_mode:
+          type: string
+          enum: [queued, interrupt]
+          default: queued
+        expected_turn_id:
+          type: string
+    TaskMessageResponse:
+      type: object
+      required: [status, task_id, session_id, client_message_id]
+      properties:
+        status:
+          type: string
+          enum: [accepted]
+        task_id:
+          type: string
+        session_id:
+          type: string
+        client_message_id:
+          type: string
+          format: uuid
+        queue_entry_id:
+          type: string
+        replayed:
+          type: boolean
+        dispatch_requested:
+          type: boolean
+        deferred:
+          type: boolean
+    TaskMessageReceiptResponse:
+      type: object
+      required: [status, task_id, session_id, client_message_id]
+      properties:
+        status:
+          type: string
+          enum: [accepted, not_found]
+        task_id:
+          type: string
+        session_id:
+          type: string
+        client_message_id:
+          type: string
+          format: uuid
+        queue_entry_id:
+          type: string
+    TaskSessionStopRequest:
+      type: object
+      required: [session_incarnation_id, expected_turn_id]
+      additionalProperties: false
+      properties:
+        session_incarnation_id:
+          type: string
+        expected_turn_id:
+          type: string
+    TaskSessionStopResponse:
+      type: object
+      required: [success, task_id, session_id, turn_id]
+      properties:
+        success:
+          type: boolean
+        task_id:
+          type: string
+        session_id:
+          type: string
+        turn_id:
+          type: string
+    QuestionOption:
+      type: object
+      required: [option_id, label]
+      properties:
+        option_id:
+          type: string
+        label:
+          type: string
+        description:
+          type: string
+        images:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuestionImage'
+    QuestionImage:
+      type: object
+      required: [id, path, alt]
+      properties:
+        id:
+          type: string
+        path:
+          type: string
+        repo:
+          type: string
+        alt:
+          type: string
+        label:
+          type: string
+    QuestionImageGroup:
+      type: object
+      required: [kind, image_ids]
+      properties:
+        kind:
+          type: string
+          enum: [pair, single]
+        image_ids:
+          type: array
+          items:
+            type: string
+    QuestionStatus:
+      type: object
+      required: [question_id, title, prompt, status, options]
+      properties:
+        question_id:
+          type: string
+        title:
+          type: string
+        prompt:
+          type: string
+        status:
+          type: string
+          enum: [pending, answered, rejected, expired, cancelled]
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuestionOption'
+        allow_custom_text:
+          type: boolean
+        images:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuestionImage'
+        image_groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuestionImageGroup'
+    QuestionBundle:
+      type: object
+      required: [pending_id, workspace_id, task_id, session_id, created_at, age_seconds, context, questions, can_answer]
+      properties:
+        pending_id:
+          type: string
+        workspace_id:
+          type: string
+        task_id:
+          type: string
+        session_id:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        age_seconds:
+          type: integer
+          format: int64
+        context:
+          type: string
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuestionStatus'
+        can_answer:
+          type: boolean
+    QuestionsResponse:
+      type: object
+      required: [bundles, count, next_cursor]
+      properties:
+        bundles:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuestionBundle'
+        count:
+          type: integer
+        next_cursor:
+          type: string
+    QuestionAnswerAttachment:
+      type: object
+      required: [attachment_id]
+      additionalProperties: false
+      properties:
+        attachment_id:
+          type: string
+        type:
+          type: string
+        name:
+          type: string
+        mime_type:
+          type: string
+        size_bytes:
+          type: integer
+          format: int64
+        delivery_mode:
+          type: string
+    QuestionAnswerAnnotation:
+      type: object
+      required: [image_id, x, y, width, height, image_width, image_height, comment]
+      additionalProperties: false
+      properties:
+        image_id:
+          type: string
+        x:
+          type: integer
+        y:
+          type: integer
+        width:
+          type: integer
+        height:
+          type: integer
+        image_width:
+          type: integer
+        image_height:
+          type: integer
+        comment:
+          type: string
+    QuestionAnswer:
+      type: object
+      required: [question_id]
+      additionalProperties: false
+      properties:
+        question_id:
+          type: string
+        selected_options:
+          type: array
+          items:
+            type: string
+        custom_text:
+          type: string
+        attachments:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuestionAnswerAttachment'
+        annotations:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuestionAnswerAnnotation'
+    QuestionResponseRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        answers:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuestionAnswer'
+        rejected:
+          type: boolean
+          default: false
+        reject_reason:
+          type: string
+    ClarificationResponse:
+      type: object
+      required: [pending_id, responded_at]
+      properties:
+        pending_id:
+          type: string
+        answers:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuestionAnswer'
+        rejected:
+          type: boolean
+        reject_reason:
+          type: string
+        responded_at:
+          type: string
+          format: date-time
+    QuestionResponseResult:
+      type: object
+      required: [claimed, status, response]
+      properties:
+        claimed:
+          type: boolean
+        status:
+          type: string
+        response:
+          $ref: '#/components/schemas/ClarificationResponse'
+    Task:
+      type: object
+      required:
+        - id
+        - title
+        - state
+        - priority
+        - workflow_id
+        - workflow_step_id
+        - updated_at
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        state:
+          type: string
+        priority:
+          type: string
+        workflow_id:
+          type: string
+        workflow_step_id:
+          type: string
+        project_id:
+          type: string
+        queued_for_step_id:
+          type: string
+        primary_session_id:
+          type: string
+        external_id:
+          type: string
+        updated_at:
+          type: string
+          format: date-time
+    TaskArchiveFilter:
+      type: string
+      enum: [active, archived, all]
+      default: active
+    WorkspaceCleanupMode:
+      type: string
+      enum: [delete, retain]
+      default: delete
+    TaskState:
+      type: string
+      enum:
+        - TODO
+        - CREATED
+        - SCHEDULING
+        - IN_PROGRESS
+        - REVIEW
+        - BLOCKED
+        - WAITING_FOR_INPUT
+        - COMPLETED
+        - FAILED
+        - CANCELLED
+    TaskUpdateRequest:
+      type: object
+      additionalProperties: false
+      description: Mutable task fields. Placement changes use the move operation.
+      properties:
+        expected_updated_at:
+          type: string
+          format: date-time
+          description: Optional task version precondition returned by task reads.
+        title:
+          type: string
+        description:
+          type: string
+        flag_note:
+          type: string
+        priority:
+          type: string
+        execution_grade:
+          type: string
+        state:
+          $ref: '#/components/schemas/TaskState'
+        parent_id:
+          type: string
+          description: Empty string clears the parent task.
+        assignee_user_id:
+          type: string
+          description: Empty string removes the human assignee.
+    TaskMoveRequest:
+      type: object
+      additionalProperties: false
+      required: [workflow_id, workflow_step_id]
+      properties:
+        workflow_id:
+          type: string
+        workflow_step_id:
+          type: string
+        position:
+          type: integer
+          default: 0
+    TaskMoveResponse:
+      type: object
+      required: [task, move_id]
+      properties:
+        task:
+          $ref: '#/components/schemas/Task'
+        move_id:
+          type: string
+    TaskTransferRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - expected_source_workspace_id
+        - expected_source_workflow_id
+        - expected_source_workflow_step_id
+        - expected_task_updated_at
+        - destination_workspace_id
+        - destination_workflow_id
+        - destination_workflow_step_id
+        - idempotency_key
+      properties:
+        expected_source_workspace_id:
+          type: string
+        expected_source_workflow_id:
+          type: string
+        expected_source_workflow_step_id:
+          type: string
+        expected_task_updated_at:
+          type: string
+          format: date-time
+        destination_workspace_id:
+          type: string
+        destination_workflow_id:
+          type: string
+        destination_workflow_step_id:
+          type: string
+        idempotency_key:
+          type: string
+    TaskTransferResponse:
+      type: object
+      required: [receipt]
+      properties:
+        receipt:
+          $ref: '#/components/schemas/TaskTransferReceipt'
+    TaskTransferReceipt:
+      type: object
+      required:
+        - operation_id
+        - task_id
+        - source_workspace_id
+        - source_workflow_id
+        - source_workflow_step_id
+        - destination_workspace_id
+        - destination_workflow_id
+        - destination_workflow_step_id
+        - destination_workflow_step_name
+        - task_generation
+        - step_transition_id
+        - sessions
+        - preservation_counts
+        - preservation_digest
+        - idempotency_key
+        - preservation_policy
+        - transferred_at
+      properties:
+        operation_id:
+          type: string
+        task_id:
+          type: string
+        source_workspace_id:
+          type: string
+        source_workflow_id:
+          type: string
+        source_workflow_step_id:
+          type: string
+        destination_workspace_id:
+          type: string
+        destination_workflow_id:
+          type: string
+        destination_workflow_step_id:
+          type: string
+        destination_workflow_step_name:
+          type: string
+        task_generation:
+          type: string
+          format: date-time
+        step_transition_id:
+          type: integer
+          format: int64
+        sessions:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaskTransferSession'
+        preservation_counts:
+          type: object
+          additionalProperties:
+            type: integer
+        preservation_digest:
+          type: string
+        idempotency_key:
+          type: string
+        preservation_policy:
+          type: string
+        transferred_at:
+          type: string
+          format: date-time
+    TaskTransferSession:
+      type: object
+      required: [id, state, is_primary]
+      properties:
+        id:
+          type: string
+        state:
+          type: string
+        is_primary:
+          type: boolean
+        task_environment_id:
+          type: string
+        turn_id:
+          type: string
+    TaskDeletePreflightRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        cascade:
+          type: boolean
+          default: false
+        discard_worktree_changes:
+          type: boolean
+          default: false
+        workspace_cleanup:
+          $ref: '#/components/schemas/WorkspaceCleanupMode'
+        allow_unverified_workspace_changes:
+          type: boolean
+          default: false
+    TaskDeletePreflightResponse:
+      type: object
+      required: [workspace_inspection, workspace_cleanup, requires_discard_consent, confirmation_id]
+      properties:
+        workspace_inspection:
+          type: string
+          enum: [complete, unknown, not_requested]
+        workspace_cleanup:
+          $ref: '#/components/schemas/WorkspaceCleanupMode'
+        requires_discard_consent:
+          type: boolean
+        confirmation_id:
+          type: string
+    TaskDeleteResponse:
+      type: object
+      required:
+        - success
+        - deleted_task_ids
+        - pending
+        - workspace_cleanup
+        - workspace_cleanup_pending
+        - runtime_stop_pending
+        - cleanup_operation_ids
+        - retention_operation_ids
+      properties:
+        success:
+          type: boolean
+        deleted_task_ids:
+          type: array
+          items:
+            type: string
+        pending:
+          type: boolean
+        workspace_cleanup:
+          $ref: '#/components/schemas/WorkspaceCleanupMode'
+        workspace_cleanup_pending:
+          type: boolean
+        runtime_stop_pending:
+          type: boolean
+        cleanup_operation_ids:
+          type: array
+          items:
+            type: string
+        retention_operation_ids:
+          type: array
+          items:
+            type: string
+    TaskArchiveResponse:
+      type: object
+      required: [success]
+      properties:
+        success:
+          type: boolean
+        already_archived:
+          type: boolean
+        pending:
+          type: boolean
+        task_id:
+          type: string
+    TaskUnarchiveResponse:
+      type: object
+      required: [success, unarchived_ids, skipped_ids, affected_group_ids, workspace_recovery, recovery]
+      properties:
+        success:
+          type: boolean
+        cascade_id:
+          type: string
+        unarchived_ids:
+          type: array
+          items:
+            type: string
+        skipped_ids:
+          type: array
+          items:
+            type: string
+        affected_group_ids:
+          type: array
+          items:
+            type: string
+        workspace_recovery:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkspaceRecovery'
+        recovery:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaskBranchRecovery'
+    WorkspaceRecovery:
+      type: object
+      required: [task_id, status]
+      properties:
+        task_id:
+          type: string
+        status:
+          type: string
+        message:
+          type: string
+    TaskBranchRecovery:
+      type: object
+      required: [task_id, repository_id, branch, status]
+      properties:
+        task_id:
+          type: string
+        repository_id:
+          type: string
+        branch:
+          type: string
+        status:
+          type: string
+    TaskList:
+      type: object
+      required: [tasks, total]
+      properties:
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Task'
+        total:
+          type: integer
+    CreateTaskRequest:
+      type: object
+      required: [external_id]
+      description: |
+        `external_id` is always required. On a miss, `title` and either
+        `workflow_id` or `project_id` are required. Use a Kanban `workflow_id`,
+        or for Office use `project_id` or the workspace's Office `workflow_id`.
+        Sending only `external_id` for an existing task returns that task
+        unchanged.
+      properties:
+        external_id:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        priority:
+          type: string
+        workflow_id:
+          type: string
+        repository_ids:
+          type: array
+          items:
+            type: string
+        project_id:
+          type: string
+        start_agent:
+          type: boolean
+        agent_profile_id:
+          type: string
+    CreateTaskResponse:
+      type: object
+      required: [task, deduplicated, creation_complete]
+      properties:
+        task:
+          $ref: '#/components/schemas/Task'
+        external_id:
+          type: string
+        deduplicated:
+          type: boolean
+        creation_complete:
+          type: boolean
