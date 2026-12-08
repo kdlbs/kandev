@@ -1,6 +1,7 @@
 "use client";
 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
+import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import type { TaskGroupBy } from "@/lib/state/slices/office/types";
 import { useTranslation } from "react-i18next";
 
@@ -29,7 +30,7 @@ export function TaskGroup({
       <Select value={groupBy} onValueChange={(value) => onGroupByChange(value as TaskGroupBy)}>
         <SelectTrigger
           id="office-task-group-select"
-          className="min-h-11 w-full"
+          className="w-full"
           data-testid="office-task-group-select"
         >
           <SelectValue />
@@ -39,7 +40,8 @@ export function TaskGroup({
             <SelectItem
               key={option.value}
               value={option.value}
-              data-testid={`office-task-group-option-${option.value}`}
+              data-testid={"office-task-group-option-" + option.value}
+              className={controlSizingClassName("standard")}
             >
               {t(option.labelKey)}
             </SelectItem>

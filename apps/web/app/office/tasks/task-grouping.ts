@@ -1,10 +1,15 @@
 import type { OfficeTask, TaskGroupBy } from "@/lib/state/slices/office/types";
-import type { FlatTaskNode } from "./use-tasks-tree";
+import {
+  NO_PARENT_GROUP_VALUE,
+  taskGroupValue,
+  UNASSIGNED_GROUP_VALUE,
+  type FlatTaskNode,
+} from "./use-tasks-tree";
 
 export type OfficeTaskGroupLabels = {
   unassigned: string;
   noParent: string;
-  parentUnavailable: string;
+  unknown: string;
   statuses: Record<string, string>;
   priorities: Record<string, string>;
   assignees: Record<string, string>;
@@ -24,7 +29,6 @@ type GroupOfficeTaskNodesOptions = {
   matchingTasks: OfficeTask[];
   visibleNodes: FlatTaskNode[];
   loadedTasks: OfficeTask[];
-  nestingEnabled: boolean;
   labels: OfficeTaskGroupLabels;
   order?: string[];
 };
@@ -39,52 +43,17 @@ type GroupIdentity = {
 
 type GroupingContext = {
   groupBy: Exclude<TaskGroupBy, "none">;
-  byId: Map<string, OfficeTask>;
   loadedById: Map<string, OfficeTask>;
-  nestingEnabled: boolean;
   labels: OfficeTaskGroupLabels;
 };
 
-const UNASSIGNED = "__unassigned__";
-const NO_PARENT = "__no_parent__";
 const UNAVAILABLE_PARENT = "__parent_unavailable__";
 
-function rawGroupValue(task: OfficeTask, groupBy: Exclude<TaskGroupBy, "none">): string {
-  switch (groupBy) {
-    case "status":
-      return task.status;
-    case "priority":
-      return task.priority;
-    case "assignee":
-      return task.assigneeAgentProfileId || task.assigneeUserId || UNASSIGNED;
-    case "project":
-      return task.projectId || UNASSIGNED;
-    case "parent":
-      return task.parentId || NO_PARENT;
-  }
-}
-
-function rootTask(task: OfficeTask, byId: Map<string, OfficeTask>): OfficeTask {
-  const seen = new Set([task.id]);
-  let current = task;
-  while (current.parentId) {
-    const parent = byId.get(current.parentId);
-    if (!parent || seen.has(parent.id)) break;
-    seen.add(parent.id);
-    current = parent;
-  }
-  return current;
-}
-
 function identityFor(task: OfficeTask, context: GroupingContext): GroupIdentity {
-  const { groupBy, byId, loadedById, nestingEnabled, labels } = context;
-  if (groupBy !== "parent" && nestingEnabled) {
-    task = rootTask(task, byId);
-  }
-
-  const value = rawGroupValue(task, groupBy);
+  const { groupBy, loadedById, labels } = context;
+  const value = taskGroupValue(task, groupBy);
   if (groupBy === "parent") {
-    if (value === NO_PARENT) {
+    if (value === NO_PARENT_GROUP_VALUE) {
       return {
         key: "parent:no-parent",
         value,
@@ -98,7 +67,7 @@ function identityFor(task: OfficeTask, context: GroupingContext): GroupIdentity 
       return {
         key: "parent:unavailable",
         value: UNAVAILABLE_PARENT,
-        label: labels.parentUnavailable,
+        label: labels.unknown,
         unavailableParent: true,
         noParent: false,
       };
@@ -113,11 +82,11 @@ function identityFor(task: OfficeTask, context: GroupingContext): GroupIdentity 
   }
 
   let label = value;
-  if (value === UNASSIGNED) label = labels.unassigned;
-  else if (groupBy === "status") label = labels.statuses[value] ?? value;
-  else if (groupBy === "priority") label = labels.priorities[value] ?? value;
-  else if (groupBy === "assignee") label = labels.assignees[value] ?? value;
-  else if (groupBy === "project") label = labels.projects[value] ?? value;
+  if (value === UNASSIGNED_GROUP_VALUE) label = labels.unassigned;
+  else if (groupBy === "status") label = labels.statuses[value] ?? labels.unknown;
+  else if (groupBy === "priority") label = labels.priorities[value] ?? labels.unknown;
+  else if (groupBy === "assignee") label = labels.assignees[value] ?? labels.unknown;
+  else if (groupBy === "project") label = labels.projects[value] ?? labels.unknown;
 
   return {
     key: `${groupBy}:${value}`,
@@ -148,13 +117,12 @@ export function groupOfficeTaskNodes({
   matchingTasks,
   visibleNodes,
   loadedTasks,
-  nestingEnabled,
   labels,
   order = [],
 }: GroupOfficeTaskNodesOptions): OfficeTaskGroup[] {
   const matchingById = new Map(matchingTasks.map((task) => [task.id, task]));
   const loadedById = new Map(loadedTasks.map((task) => [task.id, task]));
-  const context = { groupBy, byId: matchingById, loadedById, nestingEnabled, labels };
+  const context = { groupBy, loadedById, labels };
   const groups = new Map<
     string,
     OfficeTaskGroup & { unavailableParent: boolean; noParent: boolean }

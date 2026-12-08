@@ -48,8 +48,8 @@ Derive list groups from the task rows before group collapse. Count matching load
 Retain Load more as the one route to the next page. Label counts as loaded when another page exists.
 
 Use Office status and priority order for numeric group order. Sort named groups by label with stable identities for ties.
-When a parent is present in the filtered result and nesting is on, place its subtree in the parent's group.
-When the parent is missing from those results, treat the child as a visible root.
+Use the [Office task view preferences](task-view.md) contract for grouping and persistence.
+When nesting is on, place a child beneath its parent in the same group. A child in a different group or without a matching parent is a visible root.
 Parent grouping uses the direct relationship and presents flat rows so it does not duplicate the tree.
 When a referenced parent is unavailable, use an unavailable label without fetching unauthorized properties.
 Use explicit Unassigned, No project, and No parent groups for records with absent values.

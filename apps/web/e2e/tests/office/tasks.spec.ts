@@ -175,6 +175,7 @@ test.describe("Tasks (Issues)", () => {
     const child = await apiClient.createTask(workspaceId, "Check email templates", {
       workflow_id: workflowId,
       parent_id: parent.id,
+      priority: "high",
     });
     const lowPriorityTask = await apiClient.createTask(workspaceId, "Publish the incident guide", {
       workflow_id: workflowId,
@@ -260,12 +261,18 @@ test.describe("Tasks (Issues)", () => {
       priority: "high",
     });
     await testPage.goto("/office/tasks");
-    await testPage.getByTestId("task-listing-filter-button").click();
-    await testPage
+    const filter = await openTaskListingPanel(testPage, "filter");
+    const checkbox = filter
       .getByTestId("office-task-filter-controls")
-      .getByRole("checkbox", { name: "High", exact: true })
-      .click();
-    await testPage.keyboard.press("Escape");
+      .getByRole("checkbox", { name: "High", exact: true });
+    const [saved] = await Promise.all([
+      waitForHttp(testPage, "PATCH", /\/api\/v1\/user\/settings$/, {
+        predicate: (response) => Boolean(response.request().postDataJSON().office_task_filters),
+      }),
+      checkbox.check(),
+    ]);
+    expect(saved.ok()).toBe(true);
+    await closeTaskListingPanel(testPage, "filter");
     const searched = waitForHttp(testPage, "GET", /\/office\/workspaces\/[^/]+\/tasks\/search$/);
     await testPage.getByTestId("office-task-search").fill(title);
     await searched;
@@ -282,6 +289,10 @@ test.describe("Tasks (Issues)", () => {
     await row.getByTestId("priority-picker-option-low").click();
     expect((await rejected).status()).toBe(409);
     await expect(priority).toContainText("High");
+    const reset = await apiClient.rawRequest("PATCH", "/api/v1/user/settings", {
+      office_task_filters: { workspace_id: officeSeed.workspaceId, priorities: [] },
+    });
+    expect(reset.ok).toBe(true);
   });
 
   test("sorts loaded and searched Office Board cards by title", async ({

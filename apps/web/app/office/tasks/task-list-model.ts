@@ -1,7 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { useAppStore } from "@/components/state-provider";
+import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import type {
   OfficeMeta,
@@ -19,7 +18,6 @@ import type { OfficeTaskGroup } from "./task-grouping";
 import { OFFICE_TASK_CREATION_STATUSES } from "../components/new-task-draft";
 import { PRIORITY_LABEL_KEYS, STATUS_LABEL_KEYS } from "../lib/label-keys";
 
-const STORAGE_KEY_PREFIX = "kandev-tasks-filters-";
 const SHOW_SYSTEM_STORAGE_KEY = "kandev-tasks-show-system";
 const SHOW_SYSTEM_EVENT = "kandev:tasks-show-system";
 const FALLBACK_STATUS_GROUP_ORDER: OfficeTaskStatus[] = [
@@ -76,33 +74,6 @@ export function useShowSystemPref(): [boolean, (next: boolean) => void] {
   return [value, set];
 }
 
-function loadPersistedFilters(workspaceId: string | null) {
-  if (!workspaceId || typeof window === "undefined") return {};
-  try {
-    const raw = localStorage.getItem(`${STORAGE_KEY_PREFIX}${workspaceId}`);
-    return raw ? JSON.parse(raw) : {};
-  } catch {
-    return {};
-  }
-}
-
-export function persistFilters(workspaceId: string | null, filters: Record<string, unknown>) {
-  if (!workspaceId || typeof window === "undefined") return;
-  try {
-    localStorage.setItem(`${STORAGE_KEY_PREFIX}${workspaceId}`, JSON.stringify(filters));
-  } catch {
-    // ignore storage errors
-  }
-}
-
-export function useRehydratePersistedFilters(workspaceId: string | null) {
-  const setTaskFilters = useAppStore((state) => state.setTaskFilters);
-  useEffect(() => {
-    const persisted = loadPersistedFilters(workspaceId);
-    if (Object.keys(persisted).length > 0) setTaskFilters(persisted);
-  }, [workspaceId, setTaskFilters]);
-}
-
 function useExpandedTaskIds(
   tasks: OfficeTask[],
   collapsedIds: Set<string>,
@@ -130,6 +101,7 @@ export function useTaskTreeExpansion() {
 }
 
 export function useTaskListRows({
+  workspaceId,
   tasks,
   searchResults,
   filters,
@@ -139,6 +111,7 @@ export function useTaskListRows({
   nestingEnabled,
   collapsedIds,
 }: {
+  workspaceId: string;
   tasks: OfficeTask[];
   searchResults: OfficeTask[] | null;
   filters: TaskFilterState;
@@ -148,20 +121,25 @@ export function useTaskListRows({
   nestingEnabled: boolean;
   collapsedIds: Set<string>;
 }) {
-  const activeIssues = searchResults ?? tasks;
+  const workspaceTasks = tasks.filter((task) => task.workspaceId === workspaceId);
+  const activeIssues = (searchResults ?? workspaceTasks).filter(
+    (task) => task.workspaceId === workspaceId,
+  );
   const treeFilters = searchResults ? { ...filters, search: "" } : filters;
   const matchingTasks = filterOfficeTasks(activeIssues, treeFilters);
-  const treeNestingEnabled = nestingEnabled && groupBy !== "parent";
-  const expandedIds = useExpandedTaskIds(matchingTasks, collapsedIds, treeNestingEnabled);
-  const { orderedTasks, flatNodes } = useTaskTree({
-    tasks: activeIssues,
-    filters: treeFilters,
-    sortField,
-    sortDir,
-    nestingEnabled: treeNestingEnabled,
-    expandedIds,
-  });
-  return { expandedIds, filteredTasks: orderedTasks, flatNodes, treeNestingEnabled };
+  const expandedIds = useExpandedTaskIds(matchingTasks, collapsedIds, nestingEnabled);
+  const { orderedTasks, flatNodes } = useTaskTree(
+    {
+      tasks: activeIssues,
+      filters: treeFilters,
+      sortField,
+      sortDir,
+      nestingEnabled,
+      expandedIds,
+    },
+    groupBy,
+  );
+  return { expandedIds, filteredTasks: orderedTasks, flatNodes };
 }
 
 export function useCollapsedTaskGroups(workspaceId: string | null) {
@@ -207,7 +185,7 @@ export function makeGroupLabels(
   return {
     unassigned: translate("office:unassigned"),
     noParent: translate("task:noParent"),
-    parentUnavailable: translate("office:parentUnavailable"),
+    unknown: translate("common:unknown"),
     statuses,
     priorities,
     assignees: Object.fromEntries(agentMap),

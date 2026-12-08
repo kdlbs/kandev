@@ -8,33 +8,30 @@ import {
   selectOfficeProjects,
 } from "@/lib/state/slices/office/selectors";
 import { useOfficeRefetch } from "@/hooks/use-office-refetch";
-import type { OfficeTaskStatus } from "@/lib/state/slices/office/types";
+import type { OfficeTaskStatus, TaskFilterState } from "@/lib/state/slices/office/types";
 import { NewTaskDialog } from "../components/new-task-dialog";
 import { TasksToolbar } from "./tasks-toolbar";
 import { TasksContent } from "./tasks-content";
 import { useServerSearch } from "./use-server-search";
 import { usePaginatedTasks } from "./use-paginated-tasks";
+import { useOfficeTaskFilters } from "./task-filter-settings";
 import { useTranslation } from "react-i18next";
 import { groupOfficeTaskNodes, type OfficeTaskGroup } from "./task-grouping";
 import {
   defaultsForGroup,
   defaultsFromFilters,
   makeGroupLabels,
-  NewTaskDefaults,
-  persistFilters,
   sortOrderForGroup,
   useCollapsedTaskGroups,
-  useRehydratePersistedFilters,
   useShowSystemPref,
   useTaskListRows,
   useTaskTreeExpansion,
+  type NewTaskDefaults,
 } from "./task-list-model";
 import { OFFICE_TASK_CREATION_STATUSES } from "../components/new-task-draft";
 
-function useTaskListStoreState() {
-  const workspaceId = useAppStore((state) => state.workspaces.activeId);
+function useTaskListStoreState(workspaceId: string) {
   const tasks = useAppStore((state) => state.office.tasks.items);
-  const filters = useAppStore((state) => state.office.tasks.filters);
   const viewMode = useAppStore((state) => state.office.tasks.viewMode);
   const sortField = useAppStore((state) => state.office.tasks.sortField);
   const sortDir = useAppStore((state) => state.office.tasks.sortDir);
@@ -47,7 +44,6 @@ function useTaskListStoreState() {
   return {
     workspaceId,
     tasks,
-    filters,
     viewMode,
     sortField,
     sortDir,
@@ -57,7 +53,6 @@ function useTaskListStoreState() {
     agents,
     projects,
     meta,
-    setTaskFilters: useAppStore((state) => state.setTaskFilters),
     setTaskViewMode: useAppStore((state) => state.setTaskViewMode),
     setTaskSortField: useAppStore((state) => state.setTaskSortField),
     setTaskSortDir: useAppStore((state) => state.setTaskSortDir),
@@ -69,8 +64,9 @@ function useTaskListStoreState() {
 type TaskListStoreState = ReturnType<typeof useTaskListStoreState>;
 
 function useTaskListRuntime(
-  workspaceId: string | null,
+  workspaceId: string,
   showSystem: boolean,
+  filters: TaskFilterState,
   agents: TaskListStoreState["agents"],
 ) {
   const { collapsedIds, handleToggleExpand } = useTaskTreeExpansion();
@@ -78,10 +74,13 @@ function useTaskListRuntime(
   const [newTaskOpen, setNewTaskOpen] = useState(false);
   const [newTaskDefaults, setNewTaskDefaults] = useState<NewTaskDefaults>({});
   const { searchResults, triggerSearch, patchSearchResult } = useServerSearch(workspaceId);
-  const { loadMore, hasMore, isLoadingMore, refetch } = usePaginatedTasks(workspaceId, showSystem);
+  const { loadMore, hasMore, isLoadingMore, refetch } = usePaginatedTasks(
+    workspaceId,
+    showSystem,
+    filters,
+  );
   const agentMap = useMemo(() => new Map(agents.map((agent) => [agent.id, agent.name])), [agents]);
 
-  useRehydratePersistedFilters(workspaceId);
   useOfficeRefetch("tasks", refetch);
 
   return {
@@ -105,20 +104,27 @@ function useTaskListRuntime(
 
 type TaskListRuntime = ReturnType<typeof useTaskListRuntime>;
 
-function useTaskListActions(state: TaskListStoreState, runtime: TaskListRuntime) {
+function useTaskListActions(
+  state: TaskListStoreState,
+  runtime: TaskListRuntime,
+  filters: TaskFilterState,
+  changeFilters: (patch: Partial<Omit<TaskFilterState, "search">>) => void,
+  setSearch: (search: string) => void,
+) {
   const handleFilterChange = useCallback(
-    (patch: Record<string, unknown>) => {
-      state.setTaskFilters(patch);
-      persistFilters(state.workspaceId, { ...state.filters, ...patch });
+    (patch: Partial<TaskFilterState>) => {
+      const filterPatch = { ...patch };
+      delete filterPatch.search;
+      changeFilters(filterPatch);
     },
-    [state.setTaskFilters, state.filters, state.workspaceId],
+    [changeFilters],
   );
   const handleSearchChange = useCallback(
     (search: string) => {
-      state.setTaskFilters({ search });
+      setSearch(search);
       runtime.triggerSearch(search);
     },
-    [state.setTaskFilters, runtime.triggerSearch],
+    [setSearch, runtime.triggerSearch],
   );
   const openNewTask = useCallback(
     (defaults: NewTaskDefaults) => {
@@ -134,16 +140,23 @@ function useTaskListActions(state: TaskListStoreState, runtime: TaskListRuntime)
         ? [...state.tasks, ...runtime.searchResults]
         : state.tasks;
       openNewTask(
-        defaultsForGroup(group, state.groupBy, state.filters, loadedTasks, runtime.agentMap),
+        defaultsForGroup(
+          group,
+          state.groupBy,
+          filters,
+          loadedTasks.filter((task) => task.workspaceId === state.workspaceId),
+          runtime.agentMap,
+        ),
       );
     },
     [
       state.groupBy,
-      state.filters,
+      state.workspaceId,
       state.tasks,
       runtime.searchResults,
       runtime.agentMap,
       openNewTask,
+      filters,
     ],
   );
   const handleAddTaskForStatus = useCallback(
@@ -154,13 +167,13 @@ function useTaskListActions(state: TaskListStoreState, runtime: TaskListRuntime)
         )
       )
         return;
-      openNewTask({ ...defaultsFromFilters(state.filters), status });
+      openNewTask({ ...defaultsFromFilters(filters), status });
     },
-    [state.filters, openNewTask],
+    [filters, openNewTask],
   );
   const handleNewTask = useCallback(
-    () => openNewTask(defaultsFromFilters(state.filters)),
-    [state.filters, openNewTask],
+    () => openNewTask(defaultsFromFilters(filters)),
+    [filters, openNewTask],
   );
   return {
     handleFilterChange,
@@ -173,45 +186,50 @@ function useTaskListActions(state: TaskListStoreState, runtime: TaskListRuntime)
 
 type TaskListActions = ReturnType<typeof useTaskListActions>;
 
-function useTaskListViewModel(state: TaskListStoreState, runtime: TaskListRuntime) {
+function useTaskListViewModel(
+  state: TaskListStoreState,
+  runtime: TaskListRuntime,
+  filters: TaskFilterState,
+) {
   const { t } = useTranslation();
   const rows = useTaskListRows({
+    workspaceId: state.workspaceId,
     tasks: state.tasks,
     searchResults: runtime.searchResults,
-    filters: state.filters,
+    filters,
     sortField: state.sortField,
     sortDir: state.sortDir,
-    groupBy: state.groupBy,
+    groupBy: state.viewMode === "list" ? state.groupBy : "none",
     nestingEnabled: state.nestingEnabled,
     collapsedIds: runtime.collapsedIds,
   });
   const loadedTasks = runtime.searchResults
     ? [...state.tasks, ...runtime.searchResults]
     : state.tasks;
+  const workspaceTasks = loadedTasks.filter((task) => task.workspaceId === state.workspaceId);
   const labels = useMemo(
     () => makeGroupLabels(t, state.meta, runtime.agentMap, state.projects),
     [t, state.meta, runtime.agentMap, state.projects],
   );
   const groups = useMemo(
     () =>
-      state.groupBy === "none"
+      state.viewMode !== "list" || state.groupBy === "none"
         ? []
         : groupOfficeTaskNodes({
             groupBy: state.groupBy,
             matchingTasks: rows.filteredTasks,
             visibleNodes: rows.flatNodes,
-            loadedTasks,
-            nestingEnabled: rows.treeNestingEnabled,
+            loadedTasks: workspaceTasks,
             labels,
             order: sortOrderForGroup(state.groupBy, state.meta),
           }),
     [
       state.groupBy,
+      state.viewMode,
       state.meta,
       rows.filteredTasks,
       rows.flatNodes,
-      rows.treeNestingEnabled,
-      loadedTasks,
+      workspaceTasks,
       labels,
     ],
   );
@@ -225,6 +243,7 @@ function TaskListBody({
   runtime,
   actions,
   view,
+  filters,
   showSystem,
   setShowSystem,
   peekTaskId,
@@ -234,6 +253,7 @@ function TaskListBody({
   runtime: TaskListRuntime;
   actions: TaskListActions;
   view: TaskListViewModel;
+  filters: TaskFilterState;
   showSystem: boolean;
   setShowSystem: (value: boolean) => void;
   peekTaskId: string | null;
@@ -244,7 +264,7 @@ function TaskListBody({
       <TasksToolbar
         viewMode={state.viewMode}
         nestingEnabled={state.nestingEnabled}
-        filters={state.filters}
+        filters={filters}
         sortField={state.sortField}
         sortDir={state.sortDir}
         groupBy={state.groupBy}
@@ -262,6 +282,7 @@ function TaskListBody({
       <TasksContent
         viewMode={state.viewMode}
         isLoading={state.isLoading}
+        filters={filters}
         flatNodes={view.flatNodes}
         filteredTasks={view.filteredTasks}
         expandedIds={view.expandedIds}
@@ -297,23 +318,29 @@ function TaskListBody({
 }
 
 export function TasksListContent({
+  workspaceId,
   peekTaskId,
   openTask,
 }: {
+  workspaceId: string;
   peekTaskId: string | null;
   openTask: (taskId: string) => void;
 }) {
-  const state = useTaskListStoreState();
+  const state = useTaskListStoreState(workspaceId);
+  const { filters: savedFilters, changeFilters } = useOfficeTaskFilters(workspaceId);
+  const [search, setSearch] = useState("");
+  const filters = useMemo(() => ({ ...savedFilters, search }), [savedFilters, search]);
   const [showSystem, setShowSystem] = useShowSystemPref();
-  const runtime = useTaskListRuntime(state.workspaceId, showSystem, state.agents);
-  const actions = useTaskListActions(state, runtime);
-  const view = useTaskListViewModel(state, runtime);
+  const runtime = useTaskListRuntime(workspaceId, showSystem, filters, state.agents);
+  const actions = useTaskListActions(state, runtime, filters, changeFilters, setSearch);
+  const view = useTaskListViewModel(state, runtime, filters);
   return (
     <TaskListBody
       state={state}
       runtime={runtime}
       actions={actions}
       view={view}
+      filters={filters}
       showSystem={showSystem}
       setShowSystem={setShowSystem}
       peekTaskId={peekTaskId}

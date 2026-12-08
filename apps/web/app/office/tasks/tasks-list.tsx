@@ -1,10 +1,54 @@
 "use client";
 
-import { useCallback, useRef, type ReactNode, type RefObject } from "react";
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import { useTranslation } from "react-i18next";
+import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { useRouter, useSearchParams } from "@/lib/routing/client-router";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { t as i18nT } from "@/lib/i18n";
+import { toast } from "@/lib/toast/sonner";
+import { EmptyState } from "../components/shared/empty-state";
 import { OfficeTaskDetail } from "./[id]/page";
+import { importLegacyTaskFilters } from "./task-filter-settings";
+import { bindTaskViewPreferences } from "./task-view-preferences";
 import { TasksListContent } from "./tasks-list-content";
+
+function useReadyTaskWorkspace(workspaceId: string | null) {
+  const store = useAppStoreApi();
+  const [ready, setReady] = useState<string | null>(null);
+
+  useLayoutEffect(() => {
+    if (!workspaceId) {
+      setReady(null);
+      return;
+    }
+    const unsubscribe = bindTaskViewPreferences(store, workspaceId);
+    let active = true;
+    const imported = importLegacyTaskFilters(store, workspaceId);
+    if (imported) {
+      void imported
+        .catch(() => toast.error(i18nT("office:failedToSaveSettings")))
+        .finally(() => {
+          if (active) setReady(workspaceId);
+        });
+    } else {
+      setReady(workspaceId);
+    }
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [store, workspaceId]);
+
+  return ready === workspaceId;
+}
 
 function useTaskPeekNavigation(toolbarFocusRef: RefObject<HTMLDivElement | null>) {
   const router = useRouter();
@@ -102,8 +146,14 @@ function TasksListLayout({
 }
 
 export function TasksList() {
+  const { t } = useTranslation();
+  const workspaceId = useAppStore((state) => state.workspaces.activeId);
+  const ready = useReadyTaskWorkspace(workspaceId);
   const toolbarFocusRef = useRef<HTMLDivElement>(null);
   const { closePeek, isFullDesktop, openTask, peekTaskId } = useTaskPeekNavigation(toolbarFocusRef);
+
+  if (!workspaceId) return <EmptyState message={t("task:reasonSelectWorkspace")} />;
+  if (!ready) return <EmptyState message={t("office:loadingTasks")} />;
 
   return (
     <TasksListLayout
@@ -112,7 +162,12 @@ export function TasksList() {
       toolbarFocusRef={toolbarFocusRef}
       onClosePeek={closePeek}
     >
-      <TasksListContent peekTaskId={peekTaskId} openTask={openTask} />
+      <TasksListContent
+        key={workspaceId}
+        workspaceId={workspaceId}
+        peekTaskId={peekTaskId}
+        openTask={openTask}
+      />
     </TasksListLayout>
   );
 }

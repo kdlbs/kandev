@@ -1,8 +1,9 @@
 "use client";
 
 import { IconSortAscending, IconSortDescending } from "@tabler/icons-react";
-import { ToggleGroup, ToggleGroupItem } from "@kandev/ui/toggle-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
+import { ToggleGroup, ToggleGroupItem } from "@kandev/ui/toggle-group";
+import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import type { TaskSortDir, TaskSortField } from "@/lib/state/slices/office/types";
 import { useTranslation } from "react-i18next";
 
@@ -35,14 +36,18 @@ export function TaskSort({
         <Select value={field} onValueChange={(value) => onFieldChange(value as TaskSortField)}>
           <SelectTrigger
             id="office-task-sort-select"
-            className="min-h-11 w-full"
+            className="w-full"
             data-testid="office-task-sort-select"
           >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
             {SORT_FIELDS.map((option) => (
-              <SelectItem key={option.value} value={option.value}>
+              <SelectItem
+                key={option.value}
+                value={option.value}
+                className={controlSizingClassName("standard")}
+              >
                 {t(option.labelKey)}
               </SelectItem>
             ))}
@@ -61,7 +66,7 @@ export function TaskSort({
       >
         <ToggleGroupItem
           value="asc"
-          className="h-11 min-h-11 flex-1 cursor-pointer gap-1.5"
+          className={controlSizingClassName("standard", "flex-1 cursor-pointer gap-1.5")}
           data-testid="office-task-sort-asc"
         >
           <IconSortAscending className="size-4" aria-hidden="true" />
@@ -69,7 +74,7 @@ export function TaskSort({
         </ToggleGroupItem>
         <ToggleGroupItem
           value="desc"
-          className="h-11 min-h-11 flex-1 cursor-pointer gap-1.5"
+          className={controlSizingClassName("standard", "flex-1 cursor-pointer gap-1.5")}
           data-testid="office-task-sort-desc"
         >
           <IconSortDescending className="size-4" aria-hidden="true" />
