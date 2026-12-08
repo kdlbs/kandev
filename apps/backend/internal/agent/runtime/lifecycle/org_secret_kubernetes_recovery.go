@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"context"
+	"errors"
 	"maps"
 
 	"github.com/kandev/kandev/internal/agent/agents"
@@ -139,6 +140,9 @@ func (m *Manager) kubernetesRecoveryAgent(ctx context.Context, sessionID string)
 		return nil, secrets.ErrOrgSecretNotPermitted
 	}
 	profile, err := m.profileResolver.ResolveProfile(ctx, session.AgentProfileID)
+	if errors.Is(err, ErrVirtualProfile) && session.ExecutionProfileID != "" {
+		profile, err = m.profileResolver.ResolveProfile(ctx, session.ExecutionProfileID)
+	}
 	if err != nil {
 		return nil, err
 	}

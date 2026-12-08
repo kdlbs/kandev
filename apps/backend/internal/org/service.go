@@ -8,6 +8,7 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/kandev/kandev/internal/common/ctxmutex"
 	"github.com/kandev/kandev/internal/common/logger"
 )
 
@@ -68,14 +69,16 @@ type SecretLifecycle interface {
 
 // Service owns organization lifecycle and the tenancy migration.
 type Service struct {
-	secrets    SecretLifecycle
-	store      *Store
-	accounts   AccountMigrator
-	data       DataMigrator
-	log        *logger.Logger
-	enabled    bool
-	firstAdmin FirstAdminCreator
-	units      UnitDeleter
+	// First-admin creation and deletion cannot overlap.
+	lifecycleMu ctxmutex.Mutex
+	secrets     SecretLifecycle
+	store       *Store
+	accounts    AccountMigrator
+	data        DataMigrator
+	log         *logger.Logger
+	enabled     bool
+	firstAdmin  FirstAdminCreator
+	units       UnitDeleter
 }
 
 // SetSecretLifecycle wires central credential assignment before tenant-scoped serving.
@@ -91,6 +94,10 @@ func (s *Service) SetFirstAdminCreator(create FirstAdminCreator) { s.firstAdmin 
 
 // CreateFirstAdmin provisions the first administrator of an organization.
 func (s *Service) CreateFirstAdmin(ctx context.Context, orgID, email, password, displayName string) error {
+	if err := s.lifecycleMu.LockContext(ctx); err != nil {
+		return err
+	}
+	defer s.lifecycleMu.Unlock()
 	if s.firstAdmin == nil {
 		return errors.New("account provisioning is unavailable")
 	}
@@ -246,6 +253,10 @@ func (s *Service) Rename(ctx context.Context, id, name string) (*Org, error) {
 // to type the slug, refuses the last remaining organization, and removes the
 // org row last so a failure part-way leaves the org still identifiable.
 func (s *Service) Delete(ctx context.Context, id, confirmSlug string) error {
+	if err := s.lifecycleMu.LockContext(ctx); err != nil {
+		return err
+	}
+	defer s.lifecycleMu.Unlock()
 	org, err := s.store.Get(ctx, id)
 	if err != nil {
 		return err

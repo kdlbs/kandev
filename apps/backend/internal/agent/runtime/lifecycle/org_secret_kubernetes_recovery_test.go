@@ -2,7 +2,10 @@ package lifecycle
 
 import (
 	"context"
+	"github.com/kandev/kandev/internal/agent/agents"
 	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
+	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
+	"strings"
 	"testing"
 
 	"github.com/kandev/kandev/internal/auth/authn"
@@ -14,7 +17,7 @@ import (
 
 // @covers AC-WORKSPACES-ORG-SECRETS-002.1 AC-WORKSPACES-ORG-SECRETS-003.3
 func TestOrgSecretKubernetesRecoveryRestoresAttributedEnvironment(t *testing.T) {
-	for _, mode := range []string{"allowed", "actor unavailable", "workspace changed", "deleted", "executor auth", "executor auth antigravity", "executor auth profile unavailable"} {
+	for _, mode := range []string{"allowed", "actor unavailable", "workspace changed", "deleted", "executor auth", "executor auth antigravity", "executor auth profile unavailable", "executor auth dynamic", "executor auth dynamic missing candidate", "executor auth dynamic invalid candidate", "executor auth fixed unrelated candidate"} {
 		t.Run(mode, func(t *testing.T) {
 			fixture := newKubernetesRecoveryFixture(t, false)
 			manager, service, id, actor := orgRuntimeFixture(t, secrets.AccessPolicySelectedWorkspaces)
@@ -45,15 +48,18 @@ func TestOrgSecretKubernetesRecoveryRestoresAttributedEnvironment(t *testing.T) 
 			if mode == "deleted" {
 				require.NoError(t, service.Delete(actor, id, true))
 			}
-			if mode == "executor auth" || mode == "executor auth antigravity" || mode == "executor auth profile unavailable" {
+			if strings.HasPrefix(mode, "executor auth") {
 				fixture.row.Metadata[MetadataKeyAgentAuthMode] = string(authmode.Executor)
 			}
 			if mode == "executor auth profile unavailable" {
 				session.AgentProfileID = ""
 			}
-			if mode == "executor auth antigravity" {
-				session.AgentProfileID = "antigravity-profile"
-				manager.profileResolver = &stubProfileResolver{profile: &AgentProfileInfo{AgentName: "antigravity-acp"}}
+			configureOrgRecoveryRoutingProfile(manager, session, mode)
+			if mode == "executor auth antigravity" || strings.HasPrefix(mode, "executor auth dynamic") {
+				if mode == "executor auth antigravity" {
+					session.AgentProfileID = "antigravity-profile"
+					manager.profileResolver = &stubProfileResolver{profile: &AgentProfileInfo{AgentName: "antigravity-acp"}}
+				}
 				delete(fixture.row.Metadata, "env_secret_id_OPENAI_API_KEY")
 				fixture.row.Metadata["env_secret_id_GOOGLE_CLOUD_ACCESS_TOKEN"] = id
 				fixture.row.Metadata["env_secret_id_GOOGLE_CLOUD_PROJECT"] = id
@@ -78,14 +84,14 @@ func TestOrgSecretKubernetesRecoveryRestoresAttributedEnvironment(t *testing.T) 
 				require.Equal(t, "admin", uses[0].ActorUserID)
 				require.Equal(t, "recovery-org-run", uses[0].AutomationRunID)
 				require.Equal(t, "OPENAI_API_KEY", uses[0].EnvKey)
-			case "executor auth antigravity":
+			case "executor auth antigravity", "executor auth dynamic":
 				require.Equal(t, RecoveryOutcomeNoMatchingInstance, outcomes[fixture.row.SessionID])
 				require.Len(t, uses, 1)
 				require.Equal(t, "UNRELATED_TOKEN", uses[0].EnvKey)
 				requireKubernetesRemoteFileContains(t, fixture.recoveryExecs, kubernetesAuthEnvPath, "UNRELATED_TOKEN='synthetic-org-token'")
 				require.False(t, hasKubernetesRemoteFile(fixture.recoveryExecs, kubernetesAuthEnvPath, "GOOGLE_CLOUD_ACCESS_TOKEN="))
 				require.False(t, hasKubernetesRemoteFile(fixture.recoveryExecs, kubernetesAuthEnvPath, "GOOGLE_CLOUD_PROJECT="))
-			case "executor auth":
+			case "executor auth", "executor auth fixed unrelated candidate":
 				require.Equal(t, RecoveryOutcomeNoMatchingInstance, outcomes[fixture.row.SessionID])
 				require.Empty(t, uses)
 				require.False(t, hasKubernetesRemoteFile(fixture.recoveryExecs, kubernetesAuthEnvPath, "synthetic-org-token"), "filtered provider key must not be restored or recorded")
@@ -183,4 +189,39 @@ func TestOrgSecretKubernetesRecoveryUsesEffectivePersonalOverride(t *testing.T) 
 			require.Empty(t, uses, "an overridden or denied org default must never be released")
 		})
 	}
+}
+
+func configureOrgRecoveryRoutingProfile(manager *Manager, session *models.TaskSession, mode string) {
+	dynamic := strings.HasPrefix(mode, "executor auth dynamic")
+	if !dynamic && mode != "executor auth fixed unrelated candidate" {
+		return
+	}
+	if dynamic {
+		session.AgentProfileID = "dynamic-profile"
+	}
+	switch mode {
+	case "executor auth dynamic":
+		session.ExecutionProfileID = "concrete-profile"
+	case "executor auth dynamic invalid candidate":
+		session.ExecutionProfileID = "missing"
+	case "executor auth fixed unrelated candidate":
+		session.ExecutionProfileID = "unrelated-candidate"
+	}
+	manager.profileResolver = NewStoreProfileResolver(&MockRepository{
+		GetAgentProfileFn: func(_ context.Context, id string) (*settingsmodels.AgentProfile, error) {
+			if id == "recovery-profile" {
+				return &settingsmodels.AgentProfile{ID: id, AgentID: "codex-acp"}, nil
+			}
+			if id == "dynamic-profile" {
+				return &settingsmodels.AgentProfile{ID: id, AgentID: agents.DynamicAgentID}, nil
+			}
+			if id == "concrete-profile" {
+				return &settingsmodels.AgentProfile{ID: id, AgentID: "antigravity-acp"}, nil
+			}
+			return nil, secrets.ErrNotFound
+		},
+		GetAgentFn: func(_ context.Context, id string) (*settingsmodels.Agent, error) {
+			return &settingsmodels.Agent{ID: id, Name: id}, nil
+		},
+	}, manager.registry)
 }

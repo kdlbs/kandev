@@ -114,12 +114,12 @@ All commands below ran against the integrated remediation tree. Backend commands
 | `GOMAXPROCS=4 go test -trimpath -race -tags fts5 ./internal/secrets -count=1` | Full package passed, 6.841s, including independent-connection PostgreSQL deletion interleavings |
 | `go run ./cmd/sqlguard ./internal` | Passed |
 | `GOMAXPROCS=4 go test -trimpath -race -tags fts5 ./internal/persistence/storeconformance -count=1` | Full SQLite/PostgreSQL conformance passed, 207.228s |
-| `go test -trimpath -race -p 2 ./internal/secrets ./internal/agent/llmproxy ./internal/org ./internal/task/service ./internal/agent/runtime/lifecycle ./internal/backendapp -run 'OrgSecret\|OrgReview\|SharedSecret\|SecretReference\|RepositorySecret\|SecretBindings\|TaskAgentExecutorCompatibility\|ExecuteInferenceProfilePrompt\|ExecutorProfileEnv\|KubernetesRecovery\|CreateExecution\|GetOrEnsureExecution\|ProviderEnv\|LLMProxy\|OrganizationDeletionUsesWorkspaceLifecycle'` | Secrets, org, task service, lifecycle and backendapp passed. Proxy failed existing archive/revoke assertions during the first reorder; both were preserved and repaired, with the final full proxy rerun below |
+| Affected backend race command below | Secrets, org, task service, lifecycle and backendapp passed. Proxy failed existing archive/revoke assertions during the first reorder; both were preserved and repaired, with the final full proxy rerun below |
 | `go test -trimpath -race -tags fts5 ./internal/agent/llmproxy -count=1` | Full proxy package passed, 10.077s |
 | `go test -trimpath -race -tags fts5 ./internal/backendapp -run '^TestOrgSecretProxyBrokerCurrentAuthorityAndExposure$' -count=1 -v` | Exact-name verbose rerun passed, 3.768s; both A2 and A1-static cases executed |
 | `bash scripts/lint-go-changed` with the changed-Go path list | Passed, zero issues after extracting the two reported complex helpers; final commit hooks check the last broker edit |
 | `pnpm run lint`, `pnpm run typecheck`, `pnpm run i18n:check` | Each passed; final direct TypeScript/lint checks also passed after restoring permanent child-probe source |
-| Focused Vitest run | Six suites / 42 tests passed; includes deferred catalog reconciliation, stale identity and usage reopening controls |
+| Focused Vitest run | Initial retained aggregate: six suites / 42 tests passed, but its exact selection was not retained. Task 07 reran the six explicit files below: 47 tests passed, including catalog, identity, usage and workspace-option controls |
 | Prettier check of six affected TS/TSX source/test files | Passed |
 | `pnpm run e2e:run --host --project auth -- tests/auth/org-secrets.spec.ts --retries=0` | Passed: actual child receiver, exposure history and revoked-access behavior; 17.2s case / 27.1s runner |
 | `pnpm run e2e:run --host --project mobile-chrome -- tests/auth/mobile-org-secrets.spec.ts --retries=0` | Passed at 320px: same child receiver and revocation assertions; 19.7s case / 30.4s runner |
@@ -127,3 +127,24 @@ All commands below ran against the integrated remediation tree. Backend commands
 | `python3 scripts/list-docs.py validate`, `python3 scripts/lint-spec-files.py --all`, `node scripts/validate-public-docs.mjs`, `git diff --check` | Passed before final result reconciliation; normal commit hooks validate committed documentation |
 
 The first full secrets run used a URI DSN that the legacy transfer-test fixture cannot extend with its keyword `options` suffix. Repeating with a keyword DSN passed without code changes. This was fixture configuration, not a production defect. The original failed/incomplete canonical browser run, full lifecycle host/baseline failures and mobile plugin-form intermittency in task 05 remain explicit gaps; unaffected broad suites were not repeated. Fresh desktop/phone screenshots from the corrected journeys were published separately and anonymously verified. No real provider or hosted runtime CI is inferred from local mocks.
+
+
+### Reproducible focused commands
+
+Run the affected backend selection from `apps/backend` (the first combined run had the proxy failures documented above; use the final package results for its repaired behavior). Ordinary regex pipes are intentional:
+
+```sh
+go test -trimpath -race -p 2 ./internal/secrets ./internal/agent/llmproxy ./internal/org ./internal/task/service ./internal/agent/runtime/lifecycle ./internal/backendapp -run 'OrgSecret|OrgReview|SharedSecret|SecretReference|RepositorySecret|SecretBindings|TaskAgentExecutorCompatibility|ExecuteInferenceProfilePrompt|ExecutorProfileEnv|KubernetesRecovery|CreateExecution|GetOrEnsureExecution|ProviderEnv|LLMProxy|OrganizationDeletionUsesWorkspaceLifecycle'
+```
+
+Run these six frontend suites from `apps/web`. Task 07's rerun passed all 47 tests; the earlier 42-test aggregate is historical and is not claimed to be this exact file selection. The run also wrote an external JSON report using Vitest's JSON reporter.
+
+```sh
+pnpm exec vitest run \
+  hooks/domains/settings/use-org-secret-options.test.tsx \
+  hooks/domains/settings/use-secret-usage.test.ts \
+  hooks/domains/settings/use-workspace-secret-options.test.ts \
+  components/settings/secrets-settings.test.ts \
+  components/settings/secrets-list-item-row.test.tsx \
+  lib/api/domains/secrets-api.test.ts
+```
