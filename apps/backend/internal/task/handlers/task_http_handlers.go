@@ -16,6 +16,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/common/constants"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/orchestrator"
@@ -2653,11 +2654,12 @@ type httpStartQuickChatResponse struct {
 
 // quickChatParams holds resolved parameters for creating a quick chat session.
 type quickChatParams struct {
-	agentProfileID string
-	executorID     string
-	title          string
-	repos          []service.TaskRepositoryInput
-	metadata       map[string]interface{}
+	agentProfileID    string
+	executorID        string
+	executorProfileID string
+	title             string
+	repos             []service.TaskRepositoryInput
+	metadata          map[string]interface{}
 }
 
 // buildQuickChatRepositories builds the repository input list from the request.
@@ -2764,6 +2766,10 @@ func (h *TaskHandlers) httpStartQuickChat(c *gin.Context) {
 
 	var params quickChatParams
 	if task == nil {
+		if err := h.service.AuthorizeWorkspaceScope(ctx, workspaceID, authz.ScopeTaskWrite); err != nil {
+			handleNotFound(c, h.logger, err, "workspace not found")
+			return
+		}
 		workspace, workspaceErr := h.service.GetWorkspace(ctx, workspaceID)
 		if workspaceErr != nil {
 			handleNotFound(c, h.logger, workspaceErr, "workspace not found")
@@ -2773,6 +2779,10 @@ func (h *TaskHandlers) httpStartQuickChat(c *gin.Context) {
 		if params.agentProfileID == "" {
 			h.logger.Error("no agent profile configured for quick chat", zap.String("workspace_id", workspaceID))
 			c.JSON(http.StatusBadRequest, gin.H{"error": "workspace has no default agent profile configured"})
+			return
+		}
+		if err := h.applyQuickChatExecutorProfile(ctx, &params); err != nil {
+			h.respondQuickChatExecutorProfileError(c, err)
 			return
 		}
 	} else {
@@ -2833,6 +2843,14 @@ func (h *TaskHandlers) httpStartQuickChat(c *gin.Context) {
 		}
 	}
 	if prepareResp == nil {
+		if existingTask {
+			if profileErr := h.prepareExistingQuickChatProfile(ctx, task, &params); profileErr != nil {
+				h.logger.Warn("quick chat creation cannot resolve its executor profile",
+					zap.String("task_id", task.ID), zap.Error(profileErr))
+				h.writeQuickChatCreation(c, task, body.CreationID)
+				return
+			}
+		}
 		// Allocate the session without materializing its workspace. The accepted
 		// identity is returned before repository preparation and agent startup.
 		prepareResp, err = h.orchestrator.LaunchSession(ctx, &orchestrator.LaunchSessionRequest{
@@ -2842,6 +2860,7 @@ func (h *TaskHandlers) httpStartQuickChat(c *gin.Context) {
 			Intent:                  orchestrator.IntentPrepare,
 			AgentProfileID:          params.agentProfileID,
 			ExecutorID:              params.executorID,
+			ExecutorProfileID:       params.executorProfileID,
 			DeferredStart:           true,
 			Attachments:             body.Attachments,
 		})
