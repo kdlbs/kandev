@@ -33,7 +33,7 @@ def _entry(text: str, repository: str) -> Entry:
 
 
 def parse_notes(notes: str, repository: str) -> dict[str, list[Entry]]:
-    raw: dict[str, list[str]] = {}
+    raw: dict[str, list[tuple[str, list[str]]]] = {}
     category = None
     fence = None
     for line in notes.splitlines():
@@ -55,11 +55,20 @@ def parse_notes(notes: str, repository: str) -> dict[str, list[Entry]]:
         elif line.startswith('#'):
             category = None
         elif category and line.startswith('- '):
-            raw[category].append(line[2:])
+            raw[category].append((line[2:], []))
         elif category and raw[category] and line.startswith(('  ', '\t')) and line.strip():
-            raw[category][-1] += ' ' + line.strip()
-    return {name: [_entry(text, repository) for text in entries]
+            raw[category][-1][1].append(line.strip().removeprefix('- ').strip())
+    composed = '<!-- kandev-stable-notes:v1 -->' in notes.splitlines()
+    return {name: [_with_details(_entry(title, repository), details, composed)
+                   for title, details in entries]
             for name, entries in raw.items() if entries}
+
+
+def _with_details(entry: Entry, details: list[str], composed: bool) -> Entry:
+    text = ' '.join([entry.text, *details]).strip()
+    if composed:
+        text = re.sub(r'\\([!-/:-@\[-`{-~])', r'\1', text)
+    return Entry(text, entry.prs, entry.logins)
 
 
 def highlight_candidates(groups: dict[str, list[Entry]]) -> dict[str, list[Entry]]:

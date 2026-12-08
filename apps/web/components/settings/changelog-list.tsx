@@ -3,7 +3,7 @@
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { usePathname, useRouter, useSearchParams } from "@/lib/routing/client-router";
-import ReactMarkdown from "react-markdown";
+import { ReleaseEntryBody } from "@/components/release-notes/release-entry-body";
 import { Card, CardContent, CardHeader, CardTitle } from "@kandev/ui/card";
 import { Badge } from "@kandev/ui/badge";
 import {
@@ -15,12 +15,14 @@ import {
   PaginationPrevious,
   PaginationEllipsis,
 } from "@kandev/ui/pagination";
-import { IconExternalLink } from "@tabler/icons-react";
+import { controlSizingClassName } from "@kandev/ui/control-sizing";
+import type { PluginChangelog } from "@/lib/plugin-changelog";
+import { usePluginChangelog } from "@/hooks/domains/plugins/use-plugin-changelog";
 import {
-  markdownComponents,
-  rehypePlugins,
-  remarkPlugins,
-} from "@/components/shared/markdown-components";
+  PluginReleaseNotes,
+  PluginVersions,
+} from "@/components/release-notes/plugin-release-notes";
+import { IconExternalLink } from "@tabler/icons-react";
 import { getChangelog, type ChangelogEntry } from "@/lib/changelog";
 import { getReleaseUrl } from "@/lib/release-notes";
 
@@ -45,6 +47,7 @@ function ChangelogEntryCard({ entry }: { entry: ChangelogEntry }) {
         <div className="flex items-center justify-between">
           {/* Version, date and the release notes body are all release data. */}
           <CardTitle className="text-base flex items-center gap-2">
+            <span>Kandev</span>
             <Badge variant="secondary">v{entry.version}</Badge>
             {entry.date && (
               <span className="text-sm font-normal text-muted-foreground">{entry.date}</span>
@@ -62,15 +65,7 @@ function ChangelogEntryCard({ entry }: { entry: ChangelogEntry }) {
         </div>
       </CardHeader>
       <CardContent>
-        <div className="markdown-body text-sm">
-          <ReactMarkdown
-            remarkPlugins={remarkPlugins}
-            rehypePlugins={rehypePlugins}
-            components={markdownComponents}
-          >
-            {entry.notes}
-          </ReactMarkdown>
-        </div>
+        <ReleaseEntryBody entry={entry} hideVersion />
       </CardContent>
     </Card>
   );
@@ -92,12 +87,119 @@ function buildPageNumbers(currentPage: number, totalPages: number): (number | "e
   return pages;
 }
 
+function ChangelogPagination({
+  currentPage,
+  totalPages,
+  setPage,
+}: {
+  currentPage: number;
+  totalPages: number;
+  setPage: (page: number) => void;
+}) {
+  if (totalPages <= 1) return null;
+  const pageNumbers = buildPageNumbers(currentPage, totalPages);
+  return (
+    <Pagination data-testid="changelog-pagination">
+      <PaginationContent>
+        <PaginationItem>
+          <PaginationPrevious
+            onClick={() => setPage(currentPage - 1)}
+            className={currentPage === 1 ? "pointer-events-none opacity-50" : "cursor-pointer"}
+          />
+        </PaginationItem>
+        {pageNumbers.map((page, i) =>
+          page === "ellipsis" ? (
+            <PaginationItem key={`ellipsis-${i}`}>
+              <PaginationEllipsis />
+            </PaginationItem>
+          ) : (
+            <PaginationItem key={page}>
+              <PaginationLink
+                isActive={currentPage === page}
+                onClick={() => setPage(page)}
+                className="cursor-pointer"
+                data-testid={`changelog-page-${page}`}
+              >
+                {page}
+              </PaginationLink>
+            </PaginationItem>
+          ),
+        )}
+        <PaginationItem>
+          <PaginationNext
+            onClick={() => setPage(currentPage + 1)}
+            className={
+              currentPage === totalPages ? "pointer-events-none opacity-50" : "cursor-pointer"
+            }
+          />
+        </PaginationItem>
+      </PaginationContent>
+    </Pagination>
+  );
+}
+
+function ProductFilter({
+  selected,
+  plugins,
+  onChange,
+}: {
+  selected: string;
+  plugins: PluginChangelog[];
+  onChange: (product: string) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <label className="block space-y-1">
+      <span className="text-sm font-medium">{t("system:changelogProduct")}</span>
+      <select
+        className={controlSizingClassName(
+          "standard",
+          "block w-full rounded-md border bg-background px-2 text-sm sm:w-64",
+        )}
+        value={selected}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        <option value="">{t("system:changelogAllProducts")}</option>
+        <option value="@host">Kandev</option>
+        {plugins.map((plugin) => (
+          <option key={plugin.id} value={plugin.id}>
+            {plugin.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 export function ChangelogList() {
   const { t } = useTranslation();
-  const changelog = getChangelog();
+  const plugins = usePluginChangelog();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const filter = searchParams.get("product") ?? "";
+  const filteredPlugin = plugins.find((plugin) => plugin.id === filter);
+  const changelog = useMemo(() => {
+    const host =
+      !filter || filter === "@host"
+        ? getChangelog().map((entry) => ({
+            kind: "host" as const,
+            date: entry.date,
+            entry,
+          }))
+        : [];
+    const others = plugins
+      .filter((plugin) => !filter || plugin.id === filter)
+      .flatMap((plugin) =>
+        plugin.releases.map((release) => ({
+          kind: "plugin" as const,
+          date: release.date,
+          plugin,
+          release,
+        })),
+      );
+    return [...host, ...others].sort((a, b) => b.date.localeCompare(a.date));
+  }, [filter, plugins]);
 
   const totalPages = Math.max(1, Math.ceil(changelog.length / PAGE_SIZE));
   const currentPage = parsePageParam(searchParams.get(PAGE_PARAM), totalPages);
@@ -122,55 +224,50 @@ export function ChangelogList() {
     return changelog.slice(start, start + PAGE_SIZE);
   }, [changelog, currentPage]);
 
-  if (changelog.length === 0) {
-    return <p className="text-sm text-muted-foreground">{t("system:changelogEmpty")}</p>;
-  }
-
-  const pageNumbers = buildPageNumbers(currentPage, totalPages);
-
   return (
     <div className="space-y-4">
-      {pageEntries.map((entry) => (
-        <ChangelogEntryCard key={entry.version} entry={entry} />
-      ))}
-      {totalPages > 1 && (
-        <Pagination data-testid="changelog-pagination">
-          <PaginationContent>
-            <PaginationItem>
-              <PaginationPrevious
-                onClick={() => setPage(currentPage - 1)}
-                className={currentPage === 1 ? "pointer-events-none opacity-50" : "cursor-pointer"}
-              />
-            </PaginationItem>
-            {pageNumbers.map((page, i) =>
-              page === "ellipsis" ? (
-                <PaginationItem key={`ellipsis-${i}`}>
-                  <PaginationEllipsis />
-                </PaginationItem>
-              ) : (
-                <PaginationItem key={page}>
-                  <PaginationLink
-                    isActive={currentPage === page}
-                    onClick={() => setPage(page)}
-                    className="cursor-pointer"
-                    data-testid={`changelog-page-${page}`}
-                  >
-                    {page}
-                  </PaginationLink>
-                </PaginationItem>
-              ),
+      <ProductFilter
+        selected={filter}
+        plugins={plugins}
+        onChange={(product) => {
+          const params = new URLSearchParams(searchParams.toString());
+          params.delete(PAGE_PARAM);
+          if (product) params.set("product", product);
+          else params.delete("product");
+          router.replace(params.size ? `${pathname}?${params}` : pathname, { scroll: false });
+        }}
+      />
+      {(filteredPlugin ? [filteredPlugin] : plugins.filter((plugin) => !filter && plugin.available))
+        .filter(
+          (plugin) =>
+            !plugin.releases.some(
+              (release) => release.version === (plugin.available ?? plugin.installed),
+            ),
+        )
+        .map((plugin) => (
+          <section className="rounded-lg border p-4" key={plugin.id}>
+            <h3>{plugin.name}</h3>
+            <PluginVersions plugin={plugin} />
+            {plugin.available && (
+              <p className="text-sm text-muted-foreground">{t("system:changelogNoUpdateNotes")}</p>
             )}
-            <PaginationItem>
-              <PaginationNext
-                onClick={() => setPage(currentPage + 1)}
-                className={
-                  currentPage === totalPages ? "pointer-events-none opacity-50" : "cursor-pointer"
-                }
-              />
-            </PaginationItem>
-          </PaginationContent>
-        </Pagination>
+          </section>
+        ))}
+      {changelog.length === 0 && (
+        <p className="text-sm text-muted-foreground">{t("system:changelogEmpty")}</p>
       )}
+      {pageEntries.map((item) =>
+        item.kind === "host" ? (
+          <ChangelogEntryCard key={item.entry.version} entry={item.entry} />
+        ) : (
+          <PluginReleaseNotes
+            key={`${item.plugin.id}/${item.release.version}`}
+            plugin={item.plugin}
+            release={item.release}
+          />
+        ),
+      )}
+      <ChangelogPagination totalPages={totalPages} currentPage={currentPage} setPage={setPage} />
     </div>
   );
 }

@@ -31,6 +31,7 @@ The workflow has four mutually exclusive operating modes:
 | Normal release     | `bump=patch`, `minor`, or `major` | Creates and merges a release PR, tags its merge, builds, and publishes                                                                                     |
 | Dry run            | `dry_run=true`                    | Computes the next version and exercises CLI package/lock plus changelog generation in the runner; no PR, tag, artifact build, or publication               |
 | Desktop validation | `desktop_validation_only=true`    | Builds web, five runtime bundles, and five desktop targets from the selected commit; no PR, tag, GitHub release, GHCR, npm, Homebrew, or Scoop publication |
+| Unpublished recovery | `recover_release_pr=<number>` | Rebuilds the release PR for an already stamped version before tagging |
 | Backfill           | `backfill_tag=vX.Y.Z`             | Rebuilds and repairs channels for the latest existing release tag without creating a host version or host tag; can complete a missing SDK tag                                                        |
 
 `dry_run` and desktop validation are not release candidates. Backfill cannot be combined with either and accepts only the latest exact SemVer tag after version manifests are checked for agreement.
@@ -196,6 +197,28 @@ Normal mode performs these stages:
 10. **Verify plugin SDKs.** Retain and sign the original SDK candidate, publish or verify its independent Go/npm version, and pass public consumer checks. `stable-complete` requires all publication jobs.
 
 GHCR images are built before the GitHub Release. npm, Homebrew, and Scoop start only after the GitHub Release and may run in parallel. A late failure can therefore leave some channels complete and others missing.
+
+## Preview and recover Stable changelog notes
+
+Run **Release** with **dry_run** to generate the changelog for the selected
+source revision. Stable uses git-cliff categories and credits. It includes
+only entries that authors committed with their PRs. Each entry links to its
+Stable release. PRs without an entry remain available under **View commits**
+in What's New. GitHub and the in-app changelog read the signed-tag section.
+GitHub can add platform signing warnings above that section.
+
+A malformed fragment stops generation and identifies the commit and PR.
+Before the next release, fully revert the offending change and include valid
+notes with its replacement PR. Keep Git's `This reverts commit <sha>.` line
+in the squash commit for the revert.
+
+If `main` changes before the release PR merges, dispatch a fresh Stable run
+to regenerate the candidate. If the release PR merged after `main` changed
+and the workflow stopped before tagging, use **recover_release_pr** with the
+merged release PR number. This retains the stamped version and composes a new
+section from the updated source. The workflow checks the prior release PR and
+requires the intended tag and GitHub release to be absent. Use
+**backfill_tag** when the signed tag already exists.
 
 ## Plugin SDK publication
 

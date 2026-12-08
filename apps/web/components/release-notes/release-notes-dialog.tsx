@@ -1,6 +1,10 @@
 "use client";
 
-import ReactMarkdown from "react-markdown";
+import { useState } from "react";
+import { controlSizingClassName } from "@kandev/ui/control-sizing";
+import Link from "@/components/routing/app-link";
+import { ReleaseEntryBody } from "./release-entry-body";
+import { PluginChangelogHighlights } from "./plugin-release-notes";
 import {
   Dialog,
   DialogContent,
@@ -10,15 +14,9 @@ import {
 } from "@kandev/ui/dialog";
 import { ScrollArea } from "@kandev/ui/scroll-area";
 import { Badge } from "@kandev/ui/badge";
-import { Separator } from "@kandev/ui/separator";
 import { IconExternalLink } from "@tabler/icons-react";
-import {
-  markdownComponents,
-  rehypePlugins,
-  remarkPlugins,
-} from "@/components/shared/markdown-components";
 import { getReleaseUrl } from "@/lib/release-notes";
-import type { ChangelogEntry } from "@/lib/changelog";
+import { getChangelog, type ChangelogEntry } from "@/lib/changelog";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 
@@ -45,7 +43,11 @@ export function ReleaseNotesDialog({
   latestVersion,
 }: ReleaseNotesDialogProps) {
   const { t } = useTranslation();
-  const releaseUrl = getReleaseUrl(latestVersion);
+  const [selectedVersion, setSelectedVersion] = useState("");
+  const history = getChangelog();
+  const selected = history.find((entry) => entry.version === selectedVersion);
+  const visibleEntries = selected ? [selected] : entries;
+  const releaseUrl = getReleaseUrl(selected?.version ?? latestVersion);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -53,37 +55,49 @@ export function ReleaseNotesDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             {t("common:whatSNew")}
-            <Badge variant="secondary">v{latestVersion}</Badge>
+            <Badge variant="secondary">v{selected?.version ?? latestVersion}</Badge>
           </DialogTitle>
-          <DialogDescription>{buildDescription(t, entries)}</DialogDescription>
+          <DialogDescription>{buildDescription(t, visibleEntries)}</DialogDescription>
         </DialogHeader>
-        <ScrollArea className="max-h-[60vh] pr-4">
+        {history.length > 1 && (
+          <label className="block space-y-1">
+            <span className="text-sm font-medium">{t("system:changelogHostRelease")}</span>
+            <select
+              className={controlSizingClassName(
+                "standard",
+                "block w-full rounded-md border bg-background px-2 text-sm",
+              )}
+              value={selectedVersion}
+              onChange={(event) => setSelectedVersion(event.target.value)}
+            >
+              <option value="">{t("system:changelogRecentHostReleases")}</option>
+              {history.map((entry) => (
+                <option key={entry.version} value={entry.version}>
+                  v{entry.version}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <ScrollArea
+          className="max-h-[60dvh] pr-4"
+          viewportProps={{ className: "overscroll-contain" }}
+        >
           <div className="space-y-4">
-            {entries.map((entry, index) => (
-              <div key={entry.version}>
-                {entries.length > 1 && (
-                  <div className="flex items-center gap-2 mb-2">
-                    <Badge variant="outline">v{entry.version}</Badge>
-                    {entry.date && (
-                      <span className="text-xs text-muted-foreground">{entry.date}</span>
-                    )}
-                  </div>
-                )}
-                <div className="markdown-body text-sm">
-                  <ReactMarkdown
-                    remarkPlugins={remarkPlugins}
-                    rehypePlugins={rehypePlugins}
-                    components={markdownComponents}
-                  >
-                    {entry.notes}
-                  </ReactMarkdown>
-                </div>
-                {index < entries.length - 1 && <Separator className="mt-4" />}
-              </div>
+            {visibleEntries.map((entry) => (
+              <ReleaseEntryBody key={entry.version} entry={entry} />
             ))}
+            {open && <PluginChangelogHighlights />}
           </div>
         </ScrollArea>
-        <div className="pt-2 border-t border-border">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-2">
+          <Link
+            href="/settings/changelog"
+            onClick={() => onOpenChange(false)}
+            className="inline-flex min-h-11 items-center text-sm underline underline-offset-4 md:min-h-7"
+          >
+            {t("common:changelog")}
+          </Link>
           <a
             href={releaseUrl}
             target="_blank"

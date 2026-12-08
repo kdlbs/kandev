@@ -18,23 +18,15 @@ export function ChangelogSettings() {
         </p>
       </div>
 
-      <Separator />
+      <ChangelogList />
 
+      <Separator />
       <SettingsSection
         icon={<IconBell className="h-5 w-5" />}
         title={t("settings:notifications")}
         description={t("settings:changelogNotificationsDescription")}
       >
         <ChangelogNotificationCard />
-      </SettingsSection>
-
-      <Separator />
-
-      <SettingsSection
-        title={t("settings:changelogReleaseHistory")}
-        description={t("settings:changelogReleaseHistoryDescription")}
-      >
-        <ChangelogList />
       </SettingsSection>
     </div>
   );

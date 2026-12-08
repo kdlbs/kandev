@@ -1,0 +1,195 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { chmodSync } from "node:fs";
+import { join } from "node:path";
+import test from "node:test";
+import {
+  fixtureRepository,
+  composer,
+} from "./fixtures/pr-changelog-repository.mjs";
+import {
+  enrichEntries,
+  publishedSection,
+  versionSection,
+} from "./pr-changelog.mjs";
+
+test("squash entries stay grouped and deterministic across releases", (t) => {
+  const fixture = fixtureRepository(t);
+  fixture.git("checkout", "-b", "feature");
+  fixture.write("auth.ts", "fixture");
+  fixture.fragment(42, {
+    summary: "Reconnects remote agents.",
+    category: "warning",
+  });
+  fixture.commit("docs: add review notes");
+  fixture.git("checkout", "main");
+  fixture.git("merge", "--squash", "feature");
+  fixture.commit("fix: title to replace (#42)");
+  fixture.write("dialog.ts", "fixture");
+  fixture.fragment(43, {
+    summary: "Open the replacement dialog.",
+    category: "breaking",
+  });
+  fixture.commit("feat: unmodified title (#43)");
+  fixture.write("fallback.ts", "fixture");
+  const source = fixture.commit("perf: keeps the generated title (#44)");
+  const notes = fixture.compose();
+  assert.equal(notes, fixture.compose("v1.0.1", "v1.0.0", source));
+  assert.match(notes, /### Warnings\n\n- \*\*Warning\*\* · Reconnects/);
+  assert.ok(
+    notes.includes("**Breaking change** · Open the replacement dialog"),
+  );
+
+  assert.doesNotMatch(notes, /keeps the generated title/);
+  assert.equal([...notes.matchAll(/\/pull\/42\)/g)].length, 1);
+  assert.ok(notes.endsWith("## 1.0.0\n\n- Prior change.\n"));
+  fixture.write("CHANGELOG.md", notes);
+  fixture.commit("release: publish 1.0.1");
+  fixture.git("tag", "-a", "v1.0.1", "-m", "fixture Stable tag");
+  const tagged = fixture.run(process.execPath, [
+    composer.pathname,
+    "tagged-section",
+    "v1.0.1",
+  ]);
+  assert.equal(
+    tagged.trimEnd(),
+    publishedSection(versionSection(notes, "v1.0.1").body),
+  );
+  assert.throws(
+    () =>
+      fixture.run(process.execPath, [
+        composer.pathname,
+        "tagged-section",
+        "v1.0.0",
+      ]),
+    { status: 3 },
+  );
+
+  fixture.write("next.ts", "fixture");
+  fixture.fragment(45, { summary: "A change for the next release." });
+  fixture.commit("fix: separate release (#45)");
+  const retry = fixture.compose("v1.0.2", "v1.0.1");
+  assert.match(versionSection(retry, "v1.0.2").body, /\/pull\/45\)/);
+  assert.doesNotMatch(versionSection(retry, "v1.0.2").body, /\/pull\/42\)/);
+  assert.equal(
+    publishedSection(versionSection(retry, "v1.0.1").body),
+    tagged.trimEnd(),
+  );
+  assert.equal(fixture.compose("v1.0.1", "v1.0.0", source), notes);
+});
+
+test("rejects provenance and fragment changes unless a same-range revert fully withdraws them", (t) => {
+  const fixture = fixtureRepository(t);
+  fixture.write("a.ts", "fixture");
+  fixture.fragment(42, { summary: "Issue fixed" });
+  const bad = fixture.commit("fix: wrong PR provenance (#98)");
+  assert.throws(
+    () => fixture.compose(),
+    /PR #98.*matching squash PR provenance/,
+  );
+  fixture.git("revert", "--no-edit", bad);
+  assert.doesNotMatch(fixture.compose(), /\/pull\/98\)/);
+  fixture.write("a.ts", "fixture");
+  fixture.fragment(42, { summary: "Issue fixed" });
+  const valid = fixture.commit("fix: recorded PR (#42)");
+  fixture.git("rm", ".changelog/pr-42.json");
+  fixture.commit(`fix: partial revert\n\nThis reverts commit ${valid}.`);
+  assert.throws(() => fixture.compose(), /matching squash PR provenance/);
+});
+
+test("preserves remote attribution and escapes public notes", (t) => {
+  const fixture = fixtureRepository(t);
+  fixture.write("new.ts", "fixture");
+  const sha = fixture.commit("feat: title (#42)");
+  const [context] = JSON.parse(
+    fixture.run("git-cliff", ["--context", "--tag", "v1.0.1", "v1.0.0..HEAD"]),
+  );
+  context.commits[0].github.username = "octocat";
+  const entries = enrichEntries(
+    context.commits,
+    new Map([
+      [
+        sha,
+        {
+          number: "42",
+          summary: "# heading @name https://example.com <b>",
+        },
+      ],
+    ]),
+    "https://github.com/kdlbs/kandev/releases/tag/v1.0.1",
+  );
+  fixture.write(
+    "context.json",
+    JSON.stringify([{ ...context, commits: entries }]),
+  );
+  const rendered = fixture.run("git-cliff", ["--from-context", "context.json"]);
+  assert.ok(
+    rendered.includes(
+      "\\# heading \\@name https\\:\\/\\/example\\.com \\<b\\>",
+    ),
+  );
+  assert.match(rendered, /\/pull\/42\)\) by @octocat/);
+});
+
+test("recovers only the stamped unpublished version from a verified prior release PR", (t) => {
+  const fixture = fixtureRepository(t);
+  fixture.write("apps/cli/package.json", '{"version":"1.0.1"}');
+  const merge = fixture.commit("release: publish 1.0.1");
+  fixture.write("new.ts", "concurrent change");
+  const advanced = fixture.commit("fix: concurrent merge (#42)");
+  const repository = "kdlbs/kandev";
+  const pr = {
+    merged: true,
+    user: { login: "github-actions[bot]", type: "Bot" },
+    base: { ref: "main", repo: { full_name: repository } },
+    head: { ref: "release/v1.0.1", repo: { full_name: repository } },
+    title: "release: publish 1.0.1",
+    merge_commit_sha: merge,
+  };
+  fixture.write(
+    "bin/gh",
+    `#!/bin/sh
+set -eu
+[ "$1" = api ]
+case "$2" in
+  repos/kdlbs/kandev/pulls/42) printf '%s' "$FIXTURE_PR" ;;
+  --include)
+    [ "$3" = repos/kdlbs/kandev/releases/tags/v1.0.1 ]
+    printf 'HTTP/2 %s\n' "$FIXTURE_STATUS"
+    [ "$FIXTURE_STATUS" = 200 ] ;;
+  *) exit 2 ;;
+esac
+`,
+  );
+  const bin = join(fixture.cwd, "bin");
+  chmodSync(join(bin, "gh"), 0o755);
+  const recover = (status, overrides = {}) =>
+    execFileSync(
+      process.execPath,
+      [
+        new URL("./pr-changelog-recovery.mjs", import.meta.url).pathname,
+        "42",
+        advanced,
+        "1.0.0",
+      ],
+      {
+        cwd: fixture.cwd,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+        env: {
+          ...process.env,
+          PATH: `${bin}:${process.env.PATH}`,
+          GITHUB_REPOSITORY: repository,
+          FIXTURE_PR: JSON.stringify({ ...pr, ...overrides }),
+          FIXTURE_STATUS: status,
+        },
+      },
+    );
+  assert.equal(recover("404"), "1.0.1");
+  assert.throws(
+    () => recover("404", { user: { login: "other", type: "User" } }),
+    /does not prove an unpublished version/,
+  );
+  assert.throws(() => recover("200"), /Could not confirm absence/);
+  assert.throws(() => recover("403"), /Could not confirm absence/);
+});

@@ -63,6 +63,7 @@ import { SystemPageShell } from "@/components/settings/system/system-page-shell"
 import { SystemRouteShell } from "@/components/settings/system/system-route-shell";
 import { StorageSettings } from "@/components/settings/system/storage-settings";
 import { UIStateCard } from "@/components/settings/system/ui-state-card";
+import { ChangelogSettings } from "@/components/settings/changelog-settings";
 import { UpdatesCard } from "@/components/settings/system/updates-card";
 import { VersionSummaryCard } from "@/components/settings/system/version-summary-card";
 import {
@@ -235,7 +236,7 @@ const SETTINGS_ROUTES: Record<string, RouteRenderer> = {
   ),
   "/settings/system/storage": () => <StorageSettings />,
   "/settings/system/updates": renderUpdatesRoute,
-  "/settings/changelog": () => <SettingsRedirect to="/settings/system/updates" />,
+  "/settings/changelog": () => <ChangelogSettings />,
 };
 
 /**

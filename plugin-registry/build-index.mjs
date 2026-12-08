@@ -26,6 +26,7 @@
 // scope set as GITHUB_TOKEN gives higher, more predictable rate limits.
 
 import fs from "node:fs/promises";
+import { pluginChangelogReleases } from "./plugin-changelog.mjs";
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import os from "node:os";
@@ -520,6 +521,9 @@ export async function buildEntry(
       return { error: `${pluginId}: inspected package repository does not match the registry entry` };
     }
   }
+  const changelog = kind === "plugin"
+    ? await readPluginChangelog(release, pluginId, repo, version)
+    : [];
   const presentation = kind === "canvas" ? { ...manifest, ...inspectedDescriptor } : manifest;
   const record = {
     id: pluginId,
@@ -539,6 +543,7 @@ export async function buildEntry(
       ]),
     ],
     file_extensions: verified?.file_extensions ?? [],
+    ...(changelog.length ? { changelog } : {}),
     icon_url: iconUrl,
     repo_url: presentation.repo_url || canonicalRepoURL,
     version: version || null,
@@ -562,6 +567,42 @@ export async function buildEntry(
     updated_at: meta.updatedAt || release.published_at || null,
   };
   return { record };
+}
+
+async function readPluginChangelog(
+  { assets, tag_name: tag, published_at },
+  id,
+  repo,
+  version,
+) {
+  const name = "kandev-changelog.json";
+  const expectedURL = `https://github.com/${repo}/releases/download/${tag}/${name}`;
+  if (
+    !assets?.some(
+      (asset) =>
+        asset.name === name && asset.browser_download_url === expectedURL,
+    )
+  )
+    return [];
+  try {
+    const bytes = await fetchBytes(expectedURL, 2 * 1024 * 1024);
+    const notes = pluginChangelogReleases(
+      JSON.parse(bytes.toString("utf8")),
+      id,
+      repo,
+      version,
+      compareVersions,
+    );
+    const date =
+      typeof published_at === "string" ? published_at.slice(0, 10) : "";
+    return notes.map((group) =>
+      group.version === version && /^\d{4}-\d{2}-\d{2}$/.test(date)
+        ? { ...group, date }
+        : group,
+    );
+  } catch {
+    return [];
+  }
 }
 
 async function verifyReleasePackage({
