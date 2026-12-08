@@ -82,6 +82,36 @@ test.describe("Workflow settings", () => {
     expect(helpBox!.x - (labelBox!.x + labelBox!.width)).toBeLessThanOrEqual(12);
   });
 
+  test("keeps selected transition values readable in a narrow inspector", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    const workflow = await apiClient.createWorkflow(seedData.workspaceId, "Transition Layout");
+    await apiClient.createWorkflowStep(workflow.id, "Inbox", 0, { is_start_step: true });
+    const review = await apiClient.createWorkflowStep(workflow.id, "Review", 1);
+    await apiClient.updateWorkflowStep(review.id, {
+      events: { on_turn_start: [{ type: "move_to_previous" }] },
+    });
+
+    await testPage.setViewportSize({ width: 1024, height: 810 });
+    const page = new WorkflowSettingsPage(testPage);
+    await page.goto(seedData.workspaceId);
+    const panel = await page.selectStep(await page.findWorkflowCard("Transition Layout"), "Review");
+    const controls = panel.getByTestId("workflow-step-transitions").getByRole("combobox");
+    const values = [
+      controls.filter({ hasText: "Move to previous step" }),
+      controls.filter({ hasText: "Do nothing (wait for user)" }),
+    ];
+    for (const control of values) {
+      const value = control.locator('[data-slot="select-value"]');
+      await expect(value).toBeVisible();
+      expect(
+        await value.evaluate((element) => element.scrollWidth - element.clientWidth),
+      ).toBeLessThanOrEqual(1);
+    }
+  });
+
   test("shows the ordered steps before workflow details with a focused inspector", async ({
     testPage,
     seedData,

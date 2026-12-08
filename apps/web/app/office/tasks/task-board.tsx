@@ -43,7 +43,7 @@ function CardBody({ task }: { task: OfficeTask }) {
         <StatusIcon status={task.status} className="h-3.5 w-3.5 shrink-0" />
         <span className="text-[11px] text-muted-foreground font-mono">{task.identifier}</span>
       </div>
-      <p className="text-sm truncate">{task.title}</p>
+      <p className="line-clamp-2 min-w-0 text-sm [overflow-wrap:anywhere]">{task.title}</p>
     </>
   );
 }
@@ -71,7 +71,7 @@ function BoardCard({
       data-testid={`board-card-${task.id}`}
       className={cn(
         CARD_CLASS,
-        "hover:bg-accent/50 transition-colors cursor-pointer",
+        "w-full min-w-0 hover:bg-accent/50 transition-colors cursor-pointer",
         selected && "ring-1 ring-primary/50",
         // The card in flight is drawn by the DragOverlay; fading the original
         // keeps it from reading as a duplicate.
@@ -128,11 +128,11 @@ function BoardColumn({
         <span className="text-xs font-medium">{label}</span>
         <span className="text-xs text-muted-foreground">{tasks.length}</span>
       </div>
-      <ScrollArea className="flex-1">
+      <ScrollArea className="min-w-0 w-full flex-1">
         <div
           // min-h keeps an empty column a real drop target even before the
           // root above has any sibling tall enough to stretch it.
-          className="flex flex-col gap-1.5 px-1 pb-2 min-h-[64px]"
+          className="flex w-full min-w-0 flex-col gap-1.5 px-1 pb-2 min-h-[64px]"
         >
           {tasks.map((task) => (
             <BoardCard
@@ -149,7 +149,7 @@ function BoardColumn({
               <Button
                 type="button"
                 variant="ghost"
-                className="min-h-11 w-full justify-start cursor-pointer text-muted-foreground"
+                className="w-full justify-start cursor-pointer text-muted-foreground pointer-coarse:min-h-11"
                 data-testid={`office-board-add-task-${status}`}
                 onClick={() => onAddTask(status)}
               >

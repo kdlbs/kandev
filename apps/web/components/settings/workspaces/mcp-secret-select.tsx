@@ -7,6 +7,23 @@ import type { SecretListItem } from "@/lib/types/http-secrets";
 
 const EMPTY_SECRET = "__mcp_no_secret__";
 const OPTION_CLASS = "max-md:min-h-11 [@media(any-pointer:coarse)]:min-h-11";
+const TOUCH_TRIGGER_CLASS = [
+  "max-md:h-auto max-md:whitespace-normal",
+  "max-md:*:data-[slot=select-value]:line-clamp-none",
+  "max-md:*:data-[slot=select-value]:text-start",
+  "[@media(pointer:coarse)]:h-auto [@media(any-pointer:coarse)]:whitespace-normal",
+  "[@media(any-pointer:coarse)]:*:data-[slot=select-value]:line-clamp-none",
+  "[@media(any-pointer:coarse)]:*:data-[slot=select-value]:text-start",
+].join(" ");
+const TOUCH_LABEL_CLASS = [
+  "max-md:whitespace-normal max-md:overflow-visible max-md:text-clip max-md:wrap-anywhere",
+  "[@media(any-pointer:coarse)]:whitespace-normal [@media(any-pointer:coarse)]:overflow-visible",
+  "[@media(any-pointer:coarse)]:text-clip [@media(any-pointer:coarse)]:wrap-anywhere",
+].join(" ");
+const TRIGGER_CLASS = [
+  "min-w-0 w-full cursor-pointer *:data-[slot=select-value]:min-w-0",
+  TOUCH_TRIGGER_CLASS,
+].join(" ");
 
 export function MCPSecretSelect({
   id,
@@ -49,13 +66,10 @@ export function MCPSecretSelect({
           id={id}
           disabled={loading || failed}
           aria-describedby={hasPolicy ? `${id}-policy` : undefined}
-          className={controlSizingClassName(
-            "standard",
-            "min-w-0 w-full cursor-pointer *:data-[slot=select-value]:min-w-0",
-          )}
+          className={controlSizingClassName("standard", TRIGGER_CLASS)}
         >
           <SelectValue>
-            <span className="min-w-0 truncate" title={selectedLabel}>
+            <span className={`min-w-0 truncate ${TOUCH_LABEL_CLASS}`} title={selectedLabel}>
               {selectedLabel}
             </span>
           </SelectValue>

@@ -247,36 +247,35 @@ export function TasksToolbar({
     filters.projectIds.length;
 
   return (
-    <div
-      className="mb-4 flex flex-col gap-2 md:flex-row md:items-center"
-      data-testid="office-task-toolbar"
-    >
-      <div className="flex min-w-0 flex-1 items-center gap-2">
-        <TaskSearchField value={searchValue} onChange={handleSearchInput} />
-        {isMobile ? (
-          <MobileTaskToolbarActions
-            viewMode={viewMode}
-            onViewModeChange={onViewModeChange}
+    <div className="@container mb-4 min-w-0" data-testid="office-task-toolbar">
+      <div className="flex flex-col gap-2 @min-[36rem]:flex-row @min-[36rem]:items-center">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <TaskSearchField value={searchValue} onChange={handleSearchInput} />
+          {isMobile ? (
+            <MobileTaskToolbarActions
+              viewMode={viewMode}
+              onViewModeChange={onViewModeChange}
+              filterContent={filterContent}
+              displayContent={displayContent}
+              onNewIssue={onNewIssue}
+            />
+          ) : (
+            <Button className="shrink-0 cursor-pointer" onClick={onNewIssue}>
+              <IconPlus className="mr-1 size-4" aria-hidden="true" />
+              {t("office:newTask")}
+            </Button>
+          )}
+        </div>
+        {!isMobile && (
+          <TaskListingToolbarControls
+            view={viewMode}
+            onViewChange={onViewModeChange}
             filterContent={filterContent}
             displayContent={displayContent}
-            onNewIssue={onNewIssue}
+            filterSummary={activeFilterCount > 0 ? String(activeFilterCount) : undefined}
           />
-        ) : (
-          <Button className="shrink-0 cursor-pointer" onClick={onNewIssue}>
-            <IconPlus className="mr-1 size-4" aria-hidden="true" />
-            {t("office:newTask")}
-          </Button>
         )}
       </div>
-      {!isMobile && (
-        <TaskListingToolbarControls
-          view={viewMode}
-          onViewChange={onViewModeChange}
-          filterContent={filterContent}
-          displayContent={displayContent}
-          filterSummary={activeFilterCount > 0 ? String(activeFilterCount) : undefined}
-        />
-      )}
     </div>
   );
 }

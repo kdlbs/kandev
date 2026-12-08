@@ -471,13 +471,13 @@ export function StepTransitionsSection({
   const planModeEnabled = hasOnEnterAction(step, "enable_plan_mode");
 
   return (
-    <div className="space-y-3" data-testid="workflow-step-transitions">
+    <div className="@container/transitions space-y-3" data-testid="workflow-step-transitions">
       <div className="flex items-center gap-1.5">
         <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
           {t("workflows:transitions")}
         </Label>
       </div>
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 @min-[24rem]/transitions:grid-cols-2">
         <TurnStartSelect
           step={step}
           savedStep={savedStep}

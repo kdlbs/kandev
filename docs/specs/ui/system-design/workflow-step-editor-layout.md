@@ -27,6 +27,7 @@ Use the regular Tasks route with the owning workspace and its `workflow` query f
 `WorkflowCard` places the step editor above the workflow-wide fields.
 Keep `PipelineArea` as the overview and use `StepConfigPanel` for the selected step's controls.
 At wide widths, show connected step cards in a dotted work area and place the selected step's panel beside it. The connectors show step order. Inside the panel, show the step name, agent, instructions, then transitions.
+Keep transitions in one column when the inspector content area is narrow so the selected values remain readable.
 Keep advanced step behaviors reachable. Show validation summary and active field errors when advanced fields need attention.
 Use the saved workflow event names and destinations as the source for transition labels.
 
