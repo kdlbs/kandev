@@ -1684,6 +1684,8 @@
   "slashCommandMode": "模式",
   "slashCommandPlanModeOff": "關閉計劃模式",
   "slashCommandPlanModeOn": "啓用計劃模式",
+  "planModeToggleTooltip": "切換計劃模式（{{shortcut}}）- 代理程式協助制定計劃，不會實作變更",
+  "planLayoutToggleTooltip": "切換計劃版面配置（{{shortcut}}）- 檢視及編輯計劃（沒有 MCP 時，代理程式無法讀取或編輯計劃）",
   "slashCommandPlanModeToggle": "切換計劃模式",
   "slashCommandSkill": "技能",
   "runInTerminal": "在終端中執行",

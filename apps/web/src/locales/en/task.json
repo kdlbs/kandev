@@ -1784,6 +1784,8 @@
   "slashCommandMode": "Mode",
   "slashCommandPlanModeOff": "Turn plan mode off",
   "slashCommandPlanModeOn": "Turn plan mode on",
+  "planModeToggleTooltip": "Toggle plan mode ({{shortcut}}) - Agent collaborates on the plan without implementing changes",
+  "planLayoutToggleTooltip": "Toggle plan layout ({{shortcut}}) - View and edit the plan (agent cannot read/write it without MCP)",
   "slashCommandPlanModeToggle": "Toggle plan mode",
   "slashCommandSkill": "Skill",
   "runInTerminal": "Run in terminal",

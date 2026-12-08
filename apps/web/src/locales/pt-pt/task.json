@@ -1685,6 +1685,8 @@
   "slashCommandMode": "Modo",
   "slashCommandPlanModeOff": "Desativar o modo de planeamento",
   "slashCommandPlanModeOn": "Ativar o modo de planeamento",
+  "planModeToggleTooltip": "Alternar o modo de planeamento ({{shortcut}}) - O agente colabora no plano sem implementar alterações",
+  "planLayoutToggleTooltip": "Alternar a disposição do plano ({{shortcut}}) - Veja e edite o plano (sem MCP, o agente não pode lê-lo nem editá-lo)",
   "slashCommandPlanModeToggle": "Alternar o modo de planeamento",
   "slashCommandSkill": "Competência",
   "runInTerminal": "Executar no terminal",

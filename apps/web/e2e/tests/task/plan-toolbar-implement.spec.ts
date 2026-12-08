@@ -44,6 +44,41 @@ async function openPlanPanel(session: SessionPage) {
 }
 
 test.describe("Plan toolbar implement", () => {
+  test("localizes the composer plan-mode tooltip and keeps the shortcut", async ({
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }) => {
+    test.setTimeout(120_000);
+    const { taskId } = await seedTaskWithPlan(
+      testPage,
+      apiClient,
+      seedData,
+      "Localized plan-mode tooltip",
+    );
+    const planToggle = testPage.getByTestId("plan-mode-toggle-button");
+    await expect(planToggle).toHaveAttribute("data-plan-available", "true");
+    await planToggle.hover();
+    const tooltip = testPage.getByRole("tooltip");
+    await expect(tooltip).toContainText("Toggle plan mode");
+    const shortcut = (await tooltip.innerText()).match(/\(([^)]+)\)/)?.[1];
+    expect(shortcut).toBeTruthy();
+
+    await testPage.goto("/settings/preferences/appearance");
+    await testPage.getByLabel("Display language").click();
+    await testPage.getByRole("option", { name: "Português (Portugal)" }).click();
+    await expect(testPage.locator("html")).toHaveAttribute("lang", "pt-pt");
+    await testPage.goto(`/t/${taskId}`);
+    await expect(planToggle).toHaveAttribute("data-plan-available", "true");
+    await planToggle.hover();
+    await expect(tooltip).toContainText(`Alternar o modo de planeamento (${shortcut})`);
+    await expect(tooltip).toContainText("sem implementar alterações");
+    await prCapture.screenshot("plan-mode-tooltip-portuguese", {
+      caption: "The composer plan-mode tooltip in Portuguese with the configured shortcut",
+    });
+  });
+
   test("saves unsaved plan text, starts implementation, and stays disabled after refresh", async ({
     testPage,
     apiClient,

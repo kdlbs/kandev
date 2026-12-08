@@ -1810,6 +1810,8 @@
   "slashCommandMode": "モード",
   "slashCommandPlanModeOff": "計画モードを無効にする",
   "slashCommandPlanModeOn": "計画モードを有効にする",
+  "planModeToggleTooltip": "計画モードを切り替える ({{shortcut}}) - エージェントは計画の作成に協力し、変更は実装しません",
+  "planLayoutToggleTooltip": "計画レイアウトを切り替える ({{shortcut}}) - 計画を表示・編集します（MCP がない場合、エージェントは計画を読み書きできません）",
   "slashCommandPlanModeToggle": "計画モードを切り替える",
   "slashCommandSkill": "スキル",
   "runInTerminal": "ターミナルで実行",
