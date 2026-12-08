@@ -2,41 +2,30 @@ package usage
 
 import (
 	"context"
-	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/kandev/kandev/internal/agent/credentials/hostusage"
 )
 
-func writeClaudeCreds(t *testing.T, dir string, expiresAt int64, extra map[string]any) string {
-	t.Helper()
-	oauth := map[string]any{
-		"accessToken":      "live-token",
-		"refreshToken":     "refresh-token",
-		"expiresAt":        expiresAt,
-		"subscriptionType": "max",
-		"scopes":           []string{"user:inference", "user:profile"},
-		"rateLimitTier":    "default_claude_max_20x",
-	}
-	for k, v := range extra {
-		oauth[k] = v
-	}
-	path := filepath.Join(dir, ".credentials.json")
-	data, err := json.Marshal(map[string]any{"claudeAiOauth": oauth})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, data, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return path
+var errFakeCredential = errors.New("fake credential failure")
+
+type fakeClaudeResolver struct {
+	credential hostusage.ClaudeCredential
+	err        error
+	calls      int
 }
 
-func futureExpiryMillis() int64 {
-	return time.Now().Add(time.Hour).UnixMilli()
+func (f *fakeClaudeResolver) ResolveClaude(context.Context) (hostusage.ClaudeCredential, error) {
+	f.calls++
+	return f.credential, f.err
+}
+
+func newTestClaudeClient(resolver hostusage.ClaudeResolver, endpoint string) *ClaudeUsageClient {
+	return NewClaudeUsageClient(ClaudeUsageClientOptions{Credentials: resolver, Endpoint: endpoint})
 }
 
 // The live API returns float utilization values (e.g. 62.0) — the client must
@@ -63,12 +52,15 @@ func TestClaudeFetchUsage_ParsesFloatsAndLimits(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	client := NewClaudeUsageClientWithPath(writeClaudeCreds(t, t.TempDir(), futureExpiryMillis(), nil))
-	client.usageURL = srv.URL
+	resolver := &fakeClaudeResolver{credential: hostusage.ClaudeCredential{AccessToken: "live-token", Plan: "max"}}
+	client := newTestClaudeClient(resolver, srv.URL)
 
 	got, err := client.FetchUsage(context.Background())
 	if err != nil {
 		t.Fatalf("FetchUsage: %v", err)
+	}
+	if resolver.calls != 1 {
+		t.Fatalf("resolver calls = %d, want 1", resolver.calls)
 	}
 	if got.Provider != "anthropic" {
 		t.Errorf("Provider = %q", got.Provider)
@@ -108,10 +100,8 @@ func TestClaudeFetchUsage_FallbackWithoutLimits(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	client := NewClaudeUsageClientWithPath(writeClaudeCreds(t, t.TempDir(), futureExpiryMillis(), nil))
-	client.usageURL = srv.URL
-
-	got, err := client.FetchUsage(context.Background())
+	resolver := &fakeClaudeResolver{credential: hostusage.ClaudeCredential{AccessToken: "live-token", Plan: "max"}}
+	got, err := newTestClaudeClient(resolver, srv.URL).FetchUsage(context.Background())
 	if err != nil {
 		t.Fatalf("FetchUsage: %v", err)
 	}
@@ -126,70 +116,17 @@ func TestClaudeFetchUsage_FallbackWithoutLimits(t *testing.T) {
 	}
 }
 
-// Refreshing an expired token must not drop unrelated fields from the
-// credentials file (scopes, subscriptionType, rateLimitTier, ...).
-func TestClaudeFetchUsage_RefreshPreservesUnknownFields(t *testing.T) {
-	usageSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if got := r.Header.Get("Authorization"); got != "Bearer new-access" {
-			t.Errorf("Authorization after refresh = %q", got)
-		}
-		_, _ = w.Write([]byte(`{"five_hour": {"utilization": 1.0}, "seven_day": {"utilization": 2.0}}`))
-	}))
-	defer usageSrv.Close()
-	refreshSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"access_token": "new-access", "refresh_token": "new-refresh", "expires_in": 3600}`))
-	}))
-	defer refreshSrv.Close()
-
-	expired := time.Now().Add(-time.Hour).UnixMilli()
-	path := writeClaudeCreds(t, t.TempDir(), expired, nil)
-	client := NewClaudeUsageClientWithPath(path)
-	client.usageURL = usageSrv.URL
-	client.refreshURL = refreshSrv.URL
-
-	if _, err := client.FetchUsage(context.Background()); err != nil {
-		t.Fatalf("FetchUsage: %v", err)
-	}
-
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var root map[string]map[string]any
-	if err := json.Unmarshal(data, &root); err != nil {
-		t.Fatal(err)
-	}
-	oauth := root["claudeAiOauth"]
-	if oauth["accessToken"] != "new-access" || oauth["refreshToken"] != "new-refresh" {
-		t.Errorf("tokens not persisted: %+v", oauth)
-	}
-	if oauth["subscriptionType"] != "max" {
-		t.Errorf("subscriptionType dropped on refresh: %+v", oauth)
-	}
-	if oauth["rateLimitTier"] != "default_claude_max_20x" {
-		t.Errorf("rateLimitTier dropped on refresh: %+v", oauth)
-	}
-	if _, ok := oauth["scopes"]; !ok {
-		t.Errorf("scopes dropped on refresh: %+v", oauth)
+func TestClaudeFetchUsageRequiresCredentialResolver(t *testing.T) {
+	client := NewClaudeUsageClient(ClaudeUsageClientOptions{})
+	if _, err := client.FetchUsage(context.Background()); err == nil {
+		t.Fatal("FetchUsage succeeded without a credential resolver")
 	}
 }
 
-func TestClaudeHasSubscriptionCredentials(t *testing.T) {
-	missing := NewClaudeUsageClientWithPath(filepath.Join(t.TempDir(), "nope.json"))
-	if missing.HasSubscriptionCredentials() {
-		t.Error("expected false for missing file")
-	}
-
-	apiKeyOnly := filepath.Join(t.TempDir(), ".credentials.json")
-	if err := os.WriteFile(apiKeyOnly, []byte(`{}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if NewClaudeUsageClientWithPath(apiKeyOnly).HasSubscriptionCredentials() {
-		t.Error("expected false without claudeAiOauth")
-	}
-
-	withOAuth := NewClaudeUsageClientWithPath(writeClaudeCreds(t, t.TempDir(), futureExpiryMillis(), nil))
-	if !withOAuth.HasSubscriptionCredentials() {
-		t.Error("expected true with OAuth credentials")
+func TestClaudeFetchUsagePropagatesResolverFailure(t *testing.T) {
+	credentialErr := errFakeCredential
+	client := newTestClaudeClient(&fakeClaudeResolver{err: credentialErr}, "http://127.0.0.1:1")
+	if _, err := client.FetchUsage(context.Background()); !errors.Is(err, credentialErr) {
+		t.Fatalf("FetchUsage error = %v, want credential cause", err)
 	}
 }

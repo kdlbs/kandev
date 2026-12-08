@@ -546,23 +546,21 @@ func resolveAdmissionEnvironment(ctx context.Context, definitions []runtimeenv.D
 	if len(definitions) == 0 {
 		return map[string]bool{}, nil
 	}
-	validated := make(map[string]bool)
-	resolved, _, err := runtimeenv.Resolve(ctx, definitions, func(ctx context.Context, definition runtimeenv.Definition) (string, error) {
+	validated, err := runtimeenv.Preflight(ctx, definitions, func(ctx context.Context, definition runtimeenv.Definition) (string, bool, error) {
 		if err := ctx.Err(); err != nil {
-			return "", fmt.Errorf("admission canceled: %w", err)
+			return "", false, fmt.Errorf("admission canceled: %w", err)
 		}
 		if handled, err := validateOrgAdmissionReference(ctx, definition.SecretID); handled {
-			validated[definition.Key] = err == nil
-			return "", err
+			return "", false, err
 		}
 		value, err := revealGlobalSecret(ctx, store, definition.SecretID)
 		if err != nil {
-			return "", err
+			return "", false, err
 		}
 		if definition.SecretID != "" && (strings.TrimSpace(value) == "" || strings.Contains(value, "\x00")) {
-			return "", fmt.Errorf("secret value is empty or invalid")
+			return "", false, fmt.Errorf("secret value is empty or invalid")
 		}
-		return value, nil
+		return value, true, nil
 	})
 	if err != nil {
 		if isCancellation(err) {
@@ -570,12 +568,6 @@ func resolveAdmissionEnvironment(ctx context.Context, definitions []runtimeenv.D
 		}
 		return nil, refuse("required environment binding is unavailable: " + err.Error())
 	}
-	for key, value := range resolved {
-		if strings.TrimSpace(value) != "" {
-			validated[key] = true
-		}
-	}
-	clear(resolved)
 	return validated, nil
 }
 

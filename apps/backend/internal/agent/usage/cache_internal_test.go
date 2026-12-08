@@ -11,7 +11,7 @@ import (
 )
 
 func refusedUsage() error {
-	return fmt.Errorf("provider fetch: %w", newStatusError("test", http.StatusTooManyRequests, nil, nil))
+	return fmt.Errorf("provider fetch: %w", newStatusError("test", http.StatusTooManyRequests, nil))
 }
 
 // @covers AC-COSTS-SUBSCRIPTION-USAGE-001.10
@@ -33,7 +33,7 @@ func TestUsageCacheBackoffProgressionAndResets(t *testing.T) {
 			time.Sleep(time.Nanosecond)
 		}
 		// A provider hint replaces the accumulated exponent, including on a 503.
-		failure = newStatusError("test", http.StatusServiceUnavailable, http.Header{"Retry-After": {"60"}}, nil)
+		failure = newStatusError("test", http.StatusServiceUnavailable, http.Header{"Retry-After": {"60"}})
 		_, _ = cache.GetOrFetchWithin(t.Context(), "key", 0, fetch)
 		time.Sleep(time.Minute)
 		failure = refusedUsage()
@@ -90,7 +90,7 @@ func TestUsageCacheStaleBoundaryAndCopy(t *testing.T) {
 			t.Fatal(err)
 		}
 		time.Sleep(29 * time.Minute)
-		failure := newStatusError("test", http.StatusTooManyRequests, http.Header{"Retry-After": {"900"}}, nil)
+		failure := newStatusError("test", http.StatusTooManyRequests, http.Header{"Retry-After": {"900"}})
 		got, err := cache.GetOrFetch(t.Context(), "key", func(context.Context) (*ProviderUsage, error) { return nil, failure })
 		if err != nil || got == nil || got == reading || !got.Stale || !got.FetchedAt.Equal(reading.FetchedAt) || reading.Stale {
 			t.Fatalf("lost real stale copy: got=%+v original=%+v err=%v", got, reading, err)

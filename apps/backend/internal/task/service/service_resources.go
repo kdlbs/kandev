@@ -1508,13 +1508,23 @@ func (s *Service) UpdateRepository(ctx context.Context, id string, req *UpdateRe
 		if !ok {
 			return nil, fmt.Errorf("%w: repository secret bindings are unavailable", ErrInvalidRepositorySettings)
 		}
+		expected := req.ExpectedUpdatedAt
+		if expected == nil {
+			for _, binding := range replacement {
+				if secrets.IsOrgSecretID(binding.SecretID) {
+					version := repository.UpdatedAt
+					expected = &version
+					break
+				}
+			}
+		}
 		var updateErr error
-		if req.ExpectedUpdatedAt != nil {
+		if expected != nil {
 			exact, exactOK := s.repoEntities.(exactRepositoryUpdater)
 			if !exactOK {
 				return nil, errors.New("repository update version fencing is unavailable")
 			}
-			updateErr = exact.UpdateRepositoryWithSecretBindingsIfUnchanged(ctx, repository, replacement, *req.ExpectedUpdatedAt)
+			updateErr = exact.UpdateRepositoryWithSecretBindingsIfUnchanged(ctx, repository, replacement, *expected)
 		} else {
 			updateErr = mutator.UpdateRepositoryWithSecretBindingsAndCheckoutIntent(ctx, repository, replacement, taskrepo.RepositoryCheckoutIntent{
 				DefaultBranch: req.DefaultBranch, PullBeforeWorktree: req.PullBeforeWorktree,
@@ -2511,7 +2521,7 @@ func (s *Service) validateGlobalProfileEnvRefs(ctx context.Context, envVars []mo
 			continue
 		}
 		if secrets.IsOrgSecretID(envVar.SecretID) {
-			if envVar.Key == spritesTokenEnvKey {
+			if strings.TrimSpace(envVar.Key) == spritesTokenEnvKey {
 				return fmt.Errorf("profile env_vars[%d] provisioning token must be personal", i)
 			}
 			if unchangedOrgProfileReference(previous, envVar.Key, envVar.SecretID) {

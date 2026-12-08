@@ -1235,14 +1235,14 @@ Wrapping alone does not establish a sandbox policy. The wrapper owns its access 
 
 ## Environment variables and secrets
 
-Create reusable secrets at **Settings > Secrets** (`/settings/general/secrets`), then select a secret reference in a profile environment entry. Secret names are 1–100 characters and values are 1–10,000 characters. Editing a secret with a blank value keeps the saved value.
+Create reusable secrets at **Settings > Global Secrets** (`/settings/general/secrets`), then select a secret reference in a profile environment entry. Secret names are 1–100 characters and values are 1–10,000 characters. Editing a secret with a blank value keeps the saved value.
 
 Kandev has two secret scopes:
 
 - **Global** secrets are available to the current user across their workspaces. When authentication is disabled, Global is install-global.
 - **Workspace** secrets belong to one workspace and can be selected by that workspace's repositories. Shared agent or executor profile environment entries use personal Global or eligible Org secrets. A selected managed authentication method can use a Workspace secret when the task's authorized workspace can access it.
 
-The General page manages personal Global and administrator-managed Org secrets. Manage Workspace secrets from **Settings > Workspaces > _workspace_ > Secrets**. Agent and executor profile selectors show personal Global and eligible Org secrets; a Workspace reference saved through an older or direct API path is rejected when the profile is saved or launched.
+The Global Secrets page manages personal Global and administrator-managed Org secrets. Manage Workspace secrets from **Settings > Workspaces > _workspace_ > Secrets**. Agent and executor profile selectors show personal Global and eligible Org secrets; a Workspace reference saved through an older or direct API path is rejected when the profile is saved or launched.
 
 To rotate a secret, choose **Edit**, change the name or value, and save. The edit form replaces that secret’s row, hiding any previously revealed value. After saving, choose **Reveal** to fetch the current value. These controls are also available on phones. Org values rotate under the same ID; current access policy is checked before delivery. Saving does not change the environment of an already-running process or an open terminal. To use the new value in a task, stop its sessions, preserve uncommitted work, use **Reset Environment**, and launch a new session; a restart or warm resume can retain the old environment snapshot. For Sprites, verify the old sandbox was destroyed.
 
@@ -1259,13 +1259,13 @@ Profile environment rules are:
 - `TASK_DESCRIPTION` and every `KANDEV_*` key are reserved;
 - an entry must use either a literal value or a secret reference, never both.
 
-Kandev resolves secret references at process launch and cold resume. A deleted, missing, or unreadable secret blocks launch before the agent starts. The error identifies the environment key and its source.
+Kandev resolves secret references at process launch and cold resume. Required references must be readable before the agent starts. Org references always fail closed, including paths that allow an unavailable personal environment entry to be omitted. Resolution errors identify the environment key and its source.
 
 Secret deletion is blocked while an agent profile, executor profile, or repository environment references the secret. When you select Delete, Kandev checks first. If the secret is in use, a dialog lists the affected resources and does not offer a delete action. Remove or replace those references before deleting the secret.
 
 If a reference is already broken, open the named profile and select the replacement secret for the affected key, save, and retry. For a visible repository reference, open that repository's environment settings and replace the binding. A redacted `repository` reference means the repository is in a workspace that you cannot access; a workspace user with edit permission must locate and replace the binding in that workspace's repository settings. If no such user exists, ask a workspace owner or administrator to grant access or repair the binding. Creating a secret with the same name does not repair the reference because each secret has a separate ID.
 
-API clients can explicitly force deletion. This leaves broken references and blocks future launches until those references are repaired. Deleting an Org secret also preserves restrictions on tasks that already received it; replacing a profile binding does not remove that history. See [Org secrets](team-access.md#org-secrets). See the [secret deletion API contract](websocket-api.md#settings-secrets-and-automations).
+API clients can explicitly force deletion. This leaves broken references; repair them before launching affected tasks. Deleting an Org secret also preserves restrictions on tasks that already received it; replacing a profile binding does not remove that history. See [Org secrets](team-access.md#org-secrets). See the [secret deletion API contract](websocket-api.md#settings-secrets-and-automations).
 
 Repositories can bind an environment key to a Global secret, an eligible [Org secret](team-access.md#org-secrets), or a Workspace secret from the same workspace under **Settings > Workspaces > _workspace_ > Repositories**. A task inherits bindings from every attached repository. Repository bindings are secret references, never values, and a repository binding to a deleted or unreadable secret blocks that task's launch. If two sources provide the same key, Kandev deduplicates an identical secret reference and rejects every other collision; repository order never chooses a winner.
 

@@ -169,6 +169,8 @@ Workspace `secret.manage` is required to create, install, edit, disable, or dele
 
 Automation runs resolve MCP credentials as their creator. Repository approval grants do not authorize MCP inputs. Shared MCP access does not supply an agent profile's provider key or an executor's credentials; those selections must be usable independently. Use [org secrets](#org-secrets) for centrally managed profile and tool credentials. Different provider keys per workspace on one profile remain a separate capability.
 
+An admin-bound workspace secret-use handle is not a Shared secret. Only an installation administrator with `secret.manage` can create or revoke it; eligible members can read its metadata, and an operator who can edit the executor profile and has `workspace.read` plus `session.prompt` can select it for a managed remote profile in Mode A2, but its value is never revealed and it cannot be used as an environment binding. The Global-only rule for shared agent and executor profile environment entries is about environment bindings, not these handles. See [Admin-bound secret-use handles](executors.md#admin-bound-secret-use-handles).
+
 A manager can select **View usage** from the Shared secret's actions menu. The list shows the latest 50 uses with the account, task, and time.
 
 A member acts under their **own** GitHub connection wherever per-user identity is supported, so "Approve as ..." on a pull request is that person, not the workspace owner.

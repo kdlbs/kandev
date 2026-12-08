@@ -7,6 +7,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/kandev/kandev/internal/secrets"
 )
 
 var (
@@ -340,14 +342,15 @@ func serverForDefinition(definition *MCPServerDefinition) (ServerDef, error) {
 
 func (r *Resolver) resolveSecretBindings(ctx context.Context, rc ResolutionContext, definition *MCPServerDefinition, server *ResolvedServer) error {
 	for _, binding := range definition.SecretBindings {
-		var value string
-		err := ErrMCPSecretResolution
-		if r.secretResolve != nil {
-			value, err = r.secretResolve(ctx, MCPSecretRequest{
-				SecretID: binding.SecretID, WorkspaceID: rc.WorkspaceID, TaskID: rc.TaskID, SessionID: rc.SessionID,
-				AutomationRunID: rc.AutomationRunID, DefinitionID: definition.ID, InputName: binding.InputName, ValidateOnly: rc.ValidateOnly,
-			})
+		if r.secretResolve == nil || secrets.IsInternalID(binding.SecretID) {
+			return &MCPSecretResolutionError{
+				RuntimeName: definition.RuntimeName, InputName: binding.InputName, cause: ErrMCPSecretResolution,
+			}
 		}
+		value, err := r.secretResolve(ctx, MCPSecretRequest{
+			SecretID: binding.SecretID, WorkspaceID: rc.WorkspaceID, TaskID: rc.TaskID, SessionID: rc.SessionID,
+			AutomationRunID: rc.AutomationRunID, DefinitionID: definition.ID, InputName: binding.InputName, ValidateOnly: rc.ValidateOnly,
+		})
 		if err != nil {
 			return &MCPSecretResolutionError{RuntimeName: definition.RuntimeName, InputName: binding.InputName, cause: err}
 		}

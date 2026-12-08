@@ -86,7 +86,7 @@ func TestOrgReviewPostgresWorkspaceDeletionSurvivesConcurrentEdits(t *testing.T)
 				req.Name = &name
 			}
 			done := make(chan error, 1)
-			go func() { done <- store.UpdateOrg(ctx, secret.ID, "tenant", req, merge) }()
+			go func() { _, updateErr := store.UpdateOrg(ctx, secret.ID, "tenant", req, merge); done <- updateErr }()
 			var completed bool
 			require.Eventually(t, func() bool {
 				select {
@@ -199,11 +199,11 @@ func (s orgReviewListStore) ListOrg(ctx context.Context, tenant string) ([]*Secr
 	}
 	return rows, err
 }
-func (s orgReviewListStore) GetOrg(ctx context.Context, id, tenant string) (*Secret, error) {
+func (s orgReviewListStore) GetOrg(ctx context.Context, id, tenant string, checks ...func(*Secret) error) (*Secret, error) {
 	if s.getErr != nil {
 		return nil, s.getErr
 	}
-	return s.sqliteStore.GetOrg(ctx, id, tenant)
+	return s.sqliteStore.GetOrg(ctx, id, tenant, checks...)
 }
 
 // @covers AC-WORKSPACES-ORG-SECRETS-002.4

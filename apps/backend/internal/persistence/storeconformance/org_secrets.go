@@ -40,7 +40,8 @@ func orgSecretAction() apiAction {
 			return err
 		}
 		name := "updated-org-" + id
-		return store.UpdateOrg(s.Context, id, "conformance-org", &secrets.UpdateSecretRequest{Name: &name}, nil)
+		_, err = store.UpdateOrg(s.Context, id, "conformance-org", &secrets.UpdateSecretRequest{Name: &name}, nil)
+		return err
 	}
 	action.delete = func(s testconformance.ScenarioContext, id string) error {
 		store, err := orgSecretStore(s)

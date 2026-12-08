@@ -1,6 +1,6 @@
 ---
 created: 2026-12-08
-status: done
+status: in_progress
 requirements:
   - REQ-WORKSPACES-ORG-SECRETS-001
   - REQ-WORKSPACES-ORG-SECRETS-002
@@ -159,6 +159,8 @@ Execute sequentially by default. Dependency waves describe prerequisites and do 
 | 6 | [AI review remediation](task-06-review-remediation.md) | 01-05 | Verified inline/grouped findings, additive PR update and current-head review evidence |
 | 7 | [Recovery and tenant provisioning review fixes](task-07-review-edge-cases.md) | 06 | Dynamic candidate recovery, serialized first-admin provisioning and reproducible command records |
 | 8 | [Current main integration](task-08-main-integration.md) | 07 | Additive catalog merge, current operator membership and integrated verification |
+| 9 | [Git environment preflight](task-09-git-preflight.md) | 08 | Selected-reference proof without empty-value Git parsing |
+| 10 | [Atomic authorization and write responses](task-10-atomic-review-boundaries.md) | 09 | Coherent policy decisions, atomic management results and preserved-reference fencing |
 
 Implementation and local acceptance work for tasks 01–05 are complete under the explicit Ship request. Required broad commands were attempted; their failures, incomplete coverage, and affected-suite substitute evidence are recorded below and in task 05. The primary session owns integration and shared artifact updates.
 
@@ -210,3 +212,5 @@ The second completed AI review is scoped in task 07. Local task 06 evidence rema
 Current main advanced during review; task 08 records conflict resolution and compatibility verification against `6d1c5df7`. Earlier pinned-baseline results remain historical.
 
 Task 08 locally reconciles current main and verifies the integrated owner/race, upgrade/conformance and typecheck paths. Plan status describes local implementation scope; exact-head hosted review and maintainer CI remain external follow-through.
+
+Overall acceptance remains in progress: canonical integrated E2E and upstream draft acceptance are incomplete. Completed local remediation checks do not close those conditions.

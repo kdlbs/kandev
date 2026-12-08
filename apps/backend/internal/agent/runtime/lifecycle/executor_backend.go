@@ -857,6 +857,9 @@ type ExecutorCreateRequest struct {
 	// environment for reusable managed npm repairs. Empty disables reuse.
 	ManagedRuntimeInstallerEnvDigest string
 	ManagedRuntimeOwnerUserID        string
+	LaunchActorUserID                string
+	LaunchActorSynthetic             bool
+	CopilotAppGrantID                string
 	ManagedRuntimeFamily             managedruntime.OpenCodeFamily
 	ManagedRuntimeSource             managedruntime.OpenCodeSource
 	NativeRuntimeVersion             string
@@ -1152,6 +1155,9 @@ func (ri *ExecutorInstance) ToAgentExecution(req *ExecutorCreateRequest) *AgentE
 		ReplacesNativeConversation:       req.ReplacesNativeConversation,
 		ManagedRuntimeInstallerEnvDigest: req.ManagedRuntimeInstallerEnvDigest,
 		ManagedRuntimeOwnerUserID:        req.ManagedRuntimeOwnerUserID,
+		LaunchActorUserID:                req.LaunchActorUserID,
+		LaunchActorSynthetic:             req.LaunchActorSynthetic,
+		CopilotAppGrantID:                req.CopilotAppGrantID,
 		RuntimeName:                      ri.RuntimeName,
 		attachedExistingCompute:          ri.ReusedWorkspace,
 		Status:                           v1.AgentStatusRunning,

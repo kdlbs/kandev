@@ -1462,8 +1462,11 @@ func (m *Manager) prepareExecutionEnvironment(
 	profileInfo *AgentProfileInfo,
 ) (*executionEnvironmentPreparation, error) {
 	officeAgentProfileID := workspaceOfficeAgentProfileID(info)
+	launchActor, launchSynthetic := launchActorIdentity(ctx)
 	managedReq := &LaunchRequest{
 		TaskID:                    taskID,
+		LaunchActorUserID:         launchActor,
+		LaunchActorSynthetic:      launchSynthetic,
 		WorkspaceID:               info.WorkspaceID,
 		ManagedRuntimeOwnerUserID: m.managedRuntimeWorkspaceOwnerUserID(ctx, info),
 		SessionID:                 info.SessionID,

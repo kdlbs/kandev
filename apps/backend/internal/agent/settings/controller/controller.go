@@ -95,6 +95,8 @@ type Controller struct {
 	copilotPluginKey               []byte
 	copilotPluginRandom            io.Reader
 	hostUtility                    hostUtilityProvider
+	copilotGrantProbe              CopilotGrantProbeResolver
+	workspaceAuthorizer            func(context.Context, string) error
 	jobStore                       *JobStore
 	updateJobStore                 *AgentUpdateJobStore
 	runtimeUpdater                 RuntimeUpdater

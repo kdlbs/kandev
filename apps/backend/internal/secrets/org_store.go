@@ -27,13 +27,14 @@ const (
 
 // OrgSecretStore deliberately excludes ordinary personal Get and Reveal.
 // The update callback merges visible edits with the locked eligibility snapshot.
+// Snapshot checks hold the secret lock and require independent authority-read connections.
 type OrgSecretStore interface {
 	CreateOrg(context.Context, *SecretWithValue, ...func(context.Context) error) error
-	GetOrg(context.Context, string, string) (*Secret, error)
+	GetOrg(context.Context, string, string, ...func(*Secret) error) (*Secret, error)
 	RevealOrg(context.Context, string, string) (string, error)
-	RevealOrgSnapshot(context.Context, string, string) (*Secret, string, error)
-	UpdateOrg(context.Context, string, string, *UpdateSecretRequest, func([]string) ([]string, error)) error
-	DeleteOrg(context.Context, string, string) error
+	RevealOrgSnapshot(context.Context, string, string, ...func(*Secret) error) (*Secret, string, error)
+	UpdateOrg(context.Context, string, string, *UpdateSecretRequest, func([]string) ([]string, error), ...func(*Secret) error) (*Secret, error)
+	DeleteOrg(context.Context, string, string, ...func(*Secret) error) error
 	ListOrg(context.Context, string) ([]*SecretListItem, error)
 	ListOrgUses(context.Context, string, string, int) ([]*SharedSecretUse, error)
 	AssignOrgSecretsWithoutOrg(context.Context, string) (int64, error)
@@ -113,8 +114,12 @@ func getOrgMetadata(ctx context.Context, q sqlx.QueryerContext, rebind func(stri
 	return &v, err
 }
 
-func (s *sqliteStore) GetOrg(ctx context.Context, id, orgID string) (*Secret, error) {
-	return getOrgMetadata(ctx, s.ro, s.ro.Rebind, id, orgID)
+func (s *sqliteStore) GetOrg(ctx context.Context, id, orgID string, checks ...func(*Secret) error) (*Secret, error) {
+	if len(checks) == 0 {
+		return getOrgMetadata(ctx, s.ro, s.ro.Rebind, id, orgID)
+	}
+	v, _, err := s.readOrgSnapshot(ctx, id, orgID, false, checks)
+	return v, err
 }
 
 func (s *sqliteStore) RevealOrg(ctx context.Context, id, orgID string) (string, error) {
@@ -142,7 +147,43 @@ func (s *sqliteStore) replaceOrgEligibility(ctx context.Context, tx *sqlx.Tx, id
 	return nil
 }
 
-func (s *sqliteStore) UpdateOrg(ctx context.Context, id, orgID string, req *UpdateSecretRequest, merge func([]string) ([]string, error)) error {
+func (s *sqliteStore) UpdateOrg(ctx context.Context, id, orgID string, req *UpdateSecretRequest, merge func([]string) ([]string, error), checks ...func(*Secret) error) (*Secret, error) {
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err = s.lockOrgSecret(ctx, tx, id); err != nil {
+		return nil, err
+	}
+	v, err := getOrgMetadata(ctx, tx, s.db.Rebind, id, orgID)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := s.orgUpdateEligibility(ctx, tx, v, req, merge)
+	if err != nil {
+		return nil, err
+	}
+	v.AllowedWorkspaceIDs = ids
+	if err = checkOrgSnapshot(v, checks); err != nil {
+		return nil, err
+	}
+	if err = s.writeOrgUpdate(ctx, tx, v, req); err != nil {
+		return nil, err
+	}
+
+	if req.AllowedWorkspaceIDs != nil || req.AccessPolicy != nil || merge != nil {
+		if err = s.replaceOrgEligibility(ctx, tx, id, ids); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.Commit(); err != nil {
+		return nil, err
+	}
+	return v, nil
+}
+
+func (s *sqliteStore) DeleteOrg(ctx context.Context, id, orgID string, checks ...func(*Secret) error) error {
 	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return err
@@ -155,29 +196,7 @@ func (s *sqliteStore) UpdateOrg(ctx context.Context, id, orgID string, req *Upda
 	if err != nil {
 		return err
 	}
-	ids, err := s.orgUpdateEligibility(ctx, tx, v, req, merge)
-	if err != nil {
-		return err
-	}
-	if err = s.writeOrgUpdate(ctx, tx, v, req); err != nil {
-		return err
-	}
-
-	if req.AllowedWorkspaceIDs != nil || req.AccessPolicy != nil || merge != nil {
-		if err = s.replaceOrgEligibility(ctx, tx, id, ids); err != nil {
-			return err
-		}
-	}
-	return tx.Commit()
-}
-
-func (s *sqliteStore) DeleteOrg(ctx context.Context, id, orgID string) error {
-	tx, err := s.db.BeginTxx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	if err = s.lockOrgSecret(ctx, tx, id); err != nil {
+	if err = checkOrgSnapshot(v, checks); err != nil {
 		return err
 	}
 	result, err := tx.ExecContext(ctx, s.db.Rebind(`DELETE FROM secrets WHERE id=? AND org_id=? AND owner_kind='org'`), id, orgID)
@@ -264,8 +283,12 @@ func (s *sqliteStore) DeleteOrgSecrets(ctx context.Context, orgID string) error 
 	return tx.Commit()
 }
 
-// RevealOrgSnapshot keeps policy, eligibility and plaintext on the same serialized revision.
-func (s *sqliteStore) RevealOrgSnapshot(ctx context.Context, id, orgID string) (*Secret, string, error) {
+// RevealOrgSnapshot keeps policy stable while checking current authority.
+func (s *sqliteStore) RevealOrgSnapshot(ctx context.Context, id, orgID string, checks ...func(*Secret) error) (*Secret, string, error) {
+	return s.readOrgSnapshot(ctx, id, orgID, true, checks)
+}
+
+func (s *sqliteStore) readOrgSnapshot(ctx context.Context, id, orgID string, reveal bool, checks []func(*Secret) error) (*Secret, string, error) {
 	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return nil, "", err
@@ -278,18 +301,36 @@ func (s *sqliteStore) RevealOrgSnapshot(ctx context.Context, id, orgID string) (
 	if err != nil {
 		return nil, "", err
 	}
-	var ciphertext, nonce []byte
-	if err = tx.QueryRowContext(ctx, s.db.Rebind(`SELECT encrypted_value,nonce FROM secrets WHERE id=? AND org_id=? AND owner_kind='org'`), id, orgID).Scan(&ciphertext, &nonce); err != nil {
-		return nil, "", err
+	value := ""
+	if reveal {
+		var ciphertext, nonce []byte
+		if err = tx.QueryRowContext(ctx, s.db.Rebind(`SELECT encrypted_value,nonce FROM secrets WHERE id=? AND org_id=? AND owner_kind='org'`), id, orgID).Scan(&ciphertext, &nonce); err != nil {
+			return nil, "", err
+		}
+		decrypted, e := Decrypt(ciphertext, nonce, s.crypto.Key())
+		if e != nil {
+			return nil, "", e
+		}
+		value = string(decrypted)
 	}
-	value, err := Decrypt(ciphertext, nonce, s.crypto.Key())
-	if err != nil {
+	if err = checkOrgSnapshot(v, checks); err != nil {
 		return nil, "", err
 	}
 	if err = tx.Commit(); err != nil {
 		return nil, "", err
 	}
-	return v, string(value), nil
+	return v, value, nil
+}
+
+func checkOrgSnapshot(v *Secret, checks []func(*Secret) error) error {
+	for _, check := range checks {
+		if check != nil {
+			if err := check(v); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // IsOrgSecretID classifies a missing org reference; it never grants authority.
@@ -307,7 +348,8 @@ func (s *sqliteStore) ListOrgUses(ctx context.Context, id, orgID string, limit i
 
 func (s *sqliteStore) lockOrgSecret(ctx context.Context, tx *sqlx.Tx, id string) error {
 	if !dialect.IsPostgres(s.db.DriverName()) {
-		return nil
+		_, err := tx.ExecContext(ctx, `UPDATE secrets SET org_id=org_id WHERE 1=0`)
+		return err
 	}
 	_, err := tx.ExecContext(ctx, s.db.Rebind(`SELECT pg_advisory_xact_lock(hashtextextended(?,0))`), "org-secret:"+id)
 	return err
@@ -358,28 +400,23 @@ func (s *sqliteStore) orgUpdateEligibility(ctx context.Context, tx *sqlx.Tx, v *
 	return ids, nil
 }
 func (s *sqliteStore) writeOrgUpdate(ctx context.Context, tx *sqlx.Tx, v *Secret, req *UpdateSecretRequest) error {
-	var err error
-	var result sql.Result
+	query := `UPDATE secrets SET name=?,access_policy=?,updated_at=?`
+	args := []any{v.Name, v.AccessPolicy, time.Now().UTC()}
 	if req.Value != nil {
-		ciphertext, nonce, e := Encrypt([]byte(*req.Value), s.crypto.Key())
-		if e != nil {
-			return e
+		ciphertext, nonce, err := Encrypt([]byte(*req.Value), s.crypto.Key())
+		if err != nil {
+			return err
 		}
-		result, err = tx.ExecContext(ctx, s.db.Rebind(`UPDATE secrets SET name=?,access_policy=?,encrypted_value=?,nonce=?,updated_at=? WHERE id=? AND org_id=? AND owner_kind='org'`), v.Name, v.AccessPolicy, ciphertext, nonce, time.Now().UTC(), v.ID, v.OrgID)
-	} else {
-		result, err = tx.ExecContext(ctx, s.db.Rebind(`UPDATE secrets SET name=?,access_policy=?,updated_at=? WHERE id=? AND org_id=? AND owner_kind='org'`), v.Name, v.AccessPolicy, time.Now().UTC(), v.ID, v.OrgID)
+		query += `,encrypted_value=?,nonce=?`
+		args = append(args, ciphertext, nonce)
 	}
-	if err != nil {
-		return err
-	}
-	count, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if count == 0 {
+	query += ` WHERE id=? AND org_id=? AND owner_kind='org' RETURNING updated_at`
+	args = append(args, v.ID, v.OrgID)
+	err := tx.QueryRowContext(ctx, s.db.Rebind(query), args...).Scan(&v.UpdatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}
-	return nil
+	return err
 }
 
 func (s *sqliteStore) lockOrgTenant(ctx context.Context, tx *sqlx.Tx, orgID string) error {

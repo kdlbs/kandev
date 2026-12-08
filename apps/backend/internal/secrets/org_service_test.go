@@ -92,9 +92,12 @@ func testOrgSecretPolicyMatrix(t *testing.T) {
 				if wid == "hidden" {
 					want = false
 				}
-				_, err = svc.ResolveOrgValue(orgContext(role, "tenant"), WorkspaceSecretUse{ValidateOnly: true}, item.ID, wid)
-				if (err == nil) != want {
-					t.Errorf("policy=%s role=%s workspace=%s err=%v want=%t", policy, role, wid, err, want)
+				value, resolveErr := svc.ResolveOrgValue(orgContext(role, "tenant"), WorkspaceSecretUse{ValidateOnly: true, TaskID: "task"}, item.ID, wid)
+				if value != "" {
+					t.Error("validation returned an executable value")
+				}
+				if (resolveErr == nil) != want {
+					t.Errorf("policy=%s role=%s workspace=%s err=%v want=%t", policy, role, wid, resolveErr, want)
 				}
 			}
 		}
@@ -330,8 +333,12 @@ func TestOrgSecretRejectsFieldsOnPersonalAndShared(t *testing.T) {
 	if _, err = svc.UpdateForWorkspace(ctx, p.ID, "allowed", &UpdateSecretRequest{AllowedWorkspaceIDs: &ids}); err == nil {
 		t.Error("personal workspace accepted org field")
 	}
-	if _, err = svc.Copy(ctx, p.ID, "allowed", &CopySecretRequest{Scope: ScopeGlobal}); err != nil && errors.Is(err, ErrOrgSecretNotPermitted) {
-		t.Errorf("personal copy changed: %v", err)
+	copied, err := svc.Copy(ctx, p.ID, "allowed", &CopySecretRequest{Scope: ScopeGlobal})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if copied.OwnerKind != OwnerKindUser || copied.Scope != ScopeGlobal {
+		t.Fatalf("unexpected personal copy: %+v", copied)
 	}
 }
 

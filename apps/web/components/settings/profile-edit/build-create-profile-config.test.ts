@@ -74,4 +74,36 @@ describe("buildRemoteProfileConfig", () => {
       auth_mode: "executor",
     });
   });
+
+  it("writes an applied proxy binding with explicit managed auth", () => {
+    const config = buildRemoteProfileConfig(
+      input({
+        authMode: "executor",
+        llmProxyBindings: {
+          "codex-acp": {
+            mode: "a2",
+            credentials: [
+              {
+                routeId: "/openai",
+                authKind: "authorization_bearer",
+                source: "secret",
+                secretId: "secret-1",
+                handleId: "",
+                workspaceId: "",
+              },
+            ],
+          },
+        },
+      }),
+    );
+
+    expect(config.auth_mode).toBe("managed");
+    expect(config.llm_proxy_bindings).toBe(
+      '{"codex-acp":{"mode":"a2","credentials":[{"route_id":"/openai","auth_kind":"authorization_bearer","secret_id":"secret-1"}]}}',
+    );
+  });
+
+  it("omits the proxy key for an empty create draft", () => {
+    expect(buildRemoteProfileConfig(input()).llm_proxy_bindings).toBeUndefined();
+  });
 });

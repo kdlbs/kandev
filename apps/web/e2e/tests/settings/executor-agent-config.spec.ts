@@ -3,6 +3,10 @@ import path from "node:path";
 import { expect, test } from "../../fixtures/test-base";
 import { waitForHttp } from "../../helpers/causal-waits";
 import {
+  interceptLLMProxyCatalog,
+  waitForLLMProxyCatalogAdapter,
+} from "../../helpers/llm-proxy-catalog";
+import {
   MOCK_CODEX_CONFIG_BUNDLE_ID,
   portableConfigInfo,
   portableConfigSection,
@@ -398,6 +402,217 @@ test.describe("SSH profile creation auth mode", () => {
       expect(profilePayloads.at(-1)?.config?.auth_mode).toBe("managed");
     } finally {
       await release();
+    }
+  });
+});
+
+test.describe("LLM proxy bindings", () => {
+  test("saves a qualified ordinary binding and clears it on mode switch", async ({
+    apiClient,
+    backend,
+    testPage,
+  }) => {
+    await backend.restart({ KANDEV_MOCK_PROVIDERS: "codex-acp" });
+    const secret = await apiClient.createSecret("E2E LLM proxy key", "e2e-upstream-value");
+    const executor = await apiClient.createExecutor("E2E LLM proxy executor", "local_docker");
+    const profile = await apiClient.createExecutorProfile(executor.id, {
+      name: "E2E LLM proxy profile",
+      config: {},
+      prepare_script: "",
+      cleanup_script: "",
+      env_vars: [],
+    });
+    await waitForLLMProxyCatalogAdapter(testPage, "codex-acp");
+    await interceptLLMProxyCatalog(testPage, { agentId: "codex-acp", qualified: true });
+
+    try {
+      await testPage.goto(`/settings/executors/${profile.id}`);
+      await testPage.getByRole("radio", { name: MANAGED_MODE }).check();
+      await testPage.getByRole("button", { name: /Mock Codex/ }).click();
+      await testPage.getByRole("button", { name: "Configure LLM proxy" }).click();
+
+      const editor = testPage.getByTestId("llm-proxy-binding-editor");
+      await expect(editor).toBeVisible();
+      await editor.getByRole("combobox", { name: "Workspace" }).click();
+      await testPage.getByRole("option", { name: "Global" }).click();
+      await editor.getByRole("combobox", { name: "Secret" }).click();
+      await testPage.getByRole("option", { name: secret.name }).click();
+      await editor.getByRole("button", { name: "Apply" }).click();
+
+      const floatingSave = testPage.getByTestId("settings-floating-save");
+      const saveResponse = waitForHttp(
+        testPage,
+        "PATCH",
+        /^\/api\/v1\/executors\/[^/]+\/profiles\/[^/]+$/,
+        { predicate: (response) => response.ok() },
+      );
+      await floatingSave.getByRole("button", { name: "Save changes" }).click();
+      const payload = (await saveResponse).request().postDataJSON();
+      expect(payload.config.auth_mode).toBe("managed");
+      const bindings = JSON.parse(payload.config.llm_proxy_bindings);
+      expect(bindings["codex-acp"]).toEqual({
+        mode: "a1_static",
+        credentials: [
+          {
+            route_id: "/openai",
+            auth_kind: "authorization_bearer",
+            secret_id: secret.id,
+          },
+        ],
+      });
+
+      await testPage.reload();
+      await testPage.getByRole("button", { name: /Mock Codex/ }).click();
+      await expect(
+        testPage.getByTestId("llm-proxy-row-codex-acp").getByText("Configured", { exact: true }),
+      ).toBeVisible();
+
+      await testPage.getByRole("radio", { name: EXECUTOR_MODE }).click();
+      await expect(testPage.getByTestId("llm-proxy-conflict-confirmation")).toBeVisible();
+      await testPage.getByTestId("llm-proxy-conflict-confirm").click();
+      const clearResponse = waitForHttp(
+        testPage,
+        "PATCH",
+        /^\/api\/v1\/executors\/[^/]+\/profiles\/[^/]+$/,
+        { predicate: (response) => response.ok() },
+      );
+      await floatingSave.getByRole("button", { name: "Save changes" }).click();
+      const clearPayload = (await clearResponse).request().postDataJSON();
+      expect(clearPayload.config.auth_mode).toBe("executor");
+      expect(clearPayload.config.llm_proxy_bindings).toBe("{}");
+    } finally {
+      await apiClient.deleteExecutor(executor.id).catch(() => {});
+      await backend.restart();
+    }
+  });
+
+  test("creates a local Docker profile with a qualified binding", async ({
+    apiClient,
+    backend,
+    testPage,
+  }) => {
+    let profileId: string | null = null;
+
+    try {
+      await backend.restart({ KANDEV_MOCK_PROVIDERS: "codex-acp" });
+      const secret = await apiClient.createSecret("E2E create proxy key", "create-upstream-value");
+      await testPage.route("**/api/v1/docker/build", async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/x-ndjson",
+          body: JSON.stringify({ stream: "Successfully built\n" }) + "\n",
+        });
+      });
+      await waitForLLMProxyCatalogAdapter(testPage, "codex-acp");
+      await interceptLLMProxyCatalog(testPage, { agentId: "codex-acp", qualified: true });
+      await testPage.goto("/settings/executors/new/local_docker");
+      await expect(testPage.locator("#profile-name")).toHaveValue("Docker");
+      await testPage.getByRole("button", { name: "Use defaults" }).click();
+      await testPage.getByRole("button", { name: "Build Image" }).click();
+      await expect(testPage.getByText("Success", { exact: true })).toBeVisible();
+
+      await testPage.getByRole("radio", { name: MANAGED_MODE }).check();
+      await testPage.getByRole("button", { name: /Mock Codex/ }).click();
+      await testPage.getByRole("button", { name: "Configure LLM proxy" }).click();
+      const editor = testPage.getByTestId("llm-proxy-binding-editor");
+      await editor.getByRole("combobox", { name: "Workspace" }).click();
+      await testPage.getByRole("option", { name: "Global" }).click();
+      await editor.getByRole("combobox", { name: "Secret" }).click();
+      await testPage.getByRole("option", { name: secret.name }).click();
+      await editor.getByRole("button", { name: "Apply" }).click();
+
+      const created = waitForHttp(testPage, "POST", /^\/api\/v1\/executors\/[^/]+\/profiles$/);
+      await testPage
+        .getByTestId("settings-floating-save")
+        .getByRole("button", { name: "Save changes" })
+        .click();
+      const payload = (await created).request().postDataJSON();
+      expect(payload.config.auth_mode).toBe("managed");
+      const bindings = JSON.parse(payload.config.llm_proxy_bindings);
+      expect(bindings["codex-acp"].credentials[0]).toMatchObject({
+        route_id: "/openai",
+        secret_id: secret.id,
+      });
+      const response = await created;
+      expect(response.ok()).toBe(true);
+      const createdProfile = await response.json();
+      expect(createdProfile.id).toBeTruthy();
+      profileId = createdProfile.id;
+      const persisted = await apiClient.getExecutorProfile(
+        createdProfile.executor_id,
+        createdProfile.id,
+      );
+      expect(
+        JSON.parse(persisted.config.llm_proxy_bindings)["codex-acp"].credentials[0],
+      ).toMatchObject({
+        route_id: "/openai",
+        secret_id: secret.id,
+      });
+      await expect(testPage).toHaveURL(/\/settings\/executors\/[^/]+$/);
+    } finally {
+      if (profileId) await apiClient.deleteExecutorProfile(profileId).catch(() => {});
+      await backend.restart();
+    }
+  });
+
+  test("offers retry when discovery fails with no saved binding", async ({
+    apiClient,
+    testPage,
+  }) => {
+    const executor = await apiClient.createExecutor("E2E proxy discovery failure", "local_docker");
+    const profile = await apiClient.createExecutorProfile(executor.id, {
+      name: "E2E proxy discovery profile",
+      config: {},
+      prepare_script: "",
+      cleanup_script: "",
+      env_vars: [],
+    });
+    await testPage.route("**/api/v1/llm-proxy/catalog", (route) =>
+      route.fulfill({ status: 503, json: { error: "catalog unavailable" } }),
+    );
+    try {
+      await testPage.goto(`/settings/executors/${profile.id}`);
+      await testPage.getByRole("radio", { name: MANAGED_MODE }).check();
+      const notice = testPage
+        .getByRole("alert")
+        .filter({ hasText: /route discovery is unavailable/i });
+      await expect(notice).toBeVisible();
+      const retry = notice.getByRole("button", { name: "Retry" });
+      await expect(retry).toHaveCount(1);
+      await expect(retry).toBeVisible();
+    } finally {
+      await apiClient.deleteExecutor(executor.id).catch(() => {});
+    }
+  });
+
+  test("keeps Configure unavailable for an unqualified adapter", async ({
+    apiClient,
+    backend,
+    testPage,
+  }) => {
+    await backend.restart({ KANDEV_MOCK_PROVIDERS: "codex-acp" });
+    const executor = await apiClient.createExecutor("E2E LLM proxy unqualified", "local_docker");
+    const profile = await apiClient.createExecutorProfile(executor.id, {
+      name: "E2E LLM proxy unqualified profile",
+      config: {},
+      prepare_script: "",
+      cleanup_script: "",
+      env_vars: [],
+    });
+    await waitForLLMProxyCatalogAdapter(testPage, "codex-acp");
+    await interceptLLMProxyCatalog(testPage, { agentId: "codex-acp", qualified: false });
+
+    try {
+      await testPage.goto(`/settings/executors/${profile.id}`);
+      await testPage.getByRole("radio", { name: MANAGED_MODE }).check();
+      await testPage.getByRole("button", { name: /Mock Codex/ }).click();
+      const row = testPage.getByTestId("llm-proxy-row-codex-acp");
+      await expect(row).toContainText("unavailable until this agent adapter is qualified");
+      await expect(row.getByRole("button", { name: "Configure LLM proxy" })).toHaveCount(0);
+      await expect(testPage.getByTestId("settings-floating-save")).toBeVisible();
+    } finally {
+      await apiClient.deleteExecutor(executor.id).catch(() => {});
+      await backend.restart();
     }
   });
 });

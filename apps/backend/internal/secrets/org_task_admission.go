@@ -29,12 +29,8 @@ func (s *Service) AuthorizeOrgSecretTaskUse(ctx context.Context, taskID, userID,
 		if storeErr != nil {
 			return storeErr
 		}
-		secret, getErr := store.GetOrg(ctx, use.SecretID, identity.OrgID)
+		_, getErr := store.GetOrg(ctx, use.SecretID, identity.OrgID, s.orgUseCheck(ctx, workspaceID, userID))
 		if getErr != nil {
-			return ErrOrgSecretNotPermitted
-		}
-		allowed, policyErr := s.OrgSecretUsable(ctx, secret, workspaceID, userID)
-		if policyErr != nil || !allowed {
 			return ErrOrgSecretNotPermitted
 		}
 		checked[use.SecretID] = true

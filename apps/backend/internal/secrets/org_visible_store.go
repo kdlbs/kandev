@@ -19,7 +19,7 @@ func (s *UserVisibleStore) CreateOrg(ctx context.Context, v *SecretWithValue, va
 	}
 	return store.CreateOrg(ctx, v, validate...)
 }
-func (s *UserVisibleStore) GetOrg(ctx context.Context, id, orgID string) (*Secret, error) {
+func (s *UserVisibleStore) GetOrg(ctx context.Context, id, orgID string, checks ...func(*Secret) error) (*Secret, error) {
 	if IsInternalID(id) {
 		return nil, ErrNotFound
 	}
@@ -27,7 +27,7 @@ func (s *UserVisibleStore) GetOrg(ctx context.Context, id, orgID string) (*Secre
 	if err != nil {
 		return nil, err
 	}
-	return store.GetOrg(ctx, id, orgID)
+	return store.GetOrg(ctx, id, orgID, checks...)
 }
 func (s *UserVisibleStore) RevealOrg(ctx context.Context, id, orgID string) (string, error) {
 	if IsInternalID(id) {
@@ -39,17 +39,17 @@ func (s *UserVisibleStore) RevealOrg(ctx context.Context, id, orgID string) (str
 	}
 	return store.RevealOrg(ctx, id, orgID)
 }
-func (s *UserVisibleStore) UpdateOrg(ctx context.Context, id, orgID string, req *UpdateSecretRequest, merge func([]string) ([]string, error)) error {
+func (s *UserVisibleStore) UpdateOrg(ctx context.Context, id, orgID string, req *UpdateSecretRequest, merge func([]string) ([]string, error), checks ...func(*Secret) error) (*Secret, error) {
 	if IsInternalID(id) {
-		return ErrNotFound
+		return nil, ErrNotFound
 	}
 	store, err := s.orgStorage()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return store.UpdateOrg(ctx, id, orgID, req, merge)
+	return store.UpdateOrg(ctx, id, orgID, req, merge, checks...)
 }
-func (s *UserVisibleStore) DeleteOrg(ctx context.Context, id, orgID string) error {
+func (s *UserVisibleStore) DeleteOrg(ctx context.Context, id, orgID string, checks ...func(*Secret) error) error {
 	if IsInternalID(id) {
 		return ErrNotFound
 	}
@@ -57,7 +57,7 @@ func (s *UserVisibleStore) DeleteOrg(ctx context.Context, id, orgID string) erro
 	if err != nil {
 		return err
 	}
-	return store.DeleteOrg(ctx, id, orgID)
+	return store.DeleteOrg(ctx, id, orgID, checks...)
 }
 func (s *UserVisibleStore) ListOrg(ctx context.Context, orgID string) ([]*SecretListItem, error) {
 	store, err := s.orgStorage()
@@ -82,7 +82,7 @@ func (s *UserVisibleStore) DeleteOrgSecrets(ctx context.Context, orgID string) e
 	return store.DeleteOrgSecrets(ctx, orgID)
 }
 
-func (s *UserVisibleStore) RevealOrgSnapshot(ctx context.Context, id, orgID string) (*Secret, string, error) {
+func (s *UserVisibleStore) RevealOrgSnapshot(ctx context.Context, id, orgID string, checks ...func(*Secret) error) (*Secret, string, error) {
 	if IsInternalID(id) {
 		return nil, "", ErrNotFound
 	}
@@ -90,7 +90,7 @@ func (s *UserVisibleStore) RevealOrgSnapshot(ctx context.Context, id, orgID stri
 	if err != nil {
 		return nil, "", err
 	}
-	return store.RevealOrgSnapshot(ctx, id, orgID)
+	return store.RevealOrgSnapshot(ctx, id, orgID, checks...)
 }
 
 func (s *UserVisibleStore) ListOrgUses(ctx context.Context, id, orgID string, limit int) ([]*SharedSecretUse, error) {

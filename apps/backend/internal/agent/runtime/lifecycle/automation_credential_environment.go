@@ -165,38 +165,41 @@ func (m *Manager) resolveAutomationCredentialDefinitions(
 	definitions []runtimeenv.Definition,
 ) (secrets.SecretStore, error) {
 	visibleSecrets := secrets.NewUserVisibleStore(m.secretStore)
-	resolved, _, err := runtimeenv.Resolve(ctx, definitions, func(ctx context.Context, definition runtimeenv.Definition) (string, error) {
+	_, err := runtimeenv.Preflight(ctx, definitions, func(ctx context.Context, definition runtimeenv.Definition) (string, bool, error) {
 		if err := ctx.Err(); err != nil {
-			return "", err
+			return "", false, err
 		}
 		if secrets.IsOrgSecretID(definition.SecretID) {
-			return m.resolveOrgSecret(ctx, definition.SecretID, definition.Key, true)
+			_, err := m.resolveOrgSecret(ctx, definition.SecretID, definition.Key, true)
+			return "", false, err
 		}
 		if visibleSecrets == nil {
-			return "", ErrAutomationCredentialStorage
+			return "", false, ErrAutomationCredentialStorage
 		}
 		if definition.WorkspaceID != "" {
 			if m.secretRuntimeResolver != nil {
 				_, err := m.secretRuntimeResolver.ResolveWorkspaceValue(ctx, secrets.WorkspaceSecretUse{
 					EnvKey: definition.Key, ValidateOnly: true,
 				}, definition.SecretID, definition.WorkspaceID)
-				return "", err
+				return "", false, err
 			}
 			scoped, ok := visibleSecrets.(secrets.ScopedSecretStore)
 			if !ok {
-				return "", ErrAutomationCredentialStorage
+				return "", false, ErrAutomationCredentialStorage
 			}
-			return scoped.RevealForWorkspace(ctx, definition.SecretID, definition.WorkspaceID)
+			value, err := scoped.RevealForWorkspace(ctx, definition.SecretID, definition.WorkspaceID)
+			return value, true, err
 		}
 		if scoped, ok := visibleSecrets.(secrets.ScopedSecretStore); ok {
-			return scoped.RevealGlobal(ctx, definition.SecretID)
+			value, err := scoped.RevealGlobal(ctx, definition.SecretID)
+			return value, true, err
 		}
-		return visibleSecrets.Reveal(ctx, definition.SecretID)
+		value, err := visibleSecrets.Reveal(ctx, definition.SecretID)
+		return value, true, err
 	})
 	if err != nil {
 		return nil, automationCredentialEnvironmentError(err)
 	}
-	clear(resolved)
 	return visibleSecrets, nil
 }
 

@@ -102,6 +102,7 @@ describe("useSecrets workspace scope", () => {
     view.rerender({ workspaceId: "workspace-b" });
     expect(view.result.current.items).toEqual([]);
     expect(view.result.current.loaded).toBe(false);
+    expect(view.result.current.loading).toBe(true);
     expect(firstRequest.init?.signal?.aborted).toBe(true);
 
     await act(async () => {
@@ -118,5 +119,15 @@ describe("useSecrets workspace scope", () => {
       await second.promise;
     });
     await waitFor(() => expect(view.result.current.items[0]?.id).toBe("secret-b"));
+  });
+
+  it("reports a failed workspace read instead of an empty loaded list", async () => {
+    mockListSecrets.mockRejectedValueOnce(new Error("synthetic failure"));
+    const view = renderHook(() => useSecrets("workspace", "workspace-a"));
+
+    await waitFor(() => expect(view.result.current.loaded).toBe(true));
+    expect(view.result.current.items).toEqual([]);
+    expect(view.result.current.loading).toBe(false);
+    expect(view.result.current.error).toBe(true);
   });
 });
