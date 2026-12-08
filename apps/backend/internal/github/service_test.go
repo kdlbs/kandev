@@ -965,7 +965,7 @@ func TestSyncTaskPR_SecondIdenticalSyncNoEvent(t *testing.T) {
 	}
 }
 
-func TestSyncTaskPR_EquivalentRESTAndGraphQLStatusNoSecondEvent(t *testing.T) {
+func TestSyncTaskPR_GraphQLCoveragePublishesOnceAfterRESTSnapshot(t *testing.T) {
 	svc, store, eb := setupSyncTest(t)
 	ctx := context.Background()
 	createdAt := time.Date(2026, 8, 17, 10, 0, 0, 0, time.UTC)
@@ -1012,16 +1012,12 @@ func TestSyncTaskPR_EquivalentRESTAndGraphQLStatusNoSecondEvent(t *testing.T) {
 	raw.Reviews.Nodes = []reviewNode{{State: "APPROVED"}}
 	raw.Reviews.Nodes[0].Author.Login = "alice"
 	raw.Reviews.Nodes[0].SubmittedAt = updatedAt
-	raw.Commits.Nodes = []struct {
-		Commit struct {
-			StatusCheckRollup *struct {
-				State string `json:"state"`
-			} `json:"statusCheckRollup"`
-		} `json:"commit"`
-	}{{}}
-	raw.Commits.Nodes[0].Commit.StatusCheckRollup = &struct {
-		State string `json:"state"`
-	}{State: "SUCCESS"}
+	raw.Commits.Nodes = []batchedPRCommitNode{{
+		Commit: batchedPRCommit{
+			OID:               pr.HeadSHA,
+			StatusCheckRollup: &batchedStatusCheckRollup{State: "SUCCESS"},
+		},
+	}}
 	graphqlStatus := convertBatchedPRResult(raw, "owner", "repo", 1)
 	if graphqlStatus.ChecksState != restStatus.ChecksState {
 		t.Fatalf("GraphQL checks state = %q, REST = %q", graphqlStatus.ChecksState, restStatus.ChecksState)
@@ -1045,11 +1041,32 @@ func TestSyncTaskPR_EquivalentRESTAndGraphQLStatusNoSecondEvent(t *testing.T) {
 	if err := svc.SyncTaskPR(ctx, "t1", restStatus); err != nil {
 		t.Fatalf("REST sync: %v", err)
 	}
+	restRow, err := store.GetTaskPRByRepoAndNumber(ctx, "t1", "", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if restRow.InboxEvidence.Threads != nil || restRow.InboxEvidence.Queue != nil {
+		t.Fatal("REST must not attest missing thread/queue observations")
+	}
 	if err := svc.SyncTaskPR(ctx, "t1", graphqlStatus); err != nil {
 		t.Fatalf("GraphQL sync: %v", err)
 	}
-	if got := eb.publishedCount(); got != 1 {
-		t.Fatalf("equivalent REST and GraphQL snapshots published %d events, want 1", got)
+	observed, err := store.GetTaskPRByRepoAndNumber(ctx, "t1", "", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if observed.InboxEvidence.Threads == nil || observed.InboxEvidence.Queue == nil {
+		t.Fatal("GraphQL must publish newly observed thread/queue coverage")
+	}
+	// GraphQL adds observed queue/thread coverage beyond the REST summary.
+	if got := eb.publishedCount(); got != 2 {
+		t.Fatalf("new GraphQL coverage published %d events, want 2", got)
+	}
+	if err := svc.SyncTaskPR(ctx, "t1", restStatus); err != nil {
+		t.Fatalf("repeated REST sync: %v", err)
+	}
+	if got := eb.publishedCount(); got != 2 {
+		t.Fatalf("retained equivalent coverage published %d events, want 2", got)
 	}
 }
 

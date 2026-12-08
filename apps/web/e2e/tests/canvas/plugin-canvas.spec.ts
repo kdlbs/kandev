@@ -9,7 +9,9 @@ import {
   canvasHref,
   enableCanvasFeature,
   expectCanvasFrameFillsHost,
+  expectCanvasSearchShortcut,
   listCanvasReleases,
+  readCanvasFeature,
   removeCanvas,
   removeCanvasSource,
   seedCanvasWorkspacePreview,
@@ -21,6 +23,27 @@ import {
 test.use({ trace: "retain-on-failure" });
 
 test.describe("Plugin-backed canvases in the desktop task workbench", () => {
+  test("hides canvas routes and navigation after an explicit opt-out", async ({
+    testPage,
+    apiClient,
+    backend,
+    seedData,
+  }) => {
+    const restore = await backend.useEnv({ KANDEV_FEATURES_CANVASES: "false" });
+    try {
+      await testPage.goto(`/?workspaceId=${encodeURIComponent(seedData.workspaceId)}`);
+      await expect(testPage.getByTestId("kanban-board")).toBeVisible();
+      await expect(testPage.getByRole("button", { name: /canvases/i })).toHaveCount(0);
+      const response = await apiClient.rawRequest(
+        "GET",
+        `/api/v1/workspaces/${encodeURIComponent(seedData.workspaceId)}/canvases`,
+      );
+      expect(response.status).toBe(404);
+    } finally {
+      await restore();
+    }
+  });
+
   test("canvas setup opens the task dialog directly from the empty sidebar", async ({
     testPage,
     apiClient,
@@ -144,16 +167,19 @@ test.describe("Plugin-backed canvases in the desktop task workbench", () => {
   test("discovers and operates an owner-created task canvas from the workbench", async ({
     testPage,
     apiClient,
-    backend,
     seedData,
   }) => {
     test.setTimeout(150_000);
 
-    const releaseFeature = await enableCanvasFeature(backend, apiClient, seedData.workspaceId);
+    expect(await readCanvasFeature(apiClient)).toBe(true);
     let canvasId: string | undefined;
     let workspacePreview: Awaited<ReturnType<typeof seedCanvasWorkspacePreview>> | undefined;
     try {
       workspacePreview = await seedCanvasWorkspacePreview(apiClient, seedData);
+      await testPage.goto(`/t/${workspacePreview.workspaceTaskId}`);
+      await expect(
+        testPage.getByText("E2E Canvas Workspace Preview Task", { exact: true }).first(),
+      ).toBeVisible();
       const seeded = await seedTaskCanvas(testPage, apiClient, seedData, false, {
         foreignWorkspaceId: workspacePreview.foreignWorkspaceId,
       });
@@ -278,6 +304,11 @@ test.describe("Plugin-backed canvases in the desktop task workbench", () => {
       await testPage.keyboard.press("Escape");
       const fixture = testPage.frameLocator('iframe[title="E2E Plugin Canvas"]');
       await expect(fixture.getByTestId("canvas-fixture-script")).toHaveText("inline-ready");
+      await expectCanvasSearchShortcut(testPage, fixture, "Meta+k");
+      await expectCanvasSearchShortcut(testPage, fixture, "Meta+p");
+      await fixture.getByRole("textbox", { name: "Note" }).press("Meta+Shift+k");
+      await expect(testPage.getByPlaceholder("Search for files...")).toBeFocused();
+      await testPage.keyboard.press("Escape");
       await expect(fixture.getByTestId("canvas-fixture-appearance-mode")).toHaveText("light");
       await expect(fixture.getByTestId("canvas-fixture-appearance-color-scheme")).toHaveText(
         "light",
@@ -384,10 +415,27 @@ test.describe("Plugin-backed canvases in the desktop task workbench", () => {
       await expect
         .poll(() => fixture.getByTestId("canvas-fixture-appearance-background").textContent())
         .not.toBe(lightBackground);
+
+      // @covers AC-CANVASES-KEYBOARD-002.4
+      const holdModifier = process.platform === "darwin" ? "Meta" : "Control";
+      await fixture.getByRole("textbox", { name: "Note" }).focus();
+      await testPage.keyboard.down(holdModifier);
+      await testPage.keyboard.press("Space");
+      const switcher = testPage.getByTestId("recent-task-switcher");
+      await expect(switcher).toBeVisible();
+      await expect(switcher.locator(":focus")).toHaveCount(1);
+      const priorTask = switcher.getByTestId(
+        `recent-task-switcher-item-${workspacePreview.workspaceTaskId}`,
+      );
+      await expect(priorTask).toHaveAttribute("data-selected", "true");
+      await testPage.keyboard.up(holdModifier);
+      await expect(switcher).toBeHidden();
+      await expect(testPage).toHaveURL(
+        new RegExp(`/t/${workspacePreview.workspaceTaskId}(?:[?]|$)`),
+      );
     } finally {
       if (canvasId) await removeCanvas(apiClient, canvasId);
       await workspacePreview?.cleanup();
-      await releaseFeature();
     }
   });
 

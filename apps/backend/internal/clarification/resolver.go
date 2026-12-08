@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -63,6 +63,12 @@ type Resolution struct {
 type taskAccessAuthorizer interface {
 	AuthorizeTaskAccess(ctx context.Context, taskID string) error
 }
+
+// BundleResolutionAuthorizer runs after the resolver has reconstructed the
+// bundle's durable task/session identity and before answer validation or the
+// single-winner claim. Transport adapters use it when they must authorize a
+// bundle against additional live ownership, workspace, or grant constraints.
+type BundleResolutionAuthorizer func(ctx context.Context, taskID, sessionID string) error
 
 // clarificationResponseClaim carries a winning claim's committed rows through
 // delivery. messages is immutable after claim construction: a delivery
@@ -209,6 +215,31 @@ func (r *Resolver) resolveBundleTaskID(ctx context.Context, msgs []*taskmodels.M
 // SHALL NOT be submitted here (A9): cancel is authorized via
 // AuthorizeBundleAccess alone and never claims.
 func (r *Resolver) ResolveBundle(ctx context.Context, pendingID string, outcome Outcome) (*Resolution, bool, error) {
+	return r.resolveBundle(ctx, pendingID, outcome, nil)
+}
+
+// ResolveBundleWithAuthorizer resolves a bundle using the same validation,
+// durable claim, and delivery path as ResolveBundle, while admitting access
+// through a caller-supplied authorization check. The authorizer receives the
+// task and session IDs reconstructed from stored messages, never route input.
+func (r *Resolver) ResolveBundleWithAuthorizer(
+	ctx context.Context,
+	pendingID string,
+	outcome Outcome,
+	authorizer BundleResolutionAuthorizer,
+) (*Resolution, bool, error) {
+	if authorizer == nil {
+		return nil, false, errors.New("bundle resolution authorizer is required")
+	}
+	return r.resolveBundle(ctx, pendingID, outcome, authorizer)
+}
+
+func (r *Resolver) resolveBundle(
+	ctx context.Context,
+	pendingID string,
+	outcome Outcome,
+	authorizer BundleResolutionAuthorizer,
+) (*Resolution, bool, error) {
 	preClaimCtx, cancelPreClaim := clarificationPreClaimContext(ctx)
 	defer cancelPreClaim()
 
@@ -223,12 +254,21 @@ func (r *Resolver) ResolveBundle(ctx context.Context, pendingID string, outcome 
 		r.logResponsePhase(pendingID, clarificationResponsePhaseIdentity, identityStarted, responsePhaseOutcome(err))
 		return nil, false, err
 	}
-	if err := r.authorizer.AuthorizeTaskAccess(preClaimCtx, taskID); err != nil {
-		if timeoutErr := classifyPreClaimError(ctx, preClaimCtx, clarificationResponsePhaseIdentity, err); IsPreClaimTimeoutError(timeoutErr) {
+	var authorizationErr error
+	if authorizer == nil {
+		authorizationErr = r.authorizer.AuthorizeTaskAccess(preClaimCtx, taskID)
+	} else {
+		authorizationErr = authorizer(preClaimCtx, taskID, sessionID)
+	}
+	if authorizationErr != nil {
+		if timeoutErr := classifyPreClaimError(ctx, preClaimCtx, clarificationResponsePhaseIdentity, authorizationErr); IsPreClaimTimeoutError(timeoutErr) {
 			r.logResponsePhase(pendingID, clarificationResponsePhaseIdentity, identityStarted, responsePhaseOutcome(timeoutErr))
 			return nil, false, timeoutErr
 		}
 		r.logResponsePhase(pendingID, clarificationResponsePhaseIdentity, identityStarted, "not_found")
+		if authorizer != nil {
+			return nil, false, authorizationErr
+		}
 		return nil, false, ErrBundleNotFound // A3
 	}
 	r.logResponsePhase(pendingID, clarificationResponsePhaseIdentity, identityStarted, "success")
@@ -1140,51 +1180,11 @@ func (r *Resolver) resolveClarificationEventContext(ctx context.Context, pending
 		out.TaskID = msgs[0].TaskID
 	}
 	if len(out.Questions) == 0 {
-		out.Questions = questionsFromMessages(msgs)
+		out.Questions = bundleQuestions(msgs)
 		out.QuestionSummary = formatQuestionSummary(out.Questions)
 	}
 
 	return out, nil
-}
-
-// questionsFromMessages reconstructs a Question slice from persisted
-// clarification messages, ordered by metadata.question_index so the rebuilt
-// summary matches the bundle the agent originally sent. Used as a fallback
-// when the in-store request has been cleaned up but the persisted metadata
-// still carries the original question text. Unlike bundleQuestions
-// (bundle_question.go), used for validation and answer application, this
-// does not parse options: it feeds only the resume-summary text.
-func questionsFromMessages(msgs []*taskmodels.Message) []Question {
-	sorted := make([]*taskmodels.Message, len(msgs))
-	copy(sorted, msgs)
-	sort.SliceStable(sorted, func(i, j int) bool {
-		return questionIndexFromMetadata(sorted[i].Metadata) < questionIndexFromMetadata(sorted[j].Metadata)
-	})
-	out := make([]Question, 0, len(sorted))
-	for _, m := range sorted {
-		out = append(out, questionFromMessageMetadata(m.Metadata))
-	}
-	return out
-}
-
-func questionFromMessageMetadata(meta map[string]any) Question {
-	q := Question{ID: stringFromMetadata(meta, metaQuestionIDKey)}
-	qData, ok := meta[metaQuestionKey].(map[string]any)
-	if !ok {
-		return q
-	}
-	if v, ok := qData["prompt"].(string); ok {
-		q.Prompt = v
-	}
-	if v, ok := qData["title"].(string); ok {
-		q.Title = v
-	}
-	if q.ID == "" {
-		if v, ok := qData["id"].(string); ok {
-			q.ID = v
-		}
-	}
-	return q
 }
 
 func questionIndexFromMetadata(meta map[string]any) int {
@@ -1230,7 +1230,7 @@ func buildAnswerSummary(questions []Question, answers []Answer, rejected bool, r
 		return "User provided no specific answer."
 	}
 	if len(questions) <= 1 && len(answers) == 1 {
-		return formatSingleAnswer(answers[0])
+		return formatSingleAnswer(answers[0], questionForAnswer(questions, answers[0]))
 	}
 
 	answersByID := make(map[string]Answer, len(answers))
@@ -1244,36 +1244,77 @@ func buildAnswerSummary(questions []Question, answers []Answer, rejected bool, r
 		if !ok {
 			continue
 		}
-		parts = append(parts, fmt.Sprintf("A%d: %s", i+1, formatAnswerBody(ans)))
+		parts = append(parts, fmt.Sprintf("A%d: %s", i+1, formatAnswerBody(ans, &q)))
 	}
 	if len(parts) == 0 {
 		// No matches by id — fall back to positional formatting so we still
 		// surface the answers rather than silently dropping them.
 		for i, a := range answers {
-			parts = append(parts, fmt.Sprintf("A%d: %s", i+1, formatAnswerBody(a)))
+			parts = append(parts, fmt.Sprintf("A%d: %s", i+1, formatAnswerBody(a, nil)))
 		}
 	}
 	return strings.Join(parts, "\n")
 }
 
-func formatSingleAnswer(a Answer) string {
+func questionForAnswer(questions []Question, answer Answer) *Question {
+	for i := range questions {
+		if questions[i].ID != "" && questions[i].ID == answer.QuestionID {
+			return &questions[i]
+		}
+	}
+	return nil
+}
+
+func formatSingleAnswer(a Answer, question *Question) string {
 	if a.CustomText != "" {
 		return withAnswerEvidence(fmt.Sprintf("User answered: %s", a.CustomText), a)
 	}
 	if len(a.SelectedOptions) > 0 {
-		return withAnswerEvidence(fmt.Sprintf("User selected: %v", a.SelectedOptions), a)
+		return withAnswerEvidence(fmt.Sprintf("User selected: %s", formatSelectedOptions(a, question)), a)
 	}
 	return "User provided no specific answer."
 }
 
-func formatAnswerBody(a Answer) string {
+func formatAnswerBody(a Answer, question *Question) string {
 	body := "(no answer)"
 	if a.CustomText != "" {
 		body = a.CustomText
 	} else if len(a.SelectedOptions) > 0 {
-		body = fmt.Sprintf("%v", a.SelectedOptions)
+		body = formatSelectedOptions(a, question)
 	}
 	return withAnswerEvidence(body, a)
+}
+
+func formatSelectedOptions(answer Answer, question *Question) string {
+	selected := make([]string, 0, len(answer.SelectedOptions))
+	for _, optionID := range answer.SelectedOptions {
+		label, found := selectedOptionLabel(question, answer, optionID)
+		if found {
+			selected = append(selected, strconv.Quote(label)+" ("+optionID+")")
+			continue
+		}
+		selected = append(selected, optionID)
+	}
+	return "[" + strings.Join(selected, ", ") + "]"
+}
+
+func selectedOptionLabel(question *Question, answer Answer, optionID string) (string, bool) {
+	if question == nil || question.ID == "" || question.ID != answer.QuestionID || optionID == "" {
+		return "", false
+	}
+	var label string
+	matches := 0
+	for _, option := range question.Options {
+		if option.ID != optionID {
+			continue
+		}
+		matches++
+		label = option.Label
+		if matches > 1 {
+			return "", false
+		}
+	}
+	return label, matches == 1 && label != ""
 }
 
 // withAnswerEvidence appends attached file names and region annotations.

@@ -26,6 +26,8 @@ Workflow prompts run with the selected executor's filesystem, credentials, and n
 
 The workflow stepper and next-step controls keep a fast **Move here** path for ordinary transitions. Choose **Move with options** when one hand-off needs fresh context, extra one-time instructions, or should skip the destination step's saved prompt. These options are consumed by that transition only; the destination step's saved prompt and reset policy remain unchanged for later entries.
 
+To reuse a saved prompt, type `@` in **One-time instructions** and choose a match. You can do this from the next-step button above the composer or from the task's **Move** menu. The editor highlights the reference. Select **Move** to send it with the instructions for that transition.
+
 Instructions are appended after the normal destination prompt, or replace it when you skip the step prompt. A move from an active agent is deferred until the current turn settles, so the reset, skip-prompt, and instructions stay together. On touch devices, the options form opens in a bottom Drawer. Pull-request draft/readiness remains a PR automation concern rather than a generic workflow move option.
 
 ## Built-in Kanban templates
@@ -238,7 +240,7 @@ The standard Kanban editor exposes these events:
 | `on_pr_merged` | The PR poller reports that every GitHub pull request linked to the task is merged. Runs once per merged set, without an agent turn. | Move next, previous, or to a selected step. |
 | `on_pr_closed` | The PR poller reports that a linked pull request was closed without merging. Runs once per close, without an agent turn. | Move next, previous, or to a selected step. |
 
-The portable format also recognizes `set_session_mode`, `clear_decisions`, `queue_run`, and `queue_run_for_each_participant` in `on_enter`; these are advanced/runtime-dependent actions and most are not offered by the Kanban editor. The Office/Phase-2 event triggers and the PR triggers round-trip through Kanban import/export; what does not round-trip is Office step metadata (stage type, participants, decisions, task data, step history). See the exact boundary in [Workflow Import / Export](workflow-import-export.md).
+The portable format also recognizes `set_session_mode`, `clear_decisions`, `queue_run`, and `queue_run_for_each_participant` in `on_enter`; these are advanced/runtime-dependent actions and most are not offered by the Kanban editor. The Office/Phase-2 event triggers and the PR triggers round-trip through Kanban import/export. Import also preserves an explicit `stage_type`. Office participant assignments, recorded decisions, task data, and step history stay in the source workspace. See the exact boundary in [Workflow Import / Export](workflow-import-export.md).
 
 Keep one transition action per event. A “next” action on the last step or “previous” on the first has nowhere to go and leaves the task in place. A missing target step, a failed agent launch, missing credentials, or a full feeder can prevent the intended progression; inspect the task/session error and backend logs before changing the workflow. A full destination step queues the task instead of rejecting the move.
 

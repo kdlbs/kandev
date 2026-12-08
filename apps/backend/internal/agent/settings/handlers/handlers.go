@@ -19,6 +19,7 @@ import (
 	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/common/httpmw"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/executors/policy"
 	ws "github.com/kandev/kandev/pkg/websocket"
 	"go.uber.org/zap"
 )
@@ -99,6 +100,7 @@ func RegisterRoutesWithMCPCatalogAndMarketplaceAndSelections(
 	authorizer mcpconfig.WorkspaceAuthorizer,
 	marketplace *registry.MarketplaceService,
 	selections *mcpconfig.SelectionService,
+	configureCatalog ...func(*mcpconfig.CatalogService),
 ) {
 	// Wire the install job store with the same broadcaster used by other
 	// agent-settings notifications so streaming install events reach the UI.
@@ -109,6 +111,9 @@ func RegisterRoutesWithMCPCatalogAndMarketplaceAndSelections(
 	if repo != nil {
 		catalog := mcpconfig.NewCatalogService(repo)
 		catalog.SetWorkspaceAuthorizer(authorizer)
+		for _, configure := range configureCatalog {
+			configure(catalog)
+		}
 		if selections != nil {
 			selections.ConfigureCatalogUsage(catalog)
 		}
@@ -189,6 +194,10 @@ func (h *Handlers) registerHTTP(router *gin.Engine) {
 func (h *Handlers) httpDiscoverAgents(c *gin.Context) {
 	h.controller.InvalidateDiscoveryCache()
 	resp, err := h.controller.ListDiscovery(c.Request.Context())
+	if errors.Is(err, policy.ErrHostDisabled) {
+		c.JSON(http.StatusForbidden, policy.DescribeDenial(err))
+		return
+	}
 	if err != nil {
 		h.logger.Error("failed to discover agents", zap.Error(err))
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to discover agents"})
@@ -450,6 +459,10 @@ func (h *Handlers) enqueueMaintenance(
 		c.JSON(http.StatusAccepted, job)
 		return
 	}
+	if policy.ErrorCode(err) != "" {
+		c.JSON(http.StatusForbidden, policy.DescribeDenial(err))
+		return
+	}
 	if writeMaintenanceConflictIfPresent(c, err) {
 		return
 	}
@@ -664,6 +677,9 @@ func (h *Handlers) httpCreateAgent(c *gin.Context) {
 		Profiles:    profiles,
 	})
 	if err != nil {
+		if writeClaudeExactModelAliasConflict(c, err) {
+			return
+		}
 		if errors.Is(err, controller.ErrInvalidProfileEnvVars) || errors.Is(err, controller.ErrInvalidCommandPrefix) ||
 			errors.Is(err, controller.ErrInvalidProviderConfig) || errors.Is(err, controller.ErrInvalidDevinPermissionIntent) ||
 			errors.Is(err, controller.ErrRequireExactModelNeedsModel) || errors.Is(err, controller.ErrRequireExactModelUnsupported) {
@@ -675,6 +691,19 @@ func (h *Handlers) httpCreateAgent(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, resp)
+}
+
+const claudeExactModelAliasConflictMessage = "Choose a full model ID in Start model, or remove ANTHROPIC_MODEL from Environment Variables."
+
+func writeClaudeExactModelAliasConflict(c *gin.Context, err error) bool {
+	if !errors.Is(err, controller.ErrClaudeExactModelAliasConflict) {
+		return false
+	}
+	c.JSON(http.StatusBadRequest, gin.H{
+		"error":      claudeExactModelAliasConflictMessage,
+		"error_code": controller.ClaudeExactModelAliasConflictErrorCode,
+	})
+	return true
 }
 
 func (h *Handlers) httpGetAgent(c *gin.Context) {
@@ -815,6 +844,10 @@ func (h *Handlers) httpGetAgentModels(c *gin.Context) {
 	refresh := c.Query("refresh") == "true"
 
 	resp, err := h.controller.FetchDynamicModels(c.Request.Context(), agentName, refresh)
+	if code := policy.ErrorCode(err); code != "" {
+		c.JSON(http.StatusForbidden, policy.DescribeDenial(err))
+		return
+	}
 	if err != nil {
 		if errors.Is(err, controller.ErrAgentNotFound) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "agent not found"})

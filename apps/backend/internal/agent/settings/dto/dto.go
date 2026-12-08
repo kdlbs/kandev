@@ -1,6 +1,7 @@
 package dto
 
 import (
+	"encoding/json"
 	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/managedruntime"
 	"time"
@@ -87,6 +88,9 @@ type DynamicAgentPolicyDTO struct {
 	Transient    DynamicErrorPolicyDTO         `json:"transient"`
 	Hard         DynamicErrorPolicyDTO         `json:"hard"`
 	Unclassified *DynamicUnclassifiedPolicyDTO `json:"unclassified,omitempty"`
+	// Selection remains opaque outside its owning tier codec. Partial editors
+	// preserve model, usage and future metadata they do not understand.
+	Selection json.RawMessage `json:"selection,omitempty"`
 }
 
 type DynamicUnclassifiedPolicyDTO struct {
@@ -263,6 +267,7 @@ type ModelEntryDTO struct {
 
 type ModelConfigDTO struct {
 	DefaultModel          string            `json:"default_model"`
+	RuntimeVariant        string            `json:"runtime_variant,omitempty"`
 	AvailableModels       []ModelEntryDTO   `json:"available_models"`
 	CurrentModelID        string            `json:"current_model_id,omitempty"`
 	AvailableModes        []ModeEntryDTO    `json:"available_modes,omitempty"`
@@ -657,6 +662,7 @@ type CommandPreviewResponse struct {
 // Data now comes from the host utility capability cache populated by ACP probes.
 type DynamicModelsResponse struct {
 	AgentName       string              `json:"agent_name"`
+	RuntimeVariant  string              `json:"runtime_variant,omitempty"`
 	Status          string              `json:"status"` // "probing" | "ok" | "auth_required" | "not_installed" | "failed"
 	ReasonCode      string              `json:"reason_code,omitempty"`
 	Models          []ModelEntryDTO     `json:"models"`

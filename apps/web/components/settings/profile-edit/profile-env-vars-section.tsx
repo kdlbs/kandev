@@ -1,5 +1,7 @@
 "use client";
 
+import { SecretOptionsStatus } from "../secret-options-status";
+
 import { useCallback, useState } from "react";
 import { useSecrets } from "@/hooks/domains/settings/use-secrets";
 import type { AgentProfile, ProfileEnvVar } from "@/lib/types/http";
@@ -109,7 +111,7 @@ export function ProfileEnvVarsSection({
   onChange,
   discoveryTargetId,
 }: ProfileEnvVarsSectionProps) {
-  const { items } = useSecrets();
+  const { items, loading, failed } = useSecrets("global", undefined, undefined, true);
   const secrets = items.filter((secret) => secret.scope !== "workspace");
   const handleChange = useCallback(
     (next: ProfileEnvVar[]) => onChange({ envVars: next }),
@@ -117,12 +119,15 @@ export function ProfileEnvVarsSection({
   );
 
   return (
-    <ProfileEnvVarsEditor
-      envVars={envVars}
-      baselineEnvVars={baselineEnvVars}
-      secrets={secrets}
-      onChange={handleChange}
-      discoveryTargetId={discoveryTargetId}
-    />
+    <>
+      <SecretOptionsStatus loading={loading} failed={failed} />
+      <ProfileEnvVarsEditor
+        envVars={envVars}
+        baselineEnvVars={baselineEnvVars}
+        secrets={secrets}
+        onChange={handleChange}
+        discoveryTargetId={discoveryTargetId}
+      />
+    </>
   );
 }

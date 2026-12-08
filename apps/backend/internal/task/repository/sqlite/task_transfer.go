@@ -22,12 +22,7 @@ import (
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
-const (
-	taskTransferResultDenied   = "denied"
-	taskTransferResultConflict = "conflict"
-	taskTransferResultFailed   = "failed"
-	taskTransferOperationIndex = "idx_task_transfer_operations_idempotency"
-)
+const taskTransferOperationIndex = "idx_task_transfer_operations_idempotency"
 
 const sqliteTaskTransferOperationViolation = "UNIQUE constraint failed: task_transfer_operations.source_workspace_id, task_transfer_operations.idempotency_key"
 const postgresForUpdateClause = " FOR UPDATE"
@@ -56,7 +51,6 @@ type transferRelationInventory struct {
 }
 
 type transferStepSemantics struct {
-	Name                        string `db:"name"`
 	Prompt                      string `db:"prompt"`
 	WorkflowPrompt              string `db:"workflow_prompt"`
 	Events                      string `db:"events"`
@@ -92,25 +86,28 @@ func (r *Repository) TransferTask(
 ) (*models.TaskTransferReceipt, error) {
 	command.DestinationStepName = strings.TrimSpace(command.DestinationStepName)
 	if err := validateTaskTransferCommand(command); err != nil {
-		return nil, errors.Join(err, r.RecordTaskTransferAttempt(ctx, command, taskTransferResultConflict))
+		return nil, errors.Join(err, r.RecordTaskTransferAttempt(ctx, command, models.TaskTransferAuditConflict))
 	}
 	requestDigest, err := taskTransferRequestDigest(command)
 	if err != nil {
-		return nil, errors.Join(err, r.RecordTaskTransferAttempt(ctx, command, taskTransferResultFailed))
+		return nil, errors.Join(err, r.RecordTaskTransferAttempt(ctx, command, models.TaskTransferAuditFailed))
+	}
+	if command.DurableRejection {
+		return r.transferTaskWithDurableRejection(ctx, command, requestDigest)
 	}
 	if receipt, found, replayErr := r.replayTaskTransferCommitted(ctx, command, requestDigest); replayErr != nil {
-		return nil, errors.Join(replayErr, r.RecordTaskTransferAttempt(ctx, command, taskTransferResultForError(replayErr)))
+		return nil, errors.Join(replayErr, r.RecordTaskTransferAttempt(ctx, command, taskTransferResultForError(command, replayErr)))
 	} else if found {
 		return receipt, nil
 	}
 	projections, counts, inventory, err := r.inspectTaskTransferRelations(ctx)
 	if err != nil {
-		return nil, errors.Join(err, r.RecordTaskTransferAttempt(ctx, command, taskTransferResultFailed))
+		return nil, errors.Join(err, r.RecordTaskTransferAttempt(ctx, command, models.TaskTransferAuditFailed))
 	}
 
 	tx, err := r.db.BeginTxx(ctx, r.hierarchyTxOptions())
 	if err != nil {
-		return nil, errors.Join(err, r.RecordTaskTransferAttempt(ctx, command, taskTransferResultFailed))
+		return nil, errors.Join(err, r.RecordTaskTransferAttempt(ctx, command, models.TaskTransferAuditFailed))
 	}
 	defer func() { _ = tx.Rollback() }()
 	if err := r.lockTaskTransferWorkspaces(ctx, tx, command); err != nil {
@@ -128,7 +125,7 @@ func (r *Repository) TransferTask(
 	}
 	if err := tx.Commit(); err != nil {
 		_ = tx.Rollback()
-		return nil, errors.Join(err, r.RecordTaskTransferAttempt(ctx, command, taskTransferResultFailed))
+		return nil, errors.Join(err, r.RecordTaskTransferAttempt(ctx, command, models.TaskTransferAuditFailed))
 	}
 	return receipt, nil
 }
@@ -143,16 +140,16 @@ func (r *Repository) handleTaskTransferApplyError(
 		replay, found, replayErr := r.replayTaskTransferCommitted(ctx, command, requestDigest)
 		switch {
 		case replayErr != nil:
-			return nil, errors.Join(replayErr, r.RecordTaskTransferAttempt(ctx, command, taskTransferResultConflict))
+			return nil, errors.Join(replayErr, r.RecordTaskTransferAttempt(ctx, command, models.TaskTransferAuditConflict))
 		case found:
 			return replay, nil
 		case isTaskTransferOperationViolation(applyErr):
-			applyErr = fmt.Errorf("%w: idempotency key request differs", repoerrors.ErrTaskTransferConflict)
+			applyErr = repoerrors.NewTaskTransferConflict(repoerrors.TaskTransferIdempotencyConflict, "idempotency key request differs")
 		}
 	}
-	result := taskTransferResultFailed
+	result := models.TaskTransferAuditFailed
 	if errors.Is(applyErr, repoerrors.ErrTaskTransferConflict) {
-		result = taskTransferResultConflict
+		result = models.TaskTransferAuditConflict
 	}
 	return nil, errors.Join(applyErr, r.RecordTaskTransferAttempt(ctx, command, result))
 }
@@ -168,25 +165,27 @@ func isTaskTransferOperationViolation(err error) bool {
 	return errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == taskTransferOperationIndex
 }
 
-func taskTransferResultForError(err error) string {
-	if errors.Is(err, repoerrors.ErrTaskTransferConflict) {
-		return taskTransferResultConflict
+// taskTransferResultForError audits a failed attempt. A durable Web attempt that
+// ends here never settles a domain guard, so it stays a retryable conflict.
+func taskTransferResultForError(command models.TaskTransferCommand, err error) string {
+	if command.DurableRejection || errors.Is(err, repoerrors.ErrTaskTransferConflict) {
+		return models.TaskTransferAuditConflict
 	}
-	return taskTransferResultFailed
+	return models.TaskTransferAuditFailed
 }
 
 func validateTaskTransferCommand(command models.TaskTransferCommand) error {
 	if taskTransferCommandMissingPredicate(command) {
-		return fmt.Errorf("%w: required transfer predicate is missing", repoerrors.ErrTaskTransferConflict)
+		return repoerrors.NewTaskTransferConflict(repoerrors.TaskTransferUnsupported, "required transfer predicate is missing")
 	}
 	if taskTransferCommandUnsupported(command) {
-		return fmt.Errorf("%w: unsupported transfer request", repoerrors.ErrTaskTransferConflict)
+		return repoerrors.NewTaskTransferConflict(repoerrors.TaskTransferUnsupported, "unsupported transfer request")
 	}
 	if command.Actor.Kind != models.TaskTransferActorHuman && command.Actor.Kind != models.TaskTransferActorCoordinator {
-		return fmt.Errorf("%w: actor is not attested", repoerrors.ErrTaskTransferConflict)
+		return repoerrors.NewTaskTransferConflict(repoerrors.TaskTransferUnsupported, "actor is not attested")
 	}
 	if command.Actor.Kind == models.TaskTransferActorCoordinator && command.Actor.CallerTaskID == "" {
-		return fmt.Errorf("%w: coordinator caller task is missing", repoerrors.ErrTaskTransferConflict)
+		return repoerrors.NewTaskTransferConflict(repoerrors.TaskTransferUnsupported, "coordinator caller task is missing")
 	}
 	return nil
 }
@@ -239,7 +238,7 @@ func (r *Repository) ResolveTaskTransferReplayActor(
 		return models.TaskTransferActor{}, false, err
 	}
 	if persisted.RequestDigest != digest {
-		return models.TaskTransferActor{}, false, repoerrors.ErrTaskTransferConflict
+		return models.TaskTransferActor{}, false, repoerrors.NewTaskTransferConflict(repoerrors.TaskTransferIdempotencyConflict, "")
 	}
 	return models.TaskTransferActor{
 		Kind: models.TaskTransferActorKind(persisted.ActorKind), ID: persisted.ActorID,
@@ -261,7 +260,41 @@ func (r *Repository) ReplayTaskTransfer(
 	if err == nil {
 		return receipt, found, nil
 	}
-	return nil, found, errors.Join(err, r.RecordTaskTransferAttempt(ctx, command, taskTransferResultForError(err)))
+	return nil, found, errors.Join(err, r.RecordTaskTransferAttempt(ctx, command, taskTransferResultForError(command, err)))
+}
+
+// LookupTaskTransferReceipt returns an exact committed receipt without writing
+// transfer audit rows or consulting mutable placement and workflow state.
+func (r *Repository) LookupTaskTransferReceipt(
+	ctx context.Context,
+	command models.TaskTransferCommand,
+) (*models.TaskTransferReceipt, bool, error) {
+	command.DestinationStepName = strings.TrimSpace(command.DestinationStepName)
+	digest, err := taskTransferRequestDigest(command)
+	if err != nil {
+		return nil, false, err
+	}
+	var persisted persistedTaskTransfer
+	err = r.ro.GetContext(ctx, &persisted, r.ro.Rebind(`
+		SELECT request_digest, receipt_json, actor_kind, actor_id, actor_session_id
+		FROM task_transfer_operations WHERE source_workspace_id = ? AND idempotency_key = ?`),
+		command.ExpectedSourceWorkspaceID, command.IdempotencyKey)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	if persisted.RequestDigest != digest || persisted.ActorKind != string(command.Actor.Kind) ||
+		persisted.ActorID != command.Actor.ID || persisted.ActorSessionID != command.Actor.SessionID {
+		return nil, true, repoerrors.NewTaskTransferConflict(repoerrors.TaskTransferIdempotencyConflict, "")
+	}
+	var receipt models.TaskTransferReceipt
+	if err := json.Unmarshal([]byte(persisted.ReceiptJSON), &receipt); err != nil {
+		return nil, true, fmt.Errorf("decode task transfer receipt: %w", err)
+	}
+	receipt.IdempotentReplay = true
+	return &receipt, true, nil
 }
 
 func (r *Repository) replayTaskTransfer(
@@ -282,11 +315,11 @@ func (r *Repository) replayTaskTransfer(
 		return nil, false, err
 	}
 	if persisted.RequestDigest != requestDigest {
-		return nil, true, fmt.Errorf("%w: idempotency key request differs", repoerrors.ErrTaskTransferConflict)
+		return nil, true, repoerrors.NewTaskTransferConflict(repoerrors.TaskTransferIdempotencyConflict, "idempotency key request differs")
 	}
 	if persisted.ActorKind != string(command.Actor.Kind) || persisted.ActorID != command.Actor.ID ||
 		persisted.ActorSessionID != command.Actor.SessionID {
-		return nil, true, fmt.Errorf("%w: idempotency actor differs", repoerrors.ErrTaskTransferConflict)
+		return nil, true, repoerrors.NewTaskTransferConflict(repoerrors.TaskTransferIdempotencyConflict, "idempotency actor differs")
 	}
 	var receipt models.TaskTransferReceipt
 	if err := json.Unmarshal([]byte(persisted.ReceiptJSON), &receipt); err != nil {
@@ -377,7 +410,7 @@ func (r *Repository) applyTaskTransfer(
 		return nil, err
 	}
 	if beforeDigest != afterDigest {
-		return nil, fmt.Errorf("%w: preservation census changed", repoerrors.ErrTaskTransferConflict)
+		return nil, repoerrors.NewTaskTransferConflict(repoerrors.TaskTransferUnsupported, "preservation census changed")
 	}
 	var transitionCount int
 	if err := tx.GetContext(ctx, &transitionCount,
@@ -410,7 +443,7 @@ func (r *Repository) lockAndValidateTaskTransferSource(
 ) (*transferTaskPlacement, error) {
 	placement, err := r.lockTransferTask(ctx, tx, command.TaskID)
 	if err != nil || !taskTransferSourceMatches(placement, command) {
-		return nil, taskTransferConflict(err, "source predicate changed")
+		return nil, taskTransferConflict(err, repoerrors.TaskTransferSourceChanged, "source predicate changed")
 	}
 	if err := r.validateTransferCoordinatorActor(ctx, tx, command); err != nil {
 		return nil, err
@@ -443,11 +476,11 @@ func taskTransferSourceMatches(placement *transferTaskPlacement, command models.
 		placement.UpdatedAt.Equal(command.ExpectedTaskUpdatedAt)
 }
 
-func taskTransferConflict(err error, reason string) error {
+func taskTransferConflict(err error, reason repoerrors.TaskTransferConflictReason, detail string) error {
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	return fmt.Errorf("%w: %s", repoerrors.ErrTaskTransferConflict, reason)
+	return repoerrors.NewTaskTransferConflict(reason, detail)
 }
 
 func (r *Repository) resolveTransferDestination(
@@ -459,7 +492,7 @@ func (r *Repository) resolveTransferDestination(
 	err := tx.GetContext(ctx, &workflowWorkspaceID,
 		r.db.Rebind(`SELECT workspace_id FROM workflows WHERE id = ?`), command.DestinationWorkflowID)
 	if err != nil || workflowWorkspaceID != command.DestinationWorkspaceID {
-		return "", "", taskTransferConflict(err, "destination unavailable")
+		return "", "", taskTransferConflict(err, repoerrors.TaskTransferDestinationUnavailable, "destination unavailable")
 	}
 	if command.DestinationStepID != "" {
 		var step struct {
@@ -470,7 +503,7 @@ func (r *Repository) resolveTransferDestination(
 			`SELECT id, name FROM workflow_steps WHERE id = ? AND workflow_id = ?`),
 			command.DestinationStepID, command.DestinationWorkflowID)
 		if err != nil || (command.DestinationStepName != "" && step.Name != command.DestinationStepName) {
-			return "", "", taskTransferConflict(err, "destination lane unavailable")
+			return "", "", taskTransferConflict(err, repoerrors.TaskTransferDestinationUnavailable, "destination lane unavailable")
 		}
 		return step.ID, step.Name, nil
 	}
@@ -484,7 +517,7 @@ func (r *Repository) resolveTransferDestination(
 		return "", "", err
 	}
 	if len(steps) != 1 {
-		return "", "", fmt.Errorf("%w: destination lane mapping is not unique", repoerrors.ErrTaskTransferConflict)
+		return "", "", repoerrors.NewTaskTransferConflict(repoerrors.TaskTransferDestinationUnavailable, "destination lane mapping is not unique")
 	}
 	return steps[0].ID, steps[0].Name, nil
 }
@@ -504,10 +537,8 @@ func (r *Repository) validateTransferInvariants(
 		return err
 	}
 	if placement.ProjectID != "" {
-		return fmt.Errorf(
-			"%w: source task is project-bound; cross-workspace transfer requires resolving project membership first",
-			repoerrors.ErrTaskTransferConflict,
-		)
+		return repoerrors.NewTaskTransferConflict(repoerrors.TaskTransferWorkspaceRelationUnmapped,
+			"source task is project-bound; cross-workspace transfer requires resolving project membership first")
 	}
 	if err := r.validateTransferCleanup(ctx, tx, taskID, inventory.automationCleanupJobs); err != nil {
 		return err
@@ -535,7 +566,7 @@ func (r *Repository) validateTransferWorkspaceBoundary(
 		return err
 	}
 	if compatible != 1 {
-		return fmt.Errorf("%w: workspace boundary changed", repoerrors.ErrTaskTransferConflict)
+		return repoerrors.NewTaskTransferConflict(repoerrors.TaskTransferDestinationUnavailable, "workspace boundary changed")
 	}
 	return nil
 }
@@ -550,7 +581,7 @@ func (r *Repository) validateTransferLane(
 		var lockedStepID string
 		query := `SELECT id FROM workflow_steps WHERE id = ?` + postgresForUpdateClause
 		if err := tx.GetContext(ctx, &lockedStepID, r.db.Rebind(query), destinationStepID); err != nil {
-			return taskTransferConflict(err, "destination lane unavailable")
+			return taskTransferConflict(err, repoerrors.TaskTransferDestinationUnavailable, "destination lane unavailable")
 		}
 	}
 	equivalent, destination, err := r.transferStepsEquivalent(ctx, tx, sourceStepID, destinationStepID)
@@ -558,7 +589,7 @@ func (r *Repository) validateTransferLane(
 		return err
 	}
 	if !equivalent {
-		return fmt.Errorf("%w: destination lane changes task semantics", repoerrors.ErrTaskTransferConflict)
+		return repoerrors.NewTaskTransferConflict(repoerrors.TaskTransferStepIncompatible, "destination lane changes task semantics")
 	}
 	if placement.WIPAdmitted != 0 && destination.WIPLimit > 0 {
 		var occupants int
@@ -570,7 +601,7 @@ func (r *Repository) validateTransferLane(
 			return err
 		}
 		if occupants >= destination.WIPLimit {
-			return fmt.Errorf("%w: destination lane is at capacity", repoerrors.ErrTaskTransferConflict)
+			return repoerrors.NewTaskTransferConflict(repoerrors.TaskTransferDestinationFull, "destination lane is at capacity")
 		}
 	}
 	return nil
@@ -591,7 +622,7 @@ func (r *Repository) validateTransferWorkspaceRelations(
 			return err
 		}
 		if incompatibleLabelCount != 0 {
-			return fmt.Errorf("%w: destination label mapping is required", repoerrors.ErrTaskTransferConflict)
+			return repoerrors.NewTaskTransferConflict(repoerrors.TaskTransferWorkspaceRelationUnmapped, "destination label mapping is required")
 		}
 	}
 	if inventory.groups {
@@ -602,7 +633,7 @@ func (r *Repository) validateTransferWorkspaceRelations(
 			return err
 		}
 		if groupCount != 0 {
-			return fmt.Errorf("%w: workspace group mapping is incompatible", repoerrors.ErrTaskTransferConflict)
+			return repoerrors.NewTaskTransferConflict(repoerrors.TaskTransferWorkspaceRelationUnmapped, "workspace group mapping is incompatible")
 		}
 	}
 	if inventory.treeHolds {
@@ -613,7 +644,7 @@ func (r *Repository) validateTransferWorkspaceRelations(
 			return err
 		}
 		if holdCount != 0 {
-			return fmt.Errorf("%w: destination tree-hold mapping is required", repoerrors.ErrTaskTransferConflict)
+			return repoerrors.NewTaskTransferConflict(repoerrors.TaskTransferWorkspaceRelationUnmapped, "destination tree-hold mapping is required")
 		}
 	}
 	return nil
@@ -622,35 +653,12 @@ func (r *Repository) validateTransferWorkspaceRelations(
 func (r *Repository) transferStepsEquivalent(
 	ctx context.Context, tx *sqlx.Tx, sourceStepID, destinationStepID string,
 ) (bool, transferStepSemantics, error) {
-	read := func(stepID string) (transferStepSemantics, error) {
-		var step transferStepSemantics
-		err := tx.GetContext(ctx, &step, r.db.Rebind(`
-			SELECT s.name, COALESCE(s.prompt, '') AS prompt, COALESCE(w.prompt, '') AS workflow_prompt,
-				COALESCE(s.events, '') AS events,
-				COALESCE(NULLIF(s.agent_profile_id, ''), w.agent_profile_id, '') AS effective_agent_profile_id,
-				COALESCE(s.stage_type, 'custom') AS stage_type,
-				COALESCE((SELECT p.name FROM workflow_steps p WHERE p.id = s.pull_from_step_id), '') AS pull_from_name,
-				COALESCE(s.allow_manual_move, 1) AS allow_manual_move, COALESCE(s.is_start_step, 0) AS is_start_step,
-				COALESCE(s.auto_archive_after_hours, 0) AS auto_archive_after_hours,
-				COALESCE(s.auto_advance_requires_signal, 0) AS auto_advance_requires_signal,
-				COALESCE(s.cancel_triggers_turn_complete, 0) AS cancel_triggers_turn_complete,
-				COALESCE(s.wip_limit, 0) AS wip_limit,
-				COALESCE(s.profile_session_start_policy, 'reuse') AS profile_session_start_policy,
-				COALESCE(s.profile_session_end_policy, 'park') AS profile_session_end_policy,
-				COALESCE(s.disable_unclassified_fallback, 0) AS disable_unclassified_fallback,
-				COALESCE(s.complete_task_on_enter, 0) AS complete_task_on_enter,
-				COALESCE(s.session_target, '') AS session_target
-			FROM workflow_steps s JOIN workflows w ON w.id = s.workflow_id WHERE s.id = ?`), stepID)
-		if err != nil {
-			return step, taskTransferConflict(err, "lane unavailable")
-		}
-		return step, nil
-	}
-	source, err := read(sourceStepID)
+	names := transferStepNames{}
+	source, err := r.readTransferStepSemantics(ctx, tx, sourceStepID, names)
 	if err != nil {
 		return false, transferStepSemantics{}, err
 	}
-	destination, err := read(destinationStepID)
+	destination, err := r.readTransferStepSemantics(ctx, tx, destinationStepID, names)
 	if err != nil {
 		return false, transferStepSemantics{}, err
 	}
@@ -794,7 +802,7 @@ func (r *Repository) updateTaskTransferPlacement(
 		return 0, err
 	}
 	if rows, _ := result.RowsAffected(); rows != 1 {
-		return 0, fmt.Errorf("%w: source predicate changed", repoerrors.ErrTaskTransferConflict)
+		return 0, repoerrors.NewTaskTransferConflict(repoerrors.TaskTransferSourceChanged, "source predicate changed")
 	}
 	attribution := steptelemetry.Attribution{
 		Trigger: steptelemetry.TriggerTaskTransfer, ActorID: command.Actor.ID, SessionID: command.Actor.SessionID,
@@ -831,10 +839,10 @@ func (r *Repository) lockTaskTransferWorkspaces(ctx context.Context, tx *sqlx.Tx
 	var version time.Time
 	err := tx.QueryRowContext(ctx, r.db.Rebind(`SELECT workspace_id,workflow_id,workflow_step_id,updated_at FROM tasks WHERE id=?`), command.TaskID).Scan(&workspace, &workflow, &step, &version)
 	if err != nil {
-		return taskTransferConflict(err, "source predicate changed")
+		return taskTransferConflict(err, repoerrors.TaskTransferSourceChanged, "source predicate changed")
 	}
 	if workspace != command.ExpectedSourceWorkspaceID || workflow != command.ExpectedSourceWorkflowID || step != command.ExpectedSourceStepID || !version.Equal(command.ExpectedTaskUpdatedAt) {
-		return repoerrors.ErrTaskTransferConflict
+		return repoerrors.NewTaskTransferConflict(repoerrors.TaskTransferSourceChanged, "source predicate changed")
 	}
 	return nil
 }

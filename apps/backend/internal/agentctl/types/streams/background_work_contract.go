@@ -111,6 +111,11 @@ type WorkloadRunObservation struct {
 	StartedAt       *time.Time           `json:"started_at,omitempty"`
 	FinishedAt      *time.Time           `json:"finished_at,omitempty"`
 	Revision        int64                `json:"revision"`
+	// LaunchOnly marks an identified launch whose liveness the provider could
+	// not verify. It is in-process evidence for the writer's precedence rule;
+	// the durable row records the resulting Unknown state and the adapter's
+	// Unverified marker in its source transcript.
+	LaunchOnly bool `json:"-"`
 }
 
 func (o WorkloadRunObservation) GetSessionID() string {

@@ -3,6 +3,7 @@ package github
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/url"
 	"strconv"
 	"strings"
@@ -174,12 +175,20 @@ type githubOperationFence struct {
 func withGitHubOperationFence(ctx context.Context, s *Service, workspaceID string, resolved *resolvedServiceClient) context.Context {
 	return context.WithValue(ctx, githubOperationFenceKey{}, githubOperationFence{service: s, workspaceID: workspaceID, resolved: resolved})
 }
+
+// ErrGitHubOperationFence reports that a host or credential changed after the
+// operation started, before the provider request was sent.
+var ErrGitHubOperationFence = errors.New("GitHub operation fence changed")
+
 func requireGitHubOperationCurrent(ctx context.Context) error {
 	fence, ok := ctx.Value(githubOperationFenceKey{}).(githubOperationFence)
 	if !ok {
 		return nil
 	}
-	return fence.service.requireCurrentHost(ctx, fence.workspaceID, fence.resolved)
+	if err := fence.service.requireCurrentHost(ctx, fence.workspaceID, fence.resolved); err != nil {
+		return fmt.Errorf("%w: %w", ErrGitHubOperationFence, err)
+	}
+	return nil
 }
 
 func githubResourceResponseKey(host, owner, repo string, number int) string {

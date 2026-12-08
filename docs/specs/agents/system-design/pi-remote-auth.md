@@ -42,11 +42,15 @@ file as it is.
 
 ## Bundle lifecycle
 
-Fresh provisioning and environment reset copy the selected `pi.config` files.
-A warm reconnect refreshes credentials and session environment values, but it
-does not upload the bundle again. The session home can outlive an agentctl
-instance, so a missing instance does not prove that the home is fresh. This
-keeps remote edits to Pi settings and models across reconnects.
+Fresh provisioning and environment reset copy the `pi.config` files selected
+for the launch. Remote Docker reads that selection from the authorized
+executor profile config; the other remote executors read the resolved launch
+metadata. On reconnect, Remote Docker refreshes only the helper binaries: it
+does not re-seed credential files and does not refresh an existing instance's
+environment. Kubernetes refreshes credentials and session environment values,
+but it does not upload the bundle again. The session home can outlive an
+agentctl instance, so a missing instance does not prove that the home is
+fresh. This keeps remote edits to Pi settings and models across reconnects.
 
 ## SSH forwarding
 

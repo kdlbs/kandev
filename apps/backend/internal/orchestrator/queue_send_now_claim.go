@@ -471,6 +471,18 @@ func (s *Service) restorePendingSendNowClaimsForRecovery(ctx context.Context, se
 		return fmt.Errorf("list pending Send Now claims for recovery: %w", err)
 	}
 	for i := range claims {
+		if claims[i].Claim.Dispatch.SessionID == sessionID {
+			unsupportedOpenBlock, err := s.hasUnsupportedOpenSessionRecoveryBlock(ctx, sessionID)
+			if err != nil {
+				return err
+			}
+			if unsupportedOpenBlock {
+				return nil
+			}
+			break
+		}
+	}
+	for i := range claims {
 		pending := &claims[i]
 		claim := &pending.Claim
 		if claim.Dispatch.SessionID != sessionID {

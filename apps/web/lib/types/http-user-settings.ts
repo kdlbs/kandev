@@ -28,6 +28,38 @@ export type SidebarViewApi = {
   group_indent?: boolean;
   collapsed_groups: string[];
   task_row?: SidebarTaskRowPresentationApi | null;
+  generated_plugin_grouping?: { reference: `plugin:${string}:${string}`; name: string };
+};
+
+export type SidebarViewUpdateApi = Partial<
+  Omit<SidebarViewApi, "id" | "collapsed_groups" | "generated_plugin_grouping">
+> & {
+  id: string;
+  generated_plugin_grouping?: SidebarViewApi["generated_plugin_grouping"] | null;
+  disclosure?: {
+    group: string;
+    add?: string[];
+    remove?: string[];
+    replace?: string[];
+    canonicalize?: boolean;
+  };
+};
+
+export type SidebarDraftUpdateApi = Omit<
+  SidebarViewUpdateApi,
+  "id" | "name" | "generated_plugin_grouping"
+> & {
+  base_view_id: string;
+  expected_group: string;
+  clear?: boolean;
+  require_existing?: boolean;
+};
+
+export type SidebarDraftSaveApi = {
+  base_view_id: string;
+  expected_group: string;
+  target_view_id: string;
+  name?: string;
 };
 
 export type SidebarViewDraftApi = {
@@ -41,6 +73,7 @@ export type SidebarViewDraftApi = {
   };
   group: string;
   group_indent?: boolean;
+  collapsed_groups?: string[];
   task_row?: SidebarTaskRowPresentationApi | null;
 };
 
@@ -193,6 +226,18 @@ export type SidebarLayoutApi = {
   unsupported_version?: boolean;
 };
 
+export type OfficeTaskFiltersApi = {
+  statuses?: string[];
+  priorities?: string[];
+  assignee_ids?: string[];
+  project_ids?: string[];
+};
+
+export type OfficeTaskFiltersPatch = OfficeTaskFiltersApi & {
+  workspace_id: string;
+  import_if_absent?: boolean;
+};
+
 export type UserSettings = {
   user_id: string;
   workspace_id: WorkspaceId;
@@ -237,6 +282,7 @@ export type UserSettings = {
   saved_layouts?: SavedLayout[];
   sidebar_views_by_workspace?: Record<string, SidebarWorkspaceStateApi>;
   sidebar_layouts_by_workspace?: Record<string, SidebarLayoutApi>;
+  office_task_filters_by_workspace?: Record<string, OfficeTaskFiltersApi>;
   sidebar_views?: SidebarViewApi[];
   sidebar_active_view_id?: string;
   sidebar_draft?: SidebarViewDraftApi | null;
@@ -286,6 +332,7 @@ export type UserSettingsResponse = {
 };
 
 export type UserSettingsUpdatePayload = {
+  office_task_filters?: OfficeTaskFiltersPatch;
   workspace_id?: string;
   workflow_filter_id?: string;
   kanban_view_mode?: string;
@@ -333,8 +380,17 @@ export type UserSettingsUpdatePayload = {
   sidebar_view_state?: {
     workspace_id: string;
     views?: SidebarViewApi[];
+    views_create?: SidebarViewApi[];
+    views_upsert?: SidebarViewApi[];
+    views_update?: SidebarViewUpdateApi[];
+    view_ids_delete?: string[];
+    view_order?: string[];
+    view_order_base?: string[];
     active_view_id?: string;
     draft?: SidebarViewDraftApi | null;
+    draft_update?: SidebarDraftUpdateApi;
+    select_plugin_grouping?: SidebarViewApi;
+    save_draft?: SidebarDraftSaveApi;
   };
   sidebar_views?: SidebarViewApi[];
   sidebar_active_view_id?: string;

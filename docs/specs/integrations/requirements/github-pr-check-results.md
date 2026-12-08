@@ -92,6 +92,11 @@ Their interaction remains subject to the shared
 - **AC-INTEGRATIONS-GITHUB-PR-CHECK-RESULTS-002.7:** Desktop hover disclosures and
   phone PR drawers shall show the same selected results and cancellation semantics.
   The repair shall preserve their existing entry points, scrolling, and dismissal.
+- **AC-INTEGRATIONS-GITHUB-PR-CHECK-RESULTS-002.8:** When complete evidence shows
+  running checks and zero failed checks for an open PR's current head, its CI
+  indicator shall show progress or workflow attention. The disclosure shall show
+  the running checks. Equivalent refreshes shall preserve that classification,
+  including when GitHub reports a failing aggregate.
 
 ## Compatibility and scope
 
@@ -114,3 +119,4 @@ rerun does not prove that its previous successful result is obsolete.
 ## Implementation plans
 
 - [Current PR check results repair](../../../plans/github-pr-check-results/plan.md)
+- [Stable PR check status](../../../plans/github-pr-status-stability/plan.md)

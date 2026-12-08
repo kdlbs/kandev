@@ -58,6 +58,14 @@ func newMockStepGetter() *mockStepGetter {
 	}
 }
 
+func newQueueTestStepGetter(stepIDs ...string) *mockStepGetter {
+	getter := newMockStepGetter()
+	for _, id := range stepIDs {
+		getter.steps[id] = &wfmodels.WorkflowStep{ID: id, WorkflowID: "wf1"}
+	}
+	return getter
+}
+
 func (m *mockStepGetter) GetStep(ctx context.Context, stepID string) (*wfmodels.WorkflowStep, error) {
 	m.getStepMu.Lock()
 	m.getStepCalls++
@@ -297,9 +305,12 @@ type mockAgentManager struct {
 	resolveProfileErr               error
 	restartProcessCalls             []string // tracks execution IDs passed to RestartAgentProcess
 	restartProcessErr               error
+	rejectCopilotGrantCalls         []string
+	hasCopilotGrant                 bool
 	promptErr                       error
 	promptResult                    *executor.PromptResult
 	promptAcceptedOnError           bool
+	promptAcceptedBeforeResult      bool // acceptance precedes the result, as for a full-turn prompt
 	promptAgentFunc                 func(context.Context, string, string, []v1.MessageAttachment, bool) (*executor.PromptResult, error)
 	launchAgentFunc                 func(context.Context, *executor.LaunchAgentRequest) (*executor.LaunchAgentResponse, error)
 	initialPromptDispatchCallback   func()
@@ -471,6 +482,13 @@ func (m *mockAgentManager) ValidateExecutionRuntime(context.Context, string, str
 	return nil
 }
 
+func (m *mockAgentManager) RejectCopilotAppGrant(_ context.Context, executionID string) error {
+	m.rejectCopilotGrantCalls = append(m.rejectCopilotGrantCalls, executionID)
+	return nil
+}
+
+func (m *mockAgentManager) HasCopilotAppGrant(string) bool { return m.hasCopilotGrant }
+
 func (m *mockAgentManager) LaunchAgent(ctx context.Context, req *executor.LaunchAgentRequest) (*executor.LaunchAgentResponse, error) {
 	if m.launchAgentFunc != nil {
 		return m.launchAgentFunc(ctx, req)
@@ -559,6 +577,10 @@ func (m *mockAgentManager) PromptAgent(ctx context.Context, executionID string, 
 }
 
 func (m *mockAgentManager) PromptAgentWithDispatchCallback(ctx context.Context, executionID string, prompt string, attachments []v1.MessageAttachment, dispatchOnly bool, onDispatched func()) (*executor.PromptResult, error) {
+	if m.promptAcceptedBeforeResult && onDispatched != nil {
+		onDispatched()
+		onDispatched = nil
+	}
 	result, err := m.PromptAgent(ctx, executionID, prompt, attachments, dispatchOnly)
 	if (err == nil || m.promptAcceptedOnError) && onDispatched != nil {
 		onDispatched()
@@ -965,7 +987,7 @@ func testLogger() *logger.Logger {
 }
 
 func newAuthoritativeMemoryRepository(repo *sqliterepo.Repository) messagequeue.Repository {
-	return messagequeue.NewMemoryRepositoryWithAuthority(
+	return messagequeue.NewMemoryRepositoryWithSessionStateAuthority(
 		func(ctx context.Context, taskID, sessionID string) (messagequeue.QueueSessionIdentity, error) {
 			session, err := repo.GetTaskSession(ctx, sessionID)
 			if err != nil {
@@ -979,6 +1001,16 @@ func newAuthoritativeMemoryRepository(repo *sqliterepo.Repository) messagequeue.
 				SessionID:            sessionID,
 				SessionIncarnationID: session.QueueIncarnationID,
 			}, nil
+		},
+		func(ctx context.Context, taskID, sessionID string) (string, error) {
+			session, err := repo.GetTaskSession(ctx, sessionID)
+			if err != nil {
+				return "", err
+			}
+			if session.TaskID != taskID {
+				return "", messagequeue.ErrSessionIdentityMismatch
+			}
+			return string(session.State), nil
 		},
 	)
 }
@@ -1753,7 +1785,7 @@ func TestExecuteQueuedMessage_RequeuesTransientPromptFailure(t *testing.T) {
 		isAgentRunning: true,
 		promptErr:      errors.New("agent stream disconnected: read tcp [::1]:56463->[::1]:10002: use of closed network connection"),
 	}
-	svc := createTestServiceWithAgent(repo, newMockStepGetter(), taskRepo, agentMgr)
+	svc := createTestServiceWithAgent(repo, newQueueTestStepGetter("step1"), taskRepo, agentMgr)
 	svc.executor = withTestCapabilities(executor.NewExecutor(agentMgr, repo, testLogger(), executor.ExecutorConfig{}))
 	messages := &mockMessageCreator{}
 	svc.messageCreator = messages

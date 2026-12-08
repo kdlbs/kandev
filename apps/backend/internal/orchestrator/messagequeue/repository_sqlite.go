@@ -53,6 +53,12 @@ func NewSQLiteRepository(writer, reader *sqlx.DB) (Repository, error) {
 	if err := r.ensureEditLeaseSchema(context.Background()); err != nil {
 		return nil, fmt.Errorf("messagequeue: init edit lease schema: %w", err)
 	}
+	if err := r.ensureQueueDispatchRecoverySchema(context.Background()); err != nil {
+		return nil, fmt.Errorf("messagequeue: init dispatch recovery schema: %w", err)
+	}
+	if err := r.ensureSendNowClaimRecoverySchema(context.Background()); err != nil {
+		return nil, fmt.Errorf("messagequeue: init Send Now recovery schema: %w", err)
+	}
 	var present bool
 	var err error
 	if writer.DriverName() == "pgx" {
@@ -1175,7 +1181,11 @@ func (r *sqliteRepository) requeuePreservingFIFO(
 	if err := r.lockSessionTx(ctx, tx, msg.SessionID); err != nil {
 		return err
 	}
-	if msg.reservationGenerationsCaptured && !msg.IsDurableLifecycle() {
+	// Reserved deliveries keep their row and are owned by its reservation
+	// token, not by an ordinary dispatch claim; the release below checks it.
+	ordinaryDispatch := msg.reservationGenerationsCaptured && !msg.IsDurableLifecycle() &&
+		!msg.IsReservedDelivery()
+	if ordinaryDispatch {
 		if err := r.validatePendingQueueDispatchTx(ctx, tx, msg); err != nil {
 			return err
 		}
@@ -1183,7 +1193,7 @@ func (r *sqliteRepository) requeuePreservingFIFO(
 	if err := r.guardSessionTx(ctx, tx, msg.SessionID, msg.TaskID); err != nil {
 		return err
 	}
-	if msg.reservationGenerationsCaptured && !msg.IsDurableLifecycle() {
+	if ordinaryDispatch {
 		if err := r.deletePendingQueueDispatchTx(ctx, tx, msg); err != nil {
 			return err
 		}
@@ -2024,6 +2034,13 @@ func DeleteSessionInTransaction(ctx context.Context, tx *sqlx.Tx, db *sqlx.DB, i
 	if identity.TaskID == "" || identity.SessionID == "" || identity.SessionIncarnationID == "" {
 		return ErrSessionIdentityMismatch
 	}
+	available, err := sessionQueueSchemaAvailable(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if !available {
+		return nil
+	}
 	if err := lockSessionTxIn(ctx, tx, db, identity.SessionID); err != nil {
 		return err
 	}
@@ -2032,7 +2049,7 @@ func DeleteSessionInTransaction(ctx context.Context, tx *sqlx.Tx, db *sqlx.DB, i
 	if db.DriverName() == "pgx" {
 		query += postgresForUpdateSuffix
 	}
-	err := tx.GetContext(ctx, &incarnationID, db.Rebind(query), identity.SessionID, identity.TaskID)
+	err = tx.GetContext(ctx, &incarnationID, db.Rebind(query), identity.SessionID, identity.TaskID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrSessionIdentityMismatch
 	}
@@ -2158,14 +2175,12 @@ func PurgeTaskInTransaction(ctx context.Context, tx *sqlx.Tx, db *sqlx.DB, taskI
 // caller must hold the session lock and must commit the surrounding
 // transaction after this function returns successfully.
 func PurgeSessionInTransaction(ctx context.Context, tx *sqlx.Tx, db *sqlx.DB, sessionID string) (int, error) {
-	for _, table := range []string{"queued_messages", "queue_session_locks"} {
-		present, err := internaldb.TableExists(tx, table)
-		if err != nil {
-			return 0, fmt.Errorf("check %s table: %w", table, err)
-		}
-		if !present {
-			return 0, nil
-		}
+	available, err := sessionQueueSchemaAvailable(ctx, tx)
+	if err != nil {
+		return 0, err
+	}
+	if !available {
+		return 0, nil
 	}
 
 	if err := ensureTaskPurgeRecoverySchemas(ctx, tx); err != nil {
@@ -2221,6 +2236,19 @@ func PurgeSessionInTransaction(ctx context.Context, tx *sqlx.Tx, db *sqlx.DB, se
 		return 0, fmt.Errorf("purge session dispatch claims: %w", err)
 	}
 	return int(removed), nil
+}
+
+func sessionQueueSchemaAvailable(ctx context.Context, tx *sqlx.Tx) (bool, error) {
+	for _, table := range []string{"queued_messages", "queue_session_locks"} {
+		present, err := internaldb.TableExistsContext(ctx, tx, table)
+		if err != nil {
+			return false, fmt.Errorf("check %s table: %w", table, err)
+		}
+		if !present {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // replaceCoalesced overwrites the existing coalesced row with msg inside the transaction.
@@ -3960,11 +3988,19 @@ func lifecycleGenerationsForSourcesTx(
 
 // ClaimSendNow atomically claims the exact ordered source snapshot for a send-now dispatch.
 func (r *sqliteRepository) ClaimSendNow(ctx context.Context, sessionID string, expected []QueuedMessage) (*SendNowClaim, error) {
-	return r.claimSendNow(ctx, nil, sessionID, expected)
+	return r.claimSendNow(ctx, nil, sessionID, expected, false)
 }
 
 func (r *sqliteRepository) ClaimSendNowForSession(ctx context.Context, identity QueueSessionIdentity, expected []QueuedMessage) (*SendNowClaim, error) {
-	return r.claimSendNow(ctx, &identity, identity.SessionID, expected)
+	return r.claimSendNow(ctx, &identity, identity.SessionID, expected, false)
+}
+
+func (r *sqliteRepository) ClaimSendNowForSessionPreservingAutoRun(
+	ctx context.Context,
+	identity QueueSessionIdentity,
+	expected []QueuedMessage,
+) (*SendNowClaim, error) {
+	return r.claimSendNow(ctx, &identity, identity.SessionID, expected, true)
 }
 
 func queueSessionIdentityValue(identity *QueueSessionIdentity) QueueSessionIdentity {
@@ -3974,7 +4010,13 @@ func queueSessionIdentityValue(identity *QueueSessionIdentity) QueueSessionIdent
 	return *identity
 }
 
-func (r *sqliteRepository) claimSendNow(ctx context.Context, identity *QueueSessionIdentity, sessionID string, expected []QueuedMessage) (*SendNowClaim, error) {
+func (r *sqliteRepository) claimSendNow(
+	ctx context.Context,
+	identity *QueueSessionIdentity,
+	sessionID string,
+	expected []QueuedMessage,
+	preserveAutoRun bool,
+) (*SendNowClaim, error) {
 	if len(expected) == 0 {
 		return nil, ErrSendNowEmpty
 	}
@@ -4004,52 +4046,17 @@ func (r *sqliteRepository) claimSendNow(ctx context.Context, identity *QueueSess
 		return nil, err
 	}
 
-	ordered, storedByID, err := r.listOrderedStoredSessionEntries(ctx, tx, sessionID)
+	claim, storedByID, err := r.buildSendNowClaimTx(ctx, tx, identity, sessionID, requested, expected)
 	if err != nil {
 		return nil, err
 	}
-	sources, err := selectSQLiteSendNowSources(ordered, storedByID, requested, expected)
-	if err != nil {
+	if err := r.applySQLiteSendNowClaim(ctx, tx, identity, sessionID, claim.Sources, storedByID); err != nil {
 		return nil, err
 	}
-	for _, source := range sources {
-		blocked, err := r.editLeaseBlocksEntryTx(ctx, tx, sessionID, source.ID)
-		if err != nil {
+	if !preserveAutoRun {
+		if err := r.setAutoRunTx(ctx, tx, identity, sessionID, true); err != nil {
 			return nil, err
 		}
-		if blocked {
-			return nil, ErrEditConflict
-		}
-	}
-	claimIdentity := queueSessionIdentityValue(identity)
-	bindSendNowDeliveryReservations(sources, claimIdentity)
-	envelope, err := BuildSendNowEnvelope(sources)
-	if err != nil {
-		return nil, err
-	}
-	sessionGeneration, err := r.getSendNowGenerationTx(ctx, tx, sessionID)
-	if err != nil {
-		return nil, err
-	}
-	generations, err := lifecycleGenerationsForSourcesTx(ctx, tx, r.db, sources)
-	if err != nil {
-		return nil, err
-	}
-	claim := &SendNowClaim{
-		ClaimID:           uuid.NewString(),
-		Identity:          claimIdentity,
-		Sources:           sources,
-		Dispatch:          *envelope,
-		SourceGenerations: generations,
-		SessionGeneration: sessionGeneration,
-	}
-	claim.setDeliverySubmission(DeliveryProtocolPending, "send-now:"+claim.ClaimID, "")
-
-	if err := r.applySQLiteSendNowClaim(ctx, tx, identity, sessionID, sources, storedByID); err != nil {
-		return nil, err
-	}
-	if err := r.setAutoRunTx(ctx, tx, identity, sessionID, true); err != nil {
-		return nil, err
 	}
 	operationGeneration, err := incrementSendNowGenerationTx(ctx, tx, r.db, sessionID)
 	if err != nil {
@@ -4064,6 +4071,57 @@ func (r *sqliteRepository) claimSendNow(ctx context.Context, identity *QueueSess
 		return nil, err
 	}
 	return claim, nil
+}
+
+func (r *sqliteRepository) buildSendNowClaimTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	identity *QueueSessionIdentity,
+	sessionID string,
+	requested map[string]struct{},
+	expected []QueuedMessage,
+) (*SendNowClaim, map[string]storedQueueEntry, error) {
+	ordered, storedByID, err := r.listOrderedStoredSessionEntries(ctx, tx, sessionID)
+	if err != nil {
+		return nil, nil, err
+	}
+	sources, err := selectSQLiteSendNowSources(ordered, storedByID, requested, expected)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, source := range sources {
+		blocked, err := r.editLeaseBlocksEntryTx(ctx, tx, sessionID, source.ID)
+		if err != nil {
+			return nil, nil, err
+		}
+		if blocked {
+			return nil, nil, ErrEditConflict
+		}
+	}
+	claimIdentity := queueSessionIdentityValue(identity)
+	bindSendNowDeliveryReservations(sources, claimIdentity)
+	envelope, err := BuildSendNowEnvelope(sources)
+	if err != nil {
+		return nil, nil, err
+	}
+	sessionGeneration, err := r.getSendNowGenerationTx(ctx, tx, sessionID)
+	if err != nil {
+		return nil, nil, err
+	}
+	generations, err := lifecycleGenerationsForSourcesTx(ctx, tx, r.db, sources)
+	if err != nil {
+		return nil, nil, err
+	}
+	claim := &SendNowClaim{
+		ClaimID:           uuid.NewString(),
+		Identity:          claimIdentity,
+		Sources:           sources,
+		Dispatch:          *envelope,
+		SourceGenerations: generations,
+		SessionGeneration: sessionGeneration,
+	}
+	claim.setDeliverySubmission(DeliveryProtocolPending, "send-now:"+claim.ClaimID, "")
+	return claim, storedByID, nil
 }
 
 const sendNowRestoreAction = "restore"

@@ -24,6 +24,7 @@ export type {
   IntegrationSettingsActionSurface,
   ChatTopBarSlotProps,
   PluginComposerCapability,
+  PluginComposerInterruptResult,
   PluginComposerSlotProps,
   PluginComposerSubmitResult,
   PluginComposerSurface,
@@ -31,6 +32,11 @@ export type {
   PluginHostRepository,
   MainTopBarSlotProps,
   PluginNavSection,
+  PluginPersonalSettingsSlotProps,
+  PluginSettingsRowProps,
+  PluginShortcutLink,
+  PluginShortcutLinkEvent,
+  PluginStatusName,
   PluginTaskCreatedHandler,
   PluginTaskCreatedIdentity,
   PluginUIApi,
@@ -42,7 +48,11 @@ export type {
 export type { PluginIcon } from "@kdlbs/plugin-sdk";
 
 /** Entry in the boot payload's `plugins` array (backend `ActivePlugin`). */
+export type FileViewerRegistration = PluginSDK.FileViewerRegistration;
+export type FileViewerProps = PluginSDK.FileViewerProps;
+
 export interface ActivePlugin {
+  fileViewers?: import("@/lib/types/plugins").PluginFileViewerDeclaration[];
   id: string;
   name: string;
   bundleUrl: string;
@@ -66,6 +76,13 @@ export interface NavItem {
    * accepted but rendered on no surface.
    */
   section?: PluginSDK.PluginNavSection;
+  /**
+   * Optional link to an integration this plugin registers. Only an
+   * `"integrations"` item with an owner-matched id follows the integration's
+   * per-workspace enabled state; other sections, unknown ids, and foreign ids
+   * stay unlinked.
+   */
+  integrationId?: string;
 }
 
 /**
@@ -152,10 +169,12 @@ export interface IntegrationSettingsRegistration {
  * interactions do not dismiss the host menu. Desktop sizing stays unchanged.
  * "app-status-bar-left" / "app-status-bar-right" (receives
  * `AppStatusBarSlotProps` as `slotProps`), and
- * "plugin-settings" (inline UI on a plugin's own settings
- * page, Settings > Plugins > <plugin>, at the top above the settings form —
- * receives `{ pluginId: string; status: PluginStatus }` as
- * `slotProps`). "plugin-settings" is owner-scoped: the host renders only the
+ * "plugin-personal-settings" (a member-visible personal contribution on the
+ * plugin's own settings page, before shortcuts and installation settings —
+ * receives `PluginPersonalSettingsSlotProps` as `slotProps`) and
+ * "plugin-settings" (legacy administrator-only inline UI, above the
+ * schema-driven settings form — receives `{ pluginId: string; status:
+ * PluginStatus }`). Both slots are owner-scoped: the host renders only the
  * component registered by the plugin being viewed, so a plugin never appears on
  * another plugin's page and authors don't gate on the current id themselves.
  * "task-card-indicators" (small icon/badge rendered beside the PR status icon

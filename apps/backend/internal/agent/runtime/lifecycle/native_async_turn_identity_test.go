@@ -1,12 +1,15 @@
 package lifecycle
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"testing"
+	"time"
 
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/task/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
@@ -55,6 +58,204 @@ func TestNativeAsyncCompletionDoesNotPublishCompletedPromptOwner(t *testing.T) {
 	}
 	require.True(t, ready)
 	require.True(t, complete)
+}
+
+func TestNativeAsyncCompletionCarriesSettlementIdentity(t *testing.T) {
+	for _, tc := range []struct {
+		name                 string
+		event                agentctl.AgentEvent
+		promptGeneration     uint64
+		completionGeneration uint64
+		want                 bool
+	}{
+		{
+			name: "live idle completion",
+			event: agentctl.AgentEvent{
+				Type: streams.EventTypeComplete, SessionID: "session",
+				DeliveryStreamID: "stream", DeliverySequence: 4,
+				Data: map[string]any{
+					streams.AgentEventDataSynthetic:       true,
+					streams.AgentEventDataSyntheticReason: streams.SyntheticReasonAsyncTurnIdle,
+				},
+			},
+			want: true,
+		},
+		{
+			name: "recovered idle completion",
+			event: agentctl.AgentEvent{
+				Type: streams.EventTypeComplete, SessionID: "session", Recovered: true,
+				DeliveryStreamID: "stream", DeliverySequence: 4,
+				Data: map[string]any{
+					streams.AgentEventDataSynthetic:       true,
+					streams.AgentEventDataSyntheticReason: streams.SyntheticReasonAsyncTurnIdle,
+				},
+			},
+			want: false,
+		},
+		{
+			name: "idle completion without stream identity",
+			event: agentctl.AgentEvent{
+				Type: streams.EventTypeComplete, SessionID: "session",
+				Data: map[string]any{
+					streams.AgentEventDataSynthetic:       true,
+					streams.AgentEventDataSyntheticReason: streams.SyntheticReasonAsyncTurnIdle,
+				},
+			},
+			want: false,
+		},
+		{
+			name: "numbered dispatched completion",
+			event: agentctl.AgentEvent{
+				Type: streams.EventTypeComplete, SessionID: "session",
+				PromptGeneration: 1, DeliveryStreamID: "stream", DeliverySequence: 4,
+			},
+			promptGeneration: 1,
+			want:             false,
+		},
+		{
+			name: "other synthetic completion",
+			event: agentctl.AgentEvent{
+				Type: streams.EventTypeComplete, SessionID: "session",
+				DeliveryStreamID: "stream", DeliverySequence: 4,
+				Data: map[string]any{
+					streams.AgentEventDataSynthetic:       true,
+					streams.AgentEventDataSyntheticReason: streams.SyntheticReasonScheduleWakeup,
+				},
+			},
+			want: false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			manager, bus := createTestManagerWithTracking()
+			execution := createTestExecution("execution", "task", "session")
+			execution.promptTurnID = "completed-turn"
+			execution.promptGeneration = 10
+			execution.promptCompletionGeneration = 10
+			if tc.promptGeneration != 0 {
+				execution.promptGeneration = tc.promptGeneration
+				execution.promptCompletionGeneration = tc.completionGeneration
+			}
+			require.NoError(t, manager.executionStore.Add(execution))
+			manager.handleAgentEvent(execution, tc.event)
+
+			var readyPayloads []AgentEventPayload
+			for _, recorded := range bus.PublishedEvents {
+				if recorded.Event != nil && recorded.Event.Type == events.AgentReady {
+					readyPayloads = append(readyPayloads, recorded.Event.Data.(AgentEventPayload))
+				}
+			}
+			require.Len(t, readyPayloads, 1)
+			require.Equal(t, tc.want, readyPayloads[0].NativeAsyncCompletion)
+
+			var completePayloads []AgentStreamEventPayload
+			for _, recorded := range bus.PublishedEvents {
+				payload, ok := recorded.Event.Data.(AgentStreamEventPayload)
+				if recorded.Event != nil && ok && payload.Data.Type == streams.EventTypeComplete {
+					completePayloads = append(completePayloads, payload)
+				}
+			}
+			require.Len(t, completePayloads, 1)
+			require.Equal(t, tc.event.DeliveryStreamID, completePayloads[0].Data.DeliveryStreamID)
+			require.Equal(t, tc.event.DeliverySequence, completePayloads[0].Data.DeliverySequence)
+		})
+	}
+}
+
+// @covers AC-PLATFORM-PROMPT-COMPLETION-OWNERSHIP-001.4
+func TestNativeAsyncCompletionCannotSettleAdmittedBlockingPrompt(t *testing.T) {
+	manager, bus := createTestManagerWithTracking()
+	execution := createTestExecution("execution", "task", "session")
+	execution.setPromptTurnID("pending-turn")
+	require.NoError(t, manager.executionStore.Add(execution))
+	generation, err := manager.executionStore.BeginPrompt(execution.ID)
+	require.NoError(t, err)
+
+	manager.handleAgentEvent(execution, agentctl.AgentEvent{
+		Type: "complete", SessionID: "session",
+		Data: map[string]any{"synthetic": true, "synthetic_reason": "async_turn_idle"},
+	})
+	require.Equal(t, v1.AgentStatusRunning, execution.Status)
+	select {
+	case signal := <-execution.promptDoneCh:
+		t.Fatalf("unowned completion released foreground prompt: %+v", signal)
+	default:
+	}
+	for _, recorded := range bus.PublishedEvents {
+		require.NotEqual(t, events.AgentReady, recorded.Subject)
+	}
+
+	manager.handleAgentEvent(execution, agentctl.AgentEvent{
+		Type: "complete", SessionID: "session", PromptGeneration: generation,
+	})
+	require.Equal(t, v1.AgentStatusReady, execution.Status)
+	select {
+	case signal := <-execution.promptDoneCh:
+		require.Equal(t, generation, signal.PromptGeneration)
+	default:
+		t.Fatal("owned prompt completion did not signal")
+	}
+}
+
+// @covers AC-PLATFORM-PROMPT-COMPLETION-OWNERSHIP-001.4
+func TestNativeAsyncCompletionCannotSettleInitialPromptBeforeAdmission(t *testing.T) {
+	fixture := setupDispatchCompletionFixture(t, nil, nil)
+	config, ok := newTestRegistry().Get("claude-acp")
+	require.True(t, ok)
+	admissionStarted := make(chan struct{})
+	releaseAdmission := make(chan struct{})
+	fixture.execution.setInitialPromptDispatchCallbacks(
+		func(context.Context, string, []v1.MessageAttachment) error {
+			close(admissionStarted)
+			<-releaseAdmission
+			return nil
+		}, nil, nil,
+	)
+	fixture.manager.sessionManager.dispatchInitialPrompt(
+		context.Background(), fixture.execution, config, "initial prompt", nil, func(string) error {
+			t.Error("initial prompt must not be marked ready before completion")
+			return nil
+		},
+	)
+	select {
+	case <-admissionStarted:
+	case <-time.After(5 * time.Second):
+		close(releaseAdmission)
+		t.Fatal("prompt did not reach admission")
+	}
+	accepted := fixture.manager.handleCompleteEvent(fixture.execution, &agentctl.AgentEvent{
+		Type: "complete", Data: map[string]any{"synthetic": true, "synthetic_reason": "async_turn_idle"},
+	})
+	close(releaseAdmission)
+	if accepted {
+		t.Fatal("unowned completion settled the pending initial prompt")
+	}
+	generation := receiveDispatchPromptGeneration(t, fixture.promptGenerations)
+	require.True(t, fixture.manager.handleCompleteEvent(fixture.execution, &agentctl.AgentEvent{
+		Type: "complete", PromptGeneration: generation,
+	}))
+}
+
+// @covers AC-PLATFORM-PROMPT-COMPLETION-OWNERSHIP-001.4
+func TestBlockingPromptWaiterIgnoresUnownedCompletion(t *testing.T) {
+	sm := NewSessionManager(newTestLogger(), make(chan struct{}))
+	execution := &AgentExecution{ID: "execution", promptDoneCh: make(chan PromptCompletionSignal, 2)}
+	execution.promptDoneCh <- PromptCompletionSignal{StopReason: "autonomous"}
+	execution.promptDoneCh <- PromptCompletionSignal{StopReason: "end_turn", PromptGeneration: 1}
+	result, err := sm.waitForPromptDone(context.Background(), execution, 1)
+	require.NoError(t, err)
+	require.Equal(t, "end_turn", result.StopReason)
+}
+
+func TestInitialPromptReservationSurvivesOlderRelease(t *testing.T) {
+	manager, _ := createTestManagerWithTracking()
+	execution := createTestExecution("execution", "task", "session")
+	require.NoError(t, manager.executionStore.Add(execution))
+	old := execution.reserveInitialPrompt()
+	current := execution.reserveInitialPrompt()
+	execution.releaseInitialPrompt(old)
+	require.False(t, manager.handleCompleteEvent(execution, &agentctl.AgentEvent{Type: "complete"}))
+	execution.releaseInitialPrompt(current)
+	require.True(t, manager.handleCompleteEvent(execution, &agentctl.AgentEvent{Type: "complete"}))
 }
 
 func TestRecoveredLiveCompletionKeepsRestoredTurnOwnership(t *testing.T) {
@@ -217,6 +418,42 @@ func TestNativeMessageWithoutAnyGroupingIdentityUsesReplaySequence(t *testing.T)
 	second.DeliverySequence = 2
 	require.NotEqual(t, canonicalAgentMessageID(execution, first), canonicalAgentMessageID(execution, second))
 	require.Equal(t, canonicalAgentMessageID(execution, first), canonicalAgentMessageID(nil, first))
+}
+
+func TestCopilotInterruptionNoticeUsesDistinctCanonicalMessageID(t *testing.T) {
+	execution := &AgentExecution{SessionID: "session", DeliveryStreamID: "stream"}
+	status := agentctl.AgentEvent{
+		Type: streams.EventTypeMessageChunk, Text: "warning", PromptGeneration: 17, TurnID: "owned-turn",
+		Data: map[string]any{streams.AgentEventDataCopilotInterruptionNotice: streams.CopilotInterruptionTool},
+	}
+	reply := status
+	reply.Text = "assistant reply"
+	reply.Data = nil
+	require.NotEqual(t, canonicalAgentMessageID(execution, status), canonicalAgentMessageID(execution, reply),
+		"the warning and reply have no provider message ID but must persist as separate rows")
+
+	status.CanonicalMessageBaseID = "shared-provider-base"
+	status.CanonicalMessageID = "shared-provider-base"
+	reply.CanonicalMessageBaseID = "shared-provider-base"
+	reply.CanonicalMessageID = "shared-provider-base"
+	require.NotEqual(t, canonicalAgentMessageID(execution, status), canonicalAgentMessageID(execution, reply),
+		"classification must also separate an inherited canonical message identity")
+}
+
+func TestUnownedCopilotInterruptionDoesNotInheritPendingSuccessorTurn(t *testing.T) {
+	execution := &AgentExecution{
+		SessionID: "session", DeliveryStreamID: "stream", promptTurnID: "successor-turn",
+	}
+	execution.dispatchedPromptPending.Store(true)
+	event := agentctl.AgentEvent{
+		Type: streams.EventTypeMessageChunk,
+		Data: map[string]any{streams.AgentEventDataCopilotInterruptionNotice: streams.CopilotInterruptionTool},
+	}
+	durable := durableAgentEvent(execution, event)
+	var projected agentctl.AgentEvent
+	require.NoError(t, json.Unmarshal(durable.Payload, &projected))
+	require.Empty(t, projected.TurnID, "a warning without prompt generation must not acquire the pending turn")
+	require.Equal(t, "message", canonicalMessageType(projected), "unowned warnings remain ordinary text")
 }
 
 func TestCanonicalAgentMessageIDPreservesNativeAndReasoningIdentity(t *testing.T) {

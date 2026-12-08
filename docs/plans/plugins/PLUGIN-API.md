@@ -386,9 +386,11 @@ provider-neutral code-host dashboard set: `ChangeRequestList`,
 `ChangeRequestRow`, `ChangeRequestDetail`, `IntegrationListToolbar`, `IntegrationScopeBar`,
 `IntegrationSaveQueryDialog`, `IntegrationRepositoryFilter`, `IntegrationCursorPagination`,
 `IntegrationStartTaskMenu`, `IntegrationIcon`, `IntegrationChangeRequestStatus`, and
-`TaskRowIndicator`, `PromptMentionText`, plus native integration settings
+`TaskRowIndicator`, `PromptMentionText`, plus native settings composition
 `IntegrationAuthStatusBanner`, `IntegrationEnabledControl`, `SettingsSection`,
-`SettingsCard`, and `WorkspaceScopedSection`. The authoritative list is
+`SettingsRow`, `SettingsCard`, and `WorkspaceScopedSection`. `SettingsRow`
+provides the label, description, control, control ID, and switch touch-target
+geometry used by first-party settings. The authoritative list is
 `apps/web/lib/plugins/host-api.ts` (`PLUGIN_UI`).
 
 ### Notification content formatters
@@ -761,6 +763,30 @@ const unsubscribe = host.context.subscribeWorkspaces((workspaceIds) => {
 });
 ```
 
+To make that publication control a navigation link, pass the same id as
+`integrationId` on `registerNavItem`. The link applies only to an item in the
+`"integrations"` section, and only when the integration registration belongs to
+the same plugin. When the user turns on **Hide disabled integrations from left
+panel navigation**, the host omits the linked item while the plugin publishes
+`false` for the active workspace. An unlinked item, an unknown publication, an
+id owned by another plugin, or an item in another section stays eligible.
+
+```ts
+registry.registerIntegrationSettings({
+  id: "acme",
+  label: "Acme",
+  description: "Configure Acme.",
+  Component: AcmeSettings,
+});
+registry.registerNavItem({
+  id: "acme",
+  label: "Acme",
+  path: "/plugins/acme",
+  section: "integrations",
+  integrationId: "acme",
+});
+```
+
 `host.useSettingsSaveContributor` connects plugin drafts to the native save
 bar. Contributor ids are local to the plugin because the host adds the
 `plugin:<pluginId>:` namespace before registration. Save and discard remain
@@ -1078,6 +1104,12 @@ interface NavItem {
   path: string;
   icon?: PluginIcon;
   section?: PluginNavSection;
+  // Optional link to a registerIntegrationSettings id owned by this plugin.
+  // Only an "integrations" item follows that registration's per-workspace
+  // enabled state when the user turns on "Hide disabled integrations from left
+  // panel navigation". Other sections, unknown ids, and ids owned by another
+  // plugin stay unlinked.
+  integrationId?: string;
 }
 
 interface PluginTaskStatusSnapshot {
@@ -1403,10 +1435,19 @@ interface PluginRegistry {
   // Resolving a session id to an agent/ACP transcript id (e.g. to key
   // tokscale cost data on a session) is the plugin's job, done server-side in
   // the plugin backend via the Host data API; the host only propagates ids.
-  // "plugin-settings" renders inline on a plugin's own settings page
-  // (Settings > Plugins > <plugin>, at the top above the schema-driven settings
-  // form) and forwards `{ pluginId: string, status: PluginStatus }`
-  // as `slotProps`. It is owner-scoped: the host renders only the component
+  // "plugin-personal-settings" renders a member-visible personal contribution
+  // on the plugin's own settings page (Settings > Plugins > <plugin>), before
+  // shortcuts and installation settings. It forwards
+  // `PluginPersonalSettingsSlotProps` as `slotProps`: the owner plugin id,
+  // installation status, administrator visibility, and a `shortcutLink`
+  // function scoped to the bindings declared in `ui.keybindings`. It returns
+  // the href plus a reveal handler, or null for an undeclared id.
+  //
+  // "plugin-settings" renders the legacy administrator-only contribution above
+  // the schema-driven settings form and forwards `{ pluginId: string, status:
+  // PluginStatus }` as `slotProps`.
+  //
+  // Both slots are owner-scoped: the host renders only the component
   // registered by the plugin currently being viewed, so your card appears on
   // your own settings page and never on another plugin's — no per-id gating
   // needed in your component.
@@ -1723,6 +1764,16 @@ interface PluginComposerCapability {
     status: "submitted" | "blocked" | "unavailable";
     reason?: string;
   }>;
+  /**
+   * For an explicit human interruption in the current chat. The host checks
+   * the caller's permission and cancels only the observed active turn.
+   * The draft and queued prompts are preserved. The cancellation adds no
+   * chat message and does not complete the workflow. Aborting after dispatch
+   * stops the client from waiting. The server can still cancel the turn.
+   */
+  interrupt?(signal: AbortSignal): Promise<{
+    status: "cancelled" | "idle" | "unavailable";
+  }>;
 }
 interface PluginComposerSlotProps {
   surface: PluginComposerSurface;
@@ -1752,6 +1803,8 @@ interface PluginTaskPanelConversationCapability {
 
 interface PluginTaskPanelContext {
   taskId: string;
+  /** Workspace of `taskId`, not the globally active workspace. */
+  workspaceId: string;
   sessionId: string | null;
   sessionKind: PluginSessionKind;
   presentation: PluginPresentation;
@@ -1899,6 +1952,19 @@ longer installed: the layout manager drops (not throws on) an unresolvable
 plugin panel, and `Settings > Layouts` renders a generic placeholder box for
 one it can't render live.
 
+The host passes `workspaceId` for the displayed task in both
+`visible(context)` and `PluginTaskPanelProps`. It is the task's workspace, not
+the workspace selected in global navigation, so it remains correct when the
+task is opened from another workspace. The host waits until it knows that
+workspace before it calls `visible` or renders the component; a mounted panel
+uses the unavailable state during that wait. An accepted workspace transfer
+updates the value without a page reload, re-evaluates visibility, and updates
+a component that still qualifies. This field is required on the context and
+props types. Existing registrations that do not read it and panels that omit
+`visible` keep working because the host supplies it; plugin tests that construct
+the context or props directly must include it. Declare a `min_kandev_version`
+that includes the field when the plugin reads it.
+
 Disabling or uninstalling a plugin closes any of its open panels in the
 current session and removes its add-panel-menu row; a panel your Component
 was actively rendering unmounts in place (no console error, no dockview
@@ -2021,6 +2087,41 @@ plugin is unavailable, the list and controls temporarily use their built-in defa
 the saved selection remains intact and resumes when the plugin registers again. The host
 catches callback errors and revokes registrations and active subscriptions on unload.
 
+### Complete saved-sidebar groupings
+
+Complete sidebar classification is manifest-owned, not a browser registration.
+`sidebar_groupings: [{id, label, label_key?, action}]` names an authenticated
+workspace action and requires the unreleased `min_kandev_version` floor `0.103.0`.
+Stable 0.102.0 lacks this contract; coordinate publication with the supporting
+Host release. Matching development builds remain usable.
+Backend-only plugins are eligible. Active catalog metadata contains
+`{reference, label, labelKey?, generation}`, where `reference` is
+`plugin:<plugin-id>:<grouping-id>`.
+
+The browser SDK exports `SidebarGroupingReference`, `SidebarGroupingProvider`,
+and `SidebarGroupingSnapshot`. A snapshot has `version: 1`, nonblank stable
+`revision`, `complete: true`, `groups: {id,label,color?}[]`, and
+`memberships: {task_id,group_id}[]`. The host invokes the action after workspace
+authorization, outside the task read transaction, with a five-second deadline
+and the unchanged 1 MiB action-response limit. Values are bounded at 1,000 and
+raw membership pairs at 10,000. Partial results are unavailable, never truncated.
+
+Saved view grouping, sorting, filters, presentation, and collapse stay in the
+ordinary workspace journal. Generated-view selection resolves reuse/create
+atomically in the backend settings CAS; the browser adopts its returned active
+ID without inserting a provisional view. Reuse requires an unchanged
+generated-origin marker, preserving renamed/custom views. Sparse field and
+group-owned disclosure updates merge inside that CAS rather than replacing
+stale after-images. Missing providers retain saved references and expose
+recovery instead of reverting to a built-in.
+Source revision/generation and client catalog/workspace/account epochs fence
+query identity, retained pages, hydration, and late metadata responses.
+
+See [the authoring contract](../../public/plugins-authoring.md#complete-saved-sidebar-groupings)
+for validation and [the sidebar query API](../../public/websocket-api.md#query-sidebar-tasks-over-http)
+for paging and invalidation. `/tasks` facets above remain page-local.
+
+
 ## Registry internals (host side)
 
 `apps/web/lib/plugins/registry.ts` holds a singleton `PluginRegistry` whose data
@@ -2138,3 +2239,31 @@ Ship a bundle that on `initialize` registers: a nav item "Hello" → route
 `/plugins/hello` rendering a native page (uses `host.jsx` + `host.ui`), a
 `task-sidebar` slot component, and a WS handler for `task.created` that updates a
 counter in its page via the plugin's own module state. No bundled React.
+
+### File viewers
+
+`registry.registerFileViewer({ id, Component })` registers a native component
+against `ui.file_viewers[].id`. The manifest owns `title` and `extensions`.
+Undeclared or duplicate runtime registrations fail. Only ready generations can
+be selected. Unload revokes registrations and aborts mounted preview work.
+
+```ts
+interface FileViewerProps {
+  file: { name: string; sizeBytes: number; generation: string };
+  readBytes(signal: AbortSignal): Promise<ArrayBuffer>;
+}
+```
+
+The host mounts a component only after applicable external-file consent and
+successful bounded byte delivery. Treat the buffer as owned by this preview;
+a worker may receive it by transfer. Do not retry a detached buffer. A new load
+requires a new user request. No raw body enters persisted editor or plugin state.
+The host byte protocol's completion marker is private to the host wrapper and
+never appears in `readBytes` output. The same component serves desktop and phone.
+
+See the [authoring guide](../../public/plugins-authoring.md#file-viewer-plugins)
+for permission, resource, and cleanup obligations. This additive contract has not
+yet been assigned a released SDK or minimum host version.
+
+File viewers also render rich-output `FilePreview` cards in chat through the
+same registration and permission checks. See the [authoring guide](../../public/plugins-authoring.md#reuse-viewers-in-rich-file-previews) for the agent payload and lifecycle.

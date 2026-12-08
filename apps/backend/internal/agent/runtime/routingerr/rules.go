@@ -134,7 +134,7 @@ var providerRules = map[string][]rule{
 		// when present, matches the rule above first and keeps its reset hint.
 		mustRule(ruleOpenCodeGoUsageLimit, `(?im)^\s*(?:(?:AI_APICallError|Error|Internal\s+error|API\s+Error):\s*)?go\s+usage\s+limit\s+exceeded\b`, CodeQuotaLimited, ConfHigh),
 		// Explicit credit exhaustion takes precedence over generic payment wording.
-		mustRule(ruleOpenCodeCredit, `(?im)^\s*(?:AI_APICallError:[^\n]*\b(?:credit\s+limit\s+reached|out\s+of\s+credits?|insufficient\s+credits?|insufficient\s+balance)\b|(?:(?:Error|Internal\s+error|API\s+Error):\s*)?\b(?:credit\s+limit\s+reached|out\s+of\s+credits?|insufficient\s+credits?|insufficient\s+balance)\b)`, CodeQuotaLimited, ConfHigh),
+		mustRuleOutsideMarkdownFences(ruleOpenCodeCredit, `(?im)^\s*(?:AI_APICallError:[^\n]*\b(?:credit\s+limit\s+reached|out\s+of\s+credits?|insufficient\s+credits?|insufficient\s+balance)\b|Internal[ \t]+error:[ \t]*Dev[ \t]+Plan[ \t]+credit[ \t]+limit[ \t]+reached\b|(?:(?:Error|Internal\s+error|API\s+Error):\s*)?\b(?:credit\s+limit\s+reached|out\s+of\s+credits?|insufficient\s+credits?|insufficient\s+balance)\b)`, CodeQuotaLimited, ConfHigh),
 		mustRule("opencode.stderr.subscription.v1", `(?im)^\s*(?:(?:AI_APICallError|Error|Internal\s+error|API\s+Error):\s*)?payment\s+required\b`, CodeSubscriptionRequired, ConfHigh),
 		mustRule("opencode.stderr.quota.v1", genericQuotaSignature, CodeQuotaLimited, ConfMedium),
 		// Keep these provider-scoped signatures on one diagnostic line and

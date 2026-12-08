@@ -931,8 +931,7 @@ func (e *Executor) backfillRepoDefaultBranch(ctx context.Context, repo *models.R
 // What remains here: state transitions (e.g., STARTING) and prepare-result
 // metadata merge, both of which are session-row concerns the lifecycle manager
 // doesn't know about.
-func (e *Executor) persistLaunchState(ctx context.Context, taskID, sessionID string, session *models.TaskSession, resp *LaunchAgentResponse, startAgent bool, now time.Time) error {
-	expectedState := session.State
+func (e *Executor) persistLaunchState(ctx context.Context, taskID, sessionID string, session *models.TaskSession, resp *LaunchAgentResponse, startAgent bool, expectedState models.TaskSessionState, now time.Time) error {
 	if startAgent {
 		session.State = models.TaskSessionStateStarting
 		if models.StringFromAny(session.Metadata[models.SessionMetaKeyAgentStartAttemptID]) == "" {
@@ -1044,6 +1043,11 @@ type ResumeOptions struct {
 	// Existing NoInitialPrompt and continuation suppression still take
 	// precedence.
 	InitialPromptOverride *string
+	// AfterRuntimeAdmitted runs once the lifecycle has admitted this resume and
+	// before the agent process can publish boot readiness. The orchestrator
+	// settles predecessor turns here so a turn started by queued work after
+	// readiness cannot be mistaken for an orphan.
+	AfterRuntimeAdmitted func(context.Context)
 	// BeforeInitialPromptDispatch validates legacy recovery prompt ownership
 	// immediately before provider admission. It runs only when the lifecycle
 	// is about to send the prepared initial prompt.
@@ -1452,7 +1456,7 @@ func (e *Executor) resumeSession(
 
 	req.Env = e.applyPreferredShellEnv(launchCtx, req.ExecutorType, req.Env)
 
-	resp, err := e.agentManager.LaunchAgent(launchCtx, req)
+	resp, err := e.launchAgentWithWorktreePreparation(launchCtx, task, existingEnv, req)
 	if err != nil && isAgentAlreadyRunningError(err) && options.RequiredNativeConversationID == "" {
 		// A registered execution may be live or stale. Only clean up a live-state
 		// session after checking liveness; terminal sessions already passed cleanup.
@@ -1496,7 +1500,7 @@ func (e *Executor) resumeSession(
 				zap.Error(cleanupErr))
 			err = newResumeCleanupFailure(cleanupErr, nil)
 		} else {
-			resp, err = e.agentManager.LaunchAgent(launchCtx, req)
+			resp, err = e.launchAgentWithWorktreePreparation(launchCtx, task, existingEnv, req)
 		}
 	}
 	if err != nil && isCancellableResumeContext(launchCtx) && launchCtx.Err() != nil {
@@ -1515,7 +1519,8 @@ func (e *Executor) resumeSession(
 			credentialSnapshotBackup := resumeCredentialSnapshotBackupIfPersisted(
 				credentialSnapshotPersisted, previousCredentialSnapshot,
 			)
-			if worktree.IsRecoveryInspectionContentionOnly(err) {
+			switch {
+			case worktree.IsRecoveryInspectionContentionOnly(err):
 				if rollbackErr := e.rollbackResumeStateForInspectionContention(
 					launchCtx, task.ID, session.ID, resumeAttemptID, resumeInitialState,
 					resumeInitialErrorMessage, credentialSnapshotBackup,
@@ -1524,11 +1529,23 @@ func (e *Executor) resumeSession(
 				} else {
 					err = safeResumeInspectionDeferral(err)
 				}
-			} else if rollbackErr := e.rollbackResumeStateAfterFailure(
-				launchCtx, task.ID, session.ID, resumeAttemptID, resumeInitialState, err,
-				credentialSnapshotBackup,
-			); rollbackErr != nil {
-				err = errors.Join(err, rollbackErr)
+			case agentruntime.IsRetryableSessionRecoveryGuardError(err):
+				// A guard refusal happened before the retryable launch could
+				// take ownership. Restore the pre-attempt projection instead
+				// of stamping the temporary refusal as a session error.
+				if rollbackErr := e.rollbackResumeStateForInspectionContention(
+					launchCtx, task.ID, session.ID, resumeAttemptID, resumeInitialState,
+					resumeInitialErrorMessage, credentialSnapshotBackup,
+				); rollbackErr != nil {
+					err = errors.Join(err, rollbackErr)
+				}
+			default:
+				if rollbackErr := e.rollbackResumeStateAfterFailure(
+					launchCtx, task.ID, session.ID, resumeAttemptID, resumeInitialState, err,
+					credentialSnapshotBackup,
+				); rollbackErr != nil {
+					err = errors.Join(err, rollbackErr)
+				}
 			}
 		}
 		e.captureResumeCleanupFailureSnapshot(launchCtx, err, session.ID, resumeAttemptID, terminalRollbackState(resumeInitialState))
@@ -1537,6 +1554,13 @@ func (e *Executor) resumeSession(
 			zap.String("session_id", session.ID),
 			zap.Error(err))
 		return nil, err
+	}
+
+	// The lifecycle admitted this resume, so the startup recovery guard can no
+	// longer refuse it. Settle predecessor turns before the agent process can
+	// publish boot readiness and let queued work start a successor turn.
+	if startAgent && options.AfterRuntimeAdmitted != nil {
+		options.AfterRuntimeAdmitted(launchCtx)
 	}
 
 	if !startAgent {
@@ -2104,6 +2128,15 @@ func (e *Executor) buildResumeRequestAtCredentialBoundaryWithOptions(
 	options ResumeOptions,
 ) (*LaunchAgentRequest, string, executorConfig, *models.TaskEnvironment, *models.ExecutorRunning, error) {
 	req, metadata := newResumeLaunchRequest(task, session, startAgent, options, e.managedRuntimeOwnerUserID(ctx, task.WorkspaceID))
+	req.StateLayout = string(session.StateLayout)
+	req.StateLayoutKnown = session.StateLayoutKnown
+	if session.StateLayoutKnown && session.StateLayout != "" && !session.StateLayout.Valid() {
+		return nil, "", executorConfig{}, nil, nil, fmt.Errorf("session %s has invalid state layout %q", session.ID, session.StateLayout)
+	}
+	req.PersistStateLayout = e.persistStateLayoutForSession(session)
+	req.DurableStateKeepHashesFn = func(keepCtx context.Context) ([]string, error) {
+		return e.durableStateKeepHashes(keepCtx, session), nil
+	}
 	if err := e.applyDeliveryIdentity(ctx, req, session); err != nil {
 		return nil, "", executorConfig{}, nil, nil, err
 	}
@@ -2157,6 +2190,11 @@ func (e *Executor) buildResumeRequestAtCredentialBoundaryWithOptions(
 	existingRunning = e.applyRunningRecordToResumeRequest(req, task, session, startAgent, existingRunning)
 	if err := e.applyResumeWorkspaceFolders(ctx, task.ID, req); err != nil {
 		return nil, "", execConfig, existingEnv, existingRunning, err
+	}
+	if executorNeedsResolvedCredentials(execConfig.ExecutorType) {
+		if err := e.applyContainerCredentials(ctx, req, metadata); err != nil {
+			return nil, "", execConfig, nil, existingRunning, err
+		}
 	}
 	profileEnvVars, profileResolved := e.resolveHostGitHubBridgeProfileEnv(
 		ctx, req.AgentProfileID, execConfig.ProfileEnvVars,
@@ -2279,7 +2317,9 @@ func newResumeLaunchRequest(
 	metadata := map[string]interface{}{}
 	if session.Metadata != nil {
 		for key, value := range session.Metadata {
-			metadata[key] = value
+			if !lifecycle.IsRuntimeSecretMetadataKey(key) {
+				metadata[key] = value
+			}
 		}
 	}
 	if session.ExecutorProfileID != "" {
@@ -2360,15 +2400,26 @@ func (e *Executor) prepareResumeRepositorySettings(
 		e.taskIsRepoBacked(ctx, task.ID),
 	)
 
-	allRepos, err := e.resolveAllRepoInfoForSession(ctx, task.ID, session.ID)
+	var repositoryID string
+	var allRepos []*repoInfo
+	inheritedLocalWorkspace, err := e.inheritedLocalResumeUsesTaskWorkspace(ctx, task, session, req, existingEnv)
 	if err != nil {
 		return "", nil, nil, err
 	}
+	if inheritedLocalWorkspace {
+		req.WorkspacePath = existingEnv.WorkspacePath
+	} else {
+		allRepos, err = e.resolveAllRepoInfoForSession(ctx, task.ID, session.ID)
+		if err != nil {
+			return "", nil, nil, err
+		}
+		repositoryID, err = e.applyResumeRepoConfig(ctx, task, session, req, existingEnv, allRepos)
+		if err != nil {
+			return "", nil, nil, err
+		}
+	}
+	// An inherited historical source must not enter provider or inventory derivation.
 	req.McpProviders = deriveMCPProviders(allRepos)
-	repositoryID, err := e.applyResumeRepoConfig(ctx, task, session, req, existingEnv, allRepos)
-	if err != nil {
-		return "", nil, nil, err
-	}
 	applyResumeRepositoryFlags(req, allRepos)
 	pinDirtyCloneRelocationToSelectedWorktrees(ctx, req, session, existingEnv)
 	if err := e.admitResumeWorkspaceInventory(ctx, task, session, req, existingEnv, allRepos, options); err != nil {
@@ -2466,6 +2517,11 @@ func (e *Executor) applyRecordedKubernetesExecutorConfigToResumeRequest(
 	session.ExecutorProfileID, _ = running.Metadata[lifecycle.MetadataKeyExecutorProfileID].(string)
 	req.ExecutorType = config.ExecutorType
 	req.ExecutorConfig = config.ExecutorCfg
+	req.ExecutorProfileConfig = config.ProfileConfig
+	req.ExecutorProfileResolved = config.ProfileResolved
+	req.ExecutorProfileEnvVars = append([]models.ProfileEnvVar(nil), config.ProfileEnvVars...)
+	req.AgentAuthMode = config.AgentAuthMode
+	req.AgentAuthModeExplicit = config.AgentAuthModeExplicit
 	req.Metadata = metadata
 	return config, nil
 }
@@ -2589,6 +2645,11 @@ func (e *Executor) applyExecutorConfigToResumeRequest(ctx context.Context, req *
 	session.ExecutorID = execConfig.ExecutorID
 	req.ExecutorType = execConfig.ExecutorType
 	req.ExecutorConfig = execConfig.ExecutorCfg
+	req.ExecutorProfileConfig = execConfig.ProfileConfig
+	req.ExecutorProfileResolved = execConfig.ProfileResolved
+	req.ExecutorProfileEnvVars = append([]models.ProfileEnvVar(nil), execConfig.ProfileEnvVars...)
+	req.AgentAuthMode = execConfig.AgentAuthMode
+	req.AgentAuthModeExplicit = execConfig.AgentAuthModeExplicit
 	req.SetupScript = execConfig.SetupScript
 	if executorWasEmpty && session.ExecutorID != "" {
 		session.UpdatedAt = time.Now().UTC()
@@ -2661,6 +2722,13 @@ func (e *Executor) applyRunningRecordToResumeRequest(
 		req.PreviousExecutionID = running.AgentExecutionID
 	}
 
+	if running.Runtime == agentruntime.RuntimeSSH {
+		for key := range req.Metadata {
+			if lifecycle.IsSSHRuntimeRouteMetadataKey(key) {
+				delete(req.Metadata, key)
+			}
+		}
+	}
 	// Carry forward only persistent metadata from the previous run.
 	// Keys not in lifecycle.ShouldPersistMetadataKey() are launch-time-only
 	// and are intentionally NOT carried forward (e.g., task_description).
@@ -2802,6 +2870,12 @@ func (e *Executor) applyResumeRepoConfig(
 				zap.String("repository_id", repositoryID),
 				zap.Error(err))
 			return "", err
+		}
+		if detachedLocalResumeUsesTaskWorkspace(task, session, req, existingEnv, allRepos, repository) {
+			req.RepositoryID = ""
+			req.Branch = ""
+			req.WorkspacePath = existingEnv.WorkspacePath
+			return "", nil
 		}
 		// A persisted session repository may legitimately be absent from the
 		// current task attachment set. Resolve that one exceptional repository,

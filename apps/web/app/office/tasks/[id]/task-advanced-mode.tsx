@@ -10,6 +10,8 @@ import { useAdvancedSession } from "./use-advanced-session";
 import { ExecutionIndicator } from "../../components/execution-indicator";
 import { useOfficeTopbar } from "../../components/office-topbar-context";
 import type { Task } from "./types";
+import { useAppStore } from "@/components/state-provider";
+import { selectOfficeTaskIsRunning } from "@/lib/state/slices/office/selectors";
 import { useTranslation } from "react-i18next";
 import { TaskLaunchErrorProvider } from "@/components/task/task-launch-error-context";
 import { TaskSharedError } from "@/components/task/task-shared-error";
@@ -31,6 +33,7 @@ export function TaskAdvancedMode({
   preferredSessionId,
 }: TaskAdvancedModeProps) {
   const { t } = useTranslation();
+  const isRunning = useAppStore((s) => selectOfficeTaskIsRunning(s, task));
   const { sessionId, isSessionEnded } = useAdvancedSession(task.id, preferredSessionId);
 
   useOfficeTopbar({
@@ -45,7 +48,7 @@ export function TaskAdvancedMode({
     parents: [{ label: t("office:tasks"), href: "/office/tasks" }],
     actions: (
       <>
-        <ExecutionIndicator status={task.rawStatus ?? task.status} />
+        <ExecutionIndicator status={task.status} isRunning={isRunning} />
         <div className="flex items-center gap-2">
           <Label htmlFor="advanced-toggle" className="text-xs text-muted-foreground cursor-pointer">
             {t("office:advanced")}

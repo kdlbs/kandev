@@ -162,7 +162,7 @@ func buildRunningFromExecution(execution *AgentExecution, prior *models.Executor
 		}
 		for k, v := range prior.Metadata {
 			if k == metadataKeyPassthroughMCPClaims || k == idleActivityMetadataKey || k == mcpprofile.BuiltinBindingMetadataKey ||
-				k == MetadataKeySSHLaunchReceipt {
+				k == MetadataKeySSHLaunchReceipt || IsRuntimeSecretMetadataKey(k) {
 				// Current execution metadata owns claim state. Copying an absent
 				// claim or clock from a prior row would undo its removal. The SSH
 				// launch receipt is the same shape of fact: a replacement launch
@@ -619,6 +619,24 @@ type executorRunningOwnerCASWriter interface {
 		owner models.RemoteRecoveryOwnerLockIDs,
 		validateOwner func(context.Context) error,
 	) error
+}
+
+type stoppedRemoteExecutionOwnerCASWriter interface {
+	SettleStoppedRemoteExecutionIfOwnerCurrent(
+		ctx context.Context,
+		sessionID, expectedExecutionID string,
+		expectedUpdatedAt time.Time,
+		expectedSessionState models.TaskSessionState,
+		interruptedTurnID string,
+		terminalOutcome models.DeliverySubmissionState,
+		workflowOutcome *models.AgentDeliveryEffect,
+		owner models.RemoteRecoveryOwnerLockIDs,
+		validateOwner func(context.Context) error,
+	) (bool, time.Time, error)
+}
+
+type activeSessionTurnReader interface {
+	GetActiveTurnBySessionID(ctx context.Context, sessionID string) (*models.Turn, error)
 }
 
 type executorRunningOwnerAbsentWriter interface {

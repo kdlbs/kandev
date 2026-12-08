@@ -19,12 +19,15 @@ import (
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
+	agentctlconfig "github.com/kandev/kandev/internal/agentctl/server/config"
 	"github.com/kandev/kandev/internal/agentctl/server/process"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
 	agentruntime "github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
 	"github.com/kandev/kandev/internal/common/passthroughconfig"
 	"github.com/kandev/kandev/internal/events"
+	"github.com/kandev/kandev/internal/executors/authmode"
+	"github.com/kandev/kandev/internal/githubauth"
 	"github.com/kandev/kandev/internal/task/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
@@ -226,6 +229,9 @@ func (m *Manager) buildPassthroughEnvForProfile(
 	requiredEnv []string,
 	profileInfo *AgentProfileInfo,
 ) (map[string]string, error) {
+	if err := hydrateExecutionAgentAuthPolicy(execution); err != nil {
+		return nil, err
+	}
 	env := execution.RuntimeEnvironment()
 	hasRuntimeSnapshot := env != nil
 	if env == nil {
@@ -237,8 +243,16 @@ func (m *Manager) buildPassthroughEnvForProfile(
 	env["KANDEV_EXECUTION_PROFILE_ID"] = execution.AgentProfileID
 	if !hasRuntimeSnapshot {
 		var err error
-		if profileInfo != nil {
-			err = m.mergeAgentProfileEnvFromInfoWithPartial(ctx, profileInfo, env, false)
+		mergeProfileInfo := profileInfo
+		if execution.AgentAuthMode == authmode.Executor {
+			mergeProfileInfo = executorModeProfileInfoByKeys(
+				profileInfo,
+				providerKeySet(execution.AgentProviderEnvKeys),
+				execution.AgentProviderEnvKeyPrefixes,
+			)
+		}
+		if mergeProfileInfo != nil {
+			err = m.mergeAgentProfileEnvFromInfoWithPartial(ctx, mergeProfileInfo, env, false)
 		} else {
 			err = m.mergeAgentProfileEnvForExecution(ctx, execution, env)
 		}
@@ -246,7 +260,7 @@ func (m *Manager) buildPassthroughEnvForProfile(
 			return nil, fmt.Errorf("resolve passthrough profile environment: %w", err)
 		}
 	}
-	if m.credsMgr != nil && !isSSHPassthrough(execution) {
+	if m.credsMgr != nil && !isSSHPassthrough(execution) && execution.AgentAuthMode != authmode.Executor {
 		for _, credKey := range requiredEnv {
 			if value, err := m.credsMgr.GetCredentialValue(ctx, credKey); err == nil && value != "" {
 				env[credKey] = value
@@ -254,7 +268,13 @@ func (m *Manager) buildPassthroughEnvForProfile(
 		}
 	}
 	if isSSHPassthrough(execution) {
-		env = sshRemoteAgentEnv(&ExecutorCreateRequest{Env: env, ApprovedSecretEnvKeys: execution.sshApprovedEnvKeys})
+		passthroughRequest := &ExecutorCreateRequest{
+			Env:                   env,
+			ApprovedSecretEnvKeys: execution.sshApprovedEnvKeys,
+			AgentAuthMode:         execution.AgentAuthMode,
+			AgentProviderEnvKeys:  execution.AgentProviderEnvKeys,
+		}
+		env = sshRemoteAgentEnv(passthroughRequest)
 		if env == nil {
 			env = make(map[string]string)
 		}
@@ -263,8 +283,22 @@ func (m *Manager) buildPassthroughEnvForProfile(
 		env["KANDEV_AGENT_PROFILE_ID"] = execution.officeProfileID()
 		env["KANDEV_EXECUTION_PROFILE_ID"] = execution.AgentProfileID
 	}
+	if execution.AgentAuthMode == authmode.Executor {
+		keys := append([]string(nil), execution.AgentProviderEnvKeys...)
+		if execution.AgentID == copilotAgentID {
+			keys = append(keys, ghTokenKey, gitHubTokenKey)
+		}
+		filterProviderEnvByKeys(env, keys, execution.AgentProviderEnvKeyPrefixes)
+		if execution.AgentID == copilotAgentID {
+			agentctlconfig.DeactivateManagedGitTools(
+				env,
+				env[githubauth.CredentialCLIShimDirEnv],
+				env[githubauth.CredentialCLIBashEnvEnv],
+			)
+		}
+	}
 	// Merge env vars contributed by the passthrough MCP strategy (e.g. opencode's
-	// OPENCODE_CONFIG). Set during command building in applyPassthroughMCP.
+	// OPENCODE_CONFIG) after filtering so the trusted overlay survives executor mode.
 	for key, value := range getPassthroughMCPEnv(execution) {
 		env[key] = value
 	}
@@ -872,7 +906,8 @@ func setPassthroughMCPEnv(execution *AgentExecution, env map[string]string) {
 // passthroughCommand keeps the wrapper snapshot with the command it belongs to.
 type passthroughCommand struct {
 	agents.Command
-	wrapper launchwrapper.Spec
+	wrapper       launchwrapper.Spec
+	initialPrompt string
 }
 
 // passthroughAgentCommand validates passthrough support and builds the command for a passthrough session.
@@ -895,7 +930,10 @@ func (m *Manager) passthroughAgentCommandWithPreparation(ctx context.Context, ex
 
 	pt := ptAgent.PassthroughConfig()
 	rt := agentConfig.Runtime()
-	taskDescription := getTaskDescriptionFromMetadata(execution)
+	taskDescription, err := m.preparePassthroughCommentPrompt(ctx, execution, getTaskDescriptionFromMetadata(execution))
+	if err != nil {
+		return nil, agents.PassthroughConfig{}, nil, passthroughCommand{}, nil, err
+	}
 	promptForCmd := promptForPassthroughCommand(pt, taskDescription)
 	flags, prefix, err := m.resolveProfileLaunchTokens(profileInfo)
 	if err != nil {
@@ -929,7 +967,7 @@ func (m *Manager) passthroughAgentCommandWithPreparation(ctx context.Context, ex
 	if cmd.IsEmpty() {
 		return nil, agents.PassthroughConfig{}, nil, passthroughCommand{}, nil, fmt.Errorf("passthrough command is empty for agent %s", agentConfig.ID())
 	}
-	return ptAgent, pt, rt, passthroughCommand{Command: cmd, wrapper: launchwrapper.Profile(prefix)}, mcpArgs.operation, nil
+	return ptAgent, pt, rt, passthroughCommand{Command: cmd, wrapper: launchwrapper.Profile(prefix), initialPrompt: taskDescription}, mcpArgs.operation, nil
 }
 
 // buildInteractiveStartRequest builds the InteractiveStartRequest for a passthrough session.
@@ -972,7 +1010,7 @@ func (m *Manager) startInteractiveProcess(ctx context.Context, execution *AgentE
 	// until the session leaves STARTING, but the process never starts without a resize.
 	// This matches ResumePassthroughSession and restartPassthroughProcess.
 	startReq := buildInteractiveStartRequest(execution.SessionID, execution, pt, env, cmd, stripEnv, true)
-	startReq.InitialPromptChunks = passthroughInitialPromptChunks(execution, pt)
+	startReq.InitialPromptChunks = passthroughInitialPromptChunks(passthroughPromptText(execution, cmd.initialPrompt), pt)
 
 	processInfo, err := m.startPassthroughWithMCP(ctx, execution, interactiveRunner, startReq, operation)
 	if err != nil {
@@ -982,11 +1020,18 @@ func (m *Manager) startInteractiveProcess(ctx context.Context, execution *AgentE
 	return processInfo, nil
 }
 
-func passthroughInitialPromptChunks(execution *AgentExecution, pt agents.PassthroughConfig) int {
-	if !requiresPassthroughInitialPrompt(execution, pt) {
+func passthroughPromptText(execution *AgentExecution, prepared ...string) string {
+	if len(prepared) > 0 && prepared[0] != "" {
+		return prepared[0]
+	}
+	return getTaskDescriptionFromMetadata(execution)
+}
+
+func passthroughInitialPromptChunks(prompt string, pt agents.PassthroughConfig) int {
+	if !pt.PromptFlag.IsEmpty() || prompt == "" {
 		return 0
 	}
-	return len(agents.PlanPassthroughStdinChunks(getTaskDescriptionFromMetadata(execution), pt))
+	return len(agents.PlanPassthroughStdinChunks(prompt, pt))
 }
 
 // startPassthroughSession starts an agent in passthrough mode (direct terminal interaction).
@@ -1071,7 +1116,7 @@ func (m *Manager) startPassthroughSession(ctx context.Context, execution *AgentE
 
 	m.connectPassthroughMCPStream(execution)
 
-	go m.autoInjectInitialPrompt(execution, pt, processInfo.ID)
+	go m.autoInjectInitialPrompt(execution, pt, processInfo.ID, cmd.initialPrompt)
 
 	return nil
 }
@@ -1351,6 +1396,11 @@ func (m *Manager) resumePassthroughExecution(ctx context.Context, execution *Age
 
 // launchResumedPassthroughProcess requires both process lifecycle locks.
 func (m *Manager) launchResumedPassthroughProcess(ctx context.Context, execution *AgentExecution) error {
+	release, err := m.executionPolicy.Admit(executionPolicyType(execution))
+	if err != nil {
+		return err
+	}
+	defer release()
 	sessionID := execution.SessionID
 	resolved, err := m.resolvePassthroughAgent(ctx, execution)
 	if err != nil {
@@ -1656,8 +1706,15 @@ func (m *Manager) attemptResumeFallbackForProcess(execution *AgentExecution, run
 		m.notifyFallbackInfrastructureFailure(runner, sessionID, "prepare copilot profile plugins", err)
 		return
 	}
+	if pt.PromptFlag.IsEmpty() {
+		cmd.initialPrompt, err = m.preparePassthroughCommentPrompt(ctx, execution, getTaskDescriptionFromMetadata(execution))
+		if err != nil {
+			m.notifyFallbackInfrastructureFailure(runner, sessionID, "prepare initial comment files", err)
+			return
+		}
+	}
 	startReq := buildInteractiveStartRequest(sessionID, execution, pt, env, cmd, rt.StripEnv, true)
-	startReq.InitialPromptChunks = passthroughInitialPromptChunks(execution, pt)
+	startReq.InitialPromptChunks = passthroughInitialPromptChunks(passthroughPromptText(execution, cmd.initialPrompt), pt)
 
 	processInfo, err := m.startPassthroughWithMCP(ctx, execution, runner, startReq, resolved.mcpOperation)
 	if err != nil {
@@ -1691,7 +1748,7 @@ func (m *Manager) attemptResumeFallbackForProcess(execution *AgentExecution, run
 	m.connectPassthroughServices(ctx, execution)
 
 	// Fallback path is a fresh session (no --resume) — re-inject the prompt.
-	go m.autoInjectInitialPrompt(execution, pt, processInfo.ID)
+	go m.autoInjectInitialPrompt(execution, pt, processInfo.ID, cmd.initialPrompt)
 }
 
 func (m *Manager) connectPassthroughServices(ctx context.Context, execution *AgentExecution) {
@@ -1883,22 +1940,22 @@ func clearPassthroughInitialPrompt(execution *AgentExecution, processID string) 
 // passthrough agent without a PromptFlag is idle (ready for input). Called from
 // startPassthroughSession and attemptResumeFallback only — never from
 // ResumePassthroughSession (would duplicate the prompt in agent history).
-func (m *Manager) autoInjectInitialPrompt(execution *AgentExecution, pt agents.PassthroughConfig, processID string) {
+func (m *Manager) autoInjectInitialPrompt(execution *AgentExecution, pt agents.PassthroughConfig, processID string, prompt ...string) {
 	runner := m.passthroughRunnerForExecution(execution)
 	if runner == nil {
 		return
 	}
 	if remote, ok := runner.(*remotePassthroughRunner); ok {
-		count := len(agents.PlanPassthroughStdinChunks(getTaskDescriptionFromMetadata(execution), pt))
-		m.autoInjectInitialPromptWith(&remoteInitialPromptRunner{remotePassthroughRunner: remote, manager: m, count: count}, execution, pt, processID)
+		count := passthroughInitialPromptChunks(passthroughPromptText(execution, prompt...), pt)
+		m.autoInjectInitialPromptWith(&remoteInitialPromptRunner{remotePassthroughRunner: remote, manager: m, count: count}, execution, pt, processID, prompt...)
 		return
 	}
-	m.autoInjectInitialPromptWith(runner, execution, pt, processID)
+	m.autoInjectInitialPromptWith(runner, execution, pt, processID, prompt...)
 }
 
 // autoInjectInitialPromptWith is the testable inner of autoInjectInitialPrompt,
 // taking a runner seam so unit tests can avoid spawning a real PTY.
-func (m *Manager) autoInjectInitialPromptWith(runner passthroughRunner, execution *AgentExecution, pt agents.PassthroughConfig, processID string) {
+func (m *Manager) autoInjectInitialPromptWith(runner passthroughRunner, execution *AgentExecution, pt agents.PassthroughConfig, processID string, prompt ...string) {
 	if !pt.PromptFlag.IsEmpty() {
 		// The agent already received the prompt as a CLI flag — no stdin
 		// delivery. This mirrors promptForPassthroughCommand, which only
@@ -1907,7 +1964,7 @@ func (m *Manager) autoInjectInitialPromptWith(runner passthroughRunner, executio
 		// and custom TUI agents) both land here for stdin delivery.
 		return
 	}
-	description := getTaskDescriptionFromMetadata(execution)
+	description := passthroughPromptText(execution, prompt...)
 	if description == "" {
 		// Nothing to inject (e.g. a non-LLM TUI tool with no task
 		// description). Generic passthrough tools launched without a task
@@ -1925,27 +1982,52 @@ func (m *Manager) autoInjectInitialPromptWith(runner passthroughRunner, executio
 	defer clearPassthroughInitialPrompt(execution, processID)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
+	if err := m.writePassthroughPrompt(ctx, runner, execution, pt, processID, description); err != nil {
+		m.logger.Warn("failed to deliver initial passthrough prompt", zap.String("process_id", processID), zap.Error(err))
+	}
+}
+
+// A native resume command restores history. The new Office prompt must reach
+// the resumed terminal through stdin, even for agents with a fresh-launch prompt flag.
+func (m *Manager) dispatchPassthroughOfficeWake(ctx context.Context, execution *AgentExecution, wake *string) error {
+	resolved, err := m.resolvePassthroughAgent(ctx, execution)
+	if err != nil {
+		return err
+	}
+	prompt, err := m.preparePassthroughCommentPrompt(ctx, execution, *wake)
+	if err != nil {
+		return err
+	}
+	runner := m.passthroughRunnerForExecution(execution)
+	if runner == nil {
+		return errors.New("interactive runner not available")
+	}
+	execution.passthroughLifecycleMu.Lock()
+	processID := execution.PassthroughProcessID
+	execution.passthroughLifecycleMu.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	if err := m.writePassthroughPrompt(ctx, runner, execution, resolved.pt, processID, prompt); err != nil {
+		return err
+	}
+	execution.officeWakePrompt.CompareAndSwap(wake, nil)
+	return nil
+}
+
+func (m *Manager) writePassthroughPrompt(ctx context.Context, runner passthroughRunner, execution *AgentExecution, pt agents.PassthroughConfig, processID, description string) error {
 	if err := runner.WaitForFirstIdle(ctx, processID); err != nil {
-		m.logger.Warn("autoInjectInitialPrompt timed out waiting for idle",
-			zap.String("execution_id", execution.ID),
-			zap.String("process_id", processID),
-			zap.Error(err))
-		return
+		return fmt.Errorf("wait for passthrough input: %w", err)
 	}
 	if !m.passthroughProcessMatches(execution, processID) {
-		return
+		return errPassthroughProcessReplaced
 	}
-	// WaitForFirstIdle also unblocks when the process exits — skip the write
-	// during shutdown so we don't race the lifecycle manager's teardown. If the
-	// process is already gone, WriteStdin returns "process not found" and the
-	// existing error branch logs it.
 	if m.IsShuttingDown() {
-		return
+		return context.Canceled
 	}
 	// Mark RUNNING before the chunk loop so a composer/message.add fired during
 	// the inter-chunk SubmitDelay window (150ms for Claude) is blocked by
 	// checkSessionPromptable instead of racing into the same PTY mid-submit.
-	if err := m.MarkPassthroughRunning(execution.SessionID); err != nil {
+	if err := m.MarkPassthroughRunningWithContext(ctx, execution.SessionID); err != nil {
 		m.logger.Warn("failed to mark passthrough as running before auto-inject",
 			zap.String("execution_id", execution.ID),
 			zap.String("session_id", execution.SessionID),
@@ -1953,24 +2035,17 @@ func (m *Manager) autoInjectInitialPromptWith(runner passthroughRunner, executio
 	}
 	for _, chunk := range agents.PlanPassthroughStdinChunks(description, pt) {
 		if err := waitPassthroughChunkDelay(ctx, chunk.DelayBefore); err != nil {
-			m.logger.Warn("autoInjectInitialPrompt delay interrupted",
-				zap.String("execution_id", execution.ID),
-				zap.String("process_id", processID),
-				zap.Error(err))
-			return
+			return err
 		}
 		if err := runner.WriteStdin(processID, chunk.Data); err != nil {
-			m.logger.Warn("autoInjectInitialPrompt write failed",
-				zap.String("execution_id", execution.ID),
-				zap.String("process_id", processID),
-				zap.Error(err))
-			return
+			return fmt.Errorf("write passthrough prompt: %w", err)
 		}
 	}
 	m.logger.Info("autoInjectInitialPrompt wrote task description to PTY",
 		zap.String("execution_id", execution.ID),
 		zap.String("process_id", processID),
 		zap.Int("description_len", len(description)))
+	return nil
 }
 
 func waitPassthroughChunkDelay(ctx context.Context, delay time.Duration) error {

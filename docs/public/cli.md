@@ -193,6 +193,7 @@ The URL is still printed. `KANDEV_NO_BROWSER=1` also suppresses browser launch.
 kandev [run] [options]
 kandev start [options]
 kandev service <action> [service options]
+kandev remote <command> [options]
 ```
 
 | Option                       | Meaning                                                                                                                                             |
@@ -212,6 +213,76 @@ build timestamp. An unstamped build uses `dev` for an empty version and
 Kandev.
 
 These commands and options describe the installed native launcher. Unknown arguments fail with exit status 2. In particular, the npm and Homebrew release entrypoints currently invoke that native launcher, which does **not** support `dev`, `--dev`, `--runtime-version`, `--web-internal-port`, or the removed `--web-port` spelling. The source-checkout development launcher has a separate contract described below.
+
+### Remote commands
+
+`kandev remote` talks to another running Kandev instance through its external
+agent API. Remote commands run independently of the local backend and Kandev
+home.
+
+```bash
+export KANDEV_REMOTE_URL="https://kandev.example.com"
+export KANDEV_AGENT_TOKEN="kandev_agent_..."
+
+kandev remote capabilities
+kandev remote workspaces list
+kandev remote agents list
+kandev remote agents list --workspace "$WORKSPACE_ID"
+kandev remote task-options --workspace "$WORKSPACE_ID"
+kandev remote workflows list --workspace "$WORKSPACE_ID"
+kandev remote profiles office list --workspace "$WORKSPACE_ID"
+kandev remote tasks list --workspace "$WORKSPACE_ID" --page 1 --page-size 50
+kandev remote tasks get --workspace "$WORKSPACE_ID" --id "$TASK_ID"
+kandev remote tasks create --workspace "$WORKSPACE_ID" \
+  --title "Fix the login redirect" --external-id issue-123 \
+  --workflow "$WORKFLOW_ID" --repository "$REPOSITORY_ID" \
+  --description-file ./prompt.md
+kandev remote sessions list --workspace "$WORKSPACE_ID" --task "$TASK_ID"
+kandev remote questions list --workspace "$WORKSPACE_ID"
+kandev remote openapi
+```
+
+`tasks create` uses `--workflow` for Kanban or `--project` for Office. Use
+`--description` or `--description-file` for the body. An explicit Kanban launch
+adds `--start-agent --agent-profile ID` and requires the create-and-start token
+access level. Manage Kandev tokens use `tasks` for task submission and
+mutations, `sessions` for session and question operations, `workspaces` for
+workspace and workflow configuration, and `agent_profiles` for global or
+Office profiles.
+The `configure_execution` and `delete` grants are separate opt-ins.
+
+Workspace and workflow commands support create, read, update, and delete.
+Workflow steps support list, create, read, update, delete, and reorder. Task
+commands include update, move, transfer, archive, restore, delete preflight,
+and delete. Session commands include start, resume, message, receipt, and stop.
+Questions support list and respond. Run `kandev remote agents list` to discover
+global agents with the `agent_profiles` grant and organization configuration
+permission. Add `--workspace ID` to see the agents available for task launch
+in that workspace. Global profile commands use
+`kandev remote profiles list|create|update|delete --agent ID`. Office profiles
+use `kandev remote profiles office list|create|update|delete`. Item updates
+and deletion also take `--agent ID --id PROFILE_ID`.
+
+Structured edits and responses use `--body-file PATH` with JSON that matches
+the external OpenAPI schema. Explicit `null` values clear nullable fields where
+the operation supports clearing them. For task deletion, obtain a current
+preview and pass its confirmation ID to `tasks delete`. Use the same transfer
+`idempotency_key` to recover an uncertain committed receipt. After a deliberate
+native rejection, correct the request and use a fresh key. For session
+messages, read the receipt with the same `client_message_id` and session
+incarnation after a timeout. `sessions stop` sends `session_incarnation_id` and
+`expected_turn_id` to target the active turn the caller observed.
+
+Successful HTTP commands print one JSON result. Failures print a bounded,
+credential-free diagnostic to stderr and exit 1. Usage errors exit 2.
+`kandev remote openapi` prints the release's OpenAPI YAML offline and needs no
+credentials. HTTPS is required except for a numeric loopback HTTP origin.
+The CLI never starts a local runtime for a remote command.
+
+Set `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` together when the
+hostname uses Cloudflare Access service auth. They are sent as
+`CF-Access-Client-Id` and `CF-Access-Client-Secret`; `Authorization` remains the
+Kandev bearer token. See [External agent access](external-agent-access.md).
 
 <details>
 <summary>Source checkout and service commands</summary>
@@ -458,19 +529,20 @@ waiting for the scan, or `503` while persistence is known to be unavailable.
 
 There is no separate web-server port in an installed release: the backend serves embedded assets. For the `run`, `start`, and development launcher flows, if `--port`, `KANDEV_BACKEND_PORT`, or `KANDEV_PORT` specifies a port, the launcher checks it before declaring the backend ready, does not substitute another one, and fails startup if the configured listen address cannot bind it. `kandev service install --port` remains the separate installer behavior described above.
 
-The launcher derives readiness targets and the access URL from the effective `server.host` or `server.hosts` values. A specific IP or hostname is probed directly. An IPv4 wildcard is probed through `127.0.0.1`, while the default local browser/access URL remains `http://localhost:<port>` to preserve the established browser origin. An IPv6 wildcard is probed and accessed through `[::1]`. With multiple binds, the launcher probes all targets concurrently but preserves target priority: a lower-priority success is selected only after higher-priority targets complete without the launcher's health token. It prefers a loopback target for the printed or opened access URL.
+The launcher derives readiness targets and the access URL from the effective `server.host` or `server.hosts` values. A specific IP or hostname is probed directly. The standalone default and the IPv4 wildcard both use `127.0.0.1` for the probe. Both keep `http://localhost:<port>` as the access URL to preserve the browser origin. An IPv6 wildcard is probed and accessed through `[::1]`. With multiple binds, the launcher probes all targets concurrently but preserves target priority: a lower-priority success is selected only after higher-priority targets complete without the launcher's health token. It prefers a loopback target for the printed or opened access URL.
 
 When it can enumerate non-loopback interfaces, the launcher also prints `network:` URLs for each unique non-loopback, non-link-local address on the same port, including local-network and Tailscale addresses. IPv6 addresses are shown in brackets. If the effective bind restricts the listener, the launcher only prints matching addresses. These lines are informational and are omitted if interface discovery is unavailable.
 
 The `dev`, `start`, and `run` startup banners also print a `version:` line. Its value matches `kandev --version`; an unstamped local build reports `dev`.
 
-The backend's default `server.host` is `0.0.0.0`. That can expose Kandev to other machines on the network, and the current local product path is not an authenticated multi-user boundary. The launcher uses `localhost` for its default local access URL, but the backend still listens on every interface. Bind it to loopback unless remote access is deliberately protected:
+Without an explicit bind, standalone launches accept connections only on
+`127.0.0.1`. This also applies to `--headless` and `KANDEV_NO_BROWSER=1`.
+Kandev-managed services and the official container still default to `0.0.0.0`.
 
-```bash
-KANDEV_SERVER_HOST=127.0.0.1 kandev
-```
-
-See [Configuration](configuration.md) before putting Kandev behind a reverse proxy or publishing the port.
+If your standalone deployment relied on a wildcard bind, set `server.host`,
+`server.hosts`, or `KANDEV_SERVER_HOST` before upgrading. Choose an address
+reachable by the clients that need access. See [Security and trust](security.md)
+before exposing the port or putting Kandev behind a proxy.
 
 ## Launcher environment
 

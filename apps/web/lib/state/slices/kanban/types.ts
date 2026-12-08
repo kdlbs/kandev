@@ -110,6 +110,7 @@ export type KanbanState = {
     /** Card identifier (e.g. "KAN-42"); shown in place of the title where the UI calls for it. */
     identifier?: string;
     description?: string;
+    flagNote?: string;
     autopilot?: boolean;
     priority?: TaskPriority;
     origin?: TaskOrigin | string;
@@ -291,6 +292,7 @@ export type WorkflowsState = {
     agent_profile_id?: string;
     source?: string;
     source_path?: string;
+    auto_approve_fork_ci?: boolean;
     hidden?: boolean;
     /**
      * Phase 2 (ADR-0004) UX hint. Read by `<TaskMetaRail>` to choose the

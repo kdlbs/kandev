@@ -89,7 +89,7 @@ func (m *Manager) stopAbsentRemoteOwner(
 	outcome RecoveryCandidateOutcome,
 	stopWatch *stopWaitWatch,
 ) (bool, error) {
-	if outcome != RecoveryOutcomeNoMatchingInstance {
+	if !remoteRecoveryOutcomeProvesAbsence(entry.record.Runtime, outcome) {
 		return false, fmt.Errorf("remote stop could not prove the persisted agent instance is absent: %s", outcome)
 	}
 	if err := m.validatePendingRemoteStopOwner(ctx, entry); err != nil {
@@ -326,6 +326,15 @@ var sshStopOwnerMetadataKeys = []string{
 	MetadataKeySSHPort,
 	MetadataKeySSHUser,
 	MetadataKeySSHHostFingerprint,
+	MetadataKeySSHConnectionID,
+	MetadataKeySSHRouteStamp,
+	MetadataKeySSHIdentityGeneration,
+	MetadataKeySSHBastionIdentityGeneration,
+	MetadataKeySSHHostAlias,
+	MetadataKeySSHIdentitySource,
+	MetadataKeySSHIdentityFile,
+	MetadataKeySSHIdentityAgent,
+	MetadataKeySSHProxyJump,
 	MetadataKeySSHLaunchReceipt,
 }
 
@@ -363,7 +372,9 @@ func (m *Manager) settlePendingRemoteStop(
 			return false, fmt.Errorf("resolve current Kubernetes cleanup connection: %w", err)
 		}
 		cleanupCtx, cancel := kubernetesDurableContext(ctx)
-		cleanupErr := m.deleteKubernetesRuntimeSecrets(cleanupCtx, metadata)
+		cleanupRecord := *entry.record
+		cleanupRecord.Metadata = metadata
+		cleanupErr := m.deleteKubernetesRuntimeSecrets(cleanupCtx, &cleanupRecord)
 		cancel()
 		if cleanupErr != nil {
 			return false, fmt.Errorf("delete Kubernetes runtime secrets: %w", cleanupErr)
@@ -430,8 +441,8 @@ func persistedRemoteStopInstance(
 		WorkspacePath:  record.WorktreePath,
 		Metadata:       record.Metadata,
 		StopReason:     reason,
-		AuthToken:      manager.revealRuntimeSecret(ctx, record.Metadata, MetadataKeyAuthTokenSecret),
-		BootstrapNonce: manager.revealRuntimeSecret(ctx, record.Metadata, MetadataKeyBootstrapNonceSecret),
+		AuthToken:      manager.revealRuntimeSecret(ctx, record, MetadataKeyAuthTokenSecret),
+		BootstrapNonce: manager.revealRuntimeSecret(ctx, record, MetadataKeyBootstrapNonceSecret),
 	}
 	return instance
 }

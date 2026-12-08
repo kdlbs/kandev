@@ -4,17 +4,18 @@ package api
 import (
 	"encoding/json"
 	"errors"
-	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
 	"io"
 	"net/http"
 	"net/http/pprof"
 	"os"
 	"runtime"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
+	"github.com/kandev/kandev/internal/agentctl/llmproxy"
 	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	"github.com/kandev/kandev/internal/agentctl/server/config"
 	"github.com/kandev/kandev/internal/agentctl/server/process"
@@ -25,8 +26,10 @@ import (
 	"github.com/kandev/kandev/internal/common/launchwrapper"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/common/mcpmode"
+	"github.com/kandev/kandev/internal/common/opencode"
 	lspinstaller "github.com/kandev/kandev/internal/lsp/installer"
 	"github.com/kandev/kandev/internal/mcp/plugintools"
+	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
 	mcpproviders "github.com/kandev/kandev/internal/mcp/providers"
 	"github.com/kandev/kandev/internal/mcp/server"
 	"github.com/kandev/kandev/internal/system/metrics"
@@ -35,6 +38,7 @@ import (
 
 // Server is the HTTP API server for a single agent instance.
 type Server struct {
+	pendingCanvasGuidance         atomic.Pointer[string] // Successful MCP attachment awaiting its first delivered prompt.
 	cfg                           *config.InstanceConfig
 	procMgr                       *process.Manager
 	mcpServer                     *mcp.Server
@@ -55,6 +59,10 @@ type Server struct {
 	// running control server alongside it relies on.
 	credentialSource InstanceCredentialSource
 
+	// llmProxy is the per-instance loopback credential proxy. Nil disables
+	// the protected binding routes while still advertising the capability.
+	llmProxy *llmproxy.Server
+
 	upgrader websocket.Upgrader
 }
 
@@ -64,6 +72,12 @@ type Server struct {
 // once, before the server starts accepting requests.
 func (s *Server) SetCredentialSource(src InstanceCredentialSource) {
 	s.credentialSource = src
+}
+
+// SetLLMProxy wires the per-instance loopback credential proxy. Call once,
+// before the server starts accepting requests.
+func (s *Server) SetLLMProxy(proxy *llmproxy.Server) {
+	s.llmProxy = proxy
 }
 
 // NewServer creates a new API server for an agent instance.
@@ -138,11 +152,22 @@ func (s *Server) setupRoutes() {
 
 		// Process control
 		api.POST("/agent/configure", s.handleAgentConfigure)
+		api.POST("/agent/stop", s.handleAgentStop)
 		api.GET("/agent/launch-wrapper", s.handleLaunchWrapper)
+		api.POST("/agent/opencode/credentials", s.handleOpenCodeCredentials)
+		api.GET("/agent/opencode/credentials", s.handleOpenCodeCredentialStatus)
 		api.POST("/agent/managed-runtime/cache-repair", s.handleManagedRuntimeCacheRepair)
 		api.POST("/agent/background-work/action", s.handleBackgroundWorkAction)
 		api.POST("/start", s.handleStart)
 		api.POST("/stop", s.handleStop)
+
+		// LLM credential proxy control and Mode A2 tunnel. Every route requires
+		// positive instance control authentication.
+		api.GET("/llm-proxy/binding", s.handleLLMProxyBindingProbe)
+		api.PUT("/llm-proxy/binding", s.handleLLMProxyBindingInstall)
+		api.POST("/llm-proxy/revoke", s.handleLLMProxyRevoke)
+		api.GET("/llm-proxy/tunnel", s.handleLLMProxyTunnel)
+		api.GET("/llm-proxy/metrics", s.handleLLMProxyMetrics)
 
 		// Agent stream: bidirectional WebSocket for agent events, MCP, and agent operations
 		// (initialize, session/new, session/load, prompt, cancel, stderr, permissions/respond)
@@ -191,6 +216,9 @@ func (s *Server) setupRoutes() {
 		api.GET("/workspace/tree", s.handleFileTree)
 		api.GET("/workspace/root-files", s.handleWorkspaceRootFiles)
 		api.GET("/workspace/image-preview", s.handleQuestionImage)
+		api.POST("/workspace/file-preview/prepare", s.handlePrepareFilePreview)
+		api.POST("/workspace/file-preview/read", s.handleReadFilePreview)
+		api.POST("/workspace/file-preview/cancel", s.handleCancelFilePreview)
 		api.GET("/workspace/file/content", s.handleFileContent)
 		api.GET("/workspace/file/content-at-ref", s.handleFileContentAtRef)
 		api.POST("/workspace/file/content", s.handleFileUpdate)
@@ -220,6 +248,7 @@ func (s *Server) setupRoutes() {
 
 		// Per-terminal shell sessions (for remote executor multi-terminal support)
 		api.POST("/shell/terminal/start", s.handleShellTerminalStart)
+		api.GET("/shell/terminals", s.handleShellTerminalList)
 		api.GET("/shell/terminal/:id/stream", s.handleShellTerminalStreamWS)
 		api.GET("/shell/terminal/:id/buffer", s.handleShellTerminalBuffer)
 		api.DELETE("/shell/terminal/:id", s.handleShellTerminalStop)
@@ -490,7 +519,8 @@ func (s *Server) handleInfo(c *gin.Context) {
 
 // Start request/response
 type StartRequest struct {
-	Preparation *agentctltypes.ManagedRuntimePreparationDirective `json:"preparation,omitempty"`
+	Preparation     *agentctltypes.ManagedRuntimePreparationDirective `json:"preparation,omitempty"`
+	CopilotAppToken string                                            `json:"copilot_app_token,omitempty"`
 }
 
 type StartResponse struct {
@@ -511,14 +541,23 @@ func (s *Server) handleStart(c *gin.Context) {
 	}
 	var processGeneration uint64
 	var err error
+	options := agentctltypes.StartOptions{CopilotAppToken: req.CopilotAppToken}
+	if options.CopilotAppToken != "" {
+		if !c.GetBool(authenticatedControlContextKey) || !exactInstanceRequest(c, s.cfg.InstanceID) {
+			c.AbortWithStatusJSON(http.StatusForbidden, StartResponse{Success: false, Error: "exact-instance authenticated control is required for Copilot App credential delivery"})
+			return
+		}
+	}
 	if req.Preparation != nil {
 		if !c.GetBool(authenticatedControlContextKey) {
 			c.AbortWithStatusJSON(http.StatusForbidden, StartResponse{Success: false, Error: "authenticated control is required for managed runtime preparation"})
 			return
 		}
-		processGeneration, err = s.procMgr.StartWithManagedRuntimePreparation(c.Request.Context(), *req.Preparation)
+		processGeneration, err = s.procMgr.StartWithManagedRuntimePreparationAndOptions(
+			c.Request.Context(), *req.Preparation, options,
+		)
 	} else {
-		processGeneration, err = s.procMgr.StartWithGeneration(c.Request.Context())
+		processGeneration, err = s.procMgr.StartWithOptions(c.Request.Context(), options)
 	}
 	if err != nil {
 		s.logger.Error("failed to start agent", zap.Error(err))
@@ -539,13 +578,19 @@ func (s *Server) handleStart(c *gin.Context) {
 
 // AgentConfigure request/response - configures the agent command before starting
 type AgentConfigureRequest struct {
-	LaunchWrapper   launchwrapper.Spec `json:"launch_wrapper,omitzero"`
-	Command         string             `json:"command"`
-	AgentArgs       optionalArgs       `json:"agent_args"`
-	ContinueCommand string             `json:"continue_command,omitempty"` // For one-shot agents: command for follow-up prompts
-	ContinueArgs    optionalArgs       `json:"continue_args"`
-	Env             map[string]string  `json:"env,omitempty"`
-	ReplaceEnv      bool               `json:"replace_env,omitempty"`
+	OpenCodeRuntime             opencode.Runtime   `json:"opencode_runtime,omitzero"`
+	LaunchWrapper               launchwrapper.Spec `json:"launch_wrapper,omitzero"`
+	Command                     string             `json:"command"`
+	AgentArgs                   optionalArgs       `json:"agent_args"`
+	ContinueCommand             string             `json:"continue_command,omitempty"` // For one-shot agents: command for follow-up prompts
+	ContinueArgs                optionalArgs       `json:"continue_args"`
+	Env                         map[string]string  `json:"env,omitempty"`
+	AgentAuthMode               string             `json:"agent_auth_mode,omitempty"`
+	AgentAuthModeExplicit       bool               `json:"agent_auth_mode_explicit,omitempty"`
+	AgentProviderEnvKeys        []string           `json:"agent_provider_env_keys,omitempty"`
+	AgentProviderEnvKeyPrefixes []string           `json:"agent_provider_env_key_prefixes,omitempty"`
+	ReplaceEnv                  bool               `json:"replace_env,omitempty"`
+	PreferACPV2                 bool               `json:"prefer_acp_v2,omitempty"`
 	// ProjectMCPDelivery carries execution-bound project-file delivery
 	// evidence. It is trusted only on an authenticated control request and is
 	// validated against this instance before accepted configuration changes.
@@ -571,9 +616,10 @@ func (a *optionalArgs) UnmarshalJSON(data []byte) error {
 }
 
 type AgentConfigureResponse struct {
-	Success bool   `json:"success"`
-	Message string `json:"message,omitempty"`
-	Error   string `json:"error,omitempty"`
+	Success   bool   `json:"success"`
+	Message   string `json:"message,omitempty"`
+	Error     string `json:"error,omitempty"`
+	ErrorCode string `json:"error_code,omitempty"`
 }
 
 func (s *Server) handleAgentConfigure(c *gin.Context) {
@@ -601,6 +647,10 @@ func (s *Server) handleAgentConfigure(c *gin.Context) {
 		c.JSON(http.StatusForbidden, AgentConfigureResponse{Error: "authenticated control is required for project MCP delivery"})
 		return
 	}
+	if req.PreferACPV2 && !c.GetBool(authenticatedControlContextKey) {
+		c.JSON(http.StatusForbidden, AgentConfigureResponse{Error: "authenticated control is required for ACP v2 preview"})
+		return
+	}
 	if req.InstallContext != nil && (!c.GetBool(authenticatedControlContextKey) || !req.InstallContext.Valid()) {
 		c.JSON(http.StatusForbidden, AgentConfigureResponse{Error: "authenticated installer provenance is required for reusable repairs"})
 		return
@@ -614,23 +664,20 @@ func (s *Server) handleAgentConfigure(c *gin.Context) {
 		return
 	}
 
-	var configureErr error
-	switch {
-	case req.ReplaceEnv && req.InstallContext != nil:
-		configureErr = s.procMgr.ConfigureWithEnvironmentAndProjectDeliveryAndInstallContext(req.Command, req.AgentArgs.Args, req.AgentArgs.Present, req.Env, req.ContinueCommand, req.ContinueArgs.Args, req.ContinueArgs.Present, req.ProjectMCPDelivery, req.InstallContext, req.LaunchWrapper)
-	case req.ReplaceEnv:
-		configureErr = s.procMgr.ConfigureWithEnvironmentAndProjectDelivery(req.Command, req.AgentArgs.Args, req.AgentArgs.Present, req.Env, req.ContinueCommand, req.ContinueArgs.Args, req.ContinueArgs.Present, req.ProjectMCPDelivery, req.LaunchWrapper)
-	case req.InstallContext != nil:
-		configureErr = s.procMgr.ConfigureWithProjectDeliveryAndInstallContext(req.Command, req.AgentArgs.Args, req.AgentArgs.Present, req.Env, req.ContinueCommand, req.ContinueArgs.Args, req.ContinueArgs.Present, req.ProjectMCPDelivery, req.InstallContext, req.LaunchWrapper)
-	default:
-		configureErr = s.procMgr.ConfigureWithProjectDelivery(req.Command, req.AgentArgs.Args, req.AgentArgs.Present, req.Env, req.ContinueCommand, req.ContinueArgs.Args, req.ContinueArgs.Present, req.ProjectMCPDelivery, req.LaunchWrapper)
-	}
+	configureErr := s.procMgr.ConfigureRuntimeWithAuthPolicy(req.Command, req.AgentArgs.Args, req.AgentArgs.Present, req.Env, req.ContinueCommand, req.ContinueArgs.Args, req.ContinueArgs.Present, req.ReplaceEnv, req.PreferACPV2, req.ProjectMCPDelivery, req.InstallContext, req.OpenCodeRuntime, req.LaunchWrapper, req.AgentAuthMode, req.AgentAuthModeExplicit, req.AgentProviderEnvKeys, req.AgentProviderEnvKeyPrefixes)
 	if configureErr != nil {
 		s.logger.Error("failed to configure agent",
 			append(s.agentConfigureFailureFields(configureErr), zap.Error(configureErr))...)
-		c.JSON(http.StatusInternalServerError, AgentConfigureResponse{
-			Success: false,
-			Error:   configureErr.Error(),
+		statusCode := http.StatusInternalServerError
+		errorCode := ""
+		if errors.Is(configureErr, process.ErrConfigureWhileRunning) {
+			statusCode = http.StatusConflict
+			errorCode = agentctltypes.AgentConfigureErrorCodeAgentRunning
+		}
+		c.JSON(statusCode, AgentConfigureResponse{
+			Success:   false,
+			Error:     configureErr.Error(),
+			ErrorCode: errorCode,
 		})
 		return
 	}
@@ -666,6 +713,22 @@ func (s *Server) handleStop(c *gin.Context) {
 	c.JSON(http.StatusOK, StopResponse{
 		Success: true,
 		Message: "agent stopped",
+	})
+}
+
+func (s *Server) handleAgentStop(c *gin.Context) {
+	if err := s.procMgr.StopAgentProcess(c.Request.Context()); err != nil {
+		s.logger.Error("failed to stop agent process", zap.Error(err))
+		c.JSON(http.StatusInternalServerError, StopResponse{
+			Success: false,
+			Error:   err.Error(),
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, StopResponse{
+		Success: true,
+		Message: "agent process stopped",
 	})
 }
 

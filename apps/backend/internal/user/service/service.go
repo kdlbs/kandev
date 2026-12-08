@@ -61,6 +61,7 @@ type TurnChangedFilesCapturePolicy = turnchanges.CapturePolicy
 type UpdateUserSettingsRequest struct {
 	SidebarViewState                  *models.SidebarWorkspacePatch
 	SidebarLayoutState                *models.SidebarLayoutPatch
+	OfficeTaskFilters                 *models.OfficeTaskFiltersPatch
 	WorkspaceID                       *string
 	KanbanViewMode                    *string
 	StartupPage                       *string
@@ -268,10 +269,7 @@ func (s *Service) UpdateUserSettings(ctx context.Context, req *UpdateUserSetting
 			return nil, err
 		}
 	}
-	if err := s.validateSidebarWorkspacePatch(ctx, req, sidebarWorkspaceIDs); err != nil {
-		return nil, err
-	}
-	if err := s.validateSidebarLayoutPatch(ctx, req, sidebarWorkspaceIDs); err != nil {
+	if err := s.validateWorkspaceSettingsPatches(ctx, req, sidebarWorkspaceIDs); err != nil {
 		return nil, err
 	}
 	if s.sidebarWorkspaceAccess != nil {
@@ -293,6 +291,7 @@ func (s *Service) UpdateUserSettings(ctx context.Context, req *UpdateUserSetting
 		// mutating them in place. In-place mutation would alias before and make
 		// DeepEqual miss the write.
 		before := *settings
+		applyOfficeTaskFiltersPatch(settings, req.OfficeTaskFilters)
 		if err := applySidebarWorkspacePatch(settings, req); err != nil {
 			return false, err
 		}
@@ -1110,6 +1109,9 @@ func applySidebarViews(settings *models.UserSettings, req *UpdateUserSettingsReq
 		if strings.TrimSpace(views[i].Name) == "" {
 			return errors.New("sidebar_views: view name must not be empty")
 		}
+		if err := validateSidebarPluginView(&views[i]); err != nil {
+			return fmt.Errorf("sidebar_views: %w", err)
+		}
 		if _, dup := seen[views[i].ID]; dup {
 			return fmt.Errorf("sidebar_views: duplicate view id %q", views[i].ID)
 		}
@@ -1137,6 +1139,11 @@ func applySidebarViewState(settings *models.UserSettings, req *UpdateUserSetting
 		settings.SidebarActiveViewID = activeViewID
 	}
 	if req.SidebarDraft != nil {
+		if *req.SidebarDraft != nil {
+			if err := validateSidebarPluginGrouping((*req.SidebarDraft).Group); err != nil {
+				return err
+			}
+		}
 		settings.SidebarDraft = *req.SidebarDraft
 	}
 	return nil
@@ -1237,6 +1244,7 @@ func addSidebarWorkspaceState(data map[string]interface{}, settings *models.User
 	if include {
 		data["sidebar_views_by_workspace"] = settings.SidebarViewsByWorkspace
 		data["sidebar_layouts_by_workspace"] = settings.SidebarLayoutsByWorkspace
+		data["office_task_filters_by_workspace"] = settings.OfficeTaskFiltersByWorkspace
 	}
 }
 
@@ -1347,7 +1355,8 @@ func (s *Service) emitUserSettingsEvent(ctx context.Context, data map[string]int
 }
 
 // validateKeyboardShortcuts checks the shortcut map shape: each entry must be
-// an object with a non-empty key and boolean-only modifiers.
+// an object with a key and boolean-only modifiers. The empty key unbinds a
+// shortcut, and the Space key is a literal space.
 func validateKeyboardShortcuts(shortcuts map[string]interface{}) error {
 	for name, raw := range shortcuts {
 		shortcut, ok := raw.(map[string]interface{})
@@ -1355,8 +1364,8 @@ func validateKeyboardShortcuts(shortcuts map[string]interface{}) error {
 			return fmt.Errorf("keyboard_shortcuts.%s must be an object", name)
 		}
 		key, ok := shortcut["key"].(string)
-		if !ok || strings.TrimSpace(key) == "" {
-			return fmt.Errorf("keyboard_shortcuts.%s.key must be a non-empty string", name)
+		if !ok || (key != "" && key != " " && strings.TrimSpace(key) == "") {
+			return fmt.Errorf("keyboard_shortcuts.%s.key must be a valid key string", name)
 		}
 		if modsRaw, exists := shortcut["modifiers"]; exists {
 			mods, ok := modsRaw.(map[string]interface{})

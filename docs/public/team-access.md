@@ -148,7 +148,50 @@ These are shared credentials and destructive actions, so they do not follow memb
 - Renaming, changing defaults, moving it between units, and **deleting** the workspace
 - Adding, re-roling and removing **members**
 
+Personal Workspace secrets remain owner-managed. A workspace owner can approve a personal Workspace secret that they own for one existing repository binding on a saved automation. The grant lets that automation's fixed creator use the secret. Each automation needs its own grant. The owner can revoke it at the same binding. Revocation blocks future starts, retries, prompts, and runtime attachments. A running process keeps its injected value until it stops. The grant does not transfer secret ownership. Only the automation creator can open or reply to a protected run's transcript; other workspace members see safe status, and the owner can still stop the run.
+
+### Shared secrets
+
+A workspace owner can also create a **Shared** secret. It belongs to the workspace, not to one person. The current workspace owner manages it, and ownership transfer moves that management to the new owner.
+
+Each Shared secret has a use policy:
+
+- **Workspace owner only** is the default. Only the current owner can use it at runtime. A manager can still approve an existing repository binding for one automation; that grant does not cover MCP inputs.
+- **Owner and collaborators** lets the owner and every collaborator use it in their own tasks and automations. Viewers are never eligible.
+
+Use implies read access. A person who can use a Shared secret can obtain its value through an agent, a setup script, or a shell in a task that received it. The editor states this before the owner confirms collaborator sharing.
+
+Kandev checks the current policy and the account's current workspace role at every start, resume, retry, and prompt or shell admission. Removing a member or narrowing a policy blocks the next resolution and the next prompt or shell request. A process that already received the value keeps it until it stops. Reading the task or its transcript still follows `workspace.read`.
+
+A Shared secret cannot be copied, moved, or converted from a personal secret. It can bind to repository environment variables or directly to an MCP definition in the same workspace. For MCP, select it beside a remote header or local server environment input. The picker shows **Shared** and its use policy. Repository-free tasks can use the selected MCP without a repository binding.
+
+Workspace `secret.manage` is required to create, install, edit, disable, or delete MCP definitions, including their commands, URLs, and bindings. Collaborators can inspect definitions and select permitted tools for their tasks. Shared use does not grant management authority. An unavailable credential for an effective, transport-permitted MCP stops the operation; Kandev does not silently attach a partial MCP set. This also applies to existing personal MCP references.
+
+Automation runs resolve MCP credentials as their creator. Repository approval grants do not authorize MCP inputs. Shared MCP access does not supply an agent profile's provider key or an executor's credentials; those selections must be usable independently. Use [org secrets](#org-secrets) for centrally managed profile and tool credentials. Different provider keys per workspace on one profile remain a separate capability.
+
+An admin-bound workspace secret-use handle is not a Shared secret. Only an installation administrator with `secret.manage` can create or revoke it; eligible members can read its metadata, and an operator who can edit the executor profile and has `workspace.read` plus `session.prompt` can select it for a managed remote profile in Mode A2, but its value is never revealed and it cannot be used as an environment binding. The Global-only rule for shared agent and executor profile environment entries is about environment bindings, not these handles. See [Admin-bound secret-use handles](executors.md#admin-bound-secret-use-handles).
+
+A manager can select **View usage** from the Shared secret's actions menu. The list shows the latest 50 uses with the account, task, and time.
+
 A member acts under their **own** GitHub connection wherever per-user identity is supported, so "Approve as ..." on a pull request is that person, not the workspace owner.
+
+### Org secrets
+
+An org administrator can create an **Org** secret in **Settings > Global Secrets** and rotate its value centrally. Workspace managers with `secret.manage` can bind eligible org secrets to repository environment variables and MCP inputs. Org references also work in agent and executor profile environment fields, provider API keys, and selected managed authentication methods. Compute-provider credentials, such as a Sprites API token, remain personal.
+
+| Access policy | Eligible accounts |
+| --- | --- |
+| `admins_only` (default) | Current org administrators |
+| `org` | Current org members and administrators, excluding guests |
+| `selected_workspaces` | Current owners and collaborators in selected workspaces, including explicitly admitted guest collaborators; excludes viewers |
+
+Use implies read access: the task's agent, scripts, and shell can obtain delivered values. Confirm the access expansion before sharing. Eligibility grants no workspace, executor, or profile access by itself. Administrators can select only workspaces they already reach; saving visible selections preserves hidden selections. Changing the policy can revoke access across the organization.
+
+Repository-free tasks can use org-backed profile and MCP references. Without a workspace, only `org` and `admins_only` can qualify; `selected_workspaces` requires an allowed workspace even for an administrator. Background or utility execution still needs an attributable, active account.
+
+Kandev records task exposure before releasing a value. Later prompts and shell commands check the caller's current authority and the task's current workspace. Moving a task or deleting its original workspace does not erase these restrictions. Revocation blocks callers who no longer qualify; deleting the secret blocks further prompt and shell admission for everyone on exposed tasks, including administrators. Removing a binding does not undo exposure. Existing read and stop permissions remain independent. Already admitted operations and running processes can retain values; rotate the credential at its provider if necessary.
+
+**View usage** shows recent attributed uses with private workspace and task details redacted. Unavailable saved references remain visible for repair or removal and can remain during unrelated edits. Org secrets cannot be copied, moved, or converted to another ownership kind. See [automation credentials](automation-and-mcp.md#automation-credentials) for supported personal overrides and [Organizations](organizations.md#current-limits) for tenant and migration limits.
 
 ## Upgrading an existing server
 
@@ -169,12 +212,12 @@ Every guarded action names a scope. These strings appear in the API and are what
 | `session.control` | Stop or cancel a running agent |
 | `session.exec` | Terminal, shell, file writes, port previews, VS Code, LSP |
 | `repository.manage` | Add or remove workspace repositories |
-| `secret.manage` | Workspace secrets and integration credentials |
+| `secret.manage` | Workspace secrets, integration credentials, and MCP definition management |
 | `member.manage` | Add or remove members, transfer ownership |
 | `org.members.manage` | Invite, create, disable and re-role users |
 | `org.settings.manage` | Org-wide settings and defaults |
 | `unit.manage` | Create, rename, move and delete units, and place workspaces in them |
-| `org.config.manage` | Executors, agent profiles, environments, editors, prompts, notification providers |
+| `org.config.manage` | Org secrets, executors, agent profiles, environments, editors, prompts, notification providers |
 
 `GET /api/v1/authz/scopes` returns this list with descriptions.
 

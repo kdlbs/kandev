@@ -29,6 +29,9 @@ server or copying a sibling's execution identity.
 | Requirement | Implementation boundary |
 | --- | --- |
 | `REQ-EXECUTORS-KUBERNETES-TASK-POD-001` | Durable ownership, attach/recovery, cleanup, and projection below |
+| `AC-EXECUTORS-KUBERNETES-TASK-POD-001.11` | Session cache storage |
+| `AC-EXECUTORS-KUBERNETES-TASK-POD-001.12` | Durable state storage (`split-v1`) |
+| `AC-EXECUTORS-KUBERNETES-TASK-POD-001.13` | Durable state storage (`split-v1`) |
 
 ## Durable ownership
 
@@ -119,6 +122,154 @@ credentials with their providers; stopping one session cannot undo exposure.
 Use separate tasks with appropriately isolated executor policies when agents
 must not share trust. Regression coverage verifies distinct profiles and
 credentials use one pod without overwriting each other's launch settings.
+
+## Session cache storage
+
+The `kandev-auth` volume at `/run/kandev` is a memory-backed `emptyDir`, and
+each task-owned session's `HOME` lives under `/run/kandev/sessions/<hash>/home`.
+Tool defaults such as npm's `~/.npm` (including the `npx` `_npx` store) and
+`~/.cache` therefore consume node memory, once per session, and survive session
+stop while the pod is retained.
+
+`kubernetesSessionEnvironment` assigns task-scoped cache defaults on the
+disk-backed `kandev-runtime` volume, which every task pod already mounts at
+`/opt/kandev` and which Pod templates cannot shadow:
+
+| Variable | Default |
+| --- | --- |
+| `NPM_CONFIG_CACHE`, `npm_config_cache` | `/opt/kandev/cache/npm` |
+| `XDG_CACHE_HOME` | `/opt/kandev/cache/xdg` |
+
+A default is skipped when the executor profile environment (`req.Env`) provides
+a non-empty value for that variable. npm cache keys are matched
+case-insensitively, so any spelling counts; empty values receive the disk
+default. Pod template `env` is not inspected: the session environment overrides
+it, so a template-level cache path is replaced by another disk-backed path,
+and operators who need a specific path set it in the profile environment. The
+defaults reach preparation
+through the bootstrap auth file and agent subprocesses through agentctl
+configuration, because both consume the same session environment.
+
+The cache is shared by every session in the pod. That is consistent with the
+task trust boundary above, and npm and XDG cache consumers tolerate concurrent
+use. Because `kandev-runtime` already exists in retained pods, new sessions in
+an existing task pod use the disk cache without recreating the pod. Caches that
+earlier sessions wrote into their tmpfs homes are not migrated or deleted; pod
+recreation or task cleanup reclaims them. HOME, auth files, CLI configuration
+and conversation state stay in the memory-backed session home unless a qualified
+agent opts into the durable state plane below. Legacy
+session-owned pods keep their current environment.
+
+## Auth volume recovery after Pod restart
+
+`kandev-auth` stays a memory-backed `emptyDir` so credentials never reach
+persistent storage (see
+[the split-storage ADR](../../../decisions/2026-11-30-kubernetes-split-pvc-storage.md)).
+A node reboot or container restart therefore empties `/run/kandev` while the
+Pod, the disk-backed `kandev-runtime` volume at `/opt/kandev`, and the managed
+workspace claim survive. Recovery cannot wait for a new Pod and must not move
+the credential onto disk.
+
+- **Single auth-file source (`executor_kubernetes_bootstrap.go`):**
+  `kubernetesPodAuthEnvironment` resolves the credential written to
+  `/run/kandev/auth.env` for both initial bootstrapping and recovery. Task-owned
+  Pods receive `AGENTCTL_BOOTSTRAP_NONCE` and task-level durable-state control
+  settings, but never inherit an attaching session's agent environment. Legacy
+  session-owned Pods keep their full session environment. Startup recovery
+  restores referenced provider environment secrets from the existing secret
+  store before it reconstructs this file.
+- **Credential restoration (`executor_kubernetes_auth_recovery.go`):**
+  `restoreKubernetesAuthVolume` creates the managed session home with mode
+  `0700` before it publishes `/run/kandev/auth.env` with mode `0600`. It skips
+  the managed home when `auth_mode=executor`, because that worker uses its own
+  home. Recovery leaves an intact auth file in place, which preserves deliberate
+  credential scrubbing such as selected-PR Git cleanup. Legacy session recovery
+  rematerializes the existing credential/config files before it creates a fresh
+  helper instance.
+- **Worker wait (`internal/agent/kubernetes/worker_bootstrap.go`):**
+  `WorkerBootstrapCommand` waits for `/opt/kandev/start`, then waits for
+  `/run/kandev/auth.env` when it is absent before sourcing it. While it waits,
+  the worker creates `/run/kandev/.auth-volume-waiting`; it removes the marker
+  before it starts `agentctl`.
+- **Restart-aware attachment paths:** reconnect, refresh, and backend-restart
+  recovery compare the observed main-container restart count with the recorded
+  count, then check the waiting marker if the count is unchanged. The marker
+  handles Kubernetes restart-count resets such as `0` to `0`. Helper-only
+  recreation is not restart evidence and must not rewrite the auth file. An
+  already-provisioned worker with the old bootstrap command has no marker, so an
+  in-place `0` to `0` recovery cannot be detected for that Pod; replacing the
+  worker adds this evidence. The old command remains accepted by warm-pool
+  validation for compatibility, but new Pods from a template that still uses it
+  also lack the marker. Update the template command and replace its old workers
+  to gain `0` to `0` recovery. Existing workers continue to work when their
+  restart count changes.
+- **Shared Pod ordering:** each session writes its own auth file under its
+  session home when it attaches, even if a sibling already restored the shared
+  Pod credential and advanced the recorded restart count. The shared credential
+  contains no sibling's agent identity. The session-file uploader creates the
+  session-home parents; recovery does not issue a redundant home `mkdir` for a
+  healthy sibling.
+- **Handshake and state recovery:** a newly issued control token is persisted
+  before recovery checks whether the exact old helper instance still exists.
+  This keeps a missing-instance result from losing the single-use bootstrap
+  nonce. Selected legacy environment files are restored before helper creation.
+- **Failure behavior:** a missing bootstrap nonce returns a recoverable
+  attachment error; recovery reports `RecoveryOutcomeUnknown` and leaves the
+  recorded Pod and claim intact. No path creates a fresh workspace or adopts a
+  replacement Pod because the credential was lost.
+- **Security:** restored files remain on tmpfs with `0600`/`0700` permissions.
+  Session homes are checked for unsafe paths and symlink components before they
+  are created. Recovery uses the existing encrypted credential store and does
+  not persist plaintext credentials in backend storage.
+- **Verification:** `TestWorkerBootstrapWaitsForRecoveredAuthVolume`;
+  `TestKubernetesTaskPodContainerRestartRestoresAuthVolume`;
+  `TestKubernetesTaskPodWaitingMarkerRestoresAuthWhenRestartCountIsUnchanged`;
+  `TestKubernetesRefreshRemoteInstanceRestoresAuthVolumeAfterRestart`;
+  `TestKubernetesRecoveryRestoresAuthVolumeAfterContainerRestart`;
+  `TestKubernetesRecoveryPersistsRotatedTokenBeforeResumeAndRestoresProviderEnv`;
+  and `TestKubernetesTaskPodContainerRestartSharesRotatedControlToken`.
+
+## Durable state storage (`split-v1`)
+
+Newly provisioned `managed_pvc` task environments record
+`kubernetes_storage_layout = "split-v1"` on `task_environment_kubernetes` so
+pod composition, admission, and missing-pod replacement preserve one consistent
+mount geometry across the task's lifetime.
+
+- **Managed PVC `subPath` mounts (`compose.go`, `workspace_grant.go`):** For
+  `split-v1`, `kandev-workspace` mounts `subPath: workspace` at `/workspace` on
+  the main container and on every companion container granted workspace access
+  (such as DinD). The main container additionally mounts `subPath: state` of the
+  same claim at `/var/lib/kandev`. Companion containers never mount
+  `subPath: state`.
+- **Template & admission guards (`template.go`, `admission.go`):** Reserve
+  `/var/lib/kandev` in `isReservedMountPath`. `ValidateAdmittedPod` verifies the
+  exact `subPath` values for `split-v1` (and verifies absence of `/var/lib/kandev`
+  and empty `subPath` for legacy/`existing_claim` pods).
+- **Durable journal relocation (`durable_journal.go`, `executor_kubernetes_bootstrap.go`):**
+  For `split-v1` tasks, `agentctl` writes `delivery.bbolt` under
+  `/var/lib/kandev/agentctl-journals/<ownerID>/delivery.bbolt`, removing
+  Kandev-internal state from `/workspace`. Legacy and `existing_claim` tasks
+  keep their existing journal path.
+- **Session durable state opt-in:** Qualified agents declaring an
+  `AgentStateSpec` (see
+  [agent durable state contract](../../agents/system-design/agent-durable-state-contract.md))
+  receive `/var/lib/kandev/sessions/<hash>/<agent>` (where `<hash>` is
+  `hex(sha256(SessionID)[:16])`) only when the task has `split-v1` and the
+  active credential delivery mode is qualified not to write master credentials
+  into that directory. Pre-existing PVCs, `existing_claim`, and `empty_dir`
+  environments stay `ephemeral_home_only`.
+- **Verification:** Unit tests cover `ComposePod`, `ValidateAdmittedPod`,
+  companion grants, journal path selection, and `recreateMissingKubernetesPod`.
+  Live Kind (with DinD companion) and non-root `fsGroup` tests verify Pod
+  replacement preserves durable agent state and journal replay while keeping
+  `/workspace` clean and credential files off the PVC. AKS Kata
+  (`kata-vm-isolation`, `virtiofs`, UID/GID 1000, `fsGroup: 1000`) passed a
+  fresh-PVC worker/companion/replacement test without an init container in
+  [issue #5590](https://github.com/kdlbs/kandev/issues/5590#issuecomment-7304899061):
+  Kubernetes auto-created `workspace` and `state` as `uid=0 gid=1000 mode=2775`,
+  UID 1000 wrote to both, companion isolation held, and both markers survived
+  replacement. Phase 1A therefore uses bare `subPath` mounts.
 
 ## Managed Git environment handoff
 
@@ -233,4 +384,5 @@ archives the task and checks cleanup. No production cluster reproduction is need
 
 ## Related decisions
 
-[Task-owned Kubernetes compute](../../../decisions/2026-09-21-kubernetes-task-pod-ownership.md).
+- [Task-owned Kubernetes compute](../../../decisions/2026-09-21-kubernetes-task-pod-ownership.md).
+- [Split managed PVC storage layout](../../../decisions/2026-11-30-kubernetes-split-pvc-storage.md).

@@ -31,6 +31,10 @@ Implementation is in progress. Work orders 01 through 04 and 06 are complete.
 Work order 05 has packaged agentctl proof but still needs bridge-enabled browser
 and remote-executor runs. No commit, push, publication, or promotion is included.
 
+The [version compatibility update](../opencode-plugin-compatibility/plan.md)
+revises launch eligibility after the original 2.2.0 implementation. The
+compatibility matrix below records the original delivery baseline.
+
 ## Inputs and ownership
 
 - [Integration requirements](../../specs/agents/requirements/opencode-kandev-plugin.md).
@@ -288,6 +292,11 @@ authorizes native subagents. Keep the package uncommitted for user review now.
 The full-continuity package still owns automatic turns and live activity. Its
 Tasks 02, 03, and 04 remain blocked. This package adds outcome-only coverage and
 does not change historical completed statuses or recorded test counts.
+
+The [running-state repair](../background-work-running-evidence/plan.md) uses
+the same shell claim when a launch starts in History as Unknown. Prompted
+and automatic cleanup retire launch tracking and preserve the outcome claim.
+Its verification includes outcome delivery after a successor prompt.
 
 Public docs change during Task 06, after behavior exists. The current owning
 pages are `docs/public/agents-and-profiles.md`,

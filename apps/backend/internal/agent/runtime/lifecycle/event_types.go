@@ -14,41 +14,42 @@ import (
 
 // AgentEventPayload is the payload for agent lifecycle events (started, stopped, ready, completed, failed).
 type AgentEventPayload struct {
-	AgentExecutionID          string                           `json:"agent_execution_id"`
-	AttemptID                 string                           `json:"attempt_id,omitempty"`
-	OwnerKind                 ExecutionOwnerKind               `json:"owner_kind,omitempty"`
-	WorkspaceID               string                           `json:"workspace_id,omitempty"`
-	RunID                     string                           `json:"run_id,omitempty"`
-	RunSessionID              string                           `json:"run_session_id,omitempty"`
-	RunAttempt                int                              `json:"run_attempt,omitempty"`
-	TaskID                    string                           `json:"task_id"`
-	SessionID                 string                           `json:"session_id,omitempty"`
-	TaskEnvironmentID         string                           `json:"task_environment_id,omitempty"`
-	TurnID                    string                           `json:"turn_id,omitempty"`
-	DeliveryStreamID          string                           `json:"delivery_stream_id,omitempty"`
-	DeliveryIncarnationID     string                           `json:"delivery_incarnation_id,omitempty"`
-	DeliveryHarnessGeneration uint64                           `json:"delivery_harness_generation,omitempty"`
-	DeliverySequence          uint64                           `json:"delivery_sequence,omitempty"`
-	DeliverySubmissionID      string                           `json:"delivery_submission_id,omitempty"`
-	DeliveryOutcome           string                           `json:"delivery_outcome,omitempty"`
-	AgentID                   string                           `json:"agent_id,omitempty"`
-	AgentProfileID            string                           `json:"agent_profile_id"`
-	ExecutionProfileID        string                           `json:"execution_profile_id,omitempty"`
-	ResourceCircuitKey        string                           `json:"resource_circuit_key,omitempty"`
-	ContainerID               string                           `json:"container_id,omitempty"`
-	Status                    string                           `json:"status"`
-	StartedAt                 time.Time                        `json:"started_at"`
-	FinishedAt                *time.Time                       `json:"finished_at,omitempty"`
-	ErrorMessage              string                           `json:"error_message,omitempty"`
-	FailureCode               string                           `json:"failure_code,omitempty"`
-	FailureDetails            string                           `json:"failure_details,omitempty"`
-	StartupFailureReason      string                           `json:"startup_reason,omitempty"`
-	StartupFailureAttempts    int                              `json:"startup_attempts,omitempty"`
-	StartupFailureNPMCode     string                           `json:"startup_npm_code,omitempty"`
-	ProviderError             *streams.ProviderError           `json:"provider_error,omitempty"`
-	PromptFailureDisposition  streams.PromptFailureDisposition `json:"prompt_failure_disposition,omitempty"`
-	CausingRunID              string                           `json:"causing_run_id,omitempty"`
-	TerminalCausingRunID      string                           `json:"terminal_causing_run_id,omitempty"`
+	AgentExecutionID           string                              `json:"agent_execution_id"`
+	AttemptID                  string                              `json:"attempt_id,omitempty"`
+	OwnerKind                  ExecutionOwnerKind                  `json:"owner_kind,omitempty"`
+	WorkspaceID                string                              `json:"workspace_id,omitempty"`
+	RunID                      string                              `json:"run_id,omitempty"`
+	RunSessionID               string                              `json:"run_session_id,omitempty"`
+	RunAttempt                 int                                 `json:"run_attempt,omitempty"`
+	TaskID                     string                              `json:"task_id"`
+	SessionID                  string                              `json:"session_id,omitempty"`
+	TaskEnvironmentID          string                              `json:"task_environment_id,omitempty"`
+	TurnID                     string                              `json:"turn_id,omitempty"`
+	ConfigurationCommandResult *streams.ConfigurationCommandResult `json:"configuration_result,omitempty"`
+	DeliveryStreamID           string                              `json:"delivery_stream_id,omitempty"`
+	DeliveryIncarnationID      string                              `json:"delivery_incarnation_id,omitempty"`
+	DeliveryHarnessGeneration  uint64                              `json:"delivery_harness_generation,omitempty"`
+	DeliverySequence           uint64                              `json:"delivery_sequence,omitempty"`
+	DeliverySubmissionID       string                              `json:"delivery_submission_id,omitempty"`
+	DeliveryOutcome            string                              `json:"delivery_outcome,omitempty"`
+	AgentID                    string                              `json:"agent_id,omitempty"`
+	AgentProfileID             string                              `json:"agent_profile_id"`
+	ExecutionProfileID         string                              `json:"execution_profile_id,omitempty"`
+	ResourceCircuitKey         string                              `json:"resource_circuit_key,omitempty"`
+	ContainerID                string                              `json:"container_id,omitempty"`
+	Status                     string                              `json:"status"`
+	StartedAt                  time.Time                           `json:"started_at"`
+	FinishedAt                 *time.Time                          `json:"finished_at,omitempty"`
+	ErrorMessage               string                              `json:"error_message,omitempty"`
+	FailureCode                string                              `json:"failure_code,omitempty"`
+	FailureDetails             string                              `json:"failure_details,omitempty"`
+	StartupFailureReason       string                              `json:"startup_reason,omitempty"`
+	StartupFailureAttempts     int                                 `json:"startup_attempts,omitempty"`
+	StartupFailureNPMCode      string                              `json:"startup_npm_code,omitempty"`
+	ProviderError              *streams.ProviderError              `json:"provider_error,omitempty"`
+	PromptFailureDisposition   streams.PromptFailureDisposition    `json:"prompt_failure_disposition,omitempty"`
+	CausingRunID               string                              `json:"causing_run_id,omitempty"`
+	TerminalCausingRunID       string                              `json:"terminal_causing_run_id,omitempty"`
 	// SessionSettingsPolicy is a host-owned snapshot of the policy used by this
 	// execution's startup. It lets delayed lifecycle callbacks retain their
 	// startup provenance after the orchestrator releases the admission attempt.
@@ -70,9 +71,20 @@ type AgentEventPayload struct {
 	// correlate the diagnostic even when the stream subscription is delayed.
 	ProviderDiagnosticCandidate bool   `json:"provider_diagnostic_candidate,omitempty"`
 	ProviderDiagnosticText      string `json:"provider_diagnostic_text,omitempty"`
+
+	// Terminal stamp from agentctl: set when the instance had no live backend
+	// stream at commit, or when the offline budget cancelled the turn.
+	DetachedAtCommit bool       `json:"detached_at_commit,omitempty"`
+	CommittedAt      *time.Time `json:"committed_at,omitempty"`
+	CancelCause      string     `json:"cancel_cause,omitempty"`
+	CancelDecidedAt  *time.Time `json:"cancel_decided_at,omitempty"`
 	// Storage is the immutable host-owned storage evidence captured at the
 	// terminal failure boundary. It never contains provider prose.
 	Storage *models.AgentErrorStorage `json:"storage,omitempty"`
+
+	// NativeAsyncCompletion marks a live native idle terminal that closed an
+	// asynchronous output turn rather than a dispatched prompt.
+	NativeAsyncCompletion bool `json:"native_async_completion,omitempty"`
 }
 
 // PromptAttemptEvidence is the immutable lifecycle snapshot attached to a
@@ -167,6 +179,7 @@ type ACPSessionCreatedPayload struct {
 	DeliveryStreamID          string `json:"delivery_stream_id,omitempty"`
 	DeliveryIncarnationID     string `json:"delivery_incarnation_id,omitempty"`
 	DeliveryHarnessGeneration uint64 `json:"delivery_harness_generation,omitempty"`
+	AdapterVersion            string `json:"adapter_version,omitempty"`
 	// DeliveryReplacesNativeConversation marks a fresh-start conversation that
 	// succeeds the committed harness generation.
 	DeliveryReplacesNativeConversation bool `json:"delivery_replaces_native_conversation,omitempty"`
@@ -245,10 +258,19 @@ type AgentStreamEventData struct {
 	SessionSettingsPolicy       streams.SessionSettingsPolicy    `json:"session_settings_policy,omitempty"`
 	SessionSettingsGeneration   uint64                           `json:"session_settings_generation,omitempty"`
 	PromptGeneration            uint64                           `json:"prompt_generation,omitempty"`
-	TurnID                      string                           `json:"turn_id,omitempty"`
-	Data                        interface{}                      `json:"data,omitempty"`
-	CanonicalProjection         bool                             `json:"canonical_projection,omitempty"`
-	ShellOutputHasContent       bool                             `json:"shell_output_has_content,omitempty"`
+	// DeliveryStreamID, DeliveryIncarnationID, DeliveryHarnessGeneration,
+	// DeliverySequence, and DeliverySubmissionID carry the same durable terminal
+	// identity as the companion agent.ready payload.
+	DeliveryStreamID           string                              `json:"delivery_stream_id,omitempty"`
+	DeliveryIncarnationID      string                              `json:"delivery_incarnation_id,omitempty"`
+	DeliveryHarnessGeneration  uint64                              `json:"delivery_harness_generation,omitempty"`
+	DeliverySequence           uint64                              `json:"delivery_sequence,omitempty"`
+	DeliverySubmissionID       string                              `json:"delivery_submission_id,omitempty"`
+	TurnID                     string                              `json:"turn_id,omitempty"`
+	ConfigurationCommandResult *streams.ConfigurationCommandResult `json:"configuration_result,omitempty"`
+	Data                       interface{}                         `json:"data,omitempty"`
+	CanonicalProjection        bool                                `json:"canonical_projection,omitempty"`
+	ShellOutputHasContent      bool                                `json:"shell_output_has_content,omitempty"`
 
 	// ConversationReceipt covers only committed host source mutations.
 	ConversationReceipt *models.ConversationMutationReceipt `json:"conversation_receipt,omitempty"`
@@ -323,9 +345,10 @@ type AgentStreamEventData struct {
 	AuthMethods                      []streams.AuthMethodInfo `json:"auth_methods,omitempty"`
 
 	// Session models (from "session_models" event)
-	CurrentModelID string                     `json:"current_model_id,omitempty"`
-	SessionModels  []streams.SessionModelInfo `json:"session_models,omitempty"`
-	ConfigOptions  []streams.ConfigOption     `json:"config_options,omitempty"`
+	CurrentModelID          string                     `json:"current_model_id,omitempty"`
+	SessionModels           []streams.SessionModelInfo `json:"session_models,omitempty"`
+	ConfigOptions           []streams.ConfigOption     `json:"config_options,omitempty"`
+	VerifiedConfigOptionIDs []string                   `json:"verified_config_option_ids,omitempty"`
 	// ConfigBaselineCandidate is an authoritative startup response snapshot.
 	// ConfigOptions remains the latest live provider state.
 	ConfigBaselineCandidate []streams.ConfigOption `json:"config_baseline_candidate,omitempty"`
@@ -943,6 +966,7 @@ type SessionPromptUsageEventPayload struct {
 	UsageObservation *streams.NativeUsageObservation `json:"usage_observation,omitempty"`
 	Timestamp        string                          `json:"timestamp"`
 	TurnID           string                          `json:"turn_id,omitempty"`
+	UsageBindingID   string                          `json:"usage_binding_id,omitempty"`
 	UsageEventID     string                          `json:"usage_event_id,omitempty"`
 }
 

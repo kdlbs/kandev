@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	"path/filepath"
 	"strconv"
+
+	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
 	"strings"
 	"sync"
 	"time"
@@ -23,6 +25,7 @@ import (
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/common/sshlaunch"
 	"github.com/kandev/kandev/internal/secrets"
+	"github.com/kandev/kandev/internal/sshconnections"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -101,6 +104,7 @@ type sshSessionState struct {
 // the client — at the cost of an extra TCP+handshake per session on the same
 // host. See docs/specs/executors/requirements/ssh-executor.md for the full design.
 type SSHExecutor struct {
+	managedConnections   ManagedSSHConnections
 	agentctlResolver     *AgentctlResolver
 	secretStore          secrets.SecretStore
 	agentList            RemoteAuthAgentLister
@@ -182,44 +186,6 @@ func (r *SSHExecutor) closeSSHClient(client *ssh.Client) error {
 	return client.Close()
 }
 
-// targetFromMetadata builds an SSHTarget from the executor metadata
-// propagated via buildLaunchMetadata (req.ExecutorConfig keys merged in).
-func (r *SSHExecutor) targetFromMetadata(md map[string]interface{}) (*SSHTarget, error) {
-	host := getMetadataString(md, MetadataKeySSHHost)
-	hostAlias := getMetadataString(md, MetadataKeySSHHostAlias)
-	if host == "" && hostAlias == "" {
-		return nil, errors.New("ssh executor: host (or host_alias) is required in executor config")
-	}
-	port := 0
-	if p := getMetadataString(md, MetadataKeySSHPort); p != "" {
-		// Reject malformed / out-of-range ports loudly instead of silently
-		// falling back to 22 — that fallback would mask an obviously bad
-		// config (e.g. ssh_port="abc" or ssh_port="0") and route every
-		// launch through a port the user never meant to use.
-		n, err := strconv.Atoi(p)
-		if err != nil || n < 1 || n > 65535 {
-			return nil, fmt.Errorf("ssh executor: invalid ssh_port %q (must be 1-65535)", p)
-		}
-		port = n
-	}
-	identitySource := SSHIdentitySource(getMetadataString(md, MetadataKeySSHIdentitySource))
-	identityFile := getMetadataString(md, MetadataKeySSHIdentityFile)
-	cfg := SSHConnConfig{
-		HostAlias:         hostAlias,
-		Host:              host,
-		Port:              port,
-		User:              getMetadataString(md, MetadataKeySSHUser),
-		IdentitySource:    identitySource,
-		IdentityFile:      identityFile,
-		ProxyJump:         getMetadataString(md, MetadataKeySSHProxyJump),
-		PinnedFingerprint: getMetadataString(md, MetadataKeySSHHostFingerprint),
-	}
-	if cfg.PinnedFingerprint == "" {
-		return nil, errors.New("ssh executor: host_fingerprint is required — open the SSH executor connection settings, run Test connection, and trust the host")
-	}
-	return ResolveSSHTarget(cfg)
-}
-
 // workdirRoot returns the per-profile or per-executor workdir root (defaults
 // to ~/.kandev). Per-profile wins over per-executor.
 func (r *SSHExecutor) workdirRoot(md map[string]interface{}) string {
@@ -259,17 +225,20 @@ func (r *SSHExecutor) CreateInstance(ctx context.Context, req *ExecutorCreateReq
 		return nil, fmt.Errorf("ssh: validate contribution destinations: %w", err)
 	}
 
-	target, err := r.targetFromMetadata(req.Metadata)
+	target, client, abandon, err := r.dialSession(baseCtx, req.SessionID, req.Metadata, true)
 	if err != nil {
-		return nil, err
-	}
-	client, err := dialSSH(baseCtx, target)
-	if err != nil {
+		var migrationFailure *sshconnections.ProbeFailure
+		if errors.As(err, &migrationFailure) {
+			return nil, fmt.Errorf("ssh: connect to %s: %w", migrationFailure.Hop, err)
+		}
 		// Classified from this launch's own attempt, never from a stored
 		// reachability record — that record can predate this dial by a full
 		// probe interval and would misattribute a stale cause to a fresh
 		// failure (see task-05-launch-non-gating.md).
-		return nil, fmt.Errorf("ssh: connect to %s@%s: %s: %w", target.User, target.Host, ClassifyDialError(err), err)
+		if target != nil {
+			return nil, fmt.Errorf("ssh: connect to %s: %s: %w", target.Host, ClassifyDialError(err), err)
+		}
+		return nil, fmt.Errorf("ssh: connect: %s: %w", ClassifyDialError(err), err)
 	}
 	var runtimeAPITunnel *sshRuntimeAPITunnel
 	released := false
@@ -277,6 +246,11 @@ func (r *SSHExecutor) CreateInstance(ctx context.Context, req *ExecutorCreateReq
 		if !released {
 			_ = client.Close()
 			_ = runtimeAPITunnel.Close()
+			if abandon != nil {
+				if err := abandon(baseCtx); err != nil {
+					r.logger.Warn("failed to release abandoned SSH runtime route", zap.String("session_id", req.SessionID), zap.Error(err))
+				}
+			}
 		}
 	}()
 	r.report(req.OnProgress, "Connecting to SSH host", PrepareStepCompleted, "")
@@ -305,7 +279,7 @@ func (r *SSHExecutor) CreateInstance(ctx context.Context, req *ExecutorCreateReq
 			return nil, err
 		}
 	} else {
-		taskDir, err = r.prepareRemoteTaskDir(baseCtx, client, workdir, req)
+		taskDir, err = r.prepareRemoteTaskDir(baseCtx, client, workdir, req, platform)
 		if err != nil {
 			return nil, err
 		}
@@ -327,6 +301,9 @@ func (r *SSHExecutor) CreateInstance(ctx context.Context, req *ExecutorCreateReq
 	}
 	sessionDir, err := r.prepareRemoteSessionDir(launchCtx, client, taskDir, req)
 	if err != nil {
+		return nil, err
+	}
+	if err := r.prepareSSHStateLayout(launchCtx, client, req, platform, req.PreviousExecutionID != ""); err != nil {
 		return nil, err
 	}
 	if err := r.preflightAgentBinary(launchCtx, client, req, platform); err != nil {
@@ -353,6 +330,10 @@ func (r *SSHExecutor) CreateInstance(ctx context.Context, req *ExecutorCreateReq
 	port, controlPort, pid, fwd, authToken := launch.instancePort, launch.controlPort, launch.pid, launch.forwarder, launch.authToken
 	instance := r.buildInstance(req, target, fwd, taskDir, sessionDir, port, controlPort, pid, workdir, authToken,
 		launch.receipt, launch.createResponse)
+	instance.ReleaseRuntimeInventory = abandon
+	if platform.isKnown() {
+		instance.Metadata[MetadataKeySSHRemotePlatform] = platform.String()
+	}
 
 	r.mu.Lock()
 	if existing, ok := r.sessions[req.InstanceID]; ok {
@@ -428,12 +409,16 @@ func (r *SSHExecutor) buildInstanceForLostRace(req *ExecutorCreateRequest, exist
 	if existing.controlPort > 0 {
 		metadata[MetadataKeySSHRemoteControlPort] = strconv.Itoa(existing.controlPort)
 	}
+	if existing.platform.isKnown() {
+		metadata[MetadataKeySSHRemotePlatform] = existing.platform.String()
+	}
 	applySSHLaunchReceiptMetadata(metadata, existing.launchReceipt)
 	// existing.metadata is the winning session's own cloned request metadata
 	// (cloneSSHMetadata(req.Metadata), captured after openSSHRuntimeAPITunnelForRequest
 	// ran for the winner), so it carries the winner's still-open tunnel's keys —
 	// never this caller's own, since this caller's tunnel was just closed above.
 	copySSHRuntimeAPIMetadata(metadata, existing.metadata)
+	copyManagedSSHMetadata(metadata, existing.metadata)
 	return &ExecutorInstance{
 		InstanceID:    req.InstanceID,
 		TaskID:        req.TaskID,
@@ -473,12 +458,18 @@ func (r *SSHExecutor) preflightGitHubCredentialBroker(
 	req *ExecutorCreateRequest,
 	platform SSHRemotePlatform,
 ) error {
+	if platform.GOOS == "" {
+		platform = sshPlatformFromMetadata(req.Metadata)
+	}
 	shell := sshShellForRemote(req.Metadata, platform)
 	return runBrokerReachabilityPreflight(ctx, req.Env, func(
 		ctx context.Context,
 		command string,
 		env map[string]string,
 	) ([]byte, error) {
+		if isWindowsRemotePlatform(platform) || isPowerShellShell(shell) {
+			return runWindowsBrokerReachability(ctx, client, shell, env)
+		}
 		envScript, err := buildSSHEnvInitScript(env)
 		if err != nil {
 			return nil, err
@@ -486,8 +477,18 @@ func (r *SSHExecutor) preflightGitHubCredentialBroker(
 		input := strings.NewReader(envScript)
 		wrapped := WrapLoginShell(shell, "set -a; "+sshStdinEnvImport+"; set +a\n"+command)
 		stdout, stderr, err := runSSHCommandStdin(ctx, client, wrapped, input)
+		if err != nil && platform.GOOS == "" {
+			if winInfo, ok := detectWindowsRemoteInfo(ctx, client); ok && isWindowsRemotePlatform(winInfo.Platform) {
+				return runWindowsBrokerReachability(ctx, client, SSHDefaultShellForPlatform(winInfo.Platform), env)
+			}
+		}
 		return []byte(stdout + stderr), err
 	})
+}
+
+func runWindowsBrokerReachability(ctx context.Context, client *ssh.Client, shell string, env map[string]string) ([]byte, error) {
+	stdout, stderr, err := runPowerShellEnvelope(ctx, client, shell, powerShellEnvelope{Env: env, Script: windowsBrokerReachabilityScript})
+	return []byte(stdout + stderr), err
 }
 
 // prepareRemoteHost runs the steps that are independent of any particular
@@ -504,7 +505,11 @@ func (r *SSHExecutor) prepareRemoteHost(
 		r.report(req.OnProgress, "Detecting remote OS", PrepareStepFailed, err.Error())
 		return "", SSHRemotePlatform{}, fmt.Errorf("ssh: detect remote: %w", err)
 	}
-	if err := requireSupportedRemotePlatform(info.Platform); err != nil {
+	if err := requireSupportedSSHPlatform(info.Platform); err != nil {
+		r.report(req.OnProgress, "Detecting remote OS", PrepareStepFailed, err.Error())
+		return "", info.Platform, err
+	}
+	if err := validateSSHWindowsLaunch(req, info.Platform); err != nil {
 		r.report(req.OnProgress, "Detecting remote OS", PrepareStepFailed, err.Error())
 		return "", info.Platform, err
 	}
@@ -529,8 +534,8 @@ func (r *SSHExecutor) prepareRemoteHost(
 }
 
 // prepareRemoteTaskDir makes <workdir>/tasks/<taskDir> before preparation runs.
-func (r *SSHExecutor) prepareRemoteTaskDir(ctx context.Context, client *ssh.Client, workdir string, req *ExecutorCreateRequest) (string, error) {
-	taskDir, err := ensureRemoteTaskDir(ctx, client, workdir, sshTaskDirName(req))
+func (r *SSHExecutor) prepareRemoteTaskDir(ctx context.Context, client *ssh.Client, workdir string, req *ExecutorCreateRequest, platform SSHRemotePlatform) (string, error) {
+	taskDir, err := ensureRemoteTaskDir(ctx, client, workdir, sshTaskDirName(req), platform)
 	if err != nil {
 		r.report(req.OnProgress, "Preparing task directory", PrepareStepFailed, err.Error())
 		return "", err
@@ -606,6 +611,19 @@ func (r *SSHExecutor) startAndForwardAgentctl(
 		r.report(req.OnProgress, "Creating agent instance", PrepareStepFailed, ierr.Error())
 		return nil, ierr
 	}
+	if req.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) {
+		if err := reconcileRemoteDurableState(ctx, client, controlPort, authToken,
+			func(keepCtx context.Context) ([]string, error) {
+				keep, complete := durableStateKeepSet(keepCtx, req.DurableStateKeepHashesFn, req.DurableStateKeepHashes)
+				if !complete {
+					return nil, fmt.Errorf("durable state keep set is incomplete")
+				}
+				return keep, nil
+			}); err != nil {
+			r.logger.Warn("failed to reconcile SSH durable session state",
+				zap.String("session_id", req.SessionID), zap.Error(err))
+		}
+	}
 	r.report(req.OnProgress, "Creating agent instance", PrepareStepCompleted,
 		fmt.Sprintf("instance_port=%d", createResponse.Port))
 
@@ -679,6 +697,17 @@ func (r *SSHExecutor) startAgentctlAndHandshake(
 		if selectedCheckoutIsPullRequest(req.Metadata) {
 			brokerEnv = nil
 		}
+		if root := getMetadataString(req.Metadata, MetadataKeySSHStateRoot); root != "" {
+			if brokerEnv == nil {
+				brokerEnv = map[string]string{}
+			}
+			owner := req.TaskEnvironmentID
+			if owner == "" {
+				owner = req.TaskID
+			}
+			brokerEnv["AGENTCTL_DURABLE_STATE_ROOT"] = root
+			brokerEnv["AGENTCTL_DURABLE_STATE_OWNER"] = owner
+		}
 		env := sshAgentctlLaunchEnv(brokerEnv, nonce, startup)
 		port, pid, err := startRemoteAgentctl(ctx, client, shell, agentctlBin, taskDir, sessionDir, env, r.logger)
 		if err != nil {
@@ -698,7 +727,7 @@ func (r *SSHExecutor) startAgentctlAndHandshake(
 				// distinguishing a mismatch/already-burned nonce from
 				// bootstrap mode never having been configured on the remote.
 				logCtx, logCancel := sshRemoteCleanupContext(ctx)
-				logTail := readRemoteAgentctlLogTail(logCtx, client, sessionDir)
+				logTail := readRemoteAgentctlLogTail(logCtx, client, sessionDir, sshAgentctlLogTailLines)
 				logCancel()
 				err = fmt.Errorf("%w (port %d, pid %d, nonce %s); log:\n%s",
 					err, port, pid, nonceFingerprint, logTail)
@@ -827,6 +856,7 @@ func (r *SSHExecutor) buildInstance(
 	}
 	applySSHLaunchReceiptMetadata(metadata, receipt)
 	copySSHRuntimeAPIMetadata(metadata, req.Metadata)
+	copyManagedSSHMetadata(metadata, req.Metadata)
 	return &ExecutorInstance{
 		InstanceID:  req.InstanceID,
 		TaskID:      req.TaskID,
@@ -879,8 +909,12 @@ func (r *SSHExecutor) buildResumedInstance(req *ExecutorCreateRequest, state *ss
 	if controlPort > 0 {
 		metadata[MetadataKeySSHRemoteControlPort] = strconv.Itoa(controlPort)
 	}
+	if state.platform.isKnown() {
+		metadata[MetadataKeySSHRemotePlatform] = state.platform.String()
+	}
 	applySSHLaunchReceiptMetadata(metadata, state.launchReceipt)
 	copySSHRuntimeAPIMetadata(metadata, req.Metadata)
+	copyManagedSSHMetadata(metadata, req.Metadata)
 	return &ExecutorInstance{
 		InstanceID:    req.InstanceID,
 		TaskID:        req.TaskID,
@@ -891,6 +925,14 @@ func (r *SSHExecutor) buildResumedInstance(req *ExecutorCreateRequest, state *ss
 		AuthToken:     state.authToken,
 		Metadata:      metadata,
 	}
+}
+
+func sshOwnedTaskStateRoot(root, taskID string) bool {
+	taskID = strings.TrimSpace(taskID)
+	if root == "" || taskID == "" {
+		return false
+	}
+	return strings.HasSuffix(filepath.Clean(root), string(filepath.Separator)+taskID)
 }
 
 func copySSHRuntimeAPIMetadata(dst, src map[string]interface{}) {
@@ -937,7 +979,7 @@ func (r *SSHExecutor) StopInstance(ctx context.Context, instance *ExecutorInstan
 
 	// Step 4: this path's own remote commands, skipped entirely when the
 	// reading said the transport is lost or unresponsive.
-	if classification == sshTransportAnswering && shouldRunExecutorCleanup(instance.StopReason) && state.client != nil && r.cleanupScript != nil {
+	if classification == sshTransportAnswering && shouldRunSessionScopedCleanup(instance.StopReason) && state.client != nil && r.cleanupScript != nil {
 		metadata := mergeSSHMetadata(state.metadata, instance.Metadata)
 		if err := r.runWithTransportBackstop(state, sshCleanupTimeout, func() error {
 			return r.cleanupScript(ctx, state.client, state.remoteTaskDir, metadata, state.prepareEnv, state.platform, instance.InstanceID, instance.StopReason)
@@ -987,6 +1029,16 @@ func (r *SSHExecutor) StopInstance(ctx context.Context, instance *ExecutorInstan
 			defer cancel()
 			return stopRemote(cleanupCtx, state.client, state.remoteDir, state.pid)
 		})
+	}
+	if classification == sshTransportAnswering && removesOwnedTaskState(instance.StopReason) && state.client != nil {
+		if root := getMetadataString(mergeSSHMetadata(state.metadata, instance.Metadata), MetadataKeySSHStateRoot); sshOwnedTaskStateRoot(root, instance.TaskID) {
+			cleanupCtx, cancel := sshRemoteCleanupContext(ctx)
+			if err := removeRemoteDir(cleanupCtx, state.client, root); err != nil {
+				r.logger.Warn("failed to remove SSH task durable state",
+					zap.String("instance_id", instance.InstanceID), zap.String("path", root), zap.Error(err))
+			}
+			cancel()
+		}
 	}
 	// Step 5: close the session SSH client, through its once-guard.
 	_ = r.closeClientOnce(state)
@@ -1040,13 +1092,9 @@ func (r *SSHExecutor) stopPersistedRemoteAgentctl(ctx context.Context, instance 
 		return fmt.Errorf("%w: receipt pid %d does not match recorded pid %d",
 			errSSHLaunchIdentityConflict, receipt.Process.PID, pid)
 	}
-	target, err := r.targetFromMetadata(instance.Metadata)
-	if err != nil {
-		return fmt.Errorf("ssh: resolve persisted target for instance %q: %w", instance.InstanceID, err)
-	}
 	cleanupCtx, cancel := sshRemoteCleanupContext(ctx)
 	defer cancel()
-	client, err := dialSSH(cleanupCtx, target)
+	_, client, _, err := r.dialSession(cleanupCtx, instance.SessionID, instance.Metadata, false)
 	if err != nil {
 		return fmt.Errorf("ssh: dial persisted target for instance %q: %w", instance.InstanceID, err)
 	}
@@ -1089,7 +1137,7 @@ func (r *SSHExecutor) stopPersistedRemoteAgentctl(ctx context.Context, instance 
 				zap.String("session_dir", sessionDir))
 			return nil
 		}
-		if _, _, err := runSSHCommand(cleanupCtx, client, removeRemoteDirCommand(sessionDir)); err != nil {
+		if err := removeRemoteDir(cleanupCtx, client, sessionDir); err != nil {
 			return fmt.Errorf("ssh: remove persisted session dir for unmatched pid on instance %q: %w", instance.InstanceID, err)
 		}
 		return nil
@@ -1194,20 +1242,11 @@ func (r *SSHExecutor) ResumeRemoteInstance(ctx context.Context, req *ExecutorCre
 	}
 	r.mu.Unlock()
 
-	target, err := r.targetFromMetadata(req.Metadata)
-	if err != nil {
-		return err
-	}
-	client, err := dialSSH(ctx, target)
+	target, client, _, err := r.dialSession(ctx, req.SessionID, req.Metadata, false)
 	if err != nil {
 		return fmt.Errorf("ssh resume: connect: %w", err)
 	}
-	agentctlBin, err := expandRemoteHome(ctx, client, sshRemoteAgentctlPath)
-	if err != nil {
-		_ = client.Close()
-		return fmt.Errorf("ssh resume: resolve agentctl path: %w", err)
-	}
-
+	platform := sshPlatformFromMetadata(req.Metadata, taskDir, sessionDir)
 	if receipt != nil {
 		absent, err := r.verifySSHResumeController(ctx, client, *receipt)
 		if err != nil {
@@ -1220,10 +1259,11 @@ func (r *SSHExecutor) ResumeRemoteInstance(ctx context.Context, req *ExecutorCre
 			return nil
 		}
 	} else {
-		// Legacy records have no launch receipt, so remote kill -0 remains their
-		// only liveness evidence. Never use it to classify a receipt-backed PID:
-		// another user's process can reuse that number after a host reboot.
-		alive, err := probeRemoteAgentctlLiveness(ctx, client, pid)
+		// Legacy records have no launch receipt, so remote kill -0 / Get-Process
+		// remains their only liveness evidence. Never use it to classify a
+		// receipt-backed PID: another user's process can reuse that number after
+		// a host reboot.
+		alive, err := probeRemoteAgentctlLiveness(ctx, client, pid, platform)
 		if err != nil {
 			_ = client.Close()
 			return fmt.Errorf("ssh resume: probe agentctl pid %d: %w", pid, err)
@@ -1233,6 +1273,19 @@ func (r *SSHExecutor) ResumeRemoteInstance(ctx context.Context, req *ExecutorCre
 			clearSSHResumeRuntimeMetadata(req.Metadata)
 			return nil
 		}
+	}
+	var agentctlBin string
+	if isWindowsRemotePlatform(platform) && r.agentctlResolver != nil {
+		// Resumed Windows controllers keep the executable image that started them.
+		// Install the current helper at its immutable versioned path for any new
+		// commands that use KANDEV_CLI from the restored environment.
+		agentctlBin, err = ensureAgentctlOnHost(ctx, client, r.agentctlResolver, platform, r.logger)
+	} else {
+		agentctlBin, err = expandRemoteHomeForPlatform(ctx, client, sshRemoteAgentctlBinaryPath(platform), platform)
+	}
+	if err != nil {
+		_ = client.Close()
+		return fmt.Errorf("ssh resume: resolve agentctl path: %w", err)
 	}
 	runtimeAPITunnel, _, err := openSSHRuntimeAPITunnelForRequest(client, req)
 	if err != nil {
@@ -1297,6 +1350,7 @@ func (r *SSHExecutor) ResumeRemoteInstance(ctx context.Context, req *ExecutorCre
 		launchReceipt:    receipt,
 		metadata:         cloneSSHMetadata(req.Metadata),
 		prepareEnv:       sshRemoteContributionEnv(req, agentctlBin),
+		platform:         platform,
 		runtimeAPITunnel: runtimeAPITunnel,
 		port:             remotePort,
 		controlPort:      parseSSHControlPortMetadata(req.Metadata),
@@ -1444,11 +1498,7 @@ func (r *SSHExecutor) resetManagedBrokerResume(
 		return r.resetTrackedManagedBrokerResume(ctx, req, state, receipt, brokerPreflight, stopRemote)
 	}
 
-	target, err := r.targetFromMetadata(req.Metadata)
-	if err != nil {
-		return err
-	}
-	client, err := dialSSH(ctx, target)
+	_, client, _, err := r.dialSession(ctx, req.SessionID, req.Metadata, false)
 	if err != nil {
 		return fmt.Errorf("ssh resume: connect for broker refresh: %w", err)
 	}
@@ -1641,9 +1691,11 @@ func (r *SSHExecutor) GetRemoteStatus(ctx context.Context, instance *ExecutorIns
 	state := r.sessions[instance.InstanceID]
 	var transportLost bool
 	var client *ssh.Client
+	var platform SSHRemotePlatform
 	if state != nil {
 		transportLost = state.transportLost
 		client = state.client
+		platform = state.platform
 	}
 	r.mu.Unlock()
 	now := time.Now()
@@ -1674,7 +1726,7 @@ func (r *SSHExecutor) GetRemoteStatus(ctx context.Context, instance *ExecutorIns
 	}
 	probeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	if !isRemoteAgentctlAlive(probeCtx, client, state.pid) {
+	if !isRemoteAgentctlAlive(probeCtx, client, state.pid, platform) {
 		// A concurrent teardown may have closed client after the read above
 		// but before (or during) this probe, so a failed probe alone doesn't
 		// distinguish "agentctl not answering" from "transport lost mid-probe"
@@ -1714,6 +1766,9 @@ func (r *SSHExecutor) maybeUploadCredentials(
 	platform SSHRemotePlatform,
 ) error {
 	if err := r.uploadCredentials(ctx, client, req, platform); err != nil {
+		if errors.Is(err, ErrSelectedAuthUnavailable) {
+			return err
+		}
 		r.logger.Warn(
 			"ssh executor: credential upload failed; launch will proceed but agent may not authenticate",
 			zap.String("task_id", req.TaskID),

@@ -156,7 +156,11 @@ type LaunchContext struct {
 	Priority          string
 	// CausingRunID is the immutable Office run that initiated this task-owned
 	// execution. It is carried through lifecycle events for transition records.
-	CausingRunID         string
+	CausingRunID string
+	// SessionPrepared binds the Office run to the prepared task session before
+	// the orchestrator can send its first prompt. It is optional for legacy
+	// launchers that do not expose a prepared-session boundary.
+	SessionPrepared      func(context.Context, string) error
 	Prompt               string
 	WorkflowStepID       string
 	PlanMode             bool
@@ -501,6 +505,10 @@ type Service struct {
 	// recovery sweep) can be gated to steps that actually auto-start an
 	// agent. Optional — nil fails open (see shared.IsAssignmentWakeEligible).
 	workflowStepGetter shared.AssignmentStepGetter
+
+	// agentErrorVerdict defers a task run's terminal failure until the
+	// failed session's verdict is recorded. See agent_error_session_verdict.go.
+	agentErrorVerdict agentErrorVerdictState
 }
 
 // RoutineRunSyncer is the surface the office service needs from the
@@ -833,6 +841,10 @@ func (s *Service) CreateOfficeSubtaskAsAgent(
 
 // GetTaskWorkspaceID returns the workspace that owns a task for runtime scope validation.
 func (s *Service) GetTaskWorkspaceID(ctx context.Context, taskID string) (string, error) {
+	recipient, err := s.repo.AgentChatRecipient(ctx, taskID)
+	if err != nil || recipient != "" {
+		return "", err
+	}
 	return s.repo.GetTaskWorkspaceID(ctx, taskID)
 }
 

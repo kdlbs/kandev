@@ -284,6 +284,7 @@ test("release-shaped Desktop runtime seeds a verified helper outside the standar
       "agentctl-linux-arm64",
       "agentctl-darwin-amd64",
       "agentctl-darwin-arm64",
+      "agentctl-windows-amd64.exe",
     ]) {
       const path = resolve(sourceBinDir, name);
       await writeFile(path, `#!/bin/sh\n# ${name}\n`);
@@ -386,6 +387,18 @@ test("main window registers download handling before its configured WebView is c
     /WebviewWindowBuilder::from_config[\s\S]*?\.on_download\([\s\S]*?\)\s*\.build\(\)/,
   );
   assert.match(mainSource, /downloads::handle_download_event/);
+});
+
+test("main window leaves operating-system file drops to the web interface", async () => {
+  const configSource = await readFile(tauriConfigPath, "utf8");
+  const mainWindow = JSON.parse(configSource).app.windows.find(({ label }) => label === "main");
+
+  assert.ok(mainWindow, "the configured main window must exist");
+  assert.equal(
+    mainWindow.dragDropEnabled,
+    false,
+    "the native drag-drop handler must stay off so HTML5 file drops reach composers",
+  );
 });
 
 test("fullscreen uses the platform-native desktop accelerators", async () => {

@@ -18,6 +18,10 @@ import type {
   WorkflowAgentOverrides,
   Repository,
 } from "../../lib/types/http";
+import type {
+  SidebarWorkspaceStateApi,
+  UserSettingsResponse,
+} from "../../lib/types/http-user-settings";
 import type { RetryPolicy } from "../../lib/types/automation";
 import type { Agent, AgentProfile, AvailableAgent } from "../../lib/types/http-agents";
 import type {
@@ -64,6 +68,7 @@ import type {
   SSHProbeShellsResponse,
   SSHSession,
   SSHTestRequest,
+  RemoteDockerSSHTestRequest,
   SSHTestResult,
 } from "../../lib/types/http-ssh";
 import type {
@@ -849,7 +854,11 @@ export class ApiClient {
     const { agents } = await this.listAgents();
     const agent = agents.find((candidate) => candidate.name === name);
     if (!agent) return;
-    await this.request("DELETE", `/api/v1/agents/${agent.id}`);
+    await this.deleteAgentById(agent.id);
+  }
+
+  async deleteAgentById(agentId: string): Promise<void> {
+    await this.request("DELETE", `/api/v1/agents/${agentId}`);
   }
 
   async deleteAgentProfile(profileId: string, force?: boolean): Promise<void> {
@@ -890,7 +899,7 @@ export class ApiClient {
    */
   private async deleteTestProfile(profileId: string): Promise<void> {
     const res = await this.rawRequest("DELETE", `/api/v1/agent-profiles/${profileId}?force=true`);
-    if (res.ok) return;
+    if (res.ok || res.status === 404) return;
 
     const body = await res.text();
     const routingWorkspaces = routingWorkspaceIDs(body);
@@ -1039,7 +1048,15 @@ export class ApiClient {
   }
 
   async listPrompts(): Promise<{
-    prompts: Array<{ id: string; name: string; content: string; builtin: boolean }>;
+    prompts: Array<{
+      id: string;
+      name: string;
+      content: string;
+      builtin: boolean;
+      source?: string;
+      source_path?: string;
+      alternate_content?: string;
+    }>;
   }> {
     return this.request("GET", "/api/v1/prompts");
   }
@@ -1497,10 +1514,8 @@ export class ApiClient {
 
   async getUserSettings(): Promise<{
     settings: {
-      sidebar_views_by_workspace: Record<
-        string,
-        { views: Array<Record<string, unknown>>; active_view_id: string; draft: unknown }
-      >;
+      sidebar_views_by_workspace: Record<string, SidebarWorkspaceStateApi>;
+      sidebar_task_prefs?: UserSettingsResponse["settings"]["sidebar_task_prefs"];
       workspace_id?: string;
       workflow_filter_id?: string;
       terminal_link_behavior?: string;
@@ -1567,8 +1582,15 @@ export class ApiClient {
     sidebar_view_state?: {
       workspace_id: string;
       views?: unknown[];
+      views_create?: unknown[];
+      views_upsert?: unknown[];
+      views_update?: unknown[];
+      view_ids_delete?: string[];
+      view_order?: string[];
       active_view_id?: string;
       draft?: unknown;
+      draft_update?: unknown;
+      select_plugin_grouping?: unknown;
     };
     sidebar_layout_state?: {
       workspace_id: string;
@@ -2522,6 +2544,29 @@ export class ApiClient {
     );
   }
 
+  async mockGitHubRefreshTaskPRBatch(data: {
+    task_id: string;
+    owner: string;
+    repo: string;
+    pr_number: number;
+    pr_url: string;
+    pr_title: string;
+    head_branch: string;
+    base_branch: string;
+    head_sha: string;
+    rollup_state: "SUCCESS" | "FAILURE" | "ERROR" | "PENDING" | "EXPECTED";
+    check_run_counts: Array<{
+      state: string;
+      count: number;
+    }>;
+    status_context_counts?: Array<{
+      state: string;
+      count: number;
+    }>;
+  }): Promise<{ checks_state?: string; display_state?: string }> {
+    return this.request("POST", "/api/v1/github/mock/task-prs/batch-refresh", data);
+  }
+
   async associateGitHubTaskPR(data: {
     workspace_id: string;
     task_id: string;
@@ -2955,6 +3000,7 @@ export class ApiClient {
       exit_code?: number | null;
       source_call_id?: string;
       origin_turn_id?: string;
+      finished_at?: string | null;
       revision?: number;
     }>;
   }> {
@@ -3212,6 +3258,7 @@ export class ApiClient {
     primary_session_id?: string | null;
     primary_executor_type?: string | null;
     state?: string;
+    interrupted?: boolean;
     workflow_step_id?: string;
     workflow_agent_overrides?: WorkflowAgentOverrides;
     wip_admitted?: boolean;
@@ -3220,6 +3267,7 @@ export class ApiClient {
     parent_id?: string;
     position?: number;
     metadata?: Record<string, unknown> | null;
+    updated_at?: string;
     repositories?: Array<{
       id: string;
       task_id: string;
@@ -3238,6 +3286,23 @@ export class ApiClient {
     }>;
   }> {
     return this.request("GET", `/api/v1/tasks/${taskId}`);
+  }
+
+  /** Moves a task to another workspace through the human transfer route. */
+  async transferTask(
+    taskId: string,
+    body: {
+      expected_source_workspace_id: string;
+      expected_source_workflow_id: string;
+      expected_source_workflow_step_id: string;
+      expected_task_updated_at: string;
+      destination_workspace_id: string;
+      destination_workflow_id: string;
+      destination_workflow_step_id: string;
+      idempotency_key: string;
+    },
+  ): Promise<{ receipt: { operation_id: string; task_id: string } }> {
+    return this.request("POST", `/api/v1/tasks/${taskId}/transfer`, body);
   }
 
   async getTaskPlan(taskId: string): Promise<{
@@ -3908,7 +3973,7 @@ export class ApiClient {
     workflowStepId: string;
     agentProfileId: string;
     executorProfileId?: string;
-    filter?: { teamKey?: string; projectIds?: string[] };
+    filter?: { teamKey?: string; projectIds?: string[]; requireBlockersDone?: boolean };
     prompt?: string;
     enabled?: boolean;
     pollIntervalSeconds?: number;
@@ -3935,7 +4000,7 @@ export class ApiClient {
     lastError?: string;
     lastErrorAt?: string;
     prompt?: string;
-    filter?: { teamKey?: string; projectIds?: string[] };
+    filter?: { teamKey?: string; projectIds?: string[]; requireBlockersDone?: boolean };
   } | null> {
     // No single-watch GET on the route table (only POST/PATCH/DELETE/trigger);
     // walk the workspace list and find by id. Scoped by workspace_id so the
@@ -3948,10 +4013,20 @@ export class ApiClient {
         lastError?: string;
         lastErrorAt?: string;
         prompt?: string;
-        filter?: { teamKey?: string; projectIds?: string[] };
+        filter?: { teamKey?: string; projectIds?: string[]; requireBlockersDone?: boolean };
       }>;
     }>("GET", `/api/v1/linear/watches/issue?workspace_id=${encodeURIComponent(workspaceId)}`);
     return watches.find((w) => w.id === watchId) ?? null;
+  }
+
+  async triggerLinearIssueWatch(
+    workspaceId: string,
+    watchId: string,
+  ): Promise<{ newIssues: number }> {
+    return this.request(
+      "POST",
+      `/api/v1/linear/watches/issue/${encodeURIComponent(watchId)}/trigger?workspace_id=${encodeURIComponent(workspaceId)}`,
+    );
   }
 
   async deleteLinearIssueWatches(workspaceId: string): Promise<void> {
@@ -4084,6 +4159,7 @@ export class ApiClient {
     taskId?: string;
     sessionId?: string;
     capabilities?: string;
+    deriveScope?: boolean;
   }): Promise<{ token: string }> {
     const payload: Record<string, unknown> = {
       agent_profile_id: opts.agentProfileId,
@@ -4093,6 +4169,7 @@ export class ApiClient {
     if (opts.taskId !== undefined) payload.task_id = opts.taskId;
     if (opts.sessionId !== undefined) payload.session_id = opts.sessionId;
     if (opts.capabilities !== undefined) payload.capabilities = opts.capabilities;
+    if (opts.deriveScope !== undefined) payload.derive_scope = opts.deriveScope;
     return this.request("POST", "/api/v1/_test/runtime-token", payload);
   }
 
@@ -4177,13 +4254,7 @@ export class ApiClient {
 
   // --- SSH executor helpers ---
 
-  /**
-   * Create an SSH executor. The `config` map carries the fields the SSH
-   * runtime reads at launch time: ssh_host / ssh_port / ssh_user /
-   * ssh_host_fingerprint / ssh_identity_source / ssh_identity_file /
-   * ssh_proxy_jump. Pre-trusting a fingerprint here lets tests skip the UI
-   * test-then-trust flow.
-   */
+  /** Binds an SSH executor to a tested shared connection. */
   async createSSHExecutor(
     name: string,
     config: Record<string, string>,
@@ -4212,7 +4283,7 @@ export class ApiClient {
   }
 
   /** Remote Docker connection test: SSH reachability plus the daemon steps. */
-  async testRemoteDockerConnection(req: SSHTestRequest): Promise<SSHTestResult> {
+  async testRemoteDockerConnection(req: RemoteDockerSSHTestRequest): Promise<SSHTestResult> {
     return this.request("POST", "/api/v1/remote-docker/test", req);
   }
 
@@ -4565,6 +4636,8 @@ export type MockLinearIssue = {
   teamKey?: string;
   priority?: number;
   url?: string;
+  /** Issues that block this one; only blocker-aware watch searches see them. */
+  blockers?: Array<{ identifier: string; stateType: string }>;
 };
 
 // --- Sentry mock payload types ---

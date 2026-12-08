@@ -1,15 +1,63 @@
 package main
 
 import (
+	"context"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
 	sprites "github.com/superfly/sprites-go"
 )
+
+func TestPreviewUploadReplacesArchiveOnlyAfterAllPartsArrive(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires Linux shell semantics")
+	}
+	dir := t.TempDir()
+	archive := filepath.Join(dir, "bundle.tar.gz")
+	upload := filepath.Join(dir, "upload")
+	require.NoError(t, os.Mkdir(upload, 0o700))
+	require.NoError(t, os.WriteFile(archive, []byte("previous archive"), 0o600))
+	bundle := "\x00preview data\x00"
+	assemble := func() error {
+		cmd := exec.CommandContext(t.Context(), "sh", "-c", spriteBundleAssembleScript, "assemble", upload, strconv.Itoa(len(bundle)), archive)
+		return cmd.Run()
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(upload, "part-00000000"), []byte(bundle[:3]), 0o600))
+	require.Error(t, assemble())
+	previous, err := os.ReadFile(archive)
+	require.NoError(t, err)
+	require.Equal(t, "previous archive", string(previous))
+	require.NoError(t, os.WriteFile(filepath.Join(upload, "part-00000001"), []byte(bundle[3:]), 0o600))
+	require.NoError(t, assemble())
+	current, err := os.ReadFile(archive)
+	require.NoError(t, err)
+	require.Equal(t, bundle, string(current))
+}
+
+func TestPreviewUploadUsesBoundedParts(t *testing.T) {
+	bundle := strings.Repeat("a", spriteBundlePartSize) + "remainder"
+	var names []string
+	var sizes []int
+	err := uploadSpriteBundleParts(t.Context(), strings.NewReader(bundle), "/tmp/bundle", func(_ context.Context, name string, payload []byte, _ fs.FileMode) error {
+		names = append(names, name)
+		sizes = append(sizes, len(payload))
+		return nil
+	})
+	require.NoError(t, err)
+	require.Equal(t, []string{"/tmp/bundle/part-00000000", "/tmp/bundle/part-00000001"}, names)
+	require.Equal(t, []int{spriteBundlePartSize, len("remainder")}, sizes)
+}
 
 type testNetworkError struct {
 	temporary bool
@@ -301,7 +349,8 @@ func TestEnablePublicURLDoesNotRetryPermanentUpdateError(t *testing.T) {
 }
 
 func TestBuildExtractScript(t *testing.T) {
-	script := buildExtractScript(12345)
+	const previewOrigin = "https://kandev-pr-1-bwo7.sprites.app"
+	script := buildExtractScript(12345, previewOrigin)
 
 	if !strings.Contains(script, "--backend-port 12345") {
 		t.Errorf("expected --backend-port 12345 in script, got:\n%s", script)
@@ -320,6 +369,12 @@ func TestBuildExtractScript(t *testing.T) {
 	}
 	if !strings.Contains(script, "KANDEV_WEB_TITLE_PREFIX=Preview") {
 		t.Errorf("expected preview title prefix in script")
+	}
+	if !strings.Contains(script, `KANDEV_PREVIEW_PUBLIC_ORIGIN="$preview_origin"`) {
+		t.Errorf("expected the preview public origin export in script")
+	}
+	if !strings.Contains(script, `preview_origin="`+previewOrigin+`"`) {
+		t.Errorf("expected the start script to bake in the preview origin")
 	}
 	if !strings.Contains(script, "ln -sf /app/apps/backend/bin/kandev      /usr/local/bin/kandev") {
 		t.Errorf("expected native kandev symlink in script")

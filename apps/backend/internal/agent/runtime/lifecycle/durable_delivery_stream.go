@@ -43,6 +43,13 @@ type canonicalAgentDeliveryBatchReceiver interface {
 	ReceiveAndProjectCanonicalAgentDeliveryEvents(ctx context.Context, events []*models.AgentDeliveryEvent, effects []*models.AgentDeliveryEffect, remoteHighWater int64) ([]models.CanonicalAgentDeliveryProjectionResult, error)
 }
 
+// copilotManagedPluginsWarningProjector is implemented by the backend
+// repository that can report the first warning write from inside the delivery
+// projection transaction.
+type copilotManagedPluginsWarningProjector interface {
+	ProjectCopilotManagedPluginsWarningEvent(ctx context.Context, event *models.AgentDeliveryEvent, effect *models.AgentDeliveryEffect) (models.CopilotManagedPluginsWarningProjection, error)
+}
+
 type agentDeliveryAcknowledger interface {
 	AcknowledgeDelivery(ctx context.Context, streamID string, sequence uint64) error
 }
@@ -108,11 +115,13 @@ func (sm *StreamManager) replayRecoveredDelivery(
 	if after > target {
 		return fmt.Errorf("durable recovery cursor %d is ahead of captured high-water %d", after, target)
 	}
+	// Capture the client identity. Each synchronous replay request takes its
+	// own lease so SQL operations and lifecycle callbacks can run without it.
 	client, releaseClient := execution.AcquireAgentCtlClient()
+	releaseClient()
 	if client == nil {
 		return errors.New("durable recovery agentctl client is unavailable")
 	}
-	defer releaseClient()
 	if after > 0 && !suppressLifecycleCallbacks {
 		sm.scheduleDurableDeliveryAck(execution, client, agentctl.AgentEvent{DeliveryStreamID: streamID, DeliverySequence: after})
 	}
@@ -152,7 +161,8 @@ func (sm *StreamManager) replayRecoveredDeliveryPage(
 	if remaining < uint64(limit) {
 		limit = int(remaining)
 	}
-	page, stream, err := client.ReplayDelivery(ctx, streamID, after, limit)
+	peer := recoveredReplayClient{execution: execution, client: client}
+	page, stream, err := peer.replayPage(ctx, streamID, after, limit)
 	if err != nil {
 		return after, fmt.Errorf("replay durable delivery after sequence %d: %w", after, err)
 	}
@@ -193,6 +203,49 @@ func (sm *StreamManager) replayRecoveredDeliveryPage(
 	return after, nil
 }
 
+// recoveredReplayClient keeps synchronous requests on the client that started
+// the replay. Each method takes a lease only for its request.
+type recoveredReplayClient struct {
+	execution *AgentExecution
+	client    *agentctl.Client
+}
+
+func (p recoveredReplayClient) acquire() (func(), error) {
+	current, release := p.execution.AcquireAgentCtlClient()
+	if current == nil || current != p.client {
+		release()
+		return nil, errors.New("durable recovery agentctl client changed during replay")
+	}
+	if current.IsClosed() {
+		release()
+		return nil, errors.New("durable recovery agentctl client closed during replay")
+	}
+	return release, nil
+}
+
+func (p recoveredReplayClient) replayPage(
+	ctx context.Context,
+	streamID string,
+	after uint64,
+	limit int,
+) ([]journal.Event, journal.Stream, error) {
+	release, err := p.acquire()
+	if err != nil {
+		return nil, journal.Stream{}, err
+	}
+	defer release()
+	return p.client.ReplayDelivery(ctx, streamID, after, limit)
+}
+
+func (p recoveredReplayClient) GetDeliveryStatus(ctx context.Context, streamID string) (*agentctl.DeliveryStatus, error) {
+	release, err := p.acquire()
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	return p.client.GetDeliveryStatus(ctx, streamID)
+}
+
 func validateRecoveredReplayStream(
 	stream journal.Stream,
 	execution *AgentExecution,
@@ -231,7 +284,8 @@ func (sm *StreamManager) processRecoveredDeliveryEvent(
 	event.DeliverySubmissionID = committed.SubmissionID
 	event.Recovered = true
 	event.RecoveredActivityAt = &committed.CreatedAt
-	prepared, err := sm.prepareAgentEvent(ctx, execution, client, delivery, event)
+	peer := recoveredReplayClient{execution: execution, client: client}
+	prepared, err := sm.prepareAgentEvent(ctx, execution, peer, delivery, event)
 	if err != nil {
 		return fmt.Errorf("durable replay event ownership check: %w", err)
 	}
@@ -361,27 +415,47 @@ func (sm *StreamManager) projectDurableAgentDeliveryEventWithEffect(
 	deliveryEvent *models.AgentDeliveryEvent,
 	repository AgentDeliveryRepository,
 	effect *models.AgentDeliveryEffect,
-) error {
+) (bool, error) {
 	if deliveryEvent == nil || deliveryEvent.StreamID == "" || deliveryEvent.Sequence == 0 {
-		return nil
+		return false, nil
 	}
-	_, returnError := repository.ProjectAgentDeliveryEvent(ctx, deliveryEvent, effect)
+	projected, returnError := repository.ProjectAgentDeliveryEvent(ctx, deliveryEvent, effect)
 	if returnError != nil {
-		return returnError
+		return projected, returnError
 	}
 	if !deliveryEvent.Terminal || deliveryEvent.SubmissionID == "" {
-		return nil
+		return projected, nil
 	}
 	outcome := projectedDeliveryTerminalOutcome(deliveryEvent)
 	if outcome == "" {
-		return nil
+		return projected, nil
 	}
 	settler, ok := repository.(agentDeliveryTerminalSettler)
 	if !ok {
-		return nil
+		return projected, nil
 	}
 	_, err := settler.SettleAgentDeliveryTerminal(ctx, deliveryEvent.StreamID, deliveryEvent.Sequence, outcome, time.Now().UTC())
-	return err
+	return projected, err
+}
+
+// projectCopilotManagedPluginsWarningEventWithEffect keeps the warning's
+// first-write evidence when the repository supports it and otherwise falls back
+// to the generic projection without inventing publication.
+func (sm *StreamManager) projectCopilotManagedPluginsWarningEventWithEffect(
+	ctx context.Context,
+	deliveryEvent *models.AgentDeliveryEvent,
+	repository AgentDeliveryRepository,
+	effect *models.AgentDeliveryEffect,
+) (models.CopilotManagedPluginsWarningProjection, error) {
+	var projection models.CopilotManagedPluginsWarningProjection
+	if deliveryEvent == nil || deliveryEvent.StreamID == "" || deliveryEvent.Sequence == 0 {
+		return projection, nil
+	}
+	if projector, ok := repository.(copilotManagedPluginsWarningProjector); ok {
+		return projector.ProjectCopilotManagedPluginsWarningEvent(ctx, deliveryEvent, effect)
+	}
+	_, err := sm.projectDurableAgentDeliveryEventWithEffect(ctx, deliveryEvent, repository, effect)
+	return projection, err
 }
 
 func projectedDeliveryTerminalOutcome(event *models.AgentDeliveryEvent) models.DeliverySubmissionState {
@@ -639,11 +713,22 @@ func durableAgentEvent(execution *AgentExecution, event agentctl.AgentEvent) *mo
 		harnessGeneration = 1
 	}
 	payloadEvent := event
-	if payloadEvent.TurnID == "" && execution != nil {
-		payloadEvent.TurnID = execution.promptTurnIDForEvent(event)
+	if payloadEvent.TurnID == "" && execution != nil &&
+		event.Type != streams.EventTypeCopilotManagedPluginsWarning {
+		if streams.CopilotInterruptionNoticeType(event.Data) != "" {
+			payloadEvent.TurnID = execution.promptTurnIDForGeneration(event.PromptGeneration)
+		} else {
+			payloadEvent.TurnID = execution.promptTurnIDForEvent(event)
+		}
 	}
-	payloadEvent.CanonicalMessageBaseID = canonicalAgentMessageID(execution, event)
-	payloadEvent.CanonicalMessageID = payloadEvent.CanonicalMessageBaseID
+	if event.Type == streams.EventTypeCopilotManagedPluginsWarning {
+		payloadEvent.TurnID = ""
+		payloadEvent.CanonicalMessageBaseID = ""
+		payloadEvent.CanonicalMessageID = ""
+	} else {
+		payloadEvent.CanonicalMessageBaseID = canonicalAgentMessageID(execution, payloadEvent)
+		payloadEvent.CanonicalMessageID = payloadEvent.CanonicalMessageBaseID
+	}
 	payloadEvent.CanonicalProjection = false
 	payloadEvent.CanonicalMessageAppend = false
 	payloadEvent.DeliveryStreamID = ""
@@ -702,6 +787,9 @@ func canonicalAgentDeliveryEvent(event agentctl.AgentEvent) bool {
 }
 
 func canonicalMessageType(event agentctl.AgentEvent) string {
+	if event.TurnID != "" && streams.CopilotInterruptionNoticeType(event.Data) != "" {
+		return string(models.MessageTypeStatus)
+	}
 	if event.Type == streams.EventTypeReasoning {
 		return "thinking"
 	}
@@ -709,10 +797,20 @@ func canonicalMessageType(event agentctl.AgentEvent) string {
 }
 
 func canonicalAgentMessageID(execution *AgentExecution, event agentctl.AgentEvent) string {
+	noticeType := ""
+	if event.TurnID != "" {
+		noticeType = streams.CopilotInterruptionNoticeType(event.Data)
+	}
 	if event.CanonicalMessageBaseID != "" {
+		if noticeType != "" {
+			return copilotInterruptionCanonicalMessageID(event.CanonicalMessageBaseID, noticeType)
+		}
 		return event.CanonicalMessageBaseID
 	}
 	if event.CanonicalMessageID != "" {
+		if noticeType != "" {
+			return copilotInterruptionCanonicalMessageID(event.CanonicalMessageID, noticeType)
+		}
 		return event.CanonicalMessageID
 	}
 	streamID := event.DeliveryStreamID
@@ -748,6 +846,15 @@ func canonicalAgentMessageID(execution *AgentExecution, event agentctl.AgentEven
 		// merging unrelated native replies into one stream-wide transcript row.
 		scope = "sequence:" + strconv.FormatUint(event.DeliverySequence, 10)
 	}
-	digest := sha256.Sum256([]byte(streamID + ":" + event.Type + ":" + scope))
+	eventKind := event.Type
+	if noticeType := streams.CopilotInterruptionNoticeType(event.Data); event.TurnID != "" && noticeType != "" {
+		eventKind += ":copilot-interruption:" + noticeType
+	}
+	digest := sha256.Sum256([]byte(streamID + ":" + eventKind + ":" + scope))
 	return "agent-delivery-" + fmt.Sprintf("%x", digest[:16])
+}
+
+func copilotInterruptionCanonicalMessageID(baseID, classification string) string {
+	digest := sha256.Sum256([]byte(baseID + ":copilot-interruption:" + classification))
+	return "copilot-interruption-" + fmt.Sprintf("%x", digest[:16])
 }

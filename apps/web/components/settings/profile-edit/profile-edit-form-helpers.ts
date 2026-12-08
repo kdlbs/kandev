@@ -26,6 +26,7 @@ export function buildProfileEnvVars(
 type ProfileValidationState = DockerNetworkFormValues & {
   isKubernetes: boolean;
   name: string;
+  authModeInvalid?: boolean;
   mcpPolicyErrorKey: string | null;
   isSprites: boolean;
   spritesSecretId: string | null;
@@ -41,6 +42,7 @@ export function profileSaveInvalidReason(
     return t("executors:kubernetesAdminSaveOnly");
   }
   if (!form.name.trim()) return t("executors:profileNameIsRequired");
+  if (form.authModeInvalid) return t("executors:selectAValidAuthMode");
   if (form.mcpPolicyErrorKey) return t(form.mcpPolicyErrorKey);
   if (form.isSprites && !form.spritesSecretId) return t("executors:spritesTokenIsRequired");
   const networkReasonKey = dockerNetworksInvalidReasonKey(form);

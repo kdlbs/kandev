@@ -8,6 +8,7 @@ import {
   copySecret,
   deleteSecret,
   listSecrets,
+  listSecretUses,
   moveSecret,
   revealSecret,
   updateSecret,
@@ -30,6 +31,7 @@ describe("secrets API scope parameters", () => {
       scope: "workspace",
       workspaceId: WORKSPACE_ID,
       includeGlobal: true,
+      includeOrg: true,
       cache: "no-store",
     });
 
@@ -39,7 +41,15 @@ describe("secrets API scope parameters", () => {
     expect(url.searchParams.get("scope")).toBe("workspace");
     expect(url.searchParams.get("workspace_id")).toBe(WORKSPACE_ID);
     expect(url.searchParams.get("include_global")).toBe("true");
+    expect(url.searchParams.get("include_org")).toBe("true");
     expect(init?.cache).toBe("no-store");
+  });
+
+  it("keeps personal lists unchanged and offers an explicit org management filter", async () => {
+    await listSecrets();
+    await listSecrets({ ownerKind: "org" });
+    expect(new URL(String(fetchSpy.mock.calls[0][0])).search).toBe("");
+    expect(new URL(String(fetchSpy.mock.calls[1][0])).searchParams.get("owner_kind")).toBe("org");
   });
 
   it("keeps workspace scope on mutations and reveal", async () => {
@@ -86,6 +96,21 @@ describe("secrets API scope parameters", () => {
     expect(Object.prototype.hasOwnProperty.call(body, "name")).toBe(false);
     expect(body).not.toHaveProperty("name", null);
     expect(body).not.toHaveProperty("target_workspace_id");
+  });
+
+  it("lists Shared secret uses in the workspace", async () => {
+    fetchSpy.mockImplementation(
+      async () => new Response(JSON.stringify([{ id: "use-1", env_key: "TEAM_KEY" }])),
+    );
+    const uses = await listSecretUses("secret-1", {
+      workspaceId: WORKSPACE_ID,
+      cache: "no-store",
+    });
+    const [requestURL] = fetchSpy.mock.calls[0]!;
+    const url = new URL(String(requestURL));
+    expect(url.pathname).toBe("/api/v1/secrets/secret-1/uses");
+    expect(url.searchParams.get("workspace_id")).toBe(WORKSPACE_ID);
+    expect(uses).toEqual([{ id: "use-1", env_key: "TEAM_KEY" }]);
   });
 
   it("surfaces the conflict status for callers", async () => {

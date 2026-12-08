@@ -14,7 +14,7 @@ import { waitForHttp } from "./causal-waits";
 const HEADLINES: Record<MCPSessionApplyState, string> = {
   applied: "Setup up to date",
   pending_idle: "Changes saved, waiting to apply",
-  deferred_restart: "Saved for the next agent start",
+  deferred_restart: "Changes saved for later",
   failed: "Changes could not be applied",
 };
 

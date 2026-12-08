@@ -15,19 +15,24 @@ import (
 	"github.com/kandev/kandev/internal/steptelemetry"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
 // AddTaskToWorkflow adds a task to a workflow with placement. Wrapped in a
 // transaction (it previously ran as a bare ExecContext) so the ledger row
 // commits atomically with the UPDATE.
 func (r *Repository) AddTaskToWorkflow(ctx context.Context, taskID, workflowID, workflowStepID string, position int) error {
-	tx, err := r.db.BeginTx(ctx, nil)
+	tx, err := r.db.BeginTx(ctx, r.hierarchyTxOptions())
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	if err := r.lockTaskHierarchy(ctx, tx, nil, []string{taskID}); err != nil {
+		return err
+	}
+	if err := r.lockWorkflowStepsForAdmission(ctx, tx, workflowStepID, ""); err != nil {
+		return err
+	}
 	fromWorkflowID, fromStepID, found, err := r.readTaskStepInTx(ctx, tx, taskID)
 	if err != nil {
 		return err
@@ -35,12 +40,14 @@ func (r *Repository) AddTaskToWorkflow(ctx context.Context, taskID, workflowID, 
 	if !found {
 		return tx.Commit()
 	}
-	var currentState v1.TaskState
-	if err := tx.QueryRowContext(ctx, r.db.Rebind(`SELECT state FROM tasks WHERE id = ?`), taskID).Scan(&currentState); err != nil {
+	current, err := r.readTaskCompletionMoveSourceTx(ctx, tx, taskID, fromWorkflowID, fromStepID)
+	if err != nil {
 		return err
 	}
-	if err := r.guardTaskCompletionTransitionTx(ctx, tx, taskID, currentState, currentState,
-		fromWorkflowID, fromStepID, workflowID, workflowStepID); err != nil {
+	candidate := models.Task{
+		ID: taskID, State: current.State, WorkflowID: workflowID, WorkflowStepID: workflowStepID, WIPAdmitted: true,
+	}
+	if err := r.guardTaskCompletionTransitionTx(ctx, tx, &current, &candidate); err != nil {
 		return err
 	}
 
@@ -144,16 +151,17 @@ func (r *Repository) CreateWorkflowIfWorkspaceUnchanged(ctx context.Context, wor
 	result, err := r.db.ExecContext(ctx, r.db.Rebind(`
 		INSERT INTO workflows (
 			created_by_user_id, id, workspace_id, name, description, prompt, agent_profile_id, workflow_template_id,
-			sort_order, hidden, style, source, source_path, created_at, updated_at
+			sort_order, hidden, style, source, source_path, auto_approve_fork_ci, created_at, updated_at
 		)
 		SELECT ?, ?, ?, ?, ?, ?, ?, ?,
 			(SELECT COALESCE(MAX(sort_order), -1) + 1 FROM workflows WHERE workspace_id = ?),
-			?, ?, ?, ?, ?, ?
+			?, ?, ?, ?, ?, ?, ?
 		WHERE EXISTS (SELECT 1 FROM workspaces WHERE id = ? AND updated_at = ?)
 	`), workflow.CreatedByUserID, workflow.ID, workflow.WorkspaceID, workflow.Name, workflow.Description, workflow.Prompt,
 		workflow.AgentProfileID, workflow.WorkflowTemplateID, workflow.WorkspaceID,
 		dialect.BoolToInt(workflow.Hidden), normalizeWorkflowStyle(workflow.Style), normalizeWorkflowSource(workflow.Source),
-		workflow.SourcePath, workflow.CreatedAt, workflow.UpdatedAt, workflow.WorkspaceID, expected)
+		workflow.SourcePath, workflow.AutoApproveForkCI, workflow.CreatedAt, workflow.UpdatedAt,
+		workflow.WorkspaceID, expected)
 	if err != nil {
 		return err
 	}
@@ -190,9 +198,9 @@ func (r *Repository) insertWorkflow(ctx context.Context, exec sqlx.ExtContext, w
 	workflow.SortOrder = maxOrder + 1
 
 	_, err = exec.ExecContext(ctx, r.db.Rebind(`
-		INSERT INTO workflows (created_by_user_id, id, workspace_id, name, description, prompt, agent_profile_id, workflow_template_id, sort_order, hidden, style, source, source_path, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`), workflow.CreatedByUserID, workflow.ID, workflow.WorkspaceID, workflow.Name, workflow.Description, workflow.Prompt, workflow.AgentProfileID, workflow.WorkflowTemplateID, workflow.SortOrder, dialect.BoolToInt(workflow.Hidden), normalizeWorkflowStyle(workflow.Style), normalizeWorkflowSource(workflow.Source), workflow.SourcePath, workflow.CreatedAt, workflow.UpdatedAt)
+		INSERT INTO workflows (created_by_user_id, id, workspace_id, name, description, prompt, agent_profile_id, workflow_template_id, sort_order, hidden, style, source, source_path, auto_approve_fork_ci, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`), workflow.CreatedByUserID, workflow.ID, workflow.WorkspaceID, workflow.Name, workflow.Description, workflow.Prompt, workflow.AgentProfileID, workflow.WorkflowTemplateID, workflow.SortOrder, dialect.BoolToInt(workflow.Hidden), normalizeWorkflowStyle(workflow.Style), normalizeWorkflowSource(workflow.Source), workflow.SourcePath, workflow.AutoApproveForkCI, workflow.CreatedAt, workflow.UpdatedAt)
 
 	return err
 }
@@ -220,7 +228,7 @@ func normalizeWorkflowStyle(style string) string {
 
 const workflowSelectColumns = `
 	created_by_user_id, id, workspace_id, name, description, prompt, agent_profile_id,
-	workflow_template_id, sort_order, hidden, style, source, source_path,
+	workflow_template_id, sort_order, hidden, style, source, source_path, auto_approve_fork_ci,
 	created_at, updated_at
 `
 
@@ -231,6 +239,7 @@ type workflowScanner interface {
 func scanWorkflowRow(scanner workflowScanner) (*models.Workflow, error) {
 	workflow := &models.Workflow{}
 	var workflowTemplateID, agentProfileID, style, source, sourcePath sql.NullString
+	var autoApproveForkCI sql.NullBool
 	var hidden int
 	if err := scanner.Scan(
 		&workflow.CreatedByUserID,
@@ -246,12 +255,14 @@ func scanWorkflowRow(scanner workflowScanner) (*models.Workflow, error) {
 		&style,
 		&source,
 		&sourcePath,
+		&autoApproveForkCI,
 		&workflow.CreatedAt,
 		&workflow.UpdatedAt,
 	); err != nil {
 		return nil, err
 	}
 	workflow.Hidden = hidden != 0
+	workflow.AutoApproveForkCI = autoApproveForkCI.Valid && autoApproveForkCI.Bool
 	if agentProfileID.Valid {
 		workflow.AgentProfileID = agentProfileID.String
 	}
@@ -301,8 +312,8 @@ func (r *Repository) GetWorkflow(ctx context.Context, id string) (*models.Workfl
 func (r *Repository) UpdateWorkflow(ctx context.Context, workflow *models.Workflow) error {
 	workflow.UpdatedAt = time.Now().UTC()
 	result, err := r.db.ExecContext(ctx, r.db.Rebind(`
-		UPDATE workflows SET name = ?, description = ?, prompt = ?, agent_profile_id = ?, workflow_template_id = ?, hidden = ?, style = ?, source = ?, source_path = ?, updated_at = ? WHERE id = ?
-	`), workflow.Name, workflow.Description, workflow.Prompt, workflow.AgentProfileID, workflow.WorkflowTemplateID, dialect.BoolToInt(workflow.Hidden), normalizeWorkflowStyle(workflow.Style), normalizeWorkflowSource(workflow.Source), workflow.SourcePath, workflow.UpdatedAt, workflow.ID)
+		UPDATE workflows SET name = ?, description = ?, prompt = ?, agent_profile_id = ?, workflow_template_id = ?, hidden = ?, style = ?, source = ?, source_path = ?, auto_approve_fork_ci = ?, updated_at = ? WHERE id = ?
+	`), workflow.Name, workflow.Description, workflow.Prompt, workflow.AgentProfileID, workflow.WorkflowTemplateID, dialect.BoolToInt(workflow.Hidden), normalizeWorkflowStyle(workflow.Style), normalizeWorkflowSource(workflow.Source), workflow.SourcePath, workflow.AutoApproveForkCI, workflow.UpdatedAt, workflow.ID)
 	if err != nil {
 		return err
 	}
@@ -317,11 +328,11 @@ func (r *Repository) UpdateWorkflow(ctx context.Context, workflow *models.Workfl
 func (r *Repository) UpdateWorkflowIfUnchanged(ctx context.Context, workflow *models.Workflow, expected time.Time) error {
 	workflow.UpdatedAt = time.Now().UTC()
 	result, err := r.db.ExecContext(ctx, r.db.Rebind(`
-		UPDATE workflows SET name = ?, description = ?, prompt = ?, agent_profile_id = ?, workflow_template_id = ?, hidden = ?, style = ?, source = ?, source_path = ?, updated_at = ?
+		UPDATE workflows SET name = ?, description = ?, prompt = ?, agent_profile_id = ?, workflow_template_id = ?, hidden = ?, style = ?, source = ?, source_path = ?, auto_approve_fork_ci = ?, updated_at = ?
 		WHERE id = ? AND updated_at = ?
 	`), workflow.Name, workflow.Description, workflow.Prompt, workflow.AgentProfileID, workflow.WorkflowTemplateID,
 		dialect.BoolToInt(workflow.Hidden), normalizeWorkflowStyle(workflow.Style), normalizeWorkflowSource(workflow.Source),
-		workflow.SourcePath, workflow.UpdatedAt, workflow.ID, expected)
+		workflow.SourcePath, workflow.AutoApproveForkCI, workflow.UpdatedAt, workflow.ID, expected)
 	if err != nil {
 		return err
 	}

@@ -328,8 +328,8 @@ func isEmptyGenericInputValue(v any) bool {
 func stampBackgroundShellWork(agentID string, payload *streams.NormalizedPayload) {
 	if backgroundlaunch.RecognizesDetachedLaunch(agentID, payload) {
 		payload.SetBackgroundWorkIdentity(streams.BackgroundWorkKindShell, "", true, false)
-		// ACP shell producers expose launch identity only: no output stream and
-		// no process controls are available through this transport.
+		// The launch starts with inspection-only capabilities. The adapter may
+		// add a verified output stream when a Claude launch names its task file.
 		payload.SetBackgroundWorkCapabilities(streams.InspectionOnlyWorkloadCapabilities())
 	}
 }
@@ -712,18 +712,17 @@ func stampSubagentBackgroundWork(payload *streams.NormalizedPayload, agentID str
 		return
 	}
 	subagent := payload.SubagentTask()
-	workID := subagent.AgentID
-	if workID == "" {
-		workID = subagent.ChildSessionID
-	}
 	detached := subagent.IsAsync
 	ended := subagentStatusTerminal(subagent.Status)
 	if detached && subagent.Status == subagentAsyncLaunchedStatus {
 		ended = false
 	}
+	// Preserve any identity already anchored to the launch tool call. Claude
+	// reports the child agent ID only after the launch, so switching to it
+	// mid-flight would orphan the durable row keyed by toolCallID.
 	payload.SetBackgroundWorkIdentity(
 		streams.BackgroundWorkKindSubagent,
-		workID,
+		"",
 		detached,
 		ended,
 	)

@@ -36,7 +36,7 @@ func TestFormatKandevContext_CanvasGuidanceFollowsCapability(t *testing.T) {
 	assert.Contains(t, withCanvas, "Report publication status, including failures.")
 	assert.Contains(t, withCanvas, "Local files or a successful build do not publish a canvas.")
 	assert.NotContains(t, withCanvas, "Create the draft in Kandev before writing application files.")
-	assert.Contains(t, withCanvas, "discover schema/examples.")
+	assert.Contains(t, withCanvas, "discover schema.")
 	assert.NotContains(t, withCanvas, `"chart_type":"bar"`)
 }
 
@@ -80,4 +80,19 @@ func TestKandevContext_RenderedSizesDeliverRecordedCompaction(t *testing.T) {
 	t.Logf("rendered prompt sizes: ordinary=%d bytes, canvas=%d bytes, baseline=%d bytes, reduction=%d bytes",
 		len([]byte(ordinary)), len([]byte(canvas)), recordedOrdinaryPromptBytesBeforeCompaction,
 		recordedOrdinaryPromptBytesBeforeCompaction-len([]byte(ordinary)))
+}
+
+func TestKandevContext_TellsAgentsCallsMayWaitAndNotToPoll(t *testing.T) {
+	context := FormatKandevContext("task", "session", false)
+
+	assert.Contains(t, context, "Calls wait offline.")
+	assert.Contains(t, context, "Do not poll; end turn at budget.")
+}
+
+func TestKandevContext_KeepsIdentityAndPlanEditingGuidance(t *testing.T) {
+	context := FormatKandevContext("task", "session", false)
+
+	assert.Contains(t, context, "Use these IDs for task_id/session_id.")
+	assert.Contains(t, context, "Never use fragments as replacement documents.")
+	assert.Contains(t, context, "Use discovered schemas.")
 }

@@ -92,6 +92,10 @@ type Host interface {
 	// session-code-stats RPCs (capability api_read:sessions).
 	Sessions() SessionReader
 
+	// Usage returns the source-aware token usage reader. Reads require
+	// api_read:session_usage and writes require api_write:session_usage.
+	Usage() UsageReader
+
 	// Workspaces returns the reader for the Host data API's workspace RPCs
 	// (capability api_read:workspaces).
 	Workspaces() WorkspaceReader
@@ -479,9 +483,19 @@ func (h *grpcHostClient) SourceIssueWriteback() ExactSourceIssueWritebackManager
 	return grpcExactSourceIssueWritebackManager{client: h.client}
 }
 
+func (h *grpcHostClient) SourceIssueLinks() ExactSourceIssueLinkManager {
+	return grpcExactSourceIssueLinkManager{client: h.client}
+}
+
+func (h *grpcHostClient) SourceIssueWorklog() ExactSourceIssueWorklogManager {
+	return grpcExactSourceIssueWorklogManager{client: h.client}
+}
+
 func (h *grpcHostClient) Tasks() TaskReader { return grpcTaskReader{client: h.client} }
 
 func (h *grpcHostClient) Sessions() SessionReader { return grpcSessionReader{client: h.client} }
+
+func (h *grpcHostClient) Usage() UsageReader { return grpcUsageReader{client: h.client} }
 
 func (h *grpcHostClient) Workspaces() WorkspaceReader { return grpcWorkspaceReader{client: h.client} }
 
@@ -876,19 +890,27 @@ func registerHostServer(s grpc.ServiceRegistrar, impl Host) {
 	exact, _ := impl.(ExactHost)
 	exactQueries, _ := impl.(ExactQueryHost)
 	automationHistory, _ := impl.(AutomationHistoryHost)
+	sessionTurns, _ := impl.(SessionTurnHost)
 	taskCommands, _ := impl.(ExactTaskCommandHost)
 	claimCommands, _ := impl.(ExactTaskManagementClaimCommandHost)
 	completionGateCommands, _ := impl.(ExactTaskCompletionGateCommandHost)
 	workspaceAdminCommands, _ := impl.(ExactWorkspaceAdministrationHost)
 	sourceIssueWritebackCommands, _ := impl.(ExactSourceIssueWritebackHost)
+	sourceIssueLinkCommands, _ := impl.(ExactSourceIssueLinkHost)
+	sourceIssueWorklogCommands, _ := impl.(ExactSourceIssueWorklogHost)
 	executionCommands, _ := impl.(ExactExecutionCommandHost)
 	interactionCommands, _ := impl.(ExactInteractionCommandHost)
+	humanResponses, _ := impl.(HumanResponseDelegationHost)
 	pluginv1.RegisterHostServer(s, &grpcHostServer{
 		impl: impl, exact: exact, exactQueries: exactQueries, automationHistory: automationHistory,
+		sessionTurns: sessionTurns,
 		taskCommands: taskCommands, claimCommands: claimCommands, completionGateCommands: completionGateCommands,
 		workspaceAdminCommands:       workspaceAdminCommands,
 		sourceIssueWritebackCommands: sourceIssueWritebackCommands,
+		sourceIssueLinkCommands:      sourceIssueLinkCommands,
+		sourceIssueWorklogCommands:   sourceIssueWorklogCommands,
 		executionCommands:            executionCommands, interactionCommands: interactionCommands,
+		humanResponses: humanResponses,
 	})
 }
 
@@ -898,13 +920,17 @@ type grpcHostServer struct {
 	exact                        ExactHost
 	exactQueries                 ExactQueryHost
 	automationHistory            AutomationHistoryHost
+	sessionTurns                 SessionTurnHost
 	taskCommands                 ExactTaskCommandHost
 	claimCommands                ExactTaskManagementClaimCommandHost
 	completionGateCommands       ExactTaskCompletionGateCommandHost
 	workspaceAdminCommands       ExactWorkspaceAdministrationHost
 	sourceIssueWritebackCommands ExactSourceIssueWritebackHost
+	sourceIssueLinkCommands      ExactSourceIssueLinkHost
+	sourceIssueWorklogCommands   ExactSourceIssueWorklogHost
 	executionCommands            ExactExecutionCommandHost
 	interactionCommands          ExactInteractionCommandHost
+	humanResponses               HumanResponseDelegationHost
 }
 
 //nolint:dupl // Keep each generated request and response mapping explicit at the gRPC boundary.
@@ -1031,6 +1057,23 @@ func (s *grpcHostServer) ApplyWorkspaceAdministrationExact(ctx context.Context, 
 	return &pluginv1.WorkspaceAdministrationExactResponse{Result: commandResultToProto(result)}, nil
 }
 
+//nolint:dupl // Keep each generated request and response mapping explicit at the gRPC boundary.
+func (s *grpcHostServer) LinkTaskSourceIssueExact(ctx context.Context, req *pluginv1.LinkTaskSourceIssueExactRequest) (*pluginv1.SourceIssueWritebackExactResponse, error) {
+	if s.sourceIssueLinkCommands == nil || s.sourceIssueLinkCommands.SourceIssueLinks() == nil {
+		return nil, status.Error(codes.Unimplemented, "source issue links are unavailable")
+	}
+	result, receipt, err := s.sourceIssueLinkCommands.SourceIssueLinks().Link(ctx, SourceIssueLinkCommand{
+		RequestID: req.GetRequestId(), WorkspaceID: req.GetWorkspaceId(), TaskID: req.GetTaskId(),
+		IdempotencyKey: req.GetIdempotencyKey(), ExpectedTaskResourceVersion: req.GetExpectedTaskResourceVersion(),
+		Provider: req.GetProvider(), SourceID: req.GetSourceId(), SourceURL: req.GetSourceUrl(),
+		ApprovalRevision: req.GetApprovalRevision(), ManifestDigest: req.GetManifestDigest(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &pluginv1.SourceIssueWritebackExactResponse{Result: commandResultToProto(result), Receipt: sourceIssueWritebackReceiptToProto(receipt)}, nil
+}
+
 func (s *grpcHostServer) GetSourceIssueCapabilitiesExact(ctx context.Context, req *pluginv1.GetSourceIssueCapabilitiesExactRequest) (*pluginv1.GetSourceIssueCapabilitiesExactResponse, error) {
 	if s.sourceIssueWritebackCommands == nil || s.sourceIssueWritebackCommands.SourceIssueWriteback() == nil {
 		return nil, status.Error(codes.Unimplemented, "source issue operations are unavailable")
@@ -1077,6 +1120,25 @@ func (s *grpcHostServer) TransitionSourceIssueExact(ctx context.Context, req *pl
 		IdempotencyKey: req.GetIdempotencyKey(), ExpectedTaskResourceVersion: req.GetExpectedTaskResourceVersion(),
 		ExpectedSourceResourceVersion: req.GetExpectedSourceResourceVersion(), TargetID: req.GetTargetId(),
 		ApprovalRevision: req.GetApprovalRevision(), ManifestDigest: req.GetManifestDigest(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &pluginv1.SourceIssueWritebackExactResponse{Result: commandResultToProto(result), Receipt: sourceIssueWritebackReceiptToProto(receipt)}, nil
+}
+
+//nolint:dupl // Keep each generated request and response mapping explicit at the gRPC boundary.
+func (s *grpcHostServer) LogSourceIssueWorkExact(ctx context.Context, req *pluginv1.LogSourceIssueWorkExactRequest) (*pluginv1.SourceIssueWritebackExactResponse, error) {
+	if s.sourceIssueWorklogCommands == nil || s.sourceIssueWorklogCommands.SourceIssueWorklog() == nil {
+		return nil, status.Error(codes.Unimplemented, "source issue worklogs are unavailable")
+	}
+	result, receipt, err := s.sourceIssueWorklogCommands.SourceIssueWorklog().Log(ctx, SourceIssueWorklogCommand{
+		RequestID: req.GetRequestId(), WorkspaceID: req.GetWorkspaceId(), TaskID: req.GetTaskId(),
+		SessionID: req.GetSessionId(), IdempotencyKey: req.GetIdempotencyKey(),
+		ExpectedTaskResourceVersion:   req.GetExpectedTaskResourceVersion(),
+		ExpectedSourceResourceVersion: req.GetExpectedSourceResourceVersion(),
+		DurationSeconds:               req.GetDurationSeconds(), StartedAt: req.GetStartedAt(),
+		Comment: req.GetComment(), ApprovalRevision: req.GetApprovalRevision(), ManifestDigest: req.GetManifestDigest(),
 	})
 	if err != nil {
 		return nil, err
@@ -1913,6 +1975,7 @@ type UnimplementedHostData struct{}
 
 func (UnimplementedHostData) Tasks() TaskReader           { return unimplementedTaskReader{} }
 func (UnimplementedHostData) Sessions() SessionReader     { return unimplementedSessionReader{} }
+func (UnimplementedHostData) Usage() UsageReader          { return unimplementedUsageReader{} }
 func (UnimplementedHostData) Workspaces() WorkspaceReader { return unimplementedWorkspaceReader{} }
 func (UnimplementedHostData) Workflows() WorkflowReader   { return unimplementedWorkflowReader{} }
 func (UnimplementedHostData) AgentProfiles() AgentProfileReader {
@@ -1981,6 +2044,12 @@ func (unimplementedSessionReader) List(context.Context, SessionFilter, Page) ([]
 
 func (unimplementedSessionReader) CodeStats(context.Context, SessionFilter, Page) ([]SessionCodeStats, *PageInfo, error) {
 	return nil, nil, errUnimplementedHostData("sessions")
+}
+
+type unimplementedUsageReader struct{}
+
+func (unimplementedUsageReader) ListCanonical(context.Context, SessionUsageFilter, Page) ([]SessionUsageMeasurement, *PageInfo, error) {
+	return nil, nil, errUnimplementedHostData("session_usage")
 }
 
 type unimplementedWorkspaceReader struct{}

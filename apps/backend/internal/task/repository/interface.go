@@ -22,6 +22,7 @@ var ErrTurnChangeSetIdentityConflict = repoerrors.ErrTurnChangeSetIdentityConfli
 var ErrTurnChangeRelationship = repoerrors.ErrTurnChangeRelationship
 var ErrTurnChangeContentNotFound = repoerrors.ErrTurnChangeContentNotFound
 var ErrTaskVersionConflict = repoerrors.ErrTaskVersionConflict
+var ErrBackgroundWorkVersionConflict = repoerrors.ErrBackgroundWorkVersionConflict
 var ErrTaskManagementClaimConflict = repoerrors.ErrTaskManagementClaimConflict
 var ErrTaskManagementClaimOwned = repoerrors.ErrTaskManagementClaimOwned
 var ErrTaskCompletionGateBlocked = repoerrors.ErrTaskCompletionGateBlocked
@@ -541,6 +542,7 @@ type AttachmentRepository interface {
 	DeleteMessageAttachmentsByTask(ctx context.Context, taskID string) ([]*models.TaskMessageAttachment, error)
 	DeleteMessageAttachmentsBySession(ctx context.Context, taskID, sessionID string) ([]*models.TaskMessageAttachment, error)
 	TransferMessageAttachments(ctx context.Context, taskID, oldSessionID, newSessionID string, attachmentIDs []string) error
+	ExpireStagedMessageAttachment(ctx context.Context, id, ownerID string) error
 	DeleteMessageAttachment(ctx context.Context, id, ownerID string) error
 	MarkExpiredMessageAttachments(ctx context.Context, now time.Time) ([]*models.TaskMessageAttachment, error)
 }
@@ -626,6 +628,10 @@ type TurnRepository interface {
 	AbandonTurn(ctx context.Context, id string) error
 	CompletePendingToolCallsForTurn(ctx context.Context, turnID string) (int64, error)
 	ListTurnsBySession(ctx context.Context, sessionID string) ([]*models.Turn, error)
+	// ListSessionTurnTimings returns retained agent turn timing for one task or
+	// session inside filter.WorkspaceID. A zero Limit performs the target
+	// visibility check without loading timing rows.
+	ListSessionTurnTimings(ctx context.Context, filter models.SessionTurnTimingFilter) (models.SessionTurnTimingResult, error)
 }
 
 // SessionRepository handles task session lifecycle and workflow-session relationships.
@@ -827,6 +833,13 @@ type AgentDeliverySettlementRepository interface {
 type AgentDeliveryWorkflowOutcomeRepository interface {
 	RecordAgentDeliveryWorkflowOutcome(ctx context.Context, taskID string, effect *models.AgentDeliveryEffect) (bool, error)
 	BackfillLegacyAgentDeliveryWorkflowEffect(ctx context.Context, effect *models.AgentDeliveryEffect) (bool, error)
+}
+
+// PluginSessionRepository is an optional optimized implementation of the
+// cross-task session read. The service keeps a fallback for repository
+// adapters that have not implemented this additive interface yet.
+type PluginSessionRepository interface {
+	ListTaskSessionsForPlugin(ctx context.Context, filter models.PluginSessionFilter) ([]*models.TaskSession, error)
 }
 
 // SessionUnreadStateRepository reads the task unread aggregate's inputs. It is
@@ -1256,7 +1269,15 @@ type UsageSpendReader interface {
 // BackgroundWorkRepository stores the background workload and run inspection projection.
 type BackgroundWorkRepository interface {
 	SettleBackgroundWorkloads(ctx context.Context, sessionID string, finishedAt time.Time) ([]*models.BackgroundWorkload, error)
+	RepairUnverifiedBackgroundLaunches(ctx context.Context, sessionID string) ([]*models.BackgroundWorkload, error)
 	UpsertBackgroundWorkload(ctx context.Context, workload *models.BackgroundWorkload) error
+	UpsertBackgroundWorkloadAndRun(ctx context.Context, workload *models.BackgroundWorkload, run *models.BackgroundRun) error
+	CompareAndSwapBackgroundWorkloadAndRun(
+		ctx context.Context,
+		workload *models.BackgroundWorkload,
+		run *models.BackgroundRun,
+		expectedRevision *int64,
+	) (*models.BackgroundWorkload, *models.BackgroundRun, error)
 	GetBackgroundWorkload(ctx context.Context, sessionID, id string) (*models.BackgroundWorkload, error)
 	ListBackgroundWorkloadsBySession(ctx context.Context, sessionID string) ([]*models.BackgroundWorkload, error)
 	DeleteBackgroundWorkloadsBySession(ctx context.Context, sessionID string) error

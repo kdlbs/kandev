@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/kandev/kandev/internal/auth"
+	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/office/models"
 	"github.com/kandev/kandev/internal/office/routing"
@@ -59,16 +61,24 @@ func RegisterRoutes(group *gin.RouterGroup, svc *AgentService, log *logger.Logge
 	group.GET("/agents/:id/memory/export", h.exportMemory)
 }
 
-// AgentAuthMiddleware returns a gin.HandlerFunc that extracts and validates agent JWTs.
-// Requests without a JWT are treated as UI/admin requests and pass through.
+// AgentAuthMiddleware returns a gin.HandlerFunc that accepts globally verified
+// user PATs and extracts and validates Office agent JWTs.
 func AgentAuthMiddleware(svc *AgentService) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		auth := c.GetHeader("Authorization")
-		if auth == "" || !strings.HasPrefix(auth, "Bearer ") {
+		authorization := c.GetHeader("Authorization")
+		if authorization == "" || !strings.HasPrefix(authorization, "Bearer ") {
 			c.Next()
 			return
 		}
-		token := strings.TrimPrefix(auth, "Bearer ")
+		token := strings.TrimPrefix(authorization, "Bearer ")
+		if auth.IsPATFormat(strings.TrimSpace(token)) {
+			if _, ok := authn.FromGin(c); !ok {
+				c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid token"})
+				return
+			}
+			c.Next()
+			return
+		}
 		claims, err := svc.ValidateAgentJWT(token)
 		if err != nil {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid token"})
@@ -225,6 +235,11 @@ func (h *Handler) updateAgent(c *gin.Context) {
 			return
 		}
 	}
+	var expectedPermissions *string
+	if req.Permissions != nil {
+		current := agent.Permissions
+		expectedPermissions = &current
+	}
 	if req.Routing != nil {
 		if err := h.applyRoutingOverride(c, agent, *req.Routing); err != nil {
 			return
@@ -237,7 +252,11 @@ func (h *Handler) updateAgent(c *gin.Context) {
 		}
 	}
 	applyAgentUpdates(agent, req)
-	if err := h.svc.UpdateAgentInstance(ctx, agent); err != nil {
+	if err := h.svc.UpdateAgentInstancePatch(ctx, agent, expectedPermissions); err != nil {
+		if errors.Is(err, ErrAgentPermissionsChanged) {
+			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+			return
+		}
 		if code := agentValidationErrorCode(err); code != "" {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error(), "code": code})
 			return
@@ -628,11 +647,15 @@ func checkAgentPermission(c *gin.Context, permKey string) error {
 }
 
 // checkNoEscalation verifies an agent caller is not granting permissions it
-// does not itself hold. No-op for UI requests or empty permission strings.
+// does not itself hold. Only applies to agent requests.
 func checkNoEscalation(c *gin.Context, permsJSON string) error {
 	caller := agentCallerFromCtx(c)
-	if caller == nil || permsJSON == "" || permsJSON == "{}" {
-		return nil
+	if caller == nil {
+		_, err := shared.ParsePermissionOverrides(permsJSON)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		}
+		return err
 	}
 	callerPerms := shared.ResolvePermissions(shared.AgentRole(caller.Role), caller.Permissions)
 	if err := shared.ValidateNoEscalation(callerPerms, permsJSON); err != nil {

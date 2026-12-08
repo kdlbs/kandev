@@ -18,6 +18,7 @@ import (
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/common/mcpmode"
+	"github.com/kandev/kandev/internal/executors/authmode"
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
 	"github.com/kandev/kandev/internal/repoclone"
 	"github.com/kandev/kandev/internal/secrets"
@@ -270,6 +271,11 @@ var (
 	// ownership before deciding whether to force-stop the registered runtime.
 	ErrSessionStateSuperseded   = errors.New("session state superseded by terminal transition")
 	errSessionAdvancedToRunning = ErrSessionAdvancedToRunning
+	// ErrSessionStateChangedBeforeStart means another path moved the session
+	// to a different non-terminal state that owns no agent (CREATED or
+	// WAITING_FOR_INPUT) before this start persisted STARTING. The start did
+	// not run an agent and is not a launch failure.
+	ErrSessionStateChangedBeforeStart = errors.New("session state changed by another path before start persistence")
 	// ErrOrphanRecoveryIncomplete means StopByTaskID stopped every session it
 	// found but could not load at least one registry-only orphan's row, so the
 	// task-scoped stop is not fully confirmed. Callers that already observed a
@@ -571,6 +577,7 @@ type LaunchAgentRequest struct {
 	// ResumePassthrough selects conversation resume independently of runtime ownership.
 	ResumePassthrough            bool
 	RequiredNativeConversationID string
+	RuntimeAdapterVersion        string
 	InterruptedSubmissionID      string
 	InterruptedStreamID          string
 	InterruptedHarnessGeneration uint64
@@ -634,7 +641,17 @@ type LaunchAgentRequest struct {
 	// every managed runtime value and can perform the final strict resolution.
 	EnvironmentDefinitions        []runtimeenv.Definition
 	EnvironmentResolutionRequired bool
-	ACPSessionID                  string // ACP session ID to resume, if available
+	// StateLayout is the session's pinned native state location. Persist is
+	// invoked before any lifecycle path may create native state.
+	StateLayout        string
+	StateLayoutKnown   bool
+	PersistStateLayout func(context.Context, string) error
+	// DurableStateKeepHashes is the complete authoritative session set for
+	// the physical state root this launch may reconcile. An incomplete read
+	// leaves it nil and skips the sweep.
+	DurableStateKeepHashes   []string
+	DurableStateKeepHashesFn func(context.Context) ([]string, error)
+	ACPSessionID             string // ACP session ID to resume, if available
 	// Durable delivery identity is persisted with the session continuity
 	// record and propagated to agentctl for generation fencing.
 	DeliveryStreamID            string
@@ -647,10 +664,24 @@ type LaunchAgentRequest struct {
 	// BeforeAgentStart runs inside the executor before it starts the harness.
 	// It receives the final prompt after handover context is composed.
 	// The callback is never forwarded into the runtime request.
-	BeforeAgentStart      func(context.Context, string, string) error
-	ModelOverride         string              // If set, use this model instead of the profile's model
-	ExecutorType          string              // Executor type (e.g., "local", "worktree", "local_docker") - determines runtime
-	ExecutorConfig        map[string]string   // Executor config (docker_host, git_token, etc.)
+	BeforeAgentStart func(context.Context, string, string) error
+	ModelOverride    string            // If set, use this model instead of the profile's model
+	ExecutorType     string            // Executor type (e.g., "local", "worktree", "local_docker") - determines runtime
+	ExecutorConfig   map[string]string // Executor config (docker_host, git_token, etc.)
+	// ExecutorProfileConfig is the authorized executor profile config.
+	ExecutorProfileConfig map[string]string
+	// ExecutorProfileResolved reports that the config came from an authorized
+	// profile. An empty config is then authoritative.
+	ExecutorProfileResolved bool
+	// ExecutorProfileEnvVars are the authorized executor profile environment
+	// declarations used for managed-intent detection.
+	ExecutorProfileEnvVars []models.ProfileEnvVar
+	// AgentAuthMode is the provisional authentication mode resolved from the
+	// executor type and stored profile config.
+	AgentAuthMode authmode.Mode
+	// AgentAuthModeExplicit distinguishes an explicit managed selection from
+	// the legacy implicit default.
+	AgentAuthModeExplicit bool
 	PreviousExecutionID   string              // Previous execution ID for runtime reconnect
 	McpMode               string              // MCP tool mode: "task" (default), "task-title-pending", "config", "office", or "automation"
 	McpProviders          []string            // Normalized provider capabilities attached to the task
@@ -820,6 +851,9 @@ type LaunchOptions struct {
 	OfficeAgentProfileID string
 	CausingRunID         string
 	ExecutorID           string
+	// RequiredSessionState fences a first agent start to the state observed by
+	// its workflow dispatcher. Nil keeps the caller's existing start policy.
+	RequiredSessionState *models.TaskSessionState
 	TurnID               string
 	// DeliverySubmissionID binds a persisted direct first message to the
 	// initial agentctl prompt.
@@ -877,10 +911,13 @@ type RouteOverride struct {
 // preserve the Office-built prompt and configuration that the legacy
 // path receives via StartTaskWithEnv.
 type LaunchContext struct {
-	ExecutorID           string
-	ExecutorProfileID    string
-	Priority             string
-	CausingRunID         string
+	ExecutorID        string
+	ExecutorProfileID string
+	Priority          string
+	CausingRunID      string
+	// SessionPrepared binds the Office run to the prepared task session before
+	// the first prompt can be dispatched.
+	SessionPrepared      func(context.Context, string) error
 	Prompt               string
 	WorkflowStepID       string
 	PlanMode             bool
@@ -1210,6 +1247,7 @@ type Executor struct {
 	gitCredentialIssuer            GitCredentialLeaseIssuer
 	gitCredentialBrokerURL         string
 	githubCredentialPolicyResolver TaskGitCredentialPolicyResolver
+	pluginInsecureHTTPPolicy       func(string) bool
 	agentctlBinaryPath             string
 	hostGitHubCredentialProbe      hostGitHubCredentialProbe
 

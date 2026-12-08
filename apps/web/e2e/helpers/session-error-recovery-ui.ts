@@ -180,7 +180,12 @@ export function runtimeCleanupFailureScenario() {
 }
 
 export function sessionErrorDetailsScenario() {
-  test("details wrap and copy safely", async ({ testPage, apiClient, seedData }, testInfo) => {
+  test("details wrap and copy safely", async ({
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }, testInfo) => {
     const task = await apiClient.createTaskWithAgent(
       seedData.workspaceId,
       "Recovery diagnostic layout",
@@ -196,6 +201,7 @@ export function sessionErrorDetailsScenario() {
     await waitForSessionDone(apiClient, task.id, task.session_id, "diagnostic fixture settled");
     const stamp = "diagnostic-layout-fixture";
     const occurredAt = new Date().toISOString();
+    const bootstrapClass = "agentctl_unreachable";
     const diagnostics =
       "Authorization: Bearer synthetic-private-value\n" +
       "Resume: connection refused. 恢復失敗。\n" +
@@ -215,6 +221,7 @@ export function sessionErrorDetailsScenario() {
           code: "generic_launch_failure",
           details: diagnostics,
           causes: [
+            { operation: "start", code: "unknown", reason: bootstrapClass },
             {
               operation: "start",
               code: "model_unavailable",
@@ -285,7 +292,14 @@ export function sessionErrorDetailsScenario() {
     await row.getByText("Technical details", { exact: true }).click();
     const text = row.locator("pre");
     await expect(text).toContainText("connection refused");
+    await expect(text).toContainText(bootstrapClass);
     await expect(row).not.toContainText("synthetic-private-value");
+    if (testInfo.project.name === "chromium" && prCapture.capturing) {
+      await prCapture.screenshot("bootstrap-class-recovery-details", {
+        caption: "Recovery details retain the bounded agentctl failure class.",
+        fullPage: true,
+      });
+    }
     const box = await text.boundingBox();
     expect(box!.width).toBeGreaterThan(150);
     await expect(text).toHaveCSS("overflow-y", "visible");
@@ -390,7 +404,12 @@ export function uniformRecoveryCases() {
           error_output: "Authorization: Bearer synthetic-private-value\nConnection refused",
         },
       });
-      if (scenario.name === "startup guard") await refuseRecoveryWithGuard(testPage, sessionId);
+      if (scenario.name === "startup guard") {
+        await refuseRecoveryWithGuard(testPage, sessionId, [
+          "executor_plugin_unavailable",
+          "remote_recovery_failed",
+        ]);
+      }
       await testPage.goto(`/t/${task.id}`);
       const card = testPage.getByTestId("session-recovery-card");
       await expect(card).toBeVisible();
@@ -428,13 +447,27 @@ export function uniformRecoveryCases() {
         fullPage: true,
       });
       if (scenario.name === "startup guard") {
+        const recoveryError = card.getByTestId("session-recovery-error");
         await card.getByTestId("recovery-resume-button").click();
-        await expect(card.getByTestId("session-recovery-error")).toBeVisible();
+        await expect(recoveryError).toBeVisible();
+        await expect(recoveryError).toContainText(
+          "The executor plugin was unavailable during recovery. Kandev will retry.",
+        );
         await expect(card.getByTestId("recovery-resume-button")).toBeEnabled();
         await expect(card.getByTestId("recovery-restore-workspace-button")).toHaveCount(0);
+
+        await card.getByTestId("recovery-resume-button").click();
+        await expect(recoveryError).toContainText(
+          "The last recovery attempt failed. Kandev will retry.",
+        );
+        await expect(card.getByTestId("recovery-resume-button")).toBeEnabled();
+        await assertNoDocumentHorizontalOverflow(testPage, `${scenario.name} failed reasons`);
       }
       await testPage.reload();
       await expect(card).toHaveCount(1);
+      if (scenario.name === "startup guard") {
+        await expect(card.getByTestId("session-recovery-error")).toHaveCount(0);
+      }
     });
   }
 }
@@ -570,7 +603,14 @@ async function setDraftSessionError(
   );
 }
 
-async function refuseRecoveryWithGuard(page: Page, sessionId: string) {
+type SessionRecoveryGuardReason = "executor_plugin_unavailable" | "remote_recovery_failed";
+
+async function refuseRecoveryWithGuard(
+  page: Page,
+  sessionId: string,
+  reasons: (SessionRecoveryGuardReason | undefined)[],
+) {
+  let attempt = 0;
   await page.routeWebSocket(/\/ws$/, (socket) => {
     const server = socket.connectToServer();
     socket.onMessage((message) => {
@@ -582,6 +622,7 @@ async function refuseRecoveryWithGuard(page: Page, sessionId: string) {
           frame.action === "session.recover" &&
           frame.payload?.session_id === sessionId
         ) {
+          const reason = reasons[Math.min(attempt++, reasons.length - 1)];
           socket.send(
             JSON.stringify({
               id: frame.id,
@@ -594,6 +635,7 @@ async function refuseRecoveryWithGuard(page: Page, sessionId: string) {
                   kind: "session_recovery_in_progress",
                   retryable: true,
                   session_id: sessionId,
+                  ...(reason === undefined ? {} : { reason }),
                 },
               },
             }),

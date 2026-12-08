@@ -1,3 +1,4 @@
+import { SSH_CONNECTIONS_SETTINGS_HREF } from "@/lib/settings/ssh-connection-settings-routes";
 /* eslint-disable max-lines -- the settings route table is one public dispatch boundary. */
 
 import type { ReactNode } from "react";
@@ -41,6 +42,7 @@ import { renderWorkspaceCoordinatorRoute } from "./settings-routes.coordinators"
 import { NotificationsSettings } from "@/components/settings/notifications-settings";
 import { LayoutSettings } from "@/components/settings/layouts/layout-settings";
 import { PromptsSettings } from "@/components/settings/prompts-settings";
+import { SSHConnectionsSettings } from "@/components/settings/ssh-connections/settings";
 import { SecretsSettings } from "@/components/settings/secrets-settings";
 import { SettingsLayoutClient } from "@/components/settings/settings-layout-client";
 import { PluginShortcutsCard } from "@/components/settings/plugins/plugin-shortcuts-card";
@@ -52,6 +54,7 @@ import { SecuritySettings } from "@/components/settings/account/security-setting
 import { UsersTable } from "@/components/settings/system/users-table";
 import { DataLogsSettings } from "@/components/settings/system/data-logs-settings";
 import { DiskUsageCard } from "@/components/settings/system/disk-usage-card";
+import { ExecutorPolicySettings } from "@/components/settings/executor-policy-settings";
 import { FeatureTogglesRoute } from "@/components/settings/system/feature-toggles-route";
 import { OrganizationsPage } from "@/components/settings/system/organizations/organizations-page";
 import { UnitsPage } from "@/components/settings/units/units-page";
@@ -78,6 +81,7 @@ import {
 } from "@/lib/settings-discovery/catalog/preferences";
 import {
   EXECUTORS_SETTINGS_HREF,
+  EXECUTOR_POLICY_SETTINGS_HREF,
   SECRETS_SETTINGS_HREF,
   SYSTEM_ABOUT_SETTINGS_HREF,
   SYSTEM_DATA_STORAGE_SETTINGS_HREF,
@@ -141,6 +145,8 @@ const SETTINGS_ROUTES: Record<string, RouteRenderer> = {
   "/settings/workspaces": () => <WorkspacesPage />,
   "/settings/workspace": () => <SettingsRedirect to={WORKSPACES_SETTINGS_HREF} />,
   "/settings/secrets": () => <SecretsSettings />,
+  "/settings/ssh-connections": () => <SettingsRedirect to={SSH_CONNECTIONS_SETTINGS_HREF} />,
+  "/settings/executors/ssh-connections": () => <SSHConnectionsSettings />,
   "/settings/agents": () => <AgentsSettingsPage />,
   "/settings/agents/browse": () => <AgentsBrowsePage />,
   "/settings/automations": () => <ActiveWorkspaceSectionRedirect section="automations" />,
@@ -202,6 +208,8 @@ const SETTINGS_ROUTES: Record<string, RouteRenderer> = {
       <OrganizationsPage />
     </SystemRouteShell>
   ),
+  "/settings/system/executor-policy": () => <SettingsRedirect to={EXECUTOR_POLICY_SETTINGS_HREF} />,
+  "/settings/executors/executor-policy": () => <ExecutorPolicySettings />,
   "/settings/system/feature-toggles": () => (
     <SystemRouteShell
       titleKey="system:navFeatureToggles"
@@ -360,7 +368,12 @@ function renderExecutorSettingsRoute(pathname: string): ReactNode {
     return <LegacyExecutorSettingsRoute executorId={executorId} />;
   }
   const profileId = matchSingle(pathname, /^\/settings\/executors\/([^/]+)$/);
-  if (profileId) return <ProfileEditPage profileId={profileId} />;
+  if (
+    profileId &&
+    pathname !== SSH_CONNECTIONS_SETTINGS_HREF &&
+    pathname !== EXECUTOR_POLICY_SETTINGS_HREF
+  )
+    return <ProfileEditPage profileId={profileId} />;
   const executorType = matchSingle(pathname, /^\/settings\/executors\/new\/([^/]+)$/);
   if (executorType) return <CreateProfilePage executorType={executorType} />;
   const sshExecutorId = matchSingle(pathname, /^\/settings\/executors\/ssh\/([^/]+)$/);

@@ -13,6 +13,7 @@ import (
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/tracing"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	agentruntime "github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/startup"
 	"github.com/kandev/kandev/internal/task/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
@@ -324,6 +325,7 @@ func (m *Manager) Start(ctx context.Context) error {
 				WorkspacePath:         ri.WorkspacePath,
 				OriginalWorkspacePath: originalWorkspacePath,
 				RuntimeName:           ri.RuntimeName,
+				McpProfile:            restoreMcpProfileContext(ri.Metadata),
 				Status:                v1.AgentStatusRunning,
 				StartedAt:             time.Now(),
 				metadata:              ri.Metadata,
@@ -602,7 +604,7 @@ func (m *Manager) Start(ctx context.Context) error {
 		m.logger.Info("recovered executions", zap.Int("count", len(recovered)))
 	}
 	for _, record := range records {
-		if record == nil || detailedOutcomes[record.SessionID] != RecoveryOutcomeNoMatchingInstance ||
+		if record == nil || !remoteRecoveryOutcomeProvesAbsence(record.Runtime, detailedOutcomes[record.SessionID]) ||
 			!remoteRecoveryNoMatchProvesStopped(record.Runtime) {
 			continue
 		}
@@ -715,6 +717,8 @@ func (m *Manager) Start(ctx context.Context) error {
 			m.remoteStatusLoop(remoteStatusCtx)
 		}()
 		m.logger.Info("remote status loop started")
+		m.wg.Add(1)
+		go m.dispatchedPromptStallLoop(m.stopContext)
 	})
 	// Set up callbacks for passthrough mode (using standalone runtime)
 	if standaloneRT, err := m.executorRegistry.GetBackend(executor.NameStandalone); err == nil {
@@ -791,6 +795,7 @@ func (m *Manager) reDeriveRecoveredAgentIdentity(ctx context.Context, execution 
 	execution.ContinueCommand = commands.continue_
 	execution.AgentArgs = commands.args
 	execution.ContinueArgs = commands.continueArgs
+	execution.OpenCodeRuntime = commands.openCodeRuntime
 	execution.LaunchWrapper, err = recoveredLaunchWrapper(ctx, execution, commands.wrapper)
 	if err != nil {
 		return err
@@ -1017,6 +1022,7 @@ func (m *Manager) StopAllAgents(ctx context.Context) error {
 }
 
 const stopReasonStaleExecutionCleanup = "stale execution cleanup"
+const stopReasonTerminalRuntimeReclaim = "terminal runtime reclaim"
 
 // CleanupStaleExecutionBySessionID cleans up a stale execution: stops the runtime
 // instance, closes the client connection, and removes it from tracking.
@@ -1080,12 +1086,212 @@ func (m *Manager) CleanupStaleExecutionBySessionIDIfCurrent(
 	return err
 }
 
+// CleanupLiveExecutionIfCurrent reports whether the exact tracked standalone
+// instance was actually passed through successful lifecycle cleanup.
+func (m *Manager) CleanupLiveExecutionIfCurrent(ctx context.Context, sessionID, executionID string, updatedAt time.Time) (bool, error) {
+	if sessionID == "" || executionID == "" || updatedAt.IsZero() {
+		return false, nil
+	}
+	reader, canRead := m.runningWriter.(executorRunningReader)
+	writer, canRepair := m.runningWriter.(executorRunningCASWriter)
+	if !canRead || !canRepair || m.executorRegistry == nil {
+		return false, nil
+	}
+	// Keep the caller's admission fence until any admitted stop finishes.
+	value, err := m.doSerializedExecution(context.WithoutCancel(ctx), sessionID, func(sharedCtx context.Context) (interface{}, error) {
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
+		sharedCtx, cancel := context.WithTimeout(sharedCtx, 30*time.Second)
+		defer cancel()
+		confirmed, cleanupErr := m.cleanupLiveExecutionLocked(sharedCtx, reader, writer, sessionID, executionID, updatedAt)
+		return confirmed, cleanupErr
+	})
+	if err != nil {
+		return false, err
+	}
+	confirmed, ok := value.(bool)
+	return ok && confirmed, nil
+}
+
+// ConfirmTerminalRuntimeUnavailable uses the authenticated control plane to
+// confirm that this exact standalone owner is stopping, stopped, or absent.
+// Callers use it only for terminal sessions when the per-instance data plane
+// is no longer available.
+func (m *Manager) ConfirmTerminalRuntimeUnavailable(ctx context.Context, expected *models.ExecutorRunning) bool {
+	execution, ok := m.terminalExecutionForUnavailableConfirmation(ctx, expected)
+	if !ok {
+		return false
+	}
+	unavailable, err := m.confirmStandaloneInstanceUnavailable(ctx, execution)
+	return err == nil && unavailable && ctx.Err() == nil
+}
+
+func (m *Manager) terminalExecutionForUnavailableConfirmation(ctx context.Context, expected *models.ExecutorRunning) (*AgentExecution, bool) {
+	if !terminalRuntimeRowCanBeConfirmed(ctx, expected) {
+		return nil, false
+	}
+	reader, ok := m.runningWriter.(executorRunningReader)
+	if !ok {
+		return nil, false
+	}
+	current, err := reader.GetExecutorRunningBySessionID(ctx, expected.SessionID)
+	if err != nil || !sameTerminalRuntimeRow(current, expected) {
+		return nil, false
+	}
+	execution, exists := m.executionStore.GetBySessionID(expected.SessionID)
+	if !exists || !m.canReclaimLiveExecution(execution, expected.AgentExecutionID) || !sameTerminalRuntimeOwner(execution, expected) {
+		return nil, false
+	}
+	if m.recoveryGuard != nil && m.recoveryGuard.CheckLaunchAllowed(expected.SessionID) != nil {
+		return nil, false
+	}
+	return execution, true
+}
+
+func (m *Manager) confirmStandaloneInstanceUnavailable(ctx context.Context, execution *AgentExecution) (bool, error) {
+	lease, control, err := m.acquireStandaloneControlForExecution(ctx, execution)
+	if err != nil || lease == nil || control == nil {
+		return false, err
+	}
+	defer lease.Close()
+	info, err := control.GetInstanceExact(lease.Context(), execution.standaloneInstanceID)
+	if errors.Is(err, agentctl.ErrInstanceNotFound) {
+		return lease.CheckCurrent() == nil, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if !terminalControlInstanceMatchesExecution(info, execution) {
+		return false, nil
+	}
+	if info.Status != standaloneOwnerStatusStopping && info.Status != standaloneOwnerStatusStopped {
+		return false, nil
+	}
+	return lease.CheckCurrent() == nil, nil
+}
+
+func (m *Manager) acquireStandaloneControlForExecution(ctx context.Context, execution *AgentExecution) (*agentctl.RuntimeLease, *agentctl.ControlClient, error) {
+	if ctx.Err() != nil || execution == nil || execution.SessionID == "" || execution.TaskID == "" || execution.runtimeEpoch == 0 || execution.standaloneInstanceID == "" {
+		return nil, nil, nil
+	}
+	m.runtimeAvailabilityMu.Lock()
+	owner := m.runtimeOwner
+	m.runtimeAvailabilityMu.Unlock()
+	if owner == nil {
+		return nil, nil, nil
+	}
+	lease, err := owner.Acquire(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	if lease.Epoch() != execution.runtimeEpoch {
+		lease.Close()
+		return nil, nil, nil
+	}
+	control := lease.NewControlClient(m.logger)
+	if control == nil {
+		lease.Close()
+		return nil, nil, nil
+	}
+	return lease, control, nil
+}
+
+func terminalRuntimeRowCanBeConfirmed(ctx context.Context, expected *models.ExecutorRunning) bool {
+	return ctx.Err() == nil && expected != nil && expected.SessionID != "" && expected.TaskID != "" &&
+		expected.AgentExecutionID != "" && !expected.UpdatedAt.IsZero() && expected.Runtime == agentruntime.RuntimeStandalone
+}
+
+func sameTerminalRuntimeRow(current, expected *models.ExecutorRunning) bool {
+	return current != nil && current.AgentExecutionID == expected.AgentExecutionID &&
+		current.UpdatedAt.Equal(expected.UpdatedAt) && current.Runtime == agentruntime.RuntimeStandalone
+}
+
+func sameTerminalRuntimeOwner(execution *AgentExecution, expected *models.ExecutorRunning) bool {
+	return execution != nil && execution.TaskID == expected.TaskID && execution.SessionID == expected.SessionID
+}
+
+func terminalControlInstanceMatchesExecution(info *agentctl.InstanceInfo, execution *AgentExecution) bool {
+	return info != nil && info.ID == execution.standaloneInstanceID &&
+		info.SessionID == execution.SessionID && info.TaskID == execution.TaskID
+}
+
+func (m *Manager) cleanupLiveExecutionLocked(ctx context.Context, reader executorRunningReader, writer executorRunningCASWriter, sessionID, executionID string, updatedAt time.Time) (bool, error) {
+	execution, exists := m.executionStore.GetBySessionID(sessionID)
+	if !exists || !m.canReclaimLiveExecution(execution, executionID) {
+		return false, nil
+	}
+	if m.recoveryGuard != nil && m.recoveryGuard.CheckLaunchAllowed(sessionID) != nil {
+		return false, nil
+	}
+	current, err := reader.GetExecutorRunningBySessionID(ctx, sessionID)
+	if err != nil || current == nil || current.AgentExecutionID != executionID || !current.UpdatedAt.Equal(updatedAt) {
+		return false, err
+	}
+	// Deleting the standalone instance also stops the workspace processes it
+	// hosts (dev servers, scripts and shell commands). Leave the owner live
+	// while any of them may still be running; a later reconcile retries.
+	if m.liveExecutionHasWorkspaceProcesses(ctx, execution) {
+		return false, nil
+	}
+	repair := func(ctx context.Context) error {
+		return writer.RepairExecutorRunningDeadIfCurrent(ctx, sessionID, executionID, updatedAt)
+	}
+	if err := m.cleanupTrackedExecution(ctx, execution, repair, stopReasonTerminalRuntimeReclaim); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func (m *Manager) canReclaimLiveExecution(execution *AgentExecution, executionID string) bool {
+	// Passthrough stop is best effort. Keep the owner while a separate
+	// interactive process may still be running.
+	return execution != nil && execution.ID == executionID && execution.RuntimeName == executor.NameStandalone &&
+		execution.standaloneInstanceID != "" && execution.PassthroughProcessID == "" && !m.isRetiredLocalExecution(execution)
+}
+
+// liveExecutionHasWorkspaceProcesses reports whether the execution's agentctl
+// instance hosts a process that has not reached a terminal status. An
+// unavailable client or an unreadable process list counts as active work.
+func (m *Manager) liveExecutionHasWorkspaceProcesses(ctx context.Context, execution *AgentExecution) bool {
+	client, releaseClient := execution.AcquireAgentCtlClient()
+	defer releaseClient()
+	if client == nil {
+		unavailable, err := m.confirmStandaloneInstanceUnavailable(ctx, execution)
+		return err != nil || !unavailable
+	}
+	processes, err := client.ListProcesses(ctx, "")
+	if err != nil {
+		unavailable, controlErr := m.confirmStandaloneInstanceUnavailable(ctx, execution)
+		if controlErr == nil && unavailable {
+			return false
+		}
+		m.logger.Debug("cannot read workspace processes; keeping live terminal runtime",
+			zap.String("session_id", execution.SessionID),
+			zap.String("execution_id", execution.ID),
+			zap.Error(errors.Join(err, controlErr)))
+		return true
+	}
+	for i := range processes {
+		if !isTerminalProcessStatus(processes[i].Status) {
+			return true
+		}
+	}
+	return false
+}
+
 func (m *Manager) cleanupStaleExecution(ctx context.Context, execution *AgentExecution) error {
 	return m.cleanupStaleExecutionWithCheckpoint(ctx, execution, nil)
 }
 
 func (m *Manager) cleanupStaleExecutionWithCheckpoint(
 	ctx context.Context, execution *AgentExecution, checkpoint func(context.Context) error,
+) error {
+	return m.cleanupTrackedExecution(ctx, execution, checkpoint, stopReasonStaleExecutionCleanup)
+}
+
+func (m *Manager) cleanupTrackedExecution(
+	ctx context.Context, execution *AgentExecution, checkpoint func(context.Context) error, reason string,
 ) error {
 	if execution == nil {
 		return nil
@@ -1116,7 +1322,7 @@ func (m *Manager) cleanupStaleExecutionWithCheckpoint(
 	// execution is created for the same session, causing git polling on deleted worktrees.
 	// This is idempotent — returns success if the instance is already gone.
 	if !retired {
-		if err := m.stopAgentViaBackend(ctx, execution.ID, execution, stopReasonStaleExecutionCleanup, false, false); err != nil {
+		if err := m.stopAgentViaBackend(ctx, execution.ID, execution, reason, false, false); err != nil {
 			return fmt.Errorf("stop stale runtime %s: %w", execution.ID, err)
 		}
 	}
@@ -1130,13 +1336,7 @@ func (m *Manager) cleanupStaleExecutionWithCheckpoint(
 	// remains retryable and should keep the execution's lifecycle intact.
 	execution.EndSessionSpan()
 
-	// Close agentctl connection if it exists
-	execution.agentctlLifecycleMu.Lock()
-	if client := execution.currentAgentCtlClient(); client != nil { // protected by agentctlLifecycleMu
-		client.Close()
-	}
-	execution.detachAgentctlClient()
-	execution.agentctlLifecycleMu.Unlock()
+	m.closeStaleAgentctlClient(execution)
 
 	// Remove from execution store
 	m.RemoveExecution(execution.ID)
@@ -1144,11 +1344,20 @@ func (m *Manager) cleanupStaleExecutionWithCheckpoint(
 	// Delete the persistence row in lockstep with store removal so we never
 	// leave a phantom executors_running row pointing at a non-existent
 	// execution. Best-effort; "not found" is expected and silently swallowed.
-	if !retired {
+	if !retired && reason != stopReasonTerminalRuntimeReclaim {
 		m.deleteExecutorRunning(ctx, sessionID, execution.ID)
 	}
 
 	return nil
+}
+
+func (m *Manager) closeStaleAgentctlClient(execution *AgentExecution) {
+	execution.agentctlLifecycleMu.Lock()
+	defer execution.agentctlLifecycleMu.Unlock()
+	if client := execution.currentAgentCtlClient(); client != nil {
+		client.Close()
+	}
+	execution.detachAgentctlClient()
 }
 
 // RemoveExecution removes an execution from tracking.

@@ -228,8 +228,8 @@ jobs:
     # Checkout receives the short-lived job token. Keep this credential-bearing
     # path on GitHub-hosted capacity during the external-runner pilot.
     runs-on: ubuntu-latest
-    # Include cold builds, SDK consumers, the 15-minute lint budget, and cache cleanup.
-    timeout-minutes: 30
+    # Include cold builds, SDK consumers, the 20-minute lint budget, and cache cleanup.
+    timeout-minutes: 35
     # Pre-baked image bundles Go, golangci-lint, go-licenses, Docker CLI, Node,
     # pnpm, and the Playwright base — see .github/docker/ci-base/Dockerfile.
     # Skips the per-run setup-go / golangci-lint download steps below.
@@ -267,6 +267,9 @@ jobs:
 
       - name: Build
         run: go build -v ./cmd/kandev
+
+      - name: Check external OpenAPI bindings
+        run: make check-external-openapi
 
       - name: Guard agentctl dependency graph
         working-directory: ${{ github.workspace }}
@@ -371,14 +374,14 @@ jobs:
           fi
 
       - name: Run golangci-lint
-        # Bound analysis and child Go compilation; the memory target is per process.
+        # Allow for cold package loads within the per-process memory target.
         shell: bash
         env:
           GOMAXPROCS: '2'
-          GOMEMLIMIT: 3GiB
+          GOMEMLIMIT: 5GiB
         run: |
           export GOFLAGS="${GOFLAGS:+$GOFLAGS }-p=${GOMAXPROCS}"
-          golangci-lint run ./... --new-from-rev="${BASE_SHA}" --timeout=15m --concurrency="${GOMAXPROCS}"
+          golangci-lint run ./... --new-from-rev="${BASE_SHA}" --timeout=20m --concurrency="${GOMAXPROCS}"
 
   test_shards:
     name: Backend Tests (${{ matrix.shard }}/4)
@@ -820,6 +823,7 @@ jobs:
             ./internal/telemetrycontract
             ./internal/terminal/repository
             ./internal/user/store
+            ./internal/utility/store
             ./internal/workflow/repository
             ./internal/workflowsync
             ./internal/worktree
@@ -1161,7 +1165,19 @@ jobs:
       # every platform.
       - name: Test windows-sensitive packages
         if: matrix.suite == 'native'
-        run: go test -race -v -json -timeout 25m ./internal/common/winpath/... ./internal/agent/runtime/agentctl/launcher/... ./internal/common/ptyexec/... ./internal/backendapp/ownershiplock/... ./internal/system/storage/workspaces/... ./cmd/kandev/... ./cmd/winjob/...
+        run: go test -race -v -json -timeout 25m ./internal/common/winpath/... ./internal/agent/runtime/agentctl/launcher/... ./internal/common/ptyexec/... ./internal/backendapp/ownershiplock/... ./internal/system/storage/workspaces/... ./cmd/kandev/... ./cmd/winjob/... ./internal/common/processidentity/...
+
+
+      # The cooperative shutdown event is Win32-only; these targeted tests
+      # cover its listener, the backend signal controller, and the launcher.
+      - name: Test Windows cooperative shutdown
+        if: matrix.suite == 'native'
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test -race -v -timeout 10m ./internal/common/winproc/...
+          go test -tags fts5 -race -v -timeout 10m ./internal/backendapp -run '^TestStartupSignalController'
+          go test -race -v -timeout 10m ./internal/launcher -run '^(TestWindowsManagedProcessGracefulStopReachesConsolelessChild|TestWindowsManagedProcessGroupPreservesTaskkillErrorAfterRootExit|TestWindowsManagedProcessTreeCleanupWaitsForDescendantsAfterRootExit|TestSupervisorShutdownAdmission|TestFinishGracefulShutdownReportsDescendantCleanup)$'
 
       - name: Test Windows recovery mode preservation
         if: matrix.suite == 'native'
@@ -1210,8 +1226,8 @@ jobs:
         if: matrix.suite == 'native'
         run: >-
           go test -tags fts5 -race -v
-          -run '^(TestWindowsPrepareGitLifecycleCommandHidesConsoleWindow|TestWindowsDetachedParentKeepsConsoleHiddenForDescendants|TestPrepareNativeMCPProcessHidesConsoleWindow|TestWindowsACPCommandProcAttrHidesConsoleWindow|TestConfigureProcessTreeHidesConsoleWindow)$'
-          ./internal/common/subproc ./internal/agent/mcpconfig ./internal/agentctl/server/utility ./internal/agent/acpdbg ./internal/agent/codexdbg
+          -run '^(TestNoConsoleWindowFlagLeavesFlagsWithConsoleWindow|TestNoConsoleWindowFlagSuppressesWindowWithoutConsole|TestWindowsPrepareGitLifecycleCommandHidesConsoleWindow|TestWindowsDetachedParentKeepsConsoleHiddenForDescendants|TestWindowsManagedGitJobCleanup|TestPrepareNativeMCPProcessHidesConsoleWindow|TestWindowsACPCommandProcAttrHidesConsoleWindow|TestConfigureProcessTreeHidesConsoleWindow)$'
+          ./internal/common/winproc ./internal/common/subproc ./internal/agent/mcpconfig ./internal/agentctl/server/utility ./internal/agent/acpdbg ./internal/agent/codexdbg
 
       - name: Test Windows runtime observation command shims
         if: matrix.suite == 'native'
@@ -1330,6 +1346,13 @@ jobs:
       - name: Test Windows agent-survival flag availability
         if: matrix.suite == 'native'
         run: go test -race -v -run '^TestAgentSurvivalAvailabilityMatchesPlatformScope$' ./internal/runtimeflags
+
+      # Runs generated PowerShell through cmd.exe /c, as stock Win32 OpenSSH
+      # does, including a WMI-launched stand-in agentctl.exe and NTFS helper
+      # replacement. Fake-server unit tests cannot prove these semantics.
+      - name: Test Windows SSH remote executor
+        if: matrix.suite == 'native'
+        run: go test -trimpath -race -tags fts5 -v -run '^TestSSHWindows|^TestResumeSuspendedProcess' ./internal/agent/runtime/lifecycle ./internal/ssh ./internal/agentctl/server/shell ./internal/common/winproc ./cmd/agentctl
 
       - name: Save Windows Go modules
         if: success() && matrix.suite == 'compile' && steps.windows_module_cache.outputs.cache-hit != 'true'

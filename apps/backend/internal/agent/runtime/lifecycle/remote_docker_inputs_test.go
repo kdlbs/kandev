@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kandev/kandev/internal/agent/agents"
+	"github.com/kandev/kandev/internal/executors/authmode"
 )
 
 // recordingArchiveWriter captures what the runtime hands the daemon, so the
@@ -125,11 +126,12 @@ func TestRemoteInputsMatchCodexContainerLayout(t *testing.T) {
 	writer := &recordingArchiveWriter{}
 	inputs := newRemoteInputsForTest(t, writer)
 	require.NoError(t, inputs.DeliverLaunchInputs(context.Background(), "cid-codex", ContainerConfig{
-		AgentConfig: agents.NewCodexACP(),
-		InstanceID:  "0123456789abcdef",
-		Metadata: map[string]interface{}{
+		AgentConfig:             agents.NewCodexACP(),
+		ExecutorProfileResolved: true,
+		ExecutorProfileConfig: map[string]string{
 			MetadataKeyAgentConfigBundles: `["codex.config"]`,
 		},
+		InstanceID: "0123456789abcdef",
 	}))
 
 	entries := writer.entries(t)
@@ -143,6 +145,209 @@ func TestRemoteInputsMatchCodexContainerLayout(t *testing.T) {
 	require.False(t, nestedAuth, "Codex auth was nested one directory below the mounted session path")
 	_, nestedConfig := entryByName(entries, "root/.codex/.codex/config.toml")
 	require.False(t, nestedConfig, "Codex config was nested one directory below the mounted session path")
+}
+
+// TestRemoteInputsDeliverPiConfigWithoutSessionTarget is the regression guard
+// for the Pi launch defect: Pi declares a session-dir template but no container
+// target, and launch delivery used to return before reaching the selected
+// pi.config bundle. The bundle belongs at the default container home in either
+// authentication mode, without creating a session directory.
+func TestRemoteInputsDeliverPiConfigWithoutSessionTarget(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	piDir := filepath.Join(home, ".pi", "agent")
+	require.NoError(t, os.MkdirAll(piDir, 0o755))
+	files := map[string]string{
+		"settings.json": `{"theme":"dark"}`,
+		"models.json":   `{"providers":{"custom":{"apiKey":"env:CUSTOM_KEY"}}}`,
+		"auth.json":     `{"anthropic":{"type":"oauth"}}`,
+	}
+	for name, body := range files {
+		require.NoError(t, os.WriteFile(filepath.Join(piDir, name), []byte(body), 0o600))
+	}
+
+	for _, mode := range []struct {
+		name string
+		auth authmode.Mode
+	}{
+		{name: "managed", auth: authmode.Managed},
+		{name: "executor", auth: authmode.Executor},
+	} {
+		t.Run(mode.name, func(t *testing.T) {
+			writer := &recordingArchiveWriter{}
+			inputs := newRemoteInputsForTest(t, writer)
+
+			require.NoError(t, inputs.DeliverLaunchInputs(context.Background(), "cid-pi", ContainerConfig{
+				AgentConfig:             agents.NewPiACP(),
+				AgentAuthMode:           mode.auth,
+				ExecutorProfileResolved: true,
+				ExecutorProfileConfig: map[string]string{
+					MetadataKeyAgentConfigBundles: `["pi.config"]`,
+				},
+				InstanceID: "0123456789abcdef",
+			}))
+
+			entries := writer.entries(t)
+			_, ok := entryByName(entries, "usr/local/bin/agentctl")
+			require.True(t, ok, "helper missing from %v", entries)
+			require.Len(t, entries, 3,
+				"archive must carry only the helper and the two selected Pi files: %v", entries)
+
+			for _, name := range []string{"settings.json", "models.json"} {
+				entry, ok := entryByName(entries, "root/.pi/agent/"+name)
+				require.True(t, ok, "%s missing from the default container home; entries = %v", name, entries)
+				require.Equal(t, files[name], entry.body)
+				require.Equal(t, int64(portableConfigFileMode), entry.mode)
+			}
+			_, ok = entryByName(entries, "root/.pi/agent/auth.json")
+			require.False(t, ok, "auth.json must not travel with the pi.config bundle")
+			_, ok = entryByName(entries, "root/.pi/")
+			require.False(t, ok, "an empty session target must not create a session directory")
+		})
+	}
+
+	t.Run("empty selection", func(t *testing.T) {
+		writer := &recordingArchiveWriter{}
+		inputs := newRemoteInputsForTest(t, writer)
+
+		require.NoError(t, inputs.DeliverLaunchInputs(context.Background(), "cid-pi", ContainerConfig{
+			AgentConfig: agents.NewPiACP(),
+			InstanceID:  "0123456789abcdef",
+		}))
+
+		entries := writer.entries(t)
+		require.Len(t, entries, 1, "no bundle selected; entries = %v", entries)
+		_, ok := entryByName(entries, "usr/local/bin/agentctl")
+		require.True(t, ok)
+	})
+}
+
+// TestRemoteInputsRequireAuthorizedProfileBundles keeps caller-writable task
+// metadata from selecting service-owned configuration. Only the saved,
+// authorized executor profile selection is copied, through the same container
+// config builder a launch uses.
+func TestRemoteInputsRequireAuthorizedProfileBundles(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		resolved   bool
+		profile    map[string]string
+		metadata   string
+		wantConfig bool
+	}{
+		{
+			name:     "unresolved profile ignores task metadata",
+			metadata: `["pi.config"]`,
+		},
+		{
+			name:     "resolved empty selection ignores task metadata",
+			resolved: true,
+			profile:  map[string]string{},
+			metadata: `["pi.config"]`,
+		},
+		{
+			name:       "saved selection copies the bundle",
+			resolved:   true,
+			profile:    map[string]string{MetadataKeyAgentConfigBundles: `["pi.config"]`},
+			metadata:   `[]`,
+			wantConfig: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			writeFile(t, home, ".pi/agent/settings.json", []byte(`{"theme":"dark"}`))
+			writeFile(t, home, ".pi/agent/models.json", []byte(`{"providers":{}}`))
+
+			cfg, err := buildDockerContainerConfig(&ExecutorCreateRequest{
+				AgentConfig:             agents.NewPiACP(),
+				ExecutorProfileResolved: tc.resolved,
+				ExecutorProfileConfig:   tc.profile,
+				InstanceID:              "0123456789abcdef",
+				Metadata: map[string]interface{}{
+					MetadataKeyAgentConfigBundles: tc.metadata,
+				},
+			}, "remote_docker")
+			require.NoError(t, err)
+
+			writer := &recordingArchiveWriter{}
+			inputs := newRemoteInputsForTest(t, writer)
+			require.NoError(t, inputs.DeliverLaunchInputs(context.Background(), "cid-pi", cfg))
+
+			entries := writer.entries(t)
+			_, hasSettings := entryByName(entries, "root/.pi/agent/settings.json")
+			_, hasModels := entryByName(entries, "root/.pi/agent/models.json")
+			require.Equal(t, tc.wantConfig, hasSettings,
+				"settings.json presence = %v, want %v; entries = %v", hasSettings, tc.wantConfig, entries)
+			require.Equal(t, tc.wantConfig, hasModels,
+				"models.json presence = %v, want %v; entries = %v", hasModels, tc.wantConfig, entries)
+		})
+	}
+}
+
+// TestRemoteInputsScopeBundlesToTheLaunchedAgent covers a shared executor
+// profile that stores selections for every agent row. Only the launched
+// agent's bundle is copied, and a missing file in it still warns.
+func TestRemoteInputsScopeBundlesToTheLaunchedAgent(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		bundles     string
+		omitModels  bool
+		wantPi      bool
+		wantWarning bool
+	}{
+		{
+			name:    "another agent's bundle is ignored",
+			bundles: `["codex.config"]`,
+		},
+		{
+			name:    "pi bundle is copied with another agent's selection",
+			bundles: `["codex.config","pi.config"]`,
+			wantPi:  true,
+		},
+		{
+			name:        "missing pi file still warns",
+			bundles:     `["codex.config","pi.config"]`,
+			omitModels:  true,
+			wantPi:      true,
+			wantWarning: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			writeFile(t, home, ".pi/agent/settings.json", []byte(`{"theme":"dark"}`))
+			if !tc.omitModels {
+				writeFile(t, home, ".pi/agent/models.json", []byte(`{"providers":{}}`))
+			}
+			writeFile(t, home, ".codex/config.toml", []byte(`model = "gpt"`))
+
+			var steps []PrepareStep
+			writer := &recordingArchiveWriter{}
+			inputs := newRemoteInputsForTest(t, writer)
+			require.NoError(t, inputs.DeliverLaunchInputs(context.Background(), "cid-pi", ContainerConfig{
+				AgentConfig:             agents.NewPiACP(),
+				ExecutorProfileResolved: true,
+				ExecutorProfileConfig:   map[string]string{MetadataKeyAgentConfigBundles: tc.bundles},
+				InstanceID:              "0123456789abcdef",
+				OnProgress: func(step PrepareStep, _, _ int) {
+					steps = append(steps, step)
+				},
+			}))
+
+			entries := writer.entries(t)
+			_, hasSettings := entryByName(entries, "root/.pi/agent/settings.json")
+			require.Equal(t, tc.wantPi, hasSettings,
+				"settings.json presence = %v, want %v; entries = %v", hasSettings, tc.wantPi, entries)
+			_, hasCodex := entryByName(entries, "root/.codex/config.toml")
+			require.False(t, hasCodex, "another agent's bundle must not be copied: %v", entries)
+			if tc.wantWarning {
+				require.Len(t, steps, 1, "missing file must still warn")
+				require.Contains(t, steps[0].Warning, "source_missing")
+				return
+			}
+			require.Empty(t, steps, "another agent's selection must not produce a warning")
+		})
+	}
 }
 
 // TestRemoteInputsNeverNameTheRemoteHome is the regression guard for the
@@ -311,4 +516,37 @@ func TestRemoteReconnectDelegateRedeliversTheHelper(t *testing.T) {
 // daemon calls it already made: its helper is a bind mount, already current.
 func TestLocalReconnectDelegateHasNoRedelivery(t *testing.T) {
 	require.Nil(t, (&DockerExecutor{logger: newTestLogger()}).beforeContainerStart)
+}
+
+func TestExecutorModeRemoteInputsDeliverBundlesWithoutAuth(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".codex"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(home, ".codex", "config.toml"), []byte("model = 'test'\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(home, ".codex", "auth.json"), []byte(`{"token":"managed"}`), 0o600))
+	agent := agents.NewCodexACP()
+	writer := &recordingArchiveWriter{}
+	inputs := newRemoteInputsForTest(t, writer)
+
+	require.NoError(t, inputs.DeliverLaunchInputs(context.Background(), "cid-1", ContainerConfig{
+		AgentConfig:             agent,
+		AgentAuthMode:           authmode.Executor,
+		ExecutorProfileResolved: true,
+		ExecutorProfileConfig: map[string]string{
+			"agent_config_bundles": `["codex.config"]`,
+		},
+		InstanceID: "0123456789abcdef",
+		Metadata: map[string]interface{}{
+			"remote_credentials": `["agent:codex-acp:files:0"]`,
+		},
+	}))
+
+	entries := writer.entries(t)
+	_, ok := entryByName(entries, "usr/local/bin/agentctl")
+	require.True(t, ok, "helper must still be delivered")
+	bundle, ok := entryByName(entries, "root/.codex/config.toml")
+	require.True(t, ok, "selected non-auth bundle missing: %v", entries)
+	require.Contains(t, bundle.body, "model")
+	_, ok = entryByName(entries, "root/.codex/auth.json")
+	require.False(t, ok, "executor mode must not deliver auth files")
 }

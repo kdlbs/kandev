@@ -21,6 +21,7 @@ import (
 	"github.com/kandev/kandev/internal/common/constants"
 	"github.com/kandev/kandev/internal/githubauth"
 	"github.com/kandev/kandev/internal/scriptengine"
+	"github.com/kandev/kandev/internal/task/models"
 )
 
 var kubernetesEnvironmentKey = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
@@ -37,6 +38,7 @@ func (r *KubernetesExecutor) bootstrapPod(
 	if len(binary) == 0 {
 		return fmt.Errorf("kubernetes lifecycle: resolved agentctl binary is empty")
 	}
+	r.logKubernetesAgentState(req)
 	if err := kubernetesWriteFile(ctx, runtime.streams, pod, profile.MainContainer,
 		kubernetesAgentctlPath, binary, 0o755); err != nil {
 		return fmt.Errorf("kubernetes lifecycle: upload agentctl: %w", err)
@@ -55,8 +57,9 @@ func (r *KubernetesExecutor) bootstrapPod(
 		return fmt.Errorf("kubernetes lifecycle: upload runtime config: %w", err)
 	}
 
-	authEnv := kubernetesAuthEnvironment(req.Env, nonce)
-	if getMetadataBool(req.Metadata, metadataKubernetesTaskOwned) {
+	authEnv := kubernetesAuthEnvironment(req.Env, nonce, executorOwnsAgentAuth(req))
+	mergeKubernetesDurableControlEnv(authEnv, req)
+	if getMetadataBool(req.Metadata, metadataKubernetesTaskOwned) && !executorOwnsAgentAuth(req) {
 		authEnv["HOME"] = kubernetesSessionHome(req)
 		if err := r.writeKubernetesSessionAuth(ctx, runtime, req, pod, profile.MainContainer); err != nil {
 			return err
@@ -77,7 +80,8 @@ func (r *KubernetesExecutor) bootstrapPod(
 		return err
 	}
 	if getMetadataBool(req.Metadata, metadataKubernetesTaskOwned) {
-		controlEnv, err := kubernetesSerializeEnvironment(kubernetesAuthEnvironment(nil, nonce))
+		controlValues := kubernetesPodAuthEnvironment(req, nonce)
+		controlEnv, err := kubernetesSerializeEnvironment(controlValues)
 		if err != nil {
 			return err
 		}
@@ -152,7 +156,7 @@ set +a
 sh /opt/kandev/prepare.sh
 : > /opt/kandev/prepared`
 	err := streams.Exec(prepareCtx, kubeexecutor.ExecRequest{
-		Namespace: pod.Namespace, Pod: pod.Name, Container: container,
+		Namespace: pod.Namespace, Pod: pod.Name, PodUID: pod.UID, Container: container,
 		Command: []string{"sh", "-c", command}, Stdout: output, Stderr: output,
 	})
 	if err == nil {
@@ -180,6 +184,8 @@ func kubernetesRuntimeEnvironment(req *ExecutorCreateRequest) map[string]string 
 	}
 	if getMetadataBool(req.Metadata, metadataKubernetesTaskOwned) {
 		values[kubernetesEnvInstanceID] = req.TaskEnvironmentID
+		// The shared control file contains only the control nonce and HOME.
+		values[kubeexecutor.SharedControlEnvironmentKey] = "1"
 		delete(values, kubernetesEnvSessionID)
 		delete(values, kubernetesEnvAgentProfile)
 		delete(values, kubernetesEnvExecutionProfile)
@@ -190,7 +196,7 @@ func kubernetesRuntimeEnvironment(req *ExecutorCreateRequest) map[string]string 
 	return values
 }
 
-func kubernetesAuthEnvironment(input map[string]string, nonce string) map[string]string {
+func kubernetesAuthEnvironment(input map[string]string, nonce string, retainHome bool) map[string]string {
 	values := make(map[string]string, len(input)+2)
 	for key, value := range input {
 		if !isKubernetesOwnedControlEnvironmentKey(key) {
@@ -198,11 +204,48 @@ func kubernetesAuthEnvironment(input map[string]string, nonce string) map[string
 		}
 	}
 	values["AGENTCTL_BOOTSTRAP_NONCE"] = nonce
-	values["HOME"] = kubernetesAuthHomePath
+	if !retainHome {
+		values["HOME"] = kubernetesAuthHomePath
+	}
 	if hasManagedGitCredentialBrokerEnv(input) {
 		values[githubauth.CredentialHelperPathEnv] = kubernetesAgentctlPath
 	}
 	return values
+}
+
+// kubernetesPodAuthEnvironment resolves the file the managed entrypoint sources
+// before it starts agentctl. Task-owned Pods receive control credentials and
+// durable-state settings; legacy session Pods keep their session environment.
+func kubernetesPodAuthEnvironment(req *ExecutorCreateRequest, nonce string) map[string]string {
+	var values map[string]string
+	if getMetadataBool(req.Metadata, metadataKubernetesTaskOwned) {
+		values = kubernetesAuthEnvironment(nil, nonce, true)
+	} else {
+		values = kubernetesAuthEnvironment(req.Env, nonce, executorOwnsAgentAuth(req))
+	}
+	mergeKubernetesDurableControlEnv(values, req)
+	return values
+}
+
+func kubernetesDurableStateControlEnv(req *ExecutorCreateRequest) map[string]string {
+	if req == nil || req.StateLayout != string(models.TaskSessionStateLayoutDurableStateV1) ||
+		executorOwnsAgentAuth(req) {
+		return nil
+	}
+	owner := req.TaskEnvironmentID
+	if owner == "" {
+		owner = req.TaskID
+	}
+	return map[string]string{
+		"AGENTCTL_DURABLE_STATE_ROOT":  kubernetesDurableStateSessionsRoot,
+		"AGENTCTL_DURABLE_STATE_OWNER": owner,
+	}
+}
+
+func mergeKubernetesDurableControlEnv(values map[string]string, req *ExecutorCreateRequest) {
+	for key, value := range kubernetesDurableStateControlEnv(req) {
+		values[key] = value
+	}
 }
 
 func isKubernetesOwnedControlEnvironmentKey(key string) bool {
@@ -211,6 +254,7 @@ func isKubernetesOwnedControlEnvironmentKey(key string) bool {
 	}
 	switch key {
 	case kubernetesEnvInstanceID,
+		kubeexecutor.SharedControlEnvironmentKey,
 		"KANDEV_EXECUTION_ID",
 		kubernetesEnvTaskID,
 		kubernetesEnvSessionID,
@@ -238,7 +282,7 @@ func kubernetesWriteFile(
 		stdin = bytes.NewReader(data)
 	}
 	return streams.Exec(ctx, kubeexecutor.ExecRequest{
-		Namespace: pod.Namespace, Pod: pod.Name, Container: container,
+		Namespace: pod.Namespace, Pod: pod.Name, PodUID: pod.UID, Container: container,
 		Command: []string{"sh", "-c", command}, Stdin: stdin,
 		Stdout: io.Discard, Stderr: io.Discard,
 	})
@@ -296,7 +340,7 @@ func kubernetesWriteBootstrapFiles(
 	)
 	data := append(append(make([]byte, 0, len(runtimeEnv)+len(prepare)), runtimeEnv...), prepare...)
 	return streams.Exec(ctx, kubeexecutor.ExecRequest{
-		Namespace: pod.Namespace, Pod: pod.Name, Container: container,
+		Namespace: pod.Namespace, Pod: pod.Name, PodUID: pod.UID, Container: container,
 		Command: []string{"sh", "-c", command}, Stdin: bytes.NewReader(data),
 		Stdout: io.Discard, Stderr: io.Discard,
 	})

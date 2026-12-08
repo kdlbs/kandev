@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"context"
+	"errors"
 	"sync/atomic"
 	"time"
 
@@ -28,8 +29,10 @@ const (
 // later connection for the same execution replaces it, so an old monitor can
 // never act on a successor owner.
 type deliveryStreamAttachment struct {
-	closed atomic.Bool
-	cancel context.CancelFunc
+	closed            atomic.Bool
+	cancel            context.CancelFunc
+	ownerID           uint64
+	startupGeneration uint64
 }
 
 func (a *deliveryStreamAttachment) close() {
@@ -102,12 +105,24 @@ func (sm *StreamManager) startDeliveryHealthMonitor(
 	cancel context.CancelFunc,
 	execution *AgentExecution,
 	client *agentctl.Client,
+	ownerID uint64,
+	startupGeneration uint64,
 ) *deliveryStreamAttachment {
-	attachment := &deliveryStreamAttachment{cancel: cancel}
+	attachment := &deliveryStreamAttachment{
+		cancel: cancel, ownerID: ownerID, startupGeneration: startupGeneration,
+	}
+	sm.deliveryAttachmentMu.Lock()
+	stage, ok := client.UpdateStreamStage()
+	if !ok || !stage.Connected || stage.OwnerID != ownerID || execution.startupAttemptSnapshot() != startupGeneration {
+		sm.deliveryAttachmentMu.Unlock()
+		attachment.close()
+		return attachment
+	}
 	if previous, loaded := sm.deliveryAttachments.LoadAndDelete(execution.ID); loaded {
 		previous.(*deliveryStreamAttachment).close()
 	}
 	sm.deliveryAttachments.Store(execution.ID, attachment)
+	sm.deliveryAttachmentMu.Unlock()
 	sm.logger.Debug("delivery health monitor attached",
 		zap.String("execution_id", execution.ID),
 		zap.String("stream_id", execution.DeliveryStreamID))
@@ -217,27 +232,39 @@ func (sm *StreamManager) probeDeliveryHealth(
 			return
 		}
 	}
+	revision := state.failureRevision
 	if !owner.current() || owner.submission() != submissionID {
 		return
 	}
 	now := sm.deliveryHealthNow()
-	if failure != nil {
-		if failure.Revision == state.failureRevision && now.Before(state.nextAllowed) {
+	if failure != nil && failure.Revision > 0 {
+		if failure.Revision <= state.failureRevision {
 			return
 		}
-		state.failureRevision = failure.Revision
+		revision = failure.Revision
 	} else if state.hadUnhealthy && now.Before(state.nextAllowed) {
 		return
 	}
 	state.hadUnhealthy = true
 	state.nextAllowed = now.Add(cooldown)
 	result := owner.reconcile(ctx)
+	state.failureRevision = nextDeliveryHealthFailureRevision(state.failureRevision, revision, result)
 	sm.logger.Warn("observed durable delivery failure",
 		zap.String("execution_id", owner.execution.ID),
 		zap.String("submission_id", submissionID),
 		zap.String("reason", reason),
-		zap.Uint64("revision", state.failureRevision),
+		zap.Uint64("revision", revision),
 		zap.String("outcome", string(result.Outcome)))
+}
+
+func nextDeliveryHealthFailureRevision(
+	current, observed uint64,
+	result DeliveryReconciliationResult,
+) uint64 {
+	if observed <= current || (result.Attempts == 0 && errors.Is(result.Err, context.Canceled)) {
+		return current
+	}
+	return observed
 }
 
 // deliveryFailureMatchesPressureScope keeps the specific failure cause on idle
@@ -306,6 +333,11 @@ func (sm *StreamManager) deliveryHealthOwnerFor(
 		},
 		current: func() bool {
 			if execution == nil || attachment.isClosed() {
+				return false
+			}
+			stage, ok := client.UpdateStreamStage()
+			if !ok || !stage.Connected || stage.OwnerID != attachment.ownerID ||
+				execution.startupAttemptSnapshot() != attachment.startupGeneration {
 				return false
 			}
 			if current, ok := sm.deliveryAttachments.Load(execution.ID); !ok || current != attachment {

@@ -26,8 +26,13 @@ was attempted, its error is returned without the earlier unsent classification.
 
 The runtime captures the initial submission returned by durable admission and
 settles a typed unsent dispatch failure before invoking the initial failure handler.
+A lifecycle admission rejection, such as a closed prompt settlement fence, occurs
+before any transport write and returns a typed unsent error that preserves its cause.
 It keeps the same captured owner for both caller-admitted and runtime-admitted
 initial prompts. A missing client before the RPC retains the unsent error type.
+The repository accepts a repeated settlement of the same non-delivery receipt and
+preserves its original settlement time. Conflicting owner identity or a terminal
+outcome remains rejected.
 
 The orchestrator checks both the typed error and the acceptance callback. Only an
 unaccepted, proven unsent request can settle as failed. The repository pins the
@@ -66,6 +71,16 @@ the current session identity before creating another submission. It runs inside
 the existing dispatch admission boundary. This preserves the original incident
 binding if a stale client, provider retry, or queued dispatch tries to send again.
 Other recovery causes keep their existing capability reconciliation behavior.
+
+Explicit `continue_from_history` is the one prompt that may pass this guard. It
+is the supported recovery for the block. Its prompt carries the recovery action
+and its own checkpoint submission ID, matching the launch-boundary exemption.
+The original unknown submission stays `interrupted_unknown` and is never resent.
+Immediately before prompt admission, the continuation captures open blocks for
+the committed generation. After the prompt is admitted and its checkpoint is
+consumed, the action resolves every captured block whose reason supports history
+continuation. A block created during prompt delivery, or with an unsupported
+reason, stays open and keeps its own guidance.
 
 Existing Resume, Retry connection, and Stop controls remain unchanged. The browser
 regression sends a message while recovery is blocked, waits for its asynchronous

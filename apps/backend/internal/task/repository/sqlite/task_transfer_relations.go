@@ -70,7 +70,7 @@ func lockTaskTransferRelationsNowait(ctx context.Context, tx *sqlx.Tx, tables, m
 	_, err := tx.ExecContext(ctx, `LOCK TABLE `+tables+` IN `+mode+` MODE NOWAIT`)
 	var busy *pgconn.PgError
 	if errors.As(err, &busy) && busy.Code == "55P03" {
-		return fmt.Errorf("%w: transfer relations busy", repoerrors.ErrTaskTransferConflict)
+		return repoerrors.NewTaskTransferConflict(repoerrors.TaskTransferRelationsBusy, "transfer relations busy")
 	}
 	return err
 }
@@ -188,16 +188,7 @@ func (r *Repository) addDiscoveredTaskTransferRelations(
 			return nil, nil, relationErr
 		}
 		if hasWorkspaceID {
-			approved := false
-			for _, relation := range projections {
-				if relation.table == table {
-					approved = true
-					break
-				}
-			}
-			if !approved {
-				count.unmappedOwner = true
-			}
+			count.unmappedOwner = !approvedTransferWorkspaceOwner(table, projections, counts)
 		}
 		counts = appendTransferRelationIfMissing(counts, count)
 	}
@@ -211,6 +202,20 @@ func (r *Repository) addDiscoveredTaskTransferRelations(
 	return projections, counts, nil
 }
 
+func approvedTransferWorkspaceOwner(table string, projections, preserved []transferWorkspaceProjection) bool {
+	for _, relation := range projections {
+		if relation.table == table {
+			return true
+		}
+	}
+	for _, relation := range preserved {
+		if relation.table == table && relation.taskColumn == "task_id" && relation.workspaceOwnership == transferWorkspaceCaptured {
+			return true
+		}
+	}
+	return false
+}
+
 func (r *Repository) validateUnmappedTransferRelations(ctx context.Context, tx *sqlx.Tx, taskID string, relations []transferWorkspaceProjection) error {
 	for _, relation := range relations {
 		if !relation.unmappedOwner {
@@ -222,7 +227,8 @@ func (r *Repository) validateUnmappedTransferRelations(ctx context.Context, tx *
 			return err
 		}
 		if count != 0 {
-			return fmt.Errorf("%w: task transfer relation %q has unapproved workspace ownership", repoerrors.ErrTaskTransferConflict, relation.table)
+			return repoerrors.NewTaskTransferConflict(repoerrors.TaskTransferWorkspaceRelationUnmapped,
+				fmt.Sprintf("task transfer relation %q has unapproved workspace ownership", relation.table))
 		}
 	}
 	return nil

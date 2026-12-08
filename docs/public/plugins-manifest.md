@@ -282,6 +282,28 @@ preview, cancellation, and whole-pair fallback rules.
 
 > **Security:** `capabilities.auth` lets a plugin assert external login identities. Grant it only to trusted plugins whose identity provider verifies email ownership; a spoofed email claim can take over an account.
 
+### Repository provider transport
+
+A plugin that declares `repository_providers` uses HTTPS clone URLs by default.
+Kandev rejects `http://` repository descriptors unless an instance
+administrator enables **Allow insecure HTTP clone URLs** for the installed
+plugin at **Settings > Plugins > `<plugin>`**. The setting is administrator-only,
+defaults off, and appears only for installed plugins that declare
+`repository_providers`. It is host-managed, not a `manifest.yaml` field.
+
+When enabled, Kandev accepts `http://` `provider_host` and `clone_url` values
+from that plugin only when both are credential-free, contain no query or
+fragment, and share the same exact `scheme://host[:port]` origin. Schemeless
+hosts still default to HTTPS, SSH remotes are never rewritten to HTTP, and
+built-in GitHub remains HTTPS-only.
+
+**Security warning:** Git credentials and access tokens travel in cleartext
+over HTTP. Use a TLS reverse proxy for production. Disabling the setting fails
+closed immediately: Kandev revokes active HTTP credential leases and rejects
+later HTTP clones, refreshes, and credential requests. HTTPS repositories are
+unaffected.
+
+
 <details>
 <summary>Complete field reference and validation rules</summary>
 
@@ -298,10 +320,10 @@ preview, cancellation, and whole-pair fallback rules.
 | `repo_url`                         | no                                   | string                                | Absolute `http(s)` URL to the plugin's source repository. Rendered as a "Repo" link in Settings > Plugins (both the installed list and the plugin detail). Any other scheme (e.g. `javascript:`) is rejected at registration. Distinct from the marketplace card's `repo_url`, which the registry derives from `plugins.yaml`; declare this in the manifest so sideloaded and directly-installed plugins also carry the link.                                                                                                                                                                                                                                                    |
 | `runtime.type`                     | conditionally                        | string                                | `"binary"` is the only supported value. Setting it (vs. leaving it empty) makes the manifest **runtime-managed**; see "Managed vs. legacy" below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `runtime.executables`              | required when `runtime.type: binary` | map\<string,string\>                  | Key is `<goos>-<goarch>` (e.g. `linux-amd64`, `darwin-arm64`, `windows-amd64`); value is a clean, package-relative path under `server/` (no leading `/`, no `..` segments). At least one entry required; the running host's key must be present at install time. Windows values end in `.exe`.                                                                                                                                                                                                                                                                                                                                                                                   |
-| `min_kandev_version`               | conditionally                        | string                                | Lowest released Kandev version this plugin supports. A manifest declaring `capabilities.api_read: messages` (for Go `Messages().List` or the browser conversation facade) must set at least `0.91.1`; `access: admin` actions have the same floor. A manifest declaring `agent_tools[].invocation_scope: workspace` must set at least `0.100.0`, and the `coordinator`/`external` surfaces require at least `0.99.0`. One capability-aware validator enforces missing, malformed, and lower values at manifest/archive/install/boot boundaries in stamped, development, and E2E builds; equal or higher values pass. Release values use up to three dotted numeric segments (`0.78.0`) and may have a leading `v`. |
+| `min_kandev_version`               | conditionally                        | string                                | Lowest released Kandev version this plugin supports. A manifest declaring `capabilities.api_read: messages` (for Go `Messages().List` or the browser conversation facade) must set at least `0.91.1`; `access: admin` actions have the same floor. A manifest declaring `agent_tools[].invocation_scope: workspace` must set at least `0.100.0`, and the `coordinator`/`external` surfaces require at least `0.99.0`. A manifest declaring `source_issue_providers` must set at least `0.106.0`. One capability-aware validator enforces missing, malformed, and lower values at manifest/archive/install/boot boundaries in stamped, development, and E2E builds; equal or higher values pass. Release values use up to three dotted numeric segments (`0.78.0`) and may have a leading `v`. |
 | `capabilities.events`              | no                                   | string[]                              | Bus subjects (or wildcard patterns) this plugin subscribes to. See "Event subscription vocabulary" below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `capabilities.api_read`            | no                                   | string[]                              | Gates the Host data API's read-only accessors and exact query resources. Entries include `tasks`, `sessions`, `messages`, `interactions`, `workspaces`, `workflows`, `agent_profiles`, `executor_profiles`, `repositories`, `managed_agent_conversations`, `automations`, `task_inbox`, `task_directives`, `task_relations`, `task_transitions`, `change_requests`, `source_issues`, and `usage`. Calling a matching accessor or exact manager without its resource declared returns gRPC `PermissionDenied`. See "Host data API resource vocabulary" below. |
-| `capabilities.api_write`           | no                                   | string[]                              | Gates Host writes independently of `api_read`. `tasks` permits `Host.Tasks().Create` and `.Update`; `messages` permits `Host.Messages().Send`; `workspaces`, `workflows`, and `repositories` permit their typed exact administration calls when the matching Host v2 workspace grant is active. `execution` permits exact run, recovery, mode, and pending-transition commands when separately approved for a workspace; `interactions` permits exact permission and clarification responses only with a Host-issued human response receipt; `managed_agent_conversations` permits exact lifecycle and input writes when separately approved for a workspace; `automations` permits exact managed-conversation schedule operations when separately approved for a workspace; `source_issues` permits linked Jira/Linear comments and transitions through native workspace credentials when separately approved for a workspace; `managed_agent_tools` permits the managed agent-tool surface when separately approved for a workspace. Undeclared writes return gRPC `PermissionDenied`. |
+| `capabilities.api_read`            | no                                   | string[]                              | Gates the Host data API's read-only accessors and exact query resources. Entries include `tasks`, `sessions`, `messages`, `interactions`, `workspaces`, `workflows`, `agent_profiles`, `executor_profiles`, `repositories`, `managed_agent_conversations`, `automations`, `task_inbox`, `task_directives`, `task_relations`, `task_transitions`, `change_requests`, `source_issues`, `usage`, and `session_turns`. Calling a matching accessor or exact manager without its resource declared returns gRPC `PermissionDenied`. See "Host data API resource vocabulary" below. |
+| `capabilities.api_write`           | no                                   | string[]                              | Gates Host writes independently of `api_read`. `tasks` permits `Host.Tasks().Create` and `.Update`; `messages` permits `Host.Messages().Send`; `workspaces`, `workflows`, and `repositories` permit their typed exact administration calls when the matching Host v2 workspace grant is active. `execution` permits exact run, stop, turn cancellation, recovery, mode, and pending-transition commands when separately approved for a workspace; `interactions` permits exact permission and clarification responses only with a Host-issued human response receipt; `human_responses` permits account linking and, when separately approved for a workspace, receipts for the linked Kandev user; `managed_agent_conversations` permits exact lifecycle and input writes when separately approved for a workspace; `automations` permits exact managed-conversation schedule operations when separately approved for a workspace; `source_issues` permits linked issue comments and transitions through native workspace credentials or an owning tracker plugin when separately approved for a workspace; `source_issue_worklogs` permits session worklogs through the same approval model; `managed_agent_tools` permits the managed agent-tool surface when separately approved for a workspace. Undeclared writes return gRPC `PermissionDenied`. |
 | `capabilities.state`               | no                                   | bool                                  | Gates `Host.GetState`/`SetState`/`DeleteState`/`ListState`. Calling any of them without this set to `true` returns gRPC `PermissionDenied`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `capabilities.secrets`             | no                                   | bool                                  | Gates `Host.RevealSecret`/`GetSecret`/`SetSecret`/`DeleteSecret`. Calling any of them without this set to `true` returns gRPC `PermissionDenied`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `capabilities.agent_invoke`        | no                                   | bool                                  | Gates `Host.InvokeUtilityAgent`, a one-shot completion. No options, or an empty `UtilityAgentOptions.ProfileID`, uses the current default profile from Settings > Utility Agents. A non-empty profile ID selects that exact eligible global, enabled, non-CLI profile whose agent supports sessionless inference. The host does not read plugin configuration or utility-agent records for selection. Calling without this capability returns gRPC `PermissionDenied`; a missing, deleted, disabled, CLI-passthrough, workspace-scoped, or non-inference explicit profile returns gRPC `FailedPrecondition` without fallback. See [explicit plugin utility selection](../decisions/2026-09-14-explicit-plugin-utility-selection.md). |
@@ -324,7 +346,13 @@ preview, cancellation, and whole-pair fallback rules.
 | `actions[].scope`                  | yes\*                                | `workspace` \| `task` \| `repository` \| `notification_provider` | Resource selector the host authorizes. Notification provider actions require an owning formatter declaration and the exact management context above. A task-scoped invocation may additionally name one repository attached to that verified task. Use the canonical field name `scope`; `resource_scope` is only a legacy read-compatibility spelling and must not be authored. |
 | `actions[].access`                 | no                                   | `authenticated` \| `admin`            | Defaults to `authenticated`. `admin` is enforced before the action envelope is read and requires `min_kandev_version: "0.91.1"` or later so older hosts cannot silently treat it as authenticated.                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `actions[].max_body_bytes`         | yes\*                                | int                                   | Maximum size of the decoded untrusted `body`, from 1 through 1,048,576 bytes. The whole HTTP envelope has a slightly larger hard cap.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `sidebar_groupings[]` | no | object[] | Complete saved-sidebar providers, independent of `ui.bundle`. At most 16; requires `min_kandev_version` at least `0.103.0` (unreleased). |
+| `sidebar_groupings[].id` | yes\* | string | Unique plugin-local ID matching the manifest ID grammar, at most 128 bytes. The plugin ID must also be at most 128 bytes when declaring a grouping. Saved identity is `plugin:<plugin-id>:<id>`. |
+| `sidebar_groupings[].label` | yes\* | string | Nonblank UTF-8 selector label, at most 256 bytes. |
+| `sidebar_groupings[].label_key` | no | string | Optional translation key, at most 256 bytes; `label` is the fallback. |
+| `sidebar_groupings[].action` | yes\* | string | Names a declared workspace-scoped action with authenticated access, not an admin action or public webhook. See [complete saved-sidebar groupings](plugins-authoring.md#complete-saved-sidebar-groupings) for the bounded snapshot contract. |
 | `repository_providers`             | no                                   | string[]                              | Provider IDs this plugin owns while active. An active provider can register native repository discovery/URL inspection and may supply transient Git credentials. Native first-use task creation requires a workspace-scoped `repositories.inspect` action; Kandev invokes the active owner on the server and validates its descriptor before persistence. Plugin-originated task creation must use the authenticated plugin task-create path so the plugin reauthorizes the descriptor before Host Tasks.Create. Duplicate ownership is rejected.                                                                                                                                |
+| `source_issue_providers`           | no                                   | string[]                              | Tracker provider IDs this plugin owns while active. Each ID is a lowercase identifier of at most 64 characters. `jira` and `linear` are reserved for the native integrations, and duplicate active ownership is rejected. Requires `runtime.type: binary`, `capabilities.api_read: ["source_issues"]`, `capabilities.api_write: ["source_issues"]`, and `min_kandev_version: "0.106.0"` or later. An owning plugin links a task to one of its issues with `LinkTaskSourceIssueExact`; the Host then dispatches capability reads, comments, transitions, and optional worklogs to that installation. See [source-issue providers](plugins-authoring.md#plugin-owned-source-issue-providers). |
 | `executor_providers[]`             | no                                   | object[]                              | Declares a remote executor provider implemented by the complete optional Go SDK interface. Requires `capabilities.executor_provider: true` and `runtime.type: binary`. See "Remote executor providers" below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `executor_providers[].key`         | yes\*                                | string                                | Unique lowercase provider key, matching `^[a-z][a-z0-9_-]{0,63}$`. Kandev forms the provider identity as `plugin:<plugin-id>:<key>`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `executor_providers[].display_name`| yes\*                                | string                                | Non-empty provider label, up to 100 characters.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
@@ -395,6 +423,12 @@ in release 0.99.0. A manifest that declares either surface must set
 Workspace-scoped agent tools first appear in release 0.100.0. A manifest that
 declares `agent_tools[].invocation_scope: workspace` must set
 `min_kandev_version: "0.100.0"` or later.
+
+Complete saved-sidebar grouping declarations require
+`min_kandev_version: "0.103.0"` or later. This is an unreleased compatibility
+floor: Stable 0.102.0 does not support the contract. Coordinate publication with
+a supporting Host release. Matching development hosts still validate the declared
+minimum even when their own version comparison is exempt.
 
 ### Static web app network origins
 
@@ -536,8 +570,8 @@ for provider operations, callbacks, connection leases, and cleanup behavior.
 ADR 0047). Recognized resource values include `tasks`, `sessions`, `messages`,
 `interactions`, `workspaces`, `workflows`, `agent_profiles`, `executor_profiles`,
 `repositories`, `managed_agent_conversations`, `automations`, `task_inbox`, `task_directives`,
-`task_relations`, `task_transitions`, `change_requests`, `source_issues`, or
-`usage`. Declaring a resource grants
+`task_relations`, `task_transitions`, `change_requests`, `source_issues`, `usage`, or
+`session_turns`. Declaring a resource grants
 the matching `Host` accessor, the optional
 `pluginsdk.ExecutorProfiles(host)` extension, or the exact managed conversation
 reader. Exact workspace observations use `pluginsdk.HostExactQueries(host)` and
@@ -545,7 +579,10 @@ also require a matching workspace grant such as `host.v2.read:tasks` or
 `host.v2.read:usage`. Automation history reads use
 `pluginsdk.HostAutomationHistory(host)` and require the
 `host.v2.read:automations` grant; the `automations` resource covers definitions
-and retained run observations, not only managed-conversation schedules. The
+and retained run observations, not only managed-conversation schedules. Session
+turn timing reads use `pluginsdk.HostSessionTurns(host)` and require the
+`host.v2.read:session_turns` grant; the `session_turns` resource exposes only
+retained agent turn timestamps for one task or session. The
 Host advertises per-method support and authorization;
 an RPC present in the protocol does not mean that every host has its data source.
 See [Authoring a plugin](plugins-authoring.md). Calling an accessor or exact
@@ -569,17 +606,24 @@ Only declare the resources the plugin uses. Each exact query also requires its
 separate workspace approval; the manifest declaration alone does not grant
 access.
 `capabilities.api_write` accepts `tasks`, `messages`, `workspaces`, `workflows`,
-`repositories`, `execution`, `interactions`, `managed_agent_conversations`,
-`automations`, `source_issues`, and `managed_agent_tools`.
+`repositories`, `execution`, `interactions`, `human_responses`,
+`managed_agent_conversations`, `automations`, `source_issues`, and
+`managed_agent_tools`.
 `tasks` enables `Host.Tasks().Create` and `.Update`; `messages` enables
-`Host.Messages().Send`; `execution` enables exact run, stop, recovery, session
-mode, and pending-transition commands, subject to its workspace grant.
+`Host.Messages().Send`; `execution` enables exact run, stop, turn
+cancellation, recovery, session mode, and pending-transition commands,
+subject to its workspace grant.
 `workspaces`, `workflows`, and `repositories` enable typed workspace
 administration commands, subject to their separate Host v2 workspace grants.
 `interactions` enables exact responses subject to a separate human response
 receipt from an authenticated user with session-control access. The legacy v1
 interaction response methods return `PermissionDenied` because they cannot
-carry that receipt or an observed revision. `managed_agent_conversations`
+carry that receipt or an observed revision. `human_responses`, with the separate
+`host.v2.write:human_responses` workspace grant, lets the plugin redeem account
+link codes (`LinkExternalIdentity`) and request receipts for the Kandev user
+linked to an external account (`RequestHumanResponseReceipt`);
+the settings page of a plugin that declares it shows a "Linked chat accounts"
+card. `managed_agent_conversations`
 enables exact lifecycle, enqueue, cancellation, and immediate-dispatch writes,
 subject to its workspace grant. `automations` enables exact managed-conversation
 schedule reads and mutations, and automation history reads, subject to their
@@ -606,12 +650,14 @@ automatically.
 
 `messages` reads historical **conversation content** (`Messages().List`):
 one user/agent message per row (`id`, `session_id`, `task_id`, `turn_id`,
-`author_type`, `content`, `type`, `created_at`), filterable by session ids,
-task ids, a `created_at` time range (`since` inclusive / `until` exclusive,
-RFC3339), and message `types`. Content is sanitized; kandev-injected
-`<kandev-system>` blocks are stripped, exactly like the `message.added` bus
-event, so raw system prompts are never exposed. `author_type` is `user` or
-`agent` (there is no `system` author).
+`author_type`, `content`, `type`, `created_at`, `source`), filterable by
+session ids, task ids, a `created_at` time range (`since` inclusive / `until`
+exclusive, RFC3339), and message `types`. Content is sanitized;
+kandev-injected `<kandev-system>` blocks are stripped, so raw system prompts
+are never exposed through this read. `author_type` is `user` or `agent`
+(there is no `system` author). `source` is the message's persisted
+provenance, for example `plugin:<id>` on a message a plugin sent, and is empty
+when none was recorded. No other message metadata is exposed.
 
 ## Config schema validation and secret fields
 
@@ -647,6 +693,20 @@ persisting:
 - `title` is read by the settings-page renderer as a display label
   override for the property (falling back to the property name); it has no
   backend validation effect.
+
+Use `x-kandev-settings` at the root of `config_schema` to arrange the installation form.
+
+```yaml
+x-kandev-settings:
+  order: [warn_threshold, high_threshold, command]
+  advanced: [command]
+```
+
+`order` lists properties to show first, in order. Other properties follow
+in the normal form order. `advanced` lists optional properties to place
+under a collapsed **Advanced** disclosure. Required fields stay visible.
+Older hosts show all properties in their flat form. The hint affects
+presentation only.
 
 The plugin process itself always sees real, unmasked values (secrets
 included) via the `GetConfig` Host RPC; masking only applies to the
@@ -717,6 +777,12 @@ here.
 
 > Event list current as of 2026-07-16; regenerate from
 > `apps/backend/internal/events/types.go` if this page drifts from the code.
+
+`message.*` event payloads are the bus payloads that the native chat UI
+consumes. Their `content` is stripped of `<kandev-system>` blocks, but a
+payload may also include `raw_content` with the unstripped content, and then
+`metadata.has_hidden_prompts` is `true`. A plugin that must not handle system
+content reads only `content`, or reads messages through `Messages().List`.
 
 ## Runtime-managed fields (do not author these)
 
@@ -852,3 +918,14 @@ admitted but unclaimed runs before removing receipts.
 The displayed webhook URL uses the configured backend origin. For live Bitbucket
 delivery, expose that endpoint through an address reachable from your Bitbucket
 installation; a local development address alone is not externally reachable.
+
+### File viewer declarations
+
+`ui.file_viewers` declares up to 16 native viewers. Each entry has a unique local
+`id`, a `title`, and 1 to 32 unique `extensions`. Extension values use lowercase
+ASCII without a leading period: `[a-z0-9][a-z0-9_-]{0,31}`. Wildcards, paths, MIME
+guesses, and duplicate values are rejected. A UI bundle is required.
+
+Runtime `registerFileViewer({ id, Component })` must match a declaration. The host
+owns selection, byte delivery, external-file consent, and lifecycle cleanup.
+See [File viewer plugins](plugins-authoring.md#file-viewer-plugins).

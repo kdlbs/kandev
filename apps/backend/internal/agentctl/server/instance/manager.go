@@ -20,6 +20,7 @@ import (
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/common/mcpurl"
 	"github.com/kandev/kandev/internal/common/netutil"
+	"github.com/kandev/kandev/internal/common/ownershipperiod"
 	systemmetrics "github.com/kandev/kandev/internal/system/metrics"
 	"github.com/kandev/kandev/pkg/agent"
 	"go.uber.org/zap"
@@ -34,6 +35,9 @@ const instanceHTTPShutdownGrace = 250 * time.Millisecond
 // Callers get a clear refusal instead of an instance that the shutdown sequence
 // has already walked past and will never stop.
 var ErrManagerShuttingDown = errors.New("instance manager is shutting down")
+
+// ErrInstanceBusy means idle reclaim left the instance available.
+var ErrInstanceBusy = errors.New("instance has workspace work")
 
 // Manager manages multiple agent instances.
 // It handles creation, tracking, and removal of agent instances,
@@ -214,9 +218,10 @@ func (m *Manager) CreateInstance(ctx context.Context, req *CreateRequest) (*Crea
 		zap.String("workspace", req.WorkspacePath))
 
 	return &CreateResponse{
-		ID:              inst.ID,
-		Port:            inst.Port,
-		ScopedMCPRoutes: inst.ScopedMCPRoutes,
+		ID:                 inst.ID,
+		Port:               inst.Port,
+		ScopedMCPRoutes:    inst.ScopedMCPRoutes,
+		ScopedInstanceAuth: inst.ScopedInstanceAuth,
 	}, nil
 }
 
@@ -249,7 +254,16 @@ func (m *Manager) admitCreate(ctx context.Context, req *CreateRequest) (*createA
 		return nil, fmt.Errorf("create instance abandoned while queued: %w", err)
 	}
 
-	agentEnv, err := config.CollectInstanceAgentEnvWithError(req.Env)
+	agentEnv, err := config.CollectInstanceAgentEnvWithPolicy(req.Env, config.InstanceAgentEnvPolicy{
+		AuthMode:               req.AgentAuthMode,
+		AuthModeExplicit:       req.AgentAuthModeExplicit,
+		AgentType:              req.AgentType,
+		ProviderEnvKeys:        req.AgentProviderEnvKeys,
+		ProviderEnvKeyPrefixes: req.AgentProviderEnvKeyPrefixes,
+		ControllerEnvKeys:      mapKeys(req.Env),
+		ControllerEnv:          req.Env,
+		CopilotGitIsolated:     req.AgentAuthMode == "executor" && req.AgentType == "copilot-acp",
+	})
 	if err != nil {
 		return nil, fmt.Errorf("prepare agent environment: %w", err)
 	}
@@ -320,6 +334,10 @@ func (m *Manager) startInstance(ctx context.Context, admission *createAdmission,
 			return nil, nil, nil, fmt.Errorf("instance %s delivery journal unavailable: %w", id, journalErr)
 		}
 	}
+	if req.OfflineBudget > 0 {
+		procMgr.StartOfflineBudget(req.OfflineBudget)
+		m.warnBudgetExceedsReapers(id, req.OfflineBudget)
+	}
 	// Wire retained-outcome recording (AC-EXECUTORS-SURVIVAL-004) before
 	// anything that could reach Start(): this manager satisfies
 	// process.TurnOutcomeRecorder via RetainTurnOutcome, and nothing can start
@@ -345,23 +363,34 @@ func (m *Manager) startInstance(ctx context.Context, admission *createAdmission,
 
 	// Create instance up-front so the activity middleware can reference it.
 	inst := &Instance{
-		ID:              id,
-		ScopedMCPRoutes: instanceCfg.ScopedMCPRoutes,
-		Port:            port,
-		lease:           bundle.lease,
-		Status:          "running",
-		WorkspacePath:   req.WorkspacePath,
-		AgentCommand:    agentCmd,
-		Env:             req.Env,
-		CreatedAt:       time.Now(),
-		SessionID:       req.SessionID,
-		TaskID:          req.TaskID,
-		manager:         procMgr,
-		listenerDone:    make(chan struct{}),
+		ID:                 id,
+		ScopedMCPRoutes:    instanceCfg.ScopedMCPRoutes,
+		ScopedInstanceAuth: instanceCfg.ScopedInstanceAuth,
+		Port:               port,
+		lease:              bundle.lease,
+		Status:             "running",
+		WorkspacePath:      req.WorkspacePath,
+		AgentCommand:       agentCmd,
+		Env:                req.Env,
+		CreatedAt:          time.Now(),
+		SessionID:          req.SessionID,
+		TaskID:             req.TaskID,
+		manager:            procMgr,
+		listenerDone:       make(chan struct{}),
 	}
 	inst.MarkActivity()
 
 	handler := activityMiddleware(inst)(m.buildHTTPHandler(instanceCfg, procMgr))
+	if proxy := procMgr.LLMProxy(); proxy != nil {
+		proxy.SetActivityHook(inst.MarkActivity)
+		if err := procMgr.RegisterInstanceCleanupHook(func() error {
+			closeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			return proxy.Close(closeCtx)
+		}); err != nil {
+			return nil, nil, nil, err
+		}
+	}
 	return inst, handler, instanceCfg, nil
 }
 
@@ -384,16 +413,33 @@ func (m *Manager) publishInstance(ctx context.Context, inst *Instance, bundle *p
 	return nil
 }
 
+func mapKeys(values map[string]string) []string {
+	keys := make([]string, 0, len(values))
+	for key := range values {
+		keys = append(keys, key)
+	}
+	return keys
+}
+
 func (m *Manager) buildInstanceOverrides(id string, req *CreateRequest, agentCmd string, agentEnv []string) *config.InstanceOverrides {
 	autoStart := req.AutoStart
 	return &config.InstanceOverrides{
 		InstanceID:                   id,
 		ScopedMCPRoutes:              req.ScopedMCPRoutes,
+		ScopedInstanceAuth:           req.ScopedInstanceAuth,
 		Protocol:                     agent.Protocol(req.Protocol),
 		AgentCommand:                 agentCmd,
 		WorkDir:                      req.WorkspacePath,
 		AutoStart:                    &autoStart,
 		Env:                          agentEnv,
+		AgentAuthMode:                req.AgentAuthMode,
+		AgentAuthModeExplicit:        req.AgentAuthModeExplicit,
+		AgentProviderEnvKeys:         req.AgentProviderEnvKeys,
+		AgentProviderEnvKeyPrefixes:  req.AgentProviderEnvKeyPrefixes,
+		ControllerEnvKeys:            mapKeys(req.Env),
+		ControllerEnv:                req.Env,
+		DestinationEnv:               config.CollectDestinationAgentEnv(),
+		CopilotGitIsolated:           req.AgentAuthMode == "executor" && req.AgentType == "copilot-acp",
 		AutoApprovePermissions:       req.AutoApprovePermissions,
 		AgentType:                    req.AgentType,
 		McpServers:                   m.buildMcpServerConfigs(req.McpServers),
@@ -425,6 +471,7 @@ func (m *Manager) buildInstanceOverrides(id string, req *CreateRequest, agentCmd
 		DeliveryHarnessGeneration:    req.DeliveryHarnessGeneration,
 		OpenCodePluginRuntime:        req.OpenCodePluginRuntime,
 		ManagedRuntimeInstallContext: req.ManagedRuntimeInstallContext,
+		LLMProxy:                     req.LLMProxy,
 	}
 }
 
@@ -687,28 +734,39 @@ func (m *Manager) StopInstance(ctx context.Context, id string) error {
 }
 
 func (m *Manager) stopInstance(ctx context.Context, id string, inst *Instance) error {
+	return m.stopInstanceWithAdmission(ctx, id, inst, false)
+}
+
+// ReclaimIdleInstance stops only the observed instance after closing idle admission.
+func (m *Manager) ReclaimIdleInstance(ctx context.Context, inst *Instance) error {
+	return m.stopInstanceWithAdmission(ctx, inst.ID, inst, true)
+}
+
+func (m *Manager) stopInstanceWithAdmission(ctx context.Context, id string, inst *Instance, idleOnly bool) error {
 	inst.stopMu.Lock()
 	defer inst.stopMu.Unlock()
 
-	// A concurrent successful stop may have removed the instance while this
-	// caller waited for the per-instance teardown lock.
-	m.mu.Lock()
-	current, exists := m.instances[id]
-	if !exists {
-		alreadyStopped := inst.portReleased
-		m.mu.Unlock()
-		if !alreadyStopped {
-			return fmt.Errorf("instance %s not found", id)
-		}
+	stopping, alreadyStopped, err := m.inspectStopTarget(id, inst)
+	if err != nil {
+		return err
+	}
+	if alreadyStopped {
 		m.logger.Debug("StopInstance already completed", zap.String("instance_id", id))
 		return nil
 	}
-	if current != inst {
-		m.mu.Unlock()
-		return fmt.Errorf("instance %s not found", id)
+	if idleOnly && !stopping {
+		if err := closeIdleInstanceAdmission(inst); err != nil {
+			return err
+		}
 	}
-	inst.setStatus("stopping")
-	m.mu.Unlock()
+	alreadyStopped, err = m.publishInstanceStopping(id, inst)
+	if err != nil {
+		return err
+	}
+	if alreadyStopped {
+		m.logger.Debug("StopInstance already completed", zap.String("instance_id", id))
+		return nil
+	}
 
 	m.logger.Debug("stopping instance", zap.String("instance_id", id))
 	if inst.manager != nil {
@@ -732,11 +790,65 @@ func (m *Manager) stopInstance(ctx context.Context, id string, inst *Instance) e
 		}
 	}
 
-	stopErr := errors.Join(httpStopErr, processStopErr)
-	if httpStopErr != nil || processStopErr != nil {
+	if stopErr := errors.Join(httpStopErr, processStopErr); stopErr != nil {
 		return stopErr
 	}
 
+	m.releaseStoppedInstance(id, inst)
+	return nil
+}
+
+func (m *Manager) inspectStopTarget(id string, inst *Instance) (bool, bool, error) {
+	// A concurrent successful stop may have removed the instance while this
+	// caller waited for the per-instance teardown lock.
+	m.mu.RLock()
+	current, exists := m.instances[id]
+	alreadyStopped := inst.portReleased
+	m.mu.RUnlock()
+	if !exists {
+		if !alreadyStopped {
+			return false, false, fmt.Errorf("instance %s not found", id)
+		}
+		return false, true, nil
+	}
+	if current != inst {
+		return false, false, fmt.Errorf("instance %s not found", id)
+	}
+	inst.statusMu.RLock()
+	stopping := inst.Status == "stopping"
+	inst.statusMu.RUnlock()
+	return stopping, false, nil
+}
+
+func closeIdleInstanceAdmission(inst *Instance) error {
+	admission, ok := inst.manager.(interface{ CloseAdmissionIfIdle() bool })
+	if !ok || !admission.CloseAdmissionIfIdle() {
+		return ErrInstanceBusy
+	}
+	return nil
+}
+
+func (m *Manager) publishInstanceStopping(id string, inst *Instance) (bool, error) {
+	// The per-instance stop lock keeps this entry stable while the idle check
+	// runs outside the registry lock. Revalidate before publishing the state
+	// transition so unrelated instance operations never wait for process-level
+	// idleness checks.
+	m.mu.Lock()
+	current, exists := m.instances[id]
+	if !exists || current != inst {
+		alreadyStopped := inst.portReleased
+		m.mu.Unlock()
+		if !exists && alreadyStopped {
+			return true, nil
+		}
+		return false, fmt.Errorf("instance %s not found", id)
+	}
+	inst.setStatus("stopping")
+	m.mu.Unlock()
+	return false, nil
+}
+
+func (m *Manager) releaseStoppedInstance(id string, inst *Instance) {
 	m.logger.Debug("StopInstance: releasing port",
 		zap.String("instance_id", id),
 		zap.Int("port", inst.Port))
@@ -745,16 +857,12 @@ func (m *Manager) stopInstance(ctx context.Context, id string, inst *Instance) e
 		m.portAlloc.Release(inst.lease)
 		inst.portReleased = true
 	}
-	if stopErr == nil {
-		delete(m.instances, id)
-	}
+	delete(m.instances, id)
 	m.mu.Unlock()
 
 	m.logger.Info("StopInstance completed",
 		zap.String("instance_id", id),
 		zap.Int("port", inst.Port))
-
-	return stopErr
 }
 
 type instanceHTTPServer interface {
@@ -855,4 +963,21 @@ func (m *Manager) stopReaperOnce() {
 		close(m.reaperStop)
 	})
 	m.reaperWG.Wait()
+}
+
+// warnBudgetExceedsReapers logs when the offline budget cannot elapse before
+// the unowned or idle reaper ends the instance. The unowned reaper runs only
+// when agent survival is enabled, so the unowned check is gated on it.
+func (m *Manager) warnBudgetExceedsReapers(id string, budget time.Duration) {
+	if m.config.AgentSurvivalEnabled {
+		unowned, _ := ownershipperiod.Resolve(m.config.UnownedPeriod, m.config.IdleTimeout)
+		if budget >= unowned {
+			m.logger.Warn("offline budget is not shorter than the unowned period; the instance may be reaped first",
+				zap.String("instance_id", id), zap.Duration("offline_budget", budget), zap.Duration("unowned_period", unowned))
+		}
+	}
+	if m.config.IdleTimeout > 0 && budget >= m.config.IdleTimeout {
+		m.logger.Warn("offline budget is not shorter than the idle timeout; the instance may be reaped first",
+			zap.String("instance_id", id), zap.Duration("offline_budget", budget), zap.Duration("idle_timeout", m.config.IdleTimeout))
+	}
 }

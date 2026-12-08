@@ -413,6 +413,9 @@ var (
 	ErrRepositoryReadOnly        = errors.New("repository workspace is read-only")
 	ErrInvalidExecutorConfig     = errors.New("invalid executor config")
 	ErrExecutorProfileInUse      = errors.New("executor profile is referenced by a retained environment")
+	// ErrExecutorProfileProxyUpstreamForbidden gates the reserved proxy
+	// upstream key at profile save. Only server routes may select an upstream.
+	ErrExecutorProfileProxyUpstreamForbidden = errors.New("profile proxy upstream overrides are prohibited; only server routes may select an upstream")
 	// Workspace-source sentinels are the service boundary consumed by the HTTP
 	// and MCP adapters. Keep categories stable rather than making callers parse
 	// a validation or runtime error string.
@@ -487,6 +490,7 @@ type Service struct {
 	unitReach                       UnitReachResolver
 	userOrgs                        func(ctx context.Context, userID string) (string, error)
 	tasks                           repository.TaskRepository
+	sidebarGroupingResolver         sidebarGroupingResolver
 	taskRepos                       repository.TaskRepoRepository
 	workspaceFolders                repository.TaskWorkspaceFolderRepository
 	workflows                       repository.WorkflowRepository
@@ -507,6 +511,8 @@ type Service struct {
 	executors                       repository.ExecutorRepository
 	executorProviderCatalog         models.ExecutorProviderCatalog
 	executorProviderCatalogMu       sync.Mutex
+	llmProxyRouteValidator          LLMProxyRouteValidator
+	llmProxyHandleValidator         LLMProxyHandleValidator
 	environments                    repository.EnvironmentRepository
 	taskEnvironments                repository.TaskEnvironmentRepository
 	reviews                         repository.ReviewRepository
@@ -524,6 +530,7 @@ type Service struct {
 	agentProfileExecutorValidator   AgentProfileExecutorValidator
 	workspacePolicyAttacher         WorkspacePolicyAttacher
 	projectRepositorySourceReader   ProjectRepositorySourceReader
+	projectWorkspaceReader          ProjectWorkspaceReader
 	autoArchiveCoordinator          AutoArchiveCoordinator
 	workflowTaskArchiveCoordinator  WorkflowTaskArchiveCoordinator
 	taskLifecycleCoordinator        TaskLifecycleCoordinator
@@ -584,6 +591,10 @@ type Service struct {
 	wsGroupMembership               WorkspaceGroupMembershipReader
 	executorCapabilityProber        ExecutorCapabilityProber
 	checkoutCredentialPolicy        func(context.Context, string) (bool, error)
+	automationCredentialRunAccess   AutomationCredentialRunAccessChecker
+	automationCredentialRunUse      AutomationCredentialRunAccessChecker
+	automationCredentialRunCreator  AutomationCredentialRunCreatorLookup
+	sharedSecretUse                 SharedSecretUseChecker
 	sshTaskDirReclaimer             SSHTaskDirReclaimer
 	// orphanReapHostSnapshotter and orphanReapVerifier back the reap phase's
 	// host process detection. Nil selects the real platform implementation
@@ -604,6 +615,7 @@ type Service struct {
 	stallNotifiedSessions          map[string]map[string]struct{}
 	remoteBranchLister             RemoteBranchLister
 	repositorySelectionResolver    RepositorySelectionResolver
+	pluginInsecureHTTPPolicy       func(string) bool
 	gitLabRepositoryOriginVerifier GitLabRepositoryOriginVerifier
 	gitHubRepositoryOriginVerifier GitHubRepositoryOriginVerifier
 	repoCloneLocation              RepoCloneLocation
@@ -612,6 +624,8 @@ type Service struct {
 	comments                       CommentRepository
 	taskStateActivity              TaskStateActivityLogger
 	secretStore                    secrets.SecretStore
+	orgSecrets                     OrgSecretAuthority
+	taskSecretUse                  TaskSecretUseChecker
 	workspaceSecretDeleter         WorkspaceSecretDeleter
 	baseBranchPusher               AgentBaseBranchPusher
 	comparisonTargetPusher         AgentComparisonTargetPusher
@@ -784,6 +798,12 @@ func (s *Service) SetWorkspacePolicyAttacher(attacher WorkspacePolicyAttacher) {
 // lookup used when a root task omits its repository selection.
 func (s *Service) SetProjectRepositorySourceReader(reader ProjectRepositorySourceReader) {
 	s.projectRepositorySourceReader = reader
+}
+
+// SetProjectWorkspaceReader wires Office project membership validation for
+// task creation paths that explicitly select a project.
+func (s *Service) SetProjectWorkspaceReader(reader ProjectWorkspaceReader) {
+	s.projectWorkspaceReader = reader
 }
 
 // SetTaskLifecycleCoordinator installs the canonical destructive task
@@ -1183,6 +1203,19 @@ func (s *Service) SetRemoteBranchLister(lister RemoteBranchLister) {
 // plugin selections fail closed when it is not wired.
 func (s *Service) SetRepositorySelectionResolver(resolver RepositorySelectionResolver) {
 	s.repositorySelectionResolver = resolver
+}
+
+// SetPluginInsecureHTTPPolicy wires the live, read-only per-provider opt-in
+// policy owned by the plugin service. A nil policy means HTTPS-only.
+func (s *Service) SetPluginInsecureHTTPPolicy(policy func(string) bool) {
+	s.pluginInsecureHTTPPolicy = policy
+}
+
+func (s *Service) allowsInsecureHTTPForProvider(providerID string) bool {
+	if s.pluginInsecureHTTPPolicy == nil {
+		return false
+	}
+	return s.pluginInsecureHTTPPolicy(providerID)
 }
 
 // RepoCloneLocation reports the base path the orchestrator clones repos into

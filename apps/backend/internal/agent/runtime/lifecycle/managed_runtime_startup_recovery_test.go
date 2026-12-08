@@ -238,15 +238,37 @@ func TestManagedRuntimeStartupFailureMetadataIsPublished(t *testing.T) {
 
 func TestManagedStartupRecoveryParentDeadlinePreventsReplacement(t *testing.T) {
 	mgr, execution, mock, agentConfig := newManagedRuntimeRetryFixture(t, false)
-	mgr.startupRecoveryDelay = func() time.Duration { return managedRuntimeStartupBackoff }
-	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Millisecond)
-	defer cancel()
-
-	attempted, err := mgr.retryManagedRuntimeStartup(
-		ctx, execution, managedACPInitializeFailure("ACP initialize failed"), agentConfig, "", nil, nil,
-	)
-	if attempted || !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("recovery result = (%v, %v), want no replacement before parent deadline", attempted, err)
+	ctx, cancel := context.WithCancelCause(context.Background())
+	defer cancel(context.Canceled)
+	delaySelected := make(chan struct{})
+	mgr.startupRecoveryDelay = func() time.Duration {
+		close(delaySelected)
+		return time.Hour
+	}
+	type result struct {
+		attempted bool
+		err       error
+	}
+	done := make(chan result, 1)
+	go func() {
+		attempted, err := mgr.retryManagedRuntimeStartup(
+			ctx, execution, managedACPInitializeFailure("ACP initialize failed"), agentConfig, "", nil, nil,
+		)
+		done <- result{attempted: attempted, err: err}
+	}()
+	select {
+	case <-delaySelected:
+	case <-time.After(time.Second):
+		t.Fatal("recovery did not reach its backoff")
+	}
+	cancel(context.DeadlineExceeded)
+	select {
+	case got := <-done:
+		if got.attempted || !errors.Is(got.err, context.DeadlineExceeded) {
+			t.Fatalf("recovery result = (%v, %v), want no replacement after parent deadline", got.attempted, got.err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("recovery did not stop after parent deadline")
 	}
 	if got := mock.getHTTPActions(); !slices.Equal(got, []string{"stop"}) {
 		t.Fatalf("HTTP actions = %#v, want confirmed stop only", got)
@@ -505,6 +527,19 @@ func TestManagedStartupRecoveryRetriesTransientNpmAndSilentExit(t *testing.T) {
 			stderr: []string{
 				"npm error code ETARGET",
 				"npm error notarget No matching version found for opencode-ai@1.2.3.",
+			},
+			wantOnline: true,
+		},
+		{
+			name: "dependency ETARGET switches metadata online",
+			evidence: &agentctltypes.ManagedStartupEvidence{
+				ProcessGeneration: 1, ExitDisposition: agentctltypes.ManagedStartupExitOrdinary,
+				ExitCode: &exitCode, NPMCode: "ETARGET", CollectionComplete: true,
+				NPMDiagnosticPresent: true, NPMDiagnosticComplete: true,
+			},
+			stderr: []string{
+				"npm error code ETARGET",
+				"npm error notarget No matching version found for @anthropic-ai/claude-agent-sdk@0.3.328.",
 			},
 			wantOnline: true,
 		},

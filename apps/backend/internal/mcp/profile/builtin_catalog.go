@@ -55,6 +55,7 @@ var builtinToolPackages = map[string]PackageID{
 	"restore_task_plan_revision_kandev":             PackageCore,
 	"set_canvas_state_kandev":                       PackageCore,
 	"set_task_title_kandev":                         PackageCore,
+	"post_message_kandev":                           PackageCore,
 	"spawn_session_kandev":                          PackageCore,
 	"step_complete_kandev":                          PackageCore,
 	"stop_task_kandev":                              PackageCore,

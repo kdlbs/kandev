@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/coder/acp-go-sdk"
-	"github.com/kandev/kandev/internal/agentctl/acpcompat"
 	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
@@ -19,6 +18,8 @@ import (
 )
 
 const maxNativeAttachmentBytes int64 = 8 << 20
+
+const claudeCancelQueueDrainTimeout = 250 * time.Millisecond
 
 // Prompt sends a prompt to the agent.
 // If pending context is set (from SetPendingContext), it will be prepended to the message.
@@ -31,7 +32,7 @@ func (a *Adapter) Prompt(
 	promptGeneration uint64,
 ) error {
 	// A user prompt always targets the current session, so it is not pinned.
-	return a.sendPrompt(ctx, message, attachments, "", promptGeneration, false)
+	return a.sendPrompt(ctx, message, attachments, "", promptGeneration, false, "")
 }
 
 // SupportsSteering reports whether this adapter can deliver a prompt into a turn
@@ -60,7 +61,7 @@ func (a *Adapter) PromptSteer(
 	attachments []v1.MessageAttachment,
 	promptGeneration uint64,
 ) error {
-	return a.sendPrompt(ctx, message, attachments, "", promptGeneration, true)
+	return a.sendPrompt(ctx, message, attachments, "", promptGeneration, true, "")
 }
 
 // sendPrompt serializes session/prompt calls through promptGate and sends one
@@ -78,6 +79,7 @@ func (a *Adapter) sendPrompt(
 	expectSession string,
 	promptGeneration uint64,
 	steer bool,
+	syntheticReason string,
 ) error {
 	// Validate attachments before a steer can transfer the generating turn.
 	contentBlocks, contentErr := a.buildPromptContentBlocks(message, attachments)
@@ -118,8 +120,9 @@ func (a *Adapter) sendPrompt(
 	// must not consume pendingContext reserved for the next user prompt (e.g.
 	// fork_session resume context).
 	drop := expectSession != "" && (closed || sessionID != expectSession)
+	fenced := conn != nil && a.nativeRetryFencedConn == conn && a.nativeRetryFencedSessionID == sessionID
 	var pendingContext string
-	if !drop && expectSession == "" {
+	if !drop && !fenced && expectSession == "" {
 		pendingContext = a.pendingContext
 		a.pendingContext = "" // Clear after use
 	}
@@ -133,6 +136,10 @@ func (a *Adapter) sendPrompt(
 		return nil
 	}
 
+	if fenced {
+		return errNativeRetrySessionFenced
+	}
+
 	if conn == nil {
 		return fmt.Errorf("adapter not initialized")
 	}
@@ -144,6 +151,12 @@ func (a *Adapter) sendPrompt(
 		a.logger.Info("injecting resume context into prompt",
 			zap.String("session_id", sessionID),
 			zap.Int("context_length", len(pendingContext)))
+	}
+	if humanPrompt && pendingContext == "" && len(attachments) == 0 {
+		tracker := a.configurationCommandForPrompt(sessionID, message, promptGeneration)
+		turn.evidenceMu.Lock()
+		turn.configurationCommand = tracker
+		turn.evidenceMu.Unlock()
 	}
 	a.beginPromptTurn(sessionID)
 	// Every prompt-ending path must close the honest inspection window for a
@@ -173,11 +186,16 @@ func (a *Adapter) sendPrompt(
 	a.mu.Lock()
 	wasLoading := a.isLoadingSession
 	a.isLoadingSession = false
+	a.loadingSessionID = ""
+	trackCopilotInterruption := a.activateCopilotInterruptionPromptIfLoadedLocked(sessionID, promptGeneration)
 	a.mu.Unlock()
 
 	if wasLoading {
 		a.logger.Info("cleared session load suppression flag before sending new prompt",
 			zap.String("session_id", sessionID))
+	}
+	if trackCopilotInterruption {
+		defer a.finishCopilotInterruptionPrompt(sessionID, promptGeneration)
 	}
 
 	a.logger.Info("sending prompt",
@@ -192,6 +210,8 @@ func (a *Adapter) sendPrompt(
 
 	var resp acp.PromptResponse
 	var err error
+	monitorReaderPrompt := a.beginClaudeMonitorPrompt(sessionID)
+	defer a.endClaudeMonitorPrompt(sessionID, monitorReaderPrompt)
 	go func() {
 		defer close(turn.rpcDone)
 		resp, err = conn.Prompt(traceCtx, acp.PromptRequest{
@@ -200,7 +220,18 @@ func (a *Adapter) sendPrompt(
 		})
 	}()
 
-	if waitErr := a.waitForPromptRPCAfterUserCancel(turn, sessionID); waitErr != nil {
+	var nativeRetryTimeout *nativeRetryNotice
+	onRetryTimeout := func(n nativeRetryNotice) error {
+		var waitErr error
+		nativeRetryTimeout, waitErr = a.settleNativeRetry(traceCtx, conn, sessionID, turn, n)
+		return waitErr
+	}
+	if waitErr := a.waitForPromptRPCAfterUserCancel(turn, sessionID, onRetryTimeout); waitErr != nil {
+		if errors.Is(waitErr, ErrTurnCancelNotAcknowledged) {
+			a.fenceNativeRetrySession(conn, sessionID)
+			a.markQuotaNoticeSessionAmbiguous(sessionID)
+			turn.endTurn(waitErr)
+		}
 		promptSpan.RecordError(waitErr)
 		promptSpan.End()
 		a.clearPromptTraceCtx(turn)
@@ -213,7 +244,7 @@ func (a *Adapter) sendPrompt(
 	a.clearPromptTraceCtx(turn)
 	stopReason := ""
 	if err != nil {
-		promptSpan.RecordError(err)
+		promptSpan.RecordError(a.promptErrorForTrace(err))
 	} else {
 		stopReason = string(resp.StopReason)
 		promptSpan.SetAttributes(attribute.String("stop_reason", stopReason))
@@ -224,7 +255,12 @@ func (a *Adapter) sendPrompt(
 		a.logger.Debug("suppressing completion from handed-off prompt RPC",
 			zap.String("session_id", sessionID),
 			zap.Uint64("prompt_generation", promptGeneration),
-			zap.Error(err))
+			zap.Error(a.promptErrorForTrace(err)))
+		return nil
+	}
+	if nativeRetryTimeout != nil && nativeRetryCancellationAcknowledged(err, stopReason) &&
+		!turn.nativeRetryUserCancelled() {
+		a.emitNativeRetryFailure(conn, sessionID, turn, *nativeRetryTimeout)
 		return nil
 	}
 	if err != nil {
@@ -233,6 +269,7 @@ func (a *Adapter) sendPrompt(
 		// asynchronously. Drain it before returning the error so a diagnostic
 		// agent_message_chunk cannot be overtaken by the terminal failure event.
 		notificationsDrained := a.syncNotifQueue()
+		a.flushPromptQuotaNotice(turn, false)
 		if a.dialect.continuationError != nil && a.dialect.continuationError(err) {
 			if a.dialect.continuationSupportForError != nil {
 				if support := a.dialect.continuationSupportForError(err); support != "" {
@@ -246,6 +283,7 @@ func (a *Adapter) sendPrompt(
 			a.cancelAsyncTurnComplete(sessionID)
 			failure := AgentEvent{Type: streams.EventTypeError, SessionID: sessionID,
 				PromptGeneration: promptGeneration, Error: "peer disconnected before response", ContinuationSafety: snapshot,
+				Data: promptTerminalEventData(syntheticReason, nil),
 			}
 			if snapshot != nil {
 				failure.PromptFailureDisposition = a.promptFailureDisposition(
@@ -259,9 +297,14 @@ func (a *Adapter) sendPrompt(
 		disposition := a.promptFailureDisposition(
 			conn, sessionID, turn, promptGeneration, notificationsDrained,
 		)
+		if a.sendCursorPromptStreamClosedFailure(
+			sessionID, promptGeneration, turn, disposition, normalizedErr, syntheticReason,
+		) {
+			return nil
+		}
 		if providerError, ok := a.antigravityPromptProviderError(normalizedErr); ok && disposition != "" {
 			a.sendRetainedPromptError(
-				sessionID, promptGeneration, turn, notificationsDrained, disposition, providerError,
+				sessionID, promptGeneration, turn, notificationsDrained, disposition, providerError, syntheticReason,
 			)
 			return nil
 		}
@@ -277,7 +320,7 @@ func (a *Adapter) sendPrompt(
 				if remote && disposition != "" {
 					mergeAllowlistedProviderErrorMetadata(providerError, err, a.agentID, "")
 					a.sendRetainedPromptError(
-						sessionID, promptGeneration, turn, notificationsDrained, disposition, providerError,
+						sessionID, promptGeneration, turn, notificationsDrained, disposition, providerError, syntheticReason,
 					)
 					return nil
 				}
@@ -286,27 +329,27 @@ func (a *Adapter) sendPrompt(
 		}
 		if providerError, ok := a.retainedACPApplicationError(normalizedErr); ok && disposition != "" {
 			a.sendRetainedPromptError(
-				sessionID, promptGeneration, turn, notificationsDrained, disposition, providerError,
+				sessionID, promptGeneration, turn, notificationsDrained, disposition, providerError, syntheticReason,
 			)
 			return nil
 		}
 		return normalizedErr
 	}
 
-	// Drain queued ACP notifications before running the post-prompt sweeps and
+	// Drain queued ACP notifications before running post-prompt cleanup and
 	// the complete event. The worker (now async) may still hold final frames
 	// the agent emitted right before its prompt response — the final text
 	// chunk, the terminal monitor_end tool_call_update, the registration
 	// frame for a Monitor whose events haven't yet been routed. Without this
-	// barrier:
-	//   - cancelActiveToolCalls / sweepMonitorsOnPromptEnd race the worker
-	//     for activeToolCalls and activeMonitors. If the worker hasn't added
-	//     a Monitor yet when the sweep takes the map, subsequent monitor_event
-	//     text frames find no tracking and drop their events on the floor.
-	//   - The complete event emitted to updatesCh outruns the final text chunk,
+	// barrier, cancelPromptEndToolCalls could race the worker for active tool
+	// and Monitor state. A Monitor that has not registered yet cannot receive
+	// later monitor_event text frames. The complete event could also outrun the final text chunk,
 	//     so the downstream buffer flush yields empty and the turn persists as
 	//     had_output=false even when the agent did produce text.
 	notificationsDrained := a.syncNotifQueue()
+	if notificationsDrained && stopReason == string(acp.StopReasonCancelled) {
+		a.settleCursorShellWatchesForCancelledPrompt(sessionID, promptGeneration)
+	}
 	a.settleClaudeSubagents(sessionID, promptGeneration, stopReason, a.promptTurnWasHandedOff(turn))
 
 	// Cancel any tool calls still in-flight (e.g. a denied permission leaves the
@@ -319,15 +362,9 @@ func (a *Adapter) sendPrompt(
 	a.settleUnverifiedOpenCodeBackgroundWork(sessionID)
 	a.cancelPromptEndToolCalls(sessionID)
 
-	// Mark any tracked Monitors as ended. They live longer than a typical tool
-	// call (the script keeps running across model turns), so this sweep runs
-	// after `cancelActiveToolCalls` to give the Monitor card a clean terminal
-	// state when the parent prompt completes naturally.
-	a.sweepMonitorsOnPromptEnd(sessionID)
-
 	// Drop any Cursor `cursor/task` metadata for this session that never matched
 	// a subagent tool_call this turn.
-	a.sweepCursorTaskMetaOnPromptEnd(sessionID)
+	a.sweepCursorTaskMetaOnPromptEnd(sessionID, promptGeneration)
 
 	if antigravityBoundary != nil {
 		failure, unverified := a.checkAntigravityOutcome(antigravityBoundary, stopReason)
@@ -345,6 +382,7 @@ func (a *Adapter) sendPrompt(
 				SessionID:          sessionID,
 				PromptGeneration:   promptGeneration,
 				Error:              failure.message,
+				Data:               promptTerminalEventData(syntheticReason, nil),
 				ContinuationSafety: continuationSafety,
 				PromptFailureDisposition: a.promptFailureDisposition(
 					conn, sessionID, turn, promptGeneration, notificationsDrained,
@@ -356,30 +394,14 @@ func (a *Adapter) sendPrompt(
 	}
 
 	if cursorRetriable, safeMessage, occurredAt, identityComplete := turn.cursorRetriableFailureDetails(); cursorRetriable {
-		if occurredAt.IsZero() {
-			occurredAt = time.Now().UTC()
-		}
 		a.logger.Info("cursor prompt ended with retriable provider-error evidence",
 			zap.String("session_id", sessionID),
 			zap.Uint64("prompt_generation", promptGeneration))
-		a.cancelAsyncTurnComplete(sessionID)
-		a.sendUpdate(AgentEvent{
-			Type:               streams.EventTypeError,
-			SessionID:          sessionID,
-			PromptGeneration:   promptGeneration,
-			Error:              safeMessage,
-			ContinuationSafety: continuationSafety,
-			PromptFailureDisposition: a.promptFailureDisposition(
-				conn, sessionID, turn, promptGeneration, notificationsDrained,
-			),
-			ProviderError: &streams.ProviderError{
-				Source:                     streams.ProviderErrorSourceCursorACP,
-				ProviderID:                 acpcompat.CursorAgentID,
-				Message:                    safeMessage,
-				OccurredAt:                 occurredAt,
-				DiagnosticIdentityComplete: identityComplete,
-			},
-		})
+		disposition := a.promptFailureDisposition(conn, sessionID, turn, promptGeneration, notificationsDrained)
+		a.sendCursorTransportFailure(
+			sessionID, promptGeneration, continuationSafety, disposition, safeMessage, occurredAt, identityComplete,
+			syntheticReason,
+		)
 		return nil
 	}
 
@@ -394,6 +416,7 @@ func (a *Adapter) sendPrompt(
 			SessionID:            sessionID,
 			PromptGeneration:     promptGeneration,
 			Error:                safeMessage,
+			Data:                 promptTerminalEventData(syntheticReason, nil),
 			CapacityContinuation: capacityContinuation,
 			PromptFailureDisposition: a.promptFailureDisposition(
 				conn, sessionID, turn, promptGeneration, notificationsDrained,
@@ -406,6 +429,11 @@ func (a *Adapter) sendPrompt(
 			},
 		})
 		return nil
+	}
+
+	acceptQuotaNotice := notificationsDrained && stopReason == string(acp.StopReasonEndTurn) && context.Cause(traceCtx) == nil
+	if diagnostic := a.flushPromptQuotaNotice(turn, acceptQuotaNotice); diagnostic != nil {
+		return a.reportQuotaNotice(traceCtx, sessionID, promptGeneration, diagnostic)
 	}
 
 	// Emit complete event via the stream, including the StopReason from the agent.
@@ -434,12 +462,17 @@ func (a *Adapter) sendPrompt(
 		usage.ProviderReportedCostSubcents = costSubcents
 		usage.ProviderReportedCostPresent = true
 	}
+	var configurationResult *streams.ConfigurationCommandResult
+	if stopReason == string(acp.StopReasonEndTurn) {
+		configurationResult = a.configurationCommandResult(turn, sessionID)
+	}
 	a.sendUpdate(AgentEvent{
-		Type:             streams.EventTypeComplete,
-		SessionID:        sessionID,
-		PromptGeneration: promptGeneration,
-		Data:             map[string]any{"stop_reason": stopReason},
-		Usage:            usage,
+		Type:                       streams.EventTypeComplete,
+		SessionID:                  sessionID,
+		PromptGeneration:           promptGeneration,
+		Data:                       promptTerminalEventData(syntheticReason, map[string]any{"stop_reason": stopReason}),
+		ConfigurationCommandResult: configurationResult,
+		Usage:                      usage,
 	})
 
 	return nil
@@ -648,7 +681,7 @@ func (a *Adapter) fireWakeup(sessionID, prompt string) {
 		// wakeup waited on the prompt gate, sendPrompt drops it.
 		// Never a steer: a synthetic wakeup must stay serialized behind the owning
 		// prompt and must not consume a handoff meant for a human successor.
-		if err := a.sendPrompt(ctx, prompt, nil, sessionID, 0, false); err != nil {
+		if err := a.sendPrompt(ctx, prompt, nil, sessionID, 0, false, streams.SyntheticReasonScheduleWakeup); err != nil {
 			a.logger.Error("synthetic wakeup prompt failed",
 				zap.String("session_id", sessionID),
 				zap.Error(err))
@@ -715,22 +748,30 @@ func (a *Adapter) Cancel(ctx context.Context) error {
 
 	a.logger.Info("cancelling session", zap.String("session_id", sessionID))
 
-	// Settle retained launches whose provider cannot report a later outcome
-	// before the generic cancel sweep can turn them into cancelled tools.
+	if turn := a.currentPromptTurn(); turn != nil {
+		turn.quotaNoticeCancelled.Store(true)
+	}
 	a.prepareSessionCancel(sessionID)
-	// Mark all active tool calls as cancelled before sending cancel to agent.
-	a.cancelActiveToolCalls(sessionID)
+	name, version := a.connectedAgentIdentity()
+	orderedClaudeCleanup := verifiedClaudeTerminalBridge(a.agentID, name, version)
+	if !orderedClaudeCleanup {
+		a.cancelActiveToolCalls(sessionID)
+	}
 
-	if err := conn.Cancel(ctx, acp.CancelNotification{
+	cancelErr := conn.Cancel(ctx, acp.CancelNotification{
 		SessionId: acp.SessionId(sessionID),
-	}); err != nil {
-		span.RecordError(err)
+	})
+	if orderedClaudeCleanup {
+		a.waitForClaudeCancelCleanup(ctx, sessionID)
+	}
+	if cancelErr != nil {
+		span.RecordError(cancelErr)
 		// Still wake the in-flight prompt waiter so sendPrompt can exit within
 		// promptCancelJoinTimeout rather than blocking the gate forever. The
 		// timeout branch in waitForPromptRPCAfterUserCancel will cancel
 		// promptCtx if the agent never acknowledges.
 		a.signalPromptTurnAbort()
-		return err
+		return cancelErr
 	}
 
 	turn := a.signalPromptTurnAbort()
@@ -747,6 +788,16 @@ func (a *Adapter) Cancel(ctx context.Context) error {
 	return nil
 }
 
+func (a *Adapter) waitForClaudeCancelCleanup(ctx context.Context, sessionID string) {
+	drained := a.syncNotifQueueThenBounded(ctx, claudeCancelQueueDrainTimeout, func() {
+		a.cancelActiveToolCalls(sessionID)
+	})
+	if !drained {
+		a.logger.Warn("Claude cancellation cleanup remains queued behind ACP notifications",
+			zap.String("session_id", sessionID))
+	}
+}
+
 // prepareSessionCancel settles launches whose provider ends delivery with the
 // session. It runs before the generic cancel sweep so an identified launch
 // becomes unknown instead of a cancelled tool with running background work.
@@ -754,14 +805,13 @@ func (a *Adapter) prepareSessionCancel(sessionID string) {
 	a.settleUnverifiedOpenCodeBackgroundWork(sessionID)
 }
 
-// cancelActiveToolCalls emits cancelled tool_update events for all in-flight tool calls
-// and clears the activeToolCalls map.
+// cancelActiveToolCalls cancels ordinary in-flight calls and retains entries
+// whose provider can still deliver authoritative terminal evidence.
 //
-// Monitor tool calls are intentionally skipped here — they are tracked in
-// activeMonitors and given their own terminal sweep (sweepMonitorsOnPromptEnd
-// or sweepMonitorsOnReplayEnd) which uses the appropriate status and a
-// payload snapshot. Without this skip the Monitor would receive two
-// terminal events with conflicting states.
+// Monitor tool calls are intentionally skipped by prompt-end cleanup — their
+// watches outlive foreground turns. Explicit terminal evidence or replay after
+// process replacement owns their terminal transition. Without this skip a
+// foreground boundary would cancel a still-running watch.
 //
 // Subagent (Task) tool calls are also preserved: the Claude Agent SDK can
 // return session/prompt with stop_reason while the subagent is still running
@@ -774,8 +824,8 @@ func (a *Adapter) cancelActiveToolCalls(sessionID string) {
 }
 
 // cancelPromptEndToolCalls preserves background work inherited from a
-// handed-off predecessor. Explicit session cancellation still uses
-// cancelActiveToolCalls so it can terminate the whole session.
+// handed-off predecessor. Explicit cancellation also preserves work with an
+// exact terminal binding while cancelling ordinary active calls.
 func (a *Adapter) cancelPromptEndToolCalls(sessionID string) {
 	a.cancelActiveToolCallsPreservingHandoff(sessionID, true)
 }
@@ -792,7 +842,11 @@ func (a *Adapter) cancelActiveToolCallsPreservingHandoff(
 	for _, tcID := range a.activeMonitors[sessionID] {
 		monitorToolCallIDs[tcID] = true
 	}
-	toCancel := make(map[string]*streams.NormalizedPayload)
+	type cancelledToolCall struct {
+		payload        *streams.NormalizedPayload
+		backgroundWork *streams.WorkloadRunObservation
+	}
+	toCancel := make(map[string]cancelledToolCall)
 	preserved := make(map[string]*streams.NormalizedPayload)
 	for tcID, payload := range a.activeToolCalls {
 		switch {
@@ -800,22 +854,30 @@ func (a *Adapter) cancelActiveToolCallsPreservingHandoff(
 			preserved[tcID] = payload
 		case monitorToolCallIDs[tcID]:
 			preserved[tcID] = payload
-		case preserveHandoff && a.preservesVerifiedClaudeBackgroundShell(payload):
-			// Prompt-end cleanup keeps the verified bridge's shell binding so a
-			// later tool-scoped frame can settle the exact job. Explicit
-			// cancellation still terminates the card.
+		case a.preservesVerifiedClaudeBackgroundShell(payload) && payload.BackgroundWork().WorkID == tcID:
+			// A completed detached shell keeps its exact binding so the qualified
+			// bridge's later tool-scoped exit can settle the workload.
 			preserved[tcID] = payload
 		case payload != nil && payload.Kind() == streams.ToolKindSubagentTask:
 			preserved[tcID] = payload
 		default:
-			toCancel[tcID] = payload
+			backgroundWork := a.endUnconfirmedClaudeBackgroundShellLocked(payload, tcID)
+			toCancel[tcID] = cancelledToolCall{payload: payload, backgroundWork: backgroundWork}
 			a.forgetPromptHandoffToolLocked(tcID)
 		}
 	}
 	a.activeToolCalls = preserved
+	for key := range a.antigravityPermissionToolNames {
+		if key.sessionID != sessionID {
+			continue
+		}
+		if _, preserve := preserved[key.toolCallID]; !preserve {
+			delete(a.antigravityPermissionToolNames, key)
+		}
+	}
 	a.mu.Unlock()
 
-	for toolCallID, normalized := range toCancel {
+	for toolCallID, cancelled := range toCancel {
 		a.logger.Debug("cancelling active tool call",
 			zap.String("session_id", sessionID),
 			zap.String("tool_call_id", toolCallID))
@@ -824,7 +886,8 @@ func (a *Adapter) cancelActiveToolCallsPreservingHandoff(
 			SessionID:         sessionID,
 			ToolCallID:        toolCallID,
 			ToolStatus:        toolStatusCancelled,
-			NormalizedPayload: normalized,
+			NormalizedPayload: cancelled.payload,
+			BackgroundWork:    cancelled.backgroundWork,
 		})
 	}
 }
@@ -832,6 +895,9 @@ func (a *Adapter) cancelActiveToolCallsPreservingHandoff(
 func (a *Adapter) protectActiveBackgroundWorkForHandoff(sessionID string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if sessionID != "" && a.sessionID == sessionID {
+		a.quotaNoticeAmbiguousSessionID = sessionID
+	}
 
 	for toolCallID, payload := range a.activeToolCalls {
 		if payload != nil && payload.IsActiveBackgroundWork() {

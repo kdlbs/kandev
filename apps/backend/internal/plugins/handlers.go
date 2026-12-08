@@ -114,14 +114,26 @@ func RegisterRoutes(
 	api.GET("/settings", ctrl.getSettings)
 	api.PUT("/settings", authn.RequireAdmin(), ctrl.updateSettings)
 	api.POST("/host/interactions/response-receipts", ctrl.issueHumanInteractionResponseReceipt)
+	api.GET("/sidebar-groupings", func(ctx *gin.Context) {
+		ctx.JSON(http.StatusOK, gin.H{"groupings": svc.SidebarGroupingCatalog()})
+	})
 	api.GET("", ctrl.list)
 	api.GET("/:id", ctrl.get)
 	api.GET("/:id/config", ctrl.getConfig)
+	api.POST("/:id/file-previews", ctrl.prepareFilePreview)
+	api.POST("/:id/file-previews/:previewID/read", ctrl.readFilePreview)
+	api.DELETE("/:id/file-previews/:previewID", ctrl.cancelFilePreview)
+	api.GET("/:id/file-preview-policy", ctrl.getFilePreviewPolicy)
+	api.PUT("/:id/file-preview-policy", ctrl.setFilePreviewPolicy)
 	api.GET("/:id/capability-approvals", ctrl.getCapabilityApprovals)
 	api.PUT("/:id/capability-approvals", ctrl.updateCapabilityApprovals)
 	api.DELETE("/:id/capability-approvals", ctrl.revokeCapabilityApprovals)
+	api.GET("/:id/identity-links", ctrl.listIdentityLinks)
+	api.POST("/:id/identity-links/codes", ctrl.createIdentityLinkCode)
+	api.DELETE("/:id/identity-links/:link_id", ctrl.revokeIdentityLink)
 	api.PATCH("/:id", authn.RequireAdmin(), ctrl.updateConfig)
 	api.PUT("/:id/auto-update", authn.RequireAdmin(), ctrl.setAutoUpdate)
+	api.PUT("/:id/insecure-http", authn.RequireAdmin(), ctrl.setAllowInsecureHTTP)
 	api.DELETE("/:id", authn.RequireAdmin(), ctrl.uninstall)
 	api.POST("/:id/enable", authn.RequireAdmin(), ctrl.enable)
 	api.POST("/:id/disable", authn.RequireAdmin(), ctrl.disable)
@@ -194,7 +206,23 @@ func (c *Controller) installFromRequest(ctx *gin.Context) (*store.Record, error)
 	if err := ctx.ShouldBindJSON(&req); err != nil || req.URL == "" {
 		return nil, errBadRequest("invalid payload: url required (or a multipart \"package\" upload)")
 	}
-	return c.svc.InstallFromURL(ctx.Request.Context(), req.URL)
+	return c.installFromURL(ctx, req.URL)
+}
+
+func (c *Controller) installFromURL(ctx *gin.Context, url string) (*store.Record, error) {
+	server, ok := ctx.Request.Context().Value(http.ServerContextKey).(*http.Server)
+	if !ok || server.WriteTimeout <= 0 {
+		return c.svc.InstallFromURL(ctx.Request.Context(), url)
+	}
+
+	response := http.NewResponseController(ctx.Writer)
+	if err := response.SetWriteDeadline(time.Time{}); err != nil {
+		return nil, fmt.Errorf("plugins: clear write deadline for URL install: %w", err)
+	}
+	defer func() {
+		_ = response.SetWriteDeadline(time.Now().Add(server.WriteTimeout))
+	}()
+	return c.svc.InstallFromURL(ctx.Request.Context(), url)
 }
 
 // errBadRequest is a sentinel-ish wrapper writeInstallError recognizes to
@@ -352,6 +380,27 @@ func (c *Controller) setAutoUpdate(ctx *gin.Context) {
 		return
 	}
 	rec, err := c.svc.SetPluginAutoUpdate(ctx.Param("id"), req.AutoUpdate)
+	if err != nil {
+		c.writeLookupError(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, rec)
+}
+
+// setAllowInsecureHTTP serves PUT /api/plugins/:id/insecure-http. The policy is
+// instance-level and admin-only because it lowers a transport security boundary
+// for every user of the plugin's repositories.
+func (c *Controller) setAllowInsecureHTTP(ctx *gin.Context) {
+	var req SetAllowInsecureHTTPRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil || req.AllowInsecureHTTP == nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid payload"})
+		return
+	}
+	rec, err := c.svc.SetPluginAllowInsecureHTTP(ctx.Param("id"), *req.AllowInsecureHTTP)
+	if errors.Is(err, ErrPluginNotRepositoryProvider) {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
 	if err != nil {
 		c.writeLookupError(ctx, err)
 		return
@@ -597,7 +646,7 @@ func webhookCallerAuthorized(ctx *gin.Context, public bool) bool {
 // the PAT, which is not ambient and is not gated here at all.
 func webhookSameOriginRequest(ctx *gin.Context) bool {
 	if origin := ctx.GetHeader("Origin"); origin != "" {
-		return commonhttpmw.AllowedOrigin(origin, ctx.Request.Host)
+		return commonhttpmw.AllowedRequestOrigin(origin, ctx.Request)
 	}
 	// Fetch Metadata values are lowercase per spec; match leniently, which
 	// cannot admit a value outside the accepted set. An absent header falls to

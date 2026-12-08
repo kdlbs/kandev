@@ -2,6 +2,27 @@
   "version": 1,
   "areas": [
     {
+      "id": "retained-usage-reporting",
+      "audiences": ["user", "operator"],
+      "stability": "stable",
+      "docs": ["usage-history"],
+      "sources": [
+        "apps/backend/internal/analytics/repository/sqlite/usage_history_report.go",
+        "apps/backend/internal/analytics/repository/sqlite/usage_history_report_source.go",
+        "apps/backend/internal/analytics/repository/sqlite/usage_history_source_adoption.go",
+        "apps/backend/internal/analytics/models/usage_report.go",
+        "apps/web/app/stats/token-usage-page-client.tsx"
+      ],
+      "tests": [
+        "apps/backend/internal/analytics/repository/sqlite/usage_history_queries_test.go",
+        "apps/backend/internal/analytics/repository/sqlite/usage_history_reporting_postgres_test.go",
+        "apps/backend/internal/analytics/repository/sqlite/usage_history_source_adoption_test.go",
+        "apps/web/app/stats/token-usage-history.test.tsx",
+        "apps/web/e2e/tests/layout/stats-usage-history.spec.ts",
+        "apps/web/e2e/tests/layout/mobile-stats-usage-history.spec.ts"
+      ]
+    },
+    {
       "id": "install-and-launch",
       "audiences": [
         "user",
@@ -100,7 +121,8 @@
         "tasks-and-workflows",
         "workflow-tips",
         "workflow-import-export",
-        "workflow-sync"
+        "workflow-sync",
+        "prompt-sync"
       ],
       "sources": [
         "apps/backend/internal/orchestrator/workflow_store.go",
@@ -171,6 +193,7 @@
         "apps/backend/internal/mcp/server/dependency_handlers.go",
         "apps/backend/internal/mcp/handlers/dependency_handlers.go",
         "apps/backend/internal/task/service/service_dependencies.go",
+        "apps/backend/internal/task/handlers/task_http_handlers.go",
         "apps/backend/internal/orchestrator/event_handlers_dependencies.go",
         "apps/backend/internal/gateway/websocket/client.go"
       ],
@@ -186,6 +209,7 @@
         "apps/backend/internal/integration/mcp_stop_task_test.go",
         "apps/backend/internal/gateway/websocket/client_mcp_actions_test.go",
         "apps/backend/internal/task/service/service_dependencies_test.go",
+        "apps/backend/internal/task/handlers/task_http_repository_ids_test.go",
         "apps/backend/internal/orchestrator/event_handlers_dependencies_test.go"
       ],
       "mcpTools": [
@@ -234,7 +258,10 @@
         "apps/backend/internal/orchestrator/conversation_fork.go",
         "apps/web/components/task/chat/messages/message-actions.tsx",
         "apps/backend/internal/orchestrator/messagequeue/service_policy.go",
-        "apps/web/components/task/chat/queue-automation-pills.tsx"
+        "apps/web/components/task/chat/queue-automation-pills.tsx",
+        "apps/backend/internal/mcp/server/post_message.go",
+        "apps/backend/internal/mcp/server/external_task_message.go",
+        "apps/backend/internal/agentctl/server/process/posted_message.go"
       ],
       "tests": [
         "apps/backend/internal/mcp/handlers/spawn_session_test.go",
@@ -250,7 +277,12 @@
         "apps/backend/internal/orchestrator/conversation_fork_test.go",
         "apps/web/components/task/chat/messages/message-actions.test.tsx",
         "apps/web/e2e/tests/chat/message-queue-auto-sort-merge.spec.ts",
-        "apps/web/e2e/tests/chat/mobile-message-queue-auto-sort-merge.spec.ts"
+        "apps/web/e2e/tests/chat/mobile-message-queue-auto-sort-merge.spec.ts",
+        "apps/backend/internal/mcp/server/post_message_test.go",
+        "apps/backend/internal/mcp/server/external_mcp_task_messages_test.go",
+        "apps/backend/internal/agentctl/server/process/posted_message_test.go",
+        "apps/web/e2e/tests/chat/clarification-posted-context.spec.ts",
+        "apps/web/e2e/tests/chat/mobile-clarification-posted-context.spec.ts"
       ],
       "mcpTools": [
         "answer_question_kandev",
@@ -258,6 +290,7 @@
         "ask_user_question_kandev",
         "get_task_conversation_kandev",
         "get_task_message_operation_kandev",
+        "get_task_message_status_kandev",
         "get_task_document_kandev",
         "list_related_tasks_kandev",
         "list_pending_agent_permissions_kandev",
@@ -265,8 +298,11 @@
         "list_task_documents_kandev",
         "list_task_sessions_kandev",
         "message_task_kandev",
+        "post_message_kandev",
         "resolve_agent_permission_kandev",
+        "send_task_message_kandev",
         "spawn_session_kandev",
+        "stop_task_session_kandev",
         "write_task_document_kandev"
       ]
     },
@@ -487,6 +523,7 @@
       "stability": "stable",
       "docs": [
         "executors",
+        "ssh-connection-manager",
         "automation-and-mcp",
         "coordination",
         "remote-cloud-environment",
@@ -550,7 +587,10 @@
       ],
       "settingsRoutes": [
         "/settings/executor/new",
-        "/settings/executors"
+        "/settings/executors",
+        "/settings/ssh-connections",
+        "/settings/executors/ssh-connections",
+        "/settings/executors/executor-policy"
       ],
       "mcpTools": [
         "create_executor_profile_kandev",
@@ -723,6 +763,7 @@
         "mobile-remote-access",
         "configuration",
         "executors",
+        "ssh-connection-manager",
         "automation-and-mcp",
         "operations"
       ],
@@ -759,7 +800,66 @@
       ],
       "settingsRoutes": [
         "/settings/system/users",
-        "/settings/account/security",
+        "/settings/account/security"
+      ]
+    },
+    {
+      "id": "external-agent-access",
+      "audiences": [
+        "user",
+        "operator"
+      ],
+      "stability": "experimental",
+      "docs": [
+        "external-agent-access",
+        "cli"
+      ],
+      "sources": [
+        "apps/backend/internal/auth/service_external_tokens.go",
+        "apps/backend/internal/auth/store/schema.go",
+        "apps/backend/internal/auth/httpmw/middleware.go",
+        "apps/backend/internal/backendapp/external_agent_api.go",
+        "apps/backend/internal/externalagent/apiv1/openapi.yaml",
+        "apps/backend/internal/externalagent/profiles/service.go",
+        "apps/backend/internal/externalagent/sessions/service.go",
+        "apps/backend/internal/launcher/remote/remote.go",
+        "apps/backend/internal/launcher/remote/management.go",
+        "apps/backend/internal/launcher/remote/workspaces.go",
+        "apps/backend/internal/launcher/remote/workflows.go",
+        "apps/backend/internal/launcher/remote/profiles.go",
+        "apps/backend/internal/task/handlers/external_agent_create.go",
+        "apps/backend/internal/task/handlers/external_agent_reads.go",
+        "apps/backend/internal/task/handlers/external_management_tasks.go",
+        "apps/backend/internal/task/handlers/external_management_sessions.go",
+        "apps/backend/internal/task/handlers/external_management_http.go",
+        "apps/backend/internal/task/handlers/external_management_resources.go",
+        "apps/backend/internal/task/handlers/external_management_profiles.go",
+        "apps/web/components/settings/account/api-tokens.tsx",
+        "apps/web/lib/api/domains/auth-api.ts",
+        "skills/kandev-external/SKILL.md",
+        "scripts/release/external-agent-assets.sh"
+      ],
+      "tests": [
+        "apps/backend/internal/auth/service_external_tokens_test.go",
+        "apps/backend/internal/auth/store/external_grants_test.go",
+        "apps/backend/internal/backendapp/external_agent_api_test.go",
+        "apps/backend/internal/backendapp/external_agent_openapi_test.go",
+        "apps/backend/internal/launcher/remote/remote_test.go",
+        "apps/backend/internal/launcher/remote/management_test.go",
+        "apps/backend/internal/externalagent/profiles/service_test.go",
+        "apps/backend/internal/externalagent/sessions/service_test.go",
+        "apps/backend/internal/backendapp/external_management_discovery_test.go",
+        "apps/backend/internal/backendapp/external_management_sessions_test.go",
+        "apps/backend/internal/backendapp/external_management_tasks_test.go",
+        "apps/backend/internal/backendapp/external_management_workspaces_test.go",
+        "apps/web/components/settings/account/api-tokens-external.test.tsx",
+        "apps/web/e2e/tests/auth/external-agent-access.spec.ts",
+        "apps/web/e2e/tests/auth/mobile-external-agent-access.spec.ts",
+        "apps/web/e2e/tests/auth/external-management.spec.ts",
+        "apps/web/e2e/tests/auth/mobile-external-management.spec.ts",
+        "scripts/release/external-agent-assets.test.sh"
+      ],
+      "settingsRoutes": [
         "/settings/account/tokens"
       ]
     },
@@ -1186,6 +1286,10 @@
       {
         "route": "/settings/system",
         "reason": "Redirect to System status."
+      },
+      {
+        "route": "/settings/system/executor-policy",
+        "reason": "Legacy redirect to Executors > Executor policy."
       },
       {
         "route": "/settings/system/message-queue",

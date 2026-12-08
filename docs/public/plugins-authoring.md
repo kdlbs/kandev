@@ -553,6 +553,31 @@ no transaction primitive, so design updates to be idempotent; host.storage
 (below) is per-user, per-scope frontend storage with an optional
 ifUnmodifiedSince compare-and-swap.
 
+For bounded backend cleanup, use the optional `pluginsdk.HostStateKeys(host)` reader.
+Its `ListKeys(ctx, pluginsdk.StateKeyQuery{Scope: scope, ScopeID: scopeID, Cursor: cursor, Limit: 200})`
+returns `StateKeyPage{Keys, NextCursor}` without JSON values or timestamps.
+The existing `state: true` capability applies.
+The Host derives plugin identity from the connection and selects exactly that scope and scope ID.
+There is no global or foreign-plugin query.
+
+The default limit is 200. Valid explicit limits are 1 through 200.
+An invalid limit, malformed cursor, or cursor from a different query returns `InvalidArgument`.
+The opaque cursor binds plugin identity, scope, scope ID, and normalized limit.
+Keys use stable database ordering with an exclusive continuation after the last returned key.
+Deleting processed keys does not skip later keys.
+Pages are not a snapshot. Concurrent inserts at or before the cursor require a fresh pass.
+
+Use point `GetState`, `SetState`, and `DeleteState` calls to process each key.
+Persist `NextCursor` in a separate checkpoint scope after the batch completes.
+An empty `NextCursor` marks completion.
+Keep batch operations idempotent because a crash before the checkpoint can repeat work.
+An older in-process Host returns `ok == false` from `HostStateKeys`.
+For an older remote Host, `ListKeys` returns gRPC `Unimplemented`.
+Treat either result as unsupported. Do not substitute the unbounded `ListState` call.
+If cleanup requires this reader, stop that cleanup until the Host supports it.
+Require a Host upgrade instead of an unbounded fallback.
+The existing `Host` interface and `ListState` contract remain unchanged.
+
 `host.storage` belongs to the native plugin frontend contract. An isolated web
 app does not receive that API. Use the canvas state protocol instead.
 
@@ -562,9 +587,10 @@ For the additive notification formatter extension, see the
 [notification content formatter contract](../plans/plugins/PLUGIN-API.md#notification-content-formatters).
 It covers the optional Go interface, provider-scoped management envelope,
 owner-isolated editor slot, immutable snapshots, activation CAS, cancellation,
-and default fallback. The source prepares SDK `0.3.0` for the next Stable
-release. Wait for verified host and SDK publication before using this extension
-in a released plugin. The release stamps its host floor into `sdk-release.json`;
+and default fallback. The source prepares SDK `0.4.0`, which adds the complete
+sidebar grouping contract, for the next Stable release. Wait for verified host
+and SDK publication before using this extension in a released plugin. The
+release stamps its host floor into `sdk-release.json`;
 the metadata alone does not establish public availability.
 
 The guide summarizes the contract for discovery. These files remain the source
@@ -740,7 +766,7 @@ before submitting the request.
 | Surface                         | Location and input                                                                                                                                                                                                                                                                                     | Manifest requirement                                                   | Cleanup/lifecycle                                                                                                                                                                                               | Small example                                                                                                       |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | registerRoute                   | registry.registerRoute(path, Component, options?); exact SPA path; options.topbar defaults to host chrome or false for full-bleed                                                                                                                                                                      | Active ui.bundle                                                       | Route is removed on disable/uninstall; use destroy for subscriptions                                                                                                                                            | registry.registerRoute("/acme", Page, { topbar: { title: "Acme" } })                                                |
-| registerNavItem                 | { id, label, path, icon?, section? }; section is main, integrations, sidebar-footer (desktop footer utilities menu and phone menu Utilities group, both uncapped), or accepted-but-not-rendered settings                    | Active ui.bundle                                                       | Nav item is revoked and removed from desktop/phone navigation                                                                                                                                                   | registry.registerNavItem({ id: "home", label: "Acme", path: "/acme", icon: "chart" })                               |
+| registerNavItem                 | { id, label, path, icon?, section?, integrationId? }; section is main, integrations, sidebar-footer (desktop footer utilities menu and phone menu Utilities group, both uncapped), or accepted-but-not-rendered settings; integrationId optionally links an integrations item to a plugin-owned registration for hide-disabled navigation | Active ui.bundle                                                       | Nav item is revoked and removed from desktop/phone navigation                                                                                                                                                   | registry.registerNavItem({ id: "home", label: "Acme", path: "/acme", icon: "chart" })                               |
 | registerSettingsRoute           | registerSettingsRoute(fullPath, Component) with an exact path under /settings/plugins/<id>/...; settings shell supplies chrome                                                                                                                                                                         | Active ui.bundle                                                       | Route is removed on disable/uninstall                                                                                                                                                                           | registry.registerSettingsRoute("/settings/plugins/acme/health", HealthPage)                                         |
 | registerComponent               | registerComponent(slot, Component); component receives { slotProps?: unknown }                                                                                                                                                                                                                         | Active ui.bundle                                                       | Every registration is owner-tracked, error-isolated, and bulk-revoked                                                                                                                                           | registry.registerComponent("task-sidebar", Panel)                                                                   |
 | registerWsHandler               | registerWsHandler(action, handler(payload)); receives actions bridged from lib/ws                                                                                                                                                                                                                      | Active ui.bundle                                                       | Handler is removed on disable/uninstall; tolerate duplicate/replayed actions                                                                                                                                    | registry.registerWsHandler("acme.updated", renderUpdate)                                                            |
@@ -750,7 +776,7 @@ before submitting the request.
 | registerRepositoryProvider      | Provider-owned paged/searchable repository list, URL match/inspect, branches, and optional native `createChangeRequest` transport                                                                                                                                                                      | ui.bundle and matching `repository_providers[]` id                     | Registration and in-flight callbacks are result-fenced on unload; host owns native task and Create PR UI                                                                                                        | registry.registerRepositoryProvider({ id: "acme", ...provider })                                                    |
 | registerTaskAction              | Child action inside the task menu's native Link section                                                                                                                                                                                                                                                | Active ui.bundle                                                       | Action is revoked on unload; host supplies current task/workspace and desktop/mobile presentation                                                                                                               | registry.registerTaskAction({ id: "link-pr", placement: "link", ... })                                              |
 | registerReviewProvider          | Normalized task reviews, workspace associations, unlink, and shared Review panel                                                                                                                                                                                                                       | ui.bundle and matching `repository_providers[]` id                     | Snapshots/subscriptions are owner-scoped and revoked on unload; host owns status chrome, indicators, unlink UI, and responsive Review placement                                                                 | registry.registerReviewProvider({ id: "acme", ...reviews })                                                         |
-| registerTaskPanel               | { id, title, titleKey?, icon?, Component, mobileEnabled?, visible?(context) }; adds a row to the task workspace's "+" (add panel) menu; Component receives { panelId, taskId, sessionId, sessionKind, presentation, conversation: { openMessage(messageId), history } }; `titleKey` is a plugin translation key with literal `title` fallback | Active ui.bundle | Panel renders behind its own error boundary with reactive localized titles; a throwing `visible` hides the item; handles are generation-bound and independently scoped, inert after unmount, identity change, disable, reload, or uninstall; `host.conversation` outside a panel returns stable empty state; desktop preserves layout identity on navigation and mobile uses the full-height Chat surface | registry.registerTaskPanel({ id: "notes", title: "Notes", titleKey: "panels.notes", Component: NotesPanel }) |
+| registerTaskPanel               | { id, title, titleKey?, icon?, Component, mobileEnabled?, visible?(context) }; adds a row to the task workspace's "+" (add panel) menu; Component receives { panelId, taskId, workspaceId, sessionId, sessionKind, presentation, conversation: { openMessage(messageId), history } }; `workspaceId` is the displayed task's workspace, never global navigation; `titleKey` is a plugin translation key with literal `title` fallback | Active ui.bundle | Panel renders behind its own error boundary with reactive localized titles; a throwing `visible` hides the item; visibility and rendering wait until the task workspace is known, then follow an accepted transfer without reload; handles are generation-bound and independently scoped, inert after unmount, identity change, disable, reload, or uninstall; `host.conversation` outside a panel returns stable empty state; desktop preserves layout identity on navigation and mobile uses the full-height Chat surface | registry.registerTaskPanel({ id: "notes", title: "Notes", titleKey: "panels.notes", Component: NotesPanel }) |
 | registerTaskMenuAction          | { id, label, icon?, group: "edit" \| "primary", visible?(context), items?(context), run(context) }; "edit" is card-only inside Edit, while "primary" is a top-level item on cards and desktop/mobile task-row menus; a synchronous `items(context)` returning TaskMenuSubItemRegistration[] ({ id, label, icon?, disabled?, run(context) }) renders the action as a submenu of those children instead | Active ui.bundle                                                       | Action is revoked on disable/uninstall; a throwing/rejecting run is caught and logged; an items() that throws or yields nothing usable falls back to the flat item, and unusable children are dropped                                                                                                                           | registry.registerTaskMenuAction({ id: "enhance", label: "Enhance", group: "primary", run: doEnhance })              |
 | registerTaskFilter              | { id, label, getOptions(), matches(context, selected) }; adds a client-side, multi-select filter section to the kanban board's display dropdown, alongside Workflow/Repository                                                                                                                         | Active ui.bundle                                                       | Filter is revoked on disable/uninstall; selections are ephemeral (not persisted); matches is only called for a non-empty selection, and a throw is caught, logged, and treated as non-matching                  | registry.registerTaskFilter({ id: "tags", label: "Tags", getOptions: listTagOptions, matches: taskHasSelectedTag }) |
 | registerTaskListFacet           | { id, label, getValues({ taskId, workspaceId }), subscribe? }; adds Sort and Group choices on `/tasks` after built-ins                                                                                                                                                                                     | Active ui.bundle                                                       | Values apply only to the loaded page; selections use the host `tasks_list_sort` / `tasks_list_group` preference; callbacks are isolated and registrations are revoked on disable/unload                         | registry.registerTaskListFacet({ id: "tags", label: "Tag", getValues: taskTags })                                   |
@@ -939,7 +965,8 @@ to strings, but an unmounted name renders nowhere.
 | main-top-bar              | Home/Kanban/Tasks top bar or phone Plugins menu; a task toolbar from the same plugin takes precedence | MainTopBarSlotProps                                           |
 | app-status-bar-left       | Left side of desktop status bar or mobile status drawer                                               | AppStatusBarSlotProps                                         |
 | app-status-bar-right      | Right side of desktop status bar or mobile status drawer                                              | AppStatusBarSlotProps                                         |
-| plugin-settings           | Top of this plugin's Settings > Plugins page                                                          | { pluginId, status }; owner-scoped to the plugin being viewed |
+| plugin-personal-settings  | Top of this plugin's Settings > Plugins page, before shortcuts and installation settings              | PluginPersonalSettingsSlotProps; owner-scoped                  |
+| plugin-settings           | Administrator-only top of this plugin's Settings > Plugins page, above the settings form              | { pluginId, status }; owner-scoped to the plugin being viewed |
 | task-card-indicators      | Kanban card, beside the PR status icon                                                                | { taskId, workspaceId, workflowStepId }                       |
 | task-card-tags            | Kanban card, its own row below the badges row                                                         | { taskId, workspaceId, workflowStepId }                       |
 | task-row-metadata         | Sidebar task tree and `/tasks` rows                                                                   | TaskRowMetadataSlotProps                                      |
@@ -1119,7 +1146,7 @@ subscription vocabulary and wildcard rules are in the
 
 | Host surface               | Methods                                                                                                                          | Required manifest capability                                                                                                                      | Notes                                                                                                                                                                                                                                                                                     |
 | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| State                      | GetState, SetState, DeleteState, ListState                                                                                       | state: true                                                                                                                                       | Plugin-scoped JSON objects keyed by scope/scopeID/key; no transactions                                                                                                                                                                                                                    |
+| State                      | GetState, SetState, DeleteState, ListState. Optional `HostStateKeys(host)`: `ListKeys`                                               | state: true                                                                                                                                       | Plugin-scoped JSON objects keyed by scope/scopeID/key. The optional reader provides bounded key-only enumeration. No transactions.                                                                                                                                                          |
 | Config                     | GetConfig                                                                                                                        | None                                                                                                                                              | Reads this plugin's validated config_schema; secret fields are cleartext in the subprocess; config updates restart active plugins                                                                                                                                                         |
 | Secrets                    | RevealSecret, GetSecret, SetSecret, DeleteSecret                                                                                 | secrets: true                                                                                                                                     | Encrypted vault; plugin-owned keys are namespaced; never log values                                                                                                                                                                                                                       |
 | Tasks                      | Tasks().List, Tasks().Get                                                                                                        | api_read: tasks                                                                                                                                   | Typed DTOs and opaque pagination cursor                                                                                                                                                                                                                                                   |
@@ -1131,9 +1158,10 @@ subscription vocabulary and wildcard rules are in the
 | Completion gates          | `HostTaskCompletionGates(host)`, `SetCriteria`, `Verify`                                                                         | `api_write: tasks` plus `host.v2.write:tasks`                                                                                                    | Task-version, criteria-revision, claim-generation, and idempotency fenced; returns typed criteria, evidence, and blockers. Plugins cannot weaken unmet criteria or issue human overrides. Human recovery APIs remain outside the plugin Host API. Task detail has no gate inspection or recovery dialog. |
 | Task directives            | `IssueDirective`, `ResolveDirective`                                                                                             | `api_write: task_directives` plus `host.v2.write:task_directives`; delegated capability must also be approved for the target                      | Short-lived, version-fenced request records; instruction and resolution bodies are represented by digests                                                                                                                                                                                 |
 | Native task deletion       | `PluginOwnedTaskTrees().Preview`; legacy `Delete` remains in the v1 SDK                                                          | Preview is source-scoped; native deletion is a Human-only task UI action                                                                          | The current Host denies plugin `Delete` with `PermissionDenied` and `native_human_confirmation_required`; see [deletion consent](#native-task-deletion-consent)                                                                                                                           |
-| Exact execution controls   | `HostExecutionCommands(host)`: `EnsureTaskRun`, `StopTaskRun`, `RecoverSession`, `CancelPendingTaskTransition`, `GetSessionModeContext`, `SetSessionMode` | Writes require `api_write: execution` plus `host.v2.write:execution`; mode reads require `api_read: sessions` plus `host.v2.read:sessions` | Exact task/session versions, execution IDs, and the observed management claim generation fence controls; the Host derives the caller installation and serializes effects with ownership changes. Recovery uses normal launch admission; unsafe provider modes are filtered |
-| Managed conversations      | `ExactHost.ManagedAgentConversations()`                                                                                          | `api_read` and/or `api_write: managed_agent_conversations`, plus matching Host v2 workspace grant                                                 | Installation-owned hidden conversations with revisioned launch settings, pause state, retained lifecycle, and durable mutation receipts                                                                                                                                                   |
-| Managed conversation input | `EnqueueInput`, `GetInput`, `ListInputs`, `CancelInput`, `Dispatch`                                                              | Reads use `api_read: managed_agent_conversations`; writes use `api_write: managed_agent_conversations`, plus the matching Host v2 workspace grant | Durable FIFO receipts, bounded sequence reads, exact active cancellation, and immediate dispatch whose `busy` result never queues                                                                                                                                                         |
+| Exact execution controls   | `HostExecutionCommands(host)`: `EnsureTaskRun`, `StopTaskRun`, `CancelTurn`, `RecoverSession`, `CancelPendingTaskTransition`, `GetSessionModeContext`, `SetSessionMode`, `GetStepApproval`, `ApproveStep` | Writes require `api_write: execution` plus `host.v2.write:execution`; mode and step-approval reads require `api_read: sessions` plus `host.v2.read:sessions`; `ApproveStep` also needs a `step_approval` receipt for a linked user | Exact task/session versions, execution IDs, and the observed management claim generation fence controls; the Host derives the caller installation and serializes effects with ownership changes. Recovery uses normal launch admission; unsafe provider modes are filtered |
+| Linked human responses     | `HostHumanResponseDelegation(host)`: `LinkExternalIdentity`, `RequestHumanResponseReceipt`                                           | `api_write: human_responses`; receipts also need `host.v2.write:human_responses`                                                                  | Receipts are minted only for the Kandev user linked to the external account, when that user holds `session.control`; single-use, five minutes, payload- and revision-bound to the calling installation; `Interaction.ResolvedBy` names the user and surface                              |
+| Managed conversations      | `ExactHost.ManagedAgentConversations()`                                                                                          | `api_read` and/or `api_write: managed_agent_conversations`, plus matching Host v2 workspace grant                                                 | Installation-owned hidden conversations with revisioned launch settings, pause state, retained lifecycle, and durable mutation receipts. The agent profile's concrete provider must advertise restricted managed execution; no built-in agent does yet, so `Ensure` returns `UNSUPPORTED` with reason `agent_unsupported_for_managed_conversation` and creates nothing |
+| Managed conversation input | `EnqueueInput`, `GetInput`, `ListInputs`, `CancelInput`, `Dispatch`                                                              | Reads use `api_read: managed_agent_conversations`; writes use `api_write: managed_agent_conversations`, plus the matching Host v2 workspace grant | Durable FIFO receipts, bounded sequence reads, exact active cancellation, and immediate dispatch whose `busy` result never queues. `EnqueueInput` and `Dispatch` apply the same provider-support admission and return `UNSUPPORTED` / `agent_unsupported_for_managed_conversation` without storing input |
 | Managed conversation schedules | `HostManagedConversationSchedules(host)`: `List`, `Create`, `Update`, `SetEnabled`, `Delete`                              | Reads require `api_read: automations` plus `host.v2.read:automations`; writes require `api_write: automations` plus `host.v2.write:automations` | Installation-owned schedules use revisioned commands and durable receipts; delivery reauthorizes the retained destination and retries by occurrence ID                                                                                                                                   |
 | Sessions                   | Sessions().List, Sessions().CodeStats                                                                                            | api_read: sessions                                                                                                                                | Typed session and computed code-stat records                                                                                                                                                                                                                                              |
 | Workspaces                 | Workspaces().List                                                                                                                | api_read: workspaces                                                                                                                              | Instance-visible workspaces                                                                                                                                                                                                                                                               |
@@ -1146,14 +1174,250 @@ subscription vocabulary and wildcard rules are in the
 | Exact interaction responses | `HostExactInteractionCommands(host)`: `RespondPermission`, `AnswerClarification`                                                | `api_write: interactions` plus `host.v2.write:interactions` and a Host-issued human response receipt                                              | The authenticated native UI issues a short-lived receipt for one interaction revision and exact response; legacy v1 response methods return `PermissionDenied`                                                                                                                             |
 | Exact observations         | `pluginsdk.HostExactQueries(host)`                                                                                               | Resource declaration plus matching `host.v2.read:<resource>` workspace grant                                                                      | Snapshot-bound workspace, task, session, interaction, message, inbox, relation, pending-transition, PR-evidence, and usage reads; use capability discovery for per-host support                                                                                                           |
 | Automation history         | `pluginsdk.HostAutomationHistory(host)`: `ListAutomations`, `ListRuns`, `GetRun`                                                   | `api_read: automations` plus `host.v2.read:automations`                                                                                           | Workspace-authorized definition and retained-run observations; list reads use the shared bounded snapshot, and `GetRun` refreshes one known run through current authority                                                                                                                 |
-| Linked issue writeback      | `pluginsdk.HostSourceIssueWriteback(host)`: `GetCapabilities`, `Comment`, `Transition`                                          | `api_read: source_issues` and `host.v2.read:source_issues` for reads; `api_write: source_issues` and `host.v2.write:source_issues` for writes          | Resolves the task's existing Jira/Linear link and uses workspace credentials; commands carry task/source versions and durable receipts, and ambiguous outcomes return `UNCERTAIN` without automatic resend                                                                                     |
+| Retained usage             | `pluginsdk.HostUsageHistory(host)`: `ListTargets`, `Report`                                                                       | `api_read: session_usage` for discovery; `api_write: session_usage` for reports                                                                    | Current-target point lookup, immutable snapshot imports, source-scoped revisions, explicit segments in schema 2, and separate token/cost completeness                                                                                                                                      |
+| Session turn timing        | `pluginsdk.HostSessionTurns(host)`: `ListSessionTurns`                                                                            | `api_read: session_turns` plus `host.v2.read:session_turns`                                                                                       | Retained agent turn start and completion times for one task or session; excludes lifecycle rows and private reservations; list reads use the shared bounded snapshot                                                                                                                      |
+| Linked issue writeback      | `pluginsdk.HostSourceIssueWriteback(host)`: `GetCapabilities`, `Comment`, `Transition`; optional `HostSourceIssueLink` and `HostSourceIssueWorklog` | `api_read: source_issues` and `host.v2.read:source_issues` for reads; `api_write: source_issues` and `host.v2.write:source_issues` for writes; `source_issue_worklogs` and `host.v2.write:source_issue_worklogs` for worklogs | Resolves the task's existing native or plugin-owned link; commands carry task/source versions and durable receipts, and ambiguous outcomes return `UNCERTAIN` without automatic resend. Plugin providers must also implement the optional provider contract. |
 | Agent invocation           | InvokeUtilityAgent(ctx, prompt, options...)                                                                                      | agent_invoke: true                                                                                                                                | One-shot completion. No options, or an empty ProfileID, uses the current platform default. A non-empty ProfileID selects that exact eligible profile. An invalid explicit profile returns FailedPrecondition without fallback. The host does not read plugin configuration for selection. |
 | Agent conversations        | AgentConversations(host): Ensure, Dispatch, Delete                                                                               | agent_conversation: true                                                                                                                          | Hidden workflowless ephemeral task/session per plugin, workspace, and conversation key; dispatch occurrence keys are durable and idempotent; uninstall removes every conversation owned by the plugin                                                                                     |
 
-The Go signatures, filters, DTOs, and pagination types live in
-pluginsdk/host.go and data_types.go. api_write task/message
-methods are implemented in the current branch; do not repeat older docs that
-call them reserved.
+The Go API lives under `pluginsdk/`, beside each Host accessor and its DTOs.
+Task and message writes are implemented in the current branch. Older docs that
+call them reserved are out of date.
+
+### Retained usage collection
+
+The versioned retained-usage API supports independent collectors.
+It keeps collector provenance separate from the work identity that the Host
+can prove. It also keeps model, model provider, agent client, and serving
+platform as separate dimensions.
+
+#### Snapshot imports and current targets
+
+A snapshot import starts with `ListTargets`, a workspace ID, and no
+`CurrentTarget`, snapshot ID, or cursor. Discovery preparation is a separate
+bounded step. A page with `Preparing == true` has no targets, snapshot ID,
+or cursor. Its upper bound is zero and `HasMore` is false.
+This state is separate from projection status on canonical reads.
+
+If discovery reports `Preparing`, repeat the initial query in a later step to
+advance durable preparation.
+
+After preparation, the Host returns a frozen snapshot ID and upper sequence
+bound. The keyset cursor remains stable across additions, deletions, and later
+source updates. An issued binding retains correction authority after task deletion,
+subject to current authorization and source safety.
+
+Store the snapshot ID and cursor. Continue with both values, including after
+a restart.
+
+A snapshot target does not prove current source eligibility. For a current
+check, set `UsageCollectionTargetQueryV1.CurrentTarget` to a
+`UsageCollectionCurrentTargetQueryV1`. The outer query requires `WorkspaceID`.
+The point query requires at least one of `TaskID`, `SessionID`,
+`ExternalSessionID`, or `SubjectBinding`. Every nonempty field is an exact
+constraint. `SnapshotID` and `Cursor` are forbidden.
+
+The point result requires `CurrentTarget == true`, even with no target.
+It contains at most one target. Its snapshot ID and cursor are empty, and its
+upper bound is zero. `HasMore` and `Preparing` are false. An empty acknowledged
+result means no matching authorized target. It does not request an archive scan.
+
+The SDK returns `Unimplemented` if the Host omits the acknowledgement.
+It returns `FailedPrecondition` if the point response contains enumeration
+state or multiple targets. If the Host lacks point support, require a compatible
+Host for current collection. Do not fall back to archive enumeration or a
+cached snapshot as proof of current eligibility.
+
+Only an explicit `SourceScopeStatus == "eligible"` permits aggregate
+collection. `mixed`, `unknown`, an empty status, and a missing match do not.
+A binding alone does not authorize cumulative history from another ownership
+scope. Revalidate before a raw source read and before its report. Discovery
+actor status is a context hint. The Host derives aggregate actor attribution
+from core evidence for the reported coverage, not from a stale discovery hint.
+
+Targets can include nullable `SessionStartedAt`, `SessionEndedAt`,
+`CoverageStart`, and `CoverageEnd` values from retained core evidence.
+These values survive task deletion. An absent value remains unknown.
+Session bounds provide context. They do not prove consumption on every date.
+Collection time never becomes consumption time. The retained DTO supplies no
+turn count. A collector message count does not establish Kandev turns.
+
+#### Observation identity and segments
+
+Every observation carries its subject binding. The Host derives workspace
+scope, actor attribution, and collector namespace. The write DTO does not
+accept those claims. `ItemID` stays stable when a provider or model correction
+changes an observation. Each correction increases `Revision` and carries the
+new payload digest. The first revision is 1. Tombstones use a revision above
+the active item revision.
+`UsageObservationV1.ComputePayloadDigestV1` returns `sha256:<lowercase hex>`
+over deterministic protobuf bytes with the digest field cleared. Set
+`PayloadDigest` to this value before the report. Tombstones use the same
+method. `UsageCompleteSetRevisionV1.ComputePayloadDigestV1` hashes the binding,
+set ID, revision, and sorted item IDs.
+
+Schema 1 remains supported for observations without `Segment`.
+Different model or provider labels alone do not prove disjoint work.
+Schema 2 adds `UsageObservationV1.Segment`, a `UsageSegmentIdentityV1` with
+`DecompositionID` and `SegmentID`. Reports with a segment must use
+`UsageObservationSchemaVersionV2`. This report version is separate from the
+manifest API version and the v1 RPC names.
+
+An older Host rejects schema 2 with `unsupported_version`.
+Do not retry a segmented report as schema 1.
+
+A decomposition declares one alternative division of proven work into disjoint
+members. Distinct members within that decomposition can contribute together
+after work and coverage checks. Different collectors' decompositions remain
+alternatives, even with matching ID strings. The declaration does not grant
+native priority or prove provider identity. An unsegmented whole-work snapshot
+also remains an alternative to a decomposition.
+
+`DecompositionID` stays fixed across subject bindings and lifetime or dated
+coverage. `SegmentID` names an immutable producer record or a documented
+immutable group series. It stays fixed across supported corrections and
+lifetime or dated views. These declared IDs belong to the authenticated
+collector. Display labels, dates, and a refreshed binding do not establish
+new lineage. A provider label alone need not define another member.
+
+If a group label changes without record evidence, quarantine the ambiguous
+replacement membership. Do not invent a correction lineage or retire missing
+groups. Model and provider corrections with proven record identity keep the
+same item and segment IDs. Segment membership does not change the retirement
+rules for partial reports or complete sets.
+
+#### Amounts, revisions, and canonical reads
+
+Token categories use nullable `int64` values. A present zero means measured
+zero. An absent category means unknown. `UsageTokenSemanticsV1` records whether
+cache and reasoning values are included in input/output totals. Cost uses a
+nullable fixed-point amount, currency, and a `reported`, `estimated`, or
+`unknown` basis. USD uses 10,000 units per dollar. Token and cost completeness
+are independent. Protobuf JSON encodes `int64` values as decimal strings.
+The write result reports token and cost sources, and their actor attribution,
+independently.
+
+An absent `TokenSemantics` means unknown and is valid. The Host preserves an
+explicit source total without inventing category sums or subset relationships.
+Explicit semantics versions `1` and `v1` describe the supported subset flags.
+
+Partial reports do not retire omitted observations. A collector retires an
+item through a same-collector supersession, a tombstone, or a complete-set
+revision. A complete-set revision includes the full set in one bounded report.
+Every member carries the same source-set ID and revision. The set digest covers
+all member IDs. Set revisions start at 1 and increase. The Host accepts no
+more than 200 total observation and tombstone entries in a report. Larger sets
+use item-level supersessions or tombstones. One complete-set revision can
+retire at most 200 previous members.
+
+An identical revision and digest is an idempotent replay. A lower revision
+returns `stale`. A reused revision with another digest returns `conflict`. A
+higher revision can correct an amount up or down. Stale or conflicting results
+include the current accepted row when one exists. An unsupported explicit
+semantics version returns the per-item `unsupported_version` status. An unknown report schema
+returns batch-level `unsupported_version` and the supported schema version.
+Checkpoint an observation only after an `observation` receipt returns
+`accepted` or `unchanged` with its exact `CurrentRevision` and `CurrentDigest`.
+
+The report includes no prompt, response, source code, actor name, or credential
+field. Raw source labels contain no sensitive values. Unsupported work
+identity schemes stay unproven. Matching model names do not prove equivalent
+work. The result reports token and cost source selection independently.
+
+The `transcript_binding` identity matches the issued binding or its retained
+external session ID. Proven shared transcript work within one captured scope
+contributes once across subjects. Distinct proven transcript contexts within
+one subject remain distinct. Unproven or copied lineage does not establish
+disjoint work. Shared work does not invent a task, session, or actor allocation.
+The `provider_event` identity requires an exact event
+alias that core already retained for that subject. Unsupported aliases remain
+unproven. A plugin cannot claim native source priority.
+Equivalent coverage with conflicting dimensions remains an incomplete
+alternative. Explicit disjoint segment members use the decomposition rules.
+
+Retained writes feed `Usage.ListCanonical`. Its `PageInfo` adds
+`ProjectionStatus`, `ProjectionGeneration`, and `ProjectionPending`, including
+on empty pages. A generation identifies a committed projection when available.
+The projection and reporting services supply that generation. Collectors keep
+saved selections while a projection reports pending or preparing state.
+
+Canonical `SessionUsageMeasurement` rows include Host-derived
+`TokenMetricAbsent` and `CostMetricAbsent` flags. A true flag excludes only
+that metric when a consumer combines canonical facts. A false flag means
+the metric applies, and a nil applicable amount remains unknown.
+A measured zero remains a nonnil amount. Legacy defaults are false and
+preserve unknown amounts.
+
+A cost-only row must not make selected token totals unknown. A token donor
+without applicable cost must not make selected cost unknown. Consumers must
+retain genuine unknowns for applicable metrics. These flags are read-only
+applicability, not quality, identity, or ownership claims. The write path
+ignores them.
+
+This source contract does not establish a released SDK version or a minimum
+Kandev version. The current `sdk-release.json` keeps `host_release` and
+`min_kandev_version` null. Plugin maintainers pin an exact Kandev commit until
+a Stable SDK release and its verified Host mapping provide that evidence.
+
+```go
+history, ok := pluginsdk.HostUsageHistory(host)
+if !ok {
+    return errors.New("retained usage is unsupported")
+}
+
+page, err := history.ListTargets(ctx, pluginsdk.UsageCollectionTargetQueryV1{
+    WorkspaceID: workspaceID,
+    CurrentTarget: &pluginsdk.UsageCollectionCurrentTargetQueryV1{
+        TaskID:            taskID,
+        SessionID:         sessionID,
+        ExternalSessionID: externalSessionID,
+        SubjectBinding:    issuedBinding,
+    },
+})
+if err != nil {
+    return err
+}
+if !page.CurrentTarget {
+    return errors.New("current target lookup is unsupported")
+}
+if len(page.Targets) == 0 {
+    return nil
+}
+target := page.Targets[0] // the SDK rejects multiple targets or enumeration state
+if target.SourceScopeStatus != "eligible" {
+    return errors.New("source consumption scope is not proven")
+}
+
+inputTokens := int64(120)
+occurredAt := sourceOccurrence // RFC3339 consumption time from source evidence
+observation := pluginsdk.UsageObservationV1{
+	SubjectBinding: target.SubjectBinding,
+	ItemID:         "collector-record-123",
+	SourceRecordID: "provider-record-123",
+	SourceVersion:  "collector-1.4.0",
+	Revision:       1,
+	WorkIdentity: &pluginsdk.UsageWorkIdentityV1{
+		Scheme: "transcript_binding", ID: target.SubjectBinding,
+	},
+	Tokens:   &pluginsdk.UsageTokenAmountsV1{InputTokens: &inputTokens},
+	Coverage: &pluginsdk.UsageCoverageV1{OccurrenceAt: &occurredAt},
+}
+digest, err := observation.ComputePayloadDigestV1()
+if err != nil {
+    return err
+}
+observation.PayloadDigest = digest
+
+batch := pluginsdk.UsageObservationBatchV1{
+	SchemaVersion: pluginsdk.UsageObservationSchemaVersionV1,
+	Observations:  []pluginsdk.UsageObservationV1{observation},
+}
+result, err := history.Report(ctx, batch)
+if err != nil {
+    return err
+}
+_ = result // inspect the batch and per-item status before checkpointing
+```
 
 ### Build an independent coordination policy
 
@@ -1279,6 +1543,173 @@ by the plugin. There is no Host cleanup callback. Typical calls are
 `host.Messages().Send(ctx, taskID, sessionID, text)`, and
 `host.InvokeUtilityAgent(ctx, prompt)`; each fails with `PermissionDenied`
 when its manifest capability is absent.
+
+### Plugin-owned source-issue providers
+
+A tracker plugin can own a source-issue provider and link a task to one of its
+issues. Consumers then use the same `HostSourceIssueWriteback` methods they use
+for Jira and Linear. The provider owns tracker credentials, state, and
+transport; the Host owns approval, versions, send reservation, and receipts.
+
+```yaml
+runtime:
+  type: binary
+  executables:
+    linux-amd64: server/plugin
+capabilities:
+  api_read: ["source_issues"]
+  api_write: ["source_issues"]
+min_kandev_version: "0.106.0"
+source_issue_providers: ["acme"]
+```
+
+The provider declares `source_issues` in `api_write`. A plugin that also calls
+the worklog Host API declares `source_issue_worklogs` in `api_write` and holds
+that workspace grant.
+
+Provider IDs are lowercase identifiers of at most 64 characters. `jira` and
+`linear` stay reserved, and only one active installation can own an ID. An
+in-place upgrade keeps its installation identity, so existing links continue to
+resolve to it. A replacement installation with the same provider ID cannot
+serve links created by the previous installation.
+
+Link a task with the owning installation's exact Host call:
+
+```go
+exact, ok := pluginsdk.HostV2(host)
+if !ok {
+    return errors.New("exact Host operations are unavailable")
+}
+capability, err := exact.GetCapabilityContext(ctx, workspaceID)
+if err != nil {
+    return err
+}
+task, err := host.Tasks().Get(ctx, taskID)
+if err != nil {
+    return err
+}
+links, ok := pluginsdk.HostSourceIssueLink(host)
+if !ok {
+    return errors.New("source issue links are unavailable")
+}
+result, _, err := links.Link(ctx, pluginsdk.SourceIssueLinkCommand{
+    RequestID: "link-task", WorkspaceID: workspaceID, TaskID: task.ID,
+    IdempotencyKey: "link-" + task.ID, ExpectedTaskResourceVersion: task.ResourceVersion,
+    Provider: "acme", SourceID: "ACME-7", SourceURL: "https://tracker.example/issues/ACME-7",
+    ApprovalRevision: capability.ApprovalRevision, ManifestDigest: capability.ManifestDigest,
+})
+if err != nil || result == nil ||
+    result.Status != pluginsdk.CommandApplied && result.Status != pluginsdk.CommandAlreadyApplied {
+    return errors.New("source issue link was not created")
+}
+```
+
+The link is immutable for the task. Repeating the same association is an
+idempotent success. A different association, a foreign workspace, or a task
+that already has a native Jira or Linear link returns `CONFLICT`. The URL is
+link metadata; the Host never uses it to choose credentials or make a request.
+
+Implement the optional provider interface. The Host supplies workspace, task,
+plugin, installation, and provider identity; never accept those from another
+source. Check `expected_revision` before a mutation and use tracker conditional
+writes when the tracker supports them.
+
+```go
+func (p *Provider) GetSourceIssueProviderCapabilities(
+    ctx context.Context, request *pluginsdk.SourceIssueProviderCapabilitiesRequest,
+) (*pluginsdk.SourceIssueProviderCapabilitiesResponse, error) {
+    issue, err := p.tracker.Issue(ctx, request.GetSourceId())
+    if err != nil {
+        return nil, status.Error(codes.NotFound, "issue not found")
+    }
+    return &pluginsdk.SourceIssueProviderCapabilitiesResponse{
+        SourceId: request.GetSourceId(), Identifier: issue.Key, Url: issue.URL, Title: issue.Title,
+        StatusId: issue.StateID, StatusName: issue.StateName, Revision: issue.Revision,
+        Operations:  []string{"comment", "transition", "worklog"},
+        Transitions: []*pluginsdk.SourceIssueProviderTransition{{TargetId: "done", TargetName: "Done"}},
+    }, nil
+}
+
+func (p *Provider) ApplySourceIssueProviderWriteback(
+    ctx context.Context, request *pluginsdk.SourceIssueProviderWritebackRequest,
+) (*pluginsdk.SourceIssueProviderWritebackResponse, error) {
+    if err := p.tracker.CheckRevision(ctx, request.GetSourceId(), request.GetExpectedRevision()); err != nil {
+        return nil, status.Error(codes.FailedPrecondition, "issue changed")
+    }
+    receiptID, err := p.tracker.Apply(ctx, request)
+    if err != nil {
+        return nil, status.Error(codes.Unavailable, "tracker unavailable")
+    }
+    return &pluginsdk.SourceIssueProviderWritebackResponse{ReceiptId: receiptID}, nil
+}
+```
+
+Capabilities must advertise at least one of `comment`, `transition`, or
+`worklog`. Unknown operation names are ignored. A write for an operation the
+provider does not advertise fails with `UNSUPPORTED` before the Host reserves a
+send. A provider that accepts writes must return a non-empty tracker revision;
+a missing revision is a stale observation and fails with `CONFLICT` before
+dispatch. Return gRPC `FailedPrecondition` when the revision changed so the
+Host reports the same conflict. The Host passes the observed tracker revision
+and the exact Host operation ID so the provider can use a stable key for
+trackers that accept one.
+
+Session worklogs use `pluginsdk.HostSourceIssueWorklog(host)`. The Host requires
+`api_write: ["source_issue_worklogs"]`, a session that belongs to the task, a
+positive duration, an RFC 3339 start time, and a stable key. The key is scoped
+to the calling installation, workspace, task, and session. A comment is
+optional. Jira advertises worklogs through its native integration; Linear
+returns `UNSUPPORTED`.
+
+```go
+exact, ok := pluginsdk.HostV2(host)
+if !ok {
+    return errors.New("exact Host operations are unavailable")
+}
+capability, err := exact.GetCapabilityContext(ctx, workspaceID)
+if err != nil {
+    return err
+}
+source, ok := pluginsdk.HostSourceIssueWriteback(host)
+if !ok {
+    return errors.New("source issue observations are unavailable")
+}
+observation, capabilities, _, err := source.GetCapabilities(ctx, pluginsdk.SourceIssueCapabilitiesQuery{
+    RequestID: "read-worklog-source", WorkspaceID: workspaceID, TaskID: task.ID,
+})
+if err != nil || observation == nil || observation.Status != pluginsdk.CommandApplied || capabilities == nil {
+    return errors.New("linked source issue is unavailable")
+}
+
+// Persist this value with the worklog key and reuse it on every retry.
+started := sessionStartedAt
+worklogs, ok := pluginsdk.HostSourceIssueWorklog(host)
+if !ok {
+    return errors.New("source issue worklogs are unavailable")
+}
+result, receipt, err := worklogs.Log(ctx, pluginsdk.SourceIssueWorklogCommand{
+    RequestID: "log-work", WorkspaceID: workspaceID, TaskID: task.ID, SessionID: sessionID,
+    IdempotencyKey: "work-" + sessionID, ExpectedTaskResourceVersion: capabilities.TaskResourceVersion,
+    ExpectedSourceResourceVersion: capabilities.ResourceVersion, DurationSeconds: 900,
+    StartedAt: started.Format(time.RFC3339Nano), Comment: "Pairing session",
+    ApprovalRevision: capability.ApprovalRevision, ManifestDigest: capability.ManifestDigest,
+})
+if err != nil {
+    return err
+}
+if result == nil || result.Status != pluginsdk.CommandApplied && result.Status != pluginsdk.CommandAlreadyApplied {
+    return errors.New("worklog was not applied")
+}
+if receipt != nil && receipt.ProviderReceiptID != "" {
+    log.Printf("tracker worklog %s", receipt.ProviderReceiptID)
+}
+```
+
+Repeating a successful or uncertain worklog with the same key returns the
+stored receipt without another tracker call. Changed input under the same key
+returns `CONFLICT`. If a send may have reached the tracker but the outcome is
+unknown, the Host stores `UNCERTAIN` and suppresses another send for that key.
+Reconcile with the tracker before choosing a new key.
 
 ### Exact Host v2 task updates
 
@@ -1604,6 +2035,15 @@ installation, workspace, and opaque instance key. Declare
 Workspace managers grant the corresponding exact Host v2 read and write
 capabilities separately.
 
+The agent profile's concrete provider must advertise restricted managed
+execution support (`RuntimeConfig.SupportsManagedToolPolicy`). No built-in agent
+does yet. A dynamic routing profile is also rejected because routing could
+select another provider. Until a provider advertises support, `Ensure`,
+`EnqueueInput`, and `Dispatch` return `UNSUPPORTED` with reason
+`agent_unsupported_for_managed_conversation`. `Ensure` creates no conversation,
+and the input calls store no input. The launch-time capability check remains the
+final guard for recovery and races.
+
 `Ensure` creates a conversation when `ExpectedRevision` is zero. To update its
 profile, executor, or instructions, pass the revision returned by the previous
 call. The Host rejects stale revisions and launch-setting changes while a turn
@@ -1735,7 +2175,13 @@ Writes require `api_write: ["execution"]` and the workspace grant
 
 `EnsureTaskRun` checks the task version and enters through normal task launch
 admission. `StopTaskRun` requires the observed session version and execution
-ID; it cannot stop a replacement execution. `RecoverSession` currently
+ID; it cannot stop a replacement execution. `CancelTurn` takes the same
+fields and fences but only interrupts the current turn, like the native Stop
+button in a chat: the session ends `WAITING_FOR_INPUT` and stays promptable,
+and queued messages are paused instead of sent. It returns `APPLIED` with `cancelled=true`
+when a running or starting turn was interrupted and `NO_CHANGE` when no turn
+was active. If the observed turn ends and another starts before the
+cancellation is applied, it returns `CONFLICT` and leaves the new turn running. `RecoverSession` currently
 supports only `resume` for an execution-less interrupted session and uses the
 normal orchestrator launch path. `CancelPendingTaskTransition` requires the
 exact transition ID and resource version. Commands return typed outcomes such
@@ -1788,6 +2234,107 @@ result, interaction, err := responses.RespondPermission(ctx, pluginsdk.ExactPerm
 `AnswerClarification` uses the same receipt flow. The first valid response
 wins. A stale revision or changed payload is denied or conflicted and cannot
 answer a replacement interaction.
+
+#### Responses from linked chat accounts
+
+A chat bridge relays decisions made outside Kandev, such as a button press in
+Discord. Kandev only accepts them from a Kandev user who linked that external
+account, so a plugin can never answer under a name of its choosing.
+
+1. Declare `api_write: [human_responses]` (plus `interactions` for the
+   responses). A workspace manager grants `host.v2.write:human_responses`
+   in Settings > Plugins > Workspace access.
+2. The plugin settings page shows a **Linked chat accounts** card. A Kandev
+   user generates a link code there (single-use, ten minutes) and sends it to
+   your plugin, for example `/link ABCD-EFGH-JKMN`. Redeem it with
+   `LinkExternalIdentity`, passing the external provider and account ID. The
+   call is denied with `missing_capability_approval` until a workspace grants
+   `host.v2.write:human_responses`, and the code stays valid so you can retry
+   after the grant. A later link of the same account or the same user replaces
+   the earlier one.
+   Users revoke their own links on that card and admins revoke any link;
+   uninstalling the plugin removes them.
+3. When a linked person decides, request a receipt for that account and the
+   exact payload, then send the exact response with it:
+
+```go
+delegation, ok := pluginsdk.HostHumanResponseDelegation(host)
+if !ok {
+    return errors.New("linked human responses are unsupported")
+}
+minted, receipt, err := delegation.RequestHumanResponseReceipt(ctx, pluginsdk.HumanResponseReceiptRequest{
+    RequestID: "request-13", WorkspaceID: workspaceID,
+    Provider: "discord", Subject: discordUserID,
+    Kind: pluginsdk.HumanResponseKindPermission, TargetID: observed.Interaction.ID,
+    ExpectedResourceVersion: observed.ResourceVersion, OptionID: selectedOptionID,
+    ApprovalRevision: capability.ApprovalRevision, ManifestDigest: capability.ManifestDigest,
+})
+if err != nil || minted.Status != pluginsdk.CommandApplied {
+    // DENIED "external_identity_not_linked": offer a deep link and /link.
+    // DENIED "linked_user_not_authorized": the user lacks session control.
+    return err
+}
+// receipt.Actor is the Kandev user, e.g. {UserID, DisplayName: "Alice", Via: "discord"}.
+result, interaction, err := responses.RespondPermission(ctx, pluginsdk.ExactPermissionResponse{
+    RequestID: "request-14", WorkspaceID: workspaceID,
+    InteractionID: observed.Interaction.ID, ExpectedResourceVersion: observed.ResourceVersion,
+    OptionID: selectedOptionID, HumanResponseReceiptID: receipt.ID,
+    ApprovalRevision: capability.ApprovalRevision, ManifestDigest: capability.ManifestDigest,
+})
+```
+
+The receipt is bound to your installation; another plugin cannot spend it.
+When it is spent, Kandev checks again that the link exists, the grant is
+active, and the user still holds `session.control`, then responds as that
+user. The permission audit records the user with source `plugin`, and
+`Interactions().Get` returns `ResolvedBy` (for example "Alice via discord").
+`AnswerClarification` works the same way with `Kind:
+pluginsdk.HumanResponseKindClarification` and the exact `Answers`.
+
+#### Approving workflow review steps
+
+`GetStepApproval` reports whether a session's current workflow step awaits
+the native Approve action, the step it is in, and the step approval moves it
+to (empty for a final step). A step awaits approval when the session is not
+running or starting, its review status is not `approved`, and either its
+review status is `pending` or the step has an `on_turn_complete` transition
+with `requires_approval` and the session's latest turn completed in the
+current step entry. An Office approval stage returns gRPC `Unimplemented`;
+approve it in Kandev.
+
+To approve, request a receipt with `Kind:
+pluginsdk.HumanResponseKindStepApproval`, the session ID as `TargetID`, and the
+observed `ResourceVersion`, then call `ApproveStep`:
+
+```go
+approval, err := execution.GetStepApproval(ctx, pluginsdk.ExactStepApprovalQuery{
+    RequestID: "request-15", WorkspaceID: workspaceID, SessionID: sessionID,
+})
+if err != nil || !approval.Awaiting {
+    return err
+}
+_, receipt, err := delegation.RequestHumanResponseReceipt(ctx, pluginsdk.HumanResponseReceiptRequest{
+    RequestID: "request-16", WorkspaceID: workspaceID, Provider: "discord", Subject: discordUserID,
+    Kind: pluginsdk.HumanResponseKindStepApproval, TargetID: sessionID,
+    ExpectedResourceVersion: approval.ResourceVersion,
+    ApprovalRevision: capability.ApprovalRevision, ManifestDigest: capability.ManifestDigest,
+})
+// Check the receipt result as above.
+result, moved, err := execution.ApproveStep(ctx, pluginsdk.ExactStepApprovalCommand{
+    RequestID: "request-17", WorkspaceID: workspaceID, SessionID: sessionID,
+    ExpectedResourceVersion: approval.ResourceVersion, IdempotencyKey: "approve-" + sessionID,
+    HumanResponseReceiptID: receipt.ID,
+    ApprovalRevision: capability.ApprovalRevision, ManifestDigest: capability.ManifestDigest,
+})
+```
+
+`ApproveStep` uses the same path as the native Approve button, acting as the
+linked user: the task moves to `moved.ToStepID`, `task.moved` and `on_enter`
+fire, and the review status becomes `approved`. A step that no longer awaits
+approval returns `CONFLICT` with reason `step_not_awaiting_approval`; a
+changed session or target returns `CONFLICT` with `step_approval_changed`.
+Repeating the same command returns `ALREADY_APPLIED` and never moves the task
+twice.
 
 ### Exact workspace observations
 
@@ -1923,6 +2470,60 @@ Creation-time bounds are UTC RFC3339 strings; `created_from` is inclusive and
 always uses current authorization, so use it to reconcile a missed completion
 event. Optional-method discovery reports support and current authority; an
 older Host returns `Unimplemented` from the new calls.
+
+### Session turn timing
+
+Use `pluginsdk.HostSessionTurns(host)` to recover retained agent turn start and
+completion times after a restart or a missed event. Declare
+`api_read: [session_turns]` and obtain the workspace grant
+`host.v2.read:session_turns`. The manifest declaration alone does not authorize
+a read.
+
+```go
+turns, ok := pluginsdk.HostSessionTurns(host)
+if !ok {
+    return errors.New("session turn timing is unsupported")
+}
+from := "2026-11-01T00:00:00Z"
+page, err := turns.ListSessionTurns(ctx, pluginsdk.SessionTurnQuery{
+    RequestID: "turn-timing-01", WorkspaceID: workspaceID, TaskID: taskID,
+    StartedFrom: &from, Page: pluginsdk.ExactReadPage{Limit: 200},
+})
+if err != nil {
+    return err
+}
+for _, turn := range page.Items {
+    // Use turn.TurnID, turn.SessionID, turn.StartedAt, and optional turn.CompletedAt.
+    _ = turn.TurnID
+}
+// page.PageInfo.HasMore reports more pages: repeat with Cursor and
+// SnapshotVersion until it is false before treating the timing as complete.
+```
+
+Specify exactly one selector: a task reads agent turns across every retained
+session of that task, including an archived task, while a session reads only
+that session. Both or neither selector returns `InvalidArgument`. A visible
+target with no turns returns an empty list. A missing target and a target in
+another workspace both return `NotFound`.
+
+The projection contains only `turn_id`, `session_id`, `started_at`, and
+`completed_at`. Timestamps are UTC RFC3339Nano strings; `completed_at` is absent
+while the turn is open, and an abandoned turn settled at zero duration keeps
+equal start and completion times. Lifecycle bookkeeping rows and private prompt
+reservations stay out of the list.
+
+`started_from` is inclusive and `started_before` is exclusive. Lists use the
+shared bounded exact-read snapshots: pages are at most 200 rows, one snapshot is
+limited to 5,000 rows and 8 MiB, and continuations expire after five minutes.
+Cursors bind to the installation, workspace, method, normalized filters, and
+approval revision. An oversized query fails with `ResourceExhausted`; narrow the
+selector or the start-time range. Every page rechecks the current workspace
+scope, so a task transfer invalidates the old workspace's continuation.
+Optional-method discovery reports support and current authority; an older Host
+returns `Unimplemented` from the new call.
+
+The timestamps measure elapsed time and include pauses within an open turn.
+Omit the gaps between turns when calculating active task time.
 
 ## Remote executor providers
 
@@ -2328,9 +2929,19 @@ conversation content (capability `api_read:messages`). Filter by `SessionIDs`,
 `TaskIDs`, a `Since`/`Until` `created_at` window (RFC3339; `Since` inclusive,
 `Until` exclusive, the natural way to fetch "yesterday"), and message
 `Types`. Each `Message` carries `id`, `session_id`, `task_id`, `turn_id`,
-`author_type` (`user` or `agent`), `content`, `type`, and `created_at`.
-`content` has kandev's injected `<kandev-system>` blocks stripped; a plugin
-never sees raw system prompts.
+`author_type` (`user` or `agent`), `content`, `type`, `created_at`, and
+`source`. `content` has kandev's injected `<kandev-system>` blocks stripped,
+so this read never returns raw system prompts. `Source` is the persisted
+`metadata.source` provenance only, for example `plugin:<id>` on a message your
+plugin sent through `Messages().Send`; it is empty when none was recorded. A
+chat bridge compares it with its own `plugin:<id>` to skip echoes of the
+messages it delivered. The same field is set on exact message observations
+(`ListSanitizedMessages`).
+
+`message.*` bus events are not sanitized the same way. Their `content` is
+stripped, but a payload may also carry `raw_content` with the unstripped
+`<kandev-system>` content. A plugin that must not handle system content uses
+`content` or `Messages().List` and ignores `raw_content`.
 
 ### Pending agent interactions
 
@@ -2444,6 +3055,13 @@ the `metadata.source` key; plugin metadata is stored under that source. `.Update
 writes title, description, state, and priority: it rejects a workflow step
 change. Priority accepts only `critical`, `high`, `medium`, or `low`; omitted
 priority on `.Create` defaults to `medium`.
+
+`CreateTaskInput.ProjectID` optionally assigns the new task to an existing
+Office project in the task's workspace. Omit the field to keep the normal
+parent-project inheritance behavior. An explicit empty value is invalid. Use
+this field only with a host release that includes it, and set the plugin's
+`min_kandev_version` to that first Stable release or later. Older hosts ignore
+the unknown wire field and can create the task without the selected project.
 
 The read-side `Task.Labels` field remains available only as deprecated API v1
 compatibility for plugins built against Kandev v0.93.0. New plugins should keep
@@ -2591,11 +3209,12 @@ The preferred response nests the complete descriptor under `repository`:
 
 The host also accepts the descriptor fields at the top level for compatibility.
 Return `{"matched":false}` when the provider does not own the URL. The host
-requires a matching `provider_id`, a valid HTTPS provider origin, a scope of at
-most 512 bytes, and complete repository identity fields. The clone URL must be
-HTTPS, contain no credentials, and use the same origin as `provider_host`.
-Provider and repository identity fields must not contain NUL bytes. The host
-also checks any provider scope or repository ID hint that came from the picker.
+requires a matching `provider_id`, a valid `provider_host` origin, a scope of at
+most 512 bytes, and complete repository identity fields. By default,
+`provider_host` and `clone_url` must use HTTPS. The clone URL must contain no
+credentials and use the same origin as `provider_host`. Provider and repository
+identity fields must not contain NUL bytes. The host also checks any provider
+scope or repository ID hint that came from the picker.
 
 The action has a 15-second deadline and a 1 MiB response limit. Do not return
 credentials or provider error details. Invalid output maps to a validation error,
@@ -2603,6 +3222,25 @@ credentials or provider error details. Invalid output maps to a validation error
 an unavailable error. After successful inspection, Kandev persists the validated
 descriptor with the normal native task flow. Existing repository IDs and built-in
 provider URLs continue to use their existing paths.
+
+#### Repository transport
+
+Plugin repository clone URLs require HTTPS by default. Kandev rejects
+`http://` descriptors unless an instance administrator enables
+**Allow insecure HTTP clone URLs** for the installed plugin at
+**Settings > Plugins > `<plugin>`**. The switch appears only when the plugin declares
+`repository_providers`, and the policy is host-managed, so a plugin cannot
+enable HTTP itself. When enabled, Kandev accepts an HTTP `provider_host` and
+`clone_url` only if both are credential-free, contain no query or fragment, and
+share the same exact `scheme://host[:port]` origin. Schemeless hosts still
+default to HTTPS, SSH remotes are never rewritten to HTTP, and built-in GitHub
+remains HTTPS-only.
+
+**Security warning:** Git credentials and access tokens travel in cleartext
+over HTTP. Use a TLS reverse proxy for production. Disabling the setting fails
+closed immediately: Kandev revokes active HTTP credential leases and rejects
+later HTTP clones, refreshes, and credential requests. HTTPS repositories and
+the `pluginsdk` contract are unchanged.
 
 ### Bare project URL discovery
 
@@ -2837,12 +3475,17 @@ interface NavItem {
   icon?: PluginIcon;
   // "main" (default): top-level sidebar entry. "integrations": renders inside
   // the sidebar's Integrations section alongside first-party integration links.
-  // Both also render in the phone menu sheet, so plugin pages stay reachable
-  // when the desktop sidebar is hidden.
+  // "sidebar-footer": renders in the desktop footer utilities menu and the
+  // phone menu's Utilities group. All also render in the phone menu sheet, so
+  // plugin pages stay reachable when the desktop sidebar is hidden.
   // "settings" is accepted by the type but not rendered by any sidebar section.
   // Use registerSettingsRoute for plugin administration, or
   // registerIntegrationSettings for service configuration in native Integrations.
-  section?: "main" | "settings" | "integrations";
+  section?: "main" | "settings" | "integrations" | "sidebar-footer";
+  // Optional integration registration id owned by this plugin. Applies only to
+  // an "integrations" item and follows that registration's per-workspace
+  // enabled state when the user hides disabled integrations from navigation.
+  integrationId?: string;
 }
 
 interface IntegrationSettingsRegistration {
@@ -3191,11 +3834,13 @@ plugins at once. Available slots:
 | `main-top-bar`              | Default app top bar on desktop; phone Plugins menu unless the same plugin supplies task controls       | `MainTopBarSlotProps`           |
 | `app-status-bar-left`       | Default-left item in the global status surface                                                         | `AppStatusBarSlotProps`         |
 | `app-status-bar-right`      | Default-right item in the global status surface                                                        | `AppStatusBarSlotProps`         |
-| `plugin-settings`           | A plugin's own settings page (**Settings > Plugins > `<plugin>`**), at the top above the settings form | `{ pluginId, status }`          |
+| `plugin-personal-settings`  | A plugin's own settings page, before shortcuts and installation settings                               | `PluginPersonalSettingsSlotProps`; owner-scoped |
+| `plugin-settings`           | Administrator-only contribution above the plugin's installation settings form                          | `{ pluginId, status }`          |
 
-`plugin-settings` is the one exception to "every plugin's component renders":
-it is **owner-scoped**, so the host renders only the component registered by the
-plugin whose settings page is being viewed. See "Plugin settings page" below.
+`plugin-personal-settings` and `plugin-settings` are the two exceptions to
+"every plugin's component renders": both are **owner-scoped**, so the host
+renders only the component registered by the plugin whose settings page is
+being viewed. See "Plugin settings page" below.
 
 For a third-party service, use `registerIntegrationSettings(...)` instead of a
 `settings-nav` slot. Kandev adds the native integration index card, workspace settings
@@ -3232,6 +3877,29 @@ const unsubscribe = host.context.subscribeWorkspaces((workspaceIds) => {
 });
 ```
 
+To make that publication control a navigation link, register the item with the
+same `integrationId`. The link applies only to an item in the `integrations`
+section, and only when the registration belongs to your plugin. With **Hide
+disabled integrations from left panel navigation** on, Kandev removes the
+linked item while your plugin reports `false` for the active workspace.
+Unlinked items, unknown publications, and items in other sections stay eligible.
+
+```js
+registry.registerIntegrationSettings({
+  id: "acme",
+  label: "Acme",
+  description: "Configure Acme.",
+  Component: AcmeSettings,
+});
+registry.registerNavItem({
+  id: "acme",
+  label: "Acme",
+  path: "/plugins/acme",
+  section: "integrations",
+  integrationId: "acme",
+});
+```
+
 Use `host.useSettingsSaveContributor` for plugin drafts that must use the
 native Save changes bar. Contributor ids are local to the plugin. The host
 adds a `plugin:<pluginId>:` prefix before it stores the contributor, so a
@@ -3243,6 +3911,17 @@ Register `chat-input-actions`, `task-create-input-actions`, or
 `new-session-input-actions` to add an action to the corresponding composer.
 Each receives the versioned `PluginComposerSlotProps` contract described above,
 including presentation and native insert, focus, and submit capabilities.
+
+On a host that supports interruption, a mounted task or Quick Chat composer also
+exposes optional `composer.interrupt(signal)`. Check for the method before calling
+it. Kandev checks session-control permission and stops the observed active turn
+without posting a chat message or completing the workflow.
+
+The result is `cancelled` when Kandev confirms the stop, `idle` when the composer has
+no active turn, or `unavailable` when the operation cannot confirm a stop. This can
+happen if the handle expires, the request is aborted, or the active turn changes.
+After the request is sent, aborting stops the client from waiting. The server can
+still cancel the turn. Obtain the current composer's capability after changing sessions.
 
 A task can hold several sessions, so both the active session and the full
 `sessionIds` list are provided. These are **kandev** session ids; resolving one
@@ -3401,29 +4080,51 @@ registry.registerComponent("main-top-bar", makeAppBarStatus(host));
 
 ### Plugin settings page
 
-Register a `plugin-settings` component to render your own UI inline on your
-plugin's administration page (**Settings > Plugins > `<plugin>`**), at the top above
-the schema-driven settings form. Use it for package/runtime health or custom controls
-alongside that form. Service credentials, provider health, defaults, and saved watches
-belong in `registerIntegrationSettings(...)`. The host passes:
+Register `plugin-personal-settings` for preferences each signed-in user can
+change, such as Voice Mode's enable switch and dictation language. Register
+`plugin-settings` for administrator-only installation controls or package
+status. Both render inline on **Settings > Plugins > `<plugin>`**; personal
+settings appear first, followed by shortcuts, then installation settings.
 
 ```ts
-type PluginSettingsSlotProps = {
+type PluginPersonalSettingsSlotProps = {
   pluginId: string; // the plugin whose settings page is being viewed (always yours)
+  status: "registered" | "active" | "error" | "disabled" | "uninstalled";
+  isAdministrator: boolean;
+  // Scoped to ui.keybindings: returns null for an undeclared binding.
+  shortcutLink(bindingId: string): {
+    href: string;
+    onClick(event: PluginShortcutLinkEvent): void;
+  } | null;
+};
+
+type PluginSettingsSlotProps = {
+  pluginId: string;
   status: "registered" | "active" | "error" | "disabled" | "uninstalled";
 };
 ```
 
-Unlike the other slots, `plugin-settings` is **owner-scoped**: the host renders
-only the component registered by the plugin currently being viewed, so your card
-appears on your own settings page and never on another plugin's; you do **not**
-need to gate on `slotProps.pluginId` yourself. The host provides no wrapper card,
-so your component owns its own card and can render `null` when it has nothing to
-show.
+Both slots are **owner-scoped**: the host renders only the component registered
+by the plugin currently being viewed, so your card appears on your own settings
+page and never on another plugin's. You do **not** need to gate on
+`slotProps.pluginId` yourself.
+
+Personal settings use the host's composition so structure survives a blocked
+plugin stylesheet. `host.ui.SettingsSection` supplies the group frame and
+`host.ui.SettingsRow` the label, description, control, and 44px switch target.
+Pass `descriptionId` when a non-DOM Radix control must reference its help
+directly; the adapter keeps draft and discovery-target props private.
+Older hosts do not have `SettingsRow`; feature-detect it and keep the legacy
+`plugin-settings` registration with the same semantic controls.
 
 ```js
 // inside initialize(registry, host):
-registry.registerComponent("plugin-settings", makeSettingsStatus(host));
+if (host.ui.SettingsRow) {
+  registry.registerComponent("plugin-personal-settings", PersonalSettings);
+} else {
+  registry.registerComponent("plugin-settings", PersonalSettings);
+}
+registry.registerComponent("plugin-settings", InstallationStatus);
 ```
 
 ### Global Status bar
@@ -3730,6 +4431,14 @@ action. The picker uses a touch-sized, internally scrolling sheet with each
 panel's icon and title; selecting a row dismisses the picker and focuses that
 panel as the single full-height mobile surface. The component receives
 `presentation: "mobile"`; desktop dockview receives `presentation: "desktop"`.
+Both surfaces also receive `workspaceId` for the displayed task. Use it for the
+task's workspace settings; do not use the globally active workspace. The host
+waits until that ID is known before it evaluates `visible` or renders the
+component, and an accepted workspace transfer refreshes the context without a
+page reload. This field is required on the context and props types; existing
+registrations stay compatible because the host supplies it, and plugin tests
+that construct the context or props directly must include it. Declare a
+`min_kandev_version` that includes it when your panel reads it.
 The same registration and panel identity drive both viewports, so a panel remains
 selected through a slow or failed reload and is closed only after a ready
 generation omits it or the plugin is explicitly disabled/uninstalled.
@@ -3936,6 +4645,77 @@ registry.registerTaskListFacet({
 });
 ```
 
+### Complete saved-sidebar groupings
+
+Use a manifest `sidebar_groupings` declaration when classification must cover
+the complete sidebar view before its 100-row page boundary. This is a backend
+contract, not a `registerTaskListFacet` option. It works without a browser bundle.
+Declare `min_kandev_version: "0.103.0"` or later. This unreleased floor excludes
+Stable 0.102.0, which lacks the contract. Until a supporting release ships, use
+a matching development checkout and do not publish the package.
+
+```yaml
+min_kandev_version: "0.103.0"
+actions:
+  - key: "sidebar-labels"
+    scope: "workspace"
+    access: "authenticated"
+    max_body_bytes: 16
+sidebar_groupings:
+  - id: "labels"
+    label: "Labels"
+    label_key: "plugin:labels"
+    action: "sidebar-labels"
+```
+
+The host authorizes the workspace and invokes the supervised action with an
+empty object body, verified actor/workspace context, and a five-second deadline.
+Return a complete classification of the plugin's shared workspace data:
+
+```json
+{
+  "version": 1,
+  "revision": "stable-classification-revision",
+  "complete": true,
+  "groups": [{"id": "ready", "label": "Ready", "color": "#22aa66"}],
+  "memberships": [{"task_id": "task-id", "group_id": "ready"}]
+}
+```
+
+- Keep revisions stable while classification is unchanged. Change them when a
+  value's label/color or task membership changes.
+- Include both arrays even when empty. Never truncate a snapshot or infer
+  completeness from the browser's loaded tasks.
+- Limits are 1 MiB for the existing action response, 1,000 group values, and
+  10,000 membership pairs before deduplication. Exceeding a limit must fail,
+  not return partial success.
+- Recognized JSON field names use the exact canonical spelling shown above
+  and occur once, including fields inside each group or membership object.
+  Duplicate fields or case-folded aliases make the snapshot unavailable.
+  Unrelated extension metadata does not change classification.
+- IDs, labels, revision, and task IDs are nonblank UTF-8 text without control
+  characters, at most 256 bytes each. Group IDs are unique. Colors, when present,
+  are `#RRGGBB`. Every membership names a declared group; duplicate pairs collapse.
+- Memberships never grant access. The host joins only authorized, filtered
+  workspace roots, ignores foreign/deleted task IDs, and repeats each complete
+  root tree in its matching groups. Unclassified roots appear in **Untagged**.
+- Successful Host state writes/deletes invalidate declared providers using
+  plugin/workspace identity only. Catalog and reconnect events fence old
+  generations; state values are never broadcast.
+
+The selector creates a normal personal workspace view with
+`group: "plugin:<plugin-id>:<grouping-id>"`. An unchanged generated view is reused;
+renamed/custom views, drafts, and the 50-view limit retain their protections.
+Disabled, failed, or incomplete providers keep the saved reference and show
+unavailable/retry recovery, never an empty classification fallback.
+
+The Go SDK exports `SidebarGroupingSnapshot`, `SidebarGroupingValue`,
+`SidebarGroupingMembership`, and `DecodeSidebarGroupingSnapshot`. Browser SDK
+snapshot/provider types describe the same wire contract; plugins do not register
+these providers through the browser registry. The separate `/tasks` facet remains
+page-local and unchanged.
+
+
 ## Build, package, install, and test
 
 ### Plugin repository
@@ -4053,3 +4833,89 @@ repackaging.
 
 Related: [Plugins](plugins.md), [Plugin manifest reference](plugins-manifest.md),
 [Plugin marketplace](plugins-marketplace.md), and [Extending Kandev](extending-kandev.md).
+
+## File viewer plugins
+
+A native UI plugin can register a viewer for formats declared in its manifest:
+
+```yaml
+ui:
+  bundle: /ui/index.js
+  file_viewers:
+    - id: stl
+      title: STL viewer
+      extensions: [stl]
+```
+
+```ts
+registry.registerFileViewer({ id: "stl", Component: Viewer });
+```
+
+`Viewer` receives `file` metadata (`name`, `sizeBytes`, `generation`) and
+`readBytes(signal)`. It receives no file-path or URL read API. Registration must
+match an installed manifest declaration. Built-in previews retain priority.
+Use `file.generation` to reset work when the host selects a new preview.
+
+Kandev owns file access and the external-file prompt. Use the file handle supplied
+to the viewer. Do not read a selected path through a separate webhook, Host
+request, or backend process to bypass a denied or pending preview. Paths refer to
+the selected local or remote execution environment, including its user home.
+
+External file previews default to **Ask** in the plugin's host settings. **Allow**
+permits authorized external files for the current user and workspace. **Deny**
+blocks them. **Preview once** applies to one file selection and revision; it does
+not change the persistent setting. A changed policy, file, execution, or plugin
+can invalidate a pending preview. Handle rejection without automatic retries.
+
+Native plugins remain trusted code. This setting controls the supported preview
+flow; it is not an operating-system or browser sandbox. It grants no new OS
+permissions. Do not claim that a worker provides a security sandbox.
+
+The host limits each file to 64 MiB and each transfer to 30 seconds. One viewer
+owns the preview reservation in a browser page at a time. Parse off the UI thread, bound
+allocations before parsing, and terminate parsing after 10 seconds. The STL viewer
+also limits models to 1,000,000 triangles. Release requests, workers, listeners,
+observers, animation frames, geometry, materials, and renderers on unmount.
+Never retain model bytes in plugin storage or log paths, model headers, or content.
+
+A model format may have no physical units. The STL viewer displays dimensions
+and grid spacing in **model units**.
+
+The file-viewer contract is under development. Before publishing a viewer,
+set its minimum host version to the release that first includes this contract and
+use the corresponding released SDK. The standalone STL package in this work is
+for development testing, not a release for older hosts.
+
+### Reuse viewers in rich file previews
+
+A single `registerFileViewer({ id, Component })` registration serves both file
+panels and rich output `FilePreview` cards. Declare formats in `ui.file_viewers`;
+do not register a separate chat renderer. Kandev selects the viewer, supplies
+admitted bytes, and owns external-file approval in both surfaces. Built-in
+previews and source-editor defaults retain priority.
+
+Agents use the existing version 2 rich-output catalog:
+
+```json
+{"version":2,"catalog_version":1,"title":"Model","spec":{"root":"model","elements":{"model":{"type":"FilePreview","props":{"path":"models/part.stl"},"children":[]}}}}
+```
+
+Use workspace-relative paths and supply `repo` when the task has multiple
+repositories. A symlink outside the repository follows Ask/Allow/Deny. Agents
+cannot grant permission, supply renderer code, or override the viewer choice.
+Cards render the current file, not a saved model snapshot. Installed matching
+viewers expand automatically; unavailable formats retain preview/discovery
+controls. Multiple eligible viewers require the normal Open with choice.
+
+Design the component for both a full file panel and a bounded chat card. Use
+container resize observation, touch-sized controls, keyboard focus, and no
+page-wide gesture handlers. Chat scrolling remains available outside the model
+viewport. Collapse and scrolling out of view unmount the viewer and abort its
+work. Re-expansion uses a fresh selection and repeats external approval when
+required. Plugin unload and session changes also release resources. Persist
+only UI metadata, never file bytes or permission receipts.
+
+The shared host currently permits one live plugin preview per browser. Other
+visible cards can show Busy; collapse the active card and retry the other one.
+No additional plugin capability or MCP schema field is needed. Follow the
+plugin template's opt-in `recipes/file-viewer` example for read/disposal wiring.

@@ -31,6 +31,7 @@ func (r *Repository) prepareWorkspace(workspace *models.Workspace) {
 	if workspace.TaskPrefix == "" {
 		workspace.TaskPrefix = "KAN"
 	}
+	workspace.OwnershipRevision = 1
 	if workspace.ACPIdleTimeoutMinutes == 0 {
 		workspace.ACPIdleTimeoutMinutes = 120
 	}
@@ -43,6 +44,7 @@ func (r *Repository) insertWorkspace(ctx context.Context, exec sqlx.ExtContext, 
 			name,
 			description,
 			owner_id,
+			ownership_revision,
 			org_id,
 			unit_id,
 			default_executor_id,
@@ -57,8 +59,8 @@ func (r *Repository) insertWorkspace(ctx context.Context, exec sqlx.ExtContext, 
 			created_at,
 			updated_at
 		)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`), workspace.ID, workspace.Name, workspace.Description, workspace.OwnerID, workspace.OrgID, workspace.UnitID, workspace.DefaultExecutorID, workspace.DefaultEnvironmentID, workspace.DefaultAgentProfileID, workspace.DefaultConfigAgentProfileID, workspace.TaskPrefix, workspace.TaskSequence, workspace.OfficeWorkflowID, workspace.ACPIdleSuspensionEnabled, workspace.ACPIdleTimeoutMinutes, workspace.CreatedAt, workspace.UpdatedAt)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`), workspace.ID, workspace.Name, workspace.Description, workspace.OwnerID, workspace.OwnershipRevision, workspace.OrgID, workspace.UnitID, workspace.DefaultExecutorID, workspace.DefaultEnvironmentID, workspace.DefaultAgentProfileID, workspace.DefaultConfigAgentProfileID, workspace.TaskPrefix, workspace.TaskSequence, workspace.OfficeWorkflowID, workspace.ACPIdleSuspensionEnabled, workspace.ACPIdleTimeoutMinutes, workspace.CreatedAt, workspace.UpdatedAt)
 
 	return err
 }
@@ -72,7 +74,7 @@ func (r *Repository) GetWorkspace(ctx context.Context, id string) (*models.Works
 	return workspace, err
 }
 
-const workspaceSelectColumns = "id, name, description, owner_id, org_id, unit_id, default_executor_id, default_environment_id, default_agent_profile_id, default_config_agent_profile_id, task_prefix, task_sequence, office_workflow_id, acp_idle_suspension_enabled, acp_idle_timeout_minutes, created_at, updated_at"
+const workspaceSelectColumns = "id, name, description, owner_id, ownership_revision, org_id, unit_id, default_executor_id, default_environment_id, default_agent_profile_id, default_config_agent_profile_id, task_prefix, task_sequence, office_workflow_id, acp_idle_suspension_enabled, acp_idle_timeout_minutes, created_at, updated_at"
 
 type workspaceScanner interface {
 	Scan(...any) error
@@ -91,6 +93,7 @@ func scanWorkspaceRow(scanner workspaceScanner) (*models.Workspace, error) {
 		&workspace.Name,
 		&workspace.Description,
 		&workspace.OwnerID,
+		&workspace.OwnershipRevision,
 		&workspace.OrgID,
 		&workspace.UnitID,
 		&defaultExecutorID,
@@ -180,6 +183,11 @@ func (r *Repository) updateWorkspace(ctx context.Context, workspace *models.Work
 
 // DeleteWorkspace deletes a workspace by ID
 func (r *Repository) DeleteWorkspace(ctx context.Context, id string) error {
+	if r.usageHistoryLifecycle != nil {
+		if err := r.eraseDeletedWorkspaceUsage(ctx, id); err != nil {
+			return err
+		}
+	}
 	result, err := r.db.ExecContext(ctx, r.db.Rebind(`DELETE FROM workspaces WHERE id = ?`), id)
 	if err != nil {
 		return err
@@ -188,6 +196,28 @@ func (r *Repository) DeleteWorkspace(ctx context.Context, id string) error {
 	rows, _ := result.RowsAffected()
 	if rows == 0 {
 		return workspaceNotFoundError(id)
+	}
+	return nil
+}
+
+func (r *Repository) eraseDeletedWorkspaceUsage(ctx context.Context, id string) error {
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var workspaceExists bool
+	if err := tx.QueryRowxContext(ctx, r.db.Rebind(`SELECT EXISTS(SELECT 1 FROM workspaces WHERE id = ?)`), id).Scan(&workspaceExists); err != nil {
+		return err
+	}
+	if !workspaceExists {
+		return workspaceNotFoundError(id)
+	}
+	if err := r.usageHistoryLifecycle.EraseWorkspaceUsageTx(ctx, tx, id); err != nil {
+		return fmt.Errorf("erase retained workspace usage: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return err
 	}
 	return nil
 }
@@ -252,6 +282,11 @@ func (r *Repository) deleteWorkspaceCascade(
 	// queued messages orphaned after the task rows are deleted.
 	if err := r.lockWorkspaceRowInTx(ctx, tx, id); err != nil {
 		return nil, nil, err
+	}
+	if r.usageHistoryLifecycle != nil {
+		if err := r.usageHistoryLifecycle.EraseWorkspaceUsageTx(ctx, tx, id); err != nil {
+			return nil, nil, fmt.Errorf("erase retained workspace usage: %w", err)
+		}
 	}
 	if expectedName != nil {
 		if err := r.confirmWorkspaceNameForCascadeDelete(ctx, tx, id, *expectedName); err != nil {

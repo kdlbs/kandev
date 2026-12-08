@@ -20,6 +20,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/registry"
 	"github.com/kandev/kandev/internal/agent/settings/store"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/executors/policy"
 	"github.com/kandev/kandev/internal/secrets"
 	ws "github.com/kandev/kandev/pkg/websocket"
 	"go.uber.org/zap"
@@ -73,6 +74,7 @@ var (
 )
 
 type Controller struct {
+	executionPolicy                *policy.Policy
 	repo                           store.Repository
 	accountBlockReleaser           AccountBlockReleaser
 	routingCircuitReader           RoutingCircuitReader
@@ -93,6 +95,8 @@ type Controller struct {
 	copilotPluginKey               []byte
 	copilotPluginRandom            io.Reader
 	hostUtility                    hostUtilityProvider
+	copilotGrantProbe              CopilotGrantProbeResolver
+	workspaceAuthorizer            func(context.Context, string) error
 	jobStore                       *JobStore
 	updateJobStore                 *AgentUpdateJobStore
 	runtimeUpdater                 RuntimeUpdater
@@ -102,6 +106,7 @@ type Controller struct {
 	hub                            JobBroadcaster
 	logger                         *logger.Logger
 	secretStore                    secrets.SecretStore
+	orgSecrets                     OrgSecretAuthority
 	runtimeUpdateStatusMu          sync.Mutex
 	runtimeUpdateStatusCache       map[string]runtimeUpdateStatusCacheEntry
 	runtimeUpdateStatusNow         func() time.Time
@@ -128,12 +133,16 @@ type Controller struct {
 	runtimeAutoUpdateMu        sync.Mutex
 	runtimeUpdatePassMu        sync.Mutex
 	dynamicAgentRoutingEnabled bool
+	dynamicProfileTiersEnabled bool
 
 	hostCLIMu         sync.Mutex
 	hostCLIRunner     hostcli.Runner
 	hostCLIModels     map[string]hostCLIModelEntry
 	hostCLIGeneration map[string]uint64
 	hostCLISlots      chan struct{}
+
+	antigravityRuntimeRefreshMu      sync.Mutex
+	antigravityRuntimeRefreshVariant string
 }
 
 // SetCopilotPluginRunner installs the bounded native inventory runner used by
@@ -337,7 +346,7 @@ func (c *Controller) SetHostUtility(h *hostutility.Manager) {
 	}
 	c.SetRuntimeUpdater(&hostRuntimeUpdater{
 		host:     h,
-		executor: execDirectCommandExecutor{},
+		executor: execDirectCommandExecutor{policy: c.executionPolicy},
 		logger:   c.logger,
 	})
 }
@@ -390,6 +399,7 @@ func (c *Controller) SetJobBroadcaster(hub JobBroadcaster) {
 		c.hostCLIInstallSucceeded(agentName)
 		c.logger.Info("install succeeded", zap.String("agent", agentName))
 	}, c.maintenance)
+	c.jobStore.executionPolicy = c.executionPolicy
 	c.initializeUpdateJobStore()
 }
 
@@ -516,6 +526,7 @@ func (c *Controller) initializeUpdateJobStore() {
 		c.BroadcastAvailableAgents,
 		c.managedRuntimeSelections,
 	)
+	c.updateJobStore.executionPolicy = c.executionPolicy
 	c.updateJobStore.SetStatusInvalidator(c.invalidateRuntimeUpdateStatusForJob)
 	if reader, ok := c.managedRuntimeSelections.(managedruntime.OpenCodeSelectionReader); ok {
 		c.updateJobStore.SetOpenCodeSelectionReader(reader)
@@ -549,4 +560,14 @@ func (c *Controller) BroadcastAvailableAgents() {
 		return
 	}
 	c.hub.Broadcast(msg)
+}
+
+func (m *Controller) SetExecutionPolicy(p *policy.Policy) {
+	m.executionPolicy = p
+	if m.jobStore != nil {
+		m.jobStore.executionPolicy = p
+	}
+	if m.updateJobStore != nil {
+		m.updateJobStore.executionPolicy = p
+	}
 }

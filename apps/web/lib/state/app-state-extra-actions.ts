@@ -1,3 +1,4 @@
+import type { PRAttentionSliceActions } from "./slices/pr-attention/types";
 import type { UISliceActions as UIA } from "./slices/ui/types";
 import type {
   SystemSliceActions,
@@ -20,7 +21,13 @@ import type {
 
 // Split out of app-state-types.ts to stay under the file line limit. These
 // slices contribute actions only (no AppState fields declared here).
-export type AppStateExtraActions = Pick<UIA, "setThreadActiveView" | "createThreadView"> &
+export type AppStateExtraActions = Pick<
+  UIA,
+  | "setThreadActiveView"
+  | "createThreadView"
+  | "waitForSidebarViewSync"
+  | "reconcileSidebarGroupDisclosure"
+> &
   GitHubSliceActions &
   GitLabSliceActions &
   JiraSliceActions &
@@ -35,6 +42,7 @@ export type AppStateExtraActions = Pick<UIA, "setThreadActiveView" | "createThre
   PluginsSliceActions &
   ReviewSliceActions &
   NeedsYouInboxSliceActions &
+  PRAttentionSliceActions &
   FailedInboxSliceActions &
   InboxHistorySliceActions &
   PreviewFeedbackSliceActions;

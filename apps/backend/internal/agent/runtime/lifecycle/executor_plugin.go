@@ -431,15 +431,15 @@ func (r *PluginRemoteExecutor) StopInstance(ctx context.Context, instance *Execu
 }
 
 func (r *PluginRemoteExecutor) RecoverInstances(ctx context.Context, records []*models.ExecutorRunning) ([]*ExecutorInstance, error) {
-	if r.operations == nil || r.profileLoader == nil || r.inventoryStore == nil {
-		return nil, errors.New("plugin executor recovery dependencies are unavailable")
+	if err := r.recoveryDependencyError(); err != nil {
+		return nil, err
 	}
 	instances := make([]*ExecutorInstance, 0)
 	for _, record := range records {
 		if record == nil || record.Runtime != agentruntime.RuntimePluginRemote {
 			continue
 		}
-		instance, err := r.recoverPluginExecutor(ctx, record)
+		instance, err := r.RecoverInstanceForOwner(ctx, record)
 		if err != nil {
 			r.logger.Warn("plugin executor recovery deferred", zap.String("session_id", record.SessionID), zap.Error(err))
 			continue
@@ -633,8 +633,16 @@ func clonePluginExecutorStringMap(source map[string]string) map[string]string {
 	return cloned
 }
 
+// clonePluginExecutorMetadata copies execution metadata and marks it remote.
+// Plugin executors run agentctl and the workspace inside the provider's runtime,
+// so shells and terminals must route through agentctl rather than the host.
+// Every plugin execution/record metadata map is built through this helper
+// (create, retained attach, recovery, inventory checkpoints), keeping the flag
+// consistent with the other remote executors.
 func clonePluginExecutorMetadata(source map[string]interface{}) map[string]interface{} {
-	return cloneKubernetesMetadata(source)
+	metadata := cloneKubernetesMetadata(source)
+	metadata[MetadataKeyIsRemote] = true
+	return metadata
 }
 
 func (r *PluginRemoteExecutor) recoverOrRetainFailedProvision(

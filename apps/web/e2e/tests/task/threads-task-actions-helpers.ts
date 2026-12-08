@@ -107,9 +107,13 @@ export class ThreadActionsPage {
   async open(taskId: string) {
     await this.trigger(taskId).scrollIntoViewIfNeeded();
     await this.press(this.trigger(taskId));
-    await expect(
-      this.page.getByTestId(this.mobile ? "task-management-drawer" : "task-management-menu"),
-    ).toBeVisible();
+    const surface = this.page.getByTestId(
+      this.mobile ? "task-management-drawer" : "task-management-menu",
+    );
+    await expect(surface).toBeVisible();
+    if (this.mobile) {
+      await waitForFiniteAnimations(surface);
+    }
   }
   choice(name: string) {
     return this.page.getByRole(this.mobile ? "button" : "menuitem", { name, exact: true });
@@ -215,7 +219,6 @@ export async function allTaskActionOutcomes(
   await expect(root.getByRole(mobile ? "button" : "menuitem")).toHaveText([
     "Priority",
     "Move to",
-    "Change workflow...",
     "Link",
     "Archive",
     "Delete",
@@ -223,7 +226,8 @@ export async function allTaskActionOutcomes(
   await page.keyboard.press("Escape");
 
   await ui.open(a.id);
-  await ui.pick("Change workflow...");
+  await ui.nested("Move to");
+  await ui.pick("Different workflow...");
   const emptyForm = new ChangeWorkflowPage(page, mobile);
   await expect(emptyForm.form).toBeVisible();
   await emptyForm.chooseWorkflow(emptyWorkflow.id);
@@ -252,13 +256,15 @@ export async function allTaskActionOutcomes(
 
   await ui.open(a.id);
   await ui.nested("Move to");
+  await ui.nested("Workflow step");
   const current = await api.getTask(a.id);
   await expect(page.getByTestId(`task-context-step-${current.workflow_step_id}`)).toBeDisabled();
   await ui.pick("Task actions triage");
   await expect.poll(async () => (await api.getTask(a.id)).workflow_step_id).toBe(localStep.id);
 
   await ui.open(a.id);
-  await ui.pick("Change workflow...");
+  await ui.nested("Move to");
+  await ui.pick("Different workflow...");
   const changeWorkflow = new ChangeWorkflowPage(page, mobile);
   await expect(changeWorkflow.form).toBeVisible();
   await changeWorkflow.chooseWorkflow(destination.id);

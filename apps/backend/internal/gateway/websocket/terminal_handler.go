@@ -145,10 +145,19 @@ func (h *TerminalHandler) handleAgentTerminalRoute(c *gin.Context, sessionID str
 }
 
 func (h *TerminalHandler) handleEnvironmentUserShellWS(c *gin.Context, environmentID, terminalID string) {
-	execution, err := h.lifecycleMgr.GetOrEnsureExecutionForEnvironment(c.Request.Context(), environmentID)
+	ctx := agentruntime.WithPassiveSandboxAccess(c.Request.Context())
+	execution, err := h.resolveEnvironmentTerminalExecution(ctx, environmentID, terminalID)
 	if err != nil {
 		if errors.Is(err, repoerrors.ErrTaskEnvironmentNotFound) {
 			h.closeMissingEnvironmentTerminal(c)
+			return
+		}
+		if errors.Is(err, lifecycle.ErrSandboxPaused) {
+			c.Status(http.StatusServiceUnavailable)
+			return
+		}
+		if errors.Is(err, terminalservice.ErrTaskMismatch) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "terminal not found"})
 			return
 		}
 		h.logger.Warn("environment terminal execution not ready",
@@ -158,9 +167,9 @@ func (h *TerminalHandler) handleEnvironmentUserShellWS(c *gin.Context, environme
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": err.Error()})
 		return
 	}
-	if h.shouldUseWorkspaceShell(c.Request.Context(), execution.SessionID) {
+	if h.shouldUseWorkspaceShell(ctx, execution.SessionID) {
 		remoteExecution, ok := h.waitForRemoteExecutionReadyWithTimeout(
-			c.Request.Context(), execution.SessionID, passthroughReadyTimeout,
+			ctx, execution.SessionID, passthroughReadyTimeout,
 		)
 		if !ok {
 			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "remote execution not available"})
@@ -186,8 +195,12 @@ func (h *TerminalHandler) handleEnvironmentUserShellWS(c *gin.Context, environme
 }
 
 func (h *TerminalHandler) closeMissingEnvironmentTerminal(c *gin.Context) {
+	closeUnavailableTerminal(c, http.StatusNotFound, "task environment not found", "environment_not_found")
+}
+
+func closeUnavailableTerminal(c *gin.Context, status int, message, reason string) {
 	if !gorillaws.IsWebSocketUpgrade(c.Request) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "task environment not found"})
+		c.JSON(status, gin.H{"error": message})
 		return
 	}
 	// Browsers hide failed handshake status codes. Complete the upgrade so a
@@ -198,7 +211,7 @@ func (h *TerminalHandler) closeMissingEnvironmentTerminal(c *gin.Context) {
 	}
 	defer func() { _ = conn.Close() }()
 	_ = conn.WriteControl(gorillaws.CloseMessage,
-		gorillaws.FormatCloseMessage(gorillaws.CloseNormalClosure, "environment_not_found"),
+		gorillaws.FormatCloseMessage(gorillaws.CloseNormalClosure, reason),
 		time.Now().Add(time.Second))
 }
 
@@ -209,54 +222,8 @@ func (h *TerminalHandler) handleRemoteUserShellWS(
 	terminalID string,
 ) {
 	sessionID := execution.SessionID
-	client, releaseClient := execution.AcquireAgentCtlClient()
-	if client == nil {
-		releaseClient()
-		c.JSON(http.StatusNotFound, gin.H{"error": "remote execution not available"})
-		return
-	}
-
-	label, initialCommand, httpErr := h.resolveShellLabel(c)
-	if httpErr != "" {
-		releaseClient()
-		c.JSON(http.StatusBadRequest, gin.H{"error": httpErr})
-		return
-	}
-	var initialCommandOnce bool
-	_, initialCommand, initialCommandOnce, _, httpErr = h.resolveOrdinaryTerminalLaunch(c, execution, scopeID, terminalID, label, initialCommand)
-	if httpErr != "" {
-		releaseClient()
-		c.JSON(http.StatusNotFound, gin.H{"error": httpErr})
-		return
-	}
-	// The per-terminal WS URL carries only env + terminalId, so recover the
-	// command pre-registered by wsUserShellCreate for script/dev terminals.
-	if initialCommand == "" && !initialCommandOnce {
-		if runner := h.lifecycleMgr.GetInteractiveRunner(); runner != nil {
-			initialCommand = runner.LookupShellInitialCommand(scopeID, terminalID)
-		}
-	}
-
-	// Create a per-terminal shell on agentctl (idempotent if already exists)
-	if err := client.StartShellTerminal(c.Request.Context(), terminalID, 80, 24); err != nil {
-		releaseClient()
-		h.logger.Error("failed to start remote terminal shell",
-			zap.String("session_id", sessionID),
-			zap.String("terminal_id", terminalID),
-			zap.Error(err))
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": err.Error()})
-		return
-	}
-
-	// Open binary WS to the per-terminal shell on agentctl
-	agentctlConn, err := client.StreamShellTerminal(c.Request.Context(), terminalID)
-	releaseClient()
-	if err != nil {
-		h.logger.Error("failed to connect to remote terminal shell stream",
-			zap.String("session_id", sessionID),
-			zap.String("terminal_id", terminalID),
-			zap.Error(err))
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": err.Error()})
+	agentctlConn := h.connectRemoteUserShell(c, execution, scopeID, terminalID)
+	if agentctlConn == nil {
 		return
 	}
 
@@ -280,17 +247,6 @@ func (h *TerminalHandler) handleRemoteUserShellWS(
 		zap.String("task_environment_id", scopeID),
 		zap.String("session_id", sessionID),
 		zap.String("terminal_id", terminalID))
-
-	// Send initial command if specified
-	if initialCommand != "" {
-		if err := agentctlConn.WriteMessage(gorillaws.BinaryMessage, []byte(initialCommand+"\n")); err != nil {
-			h.logger.Debug("failed to send initial command to remote terminal shell",
-				zap.String("terminal_id", terminalID),
-				zap.Error(err))
-		} else if h.terminalSvc != nil {
-			h.terminalSvc.MarkCursorMCPAuthenticationAttemptStarted(terminalID)
-		}
-	}
 
 	h.bridgeBinaryWebSockets(clientConn, agentctlConn, terminalID)
 }

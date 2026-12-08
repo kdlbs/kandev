@@ -124,10 +124,9 @@ func provideGateway(
 	notificationSettings commonconfig.NotificationsConfig,
 	dataDir string,
 	registerCleanup func(func() error),
-	lspContinuityEnabled bool,
 	acquireSessionFence func(string) func(),
 	webhookPrivateNetworksAllowed bool,
-	lspMaxConnections ...int,
+	lspMaxConnections int,
 ) (*gateways.Gateway, *notificationservice.Service, *notificationcontroller.Controller, *terminalservice.Service, error) {
 	gateway, err := gateways.Provide(log)
 	if err != nil {
@@ -143,6 +142,9 @@ func provideGateway(
 			ptyBackend = terminalservice.NewInteractiveRunnerBackend(lifecycleMgr.GetInteractiveRunner())
 		}
 		terminalSvc = terminalservice.New(terminalRepo, ptyBackend, log)
+		if lifecycleMgr != nil {
+			terminalSvc.SetRemoteShellResolver(lifecycleMgr.ExistingTerminalClient)
+		}
 		if taskRepo != nil {
 			terminalSvc.SetTaskEnvironmentReader(taskRepo)
 		}
@@ -158,13 +160,10 @@ func provideGateway(
 		if terminalSvc != nil {
 			gateway.SetTerminalService(terminalSvc)
 		}
-		gateway.SetLSPHandler(lifecycleMgr, userSvc, lspMaxConnections...)
-		if lspContinuityEnabled {
-			gateway.LSPHandler.EnableContinuity(acquireSessionFence, eventBus)
-			orchestratorSvc.SetLSPLeaseLifecycle(gateway.LSPHandler)
-			if registerCleanup != nil {
-				registerCleanup(gateway.LSPHandler.Close)
-			}
+		gateway.SetLSPHandler(lifecycleMgr, userSvc, lspMaxConnections, acquireSessionFence, eventBus)
+		orchestratorSvc.SetLSPLeaseLifecycle(gateway.LSPHandler)
+		if registerCleanup != nil {
+			registerCleanup(gateway.LSPHandler.Close)
 		}
 		gateway.SetVscodeProxy(lifecycleMgr)
 		gateway.SetPortProxy(lifecycleMgr)
@@ -313,7 +312,11 @@ func provideGateway(
 	}
 
 	go gateway.Hub.Run(processRuntimeContext(ctx))
-	gateways.RegisterTaskNotifications(ctx, eventBus, gateway.Hub, log)
+	taskNotifications := gateways.RegisterTaskNotifications(ctx, eventBus, gateway.Hub, log)
+	if taskSvc != nil {
+		taskNotifications.SetProtectedTaskLookup(taskSvc.IsProtectedAutomationTask)
+		taskNotifications.SetProtectedAutomationRunLookup(taskSvc.IsProtectedAutomationRun)
+	}
 	if taskRepo != nil && eventBus != nil {
 		var loadPullRequests statussummary.PullRequestLoader
 		if githubSvc != nil {

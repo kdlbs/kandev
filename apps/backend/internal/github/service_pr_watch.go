@@ -1306,8 +1306,10 @@ func prStatusFromTaskPRSnapshot(snapshot *TaskPR) *PRStatus {
 	pr.HasMergeConflictsObserved = true
 	return &PRStatus{
 		PR:                                    pr,
+		InboxEvidence:                         snapshot.InboxEvidence,
 		WorkflowAttention:                     snapshot.WorkflowAttention,
 		CheckSummary:                          cloneCheckSummary(snapshot.CheckSummary),
+		CheckDisplay:                          storedCheckDisplay(snapshot.CheckSummary, snapshot.HeadSHA),
 		ReviewState:                           snapshot.ReviewState,
 		ChecksState:                           snapshot.ChecksState,
 		MergeableState:                        snapshot.MergeableState,
@@ -1448,6 +1450,7 @@ type taskPRSyncState struct {
 	changedFiles                                         *int
 	mergedByLogin, closedByLogin                         *string
 	autoMergeObservedAt                                  *time.Time
+	inboxEvidence                                        *InboxEvidence
 	workflowAttention                                    *WorkflowAttention
 	checkSummary                                         *CheckSummary
 }
@@ -1671,6 +1674,7 @@ func (s *Service) prepareTaskPRSyncStateWithRequiredReviews(
 		isDraft: nextIsDraft, changedFiles: nextChangedFiles,
 		mergedByLogin: nextMergedByLogin, closedByLogin: nextClosedByLogin,
 		autoMergeObservedAt: nextAutoMergeObservedAt,
+		inboxEvidence:       resolveTaskPRInboxEvidence(ctx, tp, status, nextHeadSHA),
 		workflowAttention:   nextWorkflowAttention,
 		checkSummary:        nextCheckSummary,
 	}
@@ -1797,6 +1801,9 @@ func (s *Service) SyncTaskPR(ctx context.Context, taskID string, status *PRStatu
 	if err != nil || prepared == nil {
 		return err
 	}
+	if inboxEvidenceRejectsStatus(prepared.tp, status) {
+		return nil
+	}
 	return s.persistAndPublishTaskPRSync(
 		ctx, taskID, status.PR, prepared.tp, prepared.changed, status.OutcomeFieldsPopulated,
 		prepared.baseBranchChanged,
@@ -1813,6 +1820,7 @@ func (s *Service) prepareTaskPRSync(ctx context.Context, taskID string, status *
 	if status == nil || status.PR == nil {
 		return nil, fmt.Errorf("sync task PR: missing PR data for task %s", taskID)
 	}
+	ctx = withInboxEvidenceFingerprint(ctx)
 	tp, err := s.findTaskPRForStatus(ctx, taskID, status.PR)
 	if err != nil || tp == nil {
 		return nil, err
@@ -1844,11 +1852,17 @@ func (s *Service) prepareTaskPRSyncFromRow(
 func (s *Service) prepareTaskPRSyncFromRowWithRequiredReviews(
 	ctx context.Context, taskID string, tp *TaskPR, status *PRStatus, fetchRequiredReviews bool,
 ) *preparedTaskPRSync {
+	if inboxEvidenceRejectsStatus(tp, status) {
+		return &preparedTaskPRSync{tp: tp}
+	}
 	next := s.prepareTaskPRSyncStateWithRequiredReviews(ctx, tp, status, fetchRequiredReviews)
 	nextLastSyncedAt := taskPRStatusSyncTimestamp(tp, status, next.headSHA, next.baseBranch)
 	baseBranchChanged := tp.BaseBranch != next.baseBranch && strings.TrimSpace(next.baseBranch) != ""
 
 	changedFields := taskPRChangedFields(tp, status, next)
+	if !inboxEvidenceSemanticEqual(tp.InboxEvidence, next.inboxEvidence) {
+		changedFields = append(changedFields, "inbox_evidence")
+	}
 	changed := len(changedFields) > 0
 
 	tp.State = next.state
@@ -1883,6 +1897,7 @@ func (s *Service) prepareTaskPRSyncFromRowWithRequiredReviews(
 	tp.MergedByLogin = next.mergedByLogin
 	tp.ClosedByLogin = next.closedByLogin
 	tp.AutoMergeObservedAt = next.autoMergeObservedAt
+	tp.InboxEvidence = next.inboxEvidence
 	tp.WorkflowAttention = next.workflowAttention
 	tp.WorkflowAttentionJSON = marshalWorkflowAttention(next.workflowAttention)
 	tp.CheckSummary = next.checkSummary

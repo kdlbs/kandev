@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/kandev/kandev/internal/agent/agents"
+	"github.com/kandev/kandev/internal/agent/antigravityruntime"
 	"github.com/kandev/kandev/internal/agent/copilotplugins"
 	"github.com/kandev/kandev/internal/agent/hostutility"
 	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
@@ -38,7 +39,8 @@ func (c *Controller) FetchProfileDynamicModels(
 		return nil, err
 	}
 	resp := &dto.DynamicModelsResponse{
-		AgentName: agentName, Status: string(hostutility.StatusNotConfigured),
+		AgentName: agentName, RuntimeVariant: c.localRuntimeVariant(ctx, agentName),
+		Status: string(hostutility.StatusNotConfigured),
 		Models: []dto.ModelEntryDTO{}, Modes: []dto.ModeEntryDTO{},
 	}
 	if c.hostUtility == nil {
@@ -58,6 +60,20 @@ func (c *Controller) FetchProfileDynamicModels(
 		return nil, err
 	}
 	caps := result.Capabilities
+	currentVariant := c.localRuntimeVariant(ctx, agentName)
+	if agentName == agents.AntigravityACPAgentID {
+		if currentVariant == "" {
+			resp.RuntimeVariant = ""
+			resp.Status = string(hostutility.StatusNotInstalled)
+			return c.finishDynamicModels(ctx, agentName, resp, req.Refresh), nil
+		}
+		if caps.RuntimeVariant != currentVariant {
+			resp.RuntimeVariant = currentVariant
+			resp.Status = string(hostutility.StatusProbing)
+			return c.finishDynamicModels(ctx, agentName, resp, req.Refresh), nil
+		}
+	}
+	resp.RuntimeVariant = caps.RuntimeVariant
 	resp.Status = string(caps.Status)
 	resp.ContextRevision = result.ContextRevision
 	resp.RuntimeInfo = caps.RuntimeInfo
@@ -133,9 +149,15 @@ func (c *Controller) resolveProfileProbeContext(
 	if err != nil {
 		return hostutility.ProfileProbeContext{}, ErrInvalidProfileDiscovery
 	}
+	credentialIdentity, credentialRevision, err := c.applyCopilotProbeGrant(ctx, registered.ID(), profile, launch.envVars, resolvedEnv)
+	if err != nil {
+		return hostutility.ProfileProbeContext{}, err
+	}
 	scope := profileProbeScope(authorizationScope, agentID, profile)
 	profileContext := hostutility.ProfileProbeContext{
 		Scope: scope, Env: resolvedEnv, CLIFlags: launch.cliTokens, CommandPrefix: launch.prefixTokens,
+		CredentialIdentity: credentialIdentity,
+		CredentialRevision: credentialRevision,
 	}
 	if len(launch.copilotPlugins) > 0 {
 		profileContext.CopilotSelectedPlugins = launch.copilotPlugins
@@ -217,8 +239,16 @@ func (c *Controller) resolveProfileDiscoveryProfile(
 	if err != nil {
 		return nil, err
 	}
-	if profile.AgentID != agentID || profile.WorkspaceID != "" || profile.Role != "" || profileKind(profile) != "concrete" {
+	if profile.AgentID != agentID || profile.Role != "" || profileKind(profile) != "concrete" {
 		return nil, ErrProfileDiscoveryMissing
+	}
+	if profile.WorkspaceID != "" {
+		if c.workspaceAuthorizer == nil {
+			return nil, ErrProfileDiscoveryMissing
+		}
+		if err := c.workspaceAuthorizer(ctx, profile.WorkspaceID); err != nil {
+			return nil, ErrProfileDiscoveryMissing
+		}
 	}
 	return profile, nil
 }
@@ -278,9 +308,13 @@ func (c *Controller) resolveProfileProbeLaunchSettings(
 	if err := c.validateProfileDiscoverySecrets(ctx, envVars); err != nil {
 		return profileProbeLaunchSettings{}, ErrInvalidProfileDiscovery
 	}
-	cliTokens, err := cliflags.Resolve(cliFlagsFromDTO(cliFlags))
+	profileFlags := normalizeAntigravityCLIFlags(registered.ID(), cliFlagsFromDTO(cliFlags))
+	cliTokens, err := cliflags.Resolve(profileFlags)
 	if err != nil {
 		return profileProbeLaunchSettings{}, ErrInvalidProfileDiscovery
+	}
+	if registered.ID() == agents.AntigravityACPAgentID {
+		cliTokens = antigravityruntime.FilterDangerouslySkipPermissionTokens(cliTokens)
 	}
 	prefixTokens, err := cliflags.Tokenise(commandPrefix)
 	if err != nil {
@@ -339,7 +373,7 @@ func (c *Controller) validateProfileDiscoverySecrets(ctx context.Context, envVar
 		if c.secretStore == nil {
 			return errors.New("secret store unavailable")
 		}
-		if err := secrets.ValidateGlobalReference(ctx, c.secretStore, envVar.SecretID); err != nil {
+		if err := c.validateProfileSecretReference(ctx, envVar.SecretID); err != nil {
 			return errors.New("secret reference unavailable")
 		}
 	}
@@ -347,16 +381,16 @@ func (c *Controller) validateProfileDiscoverySecrets(ctx context.Context, envVar
 }
 
 func (c *Controller) revealProfileDiscoverySecret(ctx context.Context, definition runtimeenv.Definition) (string, error) {
+	if secrets.IsOrgSecretID(definition.SecretID) {
+		if c.orgSecrets == nil {
+			return "", secrets.ErrOrgSecretNotPermitted
+		}
+		return c.orgSecrets.ResolveOrgValue(ctx, secrets.WorkspaceSecretUse{EnvKey: definition.Key}, definition.SecretID, "")
+	}
 	if c.secretStore == nil || definition.SecretID == "" {
 		return "", errors.New("secret resolver unavailable")
 	}
-	if scoped, ok := c.secretStore.(secrets.ScopedSecretStore); ok {
-		return scoped.RevealGlobal(ctx, definition.SecretID)
-	}
-	if err := secrets.ValidateGlobalReference(ctx, c.secretStore, definition.SecretID); err != nil {
-		return "", err
-	}
-	return c.secretStore.Reveal(ctx, definition.SecretID)
+	return secrets.RevealSelected(ctx, c.secretStore, definition.SecretID, "")
 }
 
 func profileFailureMessage(status hostutility.Status) string {

@@ -187,6 +187,7 @@ func (c *Controller) CreateProfile(ctx context.Context, req CreateProfileRequest
 	} else if err := validatePassthroughOnlyCLIFlags(agentConfig, req.CLIFlags, req.CLIPassthrough); err != nil {
 		return nil, err
 	}
+	cliFlags = normalizeAntigravityCLIFlags(agentConfig.ID(), cliFlags)
 	if err := validateProfileEnvVarDTOs(req.EnvVars); err != nil {
 		return nil, err
 	}
@@ -201,6 +202,9 @@ func (c *Controller) CreateProfile(ctx context.Context, req CreateProfileRequest
 		agent.Name, req.Mode, req.EnvVars, !req.DevinSandboxInherited,
 	)
 	if err := validateProfileEnvVarDTOs(envVars); err != nil {
+		return nil, err
+	}
+	if err := validateClaudeExactModelAliasConflict(agent.Name, req.Model, req.RequireExactModel, envVarsFromDTO(envVars)); err != nil {
 		return nil, err
 	}
 	if err := validateDevinProfilePermissionIntent(agent.Name, mode, envVars); err != nil {
@@ -234,6 +238,7 @@ func (c *Controller) CreateProfile(ctx context.Context, req CreateProfileRequest
 		ProviderAPIKeySecretID:  req.ProviderAPIKeySecretID,
 		UserModified:            true,
 	}
+	canonicalizePiThinkingProfile(agent.Name, profile, false)
 	if err := c.normalizeProviderConfig(ctx, profile, agent.Name); err != nil {
 		return nil, err
 	}
@@ -253,6 +258,9 @@ func (c *Controller) createDynamicProfile(
 ) (*dto.AgentProfileDTO, error) {
 	if !c.dynamicAgentRoutingEnabled {
 		return nil, ErrDynamicAgentRoutingDisabled
+	}
+	if err := c.prepareTierSelections(nil, req.Dynamic); err != nil {
+		return nil, err
 	}
 	dynamicRepo, err := c.dynamicProfileRepository()
 	if err != nil {
@@ -413,6 +421,9 @@ func validateDynamicAgentProfile(profile *dto.DynamicAgentProfileDTO) error {
 		if err := normalizeDynamicCandidatePolicy(&profile.Candidates[position]); err != nil {
 			return err
 		}
+		if err := validateTierSelection(profile.Candidates[position].Policies.Selection, position); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -529,8 +540,25 @@ func (c *Controller) UpdateProfile(ctx context.Context, req UpdateProfileRequest
 	if err != nil {
 		return nil, ErrAgentProfileNotFound
 	}
+	savedModel := profile.Model
+	savedRequireExactModel := profile.RequireExactModel
+	savedEnvVars := append([]models.ProfileEnvVar(nil), profile.EnvVars...)
+	var resolvedAgentName string
+	agentNameResolved := false
+	resolveAgentName := func() (string, error) {
+		if agentNameResolved {
+			return resolvedAgentName, nil
+		}
+		name, err := c.agentNameForProfile(ctx, profile)
+		if err != nil {
+			return "", err
+		}
+		resolvedAgentName = name
+		agentNameResolved = true
+		return resolvedAgentName, nil
+	}
 	if req.CopilotSelectedPlugins != nil {
-		agentName, agentErr := c.agentNameForProfile(ctx, profile)
+		agentName, agentErr := resolveAgentName()
 		if agentErr != nil {
 			return nil, agentErr
 		}
@@ -552,6 +580,17 @@ func (c *Controller) UpdateProfile(ctx context.Context, req UpdateProfileRequest
 	if isDynamic && req.Dynamic != nil {
 		if req.Dynamic.Version <= 0 {
 			return nil, fmt.Errorf("dynamic profile version is required")
+		}
+		dynamicRepo, err = c.dynamicProfileRepository()
+		if err != nil {
+			return nil, err
+		}
+		_, storedRoutes, loadErr := dynamicRepo.GetDynamicAgentProfile(ctx, profile.ID)
+		if loadErr != nil {
+			return nil, loadErr
+		}
+		if err := c.prepareTierSelections(storedRoutes, req.Dynamic); err != nil {
+			return nil, err
 		}
 		dynamicRoutes, err = c.validateDynamicCandidates(ctx, profile.ID, req.Dynamic)
 		if err != nil {
@@ -652,6 +691,7 @@ func (c *Controller) UpdateProfile(ctx context.Context, req UpdateProfileRequest
 	// value at this point.
 	if req.CLIFlags != nil || req.CLIPassthrough != nil {
 		if agentConfig, ok := c.agentConfigForProfile(ctx, profile); ok {
+			profile.CLIFlags = normalizeAntigravityCLIFlags(agentConfig.ID(), profile.CLIFlags)
 			if err := validatePassthroughOnlyCLIFlags(
 				agentConfig, cliFlagsToDTO(profile.CLIFlags), profile.CLIPassthrough,
 			); err != nil {
@@ -663,10 +703,25 @@ func (c *Controller) UpdateProfile(ctx context.Context, req UpdateProfileRequest
 		if err := validateProfileEnvVarDTOs(*req.EnvVars); err != nil {
 			return nil, err
 		}
-		if err := c.validateGlobalSecretRefs(ctx, *req.EnvVars); err != nil {
+		if err := c.validateGlobalSecretRefs(ctx, *req.EnvVars, savedEnvVars); err != nil {
 			return nil, err
 		}
 		profile.EnvVars = envVarsFromDTO(*req.EnvVars)
+	}
+	if (req.Model != nil || req.RequireExactModel != nil || req.EnvVars != nil) &&
+		isNewClaudeExactModelAliasConflict(
+			profile.Model, profile.RequireExactModel, profile.EnvVars,
+			savedModel, savedRequireExactModel, savedEnvVars,
+		) {
+		agentName, agentErr := resolveAgentName()
+		if agentErr != nil {
+			return nil, agentErr
+		}
+		if err := validateClaudeExactModelAliasConflict(
+			agentName, profile.Model, profile.RequireExactModel, profile.EnvVars,
+		); err != nil {
+			return nil, err
+		}
 	}
 	if req.ExecutionGrade != nil {
 		profile.ExecutionGrade = *req.ExecutionGrade
@@ -680,8 +735,15 @@ func (c *Controller) UpdateProfile(ctx context.Context, req UpdateProfileRequest
 	if err := c.applyProviderConfigUpdate(ctx, req, profile); err != nil {
 		return nil, err
 	}
+	if req.Mode != nil || req.ConfigOptions != nil {
+		agentName, agentErr := resolveAgentName()
+		if agentErr != nil {
+			return nil, agentErr
+		}
+		canonicalizePiThinkingProfile(agentName, profile, req.ConfigOptions == nil)
+	}
 	if req.Mode != nil || req.EnvVars != nil {
-		agentName, agentErr := c.agentNameForProfile(ctx, profile)
+		agentName, agentErr := resolveAgentName()
 		if agentErr != nil {
 			return nil, agentErr
 		}
@@ -737,6 +799,7 @@ func (c *Controller) UpdateProfile(ctx context.Context, req UpdateProfileRequest
 func (c *Controller) applyProviderConfigUpdate(
 	ctx context.Context, req UpdateProfileRequest, profile *models.AgentProfile,
 ) error {
+	savedKind, savedURL, savedKey := profile.ProviderKind, profile.ProviderBaseURL, profile.ProviderAPIKeySecretID
 	if req.touchesProvider() {
 		if req.ProviderKind != nil {
 			profile.ProviderKind = *req.ProviderKind
@@ -759,7 +822,7 @@ func (c *Controller) applyProviderConfigUpdate(
 	if ag, agErr := c.repo.GetAgent(ctx, profile.AgentID); agErr == nil && ag != nil {
 		agentName = ag.Name
 	}
-	return c.normalizeProviderConfig(ctx, profile, agentName)
+	return c.normalizeProviderConfig(ctx, profile, agentName, savedKind == profile.ProviderKind && savedURL == profile.ProviderBaseURL && savedKey == profile.ProviderAPIKeySecretID && secrets.IsOrgSecretID(savedKey))
 }
 
 // validateRequireExactModelPolicy validates the merged profile policy before
@@ -1037,15 +1100,15 @@ func cloneIntPtr(in *int) *int {
 	return &v
 }
 
-func (c *Controller) validateGlobalSecretRefs(ctx context.Context, envVars []dto.ProfileEnvVarDTO) error {
-	if c.secretStore == nil {
-		return nil
-	}
+func (c *Controller) validateGlobalSecretRefs(ctx context.Context, envVars []dto.ProfileEnvVarDTO, previous ...[]models.ProfileEnvVar) error {
 	for i, envVar := range envVars {
-		if strings.TrimSpace(envVar.SecretID) == "" {
+		if strings.TrimSpace(envVar.SecretID) == "" || (c.secretStore == nil && !secrets.IsOrgSecretID(envVar.SecretID)) {
 			continue
 		}
-		if err := secrets.ValidateGlobalReference(ctx, c.secretStore, envVar.SecretID); err != nil {
+		if secrets.IsOrgSecretID(envVar.SecretID) && unchangedOrgEnvReference(previous, envVar.Key, envVar.SecretID) {
+			continue
+		}
+		if err := c.validateProfileSecretReference(ctx, envVar.SecretID); err != nil {
 			return fmt.Errorf("%w: env_vars[%d] secret must be global", ErrInvalidProfileEnvVars, i)
 		}
 	}
@@ -1113,7 +1176,7 @@ func (c *Controller) providerSupported(agentName string) bool {
 // routes a slash-prefixed model to its built-in vendor provider). The secret
 // ref, when set, must resolve to a global secret, and the base URL must then be
 // https or a loopback host so the bearer key is never sent in cleartext.
-func (c *Controller) normalizeProviderConfig(ctx context.Context, p *models.AgentProfile, agentName string) error {
+func (c *Controller) normalizeProviderConfig(ctx context.Context, p *models.AgentProfile, agentName string, preserveOrgReference ...bool) error {
 	if strings.TrimSpace(p.ProviderKind) != models.ProviderKindOpenAICompatible {
 		p.ProviderKind = models.ProviderKindNative
 		p.ProviderBaseURL = ""
@@ -1139,8 +1202,8 @@ func (c *Controller) normalizeProviderConfig(ctx context.Context, p *models.Agen
 	if strings.Contains(p.Model, "/") {
 		return fmt.Errorf("%w: model id %q must not contain '/'", ErrInvalidProviderConfig, p.Model)
 	}
-	if p.ProviderAPIKeySecretID != "" && c.secretStore != nil {
-		if err := secrets.ValidateGlobalReference(ctx, c.secretStore, p.ProviderAPIKeySecretID); err != nil {
+	if p.ProviderAPIKeySecretID != "" && c.secretStore != nil && (len(preserveOrgReference) == 0 || !preserveOrgReference[0]) {
+		if err := c.validateProfileSecretReference(ctx, p.ProviderAPIKeySecretID); err != nil {
 			return fmt.Errorf("%w: API key secret must be global", ErrInvalidProviderConfig)
 		}
 	}

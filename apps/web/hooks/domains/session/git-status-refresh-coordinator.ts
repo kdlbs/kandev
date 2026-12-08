@@ -101,7 +101,9 @@ function hasPendingDetails(store: StoreApi<AppState>, environmentId: string): bo
     ...Object.values(state.byEnvironmentRepo[environmentId] ?? {}),
     state.byEnvironmentId[environmentId],
   ];
-  return statuses.some((status) => completeMembership(status) && status.detail_state === "pending");
+  return statuses.some(
+    (status) => completeMembership(status) && status?.detail_state === "pending",
+  );
 }
 
 function ownsScope(scopeKey: string): boolean {

@@ -17,6 +17,7 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository"
 	"github.com/kandev/kandev/internal/worktree"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 	"go.uber.org/zap"
@@ -921,6 +922,20 @@ func (e *Executor) buildPassthroughPromptWithAttachments(ctx context.Context, se
 	if len(attachments) == 0 {
 		return prompt, nil
 	}
+	if v1.HasCommentAttachments(attachments) {
+		if remote, ok := e.agentManager.(interface {
+			PrepareRemotePassthroughCommentPrompt(context.Context, string, string, []v1.MessageAttachment) (string, bool, error)
+		}); ok {
+			rendered, handled, err := remote.PrepareRemotePassthroughCommentPrompt(ctx, session.ID, prompt, attachments)
+			if handled || err != nil {
+				return rendered, err
+			}
+		}
+		executorType, _ := session.ExecutorSnapshot["executor_type"].(string)
+		if session.ExecutionRuntime == string(agentruntime.RuntimeSSH) || executorType == string(models.ExecutorTypeSSH) {
+			return "", errors.New("SSH terminal attachment materialization is unavailable")
+		}
+	}
 	workDir := e.passthroughAttachmentWorkspace(ctx, session)
 	if workDir == "" {
 		return "", fmt.Errorf("passthrough attachments require a session workspace path")
@@ -940,11 +955,42 @@ func (e *Executor) buildPassthroughPromptWithAttachments(ctx context.Context, se
 		}
 		return "", fmt.Errorf("passthrough prompt has no usable attachments")
 	}
-	attachmentPrompt := strings.TrimSpace(agentctlshared.BuildAttachmentPrompt(saved, true))
+	prompt, ordinary, err := renderPassthroughCommentFiles(prompt, attachments, saved)
+	if err != nil {
+		return "", err
+	}
+	if len(ordinary) == 0 {
+		return prompt, nil
+	}
+	attachmentPrompt := strings.TrimSpace(agentctlshared.BuildAttachmentPrompt(ordinary, true))
 	if strings.TrimSpace(prompt) == "" {
 		return attachmentPrompt, nil
 	}
 	return prompt + "\n\n" + attachmentPrompt, nil
+}
+
+func renderPassthroughCommentFiles(prompt string, attachments []v1.MessageAttachment, saved []agentctlshared.SavedAttachment) (string, []agentctlshared.SavedAttachment, error) {
+	if !v1.HasCommentAttachments(attachments) {
+		return prompt, saved, nil
+	}
+	paths := make(map[string]agentctlshared.SavedAttachment, len(saved))
+	ordinary := make([]agentctlshared.SavedAttachment, 0, len(saved))
+	for _, file := range saved {
+		if file.CommentID == "" {
+			ordinary = append(ordinary, file)
+		} else {
+			paths[file.AttachmentID] = file
+		}
+	}
+	files := append([]v1.MessageAttachment(nil), attachments...)
+	for index, file := range files {
+		if saved, ok := paths[file.AttachmentID]; ok {
+			files[index].Name = saved.DisplayName
+			files[index].Path = saved.AbsPath
+		}
+	}
+	rendered, _, err := v1.RenderCommentFiles(prompt, files)
+	return rendered, ordinary, err
 }
 
 func (e *Executor) savePassthroughAttachments(
@@ -1518,22 +1564,27 @@ func (e *Executor) registerInitialPromptCallbacks(
 // repository and worktree config from the existing session.
 func (e *Executor) buildSwitchModelRequest(ctx context.Context, task *models.Task, session *models.TaskSession, sessionID, newModel, prompt, acpSessionID string, execConfig executorConfig, running *models.ExecutorRunning) (*LaunchAgentRequest, error) {
 	req := &LaunchAgentRequest{
-		TaskID:            task.ID,
-		OwnerUserID:       e.managedRuntimeOwnerUserID(ctx, task.WorkspaceID),
-		WorkspaceID:       task.WorkspaceID,
-		SessionID:         sessionID,
-		TaskTitle:         task.Title,
-		AgentProfileID:    session.AgentProfileID,
-		TaskDescription:   prompt,
-		ModelOverride:     newModel,
-		ACPSessionID:      acpSessionID,
-		ExecutorType:      execConfig.ExecutorType,
-		ExecutorConfig:    execConfig.ExecutorCfg,
-		Metadata:          execConfig.Metadata,
-		SetupScript:       execConfig.SetupScript,
-		IsEphemeral:       task.IsEphemeral,
-		IsPassthrough:     session.IsPassthrough,
-		TaskEnvironmentID: session.TaskEnvironmentID,
+		TaskID:                  task.ID,
+		OwnerUserID:             e.managedRuntimeOwnerUserID(ctx, task.WorkspaceID),
+		WorkspaceID:             task.WorkspaceID,
+		SessionID:               sessionID,
+		TaskTitle:               task.Title,
+		AgentProfileID:          session.AgentProfileID,
+		TaskDescription:         prompt,
+		ModelOverride:           newModel,
+		ACPSessionID:            acpSessionID,
+		ExecutorType:            execConfig.ExecutorType,
+		ExecutorConfig:          execConfig.ExecutorCfg,
+		ExecutorProfileConfig:   execConfig.ProfileConfig,
+		ExecutorProfileResolved: execConfig.ProfileResolved,
+		ExecutorProfileEnvVars:  append([]models.ProfileEnvVar(nil), execConfig.ProfileEnvVars...),
+		AgentAuthMode:           execConfig.AgentAuthMode,
+		AgentAuthModeExplicit:   execConfig.AgentAuthModeExplicit,
+		Metadata:                execConfig.Metadata,
+		SetupScript:             execConfig.SetupScript,
+		IsEphemeral:             task.IsEphemeral,
+		IsPassthrough:           session.IsPassthrough,
+		TaskEnvironmentID:       session.TaskEnvironmentID,
 	}
 	if running != nil && running.Runtime == agentruntime.RuntimeKubernetes {
 		req.PreviousExecutionID = running.AgentExecutionID
@@ -1692,10 +1743,11 @@ type taskSessionAgentProfileSnapshotUpdater interface {
 }
 
 func (e *Executor) persistRuntimeModelMetadata(ctx context.Context, sessionID string, session *models.TaskSession, modelID string) {
-	cfg, _ := models.LoadSessionRuntimeConfig(session.Metadata)
-	cfg.Model = modelID
 	writeCtx := context.WithoutCancel(ctx)
-	if err := e.repo.SetSessionMetadataKey(writeCtx, sessionID, models.SessionMetaKeyRuntimeConfig, cfg); err != nil {
+	_, _, err := repository.UpdateSessionRuntimeConfig(writeCtx, e.repo, session, func(cfg *models.SessionRuntimeConfig) {
+		cfg.Model = modelID
+	})
+	if err != nil {
 		e.logger.Warn("failed to persist runtime model after model switch",
 			zap.String("session_id", sessionID),
 			zap.String("model", modelID),

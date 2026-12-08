@@ -28,6 +28,7 @@ test("shows the executor refusal when moving a task from the phone task drawer",
     await expect(taskRow).toBeVisible();
     await taskRow.getByRole("button", { name: "Task actions" }).tap();
     await testPage.getByTestId("task-context-move-to").tap();
+    await testPage.getByTestId("task-context-move-step").tap();
 
     const moveResponse = waitForHttp(
       testPage,

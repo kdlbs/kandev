@@ -39,6 +39,9 @@ func TestBuiltinWorkspaceBindingRequiresHelperAgreement(t *testing.T) {
 				require.NoError(t, err)
 			} else {
 				require.Error(t, err)
+				if result == "different" {
+					require.ErrorIs(t, err, ErrBuiltinMCPBindingMismatch)
+				}
 			}
 			require.Equal(t, 1, calls)
 		})
@@ -69,7 +72,23 @@ func TestBuiltinVerificationRejectsMissingOrDifferentHelperBinding(t *testing.T)
 				require.NoError(t, err)
 			} else {
 				require.Error(t, err)
+				if result == "different" {
+					require.ErrorIs(t, err, ErrBuiltinMCPBindingMismatch)
+				}
 			}
 		})
 	}
+}
+
+func TestPrepareBuiltinMCPReportsConflictAsTypedError(t *testing.T) {
+	profile := p.New(p.SurfaceKanbanTask, nil, nil)
+	profile.BuiltinPackages = &p.BuiltinManifest{Version: 1, CatalogVersion: 1, WorkspaceID: "workspace", TaskID: "task", Surface: profile.Surface, Packages: []p.PackageID{p.PackageCore}, Origins: map[p.PackageID]string{p.PackageCore: "required"}}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusConflict)
+	}))
+	t.Cleanup(server.Close)
+	err := newHTTPOnlyClient(server.URL).PrepareBuiltinMCP(context.Background(), profile)
+	var conflict *BuiltinMCPConflictError
+	require.ErrorAs(t, err, &conflict)
+	require.Equal(t, "prepare built-in MCP binding: HTTP 409", err.Error())
 }

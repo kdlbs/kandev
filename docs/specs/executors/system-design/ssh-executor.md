@@ -18,6 +18,10 @@ The proposed [SSH passthrough design](ssh-passthrough.md) extends this controlle
 lifecycle with remote CLI terminal execution. Its
 [requirements](../requirements/ssh-passthrough.md) own that mode's behavior.
 
+The [Windows remote host design](ssh-windows-remote.md) extends this
+lifecycle to Windows hosts. Its [requirements](../requirements/ssh-windows-remote.md)
+own that platform's behavior.
+
 The [directory-loss reconciliation design](ssh-agentctl-reconciliation.md)
 extends persisted SSH cleanup for AC-001.18 through AC-001.24. It owns that
 extension's launch proof and signalling contract. Existing pidfile guards stay
@@ -30,6 +34,7 @@ in force for records without the new proof.
 | `REQ-EXECUTORS-SSH-EXECUTOR-001`                                          | [Migrated source detail](#migrated-source-detail)                   |
 | `AC-EXECUTORS-SSH-EXECUTOR-001.11` and `AC-EXECUTORS-SSH-EXECUTOR-001.12` | [Credential-file conflict policy](#credential-file-conflict-policy) |
 | `AC-EXECUTORS-SSH-EXECUTOR-001.13` through `AC-EXECUTORS-SSH-EXECUTOR-001.17` | [Orphaned agentctl sweep](#orphaned-agentctl-sweep) |
+| `AC-EXECUTORS-SSH-EXECUTOR-001.25` through `AC-EXECUTORS-SSH-EXECUTOR-001.28` | [Git object format during preparation](#git-object-format-during-preparation) |
 
 ## Migrated source detail
 
@@ -82,17 +87,9 @@ Multiple sessions in the _same_ task share the same worktree on disk (same files
 
 ### Auth, connectivity, and host-key trust
 
-- **Auth: SSH key file + ssh-agent.** Authentication via `golang.org/x/crypto/ssh` uses either an explicit `IdentityFile` or an ssh-agent. A per-host OpenSSH `IdentityAgent` overrides the backend process's `$SSH_AUTH_SOCK`, covering 1Password / Secretive / Yubikey / forwarded-agent users whose agent socket differs from the desktop process environment. `IdentityAgent none` disables agent authentication for that host. **Passphrase-protected keys are not handled in kandev** — users must load them into `ssh-agent` themselves. Password and keyboard-interactive auth are not supported in v1.
+SSH executors select a shared connection. Its identity can use a managed key, a backend key file or an SSH agent. Both direct access and one bastion hop use pinned host keys. An administrator inspects and trusts keys in Access. The executor test checks the saved route and the remote platform. The [connection manager](ssh-connection-manager.md) defines these operations.
 
-- **OpenSSH config inheritance.** When a `host_alias` is configured, kandev resolves user and system OpenSSH client configuration to inherit `HostName`, `Port`, `User`, `IdentityAgent`, `IdentityFile`, and one `ProxyJump`. `IdentityAgent` supports `~`, `${VAR}`, whole-value `$VAR`, `SSH_AUTH_SOCK`, and percent tokens `%%`, `%d`, `%h`, `%i`, `%j`, `%k`, `%L`, `%l`, `%n`, `%p`, `%r`, and `%u`; `%C` is not supported. A user whose terminal already does `ssh prod` can paste `prod` into kandev and have it just work.
-
-- **Connectivity: direct, ProxyJump, mesh-VPN.** Direct TCP to `host:port` (default 22). `ProxyJump` (single bastion in v1; chained jumps deferred) implemented natively via the Go SSH client. Tailscale / WireGuard / corporate VPN: "just works" when the kandev backend process is on the same network namespace.
-
-- **Create flow: test-connection gate + explicit fingerprint trust.** The Sprites executor already gates creation behind a "Test Connection" step. The SSH executor adopts the same pattern and extends it with an explicit host-key trust step:
-  1. **User fills the form.**
-  2. **User clicks "Test connection".** Backend `POST /api/v1/ssh/test` dials with a permissive host-key callback that records (but does not pin) the observed fingerprint, then probes `uname -a`, arch, `git --version`, and the agentctl-cache-or-upload status.
-  3. **UI shows the result** with per-step badges and a prominent fingerprint block with a **"Trust this host"** checkbox that must be ticked before Save is enabled.
-  4. **On Save**, the trusted fingerprint is written to the executor's `Config` as `host_fingerprint`. On every subsequent connection (CreateInstance, RecoverInstances, status polling), a mismatch is a hard error — no silent re-pin.
+OpenSSH alias resolution applies to earlier saved settings during [automatic migration](ssh-connection-migration.md). Session recovery uses the route evidence recorded for that session.
 
 ### One SSH connection per host, fanned out to per-session forwards
 
@@ -138,12 +135,38 @@ Multiple sessions in the _same_ task share the same worktree on disk (same files
   reclamation is an opt-in phase of the durable task-resource cleanup job, specified in
   [Remote task-directory reclamation](requirements/remote-task-directory-reclamation.md).
 
+#### Git object format during preparation
+
+The repair uses the remote's exact base ref to select the format before
+in-place initialization. On the SSH host, `git ls-remote --exit-code --refs`
+uses the same credential context as the fetch. Only a single matching ref with
+a full 40- or 64-digit hexadecimal object ID selects SHA-1 or SHA-256.
+
+The managed scripts initialize SHA-256 explicitly. For SHA-1 they set
+`GIT_DEFAULT_HASH=sha1` for initialization only, which also works with older
+SHA-1 Git. A contribution uses the target base for initialization. Its required
+source fetch still verifies the provider head and sets the source upstream.
+
+Retained workspaces check origin identity and fetch as before. After a fetch
+failure, the scripts can query the exact ref and compare its format with
+`git rev-parse --show-object-format`. A confirmed target mismatch stops
+preparation with both formats and a fresh-workspace recovery path. A
+contribution source mismatch reports both formats without that path because a
+fresh task selects the same target format. Managed messages flow through
+existing prepare progress. Native Git probe and fetch output stays inside the
+remote process.
+
+Before placeholder substitution, the resolver recognizes the prior built-in
+script by its normalized checksum. Normalization trims outer whitespace and
+applies the existing refspec repair. A match selects the current built-in
+script for the target shell.
+
 ### agentctl binary upload with content-hash cache
 
-- On `CreateInstance`, detect the remote platform via `uname -s` and `uname -m`, normalize it to a Go `GOOS/GOARCH` tuple, and resolve the matching agentctl helper via `AgentctlResolver`.
-- Supported remote platforms are `linux/amd64`, `linux/arm64`, `darwin/arm64`, and `darwin/amd64`. Unsupported platforms fail with a clear error: `unsupported remote platform "<platform>" — SSH executor supports linux/{amd64,arm64} and darwin/{amd64,arm64}`.
-  - **Validation status:** `linux/amd64` and `darwin/arm64` have been validated end-to-end on real hosts (`darwin/arm64` live over Tailscale against Apple Silicon Macs). `linux/arm64` and `darwin/amd64` are wired through the full build/upload/launch path and share the same cross-compiled helper, but have **not** yet been exercised on real ARM Linux / Intel Mac remotes — treat them as supported-but-unverified until someone confirms a task completes on that hardware.
-- Current runtime bundles include `agentctl-linux-amd64`, `agentctl-linux-arm64`, `agentctl-darwin-arm64`, and `agentctl-darwin-amd64`; development builds produce them with `make -C apps/backend build-agentctl-remote`. The proposed [compact runtime distribution design](../../release/system-design/compact-runtime-distribution.md) would fetch a matching helper on first remote use from standard Stable archives while retaining complete offline archives. The darwin helpers are ad-hoc-signed (Go signs darwin/arm64 at link time; `make` re-signs both via `codesign`/`rcodesign`); bundle validation rejects an unsigned `agentctl-darwin-arm64` because Apple Silicon refuses to run it.
+- On `CreateInstance`, detect the remote platform via `uname -s` and `uname -m`, normalize it to a Go `GOOS/GOARCH` tuple, and resolve the matching agentctl helper via `AgentctlResolver`. When `uname` is unavailable, a PowerShell probe identifies Windows hosts; see the [Windows remote host design](ssh-windows-remote.md).
+- Supported remote platforms are `linux/amd64`, `linux/arm64`, `darwin/arm64`, `darwin/amd64`, and `windows/amd64`. Unsupported platforms, including `windows/arm64`, fail with a clear error: `unsupported remote platform "<platform>" — SSH executor supports linux/{amd64,arm64}, darwin/{amd64,arm64}, and windows/amd64`.
+  - **Validation status:** `linux/amd64` and `darwin/arm64` have been validated end-to-end on real hosts (`darwin/arm64` live over Tailscale against Apple Silicon Macs). `linux/arm64` and `darwin/amd64` are wired through the full build/upload/launch path and share the same cross-compiled helper, but have **not** yet been exercised on real ARM Linux / Intel Mac remotes — treat them as supported-but-unverified until someone confirms a task completes on that hardware. `windows/amd64` has been validated end-to-end on a Windows 11 x64 host with stock OpenSSH, covering launch, idle prompts, backend restart, helper replacement, archive, the task terminal panel, `DefaultShell` set to PowerShell, and a `pwsh` profile.
+- Current runtime bundles include `agentctl-linux-amd64`, `agentctl-linux-arm64`, `agentctl-darwin-arm64`, `agentctl-darwin-amd64`, and `agentctl-windows-amd64.exe`; development builds produce them with `make -C apps/backend build-agentctl-remote`. The proposed [compact runtime distribution design](../../release/system-design/compact-runtime-distribution.md) would fetch a matching helper on first remote use from standard Stable archives while retaining complete offline archives. The darwin helpers are ad-hoc-signed (Go signs darwin/arm64 at link time; `make` re-signs both via `codesign`/`rcodesign`); bundle validation rejects an unsigned `agentctl-darwin-arm64` because Apple Silicon refuses to run it.
 - Compute SHA256 locally; check `~/.kandev/bin/agentctl.sha256` on the remote via `sha256sum`. Upload only if missing or mismatched.
 - Upload via SFTP to `~/.kandev/bin/agentctl` (chmod 755), then write the sha256 sidecar.
 - Binary is shared across all tasks and sessions on the host.
@@ -183,16 +206,7 @@ This design follows [ADR-2026-09-05-agent-owned-credential-file-conflicts](../..
 
 ### Settings UI
 
-- New `apps/web/components/settings/ssh-settings.tsx` exporting two cards:
-  - **`SSHConnectionCard`** — the form + "Test connection" gate. Fields: name, `host` (or `host_alias` from `~/.ssh/config`), `port`, `user`, identity source (`agent` | `file`), optional `identity_file`, optional `proxy_jump`. Save disabled until a successful test produced a fingerprint and the "Trust this host" checkbox is ticked.
-  - **`SSHSessionsCard`** — mirrors `SpritesInstancesCard` and `DockerContainersCard`. Table columns: task ID, session ID, host (`user@host`), remote agentctl port, local forward port, uptime, status badge. Data sourced from `GET /api/v1/ssh/executors/{id}/sessions`. Refreshes every 90 seconds.
-- Per-profile settings: `workdir_root` stored on `ExecutorProfile.Config` (so the same host can serve different profiles into different roots).
-- SSH profile pages include a direct "Connection Settings" action back to the host-level SSH connection page so users can find Test connection / re-trust without knowing the dedicated executor URL.
-
-### Edit-with-live-sessions UX
-
-- On save, if the executor has any running sessions, a confirm modal warns: _"This executor has N running session(s). They will keep running on the current host. Only new sessions started after save will use the updated config."_
-- Backend accepts the save unconditionally — the warning is pure UX. Live sessions retain their `ssh_host` / `ssh_port` / `ssh_user` snapshot in `ExecutorRunning.Metadata`, which is already how recovery works after a restart, so they're insulated from config changes by construction.
+Under **Settings > Executors**, **SSH connections** manages identities, host trust and reusable destinations. The executor editor selects a connection and tests its remote platform. The profile editor owns workload settings such as shell, preparation scripts, environment bindings and task directory cleanup. The session list continues to use `GET /api/v1/ssh/executors/:id/sessions`. See the [settings design](ssh-connection-management-ui.md) for the desktop and phone layouts.
 
 ### Telemetry & errors
 
@@ -288,7 +302,6 @@ task and session state.
 
 ## Out of scope (v1)
 
-- **Remote Windows.** SSH transport to Windows is out of scope.
 - **Password / keyboard-interactive auth.** Keys + agent only.
 - **Passphrase-protected keys handled inside kandev.** User must load the key into `ssh-agent`.
 - **Chained ProxyJump.** Single bastion only; multi-hop deferred.
@@ -317,3 +330,7 @@ task and session state.
 ## Open questions
 
 (All v1 design decisions resolved during planning. None outstanding at spec-approval time.)
+
+## SSH connection ownership
+
+The [SSH connection manager](ssh-connection-manager.md) owns SSH executor credentials and host trust. The [upgrade design](ssh-connection-migration.md) supersedes inline setup and describes the historical format used for migration and retained sessions. Password bootstrap belongs to explicit enrollment.

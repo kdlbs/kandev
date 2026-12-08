@@ -14,6 +14,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agentctl/acpcompat"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	llmproxytypes "github.com/kandev/kandev/internal/agentctl/types/llmproxy"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/common/acpprovider"
 	"github.com/kandev/kandev/internal/common/logger"
@@ -41,7 +42,10 @@ type ControlClient struct {
 
 var ErrControlCredentialsRejected = errors.New("agentctl control credentials rejected")
 
-const createInstanceHTTPTimeout = 120 * time.Second
+const (
+	createInstanceHTTPTimeout    = 120 * time.Second
+	durableStateReconcileTimeout = 2 * time.Minute
+)
 
 // McpServerConfig holds configuration for an MCP server.
 type McpServerConfig struct {
@@ -61,6 +65,7 @@ type McpServerConfig struct {
 type CreateInstanceRequest struct {
 	ID                         string              `json:"id,omitempty"`
 	ScopedMCPRoutes            bool                `json:"scoped_mcp_routes,omitempty"`
+	ScopedInstanceAuth         bool                `json:"scoped_instance_auth,omitempty"`
 	WorkspacePath              string              `json:"workspace_path"`
 	AgentCommand               string              `json:"agent_command,omitempty"`
 	Protocol                   string              `json:"protocol,omitempty"` // Protocol adapter to use (currently "acp")
@@ -86,11 +91,31 @@ type CreateInstanceRequest struct {
 	// runtime keeps child processes (e.g. MCP servers) alive when stdin closes
 	// — notably opencode acp.
 	RequiresProcessKill bool `json:"requires_process_kill,omitempty"`
+	// OfflineBudgetMinutes is the longest the instance runs without a stable
+	// backend connection. Launch always sets it; an agentctl without the
+	// capability ignores the field.
+	OfflineBudgetMinutes *int `json:"offline_budget_minutes,omitempty"`
 
 	// StripEnv lists environment variables to strip from the agent's child
 	// process environment entirely (not just set to empty). Propagated from
 	// RuntimeConfig.StripEnv by the lifecycle executors.
 	StripEnv []string `json:"strip_env,omitempty"`
+
+	// AgentAuthMode selects managed vs destination-owned provider auth for the
+	// child environment. Empty preserves the legacy managed behavior.
+	AgentAuthMode string `json:"agent_auth_mode,omitempty"`
+	// AgentAuthModeExplicit distinguishes explicit managed from legacy implicit.
+	AgentAuthModeExplicit bool `json:"agent_auth_mode_explicit,omitempty"`
+	// AgentProviderEnvKeys are the selected agent's provider authentication
+	// keys. Executor mode removes inherited values for these keys before
+	// applying the request environment.
+	AgentProviderEnvKeys []string `json:"agent_provider_env_keys,omitempty"`
+	// AgentProviderEnvKeyPrefixes are provider key prefixes such as
+	// GOOGLE_CLOUD_ that cannot be enumerated as exact names.
+	AgentProviderEnvKeyPrefixes []string `json:"agent_provider_env_key_prefixes,omitempty"`
+	// LLMProxy is the non-secret Mechanism A launch intent. Credential
+	// material is installed later through the protected binding endpoint.
+	LLMProxy *llmproxytypes.Intent `json:"llm_proxy,omitempty"`
 
 	// ProviderGatewayAuth, when set, makes the ACP adapter authenticate the
 	// agent against an OpenAI-compatible gateway (base URL + bearer key) right
@@ -144,23 +169,26 @@ type CreateInstanceRequest struct {
 
 // CreateInstanceResponse contains the result of creating a new agent instance.
 type CreateInstanceResponse struct {
-	ID              string `json:"id"`
-	Port            int    `json:"port"`
-	ScopedMCPRoutes bool   `json:"scoped_mcp_routes"`
+	ID                 string `json:"id"`
+	Port               int    `json:"port"`
+	ScopedMCPRoutes    bool   `json:"scoped_mcp_routes"`
+	ScopedInstanceAuth bool   `json:"scoped_instance_auth,omitempty"`
 }
 
 // InstanceInfo contains information about an agent instance.
 type InstanceInfo struct {
-	ID              string            `json:"id"`
-	ScopedMCPRoutes bool              `json:"scoped_mcp_routes"`
-	Port            int               `json:"port"`
-	LeaseGeneration uint64            `json:"lease_generation"`
-	ListenerActive  bool              `json:"listener_active"`
-	Status          string            `json:"status"`
-	WorkspacePath   string            `json:"workspace_path"`
-	AgentCommand    string            `json:"agent_command"`
-	Env             map[string]string `json:"env"`
-	CreatedAt       time.Time         `json:"created_at"`
+	ACPProtocolVersion uint16            `json:"acp_protocol_version,omitempty"`
+	ID                 string            `json:"id"`
+	ScopedMCPRoutes    bool              `json:"scoped_mcp_routes"`
+	ScopedInstanceAuth bool              `json:"scoped_instance_auth,omitempty"`
+	Port               int               `json:"port"`
+	LeaseGeneration    uint64            `json:"lease_generation"`
+	ListenerActive     bool              `json:"listener_active"`
+	Status             string            `json:"status"`
+	WorkspacePath      string            `json:"workspace_path"`
+	AgentCommand       string            `json:"agent_command"`
+	Env                map[string]string `json:"env"`
+	CreatedAt          time.Time         `json:"created_at"`
 	// SessionID is the task session ID this instance was created for, if any.
 	SessionID string `json:"session_id,omitempty"`
 	// TaskID is the task ID this instance was created for, if any.
@@ -388,9 +416,159 @@ func (c *ControlClient) CreateInstance(ctx context.Context, req *CreateInstanceR
 	return &result, nil
 }
 
+// DurableStateReconcileResult reports one scoped sweep of the control
+// server's private session state root.
+type DurableStateReconcileResult struct {
+	Root    string   `json:"root"`
+	Kept    int      `json:"kept"`
+	Removed []string `json:"removed"`
+}
+
+// DurableStateCandidates is the exact child inventory captured before the
+// backend reads its authoritative keep set.
+type DurableStateCandidates struct {
+	Root       string   `json:"root"`
+	Owner      string   `json:"owner"`
+	Generation string   `json:"generation"`
+	Candidates []string `json:"candidates"`
+}
+
+// DurableStateCandidates returns the inventory a live reconcile must fence.
+func (c *ControlClient) DurableStateCandidates(ctx context.Context) (*DurableStateCandidates, error) {
+	req, err := http.NewRequestWithContext(
+		ctx, http.MethodGet, c.baseURL+"/api/v1/durable-state/candidates", nil,
+	)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("list durable state candidates: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		var errResp struct {
+			Error string `json:"error"`
+		}
+		_ = json.NewDecoder(resp.Body).Decode(&errResp)
+		return nil, fmt.Errorf("list durable state candidates: %s (status %d)", errResp.Error, resp.StatusCode)
+	}
+	var result DurableStateCandidates
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return nil, fmt.Errorf("decode durable state candidates: %w", err)
+	}
+	return &result, nil
+}
+
+// ReconcileDurableState captures the compute inventory, reads the current
+// authoritative keep set, and asks the authenticated control server to remove
+// only fenced candidates. A nil/error keep set skips the sweep.
+func (c *ControlClient) ReconcileDurableState(
+	ctx context.Context,
+	keepHashesFn func(context.Context) ([]string, error),
+) (*DurableStateReconcileResult, error) {
+	inventory, err := c.DurableStateCandidates(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if keepHashesFn == nil {
+		return nil, fmt.Errorf("durable state keep set is required")
+	}
+	keepHashes, err := keepHashesFn(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read durable state keep set: %w", err)
+	}
+	body, err := json.Marshal(struct {
+		Owner      string   `json:"owner"`
+		Generation string   `json:"generation"`
+		Candidates []string `json:"candidates"`
+		KeepHashes []string `json:"keep_hashes"`
+	}{
+		Owner: inventory.Owner, Generation: inventory.Generation,
+		Candidates: inventory.Candidates, KeepHashes: keepHashes,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("marshal durable state reconcile: %w", err)
+	}
+	req, err := http.NewRequestWithContext(
+		ctx, http.MethodPost, c.baseURL+"/api/v1/durable-state/reconcile", bytes.NewReader(body),
+	)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	c.mu.Lock()
+	reconcileClient := *c.httpClient
+	c.mu.Unlock()
+	reconcileClient.Timeout = durableStateReconcileTimeout
+	resp, err := reconcileClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("reconcile durable state: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		var errResp struct {
+			Error string `json:"error"`
+		}
+		_ = json.NewDecoder(resp.Body).Decode(&errResp)
+		return nil, fmt.Errorf("reconcile durable state: %s (status %d)", errResp.Error, resp.StatusCode)
+	}
+	var result DurableStateReconcileResult
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return nil, fmt.Errorf("decode durable state reconcile: %w", err)
+	}
+	return &result, nil
+}
+
 // DeleteInstance stops and removes an agent instance.
 func (c *ControlClient) DeleteInstance(ctx context.Context, instanceID string) error {
-	req, err := http.NewRequestWithContext(ctx, "DELETE", c.baseURL+"/api/v1/instances/"+instanceID, nil)
+	return c.stopInstance(ctx, instanceID, false)
+}
+
+// ReclaimIdleInstance requires the peer to refuse when instance work is active.
+func (c *ControlClient) ReclaimIdleInstance(ctx context.Context, instanceID string) error {
+	exists, err := c.confirmIdleReclaimOwner(ctx, instanceID, "", "")
+	if err != nil || !exists {
+		return err
+	}
+	return c.stopInstance(ctx, instanceID, true)
+}
+
+// ReclaimIdleInstanceForOwner binds idle reclaim to the expected task session.
+// Missing or mismatched ownership data fails closed.
+func (c *ControlClient) ReclaimIdleInstanceForOwner(ctx context.Context, instanceID, sessionID, taskID string) error {
+	if instanceID == "" || sessionID == "" || taskID == "" {
+		return errors.New("idle instance reclaim requires an instance, session, and task identity")
+	}
+	exists, err := c.confirmIdleReclaimOwner(ctx, instanceID, sessionID, taskID)
+	if err != nil || !exists {
+		return err
+	}
+	return c.stopInstance(ctx, instanceID, true)
+}
+
+func (c *ControlClient) confirmIdleReclaimOwner(ctx context.Context, instanceID, sessionID, taskID string) (bool, error) {
+	info, err := c.GetInstanceExact(ctx, instanceID)
+	if errors.Is(err, ErrInstanceNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("confirm instance before idle reclaim: %w", err)
+	}
+	if info == nil || info.ID != instanceID ||
+		(sessionID != "" && info.SessionID != sessionID) ||
+		(taskID != "" && info.TaskID != taskID) {
+		return false, fmt.Errorf("instance %q does not match the expected idle reclaim owner", instanceID)
+	}
+	return true, nil
+}
+
+func (c *ControlClient) stopInstance(ctx context.Context, instanceID string, idleOnly bool) error {
+	method, path := http.MethodDelete, "/api/v1/instances/"+instanceID
+	if idleOnly {
+		method, path = http.MethodPost, path+"/reclaim"
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, nil)
 	if err != nil {
 		return err
 	}
@@ -402,6 +580,15 @@ func (c *ControlClient) DeleteInstance(ctx context.Context, instanceID string) e
 	defer func() {
 		_ = resp.Body.Close()
 	}()
+	if resp.StatusCode == http.StatusNotFound && idleOnly {
+		_ = resp.Body.Close()
+		if _, checkErr := c.GetInstanceExact(ctx, instanceID); errors.Is(checkErr, ErrInstanceNotFound) {
+			return nil
+		} else if checkErr != nil {
+			return fmt.Errorf("confirm instance after unsupported idle reclaim: %w", checkErr)
+		}
+		return fmt.Errorf("agentctl control endpoint does not support idle instance reclaim")
+	}
 
 	// A retry may observe 404 after agentctl completed the first delete but its
 	// response was lost. The desired postcondition is already satisfied.
@@ -426,6 +613,17 @@ var ErrInstanceNotFound = errors.New("instance not found")
 
 // GetInstance gets information about a specific instance.
 func (c *ControlClient) GetInstance(ctx context.Context, instanceID string) (*InstanceInfo, error) {
+	return c.getInstance(ctx, instanceID, false)
+}
+
+// GetInstanceExact requires the control endpoint to identify an absent instance
+// explicitly. Reclaim decisions use it to distinguish absence from an
+// unsupported control route.
+func (c *ControlClient) GetInstanceExact(ctx context.Context, instanceID string) (*InstanceInfo, error) {
+	return c.getInstance(ctx, instanceID, true)
+}
+
+func (c *ControlClient) getInstance(ctx context.Context, instanceID string, exactNotFound bool) (*InstanceInfo, error) {
 	req, err := http.NewRequestWithContext(ctx, "GET", c.baseURL+"/api/v1/instances/"+instanceID, nil)
 	if err != nil {
 		return nil, err
@@ -438,7 +636,16 @@ func (c *ControlClient) GetInstance(ctx context.Context, instanceID string) (*In
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode == http.StatusNotFound {
-		return nil, fmt.Errorf("%w: %q", ErrInstanceNotFound, instanceID)
+		if !exactNotFound {
+			return nil, fmt.Errorf("%w: %q", ErrInstanceNotFound, instanceID)
+		}
+		var errResp struct {
+			Error string `json:"error"`
+		}
+		if decodeErr := json.NewDecoder(resp.Body).Decode(&errResp); decodeErr == nil && errResp.Error == "instance not found" {
+			return nil, fmt.Errorf("%w: %q", ErrInstanceNotFound, instanceID)
+		}
+		return nil, fmt.Errorf("failed to get instance %q: unsupported or unrecognized 404 response", instanceID)
 	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("failed to get instance: status %d", resp.StatusCode)

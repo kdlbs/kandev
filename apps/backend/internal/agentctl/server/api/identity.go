@@ -6,7 +6,9 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/kandev/kandev/internal/agentctl/acpcompat"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	llmproxytypes "github.com/kandev/kandev/internal/agentctl/types/llmproxy"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
+	"github.com/kandev/kandev/internal/common/opencode"
 	p "github.com/kandev/kandev/internal/mcp/profile"
 )
 
@@ -21,6 +23,7 @@ var SurvivalCapabilities = []string{
 	"agent-delivery.v1",
 	launchwrapper.Capability,
 	acpcompat.AntigravityPersonalAuthCapability,
+	acpcompat.AntigravityCLIRuntimeCapability,
 	p.BuiltinPackagesCapability,
 	p.AutomationMCPSelectionCapability,
 	// CopilotNativeCompactionCapability advertises that this agentctl build can
@@ -30,6 +33,12 @@ var SurvivalCapabilities = []string{
 	agentctltypes.ProjectMCPDeliveryCapability,
 	agentctltypes.ManagedRuntimePrivatePreparationCapability,
 	agentctltypes.ManagedRuntimeRepairReuseCapability,
+	agentctltypes.AgentAuthPolicyCapability,
+	agentctltypes.ShellTerminalSettingsCapability,
+	agentctltypes.CopilotAppCredentialCapability,
+	opencode.CredentialCapability,
+	llmproxytypes.Capability,
+	llmproxytypes.AdapterCapability,
 }
 
 // handleIdentity reports this launch's opaque identity and capability

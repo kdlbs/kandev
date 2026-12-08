@@ -114,6 +114,34 @@ func TestGetClaimedRunByTaskAndAgent_ScopesToTheAgentEvenWhenAnotherAgentsClaimI
 	}
 }
 
+func TestGetClaimedRunByTaskAndSession_IgnoresExecutionProfileOverride(t *testing.T) {
+	repo := newTestRepo(t)
+	ctx := context.Background()
+	base := time.Date(2026, 5, 1, 12, 0, 0, 0, time.UTC)
+
+	want := seedTaskRun(t, repo, "office-run", "office-agent", "task-1", "queued")
+	setStatus(t, repo, want.ID, "claimed", timePtr(base), nil)
+	if wrote, err := repo.SetRunSessionID(ctx, want.ID, "session-bound"); err != nil || !wrote {
+		t.Fatalf("bind Office run session: wrote=%v err=%v", wrote, err)
+	}
+	other := seedTaskRun(t, repo, "other-run", "execution-profile", "task-1", "queued")
+	setStatus(t, repo, other.ID, "claimed", timePtr(base.Add(time.Minute)), nil)
+	if wrote, err := repo.SetRunSessionID(ctx, other.ID, "another-session"); err != nil || !wrote {
+		t.Fatalf("bind other session: wrote=%v err=%v", wrote, err)
+	}
+
+	got, err := repo.GetClaimedRunByTaskAndSession(ctx, "task-1", "session-bound")
+	if err != nil {
+		t.Fatalf("get claimed run: %v", err)
+	}
+	if got.ID != want.ID {
+		t.Fatalf("claimed run = %q, want %q", got.ID, want.ID)
+	}
+	if _, err := repo.GetClaimedRunByTaskAndSession(ctx, "task-1", "missing-session"); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("missing session error = %v, want sql.ErrNoRows", err)
+	}
+}
+
 // TestGetClaimedRunForAgent_ReturnsTheAgentsSoleClaimAcrossTasks pins the
 // fully agent-scoped lookup used to resolve a reactivity wake's live
 // causing run: unlike GetClaimedRunByTaskID/GetClaimedRunByTaskAndAgent,
