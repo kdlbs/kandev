@@ -284,6 +284,114 @@ for (const { entry, multiple, width, height } of cases) {
   });
 }
 
+// @covers AC-INTEGRATIONS-GITHUB-PR-DISCLOSURE-001.4
+test("pins an appearing merge action below the scrolling details", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  test.setTimeout(120_000);
+  await testPage.setViewportSize({ width: 1280, height: 720 });
+  const taskId = await seedStableTask(apiClient, seedData, "Pinned merge action");
+  await apiClient.mockGitHubSetRepositoryDetails("acme", "stable", true);
+  await associateStablePR(apiClient, seedData, taskId, {
+    checks_state: "failure",
+    checks_total: 66,
+    checks_passing: 0,
+    mergeable_state: "clean",
+    review_state: "",
+    review_count: 0,
+    pending_review_count: 0,
+  });
+  await apiClient.mockGitHubSeedPRFeedback({
+    owner: "acme",
+    repo: "stable",
+    pr_number: 42,
+    checks: Array.from({ length: 24 }, (_, index) => ({
+      name: `Workflow ${index + 1} / test`,
+      status: "in_progress",
+      html_url: "",
+    })),
+  });
+  await testPage.goto(`/t/${taskId}`);
+  const session = new SessionPage(testPage);
+  await session.waitForLoad();
+  await session.hoverPRChip();
+  const frame = popoverFrame(testPage);
+  const link = frame.getByTestId("pr-popover-pr-link");
+  await expect(link).toBeVisible();
+  await waitForFiniteAnimations(frame);
+  await expect(frame.getByTestId("pr-workflow-row")).toHaveCount(24);
+  const frameBefore = await frame.boundingBox();
+  const linkBefore = await link.boundingBox();
+  const body = frame.getByTestId("pr-popover-scroll-body");
+  const bodyBefore = await body.boundingBox();
+  expect(frameBefore).not.toBeNull();
+  expect(linkBefore).not.toBeNull();
+  expect(bodyBefore).not.toBeNull();
+  await expect(frame.getByTestId("pr-merge-button")).toHaveCount(0);
+
+  // A later task-PR update makes the merge action available while the
+  // disclosure stays open. The fixed row appears and the details shrink.
+  await apiClient.mockGitHubAssociateTaskPR({
+    workspace_id: seedData.workspaceId,
+    repository_id: seedData.repositoryId,
+    task_id: taskId,
+    owner: "acme",
+    repo: "stable",
+    pr_number: 42,
+    pr_url: PR_URL,
+    pr_title: "Stable PR target",
+    head_branch: "feature/stable",
+    base_branch: "main",
+    author_login: "",
+    state: "open",
+    checks_state: "success",
+    checks_total: 66,
+    checks_passing: 66,
+    mergeable_state: "clean",
+    review_state: "",
+    review_count: 0,
+    pending_review_count: 0,
+  });
+  const merge = frame.getByTestId("pr-merge-button");
+  await expect(merge).toBeVisible();
+  await waitForFiniteAnimations(frame);
+  const mergeBox = await merge.boundingBox();
+  const frameAfter = await frame.boundingBox();
+  const linkAfter = await link.boundingBox();
+  const bodyAfter = await body.boundingBox();
+  expect(mergeBox).not.toBeNull();
+  expect(frameAfter).not.toBeNull();
+  expect(linkAfter).not.toBeNull();
+  expect(bodyAfter).not.toBeNull();
+  expect(
+    mergeBox!.y,
+    "merge action must render below the scrolling details region",
+  ).toBeGreaterThanOrEqual(bodyAfter!.y + bodyAfter!.height - 1);
+  expect(mergeBox!.x).toBeGreaterThanOrEqual(frameAfter!.x);
+  expect(mergeBox!.x + mergeBox!.width).toBeLessThanOrEqual(frameAfter!.x + frameAfter!.width + 1);
+  expect(mergeBox!.y + mergeBox!.height).toBeLessThanOrEqual(
+    frameAfter!.y + frameAfter!.height + 1,
+  );
+  expect(Math.abs(linkAfter!.y - linkBefore!.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(frameAfter!.height - frameBefore!.height)).toBeLessThanOrEqual(1);
+  expect(bodyAfter!.height).toBeLessThanOrEqual(bodyBefore!.height + 1);
+  expect(
+    await merge.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      return (
+        document
+          .elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
+          ?.closest("button") === element
+      );
+    }),
+    "merge action must not be covered or clipped",
+  ).toBe(true);
+  await testPage.keyboard.press("Escape");
+  await expect(frame).toBeHidden();
+});
+
 // @covers AC-INTEGRATIONS-GITHUB-PR-DISCLOSURE-001.7/.8
 test("cold opening stays compact and reopening with cached details uses the room", async ({
   testPage,
