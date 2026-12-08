@@ -162,16 +162,61 @@ type quickChatHandlerRepo struct {
 	createTaskCalls     int
 	settleExternalIDErr error
 	deleteTaskOnSettle  bool
+	defaultExecutorID   string
+	profilesByExecutor  map[string][]*models.ExecutorProfile
+	listProfilesErr     error
+	listProfilesCalls   []string
+	mergedMetadata      []map[string]interface{}
+	mergeMetadataErr    error
 }
 
 func (r *quickChatHandlerRepo) GetWorkspace(_ context.Context, id string) (*models.Workspace, error) {
 	defaultAgent := "profile-1"
 	defaultExecutor := models.ExecutorIDLocal
+	if r.defaultExecutorID != "" {
+		defaultExecutor = r.defaultExecutorID
+	}
 	return &models.Workspace{
 		ID:                    id,
 		DefaultAgentProfileID: &defaultAgent,
 		DefaultExecutorID:     &defaultExecutor,
 	}, nil
+}
+
+func (r *quickChatHandlerRepo) ListExecutorProfiles(_ context.Context, executorID string) ([]*models.ExecutorProfile, error) {
+	r.listProfilesCalls = append(r.listProfilesCalls, executorID)
+	if r.listProfilesErr != nil {
+		return nil, r.listProfilesErr
+	}
+	return r.profilesByExecutor[executorID], nil
+}
+
+func (r *quickChatHandlerRepo) GetExecutorProfile(_ context.Context, id string) (*models.ExecutorProfile, error) {
+	for _, profiles := range r.profilesByExecutor {
+		for _, profile := range profiles {
+			if profile != nil && profile.ID == id {
+				return profile, nil
+			}
+		}
+	}
+	return nil, repoerrors.ErrExecutorProfileNotFound
+}
+
+func (r *quickChatHandlerRepo) MergeTaskMetadata(_ context.Context, taskID string, metadata map[string]interface{}) error {
+	if r.mergeMetadataErr != nil {
+		return r.mergeMetadataErr
+	}
+	r.mergedMetadata = append(r.mergedMetadata, metadata)
+	if r.task == nil || r.task.ID != taskID {
+		return taskrepo.ErrTaskNotFound
+	}
+	if r.task.Metadata == nil {
+		r.task.Metadata = make(map[string]interface{})
+	}
+	for key, value := range metadata {
+		r.task.Metadata[key] = value
+	}
+	return nil
 }
 
 func (r *quickChatHandlerRepo) GetRepository(_ context.Context, id string) (*models.Repository, error) {

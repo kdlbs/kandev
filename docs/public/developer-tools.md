@@ -150,6 +150,8 @@ To start a shell in the same tab, select the tab and then select **Start new she
 
 Quick Chat keeps the prompt, files, profile, and repositories in the setup after a creation error. Correct the problem and select **Send** again. After a conversation exists, a delivery error keeps the opening prompt in that chat for an explicit retry.
 
+Without a repository, Quick Chat uses the workspace's default executor. When that executor comes from a plugin, Quick Chat uses the only executor profile you can access for it. If no profile or more than one profile applies, setup stops before creating the chat. Add a profile in **Settings → Executors** when none is available, or use **New Task** to choose a profile when several are available. Selecting a repository switches Quick Chat to the built-in Worktree executor on the Kandev host, even when the workspace default is a plugin.
+
 If Kandev recognizes a terminal rate-limit error that it can retry safely, Quick Chat retries the accepted message up to five times. A status card shows progress and lets you cancel.
 
 Configuration Chat does not use repository selections. Its existing workspace permissions and Settings entry point remain in effect.

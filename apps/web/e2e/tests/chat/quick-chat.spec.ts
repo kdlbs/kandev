@@ -701,6 +701,9 @@ test.describe("Quick Chat", () => {
       await selectAgentIfNeeded(dialog, testPage);
 
       await dialog.getByTestId("add-repository").click();
+      await expect(testPage.getByTestId("quick-chat-repository-context-help")).toContainText(
+        "Kandev host",
+      );
       await testPage.locator(`[role="option"][data-value="${seedData.repositoryId}"]`).click();
       await dialog.getByTestId("branch-chip-trigger").click();
       await testPage.locator(`[role="option"][data-value="${contextBranch}"]`).click();
