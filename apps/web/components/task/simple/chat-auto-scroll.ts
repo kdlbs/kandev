@@ -5,5 +5,5 @@ type ScrollMetrics = Pick<HTMLElement, "scrollTop" | "scrollHeight" | "clientHei
 export function isTaskChatAtBottom(scrollParent: ScrollMetrics | null): boolean {
   if (!scrollParent) return true;
   const remaining = scrollParent.scrollHeight - scrollParent.scrollTop - scrollParent.clientHeight;
-  return scrollParent.scrollTop > 0 && remaining <= AUTOSCROLL_THRESHOLD_PX;
+  return remaining <= 0 || (scrollParent.scrollTop > 0 && remaining <= AUTOSCROLL_THRESHOLD_PX);
 }

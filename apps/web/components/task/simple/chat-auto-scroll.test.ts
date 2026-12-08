@@ -6,6 +6,10 @@ describe("isTaskChatAtBottom", () => {
     expect(isTaskChatAtBottom({ scrollTop: 0, scrollHeight: 857, clientHeight: 800 })).toBe(false);
   });
 
+  it("follows new content when the task body does not overflow yet", () => {
+    expect(isTaskChatAtBottom({ scrollTop: 0, scrollHeight: 800, clientHeight: 800 })).toBe(true);
+  });
+
   it("recognizes the bottom after the user scrolls within the threshold", () => {
     expect(isTaskChatAtBottom({ scrollTop: 720, scrollHeight: 1200, clientHeight: 400 })).toBe(
       true,
