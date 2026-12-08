@@ -231,8 +231,14 @@ describe("startReconnectLoop one-shot terminal completion", () => {
     vi.useRealTimers();
   });
 
-  it.each(["initial_command_completed", "environment_not_found"])(
-    "stops retrying after %s",
+  const permanentCloseReasons = [
+    "initial_command_completed",
+    "environment_not_found",
+    "terminal_runtime_upgrade_required",
+  ];
+
+  it.each(permanentCloseReasons)(
+    "stops automatic reconnect on permanent close reason %s",
     (reason) => {
       vi.useFakeTimers();
 

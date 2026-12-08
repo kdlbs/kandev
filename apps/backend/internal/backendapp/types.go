@@ -6,6 +6,7 @@ import (
 	"github.com/kandev/kandev/internal/sshconnections"
 	taskusage "github.com/kandev/kandev/internal/task/usage"
 
+	brokerllm "github.com/kandev/kandev/internal/agent/llmproxy"
 	"github.com/kandev/kandev/internal/agent/managedruntime"
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
 	dynamicruntime "github.com/kandev/kandev/internal/agent/runtime/dynamic"
@@ -61,11 +62,13 @@ import (
 )
 
 type Repositories struct {
-	RequiredStores                   *requiredstores.Tracker
 	gitCredentialReissueSigner       *gitcredentials.ReissueCapabilitySigner
 	gitCredentialReissueSignerSource string
+	RequiredStores                   *requiredstores.Tracker
 	Task                             *sqliterepo.Repository
 	Analytics                        analyticsrepository.Repository
+	UsageHistoryStop                 func() error
+	usageHistoryControl              *usageHistoryProjectionControl
 	AgentSettings                    settingsstore.Repository
 	User                             userstore.Repository
 	SSHConnections                   *sshconnections.Store
@@ -90,6 +93,7 @@ type Repositories struct {
 }
 
 type Services struct {
+	LLMProxyBroker           *brokerllm.Broker
 	ExecutionPolicy          *policy.Policy
 	capacityRetryClock       *e2eCapacityRetryClock
 	TurnHistoryStore         *taskchanges.GitHistoryStore

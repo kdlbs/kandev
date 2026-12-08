@@ -29,6 +29,13 @@ turn without changing the stale-entry or clarification guards below.
 
 - **AC-TASKS-WORKFLOW-EXPLICIT-COMPLETION-SIGNAL-001.4:** When an agent resumes independently after its previous turn has closed, a newly created output turn shall identify the task's workflow step and its current entry at creation. A task without a step shall acquire no workflow attribution. Reusing a requested or open turn, or replaying already committed output, shall preserve that turn's original attribution.
 - **AC-TASKS-WORKFLOW-EXPLICIT-COMPLETION-SIGNAL-001.5:** When workflow attribution for a new durable output turn cannot be read safely, projection shall remain uncommitted and available for retry. It shall not publish a partially created turn, message, or completion effect, or acknowledge progress beyond committed projection. Recoverable lock contention shall retry without requiring another user prompt; cancellation shall stop that retry.
+- **AC-TASKS-WORKFLOW-EXPLICIT-COMPLETION-SIGNAL-001.6:** When an asynchronous
+  ACP turn ends on a signal-gated Kanban step with its own accepted signal,
+  Kandev shall evaluate the configured move during turn settlement. The turn
+  and signal must belong to the current workflow entry. When the workflow
+  rules allow the move, Kandev shall apply it once without a follow-up message
+  or a watchdog retry. A newer turn or a pending user question shall block
+  evaluation from the earlier completion event.
 
 ### REQ-TASKS-WORKFLOW-EXPLICIT-COMPLETION-SIGNAL-002: Signal-Gated Manual Move Visibility
 

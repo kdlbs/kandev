@@ -745,7 +745,10 @@ func (s *Service) ListWorkspaces(ctx context.Context) ([]*models.Workspace, erro
 	if err != nil {
 		return nil, err
 	}
-	workspaces = s.filterWorkspacesForCaller(ctx, workspaces)
+	workspaces, err = s.filterWorkspacesForCaller(ctx, workspaces)
+	if err != nil {
+		workspaces = nil
+	}
 	return s.filterCollaborationWorkspaces(ctx, workspaces)
 }
 
@@ -836,6 +839,7 @@ func (s *Service) UpdateWorkflow(ctx context.Context, id string, req *UpdateWork
 	if err != nil {
 		return nil, err
 	}
+	previousAutoApproveForkCI := workflow.AutoApproveForkCI
 	if err := s.AuthorizeWorkflowExecutorMutation(ctx, id); err != nil {
 		return nil, err
 	}
@@ -855,6 +859,9 @@ func (s *Service) UpdateWorkflow(ctx context.Context, id string, req *UpdateWork
 	if req.AgentProfileID != nil {
 		workflow.AgentProfileID = strings.TrimSpace(*req.AgentProfileID)
 	}
+	if req.AutoApproveForkCI != nil {
+		workflow.AutoApproveForkCI = *req.AutoApproveForkCI
+	}
 	workflow.UpdatedAt = time.Now().UTC()
 
 	var updateErr error
@@ -866,7 +873,8 @@ func (s *Service) UpdateWorkflow(ctx context.Context, id string, req *UpdateWork
 		updateErr = updater.UpdateWorkflowIfUnchanged(ctx, workflow, *req.ExpectedUpdatedAt)
 	} else {
 		workflow, updateErr = s.workflows.UpdateWorkflowFields(ctx, id, models.WorkflowFieldUpdate{
-			Name: req.Name, Description: req.Description, Prompt: req.Prompt, AgentProfileID: normalizedWorkflowProfile(req.AgentProfileID),
+			Name: req.Name, Description: req.Description, Prompt: req.Prompt,
+			AgentProfileID: normalizedWorkflowProfile(req.AgentProfileID), AutoApproveForkCI: req.AutoApproveForkCI,
 		})
 	}
 	if updateErr != nil {
@@ -874,7 +882,9 @@ func (s *Service) UpdateWorkflow(ctx context.Context, id string, req *UpdateWork
 		return nil, updateErr
 	}
 
-	s.publishWorkflowEvent(ctx, events.WorkflowUpdated, workflow)
+	s.publishWorkflowEventWithPreviousPolicy(
+		ctx, events.WorkflowUpdated, workflow, &previousAutoApproveForkCI,
+	)
 	s.logger.Info("workflow updated", zap.String("workflow_id", workflow.ID))
 	return workflow, nil
 }

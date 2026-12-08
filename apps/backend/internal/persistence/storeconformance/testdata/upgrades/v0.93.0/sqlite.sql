@@ -1163,7 +1163,7 @@ CREATE TABLE "task_sessions" (
 			cost_subcents INTEGER NOT NULL DEFAULT 0,
 			tokens_in INTEGER NOT NULL DEFAULT 0,
 			tokens_cached_in BIGINT NOT NULL DEFAULT 0,
-			tokens_out INTEGER NOT NULL DEFAULT 0, workspace_path TEXT DEFAULT '', name TEXT DEFAULT '', last_read_message_id TEXT DEFAULT '',
+			tokens_out INTEGER NOT NULL DEFAULT 0, workspace_path TEXT DEFAULT '', name TEXT DEFAULT '', last_read_message_id TEXT DEFAULT '', state_layout TEXT,
 			FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE
 		);
 CREATE TABLE task_status_summaries (

@@ -217,6 +217,7 @@ function AppearanceThemeSection({
       icon={<IconPalette className="h-5 w-5" />}
       title={t("settings:appearance")}
       description={t("settings:customizeHowTheApplicationLooks")}
+      showHeader={false}
     >
       <ThemeSettingsCard theme={theme} isDirty={isThemeDirty} onChange={onThemeChange} />
       <RichOutputMotionSettingsCard

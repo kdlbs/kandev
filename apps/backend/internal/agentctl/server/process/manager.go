@@ -25,6 +25,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/managedruntime"
 	"github.com/kandev/kandev/internal/agentctl/acpcompat"
 	"github.com/kandev/kandev/internal/agentctl/journal"
+	llmproxyserver "github.com/kandev/kandev/internal/agentctl/llmproxy"
 	"github.com/kandev/kandev/internal/agentctl/server/adapter"
 	"github.com/kandev/kandev/internal/agentctl/server/config"
 	"github.com/kandev/kandev/internal/agentctl/server/opencodeplugin"
@@ -138,6 +139,13 @@ type Manager struct {
 	questionImageOnce         sync.Once
 	questionImageSlots        chan struct{}
 	cfg                       *config.InstanceConfig
+	llmProxyMu                sync.Mutex
+	llmProxy                  *llmproxyserver.Server
+	llmProxyPendingNonce      string
+	llmProxyNonces            map[uint64]string
+	llmProxyEnv               []string
+	llmProxyDirs              map[string][]string
+	llmProxyOMPStateDir       string
 	antigravityMCPInventoryMu sync.RWMutex
 	antigravityMCPNames       []string
 	antigravityMCPNamesKnown  bool
@@ -1023,6 +1031,14 @@ func (m *Manager) submissionForGeneration(generation uint64) string {
 func (m *Manager) deliverySubmissionIDForEvent(update adapter.AgentEvent) string {
 	if update.Type == streams.EventTypeMCPStartupWarning ||
 		update.Type == streams.EventTypeCopilotManagedPluginsWarning {
+		return ""
+	}
+	if (update.Type == streams.EventTypeComplete || update.Type == streams.EventTypeError) &&
+		update.Data[streams.AgentEventDataSyntheticReason] == streams.SyntheticReasonScheduleWakeup {
+		return ""
+	}
+	if update.Type == streams.EventTypeComplete &&
+		update.Data[streams.AgentEventDataSyntheticReason] == streams.SyntheticReasonAsyncTurnIdle {
 		return ""
 	}
 	active := m.activeDeliverySubmissionID()
@@ -2243,6 +2259,94 @@ func (m *Manager) JoinRepoPath(subpath, path string) (string, error) {
 	return filepath.Join(cleaned, path), nil
 }
 
+// SetLLMProxy attaches the per-instance loopback credential proxy that
+// authenticates this manager's agent subprocess.
+func (m *Manager) SetLLMProxy(proxy *llmproxyserver.Server) {
+	m.llmProxyMu.Lock()
+	defer m.llmProxyMu.Unlock()
+	m.llmProxy = proxy
+}
+
+// LLMProxy returns the attached proxy, if any.
+func (m *Manager) LLMProxy() *llmproxyserver.Server {
+	m.llmProxyMu.Lock()
+	defer m.llmProxyMu.Unlock()
+	return m.llmProxy
+}
+
+func (m *Manager) attachLLMProxyEnvironment() error {
+	if m.cfg.LLMProxy == nil {
+		m.llmProxyMu.Lock()
+		m.llmProxyEnv = nil
+		m.llmProxyMu.Unlock()
+		return nil
+	}
+	m.llmProxyMu.Lock()
+	proxy := m.llmProxy
+	m.llmProxyMu.Unlock()
+	if proxy == nil {
+		return errors.New("llm proxy is required but not wired")
+	}
+	env, err := proxy.BeginProcess()
+	if err != nil {
+		return err
+	}
+	nonce := env[llmproxyserver.EnvToken]
+	m.llmProxyMu.Lock()
+	m.llmProxyPendingNonce = nonce
+	m.llmProxyMu.Unlock()
+	if m.cfg.LLMProxyNonceObserved != nil && nonce != "" {
+		m.cfg.LLMProxyNonceObserved(nonce)
+	}
+	m.llmProxyMu.Lock()
+	m.llmProxyEnv = m.llmProxyEnv[:0]
+	for key, value := range env {
+		m.llmProxyEnv = append(m.llmProxyEnv, key+"="+value)
+	}
+	m.llmProxyMu.Unlock()
+	return nil
+}
+
+func (m *Manager) bindLLMProxyGeneration(generation uint64) {
+	m.llmProxyMu.Lock()
+	defer m.llmProxyMu.Unlock()
+	if m.llmProxyPendingNonce == "" {
+		return
+	}
+	if m.llmProxyNonces == nil {
+		m.llmProxyNonces = make(map[uint64]string)
+	}
+	m.llmProxyNonces[generation] = m.llmProxyPendingNonce
+}
+
+func (m *Manager) clearPendingLLMProxyNonce() {
+	m.llmProxyMu.Lock()
+	nonce := m.llmProxyPendingNonce
+	m.llmProxyPendingNonce = ""
+	m.llmProxyEnv = nil
+	m.llmProxyMu.Unlock()
+	if nonce != "" && m.llmProxy != nil {
+		m.llmProxy.EndProcess(nonce)
+	}
+	m.cleanupLLMProxyDirs(nonce)
+}
+
+func (m *Manager) endLLMProxyGeneration(generation uint64) {
+	m.llmProxyMu.Lock()
+	nonce := m.llmProxyNonces[generation]
+	delete(m.llmProxyNonces, generation)
+	if m.llmProxyPendingNonce == nonce {
+		m.llmProxyPendingNonce = ""
+		m.llmProxyEnv = nil
+	}
+	proxy := m.llmProxy
+	m.llmProxyMu.Unlock()
+	if nonce != "" && proxy != nil {
+		proxy.EndProcess(nonce)
+	}
+	m.cleanupLLMProxyDirs(nonce)
+}
+
 // Start starts the agent process
 func (m *Manager) Start(ctx context.Context) error {
 	_, err := m.StartWithGeneration(ctx)
@@ -2462,8 +2566,17 @@ func (m *Manager) startWithGeneration(
 		return 0, err
 	}
 
+	// Mint the proxy generation and render the typed adapter before the ACP
+	// adapter config captures provider gateway auth.
+	if err := m.prepareLLMProxyAdapter(); err != nil {
+		m.clearPendingLLMProxyNonce()
+		m.status.Store(StatusError)
+		return 0, err
+	}
+
 	// Build adapter config and create protocol adapter
 	if err := m.buildAdapterConfig(); err != nil {
+		m.clearPendingLLMProxyNonce()
 		m.status.Store(StatusError)
 		return 0, err
 	}
@@ -2483,6 +2596,7 @@ func (m *Manager) startConfiguredProcess() (uint64, error) {
 
 	// Assemble final command (does not start the process yet)
 	if err := m.buildFinalCommand(); err != nil {
+		m.clearPendingLLMProxyNonce()
 		m.status.Store(StatusError)
 		m.closeOpenCodePlugin(context.Background())
 		return 0, err
@@ -2542,6 +2656,12 @@ func (m *Manager) detachPreparedRuntimeLocked() {
 }
 
 func (m *Manager) startManagedProcess() (uint64, error) {
+	started := false
+	defer func() {
+		if !started {
+			m.clearPendingLLMProxyNonce()
+		}
+	}()
 	// Set up stdin/stdout/stderr pipes (must happen before process starts)
 	if err := m.startProcessPipes(); err != nil {
 		m.status.Store(StatusError)
@@ -2559,12 +2679,14 @@ func (m *Manager) startManagedProcess() (uint64, error) {
 		return 0, formatAgentStartError(err, m.cfg.AgentEnv)
 	}
 	processGeneration := m.beginManagedStartupGeneration()
+	m.bindLLMProxyGeneration(processGeneration)
 	m.watchOpenCodePluginReadiness()
 	if err := m.closeStderrWriter(); err != nil {
 		m.logger.Debug("failed to close parent stderr pipe", zap.Error(err))
 	}
 	processLifecycle, err := installProcessLifecycle(m.cmd)
 	if err != nil {
+		m.endLLMProxyGeneration(processGeneration)
 		reapErr := killAndWaitStartedCommand(m.cmd)
 		_ = m.closeStderrReader()
 		m.status.Store(StatusError)
@@ -2580,6 +2702,7 @@ func (m *Manager) startManagedProcess() (uint64, error) {
 
 	// Connect adapter to the process stdin/stdout pipes
 	if err := m.adapter.Connect(m.stdin, m.stdout); err != nil {
+		m.endLLMProxyGeneration(processGeneration)
 		reapErr, owned := m.reapMainProcessLifecycle()
 		switch {
 		case !owned:
@@ -2621,6 +2744,7 @@ func (m *Manager) startManagedProcess() (uint64, error) {
 	m.status.Store(StatusRunning)
 	m.logger.Info("agent process started", zap.Int("pid", m.cmd.Process.Pid))
 
+	started = true
 	return processGeneration, nil
 }
 
@@ -2831,11 +2955,20 @@ func (m *Manager) buildFinalCommand() error {
 
 	m.prepareOpenCodePlugin()
 
+	// Compose the child environment after plugin preparation so the final
+	// OPENCODE_CONFIG_CONTENT reaches the process.
+	childEnv := m.cfg.AgentEnv
+	m.llmProxyMu.Lock()
+	if len(m.llmProxyEnv) > 0 {
+		childEnv = append(append([]string(nil), m.cfg.AgentEnv...), m.llmProxyEnv...)
+	}
+	m.llmProxyMu.Unlock()
+
 	// NOTE: We intentionally don't use exec.CommandContext here because we don't want
 	// the HTTP request context to kill the agent process when the request completes.
 	m.cmd = exec.Command(finalArgs[0], cmdArgs...)
 	m.cmd.Dir = m.cfg.WorkDir
-	m.cmd.Env = m.cfg.AgentEnv
+	m.cmd.Env = childEnv
 	// Create a new process group so we can kill all child processes together.
 	// This is important for agents like OpenCode that spawn child processes
 	// (npx -> sh -> node -> opencode binary).
@@ -3908,6 +4041,18 @@ func (m *Manager) Stop(ctx context.Context) error {
 	return m.stop(ctx)
 }
 
+// StopAgentProcess stops only the agent subprocess. Workspace shells, VS Code,
+// terminal sessions, and workspace processes remain owned by this manager.
+func (m *Manager) StopAgentProcess(ctx context.Context) error {
+	m.retireManagedRuntimeRepair()
+	m.stopInProgress.Add(1)
+	defer m.stopInProgress.Add(-1)
+	defer m.closeOpenCodePlugin(ctx)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.stopAgentProcessLocked(ctx, nil, false)
+}
+
 // StopForTeardown permanently closes process admission and drains prior owners
 // before stopping every process owned by the manager.
 func (m *Manager) StopForTeardown(ctx context.Context) error {
@@ -4046,6 +4191,11 @@ func (m *Manager) stop(ctx context.Context) error {
 		defer m.reopenComparisonTargetOperations()
 	}
 
+	return m.stopAgentProcessLocked(ctx, comparisonStopErr, true)
+}
+
+// stopAgentProcessLocked stops the agent lifecycle while m.mu is held.
+func (m *Manager) stopAgentProcessLocked(ctx context.Context, priorErr error, stopWorkspace bool) error {
 	status := m.Status()
 	if status == StatusStopped || status == StatusStopping {
 		m.logger.Info("Stop called but already stopped/stopping",
@@ -4059,19 +4209,21 @@ func (m *Manager) stop(ctx context.Context) error {
 			// stay alive for the lifetime of the manager. The call is a no-op
 			// after a normal stop, in which case behaviour is unchanged.
 			tornDown := m.closeAdapterAndStdin()
-			if err := m.stopShellAndProcesses(ctx); err != nil {
-				return errors.Join(comparisonStopErr, err)
+			if stopWorkspace {
+				if err := m.stopShellAndProcesses(ctx); err != nil {
+					return errors.Join(priorErr, err)
+				}
 			}
 			switch {
 			case m.mainReapPending.Load():
 				if err := m.waitForProcessExit(ctx); err != nil {
-					return errors.Join(comparisonStopErr, err)
+					return errors.Join(priorErr, err)
 				}
 				m.mainReapPending.Store(false)
 			case tornDown:
 				m.drainAfterLateTeardown(ctx)
 			}
-			return comparisonStopErr
+			return priorErr
 		}
 		return nil
 	}
@@ -4087,7 +4239,10 @@ func (m *Manager) stop(ctx context.Context) error {
 		stopping.Store(true)
 	}
 
-	auxiliaryStopErr := errors.Join(comparisonStopErr, m.stopShellAndProcesses(ctx))
+	auxiliaryStopErr := priorErr
+	if stopWorkspace {
+		auxiliaryStopErr = errors.Join(auxiliaryStopErr, m.stopShellAndProcesses(ctx))
+	}
 	m.closeAdapterAndStdin()
 	m.killProcessGroupIfRequired()
 	mainStopErr := m.waitForProcessExit(ctx)
@@ -4689,6 +4844,7 @@ func (m *Manager) waitForExit(stderrDone <-chan stderrReadResult) {
 func (m *Manager) waitForExitGeneration(stderrDone <-chan stderrReadResult, generation uint64) {
 	defer m.wg.Done()
 	defer close(m.doneCh)
+	defer m.endLLMProxyGeneration(generation)
 
 	pid := m.agentPID()
 	// The manager owns stderr's read/write pipe, so Wait can reap the process
@@ -5424,17 +5580,18 @@ func (m *Manager) StartShell() error {
 // instance's agent environment (executor-profile env vars, credentials, KANDEV_*
 // metadata) so a terminal opened on a remote workspace sees the same variables
 // the agent subprocess does. Caller-supplied cfg.Env still wins.
-func (m *Manager) StartTerminalShell(terminalID string, cfg shell.Config) (*shell.Session, error) {
+func (m *Manager) StartTerminalShell(cfg shell.Config, req types.ShellTerminalStartRequest) (types.ShellTerminalStartResult, error) {
 	release, err := m.admitStart()
 	if err != nil {
-		return nil, err
+		return types.ShellTerminalStartResult{}, err
 	}
 	defer release()
 	cfg.Env, err = mergeAgentEnvIntoShellConfigWithError(m.agentEnvSnapshot(), cfg.Env)
 	if err != nil {
-		return nil, fmt.Errorf("prepare terminal shell environment: %w", err)
+		return types.ShellTerminalStartResult{}, fmt.Errorf("prepare terminal shell environment: %w", err)
 	}
-	return m.shellMgr.Start(terminalID, cfg)
+	cfg.WorkDir = m.terminalWorkingDirectory(req.WorkingDir)
+	return m.shellMgr.Start(cfg, req)
 }
 
 // agentEnvSnapshot returns a copy of the instance agent environment under the

@@ -2544,6 +2544,29 @@ export class ApiClient {
     );
   }
 
+  async mockGitHubRefreshTaskPRBatch(data: {
+    task_id: string;
+    owner: string;
+    repo: string;
+    pr_number: number;
+    pr_url: string;
+    pr_title: string;
+    head_branch: string;
+    base_branch: string;
+    head_sha: string;
+    rollup_state: "SUCCESS" | "FAILURE" | "ERROR" | "PENDING" | "EXPECTED";
+    check_run_counts: Array<{
+      state: string;
+      count: number;
+    }>;
+    status_context_counts?: Array<{
+      state: string;
+      count: number;
+    }>;
+  }): Promise<{ checks_state?: string; display_state?: string }> {
+    return this.request("POST", "/api/v1/github/mock/task-prs/batch-refresh", data);
+  }
+
   async associateGitHubTaskPR(data: {
     workspace_id: string;
     task_id: string;
@@ -4136,6 +4159,7 @@ export class ApiClient {
     taskId?: string;
     sessionId?: string;
     capabilities?: string;
+    deriveScope?: boolean;
   }): Promise<{ token: string }> {
     const payload: Record<string, unknown> = {
       agent_profile_id: opts.agentProfileId,
@@ -4145,6 +4169,7 @@ export class ApiClient {
     if (opts.taskId !== undefined) payload.task_id = opts.taskId;
     if (opts.sessionId !== undefined) payload.session_id = opts.sessionId;
     if (opts.capabilities !== undefined) payload.capabilities = opts.capabilities;
+    if (opts.deriveScope !== undefined) payload.derive_scope = opts.deriveScope;
     return this.request("POST", "/api/v1/_test/runtime-token", payload);
   }
 

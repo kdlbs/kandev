@@ -4,7 +4,8 @@ import { WebSocketRequestError } from "@/lib/ws/request-error";
 export type AutomationCredentialErrorTarget =
   | "agentProfileId"
   | "executorProfileId"
-  | "repositorySelections";
+  | "repositorySelections"
+  | "mcpSelection";
 
 export type AutomationCredentialError = {
   field: string;
@@ -18,6 +19,7 @@ type Translate = (key: string, options?: Record<string, unknown>) => string;
 
 function credentialErrorTarget(source: string): AutomationCredentialErrorTarget {
   const normalizedSource = source.toLowerCase();
+  if (normalizedSource.startsWith("mcp ")) return "mcpSelection";
   if (normalizedSource.startsWith("executor")) return "executorProfileId";
   if (
     normalizedSource.startsWith("repository") ||
@@ -64,6 +66,8 @@ export function parseAutomationCredentialRunError(
 }
 
 function localizedSource(error: AutomationCredentialError, t: Translate) {
+  if (error.target === "mcpSelection")
+    return t("automations:credentialMCPSource", { name: error.source.slice(4) });
   if (error.target === "agentProfileId") return t("automations:agentProfileLabel");
   if (error.target === "executorProfileId") return t("automations:executorProfileLabel");
   const normalizedSource = error.source.toLowerCase();
@@ -82,6 +86,7 @@ function credentialRecovery(
   t: Translate,
 ) {
   if (context === "run") return t("automations:credentialRunRecovery");
+  if (error.target === "mcpSelection") return t("automations:credentialChooseMCP");
   if (error.target === "repositorySelections") return t("automations:credentialChooseRepository");
   if (canChoosePersonalSecret) return t("automations:credentialPersonalSecretRecovery");
   return t("automations:credentialChooseProfile");

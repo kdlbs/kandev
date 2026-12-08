@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { useAppStore } from "@/components/state-provider";
 import { useExecutorAvailability } from "@/hooks/domains/system/use-executor-policy";
 import { useFeature } from "@/hooks/domains/features/use-feature";
+import { usePlugins } from "@/hooks/domains/plugins/use-plugins";
 import { resolveSettingsDiscovery } from "@/lib/settings-discovery/resolve";
 
 export function useSettingsDiscovery() {
@@ -22,6 +23,7 @@ export function useSettingsDiscovery() {
   const workspaces = useAppStore((state) => state.workspaces.items);
   const agents = useAppStore((state) => state.settingsAgents.items);
   const executors = useAppStore((state) => state.executors.items);
+  const { items: plugins } = usePlugins();
   const canManageExecutorPolicy = useExecutorAvailability()?.can_manage;
   const showAccount = authEnabled && authMode === "enabled";
   const showUsers = authEnabled && (role === undefined || role === "admin");
@@ -44,6 +46,7 @@ export function useSettingsDiscovery() {
         workspaces,
         agents,
         executors,
+        plugins,
       }),
     [
       agents,
@@ -51,6 +54,7 @@ export function useSettingsDiscovery() {
       coordinatorEnabled,
       officeEnabled,
       executors,
+      plugins,
       showAccount,
       showOrganizations,
       showSSHConnections,

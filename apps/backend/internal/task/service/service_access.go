@@ -263,6 +263,10 @@ func (s *Service) authorizeTaskScopeAction(ctx context.Context, taskID string, s
 // authorizeTaskScopeActionWorkspace applies task access rules and returns the
 // workspace ID from the task snapshot used for authorization.
 func (s *Service) authorizeTaskScopeActionWorkspace(ctx context.Context, taskID string, scope authz.Scope, action models.WorkspaceCollaborationAction) (string, error) {
+	credentialScope := scope
+	if action == models.CollaborationPrompt {
+		credentialScope = authz.ScopeSessionPrompt
+	}
 	if !s.needsWorkspaceAuthorization(ctx) {
 		return "", nil
 	}
@@ -272,6 +276,14 @@ func (s *Service) authorizeTaskScopeActionWorkspace(ctx context.Context, taskID 
 	}
 	if task == nil {
 		return "", repoerrors.ErrTaskNotFound
+	}
+	if task.Origin == models.TaskOriginOfficeAgentChat {
+		if task.WorkspaceID == "" {
+			return "", repoerrors.ErrTaskNotFound
+		}
+		if _, err := s.requireWorkspaceScope(ctx, task.WorkspaceID, authz.ScopeWorkspaceManage, repoerrors.ErrTaskNotFound); err != nil {
+			return "", err
+		}
 	}
 	if task.WorkspaceID == "" {
 		if s.collaborationApplies(ctx) {
@@ -288,7 +300,7 @@ func (s *Service) authorizeTaskScopeActionWorkspace(ctx context.Context, taskID 
 		if s.collaborationApplies(ctx) {
 			return "", repoerrors.ErrTaskNotFound
 		}
-		if err := s.authorizeAutomationCredentialScope(ctx, taskID, scope); err != nil {
+		if err := s.authorizeAutomationCredentialScope(ctx, taskID, credentialScope); err != nil {
 			return "", err
 		}
 		return task.WorkspaceID, nil
@@ -307,7 +319,7 @@ func (s *Service) authorizeTaskScopeActionWorkspace(ctx context.Context, taskID 
 	if err := s.authorizeWorkspaceCollaboration(ctx, task.WorkspaceID, action); err != nil {
 		return "", err
 	}
-	if err := s.authorizeAutomationCredentialScope(ctx, taskID, scope); err != nil {
+	if err := s.authorizeAutomationCredentialScope(ctx, taskID, credentialScope); err != nil {
 		return "", err
 	}
 	return task.WorkspaceID, nil
@@ -758,21 +770,21 @@ func (s *Service) authorizeRepositoryMutation(ctx context.Context, repositoryID 
 // The caller's whole membership map is read once here rather than per
 // workspace: a board render walks every workspace, so a per-row lookup would
 // be an N+1 on the hottest list in the product.
-func (s *Service) filterWorkspacesForCaller(ctx context.Context, workspaces []*models.Workspace) []*models.Workspace {
+func (s *Service) filterWorkspacesForCaller(ctx context.Context, workspaces []*models.Workspace) ([]*models.Workspace, error) {
 	subject := callerSubject(ctx)
 	if subject.Unscoped {
-		return workspaces
+		return workspaces, nil
 	}
 
 	memberRoles, err := s.workspaces.ListWorkspaceIDsForMember(ctx, subject.UserID)
 	if err != nil {
-		s.logger.Warn("workspace membership list failed; returning no workspaces")
-		return nil
+		s.logger.Warn("workspace membership list failed")
+		return nil, err
 	}
 
-	inherited, ok := s.inheritedRolesFor(ctx, subject.UserID, workspaces)
-	if !ok {
-		return nil
+	inherited, err := s.inheritedRolesFor(ctx, subject.UserID, workspaces)
+	if err != nil {
+		return nil, err
 	}
 
 	visible := make([]*models.Workspace, 0, len(workspaces))
@@ -790,5 +802,5 @@ func (s *Service) filterWorkspacesForCaller(ctx context.Context, workspaces []*m
 			visible = append(visible, workspace)
 		}
 	}
-	return visible
+	return visible, nil
 }

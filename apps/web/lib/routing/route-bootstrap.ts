@@ -104,6 +104,9 @@ export function mapWorkflowItem(workflow: Workflow): WorkflowsState["items"][num
     ...(workflow.agent_profile_id ? { agent_profile_id: workflow.agent_profile_id } : {}),
     ...(workflow.source !== undefined ? { source: workflow.source } : {}),
     ...(workflow.source_path !== undefined ? { source_path: workflow.source_path } : {}),
+    ...(workflow.auto_approve_fork_ci !== undefined
+      ? { auto_approve_fork_ci: workflow.auto_approve_fork_ci }
+      : {}),
     ...(workflow.hidden !== undefined ? { hidden: workflow.hidden } : {}),
     ...(workflow.style !== undefined ? { style: workflow.style } : {}),
   };

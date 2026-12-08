@@ -58,14 +58,11 @@ type taskScanColumn struct {
 	selectExpr func(alias string) string
 }
 
-// Automation runs are hidden from the board and from task lists by their
-// provenance, not by ephemerality: their tasks are ordinary persistent tasks
-// that keep their worktree and stay repliable, they just have their own
-// destination (docs/specs/office/requirements/automations-settings.md). is_ephemeral keeps
-// its original quick-chat meaning, so every board read pairs the two.
+// Automation runs and Office chat tasks live outside the delivery board.
+// Their origin is independent of the quick-chat is_ephemeral flag.
 const (
-	andNotAutomationOrigin  = ` AND COALESCE(origin, '') != '` + models.TaskOriginAutomationRun + `'`
-	andNotAutomationOriginT = ` AND COALESCE(t.origin, '') != '` + models.TaskOriginAutomationRun + `'`
+	andNotAutomationOrigin  = ` AND COALESCE(origin, '') NOT IN ('` + models.TaskOriginAutomationRun + `', '` + models.TaskOriginOfficeAgentChat + `')`
+	andNotAutomationOriginT = ` AND COALESCE(t.origin, '') NOT IN ('` + models.TaskOriginAutomationRun + `', '` + models.TaskOriginOfficeAgentChat + `')`
 )
 
 var taskScanColumns = []taskScanColumn{
@@ -980,12 +977,12 @@ func (r *Repository) assignArrivalPosition(ctx context.Context, tx *sql.Tx, task
 
 // isHiddenArrival reports whether task is excluded from the arrival-position
 // guarantee (REQ-TASKS-KANBAN-TASK-REORDERING-001.28's "non-hidden"
-// qualifier): ephemeral (quick chat) or automation-run tasks are never shown
+// qualifier): ephemeral, automation-run, or Office chat tasks are never shown
 // in a step list, so locking a step to compute their position would be
 // unobservable overhead. Archived is not checked here — nothing arrives
 // pre-archived.
 func isHiddenArrival(task *models.Task) bool {
-	return task.IsEphemeral || task.Origin == models.TaskOriginAutomationRun
+	return task.IsEphemeral || task.Origin == models.TaskOriginAutomationRun || task.Origin == models.TaskOriginOfficeAgentChat
 }
 
 // upsertRunnerInTx writes (or replaces) a 'runner' participant row for
@@ -3231,16 +3228,23 @@ func (r *Repository) DetachTask(ctx context.Context, taskID string) (bool, error
 		return false, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	changed, err := r.detachTaskTx(ctx, tx, taskID)
+	if err != nil {
+		return false, err
+	}
+	return changed, tx.Commit()
+}
+
+func (r *Repository) detachTaskTx(ctx context.Context, tx *sqlx.Tx, taskID string) (bool, error) {
 	if err := r.lockTaskHierarchy(ctx, tx, nil, []string{taskID}); err != nil {
 		return false, err
 	}
-
 	parentID, groupID, err := r.loadDetachmentState(ctx, tx, taskID)
 	if err != nil {
 		return false, err
 	}
 	if parentID == "" {
-		return false, tx.Commit()
+		return false, nil
 	}
 	lockedTaskIDs := []string{parentID, taskID}
 	sort.Strings(lockedTaskIDs)
@@ -3271,14 +3275,14 @@ func (r *Repository) DetachTask(ctx context.Context, taskID string) (bool, error
 	if rows != 1 {
 		return false, fmt.Errorf("detach task %s: hierarchy changed concurrently", taskID)
 	}
-	if groupID != "" {
-		if err := r.transferDetachedWorkspaceStewardship(ctx, tx, groupID, taskID); err != nil {
-			if !errors.Is(err, errDetachedWorkspaceTransferNotApplicable) {
-				return false, err
-			}
-		}
+	if groupID == "" {
+		return true, nil
 	}
-	return true, tx.Commit()
+	err = r.transferDetachedWorkspaceStewardship(ctx, tx, groupID, taskID)
+	if errors.Is(err, errDetachedWorkspaceTransferNotApplicable) {
+		err = nil
+	}
+	return err == nil, err
 }
 
 func (r *Repository) loadDetachmentState(ctx context.Context, tx *sqlx.Tx, taskID string) (string, string, error) {
@@ -3964,6 +3968,19 @@ func (r *Repository) DeleteTaskWithVacatedStep(ctx context.Context, id string) (
 }
 
 func (r *Repository) deleteTaskWithVacatedStep(ctx context.Context, id string, claim *managed.DeleteClaim) (string, error) {
+	usagePreserved := false
+	usageDeleted := false
+	if r.usageHistoryLifecycle != nil && r.usageHistoryIsEnabled() {
+		if err := r.usageHistoryLifecycle.PreserveTaskUsage(ctx, id); err != nil {
+			return "", fmt.Errorf("preserve task usage before deletion: %w", err)
+		}
+		usagePreserved = true
+		defer func() {
+			if usagePreserved && !usageDeleted {
+				_ = r.usageHistoryLifecycle.ReleaseTaskUsage(context.Background(), id)
+			}
+		}()
+	}
 	tx, err := r.db.BeginTxx(ctx, r.hierarchyTxOptions())
 	if err != nil {
 		return "", err
@@ -4010,6 +4027,11 @@ func (r *Repository) deleteTaskWithVacatedStep(ctx context.Context, id string, c
 	if err := r.StageTurnHistoryCleanupForTask(ctx, tx, id); err != nil {
 		return "", err
 	}
+	if r.usageHistoryLifecycle != nil {
+		if err := r.usageHistoryLifecycle.CompleteTaskUsageTx(ctx, tx, id); err != nil {
+			return "", fmt.Errorf("detach retained task usage before deletion: %w", err)
+		}
+	}
 	result, err := tx.ExecContext(ctx, r.db.Rebind(`DELETE FROM tasks WHERE id = ?`), id)
 	if err != nil {
 		return "", err
@@ -4028,6 +4050,7 @@ func (r *Repository) deleteTaskWithVacatedStep(ctx context.Context, id string, c
 	if err := tx.Commit(); err != nil {
 		return "", err
 	}
+	usageDeleted = true
 	r.notifyTaskQueuePurged(ctx, id)
 	return vacatedStepID, nil
 }
@@ -5708,15 +5731,23 @@ func (r *Repository) purgeQueueSessionPoliciesInTx(
 	tx *sqlx.Tx,
 	sessionIDs []string,
 ) error {
+	// Queue policy storage is optional when task storage is used without the
+	// queue repository. Probe before DELETE: PostgreSQL marks the transaction
+	// failed after a missing-table statement even if the caller treats that
+	// error as an optional no-op.
+	present, err := internaldb.TableExists(tx, "queue_session_state")
+	if err != nil {
+		return fmt.Errorf("check queue session policy table: %w", err)
+	}
+	if !present {
+		return nil
+	}
 	for _, sessionID := range sessionIDs {
 		if _, err := tx.ExecContext(
 			ctx,
 			r.db.Rebind(`DELETE FROM queue_session_state WHERE session_id = ?`),
 			sessionID,
 		); err != nil {
-			if internaldb.IsMissingTableError(err) {
-				return nil
-			}
 			return fmt.Errorf("purge queue session policy for %s: %w", sessionID, err)
 		}
 	}

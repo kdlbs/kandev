@@ -88,7 +88,13 @@ func (s *AgentConversationService) prepareManagedConversationSpec(
 	}
 	profileID, usable, err := s.resolveEffectiveProfile(ctx, spec.WorkspaceID, spec.AgentProfileID)
 	spec.AgentProfileID = profileID
-	return spec, usable, err
+	if err != nil || !usable {
+		return spec, usable, err
+	}
+	if err := s.requireManagedAgentSupport(ctx, profileID); err != nil {
+		return spec, false, err
+	}
+	return spec, true, nil
 }
 
 func (s *AgentConversationService) createManagedConversation(

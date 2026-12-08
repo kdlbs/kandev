@@ -226,4 +226,5 @@ func TestMessageTargetEndsPartialWhenCapturedBoundaryChanges(t *testing.T) {
 	require.Equal(t, statePartial, r.Operation.State)
 	require.Equal(t, skipMessageBoundaryChanged, r.Operation.Error)
 	require.EqualValues(t, 1, r.Operation.Results[TargetMessages].Skipped[skipMessageBoundaryChanged])
+	require.False(t, r.Operation.Results[TargetMessages].Complete)
 }

@@ -127,6 +127,71 @@ describe("buildSaveConfig", () => {
   });
 });
 
+describe("buildSaveConfig authentication mode", () => {
+  it("omits an inherited mode on an unrelated save", () => {
+    const config = buildSaveConfig(form({ isSSH: true }), {
+      auth_mode: "executor",
+      custom_key: "keep",
+    });
+
+    expect(config.auth_mode).toBeUndefined();
+    expect(config.custom_key).toBe("keep");
+  });
+
+  it("drops an omitted or malformed inherited key on an unrelated save", () => {
+    expect(buildSaveConfig(form(), { auth_mode: "managed" }).auth_mode).toBeUndefined();
+    expect(buildSaveConfig(form(), { auth_mode: "unexpected" }).auth_mode).toBeUndefined();
+    expect(buildSaveConfig(form()).auth_mode).toBeUndefined();
+  });
+
+  it("writes a changed explicit choice and preserves hidden selections", () => {
+    const config = buildSaveConfig(
+      form({
+        isSSH: true,
+        remoteCredentials: ["agent:codex-acp:files:0"],
+        agentEnvVars: { "agent:codex-acp:env:OPENAI_API_KEY": "secret-1" },
+        configBundleIds: ["codex.settings"],
+      }),
+      { auth_mode: "executor", custom_key: "keep" },
+      { baseline: "executor", draft: "managed" },
+    );
+
+    expect(config).toMatchObject({
+      auth_mode: "managed",
+      remote_credentials: '["agent:codex-acp:files:0"]',
+      remote_auth_secrets: '{"agent:codex-acp:env:OPENAI_API_KEY":"secret-1"}',
+      agent_config_bundles: '["codex.settings"]',
+      custom_key: "keep",
+    });
+  });
+
+  it("removes an inherited explicit mode when the user resets to automatic", () => {
+    const config = buildSaveConfig(
+      form({ isSSH: true }),
+      { auth_mode: "executor" },
+      { baseline: "executor", draft: null },
+    );
+
+    expect(config.auth_mode).toBeUndefined();
+  });
+
+  it("does not write an untouched saved choice again", () => {
+    const config = buildSaveConfig(
+      form({ isSSH: true }),
+      { auth_mode: "executor" },
+      { baseline: "executor", draft: "executor" },
+    );
+
+    expect(config.auth_mode).toBeUndefined();
+  });
+
+  it("leaves the key alone outside the built-in remote types", () => {
+    const config = buildSaveConfig(form({ isRemote: false }), { auth_mode: "managed" });
+
+    expect(config.auth_mode).toBe("managed");
+  });
+});
+
 describe("buildSaveConfig ssh_reclaim_task_dir", () => {
   it("writes an explicit false for an SSH profile that leaves reclamation off", () => {
     const config = buildSaveConfig(form({ isSSH: true, sshReclaimTaskDir: false }));

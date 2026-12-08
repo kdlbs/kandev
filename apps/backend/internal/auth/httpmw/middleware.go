@@ -7,9 +7,9 @@
 // the login page.
 //
 // CSRF note: cross-origin browser requests are already rejected by
-// backendapp.corsMiddleware (httpmw.AllowedOrigin) before this middleware
-// runs, and the session cookie is SameSite=Lax — no separate origin check is
-// required here.
+// backendapp.corsMiddleware (the shared httpmw origin policy) before this
+// middleware runs, and the session cookie is SameSite=Lax — no separate origin
+// check is required here.
 package httpmw
 
 import (

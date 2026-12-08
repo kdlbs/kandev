@@ -20,6 +20,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/docker"
 	agenthandlers "github.com/kandev/kandev/internal/agent/handlers"
 	"github.com/kandev/kandev/internal/agent/hostutility"
+	brokerllm "github.com/kandev/kandev/internal/agent/llmproxy"
 	"github.com/kandev/kandev/internal/agent/loginpty"
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	mcpregistry "github.com/kandev/kandev/internal/agent/mcpconfig/registry"
@@ -1145,8 +1146,10 @@ type routeParams struct {
 	taskRepo                      *sqliterepo.Repository
 	officeRepo                    *officesqlite.Repository
 	analyticsRepo                 analyticsrepository.Repository
+	usageHistoryControl           *usageHistoryProjectionControl
 	orchestratorSvc               *orchestrator.Service
 	lifecycleMgr                  *lifecycle.Manager
+	llmProxyBroker                *brokerllm.Broker
 	loginMgr                      *loginpty.Manager
 	quickTerminalSvc              *quickterminal.Service
 	hostUtilityMgr                *hostutility.Manager
@@ -1775,6 +1778,11 @@ func registerTaskRoutes(p routeParams, planService *taskservice.PlanService, han
 		p.log.Warn("prompt attachment routes disabled: attachment service is unavailable")
 	}
 	taskhandlers.RegisterWorkspaceRoutes(p.router, p.gateway.Dispatcher, p.taskSvc, p.log)
+	if p.features.IntegratedControl {
+		taskhandlers.RegisterWorkspaceOverviewRoutes(
+			p.router, p.taskSvc, p.log, workspaceOverviewBrowserOnly(p.authSvc),
+		)
+	}
 	if p.features.WorkspaceCollaboration {
 		taskhandlers.RegisterWorkspaceCollaborationRoutes(p.router, p.gateway.Dispatcher, p.taskSvc)
 	}
@@ -1853,7 +1861,7 @@ func registerTaskRoutes(p routeParams, planService *taskservice.PlanService, han
 		processHandlers.SetTerminalService(p.services.Terminal)
 	}
 	taskhandlers.RegisterWorkspaceFileRoutes(p.router, processHandlers)
-	analyticshandlers.RegisterStatsRoutes(p.router, p.analyticsRepo, p.taskSvc, p.log)
+	analyticshandlers.RegisterStatsRoutes(p.router, p.analyticsRepo, p.taskSvc, p.log, p.features.UsageHistory)
 	agenthandlers.RegisterShellRoutes(p.router, p.lifecycleMgr, p.log)
 	if p.services.Share != nil {
 		p.services.Share.RegisterRoutes(p.router)
@@ -1874,6 +1882,7 @@ func configureMCPServices(
 	}
 	mcpCatalog := mcpconfig.NewCatalogService(catalogRepo)
 	mcpCatalog.SetWorkspaceAuthorizer(p.taskSvc.AuthorizeWorkspaceAccess)
+	configureMCPCatalogAuthority(p, mcpCatalog)
 	selectionRepo, ok := p.agentSettingsRepo.(mcpconfig.SelectionRepository)
 	if !ok {
 		return catalogRepo, mcpCatalog, nil
@@ -1947,13 +1956,14 @@ func registerSecondaryRoutes(
 		p.taskSvc.AuthorizeWorkspaceAccess,
 		marketplace,
 		mcpSelectionService,
+		func(catalog *mcpconfig.CatalogService) { configureMCPCatalogAuthority(p, catalog) },
 	)
 	p.log.Debug("Registered Agent Settings handlers (HTTP)")
 
 	// Login PTY: spawns agent login commands under a PTY on the kandev host
 	// (claude auth login, auggie login, ...). The manager is shared with Quick
 	// Terminal so descriptor lifecycle callbacks observe the same sessions.
-	loginHandlers := loginpty.NewHandlers(p.loginMgr, p.agentRegistry, p.log.Zap(), nil)
+	loginHandlers := loginpty.NewHandlers(p.loginMgr, p.agentRegistry, p.log.Zap(), browserRequestOriginAllowed)
 	if p.quickTerminalSvc != nil {
 		// Guard the assignment: passing a nil *quickterminal.Service straight
 		// into the interface would create a typed-nil binder that is non-nil to
@@ -2199,6 +2209,7 @@ func registerSecondaryRoutes(
 		p.router, p.agentSettingsController, p.runtimeUpdateNotifier, p.e2eRuntimeUpdateHooks, p.log,
 	)
 	registerE2EStartupPageFixtureRoute(p.router, p.log)
+	registerE2EUsageHistoryRoutes(p.router, p.taskSvc, p.analyticsRepo, p.dbPool, p.usageHistoryControl)
 	registerE2ECapacityRetryClockRoutes(p.router, p.services.capacityRetryClock)
 
 	if officetestharness.Enabled() {
@@ -2772,6 +2783,9 @@ func registerMCPAndDebugRoutes(
 	if handoffSvc != nil {
 		mcpHandlers.SetHandoffService(handoffSvc)
 	}
+	if p.services.OfficeSvcs != nil {
+		mcpHandlers.SetChatProjectReadAuthorizer(p.services.OfficeSvcs.Repo)
+	}
 	// Native code review. The runner owns background review passes, so it is
 	// started here and drained on shutdown; the orchestrator gets it too, which
 	// is what enables the run_code_review workflow step action.
@@ -2847,6 +2861,9 @@ func registerMCPAndDebugRoutes(
 	p.log.Debug("Registered Debug handlers (HTTP)")
 
 	if p.devMode {
+		if p.llmProxyBroker != nil {
+			p.router.GET("/debug/llm-proxy/metrics", p.handleLLMProxyMetrics)
+		}
 		debughandlers.RegisterPprofRoutes(p.router, p.log)
 		debughandlers.RegisterMemoryRoute(p.router, p.log)
 		if p.dbPool != nil {

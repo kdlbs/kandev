@@ -21,7 +21,8 @@ Keep the rules in the existing `opencode-acp` provider table. Match explicit
 credit-exhaustion phrases as `quota_limited`. Match payment-only text as
 `subscription_required`. Preserve structured status and rule-order precedence.
 Test the positive phrases, negative boundaries, provider scope, and recovery
-flags in `routingerr.Classify`.
+flags in `routingerr.Classify`. Cover the Dev Plan ACP diagnostic alongside
+the existing OpenCode credit messages.
 
 ## Delivery order
 

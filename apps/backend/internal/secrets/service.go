@@ -12,15 +12,16 @@ import (
 
 // Service provides business logic and validation for secrets.
 type Service struct {
-	store               SecretStore
-	logger              *logger.Logger
-	workspaceAuthorizer func(context.Context, string) error
-	workspaceExistence  func(context.Context, string) error
-	referenceChecker    func(context.Context, string) ([]Reference, error)
-	sharedAuthority     SharedSecretAuthority
-	authEnabled         func() bool
-	sharedActorName     func(context.Context, string) (string, error)
-	sharedTaskTitle     func(context.Context, string) (string, error)
+	store                SecretStore
+	logger               *logger.Logger
+	workspaceAuthorizer  func(context.Context, string) error
+	workspaceExistence   func(context.Context, string) error
+	referenceChecker     func(context.Context, string) ([]Reference, error)
+	sharedAuthority      SharedSecretAuthority
+	authEnabled          func() bool
+	sharedActorName      func(context.Context, string) (string, error)
+	sharedTaskTitle      func(context.Context, string) (string, error)
+	handleRouteValidator LLMProxyHandleRouteValidator
 }
 
 // NewService creates a new secrets service.

@@ -96,7 +96,7 @@ func (s *Service) Save(ctx context.Context, u Update) (Status, error) {
 			return err
 		}
 		if r.Operation != nil && r.Operation.State == stateRunning {
-			finishOperation(r, stateCancelled, "policy_changed", s.opts.Now())
+			finishOperation(r, stateCancelled, "", s.opts.Now())
 		}
 		r.Policy = u.Policy
 		r.Policy.Revision = u.Revision + 1

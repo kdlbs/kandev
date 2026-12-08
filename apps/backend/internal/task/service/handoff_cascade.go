@@ -596,6 +596,9 @@ func (s *HandoffService) deleteTaskTreeWithReasonAndOptions(
 	if err != nil {
 		return nil, err
 	}
+	if err := s.refuseOfficeAgentChatDeletion(deleteCtx, all); err != nil {
+		return nil, err
+	}
 	if err := s.validateDeleteCascadeAdmission(deleteCtx, all, options); err != nil {
 		return nil, err
 	}
@@ -666,6 +669,20 @@ func (s *HandoffService) deleteTaskTreeWithReasonAndOptions(
 	cleanupErrors = append(cleanupErrors, s.evaluateWorkspaceGroups(postDeleteCtx, groupIDs)...)
 	return out, cascadePostCommitError(out, errors.Join(cleanupErrors...))
 }
+
+func (s *HandoffService) refuseOfficeAgentChatDeletion(ctx context.Context, taskIDs []string) error {
+	tasks, err := s.tasks.GetTasksByIDs(ctx, taskIDs)
+	if err != nil {
+		return err
+	}
+	for _, task := range tasks {
+		if task != nil && task.Origin == models.TaskOriginOfficeAgentChat {
+			return ErrForbidden
+		}
+	}
+	return nil
+}
+
 func (s *HandoffService) prepareDeleteCascade(
 	deleteCtx, compensationCtx context.Context,
 	deadline time.Time,

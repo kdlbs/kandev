@@ -163,6 +163,11 @@ func (s *DashboardService) UpdateTaskParentID(ctx context.Context, taskID, paren
 	return nil
 }
 
+// PublishTaskEdit refreshes the Office card after the task service commits an edit.
+func (s *DashboardService) PublishTaskEdit(ctx context.Context, id string, fields ...string) {
+	s.publishTaskUpdated(ctx, id, fields)
+}
+
 // fieldBlockers is the canonical "fields" entry on OfficeTaskUpdated for a
 // blocker mutation. Used in two callsites (add/remove); pulled out as a
 // constant per CLAUDE.md ≥3-occurrence rule.

@@ -2519,6 +2519,8 @@
   "restoreReadOnlyWorkspace": "Restaurar workspace só de leitura",
   "workspaceRestoreUnavailable": "O restauro do workspace não está disponível neste momento.",
   "sessionRecoveryGuardInProgress": "O Kandev está a verificar o agente após um reinício. Aguarde a conclusão da verificação antes de retomar.",
+  "sessionRecoveryGuardPluginUnavailable": "O plugin do executor não estava disponível durante a recuperação. O Kandev vai tentar novamente.",
+  "sessionRecoveryGuardRecoveryFailed": "A última tentativa de recuperação falhou. O Kandev vai tentar novamente.",
   "sessionRecoveryGuardUnstoppable": "Não foi possível parar o processo do agente anterior desta sessão após o reinício do backend. Reinicie o backend para resolver isto e tente novamente.",
   "gitOperationFailedGeneric": "A operação falhou",
   "invalidGitHubUrl": "URL do GitHub inválido - esperava-se github.com/owner/repo ou .../pull/123",

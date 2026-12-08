@@ -30,6 +30,7 @@ export const defaultFeatureFlags = {
   acpV2: false,
   agentBackgroundWork: false,
   opencodePlugin: false,
+  usageHistory: false,
   officeAgentErrorSessionVerdict: false,
 } as const;
 

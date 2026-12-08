@@ -127,6 +127,12 @@ test.describe("Session recovery", () => {
         // the delayed mock agent. This is the browser path that used to leave a
         // resume continuation alive after cancellation.
         await expect(fixture.session.cancelAgentButton()).toBeVisible({ timeout: 15_000 });
+        await expect(
+          fixture.session.activeChat().getByText(/delaying resume for session .* by 15s/),
+        ).toBeVisible({ timeout: 15_000 });
+        // The running subprocess already captured its delayed-load environment.
+        // Remove the delay before cancellation so the retry uses the normal path.
+        await apiClient.updateAgentProfile(fixture.delayedProfileId, { env_vars: [] });
         await fixture.session.cancelAgentButton().click();
         await waitForSessionState(apiClient, {
           taskId: fixture.task.id,
@@ -145,8 +151,6 @@ test.describe("Session recovery", () => {
           fixture.identity.sessionId,
           90_000,
         );
-        // Delay only the cancelled process; the new process uses the normal resume path.
-        await apiClient.updateAgentProfile(fixture.delayedProfileId, { env_vars: [] });
         await fixture.session.composerReady();
         await fixture.session.sendMessage("/e2e:simple-message");
         await fixture.session.expectChatResponseVisible("simple mock response", 1, {
@@ -340,10 +344,7 @@ test.describe("Session recovery", () => {
     const contextIndicators = testPage.getByRole("button", { name: /^Context window:/ });
     await expect(contextRing).toBeVisible();
 
-    const resetContext = session.resetContextButton();
-    const moreActions = session.activeChat().getByRole("button", { name: "More toolbar actions" });
-    await expect(resetContext.or(moreActions)).toBeVisible();
-    if (await moreActions.isVisible()) await moreActions.click();
+    const resetContext = await session.showResetContextButton();
     await resetContext.click();
     await expect(session.resetContextConfirm()).toBeVisible();
 
@@ -355,7 +356,7 @@ test.describe("Session recovery", () => {
 
     // Agent should restart and become idle again
     await expect(session.idleInput()).toBeVisible({ timeout: 30_000 });
-    await expect(session.resetContextButton()).toBeVisible();
+    await session.showResetContextButton();
     await expect(contextIndicators).toHaveCount(0, { timeout: 30_000 });
 
     // The ring should return only after the agent reports fresh usage.

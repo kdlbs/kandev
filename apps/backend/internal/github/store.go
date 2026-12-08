@@ -431,6 +431,23 @@ const createTablesSQL = `
 		PRIMARY KEY (task_id, repository_id, pr_number)
 	);
 
+	CREATE TABLE IF NOT EXISTS github_fork_ci_approval_claims (
+		workspace_id TEXT NOT NULL,
+		owner TEXT NOT NULL,
+		repo TEXT NOT NULL,
+		run_id BIGINT NOT NULL,
+		run_attempt INTEGER NOT NULL,
+		head_sha TEXT NOT NULL DEFAULT '',
+		task_id TEXT NOT NULL DEFAULT '',
+		repository_id TEXT NOT NULL DEFAULT '',
+		pr_number INTEGER NOT NULL DEFAULT 0,
+		state TEXT NOT NULL DEFAULT 'claimed',
+		error TEXT NOT NULL DEFAULT '',
+		created_at DATETIME NOT NULL,
+		updated_at DATETIME NOT NULL,
+		PRIMARY KEY (workspace_id, owner, repo, run_id, run_attempt)
+	);
+
 	CREATE TABLE IF NOT EXISTS github_task_ci_pr_state (
 		task_id TEXT NOT NULL,
 		repository_id TEXT NOT NULL DEFAULT '',
@@ -456,6 +473,10 @@ const createTablesSQL = `
 		last_lifecycle_session_id TEXT,
 		last_error TEXT,
 		last_error_kind TEXT NOT NULL DEFAULT '',
+		fork_ci_approval_run_id BIGINT NOT NULL DEFAULT 0,
+		fork_ci_approval_run_attempt INTEGER NOT NULL DEFAULT 0,
+		fork_ci_approval_head_sha TEXT NOT NULL DEFAULT '',
+		fork_ci_approval_error_code TEXT NOT NULL DEFAULT '',
 		auto_fix_attempt_state TEXT NOT NULL DEFAULT 'acknowledged',
 		auto_fix_attempt_queue_entry_id TEXT NOT NULL DEFAULT '',
 		auto_fix_attempt_session_id TEXT NOT NULL DEFAULT '',
@@ -1385,6 +1406,10 @@ func (s *Store) addTaskPRAgentAutomationColumns() error {
 			{"last_merge_result", "ALTER TABLE github_task_ci_pr_state ADD COLUMN last_merge_result TEXT NOT NULL DEFAULT ''"},
 			{"merge_retry_pending", "ALTER TABLE github_task_ci_pr_state ADD COLUMN merge_retry_pending BOOLEAN NOT NULL DEFAULT 0"},
 			{"last_error_kind", "ALTER TABLE github_task_ci_pr_state ADD COLUMN last_error_kind TEXT NOT NULL DEFAULT ''"},
+			{"fork_ci_approval_run_id", "ALTER TABLE github_task_ci_pr_state ADD COLUMN fork_ci_approval_run_id BIGINT NOT NULL DEFAULT 0"},
+			{"fork_ci_approval_run_attempt", "ALTER TABLE github_task_ci_pr_state ADD COLUMN fork_ci_approval_run_attempt INTEGER NOT NULL DEFAULT 0"},
+			{"fork_ci_approval_head_sha", "ALTER TABLE github_task_ci_pr_state ADD COLUMN fork_ci_approval_head_sha TEXT NOT NULL DEFAULT ''"},
+			{"fork_ci_approval_error_code", "ALTER TABLE github_task_ci_pr_state ADD COLUMN fork_ci_approval_error_code TEXT NOT NULL DEFAULT ''"},
 			{"last_queue_attempt_head_sha", "ALTER TABLE github_task_ci_pr_state ADD COLUMN last_queue_attempt_head_sha TEXT NOT NULL DEFAULT ''"},
 			{"last_queue_fix_event_id", "ALTER TABLE github_task_ci_pr_state ADD COLUMN last_queue_fix_event_id TEXT NOT NULL DEFAULT ''"},
 			{"last_queue_removal_cause", "ALTER TABLE github_task_ci_pr_state ADD COLUMN last_queue_removal_cause TEXT NOT NULL DEFAULT ''"},
@@ -3718,6 +3743,9 @@ func (s *Store) UpdateTaskPRTx(ctx context.Context, tx *sqlx.Tx, tp *TaskPR) err
 	if err := fenceInboxEvidenceUpdate(ctx, tx, tp); err != nil {
 		return err
 	}
+	if err := s.preserveNewerCheckDisplayTx(ctx, tx, tp); err != nil {
+		return err
+	}
 	tp.UpdatedAt = time.Now().UTC()
 	removalAfter := dialect.DurationMs(s.db.DriverName(), "?", "merge_queue_last_removed_at")
 	if _, err := tx.ExecContext(ctx, tx.Rebind(`
@@ -3761,6 +3789,45 @@ func (s *Store) UpdateTaskPRTx(ctx context.Context, tx *sqlx.Tx, tp *TaskPR) err
 
 // --- Task CI automation operations ---
 
+// preserveNewerCheckDisplayTx reapplies the same-head display freshness rule
+// against the committed row under the write lock. A sync that read the row
+// before a newer sample landed must not write its older display observation
+// back over that newer evidence.
+func (s *Store) preserveNewerCheckDisplayTx(ctx context.Context, tx *sqlx.Tx, tp *TaskPR) error {
+	if tp == nil || tp.ID == "" || tp.CheckSummary == nil {
+		return nil
+	}
+	var stored struct {
+		HeadSHA          string `db:"head_sha"`
+		CheckSummaryJSON string `db:"check_summary"`
+	}
+	err := tx.GetContext(ctx, &stored, tx.Rebind(
+		`SELECT head_sha, check_summary FROM github_task_prs WHERE id = ?`+taskPRRowLockClause(tx),
+	), tp.ID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if stored.HeadSHA != tp.HeadSHA || strings.TrimSpace(stored.CheckSummaryJSON) == "" {
+		return nil
+	}
+	var summary CheckSummary
+	if err := json.Unmarshal([]byte(stored.CheckSummaryJSON), &summary); err != nil {
+		return nil
+	}
+	previous := validCheckSummary(&summary, stored.HeadSHA)
+	if previous == nil || previous.Display == nil {
+		return nil
+	}
+	if tp.CheckSummary.HeadSHA != tp.HeadSHA {
+		return nil
+	}
+	tp.CheckSummary.Display = chooseCheckDisplayObservation(previous.Display, tp.CheckSummary.Display)
+	return nil
+}
+
 // GetTaskCIOptions returns persisted task CI automation options, or disabled defaults.
 func (s *Store) GetTaskCIOptions(ctx context.Context, taskID string) (*TaskCIOptions, error) {
 	var opts TaskCIOptions
@@ -3771,6 +3838,30 @@ func (s *Store) GetTaskCIOptions(ctx context.Context, taskID string) (*TaskCIOpt
 		return &TaskCIOptions{TaskID: taskID, CreatedAt: now, UpdatedAt: now}, nil
 	}
 	return &opts, err
+}
+
+// AdvanceTaskCIOptionsVersion advances the complete-payload version and returns
+// the same row in one transaction. Non-options events use it so a client can
+// apply their snapshot without outranking a concurrent options save.
+func (s *Store) AdvanceTaskCIOptionsVersion(ctx context.Context, taskID string) (*TaskCIOptions, error) {
+	writeCtx := context.WithoutCancel(ctx)
+	tx, err := s.db.BeginTxx(writeCtx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := s.advanceTaskCIOptionsVersion(writeCtx, tx, taskID, time.Now().UTC()); err != nil {
+		return nil, err
+	}
+	var opts TaskCIOptions
+	if err := tx.GetContext(writeCtx, &opts,
+		tx.Rebind(`SELECT * FROM github_task_ci_options WHERE task_id = ?`), taskID); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return &opts, nil
 }
 
 // advanceTaskCIOptionsVersion advances the version carried by the complete CI

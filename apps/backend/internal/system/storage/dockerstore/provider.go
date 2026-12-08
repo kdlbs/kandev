@@ -44,6 +44,8 @@ type Analysis struct {
 	Available             bool     `json:"available"`
 	ManagedContainerCount int      `json:"managed_container_count"`
 	ManagedContainerBytes int64    `json:"managed_container_bytes"`
+	ManagedVolumeCount    int      `json:"managed_volume_count"`
+	ManagedVolumeBytes    int64    `json:"managed_volume_bytes"`
 	ImageLayerBytes       int64    `json:"image_layer_bytes"`
 	BuildCacheBytes       int64    `json:"build_cache_bytes"`
 	UnusedImageBytes      int64    `json:"unused_image_bytes"`
@@ -94,10 +96,13 @@ func (p *Provider) Analyze(ctx context.Context) Analysis {
 	}
 	cutoff := p.now().Add(-time.Duration(settings.Docker.UnusedImagesHours) * time.Hour)
 	managedCount, managedBytes := managedContainerUsage(usage.Containers)
+	volumeCount, volumeBytes := managedVolumeUsage(usage.Volumes)
 	return Analysis{
 		Available:             true,
 		ManagedContainerCount: managedCount,
 		ManagedContainerBytes: managedBytes,
+		ManagedVolumeCount:    volumeCount,
+		ManagedVolumeBytes:    volumeBytes,
 		ImageLayerBytes:       usage.ImageLayerBytes,
 		BuildCacheBytes:       usage.BuildCacheBytes,
 		UnusedImageBytes:      unusedImageBytes(usage.Images, cutoff),
@@ -209,6 +214,23 @@ func unusedImageBytes(images []agentdocker.ImageUsage, cutoff time.Time) int64 {
 		}
 	}
 	return total
+}
+
+// managedVolumeUsage counts Kandev-owned state volumes exactly once. A volume
+// without a reported size still counts but contributes zero bytes.
+func managedVolumeUsage(volumes []agentdocker.VolumeUsage) (int, int64) {
+	var count int
+	var bytes int64
+	for _, item := range volumes {
+		if item.Labels["kandev.managed"] != "true" {
+			continue
+		}
+		count++
+		if item.UsageBytes > 0 {
+			bytes += item.UsageBytes
+		}
+	}
+	return count, bytes
 }
 
 func managedContainerUsage(containers []agentdocker.ContainerUsage) (int, int64) {

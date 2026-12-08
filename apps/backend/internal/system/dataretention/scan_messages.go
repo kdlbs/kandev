@@ -36,43 +36,43 @@ func captureMessageUpper(ctx context.Context, q sqlx.QueryerContext, p *progress
 // until the batch is full or no candidate task remains below the upper cursor.
 // Steps that skip a task or open a session do not charge a row, so the loop is
 // also bounded by step count and the batch time budget.
-func (s *Service) scanMessageBatch(ctx context.Context, q sqlx.QueryerContext, r *record, b *batch) (bool, error) {
+func (s *Service) scanMessageBatch(ctx context.Context, q sqlx.QueryerContext, r *record, b *batch) (done, complete bool, err error) {
 	// Re-validate the open task at the start of every batch: a task can become
 	// ineligible between batches and must not keep being credited.
 	p := &r.Progress
 	if p.UpperMessageID != "" {
 		matches, err := tasksqlite.HistoryMessageBoundaryMatches(ctx, q, p.UpperMessageRow, p.UpperMessageID)
 		if err != nil {
-			return false, err
+			return false, false, err
 		}
 		if !matches {
 			markMessageBoundaryChanged(r)
-			return true, nil
+			return true, false, nil
 		}
 	} else if p.UpperMessageRow != 0 {
 		// An older in-progress record has no captured row identity. End it
 		// without scanning because a deleted upper row could have been reused.
 		markMessageBoundaryChanged(r)
-		return true, nil
+		return true, false, nil
 	}
 	validated := ""
 	for step := 0; step < batchRows && !b.full(); step++ {
 		if step > 0 && time.Since(b.started) >= statementBudget {
-			return false, nil
+			return false, false, nil
 		}
 		ready, done, err := s.advanceMessageCursor(ctx, q, r, &validated)
 		if err != nil || done {
-			return done, err
+			return done, done, err
 		}
 		if !ready {
 			continue
 		}
 		deferred, err := s.consumeMessagePage(ctx, q, r, b)
 		if err != nil || deferred {
-			return false, err
+			return false, false, err
 		}
 	}
-	return false, nil
+	return false, false, nil
 }
 
 func markMessageBoundaryChanged(r *record) {

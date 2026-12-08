@@ -58,16 +58,31 @@ func ValidateCredentialAdmission(ctx context.Context, input AdmissionInput) erro
 	if err := admissionCanceled(ctx); err != nil {
 		return err
 	}
+	if err := ValidateProxyBindingsConfig(input.ExecutorConfig); err != nil {
+		return fmt.Errorf("%w: %v", ErrAdmissionRefused, err)
+	}
+	bindings, err := ProxyBindingsFromConfig(input.ExecutorConfig)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrAdmissionRefused, err)
+	}
+	binding, hasProxyBinding := ProxyBindingFor(bindings, input.AgentID)
+	if hasProxyBinding {
+		if input.AuthMode != "" && input.AuthMode != authmode.Managed {
+			return refuse("llm proxy bindings require managed authentication")
+		}
+		if binding.HasHandle() && input.WorkspaceID == "" {
+			return refuse("protected llm proxy handles require a task workspace")
+		}
+		if proxyBindingConflictsWithProviderEnv(input) {
+			return refuse("llm proxy binding conflicts with provider environment for the selected agent")
+		}
+	}
 	// The destination owns provider authentication in executor mode. This
 	// branch must precede catalog lookup so agent families without a remote
 	// auth spec, such as Copilot, can still launch. Ordinary executor
 	// environment bindings are still validated.
 	if input.AuthMode == authmode.Executor {
 		return validateExecutorModeEnvironment(ctx, input)
-	}
-	spec, ok := specForAgent(input.Catalog, input.AgentID)
-	if !ok {
-		return refuse("agent family has no remote credential specification")
 	}
 	profileEnvVars := admissionEnvVars(input.ProfileEnvVars)
 	executorEnvVars := admissionEnvVars(input.ExecutorEnvVars)
@@ -83,6 +98,19 @@ func ValidateCredentialAdmission(ctx context.Context, input AdmissionInput) erro
 		admissionProviderKeys(input.ProviderEnvKeys, input.ProviderEnvKeyPrefixes, definitions))
 	if err := runtimeenv.Validate(definitions); err != nil {
 		return refuse("invalid effective environment: " + err.Error())
+	}
+	if hasProxyBinding {
+		if err := validateProxyBindingReferences(ctx, input, binding); err != nil {
+			return err
+		}
+		if _, err := resolveAdmissionEnvironment(ctx, definitions, input.SecretStore); err != nil {
+			return err
+		}
+		return admissionCanceled(ctx)
+	}
+	spec, ok := specForAgent(input.Catalog, input.AgentID)
+	if !ok {
+		return refuse("agent family has no remote credential specification")
 	}
 	if len(spec.Methods) == 0 {
 		return validateMethodsLessAdmission(ctx, definitions, input.SecretStore)
@@ -259,6 +287,102 @@ func admissionProviderKeys(exact, prefixes []string, definitions []runtimeenv.De
 		}
 	}
 	return set
+}
+
+// proxyBindingConflictsWithProviderEnv reports whether the agent profile or
+// executor profile still declares a provider credential for the same agent.
+func proxyBindingConflictsWithProviderEnv(input AdmissionInput) bool {
+	keys := providerEnvKeySet(input.ProviderEnvKeys)
+	prefixes := input.ProviderEnvKeyPrefixes
+	for _, definition := range admissionDefinitions(
+		admissionEnvVars(input.ProfileEnvVars), admissionEnvVars(input.ExecutorEnvVars)) {
+		if _, ok := keys[definition.Key]; ok {
+			return true
+		}
+		for _, prefix := range prefixes {
+			if prefix != "" && strings.HasPrefix(definition.Key, prefix) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// validateProxyBindingReferences verifies that every selected credential
+// reference exists with matching metadata before the proxy becomes the
+// credential route. It never decrypts a protected handle.
+func validateProxyBindingReferences(ctx context.Context, input AdmissionInput, binding ProxyBinding) error {
+	if len(binding.Credentials) == 0 {
+		return refuse("llm proxy binding selects no credentials")
+	}
+	for _, credential := range binding.Credentials {
+		if credential.HandleID != "" {
+			reader, ok := input.SecretStore.(secrets.LLMProxyHandleMetadataReader)
+			if !ok {
+				return refuse("protected llm proxy handle storage is unavailable")
+			}
+			handle, err := reader.GetLLMProxyHandleForWorkspace(ctx, credential.HandleID, credential.WorkspaceID)
+			if err != nil {
+				return refuse("protected llm proxy handle is unavailable or not authorized")
+			}
+			if handle.RouteID != credential.RouteID || handle.AuthKind != string(credential.AuthKind) {
+				return refuse("protected llm proxy handle metadata does not match the selected route")
+			}
+			if input.WorkspaceID != "" && credential.WorkspaceID != input.WorkspaceID {
+				return refuse("protected llm proxy handle belongs to another workspace")
+			}
+			continue
+		}
+		if err := validateProxySecretReference(ctx, input.SecretStore, credential.SecretID, input.WorkspaceID); err != nil {
+			return refuse("llm proxy credential reference is unavailable")
+		}
+	}
+	return nil
+}
+
+func validateProxySecretReference(
+	ctx context.Context,
+	store secrets.SecretStore,
+	secretID, workspaceID string,
+) error {
+	if store == nil || strings.TrimSpace(secretID) == "" {
+		return errors.New("secret reference is required")
+	}
+	if strings.TrimSpace(workspaceID) == "" {
+		secret, err := store.Get(ctx, secretID)
+		if err != nil {
+			return err
+		}
+		if normalizeSecretScope(secret.Scope) != secrets.ScopeGlobal {
+			return errors.New("workspace secret requires a task workspace")
+		}
+		return nil
+	}
+	if scoped, ok := store.(secrets.ScopedSecretStore); ok {
+		secret, err := scoped.GetForWorkspace(ctx, secretID, workspaceID)
+		if err != nil {
+			return err
+		}
+		if normalizeSecretScope(secret.Scope) == secrets.ScopeWorkspace && secret.WorkspaceID != workspaceID {
+			return errors.New("secret reference belongs to another workspace")
+		}
+		return nil
+	}
+	secret, err := store.Get(ctx, secretID)
+	if err != nil {
+		return err
+	}
+	if normalizeSecretScope(secret.Scope) != secrets.ScopeGlobal {
+		return errors.New("workspace secret requires scoped storage")
+	}
+	return nil
+}
+
+func normalizeSecretScope(scope secrets.SecretScope) secrets.SecretScope {
+	if scope == "" {
+		return secrets.ScopeGlobal
+	}
+	return scope
 }
 
 func providerEnvKeySet(keys []string) map[string]struct{} {

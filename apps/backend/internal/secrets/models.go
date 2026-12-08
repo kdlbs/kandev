@@ -131,6 +131,29 @@ type SharedSecretUse struct {
 	UsedAt          time.Time `json:"used_at" db:"used_at"`
 }
 
+// LLMProxySecretHandle is an admin-bound workspace credential reference. The
+// metadata is listable to eligible members; the value never leaves backend
+// egress through an ordinary secret API.
+type LLMProxySecretHandle struct {
+	ID          string    `json:"id" db:"id"`
+	WorkspaceID string    `json:"workspace_id" db:"workspace_id"`
+	Name        string    `json:"name" db:"name"`
+	RouteID     string    `json:"route_id" db:"route_id"`
+	AuthKind    string    `json:"auth_kind" db:"auth_kind"`
+	CreatedBy   string    `json:"created_by,omitempty" db:"created_by_user_id"`
+	CreatedAt   time.Time `json:"created_at" db:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at" db:"updated_at"`
+}
+
+// CreateLLMProxySecretHandleRequest is the create/bind payload. The route and
+// auth kind are server-validated against the closed registry.
+type CreateLLMProxySecretHandleRequest struct {
+	Name     string `json:"name"`
+	Value    string `json:"value"`
+	RouteID  string `json:"route_id"`
+	AuthKind string `json:"auth_kind,omitempty"`
+}
+
 // RevealSecretResponse is returned by the reveal endpoint.
 type RevealSecretResponse struct {
 	Value string `json:"value"`

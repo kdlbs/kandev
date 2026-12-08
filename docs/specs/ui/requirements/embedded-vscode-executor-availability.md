@@ -58,6 +58,7 @@ that will actually run code-server.
   | Remote Docker (`remote_docker`) | Linux container | Available |
   | Sprites (`sprites`) | Linux sandbox | Available |
   | SSH (`ssh`) | Supported remote platform | Available while SSH execution remains limited to Linux and macOS |
+  | Remote plugin (`plugin_remote`) | Provider environment | Available only when the session's negotiated running record declares the embedded editor |
   | Unknown or unresolved executor | Unknown | Unavailable |
 
 - When Kandev later supports an SSH or other executor on additional operating systems, the backend

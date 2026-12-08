@@ -16,8 +16,11 @@ import (
 // environment. Owner lookup uses OwnerForTerminal, the same read the agent
 // terminal route uses.
 func (h *TerminalHandler) resolveEnvironmentTerminalExecution(ctx context.Context, environmentID, terminalID string) (*agentruntime.AgentExecution, error) {
-	if h.terminalSvc == nil || !terminalservice.IsManaged(terminalID) {
+	if h.terminalSvc == nil {
 		return h.lifecycleMgr.GetOrEnsureExecutionForEnvironment(ctx, environmentID)
+	}
+	if !terminalservice.IsManaged(terminalID) {
+		return h.lifecycleMgr.GetOrEnsureEnvironmentShellExecution(ctx, environmentID)
 	}
 	if err := h.lifecycleMgr.CheckEnvironmentExecAccess(ctx, environmentID); err != nil {
 		return nil, err

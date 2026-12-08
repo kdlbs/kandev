@@ -574,5 +574,17 @@
   "ownershipMe": "自分のみ",
   "ownershipDescription": "所有者と管理者だけが非公開の実行環境を表示、使用できます。共有にすると既存の権限が適用されます。",
   "ownershipInherited": "エグゼキューターは非公開です。このプロファイルを共有にしても、所有者と管理者だけがアクセスできます。",
-  "ownershipUnavailable": "このエグゼキュータープロファイルは利用できません。開始する前に利用可能なプロファイルを選択してください。"
+  "ownershipUnavailable": "このエグゼキュータープロファイルは利用できません。開始する前に利用可能なプロファイルを選択してください。",
+  "authenticationMode": "認証モード",
+  "authModeManaged": "Kandev 管理",
+  "authModeManagedDescription": "選択した認証方法を供給します。",
+  "authModeExecutor": "リモートホストの認証情報を使用",
+  "authModeExecutorDescription": "既存のログインを使用します。",
+  "authModeExecutorNotice": "Kandev は既存のログインと認証用ドットファイルを再利用します。",
+  "authModeAutomaticManaged": "保存されたモードはありません。このプロファイルの既定は Kandev 管理です。",
+  "authModeAutomaticExecutor": "保存されたモードはありません。選択したエージェントのプロバイダー環境が Kandev 管理に解決されない限り、リモートホストの認証情報が適用されます。",
+  "authModeAutomaticManagedSelected": "保存されたモードはありません。管理対象の認証情報が選択されているため Kandev 管理が有効になります。",
+  "authModeAutomaticAgentNote": "選択したエージェントのプロバイダー環境により、起動時の有効なモードが変わる場合があります。",
+  "authModeInvalidPrompt": "保存された認証モードが無効です。有効なモードを選択してください。",
+  "selectAValidAuthMode": "有効な認証モードを選択してください。"
 }

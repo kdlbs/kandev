@@ -55,6 +55,7 @@ type Config struct {
 	Features               FeaturesConfig               `mapstructure:"features"`
 	GitHubCredentialBroker GitHubCredentialBrokerConfig `mapstructure:"githubCredentialBroker"`
 	Executors              ExecutorsConfig              `mapstructure:"executors"`
+	LLMProxy               LLMProxyConfig               `mapstructure:"llmProxy"`
 	Source                 ConfigSource                 `mapstructure:"-" json:"-"`
 }
 
@@ -99,6 +100,22 @@ type ExecutorsConfig struct {
 	// the poller, and reachability.ClampInterval owns the rest of the
 	// normalization at construction time.
 	SSHReachabilityIntervalSeconds int `mapstructure:"sshReachabilityIntervalSeconds"`
+}
+
+// LLMProxyConfig owns the server-defined gateway route registry. Built-in
+// provider routes are fixed; gateway entries are operator-owned.
+type LLMProxyConfig struct {
+	Gateways []LLMProxyGatewayConfig `mapstructure:"gateways"`
+}
+
+// LLMProxyGatewayConfig describes one trusted gateway route.
+type LLMProxyGatewayConfig struct {
+	ID                      string   `mapstructure:"id"`
+	UpstreamURL             string   `mapstructure:"upstreamUrl"`
+	AllowedAuthKinds        []string `mapstructure:"allowedAuthKinds"`
+	DefaultAuthKind         string   `mapstructure:"defaultAuthKind"`
+	AllowPrivateDestination bool     `mapstructure:"allowPrivateDestination"`
+	PinnedAddresses         []string `mapstructure:"pinnedAddresses"`
 }
 
 // LimitsConfig contains process and protocol capacity limits.
@@ -537,8 +554,8 @@ type FeaturesConfig struct {
 	// IntegratedControl gates the cross-workspace navigation and existing-conversation surface.
 	IntegratedControl bool `mapstructure:"integrated_control" json:"integratedControl"`
 
-	ProviderUsageLimits   bool `mapstructure:"provider_usage_limits" json:"providerUsageLimits"`
-	SSHConnectionManager  bool `mapstructure:"ssh_connection_manager" json:"sshConnectionManager"`
+	ProviderUsageLimits  bool `mapstructure:"provider_usage_limits" json:"providerUsageLimits"`
+	SSHConnectionManager bool `mapstructure:"ssh_connection_manager" json:"sshConnectionManager"`
 	// Office gates the autonomous-agent feature: backend service construction,
 	// HTTP/WS route registration, and frontend nav/route visibility.
 	Office bool `mapstructure:"office" json:"office"`
@@ -636,6 +653,10 @@ type FeaturesConfig struct {
 	// OpenCode v2 launches. Off in every shipped profile and restart-required.
 	OpenCodePlugin bool `mapstructure:"opencode_plugin" json:"opencodePlugin"`
 
+	// UsageHistory enables retained token and cost history: native admission,
+	// preservation, the migration worker, Host reads, and the Token Usage
+	// surface. Erasure and task/session completion remain active when it is off.
+	UsageHistory bool `mapstructure:"usage_history" json:"usageHistory"`
 	// OfficeAgentErrorSessionVerdict defers an Office task run's terminal
 	// failure, and its on_agent_error replacement run, until the failed
 	// session records its verdict. A successor launched in the same session

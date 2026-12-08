@@ -41,7 +41,7 @@ func (m *Manager) resolveStrictEnvironment(
 	}
 	appendMapDefinitions(&definitions, requestEnv, runtimeenv.OriginManagedRuntime)
 	appendAgentProfileDefinitions(&definitions, profileInfo)
-	if models.IsRemoteExecutorType(models.ExecutorType(req.ExecutorType)) {
+	if req.LLMProxy == nil && models.IsRemoteExecutorType(models.ExecutorType(req.ExecutorType)) {
 		selectedDefinitions, err := m.selectedProviderDefinitions(ctx, req, agentConfig)
 		if err != nil {
 			return nil, err
@@ -51,12 +51,15 @@ func (m *Manager) resolveStrictEnvironment(
 
 	appendStandardDefinitions(&definitions, executionID, req)
 	appendAgentRuntimeDefaults(&definitions, agentConfig)
-	if req.AgentAuthMode != authmode.Executor {
+	if req.AgentAuthMode != authmode.Executor && req.LLMProxy == nil {
 		appendRequiredCredentialDefinitions(ctx, &definitions, m.credsMgr, agentConfig)
 	}
-	if req.AgentAuthMode == authmode.Executor {
+	switch {
+	case req.LLMProxy != nil:
+		definitions = filterProxyProviderDefinitions(definitions, proxyLaunchStripKeys(req, agentConfig))
+	case req.AgentAuthMode == authmode.Executor:
 		definitions = filterExecutorModeProviderDefinitions(definitions, agentConfig)
-	} else if req.AgentAuthMode == authmode.Managed && models.IsRemoteExecutorType(models.ExecutorType(req.ExecutorType)) {
+	case req.AgentAuthMode == authmode.Managed && models.IsRemoteExecutorType(models.ExecutorType(req.ExecutorType)):
 		definitions = applyManagedProviderPrecedence(definitions, agentConfig)
 	}
 	credentialDefinitions, credentialErr := m.applyAutomationRunCredentialBindings(ctx, req, definitions)
@@ -64,6 +67,11 @@ func (m *Manager) resolveStrictEnvironment(
 		return nil, fmt.Errorf("resolve automation credential choice: %w", credentialErr)
 	}
 	definitions = credentialDefinitions
+	if req.LLMProxy != nil {
+		// Automation overlays are added after the first filter and must not
+		// reintroduce a provider credential into a proxy launch.
+		definitions = filterProxyProviderDefinitions(definitions, proxyLaunchStripKeys(req, agentConfig))
+	}
 	if req.managedGoCachePath != "" {
 		definitions = append(definitions, runtimeenv.Definition{
 			Key: "GOCACHE", Literal: req.managedGoCachePath, Origin: runtimeenv.OriginManagedRuntime,
