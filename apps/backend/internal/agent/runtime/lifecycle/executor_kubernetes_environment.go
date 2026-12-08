@@ -42,6 +42,7 @@ func (m *Manager) wireKubernetesEnvironmentStore() {
 	}
 	runtime.environmentStore, _ = m.runningWriter.(KubernetesEnvironmentStore)
 	runtime.secretStore = m.secretStore
+	runtime.resolveRecoverySecret = m.resolveKubernetesRecoverySecret
 }
 
 func (r *KubernetesExecutor) createTaskInstance(ctx context.Context, original *ExecutorCreateRequest) (_ *ExecutorInstance, returnedErr error) {

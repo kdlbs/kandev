@@ -47,6 +47,8 @@ type BindingPeer interface {
 
 // ResolveRequest carries the authorized live owner to a credential source.
 type ResolveRequest struct {
+	// TaskExposure marks credential material released to the task-owned peer.
+	TaskExposure   bool
 	Session        *models.TaskSession
 	Task           *models.Task
 	RouteID        string
@@ -150,6 +152,19 @@ func (b *Broker) SetCredentialAuthorizer(authorizer CredentialAuthorizer) {
 	b.authorizeMu.Lock()
 	defer b.authorizeMu.Unlock()
 	b.authorizeRef = authorizer
+}
+
+// SetCredentialResolver connects the live policy owner before serving requests.
+func (b *Broker) SetCredentialResolver(resolver CredentialResolver) {
+	b.authorizeMu.Lock()
+	defer b.authorizeMu.Unlock()
+	b.resolve = resolver
+}
+
+func (b *Broker) credentialResolver() CredentialResolver {
+	b.authorizeMu.RLock()
+	defer b.authorizeMu.RUnlock()
+	return b.resolve
 }
 
 // SetHandleResolver wires the backend-only protected handle resolver.
@@ -580,7 +595,7 @@ func (b *Broker) buildBinding(
 				return llmproxy.Binding{}, nil, fmt.Errorf("%w: missing credential for route %q", ErrDenied, route.Entry.ID)
 			}
 			credential, err := b.resolveCredential(
-				ctx, session, actorScopeFromEvidence(evidence), route.Entry.ID, kind, ref)
+				ctx, session, actorScopeFromEvidence(evidence), route.Entry.ID, kind, ref, true)
 			if err != nil {
 				return llmproxy.Binding{}, nil, err
 			}
@@ -629,13 +644,15 @@ func (b *Broker) resolveCredential(
 	routeID string,
 	authKind llmproxy.AuthKind,
 	ref CredentialRef,
+	taskExposure bool,
 ) (llmproxy.Credential, error) {
 	task, err := b.store.GetTask(ctx, session.TaskID)
 	if err != nil {
 		return llmproxy.Credential{}, fmt.Errorf("%w: read task for credential: %v", ErrUnavailable, err)
 	}
 	req := ResolveRequest{
-		Session: session, Task: task, RouteID: routeID, AuthKind: authKind, Ref: ref,
+		TaskExposure: taskExposure,
+		Session:      session, Task: task, RouteID: routeID, AuthKind: authKind, Ref: ref,
 		ActorUserID: actor.userID, ActorRole: actor.role, ActorSynthetic: actor.synthetic,
 	}
 	if authorizer := b.credentialAuthorizer(); authorizer != nil {
@@ -643,7 +660,7 @@ func (b *Broker) resolveCredential(
 			return llmproxy.Credential{}, classifyAuthorizationError("authorize credential", err)
 		}
 	}
-	resolve := b.resolve
+	resolve := b.credentialResolver()
 	if ref.HasHandle() {
 		if handleResolver := b.protectedHandleResolver(); handleResolver != nil {
 			resolve = CredentialResolver(handleResolver)
@@ -951,7 +968,7 @@ func (b *Broker) ResolveStream(
 		return nil, fmt.Errorf("%w: missing credential reference", ErrDenied)
 	}
 	credential, err := b.resolveCredential(
-		ctx, session, actorScopeFromRecord(record), routeID, kind, ref)
+		ctx, session, actorScopeFromRecord(record), routeID, kind, ref, false)
 	if err != nil {
 		return nil, err
 	}

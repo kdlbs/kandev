@@ -623,6 +623,7 @@ type Service struct {
 	comments                       CommentRepository
 	taskStateActivity              TaskStateActivityLogger
 	secretStore                    secrets.SecretStore
+	orgSecrets                     OrgSecretAuthority
 	workspaceSecretDeleter         WorkspaceSecretDeleter
 	baseBranchPusher               AgentBaseBranchPusher
 	comparisonTargetPusher         AgentComparisonTargetPusher

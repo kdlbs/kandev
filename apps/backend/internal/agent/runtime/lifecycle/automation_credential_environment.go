@@ -60,6 +60,7 @@ type automationCredentialExecutorReader interface {
 // discards every resolved value. Dynamic profiles and repositories selected only by a
 // future event are validated at launch when their source is known.
 func (m *Manager) ValidateAutomationCredentialEnvironment(ctx context.Context, req AutomationCredentialRequest) error {
+	ctx = m.secretContext(ctx, req.WorkspaceID, secrets.WorkspaceSecretUse{TaskID: req.TaskID, SessionID: req.SessionID, ActorUserID: launchActorUserID(ctx), ValidateOnly: true})
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -90,7 +91,7 @@ func (m *Manager) ValidateAutomationCredentialEnvironment(ctx context.Context, r
 	if err != nil {
 		return err
 	}
-	if err := validateAutomationProfileProviderSecret(ctx, profileInfo, visibleSecrets); err != nil {
+	if err := m.validateAutomationProfileProviderSecret(ctx, profileInfo, visibleSecrets); err != nil {
 		return err
 	}
 	if err := m.validateAutomationMCPCredentials(ctx, req, executorProfile); err != nil {
@@ -168,6 +169,9 @@ func (m *Manager) resolveAutomationCredentialDefinitions(
 		if err := ctx.Err(); err != nil {
 			return "", err
 		}
+		if secrets.IsOrgSecretID(definition.SecretID) {
+			return m.resolveOrgSecret(ctx, definition.SecretID, definition.Key, true)
+		}
 		if visibleSecrets == nil {
 			return "", ErrAutomationCredentialStorage
 		}
@@ -196,7 +200,7 @@ func (m *Manager) resolveAutomationCredentialDefinitions(
 	return visibleSecrets, nil
 }
 
-func validateAutomationProfileProviderSecret(
+func (m *Manager) validateAutomationProfileProviderSecret(
 	ctx context.Context,
 	profile *AgentProfileInfo,
 	visibleSecrets secrets.SecretStore,
@@ -206,6 +210,13 @@ func validateAutomationProfileProviderSecret(
 	}
 	if visibleSecrets == nil {
 		return ErrAutomationCredentialStorage
+	}
+	if secrets.IsOrgSecretID(profile.ProviderAPIKeySecretID) {
+		_, err := m.resolveOrgSecret(ctx, profile.ProviderAPIKeySecretID, "provider API key", true)
+		if err != nil {
+			return automationCredentialSecretError("provider API key", "Agent profile", err)
+		}
+		return nil
 	}
 	key, err := revealAutomationProviderSecret(ctx, visibleSecrets, profile.ProviderAPIKeySecretID)
 	if err != nil {
@@ -308,7 +319,7 @@ func automationCredentialSecretError(field, source string, err error) error {
 		return err
 	}
 	if errors.Is(err, secrets.ErrNotFound) || errors.Is(err, secrets.ErrWorkspaceAccessDenied) ||
-		errors.Is(err, secrets.ErrSharedSecretNotPermitted) {
+		errors.Is(err, secrets.ErrSharedSecretNotPermitted) || errors.Is(err, secrets.ErrOrgSecretNotPermitted) {
 		return &AutomationCredentialEnvironmentError{Field: field, Source: source, err: ErrAutomationCredentialUnavailable}
 	}
 	return ErrAutomationCredentialStorage
@@ -363,6 +374,7 @@ func (m *Manager) validateAutomationRemoteCredentials(
 		ProviderEnvKeyPrefixes: remoteauth.ProviderEnvKeyPrefixes(agentConfig),
 		Catalog:                remoteauth.BuildCatalog([]agents.Agent{agentConfig}),
 		SecretStore:            secretStore,
+		ValidateOrgSecret:      m.ValidateOrgSecretReference,
 	}); err != nil {
 		if isCredentialCancellation(err) {
 			return err

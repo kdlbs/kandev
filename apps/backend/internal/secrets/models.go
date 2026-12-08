@@ -16,14 +16,15 @@ const (
 	ScopeWorkspace SecretScope = "workspace"
 )
 
-// SecretOwnerKind identifies whether a secret belongs to an account or to a
-// workspace. Personal secrets keep the historical per-account behavior; a
-// workspace-owned secret is managed by the workspace's current manager.
+// SecretOwnerKind identifies account, workspace, or organization ownership.
+// Personal secrets retain their historical per-account behavior.
 type SecretOwnerKind string
 
 const (
 	// OwnerKindUser is a personal secret managed by its creating account.
 	OwnerKindUser SecretOwnerKind = "user"
+	// OwnerKindOrg is centrally managed by the authenticated organization.
+	OwnerKindOrg SecretOwnerKind = "org"
 	// OwnerKindWorkspace is a Shared secret managed by the workspace manager.
 	OwnerKindWorkspace SecretOwnerKind = "workspace"
 )
@@ -58,6 +59,8 @@ func normalizeUsePolicy(policy SharedSecretUsePolicy) SharedSecretUsePolicy {
 
 // SecretListOptions controls a metadata-only secret listing.
 type SecretListOptions struct {
+	OwnerKind     SecretOwnerKind
+	IncludeOrg    bool
 	Scope         SecretScope
 	WorkspaceID   string
 	IncludeGlobal bool
@@ -65,15 +68,18 @@ type SecretListOptions struct {
 
 // Secret represents stored secret metadata (without the value).
 type Secret struct {
-	ID          string                `json:"id" db:"id"`
-	OwnerUserID string                `json:"-" db:"-"`
-	Name        string                `json:"name" db:"name"`
-	Scope       SecretScope           `json:"scope" db:"scope"`
-	OwnerKind   SecretOwnerKind       `json:"owner_kind" db:"owner_kind"`
-	UsePolicy   SharedSecretUsePolicy `json:"use_policy" db:"use_policy"`
-	WorkspaceID string                `json:"workspace_id,omitempty" db:"workspace_id"`
-	CreatedAt   time.Time             `json:"created_at" db:"created_at"`
-	UpdatedAt   time.Time             `json:"updated_at" db:"updated_at"`
+	OrgID               string                `json:"-" db:"org_id"`
+	AccessPolicy        OrgSecretAccessPolicy `json:"access_policy,omitempty" db:"access_policy"`
+	AllowedWorkspaceIDs []string              `json:"allowed_workspace_ids,omitempty" db:"-"`
+	ID                  string                `json:"id" db:"id"`
+	OwnerUserID         string                `json:"-" db:"-"`
+	Name                string                `json:"name" db:"name"`
+	Scope               SecretScope           `json:"scope" db:"scope"`
+	OwnerKind           SecretOwnerKind       `json:"owner_kind" db:"owner_kind"`
+	UsePolicy           SharedSecretUsePolicy `json:"use_policy" db:"use_policy"`
+	WorkspaceID         string                `json:"workspace_id,omitempty" db:"workspace_id"`
+	CreatedAt           time.Time             `json:"created_at" db:"created_at"`
+	UpdatedAt           time.Time             `json:"updated_at" db:"updated_at"`
 }
 
 // SecretWithValue is used for create/update operations.
@@ -84,51 +90,60 @@ type SecretWithValue struct {
 
 // SecretListItem is returned by list endpoints — never contains the value.
 type SecretListItem struct {
-	ID          string                `json:"id" db:"id"`
-	Name        string                `json:"name" db:"name"`
-	Scope       SecretScope           `json:"scope" db:"scope"`
-	OwnerKind   SecretOwnerKind       `json:"owner_kind" db:"owner_kind"`
-	UsePolicy   SharedSecretUsePolicy `json:"use_policy" db:"use_policy"`
-	WorkspaceID string                `json:"workspace_id,omitempty" db:"workspace_id"`
-	HasValue    bool                  `json:"has_value" db:"has_value"`
-	CanManage   bool                  `json:"can_manage"`
-	CreatedAt   time.Time             `json:"created_at" db:"created_at"`
-	UpdatedAt   time.Time             `json:"updated_at" db:"updated_at"`
+	OrgID               string                `json:"-" db:"org_id"`
+	AccessPolicy        OrgSecretAccessPolicy `json:"access_policy,omitempty" db:"access_policy"`
+	AllowedWorkspaceIDs []string              `json:"allowed_workspace_ids,omitempty" db:"-"`
+	ID                  string                `json:"id" db:"id"`
+	Name                string                `json:"name" db:"name"`
+	Scope               SecretScope           `json:"scope" db:"scope"`
+	OwnerKind           SecretOwnerKind       `json:"owner_kind" db:"owner_kind"`
+	UsePolicy           SharedSecretUsePolicy `json:"use_policy" db:"use_policy"`
+	WorkspaceID         string                `json:"workspace_id,omitempty" db:"workspace_id"`
+	HasValue            bool                  `json:"has_value" db:"has_value"`
+	CanManage           bool                  `json:"can_manage"`
+	CreatedAt           time.Time             `json:"created_at" db:"created_at"`
+	UpdatedAt           time.Time             `json:"updated_at" db:"updated_at"`
 }
 
 // CreateSecretRequest is the request body for creating a secret.
 type CreateSecretRequest struct {
-	Name        string                `json:"name"`
-	Value       string                `json:"value"`
-	Scope       SecretScope           `json:"scope,omitempty"`
-	OwnerKind   SecretOwnerKind       `json:"owner_kind,omitempty"`
-	UsePolicy   SharedSecretUsePolicy `json:"use_policy,omitempty"`
-	WorkspaceID string                `json:"workspace_id,omitempty"`
+	AccessPolicy        OrgSecretAccessPolicy `json:"access_policy,omitempty" db:"access_policy"`
+	AllowedWorkspaceIDs []string              `json:"allowed_workspace_ids,omitempty" db:"-"`
+	Name                string                `json:"name"`
+	Value               string                `json:"value"`
+	Scope               SecretScope           `json:"scope,omitempty"`
+	OwnerKind           SecretOwnerKind       `json:"owner_kind,omitempty"`
+	UsePolicy           SharedSecretUsePolicy `json:"use_policy,omitempty"`
+	WorkspaceID         string                `json:"workspace_id,omitempty"`
 }
 
 // UpdateSecretRequest is the request body for updating a secret. UsePolicy is
 // valid only for a workspace-owned secret.
 type UpdateSecretRequest struct {
-	Name      *string                `json:"name,omitempty"`
-	Value     *string                `json:"value,omitempty"`
-	UsePolicy *SharedSecretUsePolicy `json:"use_policy,omitempty"`
+	AccessPolicy        *OrgSecretAccessPolicy `json:"access_policy,omitempty"`
+	AllowedWorkspaceIDs *[]string              `json:"allowed_workspace_ids,omitempty"`
+	Name                *string                `json:"name,omitempty"`
+	Value               *string                `json:"value,omitempty"`
+	UsePolicy           *SharedSecretUsePolicy `json:"use_policy,omitempty"`
 }
 
-// SharedSecretUse records one release of a workspace-owned secret value into a
+// SharedSecretUse records one release of a workspace- or org-owned value into a
 // task environment. It never contains the value.
 type SharedSecretUse struct {
-	ID              string    `json:"id" db:"id"`
-	SecretID        string    `json:"secret_id" db:"secret_id"`
-	WorkspaceID     string    `json:"workspace_id" db:"workspace_id"`
-	TaskID          string    `json:"task_id" db:"task_id"`
-	SessionID       string    `json:"session_id" db:"session_id"`
-	AutomationRunID string    `json:"automation_run_id,omitempty" db:"automation_run_id"`
-	ActorUserID     string    `json:"actor_user_id" db:"actor_user_id"`
-	ActorName       string    `json:"actor_name,omitempty" db:"-"`
-	EnvKey          string    `json:"env_key" db:"env_key"`
-	GrantAuthorized bool      `json:"grant_authorized,omitempty" db:"grant_authorized"`
-	TaskTitle       string    `json:"task_title,omitempty" db:"-"`
-	UsedAt          time.Time `json:"used_at" db:"used_at"`
+	OrgID           string          `json:"-" db:"org_id"`
+	OwnerKind       SecretOwnerKind `json:"owner_kind" db:"owner_kind"`
+	ID              string          `json:"id" db:"id"`
+	SecretID        string          `json:"secret_id" db:"secret_id"`
+	WorkspaceID     string          `json:"workspace_id" db:"workspace_id"`
+	TaskID          string          `json:"task_id" db:"task_id"`
+	SessionID       string          `json:"session_id" db:"session_id"`
+	AutomationRunID string          `json:"automation_run_id,omitempty" db:"automation_run_id"`
+	ActorUserID     string          `json:"actor_user_id" db:"actor_user_id"`
+	ActorName       string          `json:"actor_name,omitempty" db:"-"`
+	EnvKey          string          `json:"env_key" db:"env_key"`
+	GrantAuthorized bool            `json:"grant_authorized,omitempty" db:"grant_authorized"`
+	TaskTitle       string          `json:"task_title,omitempty" db:"-"`
+	UsedAt          time.Time       `json:"used_at" db:"used_at"`
 }
 
 // LLMProxySecretHandle is an admin-bound workspace credential reference. The

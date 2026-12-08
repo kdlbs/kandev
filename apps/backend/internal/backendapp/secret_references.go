@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
+	"github.com/kandev/kandev/internal/agent/remoteauth"
 	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
 	automationpkg "github.com/kandev/kandev/internal/automation"
 	"github.com/kandev/kandev/internal/secrets"
@@ -52,6 +53,15 @@ func (c secretReferenceChecker) list(ctx context.Context, id string) ([]secrets.
 	}
 	for _, profile := range profiles {
 		refs = appendEnvironmentReferences(refs, id, "executor_profile", profile.ID, profile.Name, profile.EnvVars)
+		selected, selectErr := remoteauth.SecretReferences(profile.Config)
+		if selectErr != nil {
+			return nil, fmt.Errorf("list executor credential references: %w", selectErr)
+		}
+		for slot, secretID := range selected {
+			if secretID == id {
+				refs = append(refs, secrets.Reference{Kind: "executor_profile", ID: profile.ID, Name: profile.Name, Key: slot})
+			}
+		}
 	}
 	repositories, err := c.repositoryReferences(ctx, id)
 	if err != nil {
@@ -98,7 +108,7 @@ func (c secretReferenceChecker) appendAgentProfileReferences(
 	workspaceAccess map[string]error,
 ) ([]secrets.Reference, error) {
 	for _, profile := range profiles {
-		if profile == nil || !hasSecretReference(profile.EnvVars, secretID) {
+		if profile == nil || (!hasSecretReference(profile.EnvVars, secretID) && profile.ProviderAPIKeySecretID != secretID) {
 			continue
 		}
 		redacted, err := c.workspaceReferenceRedacted(ctx, profile.WorkspaceID, workspaceAccess)
@@ -107,9 +117,15 @@ func (c secretReferenceChecker) appendAgentProfileReferences(
 		}
 		if redacted {
 			refs = appendRedactedEnvironmentReferences(refs, secretID, "agent_profile", profile.EnvVars)
+			if profile.ProviderAPIKeySecretID == secretID {
+				refs = append(refs, secrets.Reference{Kind: "agent_profile"})
+			}
 			continue
 		}
 		refs = appendEnvironmentReferences(refs, secretID, "agent_profile", profile.ID, profile.Name, profile.EnvVars)
+		if profile.ProviderAPIKeySecretID == secretID {
+			refs = append(refs, secrets.Reference{Kind: "agent_profile", ID: profile.ID, Name: profile.Name, Key: "provider_api_key"})
+		}
 	}
 	return refs, nil
 }

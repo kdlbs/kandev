@@ -45,6 +45,8 @@ type AdmissionInput struct {
 	ProviderEnvKeyPrefixes []string
 	Catalog                Catalog
 	SecretStore            secrets.SecretStore
+	// ValidateOrgSecret checks eligibility and readability without returning a value.
+	ValidateOrgSecret func(context.Context, string, string) (bool, error)
 }
 
 // ValidateCredentialAdmission checks the selected agent profile and executor
@@ -55,6 +57,7 @@ type AdmissionInput struct {
 // After those checks, at least one file route or nonempty catalog env route
 // must remain.
 func ValidateCredentialAdmission(ctx context.Context, input AdmissionInput) error {
+	ctx = context.WithValue(ctx, orgAdmissionContextKey{}, orgAdmissionValidation{validate: input.ValidateOrgSecret, workspaceID: input.WorkspaceID})
 	if err := admissionCanceled(ctx); err != nil {
 		return err
 	}
@@ -333,6 +336,12 @@ func validateProxyBindingReferences(ctx context.Context, input AdmissionInput, b
 			}
 			continue
 		}
+		if handled, err := validateOrgAdmissionReference(ctx, credential.SecretID); handled {
+			if err != nil {
+				return refuse("llm proxy credential reference is unavailable")
+			}
+			continue
+		}
 		if err := validateProxySecretReference(ctx, input.SecretStore, credential.SecretID, input.WorkspaceID); err != nil {
 			return refuse("llm proxy credential reference is unavailable")
 		}
@@ -500,6 +509,15 @@ func validateAuthenticationBindings(
 		if store == nil {
 			return refuse("secret store is unavailable")
 		}
+		if handled, err := validateOrgAdmissionReference(ctx, secretID); handled {
+			if err != nil {
+				if isCancellation(err) {
+					return fmt.Errorf("%w: authentication binding check canceled: %w", ErrAdmissionRefused, err)
+				}
+				return refuse("configured authentication binding is empty or unreadable")
+			}
+			continue
+		}
 		value, err := revealSelectedBinding(ctx, store, secretID, workspaceID)
 		if err != nil {
 			if isCancellation(err) {
@@ -524,13 +542,18 @@ func revealSelectedBinding(
 	return secrets.RevealSelected(ctx, store, secretID, workspaceID)
 }
 
-func resolveAdmissionEnvironment(ctx context.Context, definitions []runtimeenv.Definition, store secrets.SecretStore) (map[string]string, error) {
+func resolveAdmissionEnvironment(ctx context.Context, definitions []runtimeenv.Definition, store secrets.SecretStore) (map[string]bool, error) {
 	if len(definitions) == 0 {
-		return map[string]string{}, nil
+		return map[string]bool{}, nil
 	}
+	validated := make(map[string]bool)
 	resolved, _, err := runtimeenv.Resolve(ctx, definitions, func(ctx context.Context, definition runtimeenv.Definition) (string, error) {
 		if err := ctx.Err(); err != nil {
 			return "", fmt.Errorf("admission canceled: %w", err)
+		}
+		if handled, err := validateOrgAdmissionReference(ctx, definition.SecretID); handled {
+			validated[definition.Key] = err == nil
+			return "", err
 		}
 		value, err := revealGlobalSecret(ctx, store, definition.SecretID)
 		if err != nil {
@@ -547,7 +570,13 @@ func resolveAdmissionEnvironment(ctx context.Context, definitions []runtimeenv.D
 		}
 		return nil, refuse("required environment binding is unavailable: " + err.Error())
 	}
-	return resolved, nil
+	for key, value := range resolved {
+		if strings.TrimSpace(value) != "" {
+			validated[key] = true
+		}
+	}
+	clear(resolved)
+	return validated, nil
 }
 
 func revealGlobalSecret(ctx context.Context, store secrets.SecretStore, id string) (string, error) {
@@ -567,7 +596,7 @@ func hasAdmissionRoute(
 	spec *Spec,
 	configuredFiles []string,
 	configuredSecrets map[string]string,
-	resolved map[string]string,
+	resolved map[string]bool,
 ) bool {
 	fileSelection := make(map[string]struct{}, len(configuredFiles))
 	for _, methodID := range configuredFiles {
@@ -576,7 +605,7 @@ func hasAdmissionRoute(
 	for _, method := range spec.Methods {
 		switch method.Type {
 		case methodTypeEnv:
-			if strings.TrimSpace(resolved[method.EnvVar]) != "" {
+			if resolved[method.EnvVar] {
 				return true
 			}
 			if configuredSecrets[method.MethodID] != "" {

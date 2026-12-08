@@ -15,6 +15,7 @@ import { MobileActionConfirmation } from "@/components/confirmation/mobile-actio
 
 type SecretsShareConfirmationProps = {
   open: boolean;
+  org?: boolean;
   targetKey: string;
   triggerRef?: RefObject<HTMLButtonElement | null>;
   onCancel: () => void;
@@ -23,16 +24,23 @@ type SecretsShareConfirmationProps = {
 
 export function SecretsShareConfirmation({
   open,
+  org = false,
   targetKey,
   triggerRef,
   onCancel,
   onConfirm,
 }: SecretsShareConfirmationProps) {
   const { t } = useTranslation();
-  const title = t("settings:shareSecretConfirmationTitle");
-  const description = t("settings:shareSecretConfirmationDescription");
+  const title = t(
+    org ? "settings:orgSecretConfirmationTitle" : "settings:shareSecretConfirmationTitle",
+  );
+  const description = t(
+    org ? "settings:orgSecretExposure" : "settings:shareSecretConfirmationDescription",
+  );
   const cancel = t("settings:cancel");
-  const confirm = t("settings:shareSecretConfirmationConfirm");
+  const confirm = t(
+    org ? "settings:orgSecretConfirmationConfirm" : "settings:shareSecretConfirmationConfirm",
+  );
   const close = (next: boolean) => {
     if (!next) onCancel();
   };

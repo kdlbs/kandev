@@ -1,4 +1,13 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  renderHook,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement, type ReactNode } from "react";
 import type { SecretListItem } from "@/lib/types/http-secrets";
@@ -47,6 +56,8 @@ vi.mock("@/components/settings/workspaces/workspace-section-header", () => ({
 }));
 vi.mock("./copy-move-secret-dialog", () => ({ CopyMoveSecretDialog: () => null }));
 
+import { createSecret } from "@/lib/api/domains/secrets-api";
+import { useSecretsActions, useSecretsState } from "./secrets-settings-state";
 import { getSecretDraftMeta, SecretsSettings } from "./secrets-settings";
 
 const secret: SecretListItem = {
@@ -57,6 +68,7 @@ const secret: SecretListItem = {
   updated_at: "",
 };
 
+const ROTATED_VALUE = "rotated-test-value";
 const DELETE_BUTTON = "Delete secret Saved secret";
 const CONFIRM_POPOVER_TEST_ID = "secret-delete-confirm-popover";
 const CONFIRM_TEST_ID = "secret-delete-confirm";
@@ -76,6 +88,8 @@ async function openDeleteConfirmation() {
 beforeEach(() => {
   mocks.items = [secret];
   mocks.responsive.isFinePointer = true;
+  vi.mocked(createSecret).mockReset();
+  mocks.updateSecret.mockReset();
   mocks.deleteSecret.mockReset();
   mocks.deleteSecret.mockResolvedValue(undefined);
   mocks.listSecretReferences.mockReset();
@@ -87,6 +101,24 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("getSecretDraftMeta", () => {
+  it("retains org policy and visible workspace selections in an unchanged draft", () => {
+    const orgSecret = {
+      ...secret,
+      owner_kind: "org" as const,
+      access_policy: "selected_workspaces" as const,
+      allowed_workspace_ids: ["reachable"],
+    };
+    const result = getSecretDraftMeta([orgSecret], secret.id, false, {
+      name: secret.name,
+      value: "",
+      ownerKind: "org",
+      usePolicy: "owner",
+      accessPolicy: "selected_workspaces",
+      allowedWorkspaceIds: ["reachable"],
+    });
+    expect(result.isDirty).toBe(false);
+    expect(result.edit.baseline.ownerKind).toBe("org");
+  });
   it("treats a newly opened secret form as dirty before persistence", () => {
     const state = getSecretDraftMeta([], null, true, {
       name: "",
@@ -250,6 +282,134 @@ describe("SecretsSettings confirmed deletion", () => {
     expect(mocks.removeSecret).not.toHaveBeenCalled();
     expect(JSON.stringify(mocks.toast.mock.calls)).not.toContain(
       "server details must stay out of copy",
+    );
+  });
+});
+
+// @covers AC-WORKSPACES-ORG-SECRETS-001.1 AC-WORKSPACES-ORG-SECRETS-002.4
+describe("org secret management requests", () => {
+  it("saves org ownership and visible allowlist without workspace ownership conversion", async () => {
+    const view = renderHook(() => {
+      const state = useSecretsState("global");
+      return { state, actions: useSecretsActions(state) };
+    });
+    act(() =>
+      view.result.current.state.setFormState({
+        name: " Org token ",
+        value: "synthetic-test-value",
+        ownerKind: "org",
+        usePolicy: "owner",
+        accessPolicy: "selected_workspaces",
+        allowedWorkspaceIds: ["reachable"],
+      }),
+    );
+    await act(async () => view.result.current.actions.handleCreate());
+    expect(createSecret).toHaveBeenCalledWith(
+      {
+        name: "Org token",
+        value: "synthetic-test-value",
+        scope: "global",
+        owner_kind: "org",
+        access_policy: "selected_workspaces",
+        allowed_workspace_ids: ["reachable"],
+      },
+      { cache: "no-store" },
+    );
+  });
+
+  it("rotates an org secret while retaining policy and visible selections", async () => {
+    const view = renderHook(() => {
+      const state = useSecretsState("global");
+      return { state, actions: useSecretsActions(state) };
+    });
+    act(() =>
+      view.result.current.actions.startEditing({
+        ...secret,
+        owner_kind: "org",
+        access_policy: "selected_workspaces",
+        allowed_workspace_ids: ["reachable"],
+      }),
+    );
+    act(() =>
+      view.result.current.state.setFormState((state) => ({
+        ...state,
+        value: ROTATED_VALUE,
+      })),
+    );
+    await act(async () => view.result.current.actions.handleUpdate());
+    expect(mocks.updateSecret).toHaveBeenCalledWith(
+      secret.id,
+      {
+        name: secret.name,
+        value: ROTATED_VALUE,
+        access_policy: "selected_workspaces",
+        allowed_workspace_ids: ["reachable"],
+      },
+      { cache: "no-store" },
+    );
+  });
+});
+
+describe("org default-policy update payloads", () => {
+  it.each(["admins_only", "org"] as const)(
+    "rotates and renames %s without a selected-workspace payload",
+    async (accessPolicy) => {
+      const view = renderHook(() => {
+        const state = useSecretsState("global");
+        return { state, actions: useSecretsActions(state) };
+      });
+      act(() =>
+        view.result.current.actions.startEditing({
+          ...secret,
+          owner_kind: "org",
+          access_policy: accessPolicy,
+        }),
+      );
+      act(() =>
+        view.result.current.state.setFormState((state) => ({
+          ...state,
+          name: "Renamed org credential",
+          value: ROTATED_VALUE,
+        })),
+      );
+      await act(async () => view.result.current.actions.handleUpdate());
+      expect(mocks.updateSecret).toHaveBeenCalledWith(
+        secret.id,
+        {
+          name: "Renamed org credential",
+          value: ROTATED_VALUE,
+          access_policy: accessPolicy,
+        },
+        { cache: "no-store" },
+      );
+    },
+  );
+
+  it("changes selected-workspace policy to org without sending a forbidden allowlist", async () => {
+    const view = renderHook(() => {
+      const state = useSecretsState("global");
+      return { state, actions: useSecretsActions(state) };
+    });
+    act(() =>
+      view.result.current.actions.startEditing({
+        ...secret,
+        owner_kind: "org",
+        access_policy: "selected_workspaces",
+        allowed_workspace_ids: ["reachable"],
+      }),
+    );
+    act(() =>
+      view.result.current.state.setFormState((state) => ({
+        ...state,
+        accessPolicy: "org",
+        allowedWorkspaceIds: [],
+      })),
+    );
+    await act(async () => view.result.current.actions.handleUpdate());
+    expect(mocks.updateSecret).toHaveBeenCalledWith(
+      secret.id,
+      { name: secret.name, access_policy: "org" },
+      { cache: "no-store" },
     );
   });
 });

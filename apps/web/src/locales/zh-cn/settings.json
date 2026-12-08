@@ -1541,5 +1541,18 @@
   "mcpViewDefinition": "查看定义",
   "secretReferenceMcp": "MCP 服务器“{{name}}”（{{key}}）",
   "secretReferenceTypeMcp": "MCP 服务器",
-  "mcpSecretInputUnavailable": "此账户无法使用 MCP“{{server}}”的输入“{{input}}”。"
+  "mcpSecretInputUnavailable": "此账户无法使用 MCP“{{server}}”的输入“{{input}}”。",
+  "orgSecretOwner": "组织",
+  "orgSecretAccess": "访问权限",
+  "orgSecretAdminsOnly": "仅管理员",
+  "orgSecretMembers": "组织成员",
+  "orgSecretSelectedWorkspaces": "选定的工作区",
+  "orgSecretAllowedWorkspaces": "允许的工作区",
+  "orgSecretSearchWorkspaces": "搜索可访问的工作区",
+  "orgSecretHiddenSelections": "当前无权访问的工作区选择将会保留。",
+  "orgSecretExposure": "可以使用此凭据的人可以通过执行任务获取其值。扩大访问权限前请确认。",
+  "orgSecretReadOnly": "只读",
+  "orgSecretLoadFailed": "无法加载密钥选项。现有引用将会保留。",
+  "orgSecretConfirmationTitle": "扩大凭据访问权限？",
+  "orgSecretConfirmationConfirm": "确认访问权限"
 }

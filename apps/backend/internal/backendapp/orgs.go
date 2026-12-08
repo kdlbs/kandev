@@ -112,11 +112,15 @@ func buildOrgService(
 		return nil, err
 	}
 	usage, _ := repos.Analytics.(orgUsageEraser)
-	return org.NewService(
+	service := org.NewService(
 		store,
 		orgAccountAdapter{accounts: repos.UserAccounts},
 		orgDataAdapter{migrations: repos.Task, workspaces: workspaces, usage: usage},
 		cfg.Features.MultiTenancy,
 		log,
-	), nil
+	)
+	if lifecycle, ok := repos.Secrets.(org.SecretLifecycle); ok {
+		service.SetSecretLifecycle(lifecycle)
+	}
+	return service, nil
 }

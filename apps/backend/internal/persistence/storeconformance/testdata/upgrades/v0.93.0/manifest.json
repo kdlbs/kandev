@@ -1,7 +1,7 @@
 {
   "tag": "v0.93.0",
   "source_commit": "866bd324855fda1f71e13b8863d2c71d4a11237e",
-  "post_upgrade_required_columns": {"github_task_prs": ["inbox_evidence"], "task_environments": ["worktree_preparation_root"], "llm_proxy_secret_handles": ["id", "workspace_id", "name", "route_id", "auth_kind", "created_by_user_id", "encrypted_value", "nonce", "created_at", "updated_at"]},
+  "post_upgrade_required_columns": {"secrets": ["org_id", "access_policy"], "shared_secret_uses": ["owner_kind", "org_id"], "org_secret_workspaces": ["secret_id", "workspace_id"], "github_task_prs": ["inbox_evidence"], "task_environments": ["worktree_preparation_root"], "llm_proxy_secret_handles": ["id", "workspace_id", "name", "route_id", "auth_kind", "created_by_user_id", "encrypted_value", "nonce", "created_at", "updated_at"]},
   "fixtures": [
     {
       "engine": "sqlite3",
@@ -11,6 +11,7 @@
         "fixture.sentinel": "v0.93.0-sqlite-sentinel"
       },
       "post_upgrade_owner_rows": [
+        {"owner":"secrets","table":"secrets","key_column":"id","key_value":"fixture-v0930-secret","values":{"org_id":"","access_policy":"admins_only","owner_kind":"user"}},
         {
           "owner": "task",
           "table": "dynamic_route_attempts",
@@ -247,6 +248,7 @@
         "fixture.sentinel": "v0.93.0-postgres-sentinel"
       },
       "post_upgrade_owner_rows": [
+        {"owner":"secrets","table":"secrets","key_column":"id","key_value":"fixture-v0930-secret","values":{"org_id":"","access_policy":"admins_only","owner_kind":"user"}},
         {
           "owner": "task",
           "table": "dynamic_route_attempts",
@@ -583,6 +585,6 @@
       "turn_repository_changes",
       "workspace_collaboration_grants"
     ],
-    "secrets": ["shared_secret_uses", "llm_proxy_secret_handles"]
+    "secrets": ["shared_secret_uses", "llm_proxy_secret_handles", "org_secret_workspaces"]
   }
 }

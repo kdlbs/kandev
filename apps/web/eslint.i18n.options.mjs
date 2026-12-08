@@ -226,6 +226,9 @@ export const noLiteralStringOptions = {
  * the completeness check. See docs/i18n.md.
  */
 export const i18nGuardFiles = [
+  "components/settings/secrets-org-fields.tsx",
+  "components/settings/secret-options-status.tsx",
+  "lib/secrets-metadata.ts",
   "app/needs-you-inbox/needs-you-inbox-page-client.tsx",
   "components/needs-you-inbox/pr-attention-row.tsx",
   "components/needs-you-inbox/pr-attention-section.tsx",

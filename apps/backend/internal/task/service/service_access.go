@@ -268,6 +268,12 @@ func (s *Service) authorizeTaskScopeActionWorkspace(ctx context.Context, taskID 
 		credentialScope = authz.ScopeSessionPrompt
 	}
 	if !s.needsWorkspaceAuthorization(ctx) {
+		if credentialScope == authz.ScopeSessionPrompt || credentialScope == authz.ScopeSessionExec {
+			identity, _ := authn.IdentityFromContext(ctx)
+			if err := s.authorizeOrgSecretUse(ctx, taskID, identity.UserID); err != nil {
+				return "", err
+			}
+		}
 		return "", nil
 	}
 	task, err := s.tasks.GetTask(ctx, taskID)

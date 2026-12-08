@@ -98,7 +98,15 @@ async function createLongBindingSecret(setup: SharedSetup) {
   return ((await response.json()) as { id: string }).id;
 }
 
-async function createRepoFreeTask(setup: SharedSetup, definitionId: string) {
+export async function createRepoFreeTask(
+  setup: SharedSetup,
+  definitionId: string,
+  options?: {
+    envVars?: { key: string; secret_id: string }[];
+    title?: string;
+    prepareScript?: string;
+  },
+) {
   const templatesResponse = await setup.owner.request.get(
     `${setup.baseUrl}/api/v1/workflow/templates`,
   );
@@ -131,7 +139,11 @@ async function createRepoFreeTask(setup: SharedSetup, definitionId: string) {
     `${setup.baseUrl}/api/v1/executors/${local!.id}/profiles`,
     {
       headers: { "X-Kandev-Interim-Settings-Interlock": setup.interlock },
-      data: { name: "Shared MCP local" },
+      data: {
+        name: "Shared MCP local",
+        ...(options?.envVars ? { env_vars: options.envVars } : {}),
+        ...(options?.prepareScript ? { prepare_script: options.prepareScript } : {}),
+      },
     },
   );
   expect(profileResponse.ok(), await profileResponse.text()).toBe(true);
@@ -140,12 +152,13 @@ async function createRepoFreeTask(setup: SharedSetup, definitionId: string) {
     data: {
       workspace_id: setup.workspaceId,
       workflow_id: workflow.id,
-      title: TASK_TITLE,
+      title: options?.title ?? TASK_TITLE,
       description: "/e2e:simple-message",
       agent_profile_id: agent!.profiles[0].id,
       executor_profile_id: profile.id,
       start_agent: true,
       mcp_server_ids: [definitionId],
+      repositories: [],
     },
   });
   expect(taskResponse.ok(), await taskResponse.text()).toBe(true);

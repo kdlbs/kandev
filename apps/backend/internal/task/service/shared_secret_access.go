@@ -26,15 +26,30 @@ func (s *Service) SetSharedSecretUseChecker(checker SharedSecretUseChecker) {
 // authorizeSharedSecretUse checks the caller against every Shared secret that
 // entered the task environment. A task without Shared-secret uses is allowed.
 func (s *Service) authorizeSharedSecretUse(ctx context.Context, taskID string) error {
-	if s.sharedSecretUse == nil || taskID == "" {
+	if taskID == "" {
 		return nil
 	}
 	identity, ok := authn.IdentityFromContext(ctx)
-	if !ok || identity.Synthetic {
-		return nil
+	if ok && !identity.Synthetic && s.sharedSecretUse != nil {
+		if err := s.sharedSecretUse(ctx, taskID, identity.UserID); err != nil {
+			return ErrSharedSecretNotPermitted
+		}
 	}
-	if err := s.sharedSecretUse(ctx, taskID, identity.UserID); err != nil {
-		return ErrSharedSecretNotPermitted
+	return s.authorizeOrgSecretUse(ctx, taskID, identity.UserID)
+}
+
+func (s *Service) authorizeOrgSecretUse(ctx context.Context, taskID, userID string) error {
+	if s.orgSecrets != nil {
+		task, err := s.tasks.GetTask(ctx, taskID)
+		if err != nil {
+			return err
+		}
+		if task == nil {
+			return ErrSharedSecretNotPermitted
+		}
+		if err := s.orgSecrets.AuthorizeOrgSecretTaskUse(ctx, taskID, userID, task.WorkspaceID); err != nil {
+			return ErrSharedSecretNotPermitted
+		}
 	}
 	return nil
 }

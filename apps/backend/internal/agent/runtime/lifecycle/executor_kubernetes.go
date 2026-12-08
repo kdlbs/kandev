@@ -49,14 +49,15 @@ var errKubernetesLifecycleRequestIncomplete = errors.New("kubernetes lifecycle r
 // KubernetesExecutor owns Kubernetes Pod/PVC lifecycle and process-local
 // forwards. Cluster clients are initialized lazily from the selected executor.
 type KubernetesExecutor struct {
-	environmentStore  KubernetesEnvironmentStore
-	secretStore       secrets.SecretStore
-	agentctlResolver  *AgentctlResolver
-	logger            *logger.Logger
-	clientFactory     kubernetesRuntimeClientFactory
-	resolveBinary     kubernetesAgentctlBinaryResolver
-	healthRetryDelay  time.Duration
-	launchTimingClock func() time.Time
+	environmentStore      KubernetesEnvironmentStore
+	secretStore           secrets.SecretStore
+	resolveRecoverySecret func(context.Context, *ExecutorCreateRequest, string, string) (string, error)
+	agentctlResolver      *AgentctlResolver
+	logger                *logger.Logger
+	clientFactory         kubernetesRuntimeClientFactory
+	resolveBinary         kubernetesAgentctlBinaryResolver
+	healthRetryDelay      time.Duration
+	launchTimingClock     func() time.Time
 
 	mu                   sync.Mutex
 	sessions             map[string]*kubernetesSession

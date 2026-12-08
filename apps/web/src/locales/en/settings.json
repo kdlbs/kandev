@@ -1541,5 +1541,18 @@
   "mcpViewDefinition": "View definition",
   "secretReferenceMcp": "MCP server \"{{name}}\" ({{key}})",
   "secretReferenceTypeMcp": "MCP server",
-  "mcpSecretInputUnavailable": "MCP \"{{server}}\" input \"{{input}}\" is unavailable to this account."
+  "mcpSecretInputUnavailable": "MCP \"{{server}}\" input \"{{input}}\" is unavailable to this account.",
+  "orgSecretOwner": "Org",
+  "orgSecretAccess": "Access",
+  "orgSecretAdminsOnly": "Administrators only",
+  "orgSecretMembers": "Organization members",
+  "orgSecretSelectedWorkspaces": "Selected workspaces",
+  "orgSecretAllowedWorkspaces": "Allowed workspaces",
+  "orgSecretSearchWorkspaces": "Search reachable workspaces",
+  "orgSecretHiddenSelections": "Selections outside your current workspace access are preserved.",
+  "orgSecretExposure": "People who can use this credential can obtain its value through task execution. Confirm before expanding access.",
+  "orgSecretReadOnly": "Read only",
+  "orgSecretLoadFailed": "Could not load secret options. Existing references are preserved.",
+  "orgSecretConfirmationTitle": "Expand credential access?",
+  "orgSecretConfirmationConfirm": "Confirm access"
 }

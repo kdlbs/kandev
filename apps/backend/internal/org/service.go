@@ -60,8 +60,15 @@ type UnitDeleter interface {
 // operator-only path that breaks that circularity.
 type FirstAdminCreator func(ctx context.Context, orgID, email, password, displayName string) error
 
+// SecretLifecycle keeps central secrets in the existing org lifecycle without a storage dependency.
+type SecretLifecycle interface {
+	AssignOrgSecretsWithoutOrg(context.Context, string) (int64, error)
+	DeleteOrgSecrets(context.Context, string) error
+}
+
 // Service owns organization lifecycle and the tenancy migration.
 type Service struct {
+	secrets    SecretLifecycle
 	store      *Store
 	accounts   AccountMigrator
 	data       DataMigrator
@@ -70,6 +77,9 @@ type Service struct {
 	firstAdmin FirstAdminCreator
 	units      UnitDeleter
 }
+
+// SetSecretLifecycle wires central credential assignment before tenant-scoped serving.
+func (s *Service) SetSecretLifecycle(lifecycle SecretLifecycle) { s.secrets = lifecycle }
 
 // SetUnitDeleter wires the tree-deletion seam. It is optional only because the
 // unit service is constructed after this one; when it is absent an
@@ -146,6 +156,11 @@ func (s *Service) EnsureDefaultOrg(ctx context.Context, instanceName string) (*O
 	workspaces, err := s.data.AssignWorkspacesWithoutOrg(ctx, existing.ID)
 	if err != nil {
 		return nil, fmt.Errorf("assign workspaces to the default organization: %w", err)
+	}
+	if s.secrets != nil {
+		if _, err := s.secrets.AssignOrgSecretsWithoutOrg(ctx, existing.ID); err != nil {
+			return nil, fmt.Errorf("assign secrets to the default organization: %w", err)
+		}
 	}
 	dropped, err := s.data.DropCrossOrgWorkspaceMembers(ctx)
 	if err != nil {
@@ -247,6 +262,11 @@ func (s *Service) Delete(ctx context.Context, id, confirmSlug string) error {
 	}
 	if err := s.data.DeleteOrgData(ctx, id); err != nil {
 		return fmt.Errorf("delete organization data: %w", err)
+	}
+	if s.secrets != nil {
+		if err := s.secrets.DeleteOrgSecrets(ctx, id); err != nil {
+			return fmt.Errorf("delete organization secrets: %w", err)
+		}
 	}
 	if err := s.accounts.DeleteUsersByOrg(ctx, id); err != nil {
 		return fmt.Errorf("delete organization accounts: %w", err)

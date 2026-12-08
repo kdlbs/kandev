@@ -32,10 +32,11 @@ export function useSecretsState(
   workspaceId?: string,
   initialItems?: SecretListItem[],
 ) {
-  const { loaded, items, addSecret, updateSecret, removeSecret } = useSecrets(
+  const { loaded, failed, items, addSecret, updateSecret, removeSecret } = useSecrets(
     scope,
     workspaceId,
     initialItems,
+    scope === "global",
   );
 
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -52,6 +53,7 @@ export function useSecretsState(
 
   return {
     loaded,
+    failed,
     items,
     addSecret,
     updateSecretInStore: updateSecret,
@@ -135,7 +137,16 @@ function useSecretRequests(
                 ? { owner_kind: "workspace" as const, use_policy: s.usePolicy }
                 : { owner_kind: "user" as const }),
             }
-          : { scope: "global" as const }),
+          : {
+              scope: "global" as const,
+              ...(s.ownerKind === "org"
+                ? {
+                    owner_kind: "org" as const,
+                    access_policy: s.accessPolicy ?? "admins_only",
+                    allowed_workspace_ids: s.allowedWorkspaceIds ?? [],
+                  }
+                : {}),
+            }),
       },
       requestOptions,
     );
@@ -148,6 +159,12 @@ function useSecretRequests(
     };
     if (s.value.trim()) payload.value = s.value;
     if (s.ownerKind === "workspace") payload.use_policy = s.usePolicy;
+    if (s.ownerKind === "org") {
+      payload.access_policy = s.accessPolicy ?? "admins_only";
+      if (payload.access_policy === "selected_workspaces") {
+        payload.allowed_workspace_ids = s.allowedWorkspaceIds ?? [];
+      }
+    }
     const item = await updateSecret(id, payload, requestOptions);
     updateSecretInStore(item);
     resetForm();
@@ -329,7 +346,13 @@ export function useSecretsActions(state: ReturnType<typeof useSecretsState>) {
       setFormState({
         name: secret.name,
         value: "",
-        ownerKind: secret.owner_kind === "workspace" ? "workspace" : "user",
+        ownerKind: secret.owner_kind ?? "user",
+        ...(secret.owner_kind === "org"
+          ? {
+              accessPolicy: secret.access_policy ?? "admins_only",
+              allowedWorkspaceIds: secret.allowed_workspace_ids ?? [],
+            }
+          : {}),
         usePolicy: secret.use_policy ?? "owner",
       });
     },
@@ -350,6 +373,21 @@ export function useSecretsActions(state: ReturnType<typeof useSecretsState>) {
 /*  Draft metadata                                                     */
 /* ------------------------------------------------------------------ */
 
+function secretFormRevision(state: SecretFormState) {
+  return JSON.stringify({
+    name: state.name.trim(),
+    value: state.value,
+    ownerKind: state.ownerKind,
+    usePolicy: state.usePolicy,
+    ...(state.ownerKind === "org"
+      ? {
+          accessPolicy: state.accessPolicy ?? "admins_only",
+          allowedWorkspaceIds: [...(state.allowedWorkspaceIds ?? [])].sort(),
+        }
+      : {}),
+  });
+}
+
 /** Computes the edit draft's revision, dirty flag, and baseline from the current form state. */
 export function getSecretEditState(
   items: SecretListItem[],
@@ -357,14 +395,20 @@ export function getSecretEditState(
   formState: SecretFormState,
 ) {
   const editingSecret = items.find((secret) => secret.id === editingId);
-  const revision = JSON.stringify({ ...formState, name: formState.name.trim() });
+  const revision = secretFormRevision(formState);
   const baseline: SecretFormState = {
     name: editingSecret?.name ?? "",
     value: "",
-    ownerKind: editingSecret?.owner_kind === "workspace" ? "workspace" : "user",
+    ownerKind: editingSecret?.owner_kind ?? "user",
+    ...(editingSecret?.owner_kind === "org"
+      ? {
+          accessPolicy: editingSecret.access_policy ?? "admins_only",
+          allowedWorkspaceIds: editingSecret.allowed_workspace_ids ?? [],
+        }
+      : {}),
     usePolicy: editingSecret?.use_policy ?? "owner",
   };
-  const savedRevision = JSON.stringify({ ...baseline, name: baseline.name.trim() });
+  const savedRevision = secretFormRevision(baseline);
   return {
     revision,
     isDirty: Boolean(editingId) && revision !== savedRevision,
@@ -389,6 +433,7 @@ export function getSecretDraftMeta(
 
 export type SecretsSettingsState = {
   loaded: boolean;
+  failed?: boolean;
   items: SecretListItem[];
   addSecret: (item: SecretListItem) => void;
   updateSecretInStore: (item: SecretListItem) => void;

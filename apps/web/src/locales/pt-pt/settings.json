@@ -1541,5 +1541,18 @@
   "mcpViewDefinition": "Ver definição",
   "secretReferenceMcp": "Servidor MCP \"{{name}}\" ({{key}})",
   "secretReferenceTypeMcp": "Servidor MCP",
-  "mcpSecretInputUnavailable": "A entrada \"{{input}}\" do MCP \"{{server}}\" não está disponível para esta conta."
+  "mcpSecretInputUnavailable": "A entrada \"{{input}}\" do MCP \"{{server}}\" não está disponível para esta conta.",
+  "orgSecretOwner": "Organização",
+  "orgSecretAccess": "Acesso",
+  "orgSecretAdminsOnly": "Apenas administradores",
+  "orgSecretMembers": "Membros da organização",
+  "orgSecretSelectedWorkspaces": "Espaços de trabalho selecionados",
+  "orgSecretAllowedWorkspaces": "Espaços de trabalho permitidos",
+  "orgSecretSearchWorkspaces": "Pesquisar espaços de trabalho acessíveis",
+  "orgSecretHiddenSelections": "As seleções fora do seu acesso atual a espaços de trabalho são mantidas.",
+  "orgSecretExposure": "As pessoas que podem utilizar esta credencial podem obter o seu valor através da execução de tarefas. Confirme antes de alargar o acesso.",
+  "orgSecretReadOnly": "Só de leitura",
+  "orgSecretLoadFailed": "Não foi possível carregar as opções de segredos. As referências existentes são mantidas.",
+  "orgSecretConfirmationTitle": "Alargar o acesso à credencial?",
+  "orgSecretConfirmationConfirm": "Confirmar acesso"
 }

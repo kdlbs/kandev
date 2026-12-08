@@ -548,6 +548,7 @@ func (m *Manager) finalizeBootMessage(execution *AgentExecution, msg *models.Mes
 // buildEnvForExecution builds environment variables for any runtime.
 // This is the unified method used by the runtime interface.
 func (m *Manager) buildEnvForExecution(ctx context.Context, executionID string, req *LaunchRequest, agentConfig agents.Agent, profileInfo *AgentProfileInfo) (map[string]string, error) {
+	ctx = m.launchSecretContext(ctx, req)
 	if req.EnvironmentFinalized {
 		env := cloneStringMap(req.Env)
 		if req.LLMProxy != nil {

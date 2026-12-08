@@ -192,7 +192,7 @@ func (r *SSHExecutor) resolveAuthSecrets(
 		if req.Env[method.EnvVar] != "" {
 			continue
 		}
-		value, err := revealSelectedAuthSecret(ctx, r.secretStore, *secretID, req.WorkspaceID)
+		value, err := revealSelectedAuthSecret(ctx, r.secretStore, *secretID, req.WorkspaceID, method.EnvVar)
 		if err != nil {
 			if methodID == gitHubCLIEnvMethodID {
 				return fmt.Errorf("resolve selected GitHub CLI secret: %w", err)

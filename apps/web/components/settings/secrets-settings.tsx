@@ -62,6 +62,7 @@ type SecretsSettingsBodyProps = {
   scope: SecretScope;
   workspaceId?: string;
   canCreateShared: boolean;
+  canCreateOrg: boolean;
   canManageSecrets: boolean;
   state: SecretsSettingsState;
   actions: SecretsSettingsActions;
@@ -86,12 +87,17 @@ function SecretsListSection({
   const { loaded, editingId, showCreate, deleteTarget, deleteReferences, items } = state;
   return (
     <div className="space-y-3">
+      {state.failed && (
+        <p role="alert" className="text-sm text-destructive">
+          {t("settings:orgSecretLoadFailed")}
+        </p>
+      )}
       {!loaded && (
         <div className="rounded-lg border border-dashed border-border/70 p-6 text-sm text-muted-foreground">
           {t("settings:loadingSecrets")}
         </div>
       )}
-      {loaded && items.length === 0 && !showCreate && (
+      {loaded && !state.failed && items.length === 0 && !showCreate && (
         <div className="rounded-lg border border-dashed border-border/70 p-6 text-sm text-muted-foreground">
           {t("settings:noSecretsYet")}
         </div>
@@ -127,6 +133,7 @@ function SecretsSettingsBody({
   scope,
   workspaceId,
   canCreateShared,
+  canCreateOrg,
   canManageSecrets,
   state,
   actions,
@@ -158,6 +165,7 @@ function SecretsSettingsBody({
           showSubmit={false}
           baselineState={defaultFormState}
           canCreateShared={canCreateShared}
+          canCreateOrg={canCreateOrg}
           shareTriggerRef={shareTriggerRef}
           onUsePolicyChange={actions.requestUsePolicyChange}
         />
@@ -215,6 +223,7 @@ function SecretsSettingsContent({
   scope,
   workspaceId,
   canCreateShared,
+  canCreateOrg,
   canManageSecrets,
   state,
   actions,
@@ -222,6 +231,7 @@ function SecretsSettingsContent({
   scope: SecretScope;
   workspaceId?: string;
   canCreateShared: boolean;
+  canCreateOrg: boolean;
   canManageSecrets: boolean;
   state: SecretsSettingsState;
   actions: SecretsSettingsActions;
@@ -256,6 +266,7 @@ function SecretsSettingsContent({
         scope={scope}
         workspaceId={workspaceId}
         canCreateShared={canCreateShared}
+        canCreateOrg={canCreateOrg}
         canManageSecrets={canManageSecrets}
         state={state}
         actions={actions}
@@ -297,6 +308,13 @@ export function SecretsSettings({
   const actions = useSecretsActions(state);
   const globalAdd = useAppStore((s) => s.addSecret);
   const workspaceNames = useAppStore((s) => s.workspaces.items);
+  const auth = useAppStore((state) => state.auth);
+  const canCreateOrg =
+    scope === "global" &&
+    auth?.mode === "enabled" &&
+    auth.authenticated &&
+    auth.user?.status === "active" &&
+    auth.user.role === "admin";
   const authMode = useAppStore((s) => s.auth?.mode ?? "disabled");
   const workspace = workspaceNames.find((item) => item.id === workspaceId);
   const canManageSecrets = scope !== "workspace" || hasScope(workspace?.scopes, SCOPE.secretManage);
@@ -336,6 +354,7 @@ export function SecretsSettings({
         scope={scope}
         workspaceId={workspaceId}
         canCreateShared={canCreateShared}
+        canCreateOrg={canCreateOrg}
         canManageSecrets={canManageSecrets}
         state={state}
         actions={actions}
