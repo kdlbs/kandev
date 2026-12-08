@@ -264,7 +264,7 @@ func TestRemoteInputsRequireAuthorizedProfileBundles(t *testing.T) {
 				ExecutorProfileConfig:   tc.profile,
 				InstanceID:              "0123456789abcdef",
 				Metadata: map[string]interface{}{
-					MetadataKeyAgentConfigBundles: `["pi.config"]`,
+					MetadataKeyAgentConfigBundles: tc.metadata,
 				},
 			}, "remote_docker")
 			require.NoError(t, err)

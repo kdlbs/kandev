@@ -93,6 +93,9 @@ the authorized executor profile, and the uploader copies only the launched
 agent's declared bundles. `TestRemoteInputsRequireAuthorizedProfileBundles`
 and `TestRemoteInputsScopeBundlesToTheLaunchedAgent` cover both findings, and
 the full lifecycle package, build, lint, and document validators passed again.
+PR review follow-up also tightened the saved-selection test input and scoped
+the requirement and Pi reconnect wording to the behavior each executor
+actually has.
 
 ## Risks
 

@@ -148,3 +148,8 @@ authentication-file copy and custom home paths have their own contracts.
   produces an `unknown_bundle` warning on a Pi launch.
   `TestRemoteInputsScopeBundlesToTheLaunchedAgent` covers another agent's
   bundle alone, both selections, and a missing Pi file warning.
+- PR review follow-up: the saved-selection case now passes `tc.metadata`, so
+  the test proves the authorized profile alone controls delivery. The Remote
+  Docker requirement scopes readability to the root-run image account, and the
+  Pi bundle lifecycle separates Remote Docker's helper-only reconnect from the
+  executors that refresh credentials and environment.

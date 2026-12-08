@@ -100,7 +100,9 @@ credentials at rest on that machine, so that the host stays as I configured it.
   Selected portable configuration files shall reach their declared paths
   under the container agent's home in either authentication mode, including
   for an empty session-directory target. Both types of file shall use mode
-  `0600` and be readable by the agent's container account. Kandev shall read
+  `0600`. The supported default task image runs the agent as root, so the
+  delivered entries are owned by uid/gid `0` and readable by that account;
+  non-root image ownership is outside this criterion. Kandev shall read
   the portable configuration selection from the authorized executor profile,
   not from task metadata, and shall copy only bundles the launched agent
   declares.
