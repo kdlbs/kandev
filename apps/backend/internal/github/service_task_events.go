@@ -2,6 +2,7 @@ package github
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -165,13 +166,17 @@ func (s *Service) handleWorkspaceDeleted(ctx context.Context, event *bus.Event) 
 			UserRefreshTokenSecretKey(workspaceID, DefaultUserID),
 		)
 	}
+	var cleanupErrors []error
+	if err := s.DeleteWorkspaceCopilotGrants(ctx, workspaceID); err != nil {
+		cleanupErrors = append(cleanupErrors, fmt.Errorf("delete GitHub Copilot App grants: %w", err))
+	}
 	for _, key := range keys {
 		if err := deleteOptionalSecret(ctx, s.connectionSecrets, key); err != nil {
-			return fmt.Errorf("delete GitHub connection secret %q: %w", key, err)
+			cleanupErrors = append(cleanupErrors, fmt.Errorf("delete GitHub connection secret %q: %w", key, err))
 		}
 	}
 	s.invalidateWorkspaceCredential(workspaceID)
-	return nil
+	return errors.Join(cleanupErrors...)
 }
 
 func (s *Service) revokeCredentialTask(taskID string) {

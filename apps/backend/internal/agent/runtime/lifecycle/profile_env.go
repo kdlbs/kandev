@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
 	"github.com/kandev/kandev/internal/gitconfigenv"
@@ -114,6 +115,11 @@ func (m *Manager) resolveAgentProfileEnvVarsWithPartial(
 	for _, ev := range envVars {
 		key := ev.Key
 		if key == "" {
+			continue
+		}
+		if strings.EqualFold(strings.TrimSpace(key), CopilotAppGrantEnvKey) {
+			// Controller-only grant selection never enters generic child or
+			// installer environment, and its secret reference is never revealed.
 			continue
 		}
 		if ev.SecretID != "" {

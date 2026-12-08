@@ -360,6 +360,31 @@ In **Use remote host credentials** mode, credential upload and secret controls a
 
 If the destination has no usable login, the agent CLI reports its provider authentication error. Kandev does not copy host credentials in this mode. To restore a managed login, renew the source credential on the controller, then save the profile, use **Reset Environment** where the executor supports it, or start a new environment so the credential is delivered again. A retained workload can reject a native resume when its recorded native state was created under a different authentication mode; the error names the recorded and requested modes instead of silently discarding state.
 
+### Copilot App Grant
+
+A Copilot profile can use a separately issued GitHub App user-to-server grant.
+The grant must come from a dedicated GitHub App that is not registered as a
+Kandev integration. An administrator imports it for a workspace with
+`POST /api/v1/github/copilot/grants`. The request contains the App client ID and
+secret, an expiring `ghu_` access token and its refresh token, and the refresh
+token's expiry. Kandev verifies the token and its access expiry with GitHub,
+binds the grant to the calling account and workspace, and returns an opaque
+reference such as `cpg_...`.
+
+Add that reference as the literal value of `KANDEV_COPILOT_APP_GRANT` in the
+saved Copilot profile. In **Kandev managed** mode, Kandev resolves the grant at
+each process start, refreshes it through the backend coordinator when needed,
+and adds `COPILOT_GITHUB_TOKEN` only to the final child environment. The grant
+reference and the access token are not written to the workspace, instance
+configuration, journals, or logs. In **Use remote host credentials** mode,
+Kandev skips the grant entirely, removes the selector, and keeps the
+destination login.
+
+Do not combine the grant selector with an explicit `COPILOT_GITHUB_TOKEN` in the
+same profile. Revoke a grant with
+`DELETE /api/v1/github/copilot/grants/{id}`. Deleting the workspace removes its
+grants.
+
 ### Managed Codex and Claude Code setup
 
 For Codex, sign in with the controller account that owns `~/.codex/auth.json`, then open the Codex row and select **Copy auth files**. For a Claude Code subscription, run `claude setup-token` on the controller account, store the token as a Global secret, then select the `CLAUDE_CODE_OAUTH_TOKEN` secret in the Claude row. The separate `ANTHROPIC_API_KEY` route uses a stored API key and does not create an OAuth credential file. Both Claude routes can be saved independently.
