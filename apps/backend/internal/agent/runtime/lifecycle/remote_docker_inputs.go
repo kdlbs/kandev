@@ -150,40 +150,45 @@ func (r *remoteContainerInputs) mockAgentPath() (string, error) {
 	return mockPath, nil
 }
 
-// addAgentSession creates the agent's session directory in the archive and
-// seeds it. Failures are recorded as warnings; the launch continues.
+// addAgentSession adds the agent's session directory and the files seeded into
+// it. An agent with no declared session-directory target still receives its
+// selected portable configuration, under the default container home. Failures
+// are recorded as warnings; the launch continues.
 func (r *remoteContainerInputs) addAgentSession(ctx context.Context, up *tarFileUploader, config ContainerConfig) {
 	if config.AgentConfig == nil || r.commandBuilder == nil {
 		return
 	}
 	target := r.commandBuilder.GetSessionDirTarget(config.AgentConfig)
-	if target == "" {
-		// The agent relies on its in-container setup script instead.
-		return
-	}
-	if config.AgentAuthMode != authmode.Executor {
-		if err := up.EnsureDir(target); err != nil {
-			r.logger.Warn("remote docker: could not create the agent session dir (continuing)",
+	home := defaultAgentHomePath
+	if target != "" {
+		if config.AgentAuthMode != authmode.Executor {
+			if err := up.EnsureDir(target); err != nil {
+				r.logger.Warn("remote docker: could not create the agent session dir (continuing)",
+					zap.String("instance_id", config.InstanceID), zap.Error(err))
+				return
+			}
+		}
+		resolved, err := containerHomeForSession(config.AgentConfig, target)
+		if err != nil {
+			r.logger.Warn("remote docker: could not resolve the container home for agent credentials (continuing)",
 				zap.String("instance_id", config.InstanceID), zap.Error(err))
 			return
 		}
+		home = resolved
 	}
 
-	home, err := containerHomeForSession(config.AgentConfig, target)
-	if err != nil {
-		r.logger.Warn("remote docker: could not resolve the container home for agent credentials (continuing)",
-			zap.String("instance_id", config.InstanceID), zap.Error(err))
-		return
-	}
 	onWarnings := func(warnings []PortableConfigWarning) {
 		reportPortableConfigWarnings(config.OnProgress, warnings)
 	}
-	selectedBundles := selectedPortableConfigBundleIDs(config.Metadata)
-	if config.AgentAuthMode == authmode.Executor {
-		warnings := UploadPortableConfigBundles(
+	selectedBundles := authorizedPortableConfigBundleIDs(
+		config.ExecutorProfileResolved, config.ExecutorProfileConfig,
+	)
+	// An empty target has no managed session directory to seed, and executor
+	// mode leaves authentication to the image. Both stop at the bundle copy.
+	if target == "" || config.AgentAuthMode == authmode.Executor {
+		onWarnings(UploadPortableConfigBundles(
 			ctx, up, config.AgentConfig, selectedBundles, home, r.logger,
-		)
-		onWarnings(warnings)
+		))
 		return
 	}
 	if err := seedAgentSessionArchive(ctx, up, config.AgentConfig, home,
