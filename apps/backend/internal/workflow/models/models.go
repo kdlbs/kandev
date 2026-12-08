@@ -2,6 +2,7 @@ package models
 
 import (
 	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -480,12 +481,8 @@ func CollectStepEventReferences(events StepEvents) StepEventReferences {
 			refs.addStep(a.Config)
 		}
 	}
-	for _, actions := range [][]GenericAction{
-		events.OnComment, events.OnBlockerResolved, events.OnChildrenCompleted,
-		events.OnApprovalResolved, events.OnHeartbeat, events.OnBudgetAlert, events.OnAgentError,
-		events.OnPRMerged, events.OnPRClosed,
-	} {
-		for _, a := range actions {
+	for _, actions := range events.genericActionLists() {
+		for _, a := range *actions {
 			switch a.Type {
 			case GenericActionMoveToStep:
 				refs.addStep(a.Config)
@@ -495,6 +492,31 @@ func CollectStepEventReferences(events StepEvents) StepEventReferences {
 		}
 	}
 	return refs
+}
+
+func (events *StepEvents) genericActionLists() []*[]GenericAction {
+	return []*[]GenericAction{
+		&events.OnComment, &events.OnBlockerResolved, &events.OnChildrenCompleted,
+		&events.OnApprovalResolved, &events.OnHeartbeat, &events.OnBudgetAlert, &events.OnAgentError,
+		&events.OnPRMerged, &events.OnPRClosed,
+	}
+}
+
+// OmitStepEventTaskTargets copies events without queue actions targeting the given tasks.
+func OmitStepEventTaskTargets(events StepEvents, omittedIDs map[string]struct{}) StepEvents {
+	omit := func(config map[string]any) bool {
+		_, found := omittedIDs[configID(config, "task_id")]
+		return found
+	}
+	events.OnEnter = slices.DeleteFunc(slices.Clone(events.OnEnter), func(action OnEnterAction) bool {
+		return action.Type == OnEnterQueueRun && omit(action.Config)
+	})
+	for _, actions := range events.genericActionLists() {
+		*actions = slices.DeleteFunc(slices.Clone(*actions), func(action GenericAction) bool {
+			return action.Type == GenericActionQueueRun && omit(action.Config)
+		})
+	}
+	return events
 }
 
 func (r *StepEventReferences) addStep(config map[string]any) {

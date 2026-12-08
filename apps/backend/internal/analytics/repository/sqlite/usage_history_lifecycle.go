@@ -77,8 +77,9 @@ func (r *Repository) AdmitUsageWriteTx(ctx context.Context, tx *sqlx.Tx, taskID,
 
 // PreserveTaskUsage captures source high-water marks under the task-row lock,
 // then copies bounded keyset pages while its durable fence rejects new writes.
-func (r *Repository) PreserveTaskUsage(ctx context.Context, taskID string) error {
-	target, err := r.beginUsagePreservation(ctx, taskID, "")
+// A supplied workspace must match the locked row before any copies or fences.
+func (r *Repository) PreserveTaskUsage(ctx context.Context, taskID, expectedWorkspaceID string) error {
+	target, err := r.beginUsagePreservation(ctx, taskID, "", expectedWorkspaceID)
 	if err != nil {
 		return err
 	}
@@ -91,7 +92,7 @@ func (r *Repository) PreserveTaskUsage(ctx context.Context, taskID string) error
 // PreserveSessionUsage retains rows before pruning clears the session's live
 // reference or removes turn/binding evidence.
 func (r *Repository) PreserveSessionUsage(ctx context.Context, taskID, sessionID, incarnationID string) error {
-	target, err := r.beginUsagePreservation(ctx, taskID, sessionID)
+	target, err := r.beginUsagePreservation(ctx, taskID, sessionID, "")
 	if err != nil {
 		return err
 	}

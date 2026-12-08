@@ -158,6 +158,7 @@ Execute sequentially by default. Dependency waves describe prerequisites and do 
 | 5 | [Journeys, docs, and handoff evidence](task-05-acceptance-docs.md) | 01-04 | Integrated desktop/phone histories, public docs, truthful PR body |
 | 6 | [AI review remediation](task-06-review-remediation.md) | 01-05 | Verified inline/grouped findings, additive PR update and current-head review evidence |
 | 7 | [Recovery and tenant provisioning review fixes](task-07-review-edge-cases.md) | 06 | Dynamic candidate recovery, serialized first-admin provisioning and reproducible command records |
+| 8 | [Current main integration](task-08-main-integration.md) | 07 | Additive catalog merge, current operator membership and integrated verification |
 
 Implementation and local acceptance work for tasks 01–05 are complete under the explicit Ship request. Required broad commands were attempted; their failures, incomplete coverage, and affected-suite substitute evidence are recorded below and in task 05. The primary session owns integration and shared artifact updates.
 
@@ -205,3 +206,7 @@ The user authorized publication and planned/verified fixes after all AI reviews 
 Local review remediation and affected checks are complete in task 06, including full secrets/proxy race suites, SQLite/PostgreSQL conformance and actual child-process delivery on desktop/phone. This plan status describes local implementation scope. Delivery, thread disposition and new-head hosted reviews remain externally pending until verified; earlier full-suite gaps remain unchanged.
 
 The second completed AI review is scoped in task 07. Local task 06 evidence remains valid for unchanged paths; its hosted review found two additional edge cases and command-record corrections, which are now locally implemented and verified in task 07. New-head delivery and hosted review remain external follow-through.
+
+Current main advanced during review; task 08 records conflict resolution and compatibility verification against `6d1c5df7`. Earlier pinned-baseline results remain historical.
+
+Task 08 locally reconciles current main and verifies the integrated owner/race, upgrade/conformance and typecheck paths. Plan status describes local implementation scope; exact-head hosted review and maintainer CI remain external follow-through.

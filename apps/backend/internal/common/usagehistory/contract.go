@@ -100,7 +100,7 @@ type CollectionSessionWriter interface {
 // competing writes; completion and detachment share the caller's delete Tx.
 type Lifecycle interface {
 	AdmitUsageWriteTx(context.Context, *sqlx.Tx, string, string, string) error
-	PreserveTaskUsage(context.Context, string) error
+	PreserveTaskUsage(ctx context.Context, taskID, expectedWorkspaceID string) error
 	CompleteTaskUsageTx(context.Context, *sqlx.Tx, string) error
 	ReleaseTaskUsage(context.Context, string) error
 	PreserveSessionUsage(context.Context, string, string, string) error

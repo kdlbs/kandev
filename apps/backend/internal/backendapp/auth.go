@@ -277,6 +277,68 @@ func warnIfExposedWithoutAuth(cfg *config.Config, svc *auth.Service, log *logger
 		zap.Strings("binds", binds))
 }
 
+// wireExternalAgentTokenAccess gives Auth the current user's workspace guard
+// and name lookup without importing Tasks into the auth package.
+func wireExternalAgentTokenAccess(authSvc *auth.Service, taskSvc *taskservice.Service) {
+	if authSvc == nil || taskSvc == nil {
+		return
+	}
+	profileWorkspaceAccess := externalProfileWorkspaceAccess{tasks: taskSvc}
+	organizationAccess := externalProfileOrganizationAccess{}
+	authSvc.SetExternalWorkspaceAccess(&auth.ExternalWorkspaceAccess{
+		Authorize: func(ctx context.Context, workspaceID string, scope authz.Scope) error {
+			err := taskSvc.AuthorizeWorkspaceScope(ctx, workspaceID, scope)
+			if taskservice.IsForbidden(err) {
+				return auth.ErrExternalAgentWorkspaceForbidden
+			}
+			if errors.Is(err, repoerrors.ErrWorkspaceNotFound) {
+				return auth.ErrExternalAgentWorkspaceNotFound
+			}
+			return err
+		},
+		Lookup: func(ctx context.Context, workspaceID string) (string, bool, error) {
+			workspace, err := taskSvc.GetWorkspace(ctx, workspaceID)
+			if err != nil {
+				if errors.Is(err, repoerrors.ErrWorkspaceNotFound) || taskservice.IsForbidden(err) {
+					return "", false, nil
+				}
+				return "", false, err
+			}
+			if workspace == nil {
+				return "", false, nil
+			}
+			return workspace.Name, true, nil
+		},
+		List: func(ctx context.Context) ([]auth.ExternalWorkspace, error) {
+			workspaces, err := taskSvc.ListWorkspacesWithAccessErrors(ctx)
+			if err != nil {
+				return nil, err
+			}
+			result := make([]auth.ExternalWorkspace, 0, len(workspaces))
+			for _, workspace := range workspaces {
+				if workspace == nil {
+					continue
+				}
+				result = append(result, auth.ExternalWorkspace{ID: workspace.ID, Name: workspace.Name})
+			}
+			return result, nil
+		},
+		OfficeWorkspace: func(ctx context.Context, workspaceID string) (bool, error) {
+			office, err := profileWorkspaceAccess.IsOfficeWorkspace(ctx, workspaceID)
+			if errors.Is(err, repoerrors.ErrWorkspaceNotFound) {
+				return false, nil
+			}
+			return office, err
+		},
+		AuthorizeOrganization: func(ctx context.Context, scope authz.Scope) error {
+			if err := organizationAccess.AuthorizeOrganization(ctx, scope); err != nil {
+				return auth.ErrExternalAgentWorkspaceForbidden
+			}
+			return nil
+		},
+	})
+}
+
 func wireExecutorAdmission(authSvc *auth.Service, taskSvc *taskservice.Service, manager interface {
 	SetExecutorAdmission(func(context.Context, string, string, string) (context.Context, error))
 }) {

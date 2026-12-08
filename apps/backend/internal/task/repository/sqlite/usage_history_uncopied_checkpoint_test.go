@@ -30,7 +30,7 @@ func runUncopiedNativeCompletedCheckpoint(t *testing.T, postgres bool) {
 			if prune {
 				require.Error(t, f.history.PreserveSessionUsage(context.Background(), f.proof.TaskID, f.session.ID, f.session.QueueIncarnationID))
 			} else {
-				require.Error(t, f.history.PreserveTaskUsage(context.Background(), f.proof.TaskID))
+				require.Error(t, f.history.PreserveTaskUsage(context.Background(), f.proof.TaskID, ""))
 			}
 			_, err := f.db.Exec(`UPDATE usage_preservation_cursors SET last_key = high_water, complete = 1`)
 			require.NoError(t, err)

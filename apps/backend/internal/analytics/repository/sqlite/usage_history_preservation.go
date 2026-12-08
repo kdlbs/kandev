@@ -14,7 +14,10 @@ import (
 	"github.com/kandev/kandev/internal/db/dialect"
 )
 
-func (r *Repository) beginUsagePreservation(ctx context.Context, taskID, sessionID string) (usagePreservationTarget, error) {
+func (r *Repository) beginUsagePreservation(
+	ctx context.Context,
+	taskID, sessionID, expectedWorkspaceID string,
+) (usagePreservationTarget, error) {
 	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return usagePreservationTarget{}, err
@@ -23,6 +26,9 @@ func (r *Repository) beginUsagePreservation(ctx context.Context, taskID, session
 	target, err := r.readTaskUsageTargetTx(ctx, tx, taskID, sessionID, true)
 	if err != nil {
 		return usagePreservationTarget{}, err
+	}
+	if expectedWorkspaceID != "" && target.WorkspaceID != expectedWorkspaceID {
+		return usagePreservationTarget{}, sql.ErrNoRows
 	}
 	if err := r.ensureUsageScopeWritableTx(ctx, tx, target.WorkspaceID, target.OrganizationID); err != nil {
 		return usagePreservationTarget{}, err

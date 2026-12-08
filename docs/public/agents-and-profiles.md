@@ -101,7 +101,7 @@ Provider support differs, and Kandev shows only what the connected runtime verif
 
 - **Claude ACP and native Codex** report job lifecycle and, for native Codex, supported job actions. Explicit controls appear only for an advertised capability.
 - **Codex ACP 2.8.0 and 2.9.0 with ACP v2 preview** report detached terminals and child sessions from live background snapshots when **Agent background work** is also enabled. Kandev retains available terminal output and exit status. This ACP adapter does not expose workload controls.
-- **OpenCode ACP** reports a detached shell launch with its native shell identity. With the optional integration plugin enabled on an eligible OpenCode v2 runtime (2.2.0 or later), Kandev can settle that job when the native shell exits. Without the plugin, or on any other runtime, the job stays inspectable and its later activity remains unknown. Neither path provides live output or process controls, and the original launch banner stays in the tool message.
+- **OpenCode ACP** reports a detached shell launch with its native shell identity. A confirmed launch enters History as **Unknown** immediately because the runtime cannot verify that the shell is still active; it does not count as a running job. With the optional integration plugin enabled on an eligible OpenCode v2 runtime (2.2.0 or later), Kandev can move that same job to its reported completed, failed, or interrupted outcome when the native shell exits. Without the plugin, or on any other runtime, the job stays inspectable and its later activity remains unknown. Neither path provides live output or process controls, and the original launch banner stays in the tool message.
 - **Cursor ACP** reports background subagents when the CLI supports child lifecycle notifications. A child appears in Active while it runs and moves to History when Cursor reports its outcome. Cursor can deliver the result in the original chat turn.
 - **Other ACP agents** keep their existing behavior when they do not report background lifecycle.
 
@@ -985,8 +985,11 @@ session and use its normal controls. Kandev resumes it when the session can run;
 the automatic session ceiling still applies unless you explicitly start,
 resume, or use Send Now on the session.
 
-Opening or refocusing a conversation parked by the ACP idle policy also uses
-automatic admission. With **Limit automatic sessions** enabled and capacity
+Opening or refocusing a conversation parked by the ACP idle policy normally uses
+automatic admission. [Agent Sandbox conversations](executors.md#run-tasks-with-agent-sandbox)
+stay parked on focus. Send a message to continue a waiting conversation.
+For a stopped or failed conversation, use **Resume** when that action is available.
+With **Limit automatic sessions** enabled and capacity
 full, it stays parked without a manual-override notice. A queued focus resume,
 including a completed conversation, retries when capacity is available and
 only while the same conversation remains idle-suspended. Explicit **Resume**

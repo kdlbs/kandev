@@ -432,6 +432,8 @@ func TestImproveKandevBootstrapOverlappingAttemptsConverge(t *testing.T) {
 func TestImproveKandevBootstrapColdOverlappingAttemptsConverge(t *testing.T) {
 	ts := NewOrchestratorTestServer(t)
 	t.Cleanup(ts.Close)
+	initialWorkspaces, err := ts.TaskSvc.ListWorkspaces(context.Background())
+	require.NoError(t, err)
 	repoPath := t.TempDir()
 	require.NoError(t, exec.Command("git", "init", repoPath).Run())
 	githubStarted := make(chan struct{}, 2)
@@ -443,11 +445,23 @@ func TestImproveKandevBootstrapColdOverlappingAttemptsConverge(t *testing.T) {
 		nil, nil, "test", ts.Logger)
 	t.Cleanup(func() { _ = handler.Stop() })
 	handler.SetManagedGitHubForkProber(pairedImproveKandevGitHub{started: githubStarted, release: githubRelease})
-	server := httptest.NewServer(newImproveKandevTestRouter(handler))
+	router := newImproveKandevTestRouter(handler)
+	server := httptest.NewServer(router)
 	t.Cleanup(server.Close)
 
-	firstJob, _ := postImproveKandevBootstrap(t, server.Client(), server.URL, true)
-	secondJob, _ := postImproveKandevBootstrap(t, server.Client(), server.URL, true)
+	var jobs [2]struct {
+		JobID string `json:"job_id"`
+	}
+	for i := range jobs {
+		request := httptest.NewRequest(http.MethodPost, "/api/v1/system/improve-kandev/bootstrap",
+			bytes.NewBufferString(`{"create_workspace":true,"async":true}`))
+		request.Header.Set("Content-Type", "application/json")
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, request)
+		require.Equal(t, http.StatusAccepted, response.Code, response.Body.String())
+		require.NoError(t, json.Unmarshal(response.Body.Bytes(), &jobs[i]))
+		require.NotEmpty(t, jobs[i].JobID)
+	}
 	for range 2 {
 		select {
 		case <-githubStarted:
@@ -465,8 +479,8 @@ func TestImproveKandevBootstrapColdOverlappingAttemptsConverge(t *testing.T) {
 	}
 	close(cloneRelease)
 
-	firstBody := waitForImproveKandevBootstrapStatus(t, server.Client(), server.URL, firstJob, http.StatusOK)
-	secondBody := waitForImproveKandevBootstrapStatus(t, server.Client(), server.URL, secondJob, http.StatusOK)
+	firstBody := waitForImproveKandevBootstrapStatus(t, server.Client(), server.URL, jobs[0].JobID, http.StatusOK)
+	secondBody := waitForImproveKandevBootstrapStatus(t, server.Client(), server.URL, jobs[1].JobID, http.StatusOK)
 	var first, second improvekandev.BootstrapResponse
 	require.NoError(t, json.Unmarshal(firstBody, &first))
 	require.NoError(t, json.Unmarshal(secondBody, &second))
@@ -477,6 +491,9 @@ func TestImproveKandevBootstrapColdOverlappingAttemptsConverge(t *testing.T) {
 	require.Equal(t, first.IssueWorkflowID, second.IssueWorkflowID)
 	require.NotEqual(t, first.BundleDir, second.BundleDir)
 
+	workspaces, err := ts.TaskSvc.ListWorkspaces(context.Background())
+	require.NoError(t, err)
+	require.Len(t, workspaces, len(initialWorkspaces)+1)
 	repositories, err := ts.TaskSvc.ListRepositories(context.Background(), first.WorkspaceID)
 	require.NoError(t, err)
 	require.Len(t, repositories, 1)

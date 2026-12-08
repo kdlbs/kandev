@@ -51,15 +51,18 @@ func (s *Service) SetOrgIdentityResolver(resolve func(context.Context, string) (
 
 func (s *Service) orgIdentity(ctx context.Context) (authn.Identity, error) {
 	identity, ok := authn.IdentityFromContext(ctx)
-	if !s.authenticationEnabled() || !ok || identity.UserID == "" || identity.Synthetic || identity.Instance {
+	if !s.authenticationEnabled() || !ok || identity.UserID == "" || identity.Synthetic {
 		return identity, ErrOrgSecretNotPermitted
 	}
 	if s.orgIdentityResolver != nil {
 		current, active := s.orgIdentityResolver(ctx, identity.UserID)
-		if !active || current.UserID != identity.UserID || current.Synthetic || current.Instance {
+		if !active || current.UserID != identity.UserID || current.Synthetic {
 			return identity, ErrOrgSecretNotPermitted
 		}
 		identity = current
+	}
+	if identity.Instance && identity.OrgID == "" {
+		return identity, ErrOrgSecretNotPermitted
 	}
 	if s.organizationsEnabled != nil && s.organizationsEnabled() && identity.OrgID == "" {
 		return identity, ErrOrgSecretNotPermitted

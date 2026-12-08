@@ -132,11 +132,14 @@ idempotent and preserve existing messages/subagent rows; test real repositories.
 
 ## Lifecycle and reconciliation
 
-A shared reducer in task service accepts typed observations routed through
-`streams.AgentEvent`, lifecycle event transport, and orchestrator event handling.
-Adapter normalization also retains current attestation semantics for the existing
-accounting tracker; deriving a UI row never fabricates attestation. Reuse that
-same observation's identity for both paths, with one application per consumer.
+Task service reduces typed `streams.AgentEvent` observations. Projection and
+accounting use the same adapter-supplied identity. Each applies an observation
+once. Attestation comes from the adapter. Deriving a UI row never creates it.
+
+The normalized-tool producer sets `WorkloadRunObservation.LaunchOnly`
+(`json:"-"`) for an unverified launch. Task service applies the
+[workload observation precedence](background-work-opencode.md#workload-observation-precedence)
+before it commits the projection.
 
 Each adapter observation carries immutable execution/connection generation,
 work/run identity, and source event cursor. Deduplicate exact replay. Replayed
@@ -191,17 +194,14 @@ lifecycle](subagent-provider-lifecycle.md). Browser disconnection alone does not
 provider disconnection. Session reset and deletion fence the incarnation before
 clearing client state. Late events cannot recreate it.
 
-Every process-ending path attempts settlement before a successor launches.
-Owned teardown passes the stopped execution ID. After successful stale-runtime
-cleanup, resume calls the orchestrator while holding the lifecycle fence.
-Idle reclaim settles after cleanup. All paths retain the liveness and
-retained-owner guards above.
+Teardown, stale-runtime cleanup, and idle reclaim attempt settlement before
+a successor launches. Owned teardown passes the stopped execution ID.
+Resume invokes settlement under the lifecycle fence after successful cleanup.
 
-Startup settlement follows lifecycle recovery and session reconciliation.
-Reconciliation may clear a recovered row's PID, making `RowProcessLiveness`
-unknown. Terminal row status alone does not prove process exit; after a verified
-no-process probe, it preserves stop evidence. Live or failed probes keep work
-open. Idle reclaim handles released runtimes without restart.
+Startup settlement follows runtime recovery and session reconciliation. After
+a verified stop, terminal row status preserves evidence if reconciliation
+clears the PID. Live or failed probes keep work open. Idle reclaim handles
+released runtimes without restart.
 
 An event handler never waits on the lifecycle lock because `agent.stopped` may
 be published by its owner. That owner settles before relaunch; otherwise a
@@ -399,9 +399,8 @@ Share selectors across viewports. Audit `totalCount` and `hasActiveWork`
 consumers before changing their meaning. Chip counts never control accounting,
 parked activity, prompt admission, or action eligibility.
 
-History placement never settles unknown records or changes their badge.
-Fresh evidence can return them to Active. No provider or persistence change is
-needed.
+History placement preserves the stored Unknown state and label. Fresh provider
+evidence can return an unknown run to Active.
 
 ### Composer and independent entry
 

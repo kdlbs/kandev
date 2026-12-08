@@ -98,7 +98,7 @@ func testOrgSecretPolicyMatrix(t *testing.T) {
 				}
 			}
 		}
-		for _, ctx := range []context.Context{context.Background(), orgContext(authn.RoleAdmin, "foreign"), authn.WithIdentity(context.Background(), authn.Identity{UserID: "admin", Role: authn.RoleAdmin, OrgID: "tenant", Instance: true}), authn.WithIdentity(context.Background(), authn.Identity{UserID: "admin", Role: authn.RoleAdmin, Synthetic: true})} {
+		for _, ctx := range []context.Context{context.Background(), orgContext(authn.RoleAdmin, "foreign"), authn.WithIdentity(context.Background(), authn.Identity{UserID: "admin", Role: authn.RoleAdmin, Instance: true}), authn.WithIdentity(context.Background(), authn.Identity{UserID: "admin", Role: authn.RoleAdmin, Synthetic: true})} {
 			if _, err := svc.ResolveOrgValue(ctx, WorkspaceSecretUse{ValidateOnly: true}, item.ID, "allowed"); err == nil {
 				t.Error("untrusted actor accepted")
 			}

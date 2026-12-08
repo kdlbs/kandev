@@ -5,11 +5,13 @@ import (
 	"errors"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/jmoiron/sqlx"
 	internaldb "github.com/kandev/kandev/internal/db"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository/hierarchy"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	wfmodels "github.com/kandev/kandev/internal/workflow/models"
 	"github.com/kandev/kandev/internal/workflow/stepentry"
 )
@@ -87,6 +89,60 @@ func TestTaskFieldUpdatesSQLiteCurrentRow(t *testing.T) {
 	_, err = b.UpdateTaskFieldsWithParentAdmission(ctx, "missing", models.TaskFieldUpdate{}, hierarchy.ValidateParent)
 	if !errors.Is(err, ErrTaskNotFound) {
 		t.Fatalf("missing cause: %v", err)
+	}
+}
+
+func TestTaskFieldUpdatesExternalWorkspaceAndVersionFence(t *testing.T) {
+	repo := newRepoForEntityTests(t)
+	ctx := context.Background()
+	if err := repo.CreateWorkspace(ctx, &models.Workspace{ID: "external-ws", Name: "External"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.CreateTask(ctx, &models.Task{ID: "external-task", WorkspaceID: "external-ws", Title: "Before"}); err != nil {
+		t.Fatal(err)
+	}
+	before, err := repo.GetTask(ctx, "external-task")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	title := "Rejected"
+	_, err = repo.UpdateTaskFieldsWithParentAdmission(ctx, before.ID, models.TaskFieldUpdate{
+		ExpectedWorkspaceID: "another-ws",
+		Title:               &title,
+	}, hierarchy.ValidateParent)
+	if !errors.Is(err, repoerrors.ErrTaskVersionConflict) {
+		t.Fatalf("workspace mismatch error = %v, want task version conflict", err)
+	}
+
+	stale := before.UpdatedAt.Add(-time.Second)
+	_, err = repo.UpdateTaskFieldsWithParentAdmission(ctx, before.ID, models.TaskFieldUpdate{
+		ExpectedWorkspaceID: before.WorkspaceID,
+		ExpectedUpdatedAt:   &stale,
+		Title:               &title,
+	}, hierarchy.ValidateParent)
+	if !errors.Is(err, repoerrors.ErrTaskVersionConflict) {
+		t.Fatalf("stale version error = %v, want task version conflict", err)
+	}
+
+	currentTitle := "Accepted"
+	if _, err := repo.UpdateTaskFieldsWithParentAdmission(ctx, before.ID, models.TaskFieldUpdate{
+		ExpectedWorkspaceID: before.WorkspaceID,
+		ExpectedUpdatedAt:   &before.UpdatedAt,
+		Title:               &currentTitle,
+	}, hierarchy.ValidateParent); err != nil {
+		t.Fatalf("current version update: %v", err)
+	}
+
+	browserTitle := "Browser update"
+	if _, err := repo.UpdateTaskFieldsWithParentAdmission(ctx, before.ID, models.TaskFieldUpdate{
+		Title: &browserTitle,
+	}, hierarchy.ValidateParent); err != nil {
+		t.Fatalf("unfenced browser update: %v", err)
+	}
+	after, err := repo.GetTask(ctx, before.ID)
+	if err != nil || after.Title != browserTitle {
+		t.Fatalf("final task = %+v, error = %v", after, err)
 	}
 }
 
