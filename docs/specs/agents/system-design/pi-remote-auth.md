@@ -42,9 +42,10 @@ file as it is.
 
 ## Bundle lifecycle
 
-Fresh provisioning and environment reset copy the selected `pi.config` files.
-A warm reconnect refreshes credentials and session environment values, but it
-does not upload the bundle again. The session home can outlive an agentctl
+Fresh provisioning and environment reset copy the `pi.config` files selected
+in the authorized executor profile. A warm reconnect refreshes credentials and
+session environment values, but it does not upload the bundle again. The
+session home can outlive an agentctl
 instance, so a missing instance does not prove that the home is fresh. This
 keeps remote edits to Pi settings and models across reconnects.
 
