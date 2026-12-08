@@ -125,6 +125,18 @@ Ties at batch boundaries are not skipped. No full-backlog copy is added to
 ordinary admission. The target retains its ID/position, uses the later queued
 time, and receives content/context through the unchanged compatibility helper.
 
+### Per-admission provenance
+
+Compatibility compares metadata after removing keys that identify one
+admission rather than describe the message: entity references, context files,
+`queue_admission_ids`, `admission_reason`, and the agent send identity
+`send_operation_id` (`models.MetaKeySendOperationID`). Each send carries a
+distinct `send_operation_id` when the caller supplies `operation_id`, so
+comparing it would make every identified same-sender message incompatible.
+A fold keeps the target's `send_operation_id`. Each operation record's
+`queued_entry_id` names the surviving entry because admission returns the
+target, so the record remains the per-operation link.
+
 ## Compaction pass
 
 `compactSessionQueueTx` and `compactSessionQueueLocked` run the same FIFO pass

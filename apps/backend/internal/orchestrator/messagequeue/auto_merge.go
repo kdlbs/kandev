@@ -7,6 +7,7 @@ import (
 
 	"github.com/kandev/kandev/internal/entityrefs"
 	"github.com/kandev/kandev/internal/messageconstraints"
+	"github.com/kandev/kandev/internal/task/models"
 	apiv1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
@@ -89,7 +90,8 @@ func comparableAutoMetadata(metadata map[string]interface{}) ([]byte, bool) {
 	comparable := make(map[string]interface{}, len(metadata))
 	for key, value := range metadata {
 		if key == MetadataEntityReferences || key == MetadataContextFiles ||
-			key == MetadataQueueAdmissionIDs || key == MetadataAdmissionReason {
+			key == MetadataQueueAdmissionIDs || key == MetadataAdmissionReason ||
+			key == models.MetaKeySendOperationID {
 			continue
 		}
 		comparable[key] = value
