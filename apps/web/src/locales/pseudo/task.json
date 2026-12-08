@@ -2549,6 +2549,8 @@
   "restoreReadOnlyWorkspace": "Ŕēśţōŕē ŕēàď-ōńĺŷ ŵōŕķśƥàćē",
   "workspaceRestoreUnavailable": "Ŵōŕķśƥàćē ŕēśţōŕē ĩś ũńàvàĩĺàƀĺē ŕĩĝĥţ ńōŵ.",
   "sessionRecoveryGuardInProgress": "Ķàńďēv ĩś ćĥēćķĩńĝ ţĥē àĝēńţ àƒţēŕ à ŕēśţàŕţ. Ŵàĩţ ƒōŕ ţĥĩś ćĥēćķ ţō ƒĩńĩśĥ ƀēƒōŕē ŕēśũḿĩńĝ.",
+  "sessionRecoveryGuardPluginUnavailable": "Ţĥē ēxēćũţōŕ ƥĺũĝĩń ŵàś ũńàvàĩĺàƀĺē ďũŕĩńĝ ŕēćōvēŕŷ. Ķàńďēv ŵĩĺĺ ŕēţŕŷ.",
+  "sessionRecoveryGuardRecoveryFailed": "Ţĥē ĺàśţ ŕēćōvēŕŷ àţţēḿƥţ ƒàĩĺēď. Ķàńďēv ŵĩĺĺ ŕēţŕŷ.",
   "sessionRecoveryGuardUnstoppable": "Ţĥĩś śēśśĩōń'ś ƥŕēvĩōũś àĝēńţ ƥŕōćēśś ćōũĺďń'ţ ƀē śţōƥƥēď àƒţēŕ ţĥē ƀàćķēńď ŕēśţàŕţēď. Ŕēśţàŕţ ţĥē ƀàćķēńď ţō ćĺēàŕ ţĥĩś, ţĥēń ţŕŷ àĝàĩń.",
   "sessionStatusGenerating": "Ĝēńēŕàţĩńĝ",
   "branchDisabledLocalExecutor": "Ţĥē ĺōćàĺ ēxēćũţōŕ ũśēś ŷōũŕ ŕēƥōśĩţōŕŷ'ś ćũŕŕēńţ ćĥēćķōũţ, śō ţĥē ƀŕàńćĥ ćàń'ţ ćĥàńĝē ĥēŕē. Ţōĝĝĺē 'Ƒōŕķ à ńēŵ ƀŕàńćĥ' ţō ƥĩćķ à ďĩƒƒēŕēńţ ƀàśē.",
@@ -3469,5 +3471,16 @@
   "workspaceMoveErrorInvalid": "Ţĥē ḿōvē ŕēqũēśţ ŵàś ńōţ àććēƥţēď.",
   "workspaceMoveRestoreUnverifiable": "À ḿōvē ƒŕōḿ ƀēƒōŕē ţĥĩś ƥàĝē ŵàś ŕēĺōàďēď ćàńńōţ ƀē ćĥēćķēď ƒŕōḿ ţĥĩś ƀŕōŵśēŕ. Ţĥĩś ďōēś ńōţ ḿēàń ĩţ ƒàĩĺēď; ćĥēćķ ţĥē ţàśķ'ś ćũŕŕēńţ ƥĺàćēḿēńţ.",
   "workspaceMoveStorageUnavailable": "Ţĥĩś ţàƀ ćàńńōţ śàvē à ḿōvē ŕēćōŕď, śō ḿōvēś àŕē ţũŕńēď ōƒƒ ĥēŕē. Àĺĺōŵ śĩţē ďàţà ōŕ ƒŕēē ũƥ śţōŕàĝē ƒōŕ ţĥĩś śĩţē, ţĥēń ŕēĺōàď ţĥē ƥàĝē.",
-  "repositorySelectionInsecureHTTP": "Ţĥĩś ƥĺũĝĩń ŕēƥōśĩţōŕŷ ŕēɋũĩŕēś ĤŢŢƥŚ. Ēńàƀĺē ĩńśēćũŕē ĤŢŢƥ ƒōŕ ţĥē ƥĺũĝĩń ĩń Śēţţĩńĝś > Ƥĺũĝĩńś ţō àĺĺōŵ ĩţ."
+  "repositorySelectionInsecureHTTP": "Ţĥĩś ƥĺũĝĩń ŕēƥōśĩţōŕŷ ŕēqũĩŕēś ĤŢŢƤŚ. Ēńàƀĺē ĩńśēćũŕē ĤŢŢƤ ƒōŕ ţĥē ƥĺũĝĩń ĩń Śēţţĩńĝś > Ƥĺũĝĩńś ţō àĺĺōŵ ĩţ.",
+  "commentRunAwaitingActivity": "Ŵàĩţĩńĝ ƒōŕ àĝēńţ àćţĩvĩţŷ",
+  "commentRunDetailsUnavailable": "Ćōũĺď ńōţ ĺōàď ŕũń ďēţàĩĺś.",
+  "commentRunDisconnected": "Ĺĩvē ũƥďàţēś ďĩśćōńńēćţēď",
+  "commentRunLastActivity": "Ĺàśţ àćţĩvĩţŷ {{age}}",
+  "commentRunNoEvents": "Ķàńďēv ĥàś ńōţ ŕēćōŕďēď àćţĩvĩţŷ ƒōŕ ţĥĩś ŕũń ŷēţ.",
+  "commentRunClaimed": "Ŕũń ćĺàĩḿēď",
+  "commentRunLaunchRequested": "Àĝēńţ ĺàũńćĥ ŕēqũēśţēď",
+  "commentRunActionRecorded": "Àĝēńţ àćţĩōń ŕēćōŕďēď",
+  "commentRunTurnRecorded": "Àĝēńţ ŕēƥĺŷ ŕēćōŕďēď",
+  "commentRunWaitingForWorkspace": "Ŵàĩţĩńĝ ƒōŕ ŵōŕķśƥàćē",
+  "commentRunView": "Vĩēŵ ŕũń"
 }

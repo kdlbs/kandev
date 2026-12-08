@@ -26,16 +26,19 @@ Executors retains compute authorization and credential provisioning.
 The [evidence record](../../../plans/claude-profile-admission/evidence.md) pins the investigation to source and upstream heads.
 The [proposed decision](../../../decisions/2026-11-08-profile-auth-admission-evidence.md) records the credential-proof alternatives.
 
-## Current mismatch
+## Mode and admission
 
-`backendapp.taskAgentExecutorCompatibilityValidator` receives the concrete agent profile but passes only the executor profile to `validateRemoteAgentCredentials`.
-The latter accepts selected file IDs or nonempty `remote_auth_secrets` IDs.
-It neither reads profile environment entries nor verifies secret usability.
-`ClaudeACP.RemoteAuth()` currently advertises only `CLAUDE_CODE_OAUTH_TOKEN`.
+The backend compatibility validator supplies both profiles to
+`remoteauth.ValidateCredentialAdmission`. Apply the same effective agent auth
+mode here and at launch.
+[Executor profile mode rules](../../executors/system-design/remote-agent-credentials.md#auth-mode-binding-scope-and-migration)
+define the source and defaults.
 
-Launch already resolves profile environment entries through `environment.Resolve` and lifecycle's scoped secret store.
-`sshRemoteAgentEnv` forwards an explicitly resolved `ANTHROPIC_API_KEY`.
-Thus a working API-key launch can fail the earlier workflow compatibility check.
+If the mode is `executor`, the destination owns provider authentication.
+Skip the controller's provider credential proof, including for agent families
+with no catalog entry. Executor ownership, profile eligibility, and
+cancellation checks still apply. If the mode is `managed`, use the
+configured-route proof described here.
 
 ## Catalog and effective settings
 
@@ -49,18 +52,23 @@ Wire `secrets.NewUserVisibleStore(repos.Secrets)` at construction in `backendapp
 Do not use the raw store, a host credential manager, or a process environment lookup as admission evidence.
 
 Reuse `runtime/environment.Definition`, `Validate`, and `Resolve` for the selected profiles' environment declarations.
-Preserve `OriginAgentProfile` and `OriginExecutorProfile`, including existing tier precedence and secret-conflict vetoes.
+Keep the source origins and secret-conflict vetoes. Use the shared managed
+provider precedence rule in both admission and launch.
 Do not compare decrypted values to resolve conflicting secret IDs.
 Reuse profile entry shape rules: valid keys, no duplicate keys, and no simultaneous literal and secret value.
 Extract a small shared validator only where existing private validation prevents reuse.
 
-Decode `remote_credentials` and `remote_auth_secrets` before accepting any route.
+For managed proof, decode `remote_credentials` and `remote_auth_secrets`
+before accepting a catalog route.
 Malformed JSON, incorrect value types, and malformed selected-family method references fail closed.
 An unknown method never supplies positive evidence. Unrelated agent methods remain unrelated to the selected family's authentication proof.
 Null or empty secret selections are unconfigured, not valid credentials.
 
-Validate Global scope through `secrets.ValidateGlobalReference` on the user-visible store.
-Resolve through that store's scoped Global reveal path to establish a nonempty usable value.
+Validate Global profile environment references through
+`secrets.ValidateGlobalReference` on the user-visible store. Use its scoped
+Global reveal path. For a selected `remote_auth_secrets` method, validate the
+stored `secrets.SecretScope`. For `ScopeWorkspace`, use the scoped read and
+reveal paths with the task's authorized workspace ID.
 The same store already enforces internal-ID containment and caller visibility.
 A store read or decrypt failure becomes a sanitized validation failure.
 Do not introduce an ID-presence fallback when the store or actor is unavailable.
@@ -134,8 +142,8 @@ Keep local/worktree behavior, dynamic-profile gating, virtual-agent rejection, a
 Shared catalog tests cover other providers. Real provisioning evidence in this package is limited to the SSH route.
 Do not claim Docker, Kubernetes, Sprites, or plugin runtime authentication parity from an SSH test.
 
-Previously accepted bogus or inaccessible executor secret IDs will now fail admission.
-That tightening is intentional. There is no database migration or profile rewrite.
+Invalid or inaccessible selected bindings fail managed admission.
+The profile keeps its existing credential references.
 Provider-side revocation cannot be detected through a local secret read.
 Provider authentication failures remain execution-time errors and must not trigger a model/provider fallback.
 
@@ -147,7 +155,7 @@ Existing `remote-credentials-card.tsx` state preserves the two independent metho
 No new page, picker, sharing control, or automatic credential selection is required.
 
 Use the existing inline accordion on desktop and phone.
-The closest shipped exemplar is that accordion's multiple-env-method rendering and `mobile-ssh-profile-connection-link.spec.ts` settings navigation.
+The closest shipped exemplar is that accordion's multiple-env-method rendering and `mobile-ssh-connection-migration.spec.ts` settings navigation.
 The profile page remains the only vertical scroll owner. Existing secret pickers retain focus return and dismissal.
 Phone actions need 44px targets and no horizontal overflow. Desktop keeps the current compact controls.
 The plan's UI-01 sketch covers only the added method row.

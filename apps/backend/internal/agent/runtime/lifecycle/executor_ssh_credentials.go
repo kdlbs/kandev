@@ -37,15 +37,15 @@ func (r *SSHExecutor) uploadCredentials(
 	platform SSHRemotePlatform,
 ) error {
 	catalog := r.buildRemoteAuthCatalog()
-	if err := r.resolveAuthSecrets(ctx, req, catalog); err != nil {
-		return err
-	}
-
+	suppressCredentials := suppressDirectProviderCredentials(req)
 	var fileMethods []remoteauth.Method
-	if credsJSON := getMetadataString(req.Metadata, "remote_credentials"); credsJSON != "" {
-		var selectedMethodIDs []string
-		if err := json.Unmarshal([]byte(credsJSON), &selectedMethodIDs); err != nil {
-			return fmt.Errorf("failed to parse remote_credentials: %w", err)
+	if !suppressCredentials {
+		if err := r.resolveAuthSecrets(ctx, req, catalog); err != nil {
+			return err
+		}
+		selectedMethodIDs, err := selectedCredentialFiles(req)
+		if err != nil {
+			return err
 		}
 		selectedMethodIDs = r.resolveGHToken(selectedMethodIDs)
 		fileMethods = selectFileMethods(catalog, selectedMethodIDs, r.logger)
@@ -60,7 +60,9 @@ func (r *SSHExecutor) uploadCredentials(
 	if err != nil {
 		return err
 	}
-	r.runAuthSetupScripts(ctx, client, req, catalog, platform)
+	if !suppressCredentials {
+		r.runAuthSetupScripts(ctx, client, req, catalog, platform)
+	}
 	var uploadErr error
 	if len(fileMethods) > 0 {
 		uploadErr = UploadCredentialFiles(ctx, uploader, fileMethods, homeDir, r.logger)
@@ -166,28 +168,39 @@ func (r *SSHExecutor) resolveAuthSecrets(
 	req *ExecutorCreateRequest,
 	catalog remoteauth.Catalog,
 ) error {
-	authSecretsJSON := getMetadataString(req.Metadata, "remote_auth_secrets")
+	authSecretsJSON := ""
+	if req.ExecutorProfileResolved {
+		authSecretsJSON = req.ExecutorProfileConfig["remote_auth_secrets"]
+	} else {
+		authSecretsJSON = getMetadataString(req.Metadata, "remote_auth_secrets")
+	}
 	if authSecretsJSON == "" {
 		return nil
 	}
-	var authSecrets map[string]string
+	var authSecrets map[string]*string
 	if err := json.Unmarshal([]byte(authSecretsJSON), &authSecrets); err != nil {
 		return fmt.Errorf("parse remote_auth_secrets: %w", err)
 	}
 	for methodID, secretID := range authSecrets {
-		if secretID == "" {
+		if secretID == nil || *secretID == "" {
 			continue
 		}
 		method, ok := catalog.FindMethod(methodID)
 		if !ok || method.Type != authMethodTypeEnv || method.EnvVar == "" {
 			continue
 		}
-		value, err := revealGlobalSecret(ctx, r.secretStore, secretID)
+		if req.Env[method.EnvVar] != "" {
+			continue
+		}
+		value, err := revealSelectedAuthSecret(ctx, r.secretStore, *secretID, req.WorkspaceID, method.EnvVar)
 		if err != nil {
-			return fmt.Errorf("resolve selected authentication secret for %s: %w", method.EnvVar, err)
+			if methodID == gitHubCLIEnvMethodID {
+				return fmt.Errorf("resolve selected GitHub CLI secret: %w", err)
+			}
+			return fmt.Errorf("%w: secret for %s", ErrSelectedAuthUnavailable, method.EnvVar)
 		}
 		if value == "" || strings.Contains(value, "\x00") {
-			return fmt.Errorf("selected authentication secret for %s is empty or invalid", method.EnvVar)
+			return fmt.Errorf("%w: secret for %s is empty or invalid", ErrSelectedAuthUnavailable, method.EnvVar)
 		}
 		if req.Env == nil {
 			req.Env = make(map[string]string)

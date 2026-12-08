@@ -140,6 +140,7 @@ func seedCompletionExclusions(f *completionFixture, completed time.Time) {
 	f.t.Helper()
 	for _, task := range []*taskmodels.Task{
 		{ID: "ephemeral", WorkspaceID: "main", IsEphemeral: true},
+		{ID: "chat", WorkspaceID: "main", Origin: taskmodels.TaskOriginOfficeAgentChat},
 		{ID: "automation", WorkspaceID: "main", Origin: taskmodels.TaskOriginAutomationRun},
 		{ID: "other-task", WorkspaceID: "other"},
 	} {

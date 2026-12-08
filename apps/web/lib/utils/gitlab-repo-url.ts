@@ -1,8 +1,106 @@
+import type { GitLabStatus } from "@/lib/types/gitlab";
+
 export type ParsedGitLabProjectUrl = {
   projectPath: string;
   branch?: string;
   path?: string;
 };
+
+export type GitLabProjectMatch = {
+  projectPath: string;
+  origin: string;
+};
+
+type NormalizedGitLabLocator = {
+  origin: string;
+  url: URL;
+};
+
+const PUBLIC_GITLAB_ORIGIN = "https://gitlab.com";
+
+/**
+ * Returns the workspace's configured GitLab origin when its connection can own
+ * self-managed repository URLs. `none` means the workspace has no connection.
+ * The public GitLab origin keeps the existing public paste route.
+ */
+export function configuredGitLabOrigin(
+  status: GitLabStatus | null | undefined,
+): string | undefined {
+  const host = status?.host?.trim();
+  if (!host || !status?.auth_method || status.auth_method === "none") return undefined;
+  if (normalizeGitLabHTTPOrigin(host)?.origin === PUBLIC_GITLAB_ORIGIN) return undefined;
+  return host;
+}
+
+/**
+ * Matches a pasted project locator against the workspace's configured
+ * self-managed GitLab origin. Scheme, host, and explicit port must agree; a
+ * locator without a scheme is treated as an HTTPS address-bar paste. The
+ * authority is compared as written because URL parsing drops explicit default
+ * ports, while the server compares the configured origin with its port
+ * spelling. The project path is parsed from the same absolute locator so a
+ * query, fragment, or single-label authority cannot leak into the path.
+ */
+export function matchGitLabProjectURL(
+  input: string,
+  configuredHost: string | null | undefined,
+): GitLabProjectMatch | null {
+  const configured = normalizeGitLabHTTPOrigin(configuredHost);
+  const candidate = normalizeGitLabHTTPOrigin(input);
+  if (!configured || !candidate || configured.origin === PUBLIC_GITLAB_ORIGIN) return null;
+  if (configured.origin !== candidate.origin) return null;
+  const parsed = parseGitLabProjectUrl(candidate.url.toString());
+  if (!parsed || !parsed.projectPath.includes("/")) return null;
+  return { projectPath: parsed.projectPath, origin: configured.origin };
+}
+
+function normalizeGitLabHTTPOrigin(
+  value: string | null | undefined,
+): NormalizedGitLabLocator | null {
+  const raw = value?.trim();
+  if (!raw) return null;
+  const candidate = /^[a-z][a-z\d+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`;
+  let url: URL;
+  try {
+    url = new URL(candidate);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+  if (url.username || url.password) return null;
+  const authority = candidate.slice(candidate.indexOf("://") + 3).split(/[/?#]/, 1)[0] ?? "";
+  const host = authorityHost(authority);
+  const port = explicitAuthorityPort(authority);
+  if (!host || port === null) return null;
+  return {
+    origin: `${url.protocol}//${host}${port ? `:${port}` : ""}`,
+    url,
+  };
+}
+
+function authorityHost(authority: string): string | null {
+  if (authority.startsWith("[")) {
+    const closing = authority.indexOf("]");
+    return closing === -1 ? null : authority.slice(0, closing + 1).toLowerCase();
+  }
+  const separator = authority.lastIndexOf(":");
+  const host = separator === -1 ? authority : authority.slice(0, separator);
+  return host ? host.toLowerCase() : null;
+}
+
+function explicitAuthorityPort(authority: string): string | null {
+  if (authority.startsWith("[")) {
+    const closing = authority.indexOf("]");
+    if (closing === -1) return null;
+    const rest = authority.slice(closing + 1);
+    if (!rest) return "";
+    if (!rest.startsWith(":")) return null;
+    return rest.slice(1) || null;
+  }
+  const separator = authority.lastIndexOf(":");
+  if (separator === -1) return "";
+  return authority.slice(separator + 1) || null;
+}
 
 // GitLab has no fixed host (self-managed instances are common) and workflow
 // sync deliberately stores no host of its own — the workspace's configured

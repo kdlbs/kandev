@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 
+	"github.com/kandev/kandev/internal/agent/agents"
 	agentsettingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/events/bus"
@@ -86,6 +87,12 @@ func (a agentConversationSessionAdapter) UpdateTaskSession(ctx context.Context, 
 	return a.repo.UpdateTaskSession(ctx, session)
 }
 
+// agentConversationAgentRegistry is the narrow agent-registry read used to
+// resolve a profile's concrete adapter capabilities.
+type agentConversationAgentRegistry interface {
+	Get(id string) (agents.Agent, bool)
+}
+
 // agentConversationProfileAdapter wraps the agent settings repository to
 // satisfy the narrow agentConversationProfileRepo interface Ensure uses to
 // validate a plugin-configured agent profile before creating (or repairing)
@@ -95,7 +102,9 @@ func (a agentConversationSessionAdapter) UpdateTaskSession(ctx context.Context, 
 type agentConversationProfileAdapter struct {
 	repo interface {
 		GetAgentProfile(ctx context.Context, id string) (*agentsettingsmodels.AgentProfile, error)
+		GetAgent(ctx context.Context, id string) (*agentsettingsmodels.Agent, error)
 	}
+	registry agentConversationAgentRegistry
 }
 
 func (a agentConversationProfileAdapter) GetProfile(ctx context.Context, profileID string) (taskservice.AgentConversationProfileInfo, bool, error) {
@@ -109,7 +118,39 @@ func (a agentConversationProfileAdapter) GetProfile(ctx context.Context, profile
 	if profile == nil {
 		return taskservice.AgentConversationProfileInfo{}, false, nil
 	}
-	return taskservice.AgentConversationProfileInfo{Enabled: profile.Enabled}, true, nil
+	info := taskservice.AgentConversationProfileInfo{Enabled: profile.Enabled}
+	supported, err := a.supportsManagedToolPolicy(ctx, profile.AgentID)
+	if err != nil {
+		return taskservice.AgentConversationProfileInfo{}, false, err
+	}
+	info.SupportsManagedToolPolicy = supported
+	return info, true, nil
+}
+
+// supportsManagedToolPolicy resolves the profile's concrete agent row and
+// registry entry. AgentProfile.AgentID is the settings row ID, while the
+// registry is keyed by the agent's Name. Dynamic routing, an unknown agent, or
+// a registry miss cannot guarantee one provider, so each is unsupported.
+func (a agentConversationProfileAdapter) supportsManagedToolPolicy(ctx context.Context, agentID string) (bool, error) {
+	if agentID == "" || a.registry == nil {
+		return false, nil
+	}
+	agentRow, err := a.repo.GetAgent(ctx, agentID)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && agentRow == nil) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if agentRow.Name == "" || agentRow.Name == agents.DynamicAgentID {
+		return false, nil
+	}
+	registered, ok := a.registry.Get(agentRow.Name)
+	if !ok || registered == nil {
+		return false, nil
+	}
+	runtime := registered.Runtime()
+	return runtime != nil && runtime.SupportsManagedToolPolicy, nil
 }
 
 // agentConversationStateStoreAdapter wraps the plugin_state SQLite store
@@ -182,14 +223,16 @@ func NewAgentConversationService(
 	},
 	profileRepo interface {
 		GetAgentProfile(ctx context.Context, id string) (*agentsettingsmodels.AgentProfile, error)
+		GetAgent(ctx context.Context, id string) (*agentsettingsmodels.Agent, error)
 	},
+	agentRegistry agentConversationAgentRegistry,
 	stateStore *state.Store,
 	eventBus bus.EventBus,
 ) *taskservice.AgentConversationService {
 	return taskservice.NewAgentConversationService(
 		agentConversationTaskAdapter{repo: taskRepo},
 		agentConversationSessionAdapter{repo: taskRepo},
-		agentConversationProfileAdapter{repo: profileRepo},
+		agentConversationProfileAdapter{repo: profileRepo, registry: agentRegistry},
 		agentConversationStateStoreAdapter{store: stateStore},
 		eventBus,
 	)

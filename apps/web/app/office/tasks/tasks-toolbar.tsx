@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { IconPlus, IconSearch, IconList, IconColumns3, IconListTree } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
+import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import { Input } from "@kandev/ui/input";
 import { Separator } from "@kandev/ui/separator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
@@ -19,6 +20,8 @@ import { TaskFilters } from "./task-filters";
 import { TaskSort } from "./task-sort";
 import { TaskGroup } from "./task-group";
 import { useTranslation } from "react-i18next";
+
+const VIEW_BUTTON_CLASS = controlSizingClassName("icon", "cursor-pointer");
 
 type IssuesToolbarProps = {
   viewMode: TaskViewMode;
@@ -58,7 +61,7 @@ function ViewModeToggles({
           <Button
             variant={viewMode === "list" ? "secondary" : "ghost"}
             size="icon-sm"
-            className="cursor-pointer"
+            className={VIEW_BUTTON_CLASS}
             onClick={() => onViewModeChange("list")}
           >
             <IconList className="h-4 w-4" />
@@ -72,7 +75,7 @@ function ViewModeToggles({
             data-testid="task-view-board"
             variant={viewMode === "board" ? "secondary" : "ghost"}
             size="icon-sm"
-            className="cursor-pointer"
+            className={VIEW_BUTTON_CLASS}
             onClick={() => onViewModeChange("board")}
           >
             <IconColumns3 className="h-4 w-4" />
@@ -87,7 +90,7 @@ function ViewModeToggles({
             <Button
               variant={nestingEnabled ? "secondary" : "ghost"}
               size="icon-sm"
-              className="cursor-pointer"
+              className={VIEW_BUTTON_CLASS}
               onClick={onToggleNesting}
             >
               <IconListTree className="h-4 w-4" />
@@ -139,21 +142,21 @@ export function TasksToolbar({
   }, []);
 
   return (
-    <div className="flex items-center gap-2">
-      <Button className="cursor-pointer" onClick={onNewIssue}>
+    <div className="flex flex-wrap items-center gap-2 md:flex-nowrap">
+      <Button className={controlSizingClassName("standard", "cursor-pointer")} onClick={onNewIssue}>
         <IconPlus className="h-4 w-4 mr-1" />
         {t("office:newTask")}
       </Button>
-      <div className="relative flex-1 max-w-[300px]">
+      <div className="relative order-2 w-full min-w-0 md:order-none md:w-auto md:max-w-[300px] md:flex-1">
         <IconSearch className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
         <Input
           placeholder={t("office:searchTasks")}
-          className="pl-8"
+          className={controlSizingClassName("standard", "pl-8")}
           value={searchValue}
           onChange={handleSearchInput}
         />
       </div>
-      <Label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none">
+      <Label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none max-md:min-h-[44px] [@media(any-pointer:coarse)]:min-h-[44px]">
         <Checkbox
           checked={showSystem}
           onCheckedChange={(v) => onShowSystemChange(v === true)}
@@ -161,7 +164,7 @@ export function TasksToolbar({
         />
         {t("office:showSystemTasks")}
       </Label>
-      <div className="ml-auto flex items-center gap-1">
+      <div className="order-3 flex w-full flex-wrap items-center gap-1 md:order-none md:ml-auto md:w-auto md:flex-nowrap">
         <ViewModeToggles
           viewMode={viewMode}
           nestingEnabled={nestingEnabled}
@@ -175,7 +178,7 @@ export function TasksToolbar({
           onFieldChange={onSortFieldChange}
           onDirChange={onSortDirChange}
         />
-        <TaskGroup groupBy={groupBy} onGroupByChange={onGroupByChange} />
+        {viewMode === "list" && <TaskGroup groupBy={groupBy} onGroupByChange={onGroupByChange} />}
       </div>
     </div>
   );

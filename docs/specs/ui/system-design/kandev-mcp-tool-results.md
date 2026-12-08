@@ -21,7 +21,7 @@ then identifies the renderer and selects one usable payload from that result.
 
 | Requirement | Design section |
 | --- | --- |
-| `REQ-UI-KANDEV-MCP-TOOL-RESULTS-001` | [Result selection](#result-selection), [Responsive behavior](#responsive-behavior) |
+| `REQ-UI-KANDEV-MCP-TOOL-RESULTS-001` | [Result selection](#result-selection), [Discovery list summaries](#discovery-list-summaries), [Responsive behavior](#responsive-behavior) |
 
 The Agents-owned
 [native rich-output contract](../../agents/requirements/agent-rich-output.md)
@@ -130,6 +130,26 @@ the observed Codex message, supported serialized formats, and negative controls.
 An explicit null structured value means that no structured result exists. It
 must not suppress a valid text fallback.
 
+### Discovery list summaries
+
+`ListAgentsRenderer`, `ListWorkspacesRenderer`, and `ListWorkflowsRenderer`
+read the count from the selected payload. A non-negative safe integer `total`
+takes precedence. If the total is absent or invalid, use the length of the
+corresponding `agents`, `workspaces`, or `workflows` array. An empty array
+supplies zero. If both sources are unavailable, the count is unknown.
+
+`KandevRow` can show the existing `task:completed` label for an opted-in
+successful row with an unknown count. The row handles permission and tool
+status before it shows the label. If the workflow call names a workspace, the
+row shows its ID. If the row has an ID and a numeric count, the separator joins
+them. If the result contains items, the user can expand the list body.
+
+Live and replayed rows use the same renderer. A status-only payload such as
+`{"success": true}` supplies completion metadata. The MCP request still
+returns the full list to the agent through the tool transport. The
+[list count fix plan](../../../plans/kandev-mcp-list-counts/plan.md) records the
+reported result shape and renderer reproduction.
+
 ## Control flow
 
 1. The agent emits a Kandev MCP tool call.
@@ -145,9 +165,13 @@ Live updates and replay use the same stored message shape and parser.
 
 ## Failure and recovery
 
-Malformed JSON text remains plain text. An unrecognized or foreign tool keeps
-the generic activity path. A recognized result with no usable payload keeps the
-existing renderer fallback and does not break adjacent transcript rows.
+Malformed JSON text remains plain text. An explicit MCP failure marker
+(`isError: true`, `is_error: true`, or a non-empty `error` value, including
+markers nested in `structuredContent`, `structured_content`, `output`, or
+`result` envelopes) overrides an ACP `complete` status before a row chooses a
+summary or completion fallback. An unrecognized or foreign tool keeps the
+generic activity path. Each registered renderer handles an unavailable payload
+within its own row.
 
 The repair must preserve non-null structured results and historic wrapper
 support. These paths protect rich-output results and older persisted messages.

@@ -67,6 +67,8 @@ func (c *Controller) RegisterHTTPRoutes(router *gin.Engine) {
 	api.POST("/personal-connection/start", c.httpStartPersonalAuth)
 	api.GET("/app/registrations/:registrationId/personal/callback", c.httpCompletePersonalAuth)
 	api.DELETE("/personal-connection", c.httpDisconnectPersonalAuth)
+	api.POST("/copilot/grants", c.httpImportCopilotAppGrant)
+	api.DELETE("/copilot/grants/:grantId", c.httpRevokeCopilotAppGrant)
 	api.GET("/credentials/resolve", c.httpCredentialBrokerReady)
 	api.POST("/credentials/resolve", c.httpResolveCredentialLease)
 	api.POST("/credentials/reissue", c.httpReissueCredentialLease)
@@ -78,6 +80,8 @@ func (c *Controller) RegisterHTTPRoutes(router *gin.Engine) {
 	gitAPI.POST("/credentials/resolve", c.httpResolveCredentialLease)
 	gitAPI.POST("/credentials/reissue", c.httpReissueCredentialLease)
 
+	api.GET("/inbox-attention", c.httpListInboxAttention)
+	api.POST("/inbox-attention/refresh", c.httpRefreshInboxAttention)
 	api.GET("/task-prs", c.httpListTaskPRs)
 	api.POST("/task-prs", c.httpCreateTaskPR)
 	api.DELETE("/task-prs/:associationId", c.httpDeleteTaskPR)

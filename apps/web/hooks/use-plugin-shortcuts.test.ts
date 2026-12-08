@@ -19,6 +19,10 @@ vi.mock("@/components/state-provider", () => ({
   }),
 }));
 
+vi.mock("@/hooks/use-nav-availability", () => ({
+  useNavIntegrationPolicy: () => ({ hideDisabled: false, scopedWorkspaceId: null }),
+}));
+
 vi.mock("@/hooks/domains/plugins/use-plugins", () => ({
   usePlugins: () => ({ items: mockItems, loaded: true, loading: false, error: null }),
 }));

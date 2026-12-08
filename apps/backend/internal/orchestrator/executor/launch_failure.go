@@ -9,6 +9,7 @@ import (
 
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
+	"github.com/kandev/kandev/internal/executors/launchclass"
 	"github.com/kandev/kandev/internal/executors/policy"
 	"go.uber.org/zap"
 
@@ -167,6 +168,14 @@ func classifyLaunchFailure(err error) launchFailureClassification {
 			noRetry: true,
 		}
 	}
+	if errors.Is(err, worktree.ErrReuseWorktreeUnavailable) &&
+		errors.Is(err, models.ErrWorkspaceReusePermanent) {
+		return launchFailureClassification{
+			code:    models.LaunchErrorCategoryGenericLaunchFailure,
+			message: "The required task worktree is unavailable for reuse. Restore the task workspace, then start again.",
+			noRetry: true,
+		}
+	}
 	switch {
 	case isExecutorRuntimeUnavailable(err):
 		return launchFailureClassification{
@@ -187,6 +196,12 @@ func classifyLaunchFailure(err error) launchFailureClassification {
 		return launchFailureClassification{
 			code:    models.LaunchErrorCategoryGenericLaunchFailure,
 			message: "The selected executor could not be resolved. Choose an available executor.",
+		}
+	case errors.Is(err, launchclass.ErrProviderMisconfigured):
+		return launchFailureClassification{
+			code:    models.LaunchErrorCategoryGenericLaunchFailure,
+			message: "The selected provider configuration cannot launch. Fix the profile provider settings or ask an operator to register a server route.",
+			noRetry: true,
 		}
 	case errors.Is(err, worktree.ErrWorkspaceCheckoutFailed):
 		return launchFailureClassification{

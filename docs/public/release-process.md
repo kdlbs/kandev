@@ -87,6 +87,7 @@ For release automation changes, run:
 python3 .github/scripts/release-workflow-contract_test.py
 node --test scripts/release/npm-auth-preflight.test.mjs scripts/release/sdk-diagnostics.test.mjs
 bash scripts/release-desktop.test.sh
+bash scripts/release/external-agent-assets.test.sh
 make test-cli
 ```
 
@@ -120,14 +121,26 @@ succeeded. Inspect the landing workflow separately.
 
 ## Early npm authentication
 
-Normal Stable dispatches run a read-only `npm-auth-preflight` job before
-`prepare`. It requests a fresh GitHub OIDC identity token for each package and
-checks its audience and expiry. It exchanges that token for a package-scoped npm
-token at the public registry, then discards both tokens. The gate checks the
-`kandev` launcher, all five `@kdlbs/runtime-*` packages, and
-`@kdlbs/plugin-sdk` when that package exists. Dry runs, desktop validation,
-Nightly releases, and existing-tag backfills skip the job and keep their
-existing validation or repair path.
+Normal Stable dispatches run `npm-auth-preflight` and `sdk-evidence-preflight`
+jobs before `prepare`.
+
+The authentication job requests a fresh GitHub OIDC identity token for each
+package. It checks the token audience and expiry. It exchanges the token for a
+package-scoped npm token at the public registry, then discards both tokens. The
+gate checks the `kandev` launcher and all five `@kdlbs/runtime-*` packages. If
+`@kdlbs/plugin-sdk` exists, it checks that package too.
+
+The evidence job uploads a probe artifact, then reads it through the same
+artifact-list and download path that the SDK publisher uses. It checks the
+artifact ID, size, digest, one `probe.json` entry, and the current run identity.
+This gate stops `prepare` if GitHub cannot list or download the probe. As a
+result, the workflow creates no release branch or PR, host tag, build, or
+publication.
+
+Both gates run only for normal Stable releases. Dry runs, desktop validation,
+Nightly releases, and existing-tag backfills skip both gates and keep their
+existing validation or repair path. If GitHub artifact storage is temporarily
+unavailable, rerun the failed Stable workflow after service returns.
 
 Each successful HTTP 201 exchange must contain a JSON object with a nonempty
 token string. The preflight ignores `token_type`, `created`, `expires`, and
@@ -138,6 +151,18 @@ A rejected publisher or invalid exchange response stops the run before release
 branch creation, release PR creation, host tagging, or builds. The summary names
 the package, HTTP status, and a fixed failure reason. It does not include
 response bodies or credentials.
+
+An evidence-read error names the failed GitHub read and its HTTP status,
+timeout, or transport failure.
+
+- If a read returns HTTP 429 or HTTP 403 with an explicit rate limit, wait for
+  GitHub's retry time. Use `Retry-After` or `X-RateLimit-Reset` when present.
+  For a secondary limit without either value, wait at least one minute. Then
+  rerun the failed Stable workflow. Read [GitHub's rate-limit guidance](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api).
+- If a read returns another HTTP 4xx, fix the helper or permission on `main`.
+  Then dispatch a new Stable release. A rerun uses the old workflow revision.
+- If a read returns HTTP 5xx, timeout, or transport failure, wait for GitHub
+  artifact storage to recover. Then rerun the failed Stable workflow.
 
 For an HTTP authentication rejection, check that package's trusted publisher
 configuration and the protected workflow context. For an invalid HTTP 201
@@ -160,10 +185,10 @@ Normal mode performs these stages:
 
 1. **Verify npm authentication and prepare version.** Verify package-scoped OIDC authentication for the `kandev` launcher, the five `@kdlbs/runtime-*` packages, and the SDK publisher when it exists. Then compute the next version from packages and tags, and verify that the committed public key matches the `release` environment fingerprint before changing release files. Update the CLI package/lock, desktop package and Tauri/Cargo manifests, and `CHANGELOG.md`.
 2. **Merge and tag.** Open a release branch and PR. Use the protected administrator token to squash-merge the exact head without queue or CI latency. If GitHub returns a gateway error, read the same PR state and retry only while it remains open at the expected head and targets `main`, with at most three merge attempts. Select GitHub's reported merge commit, then revalidate the public key before importing the protected signing key. Verify the signed `vX.Y.Z` tag locally before the push.
-3. **Build web and runtimes.** Build the SPA and five runtime targets: Linux x64/arm64, macOS x64/arm64, and Windows x64. Stable standard archives contain `kandev`, host `agentctl`, and `remote-helpers.json`. Stable `-full` archives add all five remote helpers, including `windows/amd64`. Windows also gets standard and full ZIP archives. The workflow publishes checksums for every archive and helper asset.
+3. **Build web and runtimes.** Build the SPA and five runtime targets: Linux x64/arm64, macOS x64/arm64, and Windows x64. Stable standard archives contain `kandev`, host `agentctl`, and `remote-helpers.json`. Stable `-full` archives add all five remote helpers, including `windows/amd64`. Windows also gets standard and full ZIP archives. Stage `kandev-external-skill.zip` and `kandev-external-openapi.yaml` from the same prepared tag checkout. The ZIP contains `kandev-external/` with the canonical schema at `references/openapi.yaml`; the standalone YAML is the same bytes. The workflow writes SHA-256 files for both assets. The workflow publishes checksums for every archive and helper asset.
 4. **Build desktop.** Embed the matching runtime and package the same five platform/architecture targets into macOS, Linux, and Windows installer formats.
 5. **Build containers.** Publish amd64/arm64 base manifests, enforce the universal-image size gate, then publish multi-architecture universal images.
-6. **Publish GitHub Release.** Attach runtime archives, checksums, desktop artifacts, notes, and the updater feed when eligible.
+6. **Publish GitHub Release.** Attach runtime archives, checksums, desktop artifacts, the verified external agent skill ZIP and OpenAPI YAML, notes, and the updater feed when eligible. Release notes link the two external agent assets for that tag. For an older tag without either input, use that tag's asset set; an incomplete pair fails staging. Immutable release reuse compares the published skill contents and YAML with the tagged source.
 7. **Publish npm.** Use OIDC trusted publishing for five `@kdlbs/runtime-*` packages first, then the `kandev` launcher. Existing versions are skipped; the main package is not published after a runtime-package failure.
 8. **Update Homebrew.** Push the formula update to `kdlbs/homebrew-kandev` using release checksums and its deploy key. The generated formula records `X.Y.Z` explicitly; platform archive suffixes such as `x64` are not version identifiers.
 9. **Update Scoop.** Push `bucket/kandev.json` to `kdlbs/scoop-kandev` using the Windows tarball checksum and its separate deploy key. The manifest records the exact Stable version, release URL, and SHA-256 value.
@@ -274,9 +299,26 @@ recorded rejection or proof that the upload never started.
   the trusted publisher if needed. Then dispatch a new Stable backfill with the
   same `backfill_tag`. The job requires a new run before it can authorize an
   upload.
-- If the attempt history is missing, expired, conflicting, or unreadable, do
-  not publish. Keep the attempt artifacts and producer runs. Reconcile the
-  exact public version and signed receipt before allowing another upload.
+- If a read returns HTTP 429 or HTTP 403 with an explicit rate limit, wait for
+  GitHub's retry time. Use `Retry-After` or `X-RateLimit-Reset` when present.
+  For a secondary limit without either value, wait at least one minute. Then
+  rerun the SDK job in the same workflow run when it resolves retained history.
+  If the summary says the failure happened before npm started, dispatch a new
+  Stable backfill with the same `backfill_tag` after the rate limit clears.
+- If a failed GitHub read reports another HTTP 4xx, treat the history as
+  unreadable. Fix the helper or its permission on `main`. Then dispatch a
+  Stable backfill with the same `backfill_tag`. A rerun uses the old workflow
+  revision. The backfill can upload only when every retained attempt is
+  `rejected` or `never_started`. A missing result artifact with a skipped
+  publish step also proves `never_started`. Otherwise, the backfill resumes
+  observation of accepted, uncertain, or already-public attempts.
+- If a failed GitHub read reports HTTP 5xx, timeout, or transport failure,
+  wait for GitHub artifact storage to recover. Then rerun the SDK job in the
+  same workflow run when it resolves retained history. If the summary says the
+  failure happened before npm started, dispatch a new same-tag Stable backfill.
+- If the history is missing, expired, or conflicting, do not publish. Keep the
+  attempt artifacts and producer runs. Reconcile the exact public version and
+  signed receipt before you authorize another upload.
 - The job also checks authenticated workflow-run and job-attempt records. If
   those records show that intent retention succeeded but the intent artifact is
   missing, the release is unresolved. Do not treat an empty artifact lookup as

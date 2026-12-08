@@ -413,6 +413,9 @@ var (
 	ErrRepositoryReadOnly        = errors.New("repository workspace is read-only")
 	ErrInvalidExecutorConfig     = errors.New("invalid executor config")
 	ErrExecutorProfileInUse      = errors.New("executor profile is referenced by a retained environment")
+	// ErrExecutorProfileProxyUpstreamForbidden gates the reserved proxy
+	// upstream key at profile save. Only server routes may select an upstream.
+	ErrExecutorProfileProxyUpstreamForbidden = errors.New("profile proxy upstream overrides are prohibited; only server routes may select an upstream")
 	// Workspace-source sentinels are the service boundary consumed by the HTTP
 	// and MCP adapters. Keep categories stable rather than making callers parse
 	// a validation or runtime error string.
@@ -507,6 +510,8 @@ type Service struct {
 	executors                       repository.ExecutorRepository
 	executorProviderCatalog         models.ExecutorProviderCatalog
 	executorProviderCatalogMu       sync.Mutex
+	llmProxyRouteValidator          LLMProxyRouteValidator
+	llmProxyHandleValidator         LLMProxyHandleValidator
 	environments                    repository.EnvironmentRepository
 	taskEnvironments                repository.TaskEnvironmentRepository
 	reviews                         repository.ReviewRepository
@@ -618,6 +623,8 @@ type Service struct {
 	comments                       CommentRepository
 	taskStateActivity              TaskStateActivityLogger
 	secretStore                    secrets.SecretStore
+	orgSecrets                     OrgSecretAuthority
+	taskSecretUse                  TaskSecretUseChecker
 	workspaceSecretDeleter         WorkspaceSecretDeleter
 	baseBranchPusher               AgentBaseBranchPusher
 	comparisonTargetPusher         AgentComparisonTargetPusher

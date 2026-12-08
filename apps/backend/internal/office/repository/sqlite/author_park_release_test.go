@@ -172,9 +172,9 @@ func exerciseDeferredRouteSettlement(t *testing.T, repo *sqlite.Repository, db *
 				require.NoError(t, err)
 				require.NotNil(t, finished)
 			} else {
-				wrote, err := repo.SettleCeilingDeferredRun(ctx, run.ID, "session-1", "t-1", "agent-a")
+				claimed, err := repo.SettleCeilingDeferredRun(ctx, run.ID, "session-1", "t-1", "agent-a")
 				require.NoError(t, err)
-				require.True(t, wrote)
+				require.NotNil(t, claimed)
 			}
 
 			got, err := repo.GetRunByID(ctx, run.ID)
@@ -193,9 +193,9 @@ func exerciseDeferredRouteSettlement(t *testing.T, repo *sqlite.Repository, db *
 	require.NoError(t, repo.CreateRun(ctx, bare))
 	require.NoError(t, repo.ParkRunForProviderCapacity(
 		ctx, bare.ID, string(runsmodels.RoutingBlockedActionRequired), time.Time{}))
-	wrote, err := repo.SettleCeilingDeferredRun(ctx, bare.ID, "session-2", "t-2", "agent-a")
+	claimed, err := repo.SettleCeilingDeferredRun(ctx, bare.ID, "session-2", "t-2", "agent-a")
 	require.NoError(t, err)
-	require.True(t, wrote)
+	require.NotNil(t, claimed)
 	got, err := repo.GetRunByID(ctx, bare.ID)
 	require.NoError(t, err)
 	require.Nil(t, got.ResolvedProviderID)

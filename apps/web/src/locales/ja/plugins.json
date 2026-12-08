@@ -1,5 +1,6 @@
 {
   "add": "追加",
+  "advanced": "詳細設定",
   "allCategories": "すべてのカテゴリ",
   "approvalAuditActorReason": "{{actor}}: {{reason}}",
   "approvalAuditRevision": "リビジョン {{before}} から {{after}}",
@@ -47,6 +48,8 @@
   "enlargePreview": "プレビューを拡大",
   "failedToAddSource": "ソースの追加に失敗",
   "failedToDisable": "{{name}} の無効化に失敗",
+  "openWorkspaceConnection": "ワークスペースの接続設定を開く",
+  "openWorkspaceConnectionFor": "{{name}} の接続設定を開く",
   "remoteResourcesMayRemain": "このプラグインを無効にしても、リモート環境が実行中のままの場合があります。再度有効にし、アンインストールする前にタスク環境をクリーンアップしてください。",
   "failedToEnable": "{{name}} の有効化に失敗",
   "failedToInstallPlugin": "プラグインのインストールに失敗",
@@ -317,5 +320,12 @@
   "allowInsecureHTTPDescription": "内部ネットワーク向けに、このプラグインの http:// クローン URL を受け入れます。他のプラグインは個別に有効化が必要です。",
   "insecureHTTPWarning": "セキュリティ警告: Git の認証情報とアクセストークンは HTTP 上で平文送信されます。本番環境では TLS リバースプロキシを使用してください。",
   "insecureHTTPEnabledWarning": "安全でない HTTP が有効です: このプラグインの HTTP リポジトリでは Git の認証情報とアクセストークンが平文送信されます。本番環境では TLS リバースプロキシを使用してください。この設定を無効にすると、このプラグインの有効な HTTP 認証情報リースは直ちに取り消されます。",
-  "insecureHTTPUpdateFailed": "HTTP トランスポート設定を更新できませんでした。"
+  "insecureHTTPUpdateFailed": "HTTP トランスポート設定を更新できませんでした。",
+  "details": "詳細",
+  "installationSettings": "インストール設定",
+  "installationSettingsDescription": "このプラグインのインストール設定を管理します。この Kandev インスタンスの全ユーザーに適用されます。",
+  "saveDefaults": "既定値を保存",
+  "saveDefaultsDescription": "表示中の既定値を保存してセットアップを完了します。",
+  "saving": "保存中…",
+  "installationStatus": "インストール"
 }

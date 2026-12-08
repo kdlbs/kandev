@@ -1,5 +1,9 @@
 import { expect, test } from "../../fixtures/test-base";
-import { installFixturePlugin, PLUGIN_ID } from "../../helpers/plugin-fixture";
+import {
+  installFixturePlugin,
+  PLUGIN_ID,
+  uninstallFixturePlugin,
+} from "../../helpers/plugin-fixture";
 import {
   IDENTITY_LINK_CODE,
   mockHumanResponsesPlugin,
@@ -7,6 +11,10 @@ import {
 } from "../../helpers/plugin-identity-links";
 
 test.describe("plugin linked chat accounts", () => {
+  test.afterEach(async ({ apiClient }) => {
+    await uninstallFixturePlugin(apiClient);
+  });
+
   test("generates a link code, lists accounts, revokes one, and refreshes on focus", async ({
     testPage: page,
   }) => {

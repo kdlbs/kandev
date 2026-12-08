@@ -67,6 +67,11 @@ func testKubernetesReconnectBinding(t *testing.T, taskOwned, changed, replaced b
 	if replaced {
 		if taskOwned {
 			task.control.reboot()
+		} else {
+			controlPort := startKubernetesAgentctlServer(t, true, 41001)
+			forwards.mu.Lock()
+			forwards.localPorts[uint16(kubeexecutor.DefaultAgentctlPort)] = builtinBindingControlPort(t, controlPort)
+			forwards.mu.Unlock()
 		}
 		resources.mu.Lock()
 		resources.pod.Status.ContainerStatuses[0].RestartCount++

@@ -201,6 +201,7 @@ test("successful config restart refreshes the saved page before its next navigat
   const changed = await apiClient.rawRequest("PATCH", `/api/plugins/${PLUGIN_ID}`, {
     config: {
       api_token: "sidebar-config-restart-fixture-token",
+      numbers_format: "inline",
       greeting: "after sidebar config restart",
     },
   });

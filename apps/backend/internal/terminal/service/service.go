@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
+	"github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/common/logger"
 	taskmodels "github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/terminal/models"
@@ -87,6 +88,8 @@ type Service struct {
 	log         *logger.Logger
 	authMu      sync.Mutex
 	authPending map[string]cursorMCPAuthenticationAttempt
+	shellLocks  [64]sync.Mutex
+	remote      *remoteShells
 }
 
 // New constructs a Service.
@@ -251,14 +254,39 @@ func (s *Service) create(ctx context.Context, taskID, envID, initialCommand stri
 // out of the main strip but uses includeParked=true for the "Parked
 // terminals" submenu.
 func (s *Service) List(ctx context.Context, taskID string, includeParked bool) ([]ListItem, error) {
-	rows, err := s.repo.ListByTask(ctx, taskID, includeParked)
-	if err != nil {
-		return nil, err
+	items, _, err := s.ListInEnvironment(ctx, taskID, "", includeParked)
+	return items, err
+}
+
+// ListInEnvironment includes the scoped remote status for unmanaged shells.
+// Both parts of a qualified list share one status request per remote client.
+func (s *Service) ListInEnvironment(ctx context.Context, taskID, environmentID string, includeParked bool) ([]ListItem, map[string]bool, error) {
+	var rows []*models.Terminal
+	if taskID != "" {
+		var err error
+		rows, err = s.repo.ListByTask(ctx, taskID, includeParked)
+		if err != nil {
+			return nil, nil, err
+		}
 	}
+	scopes := make(map[types.ShellTerminalScope]struct{})
+	envScope := types.ShellTerminalScope{EnvironmentID: environmentID}
+	if environmentID != "" {
+		scopes[envScope] = struct{}{}
+	}
+	for _, row := range rows {
+		if environmentID == "" || row.EnvironmentID == environmentID {
+			scopes[terminalScope(row)] = struct{}{}
+		}
+	}
+	remote := s.remote.snapshot(ctx, scopes)
 	items := make([]ListItem, 0, len(rows))
 	for _, r := range rows {
+		if environmentID != "" && r.EnvironmentID != environmentID {
+			continue
+		}
 		ptyStatus := PTYStatusStopped
-		if s.pty != nil && s.pty.IsAlive(r.EnvironmentID, r.ID) {
+		if s.shellRunning(r, remote) {
 			ptyStatus = PTYStatusRunning
 		}
 		items = append(items, ListItem{
@@ -273,7 +301,18 @@ func (s *Service) List(ctx context.Context, taskID string, includeParked bool) (
 			InitialCommand: r.InitialCommand,
 		})
 	}
-	return items, nil
+	return items, remote[envScope], nil
+}
+
+func terminalScope(row *models.Terminal) types.ShellTerminalScope {
+	return types.ShellTerminalScope{TaskID: row.TaskID, EnvironmentID: row.EnvironmentID}
+}
+
+func (s *Service) shellRunning(row *models.Terminal, remote remoteShellSnapshot) bool {
+	if statuses, ok := remote[terminalScope(row)]; ok {
+		return statuses[row.ID]
+	}
+	return s.pty != nil && s.pty.IsAlive(row.EnvironmentID, row.ID)
 }
 
 // requireOwnership loads the terminal and verifies it belongs to taskID.
@@ -329,14 +368,17 @@ func (s *Service) Resume(ctx context.Context, taskID, id string) error {
 	return s.repo.SetState(ctx, id, models.StateOpen)
 }
 
-// Destroy stops the PTY and deletes the DB row. Irreversible.
-//
-// PTY stop errors are not fatal — agentctl may have already torn the
-// process down (e.g. after a container restart), so a missing PTY isn't
-// reason to leave the DB row behind. The error is logged at Warn so
-// operators can spot "terminal row gone, PTY still running" situations
-// without it becoming an opaque 500 to the caller.
+// Destroy stops the PTY before deleting the row. A failed request to a
+// live remote owner leaves the row available for a retry.
 func (s *Service) Destroy(ctx context.Context, taskID, id string) error {
+	return s.destroy(ctx, taskID, "", id)
+}
+
+func (s *Service) DestroyInEnvironment(ctx context.Context, taskID, environmentID, id string) error {
+	return s.destroy(ctx, taskID, environmentID, id)
+}
+
+func (s *Service) destroy(ctx context.Context, taskID, environmentID, id string) error {
 	term, err := s.requireOwnership(ctx, taskID, id)
 	if err != nil {
 		// Already-deleted rows are not a destroy failure — the caller
@@ -345,6 +387,14 @@ func (s *Service) Destroy(ctx context.Context, taskID, id string) error {
 		if errors.Is(err, repository.ErrNotFound) {
 			return nil
 		}
+		return err
+	}
+	if environmentID != "" && term.EnvironmentID != environmentID {
+		return ErrTaskMismatch
+	}
+	unlock := s.LockShell(term.EnvironmentID, id)
+	defer unlock()
+	if _, err := s.remote.stop(ctx, terminalScope(term), id); err != nil {
 		return err
 	}
 	if s.pty != nil {
@@ -375,6 +425,7 @@ func (s *Service) CleanupTask(ctx context.Context, taskID string) (int, error) {
 	// ordinary terminal row — are still torn down.
 	envIDs = s.appendTaskEnvID(ctx, taskID, envIDs)
 
+	s.stopOwnedRemoteShells(ctx, rows)
 	removedPTYEntries := 0
 	if s.pty != nil {
 		for _, envID := range envIDs {

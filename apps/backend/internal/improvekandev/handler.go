@@ -17,11 +17,13 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/auth/authn"
+	"github.com/kandev/kandev/internal/common/githubhost"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/github"
 	"github.com/kandev/kandev/internal/system/logbundle"
 	"github.com/kandev/kandev/internal/system/storage/tempartifacts"
 	taskmodels "github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	taskservice "github.com/kandev/kandev/internal/task/service"
 )
 
@@ -88,11 +90,12 @@ type DefaultWorkspaceResolver func(ctx context.Context) (string, error)
 
 // Handler exposes the improve-kandev HTTP endpoints.
 type Handler struct {
-	workflowMu sync.Mutex
-	taskSvc    *taskservice.Service
-	cloner     Cloner
-	log        *logger.Logger
-	logBundles diagnosticBundleService
+	workspaceMu sync.Mutex
+	workflowMu  sync.Mutex
+	taskSvc     *taskservice.Service
+	cloner      Cloner
+	log         *logger.Logger
+	logBundles  diagnosticBundleService
 	// ghCopier copies the default workspace's GitHub connection onto the
 	// dedicated workspace when bootstrap creates it. Nil disables the copy.
 	ghCopier GitHubWorkspaceCopier
@@ -299,7 +302,7 @@ func (h *Handler) prepareBootstrap(
 	workspaceID := workspace.ID
 
 	access := h.resolveGitHubAccessForWorkspace(ctx, workspaceID)
-	repo, err := h.resolveOrCloneRepo(ctx, workspaceID, access.providerRepoID)
+	repo, err := h.resolveOrCloneRepo(ctx, workspaceID, access)
 	if err != nil {
 		h.log.Error("improve-kandev: repository upsert failed", zap.Error(err))
 		return nil, "failed to register kandev repository"
@@ -373,14 +376,21 @@ func (h *Handler) createBundleDir(ctx context.Context, owner string) (string, er
 //
 //   - Exists (matched by exact name): returned as-is; create_workspace and
 //     workspace_id are ignored.
-//   - Missing + createWorkspace: created (kanban-bootstrapped), and the GitHub
+//   - Missing + createWorkspace: created without a Kanban workflow. The GitHub
 //     connection from the user's default workspace is copied onto it
-//     (best-effort). A creation failure re-reads the list to converge on a
-//     workspace a concurrent bootstrap may have created.
+//     (best-effort).
 //   - Missing + !createWorkspace: legacy fallback — returns the requested
 //     fallbackWorkspaceID (the user's active workspace) so improve tasks land
 //     there without a dedicated workspace.
 func (h *Handler) ensureImproveWorkspace(ctx context.Context, createWorkspace bool, fallbackWorkspaceID string) (*taskmodels.Workspace, error) {
+	// Workspace names are not unique. Serialize lookup and creation across
+	// bootstrap calls before they probe GitHub or clone the repository.
+	h.workspaceMu.Lock()
+	defer h.workspaceMu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
 	findByName := func(workspaces []*taskmodels.Workspace) *taskmodels.Workspace {
 		for _, workspace := range workspaces {
 			if workspace != nil && workspace.Name == improveWorkspaceName {
@@ -417,17 +427,6 @@ func (h *Handler) ensureImproveWorkspace(ctx context.Context, createWorkspace bo
 		// workflow configuration must not show a default "Kanban" workflow.
 	})
 	if err == nil {
-		// A concurrent bootstrap may have created another row with the same
-		// name in the same instant (workspace names are not unique). Re-read
-		// and converge on the deterministic first match so every caller agrees
-		// on one workspace id; the duplicate row is left to the next bootstrap
-		// to ignore.
-		if latest, listErr := h.taskSvc.ListWorkspaces(ctx); listErr == nil {
-			if winner := findByName(latest); winner != nil {
-				h.copyGitHubConnectionFromDefaultWorkspace(ctx, winner.ID)
-				return winner, nil
-			}
-		}
 		h.copyGitHubConnectionFromDefaultWorkspace(ctx, created.ID)
 		return created, nil
 	}
@@ -467,11 +466,11 @@ func (h *Handler) copyGitHubConnectionFromDefaultWorkspace(ctx context.Context, 
 //  2. Match by scanning workspace repos whose origin remote resolves to
 //     kdlbs/kandev; backfill provider info on the match.
 //  3. Fall back to cloning into the managed location and registering it.
-func (h *Handler) resolveOrCloneRepo(ctx context.Context, workspaceID, providerRepoID string) (*taskmodels.Repository, error) {
+func (h *Handler) resolveOrCloneRepo(ctx context.Context, workspaceID string, access githubAccess) (*taskmodels.Repository, error) {
 	if existing, err := h.taskSvc.GetRepositoryByProviderInfo(ctx, workspaceID, repoProvider, "https://github.com", repoOwner, repoName); err != nil {
 		return nil, err
 	} else if existing != nil {
-		if err := h.ensureKandevProviderRepoID(ctx, existing, providerRepoID); err != nil {
+		if err := h.ensureKandevProviderRepoID(ctx, existing, access); err != nil {
 			return nil, err
 		}
 		if !repositoryCheckoutExists(existing.LocalPath) {
@@ -498,7 +497,7 @@ func (h *Handler) resolveOrCloneRepo(ctx context.Context, workspaceID, providerR
 		// risk a duplicate than fail the bootstrap entirely.
 		h.log.Warn("improve-kandev: list repositories failed; falling back to clone", zap.Error(err))
 	} else if match := findKandevRepoByLocalRemote(repos, h.resolveRemote); match != nil {
-		if err := h.backfillKandevProviderInfo(ctx, match, providerRepoID); err != nil {
+		if err := h.backfillKandevProviderInfo(ctx, match, access); err != nil {
 			return nil, err
 		}
 		return match, nil
@@ -514,7 +513,7 @@ func (h *Handler) resolveOrCloneRepo(ctx context.Context, workspaceID, providerR
 		WorkspaceID:    workspaceID,
 		Provider:       repoProvider,
 		ProviderHost:   "https://github.com",
-		ProviderRepoID: providerRepoID,
+		ProviderRepoID: access.providerRepoID,
 		ProviderOwner:  repoOwner,
 		ProviderName:   repoName,
 		DefaultBranch:  defaultBranch,
@@ -556,8 +555,8 @@ func findKandevRepoByLocalRemote(repos []*taskmodels.Repository, resolve remoteR
 // backfillKandevProviderInfo fills missing provider/owner/name on an existing
 // repo so subsequent lookups by provider info hit the fast path. Failures are
 // logged but non-fatal — we still return the matched repo to the caller.
-func (h *Handler) backfillKandevProviderInfo(ctx context.Context, repo *taskmodels.Repository, providerRepoID string) error {
-	if err := h.ensureKandevProviderRepoID(ctx, repo, providerRepoID); err != nil {
+func (h *Handler) backfillKandevProviderInfo(ctx context.Context, repo *taskmodels.Repository, access githubAccess) error {
+	if err := h.ensureKandevProviderRepoID(ctx, repo, access); err != nil {
 		return err
 	}
 	if repo.Provider == repoProvider && repo.ProviderHost == "https://github.com" &&
@@ -591,32 +590,102 @@ func (h *Handler) backfillKandevProviderInfo(ctx context.Context, repo *taskmode
 func (h *Handler) ensureKandevProviderRepoID(
 	ctx context.Context,
 	repo *taskmodels.Repository,
-	providerRepoID string,
+	access githubAccess,
 ) error {
-	providerRepoID = strings.TrimSpace(providerRepoID)
+	providerRepoID := strings.TrimSpace(access.providerRepoID)
+	legacyForkRepoID := strings.TrimSpace(access.legacyForkRepoID)
 	if repo == nil || providerRepoID == "" {
 		return nil
 	}
-	if repo.ProviderRepoID != "" && repo.ProviderRepoID != providerRepoID {
+	if currentID := strings.TrimSpace(repo.ProviderRepoID); currentID != "" &&
+		currentID != providerRepoID && currentID != legacyForkRepoID {
 		return errors.New("kdlbs/kandev provider identity changed; refusing to reuse the repository row")
 	}
-	if repo.ProviderRepoID == providerRepoID {
+	if strings.TrimSpace(repo.ProviderRepoID) == providerRepoID {
 		return nil
 	}
-	if _, err := h.taskSvc.UpdateRepository(ctx, repo.ID, &taskservice.UpdateRepositoryRequest{ProviderRepoID: &providerRepoID}); err != nil {
+	updated, err := h.taskSvc.UpdateRepository(ctx, repo.ID, &taskservice.UpdateRepositoryRequest{
+		ProviderRepoID:    &providerRepoID,
+		ExpectedUpdatedAt: &repo.UpdatedAt,
+	})
+	if errors.Is(err, repoerrors.ErrTaskVersionConflict) {
+		return h.retryKandevProviderRepoIDUpdate(ctx, repo, providerRepoID, legacyForkRepoID)
+	}
+	if err != nil {
 		return fmt.Errorf("backfill kdlbs/kandev provider ID: %w", err)
 	}
-	repo.ProviderRepoID = providerRepoID
+	*repo = *updated
 	return nil
+}
+
+func (h *Handler) retryKandevProviderRepoIDUpdate(
+	ctx context.Context,
+	repo *taskmodels.Repository,
+	providerRepoID, legacyForkRepoID string,
+) error {
+	latest, err := h.taskSvc.GetRepository(ctx, repo.ID)
+	if err != nil {
+		return fmt.Errorf("re-read kdlbs/kandev repository after identity update conflict: %w", err)
+	}
+	if latest == nil {
+		return errors.New("kdlbs/kandev repository disappeared during identity update")
+	}
+	if strings.TrimSpace(latest.ProviderRepoID) == providerRepoID {
+		*repo = *latest
+		return nil
+	}
+	if !matchesKandevRepositoryIdentity(latest, repo) {
+		return errors.New("kdlbs/kandev repository identity changed during provider ID update")
+	}
+	if currentID := strings.TrimSpace(latest.ProviderRepoID); currentID != "" &&
+		currentID != providerRepoID && currentID != legacyForkRepoID {
+		return errors.New("kdlbs/kandev provider identity changed; refusing to reuse the repository row")
+	}
+	updated, err := h.taskSvc.UpdateRepository(ctx, repo.ID, &taskservice.UpdateRepositoryRequest{
+		ProviderRepoID:    &providerRepoID,
+		ExpectedUpdatedAt: &latest.UpdatedAt,
+	})
+	if err != nil {
+		return fmt.Errorf("backfill kdlbs/kandev provider ID after concurrent edit: %w", err)
+	}
+	*repo = *updated
+	return nil
+}
+
+func matchesKandevRepositoryIdentity(repo, expected *taskmodels.Repository) bool {
+	if !hasCompatibleKandevRepositoryMetadata(repo) || !matchesKandevRepositorySnapshot(repo, expected) {
+		return false
+	}
+	if repo.ProviderHost == "" {
+		return true
+	}
+	host, err := githubhost.Parse(repo.ProviderHost)
+	return err == nil && host.IsPublic()
+}
+
+func hasCompatibleKandevRepositoryMetadata(repo *taskmodels.Repository) bool {
+	return repo != nil &&
+		(repo.Provider == "" || repo.Provider == repoProvider) &&
+		(repo.ProviderOwner == "" || strings.EqualFold(repo.ProviderOwner, repoOwner)) &&
+		(repo.ProviderName == "" || strings.EqualFold(repo.ProviderName, repoName))
+}
+
+func matchesKandevRepositorySnapshot(repo, expected *taskmodels.Repository) bool {
+	return repo != nil && expected != nil &&
+		repo.WorkspaceID == expected.WorkspaceID && repo.Provider == expected.Provider &&
+		strings.EqualFold(repo.ProviderHost, expected.ProviderHost) &&
+		strings.EqualFold(repo.ProviderOwner, expected.ProviderOwner) &&
+		strings.EqualFold(repo.ProviderName, expected.ProviderName)
 }
 
 // githubAccess is the resolved bootstrap GitHub state.
 type githubAccess struct {
-	login          string
-	hasWrite       bool
-	forkStatus     ForkStatus
-	forkReasonCode string
-	providerRepoID string
+	login            string
+	hasWrite         bool
+	forkStatus       ForkStatus
+	forkReasonCode   string
+	providerRepoID   string
+	legacyForkRepoID string
 }
 
 // resolveGitHubAccess resolves the authenticated user's login, push access,
@@ -688,9 +757,20 @@ func (h *Handler) resolveGitHubAccessForWorkspace(ctx context.Context, workspace
 		forkStatus:     ForkStatusBlockedManaged,
 		providerRepoID: providerRepositoryID(result.Repository),
 	}
+	if result.Status == github.ContributionForkStatusReady {
+		if !isCanonicalImproveKandevDestination(result.Destination) {
+			out.providerRepoID = ""
+			out.forkReasonCode = string(ForkReasonForkConflict)
+			return out
+		}
+		out.providerRepoID = result.Destination.SourceRepository.ProviderID
+	}
 	if err != nil {
 		out.forkReasonCode = string(managedForkErrorReasonCode(err))
 		return out
+	}
+	if result.Status == github.ContributionForkStatusReady {
+		out.legacyForkRepoID = result.Destination.TargetRepository.ProviderID
 	}
 	switch result.Status {
 	case github.ContributionForkStatusDirectWrite:
@@ -704,6 +784,19 @@ func (h *Handler) resolveGitHubAccessForWorkspace(ctx context.Context, workspace
 		out.forkReasonCode = string(managedForkErrorReasonCode(errors.New("managed GitHub fork capability is blocked")))
 	}
 	return out
+}
+
+func isCanonicalImproveKandevDestination(destination *taskmodels.ContributionDestination) bool {
+	if destination == nil || destination.Validate() != nil ||
+		!strings.EqualFold(destination.SourceRepository.Path, repoOwner+"/"+repoName) {
+		return false
+	}
+	sourceHost, err := githubhost.Parse(destination.SourceRepository.Host)
+	if err != nil || !sourceHost.IsPublic() {
+		return false
+	}
+	targetHost, err := githubhost.Parse(destination.TargetRepository.Host)
+	return err == nil && targetHost.IsPublic() && sourceHost == targetHost
 }
 
 type ForkReasonCode string

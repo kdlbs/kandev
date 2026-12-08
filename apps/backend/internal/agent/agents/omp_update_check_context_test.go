@@ -308,6 +308,18 @@ func TestOmpUpdateCheckContextFingerprintTracksDeclaredInputs(t *testing.T) {
 	if base == "" || declared.Fingerprint(resolver) != base {
 		t.Fatal("fingerprint is not stable")
 	}
+	// Credentials inherited from an agent profile never select OMP's release
+	// channel, so they must not participate in the cache identity.
+	credentials := resolver
+	credentials.Env = append(slices.Clone(resolver.Env),
+		"OPENAI_API_KEY=provider-token-sentinel",
+		"COPILOT_GITHUB_TOKEN=copilot-token-sentinel",
+		"GITHUB_TOKEN=github-token-sentinel",
+		"KANDEV_API_KEY=kandev-token-sentinel",
+	)
+	if declared.Fingerprint(credentials) != base {
+		t.Error("provider or control credential env changed the fingerprint")
+	}
 	changedEnv := resolver
 	changedEnv.Env = []string{"PI_PROFILE=home", "UNRELATED=1"}
 	if declared.Fingerprint(changedEnv) == base {
@@ -332,6 +344,23 @@ func TestOmpUpdateCheckContextFingerprintTracksDeclaredInputs(t *testing.T) {
 	writeTestFile(t, extra, "longer")
 	if declared.Fingerprint(resolver) == withExtra {
 		t.Error("project file size change kept the fingerprint")
+	}
+	credentialFile := filepath.Join(f.home, ".npmrc")
+	stamp := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	writeTestFile(t, credentialFile, "//registry.example/:_authToken=sentinel-one")
+	if err := os.Chtimes(credentialFile, stamp, stamp); err != nil {
+		t.Fatal(err)
+	}
+	withCredential := declared.Fingerprint(resolver)
+	if strings.Contains(withCredential, "sentinel-one") {
+		t.Error("fingerprint contains credential file contents")
+	}
+	writeTestFile(t, credentialFile, "//registry.example/:_authToken=sentinel-two")
+	if err := os.Chtimes(credentialFile, stamp, stamp); err != nil {
+		t.Fatal(err)
+	}
+	if declared.Fingerprint(resolver) != withCredential {
+		t.Error("fingerprint read credential file contents instead of metadata")
 	}
 }
 

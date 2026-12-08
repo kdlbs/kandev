@@ -875,3 +875,27 @@ func TestExtractWorkspaceIDFieldShapes(t *testing.T) {
 		t.Fatalf("struct-nested profile workspace_id: %q", got)
 	}
 }
+
+func TestOfficeAgentChatEventVisibility(t *testing.T) {
+	hub := newAccessTestHub(t)
+	hub.setAuthPolicy(AuthPolicy{Enforced: func() bool { return true }, OfficeChatWorkspace: func(_ context.Context, id string, _ bool) (string, error) {
+		switch id {
+		case "private":
+			return "workspace", nil
+		case "unknown":
+			return "", errors.New("unavailable")
+		default:
+			return "", nil
+		}
+	}})
+	for _, tc := range []struct {
+		task, run string
+		hidden    bool
+	}{
+		{"ordinary", "", false}, {"private", "", true}, {"ordinary", "private", true}, {"unknown", "", true}, {"", "", false},
+	} {
+		if got := hub.officeChatEvent(context.Background(), map[string]any{"task_id": tc.task, "run_id": tc.run}); got != tc.hidden {
+			t.Errorf("task %q run %q: hidden = %v, want %v", tc.task, tc.run, got, tc.hidden)
+		}
+	}
+}

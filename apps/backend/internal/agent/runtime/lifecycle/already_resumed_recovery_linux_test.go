@@ -80,7 +80,9 @@ func TestRestartRecoveryRetiresOnlyProvenDeadLoadedConversation(t *testing.T) {
 			} else {
 				restored, recoverErr = reconciler.ReconcileAlreadyResumedDelivery(ctx, identity, "native")
 			}
-			if strings.HasSuffix(condition, "dead owner") {
+			shouldRestore := strings.HasSuffix(condition, "dead owner") ||
+				strings.HasSuffix(condition, "missing proof")
+			if shouldRestore {
 				require.NoError(t, recoverErr)
 				require.True(t, restored)
 			} else {
@@ -89,7 +91,7 @@ func TestRestartRecoveryRetiresOnlyProvenDeadLoadedConversation(t *testing.T) {
 			}
 			saved, err := store.GetSubmission(ctx, peer.ID)
 			require.NoError(t, err)
-			require.Equal(t, strings.HasSuffix(condition, "dead owner"), saved.Retired)
+			require.Equal(t, shouldRestore, saved.Retired)
 			require.Equal(t, peer.State, saved.State)
 			current, exists := manager.GetExecutionBySessionID("session")
 			require.True(t, exists)

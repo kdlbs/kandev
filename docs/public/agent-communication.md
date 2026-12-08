@@ -69,10 +69,17 @@ Delivery behaviour depends on the target session's state at the moment of the ca
 | Running or starting, direct parent uses `delivery_mode="interrupt"` | Kandev queues the message, then tries to interrupt the current turn and deliver it immediately | `"sent"` if interrupted and delivered immediately; otherwise `"queued"` |
 | Waiting on a live clarification, default or queued delivery | Message waits behind the question and is delivered after its turn finishes or the question detaches | `"queued"` |
 | Idle with no live clarification (waiting for input, or turn just finished) | Message starts a new turn immediately | `"sent"` |
+| Waiting for input while restart recovery is still reconciling the runtime | Message is accepted into the session queue; delivered after recovery resolves under the normal queue policy | `"queued"` |
 | Created (agent not yet started) | Agent is started with this message as its first prompt | `"started"` |
 | Failed or cancelled | Error is returned | N/A |
 
 The `queued` outcome is normal and correct. It does not mean the message was dropped; it means the receiving agent will process it on its very next turn. Design your messages to be self-contained so that a small delay between delivery and processing does not matter.
+
+After a backend restart, Kandev may still be reconciling a target session's runtime. A
+follow-up that would otherwise start or resume that session is accepted into the same
+session's queue and returns `queued` instead of failing the send. The message keeps its
+FIFO position and sender metadata. Once reconciliation releases the session, the existing
+queue auto-run and readiness rules decide when it starts its turn.
 
 A direct parent task has one extra option for steering a child that is already running:
 `delivery_mode="interrupt"`. Kandev first persists the message in the queue, then

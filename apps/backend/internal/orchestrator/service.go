@@ -863,15 +863,16 @@ type Service struct {
 
 	// Task event publisher for emitting task.updated events.
 	// Task service owns the rich payload; orchestrator delegates.
-	taskEvents                  TaskEventPublisher
-	feederPulls                 FeederPullReconciler
-	backgroundWorkObserver      BackgroundWorkObserver
-	backgroundWorkSettleMu      sync.Mutex
-	backgroundWorkSettleCtx     context.Context
-	backgroundWorkSettleCancel  context.CancelFunc
-	backgroundWorkSettleStopped bool
-	backgroundWorkSettleWorkers *sync.WaitGroup
-	backgroundWorkSettleDrain   chan struct{}
+	taskEvents                   TaskEventPublisher
+	feederPulls                  FeederPullReconciler
+	backgroundWorkObserver       BackgroundWorkObserver
+	deferredBackgroundWorkRepair sync.Map
+	backgroundWorkSettleMu       sync.Mutex
+	backgroundWorkSettleCtx      context.Context
+	backgroundWorkSettleCancel   context.CancelFunc
+	backgroundWorkSettleStopped  bool
+	backgroundWorkSettleWorkers  *sync.WaitGroup
+	backgroundWorkSettleDrain    chan struct{}
 
 	// launchAttachmentClaimer binds staged descriptors before any launch intent
 	// can dispatch them to the runtime. Inline attachments need no claim.
@@ -1095,6 +1096,10 @@ type Service struct {
 	// onProcessOnEnterComplete is a package-test hook for synchronizing with
 	// applyEngineTransition's asynchronous processOnEnter goroutine.
 	onProcessOnEnterComplete func()
+	// beforeNativeAsyncStepCompletionEvaluation is a package-test hook that
+	// runs after asynchronous completion qualification and before the engine
+	// reloads the task.
+	beforeNativeAsyncStepCompletionEvaluation func()
 	// queuedMoveExitStart and queuedMoveExitComplete are package-test hooks
 	// for the durable source-exit barrier.
 	onQueuedMoveExitStart             func()
@@ -4279,6 +4284,13 @@ func isTaskSessionNotFound(err error) bool {
 // Returns true if the session should be skipped (no further processing needed).
 func (s *Service) handleTerminalSessionOnStartup(ctx context.Context, session *models.TaskSession, running *models.ExecutorRunning, previousState models.TaskSessionState, report *startupCleanupReport, scope interface{}) bool {
 	sessionID := session.ID
+	if running.Runtime == runtimekind.RuntimeStandalone && previousState == models.TaskSessionStateCancelled {
+		// Keep the inventory visible to startup correlation and its recovery
+		// guards. The reaper will check this owner, pending work and recovery
+		// evidence before stopping it after startup.
+		s.reconcileAbsentTerminalRuntime(ctx, running, scope)
+		return true
+	}
 	switch previousState {
 	case models.TaskSessionStateCompleted, models.TaskSessionStateCancelled:
 		s.logger.Info("session in terminal state; stopping runtime before cleaning up executor record",
@@ -4327,8 +4339,14 @@ func (s *Service) preserveRemoteWorkspaceOnStartup(running *models.ExecutorRunni
 // handleFailedSessionOnStartup handles a failed session during startup recovery.
 func (s *Service) handleFailedSessionOnStartup(ctx context.Context, session *models.TaskSession, running *models.ExecutorRunning, report *startupCleanupReport, scope interface{}) {
 	sessionID := session.ID
-	s.abandonOpenTurnsOnStartup(ctx, sessionID, "failed session cleanup")
+	if running.Runtime != runtimekind.RuntimeStandalone {
+		s.abandonOpenTurnsOnStartup(ctx, sessionID, "failed session cleanup")
+	}
 	s.ensureFailedTaskReviewOnStartup(ctx, session)
+	if running.Runtime == runtimekind.RuntimeStandalone {
+		s.reconcileAbsentTerminalRuntime(ctx, running, scope)
+		return
+	}
 	if canResumeRunning(running) {
 		s.logger.Info("preserving executor record for resumable failed session",
 			zap.String("session_id", sessionID),

@@ -11,6 +11,7 @@ type workflowStepTransitionGuard struct {
 	completion   bool
 	sessionID    string
 	signalID     string
+	expectedTurn string
 }
 
 // WithWorkflowStepTransitionGuard binds a guarded move to the observed task
@@ -41,6 +42,23 @@ func WithWorkflowStepCompletionSignalGuard(
 	})
 }
 
+// WithWorkflowStepCompletionSignalAndTurnGuard also binds the guard to the
+// closed asynchronous turn that authorized settlement. The move may commit only
+// while that turn is still the session's latest turn.
+func WithWorkflowStepCompletionSignalAndTurnGuard(
+	ctx context.Context, taskID, stepID string, transitionID int64, sessionID, signalID, turnID string,
+) context.Context {
+	return context.WithValue(ctx, workflowStepTransitionGuardKey{}, workflowStepTransitionGuard{
+		taskID:       taskID,
+		stepID:       stepID,
+		transitionID: transitionID,
+		completion:   true,
+		sessionID:    sessionID,
+		signalID:     signalID,
+		expectedTurn: turnID,
+	})
+}
+
 // WorkflowStepTransitionGuardFromContext returns the arrival fence for this
 // source step. Other tasks and destination entry work keep their admission rules.
 func WorkflowStepTransitionGuardFromContext(ctx context.Context, taskID, stepID string) (int64, bool) {
@@ -58,18 +76,20 @@ func WorkflowStepCompletionGuardFromContext(ctx context.Context, taskID, stepID 
 		return WorkflowStepCompletionGuard{}, false
 	}
 	return WorkflowStepCompletionGuard{
-		SessionID:    guard.sessionID,
-		SignalID:     guard.signalID,
-		TransitionID: guard.transitionID,
+		SessionID:      guard.sessionID,
+		SignalID:       guard.signalID,
+		TransitionID:   guard.transitionID,
+		ExpectedTurnID: guard.expectedTurn,
 	}, true
 }
 
 // WorkflowStepCompletionGuard is the immutable completion identity carried by
 // an in-flight transition.
 type WorkflowStepCompletionGuard struct {
-	SessionID    string
-	SignalID     string
-	TransitionID int64
+	SessionID      string
+	SignalID       string
+	TransitionID   int64
+	ExpectedTurnID string
 }
 
 // WorkflowStepCompletionOwnsHandoff reports whether this source move carries

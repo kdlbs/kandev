@@ -190,6 +190,11 @@ func (r *Repository) UpdateRepositoryDefaultBranch(ctx context.Context, reposito
 // current transaction so every writer advances from the committed row rather
 // than from a caller's stale copy.
 func (r *Repository) lockRepositoryUpdatedAt(ctx context.Context, tx *sqlx.Tx, id string) (time.Time, bool, error) {
+	if !dialect.IsPostgres(r.db.DriverName()) {
+		if _, err := tx.ExecContext(ctx, `UPDATE repositories SET updated_at=updated_at WHERE 1=0`); err != nil {
+			return time.Time{}, false, err
+		}
+	}
 	query := `SELECT updated_at FROM repositories WHERE id = ? AND deleted_at IS NULL`
 	if dialect.IsPostgres(r.db.DriverName()) {
 		query += forUpdateClause
@@ -203,6 +208,30 @@ func (r *Repository) lockRepositoryUpdatedAt(ctx context.Context, tx *sqlx.Tx, i
 		return time.Time{}, false, err
 	}
 	return updatedAt, true, nil
+}
+
+func (r *Repository) requireRepositorySecretBindings(ctx context.Context, tx *sqlx.Tx, repositoryID string, expected []models.RepositorySecretBinding) error {
+	type bindingReference struct {
+		Key      string `db:"key"`
+		SecretID string `db:"secret_id"`
+	}
+	var stored []bindingReference
+	if err := tx.SelectContext(ctx, &stored, r.db.Rebind(`SELECT key, secret_id FROM repository_secret_bindings WHERE repository_id=? ORDER BY key`), repositoryID); err != nil {
+		return err
+	}
+	if len(stored) != len(expected) {
+		return repoerrors.ErrTaskVersionConflict
+	}
+	expectedByKey := make(map[string]string, len(expected))
+	for _, binding := range expected {
+		expectedByKey[binding.Key] = binding.SecretID
+	}
+	for _, binding := range stored {
+		if secretID, ok := expectedByKey[binding.Key]; !ok || secretID != binding.SecretID {
+			return repoerrors.ErrTaskVersionConflict
+		}
+	}
+	return nil
 }
 
 func (r *Repository) updateRepository(ctx context.Context, tx *sqlx.Tx, repository *models.Repository, expected *time.Time) error {
@@ -274,6 +303,9 @@ func (r *Repository) UpdateRepositoryWithSecretBindingsIfUnchanged(
 	}
 	defer func() { _ = tx.Rollback() }()
 	if err := r.updateRepository(ctx, tx, repository, &expected); err != nil {
+		return err
+	}
+	if err := r.requireRepositorySecretBindings(ctx, tx, repository.ID, repository.SecretBindings); err != nil {
 		return err
 	}
 	if err := insertRepositorySecretBindings(ctx, r.db, tx, repository.ID, bindings); err != nil {
@@ -574,6 +606,11 @@ func (r *Repository) ReplaceRepositorySecretBindings(
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if _, found, err := r.lockRepositoryUpdatedAt(ctx, tx, repositoryID); err != nil {
+		return err
+	} else if !found {
+		return fmt.Errorf("repository not found: %s", repositoryID)
+	}
 	if err := insertRepositorySecretBindings(ctx, r.db, tx, repositoryID, bindings); err != nil {
 		return err
 	}

@@ -2,7 +2,9 @@ package securityutil
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -32,7 +34,8 @@ var credentialRedactions = []redaction{
 	literalRedaction(`ghp_[A-Za-z0-9]{30,}`, "ghp_"+redactionMask),
 	// Kandev personal access tokens, including the ?token=<PAT> form used by
 	// headerless WS clients.
-	literalRedaction(`kandev_pat_[A-Za-z0-9_]+`, "kandev_pat_"+redactionMask),
+	literalRedaction(`kandev_pat_[A-Za-z0-9_-]+`, "kandev_pat_"+redactionMask),
+	literalRedaction(`kandev_agent_[A-Za-z0-9_-]+`, "kandev_agent_"+redactionMask),
 	literalRedaction(`(?i)Bearer\s+[A-Za-z0-9._\-+/=]{20,}`, "Bearer "+redactionMask),
 	literalRedaction(`(?i)Authorization:\s*[^\r\n]+`, "Authorization: "+redactionMask),
 	literalRedaction(`--api-key[= ]\S+`, "--api-key "+redactionMask),
@@ -317,11 +320,156 @@ func scanContinuation(s string) int {
 // identifier, so it is collapsed to a fixed placeholder rather than only
 // normalizing the well-known /Users and /home prefixes above.
 var (
-	localUnixPathPattern    = regexp.MustCompile(`/(?:[^/\s"']+/)+[^\r\n\s"'<>]+`)
-	localWindowsPathPattern = regexp.MustCompile(`(?i)[A-Z]:[\\/][^\r\n"']+`)
+	localUnixPathPattern            = regexp.MustCompile(`/(?:[^/\s"']+/)+[^\r\n\s"'<>]+`)
+	localWindowsPathPattern         = regexp.MustCompile(`(?i)[A-Z]:[\\/][^\r\n"']+`)
+	providerSlashDatePattern        = regexp.MustCompile(`\b\d{1,2}/\d{1,2}/(?:\d{2}|\d{4})\b`)
+	datePrefixedRelativePathPattern = regexp.MustCompile(
+		`\b\d{4}-\d{2}-\d{2}/[^/\s"'<>]+(?:/[^/\s"'<>]+)*`,
+	)
 )
 
+type protectedDate struct {
+	marker string
+	value  string
+}
+
 func redactLocalPaths(s string) string {
+	masked, dates := maskStandaloneDates(s)
+	return restoreProtectedDates(redactLocalPathsMasked(masked), dates)
+}
+
+func maskStandaloneDates(s string) (string, []protectedDate) {
+	indices := providerSlashDatePattern.FindAllStringIndex(s, -1)
+	if len(indices) == 0 {
+		return s, nil
+	}
+	eligible := standaloneDateMatches(s, indices)
+	if !anyEligibleDate(eligible) {
+		return s, nil
+	}
+	prefix := "kandevdatemask"
+	for strings.Contains(s, prefix) {
+		prefix += "x"
+	}
+	dates := make([]protectedDate, 0, len(indices))
+	var masked strings.Builder
+	masked.Grow(len(s))
+	last := 0
+	for i, index := range indices {
+		if !eligible[i] {
+			continue
+		}
+		start, end := index[0], index[1]
+		masked.WriteString(s[last:start])
+		marker := `"` + prefix + strconv.Itoa(len(dates)) + "x\""
+		masked.WriteString(marker)
+		dates = append(dates, protectedDate{marker: marker, value: s[start:end]})
+		last = end
+	}
+	masked.WriteString(s[last:])
+	return masked.String(), dates
+}
+
+func standaloneDateMatches(s string, matches [][]int) []bool {
+	eligible := make([]bool, len(matches))
+	matchIndex := 0
+	for tokenStart := 0; tokenStart < len(s); {
+		for tokenStart < len(s) && isSpaceByte(s[tokenStart]) {
+			tokenStart++
+		}
+		tokenEnd := tokenStart
+		for tokenEnd < len(s) && !isSpaceByte(s[tokenEnd]) {
+			tokenEnd++
+		}
+		firstMatch := matchIndex
+		for matchIndex < len(matches) && matches[matchIndex][0] < tokenEnd {
+			matchIndex++
+		}
+		if firstMatch < matchIndex && standaloneDateToken(s, tokenStart, tokenEnd, matches[firstMatch:matchIndex]) {
+			for i := firstMatch; i < matchIndex; i++ {
+				eligible[i] = true
+			}
+		}
+		tokenStart = tokenEnd
+	}
+	return eligible
+}
+
+func standaloneDateToken(s string, start, end int, matches [][]int) bool {
+	for _, match := range matches {
+		if !validSlashDate(s[match[0]:match[1]]) || hasDateFilenameSuffix(s, match[1], end) {
+			return false
+		}
+	}
+	matchIndex := 0
+	for i := start; i < end; i++ {
+		if matchIndex < len(matches) && i == matches[matchIndex][0] {
+			i = matches[matchIndex][1] - 1
+			matchIndex++
+			continue
+		}
+		if isPathSeparator(s[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func validSlashDate(value string) bool {
+	parts := strings.Split(value, "/")
+	if len(parts) != 3 {
+		return false
+	}
+	month, monthErr := strconv.Atoi(parts[0])
+	day, dayErr := strconv.Atoi(parts[1])
+	year, yearErr := strconv.Atoi(parts[2])
+	if monthErr != nil || dayErr != nil || yearErr != nil {
+		return false
+	}
+	if len(parts[2]) == 2 {
+		year += 2000
+	}
+	if year < 1 || year > 9999 {
+		return false
+	}
+	date := time.Date(year, time.Month(month), day, 0, 0, 0, 0, time.UTC)
+	return int(date.Month()) == month && date.Day() == day && date.Year() == year
+}
+
+func hasDateFilenameSuffix(s string, end, tokenEnd int) bool {
+	return end+1 < tokenEnd && s[end] == '.' && isASCIIAlphaNumeric(s[end+1])
+}
+
+func isASCIIAlphaNumeric(value byte) bool {
+	return value >= 'a' && value <= 'z' || value >= 'A' && value <= 'Z' || value >= '0' && value <= '9'
+}
+
+func isPathSeparator(value byte) bool {
+	return value == '/' || value == '\\'
+}
+
+func anyEligibleDate(eligible []bool) bool {
+	for _, value := range eligible {
+		if value {
+			return true
+		}
+	}
+	return false
+}
+
+func restoreProtectedDates(s string, dates []protectedDate) string {
+	if len(dates) == 0 {
+		return s
+	}
+	replacements := make([]string, 0, 2*len(dates))
+	for _, date := range dates {
+		replacements = append(replacements, date.marker, date.value)
+	}
+	return strings.NewReplacer(replacements...).Replace(s)
+}
+
+func redactLocalPathsMasked(s string) string {
+	s = redactDatePrefixedRelativePaths(s)
 	s = localWindowsPathPattern.ReplaceAllStringFunc(s, func(path string) string {
 		if len(path) >= 4 && path[2:4] == "//" {
 			return path
@@ -346,6 +494,27 @@ func redactLocalPaths(s string) string {
 			continue
 		}
 		redacted.WriteString(redactUnixPath(path))
+		last = end
+	}
+	redacted.WriteString(s[last:])
+	return redacted.String()
+}
+
+func redactDatePrefixedRelativePaths(s string) string {
+	matches := datePrefixedRelativePathPattern.FindAllStringIndex(s, -1)
+	if len(matches) == 0 {
+		return s
+	}
+	var redacted strings.Builder
+	redacted.Grow(len(s))
+	last := 0
+	for _, match := range matches {
+		start, end := match[0], match[1]
+		if start > 0 && isPathSeparator(s[start-1]) {
+			continue
+		}
+		redacted.WriteString(s[last:start])
+		redacted.WriteString("[path-redacted]")
 		last = end
 	}
 	redacted.WriteString(s[last:])

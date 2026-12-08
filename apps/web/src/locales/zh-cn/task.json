@@ -2519,6 +2519,8 @@
   "restoreReadOnlyWorkspace": "还原只读工作区",
   "workspaceRestoreUnavailable": "目前无法还原工作区。",
   "sessionRecoveryGuardInProgress": "Kandev 正在重启后检查代理。请等待检查完成后再恢复会话。",
+  "sessionRecoveryGuardPluginUnavailable": "恢复期间执行器插件不可用。Kandev 将重试。",
+  "sessionRecoveryGuardRecoveryFailed": "上次恢复尝试失败。Kandev 将重试。",
   "sessionRecoveryGuardUnstoppable": "后端重启后无法停止此会话之前的代理进程。请重启后端以解除此状态，然后重试。",
   "gitOperationFailedGeneric": "操作失败",
   "invalidGitHubUrl": "GitHub 链接无效 - 应为 github.com/owner/repo 或 .../pull/123",
@@ -3469,5 +3471,16 @@
   "workspaceMoveErrorInvalid": "移动请求未被接受。",
   "workspaceMoveRestoreUnverifiable": "无法在此浏览器中检查页面重新加载前的移动。这并不表示移动失败；请查看任务的当前位置。",
   "workspaceMoveStorageUnavailable": "此标签页无法保存移动记录，因此此处已停用移动。请允许网站数据或为此网站释放存储空间，然后重新加载页面。",
-  "repositorySelectionInsecureHTTP": "此插件仓库需要 HTTPS。要允许使用，请在设置 > 插件中为此插件启用不安全 HTTP。"
+  "repositorySelectionInsecureHTTP": "此插件仓库需要 HTTPS。要允许使用，请在设置 > 插件中为此插件启用不安全 HTTP。",
+  "commentRunAwaitingActivity": "正在等待代理活动",
+  "commentRunDetailsUnavailable": "无法加载运行详情。",
+  "commentRunDisconnected": "实时更新已断开",
+  "commentRunLastActivity": "最近活动 {{age}}",
+  "commentRunNoEvents": "Kandev 尚未记录此次运行的活动。",
+  "commentRunClaimed": "运行已被领取",
+  "commentRunLaunchRequested": "已请求启动代理",
+  "commentRunActionRecorded": "已记录代理操作",
+  "commentRunTurnRecorded": "已记录代理回复",
+  "commentRunWaitingForWorkspace": "正在等待工作区",
+  "commentRunView": "查看运行"
 }

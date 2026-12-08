@@ -350,8 +350,11 @@ func (r *Repository) GetClaimedRunByID(ctx context.Context, id string) (*runmode
 // frontend can render a Queued / Working / Failed badge on the user
 // comment that triggered each run.
 type CommentRunStatus struct {
+	RetryAt      *time.Time
 	RunID        string
+	AgentID      string
 	Status       string
+	Outcome      string
 	ErrorMessage string
 }
 
@@ -389,11 +392,11 @@ func (r *Repository) GetRunsByCommentIDs(
 	}
 	commentIDExpr := dialect.JSONExtract(r.ro.DriverName(), "payload", "comment_id")
 	query := fmt.Sprintf(`
-		SELECT id, idempotency_key, status, error_message, requested_at, payload
+		SELECT id, agent_profile_id, idempotency_key, status, outcome, error_message, requested_at, payload, scheduled_retry_at
 		FROM runs
 		WHERE idempotency_key IN (%s)
 		UNION ALL
-		SELECT id, idempotency_key, status, error_message, requested_at, payload
+		SELECT id, agent_profile_id, idempotency_key, status, outcome, error_message, requested_at, payload, scheduled_retry_at
 		FROM runs
 		WHERE (idempotency_key IS NULL OR idempotency_key NOT IN (%s))
 		  AND (idempotency_key LIKE ? OR reason = ?)
@@ -413,10 +416,12 @@ func (r *Repository) GetRunsByCommentIDs(
 	for rows.Next() {
 		var (
 			id, status, errMsg, payload string
-			idemKey                     sql.NullString
+			agentID, idemKey            sql.NullString
+			outcome                     sql.NullString
 			requestedAt                 time.Time
 		)
-		if err := rows.Scan(&id, &idemKey, &status, &errMsg, &requestedAt, &payload); err != nil {
+		var retryAt *time.Time
+		if err := rows.Scan(&id, &agentID, &idemKey, &status, &outcome, &errMsg, &requestedAt, &payload, &retryAt); err != nil {
 			return nil, err
 		}
 		commentID := commentIDFromRun(idemKey.String, payload, wanted)
@@ -429,8 +434,11 @@ func (r *Repository) GetRunsByCommentIDs(
 			continue
 		}
 		out[commentID] = CommentRunStatus{
+			RetryAt:      retryAt,
 			RunID:        id,
+			AgentID:      agentID.String,
 			Status:       status,
+			Outcome:      outcome.String,
 			ErrorMessage: errMsg,
 		}
 	}

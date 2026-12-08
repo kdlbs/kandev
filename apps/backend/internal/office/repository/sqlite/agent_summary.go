@@ -5,6 +5,9 @@ import (
 	"database/sql"
 	"errors"
 	"time"
+
+	"github.com/kandev/kandev/internal/db/dialect"
+	runmodels "github.com/kandev/kandev/internal/runs/models"
 )
 
 // AgentRunDayRow holds per-day run outcome counts for one agent.
@@ -312,6 +315,37 @@ func (r *Repository) RecentRunCostsForAgent(
 	return rows, nil
 }
 
+// Board activity is shared with workspace readers. Chat runs are available only
+// through the manager-scoped chat, including their input, error and output.
+func (r *Repository) sharedRunFilter(payloadColumn string) string {
+	taskID := dialect.JSONExtract(r.ro.DriverName(), "NULLIF("+payloadColumn+", '')", "task_id")
+	return "NOT EXISTS (SELECT 1 FROM office_agent_chats chat WHERE chat.task_id = " + taskID + ")"
+}
+
+func (r *Repository) ListSharedRuns(ctx context.Context, workspaceID string) ([]*runmodels.Run, error) {
+	query := `SELECT runs.* FROM runs JOIN agent_profiles a ON a.id = runs.agent_profile_id
+		WHERE a.workspace_id = ? AND ` + r.sharedRunFilter("runs.payload") + ` ORDER BY runs.requested_at DESC`
+	rows := []*runmodels.Run{}
+	err := r.ro.SelectContext(ctx, &rows, r.ro.Rebind(query), workspaceID)
+	return rows, err
+}
+
+func (r *Repository) ListSharedRunsForAgentPaged(ctx context.Context, agentID string, cursor time.Time, cursorID string, limit int) ([]*runmodels.Run, error) {
+	if limit <= 0 {
+		limit = 25
+	}
+	query := "SELECT * FROM runs WHERE agent_profile_id = ? AND " + r.sharedRunFilter("runs.payload")
+	args := []any{agentID}
+	if !cursor.IsZero() {
+		query += " AND (requested_at < ? OR (requested_at = ? AND id < ?))"
+		args = append(args, cursor, cursor, cursorID)
+	}
+	query += " ORDER BY requested_at DESC, id DESC LIMIT ?"
+	rows := []*runmodels.Run{}
+	err := r.ro.SelectContext(ctx, &rows, r.ro.Rebind(query), append(args, limit)...)
+	return rows, err
+}
+
 // LatestRunForAgent returns the most recent run row for an agent
 // (by requested_at desc), or nil if the agent has no runs.
 //
@@ -332,6 +366,12 @@ func (r *Repository) LatestRunForAgent(ctx context.Context, agentID string) (*Ru
 		       finished_at
 		FROM runs
 		WHERE agent_profile_id = ?
+		  AND `+r.sharedRunFilter("runs.payload")+`
+		  AND NOT EXISTS (
+		    SELECT 1 FROM tasks t
+		    WHERE t.id = `+dialect.JSONExtract(r.ro.DriverName(), "runs.payload", "task_id")+`
+		      AND t.origin = 'office_agent_chat'
+		  )
 		ORDER BY requested_at DESC, id DESC
 		LIMIT 1
 	`), agentID).StructScan(&row)

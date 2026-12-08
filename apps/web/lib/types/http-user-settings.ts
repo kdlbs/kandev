@@ -226,6 +226,18 @@ export type SidebarLayoutApi = {
   unsupported_version?: boolean;
 };
 
+export type OfficeTaskFiltersApi = {
+  statuses?: string[];
+  priorities?: string[];
+  assignee_ids?: string[];
+  project_ids?: string[];
+};
+
+export type OfficeTaskFiltersPatch = OfficeTaskFiltersApi & {
+  workspace_id: string;
+  import_if_absent?: boolean;
+};
+
 export type UserSettings = {
   user_id: string;
   workspace_id: WorkspaceId;
@@ -270,6 +282,7 @@ export type UserSettings = {
   saved_layouts?: SavedLayout[];
   sidebar_views_by_workspace?: Record<string, SidebarWorkspaceStateApi>;
   sidebar_layouts_by_workspace?: Record<string, SidebarLayoutApi>;
+  office_task_filters_by_workspace?: Record<string, OfficeTaskFiltersApi>;
   sidebar_views?: SidebarViewApi[];
   sidebar_active_view_id?: string;
   sidebar_draft?: SidebarViewDraftApi | null;
@@ -319,6 +332,7 @@ export type UserSettingsResponse = {
 };
 
 export type UserSettingsUpdatePayload = {
+  office_task_filters?: OfficeTaskFiltersPatch;
   workspace_id?: string;
   workflow_filter_id?: string;
   kanban_view_mode?: string;

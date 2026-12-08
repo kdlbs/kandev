@@ -831,6 +831,11 @@ export interface PluginTaskPanelConversationCapability {
 
 export interface PluginTaskPanelContext {
   taskId: string;
+  /**
+   * Workspace of `taskId`, not the workspace that is active in global
+   * navigation. Use it for the task's workspace settings.
+   */
+  workspaceId: string;
   sessionId: string | null;
   sessionKind: PluginSessionKind;
   presentation: "desktop" | "mobile";
@@ -979,6 +984,47 @@ export interface PluginStorageApi {
   ): () => void;
 }
 
+export type PluginSettingsRowProps = {
+  label: unknown;
+  description?: unknown;
+  descriptionId?: string;
+  control: unknown;
+  controlId?: string;
+  touchTarget?: "switch";
+};
+
+/** Structural mouse event for a host-owned plugin shortcut link. */
+export type PluginShortcutLinkEvent = {
+  button: number;
+  metaKey: boolean;
+  altKey: boolean;
+  ctrlKey: boolean;
+  shiftKey: boolean;
+  defaultPrevented: boolean;
+  preventDefault(): void;
+};
+
+export type PluginShortcutLink = {
+  href: string;
+  onClick(event: PluginShortcutLinkEvent): void;
+};
+
+export type PluginStatusName = "registered" | "active" | "error" | "disabled" | "uninstalled";
+
+/**
+ * Context supplied to a plugin's `plugin-personal-settings` contribution on
+ * its owner's standard detail page. `shortcutLink` returns the href and reveal
+ * action for a declared shortcut editor, or null when the binding is not
+ * declared.
+ */
+export type PluginPersonalSettingsSlotProps = {
+  pluginId: string;
+  status: PluginStatusName;
+  isAdministrator: boolean;
+  /** Scoped link and reveal action for a declared shortcut binding. */
+  shortcutLink(bindingId: string): PluginShortcutLink | null;
+};
+
 /** Named host components. Values are runtime-owned and rendered through host.jsx. */
 interface PluginUIShape {
   Accordion: unknown;
@@ -1111,6 +1157,7 @@ interface PluginUIShape {
   IntegrationAuthStatusBanner: unknown;
   IntegrationEnabledControl: unknown;
   SettingsSection: unknown;
+  SettingsRow: Component<PluginSettingsRowProps>;
   SettingsCard: unknown;
   WorkspaceScopedSection: unknown;
   WorkspaceAgentChat: Component<PluginWorkspaceAgentChatProps>;
@@ -1527,6 +1574,12 @@ export interface PluginRegistry {
     path: string;
     icon?: PluginIcon;
     section?: PluginNavSection;
+    /**
+     * Optional integration registration id owned by this plugin. Applies only
+     * to an `"integrations"` item, and lets Kandev follow the registration's
+     * per-workspace enabled state when the user hides disabled integrations.
+     */
+    integrationId?: string;
   }): void;
   registerSettingsRoute(path: string, component: Component): void;
   registerComponent<Props = { slotProps?: unknown }>(

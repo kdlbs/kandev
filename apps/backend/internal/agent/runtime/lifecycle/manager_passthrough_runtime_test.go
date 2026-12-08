@@ -16,6 +16,7 @@ import (
 	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/events"
+	"github.com/kandev/kandev/internal/executors/authmode"
 	taskmodels "github.com/kandev/kandev/internal/task/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
@@ -704,4 +705,22 @@ func (r *statusObservingRunner) WriteStdin(_ string, data string) error {
 	}
 	r.writes = append(r.writes, data)
 	return nil
+}
+
+func TestBuildPassthroughEnvExecutorModeKeepsTrustedOpenCodeConfig(t *testing.T) {
+	mgr := newTestManager(t)
+	execution := &AgentExecution{
+		ID:                   "exec-1",
+		TaskID:               "task-1",
+		SessionID:            "session-1",
+		AgentAuthMode:        authmode.Executor,
+		AgentProviderEnvKeys: []string{"OPENCODE_CONFIG"},
+	}
+	execution.setRuntimeEnvironment(map[string]string{"KEEP_ME": "yes"})
+	setPassthroughMCPEnv(execution, map[string]string{"OPENCODE_CONFIG": "/tmp/opencode.json"})
+
+	env, err := mgr.buildPassthroughEnv(context.Background(), execution, nil)
+	require.NoError(t, err)
+	require.Equal(t, "/tmp/opencode.json", env["OPENCODE_CONFIG"])
+	require.Equal(t, "yes", env["KEEP_ME"])
 }

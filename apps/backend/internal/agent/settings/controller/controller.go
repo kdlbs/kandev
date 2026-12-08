@@ -95,6 +95,8 @@ type Controller struct {
 	copilotPluginKey               []byte
 	copilotPluginRandom            io.Reader
 	hostUtility                    hostUtilityProvider
+	copilotGrantProbe              CopilotGrantProbeResolver
+	workspaceAuthorizer            func(context.Context, string) error
 	jobStore                       *JobStore
 	updateJobStore                 *AgentUpdateJobStore
 	runtimeUpdater                 RuntimeUpdater
@@ -104,6 +106,7 @@ type Controller struct {
 	hub                            JobBroadcaster
 	logger                         *logger.Logger
 	secretStore                    secrets.SecretStore
+	orgSecrets                     OrgSecretAuthority
 	runtimeUpdateStatusMu          sync.Mutex
 	runtimeUpdateStatusCache       map[string]runtimeUpdateStatusCacheEntry
 	runtimeUpdateStatusNow         func() time.Time
@@ -130,6 +133,7 @@ type Controller struct {
 	runtimeAutoUpdateMu        sync.Mutex
 	runtimeUpdatePassMu        sync.Mutex
 	dynamicAgentRoutingEnabled bool
+	dynamicProfileTiersEnabled bool
 
 	hostCLIMu         sync.Mutex
 	hostCLIRunner     hostcli.Runner

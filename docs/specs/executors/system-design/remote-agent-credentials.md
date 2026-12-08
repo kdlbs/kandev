@@ -31,6 +31,7 @@ header containment reuses
 | --- | --- |
 | `REQ-EXECUTORS-REMOTE-AGENT-CREDENTIALS-001` | [Four-plane storage and session pinning](#four-plane-storage-and-session-pinning), [Persistence and garbage collection](#persistence-and-garbage-collection) |
 | `REQ-EXECUTORS-REMOTE-AGENT-CREDENTIALS-002` | [Auth mode, binding scope, and migration](#auth-mode-binding-scope-and-migration), [Remote Credentials settings UI](#remote-credentials-settings-ui) |
+| `AC-EXECUTORS-REMOTE-AGENT-CREDENTIALS-002.7` | [Kubernetes auth setup](#kubernetes-auth-setup) |
 | `REQ-EXECUTORS-REMOTE-AGENT-CREDENTIALS-003` | [Offline-capable loopback proxy (`llm_proxy.v1`)](#offline-capable-loopback-proxy-llm_proxyv1), [Failure and recovery](#failure-and-recovery), [Security and data classification](#security-and-data-classification), [Observability and capacity bounds](#observability-and-capacity-bounds) |
 | `REQ-EXECUTORS-REMOTE-AGENT-CREDENTIALS-004` | [Sanctioned enterprise token minting](#sanctioned-enterprise-token-minting) |
 
@@ -69,24 +70,26 @@ header containment reuses
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | **Workspace** | Yes | Yes | PVC `subPath: workspace` -> `/workspace` | PVC root -> `/workspace` | Bind/volume -> `/workspace` | `/workspace` | `<workdir_root>/<task>` | `<workdir_root>/<task>` |
 | **Runtime / Cache** | No | No | `emptyDir` -> `/opt/kandev` | `/opt/kandev` | Container FS / cache vol | `/opt/kandev` | `~/.kandev/bin` | `~/.kandev/bin` |
-| **Durable State** | Yes | No | PVC `subPath: state` -> `/var/lib/kandev` | Unavailable | State volume/dir -> `/var/lib/kandev` | `/var/lib/kandev` | `~/.kandev/state/<task>/<hash>` | Remote `$HOME` (untouched) |
+| **Durable State** | Yes | No | PVC `subPath: state` -> `/var/lib/kandev` | Unavailable | Private state volume -> `/var/lib/kandev/sessions` | `/var/lib/kandev` | `~/.kandev/state/<task>/<hash>` | Remote `$HOME` (untouched) |
 | **Ephemeral Auth** | No | No | RAM `emptyDir` -> `/run/kandev` | `/run/kandev` | Tmpfs / RAM env | `/dev/shm/kandev` / RAM | RAM env / tmpfs | Remote `$HOME` (untouched) |
 
 - **Session hash:** `<hash> = hex(sha256(SessionID)[:16])`, stable across
   Stop/Resume, idle parking wakeup, and Pod/container replacement.
 - **Per-session pinning:** `state_layout` is recorded on the session row at
   first native creation (`legacy_home`, `legacy_docker_host_dir`,
-  `ephemeral_home_only`, or `durable_state_v1`). Existing sessions keep their
-  recorded layout until termination so native conversation IDs in remote
-  `$HOME` or `~/.kandev/agent-sessions/<instance_id>` are never stranded.
+  `ephemeral_home_only`, or `durable_state_v1`). Pre-existing sessions keep
+  their recorded paths through native resume. Docker keeps the existing host
+  bind or container session directory. SSH and Sprites keep their original
+  remote home. Existing Kubernetes sessions keep their tmpfs home or their
+  recorded Phase 1A durable home.
 
 ## Auth mode, binding scope, and migration
 
-- **Storage:** `auth_mode` (`managed` | `executor`) lives on the executor
-  profile config (`config.auth_mode`). Provider bindings remain on agent
-  profiles and executor profiles (`remote_credentials`, `remote_auth_secrets`),
-  keeping `OriginAgentProfile` > `OriginExecutorProfile` precedence from
-  [executor-profile-env-precedence-01.md](executor-profile-env-precedence-01.md).
+- **Storage.** The executor profile API and the stored profile use
+  `config.auth_mode`. A supplied value must be exactly `managed` or
+  `executor`. The parent Kubernetes executor's `config.auth_mode` selects
+  cluster access independently. The launch resolves agent auth from the
+  authorized profile and carries it separately from cluster access.
 - **Defaults & migration:**
   - Newly created `k8s`, `local_docker`, `remote_docker`, `sprites`: default
     `managed`.
@@ -94,16 +97,55 @@ header containment reuses
     user selects a managed method.
   - Existing profiles without `auth_mode`: resolve to `managed` whenever
     `remote_credentials`, `remote_auth_secrets`, or profile-scoped agent auth
-    env vars are present; otherwise `ssh` resolves to `executor` and other
-    remote executors resolve to `managed`.
+    env vars are present. Without a selection, use the same defaults as new
+    profiles of those executor types.
+- **Implicit mode.** A missing key stays implicit. The selected agent can
+  supply profile environment credentials that are unknown when the executor
+  profile is saved. An omitted mode on update preserves the saved choice.
+  Pre-existing profiles with omitted `auth_mode` preserve ambient container,
+  PodTemplate, or host provider environment until `auth_mode` is explicitly set.
+- **Provider environment.** In explicit `managed` mode, clear inherited
+  provider keys declared by the selected agent before applying its resolved
+  credentials.
+  For conflicting provider literals from the two profiles, the agent profile
+  takes precedence. Differing secret identities and mixed secret and literal
+  bindings still fail closed. All other environment precedence follows the
+  [general resolver](executor-profile-env-precedence-01.md).
 - **Scopes (`internal/secrets/models.go`):** `global` (`ScopeGlobal`, per-user)
-  and `workspace` (`ScopeWorkspace`, workspace-shared); `org` deferred until
+  and `workspace` (`ScopeWorkspace`, workspace-scoped); `org` deferred until
   multi-tenancy ships. Admin-only secret-use handles withhold raw reveal under
-  Mode A2. Only admins may register custom proxy gateway URLs.
+  Mode A2. Existing method-to-secret-ID selections use the stored secret's
+  scope. A Workspace selection requires access to the secret in the task's
+  authorized workspace. General profile environment references keep their
+  Global scope.
+- **Proxy routes.** `proxy_upstream_url` is reserved for validation at profile
+  save and launch. Only the server route registry can supply an upstream, and
+  administrators control that registry. Return forbidden at save for a
+  non-admin override and `PROVIDER_MISCONFIGURED` at launch. An admin-supplied
+  profile URL also fails validation while a server route is required.
+  The existing OpenAI-compatible agent profile endpoint is a separate contract.
 - **Subprocess isolation in `executor` mode:** Skip `UploadCredentialFiles`,
   skip auth `SetupScript`, skip `$HOME` relocation, omit provider auth env vars,
   strip managed Git `GH_TOKEN` from `copilot-acp`'s environment, and skip local
-  Antigravity `GEMINI_API_KEY`/`GOOGLE_CLOUD_*` stripping.
+  Antigravity credential stripping. Use the existing OpenCode v2
+  destination-owned behavior and skip controller export. Keep the existing
+  state-layout compatibility checks for sessions with native state.
+
+### Kubernetes auth setup
+
+Fresh Pod bootstrap and shared agentctl instance creation call
+`materializeKubernetesCredentials` after writing the session auth environment.
+The setup exec checks the Pod UID and targets the main container. It sets
+`HOME` to the session home and sources that session's auth file before the
+script runs.
+
+The live client opens streams for non-nil I/O fields. Kubernetes requires
+at least one of stdin, stdout, or stderr for `pods/exec`.
+[Kubernetes stream validation](https://github.com/kubernetes/kubernetes/blob/v1.35.5/staging/src/k8s.io/kubelet/pkg/cri/streaming/remotecommand/httpstream.go#L45-L65)
+
+Use `io.Discard` for stdout and stderr to drain script output without logging
+it. Leave stdin and TTY disabled. If exec fails, log the method ID and sanitized
+error, then continue credential materialization.
 
 ## Remote Credentials settings UI
 
@@ -164,6 +206,20 @@ profile-level **Authentication mode** control above the credential accordion:
    validates the local nonce, strips inbound `Authorization`, `x-api-key`, and
    `x-goog-api-key`, and never follows cross-host redirects automatically.
 
+### Control transport
+
+The control listener exposes capability discovery at `GET /identity` before
+authentication. LLM proxy operations require positive instance control
+authentication and the exact execution binding. Tokenless requests and
+`X-Instance-ID` alone cannot authorize a binding or stream.
+
+The backend sends binding updates through its existing instance client. For
+Mode A2, that client opens a dedicated authenticated WebSocket through the
+executor transport. The helper opens inference streams over that connection
+in the reverse direction. Control authentication captures the invalidation
+signal for the socket. Provider traffic stays off `/api/v1/agent/stream` and
+out of `delivery.bbolt`.
+
 ## Sanctioned enterprise token minting
 
 - **AWS Bedrock STS:** Backend assumes configured IAM role with session-scoped
@@ -178,6 +234,21 @@ profile-level **Authentication mode** control above the credential accordion:
   user-to-server 8h tokens) so concurrent sandboxes never invalidate each
   other. Non-session consumers (`costs/subscription-usage`, utility probes)
   read from this same broker layer.
+- **Copilot App grant:** A dedicated GitHub App user-to-server grant is stored
+  as one encrypted canonical `github:copilot:grant:` record keyed by verified
+  issuer, App client, and GitHub user. `POST /api/v1/github/copilot/grants`
+  verifies the token with GitHub before storing it; a second owner or workspace
+  cannot alias the same rotating grant. `DELETE
+  /api/v1/github/copilot/grants/:id` revokes it. The selected grant reference
+  is a saved-profile input extracted before generic environment resolution.
+  Resolution uses the authenticated actor captured at launch admission, fails
+  closed for background launches without one, and revalidates the exact
+  execution and startup attempt after the flight. Rotation stages and verifies a
+  pending candidate, releases only the current committed revision, and records a
+  rejected revision so explicit Resume rotates before loading the native
+  conversation. Explicit `executor` mode performs no lookup and strips the
+  selector. Authorized saved-profile host probes use the same resolver with a
+  server-authorized workspace and a revision-scoped capability cache.
 
 ## Failure and recovery
 
@@ -192,15 +263,16 @@ profile-level **Authentication mode** control above the credential accordion:
 
 ## Persistence and garbage collection
 
-- **Session deletion:** Delete `/var/lib/kandev/sessions/<hash>` immediately if
-  compute is reachable; otherwise `agentctl` sweeps any `<hash>` directory not
-  present in the backend's authoritative live session set on next compute
-  start/reconcile. The authoritative set is every session row that has not been
-  deleted, including resumable terminal states (`COMPLETED`, `FAILED`, and
-  `CANCELLED`) plus `CREATED`, `IDLE`, `STARTING`, `RUNNING`, and
-  `WAITING_FOR_INPUT`. A session leaves the set only through explicit session
-  deletion or terminal task cleanup; completion alone does not make its native
-  conversation state collectable.
+- **Session deletion:** After the backend commits deletion, remove the exact
+  `<hash>` directory if compute is reachable. On compute start or reconcile,
+  `agentctl` sweeps orphaned children of `/var/lib/kandev/sessions/` or the
+  managed SSH task state root. The backend supplies every non-deleted session
+  in that storage scope. The set includes `COMPLETED`, `FAILED`, `CANCELLED`,
+  `CREATED`, `IDLE`, `STARTING`, `RUNNING`, and `WAITING_FOR_INPUT`. The sweep
+  requires a complete, current set and verified ownership of the state root.
+  The mount-boundary checks and `RemoveAll` are not atomic, so a mount created
+  inside an orphan between the final check and removal is an accepted bounded
+  TOCTOU window contained by the authenticated, owner-scoped root.
 - **Delivery journals:** `split-v1` journals live at
   `/var/lib/kandev/agentctl-journals/<ownerID>/delivery.bbolt`, outside the
   per-session `<hash>` directories. `agentctl` owns journal creation and removes
@@ -208,11 +280,15 @@ profile-level **Authentication mode** control above the credential accordion:
   the authoritative set; ordinary Stop and idle parking retain it for replay.
   Task archive/delete removes the entire managed state plane. The per-session
   `<hash>` sweep does not cover journals.
-- **Idle runtime parking:** Preserves `/var/lib/kandev/sessions/<hash>` and
-  reattaches with a fresh local nonce on wakeup.
+- **Idle runtime parking:** Preserves the pinned `<hash>` directory across
+  process stop and wakeup. Mechanism A uses a fresh nonce per process as defined
+  in the [loopback proxy contract](#offline-capable-loopback-proxy-llm_proxyv1).
 - **Task archive/delete:** Terminal task cleanup deletes the managed PVC
   (Kubernetes), Docker state dir (preserving destructive-stop semantics while
   keeping ordinary Stop non-destructive), or Sprite/SSH task state directory.
+- **Docker accounting:** Include the private state mount in Docker storage
+  reporting. The [Docker storage bounds](docker-storage-bounds.md) for `/tmp`
+  and logs still apply independently.
 
 ## Security and data classification
 

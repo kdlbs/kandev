@@ -26,6 +26,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agentctl/acpcompat"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	llmproxytypes "github.com/kandev/kandev/internal/agentctl/types/llmproxy"
 	"github.com/kandev/kandev/internal/common/acpprovider"
 	commonconfig "github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
@@ -158,6 +159,15 @@ type Config struct {
 	// logged. It answers "is this the process a previous launch started",
 	// distinct from AuthToken which answers "is the caller authorized".
 	ServerIdentity string
+
+	// DurableStateRoot is the private per-session native state root this
+	// process may reconcile. It is fixed at provisioning from trusted executor
+	// identity (AGENTCTL_DURABLE_STATE_ROOT). Empty disables reconciliation.
+	DurableStateRoot string
+
+	// DurableStateOwner is the physical storage owner (task environment or
+	// task) provisioned with the root. Reconciliation must name it.
+	DurableStateOwner string
 
 	// DiagnosticLogPath is the durable file agentctl's own diagnostic
 	// output is written to while it may be running detached from any
@@ -313,6 +323,29 @@ type InstanceConfig struct {
 
 	// AgentEnv is the environment variables to pass to the agent
 	AgentEnv []string
+	// AgentAuthMode is the resolved managed vs executor policy for this
+	// instance's agent child environment.
+	AgentAuthMode string
+	// AgentAuthModeExplicit distinguishes an explicit managed selection from
+	// the legacy implicit default.
+	AgentAuthModeExplicit bool
+	// AgentProviderEnvKeys are the agent-declared provider auth keys governed
+	// by the policy.
+	AgentProviderEnvKeys []string
+	// AgentProviderEnvKeyPrefixes are provider key prefixes governed by the
+	// policy.
+	AgentProviderEnvKeyPrefixes []string
+	// ControllerEnvKeys are the keys the launch request supplied. Executor
+	// mode uses them to distinguish controller values from destination env.
+	ControllerEnvKeys []string
+	// ControllerEnv carries the create-time controller values so a destination
+	// value that differs from them can be preserved.
+	ControllerEnv map[string]string
+	// DestinationEnv is the destination process environment captured at
+	// creation, before any controller overlay.
+	DestinationEnv []string
+	// CopilotGitIsolated removes Kandev's managed gh shim from this child.
+	CopilotGitIsolated bool
 
 	// AutoStart starts the agent automatically
 	AutoStart bool
@@ -367,6 +400,13 @@ type InstanceConfig struct {
 	// OpenCodePluginRuntime is the resolved OpenCode family/source/version for
 	// this launch. Nil keeps the integration off.
 	OpenCodePluginRuntime *agentctltypes.OpenCodePluginRuntime
+	// LLMProxy is the trusted Mechanism A launch intent. Nil disables the
+	// per-process loopback proxy injection.
+	LLMProxy *llmproxytypes.Intent `json:"-"`
+	// LLMProxyNonceObserved receives each minted per-process nonce for
+	// qualification and diagnostics. It is never serialized and callers must
+	// not log or persist the value.
+	LLMProxyNonceObserved func(nonce string) `json:"-"`
 
 	// SessionID is the session ID for this agent instance (used in MCP tool calls)
 	SessionID string
@@ -615,6 +655,8 @@ func load(startup *commonconfig.AgentctlStartupConfig) *Config {
 		UnownedPeriod:              unownedPeriod,
 		DetachedEventLimit:         detachedEventLimit,
 		HomeDir:                    homeDir,
+		DurableStateRoot:           strings.TrimSpace(getEnv("AGENTCTL_DURABLE_STATE_ROOT", "")),
+		DurableStateOwner:          strings.TrimSpace(getEnv("AGENTCTL_DURABLE_STATE_OWNER", "")),
 		ServerIdentity:             generateSelfToken(),
 		DiagnosticLogPath:          resolveDiagnosticLogPath(homeDir),
 		AgentSurvivalEnabled:       agentSurvivalEnabled,
@@ -623,6 +665,9 @@ func load(startup *commonconfig.AgentctlStartupConfig) *Config {
 		SSHLaunchBinding:           sshLaunchBinding,
 	}
 
+	if token := strings.TrimSpace(os.Getenv("AGENTCTL_AUTH_TOKEN")); token != "" {
+		cfg.AuthToken = token
+	}
 	// Bootstrap nonce mode: agentctl generates its own token and the backend
 	// retrieves it via handshake using the nonce as proof-of-parentage.
 	if nonce := os.Getenv("AGENTCTL_BOOTSTRAP_NONCE"); nonce != "" {
@@ -827,6 +872,19 @@ func applyOverrides(cfg *InstanceConfig, overrides *InstanceOverrides) {
 	if overrides.AgentType != "" {
 		cfg.AgentType = overrides.AgentType
 	}
+	if overrides.AgentAuthMode != "" {
+		cfg.AgentAuthMode = overrides.AgentAuthMode
+	}
+	cfg.AgentAuthModeExplicit = overrides.AgentAuthModeExplicit
+	cfg.AgentProviderEnvKeys = append([]string(nil), overrides.AgentProviderEnvKeys...)
+	cfg.AgentProviderEnvKeyPrefixes = append([]string(nil), overrides.AgentProviderEnvKeyPrefixes...)
+	cfg.ControllerEnvKeys = append([]string(nil), overrides.ControllerEnvKeys...)
+	cfg.ControllerEnv = make(map[string]string, len(overrides.ControllerEnv))
+	for key, value := range overrides.ControllerEnv {
+		cfg.ControllerEnv[key] = value
+	}
+	cfg.DestinationEnv = append([]string(nil), overrides.DestinationEnv...)
+	cfg.CopilotGitIsolated = overrides.CopilotGitIsolated
 	if len(overrides.McpServers) > 0 {
 		cfg.McpServers = overrides.McpServers
 	}
@@ -875,6 +933,9 @@ func applyOverrides(cfg *InstanceConfig, overrides *InstanceOverrides) {
 	}
 	if overrides.AuthPolicy != nil {
 		cfg.AuthPolicy = overrides.AuthPolicy
+	}
+	if overrides.LLMProxy != nil {
+		cfg.LLMProxy = overrides.LLMProxy
 	}
 	if len(overrides.BaseBranches) > 0 {
 		cfg.BaseBranches = overrides.BaseBranches
@@ -941,6 +1002,14 @@ type InstanceOverrides struct {
 	WorkDir                      string
 	AutoStart                    *bool
 	Env                          []string
+	AgentAuthMode                string
+	AgentAuthModeExplicit        bool
+	AgentProviderEnvKeys         []string
+	AgentProviderEnvKeyPrefixes  []string
+	ControllerEnvKeys            []string
+	ControllerEnv                map[string]string
+	DestinationEnv               []string
+	CopilotGitIsolated           bool
 	AutoApprovePermissions       *bool
 	AgentType                    string
 	McpServers                   []McpServerConfig
@@ -972,6 +1041,7 @@ type InstanceOverrides struct {
 	DeliveryHarnessGeneration    uint64
 	OpenCodePluginRuntime        *agentctltypes.OpenCodePluginRuntime
 	ManagedRuntimeInstallContext *agentctltypes.ManagedRuntimeInstallContext
+	LLMProxy                     *llmproxytypes.Intent
 }
 
 func cloneComparisonTargets(values map[string]models.ComparisonTarget) map[string]models.ComparisonTarget {
@@ -1055,11 +1125,24 @@ func CollectAgentEnvWithError(additional map[string]string) ([]string, error) {
 }
 
 func collectAgentEnvWithError(additional map[string]string, instance bool) ([]string, error) {
-	envMap := make(map[string]string)
+	return collectAgentEnvWithPolicy(additional, instance, InstanceAgentEnvPolicy{})
+}
 
-	// Start with current environment, excluding AGENTCTL_* and npm_config_* vars.
-	// npm_config_* vars from the parent pnpm process cause "Unknown env config"
-	// warnings when the agent is launched via npx.
+// CollectDestinationAgentEnv returns the destination process environment
+// without agentctl-owned, npm, or debug settings. It is captured once at
+// instance creation so a policy switch can recompose from the destination
+// instead of treating a previous managed overlay as destination input.
+func CollectDestinationAgentEnv() []string {
+	envMap := destinationEnvMap()
+	env := make([]string, 0, len(envMap))
+	for key, value := range envMap {
+		env = append(env, key+"="+value)
+	}
+	return env
+}
+
+func destinationEnvMap() map[string]string {
+	envMap := make(map[string]string)
 	for _, e := range os.Environ() {
 		if idx := strings.Index(e, "="); idx > 0 {
 			key := e[:idx]
@@ -1069,6 +1152,11 @@ func collectAgentEnvWithError(additional map[string]string, instance bool) ([]st
 			}
 		}
 	}
+	return envMap
+}
+
+func collectAgentEnvWithPolicy(additional map[string]string, instance bool, policy InstanceAgentEnvPolicy) ([]string, error) {
+	envMap := destinationEnvMap()
 
 	if instance {
 		var err error
@@ -1077,6 +1165,7 @@ func collectAgentEnvWithError(additional map[string]string, instance bool) ([]st
 			return nil, err
 		}
 	}
+	additional = applyInstanceAgentEnvAuthPolicy(envMap, additional, policy)
 
 	// Merge additional env vars. Git's indexed configuration environment is a
 	// single ordered protocol, so it must not be overlaid key by key.

@@ -10,6 +10,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/remoteauth"
 	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
 	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
+	"github.com/kandev/kandev/internal/executors/authmode"
 	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/task/models"
 )
@@ -21,6 +22,10 @@ var (
 
 type AutomationCredentialRequest struct {
 	AutomationID       string
+	AutomationRevision int64
+	MCPDefinitionIDs   []string
+	TaskID             string
+	SessionID          string
 	WorkspaceID        string
 	AgentProfileID     string
 	ExecutorProfileID  string
@@ -50,11 +55,12 @@ type automationCredentialExecutorReader interface {
 	GetExecutor(context.Context, string) (*models.Executor, error)
 }
 
-// ValidateAutomationCredentialEnvironment resolves the known profile and
-// repository sources through the runtime environment merger, then discards
-// every resolved value. Dynamic profiles and repositories selected only by a
+// ValidateAutomationCredentialEnvironment resolves the known profile,
+// repository and effective MCP sources through the runtime resolvers, then
+// discards every resolved value. Dynamic profiles and repositories selected only by a
 // future event are validated at launch when their source is known.
 func (m *Manager) ValidateAutomationCredentialEnvironment(ctx context.Context, req AutomationCredentialRequest) error {
+	ctx = m.secretContext(ctx, req.WorkspaceID, secrets.WorkspaceSecretUse{TaskID: req.TaskID, SessionID: req.SessionID, ActorUserID: launchActorUserID(ctx), ValidateOnly: true})
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -85,14 +91,17 @@ func (m *Manager) ValidateAutomationCredentialEnvironment(ctx context.Context, r
 	if err != nil {
 		return err
 	}
-	if err := validateAutomationProfileProviderSecret(ctx, profileInfo, visibleSecrets); err != nil {
+	if err := m.validateAutomationProfileProviderSecret(ctx, profileInfo, visibleSecrets); err != nil {
+		return err
+	}
+	if err := m.validateAutomationMCPCredentials(ctx, req, executorProfile); err != nil {
 		return err
 	}
 	return m.validateAutomationRemoteCredentials(
 		ctx, profileInfo, agentConfig,
 		automationCredentialProfileEnvVars(definitions, runtimeenv.OriginAgentProfile),
 		automationCredentialProfileEnvVars(definitions, runtimeenv.OriginExecutorProfile),
-		executorProfile, visibleSecrets,
+		executorProfile, req.WorkspaceID, visibleSecrets,
 	)
 }
 
@@ -156,39 +165,45 @@ func (m *Manager) resolveAutomationCredentialDefinitions(
 	definitions []runtimeenv.Definition,
 ) (secrets.SecretStore, error) {
 	visibleSecrets := secrets.NewUserVisibleStore(m.secretStore)
-	resolved, _, err := runtimeenv.Resolve(ctx, definitions, func(ctx context.Context, definition runtimeenv.Definition) (string, error) {
+	_, err := runtimeenv.Preflight(ctx, definitions, func(ctx context.Context, definition runtimeenv.Definition) (string, bool, error) {
 		if err := ctx.Err(); err != nil {
-			return "", err
+			return "", false, err
+		}
+		if secrets.IsOrgSecretID(definition.SecretID) {
+			_, err := m.resolveOrgSecret(ctx, definition.SecretID, definition.Key, true)
+			return "", false, err
 		}
 		if visibleSecrets == nil {
-			return "", ErrAutomationCredentialStorage
+			return "", false, ErrAutomationCredentialStorage
 		}
 		if definition.WorkspaceID != "" {
 			if m.secretRuntimeResolver != nil {
 				_, err := m.secretRuntimeResolver.ResolveWorkspaceValue(ctx, secrets.WorkspaceSecretUse{
 					EnvKey: definition.Key, ValidateOnly: true,
 				}, definition.SecretID, definition.WorkspaceID)
-				return "", err
+				return "", false, err
 			}
 			scoped, ok := visibleSecrets.(secrets.ScopedSecretStore)
 			if !ok {
-				return "", ErrAutomationCredentialStorage
+				return "", false, ErrAutomationCredentialStorage
 			}
-			return scoped.RevealForWorkspace(ctx, definition.SecretID, definition.WorkspaceID)
+			value, err := scoped.RevealForWorkspace(ctx, definition.SecretID, definition.WorkspaceID)
+			return value, true, err
 		}
 		if scoped, ok := visibleSecrets.(secrets.ScopedSecretStore); ok {
-			return scoped.RevealGlobal(ctx, definition.SecretID)
+			value, err := scoped.RevealGlobal(ctx, definition.SecretID)
+			return value, true, err
 		}
-		return visibleSecrets.Reveal(ctx, definition.SecretID)
+		value, err := visibleSecrets.Reveal(ctx, definition.SecretID)
+		return value, true, err
 	})
 	if err != nil {
 		return nil, automationCredentialEnvironmentError(err)
 	}
-	clear(resolved)
 	return visibleSecrets, nil
 }
 
-func validateAutomationProfileProviderSecret(
+func (m *Manager) validateAutomationProfileProviderSecret(
 	ctx context.Context,
 	profile *AgentProfileInfo,
 	visibleSecrets secrets.SecretStore,
@@ -198,6 +213,13 @@ func validateAutomationProfileProviderSecret(
 	}
 	if visibleSecrets == nil {
 		return ErrAutomationCredentialStorage
+	}
+	if secrets.IsOrgSecretID(profile.ProviderAPIKeySecretID) {
+		_, err := m.resolveOrgSecret(ctx, profile.ProviderAPIKeySecretID, "provider API key", true)
+		if err != nil {
+			return automationCredentialSecretError("provider API key", "Agent profile", err)
+		}
+		return nil
 	}
 	key, err := revealAutomationProviderSecret(ctx, visibleSecrets, profile.ProviderAPIKeySecretID)
 	if err != nil {
@@ -300,7 +322,7 @@ func automationCredentialSecretError(field, source string, err error) error {
 		return err
 	}
 	if errors.Is(err, secrets.ErrNotFound) || errors.Is(err, secrets.ErrWorkspaceAccessDenied) ||
-		errors.Is(err, secrets.ErrSharedSecretNotPermitted) {
+		errors.Is(err, secrets.ErrSharedSecretNotPermitted) || errors.Is(err, secrets.ErrOrgSecretNotPermitted) {
 		return &AutomationCredentialEnvironmentError{Field: field, Source: source, err: ErrAutomationCredentialUnavailable}
 	}
 	return ErrAutomationCredentialStorage
@@ -313,6 +335,7 @@ func (m *Manager) validateAutomationRemoteCredentials(
 	profileEnvVars []models.ProfileEnvVar,
 	executorEnvVars []models.ProfileEnvVar,
 	executorProfile *models.ExecutorProfile,
+	workspaceID string,
 	secretStore secrets.SecretStore,
 ) error {
 	if profile == nil || executorProfile == nil || agentConfig == nil || executorProfile.ExecutorID == "" {
@@ -335,13 +358,26 @@ func (m *Manager) validateAutomationRemoteCredentials(
 	if !models.IsRemoteExecutorType(executor.Type) {
 		return nil
 	}
+	mode, err := authmode.Resolve(authmode.Input{
+		ExecutorType:             string(executor.Type),
+		Config:                   executorProfile.Config,
+		AgentDeclaresProviderEnv: remoteauth.DeclaresProviderEnv(agentConfig, profileEnvVars) || remoteauth.DeclaresProviderEnv(agentConfig, executorEnvVars),
+	})
+	if err != nil {
+		return &AutomationCredentialEnvironmentError{Field: "remote authentication", Source: "Executor profile", err: ErrAutomationCredentialUnavailable}
+	}
 	if err := remoteauth.ValidateCredentialAdmission(ctx, remoteauth.AdmissionInput{
-		AgentID:         agentConfig.ID(),
-		ProfileEnvVars:  profileEnvVars,
-		ExecutorEnvVars: executorEnvVars,
-		ExecutorConfig:  executorProfile.Config,
-		Catalog:         remoteauth.BuildCatalog([]agents.Agent{agentConfig}),
-		SecretStore:     secretStore,
+		AgentID:                agentConfig.ID(),
+		ProfileEnvVars:         profileEnvVars,
+		ExecutorEnvVars:        executorEnvVars,
+		ExecutorConfig:         executorProfile.Config,
+		AuthMode:               mode,
+		WorkspaceID:            workspaceID,
+		ProviderEnvKeys:        remoteauth.ProviderEnvKeys(agentConfig),
+		ProviderEnvKeyPrefixes: remoteauth.ProviderEnvKeyPrefixes(agentConfig),
+		Catalog:                remoteauth.BuildCatalog([]agents.Agent{agentConfig}),
+		SecretStore:            secretStore,
+		ValidateOrgSecret:      m.ValidateOrgSecretReference,
 	}); err != nil {
 		if isCredentialCancellation(err) {
 			return err

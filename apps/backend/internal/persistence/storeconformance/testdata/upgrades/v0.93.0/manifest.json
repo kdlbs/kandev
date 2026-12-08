@@ -1,15 +1,24 @@
 {
   "tag": "v0.93.0",
   "source_commit": "866bd324855fda1f71e13b8863d2c71d4a11237e",
+  "post_upgrade_required_columns": {"secrets": ["org_id", "access_policy"], "shared_secret_uses": ["owner_kind", "org_id"], "org_secret_workspaces": ["secret_id", "workspace_id"], "github_task_prs": ["inbox_evidence"], "task_environments": ["worktree_preparation_root"], "llm_proxy_secret_handles": ["id", "workspace_id", "name", "route_id", "auth_kind", "created_by_user_id", "encrypted_value", "nonce", "created_at", "updated_at"]},
   "fixtures": [
     {
       "engine": "sqlite3",
       "file": "sqlite.sql",
-      "sha256": "f7ded10548899b0a815d0003242b493b1048e7ee351ab2e735a045a0ec933f24",
+      "sha256": "ee860b8e7018a04792edfe55fb66f4045e0e615df46d28f2aa58e83b8ed00c80",
       "sentinels": {
         "fixture.sentinel": "v0.93.0-sqlite-sentinel"
       },
       "post_upgrade_owner_rows": [
+        {"owner":"secrets","table":"secrets","key_column":"id","key_value":"fixture-v0930-secret","values":{"org_id":"","access_policy":"admins_only","owner_kind":"user"}},
+        {
+          "owner": "task",
+          "table": "dynamic_route_attempts",
+          "key_column": "id",
+          "key_value": "fixture-v0930-route-attempt",
+          "values": {"route_id": "<nil>", "history_profile_id": "<nil>", "selection_ordinal": "<nil>"}
+        },
         {
           "owner": "prompts",
           "table": "custom_prompts",
@@ -44,9 +53,23 @@
           "key_column": "id",
           "key_value": "fixture-v0930-executor-profile",
           "values": {"owner_user_id": "<nil>"}
+        },
+        {
+          "owner": "task",
+          "table": "task_sessions",
+          "key_column": "id",
+          "key_value": "fixture-v0930-route-session",
+          "values": {"state_layout": "<nil>"}
         }
       ],
       "owner_rows": [
+        {
+          "owner": "task",
+          "table": "dynamic_route_attempts",
+          "key_column": "id",
+          "key_value": "fixture-v0930-route-attempt",
+          "values": {"logical_profile_id": "fixture-logical", "execution_profile_id": "fixture-candidate", "route_generation": "2"}
+        },
         {
           "owner": "schema-meta",
           "table": "kandev_meta",
@@ -220,11 +243,19 @@
     {
       "engine": "pgx",
       "file": "postgres.sql",
-      "sha256": "0fb18aaa825a0a8f890cea597f4195e27d768059e0c4defe530b1c69ab4fce71",
+      "sha256": "6df87c544761f15cb7e405c519ab5c4bdb04925d5dbf1c5c17d2c04b674c251e",
       "sentinels": {
         "fixture.sentinel": "v0.93.0-postgres-sentinel"
       },
       "post_upgrade_owner_rows": [
+        {"owner":"secrets","table":"secrets","key_column":"id","key_value":"fixture-v0930-secret","values":{"org_id":"","access_policy":"admins_only","owner_kind":"user"}},
+        {
+          "owner": "task",
+          "table": "dynamic_route_attempts",
+          "key_column": "id",
+          "key_value": "fixture-v0930-route-attempt",
+          "values": {"route_id": "<nil>", "history_profile_id": "<nil>", "selection_ordinal": "<nil>"}
+        },
         {
           "owner": "prompts",
           "table": "custom_prompts",
@@ -259,9 +290,23 @@
           "key_column": "id",
           "key_value": "fixture-v0930-executor-profile",
           "values": {"owner_user_id": "<nil>"}
+        },
+        {
+          "owner": "task",
+          "table": "task_sessions",
+          "key_column": "id",
+          "key_value": "fixture-v0930-route-session",
+          "values": {"state_layout": "<nil>"}
         }
       ],
       "owner_rows": [
+        {
+          "owner": "task",
+          "table": "dynamic_route_attempts",
+          "key_column": "id",
+          "key_value": "fixture-v0930-route-attempt",
+          "values": {"logical_profile_id": "fixture-logical", "execution_profile_id": "fixture-candidate", "route_generation": "2"}
+        },
         {
           "owner": "schema-meta",
           "table": "kandev_meta",
@@ -462,9 +507,57 @@
     "prompt-sync",
     "office-config-sync",
     "automation",
-    "coordinator"
+    "coordinator",
+    "ssh-connections"
   ],
   "known_missing_required_tables": {
+    "analytics": [
+      "session_usage_measurements",
+      "session_usage_buckets",
+      "usage_scopes",
+      "usage_subjects",
+      "usage_history_schema_version",
+      "usage_execution_bindings",
+      "usage_dirty_partitions",
+      "usage_live_links",
+      "usage_history_migration_state",
+      "usage_history_migration_gaps",
+      "usage_preservation_fences",
+      "usage_preservation_cursors",
+      "usage_scope_fences",
+      "usage_work_identities",
+      "usage_legacy_adoptions",
+      "usage_collection_contexts",
+      "usage_collection_preparation",
+      "usage_collection_current_targets",
+      "usage_collection_source_guards",
+      "usage_collection_guard_erasure",
+      "usage_collection_guard_workspaces",
+      "usage_collection_bindings",
+      "usage_collection_grants",
+      "usage_collection_snapshots",
+      "usage_observation_items",
+      "usage_observation_sets",
+      "usage_projection_scopes",
+      "usage_projection_log",
+      "usage_projection_partitions",
+      "usage_projection_source_versions",
+      "usage_projection_generations",
+      "usage_projection_checkpoints",
+      "usage_projection_items",
+      "usage_projection_work",
+      "usage_projection_applied",
+      "usage_projection_resolutions",
+      "usage_projection_replay_groups",
+      "usage_projection_builds",
+      "usage_canonical_facts",
+      "usage_projection_contributions",
+      "usage_projection_summary_queue",
+      "usage_daily_summaries",
+      "usage_lifetime_summaries",
+      "usage_projection_history"
+    ],
+    "auth": ["auth_external_agent_grants"],
     "task": [
       "agent_delivery_cursors",
       "agent_delivery_cleanup_jobs",
@@ -493,6 +586,6 @@
       "turn_repository_changes",
       "workspace_collaboration_grants"
     ],
-    "secrets": ["shared_secret_uses"]
+    "secrets": ["shared_secret_uses", "llm_proxy_secret_handles", "org_secret_workspaces"]
   }
 }

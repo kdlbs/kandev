@@ -2519,6 +2519,8 @@
   "restoreReadOnlyWorkspace": "還原只讀工作區",
   "workspaceRestoreUnavailable": "目前無法還原工作區。",
   "sessionRecoveryGuardInProgress": "Kandev 正在重啟後檢查代理。請等待檢查完成後再恢復工作階段。",
+  "sessionRecoveryGuardPluginUnavailable": "復原期間執行器外掛程式無法使用。Kandev 將重試。",
+  "sessionRecoveryGuardRecoveryFailed": "上次復原嘗試失敗。Kandev 將重試。",
   "sessionRecoveryGuardUnstoppable": "後端重啟後無法停止此工作階段之前的代理處理程序。請重啟後端以解除此狀態，然後重試。",
   "gitOperationFailedGeneric": "操作失敗",
   "invalidGitHubUrl": "GitHub 連結無效 - 應為 github.com/owner/repo 或 .../pull/123",
@@ -3469,5 +3471,16 @@
   "workspaceMoveErrorInvalid": "移動請求未被接受。",
   "workspaceMoveRestoreUnverifiable": "無法在此瀏覽器中檢查頁面重新載入前的移動。這並不表示移動失敗；請檢視任務的目前位置。",
   "workspaceMoveStorageUnavailable": "此標籤頁無法儲存移動記錄，因此此處已停用移動。請允許網站資料或為此網站釋放儲存空間，然後重新載入頁面。",
-  "repositorySelectionInsecureHTTP": "此外掛儲存庫需要 HTTPS。如要允許，請在設定 > 外掛中為此外掛啟用不安全 HTTP。"
+  "repositorySelectionInsecureHTTP": "此外掛儲存庫需要 HTTPS。如要允許，請在設定 > 外掛中為此外掛啟用不安全 HTTP。",
+  "commentRunAwaitingActivity": "正在等待代理活動",
+  "commentRunDetailsUnavailable": "無法載入執行詳細資料。",
+  "commentRunDisconnected": "即時更新已斷開",
+  "commentRunLastActivity": "最近活動 {{age}}",
+  "commentRunNoEvents": "Kandev 尚未記錄此次執行的活動。",
+  "commentRunClaimed": "執行已被領取",
+  "commentRunLaunchRequested": "已請求啟動代理",
+  "commentRunActionRecorded": "已記錄代理操作",
+  "commentRunTurnRecorded": "已記錄代理回覆",
+  "commentRunWaitingForWorkspace": "正在等待工作區",
+  "commentRunView": "檢視執行"
 }

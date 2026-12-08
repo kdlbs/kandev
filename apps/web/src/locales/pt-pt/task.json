@@ -2519,6 +2519,8 @@
   "restoreReadOnlyWorkspace": "Restaurar workspace só de leitura",
   "workspaceRestoreUnavailable": "O restauro do workspace não está disponível neste momento.",
   "sessionRecoveryGuardInProgress": "O Kandev está a verificar o agente após um reinício. Aguarde a conclusão da verificação antes de retomar.",
+  "sessionRecoveryGuardPluginUnavailable": "O plugin do executor não estava disponível durante a recuperação. O Kandev vai tentar novamente.",
+  "sessionRecoveryGuardRecoveryFailed": "A última tentativa de recuperação falhou. O Kandev vai tentar novamente.",
   "sessionRecoveryGuardUnstoppable": "Não foi possível parar o processo do agente anterior desta sessão após o reinício do backend. Reinicie o backend para resolver isto e tente novamente.",
   "gitOperationFailedGeneric": "A operação falhou",
   "invalidGitHubUrl": "URL do GitHub inválido - esperava-se github.com/owner/repo ou .../pull/123",
@@ -3469,5 +3471,16 @@
   "workspaceMoveErrorInvalid": "O pedido de movimentação não foi aceite.",
   "workspaceMoveRestoreUnverifiable": "Não é possível verificar neste browser uma movimentação feita antes de recarregar a página. Isto não significa que tenha falhado; verifique a posição atual da tarefa.",
   "workspaceMoveStorageUnavailable": "Este separador não consegue guardar um registo de movimentação, por isso as movimentações estão desativadas aqui. Permita os dados do site ou liberte armazenamento para este site e, em seguida, recarregue a página.",
-  "repositorySelectionInsecureHTTP": "Este repositório de plugin exige HTTPS. Ative o HTTP inseguro para o plugin em Definições > Plugins para o permitir."
+  "repositorySelectionInsecureHTTP": "Este repositório de plugin exige HTTPS. Ative o HTTP inseguro para o plugin em Definições > Plugins para o permitir.",
+  "commentRunAwaitingActivity": "A aguardar atividade do agente",
+  "commentRunDetailsUnavailable": "Não foi possível carregar os detalhes da execução.",
+  "commentRunDisconnected": "Atualizações em direto desligadas",
+  "commentRunLastActivity": "Última atividade {{age}}",
+  "commentRunNoEvents": "O Kandev ainda não registou atividade para esta execução.",
+  "commentRunClaimed": "Execução assumida",
+  "commentRunLaunchRequested": "Arranque do agente solicitado",
+  "commentRunActionRecorded": "Ação do agente registada",
+  "commentRunTurnRecorded": "Resposta do agente registada",
+  "commentRunWaitingForWorkspace": "A aguardar o espaço de trabalho",
+  "commentRunView": "Ver execução"
 }

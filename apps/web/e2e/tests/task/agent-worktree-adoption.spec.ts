@@ -1,5 +1,7 @@
 import { execFileSync } from "node:child_process";
+import path from "node:path";
 import type { Page } from "@playwright/test";
+import type { GitStatusData } from "../../../lib/types/git-events";
 import { expect, test } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import {
@@ -7,8 +9,10 @@ import {
   agentWorktreePrompt,
   AGENT_WORKTREE_BRANCH,
   AGENT_WORKTREE_FILE,
+  AGENT_WORKTREE_TRACKER,
   expectAgentWorktreeAttached,
   expectAgentWorktreeGroup,
+  isAgentWorktreeStatus,
   removeAgentWorktreeRoot,
   waitForAgentWorktreeStatus,
   waitForAgentWorktreeTaskUpdate,
@@ -26,6 +30,91 @@ async function waitForMCPChildChanges(page: Page) {
   await session.waitForLoad();
   await session.waitForChatIdle();
   await session.clickTab("Changes");
+}
+
+function gitStatusCode(worktreePath: string): string {
+  return execFileSync(
+    "git",
+    ["-C", worktreePath, "status", "--porcelain", "--", AGENT_WORKTREE_FILE],
+    { encoding: "utf8" },
+  );
+}
+
+function adoptedAttachment(task: Awaited<ReturnType<ApiClient["getTask"]>>) {
+  return (task.repositories ?? []).filter(
+    (repository) => repository.workspace_relative_path === AGENT_WORKTREE_TRACKER,
+  );
+}
+
+async function expectAdoptedAttachmentRestored(
+  apiClient: ApiClient,
+  taskId: string,
+  attachmentId: string,
+) {
+  await expect
+    .poll(
+      async () => {
+        const matches = adoptedAttachment(await apiClient.getTask(taskId));
+        return matches.length === 1 ? matches[0]?.id : `${matches.length} adopted attachments`;
+      },
+      { timeout: 60_000, message: "the adopted worktree attachment should be restored once" },
+    )
+    .toBe(attachmentId);
+}
+
+async function expectNewAgentExecution(
+  apiClient: ApiClient,
+  taskId: string,
+  sessionId: string,
+  previousID: string,
+): Promise<string> {
+  let executionID = "";
+  await expect
+    .poll(
+      async () => {
+        const { sessions } = await apiClient.listTaskSessions(taskId);
+        executionID =
+          sessions.find((session) => session.id === sessionId)?.agent_execution_id ?? "";
+        return executionID !== "" && executionID !== previousID;
+      },
+      { timeout: 90_000, message: "the reopened session should use a new agent execution" },
+    )
+    .toBe(true);
+  return executionID;
+}
+
+async function expectKeptAgentExecution(
+  apiClient: ApiClient,
+  taskId: string,
+  sessionId: string,
+  executionID: string,
+) {
+  await expect
+    .poll(
+      async () => {
+        const { sessions } = await apiClient.listTaskSessions(taskId);
+        return sessions.find((session) => session.id === sessionId)?.agent_execution_id ?? "";
+      },
+      { timeout: 60_000, message: "agent resume should keep the restored workspace execution" },
+    )
+    .toBe(executionID);
+}
+
+type GitRefreshSnapshot = {
+  payload?: { type?: string; status?: GitStatusData };
+};
+
+/** Require the correlated refresh to carry a live adopted-root status snapshot. */
+function gitRefreshRestoredAdoptedRoot(payload: unknown): boolean {
+  const response = payload as { success?: boolean; snapshots?: GitRefreshSnapshot[] };
+  return Boolean(
+    response?.success &&
+    response.snapshots?.some(
+      (snapshot) =>
+        snapshot?.payload?.type === "status_update" &&
+        isAgentWorktreeStatus(snapshot.payload.status),
+    ),
+  );
 }
 
 async function expectMCPChildChanges(page: Page, shared: boolean) {
@@ -159,12 +248,13 @@ function expectMCPWorkspaceOutcomes(
 }
 
 test.describe("Agent worktree adoption", () => {
-  test.setTimeout(240_000);
+  test.setTimeout(360_000);
 
-  test("detects, removes, and re-attaches an agent-created worktree", async ({
+  test("detects, removes, re-attaches, and restores an agent-created worktree after restart", async ({
     testPage,
     apiClient,
     seedData,
+    backend,
   }) => {
     const task = await apiClient.createTaskWithAgent(
       seedData.workspaceId,
@@ -179,6 +269,7 @@ test.describe("Agent worktree adoption", () => {
       },
     );
     if (!task.session_id) throw new Error("task creation did not return a session id");
+    expect(task.repositories).toHaveLength(1);
     await waitForSessionDone(apiClient, task.id, task.session_id, "initial turn", 120_000);
 
     // Detection runs from the live session poll, so the page has to be open.
@@ -207,6 +298,79 @@ test.describe("Agent worktree adoption", () => {
 
     const reattached = await expectAgentWorktreeGroup(testPage);
     await expect(reattached.getByText(AGENT_WORKTREE_FILE, { exact: true })).toBeVisible();
+
+    // Record the persisted attachment and both checkout paths before the cold
+    // restart. The adopted checkout lives beside the primary, not inside it.
+    const reattachedTaskData = await apiClient.getTask(task.id);
+    expect(reattachedTaskData.repositories).toHaveLength(2);
+    const attachment = adoptedAttachment(reattachedTaskData)[0];
+    if (!attachment) throw new Error("the adopted worktree attachment was not persisted");
+    const environment = await apiClient.getTaskEnvironment(task.id);
+    const adopted = environment?.repos?.find((repository) =>
+      repository.worktree_branch?.includes(AGENT_WORKTREE_BRANCH),
+    );
+    const primary = environment?.repos?.find(
+      (repository) =>
+        repository.worktree_path && repository.worktree_path !== adopted?.worktree_path,
+    );
+    if (!primary?.worktree_path || !adopted?.worktree_path) {
+      throw new Error("the worktree environment did not expose both checkout paths");
+    }
+    expect(path.relative(primary.worktree_path, adopted.worktree_path).startsWith("..")).toBe(true);
+    expect(gitStatusCode(adopted.worktree_path)).toContain(AGENT_WORKTREE_FILE);
+    const { sessions: sessionsBeforeRestart } = await apiClient.listTaskSessions(task.id);
+    const previousExecutionID = sessionsBeforeRestart.find(
+      (candidate) => candidate.id === task.session_id,
+    )?.agent_execution_id;
+    if (!previousExecutionID) throw new Error("the live session has no agent execution");
+
+    await backend.restart();
+    // Arm before the reload so the first status snapshot from the new runtime
+    // cannot pass between socket subscription and the Files action.
+    const restoredStatus = waitForAgentWorktreeStatus(watcher, task.session_id);
+    await testPage.reload();
+    await session.waitForLoad();
+
+    // Opening Files creates the workspace-only execution. The new agentctl must
+    // publish a live status for the existing adopted tracker, not a new root.
+    await session.clickTab("Files");
+    await expect(session.files).toBeVisible();
+    const restoredExecutionID = await expectNewAgentExecution(
+      apiClient,
+      task.id,
+      task.session_id,
+      previousExecutionID,
+    );
+    await session.clickTab("Changes");
+    await restoredStatus;
+
+    await expectAdoptedAttachmentRestored(apiClient, task.id, attachment.id);
+    const restored = await expectAgentWorktreeGroup(testPage);
+    await expect(restored.getByText(AGENT_WORKTREE_FILE, { exact: true })).toBeVisible();
+
+    // Resuming the agent reuses the restored execution and keeps the same root.
+    // The refreshed snapshot after resume is the live proof that the tracker
+    // survived promotion; cached rows are not enough.
+    await session.clickSessionChatTab();
+    await session.waitForLoad();
+    await session.waitForChatIdle({ timeout: 60_000 });
+    await expect(session.chat.getByText("Resumed agent Mock", { exact: false })).toBeVisible({
+      timeout: 30_000,
+    });
+    await expectKeptAgentExecution(apiClient, task.id, task.session_id, restoredExecutionID);
+    const resumedRefresh = watcher.waitForResponse("session.git.refresh", {
+      timeout: 30_000,
+      requestWhere: (payload) => payload.session_id === task.session_id,
+      where: gitRefreshRestoredAdoptedRoot,
+    });
+    await session.clickTab("Files");
+    await session.clickTab("Changes");
+    await resumedRefresh;
+
+    await expectAdoptedAttachmentRestored(apiClient, task.id, attachment.id);
+    const resumed = await expectAgentWorktreeGroup(testPage);
+    await expect(resumed.getByText(AGENT_WORKTREE_FILE, { exact: true })).toBeVisible();
+    expect(gitStatusCode(adopted.worktree_path)).toContain(AGENT_WORKTREE_FILE);
   });
 
   test("MCP children use fresh or shared worktrees", async ({ testPage, apiClient, seedData }) => {

@@ -54,21 +54,21 @@ executors without breaking existing native sessions or leaking orphaned state.
   `<hash> = hex(sha256(SessionID)[:16])` for per-session subdirectories and an
   ephemeral auth plane for short-lived runtime credentials.
 - **AC-EXECUTORS-REMOTE-AGENT-CREDENTIALS-001.2:** Every session shall persist
-  its resolved `state_layout` at first native creation. Pre-existing sessions
-  (Docker `~/.kandev/agent-sessions/<instance_id>`, SSH/Sprites remote `$HOME`,
-  legacy K8s tmpfs) shall retain their recorded paths until they terminate so
-  native conversation IDs are never stranded.
+  its resolved `state_layout` at first native creation. A session shall reuse
+  its original native state location on resume, including after stop, idle
+  parking, or a terminal session state. The pin lasts until session deletion
+  or terminal cleanup of the task.
 - **AC-EXECUTORS-REMOTE-AGENT-CREDENTIALS-001.3:** On compute start and
-  reconciliation, `agentctl` shall reconcile `/var/lib/kandev/sessions/`
-  against the backend's authoritative live session set and delete orphaned
-  `<hash>` directories. Terminal task cleanup shall remove all task durable
-  state while preserving Docker's existing destructive-stop semantics and
-  storage-bounds reporting (`docker-storage-bounds.md`,
-  `kubernetes-retained-compute.md`).
+  reconciliation, `agentctl` shall remove orphaned `<hash>` directories from
+  the private session state root. The backend shall supply the set of all
+  non-deleted sessions that own state there, including resumable terminal
+  sessions. Session deletion shall remove the corresponding directory if
+  compute is reachable. Terminal task cleanup shall remove all task durable
+  state. Docker shall retain its destructive-stop semantics and report durable
+  state bytes in storage accounting.
 - **AC-EXECUTORS-REMOTE-AGENT-CREDENTIALS-001.4:** When an idle-parked session
-  (`idle-runtime-parking.md`) wakes on focus or prompt, it shall respawn with a
-  fresh per-process local nonce and reattach to the same `<hash>` durable state
-  directory.
+  ([idle runtime parking](idle-runtime-parking.md)) wakes on focus or prompt,
+  it shall reattach to the same `<hash>` durable state directory.
 - **AC-EXECUTORS-REMOTE-AGENT-CREDENTIALS-001.5:** Durable state directories
   shall be created with private permissions (`0700`/`0600`) outside
   `/workspace`, and neither resolved secret values nor proxy tokens shall be
@@ -96,13 +96,13 @@ parity.
   Mode A1-static keeps the key in sandbox memory and does not satisfy that
   no-raw-key-exposure requirement. Non-admin profiles shall be rejected at save
   and launch if they attempt to specify an arbitrary proxy upstream URL.
-- **AC-EXECUTORS-REMOTE-AGENT-CREDENTIALS-002.3:** Migration of existing
-  profiles shall be non-breaking: existing `ssh` and `sprites` profiles with
-  non-empty `remote_credentials` or `remote_auth_secrets` (or agent-profile
-  credential env vars) shall resolve to `managed`; existing `ssh` profiles
-  without them shall resolve to `executor`. New `k8s`, Docker, and `sprites`
-  profiles shall default to `managed`; new `ssh` profiles shall present an
-  explicit choice defaulting to `executor` until a managed method is selected.
+- **AC-EXECUTORS-REMOTE-AGENT-CREDENTIALS-002.3:** If a profile lacks an
+  explicit mode, selected credential files, secret bindings, or profile
+  environment credentials for the agent shall select `managed`.
+  Otherwise, both new and existing `ssh` profiles shall default to
+  `executor`, and `k8s`, `local_docker`, `remote_docker`, and `sprites`
+  profiles shall default to `managed`. New `ssh` profiles shall present this
+  default as an explicit choice.
 - **AC-EXECUTORS-REMOTE-AGENT-CREDENTIALS-002.4:** Remote authentication
   admission (`remote-auth-admission.md`) shall treat `executor` mode as
   satisfied without requiring controller-side secret proof, while preserving
@@ -119,6 +119,10 @@ parity.
 - **AC-EXECUTORS-REMOTE-AGENT-CREDENTIALS-002.6:** Public documentation under
   `docs/public/**` shall document `split-v1` durable state, `managed` vs
   `executor` auth mode, and remote credential copy/offline behavior.
+- **AC-EXECUTORS-REMOTE-AGENT-CREDENTIALS-002.7:** When Kubernetes provisions
+  managed agent auth, it shall run each declared environment auth setup script
+  whose variable has a non-empty resolved value. Each script shall run in the
+  main container with the session's home and credential environment.
 
 ### REQ-EXECUTORS-REMOTE-AGENT-CREDENTIALS-003: Offline-capable two-hop `agentctl` loopback proxy (`llm_proxy.v1`)
 

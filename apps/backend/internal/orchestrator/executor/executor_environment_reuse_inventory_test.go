@@ -394,44 +394,41 @@ func TestPrepareResumeRepositorySettings_DirtyCloneRelocationUsesSelectedWorktre
 }
 
 // TestPrepareResumeRepositorySettings_LocalExecutorResumeWithUntrackedBranchMatches
-// is a second review-round regression: an ordinary (non-guest) session resume
-// on a local/local_pc executor also sets WorkspaceReuseRequired whenever the
-// task already has a TaskEnvironmentID, which is the common case on every
-// backend restart. applyResumeRepoConfig now stamps req.RepositoryID
-// unconditionally on every executor type, so topLevelLaunchRepoSpec started
-// returning ok=true for local/local_pc launches that previously never reached
-// validateReuseEnvironmentInventory at all. But req.BaseBranch is still never
-// stamped for a non-clone-URL, non-worktree executor (LocalPreparer keeps
-// whatever branch is already checked out on disk), so the derived branch
-// identity slug was empty while the canonical inventory's row carried a real
-// branch slug — refusing every ordinary local-executor resume with
-// ErrWorkspaceReuseUnsafe. Confirmed against the live code with
-// KANDEV_E2E_SKIP_FRESHNESS=1 pnpm e2e:raw tests/session/session-recovery.spec.ts,
-// which failed identically before this fix.
+// covers an ordinary session resume on a Local or Local PC executor. Such a
+// resume keeps the branch already checked out on disk, so its canonical row
+// must match on repository identity even when the repository default branch
+// differs from the saved branch.
 func TestPrepareResumeRepositorySettings_LocalExecutorResumeWithUntrackedBranchMatches(t *testing.T) {
-	repo := newMockRepository()
-	repo.repositories["repo-1"] = &models.Repository{ID: "repo-1", LocalPath: "/tmp/repo"}
-	repo.taskRepositories["tr-1"] = &models.TaskRepository{
-		ID: "tr-1", TaskID: "task-1", RepositoryID: "repo-1", Position: 0,
-	}
-	repo.tasks["task-1"] = &models.Task{ID: "task-1"}
-	canonicalRows := []*models.TaskEnvironmentRepo{
-		{TaskEnvironmentID: "env-1", RepositoryID: "repo-1", BranchSlug: "main", Status: taskEnvironmentRepoStatusActive},
-	}
-	env := &models.TaskEnvironment{
-		ID: "env-1", TaskID: "task-1", ExecutorType: "local",
-		Repos: canonicalRows,
-	}
-	repo.taskEnvironments[env.ID] = env
-	repo.taskEnvironmentRepos[env.ID] = canonicalRows
+	for _, executorType := range []string{string(models.ExecutorTypeLocal), string(models.ExecutorTypeLocalPC)} {
+		t.Run(executorType, func(t *testing.T) {
+			repo := newMockRepository()
+			repo.repositories["repo-1"] = &models.Repository{ID: "repo-1", LocalPath: "/tmp/repo", DefaultBranch: "master"}
+			repo.taskRepositories["tr-1"] = &models.TaskRepository{
+				ID: "tr-1", TaskID: "task-1", RepositoryID: "repo-1", Position: 0, BaseBranch: "release-v2.56",
+			}
+			repo.tasks["task-1"] = &models.Task{ID: "task-1"}
+			canonicalRows := []*models.TaskEnvironmentRepo{
+				{TaskEnvironmentID: "env-1", RepositoryID: "repo-1", BranchSlug: "release-v2.56", Status: taskEnvironmentRepoStatusActive},
+			}
+			env := &models.TaskEnvironment{
+				ID: "env-1", TaskID: "task-1", ExecutorType: executorType,
+				Repos: canonicalRows,
+			}
+			repo.taskEnvironments[env.ID] = env
+			repo.taskEnvironmentRepos[env.ID] = canonicalRows
 
-	task := &v1.Task{ID: "task-1"}
-	session := &models.TaskSession{ID: "sess-1", TaskID: "task-1", TaskEnvironmentID: "env-1"}
-	e := newTestExecutor(t, &mockAgentManager{}, repo)
-	req := &LaunchAgentRequest{TaskID: "task-1", SessionID: "sess-1", ExecutorType: "local", WorkspaceReuseRequired: true}
+			task := &v1.Task{ID: "task-1"}
+			session := &models.TaskSession{ID: "sess-1", TaskID: "task-1", TaskEnvironmentID: "env-1"}
+			e := newTestExecutor(t, &mockAgentManager{}, repo)
+			req := &LaunchAgentRequest{TaskID: "task-1", SessionID: "sess-1", ExecutorType: executorType, WorkspaceReuseRequired: true}
 
-	if _, _, _, err := e.prepareResumeRepositorySettings(context.Background(), task, session, req, ResumeOptions{}); err != nil {
-		t.Fatalf("prepareResumeRepositorySettings() = %v, want nil: an ordinary local-executor resume whose canonical inventory actually matches on repository identity must not be refused for lacking a tracked branch", err)
+			if _, _, _, err := e.prepareResumeRepositorySettings(context.Background(), task, session, req, ResumeOptions{}); err != nil {
+				t.Fatalf("prepareResumeRepositorySettings() = %v, want nil: a required-reuse %s resume keeps the checkout on disk, so its canonical row must match whatever the repository default branch is", err, executorType)
+			}
+			if req.BaseBranch != "" || req.CheckoutBranch != "" {
+				t.Fatalf("resume branch selection = base %q checkout %q, want both empty to keep the checkout on disk", req.BaseBranch, req.CheckoutBranch)
+			}
+		})
 	}
 }
 
@@ -475,9 +472,10 @@ func TestPrepareResumeRepositorySettings_LocalExecutorResumeIgnoresDefaultBranch
 }
 
 // TestLocalExecutorResumePersistsBranchUntrackedIdentity extends the admission
-// regression through persistence: a saved branch-untracked resume must retain
-// the canonical row instead of adding a default-branch row that makes the next
-// resume ambiguous.
+// regression through persistence: saving a branch-untracked resume must retain
+// the canonical row for its placement, even when a detached sibling checkout
+// remains in the same repository inventory, instead of adding another active
+// row that makes the next resume ambiguous.
 func TestLocalExecutorResumePersistsBranchUntrackedIdentity(t *testing.T) {
 	db, _ := remoteSelectionSQLiteTemplate.Open(t)
 	repo := tasksqlite.NewWithInitializedDB(db, db, nil)
@@ -485,8 +483,9 @@ func TestLocalExecutorResumePersistsBranchUntrackedIdentity(t *testing.T) {
 	if err := repo.CreateWorkspace(ctx, &models.Workspace{ID: "workspace-1", Name: "Workspace"}); err != nil {
 		t.Fatalf("CreateWorkspace: %v", err)
 	}
+	repositoryPath := t.TempDir()
 	if err := repo.CreateRepository(ctx, &models.Repository{
-		ID: "repo-1", WorkspaceID: "workspace-1", Name: "repo", LocalPath: "/tmp/repo", DefaultBranch: "main",
+		ID: "repo-1", WorkspaceID: "workspace-1", Name: "repo", LocalPath: repositoryPath, DefaultBranch: "master",
 	}); err != nil {
 		t.Fatalf("CreateRepository: %v", err)
 	}
@@ -495,52 +494,87 @@ func TestLocalExecutorResumePersistsBranchUntrackedIdentity(t *testing.T) {
 	}
 	if err := repo.CreateTaskRepository(ctx, &models.TaskRepository{
 		ID: "tr-1", TaskID: "task-1", RepositoryID: "repo-1", Position: 0,
-		BaseBranch: "main", CheckoutBranch: "docs/agents-md",
+		BaseBranch: "release-v2.56", WorkspaceRelativePath: "services/api",
 	}); err != nil {
 		t.Fatalf("CreateTaskRepository: %v", err)
 	}
 	env := &models.TaskEnvironment{
-		ID: "env-1", TaskID: "task-1", ExecutorType: "local",
-		Status: models.TaskEnvironmentStatusReady, WorkspacePath: "/tmp/repo",
-		Repos: []*models.TaskEnvironmentRepo{{
-			ID: "canonical", RepositoryID: "repo-1", BranchSlug: "docs-agents-md", Position: 0,
-		}},
+		ID: "env-1", TaskID: "task-1", ExecutorType: string(models.ExecutorTypeLocal),
+		Status: models.TaskEnvironmentStatusReady, WorkspacePath: repositoryPath,
+		Repos: []*models.TaskEnvironmentRepo{
+			{
+				ID: "canonical-active", RepositoryID: "repo-1", BranchSlug: "release-v2.56",
+				WorkspaceRelativePath: "services/api", Position: 0, Status: taskEnvironmentRepoStatusActive,
+			},
+			{
+				ID: "detached-sibling", RepositoryID: "repo-1", BranchSlug: "feature-sibling",
+				WorkspaceRelativePath: ".claude/worktrees/sibling", Position: 1,
+				Status: models.TaskEnvironmentRepoStatusDetached,
+			},
+			{
+				ID: "failed-history", RepositoryID: "repo-1", BranchSlug: "release-v2.55",
+				WorkspaceRelativePath: "services/api", Position: 2, Status: taskEnvironmentRepoStatusFailed,
+			},
+		},
 	}
 	if err := repo.CreateTaskEnvironment(ctx, env); err != nil {
 		t.Fatalf("CreateTaskEnvironment: %v", err)
 	}
+	session := &models.TaskSession{ID: "sess-1", TaskID: "task-1", TaskEnvironmentID: env.ID, RepositoryID: "repo-1"}
 	exec := newTestExecutor(t, &mockAgentManager{}, repo)
-	req := &LaunchAgentRequest{
-		TaskID: "task-1", SessionID: "sess-1", ExecutorType: "local",
-		RepositoryID: "repo-1", DefaultBranch: "main", WorkspaceReuseRequired: true,
+	req := &LaunchAgentRequest{TaskID: "task-1", SessionID: "sess-1", ExecutorType: string(models.ExecutorTypeLocal)}
+	if _, _, _, err := exec.prepareResumeRepositorySettings(ctx, &v1.Task{ID: "task-1"}, session, req, ResumeOptions{}); err != nil {
+		t.Fatalf("prepareResumeRepositorySettings() = %v, want nil", err)
 	}
-	if err := exec.validateReuseEnvironmentInventory(ctx, req, env); err != nil {
-		t.Fatalf("initial admission: %v", err)
+	if !req.WorkspaceReuseRequired || req.BaseBranch != "" || req.CheckoutBranch != "" {
+		t.Fatalf("resume request = reuse %v base %q checkout %q, want required reuse with no branch selection", req.WorkspaceReuseRequired, req.BaseBranch, req.CheckoutBranch)
 	}
-	inventory := environmentReposForLaunch(req, &LaunchAgentResponse{})
-	if len(inventory) != 1 || inventory[0].BranchSlug != "" {
-		t.Fatalf("saved inventory = %#v, want one branch-untracked row so the canonical row is retained", inventory)
+
+	if err := exec.persistTaskEnvironment(ctx, "task-1", session, env, req, &LaunchAgentResponse{}, executorConfig{
+		ExecutorID: "local-executor", ExecutorType: string(models.ExecutorTypeLocal),
+	}); err != nil {
+		t.Fatalf("persistTaskEnvironment: %v", err)
 	}
-	persistedEnv, err := repo.GetTaskEnvironment(ctx, env.ID)
-	if err != nil {
-		t.Fatalf("GetTaskEnvironment: %v", err)
-	}
-	if err := repo.PersistTaskEnvironmentTransition(ctx, persistedEnv, inventory, false); err != nil {
-		t.Fatalf("PersistTaskEnvironmentTransition: %v", err)
-	}
+
 	rows, err := repo.ListTaskEnvironmentRepos(ctx, env.ID)
 	if err != nil {
 		t.Fatalf("ListTaskEnvironmentRepos: %v", err)
 	}
-	if len(rows) != 1 || rows[0].ID != "canonical" || rows[0].BranchSlug != "docs-agents-md" {
-		t.Fatalf("persisted rows = %#v, want the original canonical row retained", rows)
+	if len(rows) != 3 {
+		t.Fatalf("persisted rows = %#v, want the active canonical row, the detached sibling, and the failed historical row", rows)
 	}
+	active := rows[0]
+	if active.ID != "canonical-active" || active.BranchSlug != "release-v2.56" ||
+		active.WorkspaceRelativePath != "services/api" || active.Position != 0 ||
+		active.Status != taskEnvironmentRepoStatusActive {
+		t.Fatalf("active row after save = %#v, want the original canonical row retained", active)
+	}
+	detached := rows[1]
+	if detached.ID != "detached-sibling" || detached.BranchSlug != "feature-sibling" ||
+		detached.WorkspaceRelativePath != ".claude/worktrees/sibling" || detached.Position != 1 ||
+		detached.Status != models.TaskEnvironmentRepoStatusDetached {
+		t.Fatalf("detached row after save = %#v, want its original identity retained", detached)
+	}
+	failed := rows[2]
+	if failed.ID != "failed-history" || failed.Status != taskEnvironmentRepoStatusFailed {
+		t.Fatalf("failed row after save = %#v, want the historical row to stay ineligible", failed)
+	}
+	persisted, err := repo.GetTaskEnvironment(ctx, env.ID)
+	if err != nil {
+		t.Fatalf("GetTaskEnvironment: %v", err)
+	}
+	if persisted.WorkspacePath != repositoryPath {
+		t.Fatalf("WorkspacePath = %q, want retained checkout %q", persisted.WorkspacePath, repositoryPath)
+	}
+
+	second := newTestExecutor(t, &mockAgentManager{}, repo)
 	secondReq := &LaunchAgentRequest{
-		TaskID: "task-1", SessionID: "sess-2", ExecutorType: "local",
-		RepositoryID: "repo-1", DefaultBranch: "main", WorkspaceReuseRequired: true,
+		TaskID: "task-1", SessionID: "sess-2", ExecutorType: string(models.ExecutorTypeLocal),
+		RepositoryID: "repo-1", DefaultBranch: "master", WorkspaceRelativePath: "services/api",
+		WorkspaceReuseRequired: true,
 	}
-	if err := exec.validateReuseEnvironmentInventory(ctx, secondReq, persistedEnv); err != nil {
-		t.Fatalf("second admission: %v", err)
+	if err := second.validateReuseEnvironmentInventory(ctx, secondReq, persisted); err != nil {
+		t.Fatalf("second admission from saved inventory = %v, want reuse of the retained canonical row", err)
 	}
 }
 

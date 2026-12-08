@@ -53,6 +53,8 @@ func (s *sqliteStore) initSharedSchema() error {
 		return fmt.Errorf("shared secret uses schema init: %w", err)
 	}
 	migrate := db.NewRequiredMigrateLogger(s.db, nil)
+	_ = migrate.Apply("shared_secret_uses.org_id", "ALTER TABLE shared_secret_uses ADD COLUMN org_id TEXT NOT NULL DEFAULT ''")
+	_ = migrate.Apply("shared_secret_uses.owner_kind", "ALTER TABLE shared_secret_uses ADD COLUMN owner_kind TEXT NOT NULL DEFAULT 'workspace'")
 	_ = migrate.Apply("shared_secret_uses.grant_authorized",
 		"ALTER TABLE shared_secret_uses ADD COLUMN grant_authorized BOOLEAN NOT NULL DEFAULT FALSE")
 	if err := migrate.Err(); err != nil {
@@ -269,10 +271,10 @@ func (s *sqliteStore) InsertSharedSecretUse(ctx context.Context, use *SharedSecr
 	}
 	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
 		INSERT INTO shared_secret_uses
-			(id, secret_id, workspace_id, task_id, session_id, automation_run_id, actor_user_id, env_key, grant_authorized, used_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+			(id, secret_id, workspace_id, task_id, session_id, automation_run_id, actor_user_id, env_key, grant_authorized, owner_kind, org_id, used_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
 		use.ID, use.SecretID, use.WorkspaceID, use.TaskID, use.SessionID,
-		use.AutomationRunID, use.ActorUserID, use.EnvKey, use.GrantAuthorized, use.UsedAt)
+		use.AutomationRunID, use.ActorUserID, use.EnvKey, use.GrantAuthorized, sharedUseOwnerKind(use.OwnerKind), use.OrgID, use.UsedAt)
 	if err != nil {
 		return fmt.Errorf("insert shared secret use: %w", err)
 	}
@@ -286,7 +288,7 @@ func (s *sqliteStore) ListSharedSecretUses(ctx context.Context, secretID, worksp
 	}
 	var uses []*SharedSecretUse
 	err := s.ro.SelectContext(ctx, &uses, s.ro.Rebind(`
-		SELECT id, secret_id, workspace_id, task_id, session_id, automation_run_id, actor_user_id, env_key, grant_authorized, used_at
+		SELECT id, secret_id, workspace_id, task_id, session_id, automation_run_id, actor_user_id, env_key, grant_authorized, owner_kind, org_id, used_at
 		FROM shared_secret_uses
 		WHERE secret_id = ? AND workspace_id = ?
 		ORDER BY used_at DESC
@@ -319,7 +321,7 @@ func (s *sqliteStore) SharedSecretUsesForTask(ctx context.Context, taskID string
 	}
 	var uses []*SharedSecretUse
 	err := s.ro.SelectContext(ctx, &uses, s.ro.Rebind(`
-		SELECT id, secret_id, workspace_id, task_id, session_id, automation_run_id, actor_user_id, env_key, grant_authorized, used_at
+		SELECT id, secret_id, workspace_id, task_id, session_id, automation_run_id, actor_user_id, env_key, grant_authorized, owner_kind, org_id, used_at
 		FROM shared_secret_uses WHERE task_id = ?
 		ORDER BY used_at ASC`), taskID)
 	if err != nil {
@@ -342,4 +344,11 @@ func (s *sqliteStore) SharedSecretWorkspaceIDForTaskSecret(ctx context.Context, 
 		return "", fmt.Errorf("find shared secret workspace: %w", err)
 	}
 	return workspaceID, nil
+}
+
+func sharedUseOwnerKind(kind SecretOwnerKind) SecretOwnerKind {
+	if kind == "" {
+		return OwnerKindWorkspace
+	}
+	return kind
 }

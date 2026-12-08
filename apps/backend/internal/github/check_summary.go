@@ -1,19 +1,32 @@
 package github
 
-import "strings"
+import (
+	"strings"
+	"time"
+)
 
 // maxCheckSummaryObserved bounds the accepted selected-check snapshot size. A
 // provider payload beyond this bound is treated as malformed metadata rather
 // than persisted, because the summary is display-only evidence.
 const maxCheckSummaryObserved = 10000
 
+// CheckDisplayObservation is the display-only classification for one PR head.
+// It is persisted inside CheckSummary so every surface can use the same state
+// even when the persisted provider aggregate cannot describe the check set.
+// An observed empty state is explicit and differs from a missing observation.
+type CheckDisplayObservation struct {
+	State      string    `json:"state"`
+	ObservedAt time.Time `json:"observed_at"`
+}
+
 // CheckSummary is the bounded, head-scoped description of the last selected
 // detailed check snapshot. It distinguishes an all-skipped observation from an
 // empty one without changing pass-rate or repair semantics.
 type CheckSummary struct {
-	HeadSHA  string `json:"head_sha"`
-	Observed int    `json:"observed"`
-	Skipped  int    `json:"skipped"`
+	HeadSHA  string                   `json:"head_sha"`
+	Observed int                      `json:"observed"`
+	Skipped  int                      `json:"skipped"`
+	Display  *CheckDisplayObservation `json:"display,omitempty"`
 }
 
 // summarizeSelectedChecks records how many selected check records were
@@ -46,7 +59,27 @@ func validCheckSummary(summary *CheckSummary, headSHA string) *CheckSummary {
 	if summary.Observed > maxCheckSummaryObserved {
 		return nil
 	}
-	return summary
+	if summary.Display == nil {
+		return summary
+	}
+	copy := *summary
+	copy.Display = validCheckDisplayObservation(summary.Display)
+	return &copy
+}
+
+// validCheckDisplayObservation rejects a missing or unrecognized provider
+// classification while accepting an explicit empty state.
+func validCheckDisplayObservation(display *CheckDisplayObservation) *CheckDisplayObservation {
+	if display == nil || display.ObservedAt.IsZero() {
+		return nil
+	}
+	switch display.State {
+	case "", checkStatusSuccess, checkStatusPending, checkConclusionFail, checkDisplayStateUnstable:
+	default:
+		return nil
+	}
+	copy := *display
+	return &copy
 }
 
 // AllSkipped reports a nonempty snapshot whose every selected record completed
@@ -60,32 +93,125 @@ func cloneCheckSummary(summary *CheckSummary) *CheckSummary {
 		return nil
 	}
 	copy := *summary
+	if summary.Display != nil {
+		display := *summary.Display
+		copy.Display = &display
+	}
 	return &copy
 }
 
+// checkSummarySemanticEqual compares the facts a consumer can observe. The
+// provider observation timestamp advances on every sync without changing the
+// classification, so it must not republish github.task_pr.updated.
 func checkSummarySemanticEqual(left, right *CheckSummary) bool {
 	if left == nil || right == nil {
 		return left == right
 	}
-	return *left == *right
+	if left.HeadSHA != right.HeadSHA || left.Observed != right.Observed || left.Skipped != right.Skipped {
+		return false
+	}
+	return checkDisplaySemanticEqual(left.Display, right.Display)
+}
+
+func checkDisplaySemanticEqual(left, right *CheckDisplayObservation) bool {
+	if left == nil || right == nil {
+		return left == right
+	}
+	return left.State == right.State
 }
 
 // resolveTaskPRCheckSummary applies the observation-preservation rules at the
 // storage boundary. A lightweight rollup-only sync preserves same-head
-// metadata, an authoritative detailed observation replaces it, and a head
-// change discards metadata that described the previous head.
+// metadata, an authoritative detailed observation replaces it, a head change
+// discards metadata that described the previous head, and older display
+// samples never replace newer evidence for the same head.
 func resolveTaskPRCheckSummary(previous *TaskPR, status *PRStatus, nextHeadSHA string) *CheckSummary {
+	nextHeadSHA = strings.TrimSpace(nextHeadSHA)
 	previousSummary := (*CheckSummary)(nil)
 	if previous != nil && previous.HeadSHA != "" && previous.HeadSHA == nextHeadSHA {
 		previousSummary = validCheckSummary(previous.CheckSummary, nextHeadSHA)
 	}
-	if status == nil || !status.ChecksPopulated {
+	if status == nil {
 		return cloneCheckSummary(previousSummary)
 	}
-	if incoming := validCheckSummary(status.CheckSummary, nextHeadSHA); incoming != nil {
-		return cloneCheckSummary(incoming)
+
+	next := cloneCheckSummary(previousSummary)
+	if status.ChecksPopulated {
+		if incoming := validCheckSummary(status.CheckSummary, nextHeadSHA); incoming != nil {
+			next = cloneCheckSummary(incoming)
+		}
 	}
-	// A populated path that carries no valid detailed metadata is not an
-	// observation of an empty snapshot; keep the same-head baseline instead.
-	return cloneCheckSummary(previousSummary)
+	previousDisplay := (*CheckDisplayObservation)(nil)
+	if previousSummary != nil {
+		previousDisplay = previousSummary.Display
+	}
+	chosenDisplay := chooseCheckDisplayObservation(previousDisplay, statusCheckDisplayObservation(status))
+	if next == nil {
+		if chosenDisplay == nil {
+			return nil
+		}
+		next = &CheckSummary{HeadSHA: nextHeadSHA}
+	}
+	if next.HeadSHA != nextHeadSHA {
+		next = &CheckSummary{HeadSHA: nextHeadSHA}
+	}
+	next.Display = chosenDisplay
+	return next
+}
+
+// chooseCheckDisplayObservation keeps the newer sample for one head. Selected
+// counts can arrive on a populated sync without display metadata; that must not
+// discard or replace newer display evidence observed earlier.
+func chooseCheckDisplayObservation(
+	previous, incoming *CheckDisplayObservation,
+) *CheckDisplayObservation {
+	if incoming == nil {
+		return cloneCheckDisplayObservation(previous)
+	}
+	if previous == nil || !incoming.ObservedAt.Before(previous.ObservedAt) {
+		return cloneCheckDisplayObservation(incoming)
+	}
+	return cloneCheckDisplayObservation(previous)
+}
+
+func cloneCheckDisplayObservation(display *CheckDisplayObservation) *CheckDisplayObservation {
+	if display == nil {
+		return nil
+	}
+	copy := *display
+	return &copy
+}
+
+// storedCheckDisplay returns the validated display sample persisted with a
+// same-head summary. Passive reconstruction keeps the stored observation so a
+// provider aggregate cannot replace newer display evidence.
+func storedCheckDisplay(summary *CheckSummary, headSHA string) *CheckDisplayObservation {
+	valid := validCheckSummary(summary, headSHA)
+	if valid == nil || valid.Display == nil {
+		return nil
+	}
+	display := *valid.Display
+	return &display
+}
+
+// statusCheckDisplayObservation returns the display sample a sync supplies.
+// A populated path always describes the current selected checks; legacy
+// callers that only set ChecksState are normalized into the same closed state
+// set. A rollup-only path supplies an observation only when it carries one.
+func statusCheckDisplayObservation(status *PRStatus) *CheckDisplayObservation {
+	if status == nil {
+		return nil
+	}
+	display := status.CheckDisplay
+	if display == nil {
+		if !status.ChecksPopulated || status.CheckSummary != nil {
+			return nil
+		}
+		observedAt := status.ObservedAt
+		if observedAt.IsZero() {
+			observedAt = time.Now().UTC()
+		}
+		display = &CheckDisplayObservation{State: status.ChecksState, ObservedAt: observedAt}
+	}
+	return validCheckDisplayObservation(display)
 }

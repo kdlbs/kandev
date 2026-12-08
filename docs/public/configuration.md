@@ -703,6 +703,10 @@ development and E2E profiles. Restart Kandev after changing it because the
 backend registers the Inbox routes at startup. With the flag off, the Inbox
 routes, boot count, sidebar entry, and page are unavailable.
 
+The same flag enables the unanswered clarification API. It lists eligible pending
+questions from superseded turns for 14 days after the agent asked them. MCP callers can request
+these questions with `include_unanswered` on `list_pending_questions_kandev`.
+
 `features.workspaceCollaboration` is off in the `prod`, `dev`, and `e2e`
 profiles and requires a restart. When enabled, conversation callers are limited
 to their own workspace plus explicit grants that a native workspace manager sets
@@ -885,3 +889,23 @@ reports a cleanup failure, check the backend logs, resolve the reported runtime
 problem, and select **Retry cleanup**. At startup Kandev checks for surviving
 execution before reporting ready. If startup cleanup fails, resolve the error
 in the backend log and restart. Re-enabling an executor allows future starts.
+
+### Native agent retry wait
+
+Set `KANDEV_AGENT_NATIVE_RETRY_WAIT` in the agentctl server environment to
+limit how long a foreground request holds its execution slot after an agent
+reports its own retry. It accepts Go durations such as `20m` (default),
+`90s`, or `0s` (no in-slot wait); invalid values or values over 24 hours
+use the default. It is read for each new request from the server process
+environment, so restart the process after changing its environment.
+
+Only verified native retry notices are eligible; currently OpenCode ACP
+supplies these for HTTP 429 and 503. Repeated notices do not extend the
+deadline. Confirmed quota exhaustion or an explicit provider wait that
+extends beyond the deadline ends the wait early. Normal output or a new tool
+call clears the retry episode. After the agent acknowledges cancellation,
+the existing recovery policy decides the next route. If the agent does not
+acknowledge the cancel, the same ACP connection and session will not accept
+another prompt; recover it through a fresh connection or session. This setting
+does not enable model switching, replay completed tools, or change the no-events
+watchdog.
