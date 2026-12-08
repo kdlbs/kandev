@@ -68,6 +68,7 @@ import type {
   SSHProbeShellsResponse,
   SSHSession,
   SSHTestRequest,
+  RemoteDockerSSHTestRequest,
   SSHTestResult,
 } from "../../lib/types/http-ssh";
 import type {
@@ -2543,6 +2544,29 @@ export class ApiClient {
     );
   }
 
+  async mockGitHubRefreshTaskPRBatch(data: {
+    task_id: string;
+    owner: string;
+    repo: string;
+    pr_number: number;
+    pr_url: string;
+    pr_title: string;
+    head_branch: string;
+    base_branch: string;
+    head_sha: string;
+    rollup_state: "SUCCESS" | "FAILURE" | "ERROR" | "PENDING" | "EXPECTED";
+    check_run_counts: Array<{
+      state: string;
+      count: number;
+    }>;
+    status_context_counts?: Array<{
+      state: string;
+      count: number;
+    }>;
+  }): Promise<{ checks_state?: string; display_state?: string }> {
+    return this.request("POST", "/api/v1/github/mock/task-prs/batch-refresh", data);
+  }
+
   async associateGitHubTaskPR(data: {
     workspace_id: string;
     task_id: string;
@@ -4135,6 +4159,7 @@ export class ApiClient {
     taskId?: string;
     sessionId?: string;
     capabilities?: string;
+    deriveScope?: boolean;
   }): Promise<{ token: string }> {
     const payload: Record<string, unknown> = {
       agent_profile_id: opts.agentProfileId,
@@ -4144,6 +4169,7 @@ export class ApiClient {
     if (opts.taskId !== undefined) payload.task_id = opts.taskId;
     if (opts.sessionId !== undefined) payload.session_id = opts.sessionId;
     if (opts.capabilities !== undefined) payload.capabilities = opts.capabilities;
+    if (opts.deriveScope !== undefined) payload.derive_scope = opts.deriveScope;
     return this.request("POST", "/api/v1/_test/runtime-token", payload);
   }
 
@@ -4228,13 +4254,7 @@ export class ApiClient {
 
   // --- SSH executor helpers ---
 
-  /**
-   * Create an SSH executor. The `config` map carries the fields the SSH
-   * runtime reads at launch time: ssh_host / ssh_port / ssh_user /
-   * ssh_host_fingerprint / ssh_identity_source / ssh_identity_file /
-   * ssh_proxy_jump. Pre-trusting a fingerprint here lets tests skip the UI
-   * test-then-trust flow.
-   */
+  /** Binds an SSH executor to a tested shared connection. */
   async createSSHExecutor(
     name: string,
     config: Record<string, string>,
@@ -4263,7 +4283,7 @@ export class ApiClient {
   }
 
   /** Remote Docker connection test: SSH reachability plus the daemon steps. */
-  async testRemoteDockerConnection(req: SSHTestRequest): Promise<SSHTestResult> {
+  async testRemoteDockerConnection(req: RemoteDockerSSHTestRequest): Promise<SSHTestResult> {
     return this.request("POST", "/api/v1/remote-docker/test", req);
   }
 

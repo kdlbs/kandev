@@ -257,6 +257,11 @@ func e2eNPMRegistryURL() string {
 	return strings.TrimSpace(os.Getenv(e2eNPMRegistryURLEnv))
 }
 
+// RegisterRestoreRecoveryRoutes mounts proof-authorized restore operations.
+func (s *Service) RegisterRestoreRecoveryRoutes(router *gin.Engine) {
+	backups.RegisterRecoveryRoutes(router, s.Backups, s.Restart, s.Info.BootID)
+}
+
 // RegisterRoutes mounts every system endpoint under /api/v1/system.
 // The health endpoint is mounted by internal/health.RegisterRoutes,
 // not here, to keep the existing package's surface unchanged.
@@ -452,7 +457,10 @@ func reportDataRetention(ctx context.Context, eventBus bus.EventBus, log *logger
 		return
 	}
 	state := jobs.State(op.State)
-	if op.State == "cancelled" || op.State == "partial" {
+	switch op.State {
+	case "cancelled":
+		state = jobs.StateCancelled
+	case "partial":
 		state = jobs.StateFailed
 	}
 	job := &jobs.Job{ID: op.ID, Kind: "archived-data-retention-" + op.Kind, State: state, StartedAt: op.StartedAt,
@@ -471,7 +479,7 @@ func reportToolRetention(ctx context.Context, eventBus bus.EventBus, log *logger
 	}
 	state := jobs.State(op.State)
 	if op.State == "cancelled" {
-		state = jobs.StateFailed
+		state = jobs.StateCancelled
 	}
 	job := &jobs.Job{ID: op.ID, Kind: "tool-payload-retention-" + op.Kind, State: state, StartedAt: op.StartedAt,
 		Result: map[string]interface{}{"scanned": op.Scanned, "eligible_tasks": op.EligibleTasks, "eligible_messages": op.EligibleMessages, "removed_messages": op.RemovedMessages, "payload_bytes": op.PayloadBytes, "state": op.State}}

@@ -25,6 +25,7 @@ import (
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
+	"github.com/kandev/kandev/internal/github"
 	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/task/models"
 )
@@ -52,6 +53,7 @@ func provideLifecycleManager(
 	passthroughSessionProvider lifecycle.PassthroughSessionProvider,
 	runningWriter lifecycle.ExecutorRunningWriter,
 	startupRecoveryGuard *lifecycle.RecoveryGuard,
+	managedSSH lifecycle.ManagedSSHConnections,
 	authSvc *auth.Service,
 ) (*lifecycle.Manager, error) {
 	log.Info("Initializing Agent Manager...")
@@ -104,6 +106,7 @@ func provideLifecycleManager(
 
 	// Register SSH runtime (run an agent on any Linux box reachable over SSH).
 	sshExec := lifecycle.NewSSHExecutor(secretStores.credentials, agentRegistry, agentctlResolver, log)
+	sshExec.SetManagedConnections(managedSSH)
 	executorRegistry.Register(sshExec)
 	log.Info("SSH runtime registered")
 	registerKubernetesBackend(executorRegistry, agentctlResolver, log)
@@ -180,7 +183,13 @@ func provideLifecycleManager(
 	preparerRegistry.Register(models.ExecutorTypeMockRemote, localPreparer)
 	preparerRegistry.Register(models.ExecutorTypeLocalDocker, lifecycle.NewDockerPreparer(log))
 	preparerRegistry.Register(models.ExecutorTypeSprites, lifecycle.NewSpritesPreparer(log))
-	preparerRegistry.Register(models.ExecutorTypeSSH, lifecycle.NewSSHPreparer(log))
+	sshPreparer := lifecycle.NewSSHPreparer(log)
+	if validator, ok := managedSSH.(interface {
+		ValidateSession(context.Context, string) error
+	}); ok {
+		sshPreparer.SetManagedValidation(validator.ValidateSession)
+	}
+	preparerRegistry.Register(models.ExecutorTypeSSH, sshPreparer)
 	registerKubernetesPreparer(preparerRegistry, log)
 	lifecycleMgr.SetPreparerRegistry(preparerRegistry)
 	lifecycleMgr.SetSecretStore(secretStores.runtime)
@@ -541,18 +550,9 @@ func configureMCPResolver(
 	}
 	mcpResolver.SetLegacyProvider(mcpService, importStates)
 	if secretStore != nil {
-		mcpResolver.SetSecretResolver(mcpSecretResolver(secretStore))
+		mcpResolver.SetSecretResolver(lifecycleMgr.ResolveMCPSecret)
 	}
 	lifecycleMgr.SetMCPResolver(mcpResolver)
-}
-
-func mcpSecretResolver(store secrets.SecretStore) mcpconfig.MCPSecretResolver {
-	return func(ctx context.Context, secretID, workspaceID string) (string, error) {
-		if scoped, ok := store.(secrets.ScopedSecretStore); ok {
-			return scoped.RevealForWorkspace(ctx, secretID, workspaceID)
-		}
-		return store.Reveal(ctx, secretID)
-	}
 }
 
 func credentialFilePath(cfg *config.Config) string {
@@ -560,4 +560,46 @@ func credentialFilePath(cfg *config.Config) string {
 		return strings.TrimSpace(cfg.Credentials.File)
 	}
 	return strings.TrimSpace(os.Getenv("KANDEV_CREDENTIALS_FILE"))
+}
+
+// copilotAppGrantResolverAdapter exposes the GitHub service resolver to the
+// lifecycle launch boundary.
+type copilotAppGrantResolverAdapter struct {
+	github *github.Service
+}
+
+func (a copilotAppGrantResolverAdapter) ResolveCopilotAppGrant(
+	ctx context.Context,
+	req lifecycle.CopilotAppGrantRequest,
+) (lifecycle.CopilotAppGrantToken, error) {
+	access, err := a.github.ResolveCopilotAppGrant(ctx, github.CopilotAppGrantResolveRequest{
+		ActorUserID:      req.ActorUserID,
+		WorkspaceID:      req.WorkspaceID,
+		GrantID:          req.GrantID,
+		Purpose:          "copilot",
+		TaskID:           req.TaskID,
+		SessionID:        req.SessionID,
+		ExecutionID:      req.ExecutionID,
+		RejectedRevision: req.RejectedRevision,
+	})
+	if err != nil {
+		return lifecycle.CopilotAppGrantToken{}, err
+	}
+	return lifecycle.CopilotAppGrantToken{AccessToken: access.AccessToken, Revision: access.Revision}, nil
+}
+
+func (a copilotAppGrantResolverAdapter) RejectCopilotAppGrant(
+	ctx context.Context,
+	req lifecycle.CopilotAppGrantRequest,
+) error {
+	return a.github.RejectCopilotAppGrant(ctx, github.CopilotAppGrantResolveRequest{
+		ActorUserID:      req.ActorUserID,
+		WorkspaceID:      req.WorkspaceID,
+		GrantID:          req.GrantID,
+		Purpose:          "copilot",
+		TaskID:           req.TaskID,
+		SessionID:        req.SessionID,
+		ExecutionID:      req.ExecutionID,
+		RejectedRevision: req.RejectedRevision,
+	})
 }

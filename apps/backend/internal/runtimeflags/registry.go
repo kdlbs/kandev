@@ -156,6 +156,18 @@ var registrations = []runtimeFlagRegistration{
 	},
 	{
 		definition: RuntimeFlagDefinition{
+			Key: "features.sshConnectionManager", EnvVar: "KANDEV_FEATURES_SSH_CONNECTION_MANAGER",
+			Kind: KindFeature, Label: "SSH connection manager",
+			Description: "Enables SSH executors, connection management, and host enrollment. Disabling this blocks SSH executor launches and remote recovery.",
+			Stability:   StabilityExperimental, RiskLevel: RiskHigh,
+			RiskDescription: "Stores encrypted SSH credentials and authorizes remote access. Back up the database and matching master key together.",
+			RestartRequired: true, Mutable: true,
+		},
+		read:  func(cfg *config.Config) bool { return cfg.Features.SSHConnectionManager },
+		apply: func(cfg *config.Config, value bool) { cfg.Features.SSHConnectionManager = value },
+	},
+	{
+		definition: RuntimeFlagDefinition{
 			Key:         "features.office",
 			EnvVar:      "KANDEV_FEATURES_OFFICE",
 			Kind:        KindFeature,
@@ -292,6 +304,22 @@ var registrations = []runtimeFlagRegistration{
 		},
 		read:  func(cfg *config.Config) bool { return cfg.Features.CodexAppServer },
 		apply: func(cfg *config.Config, value bool) { cfg.Features.CodexAppServer = value },
+	},
+	{
+		definition: RuntimeFlagDefinition{
+			Key:             "features.usageHistory",
+			EnvVar:          "KANDEV_FEATURES_USAGE_HISTORY",
+			Kind:            KindFeature,
+			Label:           "Usage history",
+			Description:     "Retains token and cost history for statistics, plugin imports, and session cost details.",
+			Stability:       StabilityExperimental,
+			RiskLevel:       RiskMedium,
+			RiskDescription: "Retained usage keeps bounded token and cost facts beyond task and session lifetime. Erasure and deletion completion remain active while this toggle is off.",
+			RestartRequired: true,
+			Mutable:         true,
+		},
+		read:  func(cfg *config.Config) bool { return cfg.Features.UsageHistory },
+		apply: func(cfg *config.Config, value bool) { cfg.Features.UsageHistory = value },
 	},
 	{
 		definition: RuntimeFlagDefinition{

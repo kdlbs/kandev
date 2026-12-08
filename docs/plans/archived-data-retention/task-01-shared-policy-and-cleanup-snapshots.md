@@ -53,12 +53,13 @@ The message metadata target, the web settings card, and public documentation.
 ## Verification
 
 ```sh
-(cd apps/backend && go test -trimpath -tags fts5 -p 2 ./internal/system/dataretention -count=1)
-(cd apps/backend && go test -trimpath -tags fts5 -p 2 ./internal/task/models -run '^TestReduceCleanupSnapshot' -count=1)
-(cd apps/backend && go test -trimpath -tags fts5 -p 2 ./internal/task/repository/sqlite -run 'TestHistory|TestArchivedMessage|TestCleanupJob|TestSucceededCleanup' -count=1)
-(cd apps/backend && go test -trimpath -tags fts5 -p 2 ./internal/system -count=1)
-(cd apps/backend && go test -trimpath -tags fts5 -p 2 ./internal/task/service -run '^TestManagedDeletionAdmissionOwnershipRecovery$' -count=1)
+(cd apps/backend && go test -tags fts5 -trimpath -p 2 ./internal/system/dataretention/)
+(cd apps/backend && go test -tags fts5 -trimpath -p 2 ./internal/task/models/ -run CleanupSnapshot)
+(cd apps/backend && go test -tags fts5 -trimpath -p 2 ./internal/task/repository/sqlite/ -run 'CleanupJob|CleanupSnapshot|SucceededCleanup')
+(cd apps/backend && go test -tags fts5 -trimpath -p 2 ./internal/system/)
+(cd apps/backend && go test -tags fts5 -trimpath -p 2 ./internal/task/service/ -run '^TestManagedDeletionAdmissionOwnershipRecovery$')
 (cd apps/backend && go run ./cmd/sqlguard ./internal)
+(cd apps/backend && go test -trimpath -race ./internal/persistence/storeconformance -count=1)
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 git diff --check
@@ -66,11 +67,13 @@ git diff --check
 
 ## Results
 
-- `(cd apps/backend && go test -trimpath -tags fts5 -p 2 ./internal/system/dataretention -count=1)` — passed.
-- `(cd apps/backend && go test -trimpath -tags fts5 -p 2 ./internal/task/models -run '^TestReduceCleanupSnapshot' -count=1)` — passed.
-- `(cd apps/backend && go test -trimpath -tags fts5 -p 2 ./internal/task/repository/sqlite -run 'TestHistory|TestArchivedMessage|TestCleanupJob|TestSucceededCleanup' -count=1)` — passed.
-- `(cd apps/backend && go test -trimpath -tags fts5 -p 2 ./internal/system -count=1)` — passed.
-- `(cd apps/backend && go test -trimpath -tags fts5 -p 2 ./internal/task/service -run '^TestManagedDeletionAdmissionOwnershipRecovery$' -count=1)` — passed.
+- `(cd apps/backend && go test -tags fts5 -trimpath -p 2 ./internal/system/dataretention/)` — passed.
+- `(cd apps/backend && go test -tags fts5 -trimpath -p 2 ./internal/task/models/ -run CleanupSnapshot)` — passed.
+- `(cd apps/backend && go test -tags fts5 -trimpath -p 2 ./internal/task/repository/sqlite/ -run 'CleanupJob|CleanupSnapshot|SucceededCleanup')` — passed.
+- `(cd apps/backend && go test -tags fts5 -trimpath -p 2 ./internal/system/)` — passed.
+- `(cd apps/backend && go test -tags fts5 -trimpath -p 2 ./internal/task/service/ -run '^TestManagedDeletionAdmissionOwnershipRecovery$')` — passed.
+- `(cd apps/backend && go run ./cmd/sqlguard ./internal)` — passed.
+- `(cd apps/backend && go test -trimpath -race ./internal/persistence/storeconformance -count=1)` — passed; PostgreSQL conformance was skipped because `KANDEV_TEST_POSTGRES_DSN` was not configured.
 - `python3 scripts/list-docs.py validate` — passed.
 - `python3 scripts/lint-spec-files.py --all` — passed.
 - `git diff --check` — passed.

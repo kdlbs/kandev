@@ -50,6 +50,7 @@ export function MCPMarketplaceInputs({
                 value={bindings.find((binding) => binding.input_name === name)?.secret_id ?? ""}
                 items={secrets.items}
                 loading={secrets.loading}
+                failed={secrets.failed}
                 onChange={(secret_id) =>
                   onBindingsChange([
                     ...bindings.filter((binding) => binding.input_name !== name),

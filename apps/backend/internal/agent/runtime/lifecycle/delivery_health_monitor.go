@@ -29,8 +29,10 @@ const (
 // later connection for the same execution replaces it, so an old monitor can
 // never act on a successor owner.
 type deliveryStreamAttachment struct {
-	closed atomic.Bool
-	cancel context.CancelFunc
+	closed            atomic.Bool
+	cancel            context.CancelFunc
+	ownerID           uint64
+	startupGeneration uint64
 }
 
 func (a *deliveryStreamAttachment) close() {
@@ -103,12 +105,24 @@ func (sm *StreamManager) startDeliveryHealthMonitor(
 	cancel context.CancelFunc,
 	execution *AgentExecution,
 	client *agentctl.Client,
+	ownerID uint64,
+	startupGeneration uint64,
 ) *deliveryStreamAttachment {
-	attachment := &deliveryStreamAttachment{cancel: cancel}
+	attachment := &deliveryStreamAttachment{
+		cancel: cancel, ownerID: ownerID, startupGeneration: startupGeneration,
+	}
+	sm.deliveryAttachmentMu.Lock()
+	stage, ok := client.UpdateStreamStage()
+	if !ok || !stage.Connected || stage.OwnerID != ownerID || execution.startupAttemptSnapshot() != startupGeneration {
+		sm.deliveryAttachmentMu.Unlock()
+		attachment.close()
+		return attachment
+	}
 	if previous, loaded := sm.deliveryAttachments.LoadAndDelete(execution.ID); loaded {
 		previous.(*deliveryStreamAttachment).close()
 	}
 	sm.deliveryAttachments.Store(execution.ID, attachment)
+	sm.deliveryAttachmentMu.Unlock()
 	sm.logger.Debug("delivery health monitor attached",
 		zap.String("execution_id", execution.ID),
 		zap.String("stream_id", execution.DeliveryStreamID))
@@ -319,6 +333,11 @@ func (sm *StreamManager) deliveryHealthOwnerFor(
 		},
 		current: func() bool {
 			if execution == nil || attachment.isClosed() {
+				return false
+			}
+			stage, ok := client.UpdateStreamStage()
+			if !ok || !stage.Connected || stage.OwnerID != attachment.ownerID ||
+				execution.startupAttemptSnapshot() != attachment.startupGeneration {
 				return false
 			}
 			if current, ok := sm.deliveryAttachments.Load(execution.ID); !ok || current != attachment {

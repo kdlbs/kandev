@@ -27,6 +27,9 @@ done
 
 base=$(scripts/resolve-go-lint-base --comparison-base)
 
+# Match build/test defaults without parsing or overriding caller-supplied flags.
+export GOFLAGS="${GOFLAGS:--trimpath}"
+
 # Go's memory target is per process and soft; bound analysis and build workers too.
 export GOMEMLIMIT="${GOMEMLIMIT:-3GiB}"
 export GOMAXPROCS="${GOMAXPROCS:-2}"

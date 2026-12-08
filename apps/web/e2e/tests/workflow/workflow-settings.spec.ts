@@ -803,4 +803,47 @@ test.describe("Seed protection", () => {
     expect(cardNames).not.toContain(hiddenName);
     expect(newCount).toBe(baselineCount);
   });
+
+  test("saves fork CI approval on one workflow only", async ({
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }) => {
+    const first = await apiClient.createWorkflow(seedData.workspaceId, "Fork CI Approval");
+    await apiClient.createWorkflow(seedData.workspaceId, "Fork CI Approval Other");
+
+    const page = new WorkflowSettingsPage(testPage);
+    await page.goto(seedData.workspaceId);
+    const card = await page.findWorkflowCard("Fork CI Approval", { waitForName: true });
+    const trigger = card.getByTestId("workflow-advanced-settings-trigger");
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await trigger.click();
+    const toggle = card.getByTestId("workflow-auto-approve-fork-ci");
+    await expect(toggle).not.toBeChecked();
+    await toggle.click();
+    await expect(toggle).toBeChecked();
+    await prCapture.screenshot("fork-ci-approval-desktop", {
+      caption: "Auto-approve CI under the workflow Advanced settings.",
+    });
+
+    await page.saveChanges();
+    const saved = (await apiClient.listWorkflows(seedData.workspaceId)) as {
+      workflows: Array<{ id: string; auto_approve_fork_ci?: boolean }>;
+    };
+    expect(saved.workflows.find((workflow) => workflow.id === first.id)?.auto_approve_fork_ci).toBe(
+      true,
+    );
+    expect(
+      saved.workflows.find((workflow) => workflow.name === "Fork CI Approval Other")
+        ?.auto_approve_fork_ci,
+    ).toBe(false);
+
+    await page.goto(seedData.workspaceId);
+    const reloaded = await page.findWorkflowCard("Fork CI Approval", { waitForName: true });
+    const reloadedTrigger = reloaded.getByTestId("workflow-advanced-settings-trigger");
+    await expect(reloadedTrigger).toHaveAttribute("aria-expanded", "false");
+    await reloadedTrigger.click();
+    await expect(reloaded.getByTestId("workflow-auto-approve-fork-ci")).toBeChecked();
+  });
 });

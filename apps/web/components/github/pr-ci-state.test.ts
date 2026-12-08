@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { TaskPR } from "@/lib/types/github";
+
+const HEAD = "head-a";
+const TIMESTAMP = "2026-11-10T12:00:00Z";
 import {
   aggregatePRCIState,
+  getDisplayChecksState,
   getPRCIState,
+  hasDisplayChecksObservation,
   isAllSkippedCheckSummary,
   skippedCheckCount,
 } from "./pr-ci-state";
@@ -32,12 +37,12 @@ function taskPR(overrides: Partial<TaskPR> = {}): TaskPR {
     checks_passing: 0,
     additions: 0,
     deletions: 0,
-    created_at: "2026-11-10T12:00:00Z",
+    created_at: TIMESTAMP,
     merged_at: null,
     closed_at: null,
     last_synced_at: null,
-    updated_at: "2026-11-10T12:00:00Z",
-    head_sha: "head-a",
+    updated_at: TIMESTAMP,
+    head_sha: HEAD,
     ...overrides,
   };
 }
@@ -47,12 +52,12 @@ function withAttention(
   attention: Partial<NonNullable<TaskPR["workflow_attention"]>>,
 ): TaskPR {
   return taskPR({
-    head_sha: "head-a",
+    head_sha: HEAD,
     ...overrides,
     workflow_attention: {
       state: "none",
-      head_sha: "head-a",
-      observed_at: "2026-11-10T12:00:00Z",
+      head_sha: HEAD,
+      observed_at: TIMESTAMP,
       stale: false,
       runs: [],
       ...attention,
@@ -92,7 +97,7 @@ describe("getPRCIState", () => {
     expect(
       getPRCIState(
         taskPR({
-          check_summary: { head_sha: "head-a", observed: 2, skipped: 2 },
+          check_summary: { head_sha: HEAD, observed: 2, skipped: 2 },
         }),
       ),
     ).toBe("none");
@@ -119,7 +124,7 @@ describe("getPRCIState", () => {
   it("ignores workflow attention for a mismatched head", () => {
     expect(
       getPRCIState(
-        withAttention({ head_sha: "head-b" }, { state: "approval_required", head_sha: "head-a" }),
+        withAttention({ head_sha: "head-b" }, { state: "approval_required", head_sha: HEAD }),
       ),
     ).toBe("none");
   });
@@ -171,9 +176,66 @@ describe("aggregatePRCIState", () => {
   });
 });
 
+describe("display check reconciliation", () => {
+  const display = (state: "success" | "failure" | "pending" | "unstable" | "", head = HEAD) => ({
+    head_sha: head,
+    observed: 2,
+    skipped: 0,
+    display: { state, observed_at: TIMESTAMP },
+  });
+
+  it("uses the current-head display state over the provider aggregate", () => {
+    expect(
+      getPRCIState(taskPR({ checks_state: "failure", check_summary: display("pending") })),
+    ).toBe("in_progress");
+    expect(
+      getPRCIState(taskPR({ checks_state: "failure", check_summary: display("success") })),
+    ).toBe("none");
+    expect(getPRCIState(taskPR({ checks_state: "failure", check_summary: display("") }))).toBe(
+      "none",
+    );
+    expect(
+      getPRCIState(taskPR({ checks_state: "pending", check_summary: display("failure") })),
+    ).toBe("failed");
+  });
+
+  it("falls back to the aggregate for wrong-head or malformed display metadata", () => {
+    expect(
+      getPRCIState(
+        taskPR({ checks_state: "failure", check_summary: display("success", "head-b") }),
+      ),
+    ).toBe("failed");
+    expect(getPRCIState(taskPR({ checks_state: "failure", check_summary: null }))).toBe("failed");
+    expect(
+      getPRCIState(
+        taskPR({
+          checks_state: "failure",
+          check_summary: {
+            head_sha: HEAD,
+            observed: 1,
+            skipped: 0,
+            display: { state: "surprise" as "success", observed_at: TIMESTAMP },
+          },
+        }),
+      ),
+    ).toBe("failed");
+  });
+
+  it("reports whether an explicit display observation exists", () => {
+    expect(hasDisplayChecksObservation(taskPR({ check_summary: display("") }))).toBe(true);
+    expect(
+      hasDisplayChecksObservation(taskPR({ check_summary: display("pending", "head-b") })),
+    ).toBe(false);
+    expect(hasDisplayChecksObservation(taskPR({ check_summary: null }))).toBe(false);
+    expect(
+      getDisplayChecksState(taskPR({ checks_state: "failure", check_summary: display("") })),
+    ).toBe("");
+  });
+});
+
 describe("skipped metadata", () => {
   it("recognizes a nonempty all-skipped snapshot", () => {
-    const pr = taskPR({ check_summary: { head_sha: "head-a", observed: 3, skipped: 3 } });
+    const pr = taskPR({ check_summary: { head_sha: HEAD, observed: 3, skipped: 3 } });
     expect(isAllSkippedCheckSummary(pr)).toBe(true);
     expect(skippedCheckCount(pr)).toBe(3);
   });
@@ -181,12 +243,12 @@ describe("skipped metadata", () => {
   it("does not treat mixed or empty snapshots as all skipped", () => {
     expect(
       isAllSkippedCheckSummary(
-        taskPR({ check_summary: { head_sha: "head-a", observed: 3, skipped: 2 } }),
+        taskPR({ check_summary: { head_sha: HEAD, observed: 3, skipped: 2 } }),
       ),
     ).toBe(false);
     expect(
       isAllSkippedCheckSummary(
-        taskPR({ check_summary: { head_sha: "head-a", observed: 0, skipped: 0 } }),
+        taskPR({ check_summary: { head_sha: HEAD, observed: 0, skipped: 0 } }),
       ),
     ).toBe(false);
   });
@@ -199,7 +261,7 @@ describe("skipped metadata", () => {
     ).toBe(false);
     expect(
       isAllSkippedCheckSummary(
-        taskPR({ check_summary: { head_sha: "head-a", observed: 1, skipped: 2 } }),
+        taskPR({ check_summary: { head_sha: HEAD, observed: 1, skipped: 2 } }),
       ),
     ).toBe(false);
     expect(skippedCheckCount(taskPR({ check_summary: null }))).toBe(0);

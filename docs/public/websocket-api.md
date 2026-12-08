@@ -793,6 +793,8 @@ a changed saved identity returns a conflict, and the read-only Improve Kandev
 workspace returns a conflict. `repository.updated` includes the committed
 `remote_url` when the stored value is safe to publish.
 
+When a new `message.add` request is rejected by prompt authorization before acceptance, its `FORBIDDEN` response includes `details.code: "message_not_accepted"`. The client can then keep the draft as unsent. An unmarked `FORBIDDEN` does not establish non-acceptance: a retry for an already-persisted message can be denied after access changes. Transport timeouts and ambiguous retries retain their uncertain-delivery handling.
+
 ### Settings, secrets, and automations
 
 ```text
@@ -831,6 +833,10 @@ automation.webhook.reveal_secret
 
 These are trusted local-administration operations. In particular, `secrets.reveal` and `automation.webhook.reveal_secret` make the lack of WebSocket authentication security-critical.
 
+Org-secret metadata extends the existing actions: create with `owner_kind: "org"` and `access_policy` (`admins_only` by default, `org`, or `selected_workspaces`). Supply `allowed_workspace_ids` only for `selected_workspaces`. Update uses the same policy fields; visible replacement selections preserve inaccessible saved selections. Org value and policy management requires `org.config.manage`.
+
+`secrets.list` and `GET /api/v1/secrets` accept `owner_kind=org` for org metadata, or `include_org=true` to append eligible org choices to the existing list. Supply `workspace_id` for a workspace picker. Personal-only lists keep their existing defaults. `GET /api/v1/secrets/:id/uses` supports Org usage without an owning workspace, with private details redacted. Org CRUD, reveal, references, and deletion use the existing ID routes without `workspace_id`; eligibility does not grant management authority. See [Org secrets](team-access.md#org-secrets) for the policy and retained-task restrictions.
+
 `secrets.delete` accepts `{ "id": "<secret-id>", "workspace_id": "<optional-workspace-id>", "force": false }`.
 A Workspace secret requires its `workspace_id`. A referenced secret returns `CONFLICT` with `details.code: "secret_in_use"` and `details.references`.
 References contain `kind` (`agent_profile`, `executor_profile`, or `repository`), `id`, `name`, and `key`.
@@ -838,7 +844,7 @@ An inaccessible workspace-scoped profile or repository exposes only its `kind`. 
 The HTTP equivalent, `DELETE /api/v1/secrets/:id`, returns `409` with `code` and `references` at the top level.
 `GET /api/v1/secrets/:id/references` performs the same authorized reference lookup without changing the secret and returns `{ "references": [...] }`. Add `?workspace_id=<workspace-id>` for a Workspace secret. Settings uses this endpoint before it enables deletion; the later `DELETE` still repeats the check.
 
-With `force: true`, deletion preserves the broken bindings. Future launches fail until users repair those bindings.
+With `force: true`, deletion preserves the broken bindings. Org references fail future launches until users repair them. A missing personal Global secret in an agent-profile environment field can instead be logged and omitted during ordinary session startup. Org exposure history remains restrictive for later prompts and shell commands, including after a binding is repaired; existing read/stop permissions stay independent.
 The HTTP override is `?force=true`, combined with `workspace_id` for Workspace secrets.
 Force does not bypass authorization. Reference lookup failures return `INTERNAL_ERROR` (HTTP `500`) and leave the secret intact.
 

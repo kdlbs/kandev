@@ -13,11 +13,11 @@ import {
   IconShield,
 } from "@tabler/icons-react";
 import { Drawer, DrawerTrigger } from "@kandev/ui/drawer";
-import { Popover, PopoverAnchor, PopoverContent } from "@kandev/ui/popover";
+import { Popover, PopoverAnchor } from "@kandev/ui/popover";
 import { useTaskPR } from "@/hooks/domains/github/use-task-pr";
 import { useHoverPopover } from "@/hooks/domains/github/use-hover-popover";
 import { usePRFeedbackBackgroundSync } from "@/hooks/domains/github/use-pr-ci-popover";
-import { PR_CI_DESKTOP_POPOVER_CLASS, PRCIPopover } from "@/components/github/pr-ci-popover";
+import { PRCIDesktopPopoverContent, PRCIPopover } from "@/components/github/pr-ci-popover";
 import { useTaskCIAutomationOptions } from "@/hooks/domains/github/use-task-ci-options";
 import { MultiPRCIPopover } from "@/components/github/multi-pr-ci-popover";
 import { useTaskWorkspaceId } from "@/components/task/task-workspace-context";
@@ -34,7 +34,8 @@ import {
 } from "@/components/github/pr-task-icon";
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
 import { PRStatusGlyph } from "@/components/github/pr-status-glyph";
-import { aggregatePRCIState } from "@/components/github/pr-ci-state";
+import { PRComposerEntryChip, useTaskPREntryStatus } from "@/components/github/pr-entry-status";
+import { aggregatePRCIState, getDisplayChecksState } from "@/components/github/pr-ci-state";
 import {
   ChangeRequestStatusChip,
   ChangeRequestStatusChipHoverArea,
@@ -90,7 +91,9 @@ function chipStatus(pr: TaskPR): ChipStatus {
   // membership is the authoritative non-terminal state, so stale failure,
   // draft, or mergeability fields cannot override the queue indicator.
   if (isPRQueued(pr)) return "queued";
-  if (pr.review_state === "changes_requested" || pr.checks_state === "failure") return "failed";
+  if (pr.review_state === "changes_requested" || getDisplayChecksState(pr) === "failure") {
+    return "failed";
+  }
   if (isPRDraft(pr)) return "draft";
   // Merge conflicts / behind-base block the merge even when CI is green — the
   // chip must never read as a passed check in that case. Mirrors
@@ -179,7 +182,8 @@ function useChipPopoverInteractions() {
  */
 export function PRStatusChip({ taskId }: { taskId: string | null }) {
   const workspaceId = useTaskWorkspaceId(taskId);
-  const { prs, refresh, unlink } = useTaskPR(taskId);
+  const { prs, refresh, unlink, loaded } = useTaskPR(taskId);
+  const entryStatus = useTaskPREntryStatus(taskId, prs, loaded);
   const { options: automationOptions } = useTaskCIAutomationOptions(taskId);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [restoreFocusAfterCollapse, setRestoreFocusAfterCollapse] = useState(false);
@@ -204,7 +208,10 @@ export function PRStatusChip({ taskId }: { taskId: string | null }) {
   // single PR that's just the PR itself); the remaining PRs in a multi-PR
   // task warm when the popover opens.
   usePRFeedbackBackgroundSync(workspaceId, pickDefaultPR(openPRs));
-  if (allPRs.length === 0 || (allPRs.length === 1 && openPRs.length === 0)) return null;
+  if (allPRs.length === 0) {
+    return entryStatus?.showComposerChip ? <PRComposerEntryChip status={entryStatus} /> : null;
+  }
+  if (allPRs.length === 1 && openPRs.length === 0) return null;
   const removePR = async (pr: TaskPR) => {
     const collapsesToSinglePR = allPRs.length === 2;
     if (collapsesToSinglePR) setRestoreFocusAfterCollapse(true);
@@ -287,11 +294,12 @@ function PRStatusChipHoverCard({ pr, automation, refreshTaskPR, triggerRef }: Si
           </ChangeRequestStatusChip>
         </PopoverAnchor>
       </ChangeRequestStatusChipHoverArea>
-      <PopoverContent
+      <PRCIDesktopPopoverContent
+        open={open}
         side="top"
         align="start"
         sideOffset={8}
-        className={`w-80 p-2.5 ${PR_CI_DESKTOP_POPOVER_CLASS}`}
+        className="w-80 p-2.5"
         onMouseEnter={onContentEnter}
         onMouseMove={onContentEnter}
         onMouseLeave={onContentLeave}
@@ -301,7 +309,7 @@ function PRStatusChipHoverCard({ pr, automation, refreshTaskPR, triggerRef }: Si
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
         <PRCIPopover pr={pr} enabled={open} refreshTaskPR={refreshTaskPR} />
-      </PopoverContent>
+      </PRCIDesktopPopoverContent>
     </Popover>
   );
 }
@@ -377,11 +385,12 @@ function PRStatusChipMultiHoverCard({
           </ChangeRequestStatusChip>
         </PopoverAnchor>
       </ChangeRequestStatusChipHoverArea>
-      <PopoverContent
+      <PRCIDesktopPopoverContent
+        open={open}
         side="top"
         align="start"
         sideOffset={8}
-        className={`w-96 p-2.5 ${PR_CI_DESKTOP_POPOVER_CLASS}`}
+        className="w-96 p-2.5"
         onMouseEnter={onContentEnter}
         onMouseMove={onContentEnter}
         onMouseLeave={onContentLeave}
@@ -396,7 +405,7 @@ function PRStatusChipMultiHoverCard({
           refreshTaskPR={refreshTaskPR}
           onRemovePR={onRemovePR}
         />
-      </PopoverContent>
+      </PRCIDesktopPopoverContent>
     </Popover>
   );
 }

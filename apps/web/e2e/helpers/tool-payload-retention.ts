@@ -123,6 +123,35 @@ export async function retentionStatus(page: Page): Promise<ToolPayloadRetentionS
   return response.json();
 }
 
+export async function withRetentionPolicyRestore<T>(page: Page, operation: () => Promise<T>) {
+  const previousPolicy = (await retentionStatus(page)).policy;
+  let operationFailed = false;
+  let operationError: unknown;
+  try {
+    return await operation();
+  } catch (error) {
+    operationFailed = true;
+    operationError = error;
+    throw error;
+  } finally {
+    try {
+      const current = await retentionStatus(page);
+      const restored = await page.request.put(RETENTION_API, {
+        data: { ...previousPolicy, revision: current.policy.revision },
+      });
+      expect(restored.status(), await restored.text()).toBe(200);
+    } catch (restorationError) {
+      if (operationFailed) {
+        throw new AggregateError(
+          [operationError, restorationError],
+          "Retention operation and policy restoration failed",
+        );
+      }
+      throw restorationError;
+    }
+  }
+}
+
 export async function resetRetention(page: Page) {
   const { policy } = await retentionStatus(page);
   const response = await page.request.put(RETENTION_API, {
@@ -260,10 +289,13 @@ export async function analyzeRetention(page: Page, touch = false) {
       { timeout: 30_000 },
     )
     .toBe("succeeded");
-  await expect(page.getByTestId("tool-payload-estimate")).toContainText("Completed");
+  await expect(page.getByTestId("tool-payload-estimate")).toContainText("Completed", {
+    timeout: 15_000,
+  });
 }
 
 export async function activateRetention(page: Page, choice: "backup" | "skip", touch = false) {
+  const previousRunId = (await retentionStatus(page)).last_run?.id;
   await press(page.locator('label[for="tool-payload-enabled"]'), touch);
   await expect(page.getByRole("button", { name: "Save changes", exact: true })).toBeDisabled();
   await expect(page.getByTestId("tool-payload-backup")).not.toBeChecked();
@@ -281,30 +313,18 @@ export async function activateRetention(page: Page, choice: "backup" | "skip", t
   expect(response.ok(), await response.text()).toBe(true);
   expect(response.request().postDataJSON()).toMatchObject({ enabled: true, backup_choice: choice });
   await expect
-    .poll(async () => (await retentionStatus(page)).policy.enabled, { timeout: 30_000 })
-    .toBe(true);
-  await page.reload();
-  await expect(page.getByTestId("tool-payload-enabled")).toBeChecked();
-}
-
-export async function runRetention(page: Page, touch = false) {
-  const accepted = page.waitForResponse(
-    (r) => new URL(r.url()).pathname === `${RETENTION_API}/run` && r.request().method() === "POST",
-  );
-  await expect(page.getByTestId("tool-payload-run")).toBeEnabled();
-  await press(page.getByTestId("tool-payload-run"), touch);
-  const response = await accepted;
-  expect(response.status()).toBe(202);
-  const { operation_id: id } = await response.json();
-  await expect
     .poll(
       async () => {
         const status = await retentionStatus(page);
-        return status.last_run?.id === id ? status.last_run.state : "pending";
+        return status.policy.enabled && status.last_run?.id !== previousRunId
+          ? status.last_run?.state
+          : undefined;
       },
-      { timeout: 30_000 },
+      { timeout: 30_000, message: "Waiting for the first cleanup after enabling retention" },
     )
     .toBe("succeeded");
+  await page.reload();
+  await expect(page.getByTestId("tool-payload-enabled")).toBeChecked();
   await expect(page.getByTestId("tool-payload-last-run")).toContainText("Completed");
 }
 

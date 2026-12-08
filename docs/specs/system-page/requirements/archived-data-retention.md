@@ -87,6 +87,10 @@ trust, each with its own window, so that I can adopt them one at a time.
   available to readers of the system settings; saving, analyzing, running, and
   cancelling shall require administrator admission. Engines other than SQLite
   shall report the policy as unsupported.
+- **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-001.10:** A stored setting the system
+  cannot read shall be treated as the default policy, with every target off, so
+  nothing is reduced. The status shall report that the stored setting was reset
+  and invalidate stale client revisions. The next valid write shall replace it.
 
 ### REQ-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-002: Succeeded cleanup-job snapshots
 
@@ -109,7 +113,8 @@ shrunk to their evidence, so that finished cleanups stop occupying storage.
   archive source evidence fields byte-for-byte, drop every other field, and add a
   `snapshot_reduced` marker that lists the removed fields and bytes. A snapshot
   that already carries the marker, has no other field, or whose evidence fields do
-  not have the types the reader decodes shall be left unchanged.
+  not satisfy the source-manifest or managed-deletion reader contract shall be
+  left unchanged.
 - **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-002.4:** Eligibility shall be checked
   again inside the writing transaction, and the write shall apply only to the
   exact stored value the reduction was computed from while the job is still
@@ -152,3 +157,30 @@ readable.
 - **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-003.6:** Open conversations shall be
   told which messages a committed batch rewrote, through the same notification the
   tool payload policy uses.
+
+### REQ-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-004: Settings card
+
+**Intent:** Let administrators see, analyze, and change each target from Data &
+Logs without the API.
+
+**User story:** As an administrator, I want one card that shows every target's
+switch, window, estimate, and last result, so that I can adopt targets one at a
+time.
+
+#### Acceptance criteria
+
+- **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-004.1:** Data & Logs > Database shall
+  show a History retention card, reachable from settings search, with one switch
+  and one day field per target. Opening the page shall not start an analysis,
+  backup, or cleanup.
+- **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-004.2:** The card shall ask for the
+  backup or skip choice exactly when the server rule requires it, and shall not
+  save while that choice or a valid window is missing. Enabled targets that are
+  not armed shall be explained, and saving them again with a choice shall retry.
+- **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-004.3:** Analysis and run results
+  shall be shown per target, including whether a target was part of the run, its
+  cutoff, and its skipped-row reasons. An estimate shall be marked stale after a
+  day, a saved policy change, or a draft window change.
+- **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-004.4:** The card shall use the same
+  status, polling, mutation, and backup-list refresh lifecycle as the history
+  compaction card, and non-administrators shall see the policy read-only.

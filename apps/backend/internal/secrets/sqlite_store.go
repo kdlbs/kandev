@@ -81,7 +81,13 @@ func (s *sqliteStore) initSchema() error {
 	if err := migrate.Err(); err != nil {
 		return fmt.Errorf("required secrets migration: %w", err)
 	}
+	if err := s.initOrgSchema(); err != nil {
+		return err
+	}
 	if err := s.initSharedSchema(); err != nil {
+		return err
+	}
+	if err := s.initLLMProxyHandleSchema(); err != nil {
 		return err
 	}
 	return nil
@@ -127,7 +133,7 @@ func (s *sqliteStore) Create(ctx context.Context, secret *SecretWithValue) error
 	if err := validateSecretScope(secret.Scope, secret.WorkspaceID); err != nil {
 		return err
 	}
-	if normalizeOwnerKind(secret.OwnerKind) == OwnerKindWorkspace {
+	if normalizeOwnerKind(secret.OwnerKind) != OwnerKindUser {
 		return fmt.Errorf("workspace-owned secrets require CreateShared")
 	}
 	if secret.ID == "" {
@@ -378,8 +384,14 @@ func (s *sqliteStore) deleteWorkspaceSecrets(ctx context.Context, exec sqlx.ExtC
 		return fmt.Errorf("workspace id is required")
 	}
 	if _, err := exec.ExecContext(ctx, s.db.Rebind(`
-		DELETE FROM shared_secret_uses WHERE workspace_id = ?`), workspaceID); err != nil {
+		DELETE FROM shared_secret_uses WHERE workspace_id = ? AND owner_kind <> 'org'`), workspaceID); err != nil {
 		return fmt.Errorf("delete workspace shared secret uses: %w", err)
+	}
+	if _, err := exec.ExecContext(ctx, s.db.Rebind(`DELETE FROM org_secret_workspaces WHERE workspace_id = ?`), workspaceID); err != nil {
+		return err
+	}
+	if err := s.deleteWorkspaceLLMProxyHandles(ctx, exec, workspaceID); err != nil {
+		return err
 	}
 	_, err := exec.ExecContext(ctx, s.db.Rebind(`
 		DELETE FROM secrets WHERE scope = ? AND workspace_id = ?`), ScopeWorkspace, workspaceID)

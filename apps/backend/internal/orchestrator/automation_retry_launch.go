@@ -435,7 +435,7 @@ func (s *Service) dispatchReservedRetryLaunch(ctx context.Context, run *automati
 			s.recordFailedRun(ctx, &automation.AutomationTriggeredEvent{AutomationID: a.ID, RunID: run.ID}, err.Error())
 			return true
 		}
-		if err := s.validateAutomationCredentials(ctx, a, repositoryIDs); err != nil {
+		if err := s.validateAutomationCredentialsForTarget(ctx, a, repositoryIDs, task.ID, session.ID); err != nil {
 			s.recordFailedRunError(ctx, &automation.AutomationTriggeredEvent{AutomationID: a.ID, RunID: run.ID}, err)
 			return true
 		}

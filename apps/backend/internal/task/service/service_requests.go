@@ -177,6 +177,10 @@ type CreateTaskRequest struct {
 	AssigneeAgentProfileID string `json:"assignee_agent_profile_id,omitempty"`
 	Origin                 string `json:"origin,omitempty"`
 	ProjectID              string `json:"project_id,omitempty"`
+	// OfficeDestination marks a create whose destination is the workspace's
+	// canonical Office workflow even when no project_id is supplied. It is
+	// internal-only; public bodies select a project or a Kanban workflow.
+	OfficeDestination bool `json:"-"`
 	// RequireProjectWorkspaceValidation is set by plugin task writes that select a project explicitly.
 	RequireProjectWorkspaceValidation bool     `json:"-"`
 	Labels                            string   `json:"labels,omitempty"`
@@ -214,6 +218,10 @@ type CreateTaskRequest struct {
 
 // UpdateTaskRequest contains the data for updating a task
 type UpdateTaskRequest struct {
+	OfficeEditScope     *models.OfficeTaskEditScope `json:"-"`
+	ExpectedWorkspaceID string                      `json:"-"`
+	ExpectedUpdatedAt   *time.Time                  `json:"-"`
+
 	ExecutionGrade *string                `json:"execution_grade,omitempty"`
 	Title          *string                `json:"title,omitempty"`
 	Description    *string                `json:"description,omitempty"`
@@ -258,6 +266,9 @@ type UpdateWorkflowRequest struct {
 	Description       *string    `json:"description,omitempty"`
 	Prompt            *string    `json:"prompt,omitempty"`
 	AgentProfileID    *string    `json:"agent_profile_id,omitempty"`
+	// AutoApproveForkCI grants this workflow's GitHub Actions fork-run
+	// approval authority. Nil preserves the stored value.
+	AutoApproveForkCI *bool `json:"auto_approve_fork_ci,omitempty"`
 }
 
 // CreateWorkspaceRequest contains the data for creating a new workspace

@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
 	"github.com/kandev/kandev/internal/gitconfigenv"
 	"github.com/kandev/kandev/internal/githubauth"
+	"github.com/kandev/kandev/internal/secrets"
 	"go.uber.org/zap"
 )
 
@@ -22,9 +24,8 @@ func (m *Manager) mergeAgentProfileEnv(ctx context.Context, profileID string, en
 
 // mergeAgentProfileEnvWithPartial is mergeAgentProfileEnv with the partial-vs-
 // fail-closed choice exposed. The ACP session-launch env builder passes
-// partial=true so a broken secret on one profile var drops that var instead of
-// blanking the agent's whole environment (AC-004.1); every other caller keeps
-// the fail-closed default.
+// partial=true so unavailable personal references drop only that variable.
+// Org references always fail closed; every other caller keeps the default.
 func (m *Manager) mergeAgentProfileEnvWithPartial(ctx context.Context, profileID string, env map[string]string, partial bool) error {
 	if profileID == "" || env == nil || m.profileResolver == nil {
 		return nil
@@ -40,7 +41,14 @@ func (m *Manager) mergeAgentProfileEnvFromInfoWithPartial(ctx context.Context, i
 	if info == nil || env == nil || len(info.EnvVars) == 0 {
 		return nil
 	}
-	resolved, err := m.resolveAgentProfileEnvVarsWithPartial(ctx, info.EnvVars, partial)
+	values := make([]settingsmodels.ProfileEnvVar, 0, len(info.EnvVars))
+	for _, value := range info.EnvVars {
+		if _, exists := env[value.Key]; exists && secrets.IsOrgSecretID(value.SecretID) && !gitconfigenv.IsIndexedKey(value.Key) {
+			continue
+		}
+		values = append(values, value)
+	}
+	resolved, err := m.resolveAgentProfileEnvVarsWithPartial(ctx, values, partial)
 	if err != nil {
 		return err
 	}
@@ -52,6 +60,7 @@ func (m *Manager) mergeAgentProfileEnvForExecution(ctx context.Context, executio
 	if execution == nil {
 		return nil
 	}
+	ctx = m.executionSecretContext(ctx, execution)
 	return m.mergeAgentProfileEnv(ctx, execution.AgentProfileID, env)
 }
 
@@ -98,10 +107,8 @@ func (m *Manager) resolveAgentProfileEnvVars(ctx context.Context, envVars []sett
 }
 
 // resolveAgentProfileEnvVarsWithPartial resolves profile env entries. When
-// partial is true a single secret-store miss or failed reveal drops only that
-// entry (with a warn log) and the remaining entries are still delivered — a
-// broken secret reference on one variable must not blank the agent's whole
-// environment at session launch. When partial is false the whole environment is
+// partial is true an unavailable personal reference drops only that entry.
+// Org references always fail closed. When partial is false the whole environment is
 // aborted (the passthrough-restart and terminal-env callers rely on that
 // fail-closed behavior). Cancellation errors always propagate.
 func (m *Manager) resolveAgentProfileEnvVarsWithPartial(
@@ -116,16 +123,21 @@ func (m *Manager) resolveAgentProfileEnvVarsWithPartial(
 		if key == "" {
 			continue
 		}
+		if strings.EqualFold(strings.TrimSpace(key), CopilotAppGrantEnvKey) {
+			// Controller-only grant selection never enters generic child or
+			// installer environment, and its secret reference is never revealed.
+			continue
+		}
 		if ev.SecretID != "" {
-			if m.secretStore == nil {
-				if partial {
+			if m.secretStore == nil && !secrets.IsOrgSecretID(ev.SecretID) {
+				if partial && !secrets.IsOrgSecretID(ev.SecretID) {
 					m.logger.Warn("agent profile env var references a secret but no secret store is configured; dropping entry",
 						zap.String("env_key", key))
 					continue
 				}
 				return nil, profileSecretError(key)
 			}
-			value, err := m.revealGlobalSecret(ctx, ev.SecretID)
+			value, err := m.revealProfileSecret(ctx, ev.SecretID, key)
 			if err != nil {
 				// Preserve caller cancellation identity. The sanitized sentinel is
 				// for secret failures only; callers use context errors to stop work
@@ -133,7 +145,7 @@ func (m *Manager) resolveAgentProfileEnvVarsWithPartial(
 				if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 					return nil, err
 				}
-				if partial {
+				if partial && !secrets.IsOrgSecretID(ev.SecretID) {
 					m.logger.Warn("failed to reveal secret for agent profile env var; dropping entry",
 						zap.String("env_key", key), zap.Error(err))
 					continue
@@ -155,5 +167,12 @@ func profileSecretError(key string) error {
 }
 
 func (m *Manager) revealGlobalSecret(ctx context.Context, secretID string) (string, error) {
-	return revealGlobalSecret(ctx, m.secretStore, secretID)
+	return m.revealProfileSecret(ctx, secretID, "provider API key")
+}
+
+func (m *Manager) revealProfileSecret(ctx context.Context, id, key string) (string, error) {
+	if secrets.IsOrgSecretID(id) {
+		return m.resolveOrgSecret(ctx, id, key, false)
+	}
+	return revealGlobalSecret(ctx, m.secretStore, id)
 }

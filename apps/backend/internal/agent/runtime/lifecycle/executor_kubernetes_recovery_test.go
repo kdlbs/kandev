@@ -3,9 +3,12 @@ package lifecycle
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -14,9 +17,11 @@ import (
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 
+	"github.com/kandev/kandev/internal/agent/agents"
 	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentruntime"
+	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -42,7 +47,7 @@ func TestKubernetesRecoveryAttachesSavedPodAndIdleInitializedInstance(t *testing
 	require.Equal(t, map[string]string{"LIVE_ENV": "preserved"}, got.Env)
 	require.Equal(t, []string{"/workspace", "/workspace/src"}, got.WorkspaceSourceRoots)
 	require.NotNil(t, got.Client)
-	require.Empty(t, fixture.recoveryExecs.requests, "adoption must not exec bootstrap or agent start")
+	requireKubernetesRecoveryDidNotRestoreAuthVolume(t, fixture.recoveryExecs)
 	require.Equal(t, []uint16{uint16(kubeexecutor.DefaultAgentctlPort), 41001}, fixture.forwards.remotePorts())
 	require.True(t, fixture.forwards.lastSession().isOpen(), "the successful forward outlives the bounded attempt context")
 	require.Equal(t, 1, fixture.resources.createdPodsCount(), "recovery must not create a replacement Pod")
@@ -221,7 +226,7 @@ func TestKubernetesRecoveryDoesNotRecreateMissingAgentctlInstance(t *testing.T) 
 	require.Equal(t, RecoveryOutcomeNoMatchingInstance, outcomes[fixture.row.SessionID])
 	require.True(t, fixture.servers.readExactInstance(fixture.created.InstanceID))
 	require.Zero(t, fixture.servers.instanceCreateCalls(), "missing agentctl instance must not be recreated")
-	require.Empty(t, fixture.recoveryExecs.requests)
+	requireKubernetesRecoveryDidNotRestoreAuthVolume(t, fixture.recoveryExecs)
 	require.Equal(t, 1, fixture.resources.createdPodsCount())
 	require.Empty(t, fixture.resources.deletedPods)
 }
@@ -239,7 +244,7 @@ func TestKubernetesRecoveryAuthFailureWithoutNonceStaysUnknown(t *testing.T) {
 	require.True(t, fixture.servers.readExactInstance(fixture.created.InstanceID))
 	require.Zero(t, fixture.servers.handshakeCalls(), "missing nonce must not try unauthenticated replacement")
 	require.Zero(t, fixture.servers.instanceCreateCalls(), "auth failure must not create a native instance")
-	require.Empty(t, fixture.recoveryExecs.requests)
+	requireKubernetesRecoveryDidNotRestoreAuthVolume(t, fixture.recoveryExecs)
 	require.Empty(t, fixture.executor.sessions, "failed recovery must close its temporary forward")
 	require.Empty(t, fixture.resources.deletedPods)
 }
@@ -261,8 +266,62 @@ func TestKubernetesRecoveryRefreshesAuthAndRechecksSameInstance(t *testing.T) {
 	require.Equal(t, 2, fixture.servers.instanceReadCount(fixture.created.InstanceID), "refresh must recheck the exact instance after handshake")
 	require.True(t, fixture.servers.statusWasRead())
 	require.Zero(t, fixture.servers.instanceCreateCalls(), "credential refresh cannot create/restart the instance")
-	require.Empty(t, fixture.recoveryExecs.requests)
+	requireKubernetesRecoveryDidNotRestoreAuthVolume(t, fixture.recoveryExecs)
 	require.Equal(t, 1, fixture.resources.createdPodsCount())
+}
+
+func TestKubernetesRecoveryPersistsRotatedTokenBeforeResumeAndRestoresProviderEnv(t *testing.T) {
+	fixture := newKubernetesRecoveryFixture(t, false)
+	providerSecretID := "provider-api-key"
+	require.NoError(t, fixture.secretStore.Create(context.Background(), &secrets.SecretWithValue{
+		Secret: secrets.Secret{ID: providerSecretID, Name: providerSecretID}, Value: "recovered-provider-key",
+	}))
+	fixture.created.Metadata["env_secret_id_OPENAI_API_KEY"] = providerSecretID
+	fixture.row.Metadata["env_secret_id_OPENAI_API_KEY"] = providerSecretID
+	fixture.resources.mu.Lock()
+	fixture.resources.pod.Status.ContainerStatuses[0].RestartCount = 1
+	fixture.resources.mu.Unlock()
+	fixture.servers.setMissingInstance(true)
+	fixture.servers.setExpectedToken("rotated-token")
+	fixture.servers.reset()
+
+	instances, outcomes := recoverKubernetesCandidates(t, fixture.executor, context.Background(), fixture.row)
+
+	require.Empty(t, instances)
+	require.Equal(t, RecoveryOutcomeNoMatchingInstance, outcomes[fixture.row.SessionID])
+	controlSecretID := getMetadataString(fixture.row.Metadata, MetadataKeyAuthTokenSecret)
+	storedToken, err := fixture.secretStore.Reveal(context.Background(), controlSecretID)
+	require.NoError(t, err)
+	require.Equal(t, "rotated-token", storedToken, "a consumed nonce must be saved before the missing-instance result")
+	requireKubernetesRemoteFileContains(t, fixture.recoveryExecs, kubernetesAuthEnvPath, "OPENAI_API_KEY='recovered-provider-key'")
+	require.Equal(t, 1, fixture.servers.handshakeCalls())
+	require.Equal(t, 2, fixture.servers.instanceReadCount(fixture.created.InstanceID))
+
+	resume := kubernetesReconnectRequest(fixture.created)
+	resume.Metadata = cloneKubernetesMetadata(fixture.row.Metadata)
+	resume.AuthToken = storedToken
+	resume.Env = map[string]string{"OPENAI_API_KEY": "recovered-provider-key"}
+	resume.AgentConfig = agents.NewPiACP()
+	resume.Metadata[MetadataKeyAgentConfigBundles] = `["pi.config"]`
+	hostHome := t.TempDir()
+	t.Setenv("HOME", hostHome)
+	settingsPath := filepath.Join(hostHome, ".pi", "agent", "settings.json")
+	require.NoError(t, os.MkdirAll(filepath.Dir(settingsPath), 0o700))
+	require.NoError(t, os.WriteFile(settingsPath, []byte(`{"theme":"host"}`), 0o600))
+	remoteSettingsPath := filepath.Join(kubernetesAuthHomePath, ".pi", "agent", "settings.json")
+	fixture.servers.mu.Lock()
+	fixture.servers.beforeInstanceCreate = func() bool {
+		return hasKubernetesRemoteFile(fixture.recoveryExecs, remoteSettingsPath, `{"theme":"host"}`)
+	}
+	fixture.servers.mu.Unlock()
+	resumed, err := fixture.executor.CreateInstance(context.Background(), resume)
+
+	require.NoError(t, err)
+	require.NotNil(t, resumed)
+	require.Equal(t, "rotated-token", resumed.AuthToken)
+	require.Equal(t, 1, fixture.servers.handshakeCalls(), "resume must reuse the persisted token")
+	require.Equal(t, 1, fixture.servers.instanceCreateCalls(), "resume may create the missing instance only after files are ready")
+	requireKubernetesRemoteFileContains(t, fixture.recoveryExecs, remoteSettingsPath, `{"theme":"host"}`)
 }
 
 func TestKubernetesRecoveryRejectsMismatchedNativeOwner(t *testing.T) {
@@ -276,7 +335,8 @@ func TestKubernetesRecoveryRejectsMismatchedNativeOwner(t *testing.T) {
 	require.Equal(t, RecoveryOutcomeUnknown, outcomes[fixture.row.SessionID])
 	require.True(t, fixture.servers.readExactInstance(fixture.created.InstanceID))
 	require.Zero(t, fixture.servers.instanceCreateCalls())
-	require.Empty(t, fixture.recoveryExecs.requests)
+	requireOnlyKubernetesAuthMarkerProbe(t, fixture.recoveryExecs)
+	requireKubernetesRecoveryDidNotRestoreAuthVolume(t, fixture.recoveryExecs)
 	require.Empty(t, fixture.executor.sessions)
 }
 
@@ -288,6 +348,7 @@ type kubernetesRecoveryFixture struct {
 	recoveryExecs *recordingKubernetesExec
 	forwards      *recordingKubernetesForwarder
 	executor      *KubernetesExecutor
+	secretStore   *inMemorySecretStore
 }
 
 func (f *kubernetesRecoveryFixture) logRecoveryState(
@@ -325,6 +386,18 @@ func newKubernetesRecoveryFixture(t *testing.T, managedPVC bool) *kubernetesReco
 	for key, value := range created.Metadata {
 		persistedMetadata[key] = value
 	}
+	fixture.secretStore = newInMemorySecretStore()
+	controlSecretID := kubernetesRuntimeSecretID(
+		getMetadataString(persistedMetadata, MetadataKeyKubernetesResourceInstanceID), runtimeAuthKind,
+	)
+	require.NoError(t, fixture.secretStore.Create(context.Background(), &secrets.SecretWithValue{
+		Secret: secrets.Secret{ID: controlSecretID, Name: controlSecretID}, Value: created.AuthToken,
+	}))
+	if created.Metadata == nil {
+		created.Metadata = make(map[string]interface{})
+	}
+	created.Metadata[MetadataKeyAuthTokenSecret] = controlSecretID
+	persistedMetadata[MetadataKeyAuthTokenSecret] = controlSecretID
 	fixture.servers.reset()
 	initialExecs.mu.Lock()
 	initialExecs.requests = nil
@@ -336,12 +409,19 @@ func newKubernetesRecoveryFixture(t *testing.T, managedPVC bool) *kubernetesReco
 		TransientBootstrapNonce: created.BootstrapNonce,
 		Metadata:                persistedMetadata,
 	}
-	fixture.recoveryExecs = &recordingKubernetesExec{}
+	fixture.recoveryExecs = &recordingKubernetesExec{execFunc: func(_ context.Context, request kubeexecutor.ExecRequest) error {
+		if strings.Contains(strings.Join(request.Command, " "), "KANDEV_FILE_V1:missing") {
+			_, err := io.WriteString(request.Stdout, kubernetesRemoteFileMissingMarker)
+			return err
+		}
+		return nil
+	}}
 	fixture.forwards = &recordingKubernetesForwarder{localPorts: map[uint16]uint16{
 		uint16(kubeexecutor.DefaultAgentctlPort): fixture.servers.controlPort(t),
 		41001:                                    fixture.servers.instancePort(t),
 	}}
 	fixture.executor = newFakeKubernetesExecutorWithForwarder(fixture.resources, fixture.recoveryExecs, fixture.forwards)
+	fixture.executor.secretStore = fixture.secretStore
 	t.Cleanup(func() { _ = fixture.executor.Close() })
 	return fixture
 }
@@ -361,16 +441,17 @@ func recoverKubernetesCandidates(
 }
 
 type kubernetesRecoveryAgentctlServers struct {
-	mu               sync.Mutex
-	control          *httptest.Server
-	instance         *httptest.Server
-	controlRequests  []kubernetesRecoveryHTTPRequest
-	instanceRequests []kubernetesRecoveryHTTPRequest
-	instanceID       string
-	missingInstance  bool
-	wrongOwner       bool
-	expectedToken    string
-	handshakeToken   string
+	mu                   sync.Mutex
+	control              *httptest.Server
+	instance             *httptest.Server
+	controlRequests      []kubernetesRecoveryHTTPRequest
+	instanceRequests     []kubernetesRecoveryHTTPRequest
+	instanceID           string
+	missingInstance      bool
+	wrongOwner           bool
+	expectedToken        string
+	handshakeToken       string
+	beforeInstanceCreate func() bool
 }
 
 type kubernetesRecoveryHTTPRequest struct {
@@ -406,6 +487,7 @@ func (s *kubernetesRecoveryAgentctlServers) serveControl(w http.ResponseWriter, 
 	}
 	instanceID := s.instanceID
 	missing, wrongOwner, expectedToken, handshakeToken := s.missingInstance, s.wrongOwner, s.expectedToken, s.handshakeToken
+	beforeInstanceCreate := s.beforeInstanceCreate
 	s.mu.Unlock()
 
 	switch {
@@ -418,6 +500,14 @@ func (s *kubernetesRecoveryAgentctlServers) serveControl(w http.ResponseWriter, 
 		}
 		_ = json.NewEncoder(w).Encode(map[string]string{"token": handshakeToken})
 	case request.Method == http.MethodPost && request.URL.Path == "/api/v1/instances":
+		if expectedToken != "" && seen.token != expectedToken {
+			http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
+			return
+		}
+		if beforeInstanceCreate != nil && !beforeInstanceCreate() {
+			http.Error(w, `{"error":"remote files were not materialized before instance creation"}`, http.StatusConflict)
+			return
+		}
 		_ = json.NewEncoder(w).Encode(map[string]interface{}{"id": instanceID, "port": 41001})
 	case request.Method == http.MethodGet && strings.HasPrefix(request.URL.Path, "/api/v1/instances/"):
 		if expectedToken != "" && seen.token != expectedToken {

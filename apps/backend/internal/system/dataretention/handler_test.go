@@ -50,25 +50,16 @@ func (s *dataRetentionHandlerFake) Cancel(context.Context, string) (Status, erro
 	return defaultRecord().Status, s.err
 }
 
+func (s *dataRetentionHandlerFake) CancelPreparation(context.Context, int64) (Status, error) {
+	s.calls = append(s.calls, "cancel_preparation")
+	return defaultRecord().Status, s.err
+}
+
 func dataRetentionRouter(service HTTPService, role authn.Role) *gin.Engine {
-	return dataRetentionRouterWithHTTPLogger(service, role, func(_ context.Context, _ string, err error) {
-		if fake, ok := service.(*dataRetentionHandlerFake); ok {
-			fake.logged = append(fake.logged, err)
-		}
-	})
+	return dataRetentionRouterWithLogger(service, role, nil)
 }
 
 func dataRetentionRouterWithLogger(service HTTPService, role authn.Role, log *logger.Logger) *gin.Engine {
-	var requestLogger HTTPLogger
-	if log != nil {
-		requestLogger = func(ctx context.Context, message string, err error) {
-			log.WithContext(ctx).WithError(err).Error(message)
-		}
-	}
-	return dataRetentionRouterWithHTTPLogger(service, role, requestLogger)
-}
-
-func dataRetentionRouterWithHTTPLogger(service HTTPService, role authn.Role, log HTTPLogger) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	router.Use(func(c *gin.Context) {
@@ -77,7 +68,14 @@ func dataRetentionRouterWithHTTPLogger(service HTTPService, role authn.Role, log
 	})
 	read := router.Group("/api/v1/system")
 	admin := read.Group("", authz.RequireOrgScope(authz.ScopeOrgSettingsManage))
-	RegisterRoutes(read, admin, service, log)
+	RegisterRoutes(read, admin, service, func(ctx context.Context, message string, err error) {
+		if log != nil {
+			log.WithContext(ctx).WithError(err).Error(message)
+		}
+		if fake, ok := service.(*dataRetentionHandlerFake); ok {
+			fake.logged = append(fake.logged, err)
+		}
+	})
 	return router
 }
 
@@ -119,11 +117,21 @@ func TestHandlerMembersCanOnlyReadStatus(t *testing.T) {
 		{http.MethodPost, "/analyze"},
 		{http.MethodPost, "/run"},
 		{http.MethodPost, "/cancel"},
+		{http.MethodPost, "/cancel-preparation"},
 	} {
 		require.Equal(t, http.StatusForbidden,
 			dataRetentionRequest(router, request.method, request.path, `{}`).Code)
 	}
 	require.Equal(t, []string{"get"}, service.calls)
+}
+
+func TestHandlerCancelsPreparationByPolicyRevision(t *testing.T) {
+	service := &dataRetentionHandlerFake{}
+	router := dataRetentionRouter(service, authn.RoleAdmin)
+	response := dataRetentionRequest(router, http.MethodPost, "/cancel-preparation", `{"revision":3}`)
+
+	require.Equal(t, http.StatusOK, response.Code)
+	require.Equal(t, []string{"cancel_preparation"}, service.calls)
 }
 
 func TestHandlerMapsOperationErrors(t *testing.T) {
@@ -215,6 +223,7 @@ func TestHandlerRejectsIncompletePolicyTargets(t *testing.T) {
 		}
 	}
 }
+
 func TestHandlerDispatchesOperationRoutes(t *testing.T) {
 	for _, tc := range []struct {
 		method, path, body, call string

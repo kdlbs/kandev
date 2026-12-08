@@ -33,15 +33,16 @@ func (m *Manager) resolveStrictEnvironment(
 	agentConfig agents.Agent,
 	profileInfo *AgentProfileInfo,
 ) (map[string]string, error) {
+	ctx = m.launchSecretContext(ctx, req)
 	definitions := append([]runtimeenv.Definition(nil), req.EnvironmentDefinitions...)
-	requestEnv := req.Env
+	requestEnv := envWithoutCopilotSelector(req.Env)
 	if req.managedGoCachePath != "" {
 		requestEnv = cloneStringMap(requestEnv)
 		delete(requestEnv, "GOCACHE")
 	}
 	appendMapDefinitions(&definitions, requestEnv, runtimeenv.OriginManagedRuntime)
 	appendAgentProfileDefinitions(&definitions, profileInfo)
-	if models.IsRemoteExecutorType(models.ExecutorType(req.ExecutorType)) {
+	if req.LLMProxy == nil && models.IsRemoteExecutorType(models.ExecutorType(req.ExecutorType)) {
 		selectedDefinitions, err := m.selectedProviderDefinitions(ctx, req, agentConfig)
 		if err != nil {
 			return nil, err
@@ -51,12 +52,15 @@ func (m *Manager) resolveStrictEnvironment(
 
 	appendStandardDefinitions(&definitions, executionID, req)
 	appendAgentRuntimeDefaults(&definitions, agentConfig)
-	if req.AgentAuthMode != authmode.Executor {
+	if req.AgentAuthMode != authmode.Executor && req.LLMProxy == nil {
 		appendRequiredCredentialDefinitions(ctx, &definitions, m.credsMgr, agentConfig)
 	}
-	if req.AgentAuthMode == authmode.Executor {
+	switch {
+	case req.LLMProxy != nil:
+		definitions = filterProxyProviderDefinitions(definitions, proxyLaunchStripKeys(req, agentConfig))
+	case req.AgentAuthMode == authmode.Executor:
 		definitions = filterExecutorModeProviderDefinitions(definitions, agentConfig)
-	} else if req.AgentAuthMode == authmode.Managed && models.IsRemoteExecutorType(models.ExecutorType(req.ExecutorType)) {
+	case req.AgentAuthMode == authmode.Managed && models.IsRemoteExecutorType(models.ExecutorType(req.ExecutorType)):
 		definitions = applyManagedProviderPrecedence(definitions, agentConfig)
 	}
 	credentialDefinitions, credentialErr := m.applyAutomationRunCredentialBindings(ctx, req, definitions)
@@ -64,6 +68,12 @@ func (m *Manager) resolveStrictEnvironment(
 		return nil, fmt.Errorf("resolve automation credential choice: %w", credentialErr)
 	}
 	definitions = credentialDefinitions
+	definitions = filterCopilotSelectorDefinitions(definitions)
+	if req.LLMProxy != nil {
+		// Automation overlays are added after the first filter and must not
+		// reintroduce a provider credential into a proxy launch.
+		definitions = filterProxyProviderDefinitions(definitions, proxyLaunchStripKeys(req, agentConfig))
+	}
 	if req.managedGoCachePath != "" {
 		definitions = append(definitions, runtimeenv.Definition{
 			Key: "GOCACHE", Literal: req.managedGoCachePath, Origin: runtimeenv.OriginManagedRuntime,
@@ -87,6 +97,7 @@ func (m *Manager) resolveStrictEnvironment(
 		return nil, fmt.Errorf("resolve task environment: %w", err)
 	}
 	m.logEnvironmentOverrides(req, records)
+	stripCopilotAppGrantSelector(resolved)
 	req.ManagedRuntimeInstallerEnvDigest = managedRuntimeInstallerEnvironmentDigest(definitions, resolved, req.Env)
 	return resolved, nil
 }
@@ -289,6 +300,16 @@ func (m *Manager) resolveEnvironmentDefinitionForUse(
 		err   error
 	)
 	switch {
+	case secrets.IsOrgSecretID(definition.SecretID):
+		operation, _ := ctx.Value(secretRuntimeContextKey{}).(secretRuntimeOperation)
+		if definition.WorkspaceID != "" {
+			operation.workspaceID = definition.WorkspaceID
+		}
+		if use.AutomationRunID == "" {
+			use.AutomationRunID = operation.use.AutomationRunID
+		}
+		ctx = m.secretContext(ctx, operation.workspaceID, use)
+		value, err = m.resolveOrgSecret(ctx, definition.SecretID, definition.Key, use.ValidateOnly)
 	case definition.WorkspaceID != "" && m.secretRuntimeResolver != nil:
 		use.EnvKey = definition.Key
 		value, err = m.secretRuntimeResolver.ResolveWorkspaceValue(ctx, use, definition.SecretID, definition.WorkspaceID)
@@ -328,6 +349,17 @@ func launchActorUserID(ctx context.Context) string {
 		return ""
 	}
 	return identity.UserID
+}
+
+// launchActorIdentity captures the exact authenticated actor admitted for a
+// launch. Synthetic identity is the auth-disabled single-user fallback; a
+// background caller without identity stays empty and cannot consume a grant.
+func launchActorIdentity(ctx context.Context) (string, bool) {
+	identity, ok := authn.IdentityFromContext(ctx)
+	if !ok || identity.UserID == "" {
+		return "", false
+	}
+	return identity.UserID, identity.Synthetic
 }
 
 // automationRunIDForLaunch returns the automation run that caused this launch,

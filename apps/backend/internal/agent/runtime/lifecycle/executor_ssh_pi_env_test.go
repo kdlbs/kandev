@@ -24,3 +24,17 @@ func TestSSHRemoteAgentEnvForwardsPiRemoteAuthKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestSSHRemoteAgentEnvForwardsCopilotAndOMPCredentialKeys(t *testing.T) {
+	env := map[string]string{
+		"COPILOT_GITHUB_TOKEN": "copilot-secret",
+		"GROQ_API_KEY":         "groq-secret",
+		"META_API_KEY":         "meta-secret",
+	}
+	got := sshRemoteAgentEnv(&ExecutorCreateRequest{Env: env})
+	for key, want := range env {
+		if got[key] != want {
+			t.Errorf("%s = %q, want %q", key, got[key], want)
+		}
+	}
+}

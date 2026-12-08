@@ -85,6 +85,7 @@ function applyWorkflowCreated(state: AppState, payload: WorkflowPayload): AppSta
           name: payload.name,
           source: payload.source,
           source_path: payload.source_path,
+          auto_approve_fork_ci: Boolean(payload.auto_approve_fork_ci),
           hidden: isHidden,
           style: payload.style,
         },
@@ -106,6 +107,7 @@ function applyWorkflowUpdated(state: AppState, payload: WorkflowPayload): AppSta
           agent_profile_id: payload.agent_profile_id,
           source: payload.source ?? item.source,
           source_path: payload.source_path ?? item.source_path,
+          auto_approve_fork_ci: Boolean(payload.auto_approve_fork_ci),
           hidden: payload.hidden !== undefined ? Boolean(payload.hidden) : item.hidden,
           style: payload.style ?? item.style,
         }

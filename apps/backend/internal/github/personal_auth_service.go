@@ -10,18 +10,16 @@ import (
 	"sync"
 	"time"
 
-	"golang.org/x/sync/singleflight"
+	"github.com/kandev/kandev/internal/credentialrefresh"
 )
 
-const (
-	personalTokenRefreshMargin  = 5 * time.Minute
-	personalTokenRefreshTimeout = 30 * time.Second
-)
+const personalTokenRefreshMargin = 5 * time.Minute
 
 var (
-	ErrPersonalIdentityChanged = errors.New("refreshed GitHub identity does not match the connected user")
-	ErrPersonalTokenInvalid    = errors.New("personal GitHub token is missing or expired")
-	ErrPersonalConnectionStale = errors.New("personal GitHub connection changed")
+	ErrPersonalIdentityChanged    = errors.New("refreshed GitHub identity does not match the connected user")
+	ErrPersonalTokenInvalid       = errors.New("personal GitHub token is missing or expired")
+	ErrPersonalRefreshUnavailable = errors.New("personal GitHub credential refresh is temporarily unavailable")
+	ErrPersonalConnectionStale    = errors.New("personal GitHub connection changed")
 )
 
 type personalOAuth interface {
@@ -84,8 +82,30 @@ type PersonalAuthService struct {
 	repo                  PersonalConnectionRepository
 	oauth                 personalOAuth
 	now                   func() time.Time
-	refresh               singleflight.Group
+	refresh               *credentialrefresh.Coordinator
+	pendingStore          *personalPendingStore
 	workspaceMutationLock func(string) *sync.Mutex
+}
+
+type personalPendingStore struct {
+	mu      sync.Mutex
+	entries map[string]personalPendingReplacement
+}
+
+func newPersonalPendingStore() *personalPendingStore {
+	return &personalPendingStore{entries: make(map[string]personalPendingReplacement)}
+}
+
+type personalPendingReplacement struct {
+	connection         UserConnection
+	tokens             GitHubOAuthTokens
+	expectedGeneration int64
+	installationID     int64
+	verified           bool
+}
+
+func personalPendingKey(workspaceID, userID string) string {
+	return workspaceID + "\x00" + userID
 }
 
 func NewPersonalAuthService(
@@ -94,7 +114,27 @@ func NewPersonalAuthService(
 	repo PersonalConnectionRepository,
 	oauth personalOAuth,
 ) *PersonalAuthService {
-	return &PersonalAuthService{config: config, flows: flows, repo: repo, oauth: oauth, now: time.Now}
+	return &PersonalAuthService{
+		config: config, flows: flows, repo: repo, oauth: oauth, now: time.Now,
+		refresh: credentialrefresh.New(nil), pendingStore: newPersonalPendingStore(),
+	}
+}
+
+// SetCredentialRefreshCoordinator shares one serialized refresh coordinator
+// across App runtimes and provider consumers.
+// SetPersonalPendingStore shares retained replacement pairs across App runtime
+// replacements. A rotated pair must survive the runtime that started the
+// exchange so a transient commit failure does not replay the consumed token.
+func (s *PersonalAuthService) setPersonalPendingStore(store *personalPendingStore) {
+	if s != nil && store != nil {
+		s.pendingStore = store
+	}
+}
+
+func (s *PersonalAuthService) SetCredentialRefreshCoordinator(coordinator *credentialrefresh.Coordinator) {
+	if s != nil && coordinator != nil {
+		s.refresh = coordinator
+	}
 }
 
 func (s *PersonalAuthService) SetWorkspaceMutationLock(lock func(string) *sync.Mutex) {
@@ -277,8 +317,15 @@ func (s *PersonalAuthService) ResolvePersonalToken(
 	if err != nil {
 		return "", nil, err
 	}
+	if token, pendingConnection, pendingErr := s.retryPendingPersonalReplacement(ctx, workspaceID, userID, connection); pendingErr != nil {
+		if !errors.Is(pendingErr, ErrPersonalConnectionStale) {
+			return "", nil, pendingErr
+		}
+	} else if token != "" {
+		return token, pendingConnection, nil
+	}
 	now := s.now().UTC()
-	if tokens.AccessToken != "" && (tokens.AccessExpiresAt.IsZero() || tokens.AccessExpiresAt.After(now.Add(personalTokenRefreshMargin))) {
+	if personalTokenFresh(tokens, now) {
 		return tokens.AccessToken, connection, nil
 	}
 	return s.coalescedPersonalTokenRefresh(ctx, workspaceID, userID, *workspace.InstallationID)
@@ -294,20 +341,25 @@ func (s *PersonalAuthService) coalescedPersonalTokenRefresh(
 	workspaceID, userID string,
 	installationID int64,
 ) (string, *UserConnection, error) {
-	key := fmt.Sprintf(
-		"%d:%s|%d:%s|%d:%s",
-		len(s.config.RegistrationID), s.config.RegistrationID,
-		len(workspaceID), workspaceID, len(userID), userID,
-	)
-	resultChannel := s.refresh.DoChan(key, func() (any, error) {
-		refreshCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), personalTokenRefreshTimeout)
-		defer cancel()
+	if s.refresh == nil {
+		s.refresh = credentialrefresh.New(nil)
+	}
+	value, err := s.refresh.Do(ctx, s.refreshKey(workspaceID, userID), func(refreshCtx context.Context) (any, error) {
 		connection, tokens, loadErr := s.loadPersonalConnection(refreshCtx, workspaceID, userID)
 		if loadErr != nil {
 			return nil, loadErr
 		}
+		if token, pendingConnection, pendingErr := s.retryPendingPersonalReplacement(
+			refreshCtx, workspaceID, userID, connection,
+		); pendingErr != nil {
+			if !errors.Is(pendingErr, ErrPersonalConnectionStale) {
+				return nil, pendingErr
+			}
+		} else if token != "" {
+			return personalRefreshResult{token: token, connection: pendingConnection}, nil
+		}
 		now := s.now().UTC()
-		if tokens.AccessToken != "" && (tokens.AccessExpiresAt.IsZero() || tokens.AccessExpiresAt.After(now.Add(personalTokenRefreshMargin))) {
+		if personalTokenFresh(tokens, now) {
 			return personalRefreshResult{token: tokens.AccessToken, connection: connection}, nil
 		}
 		token, refreshedConnection, refreshErr := s.refreshPersonalToken(
@@ -318,37 +370,85 @@ func (s *PersonalAuthService) coalescedPersonalTokenRefresh(
 		}
 		return personalRefreshResult{token: token, connection: refreshedConnection}, nil
 	})
-	select {
-	case <-ctx.Done():
-		return "", nil, ctx.Err()
-	case result := <-resultChannel:
-		if result.Err != nil {
-			return "", nil, result.Err
-		}
-		value := result.Val.(personalRefreshResult)
-		return value.token, value.connection, nil
+	if err != nil {
+		return "", nil, err
 	}
+	value, err = s.recheckPersonalRefreshAuthority(ctx, workspaceID, userID, installationID, value)
+	if err != nil {
+		return "", nil, err
+	}
+	result := value.(personalRefreshResult)
+	return result.token, result.connection, nil
+}
+
+// recheckPersonalRefreshAuthority keeps revocation and reconnect authoritative.
+// A caller that waited on a shared flight receives the current committed view,
+// never a candidate that a newer connection replaced.
+func (s *PersonalAuthService) recheckPersonalRefreshAuthority(
+	ctx context.Context,
+	workspaceID, userID string,
+	installationID int64,
+	value any,
+) (any, error) {
+	result := value.(personalRefreshResult)
+	workspace, err := s.requireActiveAppWorkspace(ctx, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	if workspace.InstallationID == nil || *workspace.InstallationID != installationID {
+		return nil, ErrPersonalConnectionStale
+	}
+	current, tokens, err := s.loadPersonalConnection(ctx, workspaceID, userID)
+	if err != nil {
+		return nil, err
+	}
+	if result.connection == nil || current.CredentialGeneration <= result.connection.CredentialGeneration {
+		return result, nil
+	}
+	if personalTokenFresh(tokens, s.now().UTC()) {
+		return personalRefreshResult{token: tokens.AccessToken, connection: current}, nil
+	}
+	return nil, ErrPersonalConnectionStale
+}
+
+func personalTokenFresh(tokens GitHubOAuthTokens, now time.Time) bool {
+	return tokens.AccessToken != "" &&
+		(tokens.AccessExpiresAt.IsZero() || tokens.AccessExpiresAt.After(now.Add(personalTokenRefreshMargin)))
+}
+
+func (s *PersonalAuthService) refreshKey(workspaceID, userID string) string {
+	host := s.config.GitHubHost
+	if canonical, err := connectionHost(host); err == nil {
+		host = canonical.String()
+	}
+	return credentialrefresh.ProviderGitHub + ":" +
+		UserRefreshTokenSecretKeyForHost(workspaceID, userID, host)
 }
 
 func (s *PersonalAuthService) loadPersonalConnection(
 	ctx context.Context,
 	workspaceID, userID string,
 ) (*UserConnection, GitHubOAuthTokens, error) {
-	connection, err := s.repo.GetUserConnection(ctx, workspaceID, userID)
-	if err != nil {
-		return nil, GitHubOAuthTokens{}, fmt.Errorf("load personal GitHub connection: %w", err)
+	for attempt := 0; ; attempt++ {
+		connection, err := s.repo.GetUserConnection(ctx, workspaceID, userID)
+		if err != nil {
+			return nil, GitHubOAuthTokens{}, fmt.Errorf("load personal GitHub connection: %w", err)
+		}
+		if connection == nil || connection.Status != ConnectionStatusActive {
+			return nil, GitHubOAuthTokens{}, ErrGitHubPersonalRequired
+		}
+		if connection.AppRegistrationID != s.config.RegistrationID {
+			return nil, GitHubOAuthTokens{}, ErrGitHubPersonalRequired
+		}
+		tokens, err := s.repo.GetPersonalTokensForConnection(ctx, connection)
+		if errors.Is(err, ErrPersonalConnectionStale) && attempt == 0 {
+			continue
+		}
+		if err != nil {
+			return nil, GitHubOAuthTokens{}, fmt.Errorf("load personal GitHub tokens: %w", err)
+		}
+		return connection, tokens, nil
 	}
-	if connection == nil || connection.Status != ConnectionStatusActive {
-		return nil, GitHubOAuthTokens{}, ErrGitHubPersonalRequired
-	}
-	if connection.AppRegistrationID != s.config.RegistrationID {
-		return nil, GitHubOAuthTokens{}, ErrGitHubPersonalRequired
-	}
-	tokens, err := s.repo.GetPersonalTokensForConnection(ctx, connection)
-	if err != nil {
-		return nil, GitHubOAuthTokens{}, fmt.Errorf("load personal GitHub tokens: %w", err)
-	}
-	return connection, tokens, nil
 }
 
 func (s *PersonalAuthService) refreshPersonalToken(
@@ -359,7 +459,10 @@ func (s *PersonalAuthService) refreshPersonalToken(
 	tokens GitHubOAuthTokens,
 	now time.Time,
 ) (string, *UserConnection, error) {
+	outcome := credentialrefresh.OutcomeUnavailable
+	defer func() { s.refresh.Record(credentialrefresh.ProviderGitHub, outcome) }()
 	if tokens.RefreshToken == "" || (tokens.RefreshExpiresAt != nil && !tokens.RefreshExpiresAt.After(now)) {
+		outcome = credentialrefresh.OutcomeAuthRequired
 		s.markInvalid(ctx, workspaceID, userID, connection.CredentialGeneration, ErrPersonalTokenInvalid)
 		return "", nil, ErrPersonalTokenInvalid
 	}
@@ -367,27 +470,138 @@ func (s *PersonalAuthService) refreshPersonalToken(
 	refreshed, err := s.oauth.RefreshUserToken(ctx, tokens.RefreshToken)
 	if err != nil {
 		if isDefinitivePersonalAuthFailure(err) {
+			outcome = credentialrefresh.OutcomeAuthRequired
 			s.markInvalid(ctx, workspaceID, userID, connection.CredentialGeneration, err)
+			return "", nil, ErrPersonalTokenInvalid
 		}
-		return "", nil, fmt.Errorf("refresh personal GitHub token: %w", err)
+		return "", nil, ErrPersonalRefreshUnavailable
 	}
 	if err := validatePersonalTokens(refreshed, now); err != nil {
+		outcome = credentialrefresh.OutcomeAuthRequired
 		s.markInvalid(ctx, workspaceID, userID, connection.CredentialGeneration, err)
 		return "", nil, err
 	}
 	user, err := s.verifyRefreshedPersonalUser(ctx, workspaceID, userID, installationID, connection, refreshed)
 	if err != nil {
+		if isDefinitivePersonalAuthFailure(err) || errors.Is(err, ErrPersonalTokenInvalid) ||
+			errors.Is(err, ErrPersonalIdentityChanged) ||
+			errors.Is(err, ErrInstallationAssociationUnverified) {
+			outcome = credentialrefresh.OutcomeAuthRequired
+			return "", nil, err
+		}
+		s.rememberPendingPersonalPair(
+			workspaceID, userID, *connection, refreshed, connection.CredentialGeneration,
+			installationID, false,
+		)
 		return "", nil, err
 	}
 	replacement := newUserConnection(
 		workspaceID, userID, s.config.RegistrationID, user, refreshed, connection,
 	)
-	if err := s.repo.ReplacePersonalConnection(
-		ctx, &replacement, refreshed, connection.CredentialGeneration,
+	if err := s.replacePersonalConnectionWithRetry(
+		ctx, &replacement, refreshed, connection.CredentialGeneration, installationID,
 	); err != nil {
-		return "", nil, fmt.Errorf("atomically rotate personal GitHub tokens: %w", err)
+		if errors.Is(err, ErrPersonalConnectionStale) || errors.Is(err, ErrOAuthFlowStale) {
+			return "", nil, err
+		}
+		return "", nil, ErrPersonalRefreshUnavailable
 	}
+	outcome = credentialrefresh.OutcomeOK
 	return refreshed.AccessToken, &replacement, nil
+}
+
+func (s *PersonalAuthService) replacePersonalConnectionWithRetry(
+	ctx context.Context,
+	connection *UserConnection,
+	tokens GitHubOAuthTokens,
+	expectedGeneration int64,
+	installationID int64,
+) error {
+	err := s.repo.ReplacePersonalConnection(ctx, connection, tokens, expectedGeneration)
+	if err == nil || errors.Is(err, ErrPersonalConnectionStale) || errors.Is(err, ErrOAuthFlowStale) {
+		if err == nil {
+			s.clearPendingPersonalReplacement(connection.WorkspaceID, connection.UserID)
+		}
+		return err
+	}
+	retryErr := s.repo.ReplacePersonalConnection(ctx, connection, tokens, expectedGeneration)
+	if retryErr == nil {
+		s.clearPendingPersonalReplacement(connection.WorkspaceID, connection.UserID)
+		return nil
+	}
+	if errors.Is(retryErr, ErrPersonalConnectionStale) || errors.Is(retryErr, ErrOAuthFlowStale) {
+		return retryErr
+	}
+	s.rememberPendingPersonalPair(
+		connection.WorkspaceID, connection.UserID, *connection, tokens,
+		expectedGeneration, installationID, true,
+	)
+	return retryErr
+}
+
+func (s *PersonalAuthService) rememberPendingPersonalPair(
+	workspaceID, userID string,
+	connection UserConnection,
+	tokens GitHubOAuthTokens,
+	expectedGeneration int64,
+	installationID int64,
+	verified bool,
+) {
+	s.pendingStore.mu.Lock()
+	s.pendingStore.entries[personalPendingKey(workspaceID, userID)] = personalPendingReplacement{
+		connection: connection, tokens: tokens,
+		expectedGeneration: expectedGeneration,
+		installationID:     installationID, verified: verified,
+	}
+	s.pendingStore.mu.Unlock()
+}
+
+func (s *PersonalAuthService) retryPendingPersonalReplacement(
+	ctx context.Context,
+	workspaceID, userID string,
+	connection *UserConnection,
+) (string, *UserConnection, error) {
+	s.pendingStore.mu.Lock()
+	pending, ok := s.pendingStore.entries[personalPendingKey(workspaceID, userID)]
+	s.pendingStore.mu.Unlock()
+	if !ok {
+		return "", nil, nil
+	}
+	if connection == nil || pending.expectedGeneration != connection.CredentialGeneration {
+		s.clearPendingPersonalReplacement(workspaceID, userID)
+		return "", nil, ErrPersonalConnectionStale
+	}
+	replacement := pending.connection
+	if !pending.verified {
+		user, err := s.verifyRefreshedPersonalUser(
+			ctx, workspaceID, userID, pending.installationID, connection, pending.tokens,
+		)
+		if err != nil {
+			if isDefinitivePersonalAuthFailure(err) || errors.Is(err, ErrPersonalIdentityChanged) ||
+				errors.Is(err, ErrInstallationAssociationUnverified) {
+				s.clearPendingPersonalReplacement(workspaceID, userID)
+			}
+			return "", nil, err
+		}
+		replacement = newUserConnection(
+			workspaceID, userID, s.config.RegistrationID, user, pending.tokens, connection,
+		)
+	}
+	if err := s.repo.ReplacePersonalConnection(ctx, &replacement, pending.tokens, pending.expectedGeneration); err != nil {
+		if errors.Is(err, ErrPersonalConnectionStale) || errors.Is(err, ErrOAuthFlowStale) {
+			s.clearPendingPersonalReplacement(workspaceID, userID)
+			return "", nil, ErrPersonalConnectionStale
+		}
+		return "", nil, ErrPersonalRefreshUnavailable
+	}
+	s.clearPendingPersonalReplacement(workspaceID, userID)
+	return pending.tokens.AccessToken, &replacement, nil
+}
+
+func (s *PersonalAuthService) clearPendingPersonalReplacement(workspaceID, userID string) {
+	s.pendingStore.mu.Lock()
+	delete(s.pendingStore.entries, personalPendingKey(workspaceID, userID))
+	s.pendingStore.mu.Unlock()
 }
 
 func (s *PersonalAuthService) verifyRefreshedPersonalUser(
@@ -398,23 +612,31 @@ func (s *PersonalAuthService) verifyRefreshedPersonalUser(
 	refreshed GitHubOAuthTokens,
 ) (GitHubOAuthUser, error) {
 	user, err := s.oauth.GetOAuthUser(ctx, refreshed.AccessToken)
+	if err != nil && !isDefinitivePersonalAuthFailure(err) {
+		user, err = s.oauth.GetOAuthUser(ctx, refreshed.AccessToken)
+	}
 	if err != nil {
 		if isDefinitivePersonalAuthFailure(err) {
 			s.markInvalid(ctx, workspaceID, userID, connection.CredentialGeneration, err)
+			return GitHubOAuthUser{}, ErrPersonalTokenInvalid
 		}
-		return GitHubOAuthUser{}, fmt.Errorf("verify refreshed personal GitHub user: %w", err)
+		return GitHubOAuthUser{}, ErrPersonalRefreshUnavailable
 	}
 	if user.ID != connection.GitHubUserID {
 		s.markInvalid(ctx, workspaceID, userID, connection.CredentialGeneration, ErrPersonalIdentityChanged)
 		return GitHubOAuthUser{}, ErrPersonalIdentityChanged
 	}
 	accessible, err := s.oauth.UserCanAccessInstallation(ctx, refreshed.AccessToken, installationID)
-	if err != nil || !accessible {
-		associationErr := associationError(err)
-		if err == nil || isDefinitivePersonalAuthFailure(err) {
-			s.markInvalid(ctx, workspaceID, userID, connection.CredentialGeneration, associationErr)
+	if err != nil {
+		if !isDefinitivePersonalAuthFailure(err) {
+			return GitHubOAuthUser{}, ErrPersonalRefreshUnavailable
 		}
-		return GitHubOAuthUser{}, associationErr
+		s.markInvalid(ctx, workspaceID, userID, connection.CredentialGeneration, ErrInstallationAssociationUnverified)
+		return GitHubOAuthUser{}, ErrInstallationAssociationUnverified
+	}
+	if !accessible {
+		s.markInvalid(ctx, workspaceID, userID, connection.CredentialGeneration, ErrInstallationAssociationUnverified)
+		return GitHubOAuthUser{}, ErrInstallationAssociationUnverified
 	}
 	return user, nil
 }
@@ -507,7 +729,22 @@ func (s *PersonalAuthService) markInvalid(
 	expectedGeneration int64,
 	reason error,
 ) {
-	_ = s.repo.MarkPersonalConnectionInvalid(ctx, workspaceID, userID, expectedGeneration, reason)
+	_ = s.repo.MarkPersonalConnectionInvalid(
+		ctx, workspaceID, userID, expectedGeneration, fixedPersonalAuthReason(reason),
+	)
+}
+
+// fixedPersonalAuthReason keeps raw provider diagnostics out of durable
+// connection metadata. The caller still receives the detailed error.
+func fixedPersonalAuthReason(reason error) error {
+	switch {
+	case errors.Is(reason, ErrPersonalIdentityChanged):
+		return ErrPersonalIdentityChanged
+	case errors.Is(reason, ErrInstallationAssociationUnverified):
+		return ErrInstallationAssociationUnverified
+	default:
+		return ErrPersonalTokenInvalid
+	}
 }
 
 func personalConnectionGeneration(connection *UserConnection) int64 {

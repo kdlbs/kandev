@@ -213,6 +213,26 @@ test.describe("mobile PR CI chip drawer", () => {
         });
       await expect(drawer.getByTestId("pr-popover-updating")).toHaveText("A atualizar…");
       expect(await footerFits()).toBe(true);
+
+      // The details region must shrink inside a short cold drawer instead of
+      // pushing the footer past the drawer or the viewport.
+      await testPage.setViewportSize({ width: 320, height: 240 });
+      await waitForFiniteAnimations(drawer);
+      const shortWrapper = await drawer.locator("[data-vaul-no-drag]").boundingBox();
+      const shortFooter = await footer.boundingBox();
+      expect(shortWrapper).not.toBeNull();
+      expect(shortFooter).not.toBeNull();
+      expect(shortFooter!.height).toBeGreaterThan(0);
+      expect(shortFooter!.y + shortFooter!.height).toBeLessThanOrEqual(
+        shortWrapper!.y + shortWrapper!.height + 1,
+      );
+      expect(shortFooter!.y + shortFooter!.height).toBeLessThanOrEqual(240);
+      expect(
+        (await drawer.getByTestId("pr-popover-scroll-body").boundingBox())!.height,
+      ).toBeGreaterThan(0);
+      await testPage.setViewportSize({ width: 320, height: 844 });
+      await waitForFiniteAnimations(drawer);
+
       const link = drawer.getByTestId("pr-popover-pr-link");
       await expect(link).toBeVisible();
       const before = await link.boundingBox();
@@ -346,12 +366,17 @@ test.describe("mobile PR CI chip drawer", () => {
 
     await session.tapPRStatusChip();
     const drawer = session.prStatusChipDrawer();
+    await drawer.getByTestId("pr-ci-automation-trigger").tap();
     await expect(
       drawer.getByRole("switch", { name: "Auto-fix CI and address comments" }),
     ).toBeVisible();
     await expect(
       drawer.getByRole("switch", { name: "Auto-merge or requeue when ready" }),
     ).toBeVisible();
+    const reviewFollowUp = drawer.getByTestId("ci-review-follow-up-trigger");
+    if ((await reviewFollowUp.getAttribute("aria-expanded")) !== "true") {
+      await reviewFollowUp.tap();
+    }
     await expect(drawer.getByRole("switch", { name: "Your review is requested" })).toBeVisible();
     await expect(drawer.getByRole("switch", { name: "PR merged" })).toBeVisible();
     await expect(drawer.getByRole("switch", { name: "PR closed without merging" })).toBeVisible();

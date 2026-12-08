@@ -71,6 +71,9 @@ type OrphanWriteGuard struct {
 	// RequireTaskNotArchived requires the task's own archived_at IS NULL.
 	// Stamping paths only; never set on a clearing path.
 	RequireTaskNotArchived bool
+	// RequireWorkspaceID keeps a workspace metadata write scoped to the task's
+	// admitted workspace. Empty omits the predicate for native callers.
+	RequireWorkspaceID string
 }
 
 // ObservedWorkspaceGuard builds the CAS half of a guard from a workspace map

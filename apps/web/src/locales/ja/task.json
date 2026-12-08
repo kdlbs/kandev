@@ -2567,6 +2567,8 @@
   "restoreReadOnlyWorkspace": "読み取り専用ワークスペースを復元",
   "workspaceRestoreUnavailable": "ワークスペースは現在復元できません。",
   "sessionRecoveryGuardInProgress": "再起動後にKandevがエージェントを確認しています。確認が完了してからセッションを再開してください。",
+  "sessionRecoveryGuardPluginUnavailable": "リカバリ中にエグゼキュータプラグインを利用できませんでした。Kandevは再試行します。",
+  "sessionRecoveryGuardRecoveryFailed": "前回のリカバリ試行は失敗しました。Kandevは再試行します。",
   "sessionRecoveryGuardUnstoppable": "このセッションの以前のエージェントプロセスは、バックエンド再起動後に停止できなかった。バックエンドを再起動して解消し、その後もう一度試して。",
   "sessionStatusGenerating": "生成中",
   "branchDisabledLocalExecutor": "ローカル実行器はリポジトリの現在のチェックアウトを使うので、ここではブランチ変更できない。別のベースを選ぶには 'Fork a new branch' を切り替えて。",

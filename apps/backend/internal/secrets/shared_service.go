@@ -29,6 +29,9 @@ func (sharedSecretNotPermittedError) SafeSecretReason() string {
 // Shared secret under the secret's current use policy and workspace role.
 var ErrSharedSecretNotPermitted error = sharedSecretNotPermittedError{}
 
+// ErrSecretActorRequired rejects authenticated runtime resolution without an account.
+var ErrSecretActorRequired = errors.New("secret resolution requires an authenticated actor")
+
 // ErrSharedSecretNotTransferable reports that copy or move was requested for a
 // workspace-owned secret. Shared secrets cannot leave their workspace.
 var ErrSharedSecretNotTransferable = errors.New("shared secrets cannot be copied or moved")
@@ -194,6 +197,15 @@ func (s *Service) ResolveWorkspaceValue(
 	use WorkspaceSecretUse,
 	secretID, workspaceID string,
 ) (string, error) {
+	if IsOrgSecretID(secretID) {
+		return s.ResolveOrgValue(ctx, use, secretID, workspaceID)
+	}
+	if s.authenticationEnabled() {
+		identity, ok := authn.IdentityFromContext(ctx)
+		if !ok || identity.Synthetic || identity.UserID == "" {
+			return "", ErrSecretActorRequired
+		}
+	}
 	if secretID == "" || workspaceID == "" {
 		return "", fmt.Errorf("%w: %s", ErrNotFound, secretID)
 	}
@@ -340,9 +352,17 @@ func (s *Service) AuthorizeSharedSecretTaskUse(ctx context.Context, taskID, user
 	if err != nil {
 		return err
 	}
+	return s.authorizeSharedSecretTaskUses(ctx, uses, userID)
+}
+
+func (s *Service) authorizeSharedSecretTaskUses(ctx context.Context, uses []*SharedSecretUse, userID string) error {
+	shared := s.sharedStore()
+	if shared == nil {
+		return nil
+	}
 	bySecret := make(map[string][]*SharedSecretUse)
 	for _, use := range uses {
-		if use != nil && use.SecretID != "" {
+		if use != nil && use.SecretID != "" && use.OwnerKind != OwnerKindOrg {
 			bySecret[use.SecretID] = append(bySecret[use.SecretID], use)
 		}
 	}

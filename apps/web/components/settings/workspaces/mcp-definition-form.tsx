@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { ApiError } from "@/lib/api/client";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
@@ -46,6 +47,7 @@ type FormDraft = {
 
 type MCPDefinitionFormProps = {
   workspaceId: string;
+  readOnly?: boolean;
   server?: MCPServerDefinition | null;
   onSave: (payload: MCPDefinitionInput, server?: MCPServerDefinition) => Promise<void>;
   onClose: () => void;
@@ -282,9 +284,11 @@ function ModeFields({
 function MCPDefinitionFormHeader({
   server,
   saving,
+  readOnly,
   onClose,
-}: Pick<MCPDefinitionFormProps, "server" | "onClose"> & { saving: boolean }) {
+}: Pick<MCPDefinitionFormProps, "server" | "onClose" | "readOnly"> & { saving: boolean }) {
   const { t } = useTranslation();
+  const title = server ? t("settings:editMcpServer") : t("settings:addMcpServer");
   return (
     <div className="flex items-center gap-2 border-b p-4">
       <Button
@@ -298,10 +302,10 @@ function MCPDefinitionFormHeader({
         <IconArrowLeft className="size-4" />
       </Button>
       <div className="min-w-0">
-        <h3 className="text-base font-semibold">
-          {server ? t("settings:editMcpServer") : t("settings:addMcpServer")}
-        </h3>
-        <p className="text-xs text-muted-foreground">{t("settings:mcpSaveWithSharedControl")}</p>
+        <h3 className="text-base font-semibold">{readOnly ? server?.display_name : title}</h3>
+        <p className="text-xs text-muted-foreground">
+          {readOnly ? t("settings:mcpReadOnlyDescription") : t("settings:mcpSaveWithSharedControl")}
+        </p>
       </div>
       {saving && (
         <IconDeviceFloppy
@@ -318,7 +322,9 @@ function MCPDefinitionFormBody({
   draft,
   setDraft,
   error,
+  readOnly,
 }: {
+  readOnly: boolean;
   workspaceId: string;
   draft: FormDraft;
   setDraft: (next: Partial<FormDraft>) => void;
@@ -331,7 +337,7 @@ function MCPDefinitionFormBody({
       transport: transportForMode(mode, draft.transport),
     });
   return (
-    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+    <fieldset disabled={readOnly} className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto p-4">
       <div className="grid gap-4 sm:grid-cols-2">
         <FormField
           id="mcp-runtime-name"
@@ -390,12 +396,13 @@ function MCPDefinitionFormBody({
           {error}
         </p>
       )}
-    </div>
+    </fieldset>
   );
 }
 
 export function MCPDefinitionForm({
   workspaceId,
+  readOnly = false,
   server,
   onSave,
   onClose,
@@ -413,6 +420,7 @@ export function MCPDefinitionForm({
   useEffect(() => setDraftState(initial), [initial]);
 
   const save = async () => {
+    if (readOnly) throw new Error(t("settings:mcpReadOnlyDescription"));
     if (validationError) {
       setError(validationError);
       return;
@@ -422,6 +430,11 @@ export function MCPDefinitionForm({
     try {
       await onSave(toPayload(draft), server ?? undefined);
     } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 403) {
+        const denied = new Error(t("settings:mcpReadOnlyDescription"), { cause });
+        setError(denied.message);
+        throw denied;
+      }
       setError(cause instanceof Error ? cause.message : t("settings:mcpSaveFailed"));
       throw cause;
     } finally {
@@ -432,8 +445,8 @@ export function MCPDefinitionForm({
   useSettingsSaveContributor({
     id: `workspace-mcp-definition:${workspaceId}:${server?.id ?? "new"}`,
     revision: JSON.stringify(draft),
-    isDirty,
-    canSave: !validationError && !saving,
+    isDirty: !readOnly && isDirty,
+    canSave: !readOnly && !validationError && !saving,
     invalidReason: validationError ?? undefined,
     save,
     discard: () => {
@@ -448,8 +461,14 @@ export function MCPDefinitionForm({
       className="flex min-h-[calc(100dvh-15rem)] min-w-0 flex-col rounded-lg border bg-card"
       data-testid="mcp-definition-form"
     >
-      <MCPDefinitionFormHeader server={server} saving={saving} onClose={onClose} />
+      <MCPDefinitionFormHeader
+        server={server}
+        saving={saving}
+        readOnly={readOnly}
+        onClose={onClose}
+      />
       <MCPDefinitionFormBody
+        readOnly={readOnly}
         workspaceId={workspaceId}
         draft={draft}
         setDraft={setDraft}

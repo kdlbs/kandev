@@ -2,6 +2,8 @@
 
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
+import { useAppStore } from "@/components/state-provider";
+import { findCIAutomationStateForPR, forkCIApprovalErrorMatch } from "@/lib/github/ci-automation";
 import type { TaskPR, WorkflowAttention } from "@/lib/types/github";
 import {
   getWorkflowAttentionForDisplay,
@@ -17,8 +19,13 @@ export function PRWorkflowAttentionNotice({
   attention?: WorkflowAttention | null;
 }) {
   const { t } = useTranslation();
+  const options = useAppStore((state) =>
+    pr.task_id ? (state.taskCIAutomation.byTaskId[pr.task_id] ?? null) : null,
+  );
   const attention = getWorkflowAttentionForDisplay(pr, suppliedAttention);
   if (!attention) return null;
+  const automationState = findCIAutomationStateForPR(options?.pr_states, pr);
+  const approvalError = forkCIApprovalErrorMatch(attention, automationState);
 
   return (
     <section
@@ -41,33 +48,47 @@ export function PRWorkflowAttentionNotice({
                     : "github:workflowNeedsAttention",
                 )}
           </p>
-          {attention.runs.map((run) => (
-            <div
-              key={`${run.run_id}-${run.run_attempt}`}
-              data-testid="pr-workflow-attention-run"
-              className="flex flex-col gap-1"
-            >
-              <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                <span className="min-w-0 break-words font-medium text-foreground">
-                  {run.name || t("github:workflow")}
-                </span>
-                <span className="text-muted-foreground">
-                  {t(workflowAttentionReasonKey(run.reason))}
-                </span>
+          {attention.runs.map((run) => {
+            const approvalErrorKey =
+              approvalError?.runID === run.run_id && approvalError.runAttempt === run.run_attempt
+                ? approvalError.key
+                : null;
+            return (
+              <div
+                key={`${run.run_id}-${run.run_attempt}`}
+                data-testid="pr-workflow-attention-run"
+                className="flex flex-col gap-1"
+              >
+                <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <span className="min-w-0 break-words font-medium text-foreground">
+                    {run.name || t("github:workflow")}
+                  </span>
+                  <span className="text-muted-foreground">
+                    {t(workflowAttentionReasonKey(run.reason))}
+                  </span>
+                </div>
+                {run.url ? (
+                  <a
+                    data-testid="pr-workflow-attention-link"
+                    href={run.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex min-h-11 cursor-pointer items-center self-start text-primary hover:underline [@media(pointer:fine)]:min-h-0"
+                  >
+                    {t("github:viewWorkflowOnGithub")}
+                  </a>
+                ) : null}
+                {approvalErrorKey ? (
+                  <p
+                    data-testid="pr-fork-ci-approval-error"
+                    className="break-words text-destructive"
+                  >
+                    {t(approvalErrorKey)}
+                  </p>
+                ) : null}
               </div>
-              {run.url ? (
-                <a
-                  data-testid="pr-workflow-attention-link"
-                  href={run.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex min-h-11 cursor-pointer items-center self-start text-primary hover:underline [@media(pointer:fine)]:min-h-0"
-                >
-                  {t("github:viewWorkflowOnGithub")}
-                </a>
-              ) : null}
-            </div>
-          ))}
+            );
+          })}
           {attention.stale ? (
             <p className="text-muted-foreground">{t("github:workflowAttentionStale")}</p>
           ) : null}

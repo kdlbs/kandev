@@ -69,10 +69,21 @@ func seedSelectedWorktreeRecoveryEnvironment(
 }
 
 func TestWorktreeRecoveryLaunchIntegration(t *testing.T) {
+	t.Run("bound session", func(t *testing.T) {
+		assertLaunchRecoveryBinding(t, "environment-recovery")
+	})
+	t.Run("new Office session", func(t *testing.T) {
+		assertLaunchRecoveryBinding(t, "")
+	})
+}
+
+func assertLaunchRecoveryBinding(t *testing.T, storedEnvironmentID string) {
+	t.Helper()
 	const taskID = "task-recovery-launch"
 	const sessionID = "session-recovery-launch"
 	repo := newMockRepository()
 	seedSelectedWorktreeRecoveryEnvironment(repo, taskID, sessionID, models.TaskSessionStateCreated)
+	repo.sessions[sessionID].TaskEnvironmentID = storedEnvironmentID
 
 	var admissionRequest worktree.RecoveryAdmissionRequest
 	admissionCalls := 0
@@ -97,6 +108,12 @@ func TestWorktreeRecoveryLaunchIntegration(t *testing.T) {
 		t.Fatalf("selected recovery admission calls = %d, want 1", admissionCalls)
 	}
 	assertSelectedWorktreeRecoveryRequest(t, admissionRequest, taskID, sessionID)
+	if got := admissionRequest.SelectionSnapshot.SessionTaskEnvironmentID; got != storedEnvironmentID {
+		t.Fatalf("snapshot session environment ID = %q, want stored binding %q", got, storedEnvironmentID)
+	}
+	if !admissionRequest.SelectionSnapshot.SessionEnvironmentMatchesSelected() {
+		t.Fatal("snapshot does not authorize inspection of the selected workspace")
+	}
 }
 
 func TestPreparedSessionRecoveryBindsSelectedEnvironmentBeforeAdmission(t *testing.T) {
