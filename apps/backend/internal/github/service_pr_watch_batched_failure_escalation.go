@@ -127,13 +127,13 @@ func preserveSettledBatchedFailureDisplay(status *PRStatus, previous *CheckDispl
 }
 
 // escalatableBatchedFailure resolves the watch and batch status an escalation
-// would replace. A nil status means there is nothing to escalate.
+// would replace. A nil status means there is nothing to escalate. Budget is
+// checked on the read path so a settled display is preserved even when the
+// cycle has no reads left.
 func escalatableBatchedFailure(
 	group *prWatchBatchGroup, statuses *batchedWatchStatuses,
-	budget *batchedFailureEscalationBudget,
 ) (*PRWatch, *PRStatus) {
-	if group == nil || group.representative == nil || statuses == nil ||
-		budget == nil || budget.remaining <= 0 {
+	if group == nil || group.representative == nil || statuses == nil {
 		return nil, nil
 	}
 	statusKey := prStatusCacheKey(group.target.Owner, group.target.Repo, group.target.PRNumber)
@@ -155,7 +155,7 @@ func (s *Service) escalateBatchedFailure(
 	req batchedPRWatchSync, group *prWatchBatchGroup, statuses *batchedWatchStatuses,
 	now time.Time, budget *batchedFailureEscalationBudget,
 ) {
-	watch, status := escalatableBatchedFailure(group, statuses, budget)
+	watch, status := escalatableBatchedFailure(group, statuses)
 	if status == nil {
 		return
 	}
@@ -167,6 +167,9 @@ func (s *Service) escalateBatchedFailure(
 	key := batchedFailureEscalationKey(watch.ID, headSHA, display.FailureRecords)
 	if s.batchedFailureEscalationSettled(key, now) {
 		preserveSettledBatchedFailureDisplay(status, s.storedEscalationDisplay(req.ctx, watch, headSHA))
+		return
+	}
+	if budget == nil || budget.remaining <= 0 {
 		return
 	}
 	if !s.claimBatchedFailureEscalation(key, now) || !budget.consume() {

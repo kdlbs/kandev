@@ -40,7 +40,7 @@ system_design:
   the batch status unchanged. It does not enter auth circuits. Numbered-phase
   publication ordering and the searching phase are unchanged.
 - A settled identical rollup makes no additional read and keeps the selected
-  display.
+  display, including when the cycle's escalation budget is exhausted.
 
 ## Regression tests (fail before the fix)
 
@@ -61,6 +61,8 @@ New `service_pr_watch_batched_failure_escalation_test.go`, using the
   calls.
 - A batch merge-queue entry with an escalated failure. Expect the entry,
   position, and estimate to survive the selected check update.
+- A settled count with an exhausted cycle budget. Expect no read and the
+  selected display preserved.
 - A selection whose failure count stays below the rollup count. Expect one read
   per head and failure count: a repeated count makes no call after the
   freshness window and keeps the selected display, and a higher count escalates
@@ -93,7 +95,8 @@ bash scripts/lint-go-changed <changed-go-files>
 - Tests: passed — focused `BatchedFailureEscalation|BatchedBudget|CheckDisplay`
   and the full `./internal/github/` package, including identical-count reuse, a
   same-count new failure, exactly five reads for seven uncovered PRs, retry
-  after a failed read, and merge-queue preservation.
+  after a failed read, merge-queue preservation, and settled-display preservation
+  without cycle budget.
 - Lint: passed — 0 issues.
 
 ## Files likely touched

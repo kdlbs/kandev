@@ -480,6 +480,55 @@ func TestBatchedFailureEscalationRetriesAfterFailedRead(t *testing.T) {
 	})
 }
 
+func TestBatchedFailureEscalationPreservesSettledDisplayWithoutBudget(t *testing.T) {
+	_, service, client, store := setupBatchedPollerTest(t)
+	ctx := context.Background()
+	watch := seedEscalationWatch(t, store, "settled-budget", 42, "feat", "head-a", &TaskPR{
+		PRTitle: "Escalation PR", ChecksState: checkConclusionFail,
+		CheckSummary: &CheckSummary{
+			HeadSHA: "head-a", Observed: 2,
+			Display: &CheckDisplayObservation{
+				State: checkStatusSuccess, ObservedAt: time.Now().UTC().Add(-time.Minute),
+				Source: checkDisplaySourceSelected, FailureRecords: 2,
+			},
+		},
+	})
+	now := time.Now().UTC()
+	batch := &PRStatus{
+		PR:          &PR{Number: 42, HeadSHA: "head-a", State: prStateOpen},
+		ChecksState: checkConclusionFail,
+		CheckDisplay: &CheckDisplayObservation{
+			State: checkConclusionFail, ObservedAt: now,
+			Source: checkDisplaySourceRollup, FailureRecords: 3,
+		},
+	}
+	statuses := &batchedWatchStatuses{byKey: map[string]*PRStatus{
+		prStatusCacheKey("acme", "widget", 42): batch,
+	}}
+	group := &prWatchBatchGroup{
+		target:         prDiscoveryHealthTarget{Owner: "acme", Repo: "widget", PRNumber: 42},
+		representative: watch,
+	}
+	key := batchedFailureEscalationKey(watch.ID, "head-a", 3)
+	if !service.claimBatchedFailureEscalation(key, now) {
+		t.Fatal("seed settled claim")
+	}
+	service.markBatchedFailureEscalationSucceeded(key, now)
+
+	service.escalateBatchedFailure(
+		batchedPRWatchSync{ctx: ctx, client: client, cacheScope: "legacy"},
+		group, statuses, now, &batchedFailureEscalationBudget{},
+	)
+	if client.statusCalls != 0 {
+		t.Fatalf("GetPRStatus calls = %d, want no read without budget", client.statusCalls)
+	}
+	if batch.CheckDisplay == nil || batch.CheckDisplay.State != checkStatusSuccess ||
+		batch.CheckDisplay.Source != checkDisplaySourceSelected ||
+		batch.CheckDisplay.FailureRecords != 2 {
+		t.Fatalf("batch display = %#v, want the settled selected display preserved", batch.CheckDisplay)
+	}
+}
+
 func TestBatchedFailureEscalationPreservesBatchMergeQueue(t *testing.T) {
 	_, service, client, store := setupBatchedPollerTest(t)
 	ctx := context.Background()
