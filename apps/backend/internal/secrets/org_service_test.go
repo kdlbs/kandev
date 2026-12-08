@@ -36,8 +36,11 @@ func testOrgSecretCreationAndReplay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if metadata.AccessPolicy != AccessPolicyAdminsOnly || metadata.OrgID != "" || !metadata.CreatedAt.Equal(item.CreatedAt) {
+	if metadata.AccessPolicy != AccessPolicyAdminsOnly || metadata.OrgID != "" {
 		t.Fatalf("writer defaults not preserved: %+v", metadata)
+	}
+	if !metadata.CreatedAt.Equal(item.CreatedAt) || !metadata.UpdatedAt.Equal(item.UpdatedAt) {
+		t.Fatalf("create timestamps = (%s, %s), want stored (%s, %s)", item.CreatedAt, item.UpdatedAt, metadata.CreatedAt, metadata.UpdatedAt)
 	}
 	if _, err := svc.Get(ctx, item.ID); err != nil {
 		t.Fatalf("management metadata: %v", err)

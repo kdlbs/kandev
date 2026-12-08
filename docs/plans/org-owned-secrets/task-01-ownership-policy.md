@@ -131,3 +131,24 @@ Final focused command (isolated keyword-form PostgreSQL DSN supplied through the
 ```
 
 Passed in 5.040 seconds with PostgreSQL cases executed. Owned changed-Go lint passed with zero issues; `git diff --check` passed. No broad conformance sweep was repeated in this subtask.
+
+### PostgreSQL CI fixup
+
+Org creation returns the timestamps stored by the transaction. PostgreSQL stores
+microseconds, so the response must use the stored values. The legacy upgrade test
+compares personal and Shared timestamps from reads before and after the migration.
+
+The SQLite health test checks one confirmation cycle and its two warnings in
+order. The test no longer depends on when the background loop sees cancellation.
+
+From `apps/backend`, with an isolated PostgreSQL 16 `KANDEV_TEST_POSTGRES_DSN`:
+
+```bash
+GOMAXPROCS=4 go test -trimpath -race -p 2 ./internal/secrets ./internal/persistence/requiredstores -count=1 -timeout=5m
+GOMAXPROCS=4 go run -trimpath ./cmd/sqlguard ./internal
+GOMAXPROCS=4 go test -trimpath -race -p 2 -tags fts5 ./internal/persistence/storeconformance -count=1 -timeout=10m
+```
+
+Both packages passed, including the SQLite and PostgreSQL creation and upgrade
+cases that failed in CI. SQLguard and the full storage conformance suite also
+passed.

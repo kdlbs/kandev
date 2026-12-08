@@ -213,4 +213,8 @@ Current main advanced during review; task 08 records conflict resolution and com
 
 Task 08 locally reconciles current main and verifies the integrated owner/race, upgrade/conformance and typecheck paths. Plan status describes local implementation scope; exact-head hosted review and maintainer CI remain external follow-through.
 
+[Task 01](task-01-ownership-policy.md#postgresql-ci-fixup) records the PostgreSQL
+timestamp fix and the SQLite health test fix from hosted CI. Both affected
+packages passed locally with the race detector.
+
 Overall acceptance remains in progress: canonical integrated E2E and upstream draft acceptance are incomplete. Completed local remediation checks do not close those conditions.

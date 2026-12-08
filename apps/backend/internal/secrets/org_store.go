@@ -86,16 +86,21 @@ func (s *sqliteStore) CreateOrg(ctx context.Context, v *SecretWithValue, validat
 	}
 
 	now := time.Now().UTC()
-	v.CreatedAt = now
-	v.UpdatedAt = now
-	_, err = tx.ExecContext(ctx, s.db.Rebind(`INSERT INTO secrets (id,name,user_id,scope,owner_kind,use_policy,workspace_id,org_id,access_policy,encrypted_value,nonce,created_at,updated_at) VALUES (?,?,?,'global','org','owner','',?,?,?,?,?,?)`), v.ID, v.Name, scopeOwner(ctx), v.OrgID, v.AccessPolicy, ciphertext, nonce, now, now)
-	if err != nil {
+	var createdAt, updatedAt time.Time
+	query := `INSERT INTO secrets (id,name,user_id,scope,owner_kind,use_policy,workspace_id,org_id,access_policy,encrypted_value,nonce,created_at,updated_at)
+		VALUES (?,?,?,'global','org','owner','',?,?,?,?,?,?) RETURNING created_at, updated_at`
+	if err = tx.QueryRowContext(ctx, s.db.Rebind(query), v.ID, v.Name, scopeOwner(ctx), v.OrgID, v.AccessPolicy,
+		ciphertext, nonce, now, now).Scan(&createdAt, &updatedAt); err != nil {
 		return err
 	}
 	if err = s.replaceOrgEligibility(ctx, tx, v.ID, v.AllowedWorkspaceIDs); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err = tx.Commit(); err != nil {
+		return err
+	}
+	v.CreatedAt, v.UpdatedAt = createdAt, updatedAt
+	return nil
 }
 
 const orgMetadataColumns = `id,name,scope,owner_kind,workspace_id,org_id,access_policy,created_at,updated_at`
