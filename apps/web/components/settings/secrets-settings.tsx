@@ -11,6 +11,7 @@ import { useAppStore } from "@/components/state-provider";
 import type { SecretListItem, SecretScope } from "@/lib/types/http-secrets";
 import { SCOPE, hasScope } from "@/lib/types/team-access";
 import { SecretForm, defaultFormState, type SecretFormState } from "./secret-form";
+import { LLMProxyHandlesGroup } from "./llm-proxy-handles-group";
 import { SecretListItemRow } from "./secrets-list-item-row";
 import { SecretDeleteConflictDialog } from "./secrets-delete-dialog";
 import { CopyMoveSecretDialog, type CopyMoveMode } from "./copy-move-secret-dialog";
@@ -186,6 +187,7 @@ function SecretsSettingsBody({
         workspaceId={workspaceId}
         isBusy={isBusy}
       />
+      {scope === "workspace" && workspaceId && <LLMProxyHandlesGroup workspaceId={workspaceId} />}
     </>
   );
   const description = secretScopeDescription(t, scope);
