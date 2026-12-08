@@ -153,7 +153,7 @@ function SourceFields({
         >
           <SelectTrigger
             aria-label={t("executors:llmProxySource")}
-            className="min-h-9 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+            className="w-full min-h-9 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
           >
             <SelectValue />
           </SelectTrigger>
@@ -177,7 +177,7 @@ function SourceFields({
         <Select value={workspaceId || WORKSPACE_GLOBAL} onValueChange={onWorkspaceChange}>
           <SelectTrigger
             aria-label={t("executors:llmProxyWorkspace")}
-            className="min-h-9 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+            className="w-full min-h-9 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
           >
             <SelectValue />
           </SelectTrigger>
@@ -236,7 +236,7 @@ function DeliveryField({
         <Select value={mode} onValueChange={(value) => onModeChange(value as LLMProxyMode)}>
           <SelectTrigger
             aria-label={t("executors:llmProxyDelivery")}
-            className="min-h-9 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+            className="w-full min-h-9 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
           >
             <SelectValue />
           </SelectTrigger>
@@ -339,17 +339,19 @@ function RouteList({
       {rows.length === 0 && (
         <p className="text-sm text-muted-foreground">{t("executors:llmProxyNoRoutes")}</p>
       )}
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        className="max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
-        disabled={!canAddRoute}
-        onClick={onAddRoute}
-      >
-        <IconPlus className="mr-1 size-4" />
-        {t("executors:llmProxyAddRoute")}
-      </Button>
+      {(groups.length > 1 || canAddRoute) && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+          disabled={!canAddRoute}
+          onClick={onAddRoute}
+        >
+          <IconPlus className="mr-1 size-4" />
+          {t("executors:llmProxyAddRoute")}
+        </Button>
+      )}
     </div>
   );
 }
@@ -491,7 +493,7 @@ function RouteCredentialFields({
         >
           <SelectTrigger
             aria-label={t("executors:llmProxyAuthKind")}
-            className="min-h-9 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+            className="w-full min-h-9 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
           >
             <SelectValue />
           </SelectTrigger>
@@ -553,7 +555,7 @@ function RouteSelect({
     <Select value={row.routeId} onValueChange={(value) => onRouteChange(index, value)}>
       <SelectTrigger
         aria-label={t("executors:llmProxyRoute")}
-        className="min-h-9 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+        className="w-full min-h-9 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
       >
         <SelectValue />
       </SelectTrigger>
