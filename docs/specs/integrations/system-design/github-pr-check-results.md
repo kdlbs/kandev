@@ -178,6 +178,42 @@ samples cannot replace newer display evidence. Clear prior display evidence on
 head change. Legacy rows fall back to `checks_state` until a successful refresh.
 Publish semantic changes through `github.task_pr.updated`.
 
+### Superseded failures in batch counters
+
+Batch counters cannot identify superseded executions. A failed run that a
+newer run of the same workflow replaced still counts as a failure there. A
+counter-derived failure is therefore not authoritative over selected evidence
+for the same head.
+
+Each display observation records its `source` (`selected` or `rollup`) and
+`failure_records`. For `selected`, `failure_records` counts the failing check
+runs and status contexts the provider returned before selection. For `rollup`,
+it counts the failing check runs and status contexts in complete batch
+counters; an incomplete counter set leaves the count unknown. Both use the
+failure classification in `check_display.go`.
+
+A rollup failure for the same head is *covered* when the stored display came
+from selection, that selection has settled (it is not `pending`), the rollup
+carries a positive `failure_records` count, and that count is not greater than
+the stored count. A covered rollup failure adds no failure evidence, so the
+stored display stays and no event is published. Failures accumulate per head,
+so a new failing record raises the count and the failure is no longer covered.
+A rollup failure without a count, including every GitHub Enterprise read that
+omits the bounded counters, is never covered: it is persisted as before.
+
+An uncovered rollup failure on a watched PR escalates before it is persisted.
+The numbered batch phase runs the existing full status read for that watch
+(`checkPRWatchWithClient`, with the shared Actions cache) and persists the
+selected result. Only failures with a positive counter-derived count escalate;
+an unknown count is persisted without a read. At most
+`maxBatchedFailureEscalations` PRs escalate per workspace cycle. A watch, head,
+and failure count escalate once: a completed escalation holds for one hour, a
+failed or deferred attempt retries after `PRSyncFreshnessWindow`. A higher
+failure count is a new observation and escalates again. When escalation is
+skipped or fails, the rollup failure is persisted as before. Missing evidence
+never erases a failure. Provider `checks_state` and merge and automation
+eligibility are unchanged.
+
 Use the same validated display state for the compact task projection and the
 hydrated sidebar, topbar, composer, and status disclosures. The compact
 projector reads it during source hydration and event updates. Display-only

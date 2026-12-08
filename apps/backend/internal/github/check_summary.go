@@ -10,6 +10,13 @@ import (
 // than persisted, because the summary is display-only evidence.
 const maxCheckSummaryObserved = 10000
 
+// Check display observation sources. A selected sample describes the reduced
+// check set; a rollup sample only carries the provider aggregate counters.
+const (
+	checkDisplaySourceSelected = "selected"
+	checkDisplaySourceRollup   = "rollup"
+)
+
 // CheckDisplayObservation is the display-only classification for one PR head.
 // It is persisted inside CheckSummary so every surface can use the same state
 // even when the persisted provider aggregate cannot describe the check set.
@@ -17,6 +24,13 @@ const maxCheckSummaryObserved = 10000
 type CheckDisplayObservation struct {
 	State      string    `json:"state"`
 	ObservedAt time.Time `json:"observed_at"`
+	// Source records which read produced the sample. Legacy rows omit it and
+	// are treated as rollup evidence that no selected sample can cover.
+	Source string `json:"source,omitempty"`
+	// FailureRecords counts failing check runs and status contexts the read
+	// observed before selection. Rollup counters cannot tell a superseded
+	// failure from a current one, so this count bounds that evidence.
+	FailureRecords int `json:"failure_records,omitempty"`
 }
 
 // CheckSummary is the bounded, head-scoped description of the last selected
@@ -78,6 +92,14 @@ func validCheckDisplayObservation(display *CheckDisplayObservation) *CheckDispla
 	default:
 		return nil
 	}
+	switch display.Source {
+	case "", checkDisplaySourceSelected, checkDisplaySourceRollup:
+	default:
+		return nil
+	}
+	if display.FailureRecords < 0 || display.FailureRecords > maxCheckSummaryObserved {
+		return nil
+	}
 	copy := *display
 	return &copy
 }
@@ -117,7 +139,29 @@ func checkDisplaySemanticEqual(left, right *CheckDisplayObservation) bool {
 	if left == nil || right == nil {
 		return left == right
 	}
-	return left.State == right.State
+	return left.State == right.State && left.Source == right.Source &&
+		left.FailureRecords == right.FailureRecords
+}
+
+// coveredRollupFailure reports whether incoming adds no failure evidence beyond
+// a settled selected sample for the same head. Batch counters cannot identify
+// superseded executions, so they are not authoritative over a selection that
+// already counted at least as many failing records. A rollup failure without a
+// positive count carries no usable evidence and is never covered.
+func coveredRollupFailure(previous, incoming *CheckDisplayObservation) bool {
+	if previous == nil || incoming == nil {
+		return false
+	}
+	if incoming.State != checkConclusionFail || previous.Source != checkDisplaySourceSelected {
+		return false
+	}
+	if previous.State == checkStatusPending {
+		return false
+	}
+	if incoming.FailureRecords <= 0 {
+		return false
+	}
+	return incoming.FailureRecords <= previous.FailureRecords
 }
 
 // resolveTaskPRCheckSummary applies the observation-preservation rules at the
@@ -161,11 +205,16 @@ func resolveTaskPRCheckSummary(previous *TaskPR, status *PRStatus, nextHeadSHA s
 
 // chooseCheckDisplayObservation keeps the newer sample for one head. Selected
 // counts can arrive on a populated sync without display metadata; that must not
-// discard or replace newer display evidence observed earlier.
+// discard or replace newer display evidence observed earlier. A rollup failure
+// covered by an equal-or-newer selected count is stale evidence, so the
+// previous sample stays even when its timestamp is older.
 func chooseCheckDisplayObservation(
 	previous, incoming *CheckDisplayObservation,
 ) *CheckDisplayObservation {
 	if incoming == nil {
+		return cloneCheckDisplayObservation(previous)
+	}
+	if coveredRollupFailure(previous, incoming) {
 		return cloneCheckDisplayObservation(previous)
 	}
 	if previous == nil || !incoming.ObservedAt.Before(previous.ObservedAt) {

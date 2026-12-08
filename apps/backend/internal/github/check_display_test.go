@@ -19,10 +19,11 @@ func displayCounts(total, runs, statuses int, runCounts, statusCounts []batchedC
 
 func TestDisplayCheckStateFromRollupCounts(t *testing.T) {
 	tests := []struct {
-		name   string
-		counts *batchedStatusCheckContexts
-		want   string
-		ok     bool
+		name         string
+		counts       *batchedStatusCheckContexts
+		want         string
+		wantFailures int
+		ok           bool
 	}{
 		{
 			name: "running checks with a cancellation",
@@ -37,15 +38,17 @@ func TestDisplayCheckStateFromRollupCounts(t *testing.T) {
 			counts: displayCounts(2, 2, 0,
 				[]batchedCheckStateCount{{State: "FAILURE", Count: 1}, {State: "QUEUED", Count: 1}},
 				nil),
-			want: checkConclusionFail,
-			ok:   true,
+			want:         checkConclusionFail,
+			wantFailures: 1,
+			ok:           true,
 		},
 		{
 			name: "status context error is failure",
 			counts: displayCounts(1, 0, 1, nil,
 				[]batchedCheckStateCount{{State: "ERROR", Count: 1}}),
-			want: checkConclusionFail,
-			ok:   true,
+			want:         checkConclusionFail,
+			wantFailures: 1,
+			ok:           true,
 		},
 		{
 			name: "all passing",
@@ -85,9 +88,12 @@ func TestDisplayCheckStateFromRollupCounts(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			got, ok := displayCheckStateFromRollupCounts(test.counts)
-			if ok != test.ok || got != test.want {
-				t.Fatalf("displayCheckStateFromRollupCounts = (%q, %v), want (%q, %v)", got, ok, test.want, test.ok)
+			got, failures, ok := displayCheckStateFromRollupCounts(test.counts)
+			if ok != test.ok || got != test.want || failures != test.wantFailures {
+				t.Fatalf(
+					"displayCheckStateFromRollupCounts = (%q, %d, %v), want (%q, %d, %v)",
+					got, failures, ok, test.want, test.wantFailures, test.ok,
+				)
 			}
 		})
 	}
@@ -104,12 +110,13 @@ func TestBatchedPRDisplayCheckObservation(t *testing.T) {
 			}, nil),
 	}
 	tests := []struct {
-		name       string
-		rollup     *batchedStatusCheckRollup
-		commitOID  string
-		headOID    string
-		wantState  string
-		wantChecks string
+		name         string
+		rollup       *batchedStatusCheckRollup
+		commitOID    string
+		headOID      string
+		wantState    string
+		wantFailures int
+		wantChecks   string
 	}{
 		{
 			name:       "failing aggregate with running checks displays progress",
@@ -126,10 +133,40 @@ func TestBatchedPRDisplayCheckObservation(t *testing.T) {
 				Contexts: displayCounts(2, 2, 0,
 					[]batchedCheckStateCount{{State: "FAILURE", Count: 1}, {State: "SUCCESS", Count: 1}}, nil),
 			},
-			commitOID:  "head-a",
-			headOID:    "head-a",
-			wantState:  checkConclusionFail,
-			wantChecks: checkConclusionFail,
+			commitOID:    "head-a",
+			headOID:      "head-a",
+			wantState:    checkConclusionFail,
+			wantFailures: 1,
+			wantChecks:   checkConclusionFail,
+		},
+		{
+			name: "failing aggregate counts every failing record",
+			rollup: &batchedStatusCheckRollup{
+				State: "FAILURE",
+				Contexts: displayCounts(3, 3, 0,
+					[]batchedCheckStateCount{
+						{State: "FAILURE", Count: 2}, {State: "SUCCESS", Count: 1},
+					}, nil),
+			},
+			commitOID:    "head-a",
+			headOID:      "head-a",
+			wantState:    checkConclusionFail,
+			wantFailures: 2,
+			wantChecks:   checkConclusionFail,
+		},
+		{
+			name: "failing aggregate counts failing status contexts",
+			rollup: &batchedStatusCheckRollup{
+				State: "FAILURE",
+				Contexts: displayCounts(2, 1, 1,
+					[]batchedCheckStateCount{{State: "SUCCESS", Count: 1}},
+					[]batchedCheckStateCount{{State: "ERROR", Count: 1}}),
+			},
+			commitOID:    "head-a",
+			headOID:      "head-a",
+			wantState:    checkConclusionFail,
+			wantFailures: 1,
+			wantChecks:   checkConclusionFail,
 		},
 		{
 			name: "incomplete counters keep the rollup fallback",
@@ -189,6 +226,15 @@ func TestBatchedPRDisplayCheckObservation(t *testing.T) {
 			}
 			if status.CheckDisplay.State != test.wantState {
 				t.Fatalf("CheckDisplay.State = %q, want %q", status.CheckDisplay.State, test.wantState)
+			}
+			if status.CheckDisplay.Source != checkDisplaySourceRollup {
+				t.Fatalf("CheckDisplay.Source = %q, want rollup", status.CheckDisplay.Source)
+			}
+			if status.CheckDisplay.FailureRecords != test.wantFailures {
+				t.Fatalf(
+					"CheckDisplay.FailureRecords = %d, want %d",
+					status.CheckDisplay.FailureRecords, test.wantFailures,
+				)
 			}
 			if status.CheckDisplay.ObservedAt.IsZero() {
 				t.Fatal("CheckDisplay.ObservedAt is zero")
