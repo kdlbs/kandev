@@ -320,6 +320,39 @@ func (s *Service) noteMissingWorktreesBeforeResume(sessionID string, session *mo
 		zap.Strings("paths", missing))
 }
 
+type executorProfileParentReader interface {
+	GetExecutorProfile(ctx context.Context, id string) (*models.ExecutorProfile, error)
+}
+
+// dropProfileForDifferentExecutor keeps an explicit executor selection
+// authoritative over a stored profile that belongs to another executor. The
+// profile is also removed from the task snapshot so the prepared session
+// metadata cannot reapply it.
+func (s *Service) dropProfileForDifferentExecutor(
+	ctx context.Context,
+	task *v1.Task,
+	executorID, executorProfileID string,
+) string {
+	if executorProfileID == "" || executorID == "" {
+		return executorProfileID
+	}
+	reader, ok := s.repo.(executorProfileParentReader)
+	if !ok {
+		return executorProfileID
+	}
+	profile, err := reader.GetExecutorProfile(ctx, executorProfileID)
+	if err != nil || profile == nil || strings.TrimSpace(profile.ExecutorID) == "" {
+		return executorProfileID
+	}
+	if profile.ExecutorID == executorID {
+		return executorProfileID
+	}
+	if task != nil && task.Metadata != nil {
+		delete(task.Metadata, models.MetaKeyExecutorProfileID)
+	}
+	return ""
+}
+
 // EnqueueTask manually adds a task to the queue
 func (s *Service) EnqueueTask(ctx context.Context, task *v1.Task) error {
 	s.logger.Debug("manually enqueueing task",
@@ -335,6 +368,7 @@ func (s *Service) EnqueueTask(ctx context.Context, task *v1.Task) error {
 // the frontend receives preparation progress via executor.prepare.progress WS events.
 func (s *Service) PrepareTaskSession(ctx context.Context, taskID string, agentProfileID string, executorID string, executorProfileID string, workflowStepID string, launchWorkspace bool) (string, error) {
 	ctx = executor.WithTaskRunnerProfileExplicit(ctx, strings.TrimSpace(executorProfileID) != "")
+	explicitExecutorID := strings.TrimSpace(executorID) != ""
 	s.logger.Debug("preparing task session",
 		zap.String("task_id", taskID),
 		zap.String("agent_profile_id", agentProfileID),
@@ -367,7 +401,6 @@ func (s *Service) PrepareTaskSession(ctx context.Context, taskID string, agentPr
 			executorProfileID = v
 		}
 	}
-
 	// Inherit agent/executor profile from parent task's primary session when not
 	// explicitly provided. This covers subtasks created with start_agent=false that
 	// are later opened manually from the UI. We check each field independently so
@@ -392,6 +425,9 @@ func (s *Service) PrepareTaskSession(ctx context.Context, taskID string, agentPr
 		if executorID == "" && executorProfileID == "" && !isInheritParentWorkspace(task) {
 			executorID = models.ExecutorIDWorktree
 		}
+	}
+	if explicitExecutorID {
+		executorProfileID = s.dropProfileForDifferentExecutor(ctx, task, executorID, executorProfileID)
 	}
 
 	// Fall back to the task's current workflow step when the caller didn't provide one.
