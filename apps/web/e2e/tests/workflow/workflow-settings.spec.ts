@@ -112,7 +112,7 @@ test.describe("Workflow settings", () => {
     }
   });
 
-  test("shows the ordered steps before workflow details with a focused inspector", async ({
+  test("opens selected step settings below the workflow overview", async ({
     testPage,
     seedData,
   }) => {
@@ -133,8 +133,9 @@ test.describe("Workflow settings", () => {
 
     expect(overviewBox).not.toBeNull();
     expect(inspectorBox).not.toBeNull();
-    expect(inspectorBox!.x).toBeGreaterThanOrEqual(overviewBox!.x + overviewBox!.width - 1);
-    expect(inspectorBox!.width).toBeGreaterThanOrEqual(400);
+    expect(inspectorBox!.y).toBeGreaterThan(overviewBox!.y + overviewBox!.height);
+    expect(inspectorBox!.x).toBeCloseTo(overviewBox!.x, 1);
+    expect(inspectorBox!.width).toBeCloseTo(overviewBox!.width, 1);
     await expect(page.stepNodes(card)).toHaveCount(4);
     expect(
       await overview

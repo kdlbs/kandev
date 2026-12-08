@@ -280,7 +280,7 @@ function WorkflowPipelineEditorLayout({
         </div>
       ) : (
         <div
-          className="grid min-w-0 items-start gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]"
+          className="grid min-w-0 grid-cols-1 gap-3"
           data-testid="workflow-step-editor-wide-layout"
         >
           {overview}
