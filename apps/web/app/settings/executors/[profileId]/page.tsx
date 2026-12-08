@@ -60,14 +60,11 @@ import {
   deriveSpritesSecretId,
   getGitIdentityBaseline,
   parseAgentConfigBundles,
-  parseAuthModeDraft,
   parseNetworkPolicyRules,
   parseRemoteAuthSecrets,
   parseRemoteCredentials,
 } from "@/components/settings/profile-edit/executor-profile-baselines";
-import { useSettingsDraft } from "@/components/settings/use-settings-draft";
 import type { Executor, ExecutorProfile } from "@/lib/types/http";
-import type { NetworkPolicyRule } from "@/lib/api/domains/settings-api";
 import { executorProfileDiscoveryTarget } from "@/lib/settings-discovery/dynamic-targets";
 import { buildSaveConfig } from "@/components/settings/profile-edit/serialize-executor-config";
 import { useUserNamespacesFormState } from "@/components/settings/profile-edit/use-user-namespaces-form-state";
@@ -75,6 +72,9 @@ import { useDockerNetworksFormState } from "@/components/settings/profile-edit/u
 import { useDockerStorageFormState } from "@/components/settings/profile-edit/use-docker-storage-form-state";
 import { useProfileRuntimeFormState } from "@/components/settings/profile-edit/use-profile-runtime-form-state";
 import { useGitIdentityState } from "@/components/settings/profile-edit/use-git-identity-state";
+import { useProfileRemoteAuthState } from "@/components/settings/profile-edit/use-profile-remote-auth-state";
+import { validateLLMProxyProfileBindings } from "@/components/settings/profile-edit/llm-proxy-binding-draft";
+import { useProfileSaveWithProxyAck } from "@/components/settings/profile-edit/use-profile-save-with-proxy-ack";
 import { KubernetesProfileSections } from "@/components/settings/kubernetes-profile-sections";
 import { KubernetesReadOnlyNotice } from "@/components/settings/kubernetes-read-only-notice";
 import { KubernetesProfileClusterSection } from "@/components/settings/kubernetes-profile-cluster-section";
@@ -91,52 +91,6 @@ import {
 } from "@/hooks/domains/settings/use-kubernetes-settings";
 
 const EXECUTORS_ROUTE = "/settings/executors";
-
-function useRemoteAuthState(profile: ExecutorProfile) {
-  const authModeDraft = useSettingsDraft(parseAuthModeDraft(profile.config));
-  const [networkPolicyRules, setNetworkPolicyRules] = useState<NetworkPolicyRule[]>(() =>
-    parseNetworkPolicyRules(profile.config),
-  );
-  const [remoteCredentials, setRemoteCredentials] = useState<string[]>(() =>
-    parseRemoteCredentials(profile.config),
-  );
-  const [configBundleIds, setConfigBundleIds] = useState<string[]>(() =>
-    parseAgentConfigBundles(profile.config),
-  );
-  const [agentEnvVars, setAgentEnvVars] = useState<Record<string, string | null>>(() =>
-    parseRemoteAuthSecrets(profile.config),
-  );
-
-  const handleAgentEnvVarChange = useCallback((agentId: string, secretId: string | null) => {
-    setAgentEnvVars((prev) => ({ ...prev, [agentId]: secretId }));
-  }, []);
-
-  const reset = useCallback(() => {
-    authModeDraft.setDraft(authModeDraft.saved);
-    setNetworkPolicyRules(parseNetworkPolicyRules(profile.config));
-    setRemoteCredentials(parseRemoteCredentials(profile.config));
-    setConfigBundleIds(parseAgentConfigBundles(profile.config));
-    setAgentEnvVars(parseRemoteAuthSecrets(profile.config));
-  }, [authModeDraft, profile.config]);
-
-  const invalidAuthMode = authModeDraft.draft === "invalid";
-  const normalizeMode = (value: typeof authModeDraft.draft) => (value === "invalid" ? null : value);
-  return {
-    authMode: normalizeMode(authModeDraft.draft),
-    authModeInvalid: invalidAuthMode,
-    baselineAuthMode: normalizeMode(authModeDraft.saved),
-    setAuthMode: authModeDraft.setDraft,
-    networkPolicyRules,
-    setNetworkPolicyRules,
-    remoteCredentials,
-    setRemoteCredentials,
-    configBundleIds,
-    setConfigBundleIds,
-    agentEnvVars,
-    handleAgentEnvVarChange,
-    reset,
-  };
-}
 
 export default function ProfileEditPage({ profileId }: { profileId: string }) {
   const { t } = useTranslation();
@@ -270,7 +224,7 @@ export function useProfileFormState(executor: Executor, profile: ExecutorProfile
   const [spritesSecretId, setSpritesSecretId] = useState<string | null>(() =>
     deriveSpritesSecretId(profile.env_vars),
   );
-  const remoteAuth = useRemoteAuthState(profile);
+  const remoteAuth = useProfileRemoteAuthState(profile);
   const gitIdentity = useGitIdentityState(runtime.isRemote, profile);
   const mcpPolicyErrorKey = useMemo(() => validateMcpPolicy(mcpPolicy), [mcpPolicy]);
 
@@ -330,18 +284,7 @@ export function useProfileFormState(executor: Executor, profile: ExecutorProfile
     placeholders,
     spritesSecretId,
     setSpritesSecretId,
-    authMode: remoteAuth.authMode,
-    authModeInvalid: remoteAuth.authModeInvalid,
-    baselineAuthMode: remoteAuth.baselineAuthMode,
-    setAuthMode: remoteAuth.setAuthMode,
-    networkPolicyRules: remoteAuth.networkPolicyRules,
-    setNetworkPolicyRules: remoteAuth.setNetworkPolicyRules,
-    remoteCredentials: remoteAuth.remoteCredentials,
-    setRemoteCredentials: remoteAuth.setRemoteCredentials,
-    configBundleIds: remoteAuth.configBundleIds,
-    setConfigBundleIds: remoteAuth.setConfigBundleIds,
-    agentEnvVars: remoteAuth.agentEnvVars,
-    handleAgentEnvVarChange: remoteAuth.handleAgentEnvVarChange,
+    ...remoteAuth,
     localGitIdentity: gitIdentity.localGitIdentity,
     gitIdentityLoaded: gitIdentity.loaded,
     gitIdentityMode: gitIdentity.gitIdentityMode,
@@ -451,10 +394,33 @@ function ExecutorSpecificSections({ executor, profile, form, secrets }: ProfileE
           onGitUserEmailChange={form.setGitUserEmail}
           localGitIdentity={form.localGitIdentity}
           secrets={secrets}
+          llmProxy={llmProxyConfig(form)}
         />
       )}
     </>
   );
+}
+
+function llmProxyConfig(form: ReturnType<typeof useProfileFormState>) {
+  return {
+    bindings: form.llmProxyBindings,
+    baselineBindings: form.baselineLLMProxyBindings,
+    invalid: form.llmProxyInvalid,
+    conflict: form.llmProxyConflict,
+    onUseObservedConflict: form.useObservedLLMProxyConflict,
+    onKeepLocalConflict: form.keepLocalLLMProxyConflict,
+    catalog: form.llmProxyCatalog,
+    catalogState: form.llmProxyCatalogState,
+    retryCatalog: form.retryLLMProxyCatalog,
+    referenceStatus: form.llmProxyReferenceStatus,
+    disabled: false,
+    selectedIds: form.remoteCredentials,
+    agentEnvVars: form.agentEnvVars,
+    onChange: form.setLLMProxyBinding,
+    onRemove: form.removeLLMProxyBinding,
+    onClearAll: form.clearLLMProxyBindings,
+    onReplaceLegacySelections: form.replaceLegacySelections,
+  };
 }
 
 function ProfileEditSections({ executor, profile, form, secrets }: ProfileEditSectionsProps) {
@@ -511,10 +477,20 @@ function buildProfileSavePayload(
   form: ReturnType<typeof useProfileFormState>,
   profile: ExecutorProfile,
 ): ExecutorProfileSavePayload {
-  const sharedConfig = buildSaveConfig(form, profile.config, {
-    baseline: form.baselineAuthMode,
-    draft: form.authMode,
-  });
+  const sharedConfig = buildSaveConfig(
+    form,
+    profile.config,
+    {
+      baseline: form.baselineAuthMode,
+      draft: form.authMode,
+    },
+    {
+      storedRaw: form.llmProxyStoredRaw,
+      storedPresent: form.llmProxyStoredPresent,
+      baseline: form.baselineLLMProxyBindings,
+      draft: form.llmProxyBindings,
+    },
+  );
   return {
     name: form.name.trim(),
     mcp_policy: form.mcpPolicy || undefined,
@@ -525,6 +501,27 @@ function buildProfileSavePayload(
     cleanup_script: form.cleanupScript,
     env_vars: form.buildEnvVars(),
   };
+}
+
+function profileEditInvalidReason(
+  form: ReturnType<typeof useProfileFormState>,
+  canManageKubernetes: boolean,
+  t: (key: string) => string,
+) {
+  if (form.llmProxyInvalid) return t("executors:llmProxySavedInvalid");
+  const validation = validateLLMProxyProfileBindings({
+    bindings: form.llmProxyBindings,
+    authMode: form.authMode,
+    selectedIds: form.remoteCredentials,
+    agentEnvVars: form.agentEnvVars,
+    catalog: form.llmProxyCatalog,
+    isRemote: form.isRemote,
+    referenceStatus: form.llmProxyReferenceStatus,
+    conflict: form.llmProxyConflict,
+    baseline: form.baselineLLMProxyBindings,
+  });
+  if (validation) return t(`executors:llmProxyError_${validation}`);
+  return profileSaveInvalidReason(form, canManageKubernetes, t);
 }
 
 function ProfileEditForm({ executor, profile }: { executor: Executor; profile: ExecutorProfile }) {
@@ -540,11 +537,12 @@ function ProfileEditForm({ executor, profile }: { executor: Executor; profile: E
   const spritesTokenMissing = form.isSprites && !form.spritesSecretId;
   const memberReadOnly = form.isKubernetes && !canManageKubernetes;
   const savePayload = buildProfileSavePayload(form, profile);
-  const profileInvalidReason = profileSaveInvalidReason(form, canManageKubernetes, t);
+  const profileInvalidReason = profileEditInvalidReason(form, canManageKubernetes, t);
   const connectionInvalidReason = form.isKubernetes
     ? kubernetesExecutorInvalidReason(connection.form, canManageKubernetes, t)
     : undefined;
   const invalidReason = connectionInvalidReason ?? profileInvalidReason;
+  const saveProfileWithProxyAck = useProfileSaveWithProxyAck(form, persistence.save);
   const baselineReady = useProfileSettingsSave({
     executorId: executor.id,
     profileId: profile.id,
@@ -555,7 +553,7 @@ function ProfileEditForm({ executor, profile }: { executor: Executor; profile: E
     gitIdentityLoaded: form.gitIdentityLoaded,
     canManageKubernetes,
     invalidReason,
-    saveProfile: persistence.save,
+    saveProfile: saveProfileWithProxyAck,
     discardProfile: form.reset,
     clearDiagnostics: diagnostics.clear,
     connection,

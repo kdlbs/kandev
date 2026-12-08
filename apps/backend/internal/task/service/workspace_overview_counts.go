@@ -81,15 +81,7 @@ func (s *Service) GetWorkspaceOverviewCounts(ctx context.Context) (WorkspaceOver
 }
 
 func (s *Service) workspaceOverviewWorkspaces(ctx context.Context) ([]*models.Workspace, error) {
-	workspaces, err := s.workspaces.ListWorkspaces(ctx)
-	if err != nil {
-		return nil, err
-	}
-	workspaces, err = s.filterWorkspacesForCaller(ctx, workspaces)
-	if err != nil {
-		return nil, err
-	}
-	workspaces, err = s.filterCollaborationWorkspaces(ctx, workspaces)
+	workspaces, err := s.ListWorkspacesWithAccessErrors(ctx)
 	if err != nil {
 		return nil, err
 	}

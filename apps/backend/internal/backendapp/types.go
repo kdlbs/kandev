@@ -18,6 +18,7 @@ import (
 	"github.com/kandev/kandev/internal/automation"
 	canvasservice "github.com/kandev/kandev/internal/canvas"
 	"github.com/kandev/kandev/internal/coordinator"
+	"github.com/kandev/kandev/internal/credentialrefresh"
 	editorservice "github.com/kandev/kandev/internal/editors/service"
 	editorstore "github.com/kandev/kandev/internal/editors/store"
 	"github.com/kandev/kandev/internal/executors/policy"
@@ -94,6 +95,7 @@ type Repositories struct {
 
 type Services struct {
 	LLMProxyBroker           *brokerllm.Broker
+	CredentialRefresh        *credentialrefresh.Coordinator
 	ExecutionPolicy          *policy.Policy
 	capacityRetryClock       *e2eCapacityRetryClock
 	TurnHistoryStore         *taskchanges.GitHistoryStore

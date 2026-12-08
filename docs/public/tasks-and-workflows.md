@@ -846,7 +846,10 @@ three situations:
 - **Opening or refocusing a session paused by the workspace ACP idle policy.**
   When this preference is on, the session stays suspended and the composer
   shows the start hint. Sending a message resumes the same conversation once.
-  With the preference off, opening or refocusing the task resumes the session.
+  With the preference off, opening or refocusing the task resumes the session,
+  except for [Agent Sandbox conversations](executors.md#run-tasks-with-agent-sandbox),
+  which stay parked on focus. Send a message to continue a waiting conversation;
+  an actionable workflow event can also wake it. **Resume** remains available for eligible stopped or failed sessions.
   A completed session keeps its terminal recovery actions instead of the
   composer hint.
 

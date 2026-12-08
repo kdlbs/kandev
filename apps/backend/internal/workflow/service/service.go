@@ -89,6 +89,25 @@ func (s *Service) SetWorkspaceProvider(wp WorkspaceProvider) {
 	s.workspaceProvider = wp
 }
 
+// GetWorkflow resolves one workflow through the task-domain provider after
+// applying the same caller visibility check used by workflow mutations.
+func (s *Service) GetWorkflow(ctx context.Context, workflowID string) (*taskmodels.Workflow, error) {
+	if err := s.AuthorizeWorkflow(ctx, workflowID); err != nil {
+		return nil, err
+	}
+	if s.workflowProvider == nil {
+		return nil, errors.New("workflow provider is not configured")
+	}
+	workflow, err := s.workflowProvider.GetWorkflow(ctx, workflowID)
+	if err != nil {
+		return nil, err
+	}
+	if workflow == nil {
+		return nil, ErrNotVisible
+	}
+	return workflow, nil
+}
+
 // SetAgentProfileFuncs wires the agent profile resolver and matcher for export/import.
 func (s *Service) SetAgentProfileFuncs(resolve models.AgentProfileResolver, match models.AgentProfileMatcher) {
 	s.resolveProfile = resolve

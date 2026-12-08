@@ -68,6 +68,9 @@ type Manager struct {
 	// copilotPlugins is the bounded native inventory runner. Tests inject a
 	// fake so plugin resolution never requires an installed Copilot runtime.
 	copilotPlugins copilotplugins.Runner
+	// copilotAppGrants resolves a saved protected Copilot App grant only at
+	// the authenticated start boundary.
+	copilotAppGrants CopilotAppGrantResolver
 	// passthroughRunnerOverride is a test seam for the interactive process
 	// boundary. Production always resolves the executor-backed runner.
 	passthroughRunnerOverride executionPassthroughRunner

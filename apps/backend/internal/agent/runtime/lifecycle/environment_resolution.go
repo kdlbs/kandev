@@ -34,7 +34,7 @@ func (m *Manager) resolveStrictEnvironment(
 	profileInfo *AgentProfileInfo,
 ) (map[string]string, error) {
 	definitions := append([]runtimeenv.Definition(nil), req.EnvironmentDefinitions...)
-	requestEnv := req.Env
+	requestEnv := envWithoutCopilotSelector(req.Env)
 	if req.managedGoCachePath != "" {
 		requestEnv = cloneStringMap(requestEnv)
 		delete(requestEnv, "GOCACHE")
@@ -67,6 +67,7 @@ func (m *Manager) resolveStrictEnvironment(
 		return nil, fmt.Errorf("resolve automation credential choice: %w", credentialErr)
 	}
 	definitions = credentialDefinitions
+	definitions = filterCopilotSelectorDefinitions(definitions)
 	if req.LLMProxy != nil {
 		// Automation overlays are added after the first filter and must not
 		// reintroduce a provider credential into a proxy launch.
@@ -95,6 +96,7 @@ func (m *Manager) resolveStrictEnvironment(
 		return nil, fmt.Errorf("resolve task environment: %w", err)
 	}
 	m.logEnvironmentOverrides(req, records)
+	stripCopilotAppGrantSelector(resolved)
 	req.ManagedRuntimeInstallerEnvDigest = managedRuntimeInstallerEnvironmentDigest(definitions, resolved, req.Env)
 	return resolved, nil
 }
@@ -336,6 +338,17 @@ func launchActorUserID(ctx context.Context) string {
 		return ""
 	}
 	return identity.UserID
+}
+
+// launchActorIdentity captures the exact authenticated actor admitted for a
+// launch. Synthetic identity is the auth-disabled single-user fallback; a
+// background caller without identity stays empty and cannot consume a grant.
+func launchActorIdentity(ctx context.Context) (string, bool) {
+	identity, ok := authn.IdentityFromContext(ctx)
+	if !ok || identity.UserID == "" {
+		return "", false
+	}
+	return identity.UserID, identity.Synthetic
 }
 
 // automationRunIDForLaunch returns the automation run that caused this launch,

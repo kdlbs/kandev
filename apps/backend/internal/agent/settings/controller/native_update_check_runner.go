@@ -70,7 +70,7 @@ func (execNativeUpdateCheckRunner) Resolve(command agents.Command) (string, erro
 	return exec.LookPath(argv[0])
 }
 
-func (execNativeUpdateCheckRunner) Environment() []string { return filteredInstallEnv() }
+func (execNativeUpdateCheckRunner) Environment() []string { return nativeUpdateCheckEnvironment() }
 
 func (r execNativeUpdateCheckRunner) Run(ctx context.Context, command agents.Command) nativeUpdateCheckRun {
 	timeout := r.timeout

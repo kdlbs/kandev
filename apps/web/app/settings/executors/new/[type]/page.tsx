@@ -237,6 +237,8 @@ function useCreateProfileFormState(executorType: ExecutorType) {
     setConfigBundleIds: remote.setConfigBundleIds,
     agentEnvVars: remote.agentEnvVars,
     handleAgentEnvVarChange: remote.handleAgentEnvVarChange,
+    llmProxyBindings: remote.llmProxyBindings,
+    llmProxyValidation: remote.llmProxyValidation,
     localGitIdentity: remote.localGitIdentity,
     gitIdentityMode: remote.gitIdentityMode,
     setGitIdentityMode: remote.setGitIdentityMode,
@@ -426,6 +428,7 @@ function getCreateDisabledReasonKey(
   if (form.isRemote && !form.gitIdentityLoaded) return "executors:loadingExecutor";
   if (!form.name.trim()) return "executors:enterAProfileName";
   if (form.mcpPolicyErrorKey) return form.mcpPolicyErrorKey;
+  if (form.llmProxyValidation) return `executors:llmProxyError_${form.llmProxyValidation}`;
   if (spritesTokenMissing) return "executors:addASpritesApiKeyBeforeCreating";
   if (form.isDocker) {
     if (!form.imageTag.trim()) return "executors:enterAnImageTagBeforeCreating";
@@ -450,6 +453,7 @@ function buildCreateProfilePayload(form: ReturnType<typeof useCreateProfileFormS
       remoteCredentials: form.remoteCredentials,
       configBundleIds: form.configBundleIds,
       agentEnvVars: form.agentEnvVars,
+      llmProxyBindings: form.llmProxyBindings,
       gitIdentityMode: form.gitIdentityMode,
       localGitIdentity: form.localGitIdentity,
       gitUserName: form.gitUserName,

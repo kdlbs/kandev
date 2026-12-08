@@ -68,6 +68,7 @@ func (s *Service) handleAgentRunning(ctx context.Context, data watcher.AgentEven
 			zap.String("task_id", data.TaskID))
 		return
 	}
+	s.repairDeferredBackgroundWork(ctx, data.SessionID, data.AgentExecutionID)
 
 	// agent.running fires whenever the agent process starts running — including
 	// the boot of a silent resume after a backend restart (session/new fallback
@@ -519,6 +520,7 @@ func (s *Service) handleAgentBootReady(ctx context.Context, data watcher.AgentEv
 			zap.String("task_id", data.TaskID))
 		return
 	}
+	s.repairDeferredBackgroundWork(ctx, data.SessionID, data.AgentExecutionID)
 
 	if s.isSessionResetInProgress(data.SessionID) {
 		s.logger.Debug("ignoring agent.boot_ready while session reset is in progress",
@@ -887,6 +889,7 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 			zap.String("task_id", data.TaskID))
 		return
 	}
+	s.repairDeferredBackgroundWork(ctx, data.SessionID, data.AgentExecutionID)
 	// A passthrough queue entry requiring the executor path (a lifecycle
 	// reservation or an attachment-bearing ordinary entry) cannot be executed
 	// while this ready handler holds the per-session guard: executeQueuedMessage
@@ -3923,6 +3926,12 @@ func (s *Service) handleRecoverableFailureLockedState(
 		zap.String("session_id", data.SessionID),
 		zap.String("error", data.ErrorMessage))
 
+	if isAuthenticationRecoveryFailure(data) && data.AgentExecutionID != "" {
+		if err := s.executor.RejectCopilotAppGrant(ctx, data.AgentExecutionID); err != nil {
+			s.logger.Warn("failed to record Copilot App grant rejection",
+				zap.String("execution_id", data.AgentExecutionID), zap.Error(err))
+		}
+	}
 	failedTurnID, turnSettled := s.settleRecoverableFailedTurn(ctx, data)
 	if !completionFollowUp {
 		s.reconcileCIAutoFixTurnBeforeCompletion(ctx, data.TaskID, data.SessionID, "")

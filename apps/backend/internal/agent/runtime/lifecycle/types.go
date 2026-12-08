@@ -37,7 +37,8 @@ const AgentCtlPort = ports.AgentCtl
 
 // AgentExecution represents a running agent execution
 type AgentExecution struct {
-	builtinMCPMu sync.Mutex
+	builtinMCPMu   sync.Mutex
+	copilotGrantMu sync.Mutex
 	// registrationSettled closes after this newly created execution is either
 	// persisted as the session's current runtime or rolled back.
 	registrationSettled     chan struct{}
@@ -136,6 +137,14 @@ type AgentExecution struct {
 	// ManagedRuntimeOwnerUserID is the authenticated application owner of this
 	// launch. It scopes reusable repairs without entering child environment.
 	ManagedRuntimeOwnerUserID string
+	// LaunchActorUserID is the authenticated actor captured at launch admission.
+	// It is empty for background launches that have no delegated actor.
+	LaunchActorUserID    string
+	LaunchActorSynthetic bool
+	// CopilotAppGrantID is the saved-profile opt-in reference. It is runtime-only
+	// and never part of child or installer environment.
+	CopilotAppGrantID         string
+	copilotAppGrantRevision   int64
 	AuthPolicy                *acpcompat.AuthPolicy
 	ContainerID               string
 	ContainerIP               string   // IP address of the container for agentctl communication
@@ -1864,6 +1873,12 @@ type LaunchRequest struct {
 	// ManagedRuntimeOwnerUserID is the authenticated application owner of this
 	// launch. It scopes reusable repairs without entering child environment.
 	ManagedRuntimeOwnerUserID string
+	// LaunchActorUserID is the authenticated actor that initiated this launch.
+	LaunchActorUserID    string
+	LaunchActorSynthetic bool
+	// CopilotAppGrantID is the saved-profile grant selection. It is never child
+	// environment and is resolved only at the final start boundary.
+	CopilotAppGrantID string
 	// EnvironmentFinalized marks the immutable effective snapshot passed to the
 	// runtime. Later lifecycle steps must not merge profile or credential values
 	// over this snapshot.

@@ -238,7 +238,7 @@
   "ioLoadHelp": "Àvēŕàĝē ńũḿƀēŕ ōƒ ţàśķś ŕũńńĩńĝ ōŕ ŵàĩţĩńĝ ƒōŕ ĆƤŨ ďũŕĩńĝ ţĥē ĺàśţ ḿĩńũţē. Ćōḿƥàŕē ţĥĩś vàĺũē ŵĩţĥ ţĥē ĥōśţ'ś ĆƤŨ ćōŕē ćōũńţ.",
   "issuesNeedAttention_one": "{{count}} ĩśśũē ńēēďś ŷōũŕ àţţēńţĩōń",
   "issuesNeedAttention_other": "{{count}} ĩśśũēś ńēēď ŷōũŕ àţţēńţĩōń",
-  "jobStateCancelled": "Ĉàńćēĺĺēď",
+  "jobStateCancelled": "Ćàńćēĺĺēď",
   "jobStateDone": "Ďōńē",
   "jobStateFailed": "Ƒàĩĺēď",
   "jobStateQueued": "Qũēũēď",

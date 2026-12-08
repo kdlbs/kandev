@@ -686,6 +686,15 @@ func startAgentInfrastructure(
 		restoreCleanups = append(restoreCleanups, stop)
 		return stop
 	}
+	if services.CredentialRefresh != nil {
+		// Registered before the pollers so restore quiesce drains admitted
+		// exchanges last, after every refresh producer has stopped.
+		addRuntimeCleanup(func() error {
+			closeCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			return services.CredentialRefresh.Close(closeCtx)
+		})
+	}
 	userSecretStore := secrets.NewUserVisibleStore(repos.Secrets)
 	mcpScopeResolver := mcpscope.NewResolver(
 		repos.Task,
@@ -731,6 +740,9 @@ func startAgentInfrastructure(
 	}
 	lifecycleMgr.SetExecutionPolicy(services.ExecutionPolicy)
 	lifecycleMgr.SetAgentDeliveryRepository(repos.Task)
+	if services.GitHub != nil {
+		lifecycleMgr.SetCopilotAppGrantResolver(copilotAppGrantResolverAdapter{github: services.GitHub})
+	}
 	if services.DynamicProfileResolver != nil {
 		lifecycleMgr.SetResourceCircuitKeyResolver(services.DynamicProfileResolver.ResourceCircuitKeyForProfile)
 	}
@@ -782,6 +794,7 @@ func startAgentInfrastructure(
 	// the handler, and the SSR terminal-list routes call CheckTaskAccess /
 	// CheckEnvironmentAccess / CheckTaskEnvironmentAccess in a route guard.
 	wireLifecycleAccessCheckers(lifecycleMgr, services.Task)
+	wireExternalAgentTokenAccess(services.Auth, services.Task)
 	wireExecutorAdmission(services.Auth, services.Task, lifecycleMgr)
 	// Automation credential checks use the same profile and repository readers
 	// as lifecycle environment construction.
@@ -790,6 +803,9 @@ func startAgentInfrastructure(
 		lifecycleMgr.SetLLMProxyBroker, lifecycleMgr.VerifyLLMProxyGeneration,
 		repos.Task, userSecretStore, cfg.LLMProxy, log,
 	)
+	if services.CredentialRefresh != nil && services.LLMProxyBroker != nil {
+		services.CredentialRefresh.SetRecorder(services.LLMProxyBroker.Metrics())
+	}
 	if services.GitHub != nil {
 		services.GitHub.SetExecutorContext(services.Task.PrepareAutonomousExecutor)
 	}
