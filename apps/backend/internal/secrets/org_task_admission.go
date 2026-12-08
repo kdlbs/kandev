@@ -13,6 +13,10 @@ func (s *Service) AuthorizeOrgSecretTaskUse(ctx context.Context, taskID, userID,
 	if err != nil {
 		return err
 	}
+	return s.authorizeOrgSecretTaskUses(ctx, uses, userID, workspaceID)
+}
+
+func (s *Service) authorizeOrgSecretTaskUses(ctx context.Context, uses []*SharedSecretUse, userID, workspaceID string) error {
 	checked := make(map[string]bool)
 	for _, use := range uses {
 		if use == nil || use.OwnerKind != OwnerKindOrg || checked[use.SecretID] {
@@ -36,4 +40,21 @@ func (s *Service) AuthorizeOrgSecretTaskUse(ctx context.Context, taskID, userID,
 		checked[use.SecretID] = true
 	}
 	return nil
+}
+
+// AuthorizeTaskSecretUse checks Shared ownership rules and current Org policy
+// from one task-use history snapshot.
+func (s *Service) AuthorizeTaskSecretUse(ctx context.Context, taskID, userID, workspaceID string) error {
+	shared := s.sharedStore()
+	if shared == nil {
+		return nil
+	}
+	uses, err := shared.SharedSecretUsesForTask(ctx, taskID)
+	if err != nil {
+		return err
+	}
+	if err = s.authorizeSharedSecretTaskUses(ctx, uses, userID); err != nil {
+		return err
+	}
+	return s.authorizeOrgSecretTaskUses(ctx, uses, userID, workspaceID)
 }

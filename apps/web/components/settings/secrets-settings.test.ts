@@ -342,9 +342,43 @@ describe("org secret management requests", () => {
       {
         name: secret.name,
         value: ROTATED_VALUE,
+      },
+      { cache: "no-store" },
+    );
+  });
+
+  it("does not restore a stale org policy during a value-only rotation", async () => {
+    const broadPolicy = {
+      ...secret,
+      owner_kind: "org" as const,
+      access_policy: "selected_workspaces" as const,
+      allowed_workspace_ids: ["reachable", "other"],
+    };
+    const view = renderHook(() => {
+      const state = useSecretsState("global");
+      return { state, actions: useSecretsActions(state) };
+    });
+    act(() => view.result.current.actions.startEditing(broadPolicy));
+    mocks.items = [
+      {
+        ...broadPolicy,
         access_policy: "selected_workspaces",
         allowed_workspace_ids: ["reachable"],
       },
+    ];
+    view.rerender();
+    act(() =>
+      view.result.current.state.setFormState((state) => ({
+        ...state,
+        value: ROTATED_VALUE,
+      })),
+    );
+
+    await act(async () => view.result.current.actions.handleUpdate());
+
+    expect(mocks.updateSecret).toHaveBeenCalledWith(
+      secret.id,
+      { name: secret.name, value: ROTATED_VALUE },
       { cache: "no-store" },
     );
   });
@@ -378,7 +412,6 @@ describe("org default-policy update payloads", () => {
         {
           name: "Renamed org credential",
           value: ROTATED_VALUE,
-          access_policy: accessPolicy,
         },
         { cache: "no-store" },
       );
@@ -409,6 +442,34 @@ describe("org default-policy update payloads", () => {
     expect(mocks.updateSecret).toHaveBeenCalledWith(
       secret.id,
       { name: secret.name, access_policy: "org" },
+      { cache: "no-store" },
+    );
+  });
+
+  it("sends an empty allowlist when enabling selected-workspace policy", async () => {
+    const view = renderHook(() => {
+      const state = useSecretsState("global");
+      return { state, actions: useSecretsActions(state) };
+    });
+    act(() =>
+      view.result.current.actions.startEditing({
+        ...secret,
+        owner_kind: "org",
+        access_policy: "admins_only",
+      }),
+    );
+    act(() =>
+      view.result.current.state.setFormState((state) => ({
+        ...state,
+        accessPolicy: "selected_workspaces",
+      })),
+    );
+
+    await act(async () => view.result.current.actions.handleUpdate());
+
+    expect(mocks.updateSecret).toHaveBeenCalledWith(
+      secret.id,
+      { name: secret.name, access_policy: "selected_workspaces", allowed_workspace_ids: [] },
       { cache: "no-store" },
     );
   });

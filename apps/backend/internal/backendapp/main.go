@@ -3380,7 +3380,7 @@ func buildHTTPServer(
 	if lifecycleMgr != nil {
 		lifecycleMgr.SetSecretRuntimeResolver(secretsSvc)
 	}
-	services.Task.SetSharedSecretUseChecker(secretsSvc.AuthorizeSharedSecretTaskUse)
+	services.Task.SetTaskSecretUseChecker(secretsSvc.AuthorizeTaskSecretUse)
 	if services.Automation != nil && services.Automation.Service != nil {
 		services.Automation.Service.SetSharedSecretEligibility(secretsSvc.SharedSecretUsable)
 		services.Automation.Service.SetSharedSecretUseRecorder(secretsSvc.RecordGrantedSharedSecretUse)

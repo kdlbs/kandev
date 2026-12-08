@@ -102,6 +102,17 @@ func TestCatalogValidatesOnlyChangedSecretReferences(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unchanged unavailable binding: %v", err)
 	}
+	changedURL := MCPServerConfiguration{URL: "https://different.example.test"}
+	if _, err = service.Update(ctx, UpdateDefinitionInput{WorkspaceID: definition.WorkspaceID, ID: definition.ID, ExpectedRevision: 2, Configuration: &changedURL}); !errors.Is(err, ErrMCPInvalidDefinition) {
+		t.Fatalf("changed delivery destination error = %v", err)
+	}
+	stored, err := service.Get(ctx, definition.WorkspaceID, definition.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.Revision != 2 || stored.Configuration.URL != definition.Configuration.URL {
+		t.Fatalf("denied destination change modified definition: %#v", stored)
+	}
 	changed := []MCPSecretBinding{{InputName: "X-Token", SecretID: "visible"}}
 	if _, err = service.Update(ctx, UpdateDefinitionInput{WorkspaceID: definition.WorkspaceID, ID: definition.ID, ExpectedRevision: 2, SecretBindings: &changed}); !errors.Is(err, ErrMCPInvalidDefinition) {
 		t.Fatalf("changed unavailable binding error = %v", err)

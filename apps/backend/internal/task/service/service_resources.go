@@ -1501,7 +1501,6 @@ func (s *Service) UpdateRepository(ctx context.Context, id string, req *UpdateRe
 		if err != nil {
 			return nil, err
 		}
-		repository.SecretBindings = replacement
 	}
 	if req.SecretBindings != nil {
 		mutator, ok := s.repoEntities.(taskrepo.RepositorySecretBindingMutator)
@@ -1509,15 +1508,6 @@ func (s *Service) UpdateRepository(ctx context.Context, id string, req *UpdateRe
 			return nil, fmt.Errorf("%w: repository secret bindings are unavailable", ErrInvalidRepositorySettings)
 		}
 		expected := req.ExpectedUpdatedAt
-		if expected == nil {
-			for _, binding := range replacement {
-				if secrets.IsOrgSecretID(binding.SecretID) {
-					version := repository.UpdatedAt
-					expected = &version
-					break
-				}
-			}
-		}
 		var updateErr error
 		if expected != nil {
 			exact, exactOK := s.repoEntities.(exactRepositoryUpdater)
@@ -1535,6 +1525,7 @@ func (s *Service) UpdateRepository(ctx context.Context, id string, req *UpdateRe
 			s.logger.Error("failed to update repository", zap.String("repository_id", id), zap.Error(updateErr))
 			return nil, updateErr
 		}
+		repository.SecretBindings = replacement
 	} else if req.ExpectedUpdatedAt != nil {
 		updater, ok := s.repoEntities.(exactRepositoryUpdater)
 		if !ok {

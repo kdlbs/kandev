@@ -352,6 +352,14 @@ func (s *Service) AuthorizeSharedSecretTaskUse(ctx context.Context, taskID, user
 	if err != nil {
 		return err
 	}
+	return s.authorizeSharedSecretTaskUses(ctx, uses, userID)
+}
+
+func (s *Service) authorizeSharedSecretTaskUses(ctx context.Context, uses []*SharedSecretUse, userID string) error {
+	shared := s.sharedStore()
+	if shared == nil {
+		return nil
+	}
 	bySecret := make(map[string][]*SharedSecretUse)
 	for _, use := range uses {
 		if use != nil && use.SecretID != "" && use.OwnerKind != OwnerKindOrg {
