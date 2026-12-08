@@ -57,9 +57,10 @@ same-sender messages must fold (AC-UI-MESSAGE-QUEUE-AUTO-SORT-MERGE-001.6 and
 
 ## Risks and exclusions
 
-- A merged entry keeps only the target's `send_operation_id`. Each operation
-  record's `queued_entry_id` still names the surviving entry, and nothing reads
-  the metadata key back.
+- A merged entry keeps only the target's `send_operation_id`. Admission returns
+  the target, so an admission fold's operation record still names the surviving
+  entry. Later compaction can remove an entry without retargeting historical
+  operation records, and nothing reads the metadata key back.
 - Out of scope: entries queued at the turn-capacity limit carry
   `durable_transcript_message_id` and stay non-mergeable by design, because
   their transcript message already exists.
@@ -77,3 +78,6 @@ Implemented `models.MetaKeySendOperationID` exclusion in
 extended `TestCompactionFoldMatchesSingleAutoMerge` with a
 `send_operation_id` case that asserts the fold keeps the target's identity.
 All work-order verification commands pass, including the race run and lint.
+Review remediation clarified that later compaction does not retarget historical
+operation receipts and made each verification command root-independent; docs
+validation passes.

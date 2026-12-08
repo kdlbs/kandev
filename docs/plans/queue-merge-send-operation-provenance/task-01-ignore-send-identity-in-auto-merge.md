@@ -61,8 +61,8 @@ New file
 ## Commands
 
 ```bash
-cd apps/backend && go test -trimpath -race ./internal/orchestrator/messagequeue/... -count=1
-cd apps/backend && go test -trimpath ./internal/mcp/handlers/... ./internal/backendapp/... -count=1
+(cd apps/backend && go test -trimpath -race ./internal/orchestrator/messagequeue/... -count=1)
+(cd apps/backend && go test -trimpath ./internal/mcp/handlers/... ./internal/backendapp/... -count=1)
 bash scripts/lint-go-changed apps/backend/internal/orchestrator/messagequeue/auto_merge.go apps/backend/internal/orchestrator/messagequeue/auto_merge_send_operation_test.go
 ```
 
@@ -92,3 +92,6 @@ folds A1 (`op-1`) and A2 (`op-2`) and asserts the survivor keeps `op-1`.
 Verification: `go test -trimpath -race ./internal/orchestrator/messagequeue/... -count=1`,
 `go test -trimpath ./internal/mcp/handlers/... ./internal/backendapp/... -count=1`,
 and `bash scripts/lint-go-changed ...` all pass.
+
+Review remediation clarified that later compaction does not retarget historical
+operation receipts, and each verification command now roots itself.

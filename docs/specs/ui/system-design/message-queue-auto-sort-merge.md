@@ -133,9 +133,10 @@ admission rather than describe the message: entity references, context files,
 `send_operation_id` (`models.MetaKeySendOperationID`). Each send carries a
 distinct `send_operation_id` when the caller supplies `operation_id`, so
 comparing it would make every identified same-sender message incompatible.
-A fold keeps the target's `send_operation_id`. Each operation record's
-`queued_entry_id` names the surviving entry because admission returns the
-target, so the record remains the per-operation link.
+A fold keeps the target's `send_operation_id`. Admission returns the target, so
+a record created by an admission fold names the surviving entry. A later
+compaction pass can fold an entry without retargeting historical operation
+records, so their `queued_entry_id` may name an entry that compaction removed.
 
 ## Compaction pass
 
