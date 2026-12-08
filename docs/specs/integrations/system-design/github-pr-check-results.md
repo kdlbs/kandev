@@ -198,23 +198,26 @@ carries a positive `failure_records` count, and that count is not greater than
 the stored count. Only rollup samples can be covered; a detailed failure always
 replaces older evidence, including when it counts the same failures. A covered
 rollup failure adds no failure evidence, so the stored display stays and no
-event is published. Failures accumulate per head, so a new failing record
-raises the count and the failure is no longer covered. A rollup failure without
-a count, including every GitHub Enterprise read that omits the bounded
-counters, is never covered: it is persisted as before.
+event is published. This is the storage boundary's preservation rule for rollup
+evidence that reaches it without an escalation, such as a capped cycle or a
+failed read. Failures accumulate per head, so a new failing record raises the
+count. A rollup failure without a count, including every GitHub Enterprise read
+that omits the bounded counters, is never covered: it is persisted as before.
 
-An uncovered rollup failure on a watched PR escalates before it is persisted.
-The numbered batch phase runs the existing full status read for that watch
-(`checkPRWatchWithClient`, with the shared Actions cache) and persists the
-selected result. Only failures with a positive counter-derived count escalate;
-an unknown count is persisted without a read. At most
-`maxBatchedFailureEscalations` PRs escalate per workspace cycle. A watch, head,
-and failure count escalate once: a completed escalation holds for one hour, a
-failed or deferred attempt retries after `PRSyncFreshnessWindow`. A higher
-failure count is a new observation and escalates again. A completed escalation
-also keeps its selected display when the same rollup count returns, even when
-the selection legitimately counted fewer records after provider-level
-deduplication. When escalation is skipped or fails, the rollup failure is
+A rollup failure with a positive counter-derived count validates the selection
+once for its watch, head, and count before it is persisted. The count comparison
+does not replace that validation because a new failure can replace a superseded
+one without changing the count. The numbered batch phase runs the existing full
+status read for that watch (`checkPRWatchWithClient`, with the shared Actions
+cache) and copies the selected check evidence onto the batch status, preserving
+fields the read does not observe such as the merge-queue entry. Only failures
+with a positive count escalate; an unknown count is persisted without a read. At
+most `maxBatchedFailureEscalations` PRs escalate per workspace cycle. A
+completed read settles that watch, head, and count for one hour, so identical
+later rollups reuse the selected display even when the selection legitimately
+counted fewer records after provider-level deduplication. A failed or deferred
+attempt retries after `PRSyncFreshnessWindow`, and a higher failure count
+validates again. When escalation is skipped or fails, the rollup failure is
 persisted as before. Missing evidence never erases a failure. Provider
 `checks_state` and merge and automation eligibility are unchanged.
 

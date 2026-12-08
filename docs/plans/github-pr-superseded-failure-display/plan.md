@@ -63,12 +63,14 @@ the fold of the scroll body.
    it. Only a positive counter-derived rollup count can be covered; a detailed
    failure always wins, and a failure without counters is persisted without
    escalation.
-2. An uncovered rollup failure on a watched PR escalates to the existing full
-   status read before it is persisted. Escalation is bounded per cycle and
-   throttled per watch, head, and failure count: a completed read holds for one
-   hour and keeps its selected display when the same count returns, while a
-   failed read retries after the freshness window. If it fails, the rollup
-   failure is persisted, as now.
+2. A rollup failure with a positive count validates the selected evidence once
+   per watch, head, and failure count, including when the count is not greater
+   than the stored sample, because a new failure can replace a superseded one
+   without changing the count. The read copies selected check evidence onto the
+   batch status so merge-queue observations survive. Escalation is bounded per
+   cycle; a completed read settles the count for one hour, while a failed read
+   retries after the freshness window. If it fails, the rollup failure is
+   persisted, as now.
 3. The popover renders `PRMergeButton` in a fixed action row outside the
    scroll body.
 
@@ -115,12 +117,12 @@ cd apps/web && pnpm run typecheck && pnpm run lint
 
 ## Risks and exclusions
 
-- The escalation adds REST reads only for uncovered failures with a known
-  count. Coverage converges after one selected read per head and failure count;
-  a completed read is held for one hour.
+- The escalation adds one REST read per new head and failure count; a completed
+  read is held for one hour. The storage boundary still preserves a settled
+  selected display when a rollup sample arrives without escalation.
 - A rollup failure without counters is persisted without a read, so it cannot
   erase a selected failure or escalate repeatedly.
-- An overflowing PR (above the per-cycle cap) shows rollup failure until a
+- An overflowing PR (above the per-cycle cap) shows stored evidence until a
   later cycle or hover, which is the current behavior.
 - `checks_total`/`checks_passing` drift between batch and selected paths is
   out of scope.

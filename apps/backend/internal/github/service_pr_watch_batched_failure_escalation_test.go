@@ -8,16 +8,16 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
-
-	"github.com/kandev/kandev/internal/events"
-	"github.com/kandev/kandev/internal/events/bus"
 )
 
 type escalationBatchPR struct {
-	Number int
-	Head   string
-	Branch string
-	Title  string
+	Number             int
+	Head               string
+	Branch             string
+	Title              string
+	MergeQueueID       string
+	MergeQueuePosition *int
+	MergeQueueEstimate *int
 }
 
 // escalationBatchResponse builds one numbered-phase response whose rollup
@@ -48,7 +48,7 @@ func escalationBatchResponseWithCounts(t *testing.T, failures *int, prs []escala
 	}
 	aliases := make(map[string]any, len(prs))
 	for index, pr := range prs {
-		aliases[fmt.Sprintf("pr%d", index)] = map[string]any{
+		node := map[string]any{
 			"state": "OPEN", "title": pr.Title, "url": fmt.Sprintf("https://github.com/acme/widget/pull/%d", pr.Number),
 			"headRefName": pr.Branch, "baseRefName": "main", "headRefOid": pr.Head,
 			"author":         map[string]any{"login": "alice"},
@@ -63,6 +63,14 @@ func escalationBatchResponseWithCounts(t *testing.T, failures *int, prs []escala
 				},
 			}}},
 		}
+		if pr.MergeQueueID != "" {
+			node["mergeQueueEntry"] = map[string]any{
+				"id": pr.MergeQueueID, "state": "QUEUED", "position": pr.MergeQueuePosition,
+				"estimatedTimeToMerge": pr.MergeQueueEstimate,
+				"headCommit":           map[string]any{"oid": pr.Head},
+			}
+		}
+		aliases[fmt.Sprintf("pr%d", index)] = node
 	}
 	encoded, err := json.Marshal(map[string]any{
 		"data": map[string]any{"repo0": aliases},
@@ -109,72 +117,108 @@ func seedEscalationWatch(
 	return watch
 }
 
-func subscribeTaskPRUpdates(t *testing.T, service *Service) <-chan *TaskPR {
-	t.Helper()
-	updates := make(chan *TaskPR, 16)
-	subscription, err := service.eventBus.Subscribe(events.GitHubTaskPRUpdated, func(_ context.Context, event *bus.Event) error {
-		if taskPR, ok := event.Data.(*TaskPR); ok {
-			updates <- taskPR
+func TestBatchedFailureEscalationSettlesIdenticalRollup(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		_, service, client, store := setupBatchedPollerTest(t)
+		ctx := context.Background()
+		pr, checks, runs := supersededFailureFixture()
+		client.AddPR(pr)
+		client.ReplaceCheckRuns(pr.RepoOwner, pr.RepoName, pr.HeadSHA, checks)
+		client.ReplaceWorkflowRuns(pr.RepoOwner, pr.RepoName, pr.HeadSHA, runs)
+		storedAt := time.Now().UTC().Add(-time.Minute)
+		watch := seedEscalationWatch(t, store, "settled", pr.Number, pr.HeadBranch, pr.HeadSHA, &TaskPR{
+			PRTitle: "Escalation PR", ChecksState: checkConclusionFail,
+			CheckSummary: &CheckSummary{
+				HeadSHA: pr.HeadSHA, Observed: 3, Skipped: 0,
+				Display: &CheckDisplayObservation{
+					State: checkStatusSuccess, ObservedAt: storedAt,
+					Source: checkDisplaySourceSelected, FailureRecords: 2,
+				},
+			},
+		})
+		entry := []escalationBatchPR{
+			{Number: pr.Number, Head: pr.HeadSHA, Branch: pr.HeadBranch, Title: "Escalation PR"},
 		}
-		return nil
+		client.prResponses = []string{
+			escalationBatchResponse(t, 2, entry),
+			escalationBatchResponse(t, 2, entry),
+		}
+
+		// The first rollup failure for this head and count validates the
+		// selection once, even though its count matches the stored sample.
+		if _, err := service.SyncWorkspaceWatchesBatched(ctx, testWorkspaceID, []*PRWatch{watch}); err != nil {
+			t.Fatalf("first sync: %v", err)
+		}
+		if client.statusCalls != 1 {
+			t.Fatalf("GetPRStatus calls = %d, want the settling read", client.statusCalls)
+		}
+		time.Sleep(time.Minute)
+		if _, err := service.SyncWorkspaceWatchesBatched(ctx, testWorkspaceID, []*PRWatch{watch}); err != nil {
+			t.Fatalf("second sync: %v", err)
+		}
+		if client.statusCalls != 1 {
+			t.Fatalf("GetPRStatus calls after identical rollup = %d, want the settled count reused", client.statusCalls)
+		}
+		got, err := store.GetTaskPR(ctx, watch.TaskID)
+		if err != nil || got == nil {
+			t.Fatalf("get task PR: err=%v pr=%v", err, got)
+		}
+		if got.CheckSummary == nil || got.CheckSummary.Display == nil ||
+			got.CheckSummary.Display.State != checkStatusSuccess ||
+			got.CheckSummary.Display.Source != checkDisplaySourceSelected ||
+			got.CheckSummary.Display.FailureRecords != 2 {
+			t.Fatalf("stored display = %#v, want the selected success retained", got.CheckSummary)
+		}
 	})
-	if err != nil {
-		t.Fatalf("subscribe to task PR updates: %v", err)
-	}
-	t.Cleanup(func() { _ = subscription.Unsubscribe() })
-	return updates
 }
 
-func TestBatchedFailureEscalationCoveredRollupKeepsSelection(t *testing.T) {
+func TestBatchedFailureEscalationChecksSameCountNewFailure(t *testing.T) {
 	_, service, client, store := setupBatchedPollerTest(t)
 	ctx := context.Background()
+	client.AddPR(&PR{
+		Number: 42, State: prStateOpen, HeadSHA: "head-a", HeadBranch: "feat",
+		BaseBranch: "main", RepoOwner: "acme", RepoName: "widget", Title: "Escalation PR",
+	})
+	client.ReplaceCheckRuns("acme", "widget", "head-a", []CheckRun{{
+		Name: "new-failure", Source: checkSourceCheckRun,
+		Status: checkStatusCompleted, Conclusion: checkConclusionFail,
+	}})
 	storedAt := time.Now().UTC().Add(-time.Minute)
-	watch := seedEscalationWatch(t, store, "covered", 42, "feat", "head-a", &TaskPR{
+	watch := seedEscalationWatch(t, store, "same-count", 42, "feat", "head-a", &TaskPR{
 		PRTitle: "Escalation PR", ChecksState: checkConclusionFail,
 		CheckSummary: &CheckSummary{
-			HeadSHA: "head-a", Observed: 3, Skipped: 0,
+			HeadSHA: "head-a", Observed: 2, Skipped: 0,
 			Display: &CheckDisplayObservation{
 				State: checkStatusSuccess, ObservedAt: storedAt,
-				Source: checkDisplaySourceSelected, FailureRecords: 2,
+				Source: checkDisplaySourceSelected, FailureRecords: 1,
 			},
 		},
 	})
+	entry := []escalationBatchPR{
+		{Number: 42, Head: "head-a", Branch: "feat", Title: "Escalation PR"},
+	}
 	client.prResponses = []string{
-		escalationBatchResponse(t, 2, []escalationBatchPR{
-			{Number: 42, Head: "head-a", Branch: "feat", Title: "Escalation PR"},
-		}),
-		escalationBatchResponse(t, 2, []escalationBatchPR{
-			{Number: 42, Head: "head-a", Branch: "feat", Title: "Escalation PR"},
-		}),
+		escalationBatchResponse(t, 1, entry),
+		escalationBatchResponse(t, 1, entry),
 	}
-	if _, err := service.SyncWorkspaceWatchesBatched(ctx, testWorkspaceID, []*PRWatch{watch}); err != nil {
-		t.Fatalf("baseline sync: %v", err)
-	}
-	if client.statusCalls != 0 {
-		t.Fatalf("GetPRStatus calls = %d, want 0 for a covered rollup failure", client.statusCalls)
-	}
-	updates := subscribeTaskPRUpdates(t, service)
 
+	// A new failing check can replace a superseded one without changing the
+	// rollup count. The first identical count must still be validated.
 	if _, err := service.SyncWorkspaceWatchesBatched(ctx, testWorkspaceID, []*PRWatch{watch}); err != nil {
-		t.Fatalf("sync covered rollup: %v", err)
+		t.Fatalf("first sync: %v", err)
 	}
-	if client.statusCalls != 0 {
-		t.Fatalf("GetPRStatus calls = %d, want 0 for a covered rollup failure", client.statusCalls)
+	if client.statusCalls != 1 {
+		t.Fatalf("GetPRStatus calls = %d, want a read for the same-count failure", client.statusCalls)
 	}
 	got, err := store.GetTaskPR(ctx, watch.TaskID)
 	if err != nil || got == nil {
 		t.Fatalf("get task PR: err=%v pr=%v", err, got)
 	}
 	if got.CheckSummary == nil || got.CheckSummary.Display == nil ||
-		got.CheckSummary.Display.State != checkStatusSuccess ||
+		got.CheckSummary.Display.State != checkConclusionFail ||
 		got.CheckSummary.Display.Source != checkDisplaySourceSelected ||
-		got.CheckSummary.Display.FailureRecords != 2 {
-		t.Fatalf("stored display = %#v, want the selected success retained", got.CheckSummary)
-	}
-	select {
-	case event := <-updates:
-		t.Fatalf("covered rollup published a task PR update: %+v", event)
-	default:
+		got.CheckSummary.Display.FailureRecords != 1 {
+		t.Fatalf("stored display = %#v, want the selected failure persisted", got.CheckSummary)
 	}
 }
 
@@ -434,4 +478,52 @@ func TestBatchedFailureEscalationRetriesAfterFailedRead(t *testing.T) {
 			t.Fatalf("stored display = %#v, want the selected result after retry", got.CheckSummary)
 		}
 	})
+}
+
+func TestBatchedFailureEscalationPreservesBatchMergeQueue(t *testing.T) {
+	_, service, client, store := setupBatchedPollerTest(t)
+	ctx := context.Background()
+	pr, checks, runs := supersededFailureFixture()
+	client.AddPR(pr)
+	client.ReplaceCheckRuns(pr.RepoOwner, pr.RepoName, pr.HeadSHA, checks)
+	client.ReplaceWorkflowRuns(pr.RepoOwner, pr.RepoName, pr.HeadSHA, runs)
+	watch := seedEscalationWatch(t, store, "merge-queue", pr.Number, pr.HeadBranch, pr.HeadSHA, &TaskPR{
+		PRTitle: "Escalation PR", ChecksState: checkConclusionFail,
+	})
+	position := 2
+	estimate := 300
+	client.prResponses = []string{escalationBatchResponse(t, 3, []escalationBatchPR{{
+		Number: pr.Number, Head: pr.HeadSHA, Branch: pr.HeadBranch, Title: "Escalation PR",
+		MergeQueueID: "MQE_1", MergeQueuePosition: &position, MergeQueueEstimate: &estimate,
+	}})}
+
+	if _, err := service.SyncWorkspaceWatchesBatched(ctx, testWorkspaceID, []*PRWatch{watch}); err != nil {
+		t.Fatalf("sync escalated merge-queue PR: %v", err)
+	}
+	if client.statusCalls != 1 {
+		t.Fatalf("GetPRStatus calls = %d, want one escalation", client.statusCalls)
+	}
+	got, err := store.GetTaskPR(ctx, watch.TaskID)
+	if err != nil || got == nil {
+		t.Fatalf("get task PR: err=%v pr=%v", err, got)
+	}
+	if got.MergeQueueState != "queued" || got.MergeQueueEntryID != "MQE_1" ||
+		got.MergeQueueEntryHeadSHA != pr.HeadSHA {
+		t.Fatalf("merge queue identity = %#v, want the batch entry preserved", got)
+	}
+	if got.MergeQueuePosition == nil || *got.MergeQueuePosition != position {
+		t.Fatalf("merge queue position = %v, want %d", got.MergeQueuePosition, position)
+	}
+	if got.MergeQueueEstimatedTimeToMergeSeconds == nil ||
+		*got.MergeQueueEstimatedTimeToMergeSeconds != estimate {
+		t.Fatalf(
+			"merge queue estimate = %v, want %d",
+			got.MergeQueueEstimatedTimeToMergeSeconds, estimate,
+		)
+	}
+	if got.CheckSummary == nil || got.CheckSummary.Display == nil ||
+		got.CheckSummary.Display.State != checkStatusSuccess ||
+		got.CheckSummary.Display.Source != checkDisplaySourceSelected {
+		t.Fatalf("stored display = %#v, want the selected success", got.CheckSummary)
+	}
 }

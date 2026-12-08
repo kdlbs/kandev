@@ -131,30 +131,31 @@ func preserveSettledBatchedFailureDisplay(status *PRStatus, previous *CheckDispl
 func escalatableBatchedFailure(
 	group *prWatchBatchGroup, statuses *batchedWatchStatuses,
 	budget *batchedFailureEscalationBudget,
-) (*PRWatch, string, *PRStatus) {
+) (*PRWatch, *PRStatus) {
 	if group == nil || group.representative == nil || statuses == nil ||
 		budget == nil || budget.remaining <= 0 {
-		return nil, "", nil
+		return nil, nil
 	}
 	statusKey := prStatusCacheKey(group.target.Owner, group.target.Repo, group.target.PRNumber)
 	status := statuses.byKey[statusKey]
 	if status == nil || status.PR == nil || group.representative.ID == "" ||
 		status.PR.HeadSHA == "" {
-		return nil, "", nil
+		return nil, nil
 	}
-	return group.representative, statusKey, status
+	return group.representative, status
 }
 
-// escalateBatchedFailure replaces an uncovered rollup failure with the selected
-// status of the same watch. A skipped, deferred, or failed read leaves the
+// escalateBatchedFailure replaces a rollup failure with the selected check
+// evidence of the same watch. A skipped, deferred, or failed read leaves the
 // rollup status in place, which keeps the previous behavior for that cycle.
 // A rollup failure without counters carries no usable evidence, so it is only
-// persisted and never escalates.
+// persisted and never escalates. A completed read settles the watch, head, and
+// rollup count for the success TTL, so identical rollups reuse that evidence.
 func (s *Service) escalateBatchedFailure(
 	req batchedPRWatchSync, group *prWatchBatchGroup, statuses *batchedWatchStatuses,
 	now time.Time, budget *batchedFailureEscalationBudget,
 ) {
-	watch, statusKey, status := escalatableBatchedFailure(group, statuses, budget)
+	watch, status := escalatableBatchedFailure(group, statuses, budget)
 	if status == nil {
 		return
 	}
@@ -163,13 +164,9 @@ func (s *Service) escalateBatchedFailure(
 		return
 	}
 	headSHA := status.PR.HeadSHA
-	previous := s.storedEscalationDisplay(req.ctx, watch, headSHA)
-	if coveredRollupFailure(previous, display) {
-		return
-	}
 	key := batchedFailureEscalationKey(watch.ID, headSHA, display.FailureRecords)
 	if s.batchedFailureEscalationSettled(key, now) {
-		preserveSettledBatchedFailureDisplay(status, previous)
+		preserveSettledBatchedFailureDisplay(status, s.storedEscalationDisplay(req.ctx, watch, headSHA))
 		return
 	}
 	if !s.claimBatchedFailureEscalation(key, now) || !budget.consume() {
@@ -180,7 +177,24 @@ func (s *Service) escalateBatchedFailure(
 		return
 	}
 	s.markBatchedFailureEscalationSucceeded(key, now)
-	statuses.byKey[statusKey] = selected
+	applySelectedBatchedCheckEvidence(status, selected)
+}
+
+// applySelectedBatchedCheckEvidence copies the selected check result onto the
+// batch status. The selected read does not observe merge-queue entries or
+// review-thread state, so replacing the whole status would erase fields the
+// batch just observed.
+func applySelectedBatchedCheckEvidence(target, selected *PRStatus) {
+	if target == nil || selected == nil {
+		return
+	}
+	target.ChecksState = selected.ChecksState
+	target.ChecksObservedNone = selected.ChecksObservedNone
+	target.ChecksTotal = selected.ChecksTotal
+	target.ChecksPassing = selected.ChecksPassing
+	target.CheckSummary = selected.CheckSummary
+	target.CheckDisplay = selected.CheckDisplay
+	target.ChecksPopulated = selected.ChecksPopulated
 }
 
 // storedEscalationDisplay reads the persisted same-head display sample for one
