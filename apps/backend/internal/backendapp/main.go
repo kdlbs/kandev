@@ -3346,7 +3346,18 @@ func buildHTTPServer(
 
 	secretsSvc := secrets.NewService(userSecretStore, log)
 	secretsSvc.SetAuthEnabled(func() bool { return cfg.Features.Auth })
+	secretsSvc.SetOrganizationsEnabled(func() bool { return cfg.Features.MultiTenancy })
+	secretsSvc.SetOrgIdentityResolver(services.Auth.IdentityForUser)
+	services.Task.SetOrgSecretAuthority(secretsSvc)
+	agentSettingsController.SetOrgSecretAuthority(secretsSvc)
 	secretsSvc.SetSharedSecretAuthority(sharedSecretAuthorityFor(services.Task, services.Auth))
+	secretsSvc.SetOrgSecretTaskMetadataResolver(func(ctx context.Context, id string) (string, string, error) {
+		task, err := repos.Task.GetTask(ctx, id)
+		if err != nil || task == nil {
+			return "", "", err
+		}
+		return task.WorkspaceID, task.Title, nil
+	})
 	secretsSvc.SetSharedSecretUsageEnrichers(
 		func(ctx context.Context, userID string) (string, error) {
 			user, err := repos.UserAccounts.GetUser(ctx, userID)
@@ -3369,7 +3380,7 @@ func buildHTTPServer(
 	if lifecycleMgr != nil {
 		lifecycleMgr.SetSecretRuntimeResolver(secretsSvc)
 	}
-	services.Task.SetSharedSecretUseChecker(secretsSvc.AuthorizeSharedSecretTaskUse)
+	services.Task.SetTaskSecretUseChecker(secretsSvc.AuthorizeTaskSecretUse)
 	if services.Automation != nil && services.Automation.Service != nil {
 		services.Automation.Service.SetSharedSecretEligibility(secretsSvc.SharedSecretUsable)
 		services.Automation.Service.SetSharedSecretUseRecorder(secretsSvc.RecordGrantedSharedSecretUse)
@@ -3405,7 +3416,7 @@ func buildHTTPServer(
 		}
 		return err
 	})
-	wireLLMProxyCredentialAuthorization(services.LLMProxyBroker, secretsSvc)
+	wireLLMProxyCredentialAuthorization(services.LLMProxyBroker, secretsSvc, userSecretStore)
 	if services.LLMProxyBroker != nil {
 		services.Task.SetLLMProxyRouteValidator(func(_ context.Context, routeID, authKind string) error {
 			_, _, err := services.LLMProxyBroker.Routes().Lookup(routeID, llmproxytypes.AuthKind(authKind))

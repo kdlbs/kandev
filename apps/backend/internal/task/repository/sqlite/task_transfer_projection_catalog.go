@@ -36,6 +36,7 @@ var transferWorkspaceProjections = []transferWorkspaceProjection{
 }
 
 var transferPreservationTables = []transferWorkspaceProjection{
+	{table: "shared_secret_uses", taskColumn: "task_id", identityColumn: "id", workspaceOwnership: transferWorkspaceCaptured},
 	{table: "task_plans", taskColumn: "task_id", identityColumn: "id"},
 	{table: "task_plan_revisions", taskColumn: "task_id", identityColumn: "id"},
 	{table: "task_walkthroughs", taskColumn: "task_id", identityColumn: "id"},

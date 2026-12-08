@@ -133,15 +133,17 @@ When an automation is enabled, **Save** checks that its known agent-profile, exe
 
 Credential choices apply to automation-history runs that create a new task, use fixed agent and executor profiles, and start from a manual or scheduled trigger. Task-based webhook and provider-event runs keep checking their existing references. Continued-task runs and managed-conversation delivery do not use these choice controls.
 
-For a supported secret-backed environment field on a shared agent or executor profile, the automation creator can choose one of their own Global secrets beside that field. This binding applies only to that automation and does not edit the shared profile. The resolved value is available to the agent and commands in the run environment. Portable exports omit personal bindings and import as disabled automations for review.
+For a supported secret-backed environment field on a shared agent or executor profile, the automation creator can choose one of their own Global secrets beside that field. This binding applies only to that automation and does not edit the shared profile. The resolved value is available to the agent and commands in the run environment. Portable exports omit personal bindings and import as disabled automations for review. This also applies when the profile default is an Org secret. Changing that default to a different secret ID invalidates the saved override until the creator explicitly repairs or removes it; rotating the same ID preserves it. Provider API-key and MCP fields gain no personal override option.
 
 A personal Workspace secret already bound to a selected repository needs owner approval before an automation creator can use it. The current workspace owner can grant that exact secret at that repository field on one saved automation, if the owner also owns the secret. The approval applies to that automation's fixed creator; another automation needs its own grant. Revoking approval blocks future starts, retries, prompts, and runtime attachments. A process that already received the value keeps it until it stops. Portable exports omit grants. See [Team Access](team-access.md#what-stays-with-the-owner) and [Executor profiles](executors.md#automation-credential-bindings).
 
 A **Shared** secret in a repository or selected MCP needs no per-automation approval when the creator is eligible under its use policy. The editor shows that the field is available through the policy. Under **Workspace owner only**, a manager can grant an existing repository binding to one automation like a personal Workspace secret. MCP inputs have no per-automation grant in this release. When the creator is not eligible, the editor names the affected repository/key or MCP/input as unavailable, and a launch records one failed run. Use implies read access; see [Shared secrets](team-access.md#shared-secrets).
 
+An Org-backed reference needs no per-automation grant when the creator qualifies under its current policy. Repository grants do not authorize Org secrets. Unattended launches recheck the creator, tenant, and actual target workspace; see [Org secrets](team-access.md#org-secrets).
+
 ### Shared credentials for workspace MCPs
 
-A workspace manager can bind a Shared secret directly to a remote MCP header or a local MCP environment input. Select the definition for the task, profile, or automation in its workspace. No repository is required to deliver that MCP credential. The creator still needs separately usable agent and executor credentials.
+A workspace manager can bind a Shared or eligible Org secret directly to a remote MCP header or a local MCP environment input. Select the definition for the task, profile, or automation in its workspace. No repository is required to deliver that MCP credential. The creator still needs separately usable agent and executor credentials.
 
 An effective MCP binding that cannot resolve blocks startup or the requested reconfiguration. Kandev records Shared credential use before releasing its value; a storage failure also blocks delivery. This replaces the previous behavior of omitting a server with an unavailable personal credential. Existing successful personal references keep their IDs and ownership.
 
@@ -437,7 +439,7 @@ The same data is available directly over REST for scripting: `GET /api/v1/worksp
 
 Workspace MCP definitions are reusable, workspace-owned server configurations. Open **Settings > Workspaces > _workspace_ > MCP servers** to use the **Configured** and **Marketplace** views. This page manages MCP servers that Kandev delivers to agents. **External MCP** is separate and exposes Kandev's own MCP endpoint to outside clients.
 
-Add a custom definition as a remote endpoint, an exact-version managed npm package, or an existing executable. Bind secrets by workspace-secret reference. Saving a definition does not download, connect to, or start a server. Managed npm packages are materialized lazily in a Kandev-owned task-executor cache and do not change repository files or lockfiles.
+Add a custom definition as a remote endpoint, an exact-version managed npm package, or an existing executable. Bind credentials by personal, Shared, or eligible Org secret reference. Saving a definition does not download, connect to, or start a server. Managed npm packages are materialized lazily in a Kandev-owned task-executor cache and do not change repository files or lockfiles.
 
 After adding a custom or marketplace server, **Saved to _workspace_** confirms
 its name in **Configured**. Choose **Done** to leave it saved, or **Use in** to

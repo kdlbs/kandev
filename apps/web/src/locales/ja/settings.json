@@ -1580,5 +1580,18 @@
   "mcpViewDefinition": "定義を表示",
   "secretReferenceMcp": "MCP サーバー「{{name}}」({{key}})",
   "secretReferenceTypeMcp": "MCP サーバー",
-  "mcpSecretInputUnavailable": "MCP「{{server}}」の入力「{{input}}」は、このアカウントでは利用できません。"
+  "mcpSecretInputUnavailable": "MCP「{{server}}」の入力「{{input}}」は、このアカウントでは利用できません。",
+  "orgSecretOwner": "組織",
+  "orgSecretAccess": "アクセス",
+  "orgSecretAdminsOnly": "管理者のみ",
+  "orgSecretMembers": "組織のメンバー",
+  "orgSecretSelectedWorkspaces": "選択したワークスペース",
+  "orgSecretAllowedWorkspaces": "許可されたワークスペース",
+  "orgSecretSearchWorkspaces": "アクセスできるワークスペースを検索",
+  "orgSecretHiddenSelections": "現在アクセスできないワークスペースの選択は保持されます。",
+  "orgSecretExposure": "この認証情報を使用できるユーザーは、タスクの実行を通じてその値を取得できます。アクセスを拡大する前に確認してください。",
+  "orgSecretReadOnly": "読み取り専用",
+  "orgSecretLoadFailed": "シークレットの候補を読み込めませんでした。既存の参照は保持されます。",
+  "orgSecretConfirmationTitle": "認証情報へのアクセスを拡大しますか？",
+  "orgSecretConfirmationConfirm": "アクセスを確認"
 }

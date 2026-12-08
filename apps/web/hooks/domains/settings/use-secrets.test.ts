@@ -34,7 +34,7 @@ function deferred<T>() {
 }
 
 describe("filterGlobalSecrets", () => {
-  it("keeps only global entries for shared profile selectors", () => {
+  it("keeps personal global entries separate from workspace and org metadata", () => {
     expect(
       filterGlobalSecrets([
         {
@@ -50,6 +50,15 @@ describe("filterGlobalSecrets", () => {
           name: "Workspace",
           has_value: true,
           scope: "workspace",
+          created_at: "",
+          updated_at: "",
+        },
+        {
+          id: "org",
+          name: "Org",
+          has_value: true,
+          scope: "global",
+          owner_kind: "org",
           created_at: "",
           updated_at: "",
         },

@@ -1497,24 +1497,24 @@ func (s *Service) UpdateRepository(ctx context.Context, id string, req *UpdateRe
 	}
 	var replacement []models.RepositorySecretBinding
 	if req.SecretBindings != nil {
-		replacement, err = s.validateRepositorySecretBindings(ctx, repository.WorkspaceID, *req.SecretBindings)
+		replacement, err = s.validateRepositorySecretBindings(ctx, repository.WorkspaceID, *req.SecretBindings, repository.SecretBindings)
 		if err != nil {
 			return nil, err
 		}
-		repository.SecretBindings = replacement
 	}
 	if req.SecretBindings != nil {
 		mutator, ok := s.repoEntities.(taskrepo.RepositorySecretBindingMutator)
 		if !ok {
 			return nil, fmt.Errorf("%w: repository secret bindings are unavailable", ErrInvalidRepositorySettings)
 		}
+		expected := req.ExpectedUpdatedAt
 		var updateErr error
-		if req.ExpectedUpdatedAt != nil {
+		if expected != nil {
 			exact, exactOK := s.repoEntities.(exactRepositoryUpdater)
 			if !exactOK {
 				return nil, errors.New("repository update version fencing is unavailable")
 			}
-			updateErr = exact.UpdateRepositoryWithSecretBindingsIfUnchanged(ctx, repository, replacement, *req.ExpectedUpdatedAt)
+			updateErr = exact.UpdateRepositoryWithSecretBindingsIfUnchanged(ctx, repository, replacement, *expected)
 		} else {
 			updateErr = mutator.UpdateRepositoryWithSecretBindingsAndCheckoutIntent(ctx, repository, replacement, taskrepo.RepositoryCheckoutIntent{
 				DefaultBranch: req.DefaultBranch, PullBeforeWorktree: req.PullBeforeWorktree,
@@ -1525,6 +1525,7 @@ func (s *Service) UpdateRepository(ctx context.Context, id string, req *UpdateRe
 			s.logger.Error("failed to update repository", zap.String("repository_id", id), zap.Error(updateErr))
 			return nil, updateErr
 		}
+		repository.SecretBindings = replacement
 	} else if req.ExpectedUpdatedAt != nil {
 		updater, ok := s.repoEntities.(exactRepositoryUpdater)
 		if !ok {
@@ -1548,7 +1549,7 @@ func (s *Service) UpdateRepository(ctx context.Context, id string, req *UpdateRe
 }
 
 func (s *Service) validateRepositorySecretBindings(
-	ctx context.Context, workspaceID string, inputs []RepositorySecretBindingInput,
+	ctx context.Context, workspaceID string, inputs []RepositorySecretBindingInput, previous ...[]models.RepositorySecretBinding,
 ) ([]models.RepositorySecretBinding, error) {
 	if len(inputs) > maxRepositorySecretBindings {
 		return nil, fmt.Errorf("%w: at most %d secret bindings are allowed", ErrInvalidRepositorySettings, maxRepositorySecretBindings)
@@ -1560,7 +1561,6 @@ func (s *Service) validateRepositorySecretBindings(
 	if !ok {
 		return nil, fmt.Errorf("%w: secret binding validation is unavailable", ErrInvalidRepositorySettings)
 	}
-	bindingStore, _ := s.secretStore.(secrets.WorkspaceSecretBindingStore)
 	seen := make(map[string]struct{}, len(inputs))
 	bindings := make([]models.RepositorySecretBinding, 0, len(inputs))
 	for _, input := range inputs {
@@ -1577,18 +1577,28 @@ func (s *Service) validateRepositorySecretBindings(
 		if secretID == "" {
 			return nil, fmt.Errorf("%w: secret binding reference is required", ErrInvalidRepositorySettings)
 		}
-		var lookupErr error
-		if bindingStore != nil {
-			_, lookupErr = bindingStore.GetBindableForWorkspace(ctx, secretID, workspaceID)
-		} else {
-			_, lookupErr = catalog.GetForWorkspace(ctx, secretID, workspaceID)
-		}
+		lookupErr := s.repositorySecretReference(ctx, catalog, workspaceID, key, secretID, previous)
 		if lookupErr != nil {
 			return nil, fmt.Errorf("%w: secret binding reference is not available", ErrInvalidRepositorySettings)
 		}
 		bindings = append(bindings, models.RepositorySecretBinding{Key: key, SecretID: secretID})
 	}
 	return bindings, nil
+}
+
+func (s *Service) repositorySecretReference(ctx context.Context, catalog secrets.ScopedSecretStore, workspaceID, key, secretID string, previous [][]models.RepositorySecretBinding) error {
+	if secrets.IsOrgSecretID(secretID) {
+		if unchangedOrgRepositoryReference(previous, key, secretID) {
+			return nil
+		}
+		return s.validateOrgRepositoryBinding(ctx, secretID, workspaceID)
+	}
+	if bindings, ok := s.secretStore.(secrets.WorkspaceSecretBindingStore); ok {
+		_, err := bindings.GetBindableForWorkspace(ctx, secretID, workspaceID)
+		return err
+	}
+	_, err := catalog.GetForWorkspace(ctx, secretID, workspaceID)
+	return err
 }
 
 func canonicalRepositoryLocalPath(localPath string) (string, error) {
@@ -2354,6 +2364,9 @@ func (s *Service) CreateExecutorProfile(ctx context.Context, req *CreateExecutor
 			return nil, err
 		}
 	}
+	if err := s.validateOrgExecutorConfigReferences(ctx, req.Config, nil); err != nil {
+		return nil, err
+	}
 	if executor.Type == models.ExecutorTypePluginRemote {
 		return s.createPluginExecutorProfile(ctx, executor, req)
 	}
@@ -2433,6 +2446,9 @@ func (s *Service) UpdateExecutorProfile(ctx context.Context, id string, req *Upd
 			}
 		}
 	}
+	if err := s.validateOrgExecutorConfigReferences(ctx, req.Config, profile.Config); err != nil {
+		return nil, err
+	}
 	if executor.Type == models.ExecutorTypePluginRemote {
 		return s.updatePluginExecutorProfile(ctx, profile, executor, req)
 	}
@@ -2466,7 +2482,7 @@ func (s *Service) UpdateExecutorProfile(ctx context.Context, id string, req *Upd
 		profile.CleanupScript = *req.CleanupScript
 	}
 	if req.EnvVars != nil {
-		if err := s.validateGlobalProfileEnvRefs(ctx, req.EnvVars); err != nil {
+		if err := s.validateGlobalProfileEnvRefs(ctx, req.EnvVars, profile.EnvVars); err != nil {
 			return nil, err
 		}
 		if executor.Type == models.ExecutorTypeSprites {
@@ -2490,15 +2506,20 @@ func (s *Service) UpdateExecutorProfile(ctx context.Context, id string, req *Upd
 	return profile, nil
 }
 
-func (s *Service) validateGlobalProfileEnvRefs(ctx context.Context, envVars []models.ProfileEnvVar) error {
-	if s.secretStore == nil {
-		return nil
-	}
+func (s *Service) validateGlobalProfileEnvRefs(ctx context.Context, envVars []models.ProfileEnvVar, previous ...[]models.ProfileEnvVar) error {
 	for i, envVar := range envVars {
-		if strings.TrimSpace(envVar.SecretID) == "" {
+		if strings.TrimSpace(envVar.SecretID) == "" || (s.secretStore == nil && !secrets.IsOrgSecretID(envVar.SecretID)) {
 			continue
 		}
-		if err := secrets.ValidateGlobalReference(ctx, s.secretStore, envVar.SecretID); err != nil {
+		if secrets.IsOrgSecretID(envVar.SecretID) {
+			if strings.TrimSpace(envVar.Key) == spritesTokenEnvKey {
+				return fmt.Errorf("profile env_vars[%d] provisioning token must be personal", i)
+			}
+			if unchangedOrgProfileReference(previous, envVar.Key, envVar.SecretID) {
+				continue
+			}
+		}
+		if err := s.validateProfileSecretReference(ctx, envVar.SecretID); err != nil {
 			return fmt.Errorf("profile env_vars[%d] secret must be global", i)
 		}
 	}

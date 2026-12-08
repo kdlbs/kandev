@@ -1,5 +1,7 @@
 "use client";
 
+import { SecretOptionsStatus } from "@/components/settings/secret-options-status";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useRouter } from "@/lib/routing/client-router";
@@ -334,7 +336,7 @@ function ExecutorSpecificSections({ executor, profile, form, secrets }: ProfileE
           secretId={form.spritesSecretId}
           baselineSecretId={deriveSpritesSecretId(profile.env_vars)}
           onSecretIdChange={form.setSpritesSecretId}
-          secrets={secrets}
+          secrets={secrets.filter((secret) => secret.owner_kind !== "org")}
         />
       )}
       {form.isDocker && (
@@ -526,7 +528,8 @@ function profileEditInvalidReason(
 
 function ProfileEditForm({ executor, profile }: { executor: Executor; profile: ExecutorProfile }) {
   const { t } = useTranslation();
-  const { items: secrets } = useSecrets();
+  const secretOptions = useSecrets("global", undefined, undefined, true);
+  const secrets = secretOptions.items;
   const persistence = useProfilePersistence(executor, profile);
   const form = useProfileFormState(executor, profile);
   const canManageKubernetes = useKubernetesAdminAccess();
@@ -594,6 +597,7 @@ function ProfileEditForm({ executor, profile }: { executor: Executor; profile: E
           sessionsState={sessions}
         />
       )}
+      <SecretOptionsStatus loading={secretOptions.loading} failed={secretOptions.failed} />
       <fieldset
         disabled={!baselineReady || persistence.saveStatus === "loading" || memberReadOnly}
         className="min-w-0 space-y-8"

@@ -126,6 +126,7 @@ test.describe("remote credentials authentication mode", () => {
         "false",
       );
 
+      await expect(testPage.getByRole("radio", { name: EXECUTOR_MODE })).toBeEnabled();
       await testPage.getByRole("radio", { name: EXECUTOR_MODE }).press("Space");
       await expect(testPage.getByRole("radio", { name: EXECUTOR_MODE })).toHaveAttribute(
         "aria-checked",

@@ -1580,5 +1580,18 @@
   "mcpViewDefinition": "Vĩēŵ ďēƒĩńĩţĩōń",
   "secretReferenceMcp": "ḾĆƤ śēŕvēŕ \"{{name}}\" ({{key}})",
   "secretReferenceTypeMcp": "ḾĆƤ śēŕvēŕ",
-  "mcpSecretInputUnavailable": "ḾĆƤ \"{{server}}\" ĩńƥũţ \"{{input}}\" ĩś ũńàvàĩĺàƀĺē ţō ţĥĩś àććōũńţ."
+  "mcpSecretInputUnavailable": "ḾĆƤ \"{{server}}\" ĩńƥũţ \"{{input}}\" ĩś ũńàvàĩĺàƀĺē ţō ţĥĩś àććōũńţ.",
+  "orgSecretOwner": "Ōŕĝ",
+  "orgSecretAccess": "Àććēśś",
+  "orgSecretAdminsOnly": "Àďḿĩńĩśţŕàţōŕś ōńĺŷ",
+  "orgSecretMembers": "Ōŕĝàńĩźàţĩōń ḿēḿƀēŕś",
+  "orgSecretSelectedWorkspaces": "Śēĺēćţēď ŵōŕķśƥàćēś",
+  "orgSecretAllowedWorkspaces": "Àĺĺōŵēď ŵōŕķśƥàćēś",
+  "orgSecretSearchWorkspaces": "Śēàŕćĥ ŕēàćĥàƀĺē ŵōŕķśƥàćēś",
+  "orgSecretHiddenSelections": "Śēĺēćţĩōńś ōũţśĩďē ŷōũŕ ćũŕŕēńţ ŵōŕķśƥàćē àććēśś àŕē ƥŕēśēŕvēď.",
+  "orgSecretExposure": "Ƥēōƥĺē ŵĥō ćàń ũśē ţĥĩś ćŕēďēńţĩàĺ ćàń ōƀţàĩń ĩţś vàĺũē ţĥŕōũĝĥ ţàśķ ēxēćũţĩōń. Ćōńƒĩŕḿ ƀēƒōŕē ēxƥàńďĩńĝ àććēśś.",
+  "orgSecretReadOnly": "Ŕēàď ōńĺŷ",
+  "orgSecretLoadFailed": "Ćōũĺď ńōţ ĺōàď śēćŕēţ ōƥţĩōńś. Ēxĩśţĩńĝ ŕēƒēŕēńćēś àŕē ƥŕēśēŕvēď.",
+  "orgSecretConfirmationTitle": "Ēxƥàńď ćŕēďēńţĩàĺ àććēśś?",
+  "orgSecretConfirmationConfirm": "Ćōńƒĩŕḿ àććēśś"
 }

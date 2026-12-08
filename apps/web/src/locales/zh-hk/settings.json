@@ -1580,5 +1580,18 @@
   "mcpViewDefinition": "查看定義",
   "secretReferenceMcp": "MCP 伺服器「{{name}}」（{{key}}）",
   "secretReferenceTypeMcp": "MCP 伺服器",
-  "mcpSecretInputUnavailable": "此帳戶無法使用 MCP「{{server}}」的輸入「{{input}}」。"
+  "mcpSecretInputUnavailable": "此帳戶無法使用 MCP「{{server}}」的輸入「{{input}}」。",
+  "orgSecretOwner": "組織",
+  "orgSecretAccess": "存取權限",
+  "orgSecretAdminsOnly": "僅管理員",
+  "orgSecretMembers": "組織成員",
+  "orgSecretSelectedWorkspaces": "選定的工作區",
+  "orgSecretAllowedWorkspaces": "允許的工作區",
+  "orgSecretSearchWorkspaces": "搜尋可存取的工作區",
+  "orgSecretHiddenSelections": "目前無權存取的工作區選擇將會保留。",
+  "orgSecretExposure": "可以使用此認證資料的人可以通過執行任務擷取其值。擴大存取權限前請確認。",
+  "orgSecretReadOnly": "只讀",
+  "orgSecretLoadFailed": "無法載入密鑰選項。現有引用將會保留。",
+  "orgSecretConfirmationTitle": "擴大認證資料存取權限？",
+  "orgSecretConfirmationConfirm": "確認存取權限"
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { SecretOptionsStatus } from "@/components/settings/secret-options-status";
+
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useRouter } from "@/lib/routing/client-router";
@@ -115,7 +117,11 @@ function useKubernetesCreateSave({
 export function KubernetesCreatePage() {
   const { t } = useTranslation();
   const router = useRouter();
-  const { items: secrets } = useSecrets();
+  const {
+    items: secrets,
+    loading: secretsLoading,
+    failed: secretsFailed,
+  } = useSecrets("global", undefined, undefined, true);
   const canManage = useKubernetesAdminAccess();
   const resource = useKubernetesExecutorResource();
   const diagnostics = useKubernetesDiagnostics();
@@ -187,6 +193,7 @@ export function KubernetesCreatePage() {
         onChange={setExecutor}
         readOnly={!canManage}
       />
+      <SecretOptionsStatus loading={secretsLoading} failed={secretsFailed} />
       <fieldset disabled={!canManage} className="min-w-0 space-y-8">
         <ProfileDetailsCard name={profileName} baselineName="" onNameChange={setProfileName} />
         <RemoteCredentialsCard {...remoteCredentialsCardProps("k8s", remote)} secrets={secrets} />

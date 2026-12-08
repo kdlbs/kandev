@@ -197,6 +197,9 @@ func (s *Service) ResolveWorkspaceValue(
 	use WorkspaceSecretUse,
 	secretID, workspaceID string,
 ) (string, error) {
+	if IsOrgSecretID(secretID) {
+		return s.ResolveOrgValue(ctx, use, secretID, workspaceID)
+	}
 	if s.authenticationEnabled() {
 		identity, ok := authn.IdentityFromContext(ctx)
 		if !ok || identity.Synthetic || identity.UserID == "" {
@@ -349,9 +352,17 @@ func (s *Service) AuthorizeSharedSecretTaskUse(ctx context.Context, taskID, user
 	if err != nil {
 		return err
 	}
+	return s.authorizeSharedSecretTaskUses(ctx, uses, userID)
+}
+
+func (s *Service) authorizeSharedSecretTaskUses(ctx context.Context, uses []*SharedSecretUse, userID string) error {
+	shared := s.sharedStore()
+	if shared == nil {
+		return nil
+	}
 	bySecret := make(map[string][]*SharedSecretUse)
 	for _, use := range uses {
-		if use != nil && use.SecretID != "" {
+		if use != nil && use.SecretID != "" && use.OwnerKind != OwnerKindOrg {
 			bySecret[use.SecretID] = append(bySecret[use.SecretID], use)
 		}
 	}

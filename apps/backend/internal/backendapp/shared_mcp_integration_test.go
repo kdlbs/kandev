@@ -49,6 +49,8 @@ func (f *sharedMCPFixture) newService() *secrets.Service {
 func newSharedMCPFixture(t *testing.T) *sharedMCPFixture {
 	t.Helper()
 	f := &sharedMCPFixture{h: newBootStateTestHarness(t)}
+	// Authority reads need a connection while the secret transaction holds its writer.
+	f.h.db.SetMaxOpenConns(4)
 	var err error
 	f.log, err = logger.NewLogger(logger.LoggingConfig{Level: "error", Format: "json"})
 	require.NoError(t, err)

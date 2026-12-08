@@ -135,6 +135,7 @@ export function MCPSecretFields({
               value={binding.secret_id}
               items={secrets.items}
               loading={secrets.loading}
+              failed={secrets.failed}
               onChange={(secret_id) =>
                 onChange(
                   bindings.map((item, position) =>

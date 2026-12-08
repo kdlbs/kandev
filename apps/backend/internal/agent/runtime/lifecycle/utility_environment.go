@@ -6,7 +6,6 @@ import (
 
 	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
 	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	"github.com/kandev/kandev/internal/secrets"
 )
 
 // ResolveUtilityProfileEnvironment resolves the already authorized profile snapshot.
@@ -20,9 +19,6 @@ func (m *Manager) ResolveUtilityProfileEnvironment(ctx context.Context, agentNam
 		defaults = rt.Env
 	}
 	return runtimeenv.ResolveProfile(ctx, values, defaults, func(ctx context.Context, definition runtimeenv.Definition) (string, error) {
-		if m.secretStore == nil {
-			return "", errors.New("secret store unavailable")
-		}
-		return secrets.RevealSelected(ctx, m.secretStore, definition.SecretID, "")
+		return m.revealProfileSecret(ctx, definition.SecretID, definition.Key)
 	})
 }

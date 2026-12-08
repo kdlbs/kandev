@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { listSecrets } from "@/lib/api/domains/secrets-api";
+import { useOrgSecretOptions } from "./use-org-secret-options";
 import { ApiError } from "@/lib/api/client";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import type { SecretListItem, SecretScope } from "@/lib/types/http-secrets";
 
 export function filterGlobalSecrets(items: SecretListItem[]): SecretListItem[] {
-  return items.filter((item) => item.scope !== "workspace");
+  return items.filter((item) => item.scope !== "workspace" && item.owner_kind !== "org");
 }
 
 function selectSecretItems(
@@ -124,7 +125,7 @@ function useScopedSecretItems(
   return { items, setItems, loaded, loading, error, key, loadedKey, mutationGeneration };
 }
 
-export function useSecrets(
+function usePersonalSecrets(
   scope: SecretScope = "global",
   workspaceId?: string,
   initialItems?: SecretListItem[],
@@ -189,4 +190,36 @@ export function useSecrets(
   };
 
   return { items, loaded, loading, error, addSecret, updateSecret, removeSecret };
+}
+
+export function useSecrets(
+  scope: SecretScope = "global",
+  workspaceId?: string,
+  initialItems?: SecretListItem[],
+  includeOrg = false,
+) {
+  const personal = usePersonalSecrets(scope, workspaceId, initialItems);
+  const org = useOrgSecretOptions(includeOrg && scope === "global");
+  return {
+    items: includeOrg ? [...personal.items, ...org.items] : personal.items,
+    loaded: personal.loaded && org.loaded,
+    loading: personal.loading || !org.loaded,
+    failed: personal.error || org.failed,
+    error: personal.error || org.failed,
+    addSecret: (item: SecretListItem) =>
+      item.owner_kind === "org"
+        ? org.setItems((items) => [...items, item])
+        : personal.addSecret(item),
+    updateSecret: (item: SecretListItem) =>
+      item.owner_kind === "org"
+        ? org.setItems((items) => items.map((value) => (value.id === item.id ? item : value)))
+        : personal.updateSecret(item),
+    removeSecret: (id: string) => {
+      if (org.items.some((item) => item.id === id)) {
+        org.setItems((items) => items.filter((item) => item.id !== id));
+      } else {
+        personal.removeSecret(id);
+      }
+    },
+  };
 }

@@ -33,6 +33,7 @@ func (m *Manager) resolveStrictEnvironment(
 	agentConfig agents.Agent,
 	profileInfo *AgentProfileInfo,
 ) (map[string]string, error) {
+	ctx = m.launchSecretContext(ctx, req)
 	definitions := append([]runtimeenv.Definition(nil), req.EnvironmentDefinitions...)
 	requestEnv := envWithoutCopilotSelector(req.Env)
 	if req.managedGoCachePath != "" {
@@ -299,6 +300,16 @@ func (m *Manager) resolveEnvironmentDefinitionForUse(
 		err   error
 	)
 	switch {
+	case secrets.IsOrgSecretID(definition.SecretID):
+		operation, _ := ctx.Value(secretRuntimeContextKey{}).(secretRuntimeOperation)
+		if definition.WorkspaceID != "" {
+			operation.workspaceID = definition.WorkspaceID
+		}
+		if use.AutomationRunID == "" {
+			use.AutomationRunID = operation.use.AutomationRunID
+		}
+		ctx = m.secretContext(ctx, operation.workspaceID, use)
+		value, err = m.resolveOrgSecret(ctx, definition.SecretID, definition.Key, use.ValidateOnly)
 	case definition.WorkspaceID != "" && m.secretRuntimeResolver != nil:
 		use.EnvKey = definition.Key
 		value, err = m.secretRuntimeResolver.ResolveWorkspaceValue(ctx, use, definition.SecretID, definition.WorkspaceID)

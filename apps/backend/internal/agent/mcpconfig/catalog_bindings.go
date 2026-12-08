@@ -3,6 +3,7 @@ package mcpconfig
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -16,7 +17,7 @@ func (s *CatalogService) validateChangedSecretBindings(ctx context.Context, curr
 		return nil
 	}
 	previous := make(map[MCPSecretBinding]bool)
-	if current != nil && current.ExecutionMode == candidate.ExecutionMode && current.Transport == candidate.Transport {
+	if sameSecretBindingDestination(current, candidate) {
 		for _, binding := range current.SecretBindings {
 			previous[binding] = true
 		}
@@ -30,6 +31,24 @@ func (s *CatalogService) validateChangedSecretBindings(ctx context.Context, curr
 		}
 	}
 	return nil
+}
+
+func sameSecretBindingDestination(current, candidate *MCPServerDefinition) bool {
+	if current == nil || candidate == nil || current.ExecutionMode != candidate.ExecutionMode || current.Transport != candidate.Transport {
+		return false
+	}
+	if current.Transport != ServerTypeStdio {
+		return current.Configuration.URL == candidate.Configuration.URL
+	}
+	currentServer, err := serverForDefinition(current)
+	if err != nil {
+		return false
+	}
+	candidateServer, err := serverForDefinition(candidate)
+	if err != nil {
+		return false
+	}
+	return currentServer.Command == candidateServer.Command && slices.Equal(currentServer.Args, candidateServer.Args)
 }
 
 func validateDefinitionBindings(definition *MCPServerDefinition) error {

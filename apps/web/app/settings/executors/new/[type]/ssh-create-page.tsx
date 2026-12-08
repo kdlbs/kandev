@@ -1,5 +1,7 @@
 "use client";
 
+import { SecretOptionsStatus } from "@/components/settings/secret-options-status";
+
 import { useSSHSetupContinuation } from "@/components/settings/ssh-connections/setup-continuation";
 import { useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -50,7 +52,11 @@ export function SSHCreatePage() {
   const { t } = useTranslation();
   const router = useRouter();
   const store = useAppStoreApi();
-  const { items: secrets } = useSecrets();
+  const {
+    items: secrets,
+    loading: secretsLoading,
+    failed: secretsFailed,
+  } = useSecrets("global", undefined, undefined, true);
   const remote = useCreateRemoteCredentials("ssh");
   const flow = useSSHSetupContinuation();
   const [owner, setOwner] = useState(
@@ -148,6 +154,7 @@ export function SSHCreatePage() {
     <div className="space-y-8">
       <SSHCreateHeader />
       <ExecutorOwnerChoice value={owner} onChange={setOwner} creating baseline="" />
+      <SecretOptionsStatus loading={secretsLoading} failed={secretsFailed} />
       <RemoteCredentialsCard {...remoteCredentialsCardProps("ssh", remote)} secrets={secrets} />
       <SSHConnectionEditor onSave={handleSave} ownerUserId={owner} />
     </div>

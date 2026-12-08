@@ -17,6 +17,10 @@ func configureMCPCatalogAuthority(p routeParams, catalog *mcpconfig.CatalogServi
 		if p.secretsSvc == nil {
 			return errors.New("secret metadata is unavailable")
 		}
+		if secrets.IsOrgSecretID(secretID) {
+			_, err := p.secretsSvc.GetOrgReference(ctx, secretID, workspaceID)
+			return err
+		}
 		if _, err := p.secretsSvc.GetWorkspaceSecret(ctx, secretID, workspaceID); err == nil {
 			return nil
 		} else if !errors.Is(err, secrets.ErrNotFound) {

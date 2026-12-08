@@ -373,7 +373,7 @@ func (c *Controller) validateProfileDiscoverySecrets(ctx context.Context, envVar
 		if c.secretStore == nil {
 			return errors.New("secret store unavailable")
 		}
-		if err := secrets.ValidateGlobalReference(ctx, c.secretStore, envVar.SecretID); err != nil {
+		if err := c.validateProfileSecretReference(ctx, envVar.SecretID); err != nil {
 			return errors.New("secret reference unavailable")
 		}
 	}
@@ -381,6 +381,12 @@ func (c *Controller) validateProfileDiscoverySecrets(ctx context.Context, envVar
 }
 
 func (c *Controller) revealProfileDiscoverySecret(ctx context.Context, definition runtimeenv.Definition) (string, error) {
+	if secrets.IsOrgSecretID(definition.SecretID) {
+		if c.orgSecrets == nil {
+			return "", secrets.ErrOrgSecretNotPermitted
+		}
+		return c.orgSecrets.ResolveOrgValue(ctx, secrets.WorkspaceSecretUse{EnvKey: definition.Key}, definition.SecretID, "")
+	}
 	if c.secretStore == nil || definition.SecretID == "" {
 		return "", errors.New("secret resolver unavailable")
 	}

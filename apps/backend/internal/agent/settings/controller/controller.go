@@ -106,6 +106,7 @@ type Controller struct {
 	hub                            JobBroadcaster
 	logger                         *logger.Logger
 	secretStore                    secrets.SecretStore
+	orgSecrets                     OrgSecretAuthority
 	runtimeUpdateStatusMu          sync.Mutex
 	runtimeUpdateStatusCache       map[string]runtimeUpdateStatusCacheEntry
 	runtimeUpdateStatusNow         func() time.Time

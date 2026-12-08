@@ -305,7 +305,7 @@ func initCoreTaskServices(
 			BackgroundWork:     repos.Task,
 			RecoveryOperations: repos.Task,
 			AgentProfiles:      repos.AgentSettings,
-			AgentProfileExecutorValidator: taskAgentExecutorCompatibilityValidator{
+			AgentProfileExecutorValidator: &taskAgentExecutorCompatibilityValidator{
 				profiles:        repos.AgentSettings,
 				agentRegistry:   agentRegistry,
 				dynamicResolver: dynamicResolver,

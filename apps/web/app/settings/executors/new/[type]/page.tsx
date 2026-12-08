@@ -1,5 +1,7 @@
 "use client";
 
+import { SecretOptionsStatus } from "@/components/settings/secret-options-status";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { executorProfileSettingsPath } from "@/lib/settings/executor-settings-routes";
@@ -318,7 +320,7 @@ function CreateProfileSections({
           secretId={form.spritesSecretId}
           baselineSecretId={null}
           onSecretIdChange={form.setSpritesSecretId}
-          secrets={secrets}
+          secrets={secrets.filter((secret) => secret.owner_kind !== "org")}
         />
       )}
       {form.isDocker && (
@@ -479,7 +481,11 @@ function CreateProfileForm({
   typeInfo: ExecutorTypeInfo;
 }) {
   const { t } = useTranslation();
-  const { items: secrets } = useSecrets();
+  const {
+    items: secrets,
+    loading: secretsLoading,
+    failed: secretsFailed,
+  } = useSecrets("global", undefined, undefined, true);
   const form = useCreateProfileFormState(executorType);
   const { saving, error, handleSave } = useCreateProfileSave(typeInfo.executorId);
   const spritesTokenMissing = form.isSprites && !form.spritesSecretId;
@@ -502,6 +508,7 @@ function CreateProfileForm({
   return (
     <div className="space-y-8">
       <CreateProfileHeader type={executorType} typeInfo={typeInfo} />
+      <SecretOptionsStatus loading={secretsLoading} failed={secretsFailed} />
       <fieldset disabled={saving} className="space-y-8">
         <CreateProfileSections executorType={executorType} form={form} secrets={secrets} />
       </fieldset>
