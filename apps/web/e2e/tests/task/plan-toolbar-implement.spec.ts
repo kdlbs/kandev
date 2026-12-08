@@ -44,6 +44,7 @@ async function openPlanPanel(session: SessionPage) {
 }
 
 test.describe("Plan toolbar implement", () => {
+  // @covers AC-PLATFORM-I18N-001.1
   test("localizes the composer plan-mode tooltip and keeps the shortcut", async ({
     testPage,
     apiClient,
@@ -51,6 +52,13 @@ test.describe("Plan toolbar implement", () => {
     prCapture,
   }) => {
     test.setTimeout(120_000);
+    const expectedShortcut = "Shift+Q";
+    await apiClient.saveUserSettings({
+      workspace_id: seedData.workspaceId,
+      keyboard_shortcuts: {
+        TOGGLE_PLAN_MODE: { key: "q", modifiers: { shift: true } },
+      },
+    });
     const { taskId } = await seedTaskWithPlan(
       testPage,
       apiClient,
@@ -62,8 +70,7 @@ test.describe("Plan toolbar implement", () => {
     await planToggle.hover();
     const tooltip = testPage.getByRole("tooltip");
     await expect(tooltip).toContainText("Toggle plan mode");
-    const shortcut = (await tooltip.innerText()).match(/\(([^)]+)\)/)?.[1];
-    expect(shortcut).toBeTruthy();
+    await expect(tooltip).toContainText(`(${expectedShortcut})`);
 
     await testPage.goto("/settings/preferences/appearance");
     await testPage.getByLabel("Display language").click();
@@ -72,7 +79,7 @@ test.describe("Plan toolbar implement", () => {
     await testPage.goto(`/t/${taskId}`);
     await expect(planToggle).toHaveAttribute("data-plan-available", "true");
     await planToggle.hover();
-    await expect(tooltip).toContainText(`Alternar o modo de planeamento (${shortcut})`);
+    await expect(tooltip).toContainText(`Alternar o modo de planeamento (${expectedShortcut})`);
     await expect(tooltip).toContainText("sem implementar alterações");
     await prCapture.screenshot("plan-mode-tooltip-portuguese", {
       caption: "The composer plan-mode tooltip in Portuguese with the configured shortcut",

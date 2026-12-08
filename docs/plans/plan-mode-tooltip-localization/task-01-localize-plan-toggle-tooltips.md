@@ -44,6 +44,7 @@ existing placement and touch interaction.
 ## Verification
 
 ~~~bash
+pnpm --dir apps install --frozen-lockfile
 cd apps/web
 pnpm run i18n:check
 pnpm exec vitest run components/task/chat/chat-input-area.test.tsx components/task/chat/chat-input-body.test.tsx
