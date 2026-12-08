@@ -1784,6 +1784,8 @@
   "slashCommandMode": "Ḿōďē",
   "slashCommandPlanModeOff": "Ţũŕń ƥĺàń ḿōďē ōƒƒ",
   "slashCommandPlanModeOn": "Ţũŕń ƥĺàń ḿōďē ōń",
+  "planModeToggleTooltip": "Ţōĝĝĺē ƥĺàń ḿōďē ({{shortcut}}) - Àĝēńţ ćōĺĺàƀōŕàţēś ōń ţĥē ƥĺàń ŵĩţĥōũţ ĩḿƥĺēḿēńţĩńĝ ćĥàńĝēś",
+  "planLayoutToggleTooltip": "Ţōĝĝĺē ƥĺàń ĺàŷōũţ ({{shortcut}}) - Vĩēŵ àńď ēďĩţ ţĥē ƥĺàń (àĝēńţ ćàńńōţ ŕēàď/ŵŕĩţē ĩţ ŵĩţĥōũţ ḾĆƤ)",
   "slashCommandPlanModeToggle": "Ţōĝĝĺē ƥĺàń ḿōďē",
   "slashCommandSkill": "Śķĩĺĺ",
   "runInTerminal": "Ŕũń ĩń ţēŕḿĩńàĺ",
