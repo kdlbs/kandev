@@ -120,6 +120,10 @@ cd apps/web && pnpm run typecheck && pnpm run lint
 - The escalation adds one REST read per new head and failure count; a completed
   read is held for one hour. The storage boundary still preserves a settled
   selected display when a rollup sample arrives without escalation.
+- Counters cannot identify failing records, so a new same-count failure that
+  replaces a superseded one during the one-hour settlement can keep the selected
+  display until the next validation or hover. This bounded staleness is recorded
+  in the system design.
 - A rollup failure without counters is persisted without a read, so it cannot
   erase a selected failure or escalate repeatedly.
 - An overflowing PR (above the per-cycle cap) shows stored evidence until a

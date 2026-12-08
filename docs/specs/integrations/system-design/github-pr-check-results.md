@@ -217,9 +217,15 @@ completed read settles that watch, head, and count for one hour, so identical
 later rollups reuse the selected display even when the selection legitimately
 counted fewer records after provider-level deduplication. A failed or deferred
 attempt retries after `PRSyncFreshnessWindow`, and a higher failure count
-validates again. When escalation is skipped or fails, the rollup failure is
-persisted as before. Missing evidence never erases a failure. Provider
-`checks_state` and merge and automation eligibility are unchanged.
+validates again. Counters identify a failure count but not the failing records,
+so a new failing check that replaces a superseded one can leave the count
+unchanged. The numbered phase validates the first observation of each watch,
+head, and count; during that settlement the stored selected display stays
+authoritative, and the next validation, a hover refresh, or a backend restart
+updates it. This bounded staleness is the accepted cost of not running a full
+status read on every poll. When escalation is skipped or fails, the rollup
+failure is persisted as before. Missing evidence never erases a failure.
+Provider `checks_state` and merge and automation eligibility are unchanged.
 
 Use the same validated display state for the compact task projection and the
 hydrated sidebar, topbar, composer, and status disclosures. The compact
