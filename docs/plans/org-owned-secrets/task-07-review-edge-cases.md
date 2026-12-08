@@ -44,7 +44,7 @@ go test -trimpath -race -tags fts5 ./internal/agent/runtime/lifecycle -run '^Tes
 
 The first command failed causally before repair, then passed (org 0.618s / lifecycle 1.443s). The integrated race command passed (org 1.679s / backendapp 3.379s / lifecycle 3.182s). The final recovery-only race run passed after the fixture extraction. It verifies dynamic Antigravity provider exclusions, unrelated delivered env, missing/unresolvable candidates, fixed-profile resolution, exposure attribution and independent cleanup.
 
-The six explicit frontend files in [task 06](task-06-review-remediation.md#reproducible-focused-commands) passed all 47 tests. The older unnamed 42-test aggregate remains historical rather than reconstructed. The backend selection is now a fenced copyable command with unescaped regex alternatives. Spec catalog/all-spec lint and diff whitespace checks passed; final changed-Go lint passed with zero issues; normal commit hooks remain required before delivery. Prior conformance, SQLguard, browser and screenshot evidence remains valid because those owners/surfaces did not change. Prior full-suite gaps remain explicit. New-head hosted reviews remain external follow-through after delivery.
+The six explicit frontend files in [task 06](task-06-review-remediation.md#reproducible-focused-commands) passed all 47 tests. The older unnamed 42-test aggregate remains historical rather than reconstructed. The backend selection is now a fenced copyable command with unescaped regex alternatives. Spec catalog/all-spec lint and diff whitespace checks passed; final changed-Go lint passed with zero issues; normal pre-commit and commit-message hooks passed without bypass. Prior conformance, SQLguard, browser and screenshot evidence remains valid because those owners/surfaces did not change. Prior full-suite gaps remain explicit. New-head hosted reviews remain external follow-through after delivery.
 
 | Finding | Disposition |
 | --- | --- |
@@ -52,4 +52,3 @@ The six explicit frontend files in [task 06](task-06-review-remediation.md#repro
 | First-admin provisioning, comment 4840986307 | Actionable; owning-service serialization, org lookup inside admission, real account persistence and both operation orders |
 | Grouped exact Vitest selection | Actionable; six explicit suites rerun, 47 tests passed; no reconstructed historical receipt |
 | Grouped escaped regex pipes | Actionable; command moved out of Markdown table into a fenced shell block |
-
