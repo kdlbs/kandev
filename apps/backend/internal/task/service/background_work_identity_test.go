@@ -33,6 +33,8 @@ func newBackgroundWorkSession(t *testing.T) (*Service, context.Context, string, 
 
 type backgroundRunLister interface {
 	ListBackgroundRunsByWorkload(ctx context.Context, sessionID, workloadID string) ([]*models.BackgroundRun, error)
+	GetBackgroundRun(ctx context.Context, sessionID, id string) (*models.BackgroundRun, error)
+	GetBackgroundWorkload(ctx context.Context, sessionID, id string) (*models.BackgroundWorkload, error)
 }
 
 // TestRecordBackgroundWorkPreservesLaunchIdentity pins AC-007.1/.5: the
@@ -57,7 +59,7 @@ func TestRecordBackgroundWorkPreservesLaunchIdentity(t *testing.T) {
 			Output:    "none",
 		},
 	}
-	if _, err := svc.RecordBackgroundWorkloadObservationWithResult(ctx, launch, taskID, sessionID); err != nil {
+	if _, _, err := svc.RecordBackgroundWorkloadObservationWithResult(ctx, launch, taskID, sessionID); err != nil {
 		t.Fatalf("record launch: %v", err)
 	}
 
@@ -69,7 +71,7 @@ func TestRecordBackgroundWorkPreservesLaunchIdentity(t *testing.T) {
 		Title:     "gh pr checks 4821 --watch",
 		State:     streams.RunStateUnknown,
 	}
-	committed, err := svc.RecordBackgroundWorkloadObservationWithResult(ctx, settled, taskID, sessionID)
+	committed, _, err := svc.RecordBackgroundWorkloadObservationWithResult(ctx, settled, taskID, sessionID)
 	if err != nil {
 		t.Fatalf("record settlement: %v", err)
 	}
@@ -112,7 +114,7 @@ func TestRecordBackgroundWorkKeepsProviderRunIdentity(t *testing.T) {
 		Title:     "sleep 300",
 		State:     streams.RunStateRunning,
 	}
-	if _, err := svc.RecordBackgroundWorkloadObservationWithResult(ctx, start, taskID, sessionID); err != nil {
+	if _, _, err := svc.RecordBackgroundWorkloadObservationWithResult(ctx, start, taskID, sessionID); err != nil {
 		t.Fatalf("record native start: %v", err)
 	}
 
@@ -120,7 +122,7 @@ func TestRecordBackgroundWorkKeepsProviderRunIdentity(t *testing.T) {
 	update := start
 	update.RunID = ""
 	update.Title = "sleep 300"
-	if _, err := svc.RecordBackgroundWorkloadObservationWithResult(ctx, update, taskID, sessionID); err != nil {
+	if _, _, err := svc.RecordBackgroundWorkloadObservationWithResult(ctx, update, taskID, sessionID); err != nil {
 		t.Fatalf("record normalized update: %v", err)
 	}
 

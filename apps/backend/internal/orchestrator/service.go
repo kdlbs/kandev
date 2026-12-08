@@ -859,15 +859,16 @@ type Service struct {
 
 	// Task event publisher for emitting task.updated events.
 	// Task service owns the rich payload; orchestrator delegates.
-	taskEvents                  TaskEventPublisher
-	feederPulls                 FeederPullReconciler
-	backgroundWorkObserver      BackgroundWorkObserver
-	backgroundWorkSettleMu      sync.Mutex
-	backgroundWorkSettleCtx     context.Context
-	backgroundWorkSettleCancel  context.CancelFunc
-	backgroundWorkSettleStopped bool
-	backgroundWorkSettleWorkers *sync.WaitGroup
-	backgroundWorkSettleDrain   chan struct{}
+	taskEvents                   TaskEventPublisher
+	feederPulls                  FeederPullReconciler
+	backgroundWorkObserver       BackgroundWorkObserver
+	deferredBackgroundWorkRepair sync.Map
+	backgroundWorkSettleMu       sync.Mutex
+	backgroundWorkSettleCtx      context.Context
+	backgroundWorkSettleCancel   context.CancelFunc
+	backgroundWorkSettleStopped  bool
+	backgroundWorkSettleWorkers  *sync.WaitGroup
+	backgroundWorkSettleDrain    chan struct{}
 
 	// launchAttachmentClaimer binds staged descriptors before any launch intent
 	// can dispatch them to the runtime. Inline attachments need no claim.

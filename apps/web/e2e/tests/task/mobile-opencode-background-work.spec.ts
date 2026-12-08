@@ -11,7 +11,7 @@ import { expect, test } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import { SessionPage } from "../../pages/session-page";
 
-const OPENCODE_FIXTURE_SCRIPT = "/opencode-background-fixture";
+const OPENCODE_FIXTURE_SCRIPT = "/opencode-background-fixture auto";
 const SHELL_IDS = ["ses_e2e_shell_ci", "ses_e2e_shell_await", "ses_e2e_shell_tests"];
 const UNSENT_DRAFT = "keep this draft while I inspect the jobs";
 
@@ -108,6 +108,29 @@ test.describe("OpenCode background inspection on a phone", () => {
           return sessions[0]?.state ?? "";
         },
         { message: "the foreground turn should settle", timeout: 30_000 },
+      )
+      .toBe("WAITING_FOR_INPUT");
+    await expect
+      .poll(
+        async () => {
+          const { sessions } = await apiClient.listTaskSessions(task.id);
+          const sessionId = sessions[0]?.id ?? "";
+          if (!sessionId) {
+            return 0;
+          }
+          const { workloads } = await apiClient.listBackgroundWorkloads(sessionId);
+          return workloads.length;
+        },
+        { message: "automatic launches should enter history", timeout: 30_000 },
+      )
+      .toBe(SHELL_IDS.length);
+    await expect
+      .poll(
+        async () => {
+          const { sessions } = await apiClient.listTaskSessions(task.id);
+          return sessions[0]?.state ?? "";
+        },
+        { message: "the automatic turn should return to input", timeout: 30_000 },
       )
       .toBe("WAITING_FOR_INPUT");
 
