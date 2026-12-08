@@ -27,7 +27,9 @@ repository. Format v2 contains a short plain-text `summary` and optional
 `media` with `url` and `alt` and optional `category` of `warning` or `breaking`. Repository opt-in uses
 `.github/pr-changelog`. The service resolves the selected PR head, uses
 the existing personal credential, and commits against the expected head.
-The trusted PR check validates ownership and format.
+The trusted PR check validates ownership and format. The existing allowlisted
+PR documentation workflow runs the validator with read-only permissions. A
+separate job reports the result on the validated PR head.
 
 ## Publication
 
