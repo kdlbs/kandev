@@ -277,6 +277,14 @@ func TestChooseCheckDisplayObservationCoverage(t *testing.T) {
 			wantState: checkConclusionFail, wantSource: checkDisplaySourceRollup, wantFailures: 0,
 		},
 		{
+			name:     "detailed failure replaces selected success with the same count",
+			previous: selected(checkStatusSuccess, 2), incoming: &CheckDisplayObservation{
+				State: checkConclusionFail, ObservedAt: base.Add(time.Minute),
+				Source: checkDisplaySourceSelected, FailureRecords: 2,
+			},
+			wantState: checkConclusionFail, wantSource: checkDisplaySourceSelected, wantFailures: 2,
+		},
+		{
 			name:     "non-failure rollup keeps normal freshness",
 			previous: selected(checkStatusSuccess, 2), incoming: &CheckDisplayObservation{
 				State: checkStatusSuccess, ObservedAt: base.Add(time.Minute),

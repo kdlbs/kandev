@@ -5,7 +5,19 @@ status: completed
 wave: 1
 depends_on: []
 plan: "plan.md"
-spec: "../../specs/integrations/requirements/github-pr-check-results.md"
+requirements:
+  - REQ-INTEGRATIONS-GITHUB-PR-CHECK-RESULTS-001
+  - REQ-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001
+acceptance_criteria:
+  - AC-INTEGRATIONS-GITHUB-PR-CHECK-RESULTS-001.1
+  - AC-INTEGRATIONS-GITHUB-PR-CHECK-RESULTS-001.5
+  - AC-INTEGRATIONS-GITHUB-PR-CHECK-RESULTS-001.6
+  - AC-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001.11
+  - AC-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001.12
+  - AC-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001.13
+system_design:
+  - ../../specs/integrations/system-design/github-pr-check-results.md
+  - ../../specs/integrations/system-design/github-pr-ci-bubble.md
 ---
 
 # Task 01: Selected failure evidence and coverage
@@ -23,8 +35,9 @@ spec: "../../specs/integrations/requirements/github-pr-check-results.md"
   to run plus status failures when it derives from complete counters.
 - `chooseCheckDisplayObservation` keeps the previous observation when the
   incoming one is a covered rollup failure: previous is `selected`, not
-  `pending`, incoming `FailureRecords` is positive and at most previous. A
-  rollup failure without counters is never covered and is persisted.
+  `pending`, incoming is a `rollup`, incoming `FailureRecords` is positive and
+  at most previous. A detailed failure and a rollup failure without counters
+  are never covered; both are persisted.
 - A kept observation produces no `github.task_pr.updated` publication.
 - `checkDisplaySemanticEqual` keeps ignoring `ObservedAt`.
 
@@ -55,9 +68,10 @@ bash scripts/lint-go-changed apps/backend/internal/github/check_summary.go apps/
   provider records with the rollup maps; the batched converter records
   `rollup` plus the complete-counter failure count.
 - Coverage: a settled selected sample keeps its state when a same-head rollup
-  failure carries a positive count no greater than its own. Legacy rows,
-  pending selections, and rollups without counters remain uncovered; an
-  unknown-count failure is persisted.
+  failure carries a positive count no greater than its own. Only rollup samples
+  can be covered; a detailed failure always replaces older evidence. Legacy
+  rows, pending selections, and rollups without counters remain uncovered, and
+  an unknown-count failure is persisted.
 - Tests: passed — `go test -trimpath ./internal/github/ -run
   'CheckDisplay|CheckSummary|CheckSelection|SelectedFailure|BatchedFailureEscalation|BatchedBudget'
   -count=1` and the full `./internal/github/` package.

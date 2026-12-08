@@ -103,6 +103,29 @@ func batchedFailureEscalationKey(watchID, headSHA string, failureRecords int) st
 	return fmt.Sprintf("%s|%s|%d", watchID, headSHA, failureRecords)
 }
 
+// batchedFailureEscalationSettled reports whether this watch, head, and rollup
+// failure count already completed a full status read inside the success TTL.
+func (s *Service) batchedFailureEscalationSettled(key string, now time.Time) bool {
+	if s == nil || key == "" {
+		return false
+	}
+	s.prFailureEscalationMu.Lock()
+	defer s.prFailureEscalationMu.Unlock()
+	record, ok := s.prFailureEscalations[key]
+	return ok && record.succeeded && now.Sub(record.observedAt) < batchedFailureEscalationSuccessTTL
+}
+
+// preserveSettledBatchedFailureDisplay keeps the evidence from a completed
+// escalation. A later identical rollup count must not overwrite it just because
+// the selected read legitimately counted fewer records after provider-level
+// deduplication.
+func preserveSettledBatchedFailureDisplay(status *PRStatus, previous *CheckDisplayObservation) {
+	if status == nil || previous == nil {
+		return
+	}
+	status.CheckDisplay = cloneCheckDisplayObservation(previous)
+}
+
 // escalatableBatchedFailure resolves the watch and batch status an escalation
 // would replace. A nil status means there is nothing to escalate.
 func escalatableBatchedFailure(
@@ -145,6 +168,10 @@ func (s *Service) escalateBatchedFailure(
 		return
 	}
 	key := batchedFailureEscalationKey(watch.ID, headSHA, display.FailureRecords)
+	if s.batchedFailureEscalationSettled(key, now) {
+		preserveSettledBatchedFailureDisplay(status, previous)
+		return
+	}
 	if !s.claimBatchedFailureEscalation(key, now) || !budget.consume() {
 		return
 	}

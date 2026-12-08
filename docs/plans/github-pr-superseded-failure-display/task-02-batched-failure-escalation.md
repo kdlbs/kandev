@@ -5,7 +5,14 @@ status: completed
 wave: 2
 depends_on: ["01-selected-failure-evidence"]
 plan: "plan.md"
-spec: "../../specs/integrations/requirements/github-pr-check-results.md"
+requirements:
+  - REQ-INTEGRATIONS-GITHUB-PR-CHECK-RESULTS-001
+acceptance_criteria:
+  - AC-INTEGRATIONS-GITHUB-PR-CHECK-RESULTS-001.1
+  - AC-INTEGRATIONS-GITHUB-PR-CHECK-RESULTS-001.5
+  - AC-INTEGRATIONS-GITHUB-PR-CHECK-RESULTS-001.6
+system_design:
+  - ../../specs/integrations/system-design/github-pr-check-results.md
 ---
 
 # Task 02: Batched failure escalation
@@ -21,8 +28,9 @@ spec: "../../specs/integrations/requirements/github-pr-check-results.md"
   of the batch status.
 - Cap: `maxBatchedFailureEscalations` (5) per workspace cycle. Throttle: a
   completed escalation is remembered per watch, head, and rollup failure count
-  for one hour; a failed or deferred attempt retries after
-  `PRSyncFreshnessWindow`. The in-memory map is pruned with the cycle.
+  for one hour and keeps the selected display when that count returns; a failed
+  or deferred attempt retries after `PRSyncFreshnessWindow`. The in-memory map
+  is pruned with the cycle.
 - A rollup failure without a positive counter-derived count is never escalated
   and is persisted as before, including GitHub Enterprise reads without
   counters.
@@ -51,7 +59,10 @@ New `service_pr_watch_batched_failure_escalation_test.go`, using the
   calls.
 - A selection whose failure count stays below the rollup count. Expect one read
   per head and failure count: a repeated count makes no call after the
-  freshness window, and a higher count escalates again.
+  freshness window and keeps the selected display, and a higher count escalates
+  again.
+- A detailed failure with the same failure count as a settled selected success.
+  Expect the detailed failure to replace it.
 
 ## Verification
 
@@ -67,9 +78,11 @@ bash scripts/lint-go-changed <changed-go-files>
   selected status from `checkPRWatchWithClient` before the normal apply.
   Covered failures skip the read and publish nothing.
 - Bounds: at most five reads per workspace cycle. A completed read is keyed by
-  watch, head, and failure count and holds for one hour; a failed read retries
-  after the freshness window. A new failure count escalates again. Entries
-  older than the success TTL are pruned at cycle start.
+  watch, head, and failure count and holds for one hour; it also preserves the
+  selected display when the same count returns, even if the selection counted
+  fewer records. A failed read retries after the freshness window. A new
+  failure count escalates again. Entries older than the success TTL are pruned
+  at cycle start.
 - Unknown counts: a rollup failure without counters (including GitHub
   Enterprise) is persisted without a read, so missing evidence never erases a
   failure and cannot escalate forever.

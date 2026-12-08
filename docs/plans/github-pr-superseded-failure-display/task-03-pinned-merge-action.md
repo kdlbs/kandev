@@ -5,7 +5,14 @@ status: completed
 wave: 1
 depends_on: []
 plan: "plan.md"
-spec: "../../specs/integrations/requirements/github-pr-status-disclosure.md"
+requirements:
+  - REQ-INTEGRATIONS-GITHUB-PR-DISCLOSURE-001
+acceptance_criteria:
+  - AC-INTEGRATIONS-GITHUB-PR-DISCLOSURE-001.1
+  - AC-INTEGRATIONS-GITHUB-PR-DISCLOSURE-001.4
+  - AC-INTEGRATIONS-GITHUB-PR-DISCLOSURE-001.6
+system_design:
+  - ../../specs/integrations/system-design/github-pr-status-disclosure.md
 ---
 
 # Task 03: Pinned merge action in PR disclosure

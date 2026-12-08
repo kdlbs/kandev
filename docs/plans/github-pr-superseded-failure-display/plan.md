@@ -1,7 +1,15 @@
 ---
-spec: docs/specs/integrations/requirements/github-pr-check-results.md
 created: 2026-12-08
-status: complete
+status: completed
+requirements:
+  - REQ-INTEGRATIONS-GITHUB-PR-CHECK-RESULTS-001
+  - REQ-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001
+  - REQ-INTEGRATIONS-GITHUB-PR-DISCLOSURE-001
+system_design:
+  - ../../specs/integrations/system-design/github-pr-check-results.md
+  - ../../specs/integrations/system-design/github-pr-ci-bubble.md
+  - ../../specs/integrations/system-design/github-pr-status-disclosure.md
+legacy_specs: []
 ---
 
 # Fix Plan: Superseded CI Failures Flip PR Status Red
@@ -52,13 +60,15 @@ the fold of the scroll body.
 
 1. Each display observation records `source` and `failure_records`. A rollup
    failure covered by a settled same-head selected observation never replaces
-   it. Only a positive counter-derived count can be covered; a failure without
-   counters is persisted and never escalates.
+   it. Only a positive counter-derived rollup count can be covered; a detailed
+   failure always wins, and a failure without counters is persisted without
+   escalation.
 2. An uncovered rollup failure on a watched PR escalates to the existing full
    status read before it is persisted. Escalation is bounded per cycle and
    throttled per watch, head, and failure count: a completed read holds for one
-   hour, a failed read retries after the freshness window. If it fails, the
-   rollup failure is persisted, as now.
+   hour and keeps its selected display when the same count returns, while a
+   failed read retries after the freshness window. If it fails, the rollup
+   failure is persisted, as now.
 3. The popover renders `PRMergeButton` in a fixed action row outside the
    scroll body.
 

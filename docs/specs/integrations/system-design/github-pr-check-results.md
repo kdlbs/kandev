@@ -195,11 +195,13 @@ failure classification in `check_display.go`.
 A rollup failure for the same head is *covered* when the stored display came
 from selection, that selection has settled (it is not `pending`), the rollup
 carries a positive `failure_records` count, and that count is not greater than
-the stored count. A covered rollup failure adds no failure evidence, so the
-stored display stays and no event is published. Failures accumulate per head,
-so a new failing record raises the count and the failure is no longer covered.
-A rollup failure without a count, including every GitHub Enterprise read that
-omits the bounded counters, is never covered: it is persisted as before.
+the stored count. Only rollup samples can be covered; a detailed failure always
+replaces older evidence, including when it counts the same failures. A covered
+rollup failure adds no failure evidence, so the stored display stays and no
+event is published. Failures accumulate per head, so a new failing record
+raises the count and the failure is no longer covered. A rollup failure without
+a count, including every GitHub Enterprise read that omits the bounded
+counters, is never covered: it is persisted as before.
 
 An uncovered rollup failure on a watched PR escalates before it is persisted.
 The numbered batch phase runs the existing full status read for that watch
@@ -209,10 +211,12 @@ an unknown count is persisted without a read. At most
 `maxBatchedFailureEscalations` PRs escalate per workspace cycle. A watch, head,
 and failure count escalate once: a completed escalation holds for one hour, a
 failed or deferred attempt retries after `PRSyncFreshnessWindow`. A higher
-failure count is a new observation and escalates again. When escalation is
-skipped or fails, the rollup failure is persisted as before. Missing evidence
-never erases a failure. Provider `checks_state` and merge and automation
-eligibility are unchanged.
+failure count is a new observation and escalates again. A completed escalation
+also keeps its selected display when the same rollup count returns, even when
+the selection legitimately counted fewer records after provider-level
+deduplication. When escalation is skipped or fails, the rollup failure is
+persisted as before. Missing evidence never erases a failure. Provider
+`checks_state` and merge and automation eligibility are unchanged.
 
 Use the same validated display state for the compact task projection and the
 hydrated sidebar, topbar, composer, and status disclosures. The compact

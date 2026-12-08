@@ -368,6 +368,15 @@ func TestBatchedFailureEscalationThrottlesByFailureCount(t *testing.T) {
 		if client.statusCalls != 1 {
 			t.Fatalf("GetPRStatus calls after same-count cycle = %d, want 1", client.statusCalls)
 		}
+		settled, readErr := store.GetTaskPR(ctx, watch.TaskID)
+		if readErr != nil || settled == nil {
+			t.Fatalf("get settled task PR: err=%v pr=%v", readErr, settled)
+		}
+		if settled.CheckSummary == nil || settled.CheckSummary.Display == nil ||
+			settled.CheckSummary.Display.State != checkStatusSuccess ||
+			settled.CheckSummary.Display.Source != checkDisplaySourceSelected {
+			t.Fatalf("settled display = %#v, want the selected success preserved", settled.CheckSummary)
+		}
 		// A higher failure count is a new observation and escalates again.
 		if _, err := service.SyncWorkspaceWatchesBatched(ctx, testWorkspaceID, []*PRWatch{watch}); err != nil {
 			t.Fatalf("third sync: %v", err)

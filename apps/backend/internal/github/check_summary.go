@@ -143,16 +143,18 @@ func checkDisplaySemanticEqual(left, right *CheckDisplayObservation) bool {
 		left.FailureRecords == right.FailureRecords
 }
 
-// coveredRollupFailure reports whether incoming adds no failure evidence beyond
-// a settled selected sample for the same head. Batch counters cannot identify
-// superseded executions, so they are not authoritative over a selection that
-// already counted at least as many failing records. A rollup failure without a
-// positive count carries no usable evidence and is never covered.
+// coveredRollupFailure reports whether a rollup sample adds no failure evidence
+// beyond a settled selected sample for the same head. Batch counters cannot
+// identify superseded executions, so they are not authoritative over a
+// selection that already counted at least as many failing records. Detailed
+// samples are never covered, and a rollup failure without a positive count
+// carries no usable evidence.
 func coveredRollupFailure(previous, incoming *CheckDisplayObservation) bool {
 	if previous == nil || incoming == nil {
 		return false
 	}
-	if incoming.State != checkConclusionFail || previous.Source != checkDisplaySourceSelected {
+	if incoming.State != checkConclusionFail || incoming.Source != checkDisplaySourceRollup ||
+		previous.Source != checkDisplaySourceSelected {
 		return false
 	}
 	if previous.State == checkStatusPending {
