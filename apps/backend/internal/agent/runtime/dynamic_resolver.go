@@ -21,7 +21,10 @@ import (
 
 var ErrDynamicRoutingDisabled = errors.New("dynamic agent routing is disabled")
 
-const dynamicRouteStatusRetrying = "retrying"
+const (
+	dynamicRouteStatusRetrying = "retrying"
+	dynamicRouteStatusWaiting  = "waiting"
+)
 
 // ProfileExecution is the caller-facing result of resolving a logical
 // profile. Concrete callers receive the same ID for both fields. Dynamic
@@ -393,6 +396,42 @@ func (r *ProfileExecutionResolver) UnclassifiedPolicyEnabled(
 	return dynamic.CandidateUnclassifiedEnabled(profile, candidateID)
 }
 
+// MidTurnFailoverEnabled reports whether the dynamic profile that drives a
+// route opted into automatic Try next after a mid-turn provider-capacity
+// failure. The setting is read from the profile's source document, so a
+// materialized Office route follows the profile it executes. Disabled
+// routing, a concrete or missing profile, and any load failure report false.
+func (r *ProfileExecutionResolver) MidTurnFailoverEnabled(ctx context.Context, profileID string) bool {
+	if r == nil || profileID == "" || !r.enabled.Load() || r.dynamic == nil {
+		return false
+	}
+	sourceProfileID, err := r.dynamicSourceProfileID(ctx, profileID)
+	if err != nil {
+		return false
+	}
+	config, _, err := r.dynamic.GetDynamicAgentProfile(ctx, sourceProfileID)
+	return err == nil && config != nil && config.MidTurnFailoverEnabled
+}
+
+// FailedRouteAutoRetryLimit returns the automatic failed-route retry limit of
+// the dynamic profile that drives a route, or zero when its opt-in is off. It
+// reads the same source document as MidTurnFailoverEnabled, and every load
+// failure, a concrete or missing profile, or disabled routing reports zero.
+func (r *ProfileExecutionResolver) FailedRouteAutoRetryLimit(ctx context.Context, profileID string) int {
+	if r == nil || profileID == "" || !r.enabled.Load() || r.dynamic == nil {
+		return 0
+	}
+	sourceProfileID, err := r.dynamicSourceProfileID(ctx, profileID)
+	if err != nil {
+		return 0
+	}
+	config, _, err := r.dynamic.GetDynamicAgentProfile(ctx, sourceProfileID)
+	if err != nil {
+		return 0
+	}
+	return config.FailedRouteAutoRetryLimit()
+}
+
 // ClearUnclassifiedStreak removes the session-owned count after a current
 // successful output/effect/turn event has been validated by the orchestrator.
 func (r *ProfileExecutionResolver) ClearUnclassifiedStreak(
@@ -490,6 +529,23 @@ func (r *ProfileExecutionResolver) ResolveWithPreference(
 	return r.resolve(ctx, sessionID, profileID, expectedGeneration, excludeProfileID, preferredProfileID)
 }
 
+const (
+	// RouteActionAutoTryNext is the unattended Try next the orchestrator
+	// submits after an opted-in mid-turn provider-capacity failure. It
+	// selects exactly like try_next and records its own route reason.
+	RouteActionAutoTryNext = "auto_try_next"
+	// RouteReasonAutoProviderFailover is the route reason of that selection.
+	RouteReasonAutoProviderFailover = "auto_provider_failover"
+	// RouteActionAutoRetry is the unattended Retry the orchestrator submits
+	// for an opted-in failed route. It resumes or reselects exactly like
+	// retry and records its own route reason.
+	RouteActionAutoRetry = "auto_retry"
+	// RouteReasonAutoFailedRouteRetry is the route reason of that retry.
+	RouteReasonAutoFailedRouteRetry = "auto_failed_route_retry"
+	// routeReasonManualRetry identifies a person restarting a waiting route.
+	routeReasonManualRetry = dynamic.ReasonManualRetry
+)
+
 // ResolveRouteAction applies a manual route action to the durable route
 // state. Retry resumes the current generation, even when its policy deadline
 // has not elapsed; try-next claims a new generation and excludes the current
@@ -527,9 +583,17 @@ func (r *ProfileExecutionResolver) ResolveRouteAction(
 
 	switch action {
 	case "retry":
-		return r.resolveRetryRouteAction(ctx, sessionID, profileID, currentExecutionProfileID, expectedGeneration)
+		return r.resolveRetryRouteAction(ctx, sessionID, profileID, currentExecutionProfileID, expectedGeneration, "")
+	case RouteActionAutoRetry:
+		return r.resolveRetryRouteAction(
+			ctx, sessionID, profileID, currentExecutionProfileID, expectedGeneration, RouteReasonAutoFailedRouteRetry,
+		)
 	case "try_next", "skip":
-		return r.resolveSkipRouteAction(ctx, sessionID, profileID, currentExecutionProfileID, expectedGeneration)
+		return r.resolveSkipRouteAction(ctx, sessionID, profileID, currentExecutionProfileID, expectedGeneration, "manual_skip")
+	case RouteActionAutoTryNext:
+		return r.resolveSkipRouteAction(
+			ctx, sessionID, profileID, currentExecutionProfileID, expectedGeneration, RouteReasonAutoProviderFailover,
+		)
 	case "cancel_wait", "stop":
 		return r.resolveCancelRouteAction(ctx, sessionID, profileID, expectedGeneration, action)
 	default:
@@ -562,10 +626,16 @@ func (r *ProfileExecutionResolver) MarkRouteActionRequired(
 	return r.engine.MarkActionRequired(ctx, sessionID, expectedGeneration, reason)
 }
 
+// resolveRetryRouteAction resumes the current generation's candidate. A
+// route left waiting because no candidate was eligible has no candidate to
+// resume, so Retry reselects in candidate order, exactly as the next launch
+// would. A non-empty reason replaces the recorded route reason (the
+// automatic retry); a person's Retry keeps the engine's reasons.
 func (r *ProfileExecutionResolver) resolveRetryRouteAction(
 	ctx context.Context,
 	sessionID, profileID, currentExecutionProfileID string,
 	expectedGeneration int64,
+	reason string,
 ) (ProfileExecution, error) {
 	state, exists, err := r.engine.LoadState(ctx, sessionID)
 	if err != nil {
@@ -574,50 +644,85 @@ func (r *ProfileExecutionResolver) resolveRetryRouteAction(
 	if exists && state.Generation != expectedGeneration {
 		return ProfileExecution{}, dynamic.ErrStaleGeneration
 	}
-	if exists {
-		if state.Status == dynamicRouteStatusRetrying {
-			// A retry can survive a process restart without its in-memory owner.
-			// Reclaim it only when this process does not own the launch.
-			if r.engine.OwnsRetryClaim(sessionID, expectedGeneration) {
-				return ProfileExecution{}, dynamic.ErrRecoveryPending
-			}
-			reclaimed, reclaimErr := r.engine.ReclaimRetrying(ctx, sessionID, expectedGeneration)
-			if reclaimErr != nil {
-				return ProfileExecution{}, reclaimErr
-			}
-			if reclaimed {
-				return r.resolve(ctx, sessionID, profileID, expectedGeneration, "", currentExecutionProfileID)
-			}
+	if !exists {
+		return r.resolveWithReason(ctx, sessionID, profileID, currentExecutionProfileID, expectedGeneration, reason)
+	}
+	switch {
+	case state.Status == dynamicRouteStatusRetrying:
+		// A retry can survive a process restart without its in-memory owner.
+		// Reclaim it only when this process does not own the launch.
+		if r.engine.OwnsRetryClaim(sessionID, expectedGeneration) {
 			return ProfileExecution{}, dynamic.ErrRecoveryPending
 		}
-		if state.ExecutionProfileID == "" && r.engine.OrderedTiersEnabled() {
-			profileConfig, loadErr := r.loadDynamicProfile(ctx, profileID, sessionID)
-			if loadErr != nil {
-				return ProfileExecution{}, loadErr
-			}
-			decision, selectErr := r.engine.SelectContextWithReason(
-				ctx, sessionID, profileConfig, expectedGeneration, "", dynamic.ReasonManualRetry,
-			)
-			if selectErr != nil {
-				return ProfileExecution{}, selectErr
-			}
-			return r.executionFromDecision(ctx, profileID, sessionID, decision)
+		reclaimed, reclaimErr := r.engine.ReclaimRetrying(ctx, sessionID, expectedGeneration)
+		if reclaimErr != nil {
+			return ProfileExecution{}, reclaimErr
 		}
-		decision, resumeErr := r.engine.ResumePendingNow(ctx, sessionID, expectedGeneration)
-		if resumeErr == nil {
-			return r.executionFromDecisionWithRecovery(ctx, profileID, sessionID, decision)
+		if reclaimed {
+			return r.resolveWithReason(ctx, sessionID, profileID, currentExecutionProfileID, expectedGeneration, reason)
 		}
-		if !errors.Is(resumeErr, dynamic.ErrRouteStateNotFound) {
-			return ProfileExecution{}, resumeErr
-		}
+		return ProfileExecution{}, dynamic.ErrRecoveryPending
+	case state.ExecutionProfileID == "" && (state.Status == dynamicRouteStatusWaiting ||
+		(reason == "" && r.engine.OrderedTiersEnabled())):
+		return r.reselectWaitingRoute(ctx, sessionID, profileID, expectedGeneration, reason)
 	}
-	return r.resolve(ctx, sessionID, profileID, expectedGeneration, "", currentExecutionProfileID)
+	decision, resumeErr := r.engine.ResumePendingNow(ctx, sessionID, expectedGeneration)
+	if resumeErr == nil {
+		if reason != "" {
+			decision.Reason = reason
+		}
+		return r.executionFromDecisionWithRecovery(ctx, profileID, sessionID, decision)
+	}
+	if !errors.Is(resumeErr, dynamic.ErrRouteStateNotFound) {
+		return ProfileExecution{}, resumeErr
+	}
+	return r.resolveWithReason(ctx, sessionID, profileID, currentExecutionProfileID, expectedGeneration, reason)
+}
+
+// reselectWaitingRoute claims the next generation of a route that is waiting
+// without an eligible candidate, in candidate order and without excluding any
+// candidate. A candidate whose circuit is still open stays ineligible, so the
+// route can come back to waiting.
+func (r *ProfileExecutionResolver) reselectWaitingRoute(
+	ctx context.Context,
+	sessionID, profileID string,
+	expectedGeneration int64,
+	reason string,
+) (ProfileExecution, error) {
+	profileConfig, err := r.loadDynamicProfile(ctx, profileID, sessionID)
+	if err != nil {
+		return ProfileExecution{}, err
+	}
+	if reason == "" {
+		reason = routeReasonManualRetry
+	}
+	decision, err := r.engine.SelectContextWithReason(ctx, sessionID, profileConfig, expectedGeneration, "", reason)
+	if err != nil {
+		return ProfileExecution{}, err
+	}
+	return r.executionFromDecision(ctx, profileID, sessionID, decision)
+}
+
+// resolveWithReason retries the current candidate through the ordinary
+// resolution and, for the automatic retry, records its route reason.
+func (r *ProfileExecutionResolver) resolveWithReason(
+	ctx context.Context,
+	sessionID, profileID, currentExecutionProfileID string,
+	expectedGeneration int64,
+	reason string,
+) (ProfileExecution, error) {
+	execution, err := r.resolve(ctx, sessionID, profileID, expectedGeneration, "", currentExecutionProfileID)
+	if err == nil && reason != "" {
+		execution.Decision.Reason = reason
+	}
+	return execution, err
 }
 
 func (r *ProfileExecutionResolver) resolveSkipRouteAction(
 	ctx context.Context,
 	sessionID, profileID, currentExecutionProfileID string,
 	expectedGeneration int64,
+	reason string,
 ) (ProfileExecution, error) {
 	if state, exists, err := r.engine.LoadState(ctx, sessionID); err != nil {
 		return ProfileExecution{}, err
@@ -647,7 +752,7 @@ func (r *ProfileExecutionResolver) resolveSkipRouteAction(
 		}
 	}
 	decision, err := r.engine.SelectContextWithReason(
-		ctx, sessionID, profileConfig, expectedGeneration, currentExecutionProfileID, "manual_skip",
+		ctx, sessionID, profileConfig, expectedGeneration, currentExecutionProfileID, reason,
 	)
 	if err != nil {
 		return ProfileExecution{}, err

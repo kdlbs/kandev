@@ -217,6 +217,7 @@ func (e *Engine) selectContext(
 			nextState.PolicyStateJSON = carryUnclassifiedStreak(state.PolicyStateJSON, profile.ID, candidate.ID, profile.Version, candidate.Policies.Unclassified)
 		}
 		nextState.PolicyStateJSON = e.orderedPolicyState(nextState.PolicyStateJSON, plan.chain.withCandidate(candidate.ID))
+		nextState.PolicyStateJSON = carryFailedRouteRetry(state.PolicyStateJSON, nextState.PolicyStateJSON)
 		if err := e.claimAndPersist(ctx, expectedGeneration, decision, nextState); err != nil {
 			delete(e.states, sessionID)
 			return RouteDecision{}, err
@@ -231,7 +232,7 @@ func (e *Engine) selectContext(
 		Generation:       generation,
 		ProfileVersion:   profile.Version,
 		Status:           routeStatusWaiting,
-		PolicyStateJSON:  e.orderedPolicyState("", plan.chain),
+		PolicyStateJSON:  carryFailedRouteRetry(state.PolicyStateJSON, e.orderedPolicyState("", plan.chain)),
 		UpdatedAt:        now,
 	}
 	e.logTierSelection(profile, sessionID, generation, reason, "", plan.observe, now)
@@ -666,6 +667,7 @@ func (e *Engine) routeToUnclassifiedSuccessor(
 	if e.orderedTiers {
 		nextState.PolicyStateJSON = e.orderedPolicyState(nextState.PolicyStateJSON, plan.chain.withCandidate(successor.ID))
 	}
+	nextState.PolicyStateJSON = carryFailedRouteRetry(state.PolicyStateJSON, nextState.PolicyStateJSON)
 	if persistedDecision, err := e.recordUnclassifiedSuccessor(
 		ctx, expectedGeneration, decision, nextState, evidence, &policyState, state, failure,
 	); err != nil {
@@ -1170,12 +1172,13 @@ func (e *Engine) CancelPending(
 		}
 	}
 	policyState.PendingOutcome = routingpolicy.OutcomeStop
-	expectedStatus := state.Status
+	expectedStatus, expectedPolicy := state.Status, state.PolicyStateJSON
 	policyState.Unclassified = nil
+	policyState.stopFailedRouteRetry()
 	state.PolicyStateJSON = string(mustJSON(policyState))
 	state.Status = routeStatusActionRequired
 	state.UpdatedAt = e.now()
-	if err := e.persistSameGeneration(ctx, expectedGeneration, expectedStatus, state); err != nil {
+	if err := e.persistSnapshot(ctx, expectedStatus, expectedPolicy, state); err != nil {
 		return RouteDecision{}, err
 	}
 	e.states[sessionID] = state
