@@ -6,7 +6,9 @@ import (
 	"testing"
 
 	"github.com/jmoiron/sqlx"
+	"github.com/kandev/kandev/internal/org"
 	"github.com/kandev/kandev/internal/secrets"
+	usermodels "github.com/kandev/kandev/internal/user/models"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 
@@ -29,6 +31,16 @@ type orgReviewSecretDeleter struct {
 func (d *orgReviewSecretDeleter) DeleteWorkspaceSecrets(_ context.Context, workspaceID string) error {
 	d.workspaceIDs = append(d.workspaceIDs, workspaceID)
 	return nil
+}
+
+type orgReviewTenantSecretLifecycle struct {
+	org.SecretLifecycle
+	beforeDelete func(context.Context, string)
+}
+
+func (s orgReviewTenantSecretLifecycle) DeleteOrgSecrets(ctx context.Context, id string) error {
+	s.beforeDelete(ctx, id)
+	return s.SecretLifecycle.DeleteOrgSecrets(ctx, id)
 }
 
 func TestOrganizationDeletionUsesWorkspaceLifecycle(t *testing.T) {
@@ -129,6 +141,14 @@ func TestOrganizationDeletionUsesWorkspaceLifecycle(t *testing.T) {
 	}
 	doomedCredential := &secrets.SecretWithValue{Secret: secrets.Secret{Name: "Doomed credential", Scope: secrets.ScopeGlobal, OwnerKind: secrets.OwnerKindOrg, OrgID: doomedOrg.ID, AccessPolicy: secrets.AccessPolicyOrg}, Value: "synthetic-doomed"}
 	require.NoError(t, credentials.CreateOrg(ctx, doomedCredential))
+	require.NoError(t, accounts.CreateUser(ctx, &usermodels.User{ID: "doomed-admin", Email: "doomed-admin@test.invalid", Role: "admin", Status: "active", OrgID: doomedOrg.ID}))
+	cleanupObserved := false
+	orgSvc.SetSecretLifecycle(orgReviewTenantSecretLifecycle{SecretLifecycle: credentials, beforeDelete: func(ctx context.Context, id string) {
+		require.Equal(t, doomedOrg.ID, id)
+		_, e := accounts.GetUser(ctx, "doomed-admin")
+		require.Error(t, e, "account authority must be removed before acquiring the secret cleanup fence")
+		cleanupObserved = true
+	}})
 	deletedWorkspaceID := ""
 	subscription, err := eventBus.Subscribe(events.WorkspaceDeleted, func(_ context.Context, event *bus.Event) error {
 		if data, ok := event.Data.(map[string]interface{}); ok {
@@ -144,6 +164,7 @@ func TestOrganizationDeletionUsesWorkspaceLifecycle(t *testing.T) {
 	if err := orgSvc.Delete(ctx, doomedOrg.ID, doomedOrg.Slug); err != nil {
 		t.Fatalf("delete organization: %v", err)
 	}
+	require.True(t, cleanupObserved)
 	_, err = credentials.GetOrg(ctx, doomedCredential.ID, doomedOrg.ID)
 	require.ErrorIs(t, err, secrets.ErrNotFound)
 	_, err = credentials.GetOrg(ctx, existing.ID, defaultOrg.ID)

@@ -16,6 +16,7 @@ export function useOrgSecretOptions(enabled: boolean) {
   const currentKey = useRef(key);
   currentKey.current = key;
   const mutation = useRef(0);
+  const [revision, setRevision] = useState(0);
   const [result, setResult] = useState({
     key: "",
     items: [] as SecretListItem[],
@@ -44,13 +45,18 @@ export function useOrgSecretOptions(enabled: boolean) {
       })
       .catch(() => {
         if (current && startedMutation === mutation.current)
-          setResult({ key, items: [], loaded: true, failed: true });
+          setResult((value) => ({
+            key,
+            items: value.key === key ? value.items : [],
+            loaded: true,
+            failed: true,
+          }));
       });
     return () => {
       current = false;
       controller.abort();
     };
-  }, [key]);
+  }, [key, revision]);
   return {
     items: key && result.key === key ? result.items : [],
     loaded: !key || (result.key === key && result.loaded),
@@ -58,6 +64,7 @@ export function useOrgSecretOptions(enabled: boolean) {
     setItems: (update: (items: SecretListItem[]) => SecretListItem[]) => {
       if (key !== currentKey.current) return;
       mutation.current += 1;
+      setRevision((value) => value + 1);
       setResult((value) => ({
         key,
         items: update(value.key === key ? value.items : []),

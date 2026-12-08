@@ -14,12 +14,13 @@ import (
 
 // @covers AC-WORKSPACES-ORG-SECRETS-002.1 AC-WORKSPACES-ORG-SECRETS-003.3
 func TestOrgSecretKubernetesRecoveryRestoresAttributedEnvironment(t *testing.T) {
-	for _, mode := range []string{"allowed", "actor unavailable", "workspace changed", "deleted", "executor auth"} {
+	for _, mode := range []string{"allowed", "actor unavailable", "workspace changed", "deleted", "executor auth", "executor auth antigravity", "executor auth profile unavailable"} {
 		t.Run(mode, func(t *testing.T) {
 			fixture := newKubernetesRecoveryFixture(t, false)
 			manager, service, id, actor := orgRuntimeFixture(t, secrets.AccessPolicySelectedWorkspaces)
 			identity, _ := authn.IdentityFromContext(actor)
-			session := &models.TaskSession{ID: fixture.row.SessionID, TaskID: fixture.row.TaskID, ExecutorActorUserID: identity.UserID}
+			manager.profileResolver = &stubProfileResolver{profile: &AgentProfileInfo{AgentName: "codex-acp"}}
+			session := &models.TaskSession{AgentProfileID: "recovery-profile", ID: fixture.row.SessionID, TaskID: fixture.row.TaskID, ExecutorActorUserID: identity.UserID}
 			task := &models.Task{ID: fixture.row.TaskID, WorkspaceID: "workspace-1"}
 			if mode == "actor unavailable" {
 				session.ExecutorActorUserID = ""
@@ -44,8 +45,19 @@ func TestOrgSecretKubernetesRecoveryRestoresAttributedEnvironment(t *testing.T) 
 			if mode == "deleted" {
 				require.NoError(t, service.Delete(actor, id, true))
 			}
-			if mode == "executor auth" {
+			if mode == "executor auth" || mode == "executor auth antigravity" || mode == "executor auth profile unavailable" {
 				fixture.row.Metadata[MetadataKeyAgentAuthMode] = string(authmode.Executor)
+			}
+			if mode == "executor auth profile unavailable" {
+				session.AgentProfileID = ""
+			}
+			if mode == "executor auth antigravity" {
+				session.AgentProfileID = "antigravity-profile"
+				manager.profileResolver = &stubProfileResolver{profile: &AgentProfileInfo{AgentName: "antigravity-acp"}}
+				delete(fixture.row.Metadata, "env_secret_id_OPENAI_API_KEY")
+				fixture.row.Metadata["env_secret_id_GOOGLE_CLOUD_ACCESS_TOKEN"] = id
+				fixture.row.Metadata["env_secret_id_GOOGLE_CLOUD_PROJECT"] = id
+				fixture.row.Metadata["env_secret_id_UNRELATED_TOKEN"] = id
 			}
 			fixture.resources.mu.Lock()
 			fixture.resources.pod.Status.ContainerStatuses[0].RestartCount = 1
@@ -66,6 +78,13 @@ func TestOrgSecretKubernetesRecoveryRestoresAttributedEnvironment(t *testing.T) 
 				require.Equal(t, "admin", uses[0].ActorUserID)
 				require.Equal(t, "recovery-org-run", uses[0].AutomationRunID)
 				require.Equal(t, "OPENAI_API_KEY", uses[0].EnvKey)
+			case "executor auth antigravity":
+				require.Equal(t, RecoveryOutcomeNoMatchingInstance, outcomes[fixture.row.SessionID])
+				require.Len(t, uses, 1)
+				require.Equal(t, "UNRELATED_TOKEN", uses[0].EnvKey)
+				requireKubernetesRemoteFileContains(t, fixture.recoveryExecs, kubernetesAuthEnvPath, "UNRELATED_TOKEN='synthetic-org-token'")
+				require.False(t, hasKubernetesRemoteFile(fixture.recoveryExecs, kubernetesAuthEnvPath, "GOOGLE_CLOUD_ACCESS_TOKEN="))
+				require.False(t, hasKubernetesRemoteFile(fixture.recoveryExecs, kubernetesAuthEnvPath, "GOOGLE_CLOUD_PROJECT="))
 			case "executor auth":
 				require.Equal(t, RecoveryOutcomeNoMatchingInstance, outcomes[fixture.row.SessionID])
 				require.Empty(t, uses)

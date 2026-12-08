@@ -303,6 +303,9 @@ func (m *Manager) resolveEnvironmentDefinitionForUse(
 		if definition.WorkspaceID != "" {
 			operation.workspaceID = definition.WorkspaceID
 		}
+		if use.AutomationRunID == "" {
+			use.AutomationRunID = operation.use.AutomationRunID
+		}
 		ctx = m.secretContext(ctx, operation.workspaceID, use)
 		value, err = m.resolveOrgSecret(ctx, definition.SecretID, definition.Key, use.ValidateOnly)
 	case definition.WorkspaceID != "" && m.secretRuntimeResolver != nil:

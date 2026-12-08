@@ -156,6 +156,7 @@ Execute sequentially by default. Dependency waves describe prerequisites and do 
 | 3 | [Runtime delivery and admission](task-03-runtime-admission.md) | 01, 02 | All supported consumers and lifecycle boundaries |
 | 4 | [Automation authority and compatibility](task-04-automations.md) | 03 | Actual-target creator validation and override behavior |
 | 5 | [Journeys, docs, and handoff evidence](task-05-acceptance-docs.md) | 01-04 | Integrated desktop/phone histories, public docs, truthful PR body |
+| 6 | [AI review remediation](task-06-review-remediation.md) | 01-05 | Verified inline/grouped findings, additive PR update and current-head review evidence |
 
 Implementation and local acceptance work for tasks 01–05 are complete under the explicit Ship request. Required broad commands were attempted; their failures, incomplete coverage, and affected-suite substitute evidence are recorded below and in task 05. The primary session owns integration and shared artifact updates.
 
@@ -183,7 +184,7 @@ Planning/source evidence: origin/main refreshed at the pinned SHA; relevant cont
 - Local package check: all relative links in 11 new Markdown files resolve; all 25 acceptance criteria are mapped by the five work orders; the PR draft preserves the template checklist byte-for-byte.
 - `git diff --check`: passed. At the planning checkpoint, changes were uncommitted documentation only.
 
-Implementation verification (December 8, 2026; current uncommitted tree based on `25b9bc1ad6f7a6bc0e97cebf90ee5926d3714b1c`):
+Initial implementation verification (December 8, 2026; subsequently committed as `2c05ba7f`, based on `25b9bc1ad6f7a6bc0e97cebf90ee5926d3714b1c`):
 
 - Full `internal/persistence/storeconformance` with SQLite and isolated PostgreSQL 17: passed initially (215.344s) and after private ledger tenant attribution (192.415s), including catalog, owner behavior, replay and previous-stable upgrade checks.
 - Focused integrated org tests under `-race` in lifecycle/backendapp/controller/task service: passed; native management/bindings, actual executor delivery, automation source fencing, transferred-task admission, proxy direct/backend-only boundaries, and current-actor recovery are covered.
@@ -195,3 +196,9 @@ Implementation verification (December 8, 2026; current uncommitted tree based on
 Consequential implementation refinements retain the original outcome: org IDs remain classifiable after deletion; task transfer preserves historical exposure while current placement determines authority; workspace cleanup preserves org history and usage redacts deleted/private placement; recovery restores effective personal choices before considering org defaults. Already admitted operations may finish. These changes do not implement step 3 or broader tenant isolation.
 
 Final handoff: implementation, independent correctness/conformance/simplicity review and affected acceptance checks are complete locally. Full lifecycle and canonical browser suites are not green; the mobile plugin-form intermittency remains unresolved. These gaps do not establish live-provider, hosted-check or deployment behavior. The initial Ship checkpoint was uncommitted and unpublished; the follow-up request authorizes PR delivery and review remediation.
+
+## PR review remediation
+
+The user authorized publication and planned/verified fixes after all AI reviews finished. [Task 06](task-06-review-remediation.md) records the scoped fix plan and complete inline/grouped feedback inventory. Initial implementation verification remains valid for unchanged paths; new evidence and thread dispositions are recorded in task 06.
+
+Local review remediation and affected checks are complete in task 06, including full secrets/proxy race suites, SQLite/PostgreSQL conformance and actual child-process delivery on desktop/phone. This plan status describes local implementation scope. Delivery, thread disposition and new-head hosted reviews remain externally pending until verified; earlier full-suite gaps remain unchanged.

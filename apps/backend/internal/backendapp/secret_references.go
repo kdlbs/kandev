@@ -2,8 +2,10 @@ package backendapp
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	"github.com/kandev/kandev/internal/agent/remoteauth"
@@ -59,7 +61,7 @@ func (c secretReferenceChecker) list(ctx context.Context, id string) ([]secrets.
 		}
 		for slot, secretID := range selected {
 			if secretID == id {
-				refs = append(refs, secrets.Reference{Kind: "executor_profile", ID: profile.ID, Name: profile.Name, Key: slot})
+				refs = append(refs, secrets.Reference{Kind: "executor_profile", ID: profile.ID, Name: profile.Name, Key: publicSecretReferenceKey(slot)})
 			}
 		}
 	}
@@ -288,4 +290,16 @@ func (c secretReferenceChecker) repositoryReferences(ctx context.Context, id str
 		}
 	}
 	return refs, nil
+}
+
+func publicSecretReferenceKey(slot string) string {
+	if !strings.HasPrefix(slot, "proxy:") {
+		return slot
+	}
+	var parts []string
+	if json.Unmarshal([]byte(strings.TrimPrefix(slot, "proxy:")), &parts) != nil || len(parts) != 4 {
+		return "provider.proxy"
+	}
+	label, _ := json.Marshal(parts[:3])
+	return "proxy:" + string(label)
 }

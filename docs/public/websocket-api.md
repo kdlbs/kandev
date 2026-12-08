@@ -844,7 +844,7 @@ An inaccessible workspace-scoped profile or repository exposes only its `kind`. 
 The HTTP equivalent, `DELETE /api/v1/secrets/:id`, returns `409` with `code` and `references` at the top level.
 `GET /api/v1/secrets/:id/references` performs the same authorized reference lookup without changing the secret and returns `{ "references": [...] }`. Add `?workspace_id=<workspace-id>` for a Workspace secret. Settings uses this endpoint before it enables deletion; the later `DELETE` still repeats the check.
 
-With `force: true`, deletion preserves the broken bindings. Future launches fail until users repair those bindings. Org exposure history remains restrictive for later prompts and shell commands, including after a binding is repaired; existing read/stop permissions stay independent.
+With `force: true`, deletion preserves the broken bindings. Org references fail future launches until users repair them. A missing personal Global secret in an agent-profile environment field can instead be logged and omitted during ordinary session startup. Org exposure history remains restrictive for later prompts and shell commands, including after a binding is repaired; existing read/stop permissions stay independent.
 The HTTP override is `?force=true`, combined with `workspace_id` for Workspace secrets.
 Force does not bypass authorization. Reference lookup failures return `INTERNAL_ERROR` (HTTP `500`) and leave the secret intact.
 

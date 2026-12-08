@@ -19,6 +19,7 @@ export function useSecretUsage(
     failed: false,
   });
   useEffect(() => {
+    setResult({ key, uses: null, failed: false });
     if (!enabled || !secretId) return;
     const controller = new AbortController();
     listSecretUses(secretId, {

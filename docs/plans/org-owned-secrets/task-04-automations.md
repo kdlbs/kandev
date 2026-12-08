@@ -65,6 +65,7 @@ A new credential error opens the existing attention section once even if another
 Propose `TestOrgSecretAutomationActualTarget` and `TestOrgSecretAutomationPersonalChoiceRepair`, extending existing persisted automation/Shared/MCP and initial-delivery suites. Use ordinary profile/automation/choice service writes, then read stored SourceSecretID and run normal validation/launch; hand-building a final binding struct is insufficient evidence for writer correctness.
 
 ```bash
+(cd apps && pnpm install --frozen-lockfile)
 (cd apps/backend && go test -trimpath -race -tags fts5 ./internal/automation ./internal/backendapp -run 'OrgSecret|AutomationCredential|AutomationMCP|SharedSecret' -count=1)
 (cd apps/backend && go test -trimpath -race -tags fts5 ./internal/agent/runtime/lifecycle ./internal/orchestrator -run 'OrgSecret|AutomationCredential|AutomationMCP|SharedMCPAutomation' -count=1 -timeout=10m)
 (cd apps/web && pnpm exec vitest run components/automations)
@@ -77,3 +78,12 @@ Use allowed controls: inaccessible template-only B must not block reused A; inac
 ## Results
 
 Preserved existing automation mode, creator, actual-target and protected-run owners. `TestOrgSecretAutomationNativePersonalChoiceRepair` uses the ordinary automation writer and real profile store, observes persisted `SourceSecretID`, changes the direct default to an inaccessible org ID, proves invalidation, explicitly repairs through the native writer, rotates the same source ID and launches successfully through Manager with a mock agentctl. The actual executor request contains distinguishable personal agent and executor replacements and no org use. The final regression reads the persisted ExecutorRunning source pointer and resolves the real personal-only run adapter; recovery uses task-owned automation metadata because worker persistence filters those IDs. Focused checks passed (1.744s) and integrated race checks passed. Full automation race suite passed again (21.098s). Existing orchestrator automation regressions passed under race (3.385s). Frontend automation components passed 38 suites / 291 tests. No live automation or schedule was enabled. Kubernetes recovery's effective-choice regression is tracked in task 03.
+
+### Required-command evidence at the initial Ship checkpoint
+
+- `pnpm install --frozen-lockfile` (from `apps/`): passed before frontend checks.
+- First filtered Go aggregate: exact invocation receipt was not retained. Full automation and backendapp race packages passed; native automation writer/launch regressions passed.
+- Second filtered Go aggregate: exact invocation receipt was not retained. Focused lifecycle automation and orchestrator regressions passed, including the recorded 3.385s orchestrator check. Full lifecycle remains non-green as documented in task 05.
+- `pnpm exec vitest run components/automations`: passed, 38 suites / 291 tests.
+- `pnpm run lint`, `pnpm run typecheck`, `pnpm run i18n:check`: passed.
+- `git diff --check`: passed. Task 06 records the review remediation and invalidated checks.

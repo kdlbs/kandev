@@ -175,7 +175,7 @@ A member acts under their **own** GitHub connection wherever per-user identity i
 
 ### Org secrets
 
-An org administrator can create an **Org** secret in **Settings > General > Secrets** and rotate its value centrally. Workspace managers with `secret.manage` can bind eligible org secrets to repository environment variables and MCP inputs. Org references also work in agent and executor profile environment fields, provider API keys, and selected managed authentication methods. Compute-provider credentials, such as a Sprites API token, remain personal.
+An org administrator can create an **Org** secret in **Settings > Global Secrets** and rotate its value centrally. Workspace managers with `secret.manage` can bind eligible org secrets to repository environment variables and MCP inputs. Org references also work in agent and executor profile environment fields, provider API keys, and selected managed authentication methods. Compute-provider credentials, such as a Sprites API token, remain personal.
 
 | Access policy | Eligible accounts |
 | --- | --- |

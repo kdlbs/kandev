@@ -341,6 +341,7 @@ func (r *KubernetesExecutor) restoreKubernetesRecoveryEnvironment(
 	ctx context.Context,
 	req *ExecutorCreateRequest,
 ) error {
+	preparedAgent := false
 	for metadataKey, rawID := range req.Metadata {
 		if !strings.HasPrefix(metadataKey, "env_secret_id_") || IsRuntimeSecretMetadataKey(metadataKey) {
 			continue
@@ -352,6 +353,15 @@ func (r *KubernetesExecutor) restoreKubernetesRecoveryEnvironment(
 			continue
 		}
 		if secrets.IsOrgSecretID(secretID) && suppressDirectProviderCredentials(req) {
+			if !preparedAgent && r.recoveryAgent != nil {
+				var err error
+				req.AgentConfig, err = r.recoveryAgent(ctx, req.SessionID)
+				if err != nil {
+					return err
+				}
+				req.AgentProviderEnvKeys = mergeEnvironmentKeys(req.AgentProviderEnvKeys, remoteauth.ProviderEnvKeys(req.AgentConfig))
+				preparedAgent = true
+			}
 			providerKeys := providerKeySet(agentProviderEnvKeysForChild(req))
 			if _, provider := providerKeys[envKey]; provider || matchesPrefix(envKey, agentProviderEnvKeyPrefixesForChild(req)) {
 				continue

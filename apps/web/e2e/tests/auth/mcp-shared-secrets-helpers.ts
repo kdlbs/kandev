@@ -102,9 +102,8 @@ export async function createRepoFreeTask(
   setup: SharedSetup,
   definitionId: string,
   options?: {
-    envVars?: { key: string; secret_id: string }[];
+    envVars?: { key: string; secret_id?: string; value?: string }[];
     title?: string;
-    prepareScript?: string;
   },
 ) {
   const templatesResponse = await setup.owner.request.get(
@@ -142,7 +141,6 @@ export async function createRepoFreeTask(
       data: {
         name: "Shared MCP local",
         ...(options?.envVars ? { env_vars: options.envVars } : {}),
-        ...(options?.prepareScript ? { prepare_script: options.prepareScript } : {}),
       },
     },
   );

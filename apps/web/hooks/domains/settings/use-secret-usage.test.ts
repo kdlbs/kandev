@@ -1,7 +1,7 @@
 import { createElement, type ReactNode } from "react";
 import { StateProvider } from "@/components/state-provider";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { useSecretUsage } from "./use-secret-usage";
 
 const mocks = vi.hoisted(() => ({ listSecretUses: vi.fn() }));
@@ -48,4 +48,24 @@ describe("useSecretUsage", () => {
     renderHook(() => useSecretUsage("secret-1", "ws-1", false), { wrapper });
     expect(mocks.listSecretUses).not.toHaveBeenCalled();
   });
+});
+
+it("clears retained usage while the same dialog opening fetches fresh history", async () => {
+  mocks.listSecretUses.mockResolvedValueOnce([]);
+  let resolveFresh!: (value: unknown[]) => void;
+  mocks.listSecretUses.mockReturnValueOnce(
+    new Promise((resolve) => {
+      resolveFresh = resolve;
+    }),
+  );
+  const view = renderHook(({ open }) => useSecretUsage("org-secret", undefined, open), {
+    wrapper,
+    initialProps: { open: true },
+  });
+  await waitFor(() => expect(view.result.current.uses).toEqual([]));
+  view.rerender({ open: false });
+  view.rerender({ open: true });
+  expect(view.result.current.uses).toBeNull();
+  await act(async () => resolveFresh([{ id: "new-use", env_key: "TOKEN" }]));
+  expect(view.result.current.uses).toEqual([{ id: "new-use", env_key: "TOKEN" }]);
 });

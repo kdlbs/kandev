@@ -355,10 +355,6 @@ func (b *Broker) Install(
 	if err := validateInstallRecord(record, evidence, opts.Generation); err != nil {
 		return llmproxy.BindingStatus{}, err
 	}
-	binding, refs, err := b.buildBinding(ctx, session, evidence, opts)
-	if err != nil {
-		return llmproxy.BindingStatus{}, err
-	}
 	status, err = peer.ProbeLLMProxyBinding(ctx, evidence.Owner)
 	if err != nil {
 		return llmproxy.BindingStatus{}, classifyPeerError("probe", err)
@@ -366,7 +362,11 @@ func (b *Broker) Install(
 	if err := validatePeerStatus(status, evidence.Owner, opts.Generation); err != nil {
 		return llmproxy.BindingStatus{}, err
 	}
-	if err := b.reauthorizeInstallRecord(ctx, evidence, session.ID, record); err != nil {
+	binding, refs, err := b.buildBinding(ctx, session, evidence, opts)
+	if err != nil {
+		return llmproxy.BindingStatus{}, err
+	}
+	if err := b.reauthorizeInstallRecord(ctx, evidence, session.ID, record, opts.Generation); err != nil {
 		return llmproxy.BindingStatus{}, err
 	}
 	next, write, err := b.installRecord(ctx, session, record, evidence.Owner, opts, binding, refs)
@@ -491,7 +491,7 @@ func validatePeerStatus(status llmproxy.BindingStatus, owner llmproxy.Owner, gen
 	return nil
 }
 
-func (b *Broker) reauthorizeInstallRecord(ctx context.Context, evidence PeerEvidence, sessionID string, record Record) error {
+func (b *Broker) reauthorizeInstallRecord(ctx context.Context, evidence PeerEvidence, sessionID string, record Record, generation uint64) error {
 	if _, _, err := b.Authorize(ctx, evidence, false); err != nil {
 		return err
 	}
@@ -500,6 +500,9 @@ func (b *Broker) reauthorizeInstallRecord(ctx context.Context, evidence PeerEvid
 		return fmt.Errorf("%w: reauthorize binding: %v", ErrUnavailable, err)
 	}
 	latest := readRecord(latestSession)
+	if err := validateInstallRecord(latest, evidence, generation); err != nil {
+		return err
+	}
 	if !recordEqual(latest, record) {
 		if !latest.Installed && latest.RevokedThrough > record.RevokedThrough {
 			return fmt.Errorf("%w: binding was revoked during credential resolution", ErrAuthRequired)

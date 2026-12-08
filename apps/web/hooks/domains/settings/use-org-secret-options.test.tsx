@@ -69,6 +69,7 @@ it("preserves a newer local save over an initial read and ignores old-account mu
       resolve = yes;
     }),
   );
+  transport.list.mockReturnValueOnce(new Promise(() => {}));
   transport.list.mockResolvedValueOnce([{ id: "bob-org", owner_kind: "org" }]);
   const view = renderHook(() => ({ store: useAppStoreApi(), options: useOrgSecretOptions(true) }), {
     wrapper,
@@ -126,4 +127,30 @@ it("keeps a pending org list when a personal secret is deleted", async () => {
   await act(async () => resolve([org]));
   expect(view.result.current.options.items).toEqual([org]);
   expect(view.result.current.store.getState().secrets.items).toEqual([]);
+});
+
+it("reconciles existing rows when a save completes during the initial list", async () => {
+  let resolveInitial!: (value: unknown[]) => void;
+  const existing = {
+    id: "existing",
+    name: "Existing",
+    owner_kind: "org" as const,
+    has_value: true,
+    created_at: "",
+    updated_at: "",
+  };
+  const saved = { ...existing, id: "saved", name: "Saved" };
+  transport.list.mockReturnValueOnce(
+    new Promise((resolve) => {
+      resolveInitial = resolve;
+    }),
+  );
+  transport.list.mockResolvedValue([existing, saved]);
+  const view = renderHook(() => ({ store: useAppStoreApi(), options: useOrgSecretOptions(true) }), {
+    wrapper,
+  });
+  act(() => view.result.current.store.getState().setAuthState(identity("alice")));
+  await act(async () => view.result.current.options.setItems((items) => [...items, saved]));
+  await act(async () => resolveInitial([existing]));
+  expect(view.result.current.options.items).toEqual([existing, saved]);
 });

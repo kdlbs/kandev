@@ -15,6 +15,7 @@ import (
 type orgProxyBindingPeer struct {
 	binding  llmproxy.Binding
 	installs int
+	onProbe  func()
 }
 
 func (p *orgProxyBindingPeer) status() llmproxy.BindingStatus {
@@ -25,6 +26,9 @@ func (p *orgProxyBindingPeer) status() llmproxy.BindingStatus {
 	return status
 }
 func (p *orgProxyBindingPeer) ProbeLLMProxyBinding(context.Context, llmproxy.Owner) (llmproxy.BindingStatus, error) {
+	if p.onProbe != nil {
+		p.onProbe()
+	}
 	return p.status(), nil
 }
 func (p *orgProxyBindingPeer) InstallLLMProxyBinding(_ context.Context, request llmproxy.InstallRequest) (llmproxy.BindingStatus, error) {
@@ -81,7 +85,12 @@ func TestOrgSecretProxyBrokerCurrentAuthorityAndExposure(t *testing.T) {
 			} else {
 				require.Len(t, peer.binding.Credentials, 1)
 				require.Equal(t, "synthetic-current-org-key", peer.binding.Credentials[0].Credential.Value)
-				currentTenant = "foreign-org"
+				peer.onProbe = func() { currentTenant = "foreign-org" }
+				options.Generation = 2
+				_, err = broker.Install(t.Context(), evidence, peer, options)
+				require.ErrorIs(t, err, brokerllm.ErrAuthRequired, "probe-time tenant changes must be checked before delivery")
+				require.Equal(t, 1, peer.installs)
+				peer.onProbe = nil
 			}
 			options.Generation = 2
 			_, err = broker.Install(t.Context(), evidence, peer, options)

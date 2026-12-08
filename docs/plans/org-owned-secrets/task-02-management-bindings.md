@@ -76,6 +76,7 @@ Non-admins do not get value/policy edit actions; eligible managers can bind an `
 Extend existing suites and propose `TestOrgSecretNativeBindingAuthority` with actual owner saves and denied caller readback, not only a helper invocation. Browser management cases are proposed in `tests/auth/org-secrets.spec.ts` and `tests/auth/mobile-org-secrets.spec.ts`; task 05 extends these same files for runtime acceptance.
 
 ```bash
+(cd apps && pnpm install --frozen-lockfile)
 (cd apps/backend && go test -trimpath -race -tags fts5 ./internal/secrets ./internal/agent/settings/controller ./internal/agent/settings/handlers ./internal/agent/mcpconfig ./internal/agent/mcpconfig/registry ./internal/task/service ./internal/backendapp -run 'OrgSecret|SecretReference|SecretBinding|SharedMCPCatalog|GlobalSecret' -count=1)
 (cd apps/web && pnpm exec vitest run components/settings/secrets-settings.test.ts components/settings/secrets-list-item-row.test.tsx lib/api/domains/secrets-api.test.ts)
 (cd apps/web && pnpm run lint && pnpm run typecheck && pnpm run i18n:check)
@@ -93,3 +94,12 @@ Implemented native HTTP/WS org metadata routing, central management, workspace b
 `TestOrgSecretNativeProfileAndRepositoryReferenceUpdates` exercises actual executor/config/provider/repository writes, reference discovery, blocked normal deletion/forced deletion, unrelated saves/readback and changed-reference rejection. `TestOrgSecretProfileUpdatePreservesUnavailableReferences` exercises the native agent writer. Focused integrated race checks passed. Frontend lint/typecheck/i18n and focused suites passed; task 05 records final browser evidence. Policy-payload regression was reproduced with the old unconditional allowlist payload and passed with the corrected policy-dependent payload. Independent conformance followup found the native writer repairs sound.
 
 Current-tenant callback regression: the real `sharedSecretAuthorityFor` adapter and task workspace resolver accepted a former-tenant workspace from a stale WebSocket context even after the org identity resolver had switched the account to its current tenant. Native RED observed the incorrectly successful selection. Org methods now propagate the refreshed identity context to workspace/privacy owners, and the References entry point rebinds after existing management lookup so its error ordering remains intact. The opposite control uses a current-tenant workspace through the same stale transport context. Focused race checks passed (secrets 3.938s; backendapp 6.787s), and changed-package lint reported zero issues.
+
+### Required-command evidence at the initial Ship checkpoint
+
+- `pnpm install --frozen-lockfile` (from `apps/`): passed before frontend checks.
+- The filtered multi-package Go command above: exact aggregate invocation receipt was not retained. Substitute evidence: full race suites passed for secrets, controller, handlers, MCP, registry, task service and backendapp; named native writer regressions are recorded in Results. This is not a claim that the exact filter command passed.
+- The three listed Vitest files: passed as part of the focused frontend run (18 suites / 144 tests across the affected surface).
+- `pnpm run lint`, `pnpm run typecheck`, `pnpm run i18n:check`: passed.
+- Desktop and mobile E2E commands: both full org files passed; the exact `--grep` variants were not separately recorded. Their management and binding checks are included in those journeys.
+- `git diff --check`: passed. Later remediation evidence is owned by task 06.

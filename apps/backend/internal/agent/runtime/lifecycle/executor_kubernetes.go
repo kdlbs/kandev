@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/kandev/kandev/internal/agent/agents"
 	"os"
 	"path"
 	"strconv"
@@ -52,6 +53,7 @@ type KubernetesExecutor struct {
 	environmentStore      KubernetesEnvironmentStore
 	secretStore           secrets.SecretStore
 	resolveRecoverySecret func(context.Context, *ExecutorCreateRequest, string, string) (string, error)
+	recoveryAgent         func(context.Context, string) (agents.Agent, error)
 	agentctlResolver      *AgentctlResolver
 	logger                *logger.Logger
 	clientFactory         kubernetesRuntimeClientFactory

@@ -81,6 +81,7 @@ Verify read-only org values versus permitted binding actions, missing refs, init
 Run from repository root. The two org-secret files are proposed additions; reuse their fixtures for all journeys. The canonical runner builds fresh unless `--no-build` is explicitly selected after unchanged artifacts; do not reuse stale assets.
 
 ```bash
+(cd apps && pnpm install --frozen-lockfile)
 (cd apps/web && pnpm run e2e:run --host --project auth -- tests/auth/org-secrets.spec.ts --retries=0)
 (cd apps/web && pnpm run e2e:run --host --project mobile-chrome -- tests/auth/mobile-org-secrets.spec.ts --retries=0)
 (cd apps/web && pnpm run lint && pnpm run typecheck && pnpm run i18n:check)
@@ -124,3 +125,20 @@ Final frontend oxlint and direct TypeScript checks passed after the two readines
 Cleanup: all managed browser/fixture runners exited, the isolated PostgreSQL container and baseline comparison worktree were removed, and the task-owned physical TMPDIR was removed after scoped process verification. Raw synthetic evidence remains local-only outside the published source tree.
 
 Publication preparation: the contribution-guideline review corrected the personal-only Copy/Move description and qualified unverified browser baseline claims. Raw logs, traces, screenshots and the PR-description staging draft are excluded from the source branch. Fresh desktop and 320px phone org journeys passed again (17.4s / 21.6s); separately published immutable screenshot URLs were anonymously verified against their compressed files. The primary and contribution reviewer agree publication is appropriate for review, with the documented suite gaps retained.
+
+### Required-command evidence at the initial Ship checkpoint
+
+| Required command | Recorded result |
+| --- | --- |
+| `pnpm install --frozen-lockfile` from `apps/` | Passed before frontend checks |
+| Org desktop E2E file | Passed; 16.9s case, and 17.4s publication refresh |
+| Org 320px phone E2E file | Passed; 19.5s case, and 21.6s publication refresh |
+| Web `lint`, `typecheck`, `i18n:check` | Each passed |
+| `python3 scripts/list-docs.py validate` | Passed: 489 decisions / 2,252 specifications |
+| `python3 scripts/lint-spec-files.test.py` | Passed: 36 tests |
+| `python3 scripts/lint-spec-files.py --all` | Passed |
+| `node scripts/validate-public-docs.mjs` | Passed: 58 pages |
+| `make test-e2e` | Failed/incomplete; failures and stopped sweep recorded above |
+| `git diff --check` | Passed |
+
+The initial process-value assertion is superseded under task 06: repository-free launch skips setup scripts, so preparation success did not prove delivery. The corrected journey reads the existing actual child-process environment receipt, with a wrong-value failure control. The final review-remediation results supersede that part of the initial browser evidence.

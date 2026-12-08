@@ -1,3 +1,5 @@
+import path from "node:path";
+import { readProfileProbeEvidence } from "../../helpers/profile-capability-discovery";
 import { expect, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { backendFixture as test } from "../../fixtures/backend";
 import { watchWs, waitForHttp } from "../../helpers/causal-waits";
@@ -16,7 +18,7 @@ const ORG_NAME = "Organization documentation credential for Atlas platform and i
 const ORG_VALUE = "synthetic-org-credential-value";
 const SERVER_NAME = "Org documentation MCP";
 const TASK_TITLE = "Org-backed collaborator task without a repository";
-const ENV_KEY = "ORG_TASK_CREDENTIAL";
+const ENV_KEY = "MOCK_AGENT_PROFILE_CATALOG";
 const INPUT_NAME = "Authorization";
 const ORG_METADATA = "Org / Selected workspaces";
 
@@ -441,7 +443,9 @@ export function registerOrgSecretTests(mobile: boolean) {
     // @covers AC-WORKSPACES-ORG-SECRETS-001.1 AC-WORKSPACES-ORG-SECRETS-001.3
     // @covers AC-WORKSPACES-ORG-SECRETS-002.2 AC-WORKSPACES-ORG-SECRETS-002.3 AC-WORKSPACES-ORG-SECRETS-002.4
     // @covers AC-WORKSPACES-ORG-SECRETS-005.1 AC-WORKSPACES-ORG-SECRETS-005.2 AC-WORKSPACES-ORG-SECRETS-005.3 AC-WORKSPACES-ORG-SECRETS-005.4
-    test("management and binding preserve org policy, native use, and denial after reload", async () => {
+    test("management and binding preserve org policy, native use, and denial after reload", async ({
+      backend,
+    }) => {
       test.setTimeout(180_000);
       const adminPage = await setup.owner.newPage();
       const secret = await createOrgViaUI(adminPage, setup, mobile);
@@ -456,11 +460,24 @@ export function registerOrgSecretTests(mobile: boolean) {
       expect((await me.json()).user.role).not.toBe("admin");
       await transfer(setup, setup.viewer, setup.owner);
       await managerPage.close();
+      const evidencePath = path.join(
+        backend.tmpDir,
+        `org-secret-${mobile ? "phone" : "desktop"}-child.jsonl`,
+      );
       const task = await createRepoFreeTask(setup, server.id, {
-        envVars: [{ key: ENV_KEY, secret_id: secret.id }],
-        prepareScript: `test "$${ENV_KEY}" = "${ORG_VALUE}" && test -z "\${ORG_REPOSITORY_CREDENTIAL+x}"`,
+        envVars: [
+          { key: ENV_KEY, secret_id: secret.id },
+          { key: "MOCK_AGENT_PROFILE_EVIDENCE_FILE", value: evidencePath },
+        ],
         title: TASK_TITLE,
       });
+      await expect
+        .poll(() =>
+          readProfileProbeEvidence(evidencePath)
+            .filter((entry) => !entry.wrapper && entry.command)
+            .map((entry) => entry.env_catalog),
+        )
+        .toContain(ORG_VALUE);
       const taskReadback = await setup.collaborator.request.get(
         `${setup.baseUrl}/api/v1/tasks/${task.id}`,
       );

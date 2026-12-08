@@ -1548,7 +1548,6 @@ func (s *Service) validateRepositorySecretBindings(
 	if !ok {
 		return nil, fmt.Errorf("%w: secret binding validation is unavailable", ErrInvalidRepositorySettings)
 	}
-	bindingStore, _ := s.secretStore.(secrets.WorkspaceSecretBindingStore)
 	seen := make(map[string]struct{}, len(inputs))
 	bindings := make([]models.RepositorySecretBinding, 0, len(inputs))
 	for _, input := range inputs {
@@ -1565,23 +1564,28 @@ func (s *Service) validateRepositorySecretBindings(
 		if secretID == "" {
 			return nil, fmt.Errorf("%w: secret binding reference is required", ErrInvalidRepositorySettings)
 		}
-		var lookupErr error
-		switch {
-		case secrets.IsOrgSecretID(secretID):
-			if !unchangedOrgRepositoryReference(previous, key, secretID) {
-				lookupErr = s.validateOrgRepositoryBinding(ctx, secretID, workspaceID)
-			}
-		case bindingStore != nil:
-			_, lookupErr = bindingStore.GetBindableForWorkspace(ctx, secretID, workspaceID)
-		default:
-			_, lookupErr = catalog.GetForWorkspace(ctx, secretID, workspaceID)
-		}
+		lookupErr := s.repositorySecretReference(ctx, catalog, workspaceID, key, secretID, previous)
 		if lookupErr != nil {
 			return nil, fmt.Errorf("%w: secret binding reference is not available", ErrInvalidRepositorySettings)
 		}
 		bindings = append(bindings, models.RepositorySecretBinding{Key: key, SecretID: secretID})
 	}
 	return bindings, nil
+}
+
+func (s *Service) repositorySecretReference(ctx context.Context, catalog secrets.ScopedSecretStore, workspaceID, key, secretID string, previous [][]models.RepositorySecretBinding) error {
+	if secrets.IsOrgSecretID(secretID) {
+		if unchangedOrgRepositoryReference(previous, key, secretID) {
+			return nil
+		}
+		return s.validateOrgRepositoryBinding(ctx, secretID, workspaceID)
+	}
+	if bindings, ok := s.secretStore.(secrets.WorkspaceSecretBindingStore); ok {
+		_, err := bindings.GetBindableForWorkspace(ctx, secretID, workspaceID)
+		return err
+	}
+	_, err := catalog.GetForWorkspace(ctx, secretID, workspaceID)
+	return err
 }
 
 func canonicalRepositoryLocalPath(localPath string) (string, error) {

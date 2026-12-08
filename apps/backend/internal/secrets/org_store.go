@@ -74,16 +74,16 @@ func (s *sqliteStore) CreateOrg(ctx context.Context, v *SecretWithValue, validat
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err = s.lockOrgTenant(ctx, tx, v.OrgID); err != nil {
+		return err
+	}
 	if err = s.lockOrgWorkspaces(ctx, tx, v.AllowedWorkspaceIDs); err != nil {
 		return err
 	}
-	for _, check := range validate {
-		if check != nil {
-			if err = check(ctx); err != nil {
-				return err
-			}
-		}
+	if err = validateOrgCreation(ctx, validate); err != nil {
+		return err
 	}
+
 	now := time.Now().UTC()
 	v.CreatedAt = now
 	v.UpdatedAt = now
@@ -163,8 +163,10 @@ func (s *sqliteStore) UpdateOrg(ctx context.Context, id, orgID string, req *Upda
 		return err
 	}
 
-	if err = s.replaceOrgEligibility(ctx, tx, id, ids); err != nil {
-		return err
+	if req.AllowedWorkspaceIDs != nil || req.AccessPolicy != nil || merge != nil {
+		if err = s.replaceOrgEligibility(ctx, tx, id, ids); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }
@@ -247,6 +249,9 @@ func (s *sqliteStore) DeleteOrgSecrets(ctx context.Context, orgID string) error 
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err = s.lockOrgTenant(ctx, tx, orgID); err != nil {
+		return err
+	}
 	for _, query := range []string{
 		`DELETE FROM shared_secret_uses WHERE owner_kind='org' AND org_id=?`,
 		`DELETE FROM org_secret_workspaces WHERE secret_id IN (SELECT id FROM secrets WHERE owner_kind='org' AND org_id=?)`,
@@ -323,21 +328,22 @@ func (s *sqliteStore) lockOrgWorkspaces(ctx context.Context, tx *sqlx.Tx, ids []
 
 func (s *sqliteStore) orgUpdateEligibility(ctx context.Context, tx *sqlx.Tx, v *Secret, req *UpdateSecretRequest, merge func([]string) ([]string, error)) ([]string, error) {
 	var err error
-	if req.Name != nil {
-		v.Name = *req.Name
+	if err = applyOrgMetadataUpdate(v, req); err != nil {
+		return nil, err
 	}
-	if req.AccessPolicy != nil {
-		v.AccessPolicy = *req.AccessPolicy
-	}
-	if !validOrgPolicy(v.AccessPolicy) || (req.AllowedWorkspaceIDs != nil && v.AccessPolicy != AccessPolicySelectedWorkspaces) {
-		return nil, ErrSecretValidation
-	}
+
 	ids := v.AllowedWorkspaceIDs
+	if req.AllowedWorkspaceIDs == nil && req.AccessPolicy == nil && merge == nil {
+		return ids, nil
+	}
 	lockedIDs := slices.Clone(ids)
 	if req.AllowedWorkspaceIDs != nil {
 		lockedIDs = append(lockedIDs, (*req.AllowedWorkspaceIDs)...)
 	}
 	if err = s.lockOrgWorkspaces(ctx, tx, lockedIDs); err != nil {
+		return nil, err
+	}
+	if err = sqlx.SelectContext(ctx, tx, &ids, s.db.Rebind(`SELECT workspace_id FROM org_secret_workspaces WHERE secret_id=? ORDER BY workspace_id`), v.ID); err != nil {
 		return nil, err
 	}
 	if merge != nil {
@@ -372,6 +378,40 @@ func (s *sqliteStore) writeOrgUpdate(ctx context.Context, tx *sqlx.Tx, v *Secret
 	}
 	if count == 0 {
 		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *sqliteStore) lockOrgTenant(ctx context.Context, tx *sqlx.Tx, orgID string) error {
+	if dialect.IsPostgres(s.db.DriverName()) {
+		_, err := tx.ExecContext(ctx, s.db.Rebind(`SELECT pg_advisory_xact_lock(hashtextextended(?,0))`), "org-secret-tenant:"+orgID)
+		return err
+	}
+	// Acquire the SQLite writer before rechecking account authority.
+	_, err := tx.ExecContext(ctx, `UPDATE secrets SET org_id=org_id WHERE 1=0`)
+	return err
+}
+
+func validateOrgCreation(ctx context.Context, checks []func(context.Context) error) error {
+	for _, check := range checks {
+		if check != nil {
+			if err := check(ctx); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func applyOrgMetadataUpdate(v *Secret, req *UpdateSecretRequest) error {
+	if req.Name != nil {
+		v.Name = *req.Name
+	}
+	if req.AccessPolicy != nil {
+		v.AccessPolicy = *req.AccessPolicy
+	}
+	if !validOrgPolicy(v.AccessPolicy) || (req.AllowedWorkspaceIDs != nil && v.AccessPolicy != AccessPolicySelectedWorkspaces) {
+		return ErrSecretValidation
 	}
 	return nil
 }

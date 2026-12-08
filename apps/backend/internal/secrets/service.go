@@ -582,29 +582,7 @@ func (s *Service) ListScoped(ctx context.Context, opts SecretListOptions) ([]*Se
 		return nil, err
 	}
 	if opts.Scope != ScopeWorkspace {
-		var items []*SecretListItem
-		var err error
-		if scoped, ok := s.store.(ScopedSecretStore); ok {
-			items, err = scoped.ListScoped(ctx, opts)
-		} else {
-			items, err = s.store.List(ctx)
-		}
-		if err != nil {
-			return nil, err
-		}
-		for _, item := range items {
-			if item != nil {
-				item.CanManage = true
-			}
-		}
-		if opts.IncludeOrg && s.authenticationEnabled() {
-			org, e := s.ListOrgSecrets(ctx, "")
-			if e != nil {
-				return nil, e
-			}
-			items = append(items, org...)
-		}
-		return items, nil
+		return s.listGlobalSecrets(ctx, opts)
 	}
 	decision, err := s.requireWorkspaceRead(ctx, opts.WorkspaceID)
 	if err != nil {
@@ -635,6 +613,32 @@ func (s *Service) ListScoped(ctx context.Context, opts SecretListOptions) ([]*Se
 	items = append(items, personal...)
 	if opts.IncludeOrg && s.authenticationEnabled() {
 		org, e := s.ListOrgSecrets(ctx, opts.WorkspaceID)
+		if e != nil {
+			return nil, e
+		}
+		items = append(items, org...)
+	}
+	return items, nil
+}
+
+func (s *Service) listGlobalSecrets(ctx context.Context, opts SecretListOptions) ([]*SecretListItem, error) {
+	var items []*SecretListItem
+	var err error
+	if scoped, ok := s.store.(ScopedSecretStore); ok {
+		items, err = scoped.ListScoped(ctx, opts)
+	} else {
+		items, err = s.store.List(ctx)
+	}
+	if err != nil {
+		return nil, err
+	}
+	for _, item := range items {
+		if item != nil {
+			item.CanManage = true
+		}
+	}
+	if opts.IncludeOrg && s.authenticationEnabled() {
+		org, e := s.ListOrgSecrets(ctx, "")
 		if e != nil {
 			return nil, e
 		}

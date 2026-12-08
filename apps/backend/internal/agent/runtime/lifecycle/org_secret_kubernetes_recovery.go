@@ -4,6 +4,8 @@ import (
 	"context"
 	"maps"
 
+	"github.com/kandev/kandev/internal/agent/agents"
+
 	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
 	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/task/models"
@@ -60,7 +62,7 @@ func (m *Manager) resolveKubernetesRecoverySecret(ctx context.Context, req *Exec
 	ctx = m.secretContext(ctx, "", secrets.WorkspaceSecretUse{
 		TaskID: req.TaskID, SessionID: req.SessionID, AutomationRunID: automationRunIDForLaunch(&LaunchRequest{Metadata: req.Metadata}), ActorUserID: launchActorUserID(ctx),
 	})
-	id, err = m.effectiveKubernetesRecoverySecretID(ctx, req, session.ExecutorProfileID, envKey, id)
+	id, err = m.effectiveExecutorProfileSecretID(ctx, req, session.ExecutorProfileID, envKey, id)
 	if err != nil {
 		return "", err
 	}
@@ -75,7 +77,7 @@ type automationPersonalCredentialBindingReader interface {
 	ResolveAutomationPersonalCredentialBindings(context.Context, string, string, string) ([]AutomationCredentialBinding, error)
 }
 
-func (m *Manager) effectiveKubernetesRecoverySecretID(ctx context.Context, req *ExecutorCreateRequest, profileID, envKey, id string) (string, error) {
+func (m *Manager) effectiveExecutorProfileSecretID(ctx context.Context, req *ExecutorCreateRequest, profileID, envKey, id string) (string, error) {
 	if !kubernetesAutomationCredentialRecovery(req) {
 		return id, nil
 	}
@@ -95,13 +97,13 @@ func (m *Manager) effectiveKubernetesRecoverySecretID(ctx context.Context, req *
 	}
 	for _, binding := range bindings {
 		if binding.Kind == "personal" && binding.ProfileID == profileID && binding.Key == envKey {
-			return m.kubernetesRecoveryPersonalSecretID(ctx, profileID, envKey, id, binding)
+			return m.effectivePersonalProfileSecretID(ctx, profileID, envKey, id, binding)
 		}
 	}
 	return id, nil
 }
 
-func (m *Manager) kubernetesRecoveryPersonalSecretID(ctx context.Context, profileID, envKey, id string, binding AutomationCredentialBinding) (string, error) {
+func (m *Manager) effectivePersonalProfileSecretID(ctx context.Context, profileID, envKey, id string, binding AutomationCredentialBinding) (string, error) {
 	if binding.SourceSecretID != id {
 		return "", ErrAutomationCredentialUnavailable
 	}
@@ -123,4 +125,30 @@ func (m *Manager) kubernetesRecoveryPersonalSecretID(ctx context.Context, profil
 		}
 	}
 	return "", ErrAutomationCredentialUnavailable
+}
+
+func (m *Manager) kubernetesRecoveryAgent(ctx context.Context, sessionID string) (agents.Agent, error) {
+	if m.executorProfileReader == nil || m.profileResolver == nil || m.registry == nil {
+		return nil, secrets.ErrOrgSecretNotPermitted
+	}
+	session, err := m.executorProfileReader.GetTaskSession(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	if session == nil || session.AgentProfileID == "" {
+		return nil, secrets.ErrOrgSecretNotPermitted
+	}
+	profile, err := m.profileResolver.ResolveProfile(ctx, session.AgentProfileID)
+	if err != nil {
+		return nil, err
+	}
+	if profile == nil {
+		return nil, secrets.ErrOrgSecretNotPermitted
+	}
+	name := firstNonEmpty(profile.AgentName, profile.AgentID)
+	agent, ok := m.registry.Get(name)
+	if !ok {
+		return nil, secrets.ErrOrgSecretNotPermitted
+	}
+	return agent, nil
 }

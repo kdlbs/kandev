@@ -9,6 +9,7 @@ import (
 
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/authz"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
 
 type orgSecretNotPermittedError struct{}
@@ -112,7 +113,16 @@ func (s *Service) createOrg(ctx context.Context, req *CreateSecretRequest) (*Sec
 		return nil, err
 	}
 	v := &SecretWithValue{Secret: Secret{Name: req.Name, Scope: ScopeGlobal, OwnerKind: OwnerKindOrg, OrgID: identity.OrgID, AccessPolicy: req.AccessPolicy, AllowedWorkspaceIDs: req.AllowedWorkspaceIDs}, Value: req.Value}
-	if err = store.CreateOrg(ctx, v, func(locked context.Context) error { return s.checkOrgWorkspaces(locked, req.AllowedWorkspaceIDs) }); err != nil {
+	if err = store.CreateOrg(ctx, v, func(locked context.Context) error {
+		current, e := s.orgManager(locked)
+		if e != nil {
+			return e
+		}
+		if current.OrgID != identity.OrgID {
+			return ErrOrgSecretNotPermitted
+		}
+		return s.checkOrgWorkspaces(authn.WithIdentity(locked, current), req.AllowedWorkspaceIDs)
+	}); err != nil {
 		return nil, err
 	}
 	item := secretListItem(&v.Secret)
@@ -142,6 +152,9 @@ func (s *Service) visibleOrgWorkspaces(ctx context.Context, ids []string) ([]str
 	visible := []string{}
 	for _, id := range ids {
 		d, err := s.sharedDecision(ctx, id, "")
+		if errors.Is(err, repoerrors.ErrWorkspaceNotFound) {
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -331,7 +344,7 @@ func (s *Service) ListOrgSecrets(ctx context.Context, workspaceID string) ([]*Se
 	for _, row := range rows {
 		if workspaceID != "" || !manager {
 			v, e := s.GetOrgReference(ctx, row.ID, workspaceID)
-			if errors.Is(e, ErrOrgSecretNotPermitted) {
+			if errors.Is(e, ErrOrgSecretNotPermitted) || errors.Is(e, ErrNotFound) {
 				continue
 			}
 			if e != nil {

@@ -263,13 +263,13 @@ func (s *Service) Delete(ctx context.Context, id, confirmSlug string) error {
 	if err := s.data.DeleteOrgData(ctx, id); err != nil {
 		return fmt.Errorf("delete organization data: %w", err)
 	}
+	if err := s.accounts.DeleteUsersByOrg(ctx, id); err != nil {
+		return fmt.Errorf("delete organization accounts: %w", err)
+	}
 	if s.secrets != nil {
 		if err := s.secrets.DeleteOrgSecrets(ctx, id); err != nil {
 			return fmt.Errorf("delete organization secrets: %w", err)
 		}
-	}
-	if err := s.accounts.DeleteUsersByOrg(ctx, id); err != nil {
-		return fmt.Errorf("delete organization accounts: %w", err)
 	}
 	if s.units != nil {
 		if err := s.units.DeleteOrgUnits(ctx, id); err != nil {

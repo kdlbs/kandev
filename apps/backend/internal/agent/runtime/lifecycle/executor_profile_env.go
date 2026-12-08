@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"go.uber.org/zap"
@@ -87,7 +88,11 @@ func (m *Manager) ExecutorProfileEnvForSession(ctx context.Context, sessionID, t
 	}
 	// ExecutorProfile.EnvVars and agent-profile env vars are the same type, so
 	// the secret-revealing resolver is shared.
-	resolved, err := m.resolveAgentProfileEnvVars(ctx, profile.EnvVars)
+	values, err := m.terminalEffectiveProfileEnv(ctx, profile)
+	if err != nil {
+		return nil, err
+	}
+	resolved, err := m.resolveAgentProfileEnvVars(ctx, values)
 	if err != nil {
 		m.logger.Warn("failed to resolve executor profile environment for terminal",
 			zap.String("session_id", sessionID),
@@ -199,4 +204,30 @@ func profileHasOrgSecret(values []models.ProfileEnvVar) bool {
 		}
 	}
 	return false
+}
+
+func (m *Manager) terminalEffectiveProfileEnv(ctx context.Context, profile *models.ExecutorProfile) ([]models.ProfileEnvVar, error) {
+	operation, _ := ctx.Value(secretRuntimeContextKey{}).(secretRuntimeOperation)
+	if operation.use.TaskID == "" {
+		return profile.EnvVars, nil
+	}
+	task, err := m.executorProfileReader.GetTask(ctx, operation.use.TaskID)
+	if err != nil {
+		return nil, err
+	}
+	if task == nil {
+		return nil, secrets.ErrOrgSecretNotPermitted
+	}
+	req := &ExecutorCreateRequest{TaskID: task.ID, SessionID: operation.use.SessionID, Metadata: task.Metadata}
+	values := slices.Clone(profile.EnvVars)
+	for i := range values {
+		if values[i].SecretID == "" {
+			continue
+		}
+		values[i].SecretID, err = m.effectiveExecutorProfileSecretID(ctx, req, profile.ID, values[i].Key, values[i].SecretID)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return values, nil
 }

@@ -96,3 +96,7 @@ The [plan previews](../../../plans/org-owned-secrets/plan.md#ascii-ui-preview) d
 ## Verification boundaries
 
 The plan maps reachable producer/writer/consumer histories. Reuse current secrets, catalog, lifecycle, automation, proxy, and browser fixtures. Use synthetic values and isolated databases; live schedules/triggers stay disabled. Policy unit tests alone do not prove that each consumer supplies the right actor/workspace or that an audit row reaches subsequent admission. Verify actual launches/dispatch, restart services over the same fixture DB, and then consume normal admission entry points. Source identifiers above exist on the pinned baseline; exact helper factoring remains an implementation choice.
+
+## Tenant cleanup and concurrent creation
+
+The secret store serializes org-secret creation with tenant-secret cleanup and refreshes the managing account inside that fence. Native organization deletion removes account authority before secret cleanup. A create admitted before account removal commits ahead of cleanup and is deleted; a request reaching the fence afterward fails current-account validation. The implicit organization retains its existing creation behavior. No separate tombstone store or cross-owner organization-table lookup is introduced. Selection edits reread retained eligibility after acquiring workspace locks; name/value-only edits leave eligibility untouched.
