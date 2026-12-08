@@ -3008,6 +3008,25 @@ func (e *Executor) finalizeLaunch(ctx context.Context, task *v1.Task, session *m
 	return execution, nil
 }
 
+// sessionExecutorMetadata makes the prepared session's executor profile
+// authoritative. An empty session binding must not inherit a stale task
+// profile that belongs to another executor.
+func sessionExecutorMetadata(task *v1.Task, session *models.TaskSession) map[string]interface{} {
+	var metadata map[string]interface{}
+	if task != nil {
+		metadata = cloneMetadata(task.Metadata)
+	}
+	if session != nil && session.ExecutorProfileID != "" {
+		if metadata == nil {
+			metadata = make(map[string]interface{})
+		}
+		metadata[models.MetaKeyExecutorProfileID] = session.ExecutorProfileID
+		return metadata
+	}
+	delete(metadata, models.MetaKeyExecutorProfileID)
+	return metadata
+}
+
 func (e *Executor) preparedWorkspaceInventoryRequest(
 	ctx context.Context,
 	task *v1.Task,
@@ -3016,13 +3035,7 @@ func (e *Executor) preparedWorkspaceInventoryRequest(
 	repositories []*repoInfo,
 	env *models.TaskEnvironment,
 ) *LaunchAgentRequest {
-	metadata := cloneMetadata(task.Metadata)
-	if session.ExecutorProfileID != "" {
-		if metadata == nil {
-			metadata = make(map[string]interface{})
-		}
-		metadata["executor_profile_id"] = session.ExecutorProfileID
-	}
+	metadata := sessionExecutorMetadata(task, session)
 	execConfig := e.resolveExecutorConfig(ctx, executorID, task.WorkspaceID, metadata)
 	// This request is constructed only after finding an existing runtime row.
 	// That row may outlive a failed materialization by this same session, so it
@@ -3168,17 +3181,11 @@ func (e *Executor) durableStateKeepHashes(ctx context.Context, session *models.T
 // allRepos carries every repository for the task in Position order; for single-repo
 // or repo-less tasks it has length <=1 and the legacy single-repo path runs unchanged.
 func (e *Executor) buildLaunchAgentRequest(ctx context.Context, task *v1.Task, session *models.TaskSession, agentProfileID, executorID, prompt string, repoInfo *repoInfo, allRepos []*repoInfo, workspaceReuseRequired bool, existingEnv *models.TaskEnvironment) (*LaunchAgentRequest, executorConfig, error) {
-	metadata := cloneMetadata(task.Metadata)
+	metadata := sessionExecutorMetadata(task, session)
 	for key := range metadata {
 		if lifecycle.IsRuntimeSecretMetadataKey(key) {
 			delete(metadata, key)
 		}
-	}
-	if session.ExecutorProfileID != "" {
-		if metadata == nil {
-			metadata = make(map[string]interface{})
-		}
-		metadata["executor_profile_id"] = session.ExecutorProfileID
 	}
 	sessionID := session.ID
 	req := &LaunchAgentRequest{
