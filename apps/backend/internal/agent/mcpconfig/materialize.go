@@ -18,10 +18,6 @@ func ManagedPackageCommand(configuration MCPServerConfiguration) (string, []stri
 	}
 	packageSpec := configuration.PackageName + "@" + configuration.PackageVersion
 	executable := strings.TrimSpace(configuration.PackageExecutable)
-	if executable == managedPackageCommand {
-		// npx launches the package; it is never the package binary.
-		executable = ""
-	}
 	if executable == "" && addsPackages(configuration.PackageRuntimeArguments) {
 		executable = path.Base(configuration.PackageName)
 	}
@@ -46,11 +42,29 @@ func ManagedPackageCommand(configuration MCPServerConfiguration) (string, []stri
 // (-p, --package and their = forms). npx then runs the command as given
 // instead of inferring a package binary.
 func addsPackages(arguments []string) bool {
-	for _, argument := range arguments {
+	for index := 0; index < len(arguments); index++ {
+		argument := arguments[index]
+		if argument == "--" {
+			return false
+		}
 		name, _, _ := strings.Cut(strings.TrimLeft(argument, "-"), "=")
 		if strings.HasPrefix(argument, "-") && (name == "p" || name == "package") {
 			return true
 		}
+		if strings.HasPrefix(argument, "-") && !strings.Contains(argument, "=") && npmOptionTakesValue(name) {
+			index++
+		}
 	}
 	return false
+}
+
+func npmOptionTakesValue(name string) bool {
+	switch name {
+	case "cache", "cafile", "call", "c", "fetch-retry-factor", "fetch-retry-mintimeout",
+		"fetch-retry-maxtimeout", "fetch-timeout", "globalconfig", "https-proxy", "loglevel",
+		"prefix", "proxy", "registry", "script-shell", "tag", "userconfig", "w":
+		return true
+	default:
+		return false
+	}
 }
