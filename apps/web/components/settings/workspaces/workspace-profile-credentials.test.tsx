@@ -106,7 +106,10 @@ it("renders server availability independently from catalog metadata and supports
   try {
     open();
     expect(await screen.findByText("Not configured", { selector: "span" })).toBeTruthy();
-    expect((await screen.findByRole("combobox")).textContent).toContain("Configured");
+    const picker = (await screen.findByRole("combobox")) as HTMLSelectElement;
+    expect(await screen.findByRole("link", { name: /No eligible credentials/ })).toBeTruthy();
+    expect(picker.textContent).toContain("Configured");
+    expect(picker.disabled).toBe(true);
     expect(screen.queryByText("Unavailable credential")).toBeNull();
   } finally {
     Map.groupBy = groupBy;

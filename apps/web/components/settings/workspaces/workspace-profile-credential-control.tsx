@@ -1,7 +1,7 @@
 "use client";
 
 import type { TFunction } from "i18next";
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import { Combobox, type ComboboxOption } from "@/components/combobox";
@@ -12,26 +12,33 @@ import type { WorkspaceProfileSlot } from "@/lib/api/domains/workspace-profile-b
 
 export type Bindings = ReturnType<typeof useWorkspaceProfileBindings>;
 
+function catalogHasChoices(bindings: Bindings) {
+  return !bindings.catalogLoading && !bindings.catalogFailed && bindings.secrets.length > 0;
+}
+
 function slotOptions(bindings: Bindings, value: string, t: TFunction, slot: WorkspaceProfileSlot) {
-  const options: ComboboxOption[] = bindings.secrets.map((secret) => ({
-    value: secret.id,
-    label: secret.name,
-    description: t(
+  const options = bindings.secrets.map((secret): ComboboxOption => {
+    const scope = t(
       secret.owner_kind === "org" ? "workspaces:profileSlotOrg" : "workspaces:profileSlotShared",
-    ),
-    renderLabel: () => (
-      <span className="flex min-w-0 flex-1 items-center gap-2">
-        <span className="min-w-0 flex-1 truncate">{secret.name}</span>
-        <span className="shrink-0 text-xs text-muted-foreground">
-          {t(
-            secret.owner_kind === "org"
-              ? "workspaces:profileSlotOrg"
-              : "workspaces:profileSlotShared",
-          )}
+    );
+    return {
+      value: secret.id,
+      label: secret.name,
+      description: scope,
+      renderLabel: () => (
+        <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5 whitespace-normal">
+          <span className="[overflow-wrap:anywhere]">{secret.name}</span>
+          <span className="text-xs text-muted-foreground">{scope}</span>
         </span>
-      </span>
-    ),
-  }));
+      ),
+      renderTriggerLabel: () => (
+        <span className="flex min-w-0 flex-1 items-center gap-2">
+          <span className="min-w-0 flex-1 truncate">{secret.name}</span>
+          <span className="shrink-0 text-xs text-muted-foreground">{scope}</span>
+        </span>
+      ),
+    };
+  });
   if (value && !options.some((option) => option.value === value))
     options.unshift({
       value,
@@ -40,7 +47,7 @@ function slotOptions(bindings: Bindings, value: string, t: TFunction, slot: Work
           ? "workspaces:profileSlotConfigured"
           : "workspaces:profileSlotUnavailable",
       ),
-      description: "",
+      disabled: true,
     });
   return options;
 }
@@ -54,6 +61,7 @@ export function SlotControl({
 }) {
   const { t } = useTranslation();
   const { isMobile, isFinePointer } = useResponsiveBreakpoint();
+  const selectionId = useId();
   const errorRef = useRef<HTMLDivElement>(null);
   const hasError = bindings.errorSlotId === slot.slot_id;
   useEffect(() => {
@@ -65,6 +73,10 @@ export function SlotControl({
   const busy = bindings.loading || bindings.saving || bindings.error === "denied";
   const unavailable =
     slot.state === "unavailable" && !Object.hasOwn(bindings.choices, slot.slot_id);
+  const placeholder = t(
+    unavailable ? "workspaces:profileSlotUnavailable" : "workspaces:profileSlotUnbound",
+  );
+  const selectionLabel = options.find((option) => option.value === value)?.label ?? placeholder;
   return (
     <div
       ref={errorRef}
@@ -75,18 +87,22 @@ export function SlotControl({
       className="w-full min-w-0 space-y-2"
     >
       <div className="flex w-full min-w-0 flex-col gap-2 md:flex-row md:items-center">
+        <span id={selectionId} className="sr-only">
+          {selectionLabel}
+        </span>
         <Combobox
           options={options}
           value={value}
-          onValueChange={(id) => bindings.setChoice(slot.slot_id, id)}
+          onValueChange={(id) => {
+            if (id) bindings.setChoice(slot.slot_id, id);
+          }}
           ariaLabel={t("workspaces:profileSlotChooseFor", { key: slot.key })}
+          ariaDescribedBy={selectionId}
           drawerTitle={isMobile ? t("workspaces:profileSlotChoose") : undefined}
-          placeholder={t(
-            unavailable ? "workspaces:profileSlotUnavailable" : "workspaces:profileSlotUnbound",
-          )}
+          placeholder={placeholder}
           searchPlaceholder={t("common:searchPlaceholder")}
-          emptyMessage={t("workspaces:profileSlotNoSecrets")}
-          disabled={busy || bindings.catalogLoading || bindings.catalogFailed}
+          emptyMessage={t("common:noResults")}
+          disabled={busy || !catalogHasChoices(bindings)}
           touchTarget={isMobile || !isFinePointer}
           triggerClassName="min-w-0 w-full md:w-0 md:flex-1"
           testId={`workspace-profile-slot-${slot.slot_id}`}

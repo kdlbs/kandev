@@ -95,6 +95,11 @@ The CI follow-up limits helper replacement to current or previously delivered wo
 
 The next CI run also exposed a Claude Monitor test fixture issue. A worker restart cleared its one-time mock provider settings. The desktop and phone specs now keep those settings for the lifetime of the suite. A forced restart reproduced the profile creation error before the change and passed after it. The fixture environment unit suites passed 15 tests.
 
+Browser QA opened Profile credentials from Workspace Settings and checked binding, explicit removal, conflict recovery, read-only access, profile sources, and the automation choice warning. The shared searchable popover and phone bottom drawer retain one scrollable list. Full credential names wrap inside that list, the trigger announces its current choice, and selecting it again leaves the saved binding intact. The optional key guidance appears only with a direct provider secret.
+
+- Playwright passed all three workspace slot journeys on desktop and at 320px with retries disabled. The binding journey also checked keyboard and touch selection, focus return, complete option names, and the critical accessibility scan.
+- Vitest passed 27 focused settings, binding, and provider payload tests. Web lint, type checking, and the E2E web build passed.
+
 The contributor-fixup checks passed:
 
 - `GOFLAGS=-trimpath go test -v -run '^Test(DockerWorkspacePromotion|RemoteDockerWorkspacePromotion|WorkspaceProfileProviderSlot|WorkspaceProfileSlot)' ./internal/agent/runtime/lifecycle`

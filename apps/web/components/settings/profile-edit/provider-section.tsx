@@ -168,22 +168,24 @@ function OpenAICompatibleProviderFields({
         {workspaceProvided ? (
           <p className="text-xs text-muted-foreground">{t("workspaces:profileSlotHelp")}</p>
         ) : (
-          <InlineSecretSelect
-            secretId={draft.providerApiKeySecretId ?? null}
-            onSecretIdChange={(id) =>
-              onChange({
-                providerApiKeySecretId: id ?? "",
-                providerApiKeyWorkspaceProvided: false,
-                providerApiKeyWorkspaceSlotId: "",
-              })
-            }
-            secrets={secrets}
-            label={t("agents:providerApiKeyLabel")}
-            isDirty={keyDirty}
-          />
+          <>
+            <InlineSecretSelect
+              secretId={draft.providerApiKeySecretId ?? null}
+              onSecretIdChange={(id) =>
+                onChange({
+                  providerApiKeySecretId: id ?? "",
+                  providerApiKeyWorkspaceProvided: false,
+                  providerApiKeyWorkspaceSlotId: "",
+                })
+              }
+              secrets={secrets}
+              label={t("agents:providerApiKeyLabel")}
+              isDirty={keyDirty}
+            />
+            <p className="text-xs text-muted-foreground">{t("agents:providerApiKeyHelp")}</p>
+          </>
         )}
       </div>
-      <p className="text-xs text-muted-foreground">{t("agents:providerApiKeyHelp")}</p>
 
       {modelHasSlash && (
         <p className="text-xs text-destructive" data-testid="provider-model-error">

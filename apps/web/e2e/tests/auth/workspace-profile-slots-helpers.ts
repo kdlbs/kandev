@@ -4,6 +4,7 @@ import { expect, type Page } from "@playwright/test";
 import { backendFixture as test } from "../../fixtures/backend";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { runAxeScan, summarizeAxeViolations } from "../../helpers/axe";
+import { waitForFiniteAnimations } from "../../helpers/animations";
 import { waitForHttp, watchWs } from "../../helpers/causal-waits";
 import { clickOrTap, setupSharedSecretUsers, type SharedSetup } from "./shared-secrets-helpers";
 import type { WorkspaceProfileSlot } from "../../../lib/api/domains/workspace-profile-bindings-api";
@@ -61,8 +62,24 @@ async function choose(page: Page, slotId: string, label: string, mobile: boolean
   const option = page.getByRole("option", { name: label, exact: false });
   await expect(option).toBeVisible();
   await expect(option).toContainText(label === ORG_NAME ? "Organization" : "Shared");
+  const name = option.getByText(label, { exact: true });
+  expect(
+    await name.evaluate((element) => element.scrollWidth <= element.clientWidth + 1),
+    "Show the complete credential name while choosing",
+  ).toBe(true);
+  if (label === SHARED_NAME) {
+    await waitForFiniteAnimations(
+      mobile
+        ? page.getByRole("dialog", { name: "Choose credential", exact: true })
+        : page.getByTestId("workspace-profile-slot-options"),
+    );
+    await page.screenshot({
+      path: test.info().outputPath("workspace-profile-credential-picker.png"),
+    });
+  }
   await clickOrTap(option, mobile);
   await expect(trigger).toContainText(label);
+  await expect(trigger).toHaveAccessibleDescription(label);
   await expect(trigger).toBeFocused();
 }
 async function save(page: Page, mobile: boolean, expectedStatus = 200) {
@@ -229,7 +246,9 @@ export function registerWorkspaceProfileSlotTests(mobile: boolean) {
           ?.slot_id,
       ).toBe(slot.slot_id);
 
-      await page.goto(`/settings/workspaces/${setup.workspaceId}/profile-credentials`);
+      await page.goto(`/settings/workspaces/${setup.workspaceId}`);
+      const workspaceTabs = page.getByTestId("workspace-settings-tabs");
+      await clickOrTap(workspaceTabs.getByRole("link", { name: "Profile credentials" }), mobile);
       const root = page.getByTestId("workspace-profile-credentials");
       await expect(root).toBeVisible();
       await expect(page.getByTestId(`workspace-profile-slot-${slot.slot_id}`)).toBeEnabled();
@@ -246,9 +265,20 @@ export function registerWorkspaceProfileSlotTests(mobile: boolean) {
         org.id,
       );
       await page.reload();
-      await expect(page.getByTestId(`workspace-profile-slot-${slot.slot_id}`)).toContainText(
-        ORG_NAME,
-      );
+      const credentialPicker = page.getByTestId(`workspace-profile-slot-${slot.slot_id}`);
+      await expect(credentialPicker).toContainText(ORG_NAME);
+      if (mobile) {
+        await choose(page, slot.slot_id, ORG_NAME, mobile);
+      } else {
+        await credentialPicker.press("Enter");
+        await page
+          .getByTestId("workspace-profile-slot-options")
+          .getByRole("combobox")
+          .press("Enter");
+        await expect(credentialPicker).toBeFocused();
+        await expect(credentialPicker).toHaveAccessibleDescription(ORG_NAME);
+      }
+      await expect(page.getByTestId("settings-floating-save")).toHaveCount(0);
       await choose(page, slot.slot_id, SHARED_NAME, mobile);
       const stale = (await slots(setup)).find((item) => item.slot_id === slot.slot_id)!;
       const concurrent = await setup.owner.request.patch(
@@ -346,11 +376,16 @@ export function registerWorkspaceProfileSlotTests(mobile: boolean) {
       await clickOrTap(page.getByTestId("provider-kind-select"), mobile);
       await clickOrTap(page.getByRole("option", { name: /OpenAI-compatible provider/i }), mobile);
       await page.getByTestId("provider-base-url-input").fill("https://provider.example.invalid/v1");
+      const optionalKeyHelp = page.getByText("Leave unset for a router that needs no auth.", {
+        exact: false,
+      });
+      await expect(optionalKeyHelp).toBeVisible();
       await clickOrTap(page.getByTestId("provider-key-source"), mobile);
       await clickOrTap(
         page.getByRole("option", { name: "Workspace-provided", exact: true }),
         mobile,
       );
+      await expect(optionalKeyHelp).toHaveCount(0);
       await saveAgentProfile(page, profile.id, mobile);
       let stored = await readSlotAgent(setup, profile.id);
       const providerSlot = stored.provider_api_key_workspace_slot_id;
