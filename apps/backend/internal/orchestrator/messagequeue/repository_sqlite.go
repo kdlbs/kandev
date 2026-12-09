@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jmoiron/sqlx"
 	internaldb "github.com/kandev/kandev/internal/db"
+	"github.com/kandev/kandev/internal/db/dialect"
 	"github.com/kandev/kandev/internal/task/models"
 	workflowmove "github.com/kandev/kandev/internal/workflow/move"
 )
@@ -26,6 +27,12 @@ type sqliteRepository struct {
 
 	mu           sync.Mutex
 	sessionLocks map[string]*sync.Mutex
+
+	// statusGenerations orders queue snapshots on SQLite without writing
+	// queue_session_state.status_generation on every read. It is floored by the
+	// persisted value and evicted when a session or task is purged.
+	statusGenerationsMu sync.Mutex
+	statusGenerations   map[string]int64
 
 	// tasksTablePresent is whether the owning tasks table exists, resolved at
 	// construction. The queue repository's isolated tests create only queue
@@ -43,7 +50,12 @@ type sqliteRepository struct {
 // NewSQLiteRepository creates a SQLite-backed Repository. The supplied writer
 // and reader are taken from the shared DB pool. initSchema runs idempotently.
 func NewSQLiteRepository(writer, reader *sqlx.DB) (Repository, error) {
-	r := &sqliteRepository{db: writer, ro: reader, sessionLocks: make(map[string]*sync.Mutex)}
+	r := &sqliteRepository{
+		db:                writer,
+		ro:                reader,
+		sessionLocks:      make(map[string]*sync.Mutex),
+		statusGenerations: make(map[string]int64),
+	}
 	if err := r.initSchema(); err != nil {
 		return nil, fmt.Errorf("messagequeue: init schema: %w", err)
 	}
@@ -244,6 +256,25 @@ func (r *sqliteRepository) guardActiveTaskTx(ctx context.Context, tx *sqlx.Tx, t
 		return fmt.Errorf("guard active task rows affected: %w", err)
 	}
 	if affected == 0 {
+		return ErrTaskInactive
+	}
+	return nil
+}
+
+// guardActiveTaskReadTx rejects snapshots whose owning task is not live. Unlike
+// guardActiveTaskTx it takes no task-row write lock, so it can run inside a
+// read-only snapshot transaction.
+func (r *sqliteRepository) guardActiveTaskReadTx(ctx context.Context, tx *sqlx.Tx, taskID string) error {
+	if !r.tasksTablePresent {
+		return nil
+	}
+	var active bool
+	if err := tx.GetContext(ctx, &active, r.db.Rebind(`
+		SELECT EXISTS (SELECT 1 FROM tasks WHERE id = ? AND archived_at IS NULL)
+	`), taskID); err != nil {
+		return fmt.Errorf("guard active task for queue snapshot: %w", err)
+	}
+	if !active {
 		return ErrTaskInactive
 	}
 	return nil
@@ -1915,6 +1946,7 @@ func (r *sqliteRepository) SessionGeneration(ctx context.Context, sessionID stri
 
 // PurgeTask removes all task rows and advances its generation.
 func (r *sqliteRepository) PurgeTask(ctx context.Context, taskID string) (int, error) {
+	sessionIDs := r.discoverTaskSessionIDs(ctx, taskID)
 	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return 0, fmt.Errorf("begin lifecycle queue purge: %w", err)
@@ -1927,7 +1959,51 @@ func (r *sqliteRepository) PurgeTask(ctx context.Context, taskID string) (int, e
 	if err := tx.Commit(); err != nil {
 		return 0, err
 	}
+	for _, sessionID := range sessionIDs {
+		r.evictStatusGeneration(sessionID)
+	}
 	return removed, nil
+}
+
+// discoverTaskSessionIDs lists every session that may hold queue state for a
+// task. It runs on the reader pool and is best-effort: a table that is absent
+// in an isolated fixture just contributes no IDs.
+func (r *sqliteRepository) discoverTaskSessionIDs(ctx context.Context, taskID string) []string {
+	if taskID == "" {
+		return nil
+	}
+	reader := r.ro
+	if reader == nil {
+		reader = r.db
+	}
+	seen := make(map[string]struct{})
+	collect := func(query string) {
+		rows, err := reader.QueryxContext(ctx, reader.Rebind(query), taskID)
+		if err != nil {
+			return
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var sessionID string
+			if err := rows.Scan(&sessionID); err != nil {
+				return
+			}
+			seen[sessionID] = struct{}{}
+		}
+	}
+	if r.taskSessionsTablePresent && r.taskSessionsTaskIDPresent {
+		collect(`SELECT id FROM task_sessions WHERE task_id = ?`)
+	}
+	if r.queuedMessagesTaskIDPresent {
+		collect(`SELECT DISTINCT session_id FROM queued_messages WHERE task_id = ?`)
+	}
+	collect(`SELECT DISTINCT session_id FROM pending_moves WHERE task_id = ?`)
+	ids := make([]string, 0, len(seen))
+	for sessionID := range seen {
+		ids = append(ids, sessionID)
+	}
+	sort.Strings(ids)
+	return ids
 }
 
 // lifecycleGenerationInTx reads the lifecycle generation inside an existing transaction.
@@ -2429,6 +2505,18 @@ func (r *sqliteRepository) Snapshot(
 	unlock := r.withSessionLock(identity.SessionID)
 	defer unlock()
 
+	if dialect.IsPostgres(r.db.DriverName()) {
+		return r.snapshotTransactional(ctx, identity)
+	}
+	return r.snapshotReadOnly(ctx, identity)
+}
+
+// snapshotTransactional keeps status generation in the writer transaction so
+// PostgreSQL replicas sharing one queue database observe one ordering.
+func (r *sqliteRepository) snapshotTransactional(
+	ctx context.Context,
+	identity QueueSessionIdentity,
+) (RepositorySnapshot, error) {
 	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return RepositorySnapshot{}, fmt.Errorf("begin queue snapshot tx: %w", err)
@@ -2482,6 +2570,115 @@ func (r *sqliteRepository) Snapshot(
 		return RepositorySnapshot{}, err
 	}
 	return snapshot, nil
+}
+
+// snapshotReadOnly runs the identity-guarded queue read on the reader pool so a
+// SQLite snapshot never waits for the single writer. It issues no writes:
+// status-generation ordering lives in statusGenerations.
+func (r *sqliteRepository) snapshotReadOnly(
+	ctx context.Context,
+	identity QueueSessionIdentity,
+) (RepositorySnapshot, error) {
+	reader := r.ro
+	if reader == nil {
+		reader = r.db
+	}
+	tx, err := reader.BeginTxx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return RepositorySnapshot{}, fmt.Errorf("begin read-only queue snapshot tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := r.guardActiveTaskReadTx(ctx, tx, identity.TaskID); err != nil {
+		return RepositorySnapshot{}, err
+	}
+	if err := guardSessionTransferTx(ctx, tx, r.db, identity.SessionID); err != nil {
+		return RepositorySnapshot{}, err
+	}
+	if err := r.validateSessionIdentityTx(ctx, tx, identity); err != nil {
+		return RepositorySnapshot{}, err
+	}
+
+	entries, err := r.listBySessionTx(ctx, tx, identity.SessionID)
+	if err != nil {
+		return RepositorySnapshot{}, err
+	}
+	pendingMove, err := r.getPendingMoveTx(ctx, tx, identity.SessionID)
+	if err != nil {
+		return RepositorySnapshot{}, err
+	}
+	snapshot := RepositorySnapshot{Entries: entries, PendingMove: pendingMove, AutoRun: true}
+	autoRun, override, persistedGeneration, err := r.readQueueSessionStateReadTx(ctx, tx, identity)
+	if err != nil {
+		return RepositorySnapshot{}, err
+	}
+	snapshot.AutoRun = autoRun
+	snapshot.AutoMergeOverride = override
+	snapshot.StatusGeneration = r.advanceStatusGeneration(identity.SessionID, persistedGeneration)
+	if err := tx.Commit(); err != nil {
+		return RepositorySnapshot{}, err
+	}
+	return snapshot, nil
+}
+
+// readQueueSessionStateReadTx returns the effective queue policy without
+// binding the queue state row to the current incarnation, which only mutations
+// do. A missing row uses defaults. A non-empty different incarnation is stale
+// and uses defaults while still returning its persisted status generation as
+// the ordering floor. An empty legacy incarnation is treated as current,
+// matching getAutoRunTx's bind-on-read behavior without writing.
+func (r *sqliteRepository) readQueueSessionStateReadTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	identity QueueSessionIdentity,
+) (bool, *AutoMergeOverride, int64, error) {
+	var (
+		enabled             int
+		storedIncarnationID string
+		persistedGeneration int64
+		override            sql.NullInt64
+		revision            int64
+	)
+	err := tx.QueryRowxContext(ctx, r.db.Rebind(`
+		SELECT auto_run, session_incarnation_id, status_generation,
+		       auto_merge_override, auto_merge_revision
+		  FROM queue_session_state
+		 WHERE session_id = ?
+	`), identity.SessionID).Scan(&enabled, &storedIncarnationID, &persistedGeneration, &override, &revision)
+	if errors.Is(err, sql.ErrNoRows) {
+		return true, nil, 0, nil
+	}
+	if err != nil {
+		return false, nil, 0, fmt.Errorf("get queue snapshot state: %w", err)
+	}
+	if storedIncarnationID != "" && storedIncarnationID != identity.SessionIncarnationID {
+		return true, nil, persistedGeneration, nil
+	}
+	policy := enabled != 0
+	if !override.Valid {
+		return policy, nil, persistedGeneration, nil
+	}
+	return policy, &AutoMergeOverride{Enabled: override.Int64 != 0, Revision: revision}, persistedGeneration, nil
+}
+
+// advanceStatusGeneration returns a strictly increasing generation for the
+// session, floored by the persisted value so a restart cannot order a snapshot
+// behind one that was already delivered.
+func (r *sqliteRepository) advanceStatusGeneration(sessionID string, persisted int64) int64 {
+	r.statusGenerationsMu.Lock()
+	defer r.statusGenerationsMu.Unlock()
+	generation := r.statusGenerations[sessionID]
+	if persisted > generation {
+		generation = persisted
+	}
+	generation++
+	r.statusGenerations[sessionID] = generation
+	return generation
+}
+
+func (r *sqliteRepository) evictStatusGeneration(sessionID string) {
+	r.statusGenerationsMu.Lock()
+	delete(r.statusGenerations, sessionID)
+	r.statusGenerationsMu.Unlock()
 }
 
 func (r *sqliteRepository) nextStatusGenerationTx(
@@ -5721,6 +5918,7 @@ func (r *sqliteRepository) PurgeSession(ctx context.Context, sessionID string) (
 	if err := tx.Commit(); err != nil {
 		return 0, err
 	}
+	r.evictStatusGeneration(sessionID)
 	return int(removed), nil
 }
 

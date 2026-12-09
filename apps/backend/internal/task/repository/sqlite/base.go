@@ -66,6 +66,9 @@ type Repository struct {
 	// agentDeliveryRetentionFailpoint injects transaction failures at durable
 	// retention write boundaries for rollback tests.
 	agentDeliveryRetentionFailpoint func(string) error
+	// agentDeliveryRetentionBeginTxHook observes retention writer transaction
+	// admission so tests can prove an idle pass opens none. Nil in production.
+	agentDeliveryRetentionBeginTxHook func()
 	// agentDeliveryCombinedProjectionFailpoint injects a combined
 	// receipt-and-projection failure after the batch receipts are written, so
 	// tests can prove the whole batch rolls back.
