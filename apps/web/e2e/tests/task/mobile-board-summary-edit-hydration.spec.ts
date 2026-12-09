@@ -21,7 +21,14 @@ test.describe("mobile board summary edit hydration", () => {
       seedData,
       "Mobile summary long description",
     );
-    await testPage.goto(`/t/${task.id}`);
+    // Open a different task first so the target is loaded only from the
+    // bounded sidebar page, never as the boot-hydrated active task.
+    await apiClient.updateTaskState(task.id, "IN_PROGRESS");
+    const anchor = await apiClient.createTask(seedData.workspaceId, "Mobile hydration anchor", {
+      workflow_id: seedData.workflowId,
+      workflow_step_id: seedData.startStepId,
+    });
+    await testPage.goto(`/t/${anchor.id}`);
     await new SessionPage(testPage).waitForLoad();
 
     await blockCanonicalTaskReads(testPage, task.id);
@@ -29,6 +36,7 @@ test.describe("mobile board summary edit hydration", () => {
     await expect(testPage.getByTestId("edit-task-hydration-error")).toBeVisible();
     await allowCanonicalTaskReads(testPage, task.id);
     await retryHydration(testPage, dialog);
+    await expect(dialog.getByRole("alert")).toHaveCount(0);
     await saveTitleOnly(testPage, dialog, task.id, "Mobile summary title only", true);
 
     const canonical = await apiClient.getTask(task.id);

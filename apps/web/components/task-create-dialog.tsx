@@ -71,6 +71,7 @@ function CreateModeBody(props: DialogFormBodyProps) {
     autoTitle,
     isEditMode,
     isTaskStarted,
+    editCanonicalReady,
     workspaceId,
     onJiraImport,
     onLinearImport,
@@ -129,6 +130,7 @@ function CreateModeBody(props: DialogFormBodyProps) {
         isSessionMode={false}
         promptReferencesEnabled={isCreateMode}
         isTaskStarted={isTaskStarted}
+        descriptionDisabled={isEditMode && editCanonicalReady === false}
         initialDescription={props.initialDescription}
         fs={fs}
         onPendingAttachmentUploadsChange={fs.setHasPendingAttachmentUploads}

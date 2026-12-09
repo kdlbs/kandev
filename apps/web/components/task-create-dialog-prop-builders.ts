@@ -68,6 +68,7 @@ export function buildDialogFormBodyProps(
     isEditMode: setup.isEditMode,
     autoTitle: setup.autoTitle,
     isTaskStarted: setup.isTaskStarted,
+    editCanonicalReady: setup.isEditMode ? setup.editCanonicalReady : undefined,
     onTaskNameChange: handlers.handleTaskNameChange,
     onRowRepositoryChange: handlers.handleRowRepositoryChange,
     onRowBranchChange: handlers.handleRowBranchChange,

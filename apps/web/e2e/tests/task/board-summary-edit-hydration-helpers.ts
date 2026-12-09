@@ -51,9 +51,19 @@ export async function openMobileEditFromDrawer(page: Page, taskId: string) {
 }
 
 export async function blockCanonicalTaskReads(page: Page, taskId: string) {
-  await page.route(`**/api/v1/tasks/${taskId}`, (route) =>
-    route.request().method() === "GET" ? route.abort() : route.continue(),
-  );
+  const canonicalPath = `/api/v1/tasks/${taskId}`;
+  let reads = 0;
+  await page.route(`**/api/v1/tasks/${taskId}`, (route) => {
+    const request = route.request();
+    if (request.method() !== "GET" || new URL(request.url()).pathname !== canonicalPath) {
+      return route.continue();
+    }
+    // The edit-dependency projection reads the same endpoint. Its effect runs
+    // before hydration, so let the first read settle while every canonical
+    // hydration attempt fails.
+    reads += 1;
+    return reads === 1 ? route.continue() : route.abort();
+  });
 }
 
 export async function allowCanonicalTaskReads(page: Page, taskId: string) {
@@ -75,15 +85,24 @@ export async function saveTitleOnly(
   mobile: boolean,
 ) {
   await dialog.getByTestId("task-title-input").fill(title);
+  await expect(page.getByTestId("edit-task-hydration-loading")).toHaveCount(0);
+  await expect(page.getByTestId("edit-task-hydration-error")).toHaveCount(0);
+  await expect(page.getByTestId("task-edit-dependencies-loading")).toHaveCount(0);
   const requestPromise = page.waitForRequest(
     (request) =>
       request.method() === "PATCH" && new URL(request.url()).pathname === `/api/v1/tasks/${taskId}`,
   );
   if (mobile) {
-    await dialog.getByTestId("mobile-create-without-agent").tap();
+    const update = dialog.getByRole("button", { name: "Update", exact: true });
+    const submit =
+      (await update.count()) > 0 ? update : dialog.getByTestId("mobile-create-without-agent");
+    await expect(submit).toBeEnabled();
+    await submit.tap();
   } else {
     await dialog.getByTestId("submit-start-agent-chevron").click();
-    await dialog.getByTestId("submit-create-without-agent").click();
+    const alt = page.getByTestId("submit-create-without-agent");
+    await expect(alt).toBeEnabled();
+    await alt.click();
   }
   const request = await requestPromise;
   expect(request.postDataJSON()).not.toHaveProperty("description");

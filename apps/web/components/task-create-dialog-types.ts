@@ -694,6 +694,8 @@ export type DialogFormBodyProps = {
   /** Create-mode opt-in: hide the manual title field and use the prompt. */
   autoTitle?: boolean;
   isTaskStarted: boolean;
+  /** True once an edit dialog has an accepted canonical record. */
+  editCanonicalReady?: boolean;
   initialDescription: string;
   workspaceId: string | null;
   taskId?: string | null;
