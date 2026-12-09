@@ -66,6 +66,8 @@ type (
 
 // Re-export stream constants for convenience.
 const (
+	AgentConfigureErrorCodeAgentRunning = "agent_running"
+
 	// Agent event types (preferred)
 	EventTypeMessageChunk = streams.EventTypeMessageChunk
 	EventTypeReasoning    = streams.EventTypeReasoning

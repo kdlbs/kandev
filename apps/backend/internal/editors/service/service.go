@@ -30,6 +30,12 @@ type taskSessionReader interface {
 	GetExecutor(ctx context.Context, id string) (*taskmodels.Executor, error)
 }
 
+// executorRunningReader is optionally implemented by the task repository so
+// plugin executors can be gated on the capabilities recorded at launch.
+type executorRunningReader interface {
+	GetExecutorRunningBySessionID(ctx context.Context, sessionID string) (*taskmodels.ExecutorRunning, error)
+}
+
 var (
 	ErrEditorNotFound      = errors.New("editor not found")
 	ErrEditorUnavailable   = errors.New("editor not available")
@@ -156,7 +162,13 @@ func (s *Service) supportsEmbeddedVscode(ctx context.Context, session *taskmodel
 	if err != nil || executor == nil {
 		return false
 	}
-	return capabilities.SupportsEmbeddedVscode(executor.Type, runtime.GOOS)
+	var running *taskmodels.ExecutorRunning
+	if executor.Type == taskmodels.ExecutorTypePluginRemote {
+		if reader, ok := s.taskRepo.(executorRunningReader); ok {
+			running, _ = reader.GetExecutorRunningBySessionID(ctx, session.ID)
+		}
+	}
+	return capabilities.SupportsEmbeddedVscodeForSession(executor.Type, runtime.GOOS, running)
 }
 
 func (s *Service) dispatchEditorKind(editor *models.Editor, worktreePath, absPath string, line, column int) (string, error) {

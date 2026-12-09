@@ -50,7 +50,8 @@ func validateSandboxPoolWorker(template *corev1.PodTemplate, profile ProfileConf
 		return err
 	}
 	main := admittedContainerByName(spec.Containers, profile.MainContainer)
-	if main == nil || !slices.Equal(main.Command, []string{"sh", "-c"}) || !slices.Equal(main.Args, []string{WorkerBootstrapCommand()}) || main.WorkingDir != WorkspaceMountPath {
+	if main == nil || !slices.Equal(main.Command, []string{"sh", "-c"}) ||
+		!supportedWorkerBootstrapCommand(main.Args) || main.WorkingDir != WorkspaceMountPath {
 		return fieldError(field, "the pool must provide the configured Kandev worker and its bootstrap command")
 	}
 	pod := &corev1.Pod{ObjectMeta: *template.Template.ObjectMeta.DeepCopy(), Spec: *spec.DeepCopy()}
@@ -65,6 +66,11 @@ func validateSandboxPoolWorker(template *corev1.PodTemplate, profile ProfileConf
 		return fieldError(field, err.Error())
 	}
 	return nil
+}
+
+func supportedWorkerBootstrapCommand(args []string) bool {
+	return slices.Equal(args, []string{WorkerBootstrapCommand()}) ||
+		slices.Equal(args, []string{legacyWorkerBootstrapCommand()})
 }
 
 func validateSandboxPoolPodSpec(spec *corev1.PodSpec, platform Platform, field string) error {

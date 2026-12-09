@@ -16,9 +16,9 @@ Replace the remote Docker runtime's SSH/SFTP materialization of container inputs
 with delivery through the Docker Engine API, and close the missing teardown of
 the per-instance session directory.
 
-This design owns `remoteContainerHostFiles`, `sshHostFileStore`,
-`seedRemoteAgentSessionDir`, the container create/start sequence in
-`ContainerManager`, and `RemoteDockerExecutor.StopInstance`.
+This design owns `remoteContainerHostFiles`, `remoteContainerInputs`, the
+container create/start sequence in `ContainerManager`, and
+`RemoteDockerExecutor.StopInstance`.
 
 It does not change the local Docker mount set, the SSH executor, the agentctl
 protocol, the daemon transport, the endpoint resolver, the profile surface, or
@@ -110,11 +110,10 @@ no agent observes a partially delivered container.
 The resume path needs the same treatment for `agentctl` alone.
 `DockerExecutor.ensureContainerRunning` starts a preserved container that is
 stopped; a container preserved across a backend upgrade would otherwise resume
-on the helper that was current when it was created. A second optional hook,
-`beforeContainerStart func(ctx, containerID) error`, is set on the delegate the
-remote runtime constructs for reconnect and delivers only the helper binaries.
-Credentials are not re-seeded: the container still holds the directory seeded at
-launch, which is also what the bind-mounted design did.
+on the helper that was current when it was created. The remote reconnect delegate
+sets `beforeContainerStart func(ctx, containerID) error` to deliver the helper
+binaries. The preserved container retains its credentials and portable
+configuration files.
 
 ## agentctl and the E2E mock agent
 
@@ -159,36 +158,28 @@ rather than designed here.
 
 ## Session directory and credentials
 
-`remoteContainerHostFiles.SessionDir` currently creates the directory on the
-remote host and returns it as a bind-mount source. It now returns no source at
-all: the directory is created by the seeded archive, in the container's own
-filesystem, at the target `CommandBuilder.GetSessionDirTarget(ag)` reports. An
-agent with no declared target still gets nothing, as today.
+`remoteContainerHostFiles.SessionDir` returns an empty bind-mount source.
+When the agent declares a session-directory target, `containerHomeForSession`
+resolves the home from that target and the session template. Session-directory
+setup and credential seeding use the declared target and the existing
+authentication policy.
 
-`ContainerHostFiles.SessionDir` keeps its `(source, target, error)` shape. The
-remote implementation returning an empty source with a non-empty target is the
-signal that the directory is delivered rather than mounted, and `expandMounts`
-adds a mount only when both are non-empty, which it already requires.
+When the target is empty, Remote Docker delivers selected bundles under
+`defaultAgentHomePath` (`/root`). Both authentication modes read the selection
+from the authorized executor profile config on the launch request, never from
+caller-writable task metadata. The shared uploader skips bundle IDs the
+launched agent does not declare, because a profile stores selections for every
+agent row. The [Pi bundle](../../agents/system-design/pi-remote-auth.md)
+declares `.pi/agent/settings.json` and `.pi/agent/models.json`.
 
-Seeding reuses `UploadCredentialFiles` and `UploadPortableConfigBundles`
-unchanged. Both write through the `FileUploader` interface, whose whole surface
-is `WriteFile(ctx, path, data, mode)`, so the remote Docker path swaps
-`sshFileUploader` for a `tarFileUploader` that accumulates entries in memory and
-is flushed as one `CopyToContainer` call. Credential mode stays
-`credentialFileMode` (`0600`); the tar carries it, and the daemon's extraction
-preserves it.
+`UploadCredentialFiles` and `UploadPortableConfigBundles` write through
+`FileUploader`. The `tarFileUploader` collects files with mode `0600` and
+delivers them alongside the helpers in one `CopyToContainer` call.
+The archive uses UID and GID `0` for the root account in Docker task images.
 
-Ownership: entries are written with uid/gid `0`. The Docker executor's
-containers run as root, which is what makes the current bind-mounted directory
-(owned by the remote SSH user) readable at all. A future image that drops
-privileges would need the archive's uid/gid to follow the image's configured
-`User`; that is a change to this seam, not to its callers, and is noted as a
-risk rather than built speculatively.
-
-The archive is extracted at `/`, with an explicit directory entry for each path
-component of the session-directory target. `PutArchive` requires its destination
-to exist, and `/` always does, so intermediate directories are created by the
-archive itself rather than by a prior exec.
+The Docker daemon extracts the archive at `/` and creates missing parent
+directories for the files. A dedicated session directory gets its own archive
+entry when the existing session setup requires it.
 
 ## Failure handling
 
@@ -247,6 +238,9 @@ Unit coverage:
   directory and no remote path for either helper;
 - the tar uploader produces the expected entry set, modes, and directory
   components for a representative agent's credential and bundle layout;
+- selected Pi configuration reaches its default container home in either
+  authentication mode, with the archive entry set limited to helpers and the
+  selected files;
 - the create/seed/start ordering, including that a seeding error removes the
   container and starts nothing;
 - the reconnect hook re-delivers the helper before starting a stopped container

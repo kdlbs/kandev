@@ -192,6 +192,92 @@ describe("buildSaveConfig authentication mode", () => {
   });
 });
 
+describe("buildSaveConfig LLM proxy bindings", () => {
+  const binding = {
+    mode: "a1_static" as const,
+    credentials: [
+      {
+        routeId: "/openai",
+        authKind: "authorization_bearer",
+        source: "secret" as const,
+        secretId: "secret-1",
+        handleId: "",
+        workspaceId: "",
+      },
+    ],
+  };
+
+  it("writes a nonempty binding with an explicit managed mode", () => {
+    const config = buildSaveConfig(
+      form({ isSSH: true }),
+      { auth_mode: "executor" },
+      { baseline: "executor", draft: "executor" },
+      {
+        storedRaw: "",
+        storedPresent: false,
+        baseline: {},
+        draft: { "codex-acp": binding },
+      },
+    );
+
+    expect(config.auth_mode).toBe("managed");
+    expect(config.llm_proxy_bindings).toBe(
+      '{"codex-acp":{"mode":"a1_static","credentials":[{"route_id":"/openai","auth_kind":"authorization_bearer","secret_id":"secret-1"}]}}',
+    );
+  });
+
+  it("carries the exact stored string and managed mode on an unrelated save", () => {
+    const stored =
+      '{"codex-acp":{"mode":"a1_static","credentials":[{"route_id":"/openai","secret_id":"secret-1"}]}}';
+    const config = buildSaveConfig(
+      form({ isSSH: true }),
+      { llm_proxy_bindings: stored, custom_key: "keep" },
+      undefined,
+      {
+        storedRaw: stored,
+        storedPresent: true,
+        baseline: { "codex-acp": binding },
+        draft: { "codex-acp": binding },
+      },
+    );
+
+    expect(config.llm_proxy_bindings).toBe(stored);
+    expect(config.auth_mode).toBe("managed");
+    expect(config.custom_key).toBe("keep");
+  });
+
+  it("writes the explicit empty document when the last saved binding clears", () => {
+    const config = buildSaveConfig(
+      form({ isSSH: true }),
+      {
+        llm_proxy_bindings:
+          '{"codex-acp":{"mode":"a1_static","credentials":[{"route_id":"/openai","secret_id":"s"}]}}',
+      },
+      undefined,
+      {
+        storedRaw:
+          '{"codex-acp":{"mode":"a1_static","credentials":[{"route_id":"/openai","secret_id":"s"}]}}',
+        storedPresent: true,
+        baseline: { "codex-acp": binding },
+        draft: {},
+      },
+    );
+
+    expect(config.llm_proxy_bindings).toBe("{}");
+  });
+
+  it("omits the proxy key for a profile that never had a binding", () => {
+    const config = buildSaveConfig(form({ isSSH: true }), { custom_key: "keep" }, undefined, {
+      storedRaw: "",
+      storedPresent: false,
+      baseline: {},
+      draft: {},
+    });
+
+    expect(config.llm_proxy_bindings).toBeUndefined();
+  });
+});
+
 describe("buildSaveConfig ssh_reclaim_task_dir", () => {
   it("writes an explicit false for an SSH profile that leaves reclamation off", () => {
     const config = buildSaveConfig(form({ isSSH: true, sshReclaimTaskDir: false }));

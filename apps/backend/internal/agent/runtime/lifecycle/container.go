@@ -20,6 +20,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/docker/seccomp"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
 	"github.com/kandev/kandev/internal/common/acpprovider"
 	commonconfig "github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/common/constants"
@@ -47,12 +48,20 @@ type ContainerConfig struct {
 	CopilotNativeSessionEvents bool
 	// ProviderGatewayAuth authenticates the ACP agent against an
 	// OpenAI-compatible gateway right after initialize.
-	ProviderGatewayAuth            *acpprovider.GatewayAuth
-	AgentConfig                    agents.Agent
-	AgentAuthMode                  authmode.Mode
-	AgentAuthModeExplicit          bool
-	AgentProviderEnvKeys           []string
-	AgentProviderEnvKeyPrefixes    []string
+	ProviderGatewayAuth         *acpprovider.GatewayAuth
+	LLMProxy                    *llmproxy.Intent
+	AgentConfig                 agents.Agent
+	AgentAuthMode               authmode.Mode
+	AgentAuthModeExplicit       bool
+	AgentProviderEnvKeys        []string
+	AgentProviderEnvKeyPrefixes []string
+	// ExecutorProfileConfig is the authorized executor profile config for this
+	// launch. Remote Docker reads the portable configuration selection from it
+	// instead of caller-writable task metadata.
+	ExecutorProfileConfig map[string]string
+	// ExecutorProfileResolved reports that ExecutorProfileConfig came from an
+	// authorized executor profile.
+	ExecutorProfileResolved        bool
 	WorkspacePath                  string // If empty, workspace is not mounted (will clone inside container)
 	TaskID                         string
 	TaskTitle                      string
@@ -180,6 +189,7 @@ func buildContainerCreateInstanceRequest(
 		AgentProviderEnvKeys:        config.AgentProviderEnvKeys,
 		AgentProviderEnvKeyPrefixes: config.AgentProviderEnvKeyPrefixes,
 		ProviderGatewayAuth:         config.ProviderGatewayAuth,
+		LLMProxy:                    config.LLMProxy,
 		BaseBranches:                config.BaseBranches,
 		RemoteContributions:         config.RemoteContributions,
 		ContributionDestinations:    config.ContributionDestinations,

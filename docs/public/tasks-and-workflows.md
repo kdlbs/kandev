@@ -356,7 +356,7 @@ use a separate `Cmd/Ctrl+Enter` shortcut or the visible submit action.
 
 For a Worktree task with one initial repository, **Advanced settings** includes **Start in a parent workspace folder**. It is off by default. Enable it when later repositories should be siblings and the agent should start in the task folder above the first repository. A task with multiple initial repositories uses that parent layout automatically. The setting is available only when the selected executor and source set support the layout.
 
-4. **Choose an executor and agent profile.** Both profiles must be compatible. A workflow default agent profile locks the task-level selector.
+4. **Choose an executor and agent profile.** Both profiles must be compatible. A plugin executor also needs an executor profile. A workflow default agent profile locks the task-level selector. For a repository-free Quick Chat, Kandev selects the only executor profile you can use for the plugin and asks you to add one or use **New Task** when that choice is missing or ambiguous.
 5. **Add a description when needed.** Use the eye button beside **Enhance prompt with AI** to preview a step's prompt template. The preview does not resolve task IDs or saved-prompt references until the task exists.
 6. **Choose how to start:**
    | Action | Result |
@@ -846,7 +846,10 @@ three situations:
 - **Opening or refocusing a session paused by the workspace ACP idle policy.**
   When this preference is on, the session stays suspended and the composer
   shows the start hint. Sending a message resumes the same conversation once.
-  With the preference off, opening or refocusing the task resumes the session.
+  With the preference off, opening or refocusing the task resumes the session,
+  except for [Agent Sandbox conversations](executors.md#run-tasks-with-agent-sandbox),
+  which stay parked on focus. Send a message to continue a waiting conversation;
+  an actionable workflow event can also wake it. **Resume** remains available for eligible stopped or failed sessions.
   A completed session keeps its terminal recovery actions instead of the
   composer hint.
 

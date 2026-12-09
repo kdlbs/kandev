@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "../../fixtures/test-base";
+import { waitForHttp } from "../../helpers/causal-waits";
 import {
   expectNoHorizontalOverflow,
   expectTouchTarget,
@@ -9,6 +10,10 @@ import {
   portableConfigSection,
   selectPortableConfigBundle,
 } from "./executor-agent-config-helpers";
+import {
+  interceptLLMProxyCatalog,
+  waitForLLMProxyCatalogAdapter,
+} from "../../helpers/llm-proxy-catalog";
 
 test.describe("portable agent configuration settings on mobile", () => {
   test("uses a bottom drawer and keeps bundle controls reachable", async ({
@@ -123,6 +128,80 @@ test.describe("remote credentials authentication mode on mobile", () => {
       ).toHaveAttribute("aria-checked", "true");
     } finally {
       if (executorId) await apiClient.deleteExecutor(executorId).catch(() => {});
+      await backend.restart();
+    }
+  });
+});
+
+test.describe("LLM proxy binding creation on mobile", () => {
+  test("creates a profile with a handle-ready binding through the drawer", async ({
+    apiClient,
+    backend,
+    testPage,
+  }) => {
+    let profileId: string | null = null;
+    try {
+      await backend.restart({ KANDEV_MOCK_PROVIDERS: "codex-acp" });
+      const secret = await apiClient.createSecret("E2E mobile create proxy", "mobile-value");
+      await testPage.route("**/api/v1/docker/build", async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/x-ndjson",
+          body: JSON.stringify({ stream: "Successfully built\n" }) + "\n",
+        });
+      });
+      await waitForLLMProxyCatalogAdapter(testPage, "codex-acp");
+      await interceptLLMProxyCatalog(testPage, { agentId: "codex-acp", qualified: true });
+      await testPage.goto("/settings/executors/new/local_docker");
+      await testPage.getByRole("button", { name: "Use defaults" }).tap();
+      await testPage.getByRole("button", { name: "Build Image" }).tap();
+      await expect(testPage.getByText("Success", { exact: true })).toBeVisible();
+      await testPage.getByRole("radio", { name: "Kandev managed" }).tap();
+      await testPage.getByRole("button", { name: /Mock Codex/ }).tap();
+      const configure = testPage.getByRole("button", { name: "Configure LLM proxy" });
+      await expectTouchTarget(configure);
+      await configure.tap();
+
+      const editor = testPage.getByTestId("llm-proxy-binding-editor");
+      await expect(editor).toBeVisible();
+      await expect(editor).toHaveAttribute("data-slot", "drawer-content");
+      await editor.getByRole("combobox", { name: "Workspace" }).tap();
+      await testPage.getByRole("option", { name: "Global" }).tap();
+      await editor.getByRole("combobox", { name: "Secret" }).tap();
+      await testPage.getByRole("option", { name: secret.name }).tap();
+      const apply = editor.getByRole("button", { name: "Apply" });
+      await expectTouchTarget(apply);
+      await apply.tap();
+
+      const created = waitForHttp(testPage, "POST", /^\/api\/v1\/executors\/[^/]+\/profiles$/);
+      const save = testPage
+        .getByTestId("settings-floating-save")
+        .getByRole("button", { name: "Save changes" });
+      await expectTouchTarget(save);
+      await save.tap();
+      const payload = (await created).request().postDataJSON();
+      expect(JSON.parse(payload.config.llm_proxy_bindings)["codex-acp"]).toMatchObject({
+        mode: "a1_static",
+        credentials: [{ route_id: "/openai", secret_id: secret.id }],
+      });
+      const response = await created;
+      expect(response.ok()).toBe(true);
+      const createdProfile = await response.json();
+      expect(createdProfile.id).toBeTruthy();
+      profileId = createdProfile.id;
+      const persisted = await apiClient.getExecutorProfile(
+        createdProfile.executor_id,
+        createdProfile.id,
+      );
+      expect(
+        JSON.parse(persisted.config.llm_proxy_bindings)["codex-acp"].credentials[0],
+      ).toMatchObject({
+        route_id: "/openai",
+        secret_id: secret.id,
+      });
+      await expectNoHorizontalOverflow(testPage);
+    } finally {
+      if (profileId) await apiClient.deleteExecutorProfile(profileId).catch(() => {});
       await backend.restart();
     }
   });

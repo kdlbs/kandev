@@ -14,6 +14,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agentctl/acpcompat"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	llmproxytypes "github.com/kandev/kandev/internal/agentctl/types/llmproxy"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/common/acpprovider"
 	"github.com/kandev/kandev/internal/common/logger"
@@ -112,6 +113,9 @@ type CreateInstanceRequest struct {
 	// AgentProviderEnvKeyPrefixes are provider key prefixes such as
 	// GOOGLE_CLOUD_ that cannot be enumerated as exact names.
 	AgentProviderEnvKeyPrefixes []string `json:"agent_provider_env_key_prefixes,omitempty"`
+	// LLMProxy is the non-secret Mechanism A launch intent. Credential
+	// material is installed later through the protected binding endpoint.
+	LLMProxy *llmproxytypes.Intent `json:"llm_proxy,omitempty"`
 
 	// ProviderGatewayAuth, when set, makes the ACP adapter authenticate the
 	// agent against an OpenAI-compatible gateway (base URL + bearer key) right

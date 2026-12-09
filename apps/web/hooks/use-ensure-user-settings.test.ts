@@ -85,6 +85,7 @@ function makeUnloadedSettings(): UserSettingsState {
     sidebarViews: [],
     sidebarViewsByWorkspace: {},
     sidebarLayoutsByWorkspace: {},
+    officeTaskFiltersByWorkspace: {},
     sidebarActiveViewId: null,
     sidebarDraft: null,
     threadViews: [],

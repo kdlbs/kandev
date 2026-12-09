@@ -80,8 +80,7 @@ func (r *KubernetesExecutor) bootstrapPod(
 		return err
 	}
 	if getMetadataBool(req.Metadata, metadataKubernetesTaskOwned) {
-		controlValues := kubernetesAuthEnvironment(nil, nonce, true)
-		mergeKubernetesDurableControlEnv(controlValues, req)
+		controlValues := kubernetesPodAuthEnvironment(req, nonce)
 		controlEnv, err := kubernetesSerializeEnvironment(controlValues)
 		if err != nil {
 			return err
@@ -211,6 +210,20 @@ func kubernetesAuthEnvironment(input map[string]string, nonce string, retainHome
 	if hasManagedGitCredentialBrokerEnv(input) {
 		values[githubauth.CredentialHelperPathEnv] = kubernetesAgentctlPath
 	}
+	return values
+}
+
+// kubernetesPodAuthEnvironment resolves the file the managed entrypoint sources
+// before it starts agentctl. Task-owned Pods receive control credentials and
+// durable-state settings; legacy session Pods keep their session environment.
+func kubernetesPodAuthEnvironment(req *ExecutorCreateRequest, nonce string) map[string]string {
+	var values map[string]string
+	if getMetadataBool(req.Metadata, metadataKubernetesTaskOwned) {
+		values = kubernetesAuthEnvironment(nil, nonce, true)
+	} else {
+		values = kubernetesAuthEnvironment(req.Env, nonce, executorOwnsAgentAuth(req))
+	}
+	mergeKubernetesDurableControlEnv(values, req)
 	return values
 }
 

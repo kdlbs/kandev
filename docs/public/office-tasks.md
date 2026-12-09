@@ -59,7 +59,9 @@ An assignment wake requires a workflow step that permits automatic agent start a
 
 ## Find and follow work
 
-Open **Tasks** and switch between list and board views. Use search, filters, grouping, sorting, and nesting controls to find the relevant work. **Show system tasks** includes internal work such as channel tasks when you need to inspect it.
+Open **Tasks** and switch between list and board views. Use **Filter** to choose a project, status, or priority. The filter applies to both views and to more tasks as you load them. Kandev saves your filters for each workspace.
+
+In list view, use **Group by** to show sections such as projects or assignees. The browser remembers the view mode, grouping, sort, and nesting for each workspace. **Show system tasks** includes internal work such as channel tasks.
 
 ![Office task board grouping customer portal tasks into Todo, In Progress, and In Review status columns](../screenshots/office-task-board.png)
 

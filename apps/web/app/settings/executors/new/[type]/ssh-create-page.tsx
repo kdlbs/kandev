@@ -1,5 +1,7 @@
 "use client";
 
+import { SecretOptionsStatus } from "@/components/settings/secret-options-status";
+
 import { useSSHSetupContinuation } from "@/components/settings/ssh-connections/setup-continuation";
 import { useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -47,9 +49,14 @@ type CreatedExecutor = Awaited<ReturnType<typeof createExecutor>>;
 
 /** Creates a shared SSH binding and its default executor profile. */
 export function SSHCreatePage() {
+  const { t } = useTranslation();
   const router = useRouter();
   const store = useAppStoreApi();
-  const { items: secrets } = useSecrets();
+  const {
+    items: secrets,
+    loading: secretsLoading,
+    failed: secretsFailed,
+  } = useSecrets("global", undefined, undefined, true);
   const remote = useCreateRemoteCredentials("ssh");
   const flow = useSSHSetupContinuation();
   const [owner, setOwner] = useState(
@@ -65,11 +72,15 @@ export function SSHCreatePage() {
       // Wait for the controller identity lookup so the profile does not omit a
       // detected Git identity, then snapshot the draft for both writes.
       await remote.ensureGitIdentityLoaded();
+      if (remote.llmProxyValidation) {
+        throw new Error(t(`executors:llmProxyError_${remote.llmProxyValidation}`));
+      }
       const profileConfig = buildRemoteProfileConfig({
         authMode: remote.authMode,
         remoteCredentials: remote.remoteCredentials,
         configBundleIds: remote.configBundleIds,
         agentEnvVars: remote.agentEnvVars,
+        llmProxyBindings: remote.llmProxyBindings,
         gitIdentityMode: remote.gitIdentityMode,
         localGitIdentity: remote.localGitIdentity,
         gitUserName: remote.gitUserName,
@@ -136,13 +147,14 @@ export function SSHCreatePage() {
       store.getState().setExecutors(merged);
       router.push(executorProfileSettingsPath(profile.id));
     },
-    [router, store, owner, remote],
+    [router, store, owner, remote, t],
   );
 
   return (
     <div className="space-y-8">
       <SSHCreateHeader />
       <ExecutorOwnerChoice value={owner} onChange={setOwner} creating baseline="" />
+      <SecretOptionsStatus loading={secretsLoading} failed={secretsFailed} />
       <RemoteCredentialsCard {...remoteCredentialsCardProps("ssh", remote)} secrets={secrets} />
       <SSHConnectionEditor onSave={handleSave} ownerUserId={owner} />
     </div>

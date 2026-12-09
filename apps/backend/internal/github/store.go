@@ -3743,6 +3743,9 @@ func (s *Store) UpdateTaskPRTx(ctx context.Context, tx *sqlx.Tx, tp *TaskPR) err
 	if err := fenceInboxEvidenceUpdate(ctx, tx, tp); err != nil {
 		return err
 	}
+	if err := s.preserveNewerCheckDisplayTx(ctx, tx, tp); err != nil {
+		return err
+	}
 	tp.UpdatedAt = time.Now().UTC()
 	removalAfter := dialect.DurationMs(s.db.DriverName(), "?", "merge_queue_last_removed_at")
 	if _, err := tx.ExecContext(ctx, tx.Rebind(`
@@ -3785,6 +3788,45 @@ func (s *Store) UpdateTaskPRTx(ctx context.Context, tx *sqlx.Tx, tp *TaskPR) err
 }
 
 // --- Task CI automation operations ---
+
+// preserveNewerCheckDisplayTx reapplies the same-head display freshness rule
+// against the committed row under the write lock. A sync that read the row
+// before a newer sample landed must not write its older display observation
+// back over that newer evidence.
+func (s *Store) preserveNewerCheckDisplayTx(ctx context.Context, tx *sqlx.Tx, tp *TaskPR) error {
+	if tp == nil || tp.ID == "" || tp.CheckSummary == nil {
+		return nil
+	}
+	var stored struct {
+		HeadSHA          string `db:"head_sha"`
+		CheckSummaryJSON string `db:"check_summary"`
+	}
+	err := tx.GetContext(ctx, &stored, tx.Rebind(
+		`SELECT head_sha, check_summary FROM github_task_prs WHERE id = ?`+taskPRRowLockClause(tx),
+	), tp.ID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if stored.HeadSHA != tp.HeadSHA || strings.TrimSpace(stored.CheckSummaryJSON) == "" {
+		return nil
+	}
+	var summary CheckSummary
+	if err := json.Unmarshal([]byte(stored.CheckSummaryJSON), &summary); err != nil {
+		return nil
+	}
+	previous := validCheckSummary(&summary, stored.HeadSHA)
+	if previous == nil || previous.Display == nil {
+		return nil
+	}
+	if tp.CheckSummary.HeadSHA != tp.HeadSHA {
+		return nil
+	}
+	tp.CheckSummary.Display = chooseCheckDisplayObservation(previous.Display, tp.CheckSummary.Display)
+	return nil
+}
 
 // GetTaskCIOptions returns persisted task CI automation options, or disabled defaults.
 func (s *Store) GetTaskCIOptions(ctx context.Context, taskID string) (*TaskCIOptions, error) {

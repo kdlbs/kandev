@@ -23,6 +23,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/managedruntime"
 	"github.com/kandev/kandev/internal/agent/remoteauth"
 	"github.com/kandev/kandev/internal/agent/runtime/activity"
+	agentctlclient "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
 	"github.com/kandev/kandev/internal/agent/settings/cliflags"
 	"github.com/kandev/kandev/internal/agentctl/acpcompat"
@@ -363,7 +364,9 @@ func hasCompleteKubernetesRecordedResumeMetadata(metadata map[string]interface{}
 func buildLaunchMetadata(req *LaunchRequest, mainRepoGitDir, worktreeID, worktreeBranch string) map[string]interface{} {
 	metadata := make(map[string]interface{})
 	for k, v := range req.Metadata {
-		metadata[k] = v
+		if !IsRuntimeSecretMetadataKey(k) {
+			metadata[k] = v
+		}
 	}
 	if req.CausingRunID != "" {
 		metadata[MetadataKeyCausingRunID] = req.CausingRunID
@@ -885,6 +888,33 @@ func (m *Manager) resolveManagedRuntimeCommandOptions(
 		return m.resolveOpenCodeCommandOptions(ctx, runtime, openCode, reader)
 	}
 	return m.resolveOtherManagedRuntimeOptions(ctx, agentConfig, managed)
+}
+
+// proxyRuntimeEvidence converts the effective command selection into the
+// exact package or native identity that proxy admission must prove.
+func proxyRuntimeEvidence(
+	agentConfig agents.Agent,
+	options agents.CommandOptions,
+	runtime agentruntime.Runtime,
+) agents.AgentProxyRuntimeEvidence {
+	evidence := agents.AgentProxyRuntimeEvidence{Family: string(options.ManagedRuntimeFamily)}
+	if runtime == agentruntime.RuntimeStandalone &&
+		(options.ManagedRuntimeSource == managedruntime.OpenCodeSourceNative || options.NativeRuntimeVersionEvidence != "") {
+		evidence.Native = true
+		evidence.Version = options.NativeRuntimeVersionEvidence
+		return evidence
+	}
+	if managed, ok := agentConfig.(agents.ManagedNPMRuntimeAgent); ok && options.ManagedRuntimeVersion != "" {
+		runtimeSpec := managed.ManagedNPMRuntime()
+		if openCode, ok := agentConfig.(*agents.OpenCodeACP); ok && options.ManagedRuntimeFamily != "" {
+			if familySpec, err := openCode.ManagedNPMRuntimeForFamily(options.ManagedRuntimeFamily); err == nil {
+				runtimeSpec = familySpec
+			}
+		}
+		evidence.Package = runtimeSpec.Package
+		evidence.Version = options.ManagedRuntimeVersion
+	}
+	return evidence
 }
 
 func (m *Manager) resolveOpenCodeCommandOptions(
@@ -1536,11 +1566,18 @@ func (r *prepareProgressRecorder) recordStep(step PrepareStep, index int) {
 // launchBuildExecutorRequest resolves MCP servers, builds the ExecutorCreateRequest,
 // and creates the runtime instance.
 func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID string, reqWithWorktree *LaunchRequest, agentConfig agents.Agent, profileInfo *AgentProfileInfo, mainRepoGitDir, worktreeID, worktreeBranch string, onProgress PrepareProgressCallback) (*ExecutorCreateRequest, *ExecutorInstance, ExecutorBackend, error) {
+	ctx = m.launchSecretContext(ctx, reqWithWorktree)
+	if reqWithWorktree.LaunchActorUserID == "" {
+		reqWithWorktree.LaunchActorUserID, reqWithWorktree.LaunchActorSynthetic = launchActorIdentity(ctx)
+	}
 	rt, err := m.getExecutorBackend(reqWithWorktree.ExecutorType)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("no runtime configured: %w", err)
 	}
 	if err := m.resolveAgentAuthMode(reqWithWorktree, agentConfig, profileInfo); err != nil {
+		return nil, nil, nil, err
+	}
+	if err := m.resolveConfiguredLLMProxyIntent(reqWithWorktree, agentConfig); err != nil {
 		return nil, nil, nil, err
 	}
 
@@ -1549,10 +1586,31 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 		return nil, nil, nil, fmt.Errorf("build launch environment: %w", err)
 	}
 	applyContainerAgentEnvironment(env, agentConfig, models.ExecutorType(reqWithWorktree.ExecutorType))
+	if reqWithWorktree.LLMProxy != nil {
+		filterProviderEnvByKeys(env, proxyLaunchStripKeys(reqWithWorktree, agentConfig), nil)
+	}
 
-	acpMcpServers, err := m.resolveMcpServersForLaunch(ctx, reqWithWorktree, agentConfig)
+	metadata := buildLaunchMetadata(reqWithWorktree, mainRepoGitDir, worktreeID, worktreeBranch)
+	stripCopilotSelectorFromMetadata(metadata)
+	var persistedBuiltinBinding, persistedResourceCircuitIdentity any
+	hasPersistedBuiltinBinding, hasPersistedResourceCircuitIdentity := false, false
+	if reqWithWorktree.SessionID != "" {
+		persistedBuiltinBinding, hasPersistedBuiltinBinding = m.retainedExecutionMetadataForSession(
+			ctx, reqWithWorktree.SessionID, mcpprofile.BuiltinBindingMetadataKey,
+		)
+		persistedResourceCircuitIdentity, hasPersistedResourceCircuitIdentity = m.retainedExecutionMetadataForSession(
+			ctx, reqWithWorktree.SessionID, MetadataKeyResourceCircuitIdentity,
+		)
+	}
+	mcpMetadata := metadata
+	if _, hasBuiltin := metadata[mcpprofile.BuiltinBindingMetadataKey]; !hasBuiltin && hasPersistedBuiltinBinding {
+		mcpMetadata = maps.Clone(metadata)
+		mcpMetadata[mcpprofile.BuiltinBindingMetadataKey] = persistedBuiltinBinding
+	}
+
+	acpMcpServers, err := m.resolveMcpServersForLaunchWithMetadata(ctx, reqWithWorktree, mcpMetadata, agentConfig)
 	if err != nil {
-		m.logger.Warn("failed to resolve MCP servers for launch", zap.Error(err))
+		return nil, nil, nil, fmt.Errorf("resolve MCP servers for launch: %w", err)
 	}
 
 	var mcpServers []McpServerConfig
@@ -1569,18 +1627,6 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 			DefinitionRevision: srv.DefinitionRevision,
 			Origins:            append([]agentctltypes.McpServerOrigin(nil), srv.Origins...),
 		})
-	}
-
-	metadata := buildLaunchMetadata(reqWithWorktree, mainRepoGitDir, worktreeID, worktreeBranch)
-	var persistedBuiltinBinding, persistedResourceCircuitIdentity any
-	hasPersistedBuiltinBinding, hasPersistedResourceCircuitIdentity := false, false
-	if reqWithWorktree.SessionID != "" {
-		persistedBuiltinBinding, hasPersistedBuiltinBinding = m.retainedExecutionMetadataForSession(
-			ctx, reqWithWorktree.SessionID, mcpprofile.BuiltinBindingMetadataKey,
-		)
-		persistedResourceCircuitIdentity, hasPersistedResourceCircuitIdentity = m.retainedExecutionMetadataForSession(
-			ctx, reqWithWorktree.SessionID, MetadataKeyResourceCircuitIdentity,
-		)
 	}
 	if err := m.applyAuthoritativeKubernetesProfileConfig(ctx, reqWithWorktree, metadata); err != nil {
 		return nil, nil, nil, err
@@ -1607,7 +1653,10 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 		metadata[MetadataKeyContributionDestinations] = contributionDestinations
 	}
 
-	launchAuthToken, err := m.resolveLaunchAuthToken(ctx, reqWithWorktree, metadata)
+	launchSecrets, err := m.resolveLaunchRuntimeSecrets(ctx, runtimeLaunchBinding{
+		taskID: reqWithWorktree.TaskID, sessionID: reqWithWorktree.SessionID, environmentID: reqWithWorktree.TaskEnvironmentID,
+		previousID: reqWithWorktree.PreviousExecutionID, executorType: reqWithWorktree.ExecutorType, reuse: reqWithWorktree.WorkspaceReuseRequired,
+	}, metadata)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("resolve launch auth token: %w", err)
 	}
@@ -1633,14 +1682,14 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 	}
 
 	providerGatewayAuth, providerKeyEnvVar, providerKey := (*acpprovider.GatewayAuth)(nil), "", ""
-	if reqWithWorktree.AgentAuthMode != authmode.Executor {
+	if reqWithWorktree.AgentAuthMode != authmode.Executor && reqWithWorktree.LLMProxy == nil {
 		providerGatewayAuth, providerKeyEnvVar, providerKey, err = m.resolveProviderGatewayAuth(
 			ctx, profileInfo, agentConfig, models.ExecutorType(reqWithWorktree.ExecutorType).Runtime())
 		if err != nil {
 			return nil, nil, nil, err
 		}
 	}
-	if providerKey != "" && providerKeyEnvVar != "" {
+	if providerKey != "" && providerKeyEnvVar != "" && reqWithWorktree.LLMProxy == nil {
 		if env == nil {
 			env = map[string]string{}
 		}
@@ -1665,6 +1714,10 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 		)
 		logOpenCodePluginEligibility(m.logger, pluginSkipReason, pluginRuntimeOptions)
 	}
+	proxyEvidence := proxyRuntimeEvidence(agentConfig, pluginRuntimeOptions, rt.Name())
+	if err := validateLLMProxyAdapterRuntime(reqWithWorktree.LLMProxy, agentConfig, proxyEvidence); err != nil {
+		return nil, nil, nil, err
+	}
 	launchWrapper := launchwrapper.Spec{}
 	if agentConfig != nil {
 		launchWrapper = m.profileLaunchWrapper(profileInfo, agentConfig.ID())
@@ -1678,8 +1731,9 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 		AgentAuthModeExplicit:            reqWithWorktree.AgentAuthModeExplicit,
 		ExecutorProfileConfig:            reqWithWorktree.ExecutorProfileConfig,
 		ExecutorProfileResolved:          reqWithWorktree.ExecutorProfileResolved,
-		AgentProviderEnvKeys:             agentProviderEnvKeysForAgent(agentConfig, reqWithWorktree.AgentAuthMode, remoteauth.ProviderEnvKeys(agentConfig)),
-		AgentProviderEnvKeyPrefixes:      providerEnvKeyPrefixesForAgent(agentConfig, reqWithWorktree.AgentAuthMode),
+		AgentProviderEnvKeys:             agentProviderEnvKeysForPolicy(agentConfig, reqWithWorktree.AgentAuthMode, reqWithWorktree.LLMProxy, remoteauth.ProviderEnvKeys(agentConfig)),
+		AgentProviderEnvKeyPrefixes:      providerEnvKeyPrefixesForMode(agentConfig, reqWithWorktree.AgentAuthMode, reqWithWorktree.LLMProxy),
+		LLMProxy:                         reqWithWorktree.LLMProxy,
 		TaskID:                           reqWithWorktree.TaskID,
 		TaskTitle:                        reqWithWorktree.TaskTitle,
 		SessionID:                        launchInventorySessionID(reqWithWorktree),
@@ -1722,11 +1776,15 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 		PromptSuggestions:                m.promptSuggestionsForLaunch(ctx, reqWithWorktree.McpMode),
 		McpProviders:                     reqWithWorktree.McpProviders,
 		McpProfile:                       reqWithWorktree.McpProfile,
-		AuthToken:                        launchAuthToken,
-		BootstrapNonce:                   m.revealRuntimeSecret(ctx, metadata, MetadataKeyBootstrapNonceSecret),
+		AuthToken:                        launchSecrets.authToken,
+		BootstrapNonce:                   launchSecrets.bootstrapNonce,
 		AgentctlStartupConfig:            agentctlStartupConfigForExecutor(m.agentctlStartupConfig, reqWithWorktree.ExecutorType),
 		OpenCodePluginRuntime:            openCodePluginRuntime,
 		ManagedRuntimeVersion:            pluginRuntimeOptions.ManagedRuntimeVersion,
+		ManagedRuntimeFamily:             pluginRuntimeOptions.ManagedRuntimeFamily,
+		ManagedRuntimeSource:             pluginRuntimeOptions.ManagedRuntimeSource,
+		NativeRuntimeVersion:             pluginRuntimeOptions.NativeRuntimeVersion,
+		NativeRuntimeVersionEvidence:     pluginRuntimeOptions.NativeRuntimeVersionEvidence,
 		OnProgress:                       onProgress,
 		RemoteContributions:              remoteContributions,
 		ContributionDestinations:         contributionDestinations,
@@ -1737,8 +1795,16 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 		LaunchWrapper:                    launchWrapper,
 		ManagedRuntimeInstallerEnvDigest: reqWithWorktree.ManagedRuntimeInstallerEnvDigest,
 		ManagedRuntimeOwnerUserID:        reqWithWorktree.ManagedRuntimeOwnerUserID,
+		LaunchActorUserID:                reqWithWorktree.LaunchActorUserID,
+		LaunchActorSynthetic:             reqWithWorktree.LaunchActorSynthetic,
+		CopilotAppGrantID:                reqWithWorktree.CopilotAppGrantID,
 	}
 	execReq.PreferACPV2 = m.prefersACPV2(reqWithWorktree, execReq, rt.Name())
+	if reqWithWorktree.LLMProxy != nil {
+		if err := validateLLMProxyBinaryOverride(agentConfig, execReq.Env, execReq.LaunchWrapper, execReq.Metadata); err != nil {
+			return nil, nil, nil, err
+		}
+	}
 	if reqWithWorktree.ExecutorType == string(models.ExecutorTypePluginRemote) {
 		if err := m.preparePluginExecutorLaunch(ctx, execReq, metadata, reqWithWorktree.TaskEnvironmentID); err != nil {
 			return nil, nil, nil, err
@@ -1797,19 +1863,6 @@ func applyContainerAgentEnvironment(env map[string]string, agentConfig agents.Ag
 
 func isDockerExecutorType(executorType string) bool {
 	return executorType == string(models.ExecutorTypeLocalDocker) || executorType == string(models.ExecutorTypeRemoteDocker)
-}
-
-// resolveLaunchAuthToken returns the agentctl token a launch/resume hands the
-// backend. Docker uses the environment-scoped container control token (#2843)
-// so a sibling session can authenticate to a shared container, falling back
-// to the session token only when workspace reuse is required and no
-// container-control secret exists yet. Every other executor uses its own
-// session handshake token directly, which SSH resume requires.
-func (m *Manager) resolveLaunchAuthToken(ctx context.Context, req *LaunchRequest, metadata map[string]interface{}) (string, error) {
-	if isDockerExecutorType(req.ExecutorType) {
-		return m.revealContainerControlAuthToken(ctx, metadata, req.WorkspaceReuseRequired)
-	}
-	return m.revealRuntimeSecretValue(ctx, metadata, MetadataKeyAuthTokenSecret)
 }
 
 func resumeRemoteInstancePreflight(ctx context.Context, rt ExecutorBackend, req *ExecutorCreateRequest) error {
@@ -2118,6 +2171,7 @@ func (m *Manager) Launch(ctx context.Context, req *LaunchRequest) (*AgentExecuti
 	if req == nil {
 		return nil, errors.New("launch request is required")
 	}
+	ctx = m.launchSecretContext(ctx, req)
 	if err := m.CheckExecutionPolicy(launchPolicyType(req)); err != nil {
 		return nil, err
 	}
@@ -2200,8 +2254,13 @@ func (m *Manager) Launch(ctx context.Context, req *LaunchRequest) (*AgentExecuti
 				return nil, err
 			}
 			execution = value.(*AgentExecution)
-		} else if err := m.promoteWorkspaceExecution(ctx, execution, req); err != nil {
-			return nil, err
+		} else {
+			if err := m.adoptPromotionLLMProxyIntent(ctx, req, execution); err != nil {
+				return nil, err
+			}
+			if err := m.promoteWorkspaceExecution(ctx, execution, req); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if req.StartAgent {
@@ -2326,12 +2385,13 @@ func (m *Manager) promoteWorkspaceExecution(ctx context.Context, execution *Agen
 		execution.OpenCodeRuntime = cmds.openCodeRuntime
 		execution.preferACPV2 = preferACPV2
 		execution.AuthPolicy = req.AuthPolicy
-		execution.AgentAuthMode = req.AgentAuthMode
-		execution.AgentAuthModeExplicit = req.AgentAuthModeExplicit
-		execution.AgentProviderEnvKeys = agentProviderEnvKeysForAgent(agentConfig, req.AgentAuthMode, remoteauth.ProviderEnvKeys(agentConfig))
-		execution.AgentProviderEnvKeyPrefixes = providerEnvKeyPrefixesForAgent(agentConfig, req.AgentAuthMode)
-		execution.setMetadataValue(MetadataKeyAgentAuthMode, string(req.AgentAuthMode))
-		if req.AgentAuthModeExplicit {
+		authMode := req.AgentAuthMode
+		execution.AgentAuthMode = authMode
+		execution.AgentAuthModeExplicit = req.AgentAuthModeExplicit || req.LLMProxy != nil
+		execution.AgentProviderEnvKeys = agentProviderEnvKeysForPolicy(agentConfig, authMode, req.LLMProxy, remoteauth.ProviderEnvKeys(agentConfig))
+		execution.AgentProviderEnvKeyPrefixes = providerEnvKeyPrefixesForMode(agentConfig, authMode, req.LLMProxy)
+		execution.setMetadataValue(MetadataKeyAgentAuthMode, string(authMode))
+		if req.AgentAuthModeExplicit || req.LLMProxy != nil {
 			execution.setMetadataValue(MetadataKeyAgentAuthModeExplicit, true)
 		} else {
 			execution.deleteMetadataValues(MetadataKeyAgentAuthModeExplicit)
@@ -2504,6 +2564,14 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 	if err := m.resolveAgentAuthMode(req, agentConfig, profileInfo); err != nil {
 		return nil, err
 	}
+	// Resolve the selected credential route before replacement checks,
+	// environment preparation, setup scripts, or any legacy credential reveal.
+	if err := m.resolveConfiguredLLMProxyIntent(req, agentConfig); err != nil {
+		return nil, err
+	}
+	if err := m.restoreAcceptedLLMProxyIntent(ctx, req); err != nil {
+		return nil, err
+	}
 
 	// 3. Check if session already has an agent running. A workspace-only
 	// execution created by EnsureWorkspaceExecutionForSession /
@@ -2525,6 +2593,12 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 				}
 				m.retireStaleLocalExecution(existingExecution)
 			case existingExecution.AgentCommand == "":
+				if req.LLMProxy != nil && existingExecution.LLMProxy == nil {
+					if err := m.cleanupStaleExecution(ctx, existingExecution); err != nil {
+						return nil, err
+					}
+					break
+				}
 				return existingExecution, nil
 			default:
 				return nil, fmt.Errorf("%w: session %q (execution: %s)", ErrAgentAlreadyRunning, req.SessionID, existingExecution.ID)
@@ -2558,6 +2632,10 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 	// final snapshot that the runtime, agent, shell, and terminal will use.
 	reqWithWorktree, executionID, err := m.launchPrepareRequest(ctx, req, profileInfo, workspacePath)
 	if err != nil {
+		m.publishLaunchPrepareCompleted(req, nil, progressRecorder, workspacePath, false, err)
+		return nil, err
+	}
+	if err := m.resolveLLMProxyIntent(&reqWithWorktree, executionID); err != nil {
 		m.publishLaunchPrepareCompleted(req, nil, progressRecorder, workspacePath, false, err)
 		return nil, err
 	}
@@ -2632,6 +2710,19 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 		m.publishLaunchPrepareCompleted(req, prepResult, progressRecorder, workspacePath, false, err)
 		return nil, err
 	}
+	var proxyClient *agentctlclient.Client
+	if execInstance != nil {
+		proxyClient = execInstance.Client
+	}
+	if proxyErr := m.admitLLMProxyLaunch(ctx, proxyClient, reqWithWorktree.LLMProxy); proxyErr != nil {
+		rollbackErr := m.stopLaunchRuntimeOnRollback(context.WithoutCancel(ctx), rt, execInstance, nil)
+		if execInstance != nil && execInstance.Client != nil {
+			execInstance.Client.Close()
+		}
+		err = errors.Join(proxyErr, rollbackErr)
+		m.publishLaunchPrepareCompleted(req, prepResult, progressRecorder, workspacePath, false, err)
+		return nil, err
+	}
 	if identityErr := validateCreatedExecutionIdentity(reqWithWorktree.ExecutorType, rt, execInstance); identityErr != nil {
 		rollbackErr := m.stopLaunchRuntimeOnRollback(context.WithoutCancel(ctx), rt, execInstance, nil)
 		err = errors.Join(identityErr, rollbackErr)
@@ -2694,6 +2785,17 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 	// Track + persist + publish. Returns the rollback error if Add lost a race.
 	if err := m.registerAndPublishExecution(ctx, execution, rt, execInstance, req.SessionID); err != nil {
 		return nil, err
+	}
+	if reqWithWorktree.LLMProxy != nil {
+		if err := m.provisionLLMProxy(ctx, execution, reqWithWorktree.LLMProxy); err != nil {
+			if failure := bootstrapFailureFor(execution, err); failure != nil {
+				err = failure
+			}
+			m.publishLaunchPrepareCompleted(req, prepResult, progressRecorder, workspacePath, false, err)
+			m.revokeLLMProxyBinding(context.WithoutCancel(ctx), execution)
+			m.rollbackRegisteredLaunch(rt, execInstance, execution, "llm proxy provisioning failed")
+			return nil, err
+		}
 	}
 
 	m.logger.Debug("agentctl execution created (agent not started)",
@@ -2861,6 +2963,7 @@ func (m *Manager) buildExecutionFromInstance(
 		return nil, fmt.Errorf("restore candidate execution %q cannot adopt retained execution %q", req.CandidateExecutionID, execInstance.InstanceID)
 	}
 	execution := execInstance.ToAgentExecution(execReq)
+	execution.LLMProxy = execReq.LLMProxy
 	execution.ExecutionProfileID = executionProfileID(req)
 	m.applyCopilotNativeLaunchCapability(execution, rt, execReq.DeliveryStreamID)
 	if profileInfo != nil {
@@ -2926,11 +3029,28 @@ func (m *Manager) buildExecutionAgentCommand(
 	ctx context.Context, req *LaunchRequest, execReq *ExecutorCreateRequest, profile *AgentProfileInfo,
 	agentConfig agents.Agent, runtime agentruntime.Runtime, preferNative bool,
 ) (agentCommands, error) {
-	if execReq.PreferACPV2 {
-		return m.buildAgentCommandWithRuntimeOptions(ctx, req, profile, agentConfig, runtime, false,
-			agents.CommandOptions{ManagedRuntimeVersion: execReq.ManagedRuntimeVersion})
+	// Use the exact selection that admission validated. Re-resolving here
+	// could start a different package or family after executor preparation.
+	// Retained/legacy recovery requests that carry no runtime identity fall
+	// back to the resolver once; cold launches always carry one.
+	if execReq.ManagedRuntimeVersion == "" && execReq.ManagedRuntimeFamily == "" &&
+		execReq.NativeRuntimeVersion == "" && execReq.NativeRuntimeVersionEvidence == "" {
+		if execReq.PreferACPV2 {
+			preferNative = false
+		}
+		return m.buildAgentCommandWithContext(ctx, req, profile, agentConfig, runtime, preferNative)
 	}
-	return m.buildAgentCommandWithContext(ctx, req, profile, agentConfig, runtime, preferNative)
+	effective := agents.CommandOptions{
+		ManagedRuntimeVersion:        execReq.ManagedRuntimeVersion,
+		ManagedRuntimeFamily:         execReq.ManagedRuntimeFamily,
+		ManagedRuntimeSource:         execReq.ManagedRuntimeSource,
+		NativeRuntimeVersion:         execReq.NativeRuntimeVersion,
+		NativeRuntimeVersionEvidence: execReq.NativeRuntimeVersionEvidence,
+	}
+	if execReq.PreferACPV2 {
+		preferNative = false
+	}
+	return m.buildAgentCommandWithRuntimeOptions(ctx, req, profile, agentConfig, runtime, preferNative, effective)
 }
 
 // registerAndPublishExecution does the post-spawn lockstep dance: track in the
@@ -2982,15 +3102,10 @@ func (m *Manager) registerAndPublishExecution(
 	// is "created this lifetime" from this point on (see
 	// standaloneOwnSessions).
 	m.markSessionCreatedThisLifetime(sessionID)
-	isKubernetes := execution.RuntimeName == agentruntime.RuntimeKubernetes
-	var createdRuntimeSecrets map[string]bool
-	if isKubernetes {
-		var err error
-		createdRuntimeSecrets, err = m.persistRequiredKubernetesRuntimeSecrets(ctx, execInstance, execution)
-		if err != nil {
-			m.rollbackRegisteredLaunch(rt, execInstance, execution, "Kubernetes runtime secret persistence failed")
-			return err
-		}
+	createdRuntimeSecrets, err := m.persistLaunchedRuntimeSecrets(ctx, execInstance, execution)
+	if err != nil {
+		m.rollbackRegisteredLaunch(rt, execInstance, execution, "runtime secret persistence failed")
+		return err
 	}
 	// Make the execution visible to durable cleanup before the final session
 	// read. This closes the precheck -> Add -> persist gap: deletion cleanup can
@@ -3010,13 +3125,6 @@ func (m *Manager) registerAndPublishExecution(
 		return err
 	}
 	m.setRuntimeInterest(execution.SessionID, true)
-
-	if !isKubernetes {
-		if err := m.persistRuntimeSecrets(ctx, execInstance, execution); err != nil {
-			m.rollbackRegisteredLaunch(rt, execInstance, execution, "runtime secret persistence failed")
-			return err
-		}
-	}
 
 	go m.pollOneRemoteStatus(context.Background(), execution)
 
@@ -3240,7 +3348,7 @@ func (m *Manager) stopRegisteredLaunchRuntime(
 		}
 		err := m.stopWorkspaceRuntime(cleanupCtx, rt, execInstance, !retainedRuntime)
 		if err == nil && execution.RuntimeName == agentruntime.RuntimeKubernetes && !retainedRuntime {
-			err = m.deleteKubernetesRuntimeSecrets(cleanupCtx, execution.MetadataSnapshot())
+			err = m.deleteKubernetesRuntimeSecrets(cleanupCtx, buildRunningFromExecution(execution, nil))
 		}
 		if err == nil && !retainedRuntime {
 			err = releaseExecutorInstanceRuntimeInventory(cleanupCtx, execInstance)
@@ -3600,12 +3708,23 @@ func (m *Manager) configureAndStartAgentWithPreparedArgsAndPreparation(
 	preparedArgs []string,
 	preparation *agentctltypes.ManagedRuntimePreparationDirective,
 ) (string, error) {
+	startupGeneration := execution.startupAttemptSnapshot()
 	if err := hydrateExecutionAgentAuthPolicy(execution); err != nil {
 		return "", err
 	}
+	m.hydrateLLMProxyProviderEnvKeys(execution)
 	env, err := m.environmentForPreparedLaunch(ctx, execution)
 	if err != nil {
 		return "", err
+	}
+	stripCopilotAppGrantSelector(env)
+	if execution.CopilotAppGrantID != "" && hasExplicitCopilotToken(env) {
+		err := fmt.Errorf("copilot App grant selection conflicts with an explicit COPILOT_GITHUB_TOKEN")
+		m.updateExecutionError(execution.ID, err.Error())
+		return "", err
+	}
+	if execution.LLMProxy != nil {
+		filterProviderEnvByKeys(env, execution.AgentProviderEnvKeys, execution.AgentProviderEnvKeyPrefixes)
 	}
 	normalizeManagedGitHelperEnvironment(execution.RuntimeName, env)
 	if err := spillLargeWakePayloadEnv(env, execution.WorkspacePath, m.logger.Zap()); err != nil {
@@ -3619,11 +3738,16 @@ func (m *Manager) configureAndStartAgentWithPreparedArgsAndPreparation(
 	for key, value := range execution.LocalRuntimeEnv {
 		configureEnv[key] = value
 	}
+	stripCopilotAppGrantSelector(configureEnv)
 	execution.setRuntimeEnvironment(env)
 	client, releaseClient := execution.AcquireAgentCtlClient()
 	defer releaseClient()
 	if client == nil {
 		return "", fmt.Errorf("execution %q has no agentctl client", execution.ID)
+	}
+	if err := m.ensureLLMProxyExecution(ctx, execution, client); err != nil {
+		m.updateExecutionError(execution.ID, "llm proxy admission failed: "+err.Error())
+		return "", err
 	}
 
 	agentArgs := preparedArgs
@@ -3661,12 +3785,26 @@ func (m *Manager) configureAndStartAgentWithPreparedArgsAndPreparation(
 		// provenance, so keep the private/ordinary path.
 		installContext = nil
 	}
-	if err := client.ConfigureAgentRuntimeWithAuthPolicy(
-		ctx, execution.AgentCommand, agentArgs, configureEnv,
-		execution.ContinueCommand, execution.ContinueArgs, delivery, installContext,
-		execution.OpenCodeRuntime, execution.LaunchWrapper, execution.preferACPV2,
-		string(execution.AgentAuthMode), execution.AgentAuthModeExplicit, execution.AgentProviderEnvKeys, execution.AgentProviderEnvKeyPrefixes,
-	); err != nil {
+	configure := func() error {
+		return client.ConfigureAgentRuntimeWithAuthPolicy(
+			ctx, execution.AgentCommand, agentArgs, configureEnv,
+			execution.ContinueCommand, execution.ContinueArgs, delivery, installContext,
+			execution.OpenCodeRuntime, execution.LaunchWrapper, execution.preferACPV2,
+			string(execution.AgentAuthMode), execution.AgentAuthModeExplicit, execution.AgentProviderEnvKeys, execution.AgentProviderEnvKeyPrefixes,
+		)
+	}
+	err = configure()
+	if agentctlclient.IsConfigureWhileRunning(err) {
+		// An earlier execution's agent is still alive in this instance (for
+		// example after its stream dropped and the turn was failed). Stop it and
+		// retry once; a second refusal is reported rather than looped on.
+		if stopErr := m.stopLeftoverAgent(ctx, execution, client, startupGeneration); stopErr != nil {
+			m.updateExecutionError(execution.ID, stopErr.Error())
+			return "", stopErr
+		}
+		err = configure()
+	}
+	if err != nil {
 		if execution.AgentAuthMode != "" {
 			return "", fmt.Errorf("%w: configure agent authentication policy: %v", ErrExecutorRuntimeMismatch, err)
 		}
@@ -3676,6 +3814,19 @@ func (m *Manager) configureAndStartAgentWithPreparedArgsAndPreparation(
 	if err := m.provisionOpenCodeCredentials(ctx, execution, client); err != nil {
 		return "", err
 	}
+	copilotToken, copilotRevision, err := m.resolveCopilotAppGrantToken(ctx, execution)
+	if err != nil {
+		m.updateExecutionError(execution.ID, err.Error())
+		return "", err
+	}
+	if !m.copilotGrantLaunchCurrent(execution, startupGeneration) {
+		err := errors.New("copilot App grant resolved for a superseded launch attempt")
+		m.updateExecutionError(execution.ID, err.Error())
+		return "", err
+	}
+	if copilotToken != "" {
+		execution.setCopilotGrantRevision(copilotRevision)
+	}
 
 	var fullCommand string
 	if preparation != nil {
@@ -3683,7 +3834,13 @@ func (m *Manager) configureAndStartAgentWithPreparedArgsAndPreparation(
 		if directiveErr != nil {
 			return "", directiveErr
 		}
-		fullCommand, err = client.StartWithManagedRuntimePreparation(ctx, directive)
+		if copilotToken != "" {
+			fullCommand, err = client.StartWithManagedRuntimePreparationAndCopilotAppToken(ctx, directive, copilotToken)
+		} else {
+			fullCommand, err = client.StartWithManagedRuntimePreparation(ctx, directive)
+		}
+	} else if copilotToken != "" {
+		fullCommand, err = client.StartWithCopilotAppToken(ctx, copilotToken)
 	} else {
 		fullCommand, err = client.Start(ctx)
 	}
@@ -3936,23 +4093,36 @@ func launchUsesTaskRoot(req *LaunchRequest) bool {
 // tasks, so containment stays at the primary checkout unless TaskDirName
 // matches the parent directory.
 func launchTaskWorkspaceRoot(req *LaunchRequest) string {
-	if req == nil || req.WorkspacePath == "" {
+	if req == nil {
 		return ""
 	}
-	if req.ExecutorType == string(models.ExecutorTypeLocal) || req.ExecutorType == "local_pc" {
-		return req.WorkspacePath
-	}
-	if req.ExecutorType != string(models.ExecutorTypeWorktree) {
+	return taskWorkspaceRootFor(
+		req.ExecutorType, req.WorkspacePath, req.WorkspaceLayout, req.TaskDirName, len(req.RepoSpecs()),
+	)
+}
+
+// taskWorkspaceRootFor resolves the containment boundary for linked-worktree
+// discovery from persisted layout evidence. Launch requests and workspace-only
+// execution creation must agree on it so a cold reopen restores the same
+// trackers as the original launch.
+func taskWorkspaceRootFor(executorType, workspacePath, workspaceLayout, taskDirName string, repositoryCount int) string {
+	if workspacePath == "" {
 		return ""
 	}
-	parentLayout := req.WorkspaceLayout == workspaceLayoutTaskRoot ||
-		(req.WorkspaceLayout == "" && len(req.RepoSpecs()) > 1)
+	if executorType == string(models.ExecutorTypeLocal) || executorType == "local_pc" {
+		return workspacePath
+	}
+	if executorType != string(models.ExecutorTypeWorktree) {
+		return ""
+	}
+	parentLayout := workspaceLayout == workspaceLayoutTaskRoot ||
+		(workspaceLayout == "" && repositoryCount > 1)
 	if parentLayout {
-		return req.WorkspacePath
+		return workspacePath
 	}
-	parent := filepath.Dir(req.WorkspacePath)
-	if parent == req.WorkspacePath || req.TaskDirName == "" || filepath.Base(parent) != req.TaskDirName {
-		return req.WorkspacePath
+	parent := filepath.Dir(workspacePath)
+	if parent == workspacePath || taskDirName == "" || filepath.Base(parent) != taskDirName {
+		return workspacePath
 	}
 	return parent
 }

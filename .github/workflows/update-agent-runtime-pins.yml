@@ -42,11 +42,6 @@ jobs:
       - name: Test pin updater
         run: node --test scripts/update-agent-runtime-pins.test.mjs
 
-      - name: Configure git authentication
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh auth setup-git
-
       - name: Prepare stable bot branch
         run: |
           set -euo pipefail
@@ -63,8 +58,23 @@ jobs:
           cp "$CATALOGUE" "$RUNNER_TEMP/managed-runtime-pins.before.json"
           node scripts/update-agent-runtime-pins.mjs --github-output "$GITHUB_OUTPUT"
 
+      - name: Qualify managed runtime candidates
+        env:
+          KANDEV_PROXY_QUALIFY: "1"
+        run: |
+          set -euo pipefail
+          node scripts/qualify-proxy-agents.mjs \
+            --catalogue apps/backend/internal/agent/agents/managed_npm_runtime_versions.json \
+            --case harness,codex-acp,claude-acp,opencode-v1,opencode-v2 \
+            --evidence-dir "$RUNNER_TEMP/proxy-qualification"
+
       - name: Qualify Codex durable auth behavior
         run: node scripts/qualify-codex-acp-auth.mjs
+
+      - name: Configure git authentication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh auth setup-git
 
       - name: Test managed runtime catalogue and commands
         working-directory: apps/backend

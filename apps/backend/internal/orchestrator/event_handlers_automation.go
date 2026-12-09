@@ -1028,7 +1028,11 @@ func (s *Service) prepareAutomationTask(
 		if err != nil {
 			return nil, nil, action, reasons, err
 		}
-		if err := s.validateAutomationCredentials(ctx, a, repositoryIDs); err != nil {
+		sessionID := ""
+		if continuationSession != nil {
+			sessionID = continuationSession.ID
+		}
+		if err := s.validateAutomationCredentialsForTarget(ctx, a, repositoryIDs, task.ID, sessionID); err != nil {
 			return nil, nil, action, reasons, err
 		}
 		// No repository resolution happens on this path (site 395 below never
@@ -1041,7 +1045,7 @@ func (s *Service) prepareAutomationTask(
 
 	repositories, repoReason := s.resolveAutomationRepository(ctx, a, evt)
 	reasons.Repository = repoReason
-	if err := s.validateAutomationCredentials(ctx, a, reviewTaskRepositoryIDs(repositories)); err != nil {
+	if err := s.validateAutomationCredentialsForTarget(ctx, a, reviewTaskRepositoryIDs(repositories), "", ""); err != nil {
 		return nil, nil, action, reasons, err
 	}
 	// The automation dispatch owns this task's initial start. The marker is
@@ -1845,7 +1849,7 @@ func (s *Service) startAutomationTask(
 	if err != nil {
 		return automationRunDispatchFor(task.ID, nil, err)
 	}
-	if err := s.validateAutomationCredentials(ctx, a, repositoryIDs); err != nil {
+	if err := s.validateAutomationCredentialsForTarget(ctx, a, repositoryIDs, task.ID, ""); err != nil {
 		return automationRunDispatchFor(task.ID, nil, err)
 	}
 	execution, err := s.startTask(
@@ -1863,6 +1867,12 @@ func (s *Service) startAutomationTask(
 		startTaskOptions{AutomationRun: run},
 	)
 	return automationRunDispatchFor(task.ID, execution, err)
+}
+
+// validateAutomationCredentialsForTarget binds the actual dispatch target without
+// changing the saved continuation pointer.
+func (s *Service) validateAutomationCredentialsForTarget(ctx context.Context, a *automation.Automation, repositoryIDs []string, taskID, sessionID string) error {
+	return s.validateAutomationCredentials(automation.WithCredentialTarget(ctx, taskID, sessionID), a, repositoryIDs)
 }
 
 func (s *Service) validateAutomationCredentials(ctx context.Context, a *automation.Automation, repositoryIDs []string) error {

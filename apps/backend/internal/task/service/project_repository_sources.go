@@ -61,6 +61,9 @@ func (s *Service) prepareProjectRepositorySources(ctx context.Context, req *Crea
 		return fmt.Errorf("read repository sources for project %q: %w", req.ProjectID, err)
 	}
 	if project.WorkspaceID != req.WorkspaceID {
+		if req.RequireProjectWorkspaceValidation {
+			return fmt.Errorf("%w: %s", ErrProjectWorkspaceMismatch, req.ProjectID)
+		}
 		return fmt.Errorf("project %q does not belong to workspace %q", req.ProjectID, req.WorkspaceID)
 	}
 	repositories, err := projectRepositoryInputs(project.Sources)

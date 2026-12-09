@@ -320,6 +320,39 @@ func (s *Service) noteMissingWorktreesBeforeResume(sessionID string, session *mo
 		zap.Strings("paths", missing))
 }
 
+type executorProfileParentReader interface {
+	GetExecutorProfile(ctx context.Context, id string) (*models.ExecutorProfile, error)
+}
+
+// dropProfileForDifferentExecutor keeps an explicit executor selection
+// authoritative over a stored profile that belongs to another executor. The
+// profile is also removed from the task snapshot so the prepared session
+// metadata cannot reapply it.
+func (s *Service) dropProfileForDifferentExecutor(
+	ctx context.Context,
+	task *v1.Task,
+	executorID, executorProfileID string,
+) string {
+	if executorProfileID == "" || executorID == "" {
+		return executorProfileID
+	}
+	reader, ok := s.repo.(executorProfileParentReader)
+	if !ok {
+		return executorProfileID
+	}
+	profile, err := reader.GetExecutorProfile(ctx, executorProfileID)
+	if err != nil || profile == nil || strings.TrimSpace(profile.ExecutorID) == "" {
+		return executorProfileID
+	}
+	if profile.ExecutorID == executorID {
+		return executorProfileID
+	}
+	if task != nil && task.Metadata != nil {
+		delete(task.Metadata, models.MetaKeyExecutorProfileID)
+	}
+	return ""
+}
+
 // EnqueueTask manually adds a task to the queue
 func (s *Service) EnqueueTask(ctx context.Context, task *v1.Task) error {
 	s.logger.Debug("manually enqueueing task",
@@ -335,6 +368,7 @@ func (s *Service) EnqueueTask(ctx context.Context, task *v1.Task) error {
 // the frontend receives preparation progress via executor.prepare.progress WS events.
 func (s *Service) PrepareTaskSession(ctx context.Context, taskID string, agentProfileID string, executorID string, executorProfileID string, workflowStepID string, launchWorkspace bool) (string, error) {
 	ctx = executor.WithTaskRunnerProfileExplicit(ctx, strings.TrimSpace(executorProfileID) != "")
+	explicitExecutorID := strings.TrimSpace(executorID) != ""
 	s.logger.Debug("preparing task session",
 		zap.String("task_id", taskID),
 		zap.String("agent_profile_id", agentProfileID),
@@ -367,7 +401,6 @@ func (s *Service) PrepareTaskSession(ctx context.Context, taskID string, agentPr
 			executorProfileID = v
 		}
 	}
-
 	// Inherit agent/executor profile from parent task's primary session when not
 	// explicitly provided. This covers subtasks created with start_agent=false that
 	// are later opened manually from the UI. We check each field independently so
@@ -392,6 +425,9 @@ func (s *Service) PrepareTaskSession(ctx context.Context, taskID string, agentPr
 		if executorID == "" && executorProfileID == "" && !isInheritParentWorkspace(task) {
 			executorID = models.ExecutorIDWorktree
 		}
+	}
+	if explicitExecutorID {
+		executorProfileID = s.dropProfileForDifferentExecutor(ctx, task, executorID, executorProfileID)
 	}
 
 	// Fall back to the task's current workflow step when the caller didn't provide one.
@@ -1418,6 +1454,12 @@ func (s *Service) handleSessionLaunchFailureWithRetry(
 			zap.String("session_id", sessionID))
 		return routingerr.SanitizeError(launchErr)
 	}
+	// A retryable recovery-guard refusal is a temporary deferral, not a
+	// terminal launch failure. Preserve the session, task, open turns, and
+	// queue so the same attempt can be retried once reconciliation finishes.
+	if isRetryableSessionRecoveryGuardError(launchErr) {
+		return routingerr.SanitizeError(launchErr)
+	}
 	if recordErr := s.recordSessionRecoveryBlock(failureCtx, sessionID, "interactive", launchErr); recordErr != nil {
 		s.logger.Warn("failed to persist session recovery block",
 			zap.String("task_id", taskID),
@@ -1519,6 +1561,23 @@ func (s *Service) scheduleTaskForSession(ctx context.Context, taskID, sessionID 
 		}
 		return fmt.Errorf("session %s is %s; cannot schedule task", session.ID, session.State)
 	}
+	// While another session owns the primary role, a secondary start must not
+	// move the task card to SCHEDULING, because a refusal on that attempt has
+	// no task state to restore and would strand the card there. A legacy
+	// session with no elected primary keeps the existing scheduling behavior.
+	otherPrimary := false
+	if !session.IsPrimary {
+		sessions, listErr := s.repo.ListTaskSessions(ctx, taskID)
+		if listErr != nil {
+			return fmt.Errorf("list task sessions before scheduling: %w", listErr)
+		}
+		for _, candidate := range sessions {
+			if candidate != nil && candidate.IsPrimary && candidate.ID != session.ID {
+				otherPrimary = true
+				break
+			}
+		}
+	}
 	task, err := s.taskRepo.GetTask(ctx, taskID)
 	if err != nil {
 		return err
@@ -1538,6 +1597,18 @@ func (s *Service) scheduleTaskForSession(ctx context.Context, taskID, sessionID 
 	case "", v1.TaskStateTODO, v1.TaskStateCreated, v1.TaskStateReview, v1.TaskStateFailed:
 	default:
 		return fmt.Errorf("task %s is %s; cannot schedule session %s", taskID, task.State, sessionID)
+	}
+	if otherPrimary {
+		return nil
+	}
+	// A prepared session can remain non-primary after legacy rows lost their
+	// primary. Promote it before scheduling so a later failure can reconcile
+	// the task through the primary-aware write.
+	if !session.IsPrimary {
+		if err := s.SetPrimarySession(ctx, session.ID); err != nil {
+			return fmt.Errorf("promote secondary session before scheduling: %w", err)
+		}
+		session.IsPrimary = true
 	}
 	updated, err := s.taskRepo.UpdateTaskStateIfCurrentIn(ctx, taskID, v1.TaskStateScheduling, []v1.TaskState{task.State})
 	if err != nil || updated {
@@ -2340,6 +2411,11 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 		if errors.Is(err, executor.ErrExecutionAlreadyRunning) {
 			return nil, err
 		}
+		// The failed launch did not resolve this start. Let the scheduling
+		// claim restore the task's prior state when another session owns the
+		// primary role; a primary failure has already written FAILED, which
+		// the restore CAS leaves untouched.
+		dynamicResolutionSucceeded = false
 		return nil, s.handleSessionLaunchFailure(ctx, taskID, sessionID, failPreparedLaunch(err))
 	}
 
@@ -3872,6 +3948,9 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 			releaseCeilingDispatch()
 		}
 	}()
+	options.AfterRuntimeAdmitted = func(admittedCtx context.Context) {
+		s.abandonOpenTurnsForResume(admittedCtx, sessionID)
+	}
 	execution, err := s.executor.ResumeSessionWithOptions(dispatchCtx, session, true, options)
 	if options.BeforeInitialPromptDispatch == nil || err != nil || execution == nil {
 		releaseCeilingDispatch()
@@ -4008,6 +4087,21 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 	return execution, nil
 }
 
+// abandonOpenTurnsForResume clears predecessor turns after the lifecycle
+// admits a resume and before startup can publish readiness. A retryable
+// recovery-guard refusal never reaches this point, so its open turns survive.
+func (s *Service) abandonOpenTurnsForResume(ctx context.Context, sessionID string) {
+	if s.turnService == nil {
+		return
+	}
+	s.activeTurns.Delete(sessionID)
+	if err := s.turnService.AbandonOpenTurns(ctx, sessionID); err != nil {
+		s.logger.Warn("failed to abandon orphan turns on resume; continuing",
+			zap.String("session_id", sessionID),
+			zap.Error(err))
+	}
+}
+
 func (s *Service) admitResumeSessionLaunch(
 	ctx, resumeCtx context.Context,
 	taskID, sessionID string,
@@ -4069,15 +4163,6 @@ func (s *Service) prepareResumeDispatch(
 			return nil, nil, attemptErr
 		}
 		return nil, nil, decorateFailure(err)
-	}
-	// Abandon previous turns after dynamic launch resolution and before dispatch.
-	if s.turnService != nil {
-		s.activeTurns.Delete(sessionID)
-		if err := s.turnService.AbandonOpenTurns(resumeCtx, sessionID); err != nil {
-			s.logger.Warn("failed to abandon orphan turns on resume; continuing",
-				zap.String("session_id", sessionID),
-				zap.Error(err))
-		}
 	}
 	if err := s.validateClaimedCeilingBinding(resumeCtx, taskID, entryBinding); err != nil {
 		s.cleanupCancelledResumeAttempt(attempt)
@@ -5294,9 +5379,8 @@ func (s *Service) GetTaskSessionStatus(ctx context.Context, taskID, sessionID st
 		resp.ResumeReason = resumeReasonTaskArchived
 		return resp, nil
 	}
-	s.populateExecutorStatusInfo(ctx, session, &resp)
-
 	running, runErr := s.repo.GetExecutorRunningBySessionID(ctx, sessionID)
+	s.populateExecutorStatusInfo(ctx, session, running, &resp)
 	resumeToken := ""
 	if runErr == nil && running != nil {
 		resumeToken = running.ResumeToken
@@ -5565,7 +5649,7 @@ func evaluateFreshStartResume(session *models.TaskSession, running *models.Execu
 	return resp
 }
 
-func (s *Service) populateExecutorStatusInfo(ctx context.Context, session *models.TaskSession, resp *dto.TaskSessionStatusResponse) {
+func (s *Service) populateExecutorStatusInfo(ctx context.Context, session *models.TaskSession, running *models.ExecutorRunning, resp *dto.TaskSessionStatusResponse) {
 	if session == nil || resp == nil {
 		return
 	}
@@ -5580,7 +5664,7 @@ func (s *Service) populateExecutorStatusInfo(ctx context.Context, session *model
 	resp.ExecutorType = string(execModel.Type)
 	resp.ExecutorName = execModel.Name
 	resp.IsRemoteExecutor = models.IsRemoteExecutorType(execModel.Type)
-	resp.Capabilities.EmbeddedVscode = capabilities.SupportsEmbeddedVscode(execModel.Type, runtime.GOOS)
+	resp.Capabilities.EmbeddedVscode = capabilities.SupportsEmbeddedVscodeForSession(execModel.Type, runtime.GOOS, running)
 }
 
 func (s *Service) applyRemoteRuntimeStatus(ctx context.Context, sessionID string, resp *dto.TaskSessionStatusResponse) {

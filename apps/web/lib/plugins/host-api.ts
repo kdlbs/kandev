@@ -152,6 +152,7 @@ import type { AppState } from "@/lib/state/store";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { reviewItemId } from "@/components/task/review-selection";
 import { useDockviewStore } from "@/lib/state/dockview-store";
+import { PluginSettingsRowAdapter } from "./host-settings-row";
 import { pluginModalManager } from "./modal-manager";
 import { pluginRegistry } from "./registry";
 import { readResolvedTheme, subscribeToThemeChanges } from "./theme";
@@ -385,6 +386,7 @@ const PLUGIN_UI: PluginUIApi & Record<string, unknown> = {
   IntegrationAuthStatusBanner,
   IntegrationEnabledControl: DraftedIntegrationEnabledControl,
   SettingsSection,
+  SettingsRow: PluginSettingsRowAdapter,
   SettingsCard,
   WorkspaceScopedSection,
   WorkspaceAgentChat: () => null,

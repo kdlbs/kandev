@@ -97,6 +97,16 @@ func requireKubernetesPathNotUsed(t *testing.T, execs *recordingKubernetesExec, 
 	}
 }
 
+func requireOnlyKubernetesAuthMarkerProbe(t *testing.T, execs *recordingKubernetesExec) {
+	t.Helper()
+	execs.mu.Lock()
+	defer execs.mu.Unlock()
+	require.Len(t, execs.requests, 1, "reconnect should only inspect the worker's auth-volume marker")
+	command := strings.Join(execs.requests[0].request.Command, " ")
+	require.Contains(t, command, "source="+shellQuote(kubeexecutor.AuthVolumeWaitMarkerPath))
+	require.NotContains(t, command, kubernetesAuthEnvPath, "marker inspection must not restore auth.env")
+}
+
 func validKubernetesCreateRequest() *ExecutorCreateRequest {
 	return &ExecutorCreateRequest{
 		InstanceID:        "instance-1",
@@ -453,8 +463,30 @@ func startKubernetesAgentctlServerWithToken(
 	instanceRemotePort int,
 	token string,
 ) uint16 {
+	return startKubernetesAgentctlServerConfigured(t, control, instanceRemotePort, token, nil)
+}
+
+func startKubernetesAgentctlServerWithRoutes(
+	t *testing.T,
+	control bool,
+	instanceRemotePort int,
+	configure func(*http.ServeMux),
+) uint16 {
+	return startKubernetesAgentctlServerConfigured(t, control, instanceRemotePort, "handshake-token", configure)
+}
+
+func startKubernetesAgentctlServerConfigured(
+	t *testing.T,
+	control bool,
+	instanceRemotePort int,
+	token string,
+	configure func(*http.ServeMux),
+) uint16 {
 	t.Helper()
 	mux := http.NewServeMux()
+	if configure != nil {
+		configure(mux)
+	}
 	mux.HandleFunc("/health", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	if control {
 		var requestMu sync.Mutex
@@ -496,7 +528,7 @@ func startKubernetesAgentctlServerWithToken(
 			requestMu.Lock()
 			createdRequest := instanceRequest
 			requestMu.Unlock()
-			if instanceID != "instance-1" {
+			if instanceID != "instance-1" || createdRequest.ID != instanceID {
 				http.NotFound(w, request)
 				return
 			}

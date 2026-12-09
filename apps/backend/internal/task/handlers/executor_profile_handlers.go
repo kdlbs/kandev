@@ -36,6 +36,13 @@ func NewExecutorProfileHandlers(svc *service.Service, agentList AgentLister, log
 	return &ExecutorProfileHandlers{service: svc, agentList: agentList, logger: log}
 }
 
+func executorProfileInvalidConfigMessage(err error) string {
+	if errors.Is(err, remoteauth.ErrLLMProxyBindingConfig) {
+		return err.Error()
+	}
+	return service.ErrInvalidExecutorConfig.Error()
+}
+
 func (h *ExecutorProfileHandlers) profileDTO(ctx context.Context, profile *models.ExecutorProfile) dto.ExecutorProfileDTO {
 	executor, err := h.service.GetExecutor(ctx, profile.ExecutorID)
 	if err != nil {
@@ -423,7 +430,7 @@ func (h *ExecutorProfileHandlers) wsCreateProfile(ctx context.Context, msg *ws.M
 			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeForbidden, err.Error(), nil)
 		}
 		if errors.Is(err, service.ErrInvalidExecutorConfig) {
-			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, service.ErrInvalidExecutorConfig.Error(), nil)
+			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, executorProfileInvalidConfigMessage(err), nil)
 		}
 		if errors.Is(err, service.ErrExecutorProfileInUse) {
 			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeConflict, err.Error(), nil)
@@ -496,7 +503,7 @@ func (h *ExecutorProfileHandlers) wsUpdateProfile(ctx context.Context, msg *ws.M
 			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeForbidden, err.Error(), nil)
 		}
 		if errors.Is(err, service.ErrInvalidExecutorConfig) {
-			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, service.ErrInvalidExecutorConfig.Error(), nil)
+			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, executorProfileInvalidConfigMessage(err), nil)
 		}
 		h.logger.Error("failed to update executor profile", zap.Error(err))
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "Failed to update profile", nil)

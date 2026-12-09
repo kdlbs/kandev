@@ -57,6 +57,7 @@ func (r *githubTaskStatusSummaryPRReader) ListTaskStatusSummaryPullRequests(
 				workflowAttentionState = string(pr.WorkflowAttention.State)
 				workflowAttentionHeadSHA = pr.WorkflowAttention.HeadSHA
 			}
+			checkDisplayState, checkDisplayObserved := taskPRCheckDisplay(pr)
 			result[taskID] = append(result[taskID], statussummary.PullRequestInput{
 				Key:                      key,
 				Owner:                    pr.Owner,
@@ -66,6 +67,9 @@ func (r *githubTaskStatusSummaryPRReader) ListTaskStatusSummaryPullRequests(
 				URL:                      pr.PRURL,
 				ReviewState:              pr.ReviewState,
 				ChecksState:              pr.ChecksState,
+				CheckDisplayState:        checkDisplayState,
+				CheckDisplayHeadSHA:      pr.HeadSHA,
+				CheckDisplayObserved:     checkDisplayObserved,
 				MergeableState:           pr.MergeableState,
 				HasMergeConflicts:        pr.HasMergeConflicts,
 				MergeQueueState:          pr.MergeQueueState,
@@ -84,6 +88,19 @@ func (r *githubTaskStatusSummaryPRReader) ListTaskStatusSummaryPullRequests(
 		}
 	}
 	return result, nil
+}
+
+// taskPRCheckDisplay returns the head-scoped display observation used by the
+// compact projection. A wrong-head or absent summary falls back to the stored
+// provider aggregate.
+func taskPRCheckDisplay(pr *github.TaskPR) (string, bool) {
+	if pr == nil || pr.CheckSummary == nil || pr.CheckSummary.Display == nil {
+		return "", false
+	}
+	if pr.HeadSHA == "" || pr.CheckSummary.HeadSHA != pr.HeadSHA {
+		return "", false
+	}
+	return pr.CheckSummary.Display.State, true
 }
 
 // taskStatusSummaryPRKey mirrors the live projector's event identity so an

@@ -37,12 +37,41 @@ function prRepository(pr: TaskPR): string | undefined {
  */
 export function getPRCIState(pr: TaskPR): PRCIState {
   if (!isOpenPR(pr)) return "none";
-  if (pr.checks_state === "failure") return "failed";
+  const checksState = getDisplayChecksState(pr);
+  if (checksState === "failure") return "failed";
   const attention = getTaskPRWorkflowAttention(pr);
   if (attention && isWorkflowApprovalRequired(attention)) return "approval_required";
-  if (attention?.state === "action_required" || pr.checks_state === "unstable") return "attention";
-  if (pr.checks_state === "pending") return "in_progress";
+  if (attention?.state === "action_required" || checksState === "unstable") return "attention";
+  if (checksState === "pending") return "in_progress";
   return "none";
+}
+
+const DISPLAY_CHECK_STATES = new Set(["success", "failure", "pending", "unstable", ""]);
+
+/**
+ * The display state reconciled for the PR's current head. Null means no
+ * display observation exists and the provider aggregate stays authoritative.
+ */
+export function getDisplayChecksState(pr: TaskPR): string {
+  const summary = pr.check_summary;
+  if (!summary || !pr.head_sha || summary.head_sha !== pr.head_sha || !summary.display) {
+    return pr.checks_state;
+  }
+  const state = summary.display.state;
+  return typeof state === "string" && DISPLAY_CHECK_STATES.has(state) ? state : pr.checks_state;
+}
+
+/** True when the head-scoped display observation, including an empty one, exists. */
+export function hasDisplayChecksObservation(pr: TaskPR): boolean {
+  const summary = pr.check_summary;
+  return Boolean(
+    summary &&
+    pr.head_sha &&
+    summary.head_sha === pr.head_sha &&
+    summary.display &&
+    typeof summary.display.state === "string" &&
+    DISPLAY_CHECK_STATES.has(summary.display.state),
+  );
 }
 
 function betterCIObservation(

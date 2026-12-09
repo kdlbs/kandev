@@ -11,8 +11,7 @@ owners:
 ## Overview
 
 A team wants to configure a credential once and let colleagues use it in their own tasks and automations.
-Today each secret belongs to one account, so a colleague must supply a personal secret,
-or the owner must approve each automation with a [Workspace grant](automation-credentials.md).
+Personal secrets belong to individual accounts. Shared secrets let eligible colleagues use one workspace credential without supplying a personal copy.
 
 A Shared secret belongs to a workspace. The workspace owner manages it.
 A separate use policy decides which workspace roles can use it at runtime.
@@ -27,7 +26,7 @@ The [decision record](../../../decisions/2026-11-30-workspace-shared-secrets.md)
 - **Manager** means an account with permission to manage secrets on the workspace. Today this is the workspace owner.
 - **Use policy** means the rule that decides who can use a Shared secret at runtime:
   **Workspace owner only** or **Owner and collaborators**.
-- **Use** means resolving the value into a task environment. Use never reveals the value in settings or APIs.
+- **Use** means delivering the value into a task environment or its selected MCP configuration. Runtime use does not grant settings/API reveal permission.
 - **Eligible account** means an account that the current use policy and its current workspace role permit.
 
 ### REQ-WORKSPACES-SHARED-SECRETS-001: Shared secret management
@@ -101,11 +100,33 @@ The [decision record](../../../decisions/2026-11-30-workspace-shared-secrets.md)
 - **AC-WORKSPACES-SHARED-SECRETS-004.3:** When a workspace is deleted, Kandev shall delete its usage records.
   Deleting a Shared secret keeps its records so admission stays restricted for tasks that received it.
 
+### REQ-WORKSPACES-SHARED-SECRETS-005: Shared secrets in MCP inputs
+
+**Intent:** Let a manager configure MCP authentication once so eligible colleagues can use it in interactive tasks and automations without personal credentials or an attached repository.
+
+#### Acceptance criteria
+
+- **AC-WORKSPACES-SHARED-SECRETS-005.1:** A manager shall be able to bind a same-workspace Shared secret directly to a remote MCP header or a supported local MCP environment input. Another workspace's secret shall be rejected without revealing its metadata or value.
+- **AC-WORKSPACES-SHARED-SECRETS-005.2:** An eligible caller shall be able to start a task with that MCP, including a task with no attached repositories. MCP selection and executor permissions shall still apply independently of secret eligibility.
+- **AC-WORKSPACES-SHARED-SECRETS-005.3:** Each credential delivery shall use the admitted interactive actor or saved automation creator's current authority. Authenticated execution without an attributable actor shall fail without assuming the configuring manager's identity.
+- **AC-WORKSPACES-SHARED-SECRETS-005.4:** A disabled, excluded, unselected, or transport-disallowed MCP shall not cause its bound credentials to be delivered or recorded as used.
+- **AC-WORKSPACES-SHARED-SECRETS-005.5:** When an effective, transport-permitted MCP's bound credential is missing, unauthorized, conflicting, or cannot be recorded as used, initial execution shall stop before runtime creation. Resume, retry, recovery, and supported reconfiguration shall stop before the affected provider operation. Errors shall identify the MCP and input safely, without substituting another credential or starting with a partial MCP set.
+- **AC-WORKSPACES-SHARED-SECRETS-005.6:** Shared MCP delivery shall record the actual actor, task, session, MCP input, automation run when present, and time before releasing the value. Subsequent prompt and shell admission shall apply the existing Shared-secret task restrictions, including after selections change or the backend restarts. Task read access shall retain its existing contract.
+- **AC-WORKSPACES-SHARED-SECRETS-005.7:** Automation enabled-save, enablement, and launch shall check selected MCP credentials as the current saved creator without delivering values or recording runtime uses. An ineligible creator shall receive an actionable validation failure. A failed attempted launch shall retain the existing failed-run contract.
+- **AC-WORKSPACES-SHARED-SECRETS-005.8:** A saved personal profile credential choice shall not replace an MCP binding with the same input name. Existing repository grants shall retain their existing scope; they shall not implicitly authorize an MCP binding.
+- **AC-WORKSPACES-SHARED-SECRETS-005.9:** The MCP editor shall identify Shared secrets and their current use policies on desktop and phone. Non-managers shall have a read-only definition view while retaining independently permitted selection actions. Missing references and permission failures shall remain visible and localized.
+- **AC-WORKSPACES-SHARED-SECRETS-005.10:** Secret reference and deletion checks shall include MCP bindings. Normal deletion of a referenced secret shall require removing or replacing its binding. Existing forced deletion shall preserve historical task-use restrictions.
+- **AC-WORKSPACES-SHARED-SECRETS-005.11:** Resolution without a workspace shall not use a Shared MCP credential or fall back to another identity or scope. Existing personal reference meanings and IDs shall remain unchanged. Authentication-disabled installations shall retain existing secret ownership behavior.
+- **AC-WORKSPACES-SHARED-SECRETS-005.12:** If a failed MCP operation becomes eligible again, the next supported explicit start, retry, resume, or reconfiguration request shall recheck current authority and proceed when its other preconditions hold. A failed reconfiguration shall preserve the previously accepted setup; recovering access alone shall not claim that a provider accepted new configuration.
+
+MCP definition management and failure behavior are defined by [workspace MCP configuration](../../agents/requirements/workspace-mcp-configuration.md). This extension does not change the existing Shared-secret policy, deleted-secret owner exception, or inability to recall delivered credentials.
+
 ## Out of scope
 
 - Organization or installation-level Shared secrets. The stored ownership kind shall permit them later.
 - Converting a personal secret into a Shared secret, and copy or move of Shared secrets.
-- Shared secrets in agent-profile, executor-profile, or MCP fields. Shared secrets bind through repositories.
+- Shared secrets in agent-profile or executor-profile inputs. MCP inputs and existing repository bindings are covered; profile inputs remain separate work.
+- Org-owned credentials, central rotation across workspaces, workspace-provided profile slots, and per-MCP automation grants.
 - Delegating secret management to roles other than the workspace owner.
 - Removing a value from a process that already received it.
 - Restricting transcript visibility for tasks that used a Shared secret.

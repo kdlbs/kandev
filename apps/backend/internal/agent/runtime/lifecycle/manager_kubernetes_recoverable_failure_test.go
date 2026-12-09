@@ -35,7 +35,7 @@ func TestKubernetesRecoverableFailurePreservesRuntimeAndSecrets(t *testing.T) {
 	cleanupManagerStopCh(t, mgr)
 
 	secretStore := newInMemorySecretStore()
-	for _, id := range []string{"runtime-auth", "runtime-bootstrap"} {
+	for _, id := range []string{"kandev-runtime:execution-1:agentctl-auth", "kandev-runtime:execution-1:agentctl-bootstrap"} {
 		require.NoError(t, secretStore.Create(context.Background(), &secrets.SecretWithValue{
 			Secret: secrets.Secret{ID: id, Name: id}, Value: "secret",
 		}))
@@ -46,8 +46,8 @@ func TestKubernetesRecoverableFailurePreservesRuntimeAndSecrets(t *testing.T) {
 		RuntimeName: executor.NameKubernetes, isResumedSession: false,
 		agentctl: agentctl.NewClient(host, port, log),
 		metadata: map[string]interface{}{
-			MetadataKeyAuthTokenSecret:      "runtime-auth",
-			MetadataKeyBootstrapNonceSecret: "runtime-bootstrap",
+			MetadataKeyAuthTokenSecret:      "kandev-runtime:execution-1:agentctl-auth",
+			MetadataKeyBootstrapNonceSecret: "kandev-runtime:execution-1:agentctl-bootstrap",
 		},
 	}))
 
@@ -98,9 +98,9 @@ func TestKubernetesRecoverableFailureStopPolicy(t *testing.T) {
 			store := newInMemorySecretStore()
 			mgr.SetSecretStore(store)
 			metadata := map[string]interface{}{
-				MetadataKeyAuthTokenSecret: "retained-auth", MetadataKeyBootstrapNonceSecret: "retained-bootstrap",
+				MetadataKeyAuthTokenSecret: "kandev-runtime:execution-1:agentctl-auth", MetadataKeyBootstrapNonceSecret: "kandev-runtime:execution-1:agentctl-bootstrap",
 			}
-			for _, id := range []string{"retained-auth", "retained-bootstrap"} {
+			for _, id := range []string{"kandev-runtime:execution-1:agentctl-auth", "kandev-runtime:execution-1:agentctl-bootstrap"} {
 				require.NoError(t, store.Create(ctx, &secrets.SecretWithValue{Secret: secrets.Secret{ID: id, Name: id}, Value: id + "-value"}))
 			}
 			execution := &AgentExecution{ID: "execution-1", TaskID: "task-1", SessionID: "session-1",
@@ -108,7 +108,7 @@ func TestKubernetesRecoverableFailureStopPolicy(t *testing.T) {
 			require.NoError(t, mgr.executionStore.Add(execution))
 			require.NoError(t, mgr.StopAgentWithReason(ctx, execution.ID, tc.reason, true))
 			require.Equal(t, []bool{!tc.preserve}, backend.forces)
-			for _, id := range []string{"retained-auth", "retained-bootstrap"} {
+			for _, id := range []string{"kandev-runtime:execution-1:agentctl-auth", "kandev-runtime:execution-1:agentctl-bootstrap"} {
 				value, err := store.Reveal(ctx, id)
 				if tc.preserve || tc.runtime != executor.NameKubernetes {
 					require.NoError(t, err)
@@ -136,10 +136,10 @@ func TestKubernetesRecoverableFailureCleanupCannotStopReplacement(t *testing.T) 
 	store := newInMemorySecretStore()
 	mgr.SetSecretStore(store)
 	require.NoError(t, store.Create(ctx, &secrets.SecretWithValue{
-		Secret: secrets.Secret{ID: "shared-runtime-auth", Name: "auth"}, Value: "retained-token",
+		Secret: secrets.Secret{ID: "kandev-runtime:old-execution:agentctl-auth", Name: "auth"}, Value: "retained-token",
 	}))
 	old := &AgentExecution{ID: "old-execution", SessionID: "session", RuntimeName: executor.NameKubernetes,
-		metadata: map[string]interface{}{MetadataKeyAuthTokenSecret: "shared-runtime-auth"}}
+		metadata: map[string]interface{}{MetadataKeyAuthTokenSecret: "kandev-runtime:old-execution:agentctl-auth", MetadataKeyKubernetesResourceInstanceID: "old-execution"}}
 	require.NoError(t, mgr.executionStore.Add(old))
 	require.NoError(t, mgr.StopAgentWithReason(ctx, old.ID, StopReasonRecoverableAgentFailure, true))
 	mgr.SetExecutorRunningWriter(&restartKubernetesInventoryStore{rows: []*models.ExecutorRunning{{
@@ -153,7 +153,5 @@ func TestKubernetesRecoverableFailureCleanupCannotStopReplacement(t *testing.T) 
 	require.True(t, exists)
 	require.Same(t, replacement, current)
 	require.Equal(t, 1, backend.stopCalls)
-	token, err := mgr.resolveLaunchAuthToken(ctx, &LaunchRequest{ExecutorType: "k8s"}, replacement.MetadataSnapshot())
-	require.NoError(t, err)
-	require.Equal(t, "retained-token", token)
+	require.Equal(t, "retained-token", mgr.revealRuntimeSecret(ctx, buildRunningFromExecution(replacement, nil), MetadataKeyAuthTokenSecret))
 }

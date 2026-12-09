@@ -167,7 +167,7 @@ func buildOwnerBehaviors() map[string]ownerBehavior {
 	behaviors["runtime-flags"] = ownerBehavior{actions: []apiAction{runtimeFlagsAction()}}
 	behaviors["auth"] = ownerBehavior{actions: []apiAction{authIdentityAction()}}
 	behaviors["ssh-connections"] = ownerBehavior{actions: []apiAction{sshConnectionAction()}}
-	behaviors["secrets"] = ownerBehavior{actions: []apiAction{secretAction()}}
+	behaviors["secrets"] = ownerBehavior{actions: []apiAction{secretAction(), orgSecretAction()}}
 	behaviors["system-settings"] = ownerBehavior{actions: []apiAction{systemSettingsAction()}}
 	behaviors["auth-hostnames"] = ownerBehavior{actions: []apiAction{hostnameAction()}}
 	behaviors["organizations"] = ownerBehavior{actions: []apiAction{organizationAction()}}

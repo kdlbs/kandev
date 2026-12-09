@@ -53,7 +53,7 @@ func kubernetesResolveAgentState(req *ExecutorCreateRequest) (kubernetesAgentSta
 	if spec == nil || spec.StateSubdir == "" || spec.StateEnvVar == "" {
 		return kubernetesAgentStatePlan{}, false
 	}
-	if !spec.Qualified || hasCredentialConflict(req.Env, spec) {
+	if !spec.AnyRuntimeQualified() || hasCredentialConflict(req.Env, spec) {
 		return kubernetesAgentStatePlan{}, false
 	}
 	if !kubernetesAgentStateEligible(req, spec) {
@@ -268,26 +268,36 @@ func kubernetesAgentStateRuntimeQualified(
 	req *ExecutorCreateRequest,
 	spec *agents.AgentStateSpec,
 ) bool {
-	if spec.MinRuntimeVersion == "" {
+	variant, ok := spec.RuntimeVariantFor(string(req.ManagedRuntimeFamily))
+	if !ok || !variant.Qualified || variant.MinRuntimeVersion == "" {
 		return false
 	}
-	minimum, err := semver.NewVersion(spec.MinRuntimeVersion)
+	minimum, err := semver.NewVersion(variant.MinRuntimeVersion)
 	if err != nil {
 		return false
 	}
-	if spec.RuntimePackage == "" {
-		return nativeRuntimeAtLeast(req.NativeRuntimeVersion, minimum)
+	if variant.RuntimePackage == "" {
+		return nativeRuntimeAtLeast(req.NativeRuntimeVersionEvidence, minimum)
 	}
 	managed, ok := req.AgentConfig.(agents.ManagedNPMRuntimeAgent)
 	if !ok {
 		return false
 	}
 	runtimeSpec := managed.ManagedNPMRuntime()
-	if runtimeSpec.Package != spec.RuntimePackage {
+	if openCode, ok := req.AgentConfig.(*agents.OpenCodeACP); ok && req.ManagedRuntimeFamily != "" {
+		familySpec, err := openCode.ManagedNPMRuntimeForFamily(req.ManagedRuntimeFamily)
+		if err != nil {
+			return false
+		}
+		runtimeSpec = familySpec
+	}
+	if runtimeSpec.Package != variant.RuntimePackage {
 		return false
 	}
 	command := req.AgentConfig.BuildCommand(agents.CommandOptions{
 		ManagedRuntimeVersion: req.ManagedRuntimeVersion,
+		ManagedRuntimeFamily:  req.ManagedRuntimeFamily,
+		ManagedRuntimeSource:  req.ManagedRuntimeSource,
 	})
 	invocation, ok := runtimeSpec.MatchRuntimeCommand(command.Args())
 	if !ok {
@@ -450,6 +460,9 @@ func kubernetesAgentCredentialDelivery(
 	req *ExecutorCreateRequest,
 	spec *agents.AgentStateSpec,
 ) (string, bool) {
+	if req != nil && req.LLMProxy != nil {
+		return proxyStateCredentialDelivery(req)
+	}
 	if req.ProviderGatewayAuth != nil {
 		return agents.StateDeliveryGateway, true
 	}

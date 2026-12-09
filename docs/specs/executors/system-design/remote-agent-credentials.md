@@ -31,6 +31,7 @@ header containment reuses
 | --- | --- |
 | `REQ-EXECUTORS-REMOTE-AGENT-CREDENTIALS-001` | [Four-plane storage and session pinning](#four-plane-storage-and-session-pinning), [Persistence and garbage collection](#persistence-and-garbage-collection) |
 | `REQ-EXECUTORS-REMOTE-AGENT-CREDENTIALS-002` | [Auth mode, binding scope, and migration](#auth-mode-binding-scope-and-migration), [Remote Credentials settings UI](#remote-credentials-settings-ui) |
+| `AC-EXECUTORS-REMOTE-AGENT-CREDENTIALS-002.7` | [Kubernetes auth setup](#kubernetes-auth-setup) |
 | `REQ-EXECUTORS-REMOTE-AGENT-CREDENTIALS-003` | [Offline-capable loopback proxy (`llm_proxy.v1`)](#offline-capable-loopback-proxy-llm_proxyv1), [Failure and recovery](#failure-and-recovery), [Security and data classification](#security-and-data-classification), [Observability and capacity bounds](#observability-and-capacity-bounds) |
 | `REQ-EXECUTORS-REMOTE-AGENT-CREDENTIALS-004` | [Sanctioned enterprise token minting](#sanctioned-enterprise-token-minting) |
 
@@ -130,6 +131,22 @@ header containment reuses
   destination-owned behavior and skip controller export. Keep the existing
   state-layout compatibility checks for sessions with native state.
 
+### Kubernetes auth setup
+
+Fresh Pod bootstrap and shared agentctl instance creation call
+`materializeKubernetesCredentials` after writing the session auth environment.
+The setup exec checks the Pod UID and targets the main container. It sets
+`HOME` to the session home and sources that session's auth file before the
+script runs.
+
+The live client opens streams for non-nil I/O fields. Kubernetes requires
+at least one of stdin, stdout, or stderr for `pods/exec`.
+[Kubernetes stream validation](https://github.com/kubernetes/kubernetes/blob/v1.35.5/staging/src/k8s.io/kubelet/pkg/cri/streaming/remotecommand/httpstream.go#L45-L65)
+
+Use `io.Discard` for stdout and stderr to drain script output without logging
+it. Leave stdin and TTY disabled. If exec fails, log the method ID and sanitized
+error, then continue credential materialization.
+
 ## Remote Credentials settings UI
 
 `RemoteCredentialsCard`
@@ -189,6 +206,20 @@ profile-level **Authentication mode** control above the credential accordion:
    validates the local nonce, strips inbound `Authorization`, `x-api-key`, and
    `x-goog-api-key`, and never follows cross-host redirects automatically.
 
+### Control transport
+
+The control listener exposes capability discovery at `GET /identity` before
+authentication. LLM proxy operations require positive instance control
+authentication and the exact execution binding. Tokenless requests and
+`X-Instance-ID` alone cannot authorize a binding or stream.
+
+The backend sends binding updates through its existing instance client. For
+Mode A2, that client opens a dedicated authenticated WebSocket through the
+executor transport. The helper opens inference streams over that connection
+in the reverse direction. Control authentication captures the invalidation
+signal for the socket. Provider traffic stays off `/api/v1/agent/stream` and
+out of `delivery.bbolt`.
+
 ## Sanctioned enterprise token minting
 
 - **AWS Bedrock STS:** Backend assumes configured IAM role with session-scoped
@@ -203,6 +234,21 @@ profile-level **Authentication mode** control above the credential accordion:
   user-to-server 8h tokens) so concurrent sandboxes never invalidate each
   other. Non-session consumers (`costs/subscription-usage`, utility probes)
   read from this same broker layer.
+- **Copilot App grant:** A dedicated GitHub App user-to-server grant is stored
+  as one encrypted canonical `github:copilot:grant:` record keyed by verified
+  issuer, App client, and GitHub user. `POST /api/v1/github/copilot/grants`
+  verifies the token with GitHub before storing it; a second owner or workspace
+  cannot alias the same rotating grant. `DELETE
+  /api/v1/github/copilot/grants/:id` revokes it. The selected grant reference
+  is a saved-profile input extracted before generic environment resolution.
+  Resolution uses the authenticated actor captured at launch admission, fails
+  closed for background launches without one, and revalidates the exact
+  execution and startup attempt after the flight. Rotation stages and verifies a
+  pending candidate, releases only the current committed revision, and records a
+  rejected revision so explicit Resume rotates before loading the native
+  conversation. Explicit `executor` mode performs no lookup and strips the
+  selector. Authorized saved-profile host probes use the same resolver with a
+  server-authorized workspace and a revision-scoped capability cache.
 
 ## Failure and recovery
 

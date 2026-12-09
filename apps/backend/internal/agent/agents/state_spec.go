@@ -15,9 +15,19 @@ const (
 // They describe how a session authenticates, not which provider issued the
 // credential.
 const (
-	StateDeliveryAPIKey  = "api_key"
-	StateDeliveryGateway = "gateway"
+	StateDeliveryAPIKey   = "api_key"
+	StateDeliveryGateway  = "gateway"
+	StateDeliveryLLMProxy = "llm_proxy"
 )
+
+// AgentStateRuntimeSpec declares one runtime family that may qualify durable
+// state. Package is empty for a native binary.
+type AgentStateRuntimeSpec struct {
+	Family            string
+	RuntimePackage    string
+	MinRuntimeVersion string
+	Qualified         bool
+}
 
 // AgentStateSpec declares an agent's native durable state directory and the
 // credential deliveries that are qualified not to write upstream master
@@ -63,9 +73,55 @@ type AgentStateSpec struct {
 	// qualifies: declarations without verified runtime evidence stay ineligible.
 	RuntimePackage    string
 	MinRuntimeVersion string
+	// RuntimeVariants declares independent runtime families under one state
+	// declaration. When set, the effective launch family selects its own
+	// package and floor.
+	RuntimeVariants []AgentStateRuntimeSpec
 	// BinaryOverrideEnvVar names an environment variable that makes the adapter
 	// use an external CLI binary instead of the qualified packaged runtime.
 	BinaryOverrideEnvVar string
+}
+
+// RuntimeVariantFor returns the runtime declaration for one effective family.
+// A single-family spec accepts an empty family; a multi-family spec requires a
+// declared family and fails closed for unknown or absent identity.
+func (s *AgentStateSpec) RuntimeVariantFor(family string) (AgentStateRuntimeSpec, bool) {
+	if s == nil {
+		return AgentStateRuntimeSpec{}, false
+	}
+	family = strings.TrimSpace(family)
+	if len(s.RuntimeVariants) == 0 {
+		if family != "" {
+			return AgentStateRuntimeSpec{}, false
+		}
+		return AgentStateRuntimeSpec{
+			RuntimePackage:    s.RuntimePackage,
+			MinRuntimeVersion: s.MinRuntimeVersion,
+			Qualified:         s.Qualified,
+		}, true
+	}
+	for _, variant := range s.RuntimeVariants {
+		if variant.Family == family {
+			return variant, true
+		}
+	}
+	return AgentStateRuntimeSpec{}, false
+}
+
+// AnyRuntimeQualified reports whether at least one runtime family is qualified.
+func (s *AgentStateSpec) AnyRuntimeQualified() bool {
+	if s == nil {
+		return false
+	}
+	if s.Qualified {
+		return true
+	}
+	for _, variant := range s.RuntimeVariants {
+		if variant.Qualified {
+			return true
+		}
+	}
+	return false
 }
 
 // CredentialDelivery classifies the effective credential route from the

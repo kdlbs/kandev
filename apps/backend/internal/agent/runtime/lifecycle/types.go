@@ -16,6 +16,7 @@ import (
 	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
 	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
 	"github.com/kandev/kandev/internal/agentctl/acpcompat"
+	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/ctxmutex"
@@ -36,7 +37,8 @@ const AgentCtlPort = ports.AgentCtl
 
 // AgentExecution represents a running agent execution
 type AgentExecution struct {
-	builtinMCPMu sync.Mutex
+	builtinMCPMu   sync.Mutex
+	copilotGrantMu sync.Mutex
 	// registrationSettled closes after this newly created execution is either
 	// persisted as the session's current runtime or rolled back.
 	registrationSettled     chan struct{}
@@ -135,6 +137,14 @@ type AgentExecution struct {
 	// ManagedRuntimeOwnerUserID is the authenticated application owner of this
 	// launch. It scopes reusable repairs without entering child environment.
 	ManagedRuntimeOwnerUserID string
+	// LaunchActorUserID is the authenticated actor captured at launch admission.
+	// It is empty for background launches that have no delegated actor.
+	LaunchActorUserID    string
+	LaunchActorSynthetic bool
+	// CopilotAppGrantID is the saved-profile opt-in reference. It is runtime-only
+	// and never part of child or installer environment.
+	CopilotAppGrantID         string
+	copilotAppGrantRevision   int64
 	AuthPolicy                *acpcompat.AuthPolicy
 	ContainerID               string
 	ContainerIP               string   // IP address of the container for agentctl communication
@@ -144,6 +154,8 @@ type AgentExecution struct {
 	DeliveryStreamID          string   // Generation-scoped durable agentctl stream
 	DeliveryIncarnationID     string   // Kandev session incarnation owning the stream
 	DeliveryHarnessGeneration uint64   // Native harness generation owning the stream
+	// LLMProxy is the trusted Mechanism A intent bound to this execution.
+	LLMProxy *llmproxy.Intent
 	// Fresh native startup buffers delivery until its initial SQL generation exists.
 	deliveryBootstrap          atomic.Bool
 	deliveryStartup            atomic.Pointer[deliveryStartupAttempt]
@@ -1861,11 +1873,21 @@ type LaunchRequest struct {
 	// ManagedRuntimeOwnerUserID is the authenticated application owner of this
 	// launch. It scopes reusable repairs without entering child environment.
 	ManagedRuntimeOwnerUserID string
+	// LaunchActorUserID is the authenticated actor that initiated this launch.
+	LaunchActorUserID    string
+	LaunchActorSynthetic bool
+	// CopilotAppGrantID is the saved-profile grant selection. It is never child
+	// environment and is resolved only at the final start boundary.
+	CopilotAppGrantID string
 	// EnvironmentFinalized marks the immutable effective snapshot passed to the
 	// runtime. Later lifecycle steps must not merge profile or credential values
 	// over this snapshot.
 	EnvironmentFinalized bool
 	ACPSessionID         string // ACP session ID to resume, if available
+	// LLMProxy is a trusted, opt-in Mechanism A launch intent. Nil preserves
+	// the existing credential-delivery policy.
+	LLMProxy *llmproxy.Intent
+
 	// Durable delivery identity is resolved by the orchestrator from the
 	// persisted session incarnation and harness generation.
 	DeliveryStreamID            string

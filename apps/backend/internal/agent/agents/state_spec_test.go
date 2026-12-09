@@ -15,35 +15,31 @@ func TestOnlyQualifiedAgentsDeclareDurableState(t *testing.T) {
 		"copilot-acp":      NewCopilotACP(),
 		"cursor-acp":       NewCursorACP(),
 		"omp-acp":          NewOmpACP(),
+		"opencode-acp":     NewOpenCodeACP(),
 	} {
 		if StateSpecFor(agent) == nil {
 			t.Fatalf("%s must declare an AgentStateSpec", name)
 		}
 	}
-	for name, agent := range map[string]Agent{
-		"dynamic":      NewDynamicAgent(),
-		"opencode-acp": NewOpenCodeACP(),
-	} {
-		if spec := StateSpecFor(agent); spec != nil {
-			t.Fatalf("%s unexpectedly declares durable state: %#v", name, spec)
-		}
+	if spec := StateSpecFor(NewDynamicAgent()); spec != nil {
+		t.Fatalf("dynamic unexpectedly declares durable state: %#v", spec)
 	}
 }
 
-func TestAdditionalAgentStateSpecsQualifyOnlyDirectEnvDelivery(t *testing.T) {
+func TestAdditionalAgentStateSpecsMatchRecordedDeliveries(t *testing.T) {
 	cases := []struct {
-		name       string
-		agent      Agent
-		subdir     string
-		envVar     string
-		credential string
-		qualified  bool
+		name      string
+		agent     Agent
+		subdir    string
+		envVar    string
+		qualified bool
+		delivery  string
 	}{
-		{"claude-acp", NewClaudeACP(), "claude", "CLAUDE_CONFIG_DIR", "ANTHROPIC_API_KEY", false},
-		{"codex-app-server", NewCodexAppServer(true), "codex", "CODEX_HOME", "OPENAI_API_KEY", false},
-		{"copilot-acp", NewCopilotACP(), "copilot", "COPILOT_HOME", "COPILOT_GITHUB_TOKEN", false},
-		{"cursor-acp", NewCursorACP(), "cursor", "CURSOR_CONFIG_DIR", "CURSOR_API_KEY", false},
-		{"omp-acp", NewOmpACP(), "omp", "PI_CODING_AGENT_DIR", "ANTHROPIC_API_KEY", false},
+		{"claude-acp", NewClaudeACP(), "claude", "CLAUDE_CONFIG_DIR", true, StateDeliveryLLMProxy},
+		{"codex-app-server", NewCodexAppServer(true), "codex", "CODEX_HOME", false, StateDeliveryAPIKey},
+		{"copilot-acp", NewCopilotACP(), "copilot", "COPILOT_HOME", false, StateDeliveryAPIKey},
+		{"cursor-acp", NewCursorACP(), "cursor", "CURSOR_CONFIG_DIR", false, StateDeliveryAPIKey},
+		{"omp-acp", NewOmpACP(), "omp", "PI_CODING_AGENT_DIR", false, StateDeliveryLLMProxy},
 	}
 	for _, tc := range cases {
 		spec := StateSpecFor(tc.agent)
@@ -56,16 +52,41 @@ func TestAdditionalAgentStateSpecsQualifyOnlyDirectEnvDelivery(t *testing.T) {
 		if spec.Qualified != tc.qualified {
 			t.Fatalf("%s Qualified = %v, want %v", tc.name, spec.Qualified, tc.qualified)
 		}
-		if !spec.DurableSafe(StateDeliveryAPIKey) {
-			t.Fatalf("%s API-key delivery is not durable-safe", tc.name)
+		if tc.qualified {
+			if !spec.DurableSafe(tc.delivery) {
+				t.Fatalf("%s delivery %q is not durable-safe", tc.name, tc.delivery)
+			}
+			if spec.DurableSafe(StateDeliveryAPIKey) {
+				t.Fatalf("%s unexpectedly qualifies direct API-key delivery", tc.name)
+			}
 		}
 		if spec.DurableSafe(StateDeliveryGateway) {
 			t.Fatalf("%s unexpectedly qualifies gateway delivery", tc.name)
 		}
-		delivery, ok := spec.CredentialDelivery(map[string]string{tc.credential: "secret"}, false)
-		if !ok || delivery != StateDeliveryAPIKey {
-			t.Fatalf("%s credential delivery = %q, %v", tc.name, delivery, ok)
-		}
+	}
+}
+
+func TestOpenCodeStateSpecKeepsDurableStateGated(t *testing.T) {
+	spec := StateSpecFor(NewOpenCodeACP())
+	if spec == nil {
+		t.Fatal("opencode-acp has no state spec")
+	}
+	if spec.Qualified || spec.StateSubdir != "xdg-data" || spec.StateEnvVar != "XDG_DATA_HOME" {
+		t.Fatalf("opencode state spec = %#v", spec)
+	}
+	if !spec.DurableSafe(StateDeliveryLLMProxy) || spec.DurableSafe(StateDeliveryAPIKey) {
+		t.Fatalf("opencode deliveries = %v", spec.DurableSafeDeliveries)
+	}
+	v1, ok := spec.RuntimeVariantFor("v1")
+	if !ok || v1.Qualified || v1.RuntimePackage != "opencode-ai" || v1.MinRuntimeVersion != "1.19.6" {
+		t.Fatalf("opencode v1 variant = %#v, %v", v1, ok)
+	}
+	v2, ok := spec.RuntimeVariantFor("v2")
+	if !ok || v2.Qualified || v2.RuntimePackage != "@opencode/cli" || v2.MinRuntimeVersion != "2.4.2" {
+		t.Fatalf("opencode v2 variant = %#v, %v", v2, ok)
+	}
+	if _, ok := spec.RuntimeVariantFor("v3"); ok {
+		t.Fatal("unknown OpenCode family qualified")
 	}
 }
 
@@ -97,7 +118,7 @@ func TestCodexStateSpecQualifiesOnlyKeyAndGatewayDeliveries(t *testing.T) {
 		t.Fatalf("managed default %q is below the qualified floor %q; re-run qualification and update the floor",
 			defaultVersion, spec.MinRuntimeVersion)
 	}
-	for _, delivery := range []string{StateDeliveryAPIKey, StateDeliveryGateway} {
+	for _, delivery := range []string{StateDeliveryAPIKey, StateDeliveryGateway, StateDeliveryLLMProxy} {
 		if !spec.DurableSafe(delivery) {
 			t.Fatalf("delivery %q is not durable-safe", delivery)
 		}
@@ -133,6 +154,34 @@ approval_policy = "never"
 	}
 	if values["cli_auth_credentials_store"] != codexEphemeralAuthStore {
 		t.Fatalf("credential store = %#v", values["cli_auth_credentials_store"])
+	}
+	policy, _ := values["shell_environment_policy"].(map[string]interface{})
+	excludes, _ := policy["exclude"].([]interface{})
+	if len(excludes) == 0 {
+		t.Fatalf("shell environment excludes = %#v", policy)
+	}
+	foundHeader := false
+	for _, item := range excludes {
+		if item == "CODEX_ACP_PROVIDER_HEADER_1" {
+			foundHeader = true
+		}
+	}
+	if !foundHeader {
+		t.Fatalf("gateway header was not excluded from shell snapshots: %#v", excludes)
+	}
+	first := append([]interface{}(nil), excludes...)
+	mergedAgain, err := spec.EphemeralStoreConfig(merged)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var again map[string]interface{}
+	if err := toml.Unmarshal(mergedAgain, &again); err != nil {
+		t.Fatal(err)
+	}
+	againPolicy, _ := again["shell_environment_policy"].(map[string]interface{})
+	againExcludes, _ := againPolicy["exclude"].([]interface{})
+	if len(againExcludes) != len(first) {
+		t.Fatalf("exclude list grew on merge: %d -> %d", len(first), len(againExcludes))
 	}
 
 	replaced, err := spec.EphemeralStoreConfig([]byte(`cli_auth_credentials_store = "file"`))
