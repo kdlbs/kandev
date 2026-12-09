@@ -1,0 +1,69 @@
+package lifecycle
+
+import (
+	"context"
+	"errors"
+	"strings"
+
+	agentruntime "github.com/kandev/kandev/internal/agentruntime"
+	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/pluginsdk"
+	"go.uber.org/zap"
+)
+
+// errPluginExecutorAgentStopped reports that a recorded plugin environment exists
+// but is parked or stopped, so recovery leaves it untouched for a later resume.
+var errPluginExecutorAgentStopped = errors.New("plugin executor environment is parked or stopped")
+
+// Provider display reasons for a suspended environment that prove no agent process
+// is running. Transitional reasons (parking, starting) are not proof.
+const (
+	pluginExecutorReasonParked  = "parked"
+	pluginExecutorReasonStopped = "stopped"
+)
+
+func pluginExecutorInspectionProvesAgentStopped(inspection *pluginsdk.InspectExecutorEnvironmentResponse) bool {
+	if !strings.EqualFold(strings.TrimSpace(inspection.GetState()), pluginExecutorStateSuspended) {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(inspection.GetReason())) {
+	case pluginExecutorReasonParked, pluginExecutorReasonStopped:
+		return true
+	default:
+		return false
+	}
+}
+
+// RecoverInstancesDetailed attaches recoverable plugin environments and classifies the
+// rest. Only a parked or stopped environment is AgentStopped; every other unrecovered
+// candidate is Unknown and stays guarded.
+func (r *PluginRemoteExecutor) RecoverInstancesDetailed(
+	ctx context.Context,
+	records []*models.ExecutorRunning,
+) ([]*ExecutorInstance, map[string]RecoveryCandidateOutcome, error) {
+	if err := r.recoveryDependencyError(); err != nil {
+		return nil, nil, err
+	}
+	instances := make([]*ExecutorInstance, 0)
+	outcomes := make(map[string]RecoveryCandidateOutcome)
+	for _, record := range records {
+		if record == nil || record.Runtime != agentruntime.RuntimePluginRemote {
+			continue
+		}
+		instance, err := r.RecoverInstanceForOwner(ctx, record)
+		switch {
+		case errors.Is(err, errPluginExecutorAgentStopped):
+			outcomes[record.SessionID] = RecoveryOutcomeAgentStopped
+		case err != nil:
+			r.logger.Warn("plugin executor recovery deferred", zap.String("session_id", record.SessionID), zap.Error(err))
+			outcomes[record.SessionID] = RecoveryOutcomeUnknown
+		case instance != nil:
+			instances = append(instances, instance)
+		default:
+			outcomes[record.SessionID] = RecoveryOutcomeUnknown
+		}
+	}
+	return instances, outcomes, nil
+}
+
+var _ DetailedRecoveryBackend = (*PluginRemoteExecutor)(nil)

@@ -4952,10 +4952,9 @@ func (s *Service) reapAndReloadSession(ctx context.Context, sessionID string, ca
 // true only when the caller should reap the stuck execution and retry —
 // specifically the main-path prompt-readiness timeout below, which is the
 // exact "kandev restart" wedged-launch shape this loop exists to self-heal.
-// The concurrent-resume-race branch (ErrExecutionAlreadyRunning) reports its
-// own timeout as non-retryable: that failure is against an execution this
-// attempt never launched, not a wedged cold launch, so retrying it here would
-// blur two distinct failure modes the caller's tests pin down separately.
+// The concurrent-resume-race branch (ErrExecutionAlreadyRunning) never asks
+// this loop to reap: the execution belongs to another attempt. Its readiness
+// timeout surfaces as a retryable recovery-guard error for the caller instead.
 func (s *Service) attemptColdResume(
 	ctx context.Context,
 	sessionID string,
@@ -5026,11 +5025,7 @@ func (s *Service) attemptColdResume(
 			return false, launchErr
 		}
 		if errors.Is(launchErr, executor.ErrExecutionAlreadyRunning) {
-			s.recoverAgentPromptStreamIfNeeded(resumeCtx, sessionID)
-			if readyErr := s.waitForAgentPromptReady(resumeCtx, sessionID); readyErr != nil {
-				return false, fmt.Errorf("agent not ready after resume race: %w", readyErr)
-			}
-			return false, nil
+			return false, s.awaitRacedResume(resumeCtx, sessionID)
 		}
 		return false, s.handleSessionLaunchFailure(
 			resumeCtx,
@@ -5063,6 +5058,29 @@ func (s *Service) attemptColdResume(
 	return errors.Is(readyErr, ErrAgentNotReadyForPrompt), fmt.Errorf("agent not ready after resume: %w", readyErr)
 }
 
+// awaitRacedResume waits for an execution that a concurrent resume launched.
+// This attempt does not own that execution, so it never reaps it: a
+// prompt-readiness timeout is reported as a retryable recovery-guard error
+// (the caller may try again once the other launch settles), while any other
+// readiness failure stays terminal.
+func (s *Service) awaitRacedResume(ctx context.Context, sessionID string) error {
+	s.recoverAgentPromptStreamIfNeeded(ctx, sessionID)
+	readyErr := s.waitForAgentPromptReady(ctx, sessionID)
+	if readyErr == nil {
+		return nil
+	}
+	if errors.Is(readyErr, ErrAgentNotReadyForPrompt) {
+		s.logger.Warn("concurrent resume not prompt-ready yet; reporting retryable",
+			zap.String("session_id", sessionID), zap.Error(readyErr))
+		return &SessionRecoveryGuardError{
+			Cause:     fmt.Errorf("agent not ready after resume race: %w", readyErr),
+			SessionID: sessionID,
+			Retryable: true,
+		}
+	}
+	return fmt.Errorf("agent not ready after resume race: %w", readyErr)
+}
+
 func (s *Service) recoverAgentPromptStreamIfNeeded(ctx context.Context, sessionID string) {
 	if s.agentManager == nil || s.agentManager.IsAgentReadyForPrompt(ctx, sessionID) {
 		return
@@ -5072,7 +5090,7 @@ func (s *Service) recoverAgentPromptStreamIfNeeded(ctx context.Context, sessionI
 		return
 	}
 	if err := recoverer.RecoverAgentPromptStream(ctx, sessionID); err != nil {
-		s.logger.Debug("agent prompt stream recovery did not make session ready",
+		s.logger.Warn("agent prompt stream recovery did not make session ready",
 			zap.String("session_id", sessionID),
 			zap.Error(err))
 	}

@@ -63,12 +63,15 @@ func remoteRecoveryAbsenceNeedsStoppedAgentProof(snapshot *RemoteRecoverySnapsho
 	if !remoteRecoveryNeedsStoppedAgentProof(snapshot) {
 		return false
 	}
+	if snapshot.Runtime == string(agentruntime.RuntimePluginRemote) && outcome == RecoveryOutcomeAgentStopped {
+		return false
+	}
 	return snapshot.Runtime != string(agentruntime.RuntimeRemoteDocker) || outcome != RecoveryOutcomeRecordedResourceAbsent
 }
 
 func remoteRecoveryAbsenceEligible(entry *remoteRecoveryRetry, outcome RecoveryCandidateOutcome) bool {
 	if entry == nil || entry.record == nil || !remoteRecoveryOutcomeProvesAbsence(entry.record.Runtime, outcome) ||
-		!remoteRecoveryNoMatchProvesStopped(entry.record.Runtime) || remoteRecoveryOwnerUnsupported(entry.record) {
+		!remoteRecoveryOutcomeProvesStopped(entry.record.Runtime, outcome) || remoteRecoveryOwnerUnsupported(entry.record) {
 		return false
 	}
 	if entry.record.Runtime == agentruntime.RuntimeRemoteDocker && outcome == RecoveryOutcomeRecordedResourceAbsent {
@@ -82,7 +85,21 @@ func remoteRecoveryOutcomeProvesAbsence(runtime agentruntime.Runtime, outcome Re
 	if outcome == RecoveryOutcomeNoMatchingInstance {
 		return true
 	}
+	if runtime == agentruntime.RuntimePluginRemote && outcome == RecoveryOutcomeAgentStopped {
+		return true
+	}
 	return runtime == agentruntime.RuntimeRemoteDocker && outcome == RecoveryOutcomeRecordedResourceAbsent
+}
+
+// remoteRecoveryOutcomeProvesStopped reports whether outcome proves that no
+// agent process for runtime can still be running: either the runtime's
+// no-match result already proves it, or a plugin provider reported the
+// recorded resource parked or stopped.
+func remoteRecoveryOutcomeProvesStopped(runtime agentruntime.Runtime, outcome RecoveryCandidateOutcome) bool {
+	if remoteRecoveryNoMatchProvesStopped(runtime) {
+		return true
+	}
+	return runtime == agentruntime.RuntimePluginRemote && outcome == RecoveryOutcomeAgentStopped
 }
 
 func validateRemoteRecoveryAbsenceAttempt(entry *remoteRecoveryRetry, attemptRecord *models.ExecutorRunning) error {

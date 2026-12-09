@@ -26,6 +26,10 @@ const (
 	remoteRecoveryStageAttach              = "attach"
 	remoteRecoveryStageProofOrRegistration = "proof_or_registration"
 	remoteRecoveryStagePendingStop         = "pending_stop"
+
+	// remoteRecoveryMaxFailures bounds counted failed attempts before the owner
+	// guard is released and the session is left resumable.
+	remoteRecoveryMaxFailures = 5
 )
 
 var errRemoteRecoveryFenced = errors.New("remote recovery candidate was fenced")
@@ -42,6 +46,8 @@ type remoteRecoveryRetry struct {
 	// failedStage names the latest failed attempt for this exact pending
 	// owner. It is cleared with the entry and survives repeated retries.
 	failedStage string
+	// failures counts failed attempts that reached the owner's runtime.
+	failures int
 }
 
 func isRemoteRecoveryRuntime(runtime agentruntime.Runtime) bool {
@@ -121,15 +127,31 @@ func (m *Manager) SessionRecoveryGuardReason(sessionID string) string {
 	return agentruntime.RecoveryReasonRemoteRecoveryFailed
 }
 
-// recordRemoteRecoveryFailure stores the latest failed stage for the exact
-// pending plugin entry and warns when the stage first appears or changes. A
-// result from a superseded owner never marks its successor. Built-in runtimes
-// keep their previous guard refusal and logging behavior.
+// recordRemoteRecoveryFailure records a failed attempt for the exact pending
+// entry. A plugin entry keeps its latest failed stage; every counted stage moves
+// the entry toward remoteRecoveryMaxFailures.
 func (m *Manager) recordRemoteRecoveryFailure(entry *remoteRecoveryRetry, stage string, _ error) {
-	if entry == nil || entry.record == nil || stage == "" ||
-		entry.record.Runtime != agentruntime.RuntimePluginRemote {
+	if entry == nil || entry.record == nil || stage == "" {
 		return
 	}
+	if entry.record.Runtime == agentruntime.RuntimePluginRemote {
+		m.recordRemoteRecoveryStage(entry, stage)
+	}
+	if remoteRecoveryStageCounts(stage) {
+		m.noteRemoteRecoveryFailure(entry)
+	}
+}
+
+// remoteRecoveryStageCounts reports whether a failed stage reached the owner's
+// runtime. An unadmitted runtime and a pending stop do not count.
+func remoteRecoveryStageCounts(stage string) bool {
+	return stage != remoteRecoveryStageRuntimeAdmission && stage != remoteRecoveryStagePendingStop
+}
+
+// recordRemoteRecoveryStage stores the latest failed stage for the exact pending
+// plugin entry and warns when the stage first appears or changes. A result from
+// a superseded owner never marks its successor.
+func (m *Manager) recordRemoteRecoveryStage(entry *remoteRecoveryRetry, stage string) {
 	m.remoteRecoveryMu.Lock()
 	if m.remoteRecoveryPending[entry.record.SessionID] != entry {
 		m.remoteRecoveryMu.Unlock()
@@ -195,6 +217,31 @@ func (m *Manager) removeRemoteRecovery(entry *remoteRecoveryRetry, releaseGuard 
 		m.recoveryGuard.Release(entry.record.SessionID)
 	}
 	m.remoteRecoveryMu.Unlock()
+}
+
+// noteRemoteRecoveryFailure counts a failed attempt for an entry that is still
+// pending and, at remoteRecoveryMaxFailures, drops the entry and releases its guard.
+func (m *Manager) noteRemoteRecoveryFailure(entry *remoteRecoveryRetry) {
+	if entry == nil || entry.record == nil {
+		return
+	}
+	m.remoteRecoveryMu.Lock()
+	if m.remoteRecoveryPending[entry.record.SessionID] != entry {
+		m.remoteRecoveryMu.Unlock()
+		return
+	}
+	entry.failures++
+	failures := entry.failures
+	exhausted := failures >= remoteRecoveryMaxFailures
+	if exhausted {
+		delete(m.remoteRecoveryPending, entry.record.SessionID)
+		m.recoveryGuard.Release(entry.record.SessionID)
+	}
+	m.remoteRecoveryMu.Unlock()
+	if exhausted {
+		m.logger.Warn("remote recovery stopped after repeated failures; session is resumable",
+			zap.String("session_id", entry.record.SessionID), zap.Int("attempts", failures))
+	}
 }
 
 func (m *Manager) establishRemoteRecoveryCandidates(
@@ -301,7 +348,7 @@ func (m *Manager) currentRemoteRecoveryOwner(
 				}
 			}
 		}
-		m.logger.Debug("remote recovery owner snapshot retry failed", zap.String("session_id", entry.record.SessionID), zap.Error(err))
+		m.logger.Warn("remote recovery owner snapshot retry failed", zap.String("session_id", entry.record.SessionID), zap.Error(err))
 		return nil, false
 	}
 	if entry.snapshot == nil {
@@ -418,7 +465,7 @@ func (m *Manager) prepareRemoteRecoveryAttempt(
 	attemptRecord, rowPresent, err := m.remoteRecoveryAttemptRecord(ctx, entry)
 	if err != nil {
 		m.recordRemoteRecoveryFailure(entry, remoteRecoveryStageOwnerCheck, err)
-		m.logger.Debug("remote recovery inventory refresh failed; preserving owner",
+		m.logger.Warn("remote recovery inventory refresh failed; preserving owner",
 			zap.String("session_id", entry.record.SessionID), zap.Error(err))
 		return nil, nil, false, false
 	}
@@ -435,6 +482,9 @@ func (m *Manager) recoverRemoteRecoveryInstances(
 		// The batch path logs per-record failures and returns no instance, so
 		// the single-record routine is the only way to keep the cause.
 		instance, err := pluginRuntime.RecoverInstanceForOwner(ctx, record)
+		if errors.Is(err, errPluginExecutorAgentStopped) {
+			return nil, map[string]RecoveryCandidateOutcome{record.SessionID: RecoveryOutcomeAgentStopped}, nil
+		}
 		if instance == nil {
 			return nil, nil, err
 		}
