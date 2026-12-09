@@ -30,17 +30,19 @@ type ProfileCreateRequest struct {
 	EnvVars           []ProfileEnvVarDTO `json:"env_vars,omitempty"`
 	// DevinSandboxInherited marks an explicit "Use CLI settings" choice on a
 	// new Devin profile. It is request-only and never persisted.
-	DevinSandboxInherited   bool                    `json:"devin_sandbox_inherited,omitempty"`
-	CommandPrefix           string                  `json:"command_prefix,omitempty"`
-	ProviderKind            string                  `json:"provider_kind,omitempty"`
-	ProviderBaseURL         string                  `json:"provider_base_url,omitempty"`
-	ProviderAPIKeySecretID  string                  `json:"provider_api_key_secret_id,omitempty"`
-	CursorMCPAuthEnabled    *bool                   `json:"cursor_mcp_auth_enabled,omitempty"`
-	CursorPluginsMCPEnabled *bool                   `json:"cursor_plugins_mcp_enabled,omitempty"`
-	MCPSelectionMode        *string                 `json:"mcp_selection_mode,omitempty"`
-	MCPSelectedServers      *[]string               `json:"mcp_selected_servers,omitempty"`
-	CopilotSelectedPlugins  OptionalStringList      `json:"copilot_selected_plugins,omitempty"`
-	Dynamic                 *DynamicAgentProfileDTO `json:"dynamic,omitempty"`
+	DevinSandboxInherited           bool                    `json:"devin_sandbox_inherited,omitempty"`
+	CommandPrefix                   string                  `json:"command_prefix,omitempty"`
+	ProviderKind                    string                  `json:"provider_kind,omitempty"`
+	ProviderBaseURL                 string                  `json:"provider_base_url,omitempty"`
+	ProviderAPIKeySecretID          string                  `json:"provider_api_key_secret_id,omitempty"`
+	ProviderAPIKeyWorkspaceSlotID   string                  `json:"provider_api_key_workspace_slot_id,omitempty"`
+	ProviderAPIKeyWorkspaceProvided *bool                   `json:"provider_api_key_workspace_provided,omitempty"`
+	CursorMCPAuthEnabled            *bool                   `json:"cursor_mcp_auth_enabled,omitempty"`
+	CursorPluginsMCPEnabled         *bool                   `json:"cursor_plugins_mcp_enabled,omitempty"`
+	MCPSelectionMode                *string                 `json:"mcp_selection_mode,omitempty"`
+	MCPSelectedServers              *[]string               `json:"mcp_selected_servers,omitempty"`
+	CopilotSelectedPlugins          OptionalStringList      `json:"copilot_selected_plugins,omitempty"`
+	Dynamic                         *DynamicAgentProfileDTO `json:"dynamic,omitempty"`
 }
 
 // ProfileUpdateRequest is the shared partial wire contract. A nil pointer
@@ -65,16 +67,18 @@ type ProfileUpdateRequest struct {
 	CommandPrefix     *string             `json:"command_prefix,omitempty"`
 	// Provider* replace their value when non-nil. The settings editor always
 	// sends the full triple on save, so a switch back to Native persists.
-	ProviderKind            *string                 `json:"provider_kind,omitempty"`
-	ProviderBaseURL         *string                 `json:"provider_base_url,omitempty"`
-	ProviderAPIKeySecretID  *string                 `json:"provider_api_key_secret_id,omitempty"`
-	CursorMCPAuthEnabled    *bool                   `json:"cursor_mcp_auth_enabled,omitempty"`
-	CursorPluginsMCPEnabled *bool                   `json:"cursor_plugins_mcp_enabled,omitempty"`
-	MCPSelectionMode        *string                 `json:"mcp_selection_mode,omitempty"`
-	MCPSelectedServers      *[]string               `json:"mcp_selected_servers,omitempty"`
-	CopilotSelectedPlugins  OptionalStringList      `json:"copilot_selected_plugins,omitempty"`
-	Dynamic                 *DynamicAgentProfileDTO `json:"dynamic,omitempty"`
-	Force                   bool                    `json:"force,omitempty"`
+	ProviderKind                    *string                 `json:"provider_kind,omitempty"`
+	ProviderBaseURL                 *string                 `json:"provider_base_url,omitempty"`
+	ProviderAPIKeySecretID          *string                 `json:"provider_api_key_secret_id,omitempty"`
+	ProviderAPIKeyWorkspaceSlotID   *string                 `json:"provider_api_key_workspace_slot_id,omitempty"`
+	ProviderAPIKeyWorkspaceProvided *bool                   `json:"provider_api_key_workspace_provided,omitempty"`
+	CursorMCPAuthEnabled            *bool                   `json:"cursor_mcp_auth_enabled,omitempty"`
+	CursorPluginsMCPEnabled         *bool                   `json:"cursor_plugins_mcp_enabled,omitempty"`
+	MCPSelectionMode                *string                 `json:"mcp_selection_mode,omitempty"`
+	MCPSelectedServers              *[]string               `json:"mcp_selected_servers,omitempty"`
+	CopilotSelectedPlugins          OptionalStringList      `json:"copilot_selected_plugins,omitempty"`
+	Dynamic                         *DynamicAgentProfileDTO `json:"dynamic,omitempty"`
+	Force                           bool                    `json:"force,omitempty"`
 }
 
 func (r ProfileCreateRequest) Validate() error {
@@ -212,6 +216,8 @@ func ProfileContractFields() []ProfileContractField {
 		{Path: "command_prefix", JSONType: "string", Support: "read_write", Description: "Optional launcher command prefix."},
 		{Path: "provider_kind", JSONType: "string", Support: "read_write", Description: "Provider routing kind."},
 		{Path: "provider_base_url", JSONType: "string", Support: "read_write", Description: "OpenAI-compatible provider base URL."},
+		{Path: "provider_api_key_workspace_slot_id", JSONType: "string", Support: "read_write", Description: "Server-owned workspace provider input identity; writes may only retain the current identity."},
+		{Path: "provider_api_key_workspace_provided", JSONType: "boolean", Support: "read_write", Description: "Explicit workspace provider-key source intent; not persisted."},
 		{Path: "provider_api_key_secret_id", JSONType: "string", Support: "read_write", Description: "Global secret reference for the provider API key.", Sensitive: true},
 		{Path: "cursor_mcp_auth_enabled", JSONType: "boolean", Support: "read_write", Description: "Share local Cursor MCP credentials. Defaults to true for new profiles."},
 		{Path: "cursor_plugins_mcp_enabled", JSONType: "boolean", Support: "read_write", Description: "Import local Cursor plugin MCP servers. Defaults to true for new profiles."},

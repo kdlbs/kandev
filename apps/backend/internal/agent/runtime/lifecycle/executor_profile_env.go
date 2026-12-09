@@ -199,7 +199,7 @@ func (m *Manager) terminalSecretContext(ctx context.Context, sessionID, environm
 
 func profileHasOrgSecret(values []models.ProfileEnvVar) bool {
 	for _, value := range values {
-		if secrets.IsOrgSecretID(value.SecretID) {
+		if secrets.IsOrgSecretID(value.SecretID) || value.WorkspaceSecretSlotID != "" {
 			return true
 		}
 	}
@@ -221,7 +221,7 @@ func (m *Manager) terminalEffectiveProfileEnv(ctx context.Context, profile *mode
 	req := &ExecutorCreateRequest{TaskID: task.ID, SessionID: operation.use.SessionID, Metadata: task.Metadata}
 	values := slices.Clone(profile.EnvVars)
 	for i := range values {
-		if values[i].SecretID == "" {
+		if values[i].SecretID == "" && values[i].WorkspaceSecretSlotID == "" {
 			continue
 		}
 		values[i].SecretID, err = m.effectiveExecutorProfileSecretID(ctx, req, profile.ID, values[i].Key, values[i].SecretID)

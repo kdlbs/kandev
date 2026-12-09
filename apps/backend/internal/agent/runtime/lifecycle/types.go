@@ -2103,9 +2103,10 @@ type AgentProfileInfo struct {
 
 	// ProviderKind / ProviderBaseURL / ProviderAPIKeySecretID configure an
 	// injected OpenAI-compatible provider (empty ProviderKind = native).
-	ProviderKind           string
-	ProviderBaseURL        string
-	ProviderAPIKeySecretID string
+	ProviderKind                  string
+	ProviderBaseURL               string
+	ProviderAPIKeySecretID        string
+	ProviderAPIKeyWorkspaceSlotID string
 
 	// Deprecated: legacy permission fields, no longer consulted by the launch
 	// path. Kept so existing call sites compile during the transition.

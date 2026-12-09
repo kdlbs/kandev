@@ -52,6 +52,7 @@ var errKubernetesLifecycleRequestIncomplete = errors.New("kubernetes lifecycle r
 type KubernetesExecutor struct {
 	environmentStore      KubernetesEnvironmentStore
 	secretStore           secrets.SecretStore
+	restoreWorkspaceSlots func(context.Context, *ExecutorCreateRequest) (map[string]bool, error)
 	resolveRecoverySecret func(context.Context, *ExecutorCreateRequest, string, string) (string, error)
 	recoveryAgent         func(context.Context, string) (agents.Agent, error)
 	agentctlResolver      *AgentctlResolver

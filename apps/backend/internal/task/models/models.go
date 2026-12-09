@@ -3322,11 +3322,14 @@ type ExecutorRunning struct {
 }
 
 // ProfileEnvVar represents an environment variable for an executor profile.
-// Either Value (plain text) or SecretID (reference to a secret) should be set, not both.
+// Exactly one of Value, SecretID, or WorkspaceSecretSlotID supplies the input.
+// WorkspaceProvided is request-only source intent cleared before persistence.
 type ProfileEnvVar struct {
-	Key      string `json:"key"`
-	Value    string `json:"value,omitempty"`
-	SecretID string `json:"secret_id,omitempty"`
+	Key                   string `json:"key"`
+	Value                 string `json:"value,omitempty"`
+	SecretID              string `json:"secret_id,omitempty"`
+	WorkspaceProvided     *bool  `json:"workspace_provided,omitempty"`
+	WorkspaceSecretSlotID string `json:"workspace_secret_slot_id,omitempty"`
 }
 
 // ExecutorProfile represents a named configuration preset for an executor.

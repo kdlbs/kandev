@@ -152,7 +152,8 @@ type AgentProfile struct {
 	// ProviderAPIKeySecretID references a Kandev global secret holding the
 	// bearer key for the provider. The value itself is never stored on the
 	// profile or returned by any API.
-	ProviderAPIKeySecretID string `json:"provider_api_key_secret_id,omitempty" db:"provider_api_key_secret_id"`
+	ProviderAPIKeySecretID        string `json:"provider_api_key_secret_id,omitempty" db:"provider_api_key_secret_id"`
+	ProviderAPIKeyWorkspaceSlotID string `json:"provider_api_key_workspace_slot_id,omitempty" db:"provider_api_key_workspace_slot_id"`
 
 	// AllowIndexing is retained for backward compatibility with existing
 	// auggie profiles. The launch path no longer consults it — it is read

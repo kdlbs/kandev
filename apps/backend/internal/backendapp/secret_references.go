@@ -79,7 +79,12 @@ func (c secretReferenceChecker) list(ctx context.Context, id string) ([]secrets.
 	if err != nil {
 		return nil, err
 	}
-	return append(refs, mcpRefs...), nil
+	refs = append(refs, mcpRefs...)
+	slotRefs, err := c.workspaceProfileSlotReferences(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return append(refs, slotRefs...), nil
 }
 
 func (c secretReferenceChecker) agentReferences(ctx context.Context, id string) ([]secrets.Reference, error) {

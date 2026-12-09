@@ -7,6 +7,7 @@ import { isKubernetesExecutorDirty, type KubernetesExecutorForm } from "../kuber
 import { requireKubernetesSessionSaveConfirmation } from "../kubernetes-save-confirmation";
 import { useSettingsSaveContributor } from "../settings-save-provider";
 import { serializeSettingsRevision } from "../settings-save-revision";
+import { executorProfileRevision } from "./executor-profile-revision";
 import type { ExecutorProfileSavePayload } from "./use-executor-profile-save-contributor";
 import {
   payloadAuthMode,
@@ -68,7 +69,7 @@ export function useKubernetesProfilePageSaveContributor({
   const sessionImpact = useKubernetesSessionImpact(executorId, enabled);
   const auth = useAuthModeSaveContribution(authMode);
   const modeFreePayload = stripAuthModeFromPayload(profilePayload);
-  const profileRevision = serializeSettingsRevision(modeFreePayload);
+  const profileRevision = executorProfileRevision(modeFreePayload);
   const connectionDirty = isKubernetesExecutorDirty(connectionForm, connectionBaseline);
   const [savedProfileRevision, setSavedProfileRevision] = useState(profileRevision);
   const [baselineReady, setBaselineReady] = useState(!isRemote && connectionLoaded);

@@ -81,6 +81,10 @@ func (m *Manager) ValidateAutomationCredentialEnvironment(ctx context.Context, r
 		return err
 	}
 	definitions = append(definitions, repositoryDefinitions...)
+	definitions, err = m.filterAutomationWorkspaceSlots(ctx, definitions, executorProfile, agentConfig)
+	if err != nil {
+		return err
+	}
 	definitions, err = applyAutomationCredentialBindings(req.AgentProfileID, req.ExecutorProfileID, req.CredentialBindings, definitions)
 	if err != nil {
 		return err
@@ -166,36 +170,7 @@ func (m *Manager) resolveAutomationCredentialDefinitions(
 ) (secrets.SecretStore, error) {
 	visibleSecrets := secrets.NewUserVisibleStore(m.secretStore)
 	_, err := runtimeenv.Preflight(ctx, definitions, func(ctx context.Context, definition runtimeenv.Definition) (string, bool, error) {
-		if err := ctx.Err(); err != nil {
-			return "", false, err
-		}
-		if secrets.IsOrgSecretID(definition.SecretID) {
-			_, err := m.resolveOrgSecret(ctx, definition.SecretID, definition.Key, true)
-			return "", false, err
-		}
-		if visibleSecrets == nil {
-			return "", false, ErrAutomationCredentialStorage
-		}
-		if definition.WorkspaceID != "" {
-			if m.secretRuntimeResolver != nil {
-				_, err := m.secretRuntimeResolver.ResolveWorkspaceValue(ctx, secrets.WorkspaceSecretUse{
-					EnvKey: definition.Key, ValidateOnly: true,
-				}, definition.SecretID, definition.WorkspaceID)
-				return "", false, err
-			}
-			scoped, ok := visibleSecrets.(secrets.ScopedSecretStore)
-			if !ok {
-				return "", false, ErrAutomationCredentialStorage
-			}
-			value, err := scoped.RevealForWorkspace(ctx, definition.SecretID, definition.WorkspaceID)
-			return value, true, err
-		}
-		if scoped, ok := visibleSecrets.(secrets.ScopedSecretStore); ok {
-			value, err := scoped.RevealGlobal(ctx, definition.SecretID)
-			return value, true, err
-		}
-		value, err := visibleSecrets.Reveal(ctx, definition.SecretID)
-		return value, true, err
+		return m.preflightEnvironmentDefinition(ctx, definition, visibleSecrets)
 	})
 	if err != nil {
 		return nil, automationCredentialEnvironmentError(err)
@@ -208,7 +183,14 @@ func (m *Manager) validateAutomationProfileProviderSecret(
 	profile *AgentProfileInfo,
 	visibleSecrets secrets.SecretStore,
 ) error {
-	if profile == nil || profile.ProviderKind != settingsmodels.ProviderKindOpenAICompatible || profile.ProviderAPIKeySecretID == "" {
+	if profile == nil || profile.ProviderKind != settingsmodels.ProviderKindOpenAICompatible || (profile.ProviderAPIKeySecretID == "" && profile.ProviderAPIKeyWorkspaceSlotID == "") {
+		return nil
+	}
+	if profile.ProviderAPIKeyWorkspaceSlotID != "" {
+		_, err := m.resolveWorkspaceSlotValue(ctx, profile.ProviderAPIKeyWorkspaceSlotID, "provider API key", true)
+		if err != nil {
+			return automationCredentialSecretError("provider API key", "Agent profile", err)
+		}
 		return nil
 	}
 	if visibleSecrets == nil {
@@ -245,7 +227,7 @@ func automationCredentialProfileEnvVars(definitions []runtimeenv.Definition, ori
 			continue
 		}
 		entries = append(entries, models.ProfileEnvVar{
-			Key: definition.Key, Value: definition.Literal, SecretID: definition.SecretID,
+			Key: definition.Key, Value: definition.Literal, SecretID: definition.SecretID, WorkspaceSecretSlotID: definition.WorkspaceSecretSlotID,
 		})
 	}
 	return entries
@@ -322,7 +304,7 @@ func automationCredentialSecretError(field, source string, err error) error {
 		return err
 	}
 	if errors.Is(err, secrets.ErrNotFound) || errors.Is(err, secrets.ErrWorkspaceAccessDenied) ||
-		errors.Is(err, secrets.ErrSharedSecretNotPermitted) || errors.Is(err, secrets.ErrOrgSecretNotPermitted) {
+		errors.Is(err, secrets.ErrSharedSecretNotPermitted) || errors.Is(err, secrets.ErrOrgSecretNotPermitted) || errors.Is(err, ErrProfileSecretUnavailable) {
 		return &AutomationCredentialEnvironmentError{Field: field, Source: source, err: ErrAutomationCredentialUnavailable}
 	}
 	return ErrAutomationCredentialStorage
@@ -378,6 +360,7 @@ func (m *Manager) validateAutomationRemoteCredentials(
 		Catalog:                remoteauth.BuildCatalog([]agents.Agent{agentConfig}),
 		SecretStore:            secretStore,
 		ValidateOrgSecret:      m.ValidateOrgSecretReference,
+		ValidateWorkspaceSlot:  m.ValidateWorkspaceSlotReference,
 	}); err != nil {
 		if isCredentialCancellation(err) {
 			return err

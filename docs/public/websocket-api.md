@@ -872,6 +872,34 @@ secret; revoking requires the current workspace owner. The response is the updat
 `credential_choices` projection. Secret values and private grant identities are
 not returned. These actions are unavailable to automation configuration MCP.
 
+#### Workspace profile credential bindings over HTTP
+
+The native Settings API uses `GET` and `PATCH /api/v1/workspaces/:id/profile-secret-bindings`. These routes add no WebSocket action or external-agent management capability. Native external profile management still excludes `env_vars` and the new top-level workspace-slot fields.
+
+`GET` returns `{ "slots": [...] }`. Each row contains `slot_id`, `profile_kind` (`agent` or `executor`), `profile_id`, `profile_name`, `key`, `revision`, `state` (`bound`, `unbound`, or `unavailable`), and `can_manage`. An authorized manager can receive the eligible bound `secret_id`; ordinary callers receive safe availability information. Values are never returned. Reads require workspace access, and writes require workspace `secret.manage`.
+
+Send only changed bindings, using the server-issued slot and profile identities and the last observed revision:
+
+```json
+{
+  "bindings": [
+    {
+      "slot_id": "<server-slot-id>",
+      "profile_kind": "executor",
+      "profile_id": "<executor-profile-id>",
+      "secret_id": "<eligible-shared-or-org-secret-id>",
+      "expected_revision": 0
+    }
+  ]
+}
+```
+
+The batch accepts at most 200 changes and commits atomically. A stale revision or changed declaration returns HTTP `409`; reload before retrying. Omitted entries remain unchanged. An empty `secret_id` unbinds an input. A never-bound input has revision `0`; unbinding a bound input retains its revision-bearing record and increments the revision, so an old first-bind request cannot restore it. A successful PATCH returns the same `slots` projection.
+
+Native profile environment writes request a new input with `workspace_provided: true` and omit `workspace_secret_slot_id`. The response supplies the server-owned ID. To retain an existing input in a replacement environment list, send both that ID and explicit `workspace_provided: true`. To convert its source, remove the slot ID and send `workspace_provided: false` with the replacement literal or direct secret. Omitting the entire environment field preserves it; an older marker-free replacement cannot silently clear a saved workspace source.
+
+For a supported OpenAI-compatible Agent provider key, the corresponding fields are `provider_api_key_workspace_provided` and `provider_api_key_workspace_slot_id`. A slot and direct `provider_api_key_secret_id` are mutually exclusive. Intent fields are request-only; persisted identities are server-owned. Profile copies receive fresh IDs. Eligibility, runtime failures, and downgrade limits are described in [workspace-provided profile credentials](team-access.md#workspace-provided-profile-credentials).
+
 ### GitHub and GitLab
 
 ```text

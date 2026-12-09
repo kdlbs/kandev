@@ -19,6 +19,9 @@ func (m *Manager) ResolveUtilityProfileEnvironment(ctx context.Context, agentNam
 		defaults = rt.Env
 	}
 	return runtimeenv.ResolveProfile(ctx, values, defaults, func(ctx context.Context, definition runtimeenv.Definition) (string, error) {
+		if definition.WorkspaceSecretSlotID != "" {
+			return m.resolveWorkspaceSlotValue(ctx, definition.WorkspaceSecretSlotID, definition.Key, false)
+		}
 		return m.revealProfileSecret(ctx, definition.SecretID, definition.Key)
 	})
 }

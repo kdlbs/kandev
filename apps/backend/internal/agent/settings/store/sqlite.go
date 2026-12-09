@@ -114,6 +114,7 @@ func (r *sqliteRepository) initSchema() error {
 		provider_kind TEXT NOT NULL DEFAULT '',
 		provider_base_url TEXT NOT NULL DEFAULT '',
 		provider_api_key_secret_id TEXT NOT NULL DEFAULT '',
+		provider_api_key_workspace_slot_id TEXT NOT NULL DEFAULT '',
 		cursor_mcp_auth_enabled INTEGER NOT NULL DEFAULT 1,
 		cursor_plugins_mcp_enabled INTEGER NOT NULL DEFAULT 1,
 		mcp_selection_mode TEXT NOT NULL DEFAULT 'inherit',
@@ -347,6 +348,9 @@ func (r *sqliteRepository) initSchema() error {
 	_ = r.migrate.Apply("agent_profiles.provider_kind", `ALTER TABLE agent_profiles ADD COLUMN provider_kind TEXT NOT NULL DEFAULT ''`)
 	_ = r.migrate.Apply("agent_profiles.provider_base_url", `ALTER TABLE agent_profiles ADD COLUMN provider_base_url TEXT NOT NULL DEFAULT ''`)
 	_ = r.migrate.Apply("agent_profiles.provider_api_key_secret_id", `ALTER TABLE agent_profiles ADD COLUMN provider_api_key_secret_id TEXT NOT NULL DEFAULT ''`)
+	if err := r.migrate.Apply("agent_profiles.provider_api_key_workspace_slot_id", `ALTER TABLE agent_profiles ADD COLUMN provider_api_key_workspace_slot_id TEXT NOT NULL DEFAULT ''`); err != nil {
+		return err
+	}
 	_ = r.migrate.Apply("agent_profiles.require_exact_model", `ALTER TABLE agent_profiles ADD COLUMN require_exact_model INTEGER NOT NULL DEFAULT 0`)
 	_ = r.migrate.Apply("agent_profiles.cursor_mcp_auth_enabled", `ALTER TABLE agent_profiles ADD COLUMN cursor_mcp_auth_enabled INTEGER NOT NULL DEFAULT 1`)
 	_ = r.migrate.Apply("agent_profiles.cursor_plugins_mcp_enabled", `ALTER TABLE agent_profiles ADD COLUMN cursor_plugins_mcp_enabled INTEGER NOT NULL DEFAULT 1`)
@@ -560,6 +564,12 @@ func (r *sqliteRepository) recreateAgentProfilesWithoutModelCheck() error {
 		dstCols += ", sort_order"
 	}
 
+	for _, column := range []string{"provider_kind", "provider_base_url", "provider_api_key_secret_id", "provider_api_key_workspace_slot_id"} {
+		if columnExists(tx, "agent_profiles", column) {
+			srcCols += ", " + column
+			dstCols += ", " + column
+		}
+	}
 	if _, err := tx.Exec(`CREATE TABLE agent_profiles_new (
 		id TEXT PRIMARY KEY,
 		agent_id TEXT NOT NULL,
@@ -591,6 +601,10 @@ func (r *sqliteRepository) recreateAgentProfilesWithoutModelCheck() error {
 		copilot_selected_plugins TEXT NOT NULL DEFAULT '[]',
 		sort_order INTEGER NOT NULL DEFAULT 0,
 		execution_grade TEXT NOT NULL DEFAULT '',
+		provider_kind TEXT NOT NULL DEFAULT '',
+		provider_base_url TEXT NOT NULL DEFAULT '',
+		provider_api_key_secret_id TEXT NOT NULL DEFAULT '',
+		provider_api_key_workspace_slot_id TEXT NOT NULL DEFAULT '',
 
 		FOREIGN KEY (agent_id) REFERENCES agents(id) ON DELETE CASCADE
 	)`); err != nil {
@@ -1277,7 +1291,7 @@ func (r *sqliteRepository) insertAgentProfile(ctx context.Context, execer profil
 			consecutive_failures, failure_threshold,
 			executor_preference, budget_monthly_cents, settings, permissions,
 			command_prefix, fallback_model, auto_fallback,
-			provider_kind, provider_base_url, provider_api_key_secret_id, require_exact_model,
+			provider_kind, provider_base_url, provider_api_key_secret_id, provider_api_key_workspace_slot_id, require_exact_model,
 			cursor_mcp_auth_enabled, cursor_plugins_mcp_enabled,
 			mcp_selection_mode, mcp_selected_servers,
 			copilot_selected_plugins,
@@ -1293,7 +1307,7 @@ func (r *sqliteRepository) insertAgentProfile(ctx context.Context, execer profil
 			?, ?,
 			?, ?, ?, ?,
 			?, ?, ?,
-			?, ?, ?, ?,
+			?, ?, ?, ?, ?,
 			?, ?,
 			?, ?,
 			?, ?, ?
@@ -1313,7 +1327,7 @@ func (r *sqliteRepository) insertAgentProfile(ctx context.Context, execer profil
 		profile.CommandPrefix,
 		profile.FallbackModel,
 		dialect.BoolToInt(profile.AutoFallback),
-		profile.ProviderKind, profile.ProviderBaseURL, profile.ProviderAPIKeySecretID,
+		profile.ProviderKind, profile.ProviderBaseURL, profile.ProviderAPIKeySecretID, profile.ProviderAPIKeyWorkspaceSlotID,
 		dialect.BoolToInt(profile.RequireExactModel),
 		dialect.BoolToInt(profile.CursorMCPAuthEnabled),
 		dialect.BoolToInt(profile.CursorPluginsMCPEnabled),
@@ -1650,7 +1664,7 @@ func (r *sqliteRepository) updateAgentProfile(
 		profile.CommandPrefix,
 		profile.FallbackModel,
 		dialect.BoolToInt(profile.AutoFallback),
-		profile.ProviderKind, profile.ProviderBaseURL, profile.ProviderAPIKeySecretID,
+		profile.ProviderKind, profile.ProviderBaseURL, profile.ProviderAPIKeySecretID, profile.ProviderAPIKeyWorkspaceSlotID,
 		dialect.BoolToInt(profile.RequireExactModel),
 		dialect.BoolToInt(profile.CursorMCPAuthEnabled),
 		dialect.BoolToInt(profile.CursorPluginsMCPEnabled),
@@ -1708,7 +1722,7 @@ const updateAgentProfileQuery = `
 			executor_preference = ?,
 			budget_monthly_cents = ?, settings = ?, permissions = ?,
 			command_prefix = ?, fallback_model = ?, auto_fallback = ?,
-			provider_kind = ?, provider_base_url = ?, provider_api_key_secret_id = ?, require_exact_model = ?,
+			provider_kind = ?, provider_base_url = ?, provider_api_key_secret_id = ?, provider_api_key_workspace_slot_id = ?, require_exact_model = ?,
 			cursor_mcp_auth_enabled = ?, cursor_plugins_mcp_enabled = ?,
 			mcp_selection_mode = ?, mcp_selected_servers = ?,
 			copilot_selected_plugins = CASE WHEN ? = 1 THEN ? ELSE copilot_selected_plugins END,
@@ -1834,7 +1848,7 @@ const agentProfileSelectColumns = `
 		COALESCE(command_prefix, ''),
 		COALESCE(fallback_model, ''), COALESCE(auto_fallback, 0),
 		COALESCE(provider_kind, ''), COALESCE(provider_base_url, ''),
-		COALESCE(provider_api_key_secret_id, ''), COALESCE(require_exact_model, 0),
+		COALESCE(provider_api_key_secret_id, ''), COALESCE(provider_api_key_workspace_slot_id, ''), COALESCE(require_exact_model, 0),
 		COALESCE(cursor_mcp_auth_enabled, 1),
 		COALESCE(cursor_plugins_mcp_enabled, 1),
 		COALESCE(mcp_selection_mode, 'inherit'),
@@ -2071,6 +2085,7 @@ func scanAgentProfile(scanner interface {
 		&profile.ProviderKind,
 		&profile.ProviderBaseURL,
 		&profile.ProviderAPIKeySecretID,
+		&profile.ProviderAPIKeyWorkspaceSlotID,
 		&requireExactModel,
 		&cursorMCPAuthEnabled,
 		&cursorPluginsMCPEnabled,

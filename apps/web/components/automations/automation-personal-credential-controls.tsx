@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo } from "react";
+import { Button } from "@kandev/ui/button";
+import { settingsActionClassName } from "@/components/settings/settings-control";
 import { useTranslation } from "react-i18next";
 import { Combobox, type ComboboxOption } from "@/components/combobox";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
@@ -12,7 +14,53 @@ import type { SecretListItem } from "@/lib/types/http-secrets";
 
 const PROFILE_DEFAULT = "__automation_profile_default__";
 
-type ProfileCredentialField = { key: string; secretId: string };
+type ProfileCredentialField = { key: string; secretId: string; workspaceProvided?: boolean };
+
+function WorkspaceSlotField({
+  fieldKey,
+  hasChoice,
+  canEdit,
+  onRemove,
+}: {
+  fieldKey: string;
+  hasChoice: boolean;
+  canEdit: boolean;
+  onRemove: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="space-y-2" data-testid={`automation-workspace-slot-${fieldKey}`}>
+      <p className="break-all font-mono text-xs">{fieldKey}</p>
+      <p className="text-xs text-muted-foreground">{t("workspaces:profileSlotHelp")}</p>
+      {hasChoice && (
+        <>
+          <p role="alert" className="text-sm text-destructive">
+            {t("workspaces:profileSlotAutomationConflict")}
+          </p>
+          {canEdit && (
+            <Button variant="outline" className={settingsActionClassName()} onClick={onRemove}>
+              {t("workspaces:profileSlotRemoveChoice")}
+            </Button>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+type PersonalCredentialFieldProps = {
+  profileId: string;
+  field: ProfileCredentialField;
+  bindings: PersonalCredentialBindingInput[];
+  choices: AutomationCredentialChoice[];
+  secrets: SecretListItem[];
+  options: ComboboxOption[];
+  loaded: boolean;
+  canEdit: boolean;
+  isMobile: boolean;
+  isFinePointer: boolean;
+  onChange: (bindings: PersonalCredentialBindingInput[]) => void;
+};
 
 function PersonalCredentialField({
   profileId,
@@ -26,19 +74,7 @@ function PersonalCredentialField({
   isMobile,
   isFinePointer,
   onChange,
-}: {
-  profileId: string;
-  field: ProfileCredentialField;
-  bindings: PersonalCredentialBindingInput[];
-  choices: AutomationCredentialChoice[];
-  secrets: SecretListItem[];
-  options: ComboboxOption[];
-  loaded: boolean;
-  canEdit: boolean;
-  isMobile: boolean;
-  isFinePointer: boolean;
-  onChange: (bindings: PersonalCredentialBindingInput[]) => void;
-}) {
+}: PersonalCredentialFieldProps) {
   const { t } = useTranslation();
   const selected = bindings.find(
     (binding) => binding.profile_id === profileId && binding.key === field.key,
@@ -47,6 +83,18 @@ function PersonalCredentialField({
     (choice) =>
       choice.kind === "personal" && choice.profile_id === profileId && choice.key === field.key,
   );
+  const remainingBindings = bindings.filter(
+    (binding) => binding.profile_id !== profileId || binding.key !== field.key,
+  );
+  if (field.workspaceProvided)
+    return (
+      <WorkspaceSlotField
+        fieldKey={field.key}
+        hasChoice={Boolean(selected)}
+        canEdit={canEdit}
+        onRemove={() => onChange(remainingBindings)}
+      />
+    );
   const currentSecret = secrets.find((secret) => secret.id === selected?.secret_id);
   const fieldOptions = [...options];
   if (selected && !currentSecret) {
@@ -74,9 +122,7 @@ function PersonalCredentialField({
             options={fieldOptions}
             value={selected?.secret_id ?? ""}
             onValueChange={(value) => {
-              const next = bindings.filter(
-                (binding) => binding.profile_id !== profileId || binding.key !== field.key,
-              );
+              const next = remainingBindings;
               if (value === PROFILE_DEFAULT) {
                 onChange(next);
                 return;

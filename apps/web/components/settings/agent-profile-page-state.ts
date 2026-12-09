@@ -32,6 +32,7 @@ import {
   isProfileRevisionNewer,
   reconcileAgentProfileSnapshot,
   sameEditableProfile,
+  acceptAssignedProfileSlotIDs,
 } from "@/components/settings/agent-profile-reconciliation";
 
 export type SaveStatus = "idle" | "loading" | "success" | "error";
@@ -160,6 +161,7 @@ export function useProfileEditorState(
       }
       setSavedProfile(response);
       if (sameEditableProfile(draftRef.current, submitted)) setDraft(response);
+      else setDraft(acceptAssignedProfileSlotIDs(draftRef.current, submitted, response));
       setHasExternalConflict(false);
       submittedProfileRef.current = null;
       return true;
@@ -241,6 +243,10 @@ function providerUpdateFields(draft: AgentProfile) {
     provider_kind: draft.providerKind ?? "",
     provider_base_url: isOpenAI ? (draft.providerBaseUrl ?? "") : "",
     provider_api_key_secret_id: isOpenAI ? (draft.providerApiKeySecretId ?? "") : "",
+    provider_api_key_workspace_slot_id: isOpenAI ? draft.providerApiKeyWorkspaceSlotId : undefined,
+    provider_api_key_workspace_provided:
+      isOpenAI &&
+      Boolean(draft.providerApiKeyWorkspaceProvided ?? draft.providerApiKeyWorkspaceSlotId),
   };
 }
 
@@ -278,7 +284,10 @@ function buildProfileUpdatePatch(
     cli_flags: draft.cliFlags,
     command_prefix: draft.commandPrefix ?? "",
     ...providerUpdateFields(draft),
-    env_vars: draft.envVars ?? [],
+    env_vars:
+      draft.envVars?.map((value) =>
+        value.workspace_secret_slot_id ? { ...value, workspace_provided: true } : value,
+      ) ?? [],
   };
 }
 

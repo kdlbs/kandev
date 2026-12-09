@@ -97,7 +97,15 @@ func (r *Repository) UpdateExecutorProfileIfUnmodified(ctx context.Context, prof
 }
 
 func (r *Repository) DeleteExecutorProfile(ctx context.Context, id string) error {
-	result, err := r.db.ExecContext(ctx, r.db.Rebind(`DELETE FROM executor_profiles WHERE id = ?`), id)
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := deleteExecutorProfileSecretBindings(ctx, tx, id); err != nil {
+		return err
+	}
+	result, err := tx.ExecContext(ctx, tx.Rebind(`DELETE FROM executor_profiles WHERE id = ?`), id)
 	if err != nil {
 		return err
 	}
@@ -105,7 +113,7 @@ func (r *Repository) DeleteExecutorProfile(ctx context.Context, id string) error
 	if rows == 0 {
 		return fmt.Errorf("executor profile not found: %s", id)
 	}
-	return nil
+	return tx.Commit()
 }
 
 func (r *Repository) ListExecutorProfiles(ctx context.Context, executorID string) ([]*models.ExecutorProfile, error) {

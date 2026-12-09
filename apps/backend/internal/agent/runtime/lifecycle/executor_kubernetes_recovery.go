@@ -341,12 +341,23 @@ func (r *KubernetesExecutor) restoreKubernetesRecoveryEnvironment(
 	ctx context.Context,
 	req *ExecutorCreateRequest,
 ) error {
+	var slotKeys map[string]bool
+	if r.restoreWorkspaceSlots != nil {
+		var err error
+		slotKeys, err = r.restoreWorkspaceSlots(ctx, req)
+		if err != nil {
+			return err
+		}
+	}
 	preparedAgent := false
 	for metadataKey, rawID := range req.Metadata {
 		if !strings.HasPrefix(metadataKey, "env_secret_id_") || IsRuntimeSecretMetadataKey(metadataKey) {
 			continue
 		}
 		envKey := strings.TrimPrefix(metadataKey, "env_secret_id_")
+		if slotKeys[envKey] {
+			continue
+		}
 		secretID, ok := rawID.(string)
 		if !ok || strings.TrimSpace(secretID) == "" || secrets.IsInternalID(secretID) || !kubernetesEnvironmentKey.MatchString(envKey) ||
 			isKubernetesOwnedControlEnvironmentKey(envKey) {

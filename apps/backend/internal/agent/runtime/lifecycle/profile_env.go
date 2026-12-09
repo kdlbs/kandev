@@ -43,7 +43,7 @@ func (m *Manager) mergeAgentProfileEnvFromInfoWithPartial(ctx context.Context, i
 	}
 	values := make([]settingsmodels.ProfileEnvVar, 0, len(info.EnvVars))
 	for _, value := range info.EnvVars {
-		if _, exists := env[value.Key]; exists && secrets.IsOrgSecretID(value.SecretID) && !gitconfigenv.IsIndexedKey(value.Key) {
+		if _, exists := env[value.Key]; exists && (secrets.IsOrgSecretID(value.SecretID) || value.WorkspaceSecretSlotID != "") && !gitconfigenv.IsIndexedKey(value.Key) {
 			continue
 		}
 		values = append(values, value)
@@ -126,6 +126,14 @@ func (m *Manager) resolveAgentProfileEnvVarsWithPartial(
 		if strings.EqualFold(strings.TrimSpace(key), CopilotAppGrantEnvKey) {
 			// Controller-only grant selection never enters generic child or
 			// installer environment, and its secret reference is never revealed.
+			continue
+		}
+		if ev.WorkspaceSecretSlotID != "" {
+			value, err := m.resolveWorkspaceSlotValue(ctx, ev.WorkspaceSecretSlotID, key, false)
+			if err != nil {
+				return nil, err
+			}
+			resolved[key] = value
 			continue
 		}
 		if ev.SecretID != "" {
