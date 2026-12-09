@@ -30,6 +30,7 @@ type sessionRequestCaptureAgent struct {
 	releaseClose  chan struct{}
 	closeCalls    chan struct{}
 	loadStarted   chan struct{}
+	resumeStarted chan struct{}
 
 	conn               *acpsdk.AgentSideConnection
 	rawWriter          io.Writer
@@ -271,6 +272,9 @@ func (*sessionRequestCaptureAgent) Prompt(context.Context, acpsdk.PromptRequest)
 
 func (a *sessionRequestCaptureAgent) ResumeSession(_ context.Context, request acpsdk.ResumeSessionRequest) (acpsdk.ResumeSessionResponse, error) {
 	a.resumeRequest = request
+	if a.resumeStarted != nil {
+		close(a.resumeStarted)
+	}
 	if a.notifyBeforeResume != nil {
 		if err := a.notifyBeforeResume(); err != nil {
 			return acpsdk.ResumeSessionResponse{}, err

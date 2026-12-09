@@ -119,3 +119,67 @@ func copilotSkillBudgetRetentionEvent(
 		Payload: payload, ReceivedAt: receivedAt,
 	}
 }
+
+func TestCopilotSkillBudgetSkippedWarningCanRetire(t *testing.T) {
+	repo := newRetentionTestRepo(t, "SQLite")
+	ctx := t.Context()
+	base := time.Date(2026, 12, 10, 10, 0, 5, 0, time.UTC)
+	repo.clockNow = func() time.Time { return base }
+	session := createRetentionBenchmarkSession(t, repo)
+	prepareRetentionBenchmarkOwner(t, repo)
+	streamID := "skill-skipped-stream"
+	event := ownedSkillBudgetEvent(
+		t, session, streamID, 1, 1, "retention-benchmark-execution", copilotSkillBudgetFirstText, base,
+	)
+	if inserted, err := repo.ReceiveAgentDeliveryEvent(ctx, event, 1); err != nil || !inserted {
+		t.Fatalf("receive skipped warning = %t, %v", inserted, err)
+	}
+	if err := repo.UpsertExecutorRunning(ctx, &models.ExecutorRunning{
+		ID: "retention-benchmark-running-3", SessionID: session.ID, TaskID: session.TaskID,
+		ExecutorID: "retention-benchmark-executor", AgentExecutionID: "replacement-execution", Status: "running",
+	}); err != nil {
+		t.Fatalf("replace executor: %v", err)
+	}
+	now := base.Add(time.Minute)
+	if stored, err := repo.CommitHarnessSessionGeneration(ctx, &models.HarnessSessionGeneration{
+		SessionID: session.ID, IncarnationID: session.QueueIncarnationID, Generation: 2,
+		NativeSessionID: "native-skipped-replacement", CreationReason: "replacement",
+		CreatedAt: now, CommittedAt: now,
+	}, 1); err != nil || !stored {
+		t.Fatalf("advance generation = %t, %v", stored, err)
+	}
+	projection, err := repo.ProjectCopilotSkillBudgetWarningEvent(
+		ctx, event, copilotManagedPluginsDeliveryEffect(event),
+	)
+	if err != nil {
+		t.Fatalf("project skipped warning: %v", err)
+	}
+	if !projection.Skipped || projection.Changed {
+		t.Fatalf("skipped projection = %+v, want skipped without a session change", projection)
+	}
+	current, err := repo.GetTaskSession(ctx, session.ID)
+	if err != nil {
+		t.Fatalf("read skipped session: %v", err)
+	}
+	if current.CopilotSkillBudgetWarningAt != nil {
+		t.Fatal("skipped warning wrote a session marker")
+	}
+	var skipped int
+	if err := repo.db.QueryRowxContext(ctx, repo.db.Rebind(`
+		SELECT copilot_skill_budget_warning_skipped FROM agent_delivery_inbox
+		WHERE stream_id = ? AND sequence = 1`), streamID).Scan(&skipped); err != nil {
+		t.Fatalf("read skipped marker: %v", err)
+	}
+	if skipped != 1 {
+		t.Fatalf("skipped marker = %d, want 1", skipped)
+	}
+
+	repo.clockNow = func() time.Time { return base.Add(26 * time.Hour) }
+	if _, err := repo.RunAgentDeliveryRetentionBatch(ctx, models.AgentDeliveryRetentionBatchOptions{}); err != nil {
+		t.Fatalf("run skipped warning retention: %v", err)
+	}
+	if got := countCombinedDeliveryRows(t, repo,
+		`SELECT COUNT(*) FROM agent_delivery_inbox WHERE stream_id = ?`, streamID); got != 0 {
+		t.Fatalf("skipped warning retained %d receipt rows, want 0", got)
+	}
+}

@@ -227,3 +227,8 @@ projection before wiring the session view and running the browser tests.
   pair, and a failed resume clears its pair at the FIFO barrier.
 - Unqualified warnings no longer occupy binding slots. Warning-only overflow and
   truncation leave the compaction coverage marker intact.
+- Fixup remediation: a resume-to-replay fallback drains queued live notifications
+  before enabling replay suppression. A deliberately skipped warning receipt is
+  marked for retention, so it can retire without a session warning value. The
+  stale readiness merge normalizes an absent warning revision as zero, and the
+  blocked-worker regression proves the drain ordering.

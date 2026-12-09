@@ -120,7 +120,9 @@ func (r *Repository) copilotSkillBudgetWarningProjectionTx(
 	}
 	if !current {
 		// A superseded execution must not overwrite the replacement's value.
-		// The receipt still projects so recovery does not replay it forever.
+		// The receipt still projects so recovery does not replay it forever,
+		// and the skipped marker lets retention accept that result.
+		projection.Skipped = true
 		return projection, nil
 	}
 	var event streams.AgentEvent

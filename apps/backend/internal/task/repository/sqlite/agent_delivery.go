@@ -47,6 +47,7 @@ func (r *Repository) initAgentDeliverySchema() error {
 			harness_generation BIGINT NOT NULL,
 			task_id TEXT NOT NULL DEFAULT '',
 			execution_id TEXT NOT NULL DEFAULT '',
+			copilot_skill_budget_warning_skipped INTEGER NOT NULL DEFAULT 0,
 			submission_id TEXT NOT NULL DEFAULT '',
 			event_type TEXT NOT NULL,
 			payload %s NOT NULL,
@@ -106,6 +107,7 @@ func (r *Repository) ensureAgentDeliveryInboxOwnerColumns() error {
 	}{
 		{name: "task_id", definition: "TEXT NOT NULL DEFAULT ''"},
 		{name: "execution_id", definition: "TEXT NOT NULL DEFAULT ''"},
+		{name: "copilot_skill_budget_warning_skipped", definition: "INTEGER NOT NULL DEFAULT 0"},
 	} {
 		exists, err := db.ColumnExistsContext(r.migrationContext(), r.db, "agent_delivery_inbox", column.name)
 		if err != nil {
@@ -645,6 +647,14 @@ func (r *Repository) projectAgentDeliveryEvent(
 	if stored.EventType == streams.EventTypeCopilotSkillBudgetWarning &&
 		r.agentDeliveryWarningProjectionFailpoint != nil {
 		if err := r.agentDeliveryWarningProjectionFailpoint("after_skill_budget_warning"); err != nil {
+			return false, projections, err
+		}
+	}
+	if projections.skillBudget.Skipped {
+		if _, err := tx.ExecContext(ctx, r.db.Rebind(`
+			UPDATE agent_delivery_inbox
+			SET copilot_skill_budget_warning_skipped = 1
+			WHERE stream_id = ? AND sequence = ?`), stored.StreamID, stored.Sequence); err != nil {
 			return false, projections, err
 		}
 	}

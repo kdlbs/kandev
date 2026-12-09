@@ -39,6 +39,15 @@ func (a *Adapter) restoreSessionState(
 	if ctx.Err() == nil && capabilities.LoadSession && errors.As(err, &requestErr) && requestErr.Code == -32601 {
 		a.logger.Warn("advertised session/resume unsupported, loading session history",
 			zap.String("session_id", string(req.SessionId)))
+		// Live notifications from the failed resume can still be queued. Drain
+		// them before replay suppression changes how the worker interprets them.
+		if !a.syncNotifQueue() {
+			barrierErr := ctx.Err()
+			if barrierErr == nil {
+				barrierErr = context.Canceled
+			}
+			return acp.LoadSessionResponse{}, false, barrierErr
+		}
 		resp, err := a.loadSessionWithReplay(ctx, conn, req)
 		return resp, true, err
 	}

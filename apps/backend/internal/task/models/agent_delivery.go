@@ -170,6 +170,7 @@ type CopilotManagedPluginsWarningProjection struct {
 // created or advanced the persisted value.
 type CopilotSkillBudgetWarningProjection struct {
 	Changed     bool
+	Skipped     bool
 	CommittedAt time.Time
 	Text        string
 	Revision    int64

@@ -131,3 +131,66 @@ func TestCopilotSkillBudgetWarningResumeFailureClearsPair(t *testing.T) {
 		t.Fatalf("post-failure chunk events = %+v, want one ordinary chunk", events)
 	}
 }
+
+func TestCopilotSkillBudgetWarningDrainsResumeBeforeReplaySuppression(t *testing.T) {
+	adapter, capture := newCopilotRestoreTestAdapter(t)
+	adapter.capabilities.SessionCapabilities.Resume = &acpsdk.SessionResumeCapabilities{}
+	capture.resumeErr = &acpsdk.RequestError{Code: -32601, Message: "method not found"}
+	capture.resumeStarted = make(chan struct{})
+	capture.loadStarted = make(chan struct{})
+	const replayText = "1 of 4 skills exceeded the 100-character budget."
+	capture.notifyBeforeLoad = func() error {
+		return capture.sendWarningPair("session-1", replayText)
+	}
+
+	// Hold the worker in front of the live pair. The resume response then
+	// returns while the warning is still queued, which is the race the drain
+	// must close before replay suppression turns on.
+	blocked := make(chan struct{})
+	release := make(chan struct{})
+	capture.notifyBeforeResume = func() error {
+		adapter.notifQueue <- notifWork{
+			sync: make(chan struct{}),
+			afterBarrier: func() {
+				close(blocked)
+				<-release
+			},
+		}
+		return capture.sendWarningPair("session-1", testSkillBudgetMessage)
+	}
+
+	loadDone := make(chan error, 1)
+	go func() {
+		loadDone <- adapter.LoadSession(context.Background(), "session-1", nil)
+	}()
+	<-capture.resumeStarted
+	<-blocked
+	time.Sleep(100 * time.Millisecond)
+	adapter.mu.Lock()
+	loading := adapter.isLoadingSession
+	adapter.mu.Unlock()
+	if loading {
+		t.Fatal("replay suppression started before queued resume notifications drained")
+	}
+	select {
+	case <-capture.loadStarted:
+		t.Fatal("replay load started before queued resume notifications drained")
+	default:
+	}
+	close(release)
+	if err := <-loadDone; err != nil {
+		t.Fatalf("LoadSession fallback: %v", err)
+	}
+
+	events := drainEvents(adapter)
+	warnings := warningEvents(events)
+	if len(warnings) != 1 {
+		t.Fatalf("drained fallback warnings = %+v, want one live warning", events)
+	}
+	if got := warnings[0].Data[streams.AgentEventDataCopilotSkillBudgetWarningText]; got != testSkillBudgetMessage {
+		t.Fatalf("drained fallback text = %#v, want the live value", got)
+	}
+	if len(messageChunkEvents(events)) != 0 {
+		t.Fatalf("drained fallback emitted assistant chunks: %+v", events)
+	}
+}

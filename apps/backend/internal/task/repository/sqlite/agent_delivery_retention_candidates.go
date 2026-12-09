@@ -136,7 +136,12 @@ const agentDeliveryRetentionCandidateSQL = `
 					AND (event_type <> 'copilot_skill_budget_warning' OR EXISTS (
 						SELECT 1 FROM task_sessions warning_session
 						WHERE warning_session.id = source.session_id
-						  AND warning_session.copilot_skill_budget_warning_at IS NOT NULL))
+						  AND warning_session.copilot_skill_budget_warning_at IS NOT NULL)
+						OR EXISTS (
+							SELECT 1 FROM agent_delivery_inbox skipped_warning
+							WHERE skipped_warning.stream_id = source.stream_id
+							  AND skipped_warning.sequence = source.sequence
+							  AND skipped_warning.copilot_skill_budget_warning_skipped = 1))
 					AND payload_pruned_at IS NULL THEN 1 ELSE 0 END AS can_prune,
 				CASE WHEN cursor_session_id = session_id
 					AND cursor_incarnation_id = incarnation_id
@@ -155,7 +160,12 @@ const agentDeliveryRetentionCandidateSQL = `
 					AND (event_type <> 'copilot_skill_budget_warning' OR EXISTS (
 						SELECT 1 FROM task_sessions warning_session
 						WHERE warning_session.id = source.session_id
-						  AND warning_session.copilot_skill_budget_warning_at IS NOT NULL)) THEN 1 ELSE 0 END AS can_retire
+						  AND warning_session.copilot_skill_budget_warning_at IS NOT NULL)
+						OR EXISTS (
+							SELECT 1 FROM agent_delivery_inbox skipped_warning
+							WHERE skipped_warning.stream_id = source.stream_id
+							  AND skipped_warning.sequence = source.sequence
+							  AND skipped_warning.copilot_skill_budget_warning_skipped = 1)) THEN 1 ELSE 0 END AS can_retire
 			FROM source
 		), budgeted AS (
 			SELECT eligible.*,

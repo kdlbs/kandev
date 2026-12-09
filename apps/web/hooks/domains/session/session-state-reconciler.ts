@@ -200,7 +200,7 @@ function mergeStaleSessionWarnings(
     managedPluginsAt !== current.copilot_managed_plugins_warning_at ||
     skillBudget?.at !== current.copilot_skill_budget_warning_at ||
     skillBudget?.text !== current.copilot_skill_budget_warning_text ||
-    skillBudget?.revision !== current.copilot_skill_budget_warning_revision;
+    (skillBudget?.revision ?? 0) !== (current.copilot_skill_budget_warning_revision ?? 0);
   if (!changed) return null;
   return {
     copilot_managed_plugins_warning_at: managedPluginsAt,

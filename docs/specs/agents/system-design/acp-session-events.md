@@ -287,8 +287,9 @@ session replacement, replay, and connection close. The buffer flush publishes
 the warning without rearming its echo.
 A session restore that uses `session/resume` has no history replay, so keep the
 live binding window through its response. Only `session/load`, including the
-method-not-found fallback, suppresses replay. Clear a failed resume at the FIFO
-barrier.
+method-not-found fallback, suppresses replay. Drain queued live notifications
+before switching a resume fallback to replay suppression, and clear a failed
+resume at the FIFO barrier.
 Reject unqualified warnings before they occupy binding slots. On warning buffer
 overflow, keep the ordinary chunk path. Reserve the compaction coverage marker
 for dropped compaction or usage evidence, including buffer truncation.
@@ -314,8 +315,9 @@ transaction. Identical reports advance only the cursor and delivery effects.
 Recheck the session incarnation and active runtime execution under the warning
 projection transaction. A delayed receipt from a superseded execution must not
 change the session value, but it still projects so recovery does not replay it.
-Require the projected effect and the session warning marker before pruning or
-retiring a warning receipt.
+Mark that skipped receipt so retention can retire it without a session warning
+value. Require the projected effect and either the session warning marker or the
+skipped-receipt marker before pruning or retiring a warning receipt.
 If a typed warning reaches the legacy stream, use the same conditional write
 after the existing execution-owner guard and publish only a committed change.
 
