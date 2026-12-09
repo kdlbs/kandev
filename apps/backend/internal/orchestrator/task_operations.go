@@ -4954,7 +4954,7 @@ func (s *Service) reapAndReloadSession(ctx context.Context, sessionID string, ca
 // exact "kandev restart" wedged-launch shape this loop exists to self-heal.
 // The concurrent-resume-race branch (ErrExecutionAlreadyRunning) never asks
 // this loop to reap: the execution belongs to another attempt. Its readiness
-// timeout surfaces as a retryable recovery-guard error for the caller instead.
+// timeout surfaces as a retryable runtime-unavailable error for the caller.
 func (s *Service) attemptColdResume(
 	ctx context.Context,
 	sessionID string,
@@ -5060,8 +5060,8 @@ func (s *Service) attemptColdResume(
 
 // awaitRacedResume waits for an execution that a concurrent resume launched.
 // This attempt does not own that execution, so it never reaps it: a
-// prompt-readiness timeout is reported as a retryable recovery-guard error
-// (the caller may try again once the other launch settles), while any other
+// prompt-readiness timeout is reported as ErrSessionRuntimeUnavailable (the
+// caller may retry or queue once the other launch settles), while any other
 // readiness failure stays terminal.
 func (s *Service) awaitRacedResume(ctx context.Context, sessionID string) error {
 	s.recoverAgentPromptStreamIfNeeded(ctx, sessionID)
@@ -5072,11 +5072,7 @@ func (s *Service) awaitRacedResume(ctx context.Context, sessionID string) error 
 	if errors.Is(readyErr, ErrAgentNotReadyForPrompt) {
 		s.logger.Warn("concurrent resume not prompt-ready yet; reporting retryable",
 			zap.String("session_id", sessionID), zap.Error(readyErr))
-		return &SessionRecoveryGuardError{
-			Cause:     fmt.Errorf("agent not ready after resume race: %w", readyErr),
-			SessionID: sessionID,
-			Retryable: true,
-		}
+		return fmt.Errorf("%w: agent not ready after resume race: %w", ErrSessionRuntimeUnavailable, readyErr)
 	}
 	return fmt.Errorf("agent not ready after resume race: %w", readyErr)
 }

@@ -14,11 +14,17 @@ func TestPluginExecutorInspectionProvesAgentStopped(t *testing.T) {
 		state, reason string
 		want          bool
 	}{
+		{"suspended", "", true},
+		{"suspended", "suspended", true},
+		{"suspended", "idle", true},
+		{"suspended", "paused", true},
+		{"suspended", "hibernated", true},
 		{"suspended", "parked", true},
 		{"Suspended", " Stopped ", true},
 		{"suspended", "parking", false},
 		{"suspended", "starting", false},
-		{"suspended", "", false},
+		{"suspended", "stopping", false},
+		{"suspended", "resuming", false},
 		{"running", "parked", false},
 		{"unknown", "stopped", false},
 	}
@@ -95,5 +101,32 @@ func TestRemoteRecoveryAgentStoppedOutcomeProvesPluginAbsence(t *testing.T) {
 	}
 	if !remoteRecoveryAbsenceNeedsStoppedAgentProof(snapshot, RecoveryOutcomeUnknown) {
 		t.Fatal("an unknown plugin outcome must still require stopped-agent proof")
+	}
+
+	record := &models.ExecutorRunning{SessionID: "s-1", Runtime: plugin}
+	waitingEntry := &remoteRecoveryRetry{
+		record:   record,
+		snapshot: &RemoteRecoverySnapshot{Runtime: string(plugin), SessionState: models.TaskSessionStateWaitingForInput},
+	}
+	if !remoteRecoveryAbsenceEligible(waitingEntry, RecoveryOutcomeAgentStopped) {
+		t.Fatal("waiting plugin session with no pending delivery source must be eligible for parked settlement")
+	}
+	runningEntry := &remoteRecoveryRetry{
+		record:   record,
+		snapshot: &RemoteRecoverySnapshot{Runtime: string(plugin), SessionState: models.TaskSessionStateRunning},
+	}
+	if remoteRecoveryAbsenceEligible(runningEntry, RecoveryOutcomeAgentStopped) {
+		t.Fatal("running plugin session must not skip active-turn reconciliation via absence settlement")
+	}
+	pendingDeliveryEntry := &remoteRecoveryRetry{
+		record: record,
+		snapshot: &RemoteRecoverySnapshot{
+			Runtime:               string(plugin),
+			SessionState:          models.TaskSessionStateWaitingForInput,
+			RecoverySourcePresent: true,
+		},
+	}
+	if remoteRecoveryAbsenceEligible(pendingDeliveryEntry, RecoveryOutcomeAgentStopped) {
+		t.Fatal("plugin session with unresolved durable delivery must not skip replay via absence settlement")
 	}
 }

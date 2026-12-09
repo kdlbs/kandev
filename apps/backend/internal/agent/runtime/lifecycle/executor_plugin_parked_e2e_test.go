@@ -32,13 +32,13 @@ func TestDeferredRecoverySettlesParkedPluginExecutorAndKeepsEnvironment(t *testi
 	runtime := NewPluginRemoteExecutor(operations, newTestLogger())
 	runtime.SetRecoveryDependencies(&pluginExecutorRecoveryProfileLoaderFake{profile: models.ExecutorProviderLaunchProfile{
 		Provider: testPluginExecutorLaunchProvider(), ProfileID: "profile-plugin-recovery",
-	}}, &pluginExecutorInventoryStoreFake{record: row})
+	}}, repo)
 
 	manager, _ := task08ManagerWithBackend(t, runtime)
 	manager.SetExecutorRunningWriter(repo)
 	manager.SetSecretStore(store)
 	manager.workspaceInfoProvider = &task08RemoteSnapshotProvider{snapshots: map[string]*RemoteRecoverySnapshot{
-		row.SessionID: task08RemoteSnapshot(row),
+		row.SessionID: parkedPluginRemoteSnapshot(t, row),
 	}}
 	manager.SetPassthroughLookup(alwaysNotPassthrough)
 	manager.SetRecoveryDeadline(time.Second)
@@ -57,6 +57,57 @@ func TestDeferredRecoverySettlesParkedPluginExecutorAndKeepsEnvironment(t *testi
 	assertParkedPluginEnvironmentKept(t, repo, row, before, resource)
 }
 
+func TestPendingStopSettlesParkedPluginExecutorWithoutWaking(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		reason      string
+		wantDestroy bool
+	}{
+		{name: "ordinary stop keeps parked environment", reason: "user requested", wantDestroy: false},
+		{name: "cleanup stop destroys parked environment", reason: StopReasonTaskArchived, wantDestroy: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := startup.WithReporter(context.Background(), startup.New(nil))
+			repo, _ := runOwnerTestRepository(t)
+			resource := &pluginsdk.ExecutorResourceDescriptor{
+				ResourceHandle: "resource-parked-stop", StateJson: `{"resource":"parked"}`, Platform: "linux-amd64", StateVersion: 1,
+			}
+			store := newInMemorySecretStore()
+			row := seedParkedPluginExecutorRecord(t, repo, store, resource, "parked-stop-agentctl-credential")
+			parked := &pluginsdk.InspectExecutorEnvironmentResponse{State: "suspended", Reason: "parked", ExpiresAt: "2026-09-27T14:00:00Z"}
+			operations := &pluginExecutorOperationsFake{
+				inspectResponses: []*pluginsdk.InspectExecutorEnvironmentResponse{parked, parked},
+				destroyResponse:  &pluginsdk.DestroyExecutorEnvironmentResponse{ConfirmedAbsent: true},
+			}
+			runtime := NewPluginRemoteExecutor(operations, newTestLogger())
+			runtime.SetRecoveryDependencies(&pluginExecutorRecoveryProfileLoaderFake{profile: models.ExecutorProviderLaunchProfile{
+				Provider: testPluginExecutorLaunchProvider(), ProfileID: "profile-plugin-recovery",
+			}}, repo)
+
+			manager, _ := task08ManagerWithBackend(t, runtime)
+			manager.SetExecutorRunningWriter(repo)
+			manager.SetSecretStore(store)
+			manager.workspaceInfoProvider = &task08RemoteSnapshotProvider{snapshots: map[string]*RemoteRecoverySnapshot{
+				row.SessionID: parkedPluginRemoteSnapshot(t, row),
+			}}
+			manager.SetPassthroughLookup(alwaysNotPassthrough)
+			manager.SetRecoveryDeadline(time.Second)
+			t.Cleanup(func() { require.NoError(t, manager.Stop()) })
+
+			require.NoError(t, manager.StartDeferredRemoteRecovery(ctx))
+			require.NoError(t, manager.StopAgentWithReason(ctx, row.AgentExecutionID, tc.reason, false))
+			require.NoError(t, manager.recoveryGuard.CheckLaunchAllowed(row.SessionID))
+			require.Nil(t, manager.pendingRemoteRecoveryForSession(row.SessionID))
+			require.Nil(t, operations.attachRequest, "stopping a parked plugin environment must not wake it")
+			if tc.wantDestroy {
+				require.NotNil(t, operations.destroyRequest, "cleanup stop must destroy the exact parked resource")
+			} else {
+				require.Nil(t, operations.destroyRequest, "ordinary stop must preserve the parked resource")
+			}
+		})
+	}
+}
+
 func seedParkedPluginExecutorRecord(
 	t *testing.T,
 	repo *tasksqlite.Repository,
@@ -71,12 +122,16 @@ func seedParkedPluginExecutorRecord(
 	require.NoError(t, store.Create(ctx, &secrets.SecretWithValue{Secret: secrets.Secret{ID: authTokenSecretID}, Value: authToken}))
 	record.Metadata[MetadataKeyAuthTokenSecret] = authTokenSecretID
 	workspaceID := "workspace-" + record.TaskID
-	environmentID := "environment-" + record.TaskID
+	inventory, err := decodePluginExecutorInventory(record.Metadata)
+	require.NoError(t, err)
+	require.NotEmpty(t, inventory.EnvironmentID)
+	require.Positive(t, inventory.EnvironmentGeneration)
+	environmentID := inventory.EnvironmentID
 	require.Equal(t, agentruntime.RuntimePluginRemote, record.Runtime)
 	require.NoError(t, repo.CreateWorkspace(ctx, &models.Workspace{ID: workspaceID, Name: "parked plugin"}))
 	require.NoError(t, repo.CreateTask(ctx, &models.Task{ID: record.TaskID, WorkspaceID: workspaceID, Title: "parked plugin"}))
 	require.NoError(t, repo.CreateTaskEnvironment(ctx, &models.TaskEnvironment{
-		ID: environmentID, TaskID: record.TaskID, OwnershipGeneration: parkedPluginEnvironmentGeneration(t, record),
+		ID: environmentID, TaskID: record.TaskID, OwnershipGeneration: inventory.EnvironmentGeneration,
 		ExecutorType: string(models.ExecutorTypePluginRemote),
 		ExecutorID:   "executor-" + record.TaskID, WorkspacePath: "/workspace/parked", Status: models.TaskEnvironmentStatusReady,
 	}))
@@ -88,13 +143,12 @@ func seedParkedPluginExecutorRecord(
 	return record
 }
 
-// parkedPluginEnvironmentGeneration returns the ownership generation recorded in
-// the plugin executor envelope, which the inventory checkpoint requires the
-// environment row to match.
-func parkedPluginEnvironmentGeneration(t *testing.T, record *models.ExecutorRunning) int64 {
+func parkedPluginRemoteSnapshot(t *testing.T, record *models.ExecutorRunning) *RemoteRecoverySnapshot {
 	t.Helper()
 	inventory, err := decodePluginExecutorInventory(record.Metadata)
 	require.NoError(t, err)
-	require.Positive(t, inventory.EnvironmentGeneration)
-	return inventory.EnvironmentGeneration
+	snapshot := task08RemoteSnapshot(record)
+	snapshot.TaskEnvironmentID = inventory.EnvironmentID
+	snapshot.EnvironmentOwnershipGen = inventory.EnvironmentGeneration
+	return snapshot
 }

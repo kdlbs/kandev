@@ -57,7 +57,18 @@ func startRefusingPromptServer(t *testing.T, refusals int, details map[string]in
 
 func (rs *refusingPromptServer) answer(data []byte) ([]byte, bool) {
 	var msg ws.Message
-	if json.Unmarshal(data, &msg) != nil || msg.Action != "agent.prompt" {
+	if json.Unmarshal(data, &msg) != nil {
+		return nil, false
+	}
+	if msg.Action == "agent.cancel" {
+		resp, err := ws.NewResponse(msg.ID, msg.Action, CancelResponse{Success: true})
+		if err != nil {
+			return nil, false
+		}
+		out, err := json.Marshal(resp)
+		return out, err == nil
+	}
+	if msg.Action != "agent.prompt" {
 		return nil, false
 	}
 	var frame struct {
@@ -180,5 +191,65 @@ func TestPromptStopsRetryingWhenContextEnds(t *testing.T) {
 	}
 	if n := len(rs.attempts()); n != 1 {
 		t.Fatalf("expected 1 attempt, got %d", n)
+	}
+}
+
+func TestPromptDoesNotRetryWhenContextCancelledWithReadyTimer(t *testing.T) {
+	shortPromptBackoff(t, 0, 0, 0)
+	rs := startRefusingPromptServer(t, 10, recoveringDetails)
+	streamCtx, streamCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer streamCancel()
+	c := rs.client(t, streamCtx)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	err := c.Prompt(ctx, "go", nil, 1)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected context.Canceled, got %v", err)
+	}
+	if n := len(rs.attempts()); n != 0 {
+		t.Fatalf("cancelled context must not write any prompt frame, got %d attempts", n)
+	}
+
+	// Verify waitPromptRecoveryRetry rejects a ready timer when ctx is already cancelled.
+	if waitErr := waitPromptRecoveryRetry(ctx, make(chan struct{}), 0); !errors.Is(waitErr, context.Canceled) {
+		t.Fatalf("ready timer with cancelled ctx must return context.Canceled, got %v", waitErr)
+	}
+}
+
+func TestPromptAbortsRecoveryRetryWhenCancelIsCalled(t *testing.T) {
+	shortPromptBackoff(t, time.Hour)
+	rs := startRefusingPromptServer(t, 1, recoveringDetails)
+	streamCtx, streamCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer streamCancel()
+	c := rs.client(t, streamCtx)
+
+	promptDone := make(chan error, 1)
+	go func() {
+		promptDone <- c.Prompt(streamCtx, "go", nil, 1)
+	}()
+
+	deadline := time.Now().Add(5 * time.Second)
+	for len(rs.attempts()) == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("timed out waiting for first prompt attempt")
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	if err := c.Cancel(streamCtx); err != nil {
+		t.Fatalf("Cancel(): %v", err)
+	}
+
+	select {
+	case err := <-promptDone:
+		if !errors.Is(err, context.Canceled) || !errors.Is(err, ErrDeliveryRecovering) {
+			t.Fatalf("expected recovering refusal joined with context.Canceled, got %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Prompt did not abort retry after Cancel")
+	}
+	if n := len(rs.attempts()); n != 1 {
+		t.Fatalf("cancelled prompt must not retry after Cancel, got %d attempts", n)
 	}
 }

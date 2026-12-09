@@ -32,9 +32,48 @@ func isDeliveryRecoveringRefusal(payload ws.ErrorPayload) bool {
 	return ok && kind == streams.PromptRefusalDeliveryRecovering
 }
 
+func (c *Client) promptCancelSignal() <-chan struct{} {
+	c.promptCancelMu.Lock()
+	defer c.promptCancelMu.Unlock()
+	if c.promptCancelCh == nil {
+		c.promptCancelCh = make(chan struct{})
+	}
+	return c.promptCancelCh
+}
+
+func (c *Client) notifyPromptCancel() {
+	c.promptCancelMu.Lock()
+	defer c.promptCancelMu.Unlock()
+	if c.promptCancelCh != nil {
+		close(c.promptCancelCh)
+		c.promptCancelCh = nil
+	}
+}
+
+func waitPromptRecoveryRetry(ctx context.Context, cancelCh <-chan struct{}, delay time.Duration) error {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-cancelCh:
+		return context.Canceled
+	case <-timer.C:
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	select {
+	case <-cancelCh:
+		return context.Canceled
+	default:
+		return nil
+	}
+}
+
 // prompt submits once and re-offers the identical submission while agentctl
-// reports that its delivery journal is recovering. Any other outcome, or the
-// caller's context ending, returns immediately.
+// reports that its delivery journal is recovering. Any other outcome, the
+// caller's context ending, or an explicit Cancel stops retrying immediately.
 func (c *Client) prompt(
 	ctx context.Context,
 	text string,
@@ -43,6 +82,7 @@ func (c *Client) prompt(
 	steer bool,
 	submissionID string,
 ) error {
+	cancelCh := c.promptCancelSignal()
 	err := c.promptOnce(ctx, text, attachments, promptGeneration, steer, submissionID)
 	for attempt, delay := range promptRecoveryBackoff {
 		if !errors.Is(err, ErrDeliveryRecovering) {
@@ -52,12 +92,8 @@ func (c *Client) prompt(
 			zap.Int("attempt", attempt+1),
 			zap.Duration("delay", delay),
 			zap.Error(err))
-		timer := time.NewTimer(delay)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return errors.Join(err, ctx.Err())
-		case <-timer.C:
+		if waitErr := waitPromptRecoveryRetry(ctx, cancelCh, delay); waitErr != nil {
+			return errors.Join(err, waitErr)
 		}
 		err = c.promptOnce(ctx, text, attachments, promptGeneration, steer, submissionID)
 	}

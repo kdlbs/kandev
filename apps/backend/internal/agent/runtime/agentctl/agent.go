@@ -1207,6 +1207,7 @@ type CancelResponse struct {
 
 // Cancel interrupts the current agent turn via the agent WebSocket stream.
 func (c *Client) Cancel(ctx context.Context) error {
+	c.notifyPromptCancel()
 	resp, err := c.sendStreamRequest(ctx, "agent.cancel", nil)
 	if err != nil {
 		return fmt.Errorf("cancel request failed: %w", err)

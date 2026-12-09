@@ -43,7 +43,7 @@ func TestStartSettlesParkedPluginExecutorAndKeepsEnvironment(t *testing.T) {
 	manager.SetExecutorRunningWriter(repo)
 	manager.SetSecretStore(store)
 	manager.workspaceInfoProvider = &task08RemoteSnapshotProvider{snapshots: map[string]*RemoteRecoverySnapshot{
-		row.SessionID: task08RemoteSnapshot(row),
+		row.SessionID: parkedPluginRemoteSnapshot(t, row),
 	}}
 	manager.SetPassthroughLookup(alwaysNotPassthrough)
 	manager.SetRecoveryDeadline(time.Second)

@@ -27,8 +27,9 @@ const (
 	remoteRecoveryStageProofOrRegistration = "proof_or_registration"
 	remoteRecoveryStagePendingStop         = "pending_stop"
 
-	// remoteRecoveryMaxFailures bounds counted failed attempts before the owner
-	// guard is released and the session is left resumable.
+	// remoteRecoveryMaxFailures is the counted-failure threshold at which
+	// remote recovery logs a single repeated-failure warning while keeping the
+	// owner guard and pending stop handle intact.
 	remoteRecoveryMaxFailures = 5
 )
 
@@ -143,9 +144,15 @@ func (m *Manager) recordRemoteRecoveryFailure(entry *remoteRecoveryRetry, stage 
 }
 
 // remoteRecoveryStageCounts reports whether a failed stage reached the owner's
-// runtime. An unadmitted runtime and a pending stop do not count.
+// live runtime attach or proof path. Transient owner reads, unadmitted runtimes,
+// unavailable plugin installations, and pending stops do not count.
 func remoteRecoveryStageCounts(stage string) bool {
-	return stage != remoteRecoveryStageRuntimeAdmission && stage != remoteRecoveryStagePendingStop
+	switch stage {
+	case remoteRecoveryStageAttach, remoteRecoveryStageProofOrRegistration:
+		return true
+	default:
+		return false
+	}
 }
 
 // recordRemoteRecoveryStage stores the latest failed stage for the exact pending
@@ -219,8 +226,11 @@ func (m *Manager) removeRemoteRecovery(entry *remoteRecoveryRetry, releaseGuard 
 	m.remoteRecoveryMu.Unlock()
 }
 
-// noteRemoteRecoveryFailure counts a failed attempt for an entry that is still
-// pending and, at remoteRecoveryMaxFailures, drops the entry and releases its guard.
+// noteRemoteRecoveryFailure counts a failed attach/proof attempt for an entry
+// that is still pending and emits a single warning once it reaches
+// remoteRecoveryMaxFailures. The pending entry and owner guard remain intact so
+// explicit Stop stays reachable, duplicate launches stay blocked, and recovery
+// can still converge once the remote host or provider answers.
 func (m *Manager) noteRemoteRecoveryFailure(entry *remoteRecoveryRetry) {
 	if entry == nil || entry.record == nil {
 		return
@@ -232,15 +242,13 @@ func (m *Manager) noteRemoteRecoveryFailure(entry *remoteRecoveryRetry) {
 	}
 	entry.failures++
 	failures := entry.failures
-	exhausted := failures >= remoteRecoveryMaxFailures
-	if exhausted {
-		delete(m.remoteRecoveryPending, entry.record.SessionID)
-		m.recoveryGuard.Release(entry.record.SessionID)
-	}
+	warnNow := failures == remoteRecoveryMaxFailures
 	m.remoteRecoveryMu.Unlock()
-	if exhausted {
-		m.logger.Warn("remote recovery stopped after repeated failures; session is resumable",
-			zap.String("session_id", entry.record.SessionID), zap.Int("attempts", failures))
+	if warnNow {
+		m.logger.Warn("remote recovery still failing after repeated attempts; preserving owner guard",
+			zap.String("session_id", entry.record.SessionID),
+			zap.String("execution_id", entry.record.AgentExecutionID),
+			zap.Int("attempts", failures))
 	}
 }
 
@@ -422,9 +430,14 @@ func (m *Manager) attachRemoteRecovery(ctx context.Context, entry *remoteRecover
 	if !ok {
 		return
 	}
+	hydrated := m.revealRemoteRecoveryCredentials(ctx, attemptRecord)
 	recovered, outcomes, err := m.recoverRemoteRecoveryInstances(
-		ctx, entry, backend, m.revealRemoteRecoveryCredentials(ctx, attemptRecord),
+		ctx, entry, backend, hydrated,
 	)
+	if hydrated != nil {
+		hydrated.TransientAuthToken = ""
+		hydrated.TransientBootstrapNonce = ""
+	}
 	if err != nil {
 		stage := remoteRecoveryStageAttach
 		if pluginErr := pluginRemoteRecoveryFailureStage(err); pluginErr != "" {
@@ -435,7 +448,7 @@ func (m *Manager) attachRemoteRecovery(ctx context.Context, entry *remoteRecover
 		m.discardRemoteRecoveryInstances(recovered)
 		return
 	}
-	m.processRemoteRecoveryInstances(ctx, entry, attemptRecord, rowPresent, outcomes, recovered)
+	m.processRemoteRecoveryInstances(ctx, entry, hydrated, rowPresent, outcomes, recovered)
 }
 
 func (m *Manager) prepareRemoteRecoveryAttempt(

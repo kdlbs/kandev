@@ -74,6 +74,13 @@ func remoteRecoveryAbsenceEligible(entry *remoteRecoveryRetry, outcome RecoveryC
 		!remoteRecoveryOutcomeProvesStopped(entry.record.Runtime, outcome) || remoteRecoveryOwnerUnsupported(entry.record) {
 		return false
 	}
+	if entry.record.Runtime == agentruntime.RuntimePluginRemote && outcome == RecoveryOutcomeAgentStopped {
+		if entry.snapshot == nil || entry.snapshot.RecoverySourcePresent ||
+			entry.snapshot.SessionState == models.TaskSessionStateRunning ||
+			entry.snapshot.SessionState == models.TaskSessionStateStarting {
+			return false
+		}
+	}
 	if entry.record.Runtime == agentruntime.RuntimeRemoteDocker && outcome == RecoveryOutcomeRecordedResourceAbsent {
 		_, containerID, ok := remoteDockerRecoveryRequest(entry.record)
 		return ok && containerID != ""

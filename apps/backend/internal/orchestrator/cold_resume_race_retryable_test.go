@@ -42,15 +42,14 @@ func TestAwaitRacedResume_TimeoutIsRetryableAndNeverReaps(t *testing.T) {
 
 	err := svc.awaitRacedResume(context.Background(), "session-race")
 
-	if !isRetryableSessionRecoveryGuardError(err) {
-		t.Fatalf("err = %v, want a retryable recovery-guard error", err)
+	if !errors.Is(err, ErrSessionRuntimeUnavailable) {
+		t.Fatalf("err = %v, want it to wrap ErrSessionRuntimeUnavailable", err)
 	}
 	if !errors.Is(err, ErrAgentNotReadyForPrompt) {
 		t.Fatalf("err = %v, want it to wrap ErrAgentNotReadyForPrompt", err)
 	}
-	var guardErr *SessionRecoveryGuardError
-	if !errors.As(err, &guardErr) || guardErr.SessionID != "session-race" {
-		t.Fatalf("guard error = %+v, want session-race", guardErr)
+	if isRetryableSessionRecoveryGuardError(err) {
+		t.Fatalf("err = %v, must not impersonate a startup recovery guard error", err)
 	}
 	if got := stops.Load(); got != 0 {
 		t.Fatalf("stop calls = %d, want 0: the raced execution is not ours to reap", got)

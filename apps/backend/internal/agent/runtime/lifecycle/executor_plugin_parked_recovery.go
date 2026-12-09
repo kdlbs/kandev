@@ -15,11 +15,17 @@ import (
 // but is parked or stopped, so recovery leaves it untouched for a later resume.
 var errPluginExecutorAgentStopped = errors.New("plugin executor environment is parked or stopped")
 
-// Provider display reasons for a suspended environment that prove no agent process
-// is running. Transitional reasons (parking, starting) are not proof.
+// Canonical quiescent reasons under the documented "suspended" environment
+// state. Empty reason is accepted because the plugin SDK defines "suspended" as
+// a non-running compute state without requiring a reason string. Transitional
+// reasons (e.g. "parking", "starting", "stopping", "suspending", "resuming")
+// are not proof that the agent process has stopped.
 const (
-	pluginExecutorReasonParked  = "parked"
-	pluginExecutorReasonStopped = "stopped"
+	pluginExecutorReasonIdle       = "idle"
+	pluginExecutorReasonPaused     = "paused"
+	pluginExecutorReasonHibernated = "hibernated"
+	pluginExecutorReasonParked     = "parked"
+	pluginExecutorReasonStopped    = "stopped"
 )
 
 func pluginExecutorInspectionProvesAgentStopped(inspection *pluginsdk.InspectExecutorEnvironmentResponse) bool {
@@ -27,7 +33,9 @@ func pluginExecutorInspectionProvesAgentStopped(inspection *pluginsdk.InspectExe
 		return false
 	}
 	switch strings.ToLower(strings.TrimSpace(inspection.GetReason())) {
-	case pluginExecutorReasonParked, pluginExecutorReasonStopped:
+	case "", pluginExecutorStateSuspended, pluginExecutorReasonIdle,
+		pluginExecutorReasonPaused, pluginExecutorReasonHibernated,
+		pluginExecutorReasonParked, pluginExecutorReasonStopped:
 		return true
 	default:
 		return false
