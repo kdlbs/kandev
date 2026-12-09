@@ -502,12 +502,6 @@ func (a *Adapter) handleNotification(_ context.Context, method string, raw json.
 	}
 	isRootThread := threadID == activeThreadID
 	rootThreadID, parentToolCallID, _ := a.eventScope(threadID)
-	if turnID != "" && isRootThread {
-		a.mu.Lock()
-		a.turnID = turnID
-		a.promptPending = false
-		a.mu.Unlock()
-	}
 	switch method {
 	case "turn/started":
 		a.handleTurnStarted(threadID, rootThreadID, turnID, isRootThread)
@@ -540,9 +534,13 @@ func (a *Adapter) handleTurnStarted(threadID, rootThreadID, turnID string, isRoo
 		a.emitChildStatus(threadID, childStatusRunning)
 		return
 	}
-	a.mu.RLock()
+	a.mu.Lock()
 	generation := a.activeGeneration
-	a.mu.RUnlock()
+	if a.promptPending && turnID != "" {
+		a.turnID = turnID
+		a.promptPending = false
+	}
+	a.mu.Unlock()
 	a.emit(streams.AgentEvent{Type: streams.EventTypeTurnStarted, SessionID: rootThreadID, OperationID: turnID, PromptGeneration: generation})
 }
 

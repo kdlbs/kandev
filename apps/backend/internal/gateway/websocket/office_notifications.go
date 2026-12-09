@@ -129,6 +129,9 @@ func stripPayloadKeys(data interface{}, dropKeys []string) interface{} {
 // would otherwise mis-classify the envelope as session-routed for accounting.
 func (b *OfficeEventBroadcaster) subscribeWithout(eventBus bus.EventBus, subject, action string, dropKeys ...string) {
 	sub, err := eventBus.Subscribe(subject, func(ctx context.Context, event *bus.Event) error {
+		if b.hub.officeChatEvent(ctx, event.Data) {
+			return nil
+		}
 		data := stripPayloadKeys(event.Data, dropKeys)
 		msg, err := ws.NewNotification(action, data)
 		if err != nil {

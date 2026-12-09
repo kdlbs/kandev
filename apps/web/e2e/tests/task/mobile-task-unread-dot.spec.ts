@@ -244,7 +244,7 @@ test.describe("Mobile task unread dot", () => {
       expect(
         (await apiClient.listTaskSessions(seeded.taskId)).sessions.find((item) => item.is_primary)
           ?.id,
-      ).toBe(seeded.siblingSessionId);
+      ).toBe(seeded.failingSessionId);
       await expect
         .poll(async () => (await failingState()).state, { timeout: 60_000 })
         .toBe("FAILED");
@@ -437,6 +437,7 @@ test.describe("Mobile task unread dot", () => {
         .getByRole("button", { name: "Task actions", exact: true })
         .tap();
       await testPage.getByTestId("task-context-move-to").tap();
+      await testPage.getByTestId("task-context-move-step").tap();
       await testPage.getByTestId(`task-context-step-${targetStep.id}`).tap();
       await moveStarted.promise;
       proof.arm();

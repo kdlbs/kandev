@@ -151,10 +151,14 @@ test.describe("Terminals — first-class persistent entities", () => {
     // assuming seq numbering.
     const a = await createOrdinaryTerminal(apiClient, task.id, envID);
     const b = await createOrdinaryTerminal(apiClient, task.id, envID);
-    const c = await createOrdinaryTerminal(apiClient, task.id, envID);
+    await createOrdinaryTerminal(apiClient, task.id, envID);
 
+    const liveTerminal = (await listTerminals(apiClient, task.id, envID, false)).find(
+      (terminal) => terminal.kind === "ordinary" && terminal.pty_status === "running",
+    );
+    if (!liveTerminal) throw new Error("expected a running ordinary terminal");
     await renameTerminal(apiClient, task.id, b.terminal_id, "build watcher");
-    await parkTerminal(apiClient, task.id, c.terminal_id);
+    await parkTerminal(apiClient, task.id, liveTerminal.id);
 
     // Reload — DB-backed metadata must survive.
     await testPage.reload();
@@ -168,12 +172,13 @@ test.describe("Terminals — first-class persistent entities", () => {
     expect(byID[a.terminal_id]?.state).toBe("open");
     expect(byID[b.terminal_id]?.custom_name).toBe("build watcher");
     expect(byID[b.terminal_id]?.display_name).toBe("build watcher");
-    expect(byID[c.terminal_id]?.state).toBe("parked");
+    expect(byID[liveTerminal.id]?.state).toBe("parked");
+    expect(byID[liveTerminal.id]?.pty_status).toBe("running");
 
     // The open list should hide the parked terminal.
     const openList = await listTerminals(apiClient, task.id, envID, false);
     const openOrdinary = openList.filter((it) => it.kind === "ordinary");
-    expect(openOrdinary.find((it) => it.id === c.terminal_id)).toBeUndefined();
+    expect(openOrdinary.find((it) => it.id === liveTerminal.id)).toBeUndefined();
   });
 
   test("destroy + recreate leaves a stable gap in the seq sequence", async ({

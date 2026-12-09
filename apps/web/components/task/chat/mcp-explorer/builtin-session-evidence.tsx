@@ -5,9 +5,9 @@ import {
   builtinSelectionKey,
   isReservedBuiltinName,
 } from "./builtin-mcp-view-model";
-import { createContext, useContext, useRef, useState } from "react";
+import { createContext, useContext } from "react";
 import { IconAlertCircle, IconCheck, IconLoader2, IconClock } from "@tabler/icons-react";
-import { retryBuiltinMCPApplication } from "@/lib/api/domains/builtin-mcp-api";
+import { useBuiltinMCPApplicationRetry } from "@/hooks/domains/session/use-builtin-mcp-application-retry";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
@@ -28,11 +28,6 @@ export function BuiltinPendingPackages() {
   const context = useContext(Context);
   const changes = builtinPendingPackages(context?.view);
   if (!context || changes.length === 0) return null;
-  const changeLabels = {
-    selected: "settings:builtinMcp.selected",
-    add: "settings:mcpPendingAdd",
-    remove: "settings:mcpPendingRemove",
-  };
   return (
     <section className="mb-4 space-y-2" data-testid="builtin-mcp-pending-changes">
       <h3 className="px-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
@@ -66,7 +61,9 @@ export function BuiltinPendingPackages() {
           <span className="min-w-0 break-words">
             {t(`settings:builtinMcp.packages.${id}.label`)}
           </span>
-          <span className="shrink-0 text-xs text-muted-foreground">{t(changeLabels[action])}</span>
+          <span className="shrink-0 text-xs text-muted-foreground">
+            {t(builtinSelectionKey(action !== "remove"))}
+          </span>
         </Button>
       ))}
     </section>
@@ -161,7 +158,7 @@ export function BuiltinApplicationFeedback() {
   const view = context?.view;
   const application = view?.application;
   const status = builtinApplicationStatus(view);
-  const action = useApplicationRetry(context);
+  const action = useBuiltinMCPApplicationRetry(context);
   if (!context || !view || !application || status.state === "unknown") return null;
   const { pending, failed, retry } = action;
   const spinning = pending || status.state === "applying";
@@ -206,40 +203,4 @@ function applicationMessage(key: string, pending: boolean, failed: boolean) {
   if (failed) return "settings:builtinMcp.applicationRetryFailed";
   if (pending) return "settings:builtinMcp.applicationRetrying";
   return key;
-}
-function useApplicationRetry(context: EvidenceContext | null) {
-  const view = context?.view;
-  const application = view?.application;
-  const owner = JSON.stringify([
-    view?.workspace_id,
-    view?.task_id,
-    view?.session_id,
-    view?.execution_id,
-    application?.request_id,
-  ]);
-  const currentOwner = useRef(owner);
-  currentOwner.current = owner;
-  const [action, setAction] = useState({ owner: "", pending: false, error: false });
-  const pending = action.owner === owner && action.pending;
-  const failed = action.owner === owner && action.error;
-  const retry = async () => {
-    if (!context || !view || !application) return;
-    setAction({ owner, pending: true, error: false });
-    try {
-      await retryBuiltinMCPApplication(
-        view.session_id,
-        application.request_id,
-        application.row_version,
-      );
-      if (currentOwner.current === owner) context.refresh();
-    } catch {
-      if (currentOwner.current === owner) {
-        setAction({ owner, pending: false, error: true });
-        context.refresh();
-      }
-      return;
-    }
-    if (currentOwner.current === owner) setAction({ owner, pending: false, error: false });
-  };
-  return { pending, failed, retry };
 }

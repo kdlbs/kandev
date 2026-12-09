@@ -1,5 +1,6 @@
 {
   "add": "添加",
+  "advanced": "高级",
   "allCategories": "全部分类",
   "approvalAuditActorReason": "{{actor}}：{{reason}}",
   "approvalAuditRevision": "修订版本 {{before}} 至 {{after}}",
@@ -47,6 +48,8 @@
   "enlargePreview": "放大预览",
   "failedToAddSource": "添加来源失败",
   "failedToDisable": "禁用 {{name}} 失败",
+  "openWorkspaceConnection": "打开工作区连接设置",
+  "openWorkspaceConnectionFor": "打开 {{name}} 连接设置",
   "remoteResourcesMayRemain": "停用此插件后，远程环境仍可能继续运行。请重新启用插件，并在卸载前清理其任务环境。",
   "failedToEnable": "启用 {{name}} 失败",
   "failedToInstallPlugin": "安装插件失败",
@@ -310,5 +313,19 @@
   "viewerExtensionFilter": "文件类型：{{extension}}（清除）",
   "viewerTextFailed": "无法作为文本打开。文件必须是文本且不超过 10 MiB。",
   "viewerTooLarge": "此文件超出 64 MiB 的预览限制。",
-  "viewerDenied": "预览访问被拒绝。请检查外部文件设置及文件权限。"
+  "viewerDenied": "预览访问被拒绝。请检查外部文件设置及文件权限。",
+  "repositoryTransportTitle": "仓库传输",
+  "repositoryTransportDescription": "控制此插件是否可为其仓库使用纯 HTTP 克隆 URL。",
+  "allowInsecureHTTP": "允许不安全的 HTTP 克隆 URL",
+  "allowInsecureHTTPDescription": "允许此插件在内部网络中使用 http:// 克隆 URL。其他插件需要分别启用。",
+  "insecureHTTPWarning": "安全警告: Git 凭据和访问令牌会通过 HTTP 以明文发送。生产环境请使用 TLS 反向代理。",
+  "insecureHTTPEnabledWarning": "不安全 HTTP 已启用: 此插件 HTTP 仓库的 Git 凭据和访问令牌将以明文发送。生产环境请使用 TLS 反向代理。禁用此设置会立即撤销此插件有效的 HTTP 凭据租约。",
+  "insecureHTTPUpdateFailed": "更新 HTTP 传输设置失败。",
+  "details": "详情",
+  "installationSettings": "安装设置",
+  "installationSettingsDescription": "管理此插件的安装。适用于此 Kandev 实例上的所有用户。",
+  "saveDefaults": "保存默认值",
+  "saveDefaultsDescription": "保存显示的默认值以完成设置。",
+  "saving": "正在保存…",
+  "installationStatus": "安装"
 }

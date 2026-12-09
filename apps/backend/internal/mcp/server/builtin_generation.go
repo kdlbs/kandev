@@ -53,7 +53,7 @@ func (s *Server) PrepareBuiltinGeneration(scope p.ProviderMCPScope, secret strin
 			return errors.New("provider MCP generation is not newer")
 		}
 	}
-	child := NewWithProfile(s.backend, s.sessionID, s.taskID, 0, s.logger, "", false, *frozen, WithMCPToolNamespacingByServer(s.namespacesMCPToolsByServer), func(child *Server) {
+	child := NewWithProfile(s.backend, s.sessionID, s.taskID, 0, s.logger, "", false, *frozen, WithMCPToolNamespacingByServer(s.namespacesMCPToolsByServer), WithPostedMessagePublisher(s.postedMessagePublisher), func(child *Server) {
 		child.generationGate = &builtinGenerationGate{scope: &scope}
 		identity := fmt.Sprintf("Kandev Task ID: %s. Kandev Session ID: %s. Provider MCP binding: %s. Keep the existing conversation, title ownership, question barriers, completion gates, autopilot rules, and delegation boundaries.", s.taskID, s.sessionID, scope.BindingID)
 		child.providerInstructions = sysprompt.AppendBuiltinBindingGuidance(identity, frozen.BuiltinPackages)

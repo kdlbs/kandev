@@ -140,15 +140,16 @@ const (
 	ActionSessionRouteAction              = "session.route_action"
 
 	// Agent actions
-	ActionAgentList   = "agent.list"
-	ActionAgentLaunch = "agent.launch"
-	ActionAgentStatus = "agent.status"
-	ActionAgentLogs   = "agent.logs"
-	ActionAgentStop   = "agent.stop"
-	ActionAgentPrompt = "agent.prompt"
-	ActionAgentCancel = "agent.cancel"
-	ActionTaskSession = "task.session"
-	ActionAgentTypes  = "agent.types"
+	ActionAgentList       = "agent.list"
+	ActionAgentLaunch     = "agent.launch"
+	ActionAgentStatus     = "agent.status"
+	ActionAgentLogs       = "agent.logs"
+	ActionAgentStop       = "agent.stop"
+	ActionAgentPrompt     = "agent.prompt"
+	ActionAgentCancel     = "agent.cancel"
+	ActionAgentCancelTurn = "agent.cancel_turn"
+	ActionTaskSession     = "task.session"
+	ActionAgentTypes      = "agent.types"
 
 	// Agent passthrough actions
 	ActionAgentStdin  = "agent.stdin"  // Send input to agent process stdin (passthrough mode)
@@ -294,6 +295,7 @@ const (
 	ActionSessionModelSelectionWarning  = "session.model_selection_warning"
 	ActionSessionLaunchWarning          = "session.launch.warning"
 	ActionSessionMCPStatusUpdated       = "session.mcp_status_updated"
+	ActionSessionCopilotManagedPlugins  = "session.copilot_managed_plugins_warning"
 	ActionSessionInfoUpdated            = "session.info_updated"
 	ActionSessionPromptSuggestion       = "session.prompt_suggestion"
 	ActionSessionSetMode                = "session.set_mode"
@@ -584,6 +586,9 @@ const (
 	ActionMCPUpdateTaskState             = "mcp.update_task_state"
 	ActionMCPMessageTask                 = "mcp.message_task"
 	ActionMCPStopTask                    = "mcp.stop_task"
+	ActionMCPSendTaskMessage             = "mcp.send_task_message"
+	ActionMCPGetTaskMessageStatus        = "mcp.get_task_message_status"
+	ActionMCPStopTaskSession             = "mcp.stop_task_session"
 	ActionMCPSpawnSession                = "mcp.spawn_session"
 	ActionMCPGetTaskConversation         = "mcp.get_task_conversation"
 	ActionMCPGetTaskMessageOperation     = "mcp.get_task_message_operation"

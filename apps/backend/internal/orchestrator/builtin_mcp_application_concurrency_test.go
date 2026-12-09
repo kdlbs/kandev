@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	settingsstore "github.com/kandev/kandev/internal/agent/settings/store"
 	"github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/common/logger"
 	p "github.com/kandev/kandev/internal/mcp/profile"
@@ -163,13 +165,18 @@ func TestBuiltinApplicationFailureNeedsOneExplicitRetry(t *testing.T) {
 	}
 	require.Len(t, control.commands, before, "failed replacement cannot retry automatically")
 	target := models.BuiltinMCPRetryTarget{TaskRevision: failed.TargetRevision, PolicyRevision: failed.PolicyRevision, SelectionHash: failed.SelectionHash}
-	accepted, err := repo.RetryBuiltinMCPApplication(ctx, "session", "human", failed.RequestID, failed.RowVersion, target)
+	accepted, err := repo.RetryBuiltinMCPApplication(ctx, "session", "retry-human", failed.RequestID, failed.RowVersion, target)
 	require.NoError(t, err)
 	require.True(t, accepted)
-	replay, err := repo.RetryBuiltinMCPApplication(ctx, "session", "human", failed.RequestID, failed.RowVersion, target)
+	replay, err := repo.RetryBuiltinMCPApplication(ctx, "session", "retry-human", failed.RequestID, failed.RowVersion, target)
 	require.NoError(t, err)
 	require.False(t, replay)
 	control.failAction = ""
+	svc.SetBuiltinApplicationAuthorizer(func(ctx context.Context, _ string, _ authz.Scope) error {
+		identity, _ := authn.IdentityFromContext(ctx)
+		require.Equal(t, "retry-human", identity.UserID)
+		return nil
+	})
 	require.NoError(t, svc.ReconcileBuiltinMCPApplications(ctx))
 	app, err := repo.GetBuiltinMCPApplication(ctx, "session")
 	require.NoError(t, err)
@@ -214,4 +221,131 @@ func TestBuiltinApplicationRevertBeforeReplacementDoesNotRestartProvider(t *test
 	require.Equal(t, "superseded", app.Stage)
 	require.Equal(t, "already_current", app.Reason)
 	require.Empty(t, control.commands, "reverting to accepted tools must not replace the provider")
+}
+
+func TestBuiltinApplicationEquivalentSaveKeepsOneProviderStart(t *testing.T) {
+	for _, actor := range []string{"human", "another-human"} {
+		for _, boundary := range []string{"prepare", "retire", "activate", "accept"} {
+			t.Run(actor+"/"+boundary, func(t *testing.T) { checkEquivalentApplicationSave(t, actor, boundary) })
+		}
+	}
+}
+
+func checkEquivalentApplicationSave(t *testing.T, actor, boundary string) {
+	t.Helper()
+	svc, repo, policy, control := newApplicationCoordinatorFixture(t)
+	authorized := []string{}
+	svc.SetBuiltinApplicationAuthorizer(func(ctx context.Context, _ string, _ authz.Scope) error {
+		identity, ok := authn.IdentityFromContext(ctx)
+		require.True(t, ok)
+		authorized = append(authorized, identity.UserID)
+		return nil
+	})
+	saved := false
+	control.afterCommand = func(r types.ProviderReplacementRequest) {
+		if r.Action == boundary && !saved {
+			saved = true
+			_, err := policy.PutBuiltinTaskPreferences(context.Background(), &mcpconfig.BuiltinTaskPreferences{Version: 1, WorkspaceID: "ws1", TaskID: "task", UpdatedBy: actor, UpdatedAt: time.Now().UTC(), Packages: mcpconfig.BuiltinPackageChoices{p.PackageConfiguration: "on", p.PackageDiagnostics: "on"}}, 1, 0, p.SurfaceKanbanTask)
+			require.NoError(t, err)
+		}
+		if r.Action == "accept" {
+			control.source.ProcessGeneration = r.Scope.ProcessGeneration
+			control.source.BindingID = r.Scope.BindingID
+			control.source.ProfileDigest = r.Scope.ProfileDigest
+		}
+	}
+	for range 5 {
+		require.NoError(t, svc.ReconcileBuiltinMCPApplications(context.Background()))
+	}
+	app, err := repo.GetBuiltinMCPApplication(context.Background(), "session")
+	require.NoError(t, err)
+	require.Equal(t, "applied", app.Stage)
+	starts := 0
+	for _, action := range control.commands {
+		if action == "activate" {
+			starts++
+		}
+	}
+	require.Equal(t, 1, starts)
+	require.EqualValues(t, 2, app.TargetRevision)
+	require.Contains(t, authorized, actor, "the current requester must be authorized before acceptance")
+}
+
+func TestBuiltinApplicationEquivalentRequesterMustRemainAuthorized(t *testing.T) {
+	svc, repo, policy, control := newApplicationCoordinatorFixture(t)
+	allowed := false
+	svc.SetBuiltinApplicationAuthorizer(func(ctx context.Context, _ string, _ authz.Scope) error {
+		identity, _ := authn.IdentityFromContext(ctx)
+		if identity.UserID == "another-human" && !allowed {
+			return errors.New("requester access revoked")
+		}
+		return nil
+	})
+	control.afterCommand = func(r types.ProviderReplacementRequest) {
+		if r.Action != "activate" {
+			return
+		}
+		_, err := policy.PutBuiltinTaskPreferences(context.Background(), &mcpconfig.BuiltinTaskPreferences{Version: 1, WorkspaceID: "ws1", TaskID: "task", UpdatedBy: "another-human", UpdatedAt: time.Now().UTC(), Packages: mcpconfig.BuiltinPackageChoices{p.PackageConfiguration: "on", p.PackageDiagnostics: "on"}}, 1, 0, p.SurfaceKanbanTask)
+		require.NoError(t, err)
+	}
+	require.NoError(t, svc.ReconcileBuiltinMCPApplications(context.Background()))
+	current, err := repo.GetBuiltinMCPApplication(context.Background(), "session")
+	require.NoError(t, err)
+	require.Contains(t, []string{"starting", "verifying"}, current.Stage)
+	require.NotContains(t, control.commands, "accept")
+	require.True(t, control.closed)
+	allowed = true
+	require.NoError(t, svc.ReconcileBuiltinMCPApplications(context.Background()))
+	current, err = repo.GetBuiltinMCPApplication(context.Background(), "session")
+	require.NoError(t, err)
+	require.Equal(t, "applied", current.Stage)
+	starts := 0
+	for _, action := range control.commands {
+		if action == "activate" {
+			starts++
+		}
+	}
+	require.Equal(t, 1, starts)
+}
+
+func TestBuiltinApplicationWaitsForEffectsBeforeRetiring(t *testing.T) {
+	svc, repo, _, control := newApplicationCoordinatorFixture(t)
+	ctx := t.Context()
+	control.closeFailure = errors.New("provider MCP effects are still active")
+	require.NoError(t, svc.ReconcileBuiltinMCPApplications(ctx))
+	app, err := repo.GetBuiltinMCPApplication(ctx, "session")
+	require.NoError(t, err)
+	require.Equal(t, "preparing", app.Stage)
+	require.Equal(t, []string{"prepare"}, control.commands)
+	_, admitted := svc.ReserveMessageTurn(ctx, "task", "session", "")
+	require.False(t, admitted)
+	require.False(t, control.closed)
+
+	control.closeFailure = nil
+	require.NoError(t, svc.ReconcileBuiltinMCPApplications(ctx))
+	app, err = repo.GetBuiltinMCPApplication(ctx, "session")
+	require.NoError(t, err)
+	require.Equal(t, "applied", app.Stage)
+}
+
+func TestBuiltinApplicationReconcilesLostReleaseResponse(t *testing.T) {
+	svc, repo, _, control := newApplicationCoordinatorFixture(t)
+	ctx := t.Context()
+	control.closeFailure = errors.New("provider MCP effects are still active")
+	require.NoError(t, svc.ReconcileBuiltinMCPApplications(ctx))
+	app, err := repo.GetBuiltinMCPApplication(ctx, "session")
+	require.NoError(t, err)
+	require.Equal(t, "preparing", app.Stage)
+
+	status := control.statuses[app.OperationID]
+	status.Phase = types.ProviderReplacementPhaseReleased
+	control.statuses[app.OperationID] = status
+	control.lost, control.lostAction = true, "release"
+	require.NoError(t, svc.ReconcileBuiltinMCPApplications(ctx))
+	require.NoError(t, svc.ReconcileBuiltinMCPApplications(ctx))
+	app, err = repo.GetBuiltinMCPApplication(ctx, "session")
+	require.NoError(t, err)
+	require.Equal(t, "pending", app.Stage)
+	require.Equal(t, []string{"prepare", "release", "release"}, control.commands)
+	require.False(t, control.closed)
 }

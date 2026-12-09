@@ -2,6 +2,201 @@
 
 All notable changes to Kandev.
 
+## 0.107.0 - 2026-12-06
+
+### Features
+
+- wire agent LLM proxy adapters and secret handles ([#5750](https://github.com/kdlbs/kandev/pull/5750))
+- allow embedded editor on plugin executors that declare the capability ([#5752](https://github.com/kdlbs/kandev/pull/5752)) by @jumprope-jesse
+- make plugin setup easier to find ([#5755](https://github.com/kdlbs/kandev/pull/5755))
+- report recorded per-task wait reasons and WIP waiting count ([#5636](https://github.com/kdlbs/kandev/pull/5636)) by @dreampiler
+- improve plugin and Voice Mode settings ([#5741](https://github.com/kdlbs/kandev/pull/5741))
+- add offline agentctl LLM proxy core ([#5724](https://github.com/kdlbs/kandev/pull/5724))
+- implement phase 1b multi-agent durable state ([#5633](https://github.com/kdlbs/kandev/pull/5633))
+- add remote credentials auth mode UI and docs ([#5723](https://github.com/kdlbs/kandev/pull/5723))
+- add workspace aggregate and recorded task/session comparisons ([#4628](https://github.com/kdlbs/kandev/pull/4628)) by @dreampiler
+- add persistent chat with Office agents ([#5688](https://github.com/kdlbs/kandev/pull/5688)) by @Navil
+- let agents rename and reparent tasks within their scope ([#5689](https://github.com/kdlbs/kandev/pull/5689)) by @Navil
+- add history retention settings card with per-target switches ([#5646](https://github.com/kdlbs/kandev/pull/5646)) by @dreampiler
+- add workflow-scoped fork CI approval ([#5719](https://github.com/kdlbs/kandev/pull/5719))
+- add managed SSH connections and enrollment ([#3735](https://github.com/kdlbs/kandev/pull/3735)) ([#4778](https://github.com/kdlbs/kandev/pull/4778))
+- add external task follow-ups and turn control ([#5701](https://github.com/kdlbs/kandev/pull/5701))
+- add finished-task message metadata retention target ([#5644](https://github.com/kdlbs/kandev/pull/5644)) by @dreampiler
+- link integration navigation to workspace state ([#5684](https://github.com/kdlbs/kandev/pull/5684)) ([#5696](https://github.com/kdlbs/kandev/pull/5696))
+- surface linked PR attention in the inbox ([#5663](https://github.com/kdlbs/kandev/pull/5663)) by @SanderKnape
+- add opt-in ordered dynamic profile tiers ([#5645](https://github.com/kdlbs/kandev/pull/5645)) by @dreampiler
+- keep superseded questions answerable as an opt-in unanswered list ([#5619](https://github.com/kdlbs/kandev/pull/5619)) by @dreampiler
+- add archived data retention with per-target switches ([#5640](https://github.com/kdlbs/kandev/pull/5640)) by @dreampiler
+- add managed vs executor agent auth mode ([#5634](https://github.com/kdlbs/kandev/pull/5634))
+- show activity for the run behind a chat message ([#5656](https://github.com/kdlbs/kandev/pull/5656)) by @Navil
+- configure instance-wide executor policy ([#5677](https://github.com/kdlbs/kandev/pull/5677))
+- support task-owned agent sandboxes ([#5588](https://github.com/kdlbs/kandev/pull/5588))
+- add post_message_kandev tool for claude acp sessions ([#5617](https://github.com/kdlbs/kandev/pull/5617)) by @point-source
+
+### Bug Fixes
+
+- resolve runtime secrets regardless of the resuming user ([#5754](https://github.com/kdlbs/kandev/pull/5754)) by @jumprope-jesse
+- route plugin executor terminals through agentctl ([#5751](https://github.com/kdlbs/kandev/pull/5751)) by @jumprope-jesse
+- recover a running agent after stream drop and leftover-agent resume ([#5749](https://github.com/kdlbs/kandev/pull/5749)) by @jumprope-jesse
+- restore adopted worktree trackers after restart ([#5756](https://github.com/kdlbs/kandev/pull/5756))
+- reject unsupported managed conversation agents ([#5745](https://github.com/kdlbs/kandev/pull/5745)) ([#5747](https://github.com/kdlbs/kandev/pull/5747))
+- preserve plugin sessions during recovery ([#5743](https://github.com/kdlbs/kandev/pull/5743)) ([#5748](https://github.com/kdlbs/kandev/pull/5748))
+- reset an unreadable archived retention setting to defaults ([#5680](https://github.com/kdlbs/kandev/pull/5680)) by @dreampiler
+- return actionable task validation errors ([#5742](https://github.com/kdlbs/kandev/pull/5742)) by @Navil
+- restore browser access to PR previews ([#5744](https://github.com/kdlbs/kandev/pull/5744))
+- open streams for Kubernetes auth setup exec ([#5737](https://github.com/kdlbs/kandev/pull/5737)) ([#5738](https://github.com/kdlbs/kandev/pull/5738))
+- deliver OS file drops to the web composers ([#5587](https://github.com/kdlbs/kandev/pull/5587)) by @Miangame
+- preserve sessions during restart recovery ([#5740](https://github.com/kdlbs/kandev/pull/5740))
+- count taskless Office run sessions in session capacity ([#5681](https://github.com/kdlbs/kandev/pull/5681)) by @dreampiler
+- restore memory-backed auth volume after pod restart ([#5735](https://github.com/kdlbs/kandev/pull/5735)) by @tboby
+- stabilize PR check status across refreshes ([#5739](https://github.com/kdlbs/kandev/pull/5739))
+- bound the wait for agent-owned retries ([#5734](https://github.com/kdlbs/kandev/pull/5734)) by @dreampiler
+- refresh npm metadata on dependency ETARGET ([#5725](https://github.com/kdlbs/kandev/pull/5725)) by @dreampiler
+- resolve gh using the task PATH ([#5678](https://github.com/kdlbs/kandev/pull/5678)) by @shabbywu
+- route quota notices, startup agent types and OpenCode reset units ([#5671](https://github.com/kdlbs/kandev/pull/5671)) by @dreampiler
+- show MCP list counts and explicit failures ([#5732](https://github.com/kdlbs/kandev/pull/5732))
+- accept configured self-managed GitLab repository URLs ([#5731](https://github.com/kdlbs/kandev/pull/5731))
+- let operators confirm and restart after restore ([#5733](https://github.com/kdlbs/kandev/pull/5733))
+- dispatch edit prompt without waiting for the agent turn ([#5717](https://github.com/kdlbs/kandev/pull/5717))
+- prevent idle events from completing pending prompts ([#5714](https://github.com/kdlbs/kandev/pull/5714)) by @rub3n-san
+- restore and harden PR workflows ([#5722](https://github.com/kdlbs/kandev/pull/5722))
+- make mobile sidebar task actions scrollable ([#5720](https://github.com/kdlbs/kandev/pull/5720))
+- prevent stranded checkouts after launch timeouts ([#5718](https://github.com/kdlbs/kandev/pull/5718))
+- show known PR status on task entry ([#5715](https://github.com/kdlbs/kandev/pull/5715))
+- recover ACP sessions from incomplete records ([#5674](https://github.com/kdlbs/kandev/pull/5674))
+- keep completing step session and completion ([#5690](https://github.com/kdlbs/kandev/pull/5690)) ([#5695](https://github.com/kdlbs/kandev/pull/5695))
+- refresh the task picker after a repository save ([#5692](https://github.com/kdlbs/kandev/pull/5692))
+- preserve canonical repository identity for ready forks ([#5686](https://github.com/kdlbs/kandev/pull/5686)) by @ClemDNL
+- respect reduced motion in the first-run tour ([#5694](https://github.com/kdlbs/kandev/pull/5694))
+- retain queued claim guard through workflow profile switch ([#4604](https://github.com/kdlbs/kandev/pull/4604)) by @dreampiler
+- supply task workspace to plugin panels ([#5685](https://github.com/kdlbs/kandev/pull/5685)) ([#5691](https://github.com/kdlbs/kandev/pull/5691))
+- name the mobile composer send action ([#5693](https://github.com/kdlbs/kandev/pull/5693))
+- reclaim settled terminal runtimes ([#5143](https://github.com/kdlbs/kandev/pull/5143)) by @dreampiler
+- harden SDK evidence reads with a pre-tag probe ([#5665](https://github.com/kdlbs/kandev/pull/5665))
+- match workspace Git object format before checkout ([#5659](https://github.com/kdlbs/kandev/pull/5659)) ([#5670](https://github.com/kdlbs/kandev/pull/5670))
+- preserve branch-untracked local resume slots ([#5658](https://github.com/kdlbs/kandev/pull/5658)) ([#5669](https://github.com/kdlbs/kandev/pull/5669))
+- preserve dates in provider diagnostics ([#5635](https://github.com/kdlbs/kandev/pull/5635)) by @dreampiler
+- honor Kandev shortcuts inside canvases ([#5660](https://github.com/kdlbs/kandev/pull/5660))
+- show and speed up task history refresh ([#5661](https://github.com/kdlbs/kandev/pull/5661))
+- keep existing notifications in the page corner ([#5675](https://github.com/kdlbs/kandev/pull/5675))
+- restore task creation in the command palette ([#5666](https://github.com/kdlbs/kandev/pull/5666))
+- download SDK evidence with GitHub media type ([#5664](https://github.com/kdlbs/kandev/pull/5664))
+- keep local resume branch identity untracked ([#5662](https://github.com/kdlbs/kandev/pull/5662))
+- clarify task activity and review badges ([#5629](https://github.com/kdlbs/kandev/pull/5629)) by @Navil
+- keep a lost CREATED auto-start race from failing the task ([#4780](https://github.com/kdlbs/kandev/pull/4780)) by @dreampiler
+- preserve recovery ownership during primary selection ([#4843](https://github.com/kdlbs/kandev/pull/4843)) by @dreampiler
+
+### Performance
+
+- skip unnecessary ACP stream diagnostic classification ([#5726](https://github.com/kdlbs/kandev/pull/5726)) by @dreampiler
+
+### Documentation
+
+- clarify workflow selection in the quickstart ([#5668](https://github.com/kdlbs/kandev/pull/5668))
+- clarify workflow import and export behavior ([#5667](https://github.com/kdlbs/kandev/pull/5667))
+
+## 0.106.0 - 2026-12-02
+
+### Features
+
+- support OpenCode plugin versions above 2.2.0 ([#5632](https://github.com/kdlbs/kandev/pull/5632))
+- add source-issue provider write-back ([#5611](https://github.com/kdlbs/kandev/pull/5611)) ([#5627](https://github.com/kdlbs/kandev/pull/5627))
+- list open session recovery blocks for a workspace ([#5620](https://github.com/kdlbs/kandev/pull/5620)) by @dreampiler
+- preserve Codex sessions across Kubernetes pod replacement ([#5610](https://github.com/kdlbs/kandev/pull/5610))
+- expose live session capacity observation on request ([#5616](https://github.com/kdlbs/kandev/pull/5616)) by @dreampiler
+- add workspace-shared secrets ([#5605](https://github.com/kdlbs/kandev/pull/5605))
+- add opt-in HTTP plugin repository transport ([#5608](https://github.com/kdlbs/kandev/pull/5608))
+- expose session turn timing ([#5599](https://github.com/kdlbs/kandev/pull/5599)) ([#5604](https://github.com/kdlbs/kandev/pull/5604))
+- let composer plugins interrupt the active turn ([#5603](https://github.com/kdlbs/kandev/pull/5603))
+- move tasks between workspaces from the web UI ([#5574](https://github.com/kdlbs/kandev/pull/5574)) by @Fclem
+
+### Bug Fixes
+
+- close archived task recovery fences ([#4782](https://github.com/kdlbs/kandev/pull/4782)) by @dreampiler
+- drain queued messages left on idle sessions ([#4596](https://github.com/kdlbs/kandev/pull/4596)) by @dreampiler
+- link agent error badges to failed runs ([#5628](https://github.com/kdlbs/kandev/pull/5628)) by @Navil
+- bound PR walkthrough model attempts ([#5630](https://github.com/kdlbs/kandev/pull/5630))
+- retain verified local workspace resume context ([#4844](https://github.com/kdlbs/kandev/pull/4844)) by @dreampiler
+- admit MCP-created task starts as automatic ([#5621](https://github.com/kdlbs/kandev/pull/5621)) by @dreampiler
+- settle Claude async subagent background work ([#5618](https://github.com/kdlbs/kandev/pull/5618)) ([#5624](https://github.com/kdlbs/kandev/pull/5624))
+- restore Codex native conversation forks ([#5615](https://github.com/kdlbs/kandev/pull/5615)) ([#5625](https://github.com/kdlbs/kandev/pull/5625))
+- preserve managed terminal task ownership ([#5095](https://github.com/kdlbs/kandev/pull/5095)) by @dreampiler
+- bound ACP inbound notification memory ([#5626](https://github.com/kdlbs/kandev/pull/5626))
+- forward worktree adoption guidance to first-turn prompts ([#5614](https://github.com/kdlbs/kandev/pull/5614)) ([#5622](https://github.com/kdlbs/kandev/pull/5622))
+- bound turn change retries to the original owner ([#4785](https://github.com/kdlbs/kandev/pull/4785)) by @dreampiler
+- show Copilot managed plugin warning once ([#5606](https://github.com/kdlbs/kandev/pull/5606))
+- normalize archived inherited children before parent deletion ([#4735](https://github.com/kdlbs/kandev/pull/4735)) by @dreampiler
+- settle, resolve, and confirm Office runs before replacing them ([#4670](https://github.com/kdlbs/kandev/pull/4670)) by @dreampiler
+- publish reset notification after rebase ([#5601](https://github.com/kdlbs/kandev/pull/5601)) by @lengyhua
+- reduce built-in tool discovery size ([#5609](https://github.com/kdlbs/kandev/pull/5609))
+- settle empty git detail loading state ([#5602](https://github.com/kdlbs/kandev/pull/5602)) by @lengyhua
+- infer HTTP MCP for Mistral Vibe ACP ([#5607](https://github.com/kdlbs/kandev/pull/5607))
+- release retained prompt settlement fence ([#5586](https://github.com/kdlbs/kandev/pull/5586)) ([#5593](https://github.com/kdlbs/kandev/pull/5593))
+- deliver cooperative shutdown before forced cleanup ([#4599](https://github.com/kdlbs/kandev/pull/4599)) by @dreampiler
+- qualify Claude bridges by version floor ([#5591](https://github.com/kdlbs/kandev/pull/5591)) ([#5595](https://github.com/kdlbs/kandev/pull/5595))
+- preserve slow HTTP diagnostic responses ([#5592](https://github.com/kdlbs/kandev/pull/5592)) by @SanderKnape
+- dismiss confirmed continuation notice ([#5585](https://github.com/kdlbs/kandev/pull/5585)) ([#5594](https://github.com/kdlbs/kandev/pull/5594))
+- allow explicit retry of a failed dynamic route with stopped local history ([#4603](https://github.com/kdlbs/kandev/pull/4603)) by @dreampiler
+- hydrate accepted directory move destinations ([#4709](https://github.com/kdlbs/kandev/pull/4709)) by @dreampiler
+- prove agentctl owned-tree termination via a named job ([#4644](https://github.com/kdlbs/kandev/pull/4644)) by @dreampiler
+- persist automatic no-changes notices in task history ([#4740](https://github.com/kdlbs/kandev/pull/4740)) by @dreampiler
+- remove duplicate workspaces divider ([#5584](https://github.com/kdlbs/kandev/pull/5584))
+- drop a mode override chosen for another agent on a switch ([#5581](https://github.com/kdlbs/kandev/pull/5581)) by @dreampiler
+- record a bounded class for unknown bootstrap failures ([#5334](https://github.com/kdlbs/kandev/pull/5334)) by @dreampiler
+- preserve guarded prompt context-limit recovery ([#4738](https://github.com/kdlbs/kandev/pull/4738)) by @dreampiler
+- preserve a saved continuation across route status changes ([#4595](https://github.com/kdlbs/kandev/pull/4595)) by @dreampiler
+- replay pending continuation setup before checkpoint commit ([#4597](https://github.com/kdlbs/kandev/pull/4597)) by @dreampiler
+- recover release PR merge after gateway errors ([#5583](https://github.com/kdlbs/kandev/pull/5583))
+- suppress helper terminals without a parent console ([#4728](https://github.com/kdlbs/kandev/pull/4728)) by @dreampiler
+
+### Documentation
+
+- refresh product roadmap ([#5623](https://github.com/kdlbs/kandev/pull/5623))
+- clarify PR head verification without upstream ([#5589](https://github.com/kdlbs/kandev/pull/5589))
+
+## 0.105.0 - 2026-11-29
+
+### Features
+
+- match portable workflow profiles by profile name ([#5579](https://github.com/kdlbs/kandev/pull/5579))
+- add opt-in exec stream transport for runtimes without port-forward ([#5567](https://github.com/kdlbs/kandev/pull/5567)) by @ioseph-ai
+- support Windows remote hosts ([#5550](https://github.com/kdlbs/kandev/pull/5550)) by @yuanqiuye
+- add automation credential access controls ([#5551](https://github.com/kdlbs/kandev/pull/5551))
+- publish Windows agentctl remote helpers ([#5549](https://github.com/kdlbs/kandev/pull/5549)) by @yuanqiuye
+- zoom and resize diagrams within chat and plan frames ([#5553](https://github.com/kdlbs/kandev/pull/5553))
+- show sidebar flag notes and manage them from the task menu ([#5546](https://github.com/kdlbs/kandev/pull/5546))
+- review images in late answers and as declared pairs and singles ([#5534](https://github.com/kdlbs/kandev/pull/5534)) by @point-source
+- follow up on GitHub PR commits and review requests ([#5521](https://github.com/kdlbs/kandev/pull/5521)) by @point-source
+- preview rich output diffs side by side ([#5544](https://github.com/kdlbs/kandev/pull/5544))
+
+### Bug Fixes
+
+- restore GitLab task creation and branch listing ([#4852](https://github.com/kdlbs/kandev/pull/4852)) by @FilipK-CZ
+- explain missing agent authentication in onboarding ([#5577](https://github.com/kdlbs/kandev/pull/5577))
+- streamline background work job inspection ([#5575](https://github.com/kdlbs/kandev/pull/5575))
+- clear supported recovery blocks on history continuation ([#5565](https://github.com/kdlbs/kandev/pull/5565)) ([#5573](https://github.com/kdlbs/kandev/pull/5573))
+- preserve built-in MCP bindings during recovery ([#5564](https://github.com/kdlbs/kandev/pull/5564)) by @SanderKnape
+- restore selected remote credentials on session resume ([#5558](https://github.com/kdlbs/kandev/pull/5558)) by @SanderKnape
+- restore plugin remote Git capture ([#5554](https://github.com/kdlbs/kandev/pull/5554)) ([#5566](https://github.com/kdlbs/kandev/pull/5566))
+- retry initial session after first-launch worktree failure ([#5557](https://github.com/kdlbs/kandev/pull/5557))
+- retain late MCP identity and refresh canvas guidance on resume ([#5560](https://github.com/kdlbs/kandev/pull/5560))
+- explain manual start for fork review tasks ([#5562](https://github.com/kdlbs/kandev/pull/5562))
+- track Cursor background subagents through completion ([#5561](https://github.com/kdlbs/kandev/pull/5561))
+- hide Copilot org-plugin status notices ([#5559](https://github.com/kdlbs/kandev/pull/5559))
+- bind standalone Kandev to loopback by default ([#5518](https://github.com/kdlbs/kandev/pull/5518))
+- keep toast controls usable in modal dialogs ([#5533](https://github.com/kdlbs/kandev/pull/5533)) ([#5543](https://github.com/kdlbs/kandev/pull/5543))
+- recover from Cursor prompt stream closure ([#5548](https://github.com/kdlbs/kandev/pull/5548))
+- harden npm SDK release recovery ([#5545](https://github.com/kdlbs/kandev/pull/5545))
+- clear the unread dot for tasks without an active agent ([#5535](https://github.com/kdlbs/kandev/pull/5535)) by @Fclem
+- explain messages queued at the session limit ([#5547](https://github.com/kdlbs/kandev/pull/5547))
+- recover missing managed OpenCode runtime ([#5542](https://github.com/kdlbs/kandev/pull/5542))
+- reconcile session options on model switch and resume ([#5520](https://github.com/kdlbs/kandev/pull/5520))
+- keep onboarding off focused task graphs ([#5540](https://github.com/kdlbs/kandev/pull/5540))
+
+### Refactoring
+
+- remove three circular imports ([#5538](https://github.com/kdlbs/kandev/pull/5538))
+
 ## 0.104.0 - 2026-11-26
 
 ### Features

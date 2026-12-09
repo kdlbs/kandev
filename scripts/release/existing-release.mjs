@@ -290,6 +290,7 @@ async function verifyRuntimeArchives({
       !name.startsWith("kandev-") ||
       name.startsWith("kandev-desktop-") ||
       name.startsWith("kandev-browser-demo") ||
+      name.startsWith("kandev-external-") ||
       !(name.endsWith(".tar.gz") || name.endsWith(".zip"))
     )
       continue;

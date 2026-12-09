@@ -21,6 +21,7 @@ func (m *Manager) startGeneration(
 	expectedStopGeneration *uint64,
 	expectedRepairContext *managedruntime.RepairContext,
 	workspace bool,
+	options *types.StartOptions,
 ) (uint64, error) {
 	m.startMu.Lock()
 	defer m.startMu.Unlock()
@@ -85,16 +86,29 @@ func (m *Manager) startGeneration(
 		return 0, err
 	}
 
-	// Build adapter config and create protocol adapter
-	if err := m.buildAdapterConfig(); err != nil {
+	if err := m.prepareProviderAdapterConfig(); err != nil {
+		m.clearPendingLLMProxyNonce()
 		m.status.Store(StatusError)
 		return 0, err
 	}
 
-	return m.startConfiguredProcess(workspace, reservedGeneration)
+	return m.startConfiguredProcess(workspace, reservedGeneration, options)
+}
+
+func (m *Manager) prepareProviderAdapterConfig() error {
+	if err := m.prepareLLMProxyAdapter(); err != nil {
+		return err
+	}
+	return m.buildAdapterConfig()
 }
 
 func (m *Manager) startManagedProcessWithWorkspace(workspace bool, reservedGeneration uint64) (uint64, error) {
+	started := false
+	defer func() {
+		if !started {
+			m.clearPendingLLMProxyNonce()
+		}
+	}()
 	// Set up stdin/stdout/stderr pipes (must happen before process starts)
 	if err := m.startProcessPipes(); err != nil {
 		m.status.Store(StatusError)
@@ -115,36 +129,13 @@ func (m *Manager) startManagedProcessWithWorkspace(workspace bool, reservedGener
 	if processGeneration == 0 {
 		processGeneration = m.beginManagedStartupGeneration()
 	}
+	m.bindLLMProxyGeneration(processGeneration)
 	m.watchOpenCodePluginReadiness()
 	if err := m.closeStderrWriter(); err != nil {
 		m.logger.Debug("failed to close parent stderr pipe", zap.Error(err))
 	}
-	processLifecycle, err := installProcessLifecycle(m.cmd)
-	if err != nil {
-		reapErr := killAndWaitStartedCommand(m.cmd)
-		_ = m.closeStderrReader()
-		m.status.Store(StatusError)
-		return 0, errors.Join(fmt.Errorf("failed to install agent process lifecycle: %w", err), reapErr)
-	}
-	m.processLifecycle = processLifecycle
-
-	m.initializeProviderChannels()
-
-	// Connect adapter to the process stdin/stdout pipes
-	if err := m.adapter.Connect(m.stdin, m.stdout); err != nil {
-		reapErr, owned := m.reapMainProcessLifecycle()
-		switch {
-		case !owned:
-			reapErr = killAndWaitStartedCommand(m.cmd)
-		case reapErr != nil:
-			fallbackErr := killAndWaitStartedCommand(m.cmd)
-			reapErr = errors.Join(reapErr, fallbackErr)
-		default:
-			reapErr = killAndWaitStartedCommand(m.cmd)
-		}
-		_ = m.closeStderrReader()
-		m.status.Store(StatusError)
-		return 0, errors.Join(fmt.Errorf("failed to connect adapter: %w", err), reapErr)
+	if err := m.attachManagedProvider(processGeneration); err != nil {
+		return 0, err
 	}
 
 	m.recordAgentProcessIdentity(m.cmd.Process.Pid)
@@ -165,7 +156,41 @@ func (m *Manager) startManagedProcessWithWorkspace(workspace bool, reservedGener
 	m.status.Store(StatusRunning)
 	m.logger.Info("agent process started", zap.Int("pid", m.cmd.Process.Pid))
 
+	started = true
 	return processGeneration, nil
+}
+
+func (m *Manager) attachManagedProvider(processGeneration uint64) error {
+	processLifecycle, err := installProcessLifecycle(m.cmd)
+	if err != nil {
+		m.endLLMProxyGeneration(processGeneration)
+		reapErr := killAndWaitStartedCommand(m.cmd)
+		_ = m.closeStderrReader()
+		m.status.Store(StatusError)
+		return errors.Join(fmt.Errorf("failed to install agent process lifecycle: %w", err), reapErr)
+	}
+	m.processLifecycle = processLifecycle
+
+	m.initializeProviderChannels()
+
+	// Connect adapter to the process stdin/stdout pipes
+	if err := m.adapter.Connect(m.stdin, m.stdout); err != nil {
+		m.endLLMProxyGeneration(processGeneration)
+		reapErr, owned := m.reapMainProcessLifecycle()
+		switch {
+		case !owned:
+			reapErr = killAndWaitStartedCommand(m.cmd)
+		case reapErr != nil:
+			fallbackErr := killAndWaitStartedCommand(m.cmd)
+			reapErr = errors.Join(reapErr, fallbackErr)
+		default:
+			reapErr = killAndWaitStartedCommand(m.cmd)
+		}
+		_ = m.closeStderrReader()
+		m.status.Store(StatusError)
+		return errors.Join(fmt.Errorf("failed to connect adapter: %w", err), reapErr)
+	}
+	return nil
 }
 
 func (m *Manager) startOneShotWithWorkspace(workspace bool) error {

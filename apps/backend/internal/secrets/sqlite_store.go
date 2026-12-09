@@ -76,8 +76,19 @@ func (s *sqliteStore) initSchema() error {
 	migrate.Apply("secrets.user_id", "ALTER TABLE secrets ADD COLUMN user_id TEXT NOT NULL DEFAULT ''")
 	migrate.Apply("secrets.scope", "ALTER TABLE secrets ADD COLUMN scope TEXT NOT NULL DEFAULT 'global'")
 	migrate.Apply("secrets.workspace_id", "ALTER TABLE secrets ADD COLUMN workspace_id TEXT NOT NULL DEFAULT ''")
+	_ = migrate.Apply("secrets.owner_kind", "ALTER TABLE secrets ADD COLUMN owner_kind TEXT NOT NULL DEFAULT 'user'")
+	_ = migrate.Apply("secrets.use_policy", "ALTER TABLE secrets ADD COLUMN use_policy TEXT NOT NULL DEFAULT 'owner'")
 	if err := migrate.Err(); err != nil {
 		return fmt.Errorf("required secrets migration: %w", err)
+	}
+	if err := s.initOrgSchema(); err != nil {
+		return err
+	}
+	if err := s.initSharedSchema(); err != nil {
+		return err
+	}
+	if err := s.initLLMProxyHandleSchema(); err != nil {
+		return err
 	}
 	return nil
 }
@@ -99,7 +110,7 @@ func scopeOwner(ctx context.Context) string {
 // setup wizard; idempotent.
 func (s *sqliteStore) ClaimUnowned(ctx context.Context, ownerID string) error {
 	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
-		UPDATE secrets SET user_id = ? WHERE user_id = ''`), ownerID)
+		UPDATE secrets SET user_id = ? WHERE user_id = '' AND owner_kind = 'user'`), ownerID)
 	return err
 }
 
@@ -122,8 +133,17 @@ func (s *sqliteStore) Create(ctx context.Context, secret *SecretWithValue) error
 	if err := validateSecretScope(secret.Scope, secret.WorkspaceID); err != nil {
 		return err
 	}
+	if normalizeOwnerKind(secret.OwnerKind) != OwnerKindUser {
+		return fmt.Errorf("workspace-owned secrets require CreateShared")
+	}
 	if secret.ID == "" {
 		secret.ID = uuid.New().String()
+	}
+	if secret.OwnerKind == "" {
+		secret.OwnerKind = OwnerKindUser
+	}
+	if secret.UsePolicy == "" {
+		secret.UsePolicy = UsePolicyOwner
 	}
 	now := time.Now().UTC()
 	secret.CreatedAt = now
@@ -135,9 +155,10 @@ func (s *sqliteStore) Create(ctx context.Context, secret *SecretWithValue) error
 	}
 
 	_, err = s.db.ExecContext(ctx, s.db.Rebind(`
-		INSERT INTO secrets (id, name, user_id, scope, workspace_id, encrypted_value, nonce, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-		secret.ID, secret.Name, scopeOwner(ctx), secret.Scope, secret.WorkspaceID, ciphertext, nonce, now, now,
+		INSERT INTO secrets (id, name, user_id, scope, owner_kind, use_policy, workspace_id, encrypted_value, nonce, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+		secret.ID, secret.Name, scopeOwner(ctx), secret.Scope, secret.OwnerKind, secret.UsePolicy,
+		secret.WorkspaceID, ciphertext, nonce, now, now,
 	)
 	if err != nil {
 		return fmt.Errorf("insert secret: %w", err)
@@ -149,8 +170,8 @@ func (s *sqliteStore) Create(ctx context.Context, secret *SecretWithValue) error
 func (s *sqliteStore) Get(ctx context.Context, id string) (*Secret, error) {
 	var row secretRow
 	err := s.ro.GetContext(ctx, &row, s.ro.Rebind(`
-		SELECT id, name, user_id, scope, workspace_id, created_at, updated_at
-		FROM secrets WHERE id = ? AND (user_id = '' OR ? = '' OR user_id = ?)`),
+		SELECT id, name, user_id, scope, owner_kind, use_policy, workspace_id, created_at, updated_at
+		FROM secrets WHERE id = ? AND owner_kind = 'user' AND (user_id = '' OR ? = '' OR user_id = ?)`),
 		id, scopeOwner(ctx), scopeOwner(ctx))
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -166,7 +187,7 @@ func (s *sqliteStore) Reveal(ctx context.Context, id string) (string, error) {
 	var ciphertext, nonce []byte
 	err := s.ro.QueryRowContext(ctx, s.ro.Rebind(`
 		SELECT encrypted_value, nonce FROM secrets
-		WHERE id = ? AND (user_id = '' OR ? = '' OR user_id = ?)`),
+		WHERE id = ? AND owner_kind = 'user' AND (user_id = '' OR ? = '' OR user_id = ?)`),
 		id, scopeOwner(ctx), scopeOwner(ctx)).
 		Scan(&ciphertext, &nonce)
 	if err != nil {
@@ -203,7 +224,7 @@ func (s *sqliteStore) Update(ctx context.Context, id string, req *UpdateSecretRe
 		}
 		_, err = s.db.ExecContext(ctx, s.db.Rebind(`
 			UPDATE secrets SET name = ?, encrypted_value = ?, nonce = ?, updated_at = ?
-			WHERE id = ? AND (user_id = '' OR ? = '' OR user_id = ?)`),
+			WHERE id = ? AND owner_kind = 'user' AND (user_id = '' OR ? = '' OR user_id = ?)`),
 			existing.Name, ciphertext, nonce, now, id, scopeOwner(ctx), scopeOwner(ctx),
 		)
 		if err != nil {
@@ -212,7 +233,7 @@ func (s *sqliteStore) Update(ctx context.Context, id string, req *UpdateSecretRe
 	} else {
 		_, err = s.db.ExecContext(ctx, s.db.Rebind(`
 			UPDATE secrets SET name = ?, updated_at = ?
-			WHERE id = ? AND (user_id = '' OR ? = '' OR user_id = ?)`),
+			WHERE id = ? AND owner_kind = 'user' AND (user_id = '' OR ? = '' OR user_id = ?)`),
 			existing.Name, now, id, scopeOwner(ctx), scopeOwner(ctx),
 		)
 		if err != nil {
@@ -225,7 +246,7 @@ func (s *sqliteStore) Update(ctx context.Context, id string, req *UpdateSecretRe
 // Delete removes the secret with the given id, scoped to the caller; ErrNotFound if absent.
 func (s *sqliteStore) Delete(ctx context.Context, id string) error {
 	result, err := s.db.ExecContext(ctx, s.db.Rebind(`
-		DELETE FROM secrets WHERE id = ? AND (user_id = '' OR ? = '' OR user_id = ?)`),
+		DELETE FROM secrets WHERE id = ? AND owner_kind = 'user' AND (user_id = '' OR ? = '' OR user_id = ?)`),
 		id, scopeOwner(ctx), scopeOwner(ctx))
 	if err != nil {
 		return fmt.Errorf("delete secret: %w", err)
@@ -249,8 +270,8 @@ func (s *sqliteStore) ListScoped(ctx context.Context, opts SecretListOptions) ([
 	}
 	var rows []secretListRow
 	query := `
-		SELECT id, name, scope, workspace_id, 1 as has_value, created_at, updated_at
-		FROM secrets WHERE (user_id = '' OR ? = '' OR user_id = ?)`
+		SELECT id, name, scope, owner_kind, use_policy, workspace_id, 1 as has_value, created_at, updated_at
+		FROM secrets WHERE owner_kind = 'user' AND (user_id = '' OR ? = '' OR user_id = ?)`
 	args := []any{scopeOwner(ctx), scopeOwner(ctx)}
 	switch opts.Scope {
 	case ScopeGlobal:
@@ -286,6 +307,19 @@ func (s *sqliteStore) GetForWorkspace(ctx context.Context, id, workspaceID strin
 		return nil, fmt.Errorf("%w: %s", ErrNotFound, id)
 	}
 	return secret, nil
+}
+
+// GetBindableForWorkspace returns a personal Workspace secret visible to the
+// caller or a Shared secret in the same workspace for binding validation.
+func (s *sqliteStore) GetBindableForWorkspace(ctx context.Context, id, workspaceID string) (*Secret, error) {
+	secret, err := s.GetForWorkspace(ctx, id, workspaceID)
+	if err == nil {
+		return secret, nil
+	}
+	if !errors.Is(err, ErrNotFound) {
+		return nil, err
+	}
+	return s.GetShared(ctx, id, workspaceID)
 }
 
 // RevealGlobal returns the decrypted value of the global secret with the given id.
@@ -349,6 +383,16 @@ func (s *sqliteStore) deleteWorkspaceSecrets(ctx context.Context, exec sqlx.ExtC
 	if strings.TrimSpace(workspaceID) == "" {
 		return fmt.Errorf("workspace id is required")
 	}
+	if _, err := exec.ExecContext(ctx, s.db.Rebind(`
+		DELETE FROM shared_secret_uses WHERE workspace_id = ? AND owner_kind <> 'org'`), workspaceID); err != nil {
+		return fmt.Errorf("delete workspace shared secret uses: %w", err)
+	}
+	if _, err := exec.ExecContext(ctx, s.db.Rebind(`DELETE FROM org_secret_workspaces WHERE workspace_id = ?`), workspaceID); err != nil {
+		return err
+	}
+	if err := s.deleteWorkspaceLLMProxyHandles(ctx, exec, workspaceID); err != nil {
+		return err
+	}
 	_, err := exec.ExecContext(ctx, s.db.Rebind(`
 		DELETE FROM secrets WHERE scope = ? AND workspace_id = ?`), ScopeWorkspace, workspaceID)
 	if err != nil {
@@ -393,13 +437,15 @@ func validateListOptions(opts SecretListOptions) error {
 
 // secretRow is the DB scan target for secret metadata queries.
 type secretRow struct {
-	ID          string      `db:"id"`
-	Name        string      `db:"name"`
-	OwnerUserID string      `db:"user_id"`
-	Scope       SecretScope `db:"scope"`
-	WorkspaceID string      `db:"workspace_id"`
-	CreatedAt   time.Time   `db:"created_at"`
-	UpdatedAt   time.Time   `db:"updated_at"`
+	ID          string                `db:"id"`
+	Name        string                `db:"name"`
+	OwnerUserID string                `db:"user_id"`
+	Scope       SecretScope           `db:"scope"`
+	OwnerKind   SecretOwnerKind       `db:"owner_kind"`
+	UsePolicy   SharedSecretUsePolicy `db:"use_policy"`
+	WorkspaceID string                `db:"workspace_id"`
+	CreatedAt   time.Time             `db:"created_at"`
+	UpdatedAt   time.Time             `db:"updated_at"`
 }
 
 // toSecret converts the scanned row into a Secret with its stored scope normalized.
@@ -409,6 +455,8 @@ func (r *secretRow) toSecret() *Secret {
 		Name:        r.Name,
 		OwnerUserID: r.OwnerUserID,
 		Scope:       normalizeStoredScope(r.Scope),
+		OwnerKind:   normalizeOwnerKind(r.OwnerKind),
+		UsePolicy:   normalizeUsePolicy(r.UsePolicy),
 		WorkspaceID: r.WorkspaceID,
 		CreatedAt:   r.CreatedAt,
 		UpdatedAt:   r.UpdatedAt,
@@ -417,13 +465,15 @@ func (r *secretRow) toSecret() *Secret {
 
 // secretListRow is the DB scan target for list queries.
 type secretListRow struct {
-	ID          string      `db:"id"`
-	Name        string      `db:"name"`
-	Scope       SecretScope `db:"scope"`
-	WorkspaceID string      `db:"workspace_id"`
-	HasValue    bool        `db:"has_value"`
-	CreatedAt   time.Time   `db:"created_at"`
-	UpdatedAt   time.Time   `db:"updated_at"`
+	ID          string                `db:"id"`
+	Name        string                `db:"name"`
+	Scope       SecretScope           `db:"scope"`
+	OwnerKind   SecretOwnerKind       `db:"owner_kind"`
+	UsePolicy   SharedSecretUsePolicy `db:"use_policy"`
+	WorkspaceID string                `db:"workspace_id"`
+	HasValue    bool                  `db:"has_value"`
+	CreatedAt   time.Time             `db:"created_at"`
+	UpdatedAt   time.Time             `db:"updated_at"`
 }
 
 // toSecretListItems converts scanned list rows into SecretListItems with normalized scopes.
@@ -434,6 +484,8 @@ func toSecretListItems(rows []secretListRow) []*SecretListItem {
 			ID:          r.ID,
 			Name:        r.Name,
 			Scope:       normalizeStoredScope(r.Scope),
+			OwnerKind:   normalizeOwnerKind(r.OwnerKind),
+			UsePolicy:   normalizeUsePolicy(r.UsePolicy),
 			WorkspaceID: r.WorkspaceID,
 			HasValue:    r.HasValue,
 			CreatedAt:   r.CreatedAt,
@@ -618,8 +670,8 @@ func (s *sqliteStore) transferBody(ctx context.Context, exec transferExec, rebin
 	// duplicate row.
 	predicate, predicateArgs := transferConflictPredicate(targetScope, targetWorkspaceID, targetName, owner)
 	result, err := exec.ExecContext(ctx, rebind(`
-		INSERT INTO secrets (id, name, user_id, scope, workspace_id, encrypted_value, nonce, created_at, updated_at)
-		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
+		INSERT INTO secrets (id, name, user_id, scope, owner_kind, use_policy, workspace_id, encrypted_value, nonce, created_at, updated_at)
+		SELECT ?, ?, ?, ?, 'user', 'owner', ?, ?, ?, ?, ?
 		WHERE NOT EXISTS (SELECT 1 FROM secrets WHERE `+predicate+`)`),
 		append([]any{copyID, targetName, owner, storedScope, targetWorkspaceID, src.Ciphertext, src.Nonce, now, now}, predicateArgs...)...)
 	if err != nil {
@@ -655,7 +707,7 @@ func (s *sqliteStore) deleteTransferredSource(ctx context.Context, exec transfer
 		}
 	}
 	result, err := exec.ExecContext(ctx, rebind(`
-		DELETE FROM secrets WHERE id = ? AND (user_id = '' OR ? = '' OR user_id = ?)`),
+		DELETE FROM secrets WHERE id = ? AND owner_kind = 'user' AND (user_id = '' OR ? = '' OR user_id = ?)`),
 		sourceID, owner, owner)
 	if err != nil {
 		return fmt.Errorf("delete transferred source: %w", err)
@@ -684,7 +736,7 @@ type transferSourceRow struct {
 func (s *sqliteStore) transferSource(ctx context.Context, exec transferExec, rebind func(string) string, sourceID, owner string, lockSource bool) (*transferSourceRow, error) {
 	query := `
 		SELECT id, name, scope, workspace_id, encrypted_value, nonce
-		FROM secrets WHERE id = ? AND (user_id = '' OR ? = '' OR user_id = ?)`
+		FROM secrets WHERE id = ? AND owner_kind = 'user' AND (user_id = '' OR ? = '' OR user_id = ?)`
 	if lockSource {
 		query += " FOR UPDATE"
 	}
@@ -712,10 +764,10 @@ func (s *sqliteStore) transferSource(ctx context.Context, exec transferExec, reb
 // atomic NOT EXISTS guard on the transfer insert.
 func transferConflictPredicate(targetScope SecretScope, targetWorkspaceID, targetName, owner string) (string, []any) {
 	if normalizeStoredScope(targetScope) != ScopeWorkspace {
-		return `name = ? AND (scope = ? OR scope = '') AND (user_id = '' OR ? = '' OR user_id = ?)`,
+		return `name = ? AND (scope = ? OR scope = '') AND owner_kind = 'user' AND (user_id = '' OR ? = '' OR user_id = ?)`,
 			[]any{targetName, ScopeGlobal, owner, owner}
 	}
-	return `name = ? AND scope = ? AND workspace_id = ? AND (user_id = '' OR ? = '' OR user_id = ?)`,
+	return `name = ? AND scope = ? AND workspace_id = ? AND owner_kind = 'user' AND (user_id = '' OR ? = '' OR user_id = ?)`,
 		[]any{targetName, ScopeWorkspace, targetWorkspaceID, owner, owner}
 }
 

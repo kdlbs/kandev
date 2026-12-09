@@ -174,14 +174,18 @@ func (r *MessageTurnReservation) Context(ctx context.Context) context.Context {
 	return withMessageTurnReservation(ctx, r.reservation)
 }
 
-// ReserveMessageTurn reserves one bounded message-turn slot before a direct
-// request is acknowledged. admitted=false is a normal full or unreadable
-// population outcome: the caller persists durable pending input instead of
-// returning a failed request.
+// ReserveMessageTurn checks for provider replacement before reserving a bounded
+// slot. When admission is blocked, the caller persists durable pending input.
 func (s *Service) ReserveMessageTurn(
 	ctx context.Context, taskID, sessionID, incarnationID string,
 ) (*MessageTurnReservation, bool) {
-	if s == nil || s.sessionCeiling == nil {
+	if s == nil {
+		return nil, true
+	}
+	if s.builtinApplicationBlocksQueue(ctx, sessionID) {
+		return nil, false
+	}
+	if s.sessionCeiling == nil {
 		return nil, true
 	}
 	reservation, refusal := s.sessionCeiling.admitTurn(ctx, turnAdmissionRequest{
@@ -279,6 +283,9 @@ func (c *sessionCeilingController) admitTurn(
 		c.logger.Error("session ceiling could not read the admitted session population for a message turn",
 			zap.String("seam", req.seam), zap.String("task_id", req.taskID),
 			zap.String("session_id", req.sessionID), zap.String("intent", intent.String()), zap.Error(err))
+		if c.sessionOwnsCapacityLocked(req.sessionID, counted) {
+			return c.reserveTurnLocked(req), nil
+		}
 		if intent == turnCapacityOverride {
 			reservation := c.reserveTurnLocked(req)
 			reservation.manualOverride = true
@@ -417,7 +424,7 @@ func (c *sessionCeilingController) turnCapacityAvailableForSession(ctx context.C
 	}
 	counted, err := c.countedRowsLocked(ctx)
 	if err != nil {
-		return false
+		return c.sessionOwnsCapacityLocked(sessionID, counted)
 	}
 	if c.sessionOwnsCapacityLocked(sessionID, counted) {
 		return true

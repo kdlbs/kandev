@@ -13,7 +13,7 @@ import (
 	protocol "github.com/kandev/kandev/pkg/codexappserver"
 )
 
-var replacementProviderVersion = regexp.MustCompile(`(?:^|[/ ])0\.(166|169)\.0(?:[ /(;]|$)`)
+var replacementProviderVersion = regexp.MustCompile(`(?:^|[/ ])0\.(166|169|172)\.0(?:[ /(;]|$)`)
 
 // ProviderMCPReplacementReady requires a persisted, settled native conversation
 // and fresh background evidence. A missing observation cannot authorize a stop.
@@ -135,7 +135,7 @@ func (a *Adapter) RecordedTurnStart(threadID string) (time.Time, bool) {
 func replacementTurnBoundary(turns []protocol.Turn) (time.Time, error) {
 	for _, turn := range turns {
 		switch turn.Status {
-		case "completed", "interrupted", "failed":
+		case childStatusCompleted, "interrupted", "failed":
 		default:
 			return time.Time{}, errors.New("provider conversation has unsettled work")
 		}

@@ -94,19 +94,19 @@ func clarificationRetryKey(ctx context.Context, req mcp.CallToolRequest) string 
 
 func moveTaskEntryOptionsToolOption() mcp.ToolOption {
 	return mcp.WithObject("entry_options",
-		mcp.Description("One-shot overrides applied only when the task enters the target step; they never change durable step configuration and require an actual workflow step change. Rejected when the target step does not start an agent on entry."),
+		mcp.Description("Overrides for one step change. Omit if the target does not start an agent on entry."),
 		mcp.Properties(map[string]any{
 			"reset_context": map[string]any{
 				typeKey:        "boolean",
-				descriptionArg: "Reset the target session's agent context before the step's on_enter actions run.",
+				descriptionArg: "Reset the target session context before on_enter actions.",
 			},
 			instructionsArg: map[string]any{
 				typeKey:        stringType,
-				descriptionArg: "One-time instructions appended to the target step's prompt (never replacing it) for this entry only.",
+				descriptionArg: "Append instructions to the target step prompt for this entry.",
 			},
 			"skip_step_prompt": map[string]any{
 				typeKey:        "boolean",
-				descriptionArg: "Suppress the destination step's configured prompt (and its task-description fallback) for this one entry. With instructions the agent auto-starts a turn carrying only those instructions; without instructions no turn starts and the task lands idle.",
+				descriptionArg: "Skip the step prompt and task-description fallback. Start with instructions alone, or land idle if they are absent.",
 			},
 		}),
 	)
@@ -706,8 +706,9 @@ func (s *Server) listTaskSessionsHandler() server.ToolHandlerFunc {
 		// current_session_id comes from the session this MCP server is bound
 		// to, never from the caller, so "is_current" cannot be spoofed.
 		payload := map[string]interface{}{
-			mcpKeyTaskID:         taskID,
-			"current_session_id": s.sessionID,
+			mcpKeyTaskID:                  taskID,
+			"current_session_id":          s.sessionID,
+			"include_session_incarnation": s.mode == ModeExternal,
 		}
 
 		var result map[string]interface{}
@@ -763,6 +764,9 @@ func buildTaskConversationPayload(req mcp.CallToolRequest, taskID string) map[st
 	copyOptionalStringArg(payload, req, "sort")
 	copyOptionalLimitArg(payload, req)
 	copyOptionalMessageTypesArg(payload, req)
+	if req.GetBool("include_active_turn", false) {
+		payload["include_active_turn"] = true
+	}
 	return payload
 }
 
@@ -822,6 +826,8 @@ func (s *Server) askUserQuestionHandler() server.ToolHandlerFunc {
 		if retryKey := clarificationRetryKey(ctx, req); retryKey != "" {
 			payload[retryKeyArg] = retryKey
 		}
+
+		s.settlePostedMessages(ctx)
 
 		// Use the MCP request context from the agent. This ensures that if the agent's
 		// MCP client times out, we'll detect it and not update the session state.

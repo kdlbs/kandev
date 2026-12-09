@@ -83,9 +83,12 @@ func (s *Service) AdminSetRoleStatus(ctx context.Context, targetID, role, status
 	return updated, nil
 }
 
+// MaxTokenNameBytes bounds both personal and external token names.
+const MaxTokenNameBytes = 255
+
 // MintToken creates a personal access token. Returns the raw token once.
 func (s *Service) MintToken(ctx context.Context, userID, name string, ttlHours int) (*store.APIToken, string, error) {
-	if name == "" {
+	if name == "" || len(name) > MaxTokenNameBytes {
 		return nil, "", ErrValidation
 	}
 	token, prefix, hash, err := GeneratePAT()
@@ -97,6 +100,7 @@ func (s *Service) MintToken(ctx context.Context, userID, name string, ttlHours i
 		Name:      name,
 		Prefix:    prefix,
 		TokenHash: hash,
+		Kind:      store.APITokenKindPersonalAccess,
 	}
 	if ttlHours > 0 {
 		expires := time.Now().UTC().Add(time.Duration(ttlHours) * time.Hour)
@@ -106,11 +110,6 @@ func (s *Service) MintToken(ctx context.Context, userID, name string, ttlHours i
 		return nil, "", err
 	}
 	return record, token, nil
-}
-
-// ListTokens returns the user's PATs.
-func (s *Service) ListTokens(ctx context.Context, userID string) ([]*store.APIToken, error) {
-	return s.store.ListAPITokensByUser(ctx, userID)
 }
 
 // RevokeToken deletes one of the user's PATs.

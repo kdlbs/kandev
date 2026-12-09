@@ -30,10 +30,12 @@ type WorkflowDTO struct {
 	Style string `json:"style,omitempty"`
 	// Source records where the workflow definition came from ("manual" |
 	// "github"); SourcePath is the repo-relative file for synced workflows.
-	Source     string    `json:"source,omitempty"`
-	SourcePath string    `json:"source_path,omitempty"`
-	CreatedAt  time.Time `json:"created_at"`
-	UpdatedAt  time.Time `json:"updated_at"`
+	Source     string `json:"source,omitempty"`
+	SourcePath string `json:"source_path,omitempty"`
+	// AutoApproveForkCI is the workflow-scoped GitHub Actions approval opt-in.
+	AutoApproveForkCI bool      `json:"auto_approve_fork_ci"`
+	CreatedAt         time.Time `json:"created_at"`
+	UpdatedAt         time.Time `json:"updated_at"`
 }
 
 type WorkspaceDTO struct {
@@ -505,6 +507,10 @@ type TaskSessionDTO struct {
 	// the newest message the frontend has marked as read. Used by the
 	// transcript to position the unread ("New") divider.
 	LastReadMessageID string `json:"last_read_message_id,omitempty"`
+	// CopilotManagedPluginsWarningAt is the first committed non-blocking
+	// Copilot managed-plugin refresh warning. Omitted when never observed so a
+	// partial session merge never clears a live value.
+	CopilotManagedPluginsWarningAt *time.Time `json:"copilot_managed_plugins_warning_at,omitempty"`
 	// Usage/cost rollup (docs/specs/task-cost-ledger/spec.md AC-28, AC-29).
 	// Deliberately not on TaskSessionSummaryDTO - the summary projection used
 	// by cross-task views is not widened by this card.
@@ -914,19 +920,20 @@ func FromWorkflow(workflow *models.Workflow) WorkflowDTO {
 	}
 
 	return WorkflowDTO{
-		ID:             workflow.ID,
-		WorkspaceID:    workflow.WorkspaceID,
-		Name:           workflow.Name,
-		Description:    description,
-		Prompt:         prompt,
-		AgentProfileID: workflow.AgentProfileID,
-		SortOrder:      workflow.SortOrder,
-		Hidden:         workflow.Hidden,
-		Style:          workflow.Style,
-		Source:         workflow.Source,
-		SourcePath:     workflow.SourcePath,
-		CreatedAt:      workflow.CreatedAt,
-		UpdatedAt:      workflow.UpdatedAt,
+		ID:                workflow.ID,
+		WorkspaceID:       workflow.WorkspaceID,
+		Name:              workflow.Name,
+		Description:       description,
+		Prompt:            prompt,
+		AgentProfileID:    workflow.AgentProfileID,
+		SortOrder:         workflow.SortOrder,
+		Hidden:            workflow.Hidden,
+		Style:             workflow.Style,
+		Source:            workflow.Source,
+		SourcePath:        workflow.SourcePath,
+		AutoApproveForkCI: workflow.AutoApproveForkCI,
+		CreatedAt:         workflow.CreatedAt,
+		UpdatedAt:         workflow.UpdatedAt,
 	}
 }
 
@@ -1296,7 +1303,7 @@ func FromTaskSessionSummary(session *models.TaskSession) TaskSessionSummaryDTO {
 		AgentWorkspacePath:          agentWorkspacePathPtr(session.AgentWorkspacePath),
 		State:                       session.State,
 		ErrorMessage:                session.ErrorMessage,
-		Metadata:                    session.Metadata,
+		Metadata:                    models.PublicSessionMetadata(session.Metadata),
 		StartedAt:                   session.StartedAt,
 		CompletedAt:                 session.CompletedAt,
 		UpdatedAt:                   session.UpdatedAt,
@@ -1347,7 +1354,7 @@ func FromTaskSession(session *models.TaskSession) TaskSessionDTO {
 		AgentWorkspacePath:          agentWorkspacePathPtr(session.AgentWorkspacePath),
 		State:                       session.State,
 		ErrorMessage:                session.ErrorMessage,
-		Metadata:                    session.Metadata,
+		Metadata:                    models.PublicSessionMetadata(session.Metadata),
 		AgentProfileSnapshot:        session.AgentProfileSnapshot,
 		ExecutorSnapshot:            session.ExecutorSnapshot,
 		EnvironmentSnapshot:         session.EnvironmentSnapshot,
@@ -1358,16 +1365,17 @@ func FromTaskSession(session *models.TaskSession) TaskSessionDTO {
 		AdmittedExecutionGrade:      session.AdmittedExecutionGrade,
 		AdmittedExecutionGradeKnown: session.AdmittedExecutionGradeKnown,
 		// Workflow fields
-		IsPrimary:             session.IsPrimary,
-		IsPassthrough:         session.IsPassthrough,
-		ReviewStatus:          session.ReviewStatus,
-		TaskEnvironmentID:     session.TaskEnvironmentID,
-		SessionRecoveryBlocks: []SessionRecoveryBlockDTO{},
-		LastReadMessageID:     session.LastReadMessageID,
-		CostSubcents:          session.CostSubcents,
-		TokensIn:              session.TokensIn,
-		TokensCachedIn:        session.TokensCachedIn,
-		TokensOut:             session.TokensOut,
+		IsPrimary:                      session.IsPrimary,
+		IsPassthrough:                  session.IsPassthrough,
+		ReviewStatus:                   session.ReviewStatus,
+		TaskEnvironmentID:              session.TaskEnvironmentID,
+		SessionRecoveryBlocks:          []SessionRecoveryBlockDTO{},
+		LastReadMessageID:              session.LastReadMessageID,
+		CopilotManagedPluginsWarningAt: session.CopilotManagedPluginsWarningAt,
+		CostSubcents:                   session.CostSubcents,
+		TokensIn:                       session.TokensIn,
+		TokensCachedIn:                 session.TokensCachedIn,
+		TokensOut:                      session.TokensOut,
 	}
 	if worktrees := session.WorktreesAPI(); len(worktrees) > 0 {
 		result.WorktreeID = session.Worktrees[0].WorktreeID

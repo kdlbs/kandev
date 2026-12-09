@@ -12,6 +12,7 @@ import (
 	"github.com/jmoiron/sqlx"
 
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/common/usagehistory"
 	"github.com/kandev/kandev/internal/db"
 	"github.com/kandev/kandev/internal/task/repository/completion"
 )
@@ -19,10 +20,14 @@ import (
 // Repository provides SQLite-based task storage operations.
 type Repository struct {
 	completionPolicies      []completion.Policy
+	executorBindingGuard    ExecutorBindingGuard
 	db                      *sqlx.DB // writer
 	ro                      *sqlx.DB // reader (read-only pool)
 	ownsDB                  bool
 	log                     *logger.Logger
+	usageHistoryRetainer    usagehistory.Retainer
+	usageHistoryLifecycle   usagehistory.Lifecycle
+	usageHistoryEnabledFlag *bool
 	migrate                 *db.MigrateLogger
 	queuePurgeMu            sync.RWMutex
 	clarificationAdmission  clarificationReadAdmission
@@ -51,6 +56,8 @@ type Repository struct {
 	// ownership cutover. It is separate from the worktree failpoint because the
 	// two migrations can be exercised independently in the same repository.
 	failGitSnapshotCutoverAfter string
+	// failNativeRouteOwnersAfter injects an error after a native route owner migration step.
+	failNativeRouteOwnersAfter string
 	// failConversationJournalCleanupAfter is a test-only failpoint for the
 	// atomic removal of the retired conversation journal. It lets migration
 	// tests prove that a failed cleanup leaves the source tables and legacy

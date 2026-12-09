@@ -11,7 +11,11 @@ import (
 )
 
 // The session guard fences this settlement against a successor dispatch.
-func (s *Service) settleContinuationFailureLocked(ctx context.Context, data watcher.AgentEventData, entry *transientRetryEntry) func(context.Context) {
+func (s *Service) settleContinuationFailureLocked(
+	ctx context.Context,
+	data watcher.AgentEventData,
+	entry *transientRetryEntry,
+) (func(context.Context), bool) {
 	s.resetTransientRetry(data.SessionID)
 	data.RecoveryMode = recoveryModeContinue
 	data.RecoveryDisposition = recoveryDispositionManual
@@ -22,18 +26,33 @@ func (s *Service) settleContinuationFailureLocked(ctx context.Context, data watc
 		data.RecoveryDisposition = recoveryDispositionExhausted
 	}
 	nextState := models.TaskSessionStateWaitingForInput
+	settled := true
 	s.finalizeAutomationRun(ctx, data.TaskID, false, agentFailureMessage(data))
 	if err := s.settleContinuationInterruption(ctx, data); err != nil {
 		nextState = models.TaskSessionStateFailed
+		settled = false
 		s.logger.Warn("failed to persist interrupted continuation", zap.String("session_id", data.SessionID), zap.Error(err))
 	}
-	_ = s.persistLastAgentError(ctx, data)
-	_ = s.createContinuationRecoveryMessage(ctx, data, entry)
+	if err := s.persistLastAgentError(ctx, data); err != nil {
+		settled = false
+		s.logger.Warn("failed to persist interrupted continuation error",
+			zap.String("session_id", data.SessionID), zap.Error(err))
+	}
+	if err := s.createContinuationRecoveryMessage(ctx, data, entry); err != nil {
+		settled = false
+		s.logger.Warn("failed to persist interrupted continuation recovery notice",
+			zap.String("session_id", data.SessionID), zap.Error(err))
+	}
 	s.retireExecutionActivityAndPublish(context.WithoutCancel(ctx), data.TaskID, data.SessionID, data.AgentExecutionID)
-	s.updateTaskSessionState(ctx, data.TaskID, data.SessionID, nextState, data.ErrorMessage, false)
+	updated, _ := s.updateTaskSessionStateWithHook(
+		ctx, data.TaskID, data.SessionID, nextState, data.ErrorMessage, false, nil,
+	)
+	if updated == nil || updated.State != nextState {
+		settled = false
+	}
 	return func(workerCtx context.Context) {
 		s.cleanupAgentExecutionWithReason(workerCtx, data.AgentExecutionID, data.TaskID, data.SessionID, agentruntime.StopReasonRecoverableAgentFailure)
-	}
+	}, settled
 }
 
 func continuationExhaustionEvidence(entry *transientRetryEntry, data watcher.AgentEventData) bool {

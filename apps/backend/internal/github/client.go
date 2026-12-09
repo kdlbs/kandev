@@ -2,9 +2,15 @@ package github
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 )
+
+// ErrForkCIApprovalDeferred means a fork CI approval was proven not to leave
+// Kandev (local admission or a client that could not start). The durable claim
+// can be released so a later eligible sync retries.
+var ErrForkCIApprovalDeferred = errors.New("fork CI approval was not sent")
 
 // RateLimitFetcher exposes the optional initial rate-limit probe supported by
 // authenticated GitHub clients. It is deliberately separate from Client so
@@ -18,6 +24,20 @@ type RateLimitFetcher interface {
 // repository snapshot without widening every GitHub client implementation.
 type RepoRefSHAResolver interface {
 	ResolveRepoRefSHA(ctx context.Context, owner, repo, ref string) (string, error)
+}
+
+// ForkWorkflowRunApprover starts one held GitHub Actions run for a public fork
+// pull request. The mutation names the run ID directly; callers must verify
+// the current PR head and the run attempt immediately before calling it.
+type ForkWorkflowRunApprover interface {
+	ApproveForkWorkflowRun(ctx context.Context, owner, repo string, runID int64) error
+}
+
+// ForkPRHeadLister returns every pull request in a base repository for one
+// fork head branch, across all states. Fork runs can omit their pull-request
+// association, so this complete listing is the conservative ownership check.
+type ForkPRHeadLister interface {
+	ListPRsByHeadAllStates(ctx context.Context, owner, repo, headOwner, headRepo, branch string) ([]*PR, bool, error)
 }
 
 type MergeOutcome string

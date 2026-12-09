@@ -149,6 +149,7 @@ func (m *Manager) ExecuteInferenceProfilePrompt(ctx context.Context, sessionID, 
 	if err != nil {
 		return nil, fmt.Errorf("no execution available for session %s: %w", sessionID, err)
 	}
+	ctx = m.executionSecretContext(ctx, execution)
 	gatewayAuth, providerKeyEnvVar, providerKey, err := m.resolveProviderGatewayAuth(
 		ctx, profile, agentConfig, execution.RuntimeName)
 	if err != nil {
@@ -205,6 +206,11 @@ func (m *Manager) ListInferenceAgents() []InferenceAgentInfo {
 
 // ListInferenceAgentsWithContext returns installed inference agents using the provided context.
 func (m *Manager) ListInferenceAgentsWithContext(ctx context.Context) []InferenceAgentInfo {
+	release, err := m.executionPolicy.Admit("local")
+	if err != nil {
+		return nil
+	}
+	defer release()
 	inferenceAgents := m.registry.ListInferenceAgents()
 	result := make([]InferenceAgentInfo, 0, len(inferenceAgents))
 

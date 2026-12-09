@@ -184,6 +184,7 @@ type UserSettings struct {
 	SavedLayouts                      []SavedLayout                     `json:"saved_layouts"`
 	SidebarViewsByWorkspace           map[string]SidebarWorkspaceState  `json:"sidebar_views_by_workspace"`
 	SidebarLayoutsByWorkspace         map[string]SidebarLayout          `json:"sidebar_layouts_by_workspace"`
+	OfficeTaskFiltersByWorkspace      map[string]OfficeTaskFilters      `json:"office_task_filters_by_workspace"`
 	SidebarWorkspaceVersion           int                               `json:"sidebar_workspace_version"`
 	SidebarViews                      []SidebarView                     `json:"sidebar_views"`
 	SidebarActiveViewID               string                            `json:"sidebar_active_view_id"`

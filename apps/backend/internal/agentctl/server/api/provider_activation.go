@@ -17,6 +17,8 @@ import (
 	p "github.com/kandev/kandev/internal/mcp/profile"
 )
 
+var errProviderActivationCatalogUnavailable = errors.New("replacement provider MCP catalog is unavailable")
+
 func providerActivationHash(req types.ProviderReplacementRequest) string {
 	req.Action = ""
 	req.ExpectedVersion = 0
@@ -43,6 +45,9 @@ func (s *Server) activateProviderReplacement(ctx context.Context, storage *journ
 		return receipt, journal.ErrProviderReplacementConflict
 	}
 	catalog, err := s.verifyProviderActivation(ctx, receipt)
+	if errors.Is(err, errProviderActivationCatalogUnavailable) {
+		return receipt, nil
+	}
 	if err != nil {
 		return s.failProviderActivation(ctx, storage, receipt, "provider_resume_or_catalog_failed")
 	}
@@ -90,7 +95,7 @@ func (s *Server) verifyProviderActivation(ctx context.Context, receipt journal.P
 	}
 	catalog, err := replacement.ProviderMCPCatalog(ctx, receipt.NativeSessionID)
 	if err != nil {
-		return nil, err
+		return nil, errProviderActivationCatalogUnavailable
 	}
 	expected, err := s.mcpServer.BuiltinGenerationCatalog(receipt.TargetScope.BindingID)
 	if err != nil {

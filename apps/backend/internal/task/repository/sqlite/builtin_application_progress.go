@@ -103,7 +103,7 @@ func coalesceBuiltinApplicationTarget(app *models.BuiltinMCPApplication, stage, 
 		reason = ""
 		app.RetryOfOperationID = app.OperationID
 	}
-	if stage == models.BuiltinMCPApplicationApplied && (app.AttemptRevision != app.TargetRevision || app.AttemptSelectionHash != app.SelectionHash) {
+	if stage == models.BuiltinMCPApplicationApplied && (app.AttemptPolicyRevision != app.PolicyRevision || app.AttemptSelectionHash != app.SelectionHash) {
 		stage = models.BuiltinMCPApplicationPending
 	}
 	return stage, reason

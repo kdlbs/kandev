@@ -9,11 +9,15 @@ import (
 	"testing"
 
 	"github.com/kandev/kandev/internal/agentctl/server/shell"
+	"github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/stretchr/testify/require"
 )
 
 // @covers AC-AGENTS-MCP-APPLY-001.6
 func TestMCPProviderReplacementIsolatesWorkspaceEnvironment(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("this fixture requires Unix PTYs; Windows uses ConPTY")
+	}
 	cfg := persistentRestartConfig(t.TempDir())
 	cfg.AgentEnv = append(cfg.AgentEnv, "KANDEV_WORKSPACE_SENTINEL=original")
 	mgr := newRestartManager(t, cfg)
@@ -27,8 +31,11 @@ func TestMCPProviderReplacementIsolatesWorkspaceEnvironment(t *testing.T) {
 	require.NotContains(t, commands, "KANDEV_PROVIDER_SCOPE_SECRET")
 	require.Equal(t, "original", environmentMapFromSlice(mgr.gitEnvironment())["KANDEV_WORKSPACE_SENTINEL"])
 	require.NotContains(t, environmentMapFromSlice(mgr.trackerGitEnvironment()), "KANDEV_PROVIDER_SCOPE_SECRET")
-	terminal, err := mgr.StartTerminalShell("after-config", shell.DefaultConfig(cfg.WorkDir))
+	started, err := mgr.StartTerminalShell(shell.DefaultConfig(cfg.WorkDir), types.ShellTerminalStartRequest{TerminalID: "after-config"})
 	require.NoError(t, err)
+	require.True(t, started.Created)
+	terminal, ok := mgr.ShellManager().Get("after-config")
+	require.True(t, ok)
 	require.Equal(t, "original", terminal.Config().Env["KANDEV_WORKSPACE_SENTINEL"])
 	require.NotContains(t, terminal.Config().Env, "KANDEV_PROVIDER_SCOPE_SECRET")
 	require.Equal(t, "provider-only", environmentMapFromSlice(mgr.agentEnvSnapshot())["KANDEV_PROVIDER_SCOPE_SECRET"])

@@ -12,6 +12,7 @@ import (
 	"go.uber.org/zap"
 
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
+	runtimekind "github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/automation"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
 	taskdto "github.com/kandev/kandev/internal/task/dto"
@@ -228,8 +229,12 @@ type LaunchSessionRequest struct {
 	AutoStart         bool   `json:"auto_start,omitempty"`
 	// Origin is server-owned launch provenance. It is excluded from the wire
 	// request so clients cannot request an automatic capacity policy.
-	Origin       string   `json:"-"`
-	MCPServerIDs []string `json:"mcp_server_ids,omitempty"`
+	Origin string `json:"-"`
+	// AgentRequested distinguishes an explicit MCP task-start request from a
+	// workflow-triggered auto-start. Capacity admission remains automatic; the
+	// flag only controls workflow auto-start eligibility during replay.
+	AgentRequested bool     `json:"-"`
+	MCPServerIDs   []string `json:"mcp_server_ids,omitempty"`
 	// NoAgentLaunch marks a prepare request that must NEVER be upgraded into an
 	// agent launch, even for passthrough profiles (whose prepare would normally
 	// be eagerly upgraded so the PTY exists). It backs the session.ensure
@@ -541,6 +546,9 @@ func (s *Service) dispatchLaunchIntent(
 	req *LaunchSessionRequest,
 	intent SessionIntent,
 ) (*LaunchSessionResponse, error) {
+	if req.ActivationSource == LaunchActivationSourceSessionOpen || req.ActivationSource == LaunchActivationSourceSessionFocus {
+		ctx = runtimekind.WithPassiveSandboxAccess(ctx)
+	}
 	var response *LaunchSessionResponse
 	var err error
 	switch intent {
@@ -951,11 +959,17 @@ func validateFocusActivationIntent(req *LaunchSessionRequest) error {
 func (s *Service) passiveLaunchResponse(
 	ctx context.Context, req *LaunchSessionRequest, intent SessionIntent,
 ) *LaunchSessionResponse {
-	if req == nil || req.ActivationSource != LaunchActivationSourceSessionOpen || s.repo == nil {
+	if req == nil || s.repo == nil {
+		return nil
+	}
+	if req.ActivationSource != LaunchActivationSourceSessionOpen && req.ActivationSource != LaunchActivationSourceSessionFocus {
 		return nil
 	}
 	switch intent {
-	case IntentPrepare, IntentRestoreWorkspace, IntentWorkflowStep:
+	case IntentPrepare, IntentWorkflowStep:
+		return nil
+	}
+	if req.SessionID == "" && intent == IntentRestoreWorkspace {
 		return nil
 	}
 	if req.SessionID == "" {
@@ -976,7 +990,10 @@ func (s *Service) passiveLaunchResponse(
 		}
 	}
 	allowed, reason := s.autoResumeEligibility(ctx, task, session)
-	if allowed {
+	if req.ActivationSource == LaunchActivationSourceSessionFocus && reason != autoResumeBlockedStoppedSandbox {
+		return nil
+	}
+	if allowed || (intent == IntentRestoreWorkspace && reason != autoResumeBlockedStoppedSandbox) {
 		return nil
 	}
 	disposition := activationDispositionSuppressed
@@ -1131,6 +1148,8 @@ func (s *Service) launchStart(ctx context.Context, req *LaunchSessionRequest) (*
 		startTaskOptions{
 			ProfileExplicit:               req.ProfileExplicit,
 			SpawnOrigin:                   req.SpawnOrigin,
+			Origin:                        agentLaunchOrigin(req),
+			AgentRequested:                req.AgentRequested,
 			PreserveWorkflowSourceBinding: req.PreserveWorkflowSourceBinding,
 			MCPServerIDs:                  req.MCPServerIDs,
 			reusePreparedPrimary:          req.reusePreparedPrimary,
@@ -1195,7 +1214,7 @@ func (s *Service) launchStartCreated(ctx context.Context, req *LaunchSessionRequ
 	}
 	autoStart := req.AutoStart || req.ActivationSource == LaunchActivationSourceSessionOpen
 	parkingStamp := s.captureWorkflowParkingStamp(ctx, req.SessionID)
-	options := startCreatedSessionOptions{lifecycleLockHeld: req.QuickChatInitialStart}
+	options := startCreatedSessionOptions{lifecycleLockHeld: req.QuickChatInitialStart, origin: agentLaunchOrigin(req)}
 	if req.Prompt != "" && !req.PromptIsTaskDescription {
 		// The launching caller supplied an explicit instruction, not the
 		// task-description transport used by internals. Select the existing
@@ -1406,6 +1425,16 @@ func launchOriginForActivation(req *LaunchSessionRequest) launchOrigin {
 		return launchOriginAutomatic
 	}
 	return originFromAutoStart(req != nil && req.AutoStart)
+}
+
+// agentLaunchOrigin is the admission origin a server-owned automatic launch
+// (for example an agent's MCP start_agent) carries into startTask or
+// startCreatedSession. Empty keeps their autoStart-derived origin.
+func agentLaunchOrigin(req *LaunchSessionRequest) launchOrigin {
+	if req != nil && req.Origin == string(launchOriginAutomatic) {
+		return launchOriginAutomatic
+	}
+	return ""
 }
 
 func (s *Service) deferredLaunchResponse(

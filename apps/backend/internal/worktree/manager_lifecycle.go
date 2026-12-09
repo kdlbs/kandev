@@ -322,21 +322,24 @@ func (m *Manager) ensureEmptyRemoteBaseline(ctx context.Context, req *CreateRequ
 // may be using this checkout with uncommitted changes.
 func (m *Manager) reuseRequiredWorktree(ctx context.Context, req CreateRequest) (*Worktree, error) {
 	if req.WorktreeID == "" || req.TaskEnvironmentID == "" {
-		return nil, ErrReuseWorktreeUnavailable
+		return nil, permanentReuseRefusal("the required canonical worktree identity is incomplete", nil)
 	}
 	requestedBranchSlug := requestBranchIdentitySlug(req)
 	if (req.BranchSlug != "" || req.BranchIdentitySlug != "") && requestedBranchSlug == "" {
-		return nil, ErrReuseWorktreeUnavailable
+		return nil, permanentReuseRefusal("the requested worktree branch identity is invalid", nil)
 	}
 	wt, err := m.GetByID(ctx, req.WorktreeID)
 	if err != nil {
+		if errors.Is(err, ErrWorktreeNotFound) {
+			return nil, permanentReuseRefusal("the required canonical worktree record no longer exists", err)
+		}
 		return nil, fmt.Errorf("%w: %w", ErrReuseWorktreeUnavailable, err)
 	}
 	if wt == nil || wt.Status != StatusActive ||
 		wt.RepositoryID != req.RepositoryID ||
 		wt.TaskEnvironmentID != req.TaskEnvironmentID ||
 		(requestedBranchSlug != "" && SanitizeBranchSlug(wt.BranchSlug) != requestedBranchSlug) {
-		return nil, ErrReuseWorktreeUnavailable
+		return nil, permanentReuseRefusal("the canonical worktree does not match the required repository or environment", nil)
 	}
 	handle, valid, err := m.openReusableWorktreePath(ctx, wt.Path, wt)
 	if err != nil {
@@ -349,7 +352,7 @@ func (m *Manager) reuseRequiredWorktree(ctx context.Context, req CreateRequest) 
 		if err := m.classifyUnavailableReusableWorktree(ctx, req, wt); err != nil {
 			return nil, err
 		}
-		return nil, ErrReuseWorktreeUnavailable
+		return nil, permanentReuseRefusal("the required checkout is unavailable for reuse", nil)
 	}
 	return wt, nil
 }
@@ -364,8 +367,18 @@ func (m *Manager) classifyUnavailableReusableWorktree(
 	req CreateRequest,
 	wt *Worktree,
 ) error {
-	if wt == nil || wt.Branch == "" || !m.isGitRepo(req.RepositoryPath) {
+	if wt == nil || wt.Branch == "" {
 		return nil
+	}
+	if req.RepositoryPath == "" {
+		return permanentReuseRefusal("the required repository path is empty", nil)
+	}
+	gitDirInfo, err := os.Stat(filepath.Join(req.RepositoryPath, ".git"))
+	if err != nil {
+		return fmt.Errorf("%w: inspect repository Git directory: %w", ErrReuseWorktreeUnavailable, err)
+	}
+	if !gitDirInfo.IsDir() && !gitDirInfo.Mode().IsRegular() {
+		return permanentReuseRefusal("the repository Git directory has an invalid type", nil)
 	}
 	localExists, err := m.branchExists(ctx, req.RepositoryPath, wt.Branch)
 	if err != nil {
@@ -389,7 +402,10 @@ func (m *Manager) classifyUnavailableReusableWorktree(
 	if remoteExists {
 		return nil
 	}
-	return fmt.Errorf("%w: %w", ErrReuseWorktreeUnavailable, &BranchUnrecoverableError{Branch: wt.Branch})
+	return permanentReuseRefusal(
+		"the required worktree branch is no longer available",
+		&BranchUnrecoverableError{Branch: wt.Branch},
+	)
 }
 
 // tryReuseExisting looks for an existing worktree to reuse, recreating it if
@@ -1005,6 +1021,8 @@ func (m *Manager) createInTaskDir(ctx context.Context, req CreateRequest, baseRe
 	}
 
 	if err := m.persistAndCacheWorktree(ctx, wt, req, worktreePath); err != nil {
+		_, statErr := os.Lstat(worktreePath)
+		nestedExclusionCommitted = !errors.Is(statErr, os.ErrNotExist)
 		return nil, err
 	}
 	nestedExclusionCommitted = true
@@ -1073,6 +1091,8 @@ func (m *Manager) createContributionInTaskDir(
 	wt := m.buildWorktreeRecord(worktreeID, req, worktreePath, branchName)
 	wt.BranchOwner = BranchOwnerExternal
 	if err := m.persistAndCacheWorktree(ctx, wt, req, worktreePath); err != nil {
+		_, statErr := os.Lstat(worktreePath)
+		nestedExclusionCommitted = !errors.Is(statErr, os.ErrNotExist)
 		return nil, err
 	}
 	nestedExclusionCommitted = true

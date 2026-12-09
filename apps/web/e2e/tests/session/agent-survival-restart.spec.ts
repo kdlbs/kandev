@@ -566,16 +566,13 @@ test.describe("Agent survival across backend restart", () => {
     test.setTimeout(150_000);
     test.skip(process.platform !== "linux", "requires Linux /proc process environment inspection");
     const releaseSurvival = await backend.useEnv({ KANDEV_FEATURES_AGENT_SURVIVAL: "true" });
-    let releaseReissueDisable = await backend.useEnv({
-      KANDEV_GITHUB_CREDENTIAL_BROKER_DISABLE_REISSUE: "true",
-    });
-    let releaseReissueEnabled: () => Promise<void> = async () => {};
     const turn = survivalTurnGate(backend.tmpDir);
     let repositoryId: string | undefined;
     let sessionId: string | undefined;
     let workspaceCredentialsBaseline: WorkspaceGitCredentialsBaseline | undefined;
 
     try {
+      await backend.restart({ KANDEV_GITHUB_CREDENTIAL_BROKER_DISABLE_REISSUE: "true" });
       workspaceCredentialsBaseline = await captureWorkspaceGitCredentialsBaseline(
         apiClient,
         seedData.workspaceId,
@@ -653,9 +650,7 @@ test.describe("Agent survival across backend restart", () => {
       if (!leaseOnlyProcess) throw new Error("unique managed agentctl child process was not found");
       expect(leaseOnlyProcess.hasReissueCapability).toBe(false);
 
-      await releaseReissueDisable();
-      releaseReissueDisable = async () => undefined;
-      releaseReissueEnabled = await backend.useEnv({
+      await backend.restart({
         KANDEV_GITHUB_CREDENTIAL_BROKER_DISABLE_REISSUE: "false",
       });
       expect(latestGitCredentialReissueSignerSource(backend.logPath)).toBe("installation");
@@ -717,19 +712,22 @@ test.describe("Agent survival across backend restart", () => {
         .poll(
           () => {
             const current = managedAgentctlIdentity(backend.tmpDir, sessionId!);
-            if (current?.executionId !== relaunchedSession.agent_execution_id) return false;
+            if (!current || current.executionId !== relaunchedSession.agent_execution_id)
+              return "execution";
             const controller = agentctlProcessForPort(current.agentctlPort);
-            return controller
-              ? (managedCredentialProcess(controller.pid, sessionId!)?.hasReissueCapability ??
-                  false)
-              : false;
+            if (!controller) return "agentctl listener";
+            const child = managedCredentialProcess(controller.pid, sessionId!);
+            if (!child || child.identity === leaseOnlyProcess.identity) return "fresh mock agent";
+            if (!child.hasLease) return "credential lease";
+            if (!child.hasReissueCapability) return "reissue capability";
+            return "ready";
           },
           {
             timeout: 15_000,
-            message: "fresh managed agentctl child process was not found",
+            message: "waiting for the fresh mock agent and its managed credentials",
           },
         )
-        .toBe(true);
+        .toBe("ready");
       const relaunchedAgentctlProcess = agentctlProcessForPort(relaunchedAgentctl.agentctlPort);
       if (!relaunchedAgentctlProcess)
         throw new Error("restarted session agentctl listener process was not found");
@@ -764,8 +762,6 @@ test.describe("Agent survival across backend restart", () => {
         );
       }
       if (repositoryId) await apiClient.deleteRepository(repositoryId).catch(() => undefined);
-      await releaseReissueEnabled();
-      await releaseReissueDisable();
       await releaseSurvival();
     }
   });

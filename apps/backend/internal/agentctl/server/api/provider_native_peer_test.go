@@ -84,6 +84,10 @@ func TestProviderReplacementNativePeer(t *testing.T) {
 		case "thread/backgroundTerminals/list":
 			result["data"] = []any{}
 		case "mcpServerStatus/list":
+			if string(fault) == "catalog-unavailable" {
+				callErr = errors.New("fixture catalog is temporarily unavailable")
+				break
+			}
 			data := []any{}
 			for name, server := range configured {
 				tools, err := providerPeerCatalog(server.URL, server.Headers)

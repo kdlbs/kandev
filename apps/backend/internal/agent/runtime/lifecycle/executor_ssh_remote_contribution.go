@@ -48,11 +48,13 @@ func (r *SSHExecutor) materializeSSHRemoteContribution(
 	if err != nil {
 		return fmt.Errorf("ssh: prepare remote contribution environment: %w", err)
 	}
-	_, _, runErr := runSSHCommandStdin(ctx, client, command, strings.NewReader(envPayload))
+	stdout, stderr, runErr := runSSHCommandStdin(ctx, client, command, strings.NewReader(envPayload))
 	if runErr != nil {
-		// Git may include a credentialed helper URL in stderr. Keep the error
-		// deliberately generic; provider and credential data never leave the
-		// remote preparation boundary in an error response.
+		// Git may include a credentialed helper URL in stderr. Keep the returned
+		// error deliberately generic, but surface the managed messages through
+		// the existing prepare progress boundary after redaction.
+		r.report(req.OnProgress, "Preparing contribution checkout", PrepareStepFailed,
+			redactSSHScriptOutput(stdout+"\n"+stderr, env))
 		return errors.New("ssh: remote contribution checkout failed")
 	}
 	r.report(req.OnProgress, "Preparing contribution checkout", PrepareStepCompleted, "")
@@ -101,7 +103,7 @@ func rewriteSSHManagedGitCredentialHelpers(env map[string]string, count int, man
 	for index := 0; index < count; index++ {
 		keySuffix := strconv.Itoa(index)
 		key := strings.ToLower(strings.TrimSpace(env["GIT_CONFIG_KEY_"+keySuffix]))
-		if !strings.HasPrefix(key, "credential.https://") || !strings.HasSuffix(key, ".helper") {
+		if !isCredentialHelperConfigKey(key) {
 			continue
 		}
 		valueKey := "GIT_CONFIG_VALUE_" + keySuffix
@@ -112,6 +114,12 @@ func rewriteSSHManagedGitCredentialHelpers(env map[string]string, count int, man
 		env[valueKey] = gitCredentialHelperCommand(agentctlBin)
 	}
 	return found
+}
+
+func isCredentialHelperConfigKey(key string) bool {
+	normalized := strings.ToLower(strings.TrimSpace(key))
+	return (strings.HasPrefix(normalized, "credential.https://") ||
+		strings.HasPrefix(normalized, "credential.http://")) && strings.HasSuffix(normalized, ".helper")
 }
 
 func isManagedSSHGitCredentialHelper(value string) bool {
@@ -138,7 +146,8 @@ func appendSSHGitConfig(env map[string]string, count int, key, value string) int
 func sshRemoteContributionScript(taskDir, targetURL string, binding *models.RemoteContribution) string {
 	remoteName, remoteBranch, remoteRef, refspec, suffix := sshRemoteContributionScriptValues(binding)
 	lines := append(sshRemoteContributionSetupLines(), sshRemoteContributionCheckoutLines()...)
-	return fmt.Sprintf(strings.Join(lines, "\n"), shellQuote(taskDir), shellQuote(targetURL), shellQuote(remoteName), shellQuote(binding.SourceRepository.RemoteURL), shellQuote(binding.BaseBranch), shellQuote(remoteBranch), shellQuote(remoteRef), shellQuote(refspec), shellQuote(binding.HeadSHA), suffix, suffix)
+	script := fmt.Sprintf(strings.Join(lines, "\n"), shellQuote(taskDir), shellQuote(targetURL), shellQuote(remoteName), shellQuote(binding.SourceRepository.RemoteURL), shellQuote(binding.BaseBranch), shellQuote(remoteBranch), shellQuote(remoteRef), shellQuote(refspec), shellQuote(binding.HeadSHA), suffix, suffix)
+	return sshPOSIXObjectFormatHelpers + "\n" + script
 }
 
 func sshRemoteContributionSetupLines() []string {
@@ -153,6 +162,7 @@ func sshRemoteContributionSetupLines() []string {
 		"contribution_ref=%s",
 		"contribution_refspec=%s",
 		"expected_head=%s",
+		"base_ref=\"refs/heads/${base_branch}\"",
 		"if git -C \"$workspace\" rev-parse --git-dir >/dev/null 2>&1; then",
 		"  if configured_url=$(git -C \"$workspace\" config --get remote.origin.url 2>/dev/null); then",
 		"    if [ \"$configured_url\" != \"$target_url\" ]; then",
@@ -163,7 +173,17 @@ func sshRemoteContributionSetupLines() []string {
 		"    git -C \"$workspace\" remote add origin \"$target_url\"",
 		"  fi",
 		"else",
-		"  git init -q \"$workspace\"",
+		"  if kandev_probe_object_format \"$target_url\" \"$base_ref\"; then",
+		"    kandev_init_repository \"$required_object_format\"",
+		"  else",
+		"    kandev_probe_failure_status=$?",
+		"    if [ \"$kandev_probe_failure_status\" -eq 2 ]; then",
+		"      echo 'kandev: target base branch is missing' >&2",
+		"    else",
+		"      echo 'kandev: target base branch is unavailable' >&2",
+		"    fi",
+		"    exit 1",
+		"  fi",
 		"  git -C \"$workspace\" remote add origin \"$target_url\"",
 		"fi",
 		"exclude_file=$(git -C \"$workspace\" rev-parse --git-path info/exclude)",
@@ -171,7 +191,7 @@ func sshRemoteContributionSetupLines() []string {
 		"touch \"$exclude_file\"",
 		"grep -Fqx '/.kandev/' \"$exclude_file\" || printf '%%s\\n' '/.kandev/' >>\"$exclude_file\"",
 		"if ! git -C \"$workspace\" fetch --no-tags origin \"+refs/heads/${base_branch}:refs/remotes/origin/${base_branch}\" >/dev/null 2>&1; then",
-		"  echo 'kandev: target base branch is unavailable' >&2",
+		"  kandev_report_fetch_failure origin \"$base_ref\" 'target base branch' fresh",
 		"  exit 1",
 		"fi",
 		"if configured_url=$(git -C \"$workspace\" config --get \"remote.$contribution_remote.url\" 2>/dev/null); then",
@@ -188,7 +208,7 @@ func sshRemoteContributionSetupLines() []string {
 		"  exit 1",
 		"fi",
 		"if ! git -C \"$workspace\" fetch --no-tags \"$contribution_remote\" \"$contribution_refspec\" >/dev/null 2>&1; then",
-		"  echo 'kandev: contribution source branch is unavailable' >&2",
+		"  kandev_report_fetch_failure \"$contribution_remote\" \"refs/heads/${contribution_branch}\" 'contribution source branch'",
 		"  exit 1",
 		"fi",
 		"actual_head=$(git -C \"$workspace\" rev-parse --verify \"$contribution_ref\" 2>/dev/null || true)",

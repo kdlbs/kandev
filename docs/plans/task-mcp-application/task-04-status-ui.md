@@ -125,3 +125,5 @@ Connections uses the accepted current provider catalog. Removed packages disappe
 Public docs updated: `docs/public/builtin-mcp-packages.md` (how-to) and the timing link in `docs/public/agents-and-profiles.md` (reference). Final browser and validation results are recorded in the plan.
 
 All 86 focused explorer/session tests pass. The 24 existing settings/walkthrough consumer tests pass. Desktop and phone Playwright checks pass after the final catalog-status correction. Full web lint, typecheck, localization, and copy checks pass. The full frontend suite completes with 3381 passing files and three failures in one unchanged Docker-dependent Git fixture; the host has no Docker executable. Baseline details and exact totals are recorded in the plan.
+
+PR review remediation keeps same-owner saved status after a read failure and marks provider tools unavailable. A first-load error also prevents historical tools from appearing active. Retry request state lives in the session-domain hook; the component renders its result. The 111 focused explorer/session and consumer tests pass. Fresh browser and current-PR-head evidence are tracked in the delivery run.

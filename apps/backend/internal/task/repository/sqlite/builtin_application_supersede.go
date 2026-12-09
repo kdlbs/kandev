@@ -22,7 +22,7 @@ func (r *Repository) SupersedeBuiltinMCPApplication(ctx context.Context, session
 	}
 	// Pending rows have no reserved source execution yet.
 	var raw string
-	if err := tx.QueryRowContext(ctx, tx.Rebind(`SELECT COALESCE(er.metadata,'{}') FROM executors_running er JOIN task_sessions s ON s.id=er.session_id AND s.task_id=er.task_id JOIN tasks t ON t.id=s.task_id WHERE er.session_id=? AND er.agent_execution_id=? AND er.status='running' AND s.state='WAITING_FOR_INPUT' AND t.archived_at IS NULL`), sessionID, executionID).Scan(&raw); err != nil {
+	if err := tx.QueryRowContext(ctx, tx.Rebind(`SELECT COALESCE(er.metadata,'{}') FROM executors_running er JOIN task_sessions s ON s.id=er.session_id AND s.task_id=er.task_id JOIN tasks t ON t.id=s.task_id WHERE er.session_id=? AND er.agent_execution_id=? AND er.status IN ('ready','running') AND s.state='WAITING_FOR_INPUT' AND t.archived_at IS NULL`), sessionID, executionID).Scan(&raw); err != nil {
 		return false, err
 	}
 	metadata := map[string]any{}

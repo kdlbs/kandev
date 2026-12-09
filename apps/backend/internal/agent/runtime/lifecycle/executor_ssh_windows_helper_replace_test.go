@@ -37,12 +37,6 @@ func newWindowsHelperHost(t *testing.T) *windowsHelperHost {
 			return sshFail("expected the PowerShell loader, got: " + command)
 		case strings.Contains(script, "$env:USERPROFILE"):
 			return sshOut(`C:\Users\Kandev User`)
-		case strings.Contains(script, "ReadAllText"):
-			data, err := os.ReadFile(filepath.Join(binDir, "agentctl.exe.sha256"))
-			if err != nil {
-				return sshOK
-			}
-			return sshOut(strings.TrimSpace(string(data)))
 		default:
 			return sshOK
 		}
@@ -55,14 +49,10 @@ func newWindowsHelperHost(t *testing.T) *windowsHelperHost {
 func (h *windowsHelperHost) install(t *testing.T, data []byte, running bool) {
 	t.Helper()
 	bin := filepath.Join(h.binDir, "agentctl.exe")
-	sum := sha256.Sum256(data)
 	if err := os.MkdirAll(h.binDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(bin, data, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(bin+".sha256", []byte(hex.EncodeToString(sum[:])+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	h.fs.mu.Lock()
@@ -70,98 +60,97 @@ func (h *windowsHelperHost) install(t *testing.T, data []byte, running bool) {
 	h.fs.mu.Unlock()
 }
 
-func (h *windowsHelperHost) entries(t *testing.T, contains string) map[string]string {
-	t.Helper()
-	found := map[string]string{}
-	dirEntries, err := os.ReadDir(h.binDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, entry := range dirEntries {
-		if strings.Contains(entry.Name(), contains) {
-			data, _ := os.ReadFile(filepath.Join(h.binDir, entry.Name()))
-			found[entry.Name()] = string(data)
-		}
-	}
-	return found
-}
-
-func (h *windowsHelperHost) ensure(t *testing.T, data []byte) error {
+func (h *windowsHelperHost) ensure(t *testing.T, data []byte) (string, error) {
 	t.Helper()
 	if err := os.WriteFile(h.helper, data, 0o755); err != nil {
-		t.Fatal(err)
+		return "", err
 	}
-	_, err := ensureAgentctlOnHost(context.Background(), h.server.dial(t), NewAgentctlResolver(newTestLogger()),
+	return ensureAgentctlOnHost(context.Background(), h.server.dial(t), NewAgentctlResolver(newTestLogger()),
 		SSHRemotePlatform{GOOS: "windows", GOARCH: "amd64"}, newTestLogger())
-	return err
 }
 
 // @covers AC-EXECUTORS-SSH-WINDOWS-001.6
-func TestSSHWindowsReplacesRunningHelperByRenamingAside(t *testing.T) {
+func TestSSHWindowsHelperUpgradeKeepsRunningImageAtItsPath(t *testing.T) {
 	host := newWindowsHelperHost(t)
 	host.install(t, []byte("MZ-v1"), true)
 
-	if err := host.ensure(t, []byte("MZ-v2")); err != nil {
+	v2 := []byte("MZ-v2")
+	v2Sum := sha256.Sum256(v2)
+	v2Path, err := host.ensure(t, v2)
+	if err != nil {
 		t.Fatalf("replacing a running helper: %v", err)
 	}
-	if got := host.entries(t, "agentctl.exe")["agentctl.exe"]; got != "MZ-v2" {
-		t.Fatalf("agentctl.exe = %q, want MZ-v2", got)
+	wantV2Path := joinWindowsRemotePath(`C:\Users\Kandev User\.kandev\bin`, hex.EncodeToString(v2Sum[:]), "agentctl.exe")
+	if !strings.EqualFold(v2Path, wantV2Path) {
+		t.Fatalf("versioned helper path = %q, want %q", v2Path, wantV2Path)
 	}
-	aside := host.entries(t, "agentctl.exe.old-")
-	if len(aside) != 1 {
-		t.Fatalf("aside files = %v, want the running v1 image kept once", aside)
+	if got, err := os.ReadFile(filepath.Join(host.binDir, "agentctl.exe")); err != nil || string(got) != "MZ-v1" {
+		t.Fatalf("running agentctl.exe = %q, %v; want the unchanged MZ-v1 image", got, err)
 	}
-	for _, data := range aside {
-		if data != "MZ-v1" {
-			t.Fatalf("aside file holds %q, want MZ-v1", data)
-		}
-	}
-	sum := sha256.Sum256([]byte("MZ-v2"))
-	if got := strings.TrimSpace(host.entries(t, ".sha256")["agentctl.exe.sha256"]); got != hex.EncodeToString(sum[:]) {
-		t.Fatalf("sidecar = %q, want the v2 digest", got)
-	}
-	if tmp := host.entries(t, ".tmp."); len(tmp) != 0 {
-		t.Fatalf("temporary upload files remain: %v", tmp)
+	if got, err := os.ReadFile(filepath.Join(host.binDir, hex.EncodeToString(v2Sum[:]), "agentctl.exe")); err != nil || string(got) != string(v2) {
+		t.Fatalf("new helper = %q, %v; want MZ-v2", got, err)
 	}
 
-	// The v1 process exits and v2 starts running. The next replacement removes
-	// the stale v1 image and keeps the running v2 image aside.
-	host.fs.mu.Lock()
-	for name := range host.fs.inUse {
-		delete(host.fs.inUse, name)
+	// A later version gets its own path and leaves both earlier images intact.
+	v3 := []byte("MZ-v3")
+	v3Sum := sha256.Sum256(v3)
+	if _, err := host.ensure(t, v3); err != nil {
+		t.Fatalf("second upgrade: %v", err)
 	}
-	host.fs.inUse[filepath.Join(host.binDir, "agentctl.exe")] = true
-	host.fs.mu.Unlock()
-	if err := host.ensure(t, []byte("MZ-v3")); err != nil {
-		t.Fatalf("second replacement: %v", err)
-	}
-	aside = host.entries(t, "agentctl.exe.old-")
-	if len(aside) != 1 {
-		t.Fatalf("aside files after second replacement = %v, want only the running v2 image", aside)
-	}
-	for _, data := range aside {
-		if data != "MZ-v2" {
-			t.Fatalf("aside file holds %q, want MZ-v2", data)
+	for _, version := range []struct {
+		sum  [32]byte
+		data []byte
+	}{{v2Sum, v2}, {v3Sum, v3}} {
+		got, err := os.ReadFile(filepath.Join(host.binDir, hex.EncodeToString(version.sum[:]), "agentctl.exe"))
+		if err != nil || string(got) != string(version.data) {
+			t.Fatalf("versioned helper %x = %q, %v; want %q", version.sum, got, err, version.data)
 		}
+	}
+	if aside, _ := filepath.Glob(filepath.Join(host.binDir, "agentctl.exe.old-*")); len(aside) != 0 {
+		t.Fatalf("helper upgrade created aside files: %v", aside)
 	}
 }
 
 // @covers AC-EXECUTORS-SSH-WINDOWS-001.6
-func TestSSHWindowsHelperReplacementRestoresPreviousOnFailure(t *testing.T) {
+func TestSSHWindowsHelperUpgradeRepairsEmptyVersionedImage(t *testing.T) {
+	host := newWindowsHelperHost(t)
+	data := []byte("MZ-v1")
+	sum := sha256.Sum256(data)
+	versionDir := filepath.Join(host.binDir, hex.EncodeToString(sum[:]))
+	if err := os.MkdirAll(versionDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(versionDir, "agentctl.exe"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := host.ensure(t, data); err != nil {
+		t.Fatalf("repairing an empty versioned helper: %v", err)
+	}
+	got, err := os.ReadFile(filepath.Join(versionDir, "agentctl.exe"))
+	if err != nil || string(got) != string(data) {
+		t.Fatalf("versioned helper = %q, %v; want %q", got, err, data)
+	}
+}
+
+// @covers AC-EXECUTORS-SSH-WINDOWS-001.6
+func TestSSHWindowsHelperUpgradeFailurePreservesPreviousImage(t *testing.T) {
 	host := newWindowsHelperHost(t)
 	host.install(t, []byte("MZ-v1"), true)
 	host.fs.failTempRename = true
 
-	if err := host.ensure(t, []byte("MZ-v2")); err == nil {
+	v2 := []byte("MZ-v2")
+	v2Sum := sha256.Sum256(v2)
+	if _, err := host.ensure(t, v2); err == nil {
 		t.Fatal("expected the failed final rename to fail the upload")
 	}
-	if got := host.entries(t, "agentctl.exe")["agentctl.exe"]; got != "MZ-v1" {
-		t.Fatalf("agentctl.exe = %q after a failed replacement, want the restored MZ-v1", got)
+	if got, err := os.ReadFile(filepath.Join(host.binDir, "agentctl.exe")); err != nil || string(got) != "MZ-v1" {
+		t.Fatalf("agentctl.exe = %q, %v after a failed upgrade; want unchanged MZ-v1", got, err)
 	}
-	if aside := host.entries(t, ".old-"); len(aside) != 0 {
-		t.Fatalf("aside files remain after restore: %v", aside)
+	if _, err := os.Stat(filepath.Join(host.binDir, hex.EncodeToString(v2Sum[:]), "agentctl.exe")); !os.IsNotExist(err) {
+		t.Fatalf("failed upgrade left a helper at the new path: %v", err)
 	}
-	if tmp := host.entries(t, ".tmp."); len(tmp) != 0 {
+	if tmp, _ := filepath.Glob(filepath.Join(host.binDir, hex.EncodeToString(v2Sum[:]), "agentctl.exe.tmp.*")); len(tmp) != 0 {
 		t.Fatalf("temporary upload files remain: %v", tmp)
 	}
 }

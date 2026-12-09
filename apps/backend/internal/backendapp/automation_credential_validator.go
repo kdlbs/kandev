@@ -68,6 +68,11 @@ func (v lifecycleAutomationCredentialValidator) ValidateAutomationCredentials(
 			SourceUpdatedAt: choice.SourceUpdatedAt, State: string(choice.State),
 		}
 		if choice.Kind == automation.CredentialChoiceWorkspace {
+			// A Shared secret available through the current use policy has no
+			// grant row; the lifecycle resolver checks the creator instead.
+			if choice.State == automation.CredentialChoiceSharedAvailable {
+				continue
+			}
 			if v.service == nil {
 				return automation.ErrCredentialStorageUnavailable
 			}
@@ -83,8 +88,18 @@ func (v lifecycleAutomationCredentialValidator) ValidateAutomationCredentials(
 		}
 		bindings = append(bindings, binding)
 	}
+	target, bound := automation.CredentialTargetFromContext(ctx)
+	if !bound && a.ContinuationPolicy == automation.ContinuationPolicyReuseThread {
+		target.TaskID = a.ContinuationTaskID
+	}
+	var definitionIDs []string
+	// Normal-task templates seed new tasks; an existing target owns its choices.
+	if a.MCPSelection != nil && (a.TaskMode != automation.TaskModeNormalTask || target.TaskID == "") {
+		definitionIDs = append([]string(nil), a.MCPSelection.DefinitionIDs...)
+	}
 	err = v.manager.ValidateAutomationCredentialEnvironment(ctx, agentruntime.AutomationCredentialRequest{
 		AutomationID: a.ID, WorkspaceID: a.WorkspaceID, AgentProfileID: a.AgentProfileID,
+		AutomationRevision: a.MCPSelectionRevision, MCPDefinitionIDs: definitionIDs, TaskID: target.TaskID, SessionID: target.SessionID,
 		ExecutorProfileID: a.ExecutorProfileID, RepositoryIDs: repositoryIDs, CredentialBindings: bindings,
 	})
 	if err == nil {

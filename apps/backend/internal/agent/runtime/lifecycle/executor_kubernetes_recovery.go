@@ -3,6 +3,8 @@ package lifecycle
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io/fs"
 	"strconv"
 	"strings"
 	"sync"
@@ -11,8 +13,11 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
 	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
+	"github.com/kandev/kandev/internal/agent/remoteauth"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentruntime"
+	"github.com/kandev/kandev/internal/executors/authmode"
+	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -50,12 +55,15 @@ func (r *KubernetesExecutor) recoverKubernetesRecord(
 	}
 	attemptCtx, cancel := context.WithTimeout(parent, remoteRecoveryAttemptTimeout)
 	defer cancel()
+	if err := r.restoreKubernetesRecoveryEnvironment(attemptCtx, req); err != nil {
+		return nil, RecoveryOutcomeUnknown
+	}
 
 	target, outcome := r.prepareKubernetesRecoveryTarget(attemptCtx, req)
 	if outcome != "" {
 		return nil, outcome
 	}
-	controlForward, control, outcome := r.openKubernetesRecoveryControl(attemptCtx, target)
+	controlForward, control, outcome := r.openKubernetesRecoveryControl(attemptCtx, req, target)
 	if outcome != "" {
 		return nil, outcome
 	}
@@ -63,7 +71,7 @@ func (r *KubernetesExecutor) recoverKubernetesRecord(
 		control.Close()
 		_ = controlForward.Close()
 	}()
-	instanceInfo, token, outcome := recoverKubernetesControlInstance(
+	instanceInfo, token, outcome := r.recoverKubernetesControlInstance(
 		attemptCtx, control, req, record, target.recorded,
 	)
 	if outcome != "" {
@@ -125,14 +133,11 @@ func (r *KubernetesExecutor) prepareKubernetesRecoveryTarget(
 	if err != nil {
 		return nil, RecoveryOutcomeUnknown
 	}
-	pod, err := runtime.resources.GetPod(ctx, recorded.namespace, recorded.podName)
+	pod, err := currentKubernetesControlPod(ctx, runtime, req.Metadata, recorded, identity)
 	if err != nil {
 		if apierrors.IsNotFound(err) {
 			return nil, RecoveryOutcomeNoMatchingInstance
 		}
-		return nil, RecoveryOutcomeUnknown
-	}
-	if err := verifyRecordedPod(pod, recorded.namespace, recorded.podName, recorded.podUID, identity); err != nil {
 		return nil, RecoveryOutcomeUnknown
 	}
 	if err := verifyKubernetesRecordedPVC(ctx, runtime.resources, recorded, identity); err != nil {
@@ -149,8 +154,28 @@ func (r *KubernetesExecutor) prepareKubernetesRecoveryTarget(
 
 func (r *KubernetesExecutor) openKubernetesRecoveryControl(
 	ctx context.Context,
+	req *ExecutorCreateRequest,
 	target *kubernetesRecoveryTarget,
 ) (kubeexecutor.PortForwardSession, *agentctl.ControlClient, RecoveryCandidateOutcome) {
+	restarted := kubernetesMainContainerRestartCount(target.pod, target.recorded.mainContainer) !=
+		target.recorded.mainContainerRestartCount
+	if !restarted {
+		restarted = r.kubernetesWorkerWaitingForAuthVolume(ctx, target.runtime, target.pod, target.recorded.mainContainer)
+	}
+	if restarted {
+		uploader := kubernetesPodFileUploader{streams: target.runtime.streams, pod: target.pod, container: target.recorded.mainContainer}
+		_, fileErr := uploader.ReadFile(ctx, kubernetesAuthEnvPath)
+		if fileErr != nil && !errors.Is(fileErr, fs.ErrNotExist) {
+			return nil, nil, RecoveryOutcomeUnknown
+		}
+		if errors.Is(fileErr, fs.ErrNotExist) {
+			if err := r.restoreKubernetesAuthVolume(
+				ctx, target.runtime, req, target.pod, target.recorded.mainContainer,
+			); err != nil {
+				return nil, nil, RecoveryOutcomeUnknown
+			}
+		}
+	}
 	forward, control, err := r.connectHealthyKubernetesControl(ctx, target.runtime, target.pod)
 	if err != nil {
 		return nil, nil, RecoveryOutcomeUnknown
@@ -276,7 +301,7 @@ func (r *KubernetesExecutor) refreshKubernetesRecoveredClient(
 	if req.BootstrapNonce == "" || token != req.AuthToken {
 		return client, token, false
 	}
-	if _, err := refreshKubernetesRecoveryToken(ctx, control, req, record, target.recorded); err != nil {
+	if _, err := r.refreshKubernetesRecoveryToken(ctx, control, req, record, target.recorded); err != nil {
 		return client, token, false
 	}
 	token = control.AuthToken()
@@ -294,15 +319,67 @@ func kubernetesRecoveryRequest(record *models.ExecutorRunning) (*ExecutorCreateR
 	}
 	metadata := cloneKubernetesMetadata(record.Metadata)
 	metadata[models.MetaKeyExecutorID] = record.ExecutorID
+	mode, _ := authmode.Parse(getMetadataString(metadata, MetadataKeyAgentAuthMode))
+	explicit, _ := metadata[MetadataKeyAgentAuthModeExplicit].(bool)
+	intent := restoreLLMProxyIntent(metadata)
+	providerKeys := []string(nil)
+	if intent != nil || mode == authmode.Executor {
+		providerKeys = remoteauth.DefaultProviderEnvKeys()
+	}
 	return &ExecutorCreateRequest{
 		InstanceID: record.AgentExecutionID, TaskID: record.TaskID, SessionID: record.SessionID,
 		TaskEnvironmentID: getMetadataString(metadata, MetadataKeyKubernetesResourceEnvironmentID),
 		AuthToken:         record.TransientAuthToken, BootstrapNonce: record.TransientBootstrapNonce,
-		Metadata: metadata, Env: make(map[string]string),
+		AgentAuthMode: mode, AgentAuthModeExplicit: explicit,
+		AgentProviderEnvKeys: providerKeys,
+		LLMProxy:             intent,
+		Metadata:             metadata, Env: make(map[string]string),
 	}, true
 }
 
-func recoverKubernetesControlInstance(
+func (r *KubernetesExecutor) restoreKubernetesRecoveryEnvironment(
+	ctx context.Context,
+	req *ExecutorCreateRequest,
+) error {
+	preparedAgent := false
+	for metadataKey, rawID := range req.Metadata {
+		if !strings.HasPrefix(metadataKey, "env_secret_id_") || IsRuntimeSecretMetadataKey(metadataKey) {
+			continue
+		}
+		envKey := strings.TrimPrefix(metadataKey, "env_secret_id_")
+		secretID, ok := rawID.(string)
+		if !ok || strings.TrimSpace(secretID) == "" || secrets.IsInternalID(secretID) || !kubernetesEnvironmentKey.MatchString(envKey) ||
+			isKubernetesOwnedControlEnvironmentKey(envKey) {
+			continue
+		}
+		if secrets.IsOrgSecretID(secretID) && suppressDirectProviderCredentials(req) {
+			if !preparedAgent && r.recoveryAgent != nil {
+				var err error
+				req.AgentConfig, err = r.recoveryAgent(ctx, req.SessionID)
+				if err != nil {
+					return err
+				}
+				req.AgentProviderEnvKeys = mergeEnvironmentKeys(req.AgentProviderEnvKeys, remoteauth.ProviderEnvKeys(req.AgentConfig))
+				preparedAgent = true
+			}
+			providerKeys := providerKeySet(agentProviderEnvKeysForChild(req))
+			if _, provider := providerKeys[envKey]; provider || matchesPrefix(envKey, agentProviderEnvKeyPrefixesForChild(req)) {
+				continue
+			}
+		}
+		value, err := r.revealKubernetesRecoverySecret(ctx, req, envKey, secretID)
+		if errors.Is(err, secrets.ErrNotFound) && !secrets.IsOrgSecretID(secretID) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("reveal Kubernetes recovery environment variable %q: %w", envKey, err)
+		}
+		req.Env[envKey] = value
+	}
+	return nil
+}
+
+func (r *KubernetesExecutor) recoverKubernetesControlInstance(
 	ctx context.Context,
 	control *agentctl.ControlClient,
 	req *ExecutorCreateRequest,
@@ -315,16 +392,15 @@ func recoverKubernetesControlInstance(
 			return nil, "", RecoveryOutcomeUnknown
 		}
 		var err error
-		token, err = control.Handshake(ctx, req.BootstrapNonce)
+		token, err = r.handshakeAndPersistKubernetesControlToken(ctx, control, req)
 		if err != nil {
 			return nil, "", RecoveryOutcomeUnknown
 		}
-		control.SetAuthToken(token)
 	}
 	control.SetAuthToken(token)
 	info, err := control.GetInstance(ctx, recorded.agentctlInstanceID)
 	if err != nil && isAgentctlAuthError(err) && req.BootstrapNonce != "" && token == req.AuthToken {
-		if info, err = refreshKubernetesRecoveryToken(ctx, control, req, record, recorded); err == nil {
+		if info, err = r.refreshKubernetesRecoveryToken(ctx, control, req, record, recorded); err == nil {
 			token = control.AuthToken()
 		}
 	}
@@ -340,18 +416,17 @@ func recoverKubernetesControlInstance(
 	return info, token, ""
 }
 
-func refreshKubernetesRecoveryToken(
+func (r *KubernetesExecutor) refreshKubernetesRecoveryToken(
 	ctx context.Context,
 	control *agentctl.ControlClient,
 	req *ExecutorCreateRequest,
 	record *models.ExecutorRunning,
 	recorded kubernetesRecordedState,
 ) (*agentctl.InstanceInfo, error) {
-	token, err := control.Handshake(ctx, req.BootstrapNonce)
+	_, err := r.handshakeAndPersistKubernetesControlToken(ctx, control, req)
 	if err != nil {
 		return nil, err
 	}
-	control.SetAuthToken(token)
 	info, err := control.GetInstance(ctx, recorded.agentctlInstanceID)
 	if err != nil {
 		return nil, err
@@ -369,6 +444,7 @@ func validKubernetesRecoveredInstance(
 ) bool {
 	return info != nil && info.ID == recorded.agentctlInstanceID &&
 		info.SessionID == record.SessionID && info.TaskID == record.TaskID &&
+		info.ScopedInstanceAuth == kubernetesUsesScopedInstanceAuth(record.Metadata) &&
 		info.WorkspacePath == kubernetesWorkspacePath && info.Port == recorded.remotePort
 }
 

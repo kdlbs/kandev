@@ -69,6 +69,9 @@ func (s *Service) prepareBuiltinMCPApplication(ctx context.Context, repo builtin
 			return false, err
 		}
 	}
+	if status.Phase == types.ProviderReplacementPhaseReleased {
+		return releaseBuiltinMCPPreparation(ctx, repo, control, app, status)
+	}
 	if status.Phase != types.ProviderReplacementPhasePrepared {
 		return false, nil
 	}
@@ -87,16 +90,20 @@ func (s *Service) prepareBuiltinMCPApplication(ctx context.Context, repo builtin
 	if advanced || err != nil {
 		return advanced, err
 	}
-	_, releaseErr := control.Command(ctx, types.ProviderReplacementRequest{Action: types.ProviderReplacementActionRelease, OperationID: app.OperationID, Source: status.Source, ExpectedVersion: status.Version})
-	if releaseErr != nil {
-		return false, releaseErr
-	}
-	control.OpenEffects()
-	fresh, err := repo.GetBuiltinMCPApplication(ctx, app.SessionID)
-	if err != nil || fresh == nil {
+	return releaseBuiltinMCPPreparation(ctx, repo, control, app, status)
+}
+
+func releaseBuiltinMCPPreparation(ctx context.Context, repo builtinApplicationRepository, control agentruntime.ProviderMCPControl, app *models.BuiltinMCPApplication, status types.ProviderReplacementStatus) (bool, error) {
+	_, err := control.Command(ctx, types.ProviderReplacementRequest{Action: types.ProviderReplacementActionRelease, OperationID: app.OperationID, Source: status.Source, ExpectedVersion: status.Version})
+	if err != nil {
 		return false, err
 	}
-	return repo.AdvanceBuiltinMCPApplication(ctx, fresh, models.BuiltinMCPApplicationPending, "")
+	fresh, err := repo.GetBuiltinMCPApplication(ctx, app.SessionID)
+	if err != nil || fresh == nil || fresh.OperationID != app.OperationID || fresh.Stage != models.BuiltinMCPApplicationPreparing {
+		return false, err
+	}
+	control.OpenEffects()
+	return repo.AdvanceBuiltinMCPApplication(ctx, fresh, models.BuiltinMCPApplicationPending, "waiting_for_safe_boundary")
 }
 
 func (s *Service) retireBuiltinMCPApplication(ctx context.Context, repo builtinApplicationRepository, control agentruntime.ProviderMCPControl, app *models.BuiltinMCPApplication, session *models.TaskSession, running *models.ExecutorRunning, status types.ProviderReplacementStatus) (bool, error) {
@@ -260,6 +267,11 @@ func (s *Service) reconcileBuiltinMCPApplicationAttempt(ctx context.Context, rep
 		return false, nil
 	}
 
+	var err error
+	ctx, err = s.builtinApplicationActor(ctx, app)
+	if err != nil {
+		return false, err
+	}
 	expired := builtinApplicationDeadlineExpired(app)
 	status, err := control.Status(ctx, app.OperationID)
 	if expired && !builtinApplicationAcceptanceConfirmed(app, status, err) {

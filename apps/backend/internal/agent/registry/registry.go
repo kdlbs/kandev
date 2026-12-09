@@ -14,6 +14,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/managedruntime"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/executors/policy"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
@@ -30,10 +31,11 @@ type (
 
 // Registry manages agent configurations
 type Registry struct {
-	agents map[string]agents.Agent
-	loaded bool
-	mu     sync.RWMutex
-	logger *logger.Logger
+	executionPolicy *policy.Policy
+	agents          map[string]agents.Agent
+	loaded          bool
+	mu              sync.RWMutex
+	logger          *logger.Logger
 	// managedRuntimeSelections supplies exact versions to host-local provider
 	// recovery probes. It is wired after the settings store is available.
 	managedRuntimeSelections managedruntime.SelectionReader
@@ -106,6 +108,7 @@ func (r *Registry) LoadDefaults(codexAppServerEnabled ...bool) {
 		agents.NewHermesACP(),
 		agents.NewGooseACP(),
 		agents.NewMuseACP(),
+		agents.NewFreeHandACP(),
 		agents.NewAntigravityACP(),
 		agents.NewMockAgent(),
 	}
@@ -394,4 +397,8 @@ func ToAPIType(ag agents.Agent) *v1.AgentType {
 		CreatedAt:       time.Now(),
 		UpdatedAt:       time.Now(),
 	}
+}
+
+func (r *Registry) SetExecutionPolicy(p *policy.Policy) {
+	r.executionPolicy = p
 }

@@ -3,11 +3,13 @@ package service_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	runsmodels "github.com/kandev/kandev/internal/runs/models"
 
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
+	officemodels "github.com/kandev/kandev/internal/office/models"
 	"github.com/kandev/kandev/internal/office/service"
 )
 
@@ -41,14 +43,28 @@ func TestRunLifecycle_StepCompleteEventsEmitted(t *testing.T) {
 	if err != nil || run == nil {
 		t.Fatalf("claim run: %v (run=%v)", err, run)
 	}
+	runSession := &officemodels.RunSession{
+		ID: "run-session-lifecycle-1", WorkspaceID: "ws-1", AgentProfileID: "worker-1",
+		RunID: run.ID, Attempt: 1, State: officemodels.RunSessionStateRunning,
+		ExecutionID: "execution-lifecycle-1", CreatedAt: time.Now().UTC(), Version: 1,
+	}
+	reserved, err := svc.RepoForTest().ReserveRunSession(ctx, runSession)
+	if err != nil || !reserved {
+		t.Fatalf("reserve run session: reserved=%v err=%v", reserved, err)
+	}
 
 	// Two agent turns → two step events.
 	for i, body := range []string{"first turn", "second turn"} {
-		event := bus.NewEvent(events.AgentTurnMessageSaved, "test", map[string]string{
-			"task_id":    taskID,
-			"session_id": "sess-1",
-			"agent_text": body,
-			"agent_id":   "worker-1",
+		event := bus.NewEvent(events.AgentTurnMessageSaved, "test", map[string]interface{}{
+			"task_id":            taskID,
+			"session_id":         "sess-1",
+			"agent_text":         body,
+			"agent_id":           "worker-1",
+			"agent_profile_id":   "worker-1",
+			"agent_execution_id": runSession.ExecutionID,
+			"run_id":             run.ID,
+			"run_session_id":     runSession.ID,
+			"run_attempt":        runSession.Attempt,
 		})
 		if pErr := eb.Publish(ctx, events.AgentTurnMessageSaved, event); pErr != nil {
 			t.Fatalf("publish turn %d: %v", i, pErr)
@@ -122,6 +138,98 @@ func TestRunLifecycle_StepCompleteEventsEmitted(t *testing.T) {
 	}
 	if len(tasks) != 1 || tasks[0] != taskID {
 		t.Fatalf("tasks_touched = %v, want [%s]", tasks, taskID)
+	}
+}
+
+func TestRunLifecycle_DelayedTurnFromAnotherRunDoesNotAttachToCurrentClaim(t *testing.T) {
+	svc, eb := newTestServiceWithBus(t)
+	ctx := context.Background()
+
+	createTestAgent(t, svc, "ws-1", "worker-1")
+	taskID := createOfficeTask(t, svc, "ws-1", "worker-1")
+	if _, err := svc.QueueRun(ctx, "worker-1", service.RunReasonTaskComment,
+		`{"task_id":"`+taskID+`"}`, "lifecycle-current"); err != nil {
+		t.Fatalf("queue current run: %v", err)
+	}
+	currentRun, err := svc.ClaimNextRun(ctx)
+	if err != nil || currentRun == nil {
+		t.Fatalf("claim current run: %v (run=%v)", err, currentRun)
+	}
+
+	lateTurn := bus.NewEvent(events.AgentTurnMessageSaved, "test", map[string]interface{}{
+		"task_id":            taskID,
+		"session_id":         "sess-1",
+		"agent_text":         "A delayed response from an earlier run.",
+		"agent_profile_id":   "worker-1",
+		"agent_execution_id": "old-execution",
+		"run_id":             "old-run",
+		"run_session_id":     "old-run-session",
+		"run_attempt":        1,
+	})
+	if err := eb.Publish(ctx, events.AgentTurnMessageSaved, lateTurn); err != nil {
+		t.Fatalf("publish delayed turn: %v", err)
+	}
+
+	rowEvents, err := listRunEvents(t, svc, currentRun.ID)
+	if err != nil {
+		t.Fatalf("list current run events: %v", err)
+	}
+	if len(rowEvents) != 0 {
+		t.Fatalf("current run events = %+v, want no event from another run", rowEvents)
+	}
+}
+
+func TestRunLifecycle_DelayedTurnFromPredecessorAttemptDoesNotAttachToCurrentClaim(t *testing.T) {
+	svc, eb := newTestServiceWithBus(t)
+	ctx := context.Background()
+	createTestAgent(t, svc, "ws-1", "worker-1")
+	taskID := createOfficeTask(t, svc, "ws-1", "worker-1")
+	if _, err := svc.QueueRun(ctx, "worker-1", service.RunReasonTaskComment,
+		`{"task_id":"`+taskID+`"}`, "lifecycle-retried"); err != nil {
+		t.Fatalf("queue run: %v", err)
+	}
+	run, err := svc.ClaimNextRun(ctx)
+	if err != nil || run == nil {
+		t.Fatalf("claim run: %v (run=%v)", err, run)
+	}
+
+	prior := &officemodels.RunSession{
+		ID: "run-session-prior", WorkspaceID: "ws-1", AgentProfileID: "worker-1",
+		RunID: run.ID, Attempt: 1, State: officemodels.RunSessionStateFinished,
+		ExecutionID: "execution-prior", CreatedAt: time.Now().UTC(), Version: 1,
+	}
+	current := &officemodels.RunSession{
+		ID: "run-session-current", WorkspaceID: "ws-1", AgentProfileID: "worker-1",
+		RunID: run.ID, Attempt: 2, State: officemodels.RunSessionStateRunning,
+		ExecutionID: "execution-current", CreatedAt: time.Now().UTC(), Version: 1,
+	}
+	for _, session := range []*officemodels.RunSession{prior, current} {
+		reserved, err := svc.RepoForTest().ReserveRunSession(ctx, session)
+		if err != nil || !reserved {
+			t.Fatalf("reserve run session %s: reserved=%v err=%v", session.ID, reserved, err)
+		}
+	}
+
+	lateTurn := bus.NewEvent(events.AgentTurnMessageSaved, "test", map[string]interface{}{
+		"task_id":            taskID,
+		"session_id":         "task-session-1",
+		"agent_text":         "A delayed response from the prior attempt.",
+		"agent_profile_id":   "worker-1",
+		"agent_execution_id": prior.ExecutionID,
+		"run_id":             run.ID,
+		"run_session_id":     prior.ID,
+		"run_attempt":        prior.Attempt,
+	})
+	if err := eb.Publish(ctx, events.AgentTurnMessageSaved, lateTurn); err != nil {
+		t.Fatalf("publish delayed turn: %v", err)
+	}
+
+	rowEvents, err := listRunEvents(t, svc, run.ID)
+	if err != nil {
+		t.Fatalf("list run events: %v", err)
+	}
+	if len(rowEvents) != 0 {
+		t.Fatalf("run events = %+v, want no event from a predecessor attempt", rowEvents)
 	}
 }
 

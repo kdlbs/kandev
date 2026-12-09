@@ -5,6 +5,8 @@ import (
 	"errors"
 	"time"
 
+	"go.uber.org/zap"
+
 	"github.com/kandev/kandev/internal/agentctl/journal"
 	"github.com/kandev/kandev/internal/agentctl/server/adapter"
 	"github.com/kandev/kandev/internal/agentctl/server/process"
@@ -24,15 +26,16 @@ func (s *Server) prepareProviderReplacement(ctx context.Context, storage *journa
 		return receipt, nil
 	}
 	expires := time.Now().Add(30 * time.Second).UTC()
-	retry := req.PreviousOperationID != ""
 	resumeSource, verifyLiveSource, err := s.reserveProviderReplacement(ctx, storage, req, expires)
 	if err != nil {
 		return receipt, err
 	}
-	keep := retry
+	keep, frozen := false, false
 	defer func() {
 		if !keep {
-			s.procMgr.ReleaseProviderReplacement(req.OperationID)
+			if rollbackErr := s.rollbackProviderPreparation(req, resumeSource, frozen); rollbackErr != nil {
+				s.logger.Warn("provider preparation rollback remains closed", zap.Error(rollbackErr))
+			}
 		}
 	}()
 	if verifyLiveSource {
@@ -44,8 +47,8 @@ func (s *Server) prepareProviderReplacement(ctx context.Context, storage *journa
 		if err := s.mcpServer.FreezeBuiltinGeneration(req.Source.BindingID); err != nil {
 			return receipt, err
 		}
+		frozen = true
 	}
-	keep = true
 	receipt = journal.ProviderReplacementReceipt{PreviousOperationID: req.PreviousOperationID, OperationID: req.OperationID, ExecutionID: req.Source.ExecutionID, SessionID: req.Source.SessionID, HelperID: req.Source.HelperID, SourceTaskID: req.Source.TaskID, SourceProfileDigest: req.Source.ProfileDigest, SourceProcessGeneration: req.Source.ProcessGeneration, SourceConfigRevision: req.Source.ConfigurationRevision, SourceStopGeneration: req.Source.StopGeneration, SourceBindingID: req.Source.BindingID, SourceStreamID: req.Source.StreamID, SourceIncarnationID: req.Source.IncarnationID, SourceHarnessGeneration: req.Source.HarnessGeneration, NativeSessionID: req.Source.NativeSessionID, RequestHash: replacementSourceHash(req.Source), ExpiresAt: expires, Phase: journal.ProviderReplacementPrepared}
 	receipt, err = storage.CreateProviderReplacement(ctx, receipt)
 	if err != nil {
@@ -192,4 +195,21 @@ func (s *Server) reserveProviderReplacement(ctx context.Context, storage *journa
 		return true, canResume, s.procMgr.ReserveProviderReplacement(req.OperationID, expires)
 	}
 	return false, canResume, s.procMgr.TakeoverProviderReplacement(req.PreviousOperationID, req.OperationID, expires)
+}
+
+func (s *Server) rollbackProviderPreparation(req types.ProviderReplacementRequest, resumeSource, frozen bool) error {
+	if !resumeSource {
+		return s.procMgr.TakeoverProviderReplacement(req.OperationID, req.PreviousOperationID, time.Now().Add(30*time.Second))
+	}
+	if frozen {
+		current, err := s.procMgr.ProviderReplacementSource()
+		if err != nil || !s.providerSourceMatches(current, req.Source) {
+			return journal.ErrProviderReplacementConflict
+		}
+		if err := s.mcpServer.ResumeBuiltinGeneration(req.Source.BindingID); err != nil {
+			return err
+		}
+	}
+	s.procMgr.ReleaseProviderReplacement(req.OperationID)
+	return nil
 }

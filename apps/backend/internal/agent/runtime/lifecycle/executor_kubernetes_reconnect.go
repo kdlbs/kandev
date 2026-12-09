@@ -13,6 +13,7 @@ import (
 
 	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	"github.com/kandev/kandev/internal/agentctl/types/instanceauth"
 	"github.com/kandev/kandev/internal/common/logger"
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
 )
@@ -30,24 +31,38 @@ func (r *KubernetesExecutor) reconnect(
 		return nil, err
 	}
 	req = kubernetesRequestWithRecordedIdentity(req, identity)
-	pod, err := runtime.resources.GetPod(ctx, recorded.namespace, recorded.podName)
-	if err != nil {
+	var pod *corev1.Pod
+	switch {
+	case isSandboxEnvironment(req.Metadata):
+		waitCtx, cancel := kubernetesRequestContext(ctx, executorConfig.RequestTimeoutSeconds)
+		defer cancel()
+		pod, err = r.resumeSandboxPod(waitCtx, runtime, req, recorded, identity)
+		if err != nil {
+			return nil, err
+		}
+	default:
+		pod, err = runtime.resources.GetPod(ctx, recorded.namespace, recorded.podName)
 		if apierrors.IsNotFound(err) {
 			return r.recreateMissingKubernetesPod(ctx, runtime, req, executorConfig, recorded, identity)
 		}
-		return nil, fmt.Errorf("kubernetes lifecycle: inspect recorded Pod: %w", err)
-	}
-	if err := verifyRecordedPod(pod, recorded.namespace, recorded.podName, recorded.podUID, identity); err != nil {
-		return nil, err
-	}
-	if err := verifyKubernetesRecordedPVC(ctx, runtime.resources, recorded, identity); err != nil {
-		return nil, err
+		if err != nil {
+			return nil, fmt.Errorf("kubernetes lifecycle: inspect recorded Pod: %w", err)
+		}
+		if err := verifyRecordedPod(pod, recorded.namespace, recorded.podName, recorded.podUID, identity); err != nil {
+			return nil, err
+		}
+		if err := verifyKubernetesRecordedPVC(ctx, runtime.resources, recorded, identity); err != nil {
+			return nil, err
+		}
 	}
 
 	client, forward, token, remotePort, err := r.reconnectKubernetesAgentctl(ctx, runtime, req, pod, recorded)
 	if err != nil {
 		return nil, err
 	}
+	// Control authentication uses the recorded identity until the verified Pod is connected.
+	req.Metadata[MetadataKeyKubernetesPodUID] = string(pod.UID)
+	req.Metadata[MetadataKeyKubernetesPodName] = pod.Name
 	r.replaceSession(req.InstanceID, &kubernetesSession{
 		runtime: runtime, forward: forward, client: client,
 		request:      cloneKubernetesCreateRequest(req),
@@ -78,8 +93,10 @@ type kubernetesRecordedState struct {
 	mainContainer             string
 	mainContainerRestartCount int32
 	workspaceMode             kubeexecutor.WorkspaceMode
+	storageLayout             kubeexecutor.StorageLayout
 	pvcName                   string
 	pvcUID                    types.UID
+	controllerManaged         bool
 	pvcCreated                bool
 	remotePort                int
 	agentctlInstanceID        string
@@ -130,12 +147,14 @@ func decodeKubernetesRecordedState(metadata map[string]interface{}) (kubernetesR
 
 func decodeKubernetesRecordedStateBase(metadata map[string]interface{}) kubernetesRecordedState {
 	return kubernetesRecordedState{
+		controllerManaged:  isSandboxEnvironment(metadata),
 		inventoryState:     getMetadataString(metadata, MetadataKeyKubernetesInventoryState),
 		namespace:          getMetadataString(metadata, MetadataKeyKubernetesNamespace),
 		podName:            getMetadataString(metadata, MetadataKeyKubernetesPodName),
 		podUID:             types.UID(getMetadataString(metadata, MetadataKeyKubernetesPodUID)),
 		mainContainer:      getMetadataString(metadata, MetadataKeyKubernetesMainContainer),
 		workspaceMode:      kubeexecutor.WorkspaceMode(getMetadataString(metadata, MetadataKeyKubernetesRuntimeWorkspaceMode)),
+		storageLayout:      kubeexecutor.StorageLayout(getMetadataString(metadata, MetadataKeyKubernetesStorageLayout)),
 		pvcName:            getMetadataString(metadata, MetadataKeyKubernetesPVCName),
 		pvcUID:             types.UID(getMetadataString(metadata, MetadataKeyKubernetesPVCUID)),
 		pvcCreated:         getMetadataBool(metadata, MetadataKeyKubernetesPVCCreated),
@@ -221,6 +240,15 @@ func validateKubernetesRecordedPod(
 }
 
 func validateKubernetesRecordedWorkspace(recorded kubernetesRecordedState) error {
+	switch recorded.storageLayout {
+	case kubeexecutor.StorageLayoutLegacy:
+	case kubeexecutor.StorageLayoutSplitV1:
+		if recorded.workspaceMode != kubeexecutor.WorkspaceModeManagedPVC {
+			return errors.New("kubernetes lifecycle: split-v1 storage requires a managed PVC")
+		}
+	default:
+		return errors.New("kubernetes lifecycle: recorded storage layout is invalid")
+	}
 	switch recorded.workspaceMode {
 	case kubeexecutor.WorkspaceModeEmptyDir:
 		if recorded.pvcName != "" || recorded.pvcUID != "" || recorded.pvcCreated {
@@ -230,7 +258,7 @@ func validateKubernetesRecordedWorkspace(recorded kubernetesRecordedState) error
 		if recorded.pvcName == "" || recorded.pvcUID == "" {
 			return errors.New("kubernetes lifecycle: recorded PVC inventory is incomplete")
 		}
-		if recorded.workspaceMode == kubeexecutor.WorkspaceModeManagedPVC && !recorded.pvcCreated {
+		if recorded.workspaceMode == kubeexecutor.WorkspaceModeManagedPVC && !recorded.pvcCreated && !recorded.controllerManaged {
 			return errors.New("kubernetes lifecycle: managed PVC inventory does not record ownership")
 		}
 		if recorded.workspaceMode == kubeexecutor.WorkspaceModeExistingClaim && recorded.pvcCreated {
@@ -248,7 +276,7 @@ func verifyKubernetesRecordedPVC(
 	recorded kubernetesRecordedState,
 	identity kubeexecutor.ResourceIdentity,
 ) error {
-	if recorded.workspaceMode == kubeexecutor.WorkspaceModeEmptyDir {
+	if recorded.workspaceMode == kubeexecutor.WorkspaceModeEmptyDir || recorded.controllerManaged {
 		return nil
 	}
 	pvc, err := resources.GetPersistentVolumeClaim(ctx, recorded.namespace, recorded.pvcName)
@@ -277,11 +305,16 @@ func (r *KubernetesExecutor) reconnectKubernetesAgentctl(
 	pod *corev1.Pod,
 	recorded kubernetesRecordedState,
 ) (*agentctl.Client, kubeexecutor.PortForwardSession, string, int, error) {
+	restarted := kubernetesMainContainerRestartCount(pod, recorded.mainContainer) !=
+		recorded.mainContainerRestartCount
 	if getMetadataBool(req.Metadata, metadataKubernetesTaskOwned) {
-		return r.connectSharedKubernetesAgentctl(ctx, runtime, req, pod, recorded.agentctlInstanceID)
+		return r.connectSharedKubernetesAgentctl(ctx, runtime, req, pod, recorded.agentctlInstanceID, restarted)
 	}
-	if kubernetesMainContainerRestartCount(pod, recorded.mainContainer) != recorded.mainContainerRestartCount {
-		return r.reconnectKubernetesAgentctlAfterRestart(ctx, runtime, req, pod, recorded.agentctlInstanceID)
+	if !restarted {
+		restarted = r.kubernetesWorkerWaitingForAuthVolume(ctx, runtime, pod, recorded.mainContainer)
+	}
+	if restarted {
+		return r.reconnectKubernetesAgentctlAfterRestart(ctx, runtime, req, pod, recorded.agentctlInstanceID, true)
 	}
 	if req.AuthToken == "" {
 		return nil, nil, "", 0, errors.New("kubernetes lifecycle: recorded agentctl auth token is unavailable")
@@ -292,11 +325,11 @@ func (r *KubernetesExecutor) reconnectKubernetesAgentctl(
 	}
 	if errors.Is(err, errKubernetesInstanceModeRead) {
 		if errors.Is(err, agentctl.ErrInstanceNotFound) {
-			return r.reconnectKubernetesAgentctlAfterRestart(ctx, runtime, req, pod, recorded.agentctlInstanceID)
+			return r.reconnectKubernetesAgentctlAfterRestart(ctx, runtime, req, pod, recorded.agentctlInstanceID, false)
 		}
 		return nil, nil, "", 0, err
 	}
-	return r.reconnectKubernetesAgentctlAfterRestart(ctx, runtime, req, pod, recorded.agentctlInstanceID)
+	return r.reconnectKubernetesAgentctlAfterRestart(ctx, runtime, req, pod, recorded.agentctlInstanceID, false)
 }
 
 func (r *KubernetesExecutor) reconnectKubernetesAgentctlAfterRestart(
@@ -305,11 +338,12 @@ func (r *KubernetesExecutor) reconnectKubernetesAgentctlAfterRestart(
 	req *ExecutorCreateRequest,
 	pod *corev1.Pod,
 	agentctlInstanceID string,
+	restarted bool,
 ) (*agentctl.Client, kubeexecutor.PortForwardSession, string, int, error) {
-	if req.BootstrapNonce == "" {
+	if restarted && req.BootstrapNonce == "" {
 		return nil, nil, "", 0, errors.New("kubernetes lifecycle: agentctl restart detected but bootstrap nonce is unavailable")
 	}
-	return r.connectRestartedKubernetesAgentctl(ctx, runtime, req, pod, agentctlInstanceID)
+	return r.connectRestartedKubernetesAgentctl(ctx, runtime, req, pod, agentctlInstanceID, restarted)
 }
 
 func (r *KubernetesExecutor) reattachKubernetesAgentctl(
@@ -348,6 +382,7 @@ func (r *KubernetesExecutor) reattachKubernetesAgentctl(
 		_ = forward.Close()
 		return nil, nil, fmt.Errorf("%w: %w", errKubernetesInstanceModeRead, err)
 	}
+	r.reconcileKubernetesDurableState(ctx, control, req)
 	return client, forward, nil
 }
 
@@ -373,28 +408,53 @@ func (r *KubernetesExecutor) connectRestartedKubernetesAgentctl(
 	req *ExecutorCreateRequest,
 	pod *corev1.Pod,
 	remoteInstanceID string,
+	restarted bool,
 ) (*agentctl.Client, kubeexecutor.PortForwardSession, string, int, error) {
 	if getMetadataBool(req.Metadata, metadataKubernetesTaskOwned) {
-		return r.connectSharedKubernetesAgentctl(ctx, runtime, req, pod, remoteInstanceID)
+		return r.connectSharedKubernetesAgentctl(ctx, runtime, req, pod, remoteInstanceID, restarted)
+	}
+	if !restarted {
+		container := getMetadataString(req.Metadata, MetadataKeyKubernetesMainContainer)
+		restarted = r.kubernetesWorkerWaitingForAuthVolume(ctx, runtime, pod, container)
+	}
+	if restarted {
+		container := getMetadataString(req.Metadata, MetadataKeyKubernetesMainContainer)
+		if err := r.restoreKubernetesAuthVolume(ctx, runtime, req, pod, container); err != nil {
+			return nil, nil, "", 0, err
+		}
 	}
 	controlForward, control, err := r.connectHealthyKubernetesControl(ctx, runtime, pod)
 	if err != nil {
 		return nil, nil, "", 0, err
 	}
 	defer func() { _ = controlForward.Close() }()
-	token, err := control.Handshake(ctx, req.BootstrapNonce)
+	ref, err := r.kubernetesControlSecret(ctx, req)
 	if err != nil {
-		return nil, nil, "", 0, fmt.Errorf("kubernetes lifecycle: restarted nonce handshake: %w", err)
+		return nil, nil, "", 0, err
 	}
-	createRequest := buildReconnectCreateInstanceRequest(req, remoteInstanceID)
-	applyKubernetesDurableJournalPath(createRequest, req)
-	response, err := createOrReconcileKubernetesAgentctlInstance(ctx, control, createRequest)
+	token, err := r.sharedKubernetesControlToken(ctx, ref, req.AuthToken)
+	if err != nil {
+		return nil, nil, "", 0, err
+	}
+	control.SetAuthToken(token)
+	prepareNewInstance := func() error {
+		return r.materializeKubernetesRemoteFiles(ctx, runtime, req, pod,
+			getMetadataString(req.Metadata, MetadataKeyKubernetesMainContainer))
+	}
+	response, _, err := getOrCreateSharedKubernetesInstance(ctx, control, req, remoteInstanceID, prepareNewInstance)
+	if isAgentctlAuthError(err) && req.BootstrapNonce != "" {
+		token, err = r.handshakeAndPersistKubernetesControlToken(ctx, control, req)
+		if err == nil {
+			response, _, err = getOrCreateSharedKubernetesInstance(ctx, control, req, remoteInstanceID, prepareNewInstance)
+		}
+	}
 	if err != nil {
 		return nil, nil, "", 0, fmt.Errorf("kubernetes lifecycle: recreate agentctl instance: %w", err)
 	}
 	if response.Port < 1 || response.Port > 65535 {
 		return nil, nil, "", 0, fmt.Errorf("kubernetes lifecycle: invalid restarted agentctl port %d", response.Port)
 	}
+	r.reconcileKubernetesDurableState(ctx, control, req)
 	forward, err := startKubernetesForward(ctx, runtime.streams, pod, uint16(response.Port))
 	if err != nil {
 		return nil, nil, "", 0, err
@@ -408,6 +468,14 @@ func (r *KubernetesExecutor) connectRestartedKubernetesAgentctl(
 	return client, forward, token, response.Port, nil
 }
 
+func kubernetesUsesScopedInstanceAuth(metadata map[string]interface{}) bool {
+	if isSandboxEnvironment(metadata) {
+		return true
+	}
+	return getMetadataString(metadata, MetadataKeyKubernetesPodUID) == "" &&
+		getMetadataString(metadata, MetadataKeyKubernetesWorkloadType) == string(kubeexecutor.WorkloadTypeSandbox)
+}
+
 func newKubernetesAgentctlClient(
 	log *logger.Logger,
 	req *ExecutorCreateRequest,
@@ -415,6 +483,9 @@ func newKubernetesAgentctlClient(
 	localPort uint16,
 	scopedMCPRoutes bool,
 ) *agentctl.Client {
+	if token != "" && kubernetesUsesScopedInstanceAuth(req.Metadata) {
+		token = instanceauth.Derive(token, remoteInstanceID)
+	}
 	return agentctl.NewClient(kubernetesControlHost, int(localPort), log,
 		agentctl.WithExecutionID(remoteInstanceID), agentctl.WithSessionID(req.SessionID), agentctl.WithAuthToken(token),
 		agentctl.WithBuiltinMCPScopedRoutes(scopedMCPRoutes))
@@ -460,6 +531,7 @@ func (r *KubernetesExecutor) recreateMissingKubernetesPod(
 	}
 	desired, err := composeKubernetesLifecyclePod(
 		profile, identity, recorded.podName, recorded.namespace, recorded.pvcName,
+		recorded.storageLayout,
 	)
 	if err != nil {
 		return nil, err
@@ -494,8 +566,10 @@ func (r *KubernetesExecutor) recreateMissingKubernetesPod(
 	if err := r.bootstrapPod(ctx, runtime, req, pod, profile, req.BootstrapNonce, binary); err != nil {
 		return nil, err
 	}
+	// The replacement checkpoint already records the verified Pod's UID.
+	req.Metadata[MetadataKeyKubernetesPodUID] = string(pod.UID)
 	client, forward, token, remotePort, err := r.connectRestartedKubernetesAgentctl(
-		ctx, runtime, req, pod, recorded.agentctlInstanceID,
+		ctx, runtime, req, pod, recorded.agentctlInstanceID, false,
 	)
 	if err != nil {
 		return nil, err

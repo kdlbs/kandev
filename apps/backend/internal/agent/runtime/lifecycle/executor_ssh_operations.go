@@ -23,6 +23,7 @@ import (
 	"go.uber.org/zap"
 	"golang.org/x/crypto/ssh"
 
+	"github.com/kandev/kandev/internal/agent/agents"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/common/sshlaunch"
@@ -104,12 +105,16 @@ func SSHCheckAgentctlCached(ctx context.Context, client *ssh.Client, resolver *A
 			return false, err
 		}
 	}
-	remoteShaFile, err := expandRemoteHomeForPlatform(ctx, client, sshRemoteAgentctlSha256Path(platform), platform)
+	remoteBin, err := expandRemoteHomeForPlatform(ctx, client, sshRemoteAgentctlBinaryPath(platform), platform)
 	if err != nil {
 		return false, err
 	}
 	if isWindowsRemotePlatform(platform) {
-		return checkWindowsAgentctlCached(ctx, client, remoteShaFile, localSha)
+		return checkWindowsAgentctlCached(client, remoteBin, localSha)
+	}
+	remoteShaFile, err := expandRemoteHomeForPlatform(ctx, client, sshRemoteAgentctlSha256Path(), platform)
+	if err != nil {
+		return false, err
 	}
 	// The `|| true` falls back to empty stdout if the sidecar is missing,
 	// so a successful SSH session with no file is the "not cached" path —
@@ -515,12 +520,12 @@ func ensureAgentctlOnHostWithProgress(ctx, helperCtx context.Context, client *ss
 	if err != nil {
 		return "", err
 	}
-	remoteShaFile, err := expandRemoteHomeForPlatform(ctx, client, sshRemoteAgentctlSha256Path(platform), platform)
+	if isWindowsRemotePlatform(platform) {
+		return ensureWindowsAgentctlOnHost(client, localSha, localData, localPath, remoteBin, log)
+	}
+	remoteShaFile, err := expandRemoteHomeForPlatform(ctx, client, sshRemoteAgentctlSha256Path(), platform)
 	if err != nil {
 		return "", err
-	}
-	if isWindowsRemotePlatform(platform) {
-		return ensureWindowsAgentctlOnHost(ctx, client, localSha, localData, localPath, remoteBin, remoteShaFile, log)
 	}
 
 	// Compare existing remote sha256, if any. Every path that lands in a
@@ -834,6 +839,9 @@ func startRemoteAgentctlOnPort(
 `+sshStdinEnvImport+`
 set +a
 set -e
+if [ -n "${AGENTCTL_DURABLE_STATE_ROOT:-}" ]; then
+  umask 077
+fi
 mkdir -p %[1]s
 : > %[1]s/agentctl.log
 AGENTCTL_PORT=%[4]d nohup %[2]s --workdir %[3]s \
@@ -964,6 +972,7 @@ func buildSSHCreateInstanceRequest(
 			workspacePath, ".kandev", "agentctl-journals", req.DurableJournalOwnerID, "delivery.bbolt",
 		)
 	}
+	applyAgentAuthPolicyToCreateRequest(&createRequest, req)
 	return createRequest
 }
 
@@ -1222,8 +1231,10 @@ const (
 	envKeyGoogleAPIKey         = "GOOGLE_API_KEY"
 	envKeyOpenRouterAPIKey     = "OPENROUTER_API_KEY"
 	envKeyCursorAPIKey         = "CURSOR_API_KEY"
+	envKeyCopilotGitHubToken   = "COPILOT_GITHUB_TOKEN"
 	envKeyAugmentSessionAuth   = "AUGMENT_SESSION_AUTH"
 	envKeyMetaAPIKey           = "META_API_KEY"
+	envKeyGroqAPIKey           = "GROQ_API_KEY"
 	envKeyWindsurfAPIKey       = "WINDSURF_API_KEY"
 	envKeyXAIAPIKey            = "XAI_API_KEY"
 	envKeyGitHubToken          = "GITHUB_TOKEN"
@@ -1255,8 +1266,10 @@ var sshRemoteAgentCredentialEnvKeys = []string{
 	envKeyGoogleAPIKey,
 	envKeyOpenRouterAPIKey,
 	envKeyCursorAPIKey,
+	envKeyCopilotGitHubToken,
 	envKeyAugmentSessionAuth,
 	envKeyMetaAPIKey,
+	envKeyGroqAPIKey,
 	envKeyWindsurfAPIKey,
 	envKeyXAIAPIKey,
 	envKeyGitHubToken,
@@ -1314,6 +1327,15 @@ func sshRemoteAgentEnv(req *ExecutorCreateRequest) map[string]string {
 	if configDir := req.Env["CLAUDE_CONFIG_DIR"]; configDir != "" {
 		env["CLAUDE_CONFIG_DIR"] = configDir
 	}
+	// The executor-generated private state directory is not a credential, but
+	// it must reach the remote agent process unchanged.
+	if req.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) && req.AgentConfig != nil {
+		if spec := agents.StateSpecFor(req.AgentConfig); spec != nil {
+			if dir := req.Env[spec.StateEnvVar]; dir != "" {
+				env[spec.StateEnvVar] = dir
+			}
+		}
+	}
 	for key, value := range managedGitHubBrokerEnv(req.Env) {
 		env[key] = value
 	}
@@ -1336,10 +1358,91 @@ func sshRemoteAgentEnv(req *ExecutorCreateRequest) map[string]string {
 			env[key] = value
 		}
 	}
+	if suppressDirectProviderCredentials(req) {
+		filterProviderEnvByKeys(env, req.AgentProviderEnvKeys, req.AgentProviderEnvKeyPrefixes)
+	}
 	if len(env) == 0 {
 		return nil
 	}
 	return env
+}
+
+// reconcileRemoteDurableState captures the remote inventory, reads the
+// current authoritative keep set through keepHashesFn, and calls the
+// authenticated control boundary over the existing SSH connection. The remote
+// root is fixed at provisioning; only canonical hashes cross the wire.
+func reconcileRemoteDurableState(
+	ctx context.Context,
+	client *ssh.Client,
+	controlPort int,
+	authToken string,
+	keepHashesFn func(context.Context) ([]string, error),
+) error {
+	httpClient := remoteControlHTTPClient(client, controlPort)
+	inventoryReq, err := http.NewRequestWithContext(ctx, http.MethodGet,
+		fmt.Sprintf("http://127.0.0.1:%d/api/v1/durable-state/candidates", controlPort), nil)
+	if err != nil {
+		return err
+	}
+	applyRemoteControlAuth(inventoryReq, authToken)
+	inventoryResp, err := httpClient.Do(inventoryReq)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = inventoryResp.Body.Close() }()
+	if inventoryResp.StatusCode != http.StatusOK {
+		return fmt.Errorf("durable state candidates returned status %d", inventoryResp.StatusCode)
+	}
+	var inventory struct {
+		Owner      string   `json:"owner"`
+		Generation string   `json:"generation"`
+		Candidates []string `json:"candidates"`
+	}
+	if err := json.NewDecoder(inventoryResp.Body).Decode(&inventory); err != nil {
+		return err
+	}
+	if keepHashesFn == nil {
+		return errors.New("durable state keep set is required")
+	}
+	keepHashes, err := keepHashesFn(ctx)
+	if err != nil {
+		return err
+	}
+	body, err := json.Marshal(struct {
+		Owner      string   `json:"owner"`
+		Generation string   `json:"generation"`
+		Candidates []string `json:"candidates"`
+		KeepHashes []string `json:"keep_hashes"`
+	}{
+		Owner: inventory.Owner, Generation: inventory.Generation,
+		Candidates: inventory.Candidates, KeepHashes: keepHashes,
+	})
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
+		fmt.Sprintf("http://127.0.0.1:%d/api/v1/durable-state/reconcile", controlPort),
+		bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	applyRemoteControlAuth(req, authToken)
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("durable state reconcile returned status %d", resp.StatusCode)
+	}
+	return nil
+}
+
+func applyRemoteControlAuth(req *http.Request, token string) {
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
 }
 
 // sshAgentTypeFromReq returns the agent type ID for the create-instance call,

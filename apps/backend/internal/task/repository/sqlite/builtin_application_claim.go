@@ -36,7 +36,7 @@ func (r *Repository) ClaimBuiltinMCPApplication(ctx context.Context, sessionID, 
  JOIN task_builtin_mcp_preferences pref ON pref.task_id=t.id AND pref.workspace_id=t.workspace_id
  WHERE s.id=task_builtin_mcp_applications.session_id AND s.task_id=task_builtin_mcp_applications.task_id
  AND t.workspace_id=task_builtin_mcp_applications.workspace_id AND t.archived_at IS NULL
- AND s.state='WAITING_FOR_INPUT' AND er.agent_execution_id=? AND er.status='running'
+ AND s.state='WAITING_FOR_INPUT' AND er.agent_execution_id=? AND er.status IN ('ready','running')
  AND er.resumable=TRUE AND er.resume_token<>'' AND pref.revision=task_builtin_mcp_applications.target_revision)`),
 		executionID, uuid.NewString(), time.Now().UTC().Add(2*time.Minute), time.Now().UTC(), sessionID, version, executionID)
 	if err != nil {

@@ -8,15 +8,17 @@ import (
 	"github.com/kandev/kandev/internal/agent/registry"
 	"github.com/kandev/kandev/internal/agent/remoteauth"
 	agentsettingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
+	"github.com/kandev/kandev/internal/executors/authmode"
 	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
 type taskAgentExecutorCompatibilityValidator struct {
-	profiles        agentProfileCompatibilityReader
-	agentRegistry   *registry.Registry
-	dynamicResolver profileExecutionValidator
-	secrets         secrets.SecretStore
+	profiles          agentProfileCompatibilityReader
+	agentRegistry     *registry.Registry
+	dynamicResolver   profileExecutionValidator
+	secrets           secrets.SecretStore
+	validateOrgSecret func(context.Context, string, string) (bool, error)
 }
 
 type profileExecutionValidator interface {
@@ -86,22 +88,47 @@ func (v taskAgentExecutorCompatibilityValidator) ValidateAgentProfileForExecutor
 	if executorProfile == nil {
 		return fmt.Errorf("remote executor profile is required")
 	}
-	return validateRemoteAgentCredentials(ctx, registeredAgent, profile, executorProfile, v.secrets)
+	return validateRemoteAgentCredentials(ctx, registeredAgent, profile, executor, executorProfile, v.secrets, v.validateOrgSecret)
 }
 
 func validateRemoteAgentCredentials(
 	ctx context.Context,
 	agent agents.Agent,
 	profile *agentsettingsmodels.AgentProfile,
+	executor *models.Executor,
 	executorProfile *models.ExecutorProfile,
 	store secrets.SecretStore,
+	orgValidators ...func(context.Context, string, string) (bool, error),
 ) error {
-	return remoteauth.ValidateCredentialAdmission(ctx, remoteauth.AdmissionInput{
-		AgentID:         agent.ID(),
-		ProfileEnvVars:  profile.EnvVars,
-		ExecutorEnvVars: executorProfile.EnvVars,
-		ExecutorConfig:  executorProfile.Config,
-		Catalog:         remoteauth.BuildCatalog([]agents.Agent{agent}),
-		SecretStore:     store,
+	agentDeclaresProviderEnv := remoteauth.DeclaresProviderEnv(agent, profile.EnvVars) ||
+		remoteauth.DeclaresProviderEnv(agent, executorProfile.EnvVars)
+	mode, err := authmode.Resolve(authmode.Input{
+		ExecutorType:             string(executor.Type),
+		Config:                   executorProfile.Config,
+		AgentDeclaresProviderEnv: agentDeclaresProviderEnv,
 	})
+	if err != nil {
+		return fmt.Errorf("invalid agent authentication mode: %w", err)
+	}
+	var validateOrg func(context.Context, string, string) (bool, error)
+	if len(orgValidators) > 0 {
+		validateOrg = orgValidators[0]
+	}
+	return remoteauth.ValidateCredentialAdmission(ctx, remoteauth.AdmissionInput{
+		ValidateOrgSecret:      validateOrg,
+		AgentID:                agent.ID(),
+		ProfileEnvVars:         profile.EnvVars,
+		ExecutorEnvVars:        executorProfile.EnvVars,
+		ExecutorConfig:         executorProfile.Config,
+		AuthMode:               mode,
+		WorkspaceID:            models.ExecutorWorkspaceFromContext(ctx),
+		ProviderEnvKeys:        remoteauth.ProviderEnvKeys(agent),
+		ProviderEnvKeyPrefixes: remoteauth.ProviderEnvKeyPrefixes(agent),
+		Catalog:                remoteauth.BuildCatalog([]agents.Agent{agent}),
+		SecretStore:            store,
+	})
+}
+
+func (v *taskAgentExecutorCompatibilityValidator) SetOrgSecretValidator(validate func(context.Context, string, string) (bool, error)) {
+	v.validateOrgSecret = validate
 }

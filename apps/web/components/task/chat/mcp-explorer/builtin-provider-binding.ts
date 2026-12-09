@@ -101,7 +101,20 @@ export function providerAwareServers(
     );
   }
   const binding = currentProviderBinding(view);
-  if (!binding) return servers;
+  if (!binding) {
+    const application = view?.application;
+    const checkingReadiness =
+      application?.stage === "preparing" ||
+      (application?.stage === "pending" &&
+        (!application.reason || application.reason === "waiting_for_safe_boundary"));
+    if (!checkingReadiness) return servers;
+    // Catalog probes open short-lived connections during readiness checks.
+    return servers.map((server) =>
+      isKandevMcpServer(server) && server.status === "active"
+        ? { ...server, status: "connected" }
+        : server,
+    );
+  }
   const external = servers.filter((server) => !isKandevMcpServer(server));
   const current = binding.manifest.packages.map((id: BuiltinMCPPackage): MCPAttachmentServer => {
     const name = id === "core" ? "kandev" : `kandev-${id}`;

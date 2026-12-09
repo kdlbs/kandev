@@ -2,6 +2,7 @@ package websocket
 
 import (
 	"context"
+	"maps"
 	"reflect"
 	"sync"
 
@@ -213,7 +214,7 @@ func (b *TaskEventBroadcaster) subscribeWithResolver(
 }
 
 func (b *TaskEventBroadcaster) broadcastEvent(ctx context.Context, event *bus.Event, action string) error {
-	msg, err := ws.NewNotification(action, event.Data)
+	msg, err := ws.NewNotification(action, publicTaskEventPayload(action, event.Data))
 	if err != nil {
 		b.logger.Error("failed to build websocket notification", zap.String("action", action), zap.Error(err))
 		return nil
@@ -222,6 +223,16 @@ func (b *TaskEventBroadcaster) broadcastEvent(ctx context.Context, event *bus.Ev
 		(b.hub.authPolicy.Enforced != nil && b.hub.authPolicy.Enforced())) {
 		return b.hub.broadcastExecutorConfiguration(ctx, event.Data, msg)
 	}
+	// Readiness can arrive through independently scheduled subscriptions, or
+	// race a session-subscription snapshot. Preserve observation time so clients
+	// can reject an older status even when it is delivered later.
+	switch action {
+	case ws.ActionSessionAgentctlStarting, ws.ActionSessionAgentctlReady, ws.ActionSessionAgentctlError:
+		if !event.Timestamp.IsZero() {
+			msg.Timestamp = event.Timestamp
+		}
+	}
+
 	sessionID := extractSessionID(event.Data)
 	b.logSessionStateMetadata(action, sessionID, event.Data)
 	if data, ok := event.Data.(map[string]interface{}); ok {
@@ -233,6 +244,24 @@ func (b *TaskEventBroadcaster) broadcastEvent(ctx context.Context, event *bus.Ev
 		return err
 	}
 	return b.broadcastTransferSourceRemoval(event.Data, action, destinationWorkspaceID)
+}
+
+func publicTaskEventPayload(action string, data interface{}) interface{} {
+	if action != ws.ActionSessionStateChanged {
+		return data
+	}
+	payload, ok := data.(map[string]interface{})
+	if !ok {
+		return data
+	}
+	const metadataKey = "session_metadata"
+	metadata, ok := payload[metadataKey].(map[string]interface{})
+	if !ok {
+		return data
+	}
+	public := maps.Clone(payload)
+	public[metadataKey] = models.PublicSessionMetadata(metadata)
+	return public
 }
 
 // broadcastTransferSourceRemoval removes a transferred task from source-only
@@ -325,6 +354,10 @@ func (b *TaskEventBroadcaster) routeBroadcastContext(
 	workspaceID string,
 	msg *ws.Message,
 ) error {
+	if b.hub.officeChatEvent(ctx, data) {
+		return nil
+	}
+
 	switch action {
 	case ws.ActionTaskPlanCommentsChanged, ws.ActionTaskPreviewFeedbackChanged:
 		return b.broadcastTaskSnapshot(ctx, data, msg)

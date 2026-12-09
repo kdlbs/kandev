@@ -186,9 +186,11 @@ path or Git identity typed with a typographic apostrophe stays data.
 ## Helper upload and remote layout
 
 `agentctlBinaryName` appends `.exe` for Windows. `AgentctlResolver.cachePath`
-names the cached helper `agentctl.exe` for a Windows record. The helper path is
-`~/.kandev/bin/agentctl.exe`, and its hash sidecar is
-`~/.kandev/bin/agentctl.exe.sha256`.
+names the local cached helper `agentctl.exe` for a Windows record. The remote
+helper path is `~/.kandev/bin/<sha256>/agentctl.exe`, where `<sha256>` is the
+lowercase SHA-256 digest of the helper. Each path identifies one immutable
+helper version. `SSHCheckAgentctlCached` checks that the expected file exists
+and is not empty; Windows uses no hash sidecar.
 
 `expandWindowsRemoteHome` resolves `~` from `$env:USERPROFILE`.
 `cleanWindowsRemotePath` and `joinWindowsRemotePath` in
@@ -200,19 +202,17 @@ OpenSSH `sftp-server` on Windows addresses `C:\x` as `/C:/x`. Every SFTP call
 uses `toSFTPPath`. A Windows server can return `SSH_FX_OP_UNSUPPORTED` for
 `chmod`, and `sftpChmodFailureTolerated` ignores that error for Windows paths.
 
-`ensureWindowsAgentctlOnHost` compares the sidecar hash with the local helper
-hash. `sftpReplaceWindowsFile` creates the helper directory over SFTP and
-uploads to a temporary name. Windows rename does not overwrite an
-existing file, and Windows does not delete the image of a running process.
-Windows does allow a running image to be renamed. The upload therefore renames
-any existing `agentctl.exe` to `agentctl.exe.old-<random>`, renames the
-temporary file into place, and then writes the sidecar. If the final rename
-fails, it renames the previous helper back. After a successful replacement, it
-deletes stale `agentctl.exe.old-*` files on a best-effort basis. It keeps any
-file that is still in use for a later attempt. Running sessions keep their
-original image. Antivirus software can quarantine a new executable as soon
-as it lands, so the upload confirms that the installed file is present and not
-empty.
+`ensureWindowsAgentctlOnHost` derives the remote path from the local helper
+hash. If that path contains a non-empty file, it reuses it. Otherwise,
+`sftpInstallWindowsFile` creates the version directory and uploads through a
+temporary name before it renames the file into place. A completed path is never
+replaced or renamed. Windows can lock a running executable image, so a changed
+helper gets a new directory. New sessions launch that helper; existing sessions
+continue to use their original image. Concurrent uploads of the same helper
+share one path and succeed only when the installed bytes match. Antivirus
+software can quarantine a new executable as soon as it lands, so the upload
+confirms that the installed file is present and not empty. Old version paths
+remain on the host because an active process can still use its image.
 
 `ensureWindowsRemoteTaskDir` and `ensureWindowsRemoteSessionDir` create the
 layout from `AC-EXECUTORS-SSH-WINDOWS-001.7`.
@@ -251,9 +251,15 @@ otherwise picks a non-colliding `-kandev-<suffix>[-N]` branch. Push identity
 conflicts fail, for the contribution remote and for the contribution
 destination. Identity comparisons are case-sensitive, as on POSIX hosts.
 
+The [SSH object format flow](ssh-executor.md#git-object-format-during-preparation)
+uses native PowerShell on Windows. Capture Git's exit code through
+`Invoke-KandevNative`. Restore `GIT_DEFAULT_HASH` after initialization.
+
 `gitCredentialHelperCommand` creates the managed helper value
-`!'C:/Users/<user>/.kandev/bin/agentctl.exe' git-credential`. Git for Windows
-runs helper values through its bundled `sh`, which accepts forward slashes.
+`!'C:/Users/<user>/.kandev/bin/<sha256>/agentctl.exe' git-credential`. Git for
+Windows runs helper values through its bundled `sh`, which accepts forward
+slashes. A resumed Windows controller ensures the current helper version for
+new `KANDEV_CLI` commands while its running process keeps the original image.
 `runWindowsBrokerReachability` runs the managed broker preflight through the
 envelope.
 
@@ -498,7 +504,7 @@ PowerShell 7.
 | Production loader with a 64 KiB script, environment values, and input | Ran through `cmd.exe`. Values round-tripped, and exit codes matched `-Command` |
 | `& git ... *>$null` under `Stop` | Windows PowerShell 5.1 threw a terminating error; PowerShell 7 did not |
 | Fork default prepare with `Invoke-KandevNative` removed, fresh workspace, PowerShell 5.1 | Failed with `fatal: not a git repository` |
-| Production executor functions over real SSH: default prepare (fresh, reuse, conflicting origin) under `powershell` and `pwsh`, checkout verification, helper upload, WMI launch, running-helper replacement, identity, orphan inventory, log read, and stop | All behaved as specified. Replacement kept the running image as `agentctl.exe.old-*` |
+| Production executor functions over real SSH: default prepare (fresh, reuse, conflicting origin) under `powershell` and `pwsh`, checkout verification, helper upload, WMI launch, running-helper upgrade, identity, orphan inventory, log read, and stop | The 2026-11-23 run passed with the previous rename-based replacement. Windows CI on 2026-11-29 showed that an active image cannot be renamed. The current design uses a new SHA-256 path for each helper version; native CI must confirm the upgrade path. |
 
 Messages from `cmd.exe` itself, such as the length error, use the host's OEM
 code page. Kandev reports them as received.

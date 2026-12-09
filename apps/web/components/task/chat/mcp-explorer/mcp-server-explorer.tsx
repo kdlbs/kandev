@@ -87,6 +87,7 @@ function ExplorerBody({
 }
 
 function DesktopExplorer({
+  onTooltipOpenChange,
   trigger,
   servers,
   open,
@@ -94,6 +95,7 @@ function DesktopExplorer({
   navigation,
   views,
 }: {
+  onTooltipOpenChange: (open: boolean) => void;
   trigger: ReactNode;
   servers: MCPAttachmentServer[];
   open: boolean;
@@ -103,7 +105,7 @@ function DesktopExplorer({
 }) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <Tooltip>
+      <Tooltip onOpenChange={onTooltipOpenChange}>
         <TooltipTrigger asChild>
           <DialogTrigger asChild>{trigger}</DialogTrigger>
         </TooltipTrigger>
@@ -140,9 +142,14 @@ export function McpServerExplorer({
   const { isMobile, isFinePointer } = useResponsiveBreakpoint();
   const touch = isMobile || !isFinePointer;
   const [open, setOpen] = useState(false);
+  const [tooltipOpen, setTooltipOpen] = useState(false);
   const [view, setView] = useState<"connections" | "customize">("connections");
   const [query, setQuery] = useState("");
-  const { builtin, builtinSession, setBuiltinSelected } = useBuiltinExplorer(selection, open);
+  const { builtin, builtinSession, setBuiltinSelected } = useBuiltinExplorer(
+    selection,
+    open,
+    !touch && tooltipOpen,
+  );
   const servers = useMemo(
     () => providerAwareServers(observedServers, builtinSession.view),
     [observedServers, builtinSession.view],
@@ -175,6 +182,7 @@ export function McpServerExplorer({
   if (!touch) {
     return (
       <DesktopExplorer
+        onTooltipOpenChange={setTooltipOpen}
         trigger={trigger}
         servers={servers}
         open={open}
@@ -205,7 +213,11 @@ export function McpServerExplorer({
   );
 }
 
-function useBuiltinExplorer(selection: TaskSessionMCPSelection | null | undefined, open: boolean) {
+function useBuiltinExplorer(
+  selection: TaskSessionMCPSelection | null | undefined,
+  open: boolean,
+  tooltipOpen: boolean,
+) {
   const builtinEditor = useBuiltinMCPManagement(
     "tasks",
     selection?.taskId ?? null,
@@ -216,7 +228,7 @@ function useBuiltinExplorer(selection: TaskSessionMCPSelection | null | undefine
     selection?.taskId ?? null,
     selection?.sessionId ?? null,
     selection?.workspaceId ?? "",
-    open,
+    open || tooltipOpen,
   );
   const [builtinSelected, setBuiltinSelected] = useState<BuiltinMCPPackage | null>(null);
   const builtin = selection?.taskId

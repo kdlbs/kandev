@@ -6,19 +6,32 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	runsmodels "github.com/kandev/kandev/internal/runs/models"
 	"go.uber.org/zap"
 )
 
+// CeilingDeferredLaunchSessionPrepared binds the Office run to the session and
+// returns the claim timestamp that identifies this exact run claim.
+func (s *Service) CeilingDeferredLaunchSessionPrepared(
+	ctx context.Context, taskID, causingRunID, sessionID string,
+) (time.Time, error) {
+	run, err := s.settleCeilingDeferredRun(ctx, taskID, causingRunID, sessionID, "", "")
+	if err != nil || run == nil || run.ClaimedAt == nil {
+		return time.Time{}, err
+	}
+	return *run.ClaimedAt, nil
+}
+
 // CeilingDeferredLaunchReplayed settles the Office run whose deferred launch
-// the session ceiling just admitted. The ceiling owns the launch; this only
-// binds the resulting session to the run and releases the deferral park so the
-// ordinary lifecycle events can finish it. It never launches or retries.
+// the session ceiling just admitted. It also handles replay kinds that did not
+// bind a session before dispatch. It never launches or retries.
 func (s *Service) CeilingDeferredLaunchReplayed(
 	ctx context.Context, taskID, causingRunID, sessionID, turnID string,
 ) error {
-	return s.settleCeilingDeferredRun(ctx, taskID, causingRunID, sessionID, turnID, "")
+	_, err := s.settleCeilingDeferredRun(ctx, taskID, causingRunID, sessionID, turnID, "")
+	return err
 }
 
 // settleCeilingDeferredRun is the shared exact-row settlement. taskID always
@@ -26,19 +39,19 @@ func (s *Service) CeilingDeferredLaunchReplayed(
 // event's agent identity when the ready-event recovery path supplies it.
 func (s *Service) settleCeilingDeferredRun(
 	ctx context.Context, taskID, causingRunID, sessionID, turnID, agentProfileID string,
-) error {
+) (*runsmodels.Run, error) {
 	if causingRunID == "" {
-		return nil
+		return nil, nil
 	}
-	wrote, err := s.repo.SettleCeilingDeferredRun(ctx, causingRunID, sessionID, taskID, agentProfileID)
+	run, err := s.repo.SettleCeilingDeferredRun(ctx, causingRunID, sessionID, taskID, agentProfileID)
 	if err != nil {
-		return fmt.Errorf("settle ceiling-deferred run %s: %w", causingRunID, err)
+		return nil, fmt.Errorf("settle ceiling-deferred run %s: %w", causingRunID, err)
 	}
-	if !wrote {
+	if run == nil {
 		s.logger.Debug("ceiling replay: causing run is no longer parked",
 			zap.String("run_id", causingRunID),
 			zap.String("task_id", taskID))
-		return nil
+		return nil, nil
 	}
 	s.AppendRunEvent(ctx, causingRunID, "adapter.invoke", "info", map[string]interface{}{
 		"phase":      "launch_reconciled",
@@ -51,7 +64,7 @@ func (s *Service) settleCeilingDeferredRun(
 		zap.String("run_id", causingRunID),
 		zap.String("task_id", taskID),
 		zap.String("session_id", sessionID))
-	return nil
+	return run, nil
 }
 
 func lifecycleCausingRunID(data AgentLifecycleData) string {
@@ -102,7 +115,7 @@ func (s *Service) recoverCeilingDeferredRunOnFailure(
 	if !deferred {
 		return nil, sql.ErrNoRows
 	}
-	if err := s.settleCeilingDeferredRun(
+	if _, err := s.settleCeilingDeferredRun(
 		ctx, data.TaskID, runID, data.SessionID, data.TurnID, data.AgentProfileID,
 	); err != nil {
 		return nil, err
@@ -129,9 +142,10 @@ func (s *Service) settleCeilingDeferredLaunchOnReady(
 	if !deferred {
 		return nil
 	}
-	return s.settleCeilingDeferredRun(
+	_, err = s.settleCeilingDeferredRun(
 		ctx, data.TaskID, data.CausingRunID, data.SessionID, data.TurnID, data.AgentProfileID,
 	)
+	return err
 }
 
 // finishCeilingDeferredRunOnCompletion handles the ordering where the
@@ -228,24 +242,48 @@ func (s *Service) isCeilingDeferredRun(ctx context.Context, runID string) (bool,
 }
 
 // CeilingDeferredLaunchDropped fails the Office run whose deferred launch the
-// ceiling terminally dropped, since no session will ever be created for it.
-// A run another path already settled is left untouched.
+// ceiling terminally dropped. A prepared session must match the exact claim
+// that bound it before the run can fail. A run another path already settled is
+// left untouched.
 func (s *Service) CeilingDeferredLaunchDropped(
-	ctx context.Context, taskID, causingRunID, reasonCode, detail string,
+	ctx context.Context, taskID, causingRunID, sessionID string, claimedAt time.Time, reasonCode, detail string,
 ) error {
 	if causingRunID == "" {
 		return nil
 	}
 	message := fmt.Sprintf("the queued launch was dropped: %s", detail)
-	run, err := s.repo.FailCeilingDeferredRun(ctx, causingRunID, message, taskID)
+	var run *runsmodels.Run
+	var changed bool
+	var err error
+	if sessionID == "" {
+		if !claimedAt.IsZero() {
+			return fmt.Errorf("fail ceiling-deferred run %s: claim has no session identity", causingRunID)
+		}
+		run, err = s.repo.FailCeilingDeferredRun(ctx, causingRunID, message, taskID)
+		changed = run != nil
+	} else {
+		if claimedAt.IsZero() {
+			return fmt.Errorf("fail ceiling-deferred run %s: session %s has no replay claim", causingRunID, sessionID)
+		}
+		run, changed, err = s.repo.FailClaimedCeilingDeferredRun(
+			ctx, causingRunID, message, taskID, sessionID, claimedAt,
+		)
+	}
 	if err != nil {
 		return fmt.Errorf("fail ceiling-deferred run %s: %w", causingRunID, err)
+	}
+	if sessionID != "" && run == nil {
+		return fmt.Errorf("fail ceiling-deferred run %s: replay session %s no longer owns its claim",
+			causingRunID, sessionID)
 	}
 	if run == nil {
 		s.logger.Debug("ceiling drop: causing run is no longer parked",
 			zap.String("run_id", causingRunID),
 			zap.String("task_id", taskID),
 			zap.String("reason_code", reasonCode))
+		return nil
+	}
+	if !changed {
 		return nil
 	}
 	s.AppendRunEvent(ctx, run.ID, "error", "error", map[string]interface{}{

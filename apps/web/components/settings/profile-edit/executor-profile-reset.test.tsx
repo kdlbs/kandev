@@ -110,6 +110,7 @@ function editEveryProfileField(form: ReturnType<typeof useProfileFormState>) {
   form.addEnvVar({ key: "NEW_ENV", mode: "value", value: "new", secretId: "" });
   form.setSpritesSecretId("edited-sprites-secret");
   form.setNetworkPolicyRules([{ domain: "edited.example", action: "deny" }]);
+  form.setAuthMode("executor");
   form.setRemoteCredentials(["credential-2"]);
   form.setConfigBundleIds(["bundle-2"]);
   form.handleAgentEnvVarChange("codex", "edited-agent-secret");
@@ -151,6 +152,9 @@ describe("executor profile reset", () => {
       envVarRows: form.envVarRows,
       spritesSecretId: form.spritesSecretId,
       networkPolicyRules: form.networkPolicyRules,
+      authMode: form.authMode,
+      authModeInvalid: form.authModeInvalid,
+      baselineAuthMode: form.baselineAuthMode,
       remoteCredentials: form.remoteCredentials,
       configBundleIds: form.configBundleIds,
       agentEnvVars: form.agentEnvVars,
@@ -173,6 +177,9 @@ describe("executor profile reset", () => {
       envVarRows: envVarsToRows(profile.env_vars),
       spritesSecretId: deriveSpritesSecretId(profile.env_vars),
       networkPolicyRules: parseNetworkPolicyRules(profile.config),
+      authMode: null,
+      authModeInvalid: false,
+      baselineAuthMode: null,
       remoteCredentials: parseRemoteCredentials(profile.config),
       configBundleIds: parseAgentConfigBundles(profile.config),
       agentEnvVars: parseRemoteAuthSecrets(profile.config),
@@ -180,6 +187,66 @@ describe("executor profile reset", () => {
       gitUserName: gitBaseline.userName,
       gitUserEmail: gitBaseline.userEmail,
     });
+  });
+});
+
+describe("executor profile auth mode baseline", () => {
+  it("loads the exact saved mode and reset restores it", () => {
+    const savedProfile = {
+      ...profile,
+      config: { ...profile.config, auth_mode: "executor" },
+    };
+    const view = renderHook(() => useProfileFormState(executor, savedProfile));
+
+    expect(view.result.current.authMode).toBe("executor");
+    expect(view.result.current.baselineAuthMode).toBe("executor");
+
+    act(() => view.result.current.setAuthMode("managed"));
+    expect(view.result.current.authMode).toBe("managed");
+
+    act(() => view.result.current.reset());
+
+    expect(view.result.current.authMode).toBe("executor");
+    expect(view.result.current.baselineAuthMode).toBe("executor");
+  });
+
+  it("refreshes a pristine draft and keeps an unsaved selection", () => {
+    const view = renderHook(({ currentProfile }) => useProfileFormState(executor, currentProfile), {
+      initialProps: { currentProfile: profile },
+    });
+
+    expect(view.result.current.authMode).toBeNull();
+    act(() => view.result.current.setAuthMode("executor"));
+    view.rerender({ currentProfile: profile });
+    expect(view.result.current.authMode).toBe("executor");
+
+    view.rerender({
+      currentProfile: { ...profile, config: { ...profile.config, auth_mode: "managed" } },
+    });
+    expect(view.result.current.authMode).toBe("executor");
+
+    act(() => view.result.current.reset());
+    expect(view.result.current.authMode).toBe("managed");
+  });
+
+  it("keeps a malformed saved mode distinct from omission and restores it on reset", () => {
+    const malformed = {
+      ...profile,
+      config: { ...profile.config, auth_mode: "inherit" },
+    };
+    const view = renderHook(() => useProfileFormState(executor, malformed));
+
+    expect(view.result.current.authMode).toBeNull();
+    expect(view.result.current.authModeInvalid).toBe(true);
+    expect(view.result.current.baselineAuthMode).toBeNull();
+
+    act(() => view.result.current.setAuthMode("managed"));
+    expect(view.result.current.authMode).toBe("managed");
+    expect(view.result.current.authModeInvalid).toBe(false);
+
+    act(() => view.result.current.reset());
+    expect(view.result.current.authMode).toBeNull();
+    expect(view.result.current.authModeInvalid).toBe(true);
   });
 });
 

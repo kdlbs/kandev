@@ -1,9 +1,13 @@
 package agents
 
 import (
+	"bytes"
 	"context"
 	_ "embed"
+	"fmt"
 	"time"
+
+	toml "github.com/pelletier/go-toml/v2"
 
 	"github.com/kandev/kandev/internal/agent/hostcli"
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
@@ -17,7 +21,14 @@ var codexACPLogoLight []byte
 //go:embed logos/codex_dark.svg
 var codexACPLogoDark []byte
 
-const codexACPPackage = "@agentclientprotocol/codex-acp"
+const (
+	codexACPPackage = "@agentclientprotocol/codex-acp"
+	// Durable-state qualification was recorded at this minimum bridge version
+	// and the Codex CLI bundled by that release. Later versions qualify without
+	// a new pin until a qualification regresses.
+	codexACPMinRuntimeVersion = "2.12.1"
+	codexEphemeralAuthStore   = "ephemeral"
+)
 
 var (
 	_ Agent                         = (*CodexACP)(nil)
@@ -25,6 +36,7 @@ var (
 	_ InferenceAgent                = (*CodexACP)(nil)
 	_ ManagedNPMRuntimeAgent        = (*CodexACP)(nil)
 	_ OpenAICompatibleProviderAgent = (*CodexACP)(nil)
+	_ StateSpecAgent                = (*CodexACP)(nil)
 )
 
 // codex-acp >= 1.7 advertises an ACP "gateway" auth method when the client
@@ -154,6 +166,50 @@ func (a *CodexACP) Runtime() *RuntimeConfig {
 	}
 }
 
+// CodexProxyShellEnvironmentExcludes returns the fixed exclusion set shared
+// by the durable config overlay and the agentctl launch overlay. The ACP
+// bridge passes the gateway nonce to Codex through CODEX_ACP_PROVIDER_HEADER_*
+// variables.
+func CodexProxyShellEnvironmentExcludes() []string {
+	names := make([]string, 0, 12)
+	for index := 0; index <= 8; index++ {
+		names = append(names, fmt.Sprintf("CODEX_ACP_PROVIDER_HEADER_%d", index))
+	}
+	return append(names, "OPENAI_API_KEY", "CODEX_API_KEY", "KANDEV_LLM_PROXY_NONCE")
+}
+
+// mergeCodexShellEnvironmentExcludes keeps proxy control credentials out of
+// shell snapshots and tool subprocess environments.
+func mergeCodexShellEnvironmentExcludes(values map[string]interface{}) {
+	policy, _ := values["shell_environment_policy"].(map[string]interface{})
+	if policy == nil {
+		policy = map[string]interface{}{}
+	}
+	exclude := make([]string, 0, 16)
+	switch current := policy["exclude"].(type) {
+	case []interface{}:
+		for _, item := range current {
+			if text, ok := item.(string); ok {
+				exclude = append(exclude, text)
+			}
+		}
+	case []string:
+		exclude = append(exclude, current...)
+	}
+	exclude = append(exclude, CodexProxyShellEnvironmentExcludes()...)
+	seen := make(map[string]struct{}, len(exclude))
+	unique := exclude[:0]
+	for _, name := range exclude {
+		if _, ok := seen[name]; ok {
+			continue
+		}
+		seen[name] = struct{}{}
+		unique = append(unique, name)
+	}
+	policy["exclude"] = unique
+	values["shell_environment_policy"] = policy
+}
+
 func (a *CodexACP) RemoteAuth() *RemoteAuth {
 	return &RemoteAuth{
 		Methods: []RemoteAuthMethod{
@@ -172,6 +228,44 @@ func (a *CodexACP) RemoteAuth() *RemoteAuth {
 			},
 		},
 	}
+}
+
+// StateSpec qualifies CODEX_HOME for a durable executor state plane only for
+// API-key and ACP gateway delivery. A copied ~/.codex/auth.json shares the
+// same directory and therefore stays on ephemeral home storage.
+func (a *CodexACP) StateSpec() *AgentStateSpec {
+	return &AgentStateSpec{
+		StateSubdir:           "codex",
+		StateEnvVar:           "CODEX_HOME",
+		CredentialEnvVars:     []string{"OPENAI_API_KEY", "CODEX_API_KEY"},
+		DurableSafeDeliveries: []string{StateDeliveryAPIKey, StateDeliveryGateway, StateDeliveryLLMProxy},
+		StateConfigRelPath:    "config.toml",
+		StateConfigKey:        "cli_auth_credentials_store",
+		StateConfigValue:      codexEphemeralAuthStore,
+		EphemeralStoreConfig:  mergeCodexEphemeralAuthStore,
+		RuntimePackage:        codexACPPackage,
+		MinRuntimeVersion:     codexACPMinRuntimeVersion,
+		BinaryOverrideEnvVar:  "CODEX_PATH",
+		Qualified:             true,
+	}
+}
+
+// mergeCodexEphemeralAuthStore keeps the CLI from persisting API keys into
+// auth.json while preserving the rest of the portable Codex configuration.
+func mergeCodexEphemeralAuthStore(existing []byte) ([]byte, error) {
+	values := map[string]interface{}{}
+	if len(bytes.TrimSpace(existing)) > 0 {
+		if err := toml.Unmarshal(existing, &values); err != nil {
+			return nil, fmt.Errorf("parse Codex config.toml: %w", err)
+		}
+	}
+	values["cli_auth_credentials_store"] = codexEphemeralAuthStore
+	mergeCodexShellEnvironmentExcludes(values)
+	merged, err := toml.Marshal(values)
+	if err != nil {
+		return nil, fmt.Errorf("encode Codex config.toml: %w", err)
+	}
+	return merged, nil
 }
 
 func (a *CodexACP) PortableConfig() *PortableConfig {

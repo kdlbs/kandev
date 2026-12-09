@@ -24,6 +24,7 @@ import (
 	acpclient "github.com/kandev/kandev/internal/agentctl/server/acp"
 	"github.com/kandev/kandev/internal/agentctl/sessionmodel"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kandev/kandev/internal/agentctl/types/deliverylimits"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/common/acpprovider"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
@@ -191,7 +192,7 @@ func (e *ACPInferenceExecutor) executeACPSession(
 	var responseText strings.Builder
 	var mu sync.Mutex
 
-	updateHandler := func(n acp.SessionNotification) {
+	updateHandler := func(n acp.SessionNotification, _ int) {
 		updates.handle(n)
 		if n.Update.AgentMessageChunk != nil && n.Update.AgentMessageChunk.Content.Text != nil {
 			chunk := sanitizeInferenceChunk(n.Update.AgentMessageChunk.Content.Text.Text)
@@ -223,6 +224,7 @@ func (e *ACPInferenceExecutor) executeACPSession(
 		stdin,
 		stdout,
 		slog.Default().With("component", "acp-inference"),
+		acp.WithMaxQueuedNotificationBytes(deliverylimits.ACPNotificationQueueBytes),
 	)
 
 	// Initialize ACP handshake
@@ -628,6 +630,7 @@ func (e *ACPInferenceExecutor) Probe(ctx context.Context, req *ProbeRequest) (*P
 	cmd := exec.CommandContext(ctx, command, commandArgs...)
 	cmd.Dir = workDir
 	cmd.Env = env
+	applyCopilotProbeToken(cmd, req.CopilotAppToken)
 	configureACPCommand(cmd, e.logger)
 
 	// Keep the child's stderr. A probe that dies before answering otherwise
@@ -1214,7 +1217,9 @@ func (e *ACPInferenceExecutor) probeACPSessionWithContext(
 	client := acpclient.NewClient(
 		acpclient.WithLogger(e.logger),
 		acpclient.WithWorkspaceRoot(workDir),
-		acpclient.WithUpdateHandler(updates.handle),
+		acpclient.WithUpdateHandler(func(n acp.SessionNotification, _ int) {
+			updates.handle(n)
+		}),
 	)
 
 	conn := acpclient.NewClientSideConnectionWithLogger(
@@ -1222,6 +1227,7 @@ func (e *ACPInferenceExecutor) probeACPSessionWithContext(
 		stdin,
 		stdout,
 		slog.Default().With("component", "acp-probe"),
+		acp.WithMaxQueuedNotificationBytes(deliverylimits.ACPNotificationQueueBytes),
 	)
 
 	// Advertise the same model-picker capability the live session adapter sends.
@@ -1645,6 +1651,7 @@ var allowedProbeCommands = map[string]string{
 	"auggie":             "auggie",
 	"cursor-agent":       "cursor-agent",
 	"devin":              "devin",
+	"freehand":           "freehand",
 	"goose":              "goose",
 	"grok":               "grok",
 	"hermes":             "hermes",

@@ -4,12 +4,14 @@ import "time"
 
 // BuiltinMCPApplication records saved intent separately from execution evidence.
 type BuiltinMCPApplication struct {
-	SessionID              string     `json:"session_id" db:"session_id"`
-	TaskID                 string     `json:"task_id" db:"task_id"`
-	WorkspaceID            string     `json:"workspace_id" db:"workspace_id"`
-	TargetRevision         int64      `json:"target_revision" db:"target_revision"`
-	PolicyRevision         int64      `json:"policy_revision" db:"policy_revision"`
-	SelectionHash          string     `json:"-" db:"selection_hash"`
+	SessionID      string `json:"session_id" db:"session_id"`
+	TaskID         string `json:"task_id" db:"task_id"`
+	WorkspaceID    string `json:"workspace_id" db:"workspace_id"`
+	TargetRevision int64  `json:"target_revision" db:"target_revision"`
+	PolicyRevision int64  `json:"policy_revision" db:"policy_revision"`
+	SelectionHash  string `json:"-" db:"selection_hash"`
+	// RequestedBy is the latest application requester. The task preference
+	// keeps attribution for the saved selection.
 	RequestedBy            string     `json:"-" db:"requested_by"`
 	OperationID            string     `json:"operation_id,omitempty" db:"operation_id"`
 	AttemptSource          string     `json:"-" db:"attempt_source"`

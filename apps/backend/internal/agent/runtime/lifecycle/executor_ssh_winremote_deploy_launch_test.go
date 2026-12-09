@@ -24,8 +24,7 @@ import (
 
 // windowsDriveSFTPFS serves /C:/... SFTP paths from a local directory with the
 // semantics of Windows OpenSSH sftp-server: Rename never overwrites, Setstat is
-// unsupported, and the image of a running process (inUse) cannot be removed but
-// can be renamed, with the lock following the file.
+// unsupported, and a running process image (inUse) cannot be removed or renamed.
 type windowsDriveSFTPFS struct {
 	root  string
 	mu    sync.Mutex
@@ -119,12 +118,11 @@ func (f *windowsDriveSFTPFS) rename(local, target string) error {
 	if _, existsErr := os.Stat(dst); existsErr == nil {
 		return sftp.ErrSSHFxFailure
 	}
+	if f.inUse[local] {
+		return sftp.ErrSSHFxFailure
+	}
 	if err := os.Rename(local, dst); err != nil {
 		return err
-	}
-	if f.inUse[local] {
-		delete(f.inUse, local)
-		f.inUse[dst] = true
 	}
 	return nil
 }
@@ -235,12 +233,13 @@ func TestSSHWindowsEnsureAgentctlUploadsOnceAndReportsCache(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ensureAgentctlOnHost: %v", err)
 	}
-	if want := `C:\Users\Kandev User\.kandev\bin\agentctl.exe`; remoteBin != want {
+	sum := sha256.Sum256([]byte("MZ-agentctl-v1"))
+	digest := hex.EncodeToString(sum[:])
+	if want := joinWindowsRemotePath(`C:\Users\Kandev User\.kandev\bin`, digest, "agentctl.exe"); !strings.EqualFold(remoteBin, want) {
 		t.Fatalf("remoteBin = %q, want %q", remoteBin, want)
 	}
-	sum := sha256.Sum256([]byte("MZ-agentctl-v1"))
-	if got := strings.TrimSpace(host.entries(t, ".sha256")["agentctl.exe.sha256"]); got != hex.EncodeToString(sum[:]) {
-		t.Fatalf("sidecar = %q, want the uploaded digest", got)
+	if got, err := os.ReadFile(filepath.Join(host.binDir, digest, "agentctl.exe")); err != nil || string(got) != "MZ-agentctl-v1" {
+		t.Fatalf("versioned helper = %q, %v; want the uploaded bytes", got, err)
 	}
 	if cached, err := SSHCheckAgentctlCached(context.Background(), client, resolver, platform); err != nil || !cached {
 		t.Fatalf("SSHCheckAgentctlCached after upload = (%v, %v), want (true, nil)", cached, err)
@@ -255,7 +254,7 @@ func TestSSHWindowsEnsureAgentctlUploadsOnceAndReportsCache(t *testing.T) {
 	host.fs.mu.Lock()
 	defer host.fs.mu.Unlock()
 	if host.fs.writes != writes {
-		t.Fatal("a matching sha256 must skip uploading agentctl.exe")
+		t.Fatal("an existing versioned agentctl.exe must skip upload")
 	}
 }
 
@@ -263,6 +262,7 @@ func TestSSHWindowsEnsureAgentctlUploadsOnceAndReportsCache(t *testing.T) {
 // session (session-win): PowerShell over a fake SSH server, a /C:/ SFTP drive,
 // and a forwarded agentctl control API.
 type windowsSSHLaunchHarness struct {
+	metadata         map[string]interface{}
 	server           *fakeSSHServer
 	driveRoot        string
 	winHome          string
@@ -342,12 +342,14 @@ func newWindowsSSHLaunchHarness(t *testing.T) *windowsSSHLaunchHarness {
 	h.server.enableSFTP()
 	h.server.sftpHandler = newWindowsDriveSFTPFS(driveRoot).handlers()
 	h.server.forwardTo(strings.TrimPrefix(control.URL, "http://"))
+	h.metadata = sshConnectionMetadata(t, h.server)
 	return h
 }
 
 func (h *windowsSSHLaunchHarness) newExecutor(t *testing.T) *SSHExecutor {
 	t.Helper()
 	exec := NewSSHExecutor(nil, nil, NewAgentctlResolver(newTestLogger()), newTestLogger())
+	wireSavedSSHLaunch(exec, h.metadata)
 	t.Cleanup(func() { _ = exec.Close() })
 	return exec
 }
@@ -355,7 +357,7 @@ func (h *windowsSSHLaunchHarness) newExecutor(t *testing.T) *SSHExecutor {
 // request returns a create request for the harness task and session.
 func (h *windowsSSHLaunchHarness) request(t *testing.T) *ExecutorCreateRequest {
 	t.Helper()
-	metadata := sshConnectionMetadata(t, h.server)
+	metadata := cloneSSHMetadata(h.metadata)
 	metadata["repository_clone_url"] = "https://github.com/example/demo.git"
 	return &ExecutorCreateRequest{
 		InstanceID: "instance-win",
@@ -436,17 +438,6 @@ func (h *windowsSSHLaunchHarness) handlePowerShell(script, stdin string) sshExec
 			return sshOut("ALIVE\r\n")
 		}
 		return sshOut("ABSENT\r\n")
-	case strings.Contains(script, "agentctl.exe.sha256") && strings.Contains(script, "ReadAllText"):
-		shaFile := h.toHostPath(`C:\Users\Kandev User\.kandev\bin\agentctl.exe.sha256`)
-		binFile := h.toHostPath(`C:\Users\Kandev User\.kandev\bin\agentctl.exe`)
-		if _, err := os.Stat(binFile); err != nil {
-			return sshOK
-		}
-		data, err := os.ReadFile(shaFile)
-		if err != nil {
-			return sshOK
-		}
-		return sshOut(strings.TrimSpace(string(data)))
 	case strings.Contains(script, "CreateDirectory"):
 		for _, winPath := range []string{
 			`C:\Users\Kandev User\.kandev\tasks\task-task-win`,

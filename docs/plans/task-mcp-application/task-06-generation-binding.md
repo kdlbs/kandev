@@ -112,3 +112,5 @@ Refresh preserves the journal stream, incarnation, cursor, native conversation, 
 Focused scope, receipt, recovery, API, lifecycle, SQL, native-provider, concurrency, and input tests cover these contracts. Final validation is recorded in the plan. No live user session was restarted.
 
 Selection hashes are canonical across manifest order. SQL checks the staged package set against the saved hash before activation and acceptance. Acceptance also requires every selected package's catalog, unique nonempty tool names, and no excluded reserved server. Regression cases reject a wider staged target, partial or empty catalogs, duplicate tools, and excluded-package observations.
+
+Failed preparation receipt writes now restore the still-live generation and release its reservation. If a Retry inherited a closed failed source, rollback restores that durable operation as reservation owner and keeps provider admission closed. Storage-pressure and closed-owner regressions cover these paths.

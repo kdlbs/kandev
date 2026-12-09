@@ -614,6 +614,44 @@ both parts, and restoring it verifies the checkpoint inventory against that exac
 image. Keep any backup you need before deleting it. Other database engines keep
 their existing fixed-deadline history behavior and show this feature as unavailable.
 
+## History retention
+
+Open **Settings > System > Data & Logs > Database** to reduce stored data that belongs
+to finished work. **History retention** is separate from history compaction and Office
+run history retention. It has one switch per target, and every target is off by default:
+
+- **Completed cleanup jobs** (7 days by default): the operational snapshot of a
+  succeeded resource cleanup job is reduced to the archive source evidence that the
+  archive source manifest still reads after a task is deleted. A job is kept while any
+  job of its task still protects workspace files.
+- **Finished or archived conversations** (14 days by default): tool progress detail is
+  removed from message metadata of tasks that are archived, or finished and inactive.
+  Incremental shell-output chunks for reduced messages are also removed. Messages,
+  their content, ordering, and timestamps stay, and the conversation shows when
+  details were removed.
+
+1. Set the window of each target in whole days (1 to 3650).
+2. Select **Analyze savings** to estimate every target, enabled or not. Analysis
+   removes nothing.
+3. Turn on the targets you want.
+4. Choose **Create backup (recommended)** or **Continue without backup**. Turning a
+   target on, or shortening an enabled target's window, needs this choice. When the
+   policy is armed, turning a target off or lengthening its window does not need a
+   new choice. If the policy is inactive, every save that leaves a target enabled
+   needs a new choice.
+5. Select **Save changes**. A selected backup must finish verification before cleanup
+   starts. If preparation fails or is interrupted, enabled targets stay saved but
+   inactive. Select **Cancel preparation** to keep the saved target switches and
+   leave the policy unarmed. To retry, save an enabled policy with a backup choice.
+
+The first cleanup starts after preparation. Later checks run every 24 hours while the
+backend is running and cover only the enabled targets. **Run cleanup now** uses the
+saved policy. Turning a target off stops later batches for it but does not restore
+data already reduced. The result is a stored-byte reduction, not a file-size
+reduction: use the separate database compaction action during a quiet period to
+shrink the file. Restoring a backup replaces the whole database and can remove newer
+changes. Other database engines show this feature as unavailable.
+
 ## Backend delivery retention
 
 Kandev automatically removes redundant backend transport data on SQLite and PostgreSQL.
@@ -682,6 +720,21 @@ WAL, dead tuples, indexes, backups, and retained copies need separate capacity p
 Backups can still contain payload bytes removed from the live database.
 
 ## Database operation
+
+Task archive, task or session deletion, transcript pruning, and message compaction preserve accepted [usage accounting](usage-history.md).
+This includes native agent usage and accepted external collector observations.
+Stored daily summaries and indexed records support reports without conversation or collector-file scans.
+
+Retained accounting includes amounts and source, calendar, organization, and user evidence.
+Changes to current ownership or membership do not reassign that evidence.
+Unknown or mixed users remain explicit.
+
+Explicit workspace or organization deletion erases the affected retained accounting from the live database.
+Backups remain separate retained copies. Restoring an older backup can restore accounting erased after that backup.
+External provider records follow their own retention rules.
+
+Five-year benchmark evidence remains pending.
+Database and backup capacity planning requires measurements of the deployed workload.
 
 > **Single-owner rule:** SQLite uses one writer connection in WAL mode; only one Kandev backend should own the file. **Factory reset** is destructive and removes managed data after creating a pre-reset backup.
 
@@ -900,7 +953,7 @@ The UI flow applies to the configured SQLite path:
 1. Stop or finish active agent sessions and preserve unpushed work.
 2. Open **Settings > System > Backups**, choose **Restore**, type `RESTORE`, and confirm.
 3. Kandev copies the selected snapshot to `<configured-database-path>.new` and checks the staged SQLite file for integrity. If the snapshot is damaged, truncated, or not a SQLite database, the job fails, removes the staged copy, and leaves current data and database-backed work available without requiring a restart. After verification succeeds, Kandev stops scheduling, active executions, and database-backed workers, validates the SQLite checkpoint result, and closes the pool. It then quarantines the configured database and its `-wal`/`-shm` sidecars before installing the staged file. If installation fails, Kandev restores the quarantined files. The restore job remains available long enough to report `restart_required` before process shutdown.
-4. Click **Restart Kandev** in the success dialog. If automatic restart is unavailable, quit and relaunch Kandev manually. The backend must restart before database-backed work resumes.
+4. Keep the restore dialog open if the connection drops. It can check the result after reconnecting, even while the database is closed. Once the restore succeeds, click **Restart Kandev** if available. Otherwise, quit and relaunch Kandev manually. The backend must restart before database-backed work resumes.
 5. Check `/ready`, **System > Status**, database schema version, secrets, and representative tasks.
 
 Restore does not roll back worktrees or remote/provider state. A database may therefore refer to files, containers, pull requests, or credentials from a different point in time. Reconcile them before restarting automation.
@@ -983,6 +1036,19 @@ Before archive, delete, reset, or manual cleanup:
 5. check logs and the remote provider afterward, because timeout, network, or permission failures can leave a container, directory, or sandbox behind.
 
 Never delete a managed task directory merely because its database row looks terminal. A borrowed environment or pending asynchronous cleanup can still own it.
+
+### Retry an interrupted Worktree launch
+
+Worktree launch gives optional submodule initialization up to 90 seconds per
+repository, plus time to stop Git and its child processes. If the step times
+out, Kandev logs a warning and can continue with the rest of the checkout.
+
+If a task-local Worktree launch stops before Kandev publishes its repository
+inventory, retry the launch. After Kandev confirms the first attempt has no
+active owner or consumer, it can preserve the recorded preparation directory
+and launch in a new directory. Files in the preserved directory stay there.
+Earlier checkouts without a recorded preparation directory still need the
+identity evidence described below.
 
 ### Recover a preserved Worktree inventory mismatch
 

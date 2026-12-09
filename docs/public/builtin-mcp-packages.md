@@ -84,10 +84,12 @@ current turn, questions, tool calls, and provider background work have settled.
 The update preserves the conversation, task, workspace, and queued messages.
 Terminals, previews, and editor connections remain available during the update.
 
-Automatic application currently supports Codex app-server 0.166.0 and 0.169.0 on Linux with
-a compatible retained helper. Other providers, versions, transports, and legacy
+Automatic application currently supports Codex app-server 0.166.0, 0.169.0, and 0.172.0 on
+Linux with a compatible retained helper. Other providers, versions, transports, and legacy
 helpers keep the saved change pending until a supported normal process start.
 Kandev does not cancel work or start a fresh conversation to apply settings.
+A running Codex Code Mode host can keep a save pending across turns.
+You can keep chatting with the current tools while the host stays active.
 
 Workspace policy saves and automation edits still affect future process starts.
 They do not trigger this task update. If workspace policy changes while a task

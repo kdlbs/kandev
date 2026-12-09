@@ -76,6 +76,7 @@ func quickChatParamsForExisting(task *models.Task, fallbackAgentID, fallbackExec
 	}
 	params.agentProfileID = firstNonEmpty(quickChatTaskAgentProfileID(task), fallbackAgentID)
 	params.executorID = firstNonEmpty(models.StringFromAny(task.Metadata[models.MetaKeyExecutorID]), fallbackExecutorID)
+	params.executorProfileID = models.StringFromAny(task.Metadata[models.MetaKeyExecutorProfileID])
 	params.title = firstNonEmpty(task.Title, "Quick Chat")
 	for _, repository := range task.Repositories {
 		if repository == nil {
@@ -88,12 +89,17 @@ func quickChatParamsForExisting(task *models.Task, fallbackAgentID, fallbackExec
 	}
 	if len(params.repos) > 0 {
 		params.executorID = models.ExecutorIDWorktree
+		params.executorProfileID = ""
+		delete(params.metadata, models.MetaKeyExecutorProfileID)
 	}
 	if params.agentProfileID != "" {
 		params.metadata[models.MetaKeyAgentProfileID] = params.agentProfileID
 	}
 	if params.executorID != "" {
 		params.metadata[models.MetaKeyExecutorID] = params.executorID
+	}
+	if params.executorProfileID != "" {
+		params.metadata[models.MetaKeyExecutorProfileID] = params.executorProfileID
 	}
 	return params
 }
@@ -127,7 +133,7 @@ func (h *TaskHandlers) respondWithFoundQuickChatCreation(
 func (h *TaskHandlers) respondQuickChatCreateError(c *gin.Context, err error) {
 	if status, ok := quickChatCreateHTTPStatus(err); ok {
 		errorBody := taskErrorBody(err)
-		errorBody[errorDetailKeyErrorCode] = "quick_chat_creation_rejected"
+		errorBody[errorDetailKeyErrorCode] = quickChatCreationRejectedCode
 		c.JSON(status, errorBody)
 		return
 	}

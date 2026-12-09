@@ -152,33 +152,31 @@ func linuxPID1StartTime() time.Duration {
 	return info.StartTime.Sub(time.Time{})
 }
 
-// readLinuxStatFields reads and tokenizes /proc/<pid>/stat, returning the
-// fields starting from field 3 (state) — i.e. everything after pid+comm
-// (fields 1-2), which readLinuxProcessStat and readLinuxStartTicks both
-// index into via starttimeFieldIndex. ok is false only when pid does not
-// exist; any other read or parse failure is an error.
-func readLinuxStatFields(pid int) (fields []string, ok bool, err error) {
+// readLinuxStatFields returns comm and the stat fields starting at field 3.
+// The boolean reports whether the process exists.
+func readLinuxStatFields(pid int) (string, []string, bool, error) {
 	data, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
 	if err != nil {
 		if isLinuxProcessGone(err) {
-			return nil, false, nil
+			return "", nil, false, nil
 		}
-		return nil, false, err
+		return "", nil, false, err
 	}
 
 	// comm (field 2) is parenthesized and may itself contain spaces or
 	// parens; the kernel guarantees the LAST ')' in the line closes it, so
 	// everything after it is safe to split on whitespace.
 	line := string(data)
+	openParen := strings.IndexByte(line, '(')
 	closeParen := strings.LastIndexByte(line, ')')
-	if closeParen < 0 || closeParen+2 > len(line) {
-		return nil, false, fmt.Errorf("malformed /proc/%d/stat", pid)
+	if openParen < 0 || closeParen <= openParen || closeParen+2 > len(line) {
+		return "", nil, false, fmt.Errorf("malformed /proc/%d/stat", pid)
 	}
-	return strings.Fields(line[closeParen+2:]), true, nil
+	return line[openParen+1 : closeParen], strings.Fields(line[closeParen+2:]), true, nil
 }
 
 func readLinuxProcessStat(pid int, bootTime time.Time) (processInfo, bool, error) {
-	fields, ok, err := readLinuxStatFields(pid)
+	name, fields, ok, err := readLinuxStatFields(pid)
 	if err != nil || !ok {
 		return processInfo{}, ok, err
 	}
@@ -200,6 +198,7 @@ func readLinuxProcessStat(pid int, bootTime time.Time) (processInfo, bool, error
 	return processInfo{
 		PID:            pid,
 		PPID:           ppid,
+		Name:           name,
 		StartTime:      startTime,
 		Zombie:         fields[0] == linuxZombieState,
 		StartTimeDatum: startTicks,
@@ -211,7 +210,7 @@ func readLinuxProcessStat(pid int, bootTime time.Time) (processInfo, bool, error
 // processInfo.StartTime. It backs environmentReader.StartTimeDatum, which
 // match-only re-validation uses instead of a derived wall-clock value.
 func readLinuxStartTicks(pid int) (int64, error) {
-	fields, ok, err := readLinuxStatFields(pid)
+	_, fields, ok, err := readLinuxStatFields(pid)
 	if err != nil {
 		return 0, err
 	}

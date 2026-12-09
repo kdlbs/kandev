@@ -49,10 +49,10 @@ func (s *Service) inheritedRole(ctx context.Context, userID string, workspace *m
 // It fails closed for the whole list: a partial answer would silently hide
 // workspaces the caller can actually reach, which reads as data loss rather
 // than as a permission error.
-func (s *Service) inheritedRolesFor(ctx context.Context, userID string, workspaces []*models.Workspace) (map[string]authz.WorkspaceRole, bool) {
+func (s *Service) inheritedRolesFor(ctx context.Context, userID string, workspaces []*models.Workspace) (map[string]authz.WorkspaceRole, error) {
 	out := map[string]authz.WorkspaceRole{}
 	if s.unitReach == nil || userID == "" {
-		return out, true
+		return out, nil
 	}
 	unitIDs := make([]string, 0, len(workspaces))
 	seen := map[string]struct{}{}
@@ -68,8 +68,8 @@ func (s *Service) inheritedRolesFor(ctx context.Context, userID string, workspac
 	}
 	byUnit, err := s.unitReach.InheritedRolesByUnit(ctx, userID, unitIDs)
 	if err != nil {
-		s.logger.Warn("unit reach list failed; returning no workspaces", zap.Error(err))
-		return nil, false
+		s.logger.Warn("unit reach list failed", zap.Error(err))
+		return nil, err
 	}
 	for _, w := range workspaces {
 		if w == nil {
@@ -79,5 +79,5 @@ func (s *Service) inheritedRolesFor(ctx context.Context, userID string, workspac
 			out[w.ID] = authz.NormalizeWorkspaceRole(role)
 		}
 	}
-	return out, true
+	return out, nil
 }

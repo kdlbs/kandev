@@ -203,6 +203,7 @@ func allowedSupervisorEnv(env []string) map[string]string {
 		"KANDEV_MOCK_GITHUB":           true,
 		"KANDEV_MOCK_JIRA":             true,
 		"KANDEV_MOCK_LINEAR":           true,
+		"KANDEV_PREVIEW_PUBLIC_ORIGIN": true,
 		"KANDEV_SUPERVISOR_SOCKET":     true,
 		"KANDEV_SUPERVISOR_MANIFEST":   true,
 		"KANDEV_RESTART_ADAPTER":       true,

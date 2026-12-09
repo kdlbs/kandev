@@ -116,8 +116,8 @@ func builtinProviderSuccessorMatches(app *models.BuiltinMCPApplication, source t
 
 func (r *Repository) builtinSavedTargetMatchesTx(ctx context.Context, tx *sqlx.Tx, app *models.BuiltinMCPApplication) (bool, error) {
 	var matches int
-	err := tx.QueryRowContext(ctx, tx.Rebind(`SELECT COUNT(*) FROM task_builtin_mcp_preferences pref WHERE pref.task_id=? AND pref.workspace_id=? AND pref.revision=? AND pref.updated_by=?
- AND COALESCE((SELECT revision FROM workspace_builtin_mcp_policies WHERE workspace_id=?),0)=?`), app.TaskID, app.WorkspaceID, app.TargetRevision, app.RequestedBy, app.WorkspaceID, app.AttemptPolicyRevision).Scan(&matches)
+	err := tx.QueryRowContext(ctx, tx.Rebind(`SELECT COUNT(*) FROM task_builtin_mcp_preferences pref WHERE pref.task_id=? AND pref.workspace_id=? AND pref.revision=?
+ AND COALESCE((SELECT revision FROM workspace_builtin_mcp_policies WHERE workspace_id=?),0)=?`), app.TaskID, app.WorkspaceID, app.TargetRevision, app.WorkspaceID, app.AttemptPolicyRevision).Scan(&matches)
 	return matches == 1, err
 }
 
@@ -164,9 +164,9 @@ func (r *Repository) writeBuiltinExecutorMetadataTx(ctx context.Context, tx *sql
 }
 
 func builtinProviderManifestMatchesApplication(manifest *p.BuiltinManifest, app *models.BuiltinMCPApplication) bool {
-	return mcpconfig.BuiltinSelectionHash(manifest.Packages) == app.AttemptSelectionHash && manifest.TaskID == app.TaskID && manifest.WorkspaceID == app.WorkspaceID && manifest.TaskRevision == app.TargetRevision && manifest.WorkspaceRevision == app.AttemptPolicyRevision
+	return mcpconfig.BuiltinSelectionHash(manifest.Packages) == app.AttemptSelectionHash && manifest.TaskID == app.TaskID && manifest.WorkspaceID == app.WorkspaceID && manifest.TaskRevision == app.AttemptRevision && manifest.WorkspaceRevision == app.AttemptPolicyRevision
 }
 
 func builtinProviderApplicationMatchesTarget(app *models.BuiltinMCPApplication, binding p.ProviderMCPBinding) bool {
-	return app.TargetBindingID == binding.Scope.BindingID && app.AttemptRevision == app.TargetRevision && app.AttemptSelectionHash == app.SelectionHash && app.AttemptActorID == app.RequestedBy
+	return app.TargetBindingID == binding.Scope.BindingID && app.AttemptSelectionHash == app.SelectionHash
 }

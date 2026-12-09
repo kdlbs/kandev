@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -18,15 +19,17 @@ import (
 
 // @covers AC-AGENTS-MCP-APPLY-001.6
 func TestMCPProviderReplacementPreservesWorkspace(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("this fixture requires Unix PTYs; Windows uses ConPTY")
+	}
 	cfg := persistentRestartConfig(t.TempDir())
 	cfg.ShellEnabled = true
 	mgr := newRestartManager(t, cfg)
 	startRestartManager(t, mgr)
 	t.Cleanup(func() { require.NoError(t, mgr.CloseWorkspacePreview(context.Background())) })
-	terminal, err := mgr.StartTerminalShell("kept", shell.DefaultConfig(mgr.cfg.WorkDir))
-	require.NoError(t, err)
+	terminal := startProviderTestTerminal(t, mgr, "kept")
 	before := terminal.Status()
-	embedded := mgr.shell
+	embedded := mgr.Shell()
 	require.NotNil(t, embedded)
 	embeddedPID := embedded.Status().Pid
 	preview, err := mgr.PublishWorkspacePreview(WorkspacePreviewRequest{Path: "index.html", Content: "preserved preview"})
@@ -52,8 +55,8 @@ func TestMCPProviderReplacementPreservesWorkspace(t *testing.T) {
 	require.Equal(t, before.Pid, terminal.Status().Pid)
 	current, _ := mgr.snapshotTrackers()
 	require.Same(t, root, current)
-	require.Same(t, embedded, mgr.shell)
-	require.Equal(t, embeddedPID, mgr.shell.Status().Pid)
+	require.Same(t, embedded, mgr.Shell())
+	require.Equal(t, embeddedPID, mgr.Shell().Status().Pid)
 	client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true}}
 	response, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d%s", preview.Port, preview.Path))
 	require.NoError(t, err)
@@ -93,10 +96,12 @@ func TestMCPProviderReplacementStopWins(t *testing.T) {
 }
 
 func TestMCPProviderReplacementFailedStartPreservesWorkspace(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("this fixture requires Unix PTYs; Windows uses ConPTY")
+	}
 	mgr := newRestartManager(t, persistentRestartConfig(t.TempDir()))
 	startRestartManager(t, mgr)
-	terminal, err := mgr.StartTerminalShell("kept", shell.DefaultConfig(mgr.cfg.WorkDir))
-	require.NoError(t, err)
+	terminal := startProviderTestTerminal(t, mgr, "kept")
 	before := terminal.Status()
 	ctx := context.Background()
 	ticket, err := mgr.stopProviderForReplacement(ctx, mgr.ProcessGeneration())
@@ -124,6 +129,9 @@ func TestMCPProviderReplacementConfigurationFence(t *testing.T) {
 }
 
 func TestMCPProviderReplacementConcurrentWorkspaceStart(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("this fixture requires Unix PTYs; Windows uses ConPTY")
+	}
 	mgr := newRestartManager(t, persistentRestartConfig(t.TempDir()))
 	startRestartManager(t, mgr)
 	t.Cleanup(func() { require.NoError(t, mgr.CloseWorkspacePreview(context.Background())) })
@@ -142,10 +150,9 @@ func TestMCPProviderReplacementConcurrentWorkspaceStart(t *testing.T) {
 	}()
 	<-entered
 	// Start terminal and preview while provider teardown is held at its wait boundary.
-	terminal, err := mgr.StartTerminalShell("during", shell.DefaultConfig(mgr.cfg.WorkDir))
-	require.NoError(t, err)
+	terminal := startProviderTestTerminal(t, mgr, "during")
 	require.True(t, terminal.Status().Running)
-	_, err = mgr.PublishWorkspacePreview(WorkspacePreviewRequest{Path: "index.html", Content: "during refresh"})
+	_, err := mgr.PublishWorkspacePreview(WorkspacePreviewRequest{Path: "index.html", Content: "during refresh"})
 	require.NoError(t, err)
 	release()
 	require.NoError(t, <-result)
@@ -166,4 +173,14 @@ func TestMCPProviderReplacementRejectsForeignManager(t *testing.T) {
 	_, err = second.startProviderForReplacement(ctx, foreign)
 	require.Error(t, err)
 	require.Equal(t, StatusStopped, second.Status())
+}
+
+func startProviderTestTerminal(t *testing.T, mgr *Manager, id string) *shell.Session {
+	t.Helper()
+	started, err := mgr.StartTerminalShell(shell.DefaultConfig(mgr.cfg.WorkDir), types.ShellTerminalStartRequest{TerminalID: id})
+	require.NoError(t, err)
+	require.True(t, started.Created)
+	terminal, ok := mgr.ShellManager().Get(id)
+	require.True(t, ok)
+	return terminal
 }

@@ -27,7 +27,7 @@ export function useBuiltinMCPSession(
     auth,
     getBackendConfig().apiBaseUrl,
     history?.current.execution_id,
-    history?.current.updated_at,
+    history?.current.attachment_attempt_id,
   ]);
   const current = useRef({ key, sequence: 0 });
   if (current.current.key !== key) current.current = { key, sequence: 0 };
@@ -57,6 +57,18 @@ export function useBuiltinMCPSession(
         setLoaded((previous) => ({
           key,
           error,
+          view: {
+            ...(previous?.key === key && previous.view
+              ? previous.view
+              : {
+                  task_id: taskId,
+                  session_id: sessionId,
+                  workspace_id: workspaceId,
+                  binding_state: "unknown" as const,
+                  walkthrough_availability: "unknown" as const,
+                }),
+            provider_available: false,
+          },
           application: previous?.key === key ? previous.application : undefined,
         }));
     }

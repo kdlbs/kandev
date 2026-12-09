@@ -22,6 +22,8 @@ func TestBuiltinApplicationDispatchBarrierKeepsInputQueued(t *testing.T) {
 	blocked, err := guard.BuiltinMCPDispatchBlocked(ctx, "session")
 	require.NoError(t, err)
 	require.True(t, blocked)
+	_, admitted := svc.ReserveMessageTurn(ctx, "task", "session", "")
+	require.False(t, admitted, "ordinary message must queue while the provider is being replaced")
 	_, err = repo.DB().Exec(`UPDATE task_builtin_mcp_applications SET stage='applied' WHERE session_id='session'`)
 	require.NoError(t, err)
 	blocked, err = guard.BuiltinMCPDispatchBlocked(ctx, "session")

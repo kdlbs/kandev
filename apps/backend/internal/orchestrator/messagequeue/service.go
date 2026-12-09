@@ -1183,7 +1183,26 @@ func (s *Service) QueueMessageWithMetadataForSessionWithClientQueueID(
 	claim *QueueAttachmentClaim,
 ) (*QueuedMessage, bool, error) {
 	return s.queueMessageWithMetadataForSessionWithClientQueueID(
-		ctx, identity, nil, clientQueueID, content, model, userID, planMode, attachments, metadata, claim,
+		ctx, identity, nil, clientQueueID, content, model, userID, planMode, attachments, metadata, claim, nil,
+	)
+}
+
+// QueueMessageWithMetadataForSessionWithClientQueueIDInStates applies the
+// state predicate to a fresh admission after replay resolution inside the
+// repository transaction. An existing receipt replays regardless of the
+// session's current state.
+func (s *Service) QueueMessageWithMetadataForSessionWithClientQueueIDInStates(
+	ctx context.Context,
+	identity QueueSessionIdentity,
+	clientQueueID, content, model, userID string,
+	planMode bool,
+	attachments []MessageAttachment,
+	metadata map[string]interface{},
+	claim *QueueAttachmentClaim,
+	allowedSessionStates []string,
+) (*QueuedMessage, bool, error) {
+	return s.queueMessageWithMetadataForSessionWithClientQueueID(
+		ctx, identity, nil, clientQueueID, content, model, userID, planMode, attachments, metadata, claim, allowedSessionStates,
 	)
 }
 
@@ -1203,7 +1222,7 @@ func (s *Service) QueueMessageWithMetadataForSessionWithClientQueueIDAtWorkflowE
 		return nil, false, err
 	}
 	return s.queueMessageWithMetadataForSessionWithClientQueueID(
-		ctx, identity, &entry, clientQueueID, content, model, userID, planMode, attachments, metadata, nil,
+		ctx, identity, &entry, clientQueueID, content, model, userID, planMode, attachments, metadata, nil, nil,
 	)
 }
 
@@ -1216,6 +1235,7 @@ func (s *Service) queueMessageWithMetadataForSessionWithClientQueueID(
 	attachments []MessageAttachment,
 	metadata map[string]interface{},
 	claim *QueueAttachmentClaim,
+	allowedSessionStates []string,
 ) (*QueuedMessage, bool, error) {
 	if clientQueueID == "" || len(clientQueueID) > MaxQueueAdmissionIDLength {
 		return nil, false, errors.New("client queue id is invalid")
@@ -1238,6 +1258,7 @@ func (s *Service) queueMessageWithMetadataForSessionWithClientQueueID(
 			var err error
 			admitted, replay, err = writer.AdmitQueueMessage(
 				admittedCtx, identity, clientQueueID, candidate, claim, s.MaxPerSession(), policy, workflowEntry,
+				allowedSessionStates,
 			)
 			if errors.Is(err, ErrAutoMergePolicyChanged) {
 				continue
@@ -1286,6 +1307,62 @@ func (s *Service) LookupQueueAdmissionWithClientQueueID(
 		return nil, false, err
 	}
 	return admitted, replay, nil
+}
+
+// SendNowEntryMatches reports whether the exact accepted entry still exists
+// with the same content and is not reserved in flight.
+func (s *Service) SendNowEntryMatches(
+	ctx context.Context,
+	identity QueueSessionIdentity,
+	expected QueuedMessage,
+) (bool, error) {
+	if s.editLeaseBlocksEntryLocked(identity.SessionID, expected.ID) {
+		return false, nil
+	}
+	entries, _, err := s.SnapshotSessionForIdentity(ctx, identity)
+	if err != nil {
+		return false, err
+	}
+	for index := range entries {
+		if entries[index].ID != expected.ID {
+			continue
+		}
+		if entries[index].IsReservedInFlight() {
+			return false, nil
+		}
+		return sameQueuedMessageContent(&entries[index], &expected), nil
+	}
+	return false, nil
+}
+
+// LookupQueueAdmissionReceipt reads the caller-scoped admission receipt
+// projection without requiring the original content or mutable session state.
+// A missing receipt returns (nil, nil).
+func (s *Service) LookupQueueAdmissionReceipt(
+	ctx context.Context,
+	identity QueueSessionIdentity,
+	clientQueueID string,
+) (*QueueAdmissionReceipt, error) {
+	if clientQueueID == "" || len(clientQueueID) > MaxQueueAdmissionIDLength {
+		return nil, errors.New("client queue id is invalid")
+	}
+	reader, ok := s.repo.(queueAdmissionRepository)
+	if !ok {
+		return nil, ErrQueueAdmissionUnavailable
+	}
+	if identity.TaskID == "" || identity.SessionID == "" || identity.SessionIncarnationID == "" {
+		return nil, ErrSessionIdentityMismatch
+	}
+	var receipt *QueueAdmissionReceipt
+	err := s.WithSessionAdmission(ctx, identity.SessionID, func(admittedCtx context.Context) error {
+		var lookupErr error
+		receipt, lookupErr = reader.LookupQueueAdmissionReceipt(admittedCtx, identity, clientQueueID)
+		return lookupErr
+	})
+	if err != nil {
+		return nil, err
+	}
+	return receipt, nil
 }
 
 // QueueMessageWithMetadataForSessionWithClaim atomically claims staged
@@ -2790,9 +2867,41 @@ func (s *Service) ClaimSendNow(ctx context.Context, sessionID string, expected [
 
 // ClaimSendNowForSession claims the exact pending snapshot only for the exact session incarnation.
 func (s *Service) ClaimSendNowForSession(ctx context.Context, identity QueueSessionIdentity, expected []QueuedMessage) (*SendNowClaim, error) {
+	return s.claimSendNowForSession(ctx, identity, expected, false)
+}
+
+type sendNowAutoRunPreservingRepository interface {
+	ClaimSendNowForSessionPreservingAutoRun(context.Context, QueueSessionIdentity, []QueuedMessage) (*SendNowClaim, error)
+}
+
+// ClaimSendNowForSessionPreservingAutoRun claims the exact snapshot without
+// changing the session's saved Auto-run setting. External follow-ups use it so
+// an explicit dispatch cannot resume a paused backlog.
+func (s *Service) ClaimSendNowForSessionPreservingAutoRun(
+	ctx context.Context,
+	identity QueueSessionIdentity,
+	expected []QueuedMessage,
+) (*SendNowClaim, error) {
+	return s.claimSendNowForSession(ctx, identity, expected, true)
+}
+
+func (s *Service) claimSendNowForSession(
+	ctx context.Context,
+	identity QueueSessionIdentity,
+	expected []QueuedMessage,
+	preserveAutoRun bool,
+) (*SendNowClaim, error) {
 	var claim *SendNowClaim
 	err := s.WithSessionAdmission(ctx, identity.SessionID, func(admittedCtx context.Context) error {
 		var err error
+		if preserveAutoRun {
+			repo, ok := s.repo.(sendNowAutoRunPreservingRepository)
+			if !ok {
+				return ErrQueueAdmissionUnavailable
+			}
+			claim, err = repo.ClaimSendNowForSessionPreservingAutoRun(admittedCtx, identity, expected)
+			return err
+		}
 		claim, err = s.repo.ClaimSendNowForSession(admittedCtx, identity, expected)
 		return err
 	})
@@ -3026,6 +3135,17 @@ func (s *Service) ListPendingQueueDispatches(ctx context.Context) ([]PendingQueu
 		return nil, errors.New("pending queue dispatch persistence unavailable")
 	}
 	return repo.ListPendingQueueDispatches(ctx)
+}
+
+// HasPendingDispatchForSession checks durable claims for the selected session.
+func (s *Service) HasPendingDispatchForSession(ctx context.Context, sessionID string) (bool, error) {
+	repo, ok := s.repo.(interface {
+		HasPendingDispatchForSession(context.Context, string) (bool, error)
+	})
+	if !ok {
+		return false, errors.New("pending queue dispatch persistence unavailable")
+	}
+	return repo.HasPendingDispatchForSession(ctx, sessionID)
 }
 
 func (s *Service) MarkPendingQueueDispatchAccepted(

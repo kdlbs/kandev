@@ -99,6 +99,94 @@ def step_run_script(block: str) -> str:
     raise AssertionError("step has no multiline run script")
 
 
+def run_release_merge_step(
+    merge_responses: list[tuple[int, str, str]],
+    view_responses: list[tuple[int, str, str]],
+) -> tuple[subprocess.CompletedProcess, list[dict], list[str]]:
+    """Run the real merge step against recorded gh responses and sleep calls.
+
+    Each response is ``(returncode, stdout, stderr)`` and is served in order;
+    the last response repeats after the list is exhausted.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        tools = root / "tools"
+        tools.mkdir()
+        calls = root / "calls.jsonl"
+        sleeps = root / "sleeps.txt"
+        responses = root / "responses.json"
+        responses.write_text(
+            json.dumps(
+                {
+                    "pr merge": [list(response) for response in merge_responses],
+                    "pr view": [list(response) for response in view_responses],
+                }
+            )
+        )
+        gh = tools / "gh"
+        gh.write_text(
+            "#!/usr/bin/env python3\n"
+            "import json, os, sys\n"
+            "from pathlib import Path\n"
+            "args = sys.argv[1:]\n"
+            "kind = ' '.join(args[:2])\n"
+            "admin_vars = sorted(\n"
+            "    key for key, value in os.environ.items() if value == 'merge-token'\n"
+            ")\n"
+            "with open(os.environ['CALLS'], 'a') as log:\n"
+            "    log.write(json.dumps({\n"
+            "        'args': args,\n"
+            "        'gh_token': os.environ.get('GH_TOKEN'),\n"
+            "        'merge_token': os.environ.get('MERGE_TOKEN'),\n"
+            "        'admin_vars': admin_vars,\n"
+            "    }) + '\\n')\n"
+            "state = Path(os.environ['STATE_DIR']) / (kind.replace(' ', '-') + '.count')\n"
+            "index = int(state.read_text()) if state.exists() else 0\n"
+            "state.write_text(str(index + 1))\n"
+            "responses = json.loads(Path(os.environ['RESPONSES']).read_text())[kind]\n"
+            "code, out, err = responses[min(index, len(responses) - 1)]\n"
+            "sys.stdout.write(out)\n"
+            "sys.stderr.write(err)\n"
+            "sys.exit(code)\n"
+        )
+        gh.chmod(0o755)
+        sleep = tools / "sleep"
+        sleep.write_text('#!/bin/sh\nprintf \'%s\\n\' "$1" >> "$SLEEPS"\n')
+        sleep.chmod(0o755)
+
+        env = {
+            **os.environ,
+            "PATH": f"{tools}:{os.environ['PATH']}",
+            "CALLS": str(calls),
+            "STATE_DIR": str(root),
+            "RESPONSES": str(responses),
+            "SLEEPS": str(sleeps),
+            "MERGE_TOKEN": "merge-token",
+            "READ_TOKEN": "read-token",
+            "PR_URL": "https://github.com/fixture/repo/pull/1",
+            "EXPECTED_HEAD": "a" * 40,
+            "MSG": "release: publish 1.2.3",
+        }
+        result = subprocess.run(
+            [
+                shutil.which("bash"),
+                "-c",
+                step_run_script(step_block("Merge release PR with administrator token")),
+            ],
+            env=env,
+            cwd=root,
+            capture_output=True,
+            text=True,
+        )
+        recorded_calls = (
+            [json.loads(line) for line in calls.read_text().splitlines()]
+            if calls.exists()
+            else []
+        )
+        recorded_sleeps = sleeps.read_text().split() if sleeps.exists() else []
+        return result, recorded_calls, recorded_sleeps
+
+
 class ReleaseWorkflowContractTest(unittest.TestCase):
     # @covers AC-CI-ACTIONS-SECURITY-002.1
     def test_publication_metadata_stays_in_arguments_without_shell_execution(self):
@@ -697,6 +785,11 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
         self.assertIn("runtime-size-report.md", publish)
         self.assertIn("kandev-windows-*-full.zip", publish)
 
+    def test_release_process_documents_external_agent_assets(self) -> None:
+        self.assertIn("kandev-external-skill.zip", RELEASE_PROCESS)
+        self.assertIn("kandev-external-openapi.yaml", RELEASE_PROCESS)
+        self.assertIn("references/openapi.yaml", RELEASE_PROCESS)
+
     def test_release_asset_integrity_gate_precedes_container_tag_promotion(self) -> None:
         gate = job_block("verify-release-assets")
         self.assertIn("pattern: runtime-candidates-*", gate)
@@ -1056,19 +1149,23 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
         self.assertNotIn("RELEASE_PR_BYPASS_TOKEN", create)
 
         self.assertIn(
-            "GH_TOKEN: ${{ secrets.RELEASE_PR_BYPASS_TOKEN }}",
+            "MERGE_TOKEN: ${{ secrets.RELEASE_PR_BYPASS_TOKEN }}",
             merge,
         )
+        self.assertIn("READ_TOKEN: ${{ secrets.GITHUB_TOKEN }}", merge)
         self.assertIn("PR_URL: ${{ steps.release_pr.outputs.url }}", merge)
         self.assertIn("EXPECTED_HEAD: ${{ steps.release_pr.outputs.head }}", merge)
-        self.assertIn('if [ -z "$GH_TOKEN" ]', merge)
+        self.assertIn('if [ -z "$MERGE_TOKEN" ]', merge)
         self.assertIn("RELEASE_PR_BYPASS_TOKEN is required", merge)
-        self.assertIn('gh pr merge "$PR_URL"', merge)
-        self.assertIn("--admin", merge)
-        self.assertIn("--squash", merge)
-        self.assertIn('--match-head-commit "$EXPECTED_HEAD"', merge)
-        self.assertNotIn("--delete-branch", merge)
-        self.assertNotIn("--auto", merge)
+        merge_script = step_run_script(merge)
+        self.assertIn('GH_TOKEN="$MERGE_TOKEN_VALUE" gh pr merge "$PR_URL"', merge_script)
+        self.assertIn("--admin", merge_script)
+        self.assertIn("--squash", merge_script)
+        self.assertIn('--match-head-commit "$EXPECTED_HEAD"', merge_script)
+        self.assertIn('GH_TOKEN="$READ_TOKEN_VALUE" gh pr view "$PR_URL"', merge_script)
+        self.assertIn("unset MERGE_TOKEN READ_TOKEN", merge_script)
+        self.assertNotIn("--delete-branch", merge_script)
+        self.assertNotIn("--auto", merge_script)
 
         self.assertIn("GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}", select)
         self.assertNotIn("RELEASE_PR_BYPASS_TOKEN", select)
@@ -1078,6 +1175,252 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
         self.assertIn('[[ "$MERGE_COMMIT" =~ ^[0-9a-f]{40}$ ]]', select)
         self.assertIn('git merge-base --is-ancestor "$MERGE_COMMIT" origin/main', select)
         self.assertIn('git checkout --detach "$MERGE_COMMIT"', select)
+
+    def test_normal_release_retries_after_transient_merge_error(self) -> None:
+        result, calls, sleeps = run_release_merge_step(
+            merge_responses=[
+                (
+                    1,
+                    "",
+                    "failed to merge pull request: HTTP 504: Gateway Timeout "
+                    "(https://api.github.com/graphql)\n",
+                ),
+                (0, "", "Squashed and merged pull request fixture/repo#1\n"),
+            ],
+            view_responses=[
+                (
+                    0,
+                    json.dumps(
+                        {
+                            "state": "OPEN",
+                            "headRefOid": "a" * 40,
+                            "baseRefName": "main",
+                        }
+                    ),
+                    "",
+                )
+            ],
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        merges = [call for call in calls if call["args"][:2] == ["pr", "merge"]]
+        views = [call for call in calls if call["args"][:2] == ["pr", "view"]]
+        self.assertEqual(2, len(merges))
+        self.assertEqual(1, len(views))
+        self.assertEqual(
+            ["merge-token", "merge-token"], [call["gh_token"] for call in merges]
+        )
+        self.assertEqual(["read-token"], [call["gh_token"] for call in views])
+        self.assertEqual([None, None], [call["merge_token"] for call in merges])
+        self.assertEqual([None], [call["merge_token"] for call in views])
+        self.assertEqual([["GH_TOKEN"], ["GH_TOKEN"]], [call["admin_vars"] for call in merges])
+        self.assertEqual([[]], [call["admin_vars"] for call in views])
+        self.assertEqual(["15"], sleeps)
+        for merge in merges:
+            args = merge["args"]
+            self.assertIn("--admin", args)
+            self.assertIn("--squash", args)
+            self.assertEqual("a" * 40, args[args.index("--match-head-commit") + 1])
+            self.assertEqual("release: publish 1.2.3", args[args.index("--subject") + 1])
+        self.assertIn("HTTP 504", result.stderr)
+
+    def test_normal_release_recognizes_non_200_gateway_timeout_diagnostic(self) -> None:
+        observed = (
+            "non-200 OK status code: 504 Gateway Timeout "
+            'body: "upstream request timeout"',
+            "failed to merge pull request: non-200 OK status code: 504 "
+            'Gateway Timeout body: "upstream request timeout"',
+        )
+        for diagnostic in observed:
+            with self.subTest(diagnostic=diagnostic):
+                result, calls, sleeps = run_release_merge_step(
+                    merge_responses=[
+                        (1, "", diagnostic + "\n"),
+                        (0, "", "Squashed and merged pull request fixture/repo#1\n"),
+                    ],
+                    view_responses=[
+                        (
+                            0,
+                            json.dumps(
+                                {
+                                    "state": "OPEN",
+                                    "headRefOid": "a" * 40,
+                                    "baseRefName": "main",
+                                }
+                            ),
+                            "",
+                        )
+                    ],
+                )
+
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(
+                    [["pr", "merge"], ["pr", "view"], ["pr", "merge"]],
+                    [call["args"][:2] for call in calls],
+                )
+                self.assertEqual(["15"], sleeps)
+                self.assertIn("GitHub returned HTTP 504", result.stderr)
+
+    def test_normal_release_ignores_gateway_text_from_non_transient_error_body(self) -> None:
+        result, calls, sleeps = run_release_merge_step(
+            merge_responses=[
+                (
+                    1,
+                    "",
+                    "failed to merge pull request: HTTP 403: Forbidden body: "
+                    '"HTTP 504: Gateway Timeout; non-200 OK status code: 504"\n',
+                )
+            ],
+            view_responses=[],
+        )
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("non-transient error", result.stderr)
+        self.assertEqual([], sleeps)
+        self.assertEqual(
+            0, len([call for call in calls if call["args"][:2] == ["pr", "view"]])
+        )
+
+    def test_normal_release_accepts_merge_after_transient_error(self) -> None:
+        result, calls, sleeps = run_release_merge_step(
+            merge_responses=[(1, "", "HTTP 503: Service Unavailable\n")],
+            view_responses=[
+                (
+                    0,
+                    json.dumps(
+                        {
+                            "state": "MERGED",
+                            "headRefOid": "a" * 40,
+                            "baseRefName": "main",
+                        }
+                    ),
+                    "",
+                )
+            ],
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            1, len([call for call in calls if call["args"][:2] == ["pr", "merge"]])
+        )
+        self.assertEqual(
+            1, len([call for call in calls if call["args"][:2] == ["pr", "view"]])
+        )
+        self.assertEqual(["15"], sleeps)
+        self.assertIn("GitHub reports that release pull request", result.stdout)
+
+    def test_normal_release_stops_before_tag_on_unrecoverable_merge_state(self) -> None:
+        expected_head = "a" * 40
+        open_pr = json.dumps(
+            {"state": "OPEN", "headRefOid": expected_head, "baseRefName": "main"}
+        )
+        transient = (1, "", "HTTP 504: Gateway Timeout\n")
+        cases = (
+            (
+                "permanent error",
+                [(1, "", "HTTP 403: Resource not accessible by personal access token\n")],
+                [],
+                "non-transient error",
+                1,
+                [],
+            ),
+            (
+                "changed head",
+                [transient],
+                [
+                    (
+                        0,
+                        json.dumps(
+                            {
+                                "state": "OPEN",
+                                "headRefOid": "b" * 40,
+                                "baseRefName": "main",
+                            }
+                        ),
+                        "",
+                    )
+                ],
+                "head changed",
+                1,
+                ["15"],
+            ),
+            (
+                "changed target",
+                [transient],
+                [
+                    (
+                        0,
+                        json.dumps(
+                            {
+                                "state": "OPEN",
+                                "headRefOid": expected_head,
+                                "baseRefName": "release/next",
+                            }
+                        ),
+                        "",
+                    )
+                ],
+                "instead of main",
+                1,
+                ["15"],
+            ),
+            (
+                "closed pull request",
+                [transient],
+                [
+                    (
+                        0,
+                        json.dumps(
+                            {
+                                "state": "CLOSED",
+                                "headRefOid": expected_head,
+                                "baseRefName": "main",
+                            }
+                        ),
+                        "",
+                    )
+                ],
+                "is in state CLOSED",
+                1,
+                ["15"],
+            ),
+            (
+                "unreadable state",
+                [transient],
+                [(1, "", "HTTP 502: Bad Gateway\n")],
+                "Could not read the state",
+                1,
+                ["15"],
+            ),
+            (
+                "unreadable response body",
+                [transient],
+                [(0, "not-json", "")],
+                "Could not read the state",
+                1,
+                ["15"],
+            ),
+            (
+                "retry exhaustion",
+                [transient, transient, transient],
+                [(0, open_pr, "")],
+                "remained open after 3 merge attempts",
+                3,
+                ["15", "30", "30"],
+            ),
+        )
+
+        for name, merges, views, diagnostic, merge_count, expected_sleeps in cases:
+            with self.subTest(case=name):
+                result, calls, sleeps = run_release_merge_step(merges, views)
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertIn("https://github.com/fixture/repo/pull/1", result.stderr)
+                self.assertIn(diagnostic, result.stderr)
+                self.assertEqual(
+                    merge_count,
+                    len([call for call in calls if call["args"][:2] == ["pr", "merge"]]),
+                )
+                self.assertEqual(expected_sleeps, sleeps)
 
     def test_normal_release_preflights_and_revalidates_signing_key_around_merge(
         self,
@@ -1732,6 +2075,47 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
             self.assertIn('"$DESKTOP_ASSET_VERIFIER"', block)
             self.assertNotIn('scripts/release/verify-desktop-assets.sh "', block)
 
+    def test_external_agent_assets_stage_from_tagged_source(self) -> None:
+        gate = job_block("verify-release-assets")
+        self.assertIn(
+            "scripts/release/external-agent-assets.sh?ref=${GITHUB_WORKFLOW_SHA}",
+            gate,
+        )
+        self.assertIn("EXTERNAL_AGENT_ASSET_PACKAGER=$packager", gate)
+        verify = job_step_block("verify-release-assets", "Verify staged release assets")
+        self.assertIn('bash "$EXTERNAL_AGENT_ASSET_PACKAGER" stage', verify)
+        self.assertIn('--source "$GITHUB_WORKSPACE"', verify)
+        self.assertIn("--output dist/release-assets", verify)
+
+        publisher = job_block("publish-release")
+        self.assertLess(
+            publisher.index("name: verified-release-assets"),
+            publisher.index("name: Append external agent asset links to release notes"),
+        )
+        notes = job_step_block("publish-release", "Append external agent asset links to release notes")
+        self.assertIn("kandev-external-skill.zip", notes)
+        self.assertIn("kandev-external-openapi.yaml", notes)
+        self.assertIn("releases/download/${TAG}", notes)
+        self.assertIn(
+            "if: steps.existing_release.outputs.reuse != 'true'", notes
+        )
+        publish = step_block("Publish release")
+        for name in (
+            "kandev-external-skill.zip",
+            "kandev-external-skill.zip.sha256",
+            "kandev-external-openapi.yaml",
+            "kandev-external-openapi.yaml.sha256",
+        ):
+            self.assertIn(f"dist/release-assets/{name}", publish)
+
+    def test_external_agent_assets_verify_immutable_reuse(self) -> None:
+        verify = job_step_block("publish-release", "Verify published external agent assets")
+        self.assertIn("if: steps.existing_release.outputs.reuse == 'true'", verify)
+        self.assertIn("bash scripts/release/external-agent-assets.sh verify", verify)
+        self.assertIn('--source "$GITHUB_WORKSPACE"', verify)
+        self.assertIn("--assets-dir dist/existing-release-assets", verify)
+        self.assertNotIn("continue-on-error", verify)
+
     def test_linux_appimage_build_installs_xdg_open(self) -> None:
         install = step_block("Install Linux desktop dependencies")
         self.assertIn("startsWith(matrix.platform, 'linux-')", install)
@@ -2050,6 +2434,14 @@ class PluginSDKReleaseTests(unittest.TestCase):
 
 
 class NpmAuthPreflightWorkflowTests(unittest.TestCase):
+    def test_prepare_requires_evidence_probe_for_normal_stable_release(self):
+        prepare = job_block("prepare")
+        self.assertIn("needs: [npm-auth-preflight, sdk-evidence-preflight]", prepare)
+        self.assertIn(
+            "needs.sdk-evidence-preflight.result == 'success'",
+            job_condition("prepare"),
+        )
+
     def evaluate_condition(
         self,
         job_name: str,
@@ -2061,11 +2453,13 @@ class NpmAuthPreflightWorkflowTests(unittest.TestCase):
         desktop_validation_only: bool = False,
         backfill_tag: str = "",
         preflight: str = "success",
+        evidence_preflight: str = "success",
     ) -> bool:
         condition = job_condition(job_name)
         expression = condition.split("${{", 1)[1].rsplit("}}", 1)[0]
         replacements = {
             "needs.npm-auth-preflight.result": repr(preflight),
+            "needs.sdk-evidence-preflight.result": repr(evidence_preflight),
             "github.event_name": repr(event),
             "inputs.channel": repr(channel),
             "inputs.dry_run": repr(dry_run),
@@ -2125,6 +2519,81 @@ class NpmAuthPreflightWorkflowTests(unittest.TestCase):
         ):
             self.assertNotIn(forbidden, job)
 
+    def test_evidence_preflight_is_read_only_and_uses_the_trusted_revision(self):
+        job = job_block("sdk-evidence-preflight")
+        identity = job_step_block(
+            "sdk-evidence-preflight", "Write fixed SDK evidence probe identity"
+        )
+        upload = job_step_block(
+            "sdk-evidence-preflight", "Upload fixed SDK evidence probe"
+        )
+        probe = job_step_block(
+            "sdk-evidence-preflight", "Verify SDK evidence probe download"
+        )
+        self.assertIn("runs-on: ubuntu-latest", job)
+        self.assertIn("      contents: read\n      actions: read", job)
+        self.assertNotIn("\n    environment:", job)
+        self.assertRegex(job, r"uses: actions/checkout@[0-9a-f]{40} # v\d+")
+        self.assertRegex(job, r"uses: actions/setup-node@[0-9a-f]{40} # v\d+")
+        self.assertIn("ref: ${{ github.workflow_sha }}", job)
+        self.assertIn("persist-credentials: false", job)
+        self.assertIn('node-version: "24"', job)
+        self.assertIn("GITHUB_WORKFLOW_SHA: ${{ github.workflow_sha }}", job)
+        self.assertIn(
+            "{\"run_id\":\"%s\",\"run_attempt\":\"%s\",\"workflow_sha\":\"%s\"}",
+            identity,
+        )
+        self.assertIn(
+            "uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1",
+            upload,
+        )
+        self.assertIn(
+            "name: sdk-evidence-probe-${{ github.run_id }}-${{ github.run_attempt }}",
+            upload,
+        )
+        self.assertIn("retention-days: 1", upload)
+        self.assertIn("if-no-files-found: error", upload)
+        self.assertIn("outputs.artifact-id", probe)
+        self.assertIn("outputs.artifact-digest", probe)
+        self.assertIn("GH_TOKEN: ${{ github.token }}", probe)
+        probe_command = " ".join(probe.replace("\\\n", " ").split())
+        self.assertIn(
+            "node scripts/release/sdk-evidence-probe.mjs "
+            '--artifact-id "$SDK_EVIDENCE_ARTIFACT_ID" '
+            '--artifact-digest "$SDK_EVIDENCE_ARTIFACT_DIGEST" '
+            '--name "$SDK_EVIDENCE_ARTIFACT_NAME"',
+            probe_command,
+        )
+        for forbidden in (
+            "secrets.",
+            "contents: write",
+            "actions: write",
+            "id-token: write",
+            "pull-requests: write",
+            "persist-credentials: true",
+        ):
+            self.assertNotIn(forbidden, job)
+        self.assertEqual(
+            job_condition("sdk-evidence-preflight"),
+            job_condition("npm-auth-preflight"),
+        )
+
+    def test_evidence_preflight_runs_only_for_normal_stable_releases(self):
+        cases = (
+            ("normal", dict(), True),
+            ("dry run", dict(dry_run=True), False),
+            ("desktop validation", dict(desktop_validation_only=True), False),
+            ("backfill", dict(backfill_tag="v1.2.3"), False),
+            ("nightly", dict(channel="nightly"), False),
+            ("scheduled", dict(event="schedule"), False),
+        )
+        for label, overrides, expected in cases:
+            with self.subTest(mode=label):
+                self.assertEqual(
+                    self.evaluate_condition("sdk-evidence-preflight", **overrides),
+                    expected,
+                )
+
     def test_preflight_runs_only_for_normal_stable_releases(self):
         cases = (
             ("normal", dict(), True),
@@ -2146,18 +2615,61 @@ class NpmAuthPreflightWorkflowTests(unittest.TestCase):
             ("normal success", dict(preflight="success"), True),
             ("normal rejected", dict(preflight="failure"), False),
             ("normal unexpected skip", dict(preflight="skipped"), False),
+            ("evidence rejected", dict(evidence_preflight="failure"), False),
+            (
+                "evidence skipped on normal release",
+                dict(evidence_preflight="skipped"),
+                False,
+            ),
+            (
+                "one gate failed",
+                dict(preflight="success", evidence_preflight="failure"),
+                False,
+            ),
             ("dry run", dict(dry_run=True, preflight="skipped"), True),
             (
                 "desktop validation",
-                dict(desktop_validation_only=True, preflight="skipped"),
+                dict(
+                    desktop_validation_only=True,
+                    preflight="skipped",
+                    evidence_preflight="skipped",
+                ),
                 True,
             ),
-            ("backfill", dict(backfill_tag="v1.2.3", preflight="skipped"), True),
-            ("nightly", dict(channel="nightly", preflight="skipped"), False),
-            ("scheduled", dict(event="schedule", preflight="skipped"), False),
+            (
+                "backfill",
+                dict(
+                    backfill_tag="v1.2.3",
+                    preflight="skipped",
+                    evidence_preflight="skipped",
+                ),
+                True,
+            ),
+            (
+                "nightly",
+                dict(
+                    channel="nightly",
+                    preflight="skipped",
+                    evidence_preflight="skipped",
+                ),
+                False,
+            ),
+            (
+                "scheduled",
+                dict(
+                    event="schedule",
+                    preflight="skipped",
+                    evidence_preflight="skipped",
+                ),
+                False,
+            ),
             (
                 "cancelled",
-                dict(cancelled=True, preflight="skipped"),
+                dict(
+                    cancelled=True,
+                    preflight="skipped",
+                    evidence_preflight="skipped",
+                ),
                 False,
             ),
         )
@@ -2167,7 +2679,9 @@ class NpmAuthPreflightWorkflowTests(unittest.TestCase):
                     self.evaluate_condition("prepare", **overrides), expected
                 )
         prepare = job_block("prepare")
-        self.assertIn("needs: [npm-auth-preflight]", prepare)
+        self.assertIn(
+            "needs: [npm-auth-preflight, sdk-evidence-preflight]", prepare
+        )
         self.assertIn("!cancelled()", job_condition("prepare"))
 
     def test_prepare_dependency_reaches_every_build_and_publication_job(self):

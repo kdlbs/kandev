@@ -144,11 +144,18 @@ function workflowIsDirty(workflow: Workflow, savedWorkflows: Map<string, Workflo
     workflow.name !== saved.name ||
     (workflow.description ?? "") !== (saved.description ?? "") ||
     (workflow.prompt ?? "") !== (saved.prompt ?? "") ||
-    (workflow.agent_profile_id ?? "") !== (saved.agent_profile_id ?? "")
+    (workflow.agent_profile_id ?? "") !== (saved.agent_profile_id ?? "") ||
+    (Boolean(workflow.auto_approve_fork_ci_touched) &&
+      Boolean(workflow.auto_approve_fork_ci) !== Boolean(saved.auto_approve_fork_ci))
   );
 }
 
-type EditableWorkflowField = "name" | "description" | "prompt" | "agent_profile_id";
+type EditableWorkflowField =
+  | "name"
+  | "description"
+  | "prompt"
+  | "agent_profile_id"
+  | "auto_approve_fork_ci";
 
 // Whether the displayed value for `field` has already diverged from the last-known-saved
 // baseline — i.e. the user has an uncommitted local edit that a store refresh must not clobber.
@@ -163,6 +170,13 @@ function hasLocalDraft(
   saved: Workflow | undefined,
   field: EditableWorkflowField,
 ): boolean {
+  if (field === "auto_approve_fork_ci") {
+    return (
+      displayed.auto_approve_fork_ci_touched === true &&
+      saved != null &&
+      Boolean(displayed.auto_approve_fork_ci) !== Boolean(saved.auto_approve_fork_ci)
+    );
+  }
   return saved != null && (displayed[field] ?? "") !== (saved[field] ?? "");
 }
 
@@ -173,9 +187,22 @@ type StoreWorkflowItem = {
   description?: string | null;
   prompt?: string;
   agent_profile_id?: string;
+  auto_approve_fork_ci?: boolean;
   source?: string;
   source_path?: string;
 };
+
+function applyStoreField<K extends EditableWorkflowField>(
+  next: Workflow,
+  displayed: Workflow,
+  saved: Workflow | undefined,
+  field: K,
+  value: Workflow[K],
+): boolean {
+  if (hasLocalDraft(displayed, saved, field) || Object.is(value, displayed[field])) return false;
+  (next as Record<string, unknown>)[field] = value;
+  return true;
+}
 
 // Pulls fresh values from the store into the displayed/editable draft, field by field, skipping
 // any field the user is mid-edit on so a cross-tab update never clobbers an uncommitted change.
@@ -196,28 +223,18 @@ function mergeDisplayedWorkflowFromStore(
     changed = true;
   }
 
-  if (!hasLocalDraft(displayed, saved, "name") && server.name !== displayed.name) {
-    next.name = server.name;
-    changed = true;
-  }
-  if (
-    !hasLocalDraft(displayed, saved, "description") &&
-    server.description !== displayed.description
-  ) {
-    next.description = server.description;
-    changed = true;
-  }
-  if (!hasLocalDraft(displayed, saved, "prompt") && server.prompt !== displayed.prompt) {
-    next.prompt = server.prompt;
-    changed = true;
-  }
+  changed = applyStoreField(next, displayed, saved, "name", server.name) || changed;
+  changed = applyStoreField(next, displayed, saved, "description", server.description) || changed;
+  changed = applyStoreField(next, displayed, saved, "prompt", server.prompt) || changed;
   const serverAgentProfileId =
     server.agent_profile_id !== undefined ? agentProfileId(server.agent_profile_id) : undefined;
+  changed =
+    applyStoreField(next, displayed, saved, "agent_profile_id", serverAgentProfileId) || changed;
   if (
-    !hasLocalDraft(displayed, saved, "agent_profile_id") &&
-    serverAgentProfileId !== displayed.agent_profile_id
+    server.auto_approve_fork_ci !== undefined &&
+    applyStoreField(next, displayed, saved, "auto_approve_fork_ci", server.auto_approve_fork_ci)
   ) {
-    next.agent_profile_id = serverAgentProfileId;
+    next.auto_approve_fork_ci_touched = false;
     changed = true;
   }
   return changed ? next : displayed;
@@ -230,11 +247,13 @@ function mergeSavedWorkflowFromServer(saved: Workflow, server: StoreWorkflowItem
   const sourcePath = server.source_path ?? saved.source_path;
   const serverAgentProfileId =
     server.agent_profile_id !== undefined ? agentProfileId(server.agent_profile_id) : undefined;
+  const serverAutoApproveForkCI = server.auto_approve_fork_ci ?? saved.auto_approve_fork_ci;
   if (
     server.name === saved.name &&
     server.description === saved.description &&
     server.prompt === saved.prompt &&
     serverAgentProfileId === saved.agent_profile_id &&
+    Boolean(serverAutoApproveForkCI) === Boolean(saved.auto_approve_fork_ci) &&
     source === saved.source &&
     sourcePath === saved.source_path
   ) {
@@ -246,6 +265,7 @@ function mergeSavedWorkflowFromServer(saved: Workflow, server: StoreWorkflowItem
     description: server.description,
     prompt: server.prompt,
     agent_profile_id: serverAgentProfileId,
+    auto_approve_fork_ci: Boolean(serverAutoApproveForkCI),
     source,
     source_path: sourcePath,
   };
@@ -259,6 +279,7 @@ function useScopedStoreWorkflows<
     description?: string | null;
     prompt?: string;
     agent_profile_id?: string;
+    auto_approve_fork_ci?: boolean;
     hidden?: boolean;
     style?: string;
   },
@@ -280,6 +301,9 @@ function storeItemToWorkflow(sw: StoreWorkflowItem): Workflow {
     name: sw.name,
     description: sw.description,
     prompt: sw.prompt,
+    ...(sw.auto_approve_fork_ci !== undefined
+      ? { auto_approve_fork_ci: Boolean(sw.auto_approve_fork_ci) }
+      : {}),
     source: sw.source,
     source_path: sw.source_path,
     agent_profile_id:

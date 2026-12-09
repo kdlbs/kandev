@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"errors"
+	"time"
 
 	"go.uber.org/zap"
 
@@ -150,13 +151,20 @@ func (s *Service) SetLaunchCredentialReminter(r LaunchCredentialReminter) {
 // durable record from the recorded Office run identity; it must not launch,
 // retry, or otherwise replace the ceiling's single launch.
 type CeilingDeferredLaunchSettler interface {
+	// CeilingDeferredLaunchSessionPrepared binds a replayed Office run to its
+	// prepared session before the launch can dispatch its first prompt. It
+	// returns the exact claim timestamp for a later pre-start failure.
+	CeilingDeferredLaunchSessionPrepared(ctx context.Context, taskID, causingRunID, sessionID string) (time.Time, error)
 	// CeilingDeferredLaunchReplayed reports that the ceiling replay admitted
 	// the launch. sessionID and turnID are empty when the replayed kind does
 	// not create them.
 	CeilingDeferredLaunchReplayed(ctx context.Context, taskID, causingRunID, sessionID, turnID string) error
-	// CeilingDeferredLaunchDropped reports that the ceiling terminally
-	// dropped the launch, so no session will ever be created for it.
-	CeilingDeferredLaunchDropped(ctx context.Context, taskID, causingRunID, reasonCode, detail string) error
+	// CeilingDeferredLaunchDropped reports that the ceiling terminally dropped
+	// the launch. sessionID and claimedAt identify the exact replay claim when
+	// session preparation completed before dispatch failed.
+	CeilingDeferredLaunchDropped(
+		ctx context.Context, taskID, causingRunID, sessionID string, claimedAt time.Time, reasonCode, detail string,
+	) error
 }
 
 // SetCeilingDeferredLaunchSettler wires the caller-owned settlement observer.
@@ -216,6 +224,9 @@ func seam1StartPayload(
 	}
 	if opts.CausingRunID != "" {
 		payload[ceilingPayloadCausingRunIDKey] = opts.CausingRunID
+	}
+	if opts.AgentRequested {
+		payload["agent_requested"] = true
 	}
 	return payload
 }

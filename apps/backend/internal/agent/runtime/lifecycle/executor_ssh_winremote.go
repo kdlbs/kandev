@@ -103,53 +103,44 @@ func trimWindowsHomePrefix(rawPath string) (string, bool) {
 	return "", false
 }
 
-// readWindowsAgentctlSha returns the recorded sha256 of the uploaded helper. It
-// returns "" when the sidecar is missing, or when remoteBin is set and that
-// file is missing or empty.
-func readWindowsAgentctlSha(ctx context.Context, client *ssh.Client, remoteShaFile, remoteBin string) (string, error) {
-	script := fmt.Sprintf(
-		"$sha = %s; $bin = %s; if ((Test-Path -LiteralPath $sha -PathType Leaf) -and (-not $bin -or ((Test-Path -LiteralPath $bin -PathType Leaf) -and (Get-Item -LiteralPath $bin).Length -gt 0))) { [Console]::Out.Write([System.IO.File]::ReadAllText($sha).Trim()) }",
-		powerShellQuote(remoteShaFile),
-		powerShellQuote(remoteBin),
-	)
-	out, _, err := runPowerShell(ctx, client, defaultWindowsLoginShell, script, false)
-	return strings.TrimSpace(out), err
-}
-
-func checkWindowsAgentctlCached(ctx context.Context, client *ssh.Client, remoteShaFile, localSha string) (bool, error) {
-	sha, err := readWindowsAgentctlSha(ctx, client, remoteShaFile, "")
-	if err != nil {
-		return false, fmt.Errorf("ssh: read remote Windows agentctl sha256: %w", err)
+func checkWindowsAgentctlCached(client *ssh.Client, remoteBin, localSha string) (bool, error) {
+	versionedBin, ok := versionedWindowsAgentctlPath(remoteBin, localSha)
+	if !ok {
+		return false, fmt.Errorf("ssh: invalid Windows agentctl digest %q", localSha)
 	}
-	return sha == localSha, nil
+	return sftpWindowsFileExists(client, versionedBin)
 }
 
 func ensureWindowsAgentctlOnHost(
-	ctx context.Context,
 	client *ssh.Client,
 	localSha string,
 	localData []byte,
-	localPath, remoteBin, remoteShaFile string,
+	localPath, remoteBin string,
 	log *logger.Logger,
 ) (string, error) {
-	if sha, err := readWindowsAgentctlSha(ctx, client, remoteShaFile, remoteBin); err == nil && sha == localSha {
+	versionedBin, ok := versionedWindowsAgentctlPath(remoteBin, localSha)
+	if !ok {
+		return "", fmt.Errorf("ssh: invalid Windows agentctl digest %q", localSha)
+	}
+	exists, err := sftpWindowsFileExists(client, versionedBin)
+	if err != nil {
+		return "", fmt.Errorf("ssh: check Windows agentctl cache: %w", err)
+	}
+	if exists {
 		log.Debug("agentctl.exe already up-to-date on Windows remote", zap.String("sha256", localSha))
-		return remoteBin, nil
+		return versionedBin, nil
 	}
 
 	log.Info("uploading agentctl.exe to Windows remote",
 		zap.String("local_path", localPath),
-		zap.String("remote_path", remoteBin),
+		zap.String("remote_path", versionedBin),
 		zap.String("sha256", localSha),
 		zap.Int("bytes", len(localData)))
 
-	if err := sftpReplaceWindowsFile(client, remoteBin, localData); err != nil {
+	if err := sftpInstallWindowsFile(client, versionedBin, localData); err != nil {
 		return "", fmt.Errorf("ssh: upload Windows agentctl.exe: %w", err)
 	}
-	if err := sftpReplaceWindowsFile(client, remoteShaFile, []byte(localSha+"\n")); err != nil {
-		return "", fmt.Errorf("ssh: upload Windows agentctl.exe sha256: %w", err)
-	}
-	return remoteBin, nil
+	return versionedBin, nil
 }
 
 func probeWindowsRemoteBinary(ctx context.Context, client *ssh.Client, shell, binaryName string) (string, error) {

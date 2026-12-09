@@ -34,7 +34,7 @@ const view: BuiltinMCPSessionView = {
     manifest,
     catalog: {
       kandev: ["step_complete_kandev"],
-      "kandev-configuration": ["list_executors_kandev"],
+      "kandev-configuration": ["get_settings_kandev"],
     },
     accepted_at: "2026-11-16T19:00:00Z",
   },
@@ -64,7 +64,7 @@ it("shows the accepted provider catalog instead of stale attachment tools", () =
   expect(servers.map((s) => s.name)).toEqual(["external", "kandev", "kandev-configuration"]);
   expect(servers.find((s) => s.builtin_package === "configuration")).toMatchObject({
     status: "active",
-    tools: [{ name: "list_executors_kandev" }],
+    tools: [{ name: "get_settings_kandev" }],
   });
   expect(servers[0]).toBe(observed[1]);
 });

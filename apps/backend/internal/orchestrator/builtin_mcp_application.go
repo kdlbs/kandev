@@ -113,8 +113,8 @@ func (s *Service) reconcileBuiltinMCPApplication(ctx context.Context, repo built
 			return err
 		}
 
-		actorCtx := authn.WithIdentity(ctx, authn.Identity{UserID: app.RequestedBy, Role: authn.RoleMember})
-		if err := s.builtinApplicationAuthorize(actorCtx, app.WorkspaceID, authz.ScopeTaskWrite); err != nil {
+		actorCtx, err := s.builtinApplicationActor(ctx, app)
+		if err != nil {
 			return repo.SetBuiltinMCPApplicationPendingReason(ctx, app.SessionID, app.RowVersion, "access_changed")
 		}
 		return runtime.WithProviderMCPReplacement(ctx, app.SessionID, running.AgentExecutionID, func(control agentruntime.ProviderMCPControl) error {
@@ -154,15 +154,15 @@ func (s *Service) loadBuiltinApplicationSource(ctx context.Context, repo builtin
 		return nil, nil, nil
 	}
 	if app.Stage == models.BuiltinMCPApplicationPending {
+		if running.Status != models.ExecutorRunningStatusRunning && running.Status != models.ExecutorRunningStatusReady {
+			return nil, nil, nil
+		}
 		ready, err := s.builtinApplicationQuestionsSettled(ctx, repo, app)
 		if err != nil || !ready {
 			return nil, nil, err
 		}
 	}
 
-	if app.Stage == models.BuiltinMCPApplicationPending && running.Status != models.ExecutorRunningStatusRunning {
-		return nil, nil, nil
-	}
 	return session, running, nil
 }
 
@@ -181,4 +181,11 @@ func (s *Service) builtinApplicationQuestionsSettled(ctx context.Context, repo b
 		return false, repo.SetBuiltinMCPApplicationPendingReason(ctx, app.SessionID, app.RowVersion, "waiting_for_safe_boundary")
 	}
 	return true, nil
+}
+
+// Each stage checks the current requester, including an authorized Retry or a
+// newer equivalent save. The staged provider profile remains immutable.
+func (s *Service) builtinApplicationActor(ctx context.Context, app *models.BuiltinMCPApplication) (context.Context, error) {
+	actor := authn.WithIdentity(ctx, authn.Identity{UserID: app.RequestedBy, Role: authn.RoleMember})
+	return actor, s.builtinApplicationAuthorize(actor, app.WorkspaceID, authz.ScopeTaskWrite)
 }

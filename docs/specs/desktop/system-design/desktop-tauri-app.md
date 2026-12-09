@@ -4,7 +4,7 @@ system: desktop
 requirements:
   - REQ-DESKTOP-DESKTOP-TAURI-APP-001
 created: 2026-06-23
-updated: 2026-11-24
+updated: 2026-11-30
 owners:
   - tbd
 ---
@@ -19,8 +19,9 @@ This design defines the technical contract for `REQ-DESKTOP-DESKTOP-TAURI-APP-00
 
 | Requirement | Design section |
 | --- | --- |
-| `REQ-DESKTOP-DESKTOP-TAURI-APP-001` | [Desktop architecture](#desktop-architecture), [macOS window chrome](#macos-window-chrome), [Auxiliary child ownership](#auxiliary-child-ownership), [Settings notification test](#settings-notification-test) |
+| `REQ-DESKTOP-DESKTOP-TAURI-APP-001` | [Desktop architecture](#desktop-architecture), [macOS window chrome](#macos-window-chrome), [Auxiliary child ownership](#auxiliary-child-ownership), [Settings notification test](#settings-notification-test), [Windows cooperative backend stop](windows-cooperative-shutdown.md) |
 | AC `.18`–`.20` | [macOS agent PATH](#macos-agent-path) |
+| AC `.21` | [Windows cooperative backend stop](windows-cooperative-shutdown.md) |
 
 ## Desktop architecture
 
@@ -324,6 +325,8 @@ External `http`, `https`, and `mailto` links open in the system browser/client. 
 navigation and blob URLs remain in the WebView. In-app file downloads use the
 [native download contract](native-downloads.md) for destination and completion;
 the WebView still transfers their bytes.
+Operating-system file drops reach the WebView unchanged; see the
+[file drop contract](file-drop.md).
 
 The launch boundary remains:
 
@@ -522,6 +525,7 @@ remain the authority. The local wait implementation needs no new ADR.
 
 ## Implementation plans and decisions
 
+- [Windows cooperative shutdown fix](../../../plans/windows-cooperative-shutdown/plan.md)
 - [Desktop settings notification test fix](../../../plans/desktop-notification-test/plan.md)
 - [Desktop child reaping fix](../../../plans/desktop-child-reaping/plan.md)
 - [Initial Desktop Tauri App plan](../../../plans/desktop-tauri-app/plan.md)

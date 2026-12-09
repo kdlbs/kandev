@@ -74,11 +74,36 @@ it("refreshes open evidence when activity polling returns a new snapshot", async
   await waitFor(() => expect(result.current.view?.execution_id).toBe("replacement"));
 });
 
+it("does not reload the session binding for tool traffic on the same attachment", async () => {
+  const current = {
+    execution_id: "execution",
+    attachment_attempt_id: "attempt",
+    updated_at: "first",
+  };
+  const histories = fixture.state.sessionMcpStatus.bySessionId;
+  Object.assign(histories, { session: { current } });
+  try {
+    const { rerender } = renderHook(() => useBuiltinMCPSession("task", "session", "ws", true));
+    await waitFor(() => expect(fixture.read).toHaveBeenCalledTimes(1));
+    Object.assign(histories, { session: { current: { ...current, updated_at: "second" } } });
+    rerender();
+    expect(fixture.read).toHaveBeenCalledTimes(1);
+    Object.assign(histories, {
+      session: { current: { ...current, attachment_attempt_id: "next" } },
+    });
+    rerender();
+    await waitFor(() => expect(fixture.read).toHaveBeenCalledTimes(2));
+  } finally {
+    Reflect.deleteProperty(histories, "session");
+  }
+});
+
 it("polls an open pending application and stops after application or close", async () => {
   vi.useFakeTimers();
   try {
     const pending = {
       ...view(),
+      provider_available: false,
       application: {
         session_id: "session",
         task_id: "task",
@@ -124,6 +149,7 @@ it("continues polling pending application after a transient read failure", async
   try {
     const pending = {
       ...view(),
+      provider_available: false,
       application: {
         session_id: "session",
         task_id: "task",
@@ -144,7 +170,8 @@ it("continues polling pending application after a transient read failure", async
       await vi.advanceTimersByTimeAsync(2000);
     });
     expect(result.current.error).toBeDefined();
-    expect(result.current.view).toBeUndefined();
+    expect(result.current.view?.provider_available).toBe(false);
+    expect(result.current.view?.application?.stage).toBe("pending");
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2000);
     });
@@ -153,4 +180,11 @@ it("continues polling pending application after a transient read failure", async
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("keeps historical built-in tools unavailable after the initial read fails", async () => {
+  fixture.read.mockRejectedValue(new Error("unavailable"));
+  const { result } = renderHook(() => useBuiltinMCPSession("task", "session", "ws", true));
+  await waitFor(() => expect(result.current.error).toBeDefined());
+  expect(result.current.view?.provider_available).toBe(false);
 });

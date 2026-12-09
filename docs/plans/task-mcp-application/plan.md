@@ -43,7 +43,7 @@ Reverting to an unchanged accepted selection avoids restart. Failures require ex
 Retry resolves saved choices under current workspace policy. It cannot supply package overrides.
 Uncertain acceptance parks after its deadline, preserving the operation and queued input for explicit recovery.
 
-Codex app-server 0.166.0 and 0.169.0 on Linux passed permanent native conformance.
+Codex app-server 0.166.0, 0.169.0, and 0.172.0 on Linux passed permanent native conformance.
 Other providers, versions, transports, and incompatible helpers remain pending with a reason.
 An existing resume declaration alone does not enable application.
 
@@ -169,3 +169,11 @@ All task-defined feature checks are complete. The independent Docker/Git/LSP bas
 The branch is reconciled with current main, including immutable helper-instance MCP route prefixes and connection-scoped startup events. Generation endpoints retain `/i/<instance>` when that helper uses scoped routes; the private provider bearer remains separate from control credentials. A mismatched instance ID fails materialization. Full-stop accounting is preserved for provider-only stops. Backend application wiring uses the runtime facade.
 
 All 110 focused web/consumer tests, typecheck, and translation checks pass after reconciliation. Managed Codex 0.169.0 native conformance and the API provider family pass with race detection (81.472s), retaining the same conversation, one model call, terminal output, preview, and editor connection. All fifteen affected backend package groups pass with race detection after reconciliation. Screenshot, hook, and exact-PR-head checks are tracked in the delivery run. Earlier local full-suite baseline limits remain historical evidence, not a claim about the new PR head.
+
+## CI and review remediation
+
+The first PR-head CI run is historical: it reported backend/auth fixture, Windows PTY/cleanup, lint, and browser expectation failures. Review found preparation rollback, Retry requester, equivalent-save convergence, stale UI read, and domain-hook boundaries. Remediation adds regressions for storage failure, authorized retriers, same/different requesters during equivalent saves, revoked requester authority, and failed reads. The original saved selection and immutable provider binding remain separate from application authority.
+
+The first remediation run passed the focused frontend scope of 111 tests and typecheck. The API preparation and credential regressions, SQLite, coordinator, and bootstrap regressions also passed. The browser package-detail tests check automatic task timing, saved selection, and separate loading for additional servers.
+
+The December 9 reconciliation passed focused backend tests and the native Codex 0.172.0 conformance fixture. The message admission regression confirms that replacement defers dispatch before durable submission and admits one submission after acceptance. The background workload regression confirms that provider probes keep tracking the Code Mode host across turns. An isolated live Codex run confirmed that ordinary chat can continue while that host keeps a save pending. The local orchestrator test compiled with optimizations disabled under an 8 GiB limit. Current PR checks track the final revision.

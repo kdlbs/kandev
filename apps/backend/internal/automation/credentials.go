@@ -101,6 +101,14 @@ func automationPolicyUpdate(req *UpdateAutomationRequest) bool {
 
 func automationCandidate(existing *Automation, req *UpdateAutomationRequest) *Automation {
 	candidate := *existing
+	if req.TaskMode != nil && *req.TaskMode != existing.TaskMode && candidate.MCPSelection != nil {
+		candidate.MCPSelection = nil
+		candidate.MCPSelectionRevision++
+	}
+	if req.MCPSelection != nil {
+		candidate.MCPSelection = req.MCPSelection.Clone()
+		candidate.MCPSelectionRevision++
+	}
 	if req.WorkflowID != nil {
 		candidate.WorkflowID = *req.WorkflowID
 	}

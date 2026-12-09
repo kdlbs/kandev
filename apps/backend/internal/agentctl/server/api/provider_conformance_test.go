@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/kandev/kandev/internal/agentctl/journal"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -17,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kandev/kandev/internal/agentctl/journal"
 	"github.com/kandev/kandev/internal/agentctl/server/adapter"
 	"github.com/kandev/kandev/internal/agentctl/server/config"
 	"github.com/kandev/kandev/internal/agentctl/server/process"
@@ -74,8 +74,11 @@ func TestProviderReplacementManagedCodexConformance(t *testing.T) {
 	source, err := s.procMgr.ProviderReplacementSource()
 	require.NoError(t, err)
 	require.Equal(t, nativeID, source.NativeSessionID)
-	terminal, err := s.procMgr.StartTerminalShell("conformance", shell.DefaultConfig(s.cfg.WorkDir))
+	startedTerminal, err := s.procMgr.StartTerminalShell(shell.DefaultConfig(s.cfg.WorkDir), types.ShellTerminalStartRequest{TerminalID: "conformance"})
 	require.NoError(t, err)
+	require.True(t, startedTerminal.Created)
+	terminal, ok := s.procMgr.ShellManager().Get("conformance")
+	require.True(t, ok)
 	terminalPID := terminal.Status().Pid
 	preview, err := s.procMgr.PublishWorkspacePreview(process.WorkspacePreviewRequest{Path: "index.html", Content: "kept preview"})
 	require.NoError(t, err)

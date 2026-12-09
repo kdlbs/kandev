@@ -24,10 +24,19 @@ func (r providerProbeReader) HasSessionID(pid int, id string) (bool, error) {
 // excluding workspace processes that share only the task session ID. Platforms
 // without complete provider environment evidence cannot authorize replacement.
 func ProbeProviderBackgroundWorkloads(agentPID int, turnStart time.Time, owner string) (Result, error) {
-	reader := platformProcessTableReader()
+	return probeProviderWithReader(platformProcessTableReader(), agentPID, turnStart, owner)
+}
+
+func probeProviderWithReader(reader processTableReader, agentPID int, turnStart time.Time, owner string) (Result, error) {
 	env, ok := reader.(providerEnvironmentReader)
 	if !ok || owner == "" || turnStart.IsZero() {
 		return ResultUnknown, nil
 	}
-	return probeWithReader(providerProbeReader{processTableReader: reader, providerEnvironmentReader: env}, agentPID, turnStart, owner)
+	return probeWorkloads(providerProbeReader{processTableReader: reader, providerEnvironmentReader: env}, agentPID, turnStart, owner, providerWorkloadMatches)
+}
+
+func providerWorkloadMatches(p processInfo, turnStart time.Time) bool {
+	// Linux truncates codex-code-mode-host to 15 bytes in comm. Its cells can
+	// outlive their turn, so a newer turn cannot establish that the host is idle.
+	return p.Name == "codex-code-mode" || startedDuringTurn(p, turnStart)
 }

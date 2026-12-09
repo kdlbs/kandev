@@ -686,7 +686,9 @@ func TestInitializeAndPromptWithLayers_AppliesOnlyWinningModeBeforePrompt(t *tes
 	promptDispatched := make(chan struct{}, 1)
 	execution.setInitialPromptDispatchCallbacks(nil, func() {
 		promptDispatched <- struct{}{}
-		execution.promptDoneCh <- PromptCompletionSignal{StopReason: "test-complete"}
+		execution.promptDoneCh <- PromptCompletionSignal{
+			StopReason: "test-complete", PromptGeneration: execution.promptGenerationSnapshot(),
+		}
 	}, nil)
 	agentConfig := &testAgent{id: "test-agent", enabled: true, runtimeConfig: &agents.RuntimeConfig{
 		Cmd: agents.NewCommand("test-agent"), Protocol: agent.ProtocolACP,
@@ -773,7 +775,9 @@ func TestInitializeAndPromptWithLayers_ReappliesModeAfterResumeBeforePrompt(t *t
 	promptDispatched := make(chan struct{}, 1)
 	execution.setInitialPromptDispatchCallbacks(nil, func() {
 		promptDispatched <- struct{}{}
-		execution.promptDoneCh <- PromptCompletionSignal{StopReason: "test-complete"}
+		execution.promptDoneCh <- PromptCompletionSignal{
+			StopReason: "test-complete", PromptGeneration: execution.promptGenerationSnapshot(),
+		}
 	}, nil)
 	agentConfig := &testAgent{id: "test-agent", enabled: true, runtimeConfig: &agents.RuntimeConfig{
 		Cmd: agents.NewCommand("test-agent"), Protocol: agent.ProtocolACP,
@@ -2651,7 +2655,9 @@ func TestSendPromptWithDispatchCallback_NotifiesBeforeCompletion(t *testing.T) {
 	default:
 	}
 
-	execution.promptDoneCh <- PromptCompletionSignal{StopReason: "complete"}
+	execution.promptDoneCh <- PromptCompletionSignal{
+		StopReason: "complete", PromptGeneration: execution.promptGenerationSnapshot(),
+	}
 	select {
 	case err := <-result:
 		if err != nil {
@@ -2820,13 +2826,17 @@ func TestSendPrompt_SerializesCompletionWaitersPerExecution(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 
-	execution.promptDoneCh <- PromptCompletionSignal{StopReason: "first-complete"}
+	execution.promptDoneCh <- PromptCompletionSignal{
+		StopReason: "first-complete", PromptGeneration: execution.promptGenerationSnapshot(),
+	}
 	select {
 	case <-secondPromptSeen:
 	case <-time.After(2 * time.Second):
 		t.Fatal("second prompt did not reach agentctl after first completion")
 	}
-	execution.promptDoneCh <- PromptCompletionSignal{StopReason: "second-complete"}
+	execution.promptDoneCh <- PromptCompletionSignal{
+		StopReason: "second-complete", PromptGeneration: execution.promptGenerationSnapshot(),
+	}
 
 	for range 2 {
 		select {

@@ -454,6 +454,42 @@ func (c *CloudClient) AddComment(ctx context.Context, ticketKey, text string) (s
 	return response.ID, nil
 }
 
+// AddWorklog records work against one issue and returns the Jira worklog ID.
+// Cloud REST v3 requires Atlassian Document Format for the optional comment;
+// Server/Data Center REST v2 accepts a plain string. The started value uses
+// Jira's millisecond timestamp format, and adjustEstimate=leave preserves the
+// issue's remaining estimate.
+func (c *CloudClient) AddWorklog(ctx context.Context, ticketKey string, timeSpentSeconds int32, started time.Time, comment string) (string, error) {
+	body := map[string]interface{}{
+		"timeSpentSeconds": timeSpentSeconds,
+		"started":          started.UTC().Format("2006-01-02T15:04:05.000-0700"),
+	}
+	if strings.TrimSpace(comment) != "" {
+		if strings.HasSuffix(c.apiBase, "/3") {
+			body["comment"] = map[string]interface{}{
+				"type": "doc", "version": 1,
+				"content": []interface{}{map[string]interface{}{
+					"type":    "paragraph",
+					"content": []interface{}{map[string]interface{}{"type": "text", "text": comment}},
+				}},
+			}
+		} else {
+			body["comment"] = comment
+		}
+	}
+	var response struct {
+		ID string `json:"id"`
+	}
+	path := c.apiBase + "/issue/" + url.PathEscape(ticketKey) + "/worklog?adjustEstimate=leave"
+	if err := c.do(ctx, http.MethodPost, path, body, &response); err != nil {
+		return "", err
+	}
+	if response.ID == "" {
+		return "", ErrWorklogReceiptMissing
+	}
+	return response.ID, nil
+}
+
 // ListProjects lists Server/DC projects from the project array endpoint.
 // Cloud uses the project search endpoint and requests one page of 200 projects.
 func (c *CloudClient) ListProjects(ctx context.Context) ([]JiraProject, error) {

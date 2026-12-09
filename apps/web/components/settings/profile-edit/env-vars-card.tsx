@@ -1,5 +1,8 @@
 "use client";
 
+import { OrgSecretMetadata } from "../secret-options-status";
+import { orgSecretLabel } from "@/lib/secrets-metadata";
+
 import { useCallback, useId, useState } from "react";
 import { IconPlus, IconTrash } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
@@ -16,6 +19,9 @@ import {
 } from "@/components/settings/settings-control";
 import { useTranslation } from "react-i18next";
 import type { SecretListItem } from "@/lib/types/http-secrets";
+
+const VALUE_LABEL_KEY = "executors:value";
+const SECRET_LABEL_KEY = "executors:secret";
 
 export type EnvVarRow = {
   key: string;
@@ -64,33 +70,43 @@ function ValueOrSecretInput({
   if (row.mode === "value") {
     return (
       <Input
+        aria-label={t(VALUE_LABEL_KEY)}
         value={row.value}
         onChange={(e) => onUpdate(index, "value", e.target.value)}
         placeholder="value"
-        className="flex-[3] font-mono text-xs"
+        className="col-span-2 min-w-0 font-mono text-xs md:flex-[3]"
         data-settings-dirty={!baselineRow || row.value !== baselineRow.value}
       />
     );
   }
   return (
-    <Select value={row.secretId} onValueChange={(v) => onUpdate(index, "secretId", v)}>
-      <SelectTrigger
-        className={settingsControlClassName("flex-[3]")}
-        data-settings-dirty={!baselineRow || row.secretId !== baselineRow.secretId}
-      >
-        <SelectValue placeholder={t("executors:selectSecret")} />
-      </SelectTrigger>
-      <SelectContent>
-        {hasMissingSecret && (
-          <SelectItem value={row.secretId}>{t("executors:missingSecretReference")}</SelectItem>
-        )}
-        {secrets.map((s) => (
-          <SelectItem key={s.id} value={s.id}>
-            {s.name}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <div className="col-span-2 min-w-0 space-y-1 md:flex-[3]">
+      <Select value={row.secretId} onValueChange={(v) => onUpdate(index, "secretId", v)}>
+        <SelectTrigger
+          className={settingsControlClassName("min-w-0 w-full")}
+          aria-label={t(SECRET_LABEL_KEY)}
+          data-testid={`env-var-secret-select-${index}`}
+          data-settings-dirty={!baselineRow || row.secretId !== baselineRow.secretId}
+        >
+          <SelectValue placeholder={t("executors:selectSecret")} />
+        </SelectTrigger>
+        <SelectContent>
+          {hasMissingSecret && (
+            <SelectItem value={row.secretId}>{t("executors:missingSecretReference")}</SelectItem>
+          )}
+          {secrets.map((s) => (
+            <SelectItem
+              key={s.id}
+              value={s.id}
+              description={s.owner_kind === "org" ? orgSecretLabel(t, s) : undefined}
+            >
+              {s.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <OrgSecretMetadata secret={secrets.find((secret) => secret.id === row.secretId)} />
+    </div>
   );
 }
 
@@ -112,7 +128,7 @@ function EnvVarRowComponent({
   const { t } = useTranslation();
   return (
     <li
-      className="flex items-center gap-2"
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-2 md:flex"
       data-testid={`env-var-row-${index}`}
       data-settings-dirty={!baselineRow || JSON.stringify(row) !== JSON.stringify(baselineRow)}
       data-settings-dirty-level="container"
@@ -121,19 +137,21 @@ function EnvVarRowComponent({
         value={row.key}
         onChange={(e) => onUpdate(index, "key", e.target.value)}
         placeholder="KEY"
-        className="flex-[2] font-mono text-xs"
+        className="col-start-1 row-start-1 min-w-0 font-mono text-xs md:flex-[2]"
+        aria-label={t("executors:key")}
         data-settings-dirty={!baselineRow || row.key !== baselineRow.key}
       />
       <Select value={row.mode} onValueChange={(v) => onUpdate(index, "mode", v)}>
         <SelectTrigger
-          className={settingsControlClassName("w-[100px]")}
+          className={settingsControlClassName("col-span-2 w-full md:w-[100px]")}
+          aria-label={t("executors:mode")}
           data-settings-dirty={!baselineRow || row.mode !== baselineRow.mode}
         >
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="value">{t("executors:value")}</SelectItem>
-          <SelectItem value="secret">{t("executors:secret")}</SelectItem>
+          <SelectItem value="value">{t(VALUE_LABEL_KEY)}</SelectItem>
+          <SelectItem value="secret">{t(SECRET_LABEL_KEY)}</SelectItem>
         </SelectContent>
       </Select>
       <ValueOrSecretInput
@@ -148,7 +166,7 @@ function EnvVarRowComponent({
         variant="ghost"
         size="icon"
         onClick={() => onRemove(index)}
-        className="shrink-0 cursor-pointer"
+        className="col-start-2 row-start-1 shrink-0 cursor-pointer"
         data-testid={`env-var-remove-${index}`}
         aria-label={
           row.key ? t("executors:removeEnvVarNamed", { key: row.key }) : t("executors:removeEnvVar")
@@ -188,25 +206,35 @@ function DraftValueInput({
     );
   }
   return (
-    <Select value={draft.secretId} onValueChange={(v) => setDraft((d) => ({ ...d, secretId: v }))}>
-      <SelectTrigger
-        id={valueId}
-        className={settingsControlClassName()}
-        data-testid="env-var-new-secret-select"
+    <div className="min-w-0 flex-[3] space-y-1">
+      <Select
+        value={draft.secretId}
+        onValueChange={(v) => setDraft((d) => ({ ...d, secretId: v }))}
       >
-        <SelectValue placeholder={t("executors:selectSecret")} />
-      </SelectTrigger>
-      <SelectContent>
-        {draft.secretId && !secrets.some((secret) => secret.id === draft.secretId) && (
-          <SelectItem value={draft.secretId}>{t("executors:missingSecretReference")}</SelectItem>
-        )}
-        {secrets.map((s) => (
-          <SelectItem key={s.id} value={s.id}>
-            {s.name}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+        <SelectTrigger
+          id={valueId}
+          className={settingsControlClassName()}
+          data-testid="env-var-new-secret-select"
+        >
+          <SelectValue placeholder={t("executors:selectSecret")} />
+        </SelectTrigger>
+        <SelectContent>
+          {draft.secretId && !secrets.some((secret) => secret.id === draft.secretId) && (
+            <SelectItem value={draft.secretId}>{t("executors:missingSecretReference")}</SelectItem>
+          )}
+          {secrets.map((s) => (
+            <SelectItem
+              key={s.id}
+              value={s.id}
+              description={s.owner_kind === "org" ? orgSecretLabel(t, s) : undefined}
+            >
+              {s.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <OrgSecretMetadata secret={secrets.find((secret) => secret.id === draft.secretId)} />
+    </div>
   );
 }
 
@@ -271,14 +299,14 @@ function EnvVarAddForm({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="value">{t("executors:value")}</SelectItem>
-            <SelectItem value="secret">{t("executors:secret")}</SelectItem>
+            <SelectItem value="value">{t(VALUE_LABEL_KEY)}</SelectItem>
+            <SelectItem value="secret">{t(SECRET_LABEL_KEY)}</SelectItem>
           </SelectContent>
         </Select>
       </div>
       <div className="flex-[3] space-y-1">
         <SettingsFieldLabel htmlFor={valueId}>
-          {draft.mode === "value" ? t("executors:value") : t("executors:secret")}
+          {draft.mode === "value" ? t(VALUE_LABEL_KEY) : t(SECRET_LABEL_KEY)}
         </SettingsFieldLabel>
         <DraftValueInput
           draft={draft}

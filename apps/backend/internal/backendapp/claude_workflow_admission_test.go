@@ -122,8 +122,12 @@ func TestClaudeWorkflowAdmission(t *testing.T) {
 		require.Error(t, fixture.validate(fixture.actorCtx, env, nil))
 	})
 
-	t.Run("empty profile configuration is denied", func(t *testing.T) {
-		require.Error(t, fixture.validate(fixture.actorCtx, nil, nil))
+	t.Run("empty ssh profile defaults to executor mode", func(t *testing.T) {
+		require.NoError(t, fixture.validate(fixture.actorCtx, nil, nil))
+	})
+
+	t.Run("explicit managed mode with empty configuration is denied", func(t *testing.T) {
+		require.Error(t, fixture.validate(fixture.actorCtx, nil, map[string]string{"auth_mode": "managed"}))
 	})
 
 	t.Run("malformed executor configuration is denied", func(t *testing.T) {

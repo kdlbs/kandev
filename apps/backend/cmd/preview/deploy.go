@@ -4,9 +4,12 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 
+	"github.com/kandev/kandev/internal/common/httpmw"
 	"github.com/kandev/kandev/internal/common/ports"
 	sprites "github.com/superfly/sprites-go"
 )
@@ -188,17 +191,23 @@ func deployPreviewArtifact(ctx context.Context, tarPath, spritesToken, spriteNam
 		return "", fmt.Errorf("upload bundle: %w", err)
 	}
 
-	fmt.Fprintln(os.Stderr, "extracting and configuring...")
-	if err := extractBundle(ctx, sprite, port); err != nil {
-		return "", fmt.Errorf("extract bundle: %w", err)
-	}
-
-	// Enable the public URL before deploying the service. This sets the auth
+	// Enable the public URL before extracting the bundle. This sets the auth
 	// mode on the sprite (not the service), so it is safe to call before the
-	// service exists. Doing it first avoids a service restart mid-health-check.
+	// service exists. The origin must be known before extraction because the
+	// startup script carries it: service configuration arguments are not
+	// reliably updated for a service that already exists.
 	previewURL, err := enablePublicURL(ctx, client, spriteName)
 	if err != nil {
 		return "", fmt.Errorf("enable public URL: %w", err)
+	}
+	previewOrigin, err := previewOriginForSprite(previewURL, spriteName)
+	if err != nil {
+		return "", fmt.Errorf("validate public URL: %w", err)
+	}
+
+	fmt.Fprintln(os.Stderr, "extracting and configuring...")
+	if err := extractBundle(ctx, sprite, port, previewOrigin); err != nil {
+		return "", fmt.Errorf("extract bundle: %w", err)
 	}
 
 	fmt.Fprintln(os.Stderr, "deploying kandev service...")
@@ -214,6 +223,16 @@ func deployPreviewArtifact(ctx context.Context, tarPath, spritesToken, spriteNam
 		return "", fmt.Errorf("health check: %w", err)
 	}
 
+	fmt.Fprintln(os.Stderr, "checking the public preview route...")
+	return completePreviewDeployment(ctx, previewURL, checkPublicPreview)
+}
+
+// completePreviewDeployment publishes the URL only after the public check
+// passes.
+func completePreviewDeployment(ctx context.Context, previewURL string, check func(context.Context, string) error) (string, error) {
+	if err := check(ctx, previewURL); err != nil {
+		return "", fmt.Errorf("public readiness check: %w", err)
+	}
 	return previewURL, nil
 }
 
@@ -238,4 +257,38 @@ func enablePublicURL(ctx context.Context, client *sprites.Client, spriteName str
 		return "", fmt.Errorf("sprite %s has no URL assigned yet", spriteName)
 	}
 	return sprite.URL, nil
+}
+
+const previewSpriteDomainSuffix = ".sprites.app"
+
+// previewOriginForSprite validates that the provider URL belongs to the
+// expected Sprite before it becomes the browser origin authority.
+func previewOriginForSprite(previewURL, spriteName string) (string, error) {
+	origin, err := httpmw.NormalizePreviewOrigin(previewURL)
+	if err != nil {
+		return "", err
+	}
+	parsed, err := url.Parse(origin)
+	if err != nil {
+		return "", fmt.Errorf("parse preview origin: %w", err)
+	}
+	if parsed.Port() != "" {
+		return "", fmt.Errorf("preview URL %q must not use a custom port", previewURL)
+	}
+	host := strings.ToLower(parsed.Hostname())
+	name := strings.ToLower(strings.TrimSpace(spriteName))
+	if name == "" {
+		return "", fmt.Errorf("sprite name is required to validate the preview URL")
+	}
+	managedHost, ok := strings.CutSuffix(host, previewSpriteDomainSuffix)
+	if !ok || strings.Contains(managedHost, ".") {
+		return "", fmt.Errorf("preview URL host %q is not a .sprites.app provider hostname", host)
+	}
+	if managedHost != name && !strings.HasPrefix(managedHost, name+"-") {
+		return "", fmt.Errorf("preview URL host %q does not belong to sprite %q", host, spriteName)
+	}
+	if managedHost == name+"-" {
+		return "", fmt.Errorf("preview URL host %q has no provider identifier", host)
+	}
+	return origin, nil
 }

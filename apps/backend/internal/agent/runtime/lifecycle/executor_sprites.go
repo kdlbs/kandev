@@ -231,11 +231,18 @@ func (r *SpritesExecutor) CreateInstance(ctx context.Context, req *ExecutorCreat
 	launchCtx, launchCancel = withLaunchPhaseTimeout(baseCtx)
 	defer launchCancel()
 
+	if err := r.prepareSpritesStateLayout(launchCtx, sprite, req, reconnect); err != nil {
+		r.cleanupOnFailure(baseCtx, sprite, req.InstanceID, destroyOnFailure)
+		return nil, err
+	}
+
 	// Step 4: Wait for agentctl health
 	if err := r.stepWaitHealthy(launchCtx, sprite, report); err != nil {
 		r.cleanupOnFailure(baseCtx, sprite, req.InstanceID, destroyOnFailure)
 		return nil, err
 	}
+
+	r.reconcileSpritesDurableState(launchCtx, sprite, req)
 
 	// Step 5: Create or reuse agent instance
 	instanceResponse, reusingExisting, err := r.stepEnsureAgentInstance(launchCtx, sprite, req, reconnect, report)
@@ -441,6 +448,11 @@ func (r *SpritesExecutor) stepSetupEnvironment(
 		step.Output = output
 		report(spriteStepUploadCredentials, step)
 	}); err != nil {
+		if errors.Is(err, ErrSelectedAuthUnavailable) {
+			completeStepError(&step, err.Error())
+			report(spriteStepUploadCredentials, step)
+			return err
+		}
 		r.logger.Warn("failed to upload credentials (non-fatal)", zap.Error(err))
 		completeStepSkipped(&step)
 	} else {

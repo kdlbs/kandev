@@ -16,12 +16,14 @@ import (
 	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
 	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
 	"github.com/kandev/kandev/internal/agentctl/acpcompat"
+	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/ctxmutex"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
 	"github.com/kandev/kandev/internal/common/opencode"
 	"github.com/kandev/kandev/internal/common/ports"
+	"github.com/kandev/kandev/internal/executors/authmode"
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
 	"github.com/kandev/kandev/internal/repoclone"
 	"github.com/kandev/kandev/internal/task/models"
@@ -35,6 +37,7 @@ const AgentCtlPort = ports.AgentCtl
 
 // AgentExecution represents a running agent execution
 type AgentExecution struct {
+	copilotGrantMu sync.Mutex
 	// registrationSettled closes after this newly created execution is either
 	// persisted as the session's current runtime or rolled back.
 	registrationSettled     chan struct{}
@@ -94,8 +97,17 @@ type AgentExecution struct {
 	WorkspaceID                     string
 	// ExecutorType preserves launch locality for features that must only access
 	// the backend user's host filesystem. Empty means locality is unknown.
-	ExecutorType  string
-	RepositoryIDs []string
+	ExecutorType string
+	// AgentAuthMode is the resolved managed vs executor authentication policy
+	// for this execution's agent subprocess.
+	AgentAuthMode authmode.Mode
+	// AgentAuthModeExplicit reports an explicit profile selection.
+	AgentAuthModeExplicit bool
+	// AgentProviderEnvKeys are the provider keys governed by that policy.
+	AgentProviderEnvKeys []string
+	// AgentProviderEnvKeyPrefixes are provider key prefixes governed by it.
+	AgentProviderEnvKeyPrefixes []string
+	RepositoryIDs               []string
 	// AgentProfileID is the concrete profile used by the running CLI. The
 	// historical name is retained inside lifecycle because profile resolution,
 	// MCP, env, and command construction all consume this value.
@@ -127,6 +139,14 @@ type AgentExecution struct {
 	// ManagedRuntimeOwnerUserID is the authenticated application owner of this
 	// launch. It scopes reusable repairs without entering child environment.
 	ManagedRuntimeOwnerUserID string
+	// LaunchActorUserID is the authenticated actor captured at launch admission.
+	// It is empty for background launches that have no delegated actor.
+	LaunchActorUserID    string
+	LaunchActorSynthetic bool
+	// CopilotAppGrantID is the saved-profile opt-in reference. It is runtime-only
+	// and never part of child or installer environment.
+	CopilotAppGrantID         string
+	copilotAppGrantRevision   int64
 	AuthPolicy                *acpcompat.AuthPolicy
 	ContainerID               string
 	ContainerIP               string   // IP address of the container for agentctl communication
@@ -136,6 +156,8 @@ type AgentExecution struct {
 	DeliveryStreamID          string   // Generation-scoped durable agentctl stream
 	DeliveryIncarnationID     string   // Kandev session incarnation owning the stream
 	DeliveryHarnessGeneration uint64   // Native harness generation owning the stream
+	// LLMProxy is the trusted Mechanism A intent bound to this execution.
+	LLMProxy *llmproxy.Intent
 	// Fresh native startup buffers delivery until its initial SQL generation exists.
 	deliveryBootstrap          atomic.Bool
 	deliveryStartup            atomic.Pointer[deliveryStartupAttempt]
@@ -196,9 +218,11 @@ type AgentExecution struct {
 	// runtime instance. It is kept in memory only so authorized task-scoped
 	// terminals and passthrough processes can inherit the same credentials and
 	// PATH as the agent subprocess without persisting secrets in metadata.
-	runtimeEnv       map[string]string
-	runtimeEnvMu     sync.RWMutex
-	promptGeneration uint64
+	runtimeEnv               map[string]string
+	runtimeEnvMu             sync.RWMutex
+	promptGeneration         uint64
+	initialPromptReservation uint64
+	initialPromptPending     bool
 	// promptCompletionGeneration prevents duplicate terminal events for the
 	// same prompt from replacing the first terminal outcome or provider error.
 	promptCompletionGeneration uint64
@@ -345,6 +369,9 @@ type AgentExecution struct {
 	// (e.g., after backend restart). Used by StartAgentProcess to route passthrough sessions
 	// to ResumePassthroughSession instead of startPassthroughSession.
 	isResumedSession bool
+	// A scheduled Office wake can restore a conversation and bring a new prompt.
+	// Only the current launch can supply it. Passive recovery must never replay it.
+	officeWakePrompt atomic.Pointer[string]
 	// attachedExistingCompute records that this attempt attached to runtime
 	// storage that already existed instead of allocating it. Recovery retention
 	// reads it so a reused workspace is not destroyed with the failed attempt.
@@ -1811,6 +1838,14 @@ type LaunchRequest struct {
 	TaskDescription           string              // Task description to send via ACP prompt
 	Attachments               []MessageAttachment // Attachments (images/files) for the initial prompt
 	Env                       map[string]string   // Additional env vars
+	// StateLayout is the session's persisted native state layout. Known is
+	// false for historical rows whose column predates layout pinning. Persist
+	// records a newly resolved layout before native state may be created.
+	StateLayout              string
+	StateLayoutKnown         bool
+	PersistStateLayout       func(context.Context, string) error `json:"-"`
+	DurableStateKeepHashes   []string
+	DurableStateKeepHashesFn func(context.Context) ([]string, error) `json:"-"`
 	// AuthPolicy is the internal child-process authentication contract for
 	// eligible host-local providers. Nil preserves existing behavior.
 	AuthPolicy *acpcompat.AuthPolicy
@@ -1840,11 +1875,21 @@ type LaunchRequest struct {
 	// ManagedRuntimeOwnerUserID is the authenticated application owner of this
 	// launch. It scopes reusable repairs without entering child environment.
 	ManagedRuntimeOwnerUserID string
+	// LaunchActorUserID is the authenticated actor that initiated this launch.
+	LaunchActorUserID    string
+	LaunchActorSynthetic bool
+	// CopilotAppGrantID is the saved-profile grant selection. It is never child
+	// environment and is resolved only at the final start boundary.
+	CopilotAppGrantID string
 	// EnvironmentFinalized marks the immutable effective snapshot passed to the
 	// runtime. Later lifecycle steps must not merge profile or credential values
 	// over this snapshot.
 	EnvironmentFinalized bool
 	ACPSessionID         string // ACP session ID to resume, if available
+	// LLMProxy is a trusted, opt-in Mechanism A launch intent. Nil preserves
+	// the existing credential-delivery policy.
+	LLMProxy *llmproxy.Intent
+
 	// Durable delivery identity is resolved by the orchestrator from the
 	// persisted session incarnation and harness generation.
 	DeliveryStreamID            string
@@ -1869,14 +1914,28 @@ type LaunchRequest struct {
 	IsPassthrough bool
 
 	// Executor configuration - determines which runtime to use
-	ExecutorType        string            // Executor type (e.g., "local", "worktree", "local_docker") - determines runtime
-	ExecutorConfig      map[string]string // Executor config (docker_host, git_token, etc.)
-	PreviousExecutionID string            // Previous execution ID for runtime reconnect
-	McpMode             string            // MCP tool mode: "task" (default), "task-title-pending", "config", "office", or "automation"
-	McpProviders        []string          // Normalized provider capabilities attached to the task
-	McpProfile          *mcpprofile.Context
-	Owner               ExecutionOwner
-	OwnerAdmission      OwnerAdmission
+	ExecutorType   string            // Executor type (e.g., "local", "worktree", "local_docker") - determines runtime
+	ExecutorConfig map[string]string // Executor config (docker_host, git_token, etc.)
+	// ExecutorProfileConfig is the authorized executor profile config used to
+	// resolve the agent authentication mode at the final launch boundary. It
+	// is server-owned and never accepted from task metadata.
+	ExecutorProfileConfig map[string]string
+	// ExecutorProfileResolved reports that an authorized profile supplied the
+	// config. An empty config is then authoritative over recovery evidence.
+	ExecutorProfileResolved bool
+	// ExecutorProfileEnvVars are the authorized executor profile environment
+	// declarations used for managed-intent detection.
+	ExecutorProfileEnvVars []models.ProfileEnvVar
+	// AgentAuthMode is the final resolved agent authentication mode. It is
+	// process-local and also persisted as recovery evidence in metadata.
+	AgentAuthMode         authmode.Mode
+	AgentAuthModeExplicit bool
+	PreviousExecutionID   string   // Previous execution ID for runtime reconnect
+	McpMode               string   // MCP tool mode: "task" (default), "task-title-pending", "config", "office", or "automation"
+	McpProviders          []string // Normalized provider capabilities attached to the task
+	McpProfile            *mcpprofile.Context
+	Owner                 ExecutionOwner
+	OwnerAdmission        OwnerAdmission
 
 	// Environment preparation
 	SetupScript string // Setup script to run before agent starts

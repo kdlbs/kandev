@@ -111,6 +111,10 @@ func sessionScopeCases() []deniedCase {
 			_, err := s.ProbeBackgroundWorkloads(context.Background(), sessionID)
 			return err
 		}},
+		{"TaskSessionPostMessageGuidance", func(s *Service) error {
+			_, err := s.TaskSessionPostMessageGuidance(context.Background(), taskID, sessionID)
+			return err
+		}},
 	}
 }
 

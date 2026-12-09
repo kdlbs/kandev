@@ -28,6 +28,7 @@ type applicationControl struct {
 	binding             p.ProviderMCPBinding
 	afterCommand        func(types.ProviderReplacementRequest)
 	failAction          string
+	closeFailure        error
 	lostAction          string
 }
 
@@ -90,7 +91,13 @@ func (c *applicationControl) Command(_ context.Context, r types.ProviderReplacem
 	}
 	return s, nil
 }
-func (c *applicationControl) CloseEffects() error                       { c.closed = true; return nil }
+func (c *applicationControl) CloseEffects() error {
+	if c.closeFailure != nil {
+		return c.closeFailure
+	}
+	c.closed = true
+	return nil
+}
 func (c *applicationControl) OpenEffects()                              { c.closed = false }
 func (c *applicationControl) AdoptBinding(b p.ProviderMCPBinding) error { c.binding = b; return nil }
 
@@ -104,7 +111,7 @@ func (m *applicationManager) WithProviderMCPReplacement(ctx context.Context, _, 
 }
 
 func TestBuiltinApplicationCoordinatorPreservesIdentityAndNeverPrompts(t *testing.T) {
-	for _, scenario := range []string{"idle", "running", "busy", "lost-activation", "unsupported"} {
+	for _, scenario := range []string{"idle", "idle-ready", "running", "busy", "lost-activation", "unsupported"} {
 		t.Run(scenario, func(t *testing.T) {
 			ctx := context.Background()
 			svc, base := newBuiltinIntentResumeFixture(t, "retired", false)
@@ -115,6 +122,10 @@ func TestBuiltinApplicationCoordinatorPreservesIdentityAndNeverPrompts(t *testin
 			svc.SetBuiltinPolicyReader(policyRepo)
 			_, err = repo.DB().Exec(`UPDATE executors_running SET resumable=TRUE,resume_token='native' WHERE session_id='session'`)
 			require.NoError(t, err)
+			if scenario == "idle-ready" {
+				_, err = repo.DB().Exec(`UPDATE executors_running SET status='ready' WHERE session_id='session'`)
+				require.NoError(t, err)
+			}
 			if scenario == "running" {
 				session, err := repo.GetTaskSession(ctx, "session")
 				require.NoError(t, err)

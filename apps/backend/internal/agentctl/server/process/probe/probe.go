@@ -31,6 +31,7 @@ const (
 type processInfo struct {
 	PID       int
 	PPID      int
+	Name      string
 	StartTime time.Time
 	Zombie    bool
 	// StartTimeDatum is the platform's own start-time datum for this
@@ -100,6 +101,10 @@ func ProbeBackgroundWorkloads(agentPID int, turnStart time.Time, sessionID strin
 }
 
 func probeWithReader(reader processTableReader, agentPID int, turnStart time.Time, sessionID string) (Result, error) {
+	return probeWorkloads(reader, agentPID, turnStart, sessionID, startedDuringTurn)
+}
+
+func probeWorkloads(reader processTableReader, agentPID int, turnStart time.Time, sessionID string, matches func(processInfo, time.Time) bool) (Result, error) {
 	table, err := reader.ReadProcessTable()
 	if err != nil {
 		return ResultUnknown, err
@@ -118,7 +123,7 @@ func probeWithReader(reader processTableReader, agentPID int, turnStart time.Tim
 		if descendant.Zombie {
 			continue
 		}
-		if !descendant.StartTime.Before(truncatedTurnStart) {
+		if matches(descendant, truncatedTurnStart) {
 			return ResultLive, nil
 		}
 	}
@@ -127,7 +132,7 @@ func probeWithReader(reader processTableReader, agentPID int, turnStart time.Tim
 	if !ok || sessionID == "" {
 		return ResultSettled, nil
 	}
-	if orphanCarriesSessionID(envReader, table, descendants, agentPID, truncatedTurnStart, sessionID) {
+	if orphanCarriesSessionID(envReader, table, descendants, agentPID, truncatedTurnStart, sessionID, matches) {
 		return ResultLive, nil
 	}
 	return ResultSettled, nil
@@ -143,10 +148,11 @@ func orphanCarriesSessionID(
 	agentPID int,
 	truncatedTurnStart time.Time,
 	sessionID string,
+	matches func(processInfo, time.Time) bool,
 ) bool {
 	excluded := excludedCandidatePIDs(table, descendants, agentPID)
 	for _, candidate := range table {
-		if !isOrphanCandidate(candidate, excluded, truncatedTurnStart) {
+		if candidate.Zombie || excluded[candidate.PID] || !matches(candidate, truncatedTurnStart) {
 			continue
 		}
 		matched, err := reader.HasSessionID(candidate.PID, sessionID)
@@ -162,10 +168,7 @@ func orphanCarriesSessionID(
 	return false
 }
 
-func isOrphanCandidate(p processInfo, excluded map[int]bool, truncatedTurnStart time.Time) bool {
-	if p.Zombie || excluded[p.PID] {
-		return false
-	}
+func startedDuringTurn(p processInfo, truncatedTurnStart time.Time) bool {
 	return !p.StartTime.Before(truncatedTurnStart)
 }
 

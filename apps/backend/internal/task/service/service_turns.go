@@ -35,6 +35,21 @@ const (
 	turnEventMetadataKey = "metadata"
 )
 
+var (
+	ErrSessionRuntimeConfigRouteChanged = errors.New("session route changed while applying runtime configuration")
+	ErrSessionRuntimeConfigChanged      = errors.New("session runtime configuration changed while applying the update")
+)
+
+type sessionRuntimeConfigRouteWriter interface {
+	UpdateTaskSessionRuntimeConfigIfCurrentRoute(
+		context.Context,
+		string,
+		models.SessionRuntimeConfigOwner,
+		time.Time,
+		map[string]interface{},
+	) (bool, error)
+}
+
 // StartTurn creates a new turn for a session and publishes the turn.started event.
 // Returns the created turn.
 func (s *Service) StartTurn(ctx context.Context, sessionID string) (*models.Turn, error) {
@@ -308,6 +323,19 @@ func (s *Service) RollbackReservedTurn(
 	return true, nil
 }
 
+// Only a newly created lifecycle turn without message references is removable.
+func (s *Service) rollbackRejectedLifecycleTurn(ctx context.Context, message *models.Message, req *CreateMessageRequest) {
+	if !req.CompletedTurn || req.TurnID != "" || message.TurnID == "" {
+		return
+	}
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if _, err := s.RollbackReservedTurn(cleanupCtx, message.TaskSessionID, message.TurnID); err != nil {
+		s.logger.Warn("failed to roll back rejected lifecycle turn",
+			zap.String("turn_id", message.TurnID), zap.Error(err))
+	}
+}
+
 // createCompletedTurn persists a synthetic turn that is never observable as
 // active. It is used for lifecycle messages that must belong to a turn without
 // making an idle task appear to have an active agent turn.
@@ -463,6 +491,21 @@ func (s *Service) GetTurn(ctx context.Context, turnID string) (*models.Turn, err
 // ListTurnsBySession returns all persisted turns for a session.
 func (s *Service) ListTurnsBySession(ctx context.Context, sessionID string) ([]*models.Turn, error) {
 	return s.turns.ListTurnsBySession(ctx, sessionID)
+}
+
+// ListSessionTurnTimings returns retained agent turn timing for one explicit
+// workspace and one task or session selector.
+func (s *Service) ListSessionTurnTimings(
+	ctx context.Context,
+	filter models.SessionTurnTimingFilter,
+) (models.SessionTurnTimingResult, error) {
+	if filter.WorkspaceID == "" {
+		return models.SessionTurnTimingResult{}, taskrepo.ErrWorkspaceNotFound
+	}
+	if err := s.authorizeWorkspaceID(ctx, filter.WorkspaceID); err != nil {
+		return models.SessionTurnTimingResult{}, err
+	}
+	return s.turns.ListSessionTurnTimings(ctx, filter)
 }
 
 // CompleteTurn marks a turn as completed and publishes the turn.completed event.
@@ -1115,7 +1158,7 @@ func (s *Service) GetWorkspaceInfoForSession(ctx context.Context, taskID, sessio
 		}
 	}
 	if executorID != "" {
-		if err := s.applyWorkspaceExecutorRecord(ctx, sessionID, executorID, recordedKubernetes, info); err != nil {
+		if err := s.applyWorkspaceExecutorRecord(ctx, sessionID, executorID, recordedKubernetes, running != nil && running.Runtime == agentruntime.RuntimeSSH, info); err != nil {
 			return nil, err
 		}
 	}
@@ -1125,6 +1168,14 @@ func (s *Service) GetWorkspaceInfoForSession(ctx context.Context, taskID, sessio
 		return nil, err
 	}
 	info.McpMode = mcpMode
+	if running == nil {
+		if err := s.projectDetachedLocalTaskWorkspace(ctx, session, taskEnv, info); err != nil {
+			return nil, err
+		}
+	}
+	if err := s.projectInheritedLocalTaskWorkspace(ctx, session, taskEnv, info); err != nil {
+		return nil, err
+	}
 
 	return info, nil
 }
@@ -1161,7 +1212,7 @@ func (s *Service) resolveWorkspaceInfoMcpMode(ctx context.Context, taskID string
 func (s *Service) applyWorkspaceExecutorRecord(
 	ctx context.Context,
 	sessionID, executorID string,
-	recordedKubernetes bool,
+	recordedKubernetes, retainedSSH bool,
 	info *lifecycle.WorkspaceInfo,
 ) error {
 	exec, err := s.executors.GetExecutor(ctx, executorID)
@@ -1185,10 +1236,7 @@ func (s *Service) applyWorkspaceExecutorRecord(
 		return fmt.Errorf("restore Kubernetes workspace executor %q: executor is no longer Kubernetes", executorID)
 	}
 	info.ExecutorType = string(exec.Type)
-	// Only stable SSH connection/profile keys fill missing metadata. A retained
-	// Kubernetes row instead keeps resource inventory while current connection
-	// config authoritatively replaces every connection key.
-	if exec.Type == models.ExecutorTypeSSH {
+	if exec.Type == models.ExecutorTypeSSH && !retainedSSH {
 		mergeExecutorConfigMetadata(info, exec.Config)
 	}
 	if exec.Type == models.ExecutorTypeKubernetes {
@@ -1473,12 +1521,16 @@ func taskRepositoryPRNumber(metadata map[string]interface{}) int {
 	return 0
 }
 
-// PersistSessionRuntimeModel records the session's selected ACP model.
-func (s *Service) PersistSessionRuntimeModel(ctx context.Context, sessionID, modelID string) error {
+// PersistSessionRuntimeModel records the selected ACP model for its route owner.
+func (s *Service) PersistSessionRuntimeModel(
+	ctx context.Context,
+	sessionID, modelID string,
+	owner models.SessionRuntimeConfigOwner,
+) error {
 	if modelID == "" {
 		return nil
 	}
-	if err := s.updateSessionRuntimeConfigOverrides(ctx, sessionID, func(cfg *models.SessionRuntimeConfig) {
+	if err := s.updateSessionRuntimeConfigOverrides(ctx, sessionID, owner, func(_ map[string]interface{}, cfg *models.SessionRuntimeConfig) {
 		cfg.Model = modelID
 	}); err != nil {
 		return err
@@ -1486,25 +1538,31 @@ func (s *Service) PersistSessionRuntimeModel(ctx context.Context, sessionID, mod
 	return s.resetContextWindow(ctx, sessionID)
 }
 
-// PersistSessionRuntimeMode records the session's selected ACP permission mode.
-func (s *Service) PersistSessionRuntimeMode(ctx context.Context, sessionID, modeID string) error {
+// PersistSessionRuntimeMode records the selected ACP permission mode for its route owner.
+func (s *Service) PersistSessionRuntimeMode(
+	ctx context.Context,
+	sessionID, modeID string,
+	owner models.SessionRuntimeConfigOwner,
+) error {
 	if modeID == "" {
 		return nil
 	}
-	if err := s.sessions.SetSessionMetadataKey(ctx, sessionID, models.SessionMetaKeySessionMode, modeID); err != nil {
-		return err
-	}
-	return s.updateSessionRuntimeConfigOverrides(ctx, sessionID, func(cfg *models.SessionRuntimeConfig) {
+	return s.updateSessionRuntimeConfigOverrides(ctx, sessionID, owner, func(metadata map[string]interface{}, cfg *models.SessionRuntimeConfig) {
 		cfg.Mode = modeID
+		metadata[models.SessionMetaKeySessionMode] = modeID
 	})
 }
 
-// PersistSessionRuntimeConfigOption records a selected dynamic ACP config option.
-func (s *Service) PersistSessionRuntimeConfigOption(ctx context.Context, sessionID, configID, value string) error {
+// PersistSessionRuntimeConfigOption records an ACP option for its route owner.
+func (s *Service) PersistSessionRuntimeConfigOption(
+	ctx context.Context,
+	sessionID, configID, value string,
+	owner models.SessionRuntimeConfigOwner,
+) error {
 	if configID == "" {
 		return nil
 	}
-	if err := s.updateSessionRuntimeConfigOverrides(ctx, sessionID, func(cfg *models.SessionRuntimeConfig) {
+	if err := s.updateSessionRuntimeConfigOverrides(ctx, sessionID, owner, func(_ map[string]interface{}, cfg *models.SessionRuntimeConfig) {
 		if cfg.ConfigOptions == nil {
 			cfg.ConfigOptions = make(map[string]string)
 		}
@@ -1521,23 +1579,52 @@ func (s *Service) PersistSessionRuntimeConfigOption(ctx context.Context, session
 	return nil
 }
 
-func (s *Service) updateSessionRuntimeConfigOverrides(ctx context.Context, sessionID string, mutate func(*models.SessionRuntimeConfig)) error {
+func (s *Service) updateSessionRuntimeConfigOverrides(
+	ctx context.Context,
+	sessionID string,
+	owner models.SessionRuntimeConfigOwner,
+	mutate func(map[string]interface{}, *models.SessionRuntimeConfig),
+) error {
+	writer, ok := s.sessions.(sessionRuntimeConfigRouteWriter)
+	if !ok {
+		return errors.New("session repository does not support route-guarded runtime configuration updates")
+	}
 	s.runtimeOverridesMu.Lock()
 	defer s.runtimeOverridesMu.Unlock()
 
-	session, err := s.sessions.GetTaskSession(ctx, sessionID)
-	if err != nil {
-		return err
+	for attempt := 0; attempt < 3; attempt++ {
+		session, err := s.sessions.GetTaskSession(ctx, sessionID)
+		if err != nil {
+			return err
+		}
+		if session == nil {
+			return fmt.Errorf("agent session not found: %s", sessionID)
+		}
+		if session.ExecutionProfileID != owner.ExecutionProfileID || session.RouteGeneration != owner.RouteGeneration {
+			return ErrSessionRuntimeConfigRouteChanged
+		}
+		metadata := maps.Clone(session.Metadata)
+		if metadata == nil {
+			metadata = make(map[string]interface{})
+		}
+		cfg, _ := models.LoadSessionRuntimeConfigOverrides(metadata)
+		mutate(metadata, &cfg)
+		if cfg.IsZero() {
+			delete(metadata, models.SessionMetaKeyRuntimeConfigOverrides)
+		} else {
+			metadata[models.SessionMetaKeyRuntimeConfigOverrides] = cfg
+		}
+		changed, err := writer.UpdateTaskSessionRuntimeConfigIfCurrentRoute(
+			ctx, sessionID, owner, session.UpdatedAt, metadata,
+		)
+		if err != nil {
+			return err
+		}
+		if changed {
+			return nil
+		}
 	}
-	if session == nil {
-		return fmt.Errorf("agent session not found: %s", sessionID)
-	}
-	cfg, _ := models.LoadSessionRuntimeConfigOverrides(session.Metadata)
-	mutate(&cfg)
-	if cfg.IsZero() {
-		return nil
-	}
-	return s.sessions.SetSessionMetadataKey(ctx, sessionID, models.SessionMetaKeyRuntimeConfigOverrides, cfg)
+	return ErrSessionRuntimeConfigChanged
 }
 
 func applyTaskEnvironmentToWorkspaceInfo(info *lifecycle.WorkspaceInfo, env *models.TaskEnvironment) {
@@ -1594,19 +1681,8 @@ func ensureWorkspaceMetadata(info *lifecycle.WorkspaceInfo) map[string]interface
 	return info.Metadata
 }
 
-// mergeExecutorConfigMetadata projects an SSH executor record's stable
-// connection/profile config keys (e.g. ssh_host, ssh_host_alias,
-// ssh_host_fingerprint, ssh_user) into the workspace metadata WITHOUT
-// overwriting values already present — a live ExecutorRunning record carries
-// authoritative per-session values (remote dirs/ports) and must win. This is
-// the fallback that lets terminal-state SSH sessions open a terminal / restore
-// the workspace when no running record exists.
-//
-// It filters through lifecycle.FilterSSHWorkspaceFallbackConfig rather than the
-// general persistent-metadata allowlist so that (a) alias-only executors
-// (ssh_host_alias, no ssh_host) are preserved, and (b) session-scoped runtime
-// keys (remote agentctl port/PID/session dir) can never be projected — those
-// would make a restore reattach to a stale/dead remote instance.
+// mergeExecutorConfigMetadata restores the shared selector and shell
+// settings for a workspace with no retained SSH execution.
 func mergeExecutorConfigMetadata(info *lifecycle.WorkspaceInfo, config map[string]string) {
 	filtered := lifecycle.FilterSSHWorkspaceFallbackConfig(config)
 	if filtered == nil {
@@ -1629,6 +1705,7 @@ func mergeKubernetesExecutorConfigMetadata(info *lifecycle.WorkspaceInfo, config
 		lifecycle.MetadataKeyKubernetesKubeContext,
 		lifecycle.MetadataKeyKubernetesConfigNamespace,
 		lifecycle.MetadataKeyKubernetesRequestTimeoutSeconds,
+		lifecycle.MetadataKeyKubernetesTransport,
 	} {
 		dst[key] = config[key]
 	}

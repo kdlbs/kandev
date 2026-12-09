@@ -32,6 +32,10 @@ func (m *Manager) stopWithWorkspace(ctx context.Context, workspace bool) error {
 		}
 	}
 
+	return m.stopAgentProcessLocked(ctx, comparisonStopErr, workspace)
+}
+
+func (m *Manager) stopAgentProcessLocked(ctx context.Context, comparisonStopErr error, workspace bool) error {
 	status := m.Status()
 	if status == StatusStopped || status == StatusStopping {
 		m.logger.Info("Stop called but already stopped/stopping",

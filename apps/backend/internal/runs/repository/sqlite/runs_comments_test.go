@@ -72,14 +72,28 @@ func TestGetRunsByCommentIDs_MapsCanonicalKeysAndCarriesStatus(t *testing.T) {
 		t.Fatalf("got %d entries, want 2 (cm-none has no run): %+v", len(got), got)
 	}
 	checkCommentStatus(t, got, "cm-A", runssqlite.CommentRunStatus{
-		RunID: runA.ID, Status: "queued", ErrorMessage: "",
+		RunID: runA.ID, AgentID: "a1", Status: "queued", ErrorMessage: "",
 	})
 	checkCommentStatus(t, got, "cm-B", runssqlite.CommentRunStatus{
-		RunID: runB.ID, Status: "failed", ErrorMessage: "agent exploded",
+		RunID: runB.ID, AgentID: "a1", Status: "failed", ErrorMessage: "agent exploded",
 	})
 	if _, present := got["cm-none"]; present {
 		t.Errorf("cm-none is present (%+v), want absent", got["cm-none"])
 	}
+}
+
+func TestPostgresGetRunsByCommentIDs_CarriesRunOwner(t *testing.T) {
+	repo := newTestRepoPostgres(t)
+	run := commentRun(t, repo, "pg-comment-run", "task_comment",
+		`{"task_id":"target","comment_id":"cm-X"}`, nil, time.Now().UTC())
+
+	got, err := repo.GetRunsByCommentIDs(context.Background(), []string{"cm-X"})
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	checkCommentStatus(t, got, "cm-X", runssqlite.CommentRunStatus{
+		RunID: run.ID, AgentID: "a1", Status: "queued",
+	})
 }
 
 // TestGetRunsByCommentIDs_SaltedKeysResolveThroughThePayload covers the
@@ -100,8 +114,8 @@ func TestGetRunsByCommentIDs_SaltedKeysResolveThroughThePayload(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}
-	checkCommentStatus(t, got, "cm-X", runssqlite.CommentRunStatus{RunID: salted.ID, Status: "queued"})
-	checkCommentStatus(t, got, "cm-Y", runssqlite.CommentRunStatus{RunID: keyless.ID, Status: "queued"})
+	checkCommentStatus(t, got, "cm-X", runssqlite.CommentRunStatus{RunID: salted.ID, AgentID: "a1", Status: "queued"})
+	checkCommentStatus(t, got, "cm-Y", runssqlite.CommentRunStatus{RunID: keyless.ID, AgentID: "a1", Status: "queued"})
 }
 
 // TestGetRunsByCommentIDs_MostRecentRunWinsPerComment pins the
@@ -126,7 +140,7 @@ func TestGetRunsByCommentIDs_MostRecentRunWinsPerComment(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("got %d entries, want 1: %+v", len(got), got)
 	}
-	checkCommentStatus(t, got, "cm-A", runssqlite.CommentRunStatus{RunID: newer.ID, Status: "queued"})
+	checkCommentStatus(t, got, "cm-A", runssqlite.CommentRunStatus{RunID: newer.ID, AgentID: "a1", Status: "queued"})
 }
 
 // TestGetRunsByCommentIDs_IgnoresUnrelatedRuns pins the filters: a run
@@ -151,7 +165,7 @@ func TestGetRunsByCommentIDs_IgnoresUnrelatedRuns(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("got %d entries, want 1: %+v", len(got), got)
 	}
-	checkCommentStatus(t, got, "cm-A", runssqlite.CommentRunStatus{RunID: wanted.ID, Status: "queued"})
+	checkCommentStatus(t, got, "cm-A", runssqlite.CommentRunStatus{RunID: wanted.ID, AgentID: "a1", Status: "queued"})
 }
 
 // TestGetRunsByCommentIDs_CanonicalKeyResolvesUnusablePayloads covers
@@ -194,7 +208,7 @@ func TestGetRunsByCommentIDs_CanonicalKeyResolvesUnusablePayloads(t *testing.T) 
 		t.Fatalf("got %d entries, want %d: %+v", len(got), len(cases), got)
 	}
 	for commentID, runID := range wantIDs {
-		checkCommentStatus(t, got, commentID, runssqlite.CommentRunStatus{RunID: runID, Status: "queued"})
+		checkCommentStatus(t, got, commentID, runssqlite.CommentRunStatus{RunID: runID, AgentID: "a1", Status: "queued"})
 	}
 }
 

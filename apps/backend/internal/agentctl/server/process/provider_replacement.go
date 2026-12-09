@@ -46,7 +46,7 @@ func (m *Manager) startProviderForReplacement(ctx context.Context, source provid
 	if source.managerID != m.ProcessManagerID() || source.processGeneration == 0 || m.ProcessGeneration() != source.processGeneration {
 		return 0, errors.New("provider replacement generation changed")
 	}
-	return m.startGeneration(operationCtx, nil, nil, &source.configRevision, &source.stopGeneration, nil, false)
+	return m.startGeneration(operationCtx, nil, nil, &source.configRevision, &source.stopGeneration, nil, false, nil)
 }
 
 func (m *Manager) stopWorkspaceProcessesIfRequested(ctx context.Context, workspace bool) error {

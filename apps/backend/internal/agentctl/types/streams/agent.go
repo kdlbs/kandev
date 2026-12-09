@@ -110,6 +110,11 @@ const (
 	// session metadata rather than a work-turn tool call.
 	EventTypeMCPStartupWarning = "mcp_startup_warning"
 
+	// EventTypeCopilotManagedPluginsWarning carries the non-blocking Copilot
+	// managed-plugin refresh warning as session metadata rather than assistant
+	// text. It never creates a turn or unread activity.
+	EventTypeCopilotManagedPluginsWarning = "copilot_managed_plugins_warning"
+
 	// EventTypeTurnStarted marks the single turn boundary this feature relies
 	// on: agentctl's own session/prompt dispatch, emitted on both a human
 	// prompt and a synthetic ScheduleWakeup self-resume. It carries only the
@@ -136,11 +141,35 @@ const (
 )
 
 const (
+	AgentEventDataSynthetic                 = "synthetic"
+	AgentEventDataSyntheticReason           = "synthetic_reason"
+	SyntheticReasonAsyncTurnIdle            = "async_turn_idle"
+	SyntheticReasonScheduleWakeup           = "schedule_wakeup"
 	AgentEventDataCopilotInterruptionNotice = "copilot_interruption_notice"
 	CopilotInterruptionClarification        = "clarification"
 	CopilotInterruptionTool                 = "tool"
 	EventTypeCopilotInterruptionNotice      = "copilot_interruption_notice"
+
+	// AgentEventDataCopilotManagedPluginsWarning carries the verified warning
+	// kind. AgentEventDataCopilotManagedPluginsWarningFirst marks the delivery
+	// whose durable projection committed the session timestamp.
+	AgentEventDataCopilotManagedPluginsWarning        = "copilot_managed_plugins_warning"
+	AgentEventDataCopilotManagedPluginsWarningFirst   = "copilot_managed_plugins_warning_first"
+	AgentEventDataCopilotManagedPluginsWarningFirstAt = "copilot_managed_plugins_warning_first_at"
+	CopilotManagedPluginsWarningType                  = "managed_plugins"
 )
+
+// IsSyntheticAsyncTurnIdle reports whether event data marks a native idle
+// terminal emitted when an asynchronous output turn ended.
+func IsSyntheticAsyncTurnIdle(data any) bool {
+	values, ok := data.(map[string]any)
+	if !ok {
+		return false
+	}
+	synthetic, _ := values[AgentEventDataSynthetic].(bool)
+	reason, _ := values[AgentEventDataSyntheticReason].(string)
+	return synthetic && reason == SyntheticReasonAsyncTurnIdle
+}
 
 // CopilotInterruptionNoticeType returns the supported classification carried by
 // an assistant event, or an empty string when the marker is absent or invalid.

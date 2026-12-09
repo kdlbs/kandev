@@ -2,7 +2,7 @@
 status: draft
 system: platform
 created: 2026-10-22
-updated: 2026-10-27
+updated: 2026-12-01
 owners:
   - kandev
 ---
@@ -35,6 +35,12 @@ The [shell delivery requirements](incremental-shell-delivery.md) retain their ou
   It shall not serialize or clone a complete oversized tree before reduction.
 - **AC-PLATFORM-BOUNDED-TOOL-DATA-001.5:** Fitting supported values shall preserve their meaning, including nulls and explicit empty values.
   Repeated preparation shall preserve the prepared bytes and omission markers.
+- **AC-PLATFORM-BOUNDED-TOOL-DATA-001.6:** Before preparation, agentctl shall bound the encoded bytes of provider notifications it holds per agent connection.
+  At the bound it shall pause reading provider output until earlier notifications finish processing.
+  It shall not drop, reorder, truncate, or cancel them, and it shall not close the connection because of their size.
+  A single notification larger than the bound shall still be processed when nothing else is pending.
+- **AC-PLATFORM-BOUNDED-TOOL-DATA-001.7:** While provider reading is paused by this bound, agentctl shall emit a rate-limited operator warning.
+  The warning shall identify the session and the configured byte bound. Stop and adapter shutdown shall release a paused reader.
 
 ### REQ-PLATFORM-BOUNDED-TOOL-DATA-002: Immutable retained representation
 
@@ -95,5 +101,6 @@ The [shell delivery requirements](incremental-shell-delivery.md) retain their ou
 
 - [System design](../system-design/bounded-tool-delivery.md).
 - [Fix package](../../../plans/resilient-agent-output-delivery/plan.md).
+- [Inbound memory fix package](../../../plans/bounded-acp-inbound-memory/plan.md).
 - [Original generic implementation](../../../plans/bounded-tool-delivery/plan.md).
 - [Boundary decision](../../../decisions/2026-10-27-all-tool-delivery-boundary.md).

@@ -31,6 +31,7 @@ func TestProviderReplacementActivationPreservesOwnerAndAdvancesOnlyProvider(t *t
 	cfg.DeliveryIncarnationID = "incarnation"
 	cfg.DeliveryHarnessGeneration = 1
 	mgr := newRestartManager(t, cfg)
+	t.Cleanup(func() { require.NoError(t, mgr.StopForTeardown(context.Background())) })
 	startRestartManager(t, mgr)
 	control, ok := any(mgr).(interface {
 		ActivateProviderReplacement(context.Context, types.ProviderReplacementRequest) (uint64, error)

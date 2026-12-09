@@ -106,6 +106,12 @@ func (r *wsTaskRepo) ReparentDirectChildrenInWorkspace(_ context.Context, _, _, 
 	return nil
 }
 
+func (r *wsTaskRepo) ReparentDirectChildrenInWorkspaceReturningIDs(
+	context.Context, string, string, string, []string,
+) ([]string, error) {
+	return nil, nil
+}
+
 func (r *wsTaskRepo) ArchiveTask(_ context.Context, id string) error {
 	r.archived = append(r.archived, id)
 	return nil

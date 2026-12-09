@@ -46,7 +46,7 @@ func (m *Manager) configureProviderForReplacement(source providerReplacementSour
 	if !m.cfg.LaunchWrapper.IsZero() {
 		wrapper = []launchwrapper.Spec{launchwrapper.Profile(m.cfg.LaunchWrapper.Argv)}
 	}
-	if err := m.configureLocked("", args, true, env, "", nil, false, true, m.cfg.PreferACPV2, nil, m.cfg.ManagedRuntimeInstallContext, m.cfg.OpenCodeRuntime, wrapper...); err != nil {
+	if err := m.configureLocked("", args, true, env, "", nil, false, true, m.cfg.PreferACPV2, nil, m.cfg.ManagedRuntimeInstallContext, m.cfg.OpenCodeRuntime, wrapper, "", false, nil, nil); err != nil {
 		return providerReplacementSource{}, err
 	}
 	source.configRevision = m.configRevision

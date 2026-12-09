@@ -155,6 +155,7 @@ Provider requests admitted before reservation must settle before preparation suc
 Native provider commands carry the helper-owned `KANDEV_PROVIDER_WORKLOAD_ID` activity marker.
 Workspace commands do not inherit it. Provider orphan checks use this marker instead of the shared task session ID.
 The marker grants no authority. Unsupported platform evidence defers replacement; the first implementation uses Linux.
+Owned Codex Code Mode hosts block replacement across turns. Their cells can outlive a turn.
 No network wait holds a manager mutex. Lock order follows session admission, provider operation serialization, then short state/configuration locks.
 
 Persist the source tuple and intended target in SQL before `retire`. Recheck saved revision, policy, actor, and task ownership at this boundary.
@@ -250,6 +251,7 @@ A second early probe exposed buffered-output handling in the probe itself. The s
 
 Application never owns a user turn. Existing message/submission IDs remain authoritative.
 Queued prompts retain their IDs, attachments, composed context, and order.
+Recheck replacement under provider admission before recording direct delivery. Queue deferred input.
 Accepted or uncertain submissions must settle before replacement. Never replay them as a new submission.
 Drain queued input only after the latest target passes acceptance, through normal single-owner dispatch.
 If a provider cannot establish a resumed idle conversation without a prompt, mark automatic application unsupported.
@@ -270,7 +272,7 @@ Enable it only after provider-specific conformance tests pass. Unknown adapter v
 | Provider path | Current repository evidence | Required application proof | Fallback |
 | --- | --- | --- | --- |
 | Claude ACP | Native resume declaration and session resume flag | Exact conversation retained, fresh deferred tool discovery, no turn | Pending unsupported |
-| Codex app-server 0.166.0 and 0.169.0, Linux | Permanent native helper conformance passes | Same thread, fresh catalog, no turn, surviving workspace connections | Automatic application |
+| Codex app-server 0.166.0, 0.169.0, 0.172.0, Linux | Permanent native helper conformance passes | Same thread, fresh catalog, no turn, surviving workspace connections | Automatic application |
 | Codex ACP and other app-server versions | Resume declarations only | Each transport/version requires independent conformance | Pending unsupported |
 | Pi ACP | Native resume and prepared project delivery | Rewrite owned project attachment and observe its catalog after resume | Pending unsupported |
 | OpenCode / Cursor ACP | Resume declarations | Exact identity and authoritative new attachment for each adapter | Pending unsupported |
@@ -312,7 +314,8 @@ Otherwise fail closed. Never allocate a second process to resolve uncertainty.
 
 Backend startup reconciles nonterminal records against runtime inventory and durable delivery state.
 It resumes a known stage or records failure. It does not reset attempt counters or repeat a confirmed stop/start.
-Reuse existing bounded startup deadlines. Add a persisted 60-second verification deadline after provider readiness. Backend restart does not extend that deadline.
+Reuse the persisted verification deadline. Restarting the backend does not extend it.
+Retry catalog reads on the same resumed candidate until the deadline. Reject confirmed package mismatches.
 Timeouts stop automatic retries, not queued input retention. Retry remains available after a safe-state recheck.
 Older helpers without the capability retain the next-start behavior.
 Do not permit an older backend to adopt an execution after a generation scope transition unless it understands that ownership record.
@@ -362,4 +365,6 @@ Explicit Retry resolves the latest saved task choices under current workspace po
 
 ### Permanent native conformance result
 
-`TestProviderReplacementManagedCodexConformance` uses an actual proven managed binary (0.166.0 or 0.169.0) with an isolated provider home and local model fixture. It creates one completed turn. The real helper then replaces the provider, resumes the same native thread, enables Configuration, removes Diagnostics, and verifies the live catalog. Model calls remain one. The same PTY, preview URL/content, and editor subprocess connection survive. The 0.169.0 run also verifies generation URLs beneath the immutable `/i/<instance>` route prefix. The test requires `KANDEV_CODEX_MCP_CONFORMANCE_BIN`. No user account, conversation, or external model endpoint is used.
+`TestProviderReplacementManagedCodexConformance` uses a supported managed binary with an isolated provider home and local model fixture. It creates one completed turn. The real helper then replaces the provider, resumes the same native thread, enables Configuration, removes Diagnostics, and verifies the live catalog. Model calls remain one. The same PTY, preview URL/content, and editor subprocess connection survive. The 0.169.0 run also verifies generation URLs beneath the immutable `/i/<instance>` route prefix. The test requires `KANDEV_CODEX_MCP_CONFORMANCE_BIN`. No user account, conversation, or external model endpoint is used.
+
+Retry records the authorized requester on the application row without changing task-preference attribution. Each application stage rechecks that requester. Equivalent saves can accept the same verified package selection under the same policy; the immutable binding retains its attempt revision as provenance. Failed preparation restores live tool admission, or returns closed admission to the prior failed operation. Read failures retain same-owner saved status and mark provider tools unavailable.

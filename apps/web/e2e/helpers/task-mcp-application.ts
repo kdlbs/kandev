@@ -95,9 +95,14 @@ export async function checkTaskMCPApplication(
   await activate(explorer.getByTestId("mcp-connections-tab"), touch);
   const configuration = explorer.getByRole("button", { name: /kandev-configuration/ });
   await activate(configuration, touch);
-  await expect(explorer).toContainText("list_executors_kandev");
+  await expect(explorer).toContainText("get_settings_kandev");
   await assertNoDocumentHorizontalOverflow(page, "MCP application applied catalog");
   await explorer.screenshot({ path: info.outputPath("mcp-application-applied.png") });
+  if (!touch) {
+    await page.keyboard.press("Escape");
+    await page.getByTestId("mcp-status-trigger").hover();
+    await expect(page.getByTestId("mcp-tooltip-server-kandev-configuration").first()).toBeVisible();
+  }
   expect((await builtinView(api, "tasks", task.id)).preferences?.packages.configuration).toBe("on");
 }
 function applicationView(
@@ -109,7 +114,7 @@ function applicationView(
   const catalog = Object.fromEntries(
     manifest.packages.map((id) => [
       id === "core" ? "kandev" : `kandev-${id}`,
-      [id === "configuration" ? "list_executors_kandev" : "step_complete_kandev"],
+      [id === "configuration" ? "get_settings_kandev" : "step_complete_kandev"],
     ]),
   );
   return {

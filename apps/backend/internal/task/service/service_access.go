@@ -84,12 +84,20 @@ func callerSubject(ctx context.Context) authz.Subject {
 // which is exactly how a transient database error becomes a privilege
 // escalation.
 func (s *Service) workspaceDecision(ctx context.Context, workspace *models.Workspace) authz.Decision {
+	decision, _ := s.workspaceDecisionResult(ctx, workspace)
+	return decision
+}
+
+// workspaceDecisionResult is workspaceDecision that also reports
+// errAccessLookupFailed when the denial came from a failed membership or unit
+// reach lookup rather than a settled answer.
+func (s *Service) workspaceDecisionResult(ctx context.Context, workspace *models.Workspace) (authz.Decision, error) {
 	subject := callerSubject(ctx)
 	if subject.Unscoped {
-		return authz.ResolveWorkspace(subject, authz.WorkspaceRef{})
+		return authz.ResolveWorkspace(subject, authz.WorkspaceRef{}), nil
 	}
 	if workspace == nil {
-		return authz.Denied()
+		return authz.Denied(), nil
 	}
 
 	ref := authz.WorkspaceRef{
@@ -100,28 +108,28 @@ func (s *Service) workspaceDecision(ctx context.Context, workspace *models.Works
 	// membership, so a foreign-org workspace is resolved without touching the
 	// member table at all.
 	if subject.OrgID != "" && workspace.OrgID != "" && subject.OrgID != workspace.OrgID {
-		return authz.Denied()
+		return authz.Denied(), nil
 	}
 	// Owner and unowned workspaces resolve without touching the tree.
 	if workspace.OwnerID == "" || workspace.OwnerID == subject.UserID {
-		return authz.ResolveWorkspace(subject, ref)
+		return authz.ResolveWorkspace(subject, ref), nil
 	}
 
 	inherited, ok := s.inheritedRole(ctx, subject.UserID, workspace)
 	if !ok {
-		return authz.Denied()
+		return authz.Denied(), errAccessLookupFailed
 	}
 	ref.InheritedRole = inherited
 
 	member, err := s.workspaces.GetWorkspaceMember(ctx, workspace.ID, subject.UserID)
 	if err != nil {
 		s.logger.Warn("workspace membership lookup failed; denying access")
-		return authz.Denied()
+		return authz.Denied(), errAccessLookupFailed
 	}
 	if member != nil {
 		ref.MemberRole = authz.NormalizeWorkspaceRole(member.Role)
 	}
-	return authz.ResolveWorkspace(subject, ref)
+	return authz.ResolveWorkspace(subject, ref), nil
 }
 
 // WorkspaceDecisionByID is the public resolver used by handlers that need the
@@ -171,9 +179,9 @@ func (s *Service) requireWorkspaceScopeAction(
 	if err != nil {
 		return authz.Denied(), err
 	}
-	decision := s.workspaceDecision(ctx, workspace)
+	decision, lookupErr := s.workspaceDecisionResult(ctx, workspace)
 	if !decision.CanRead() {
-		return decision, notFound
+		return decision, accessDenial(notFound, lookupErr)
 	}
 	if !decision.Has(scope) {
 		return decision, ErrForbidden
@@ -255,8 +263,16 @@ func (s *Service) authorizeTaskScopeAction(ctx context.Context, taskID string, s
 // authorizeTaskScopeActionWorkspace applies task access rules and returns the
 // workspace ID from the task snapshot used for authorization.
 func (s *Service) authorizeTaskScopeActionWorkspace(ctx context.Context, taskID string, scope authz.Scope, action models.WorkspaceCollaborationAction) (string, error) {
+	return s.authorizeTaskScopeActionWorkspaceWithCredentialAdmission(ctx, taskID, scope, action, true)
+}
+
+func (s *Service) authorizeTaskScopeActionWorkspaceWithCredentialAdmission(ctx context.Context, taskID string, scope authz.Scope, action models.WorkspaceCollaborationAction, credentialAdmission bool) (string, error) {
+	credentialScope := scope
+	if action == models.CollaborationPrompt {
+		credentialScope = authz.ScopeSessionPrompt
+	}
 	if !s.needsWorkspaceAuthorization(ctx) {
-		return "", nil
+		return "", s.authorizeTaskScopeWithoutWorkspace(ctx, taskID, credentialScope, credentialAdmission)
 	}
 	task, err := s.tasks.GetTask(ctx, taskID)
 	if err != nil {
@@ -265,33 +281,45 @@ func (s *Service) authorizeTaskScopeActionWorkspace(ctx context.Context, taskID 
 	if task == nil {
 		return "", repoerrors.ErrTaskNotFound
 	}
+	if task.Origin == models.TaskOriginOfficeAgentChat {
+		if task.WorkspaceID == "" {
+			return "", repoerrors.ErrTaskNotFound
+		}
+		if _, err := s.requireWorkspaceScope(ctx, task.WorkspaceID, authz.ScopeWorkspaceManage, repoerrors.ErrTaskNotFound); err != nil {
+			return "", err
+		}
+	}
 	if task.WorkspaceID == "" {
 		if s.collaborationApplies(ctx) {
 			return "", repoerrors.ErrTaskNotFound
 		}
 		return "", nil
 	}
+	return s.authorizeWorkspaceTaskAction(ctx, task, taskID, scope, action, credentialScope, credentialAdmission)
+}
+
+func (s *Service) authorizeTaskScopeWithoutWorkspace(ctx context.Context, taskID string, scope authz.Scope, credentialAdmission bool) error {
+	if !credentialAdmission || (scope != authz.ScopeSessionPrompt && scope != authz.ScopeSessionExec) {
+		return nil
+	}
+	identity, _ := authn.IdentityFromContext(ctx)
+	return s.authorizeOrgSecretUse(ctx, taskID, identity.UserID)
+}
+
+func (s *Service) authorizeWorkspaceTaskAction(ctx context.Context, task *models.Task, taskID string, scope authz.Scope, action models.WorkspaceCollaborationAction, credentialScope authz.Scope, credentialAdmission bool) (string, error) {
 	workspace, err := s.workspaces.GetWorkspace(ctx, task.WorkspaceID)
-	switch {
-	case errors.Is(err, repoerrors.ErrWorkspaceNotFound):
-		// A task can outlive its workspace row during durable cleanup. Its
-		// own row remains readable because there is no workspace owner left
-		// to authorize against.
-		if s.collaborationApplies(ctx) {
-			return "", repoerrors.ErrTaskNotFound
-		}
-		if err := s.authorizeAutomationCredentialScope(ctx, taskID, scope); err != nil {
-			return "", err
-		}
-		return task.WorkspaceID, nil
-	case err != nil:
+	if errors.Is(err, repoerrors.ErrWorkspaceNotFound) {
+		return s.authorizeTaskWithDeletedWorkspace(ctx, task, taskID, credentialScope, credentialAdmission)
+	}
+	if err != nil {
 		return "", err
-	case workspace == nil:
+	}
+	if workspace == nil {
 		return "", repoerrors.ErrTaskNotFound
 	}
-	decision := s.workspaceDecision(ctx, workspace)
+	decision, lookupErr := s.workspaceDecisionResult(ctx, workspace)
 	if !decision.CanRead() {
-		return "", repoerrors.ErrTaskNotFound
+		return "", accessDenial(repoerrors.ErrTaskNotFound, lookupErr)
 	}
 	if !decision.Has(scope) {
 		return "", ErrForbidden
@@ -299,20 +327,46 @@ func (s *Service) authorizeTaskScopeActionWorkspace(ctx context.Context, taskID 
 	if err := s.authorizeWorkspaceCollaboration(ctx, task.WorkspaceID, action); err != nil {
 		return "", err
 	}
-	if err := s.authorizeAutomationCredentialScope(ctx, taskID, scope); err != nil {
+	if err := s.authorizeTaskCredentialAdmission(ctx, taskID, credentialScope, task.WorkspaceID, credentialAdmission); err != nil {
 		return "", err
 	}
 	return task.WorkspaceID, nil
 }
 
+func (s *Service) authorizeTaskWithDeletedWorkspace(ctx context.Context, task *models.Task, taskID string, credentialScope authz.Scope, credentialAdmission bool) (string, error) {
+	// A task can outlive its workspace row during durable cleanup. Its own row
+	// remains readable because there is no workspace owner left to authorize against.
+	if s.collaborationApplies(ctx) {
+		return "", repoerrors.ErrTaskNotFound
+	}
+	if err := s.authorizeTaskCredentialAdmission(ctx, taskID, credentialScope, task.WorkspaceID, credentialAdmission); err != nil {
+		return "", err
+	}
+	return task.WorkspaceID, nil
+}
+
+func (s *Service) authorizeTaskCredentialAdmission(ctx context.Context, taskID string, scope authz.Scope, workspaceID string, credentialAdmission bool) error {
+	if !credentialAdmission {
+		return nil
+	}
+	return s.authorizeAutomationCredentialScopeAt(ctx, taskID, scope, workspaceID, true)
+}
+
 func (s *Service) authorizeAutomationCredentialScope(ctx context.Context, taskID string, scope authz.Scope) error {
+	return s.authorizeAutomationCredentialScopeAt(ctx, taskID, scope, "", false)
+}
+
+func (s *Service) authorizeAutomationCredentialScopeAt(ctx context.Context, taskID string, scope authz.Scope, workspaceID string, hasAuthorizedWorkspace bool) error {
 	if err := s.authorizeAutomationCredentialRun(ctx, taskID); err != nil {
 		return err
 	}
 	if scope != authz.ScopeSessionPrompt && scope != authz.ScopeSessionExec {
 		return nil
 	}
-	return s.authorizeAutomationCredentialRunUse(ctx, taskID)
+	if err := s.authorizeAutomationCredentialRunUse(ctx, taskID); err != nil {
+		return err
+	}
+	return s.authorizeSharedSecretUseAt(ctx, taskID, workspaceID, hasAuthorizedWorkspace)
 }
 
 // authorizeTaskIDWorkspace checks task reach and returns the workspace ID
@@ -391,13 +445,13 @@ func (s *Service) authorizeWorkflowScopeAction(
 		// letting a transient database error read as either allow or deny.
 		return err
 	}
-	decision := s.workspaceDecision(ctx, workspace)
+	decision, lookupErr := s.workspaceDecisionResult(ctx, workspace)
 	if !decision.CanRead() {
 		// Collapse to the workflow's own not-found sentinel, matching
 		// authorizeTaskScope's equivalent branch, so a workflow that exists in
 		// a workspace the caller cannot reach reads identically to one that
 		// does not exist at all.
-		return repoerrors.ErrWorkflowNotFound
+		return accessDenial(repoerrors.ErrWorkflowNotFound, lookupErr)
 	}
 	if !decision.Has(scope) {
 		return ErrForbidden
@@ -645,10 +699,20 @@ func (s *Service) AuthorizeEnvironmentScope(ctx context.Context, taskEnvironment
 			return err
 		}
 	}
-	if err := s.authorizeTaskScope(ctx, env.TaskID, scope); err != nil {
+	workspaceID, err := s.authorizeTaskScopeActionWorkspaceWithCredentialAdmission(ctx, env.TaskID, scope, collaborationAction(scope), false)
+	if err != nil {
 		return err
 	}
-	return s.authorizeAutomationCredentialRunUse(ctx, env.TaskID)
+	if err := s.authorizeAutomationCredentialRun(ctx, env.TaskID); err != nil {
+		return err
+	}
+	if err := s.authorizeAutomationCredentialRunUse(ctx, env.TaskID); err != nil {
+		return err
+	}
+	if scope == authz.ScopeSessionPrompt || scope == authz.ScopeSessionExec {
+		return s.authorizeSharedSecretUseAt(ctx, env.TaskID, workspaceID, s.needsWorkspaceAuthorization(ctx))
+	}
+	return nil
 }
 
 // AuthorizeTaskEnvironmentAccess checks that both identifiers are visible to
@@ -741,21 +805,21 @@ func (s *Service) authorizeRepositoryMutation(ctx context.Context, repositoryID 
 // The caller's whole membership map is read once here rather than per
 // workspace: a board render walks every workspace, so a per-row lookup would
 // be an N+1 on the hottest list in the product.
-func (s *Service) filterWorkspacesForCaller(ctx context.Context, workspaces []*models.Workspace) []*models.Workspace {
+func (s *Service) filterWorkspacesForCaller(ctx context.Context, workspaces []*models.Workspace) ([]*models.Workspace, error) {
 	subject := callerSubject(ctx)
 	if subject.Unscoped {
-		return workspaces
+		return workspaces, nil
 	}
 
 	memberRoles, err := s.workspaces.ListWorkspaceIDsForMember(ctx, subject.UserID)
 	if err != nil {
-		s.logger.Warn("workspace membership list failed; returning no workspaces")
-		return nil
+		s.logger.Warn("workspace membership list failed")
+		return nil, errors.Join(errAccessLookupFailed, err)
 	}
 
-	inherited, ok := s.inheritedRolesFor(ctx, subject.UserID, workspaces)
-	if !ok {
-		return nil
+	inherited, err := s.inheritedRolesFor(ctx, subject.UserID, workspaces)
+	if err != nil {
+		return nil, errors.Join(errAccessLookupFailed, err)
 	}
 
 	visible := make([]*models.Workspace, 0, len(workspaces))
@@ -773,5 +837,5 @@ func (s *Service) filterWorkspacesForCaller(ctx context.Context, workspaces []*m
 			visible = append(visible, workspace)
 		}
 	}
-	return visible
+	return visible, nil
 }

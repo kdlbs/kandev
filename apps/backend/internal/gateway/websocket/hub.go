@@ -646,6 +646,21 @@ func (h *Hub) authorizedSessionRecipients(sessionID string) []*Client {
 	return allowed
 }
 
+func (h *Hub) authorizedRunRecipients(runID string) []*Client {
+	clients := h.getSubscribersLocked(h.runSubscribers, runID)
+	allowed, denied := h.partitionAuthorized(clients, runID, h.authPolicy.Subscriptions.Run)
+	if len(denied) == 0 {
+		return allowed
+	}
+	h.mu.Lock()
+	for _, client := range denied {
+		removeClientFromSubscriberMap(h.runSubscribers, runID, client)
+		delete(client.runSubscriptions, runID)
+	}
+	h.mu.Unlock()
+	return allowed
+}
+
 func (h *Hub) partitionAuthorized(
 	clients []*Client,
 	topicID string,
@@ -813,7 +828,7 @@ func (h *Hub) BroadcastToRun(runID string, msg *ws.Message) {
 		h.logger.Error("Failed to marshal message", zap.Error(err))
 		return
 	}
-	clients := h.getSubscribersLocked(h.runSubscribers, runID)
+	clients := h.authorizedRunRecipients(runID)
 	h.logger.Debug("BroadcastToRun",
 		zap.String("run_id", runID),
 		zap.String("action", msg.Action),
