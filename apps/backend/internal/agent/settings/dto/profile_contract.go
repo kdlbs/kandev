@@ -49,22 +49,23 @@ type ProfileCreateRequest struct {
 // means that the caller omitted the field. A non-nil pointer preserves an
 // explicit false, empty string, empty map, or empty list.
 type ProfileUpdateRequest struct {
-	ExecutionGrade    *string             `json:"execution_grade,omitempty"`
-	ID                string              `json:"id"`
-	Name              *string             `json:"name,omitempty"`
-	Model             *string             `json:"model,omitempty"`
-	FallbackModel     *string             `json:"fallback_model,omitempty"`
-	AutoFallback      *bool               `json:"auto_fallback,omitempty"`
-	RequireExactModel *bool               `json:"require_exact_model,omitempty"`
-	Mode              *string             `json:"mode,omitempty"`
-	ConfigOptions     *map[string]string  `json:"config_options,omitempty"`
-	AllowIndexing     *bool               `json:"allow_indexing,omitempty"`
-	AutoApprove       *bool               `json:"auto_approve,omitempty"`
-	CLIPassthrough    *bool               `json:"cli_passthrough,omitempty"`
-	Enabled           *bool               `json:"enabled,omitempty"`
-	CLIFlags          *[]CLIFlagDTO       `json:"cli_flags,omitempty"`
-	EnvVars           *[]ProfileEnvVarDTO `json:"env_vars,omitempty"`
-	CommandPrefix     *string             `json:"command_prefix,omitempty"`
+	ExecutionGrade                *string             `json:"execution_grade,omitempty"`
+	ID                            string              `json:"id"`
+	Name                          *string             `json:"name,omitempty"`
+	Model                         *string             `json:"model,omitempty"`
+	FallbackModel                 *string             `json:"fallback_model,omitempty"`
+	AutoFallback                  *bool               `json:"auto_fallback,omitempty"`
+	RequireExactModel             *bool               `json:"require_exact_model,omitempty"`
+	Mode                          *string             `json:"mode,omitempty"`
+	ConfigOptions                 *map[string]string  `json:"config_options,omitempty"`
+	AllowIndexing                 *bool               `json:"allow_indexing,omitempty"`
+	AutoApprove                   *bool               `json:"auto_approve,omitempty"`
+	CLIPassthrough                *bool               `json:"cli_passthrough,omitempty"`
+	Enabled                       *bool               `json:"enabled,omitempty"`
+	CLIFlags                      *[]CLIFlagDTO       `json:"cli_flags,omitempty"`
+	EnvVars                       *[]ProfileEnvVarDTO `json:"env_vars,omitempty"`
+	RemovedWorkspaceSecretSlotIDs []string            `json:"removed_workspace_secret_slot_ids,omitempty"`
+	CommandPrefix                 *string             `json:"command_prefix,omitempty"`
 	// Provider* replace their value when non-nil. The settings editor always
 	// sends the full triple on save, so a switch back to Native persists.
 	ProviderKind                    *string                 `json:"provider_kind,omitempty"`
@@ -212,6 +213,7 @@ func ProfileContractFields() []ProfileContractField {
 		{Path: "cli_passthrough", JSONType: "boolean", Support: "read_write", Description: "Allow CLI passthrough mode."},
 		{Path: "enabled", JSONType: "boolean", Support: "read_write", Description: "Allow this profile for new work."},
 		{Path: "cli_flags", JSONType: "array", Support: "read_write", Description: "Complete replacement list of CLI flags.", Replacement: true},
+		{Path: "removed_workspace_secret_slot_ids", JSONType: "array", Support: "read_write", Description: "Update-only explicit removal intent for saved workspace env slots omitted from env_vars."},
 		{Path: "env_vars", JSONType: "array", Support: "read_write", Description: "Complete replacement list of environment variables.", Replacement: true, Sensitive: true},
 		{Path: "command_prefix", JSONType: "string", Support: "read_write", Description: "Optional launcher command prefix."},
 		{Path: "provider_kind", JSONType: "string", Support: "read_write", Description: "Provider routing kind."},

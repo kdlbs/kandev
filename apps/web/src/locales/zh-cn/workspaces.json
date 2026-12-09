@@ -325,5 +325,7 @@
   "profileSlotShared": "共享",
   "profileSlotSource": "由工作区提供",
   "profileSlotUnavailable": "凭据不可用",
-  "profileSlotUnbound": "未配置"
+  "profileSlotUnbound": "未配置",
+  "profileSlotChangeLimit": "一次最多保存 200 项凭据更改。请先撤销部分更改再保存。",
+  "profileSlotRefreshFailed": "凭据已保存，但无法加载最新视图。请重新加载以刷新。"
 }

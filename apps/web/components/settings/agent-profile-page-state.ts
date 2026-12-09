@@ -1,5 +1,7 @@
 "use client";
 
+import { removedWorkspaceSlotIDs } from "@/lib/profile-env-slots";
+
 /**
  * Draft state, save/delete actions and store synchronisation for the agent
  * profile editor. Split out of `agent-profile-page.tsx` so that file stays
@@ -284,6 +286,10 @@ function buildProfileUpdatePatch(
     cli_flags: draft.cliFlags,
     command_prefix: draft.commandPrefix ?? "",
     ...providerUpdateFields(draft),
+    removed_workspace_secret_slot_ids: removedWorkspaceSlotIDs(
+      savedProfile.envVars,
+      draft.envVars ?? [],
+    ),
     env_vars:
       draft.envVars?.map((value) =>
         value.workspace_secret_slot_id ? { ...value, workspace_provided: true } : value,

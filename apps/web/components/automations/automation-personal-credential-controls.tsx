@@ -90,7 +90,7 @@ function PersonalCredentialField({
     return (
       <WorkspaceSlotField
         fieldKey={field.key}
-        hasChoice={Boolean(selected)}
+        hasChoice={Boolean(selected || (!canEdit && persistedChoice))}
         canEdit={canEdit}
         onRemove={() => onChange(remainingBindings)}
       />

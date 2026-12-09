@@ -85,7 +85,7 @@ Search > Profile credentials
 | Executor: Shared Dev Pods                                   |
 | TEAM_TOKEN         [search-token (Shared) v]     [Remove]    |
 +-------------------------------------------------------------+
-[Save changes]
+Shared settings bar: [Reset] [Save changes]
 ```
 
 Provider-key and env examples illustrate different supported inputs, not a recommendation to configure duplicate competing auth inputs. Display the fields actually declared by the selected profiles.
@@ -102,7 +102,7 @@ OPENAI_API_KEY
 Executor: Shared Dev Pods
 TEAM_TOKEN
 [search-token (Shared)   v]
-[Save changes]
+Shared settings bar: [Reset] [Save changes]
 
       Choose credential       [x]
 +--------------------------------+
@@ -114,7 +114,7 @@ TEAM_TOKEN
 
 The page owns vertical scroll; the open drawer owns its bounded scroll body and safe-area inset. Controls are 28px on fine-pointer desktop and at least 44px on phone/coarse pointer. Use native responsive primitives, labels, focus/return, no horizontal page overflow, and 320px long-name coverage. The nearest shipped exemplar is the automation credential picker plus `mobile-menu-sheet.tsx` geometry.
 
-**UI-04: Changed states, both viewports.** Loading disables save with loading status. Denied shows permission status rather than an empty list. No eligible secret points managers to existing Secrets settings. An existing unavailable selection remains visible. Conflict preserves draft and offers reload/reselect; errors focus/announce the affected input. A non-manager sees a safe read-only configured/unavailable summary, without picker/removal or hidden secret metadata.
+**UI-04: Changed states, both viewports.** Pending changes use the shared Settings save/discard bar and navigation guard. Loading disables save with loading status. Denied shows permission status rather than an empty list. No eligible secret points managers to existing Secrets settings. An existing unavailable selection remains visible. Conflict preserves draft and offers reload/reselect; errors focus/announce the affected input. A non-manager sees a safe read-only configured/unavailable summary, without picker/removal or hidden secret metadata.
 
 These previews map to AC-WORKSPACES-PROFILE-SLOTS-004.1/004.2 and the Task 04 desktop/phone journeys.
 
@@ -147,6 +147,12 @@ Value receipt is established by a synthetic child/provider failing if the receiv
 - [ ] [Task 02: Deliver workspace environment inputs](task-02-environment-delivery.md)
 - [x] [Task 03: Resolve workspace provider keys](task-03-provider-delivery.md)
 - [ ] [Task 04: Configure credentials on desktop and phone](task-04-settings-journey.md)
+
+## AI review follow-up
+
+- [x] [Task 05: Address exact-head AI review feedback](task-05-review-follow-up.md)
+
+The user authorized a single collected review-fix batch after all available AI reviewers finish. CodeRabbit completed review of `2268de6d`; skipped Claude/OpenCode and unavailable required-policy evidence are not treated as completed reviews or merge readiness. The follow-up preserves the original step-3 scope and records material contract refinements in task 05. The collected batch is implemented with focused regression, browser, and current-source local Kind evidence. Healthy workers retain A without new B exposure; control-only auth reconstruction records no session-secret delivery; a fresh session receives B. The pre-existing missing-instance reconciliation guard and repository-wide verification gaps remain explicit. The user requested a pause after the third PR commit; no subsequent review-fix loop is included.
 
 ## Verification results
 

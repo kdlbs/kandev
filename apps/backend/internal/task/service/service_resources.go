@@ -2422,6 +2422,8 @@ func (s *Service) UpdateExecutorProfile(ctx context.Context, id string, req *Upd
 	if err != nil {
 		return nil, err
 	}
+	expectedEnv := append([]models.ProfileEnvVar(nil), profile.EnvVars...)
+	profile.ExpectedCredentialEnv = &expectedEnv
 	executor, err := s.GetExecutor(ctx, profile.ExecutorID)
 	if err != nil {
 		return nil, err
@@ -2490,7 +2492,7 @@ func (s *Service) UpdateExecutorProfile(ctx context.Context, id string, req *Upd
 		if err := s.validateGlobalProfileEnvRefs(ctx, req.EnvVars, profile.EnvVars); err != nil {
 			return nil, err
 		}
-		preparedEnv, err := prepareExecutorProfileEnv(req.EnvVars, profile.EnvVars, executor.Type)
+		preparedEnv, err := prepareExecutorProfileEnv(req.EnvVars, profile.EnvVars, executor.Type, req.RemovedWorkspaceSecretSlotIDs...)
 		if err != nil {
 			return nil, err
 		}

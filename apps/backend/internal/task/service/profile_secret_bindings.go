@@ -191,12 +191,13 @@ func (s *Service) ListWorkspaceProfileSecretSlots(ctx context.Context, workspace
 			continue
 		}
 		slot.State = profileSlotStateBound
-		if slot.CanManage {
-			slot.SecretID = binding.SecretID
-			if s.validateProfileSlotSecret(ctx, workspaceID, binding.SecretID) != nil {
-				slot.State = "unavailable"
-				slot.SecretID = ""
+		if err := s.validateProfileSlotSecret(ctx, workspaceID, binding.SecretID); err != nil {
+			if !profileSlotSecretUnavailable(err) {
+				return nil, err
 			}
+			slot.State = "unavailable"
+		} else if slot.CanManage {
+			slot.SecretID = binding.SecretID
 		}
 	}
 	return slots, nil
@@ -204,14 +205,17 @@ func (s *Service) ListWorkspaceProfileSecretSlots(ctx context.Context, workspace
 
 func (s *Service) PatchWorkspaceProfileSecretBindings(ctx context.Context, workspaceID string, patches []models.ProfileSecretBindingPatch) ([]ProfileSecretSlotView, error) {
 	if len(patches) > 200 {
-		return nil, fmt.Errorf("too many profile credential changes")
+		return nil, fmt.Errorf("%w: too many changes", models.ErrInvalidProfileSecretBinding)
 	}
 	store, err := s.profileSlotStore()
 	if err != nil {
 		return nil, err
 	}
+	var declarations map[string]ProfileSecretSlotView
 	authorize := func(callCtx context.Context) error {
-		return s.authorizeProfileBindingPatch(callCtx, workspaceID, patches)
+		var authErr error
+		declarations, authErr = s.authorizeProfileBindingPatch(callCtx, workspaceID, patches)
+		return authErr
 	}
 	if err := authorize(ctx); err != nil {
 		return nil, err
@@ -221,14 +225,38 @@ func (s *Service) PatchWorkspaceProfileSecretBindings(ctx context.Context, works
 	for _, patch := range patches {
 		if patch.SecretID != "" {
 			if err := s.validateProfileSlotSecret(ctx, workspaceID, patch.SecretID); err != nil {
-				return nil, fmt.Errorf("selected profile credential is unavailable")
+				if !profileSlotSecretUnavailable(err) {
+					return nil, err
+				}
+				return nil, &models.ProfileSecretBindingError{SlotID: patch.SlotID, Err: models.ErrInvalidProfileSecretBinding}
 			}
 		}
 	}
-	if _, err = store.PatchProfileSecretBindingsAuthorized(ctx, workspaceID, patches, authorize); err != nil {
+	written, err := store.PatchProfileSecretBindingsAuthorized(ctx, workspaceID, patches, authorize)
+	if err != nil {
 		return nil, err
 	}
-	return s.ListWorkspaceProfileSecretSlots(ctx, workspaceID)
+	return profileSecretBindingAcknowledgements(written, declarations), nil
+}
+
+func profileSlotSecretUnavailable(err error) bool {
+	return errors.Is(err, ErrForbidden) || errors.Is(err, secrets.ErrForbidden) ||
+		errors.Is(err, secrets.ErrNotFound) || errors.Is(err, secrets.ErrWorkspaceAccessDenied) ||
+		errors.Is(err, secrets.ErrOrgSecretNotPermitted) || errors.Is(err, secrets.ErrSharedSecretNotPermitted)
+}
+
+func profileSecretBindingAcknowledgements(rows []models.ProfileSecretBinding, declarations map[string]ProfileSecretSlotView) []ProfileSecretSlotView {
+	result := make([]ProfileSecretSlotView, 0, len(rows))
+	for _, row := range rows {
+		view := declarations[row.SlotID]
+		view.Revision, view.SecretID, view.CanManage = row.Revision, row.SecretID, true
+		view.State = "unbound"
+		if row.SecretID != "" {
+			view.State = profileSlotStateBound
+		}
+		result = append(result, view)
+	}
+	return result
 }
 
 // ResolveWorkspaceProfileSecret returns a current reference, never a value.
@@ -293,18 +321,18 @@ func profileEnvHasSlot(env []models.ProfileEnvVar, slot string) bool {
 	return false
 }
 
-func (s *Service) authorizeProfileBindingPatch(callCtx context.Context, workspaceID string, patches []models.ProfileSecretBindingPatch) error {
+func (s *Service) authorizeProfileBindingPatch(callCtx context.Context, workspaceID string, patches []models.ProfileSecretBindingPatch) (map[string]ProfileSecretSlotView, error) {
 	var err error
 	callCtx, err = s.currentProfileSlotContext(callCtx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err = s.AuthorizeWorkspaceScope(callCtx, workspaceID, authz.ScopeSecretManage); err != nil {
-		return err
+		return nil, err
 	}
 	slots, err := s.profileSlotDeclarations(callCtx, workspaceID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	declared := make(map[string]ProfileSecretSlotView, len(slots))
 	for _, slot := range slots {
@@ -314,10 +342,10 @@ func (s *Service) authorizeProfileBindingPatch(callCtx context.Context, workspac
 	for _, patch := range patches {
 		slot, ok := declared[patch.SlotID]
 		if !ok || slot.ProfileKind != patch.ProfileKind || slot.ProfileID != patch.ProfileID || seen[patch.SlotID] {
-			return models.ErrProfileSecretBindingConflict
+			return nil, models.ErrProfileSecretBindingConflict
 		}
 		seen[patch.SlotID] = true
 
 	}
-	return nil
+	return declared, nil
 }

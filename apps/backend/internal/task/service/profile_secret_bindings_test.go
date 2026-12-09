@@ -119,6 +119,9 @@ func TestWorkspaceProfileBindingsStaleBatchAndDeclarationReplacement(t *testing.
 	require.NoError(t, err)
 	_, err = f.service.PatchWorkspaceProfileSecretBindings(f.owner, "slot-workspace", []models.ProfileSecretBindingPatch{f.patch(0, second, 1), f.patch(1, second, 0)})
 	require.ErrorIs(t, err, models.ErrProfileSecretBindingConflict)
+	var conflict *models.ProfileSecretBindingError
+	require.ErrorAs(t, err, &conflict)
+	require.Equal(t, f.patch(1, "", 0).SlotID, conflict.SlotID)
 	binding, err := f.repository.GetProfileSecretBinding(f.owner, "slot-workspace", f.patch(0, "", 0).SlotID)
 	require.NoError(t, err)
 	require.Equal(t, first, binding.SecretID)
@@ -135,7 +138,7 @@ func TestWorkspaceProfileBindingsStaleBatchAndDeclarationReplacement(t *testing.
 	require.NoError(t, err)
 	yes := true
 	replacement := []models.ProfileEnvVar{{Key: "TEAM_TOKEN", WorkspaceProvided: &yes}}
-	profile, err := f.service.UpdateExecutorProfile(f.owner, f.profile.ID, &UpdateExecutorProfileRequest{EnvVars: replacement})
+	profile, err := f.service.UpdateExecutorProfile(f.owner, f.profile.ID, &UpdateExecutorProfileRequest{EnvVars: replacement, RemovedWorkspaceSecretSlotIDs: []string{f.profile.EnvVars[1].WorkspaceSecretSlotID}})
 	require.NoError(t, err)
 	require.NotEqual(t, binding.SlotID, profile.EnvVars[0].WorkspaceSecretSlotID)
 	_, err = f.service.ResolveWorkspaceProfileSecret(f.member, "slot-workspace", binding.SlotID)

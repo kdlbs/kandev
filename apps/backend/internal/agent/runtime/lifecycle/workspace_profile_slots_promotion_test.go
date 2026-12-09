@@ -11,12 +11,13 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
 func TestWorkspaceProfileSlotPromotionUsesCurrentBinding(t *testing.T) {
-	for _, source := range []string{"rebound", "unbound", "literal", "direct", "removed", "denied direct", "ordinary literal", "legacy unflagged", "joined ensure"} {
+	for _, source := range []string{"rebound", "unbound", "literal", "direct", "removed", "denied direct", "ordinary literal", "legacy unflagged", "joined ensure", "blank shared", "nul shared", "usable shared"} {
 		t.Run(source, func(t *testing.T) {
 			manager, service, firstID, ctx := orgRuntimeFixture(t, secrets.AccessPolicyOrg)
 			replacement, err := service.Create(ctx, &secrets.CreateSecretRequest{Name: "promotion-replacement", Value: "synthetic-promotion-token-B", OwnerKind: secrets.OwnerKindOrg, AccessPolicy: secrets.AccessPolicyOrg})
@@ -56,6 +57,23 @@ func TestWorkspaceProfileSlotPromotionUsesCurrentBinding(t *testing.T) {
 			require.NoError(t, manager.executionStore.Add(execution))
 			currentID = replacement.ID
 			expected := "synthetic-promotion-token-B"
+			if source == "blank shared" || source == "nul shared" || source == "usable shared" {
+				service.SetSharedSecretAuthority(func(context.Context, string, string) (authz.Decision, error) {
+					return authz.Decision{Role: authz.WorkspaceRoleOwner, Scopes: authz.WorkspaceScopes(authz.WorkspaceRoleOwner)}, nil
+				})
+				value := " "
+				if source == "nul shared" {
+					value = "value\x00bad"
+				}
+				if source == "usable shared" {
+					value = "synthetic-usable-shared"
+					expected = value
+				}
+				shared, err := service.Create(ctx, &secrets.CreateSecretRequest{Name: "promotion-shared", Value: value, OwnerKind: secrets.OwnerKindWorkspace, Scope: secrets.ScopeWorkspace, WorkspaceID: "search", UsePolicy: secrets.UsePolicyOwner})
+				require.NoError(t, err)
+				currentID = shared.ID
+			}
+
 			switch source {
 			case "unbound":
 				currentID = ""
@@ -93,7 +111,7 @@ func TestWorkspaceProfileSlotPromotionUsesCurrentBinding(t *testing.T) {
 			} else {
 				promoted, err = manager.Launch(ctx, req)
 			}
-			if source == "unbound" || source == "denied direct" {
+			if source == "unbound" || source == "denied direct" || source == "blank shared" || source == "nul shared" {
 				require.Error(t, err, "unbound slot must reject promotion before configuring the agent")
 				require.Empty(t, observed.Load())
 				require.Empty(t, execution.AgentCommand)

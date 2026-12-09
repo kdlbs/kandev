@@ -58,13 +58,14 @@ Desktop: OPENAI_API_KEY  [Workspace-provided v]
 Search > Profile credentials
 Agent: Shared Codex
 OPENAI_API_KEY          [openai-search (Org) v] [Remove]
-[Save changes]
+Shared settings bar: [Reset] [Save changes]
 
 Phone: < Search / Profile credentials
 Agent: Shared Codex
 OPENAI_API_KEY
 [openai-search (Org) v]
-[Remove]  [Save changes]
+[Remove]
+Shared settings bar: [Reset] [Save changes]
        [Choose credential drawer]
 ```
 
@@ -72,11 +73,11 @@ Phone inline rows and a single short picker drawer share desktop state; use 44px
 
 ## Verification
 
-Run each command from repository root through the indicated subshell. New test file names below are proposed. Install workspace dependencies once in this fresh worktree before the first package command.
+Run each command from repository root through the indicated subshell. The focused command names the maintained changed suites. Install workspace dependencies once in this fresh worktree before the first package command.
 
 ```bash
 (cd apps && pnpm install --frozen-lockfile)
-(cd apps/web && pnpm test hooks/domains/settings/use-workspace-profile-bindings.test.ts components/settings/workspace-profile-slots.test.tsx)
+(cd apps/web && pnpm test hooks/domains/settings/use-workspace-profile-bindings.test.tsx components/settings/workspaces/workspace-profile-credentials.test.tsx components/settings/profile-edit/workspace-slot-env.test.ts components/settings/agent-profile-page-state.test.ts 'app/settings/agents/[agentId]/agent-save-helpers.test.ts' components/automations/automation-workspace-slot.test.tsx)
 (cd apps/web && pnpm run typecheck && pnpm run lint)
 (cd apps/web && pnpm e2e:run --host --shards 1 --project auth -- --grep 'workspace profile slots')
 (cd apps/web && pnpm e2e:run --host --shards 1 --project mobile-chrome -- --grep 'workspace profile slots')

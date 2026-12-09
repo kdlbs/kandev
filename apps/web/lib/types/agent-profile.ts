@@ -275,6 +275,7 @@ export type AgentProfilePayload = {
   provider_api_key_workspace_provided?: boolean;
   provider_supported?: boolean;
   env_vars?: ProfileEnvVar[];
+  removed_workspace_secret_slot_ids?: string[];
   cli_passthrough: boolean;
   cursor_mcp_auth_enabled?: boolean;
   cursor_plugins_mcp_enabled?: boolean;

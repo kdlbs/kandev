@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"go.uber.org/zap"
 
@@ -227,6 +228,9 @@ func (s *Service) ResolveWorkspaceValue(
 	usable, err := s.SharedSecretUsable(ctx, secret, actorUserID)
 	if err != nil || !usable {
 		return "", fmt.Errorf("%w: environment key %q", ErrSharedSecretNotPermitted, use.EnvKey)
+	}
+	if strings.TrimSpace(value) == "" || strings.ContainsRune(value, '\x00') {
+		return "", ErrSharedSecretNotPermitted
 	}
 	if use.ValidateOnly {
 		return "", nil

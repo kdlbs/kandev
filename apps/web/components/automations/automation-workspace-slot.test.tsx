@@ -27,3 +27,27 @@ it("shows a workspace-controlled input and requires explicit removal of an incom
   fireEvent.click(screen.getByRole("button", { name: "Remove personal choice" }));
   expect(onChange).toHaveBeenCalledWith([{ profile_id: "other", key: "TOKEN", secret_id: "keep" }]);
 });
+
+it("shows redacted saved conflicts only for read-only controls", () => {
+  const props = {
+    profileId: "profile",
+    fields: [{ key: "TOKEN", secretId: "", workspaceProvided: true }],
+    bindings: [],
+    choices: [
+      {
+        kind: "personal" as const,
+        state: "selected" as const,
+        profile_id: "profile",
+        key: "TOKEN",
+      },
+    ],
+    secrets: [],
+    loaded: true,
+    onChange: vi.fn(),
+  };
+  const view = render(<PersonalCredentialFields {...props} canEdit={false} />);
+  expect(screen.getByRole("alert")).toBeTruthy();
+  expect(screen.queryByRole("button")).toBeNull();
+  view.rerender(<PersonalCredentialFields {...props} canEdit />);
+  expect(screen.queryByRole("alert")).toBeNull();
+});

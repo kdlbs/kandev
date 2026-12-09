@@ -14,6 +14,14 @@ import (
 type slotReferenceFixture struct {
 	*secretReferenceFixture
 	bindings map[string][]models.ProfileSecretBinding
+	parents  []*models.Executor
+}
+
+func (f slotReferenceFixture) ListExecutors(context.Context) ([]*models.Executor, error) {
+	if f.parents != nil {
+		return f.parents, nil
+	}
+	return []*models.Executor{{ID: ""}}, nil
 }
 
 func (f slotReferenceFixture) ListProfileSecretBindings(_ context.Context, workspaceID string) ([]models.ProfileSecretBinding, error) {
@@ -45,4 +53,23 @@ func TestWorkspaceProfileSlotSecretReferences(t *testing.T) {
 	refs, err = checker.list(t.Context(), "slot-secret")
 	require.NoError(t, err)
 	require.Empty(t, refs, "removed declarations leave only inert references")
+}
+
+func TestWorkspaceProfileSlotDeletedExecutorReferences(t *testing.T) {
+	base := newSecretReferenceFixture()
+	base.profiles = nil
+	base.executors = []*models.ExecutorProfile{{ID: "profile", ExecutorID: "parent", EnvVars: []models.ProfileEnvVar{{Key: "TOKEN", WorkspaceSecretSlotID: "slot"}}}}
+	f := slotReferenceFixture{secretReferenceFixture: base, parents: []*models.Executor{{ID: "parent"}}, bindings: map[string][]models.ProfileSecretBinding{
+		"visible": {{SlotID: "slot", ProfileKind: models.ProfileSecretKindExecutor, ProfileID: "profile", SecretID: "secret"}},
+	}}
+	checker := secretReferenceChecker{agents: base, tasks: f, automations: base, authorizeWorkspace: func(context.Context, string) error { return nil }}
+	refs, err := checker.workspaceProfileSlotReferences(t.Context(), "secret")
+	require.NoError(t, err)
+	require.Len(t, refs, 1)
+	f.parents = []*models.Executor{}
+	checker.tasks = f
+	refs, err = checker.workspaceProfileSlotReferences(t.Context(), "secret")
+	require.NoError(t, err)
+	require.Empty(t, refs, "a soft-deleted parent leaves retained profiles and bindings inert")
+	require.Len(t, f.bindings["visible"], 1, "reference enumeration never deletes historical configuration")
 }

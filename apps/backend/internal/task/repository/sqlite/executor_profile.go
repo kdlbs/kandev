@@ -102,6 +102,26 @@ func (r *Repository) DeleteExecutorProfile(ctx context.Context, id string) error
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	var parentID string
+	if err := tx.GetContext(ctx, &parentID, tx.Rebind(`SELECT executor_id FROM executor_profiles WHERE id = ?`), id); err != nil {
+		if err == sql.ErrNoRows {
+			return fmt.Errorf("executor profile not found: %s", id)
+		}
+		return err
+	}
+	if err := r.lockExecutorOwnershipTx(ctx, tx, parentID); err != nil {
+		return err
+	}
+	var currentParentID string
+	if err := tx.GetContext(ctx, &currentParentID, tx.Rebind(`SELECT executor_id FROM executor_profiles WHERE id = ?`), id); err != nil {
+		if err == sql.ErrNoRows {
+			return fmt.Errorf("executor profile not found: %s", id)
+		}
+		return err
+	}
+	if currentParentID != parentID {
+		return models.ErrExecutorOwnershipChanged
+	}
 	if err := deleteExecutorProfileSecretBindings(ctx, tx, id); err != nil {
 		return err
 	}

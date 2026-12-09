@@ -12,8 +12,11 @@ import (
 // PrepareSlots assigns server-owned identity after validating explicit slot intent.
 // Previous declarations belong to the same concrete profile. Ordinary entries
 // retain the profile owner's existing validation and legacy compatibility rules.
-func PrepareSlots(in, previous []models.ProfileEnvVar) ([]models.ProfileEnvVar, error) {
+func PrepareSlots(in, previous []models.ProfileEnvVar, removedSlotIDs ...string) ([]models.ProfileEnvVar, error) {
 	if err := validateSlotDeclarations(in); err != nil {
+		return nil, err
+	}
+	if err := validateOmittedSlots(in, previous, removedSlotIDs); err != nil {
 		return nil, err
 	}
 	old := make(map[string]string, len(previous))
@@ -65,4 +68,48 @@ func validateSlotDeclarations(entries []models.ProfileEnvVar) error {
 		}
 	}
 	return nil
+}
+
+func validateOmittedSlots(in, previous []models.ProfileEnvVar, removedSlotIDs []string) error {
+	present := make(map[string]bool, len(in))
+	for _, entry := range in {
+		present[strings.TrimSpace(entry.Key)] = true
+	}
+	removed := make(map[string]bool, len(removedSlotIDs))
+	for _, id := range removedSlotIDs {
+		removed[id] = true
+	}
+	for _, entry := range previous {
+		if entry.WorkspaceSecretSlotID != "" && !present[strings.TrimSpace(entry.Key)] && !removed[entry.WorkspaceSecretSlotID] {
+			return fmt.Errorf("omitted workspace source requires explicit removal intent")
+		}
+	}
+	return nil
+}
+
+// SlotSourcesChanged compares credential source fields only when slots are involved.
+// Literal values keep their native full-profile replacement semantics.
+func SlotSourcesChanged(expected, current, incoming []models.ProfileEnvVar) bool {
+	if !hasSlot(expected) && !hasSlot(current) && !hasSlot(incoming) {
+		return false
+	}
+	if len(expected) != len(current) {
+		return true
+	}
+	for i, entry := range expected {
+		other := current[i]
+		if entry.Key != other.Key || entry.SecretID != other.SecretID || entry.WorkspaceSecretSlotID != other.WorkspaceSecretSlotID {
+			return true
+		}
+	}
+	return false
+}
+
+func hasSlot(entries []models.ProfileEnvVar) bool {
+	for _, entry := range entries {
+		if entry.WorkspaceSecretSlotID != "" {
+			return true
+		}
+	}
+	return false
 }

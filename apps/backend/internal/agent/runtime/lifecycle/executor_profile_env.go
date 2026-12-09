@@ -86,6 +86,10 @@ func (m *Manager) ExecutorProfileEnvForSession(ctx context.Context, sessionID, t
 			return nil, err
 		}
 	}
+	profile, err = m.filterSessionWorkspaceProfileInputs(ctx, sessionID, profile)
+	if err != nil {
+		return nil, err
+	}
 	// ExecutorProfile.EnvVars and agent-profile env vars are the same type, so
 	// the secret-revealing resolver is shared.
 	values, err := m.terminalEffectiveProfileEnv(ctx, profile)

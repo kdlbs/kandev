@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/kandev/kandev/internal/agent/agents"
+	"github.com/kandev/kandev/internal/agent/executor"
 	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
 	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
 	"github.com/kandev/kandev/internal/executors/authmode"
@@ -75,4 +76,14 @@ func (m *Manager) preflightWorkspacePromotion(ctx context.Context, execution *Ag
 		}
 	}
 	return nil
+}
+
+const stopReasonWorkspacePromotion = "workspace helper promotion"
+
+func (m *Manager) cleanupWorkspacePromotion(ctx context.Context, execution *AgentExecution) error {
+	reason := stopReasonStaleExecutionCleanup
+	if execution.RuntimeName == executor.NameDocker {
+		reason = stopReasonWorkspacePromotion
+	}
+	return m.cleanupTrackedExecution(ctx, execution, nil, reason)
 }

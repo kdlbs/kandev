@@ -81,22 +81,18 @@ func (m *Manager) ValidateAutomationCredentialEnvironment(ctx context.Context, r
 		return err
 	}
 	definitions = append(definitions, repositoryDefinitions...)
-	definitions, err = m.filterAutomationWorkspaceSlots(ctx, definitions, executorProfile, agentConfig)
+	definitions, providerSelection, err := m.prepareAutomationCredentialDefinitions(ctx, req, profileInfo, agentConfig, executorProfile, definitions)
 	if err != nil {
 		return err
 	}
-	definitions, err = applyAutomationCredentialBindings(req.AgentProfileID, req.ExecutorProfileID, req.CredentialBindings, definitions)
-	if err != nil {
-		return err
-	}
-	appendAgentRuntimeDefaults(&definitions, agentConfig)
-	appendRequiredCredentialDefinitions(ctx, &definitions, m.credsMgr, agentConfig)
 	visibleSecrets, err := m.resolveAutomationCredentialDefinitions(ctx, definitions)
 	if err != nil {
 		return err
 	}
-	if err := m.validateAutomationProfileProviderSecret(ctx, profileInfo, visibleSecrets); err != nil {
-		return err
+	if providerSelection.AgentAuthMode != authmode.Executor && providerSelection.LLMProxy == nil {
+		if err := m.validateAutomationProfileProviderSecret(ctx, profileInfo, visibleSecrets); err != nil {
+			return err
+		}
 	}
 	if err := m.validateAutomationMCPCredentials(ctx, req, executorProfile); err != nil {
 		return err
@@ -107,6 +103,37 @@ func (m *Manager) ValidateAutomationCredentialEnvironment(ctx context.Context, r
 		automationCredentialProfileEnvVars(definitions, runtimeenv.OriginExecutorProfile),
 		executorProfile, req.WorkspaceID, visibleSecrets,
 	)
+}
+
+func (m *Manager) prepareAutomationCredentialDefinitions(ctx context.Context, req AutomationCredentialRequest, profileInfo *AgentProfileInfo, agentConfig agents.Agent, executorProfile *models.ExecutorProfile, definitions []runtimeenv.Definition) ([]runtimeenv.Definition, *LaunchRequest, error) {
+	var err error
+	needsProviderSelection := hasWorkspaceSlotDefinitions(definitions)
+	providerSelection := &LaunchRequest{AgentAuthMode: authmode.Managed}
+	if needsProviderSelection || (profileInfo != nil && (profileInfo.ProviderAPIKeyWorkspaceSlotID != "" || profileInfo.ProviderAPIKeySecretID != "")) {
+		var agentEnv []models.ProfileEnvVar
+		if profileInfo != nil {
+			agentEnv = profileInfo.EnvVars
+		}
+		providerSelection, err = m.effectiveExecutorProfileCredentialSelection(ctx, executorProfile, agentConfig, agentEnv)
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+	definitions = filterAutomationWorkspaceSlots(definitions, providerSelection, agentConfig)
+	definitions, err = applyAutomationCredentialBindings(req.AgentProfileID, req.ExecutorProfileID, req.CredentialBindings, definitions)
+	if err != nil {
+		return nil, nil, err
+	}
+	appendAgentRuntimeDefaults(&definitions, agentConfig)
+	if providerSelection.AgentAuthMode != authmode.Executor && providerSelection.LLMProxy == nil {
+		appendRequiredCredentialDefinitions(ctx, &definitions, m.credsMgr, agentConfig)
+	}
+	if providerSelection.LLMProxy != nil {
+		definitions = filterProxyProviderDefinitions(definitions, proxyLaunchStripKeys(providerSelection, agentConfig))
+	} else if providerSelection.AgentAuthMode == authmode.Executor {
+		definitions = filterExecutorModeProviderDefinitions(definitions, agentConfig)
+	}
+	return definitions, providerSelection, nil
 }
 
 func (m *Manager) automationAgentCredentialDefinitions(

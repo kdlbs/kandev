@@ -162,3 +162,47 @@ it("adopts saved Executor slot identities and forgets a removed source without r
   ]);
   view.unmount();
 });
+
+it("preserves later conversion intent when the response assigns a slot", async () => {
+  const { acceptAssignedProfileSlotIDs } = await import("../agent-profile-reconciliation");
+  const submitted = {
+    id: "profile",
+    envVars: [{ key: "TOKEN", workspace_provided: true }],
+  } as unknown as AgentProfile;
+  for (const converted of [
+    { key: "TOKEN", value: "later" },
+    { key: "TOKEN", secret_id: "private" },
+  ]) {
+    const result = acceptAssignedProfileSlotIDs({ ...submitted, envVars: [converted] }, submitted, {
+      ...submitted,
+      envVars: [{ key: "TOKEN", workspace_secret_slot_id: "assigned" }],
+    });
+    expect(result.envVars).toEqual([{ ...converted, workspace_provided: false }]);
+  }
+});
+it("forgets env and provider identities retired by an acknowledged conversion", async () => {
+  const { acceptAssignedProfileSlotIDs } = await import("../agent-profile-reconciliation");
+  const draft = {
+    id: "profile",
+    envVars: [{ key: "TOKEN", workspace_provided: true, workspace_secret_slot_id: "retired" }],
+    providerApiKeyWorkspaceProvided: true,
+    providerApiKeyWorkspaceSlotId: "retired-provider",
+  } as unknown as AgentProfile;
+  const submitted = {
+    ...draft,
+    envVars: [{ key: "TOKEN", value: "literal", workspace_provided: false }],
+    providerApiKeyWorkspaceProvided: false,
+    providerApiKeyWorkspaceSlotId: "",
+    providerApiKeySecretId: "private",
+  };
+  const result = acceptAssignedProfileSlotIDs(draft, submitted, submitted);
+  expect(result.envVars).toEqual([
+    { key: "TOKEN", workspace_provided: true, workspace_secret_slot_id: undefined },
+  ]);
+  expect(result.providerApiKeyWorkspaceProvided).toBe(true);
+  expect(result.providerApiKeyWorkspaceSlotId).toBe("");
+  const removed = { ...submitted, envVars: [] };
+  expect(acceptAssignedProfileSlotIDs(draft, removed, removed).envVars).toEqual([
+    { key: "TOKEN", workspace_provided: true, workspace_secret_slot_id: undefined },
+  ]);
+});

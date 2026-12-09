@@ -15,6 +15,18 @@ const (
 // ErrProfileSecretBindingConflict reports a stale revision or changed slot owner.
 var ErrProfileSecretBindingConflict = errors.New("profile secret binding changed; reload and retry")
 
+// ErrInvalidProfileSecretBinding identifies a rejected binding request.
+var ErrInvalidProfileSecretBinding = errors.New("invalid workspace profile credential change")
+
+// ProfileSecretBindingError identifies an authorized input without exposing its credential.
+type ProfileSecretBindingError struct {
+	SlotID string
+	Err    error
+}
+
+func (e *ProfileSecretBindingError) Error() string { return e.Err.Error() }
+func (e *ProfileSecretBindingError) Unwrap() error { return e.Err }
+
 // ProfileSecretBinding stores binding metadata for one immutable profile slot.
 // Eligibility and consuming-workspace authorization remain with their native owners.
 // An empty SecretID retains an unbound tombstone and its monotonic revision.

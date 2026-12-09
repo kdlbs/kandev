@@ -67,7 +67,12 @@ async function choose(page: Page, slotId: string, label: string, mobile: boolean
 }
 async function save(page: Page, mobile: boolean, expectedStatus = 200) {
   const saved = waitForHttp(page, "PATCH", /\/profile-secret-bindings$/);
-  await clickOrTap(page.getByTestId("workspace-profile-bindings-save"), mobile);
+  await clickOrTap(
+    page
+      .getByTestId("settings-floating-save")
+      .getByRole("button", { name: /^(Save changes|Retry save)$/ }),
+    mobile,
+  );
   expect((await saved).status()).toBe(expectedStatus);
 }
 
@@ -264,7 +269,7 @@ export function registerWorkspaceProfileSlotTests(mobile: boolean) {
       );
       expect(concurrent.ok(), await concurrent.text()).toBe(true);
       await save(page, mobile, 409);
-      await expect(root.getByRole("alert")).toContainText("Credentials changed elsewhere");
+      await expect(root.getByRole("alert").first()).toContainText("Credentials changed elsewhere");
       await expect(page.getByTestId(`workspace-profile-slot-${slot.slot_id}`)).toContainText(
         SHARED_NAME,
       );
@@ -272,7 +277,11 @@ export function registerWorkspaceProfileSlotTests(mobile: boolean) {
         root.getByRole("button", { name: "Reload and review", exact: true }),
         mobile,
       );
-      await expect(page.getByTestId("workspace-profile-bindings-save")).toBeEnabled();
+      await expect(
+        page
+          .getByTestId("settings-floating-save")
+          .getByRole("button", { name: /^(Save changes|Retry save)$/ }),
+      ).toBeEnabled();
       await save(page, mobile);
       expect((await slots(setup)).find((item) => item.slot_id === slot.slot_id)?.secret_id).toBe(
         shared.id,
@@ -360,6 +369,7 @@ export function registerWorkspaceProfileSlotTests(mobile: boolean) {
       await saveAgentProfile(page, profile.id, mobile);
       stored = await readSlotAgent(setup, profile.id);
       expect(stored.env_vars[0].key).toBe("RENAMED_AGENT_SLOT");
+      expect(stored.env_vars[0].workspace_secret_slot_id).toBeTruthy();
       expect(stored.env_vars[0].workspace_secret_slot_id).not.toBe(originalSlot);
       expect(stored.provider_api_key_workspace_slot_id).toBe(providerSlot);
       const patchPattern = `**/api/v1/agent-profiles/${profile.id}`;
@@ -381,34 +391,40 @@ export function registerWorkspaceProfileSlotTests(mobile: boolean) {
         const response = await route.fetch();
         await route.fulfill({ response });
       });
-      await page
-        .getByTestId("provider-base-url-input")
-        .fill("https://submitted-provider.example.invalid/v1");
-      const pendingSave = waitForHttp(
-        page,
-        "PATCH",
-        new RegExp(`/api/v1/agent-profiles/${profile.id}$`),
-      );
-      await clickOrTap(
-        page
-          .getByTestId("settings-floating-save")
-          .getByRole("button", { name: "Save changes", exact: true }),
-        mobile,
-      );
-      await observed;
-      await page
-        .getByTestId("provider-base-url-input")
-        .fill("https://later-provider.example.invalid/v1");
-      releaseRequest();
-      expect((await pendingSave).ok()).toBe(true);
-      await page.unroute(patchPattern);
+      try {
+        await page
+          .getByTestId("provider-base-url-input")
+          .fill("https://submitted-provider.example.invalid/v1");
+        const pendingSave = waitForHttp(
+          page,
+          "PATCH",
+          new RegExp(`/api/v1/agent-profiles/${profile.id}$`),
+        );
+        await clickOrTap(
+          page
+            .getByTestId("settings-floating-save")
+            .getByRole("button", { name: "Save changes", exact: true }),
+          mobile,
+        );
+        await observed;
+        await page
+          .getByTestId("provider-base-url-input")
+          .fill("https://later-provider.example.invalid/v1");
+        releaseRequest();
+        expect((await pendingSave).ok()).toBe(true);
+      } finally {
+        releaseRequest();
+        await page.unroute(patchPattern);
+      }
       const reassigned = await readSlotAgent(setup, profile.id);
+      expect(reassigned.provider_api_key_workspace_slot_id).toBeTruthy();
       expect(reassigned.provider_api_key_workspace_slot_id).not.toBe(providerSlot);
       await expect(page.getByTestId("provider-base-url-input")).toHaveValue(
         "https://later-provider.example.invalid/v1",
       );
       await saveAgentProfile(page, profile.id, mobile);
       const finalProvider = await readSlotAgent(setup, profile.id);
+      expect(finalProvider.provider_api_key_workspace_slot_id).toBeTruthy();
       expect(finalProvider.provider_api_key_workspace_slot_id).not.toBe(
         reassigned.provider_api_key_workspace_slot_id,
       );
@@ -479,13 +495,18 @@ export function registerWorkspaceProfileSlotTests(mobile: boolean) {
       const slot = (await slots(setup)).find(
         (item) => item.slot_id === declared.env_vars[0].workspace_secret_slot_id,
       )!;
-      const catalog = await setup.owner.request.get(
-        `${setup.baseUrl}/api/v1/secrets?scope=workspace&workspace_id=${setup.workspaceId}`,
-      );
-      expect(catalog.ok()).toBe(true);
-      const shared = ((await catalog.json()) as { id: string; name: string }[]).find(
-        (item) => item.name === SHARED_NAME,
-      )!;
+      const sharedResponse = await setup.owner.request.post(`${setup.baseUrl}/api/v1/secrets`, {
+        data: {
+          name: "Automation workspace credential",
+          value: "synthetic-automation-shared",
+          owner_kind: "workspace",
+          scope: "workspace",
+          workspace_id: setup.workspaceId,
+          use_policy: "collaborators",
+        },
+      });
+      expect(sharedResponse.ok(), await sharedResponse.text()).toBe(true);
+      const shared = (await sharedResponse.json()) as { id: string };
       const binding = await setup.owner.request.patch(
         `${setup.baseUrl}/api/v1/workspaces/${setup.workspaceId}/profile-secret-bindings`,
         {

@@ -98,20 +98,7 @@ function matchesProfileSubmission(incoming: AgentProfile, submitted: AgentProfil
 function usesWorkspaceKey(profile: AgentProfile): boolean {
   return Boolean(profile.providerApiKeyWorkspaceProvided ?? profile.providerApiKeyWorkspaceSlotId);
 }
-function canAcceptProviderSlot(
-  draft: AgentProfile,
-  submitted: AgentProfile,
-  incoming: AgentProfile,
-): boolean {
-  return (
-    usesWorkspaceKey(draft) &&
-    usesWorkspaceKey(submitted) &&
-    Boolean(incoming.providerApiKeyWorkspaceSlotId) &&
-    draft.providerApiKeyWorkspaceSlotId === submitted.providerApiKeyWorkspaceSlotId
-  );
-}
-
-// Keep newly assigned source identities when another field changed during the save.
+// Reconcile source identities without replacing edits made after submission.
 export function acceptAssignedProfileSlotIDs(
   draft: AgentProfile,
   submitted: AgentProfile,
@@ -123,25 +110,39 @@ export function acceptAssignedProfileSlotIDs(
     const assigned = incoming.envVars?.find(
       (field) => field.key === value.key,
     )?.workspace_secret_slot_id;
+    if (value.workspace_secret_slot_id && !assigned) {
+      changed = true;
+      return { ...value, workspace_secret_slot_id: undefined };
+    }
+    if (!requested) return value;
     if (
-      value.workspace_provided &&
-      !value.workspace_secret_slot_id &&
-      requested?.workspace_provided &&
+      assigned &&
+      requested.workspace_provided &&
       !requested.workspace_secret_slot_id &&
-      assigned
+      !value.workspace_secret_slot_id
     ) {
       changed = true;
-      return { ...value, workspace_secret_slot_id: assigned };
+      return value.workspace_provided
+        ? { ...value, workspace_secret_slot_id: assigned }
+        : { ...value, workspace_provided: false };
     }
     return value;
   });
-  const providerAssigned = canAcceptProviderSlot(draft, submitted, incoming);
-  if (!changed && !providerAssigned) return draft;
+  const providerAssigned =
+    usesWorkspaceKey(draft) &&
+    usesWorkspaceKey(submitted) &&
+    Boolean(incoming.providerApiKeyWorkspaceSlotId) &&
+    draft.providerApiKeyWorkspaceSlotId === submitted.providerApiKeyWorkspaceSlotId;
+  const providerRetired =
+    usesWorkspaceKey(draft) &&
+    Boolean(draft.providerApiKeyWorkspaceSlotId) &&
+    !incoming.providerApiKeyWorkspaceSlotId;
+  if (!changed && !providerAssigned && !providerRetired) return draft;
   return {
     ...draft,
     envVars,
-    ...(providerAssigned
-      ? { providerApiKeyWorkspaceSlotId: incoming.providerApiKeyWorkspaceSlotId }
+    ...(providerAssigned || providerRetired
+      ? { providerApiKeyWorkspaceSlotId: incoming.providerApiKeyWorkspaceSlotId ?? "" }
       : {}),
   };
 }

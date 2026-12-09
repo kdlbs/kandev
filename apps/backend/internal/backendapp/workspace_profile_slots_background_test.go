@@ -74,6 +74,7 @@ func TestWorkspaceProfileSlotsBackgroundNativeDispatch(t *testing.T) {
 	require.Len(t, uses, 1)
 	require.Equal(t, "collaborator", uses[0].ActorUserID)
 	require.Equal(t, run.ID, uses[0].AutomationRunID)
+	initialUseID := uses[0].ID
 	// Change only the creation template; the dispatched session keeps its selection.
 	yes, disabled := true, false
 	replacement, err := f.h.taskSvc.CreateExecutorProfile(sharedMCPContext("owner"), &taskservice.CreateExecutorProfileRequest{ExecutorID: f.profile.ExecutorID, Name: "Unbound future template", EnvVars: []models.ProfileEnvVar{{Key: "TEAM_TOKEN", WorkspaceProvided: &yes}}})
@@ -98,9 +99,14 @@ func TestWorkspaceProfileSlotsBackgroundNativeDispatch(t *testing.T) {
 	require.Equal(t, "shared-mcp-private-value", snapshot.env["TEAM_TOKEN"])
 	uses, err = f.store.(secrets.SharedSecretStore).SharedSecretUsesForTask(t.Context(), run.TaskID)
 	require.NoError(t, err)
+	newUse := false
 	for _, use := range uses {
 		require.Equal(t, "collaborator", use.ActorUserID)
+		if use.ID != initialUseID && use.SecretID == f.secretID && use.SessionID == run.SessionID && use.AutomationRunID == run.ID {
+			newUse = true
+		}
 	}
+	require.True(t, newUse, "resume must record its own delivery with the persisted automation actor and run")
 	require.NoError(t, f.manager.StopAgent(sharedMCPContext("collaborator"), session.AgentExecutionID, true))
 	policy := secrets.UsePolicyOwner
 	_, err = f.service.UpdateWorkspaceSecret(sharedMCPContext("owner"), f.secretID, "shared-mcp-workspace", &secrets.UpdateSecretRequest{UsePolicy: &policy})

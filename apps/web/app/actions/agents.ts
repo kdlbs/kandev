@@ -229,6 +229,7 @@ export async function updateAgentProfileAction(
     provider_api_key_workspace_slot_id?: string;
     provider_api_key_workspace_provided?: boolean;
     env_vars?: ProfileEnvVar[];
+    removed_workspace_secret_slot_ids?: string[];
     dynamic?: DynamicProfilePayload;
   },
   force = false,

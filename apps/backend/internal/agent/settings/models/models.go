@@ -56,11 +56,14 @@ type TUIConfigJSON struct {
 }
 
 type AgentProfile struct {
-	ExecutionGrade   string `json:"execution_grade" db:"execution_grade"`
-	ID               string `json:"id" db:"id"`
-	AgentID          string `json:"agent_id" db:"agent_id"`
-	Name             string `json:"name" db:"name"`
-	AgentDisplayName string `json:"agent_display_name" db:"agent_display_name"`
+	// ExpectedCredentialSources fences full writes against changes since a native read or write.
+	// Nil retains the legacy full-snapshot contract for constructed internal profiles.
+	ExpectedCredentialSources *AgentProfileCredentialSources `json:"-" db:"-"`
+	ExecutionGrade            string                         `json:"execution_grade" db:"execution_grade"`
+	ID                        string                         `json:"id" db:"id"`
+	AgentID                   string                         `json:"agent_id" db:"agent_id"`
+	Name                      string                         `json:"name" db:"name"`
+	AgentDisplayName          string                         `json:"agent_display_name" db:"agent_display_name"`
 
 	// BillingType is computed at read time from credential files — not stored in the DB.
 	// Values: "api_key" | "subscription".

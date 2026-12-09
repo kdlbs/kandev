@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/agent/remoteauth"
 	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
 	"github.com/kandev/kandev/internal/executors/authmode"
 	"github.com/kandev/kandev/internal/secrets"
@@ -94,37 +93,26 @@ func (m *Manager) ValidateWorkspaceSlotReference(ctx context.Context, slot, work
 	return err
 }
 
-func (m *Manager) filterAutomationWorkspaceSlots(ctx context.Context, definitions []runtimeenv.Definition, profile *models.ExecutorProfile, agent agents.Agent) ([]runtimeenv.Definition, error) {
-	if !hasWorkspaceSlotDefinitions(definitions) || profile == nil || agent == nil {
-		return definitions, nil
+func filterAutomationWorkspaceSlots(definitions []runtimeenv.Definition, selection *LaunchRequest, agent agents.Agent) []runtimeenv.Definition {
+	if !hasWorkspaceSlotDefinitions(definitions) || agent == nil {
+		return definitions
 	}
-	reader, ok := m.executorProfileReader.(automationCredentialExecutorReader)
-	if !ok {
-		return nil, ErrAutomationCredentialStorage
-	}
-	executor, err := reader.GetExecutor(ctx, profile.ExecutorID)
-	if err != nil {
-		return nil, err
-	}
-	if executor == nil || !models.IsRemoteExecutorType(executor.Type) {
-		return definitions, nil
-	}
-	profileEnv := automationCredentialProfileEnvVars(definitions, runtimeenv.OriginAgentProfile)
-	executorEnv := automationCredentialProfileEnvVars(definitions, runtimeenv.OriginExecutorProfile)
-	mode, err := authmode.Resolve(authmode.Input{ExecutorType: string(executor.Type), Config: profile.Config, AgentDeclaresProviderEnv: remoteauth.DeclaresProviderEnv(agent, profileEnv) || remoteauth.DeclaresProviderEnv(agent, executorEnv)})
-	if err != nil {
-		return nil, err
-	}
-	if mode != authmode.Executor {
-		return definitions, nil
+	if selection.AgentAuthMode != authmode.Executor && selection.LLMProxy == nil {
+		return definitions
 	}
 	result := make([]runtimeenv.Definition, 0, len(definitions))
 	for _, definition := range definitions {
-		if definition.WorkspaceSecretSlotID == "" || len(filterExecutorModeProviderDefinitions([]runtimeenv.Definition{definition}, agent)) != 0 {
+		selected := []runtimeenv.Definition{definition}
+		if selection.LLMProxy != nil {
+			selected = filterProxyProviderDefinitions(selected, proxyLaunchStripKeys(selection, agent))
+		} else {
+			selected = filterExecutorModeProviderDefinitions(selected, agent)
+		}
+		if definition.WorkspaceSecretSlotID == "" || len(selected) != 0 {
 			result = append(result, definition)
 		}
 	}
-	return result, nil
+	return result
 }
 
 func hasWorkspaceSlotDefinitions(definitions []runtimeenv.Definition) bool {
@@ -170,4 +158,72 @@ func (m *Manager) preflightEnvironmentDefinition(ctx context.Context, definition
 	}
 	value, err := store.Reveal(ctx, definition.SecretID)
 	return value, true, err
+}
+
+// effectiveExecutorProfileCredentialSelection uses the same authorized profile and agent
+// declarations as native launch before selecting credential inputs.
+func (m *Manager) effectiveExecutorProfileCredentialSelection(ctx context.Context, profile *models.ExecutorProfile, agent agents.Agent, agentEnv []models.ProfileEnvVar) (*LaunchRequest, error) {
+	if profile == nil || profile.ExecutorID == "" || agent == nil {
+		return &LaunchRequest{AgentAuthMode: authmode.Managed}, nil
+	}
+	reader, ok := m.executorProfileReader.(automationCredentialExecutorReader)
+	if !ok {
+		return nil, ErrAutomationCredentialStorage
+	}
+	executor, err := reader.GetExecutor(ctx, profile.ExecutorID)
+	if err != nil {
+		return nil, err
+	}
+	if executor == nil {
+		return nil, ErrAutomationCredentialStorage
+	}
+	if !models.IsRemoteExecutorType(executor.Type) {
+		return &LaunchRequest{AgentAuthMode: authmode.Managed}, nil
+	}
+	req := &LaunchRequest{ExecutorType: string(executor.Type), ExecutorProfileConfig: profile.Config, ExecutorProfileResolved: true, ExecutorProfileEnvVars: profile.EnvVars}
+	if err := m.resolveAgentAuthMode(req, agent, &AgentProfileInfo{EnvVars: agentEnv}); err != nil {
+		return nil, err
+	}
+	operation, _ := ctx.Value(secretRuntimeContextKey{}).(secretRuntimeOperation)
+	req.WorkspaceID = operation.workspaceID
+	if err := m.resolveConfiguredLLMProxyIntent(req, agent); err != nil {
+		return nil, err
+	}
+	return req, nil
+}
+
+func (m *Manager) filterSessionWorkspaceProfileInputs(ctx context.Context, sessionID string, profile *models.ExecutorProfile) (*models.ExecutorProfile, error) {
+	definitions := executorProfileEnvironmentDefinitionsFromProfile(profile)
+	if !hasWorkspaceSlotDefinitions(definitions) || profile.ExecutorID == "" {
+		return profile, nil
+	}
+	session, err := m.executorProfileReader.GetTaskSession(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	if session == nil {
+		return nil, ErrProfileSecretUnavailable
+	}
+	profileID := firstNonEmpty(session.ExecutionProfileID, session.AgentProfileID)
+	info, agent, _, err := m.automationAgentCredentialDefinitions(ctx, profileID)
+	if err != nil {
+		return nil, err
+	}
+	if info == nil || agent == nil {
+		return nil, ErrProfileSecretUnavailable
+	}
+	selection, err := m.effectiveExecutorProfileCredentialSelection(ctx, profile, agent, info.EnvVars)
+	if err != nil {
+		return nil, err
+	}
+	filtered := *profile
+	if selection.LLMProxy != nil {
+		filtered.EnvVars = proxyProfileInfo(&AgentProfileInfo{EnvVars: profile.EnvVars}, agent).EnvVars
+	} else if selection.AgentAuthMode == authmode.Executor {
+		filtered.EnvVars = executorModeProfileInfo(&AgentProfileInfo{EnvVars: profile.EnvVars}, agent).EnvVars
+	}
+	if execution, ok := m.executionStore.GetBySessionID(sessionID); ok && execution.LLMProxy != nil {
+		filtered.EnvVars = proxyProfileInfo(&AgentProfileInfo{EnvVars: filtered.EnvVars}, agent).EnvVars
+	}
+	return &filtered, nil
 }

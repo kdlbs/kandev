@@ -65,3 +65,18 @@ func TestPrepareSlotsRejectsDuplicateSlotKeys(t *testing.T) {
 		require.Error(t, err)
 	}
 }
+
+// @covers AC-WORKSPACES-PROFILE-SLOTS-001.1
+func TestPrepareSlotsRejectsOmittedWorkspaceSource(t *testing.T) {
+	previous := []models.ProfileEnvVar{{Key: "FOO", WorkspaceSecretSlotID: "saved-slot"}, {Key: "BAR", Value: "literal"}}
+	_, err := PrepareSlots(previous[1:], previous)
+	require.Error(t, err, "a marker-free replacement cannot remove a saved slot")
+	_, err = PrepareSlots(previous[1:], previous, "wrong-slot")
+	require.Error(t, err, "removal names the saved opaque identity")
+	kept, err := PrepareSlots(previous[1:], previous, "saved-slot")
+	require.NoError(t, err)
+	require.Equal(t, previous[1:], kept)
+	removed, err := PrepareSlots(nil, previous[1:])
+	require.NoError(t, err)
+	require.Empty(t, removed, "legacy literal omissions retain replacement semantics")
+}

@@ -325,5 +325,7 @@
   "profileSlotShared": "共有",
   "profileSlotSource": "ワークスペースから提供",
   "profileSlotUnavailable": "利用できない認証情報",
-  "profileSlotUnbound": "未設定"
+  "profileSlotUnbound": "未設定",
+  "profileSlotChangeLimit": "一度に保存できる認証情報の変更は200件までです。保存する前に一部の変更を元に戻してください。",
+  "profileSlotRefreshFailed": "認証情報を保存しましたが、最新の状態を読み込めませんでした。再読み込みして更新してください。"
 }

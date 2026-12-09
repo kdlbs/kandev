@@ -3334,13 +3334,16 @@ type ProfileEnvVar struct {
 
 // ExecutorProfile represents a named configuration preset for an executor.
 type ExecutorProfile struct {
-	OwnershipIntent *ExecutorOwnershipIntent `json:"-"`
-	OwnerUserID     string                   `json:"owner_user_id,omitempty"`
-	ID              string                   `json:"id"`
-	ExecutorID      string                   `json:"executor_id"`
-	Name            string                   `json:"name"`
-	McpPolicy       string                   `json:"mcp_policy,omitempty"`
-	Config          map[string]string        `json:"config,omitempty"`
+	// ExpectedCredentialEnv fences ordinary updates against concurrent slot source changes.
+	// Nil retains the legacy full-snapshot contract for internal callers.
+	ExpectedCredentialEnv *[]ProfileEnvVar         `json:"-"`
+	OwnershipIntent       *ExecutorOwnershipIntent `json:"-"`
+	OwnerUserID           string                   `json:"owner_user_id,omitempty"`
+	ID                    string                   `json:"id"`
+	ExecutorID            string                   `json:"executor_id"`
+	Name                  string                   `json:"name"`
+	McpPolicy             string                   `json:"mcp_policy,omitempty"`
+	Config                map[string]string        `json:"config,omitempty"`
 	// ConfigOmitted reports that the caller did not replace the config. The
 	// repository uses it to preserve a concurrently saved agent auth mode.
 	ConfigOmitted bool            `json:"-"`

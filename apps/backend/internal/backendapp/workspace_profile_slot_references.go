@@ -91,14 +91,36 @@ func (c secretReferenceChecker) currentProfileSlotReferences(ctx context.Context
 			}
 		}
 	}
-	profiles, err := c.tasks.ListAllExecutorProfiles(ctx)
+	profiles, err := c.liveExecutorProfilesForSlotReferences(ctx)
 	if err != nil {
 		return nil, err
 	}
 	for _, profile := range profiles {
-		if profile != nil {
-			addEnv(models.ProfileSecretKindExecutor, profile.ID, "", profile.Name, profile.EnvVars)
-		}
+		addEnv(models.ProfileSecretKindExecutor, profile.ID, "", profile.Name, profile.EnvVars)
 	}
 	return slots, nil
+}
+
+func (c secretReferenceChecker) liveExecutorProfilesForSlotReferences(ctx context.Context) ([]*models.ExecutorProfile, error) {
+	profiles, err := c.tasks.ListAllExecutorProfiles(ctx)
+	if err != nil {
+		return nil, err
+	}
+	parents, err := c.tasks.ListExecutors(ctx)
+	if err != nil {
+		return nil, err
+	}
+	live := make(map[string]bool, len(parents))
+	for _, parent := range parents {
+		if parent != nil && parent.DeletedAt == nil {
+			live[parent.ID] = true
+		}
+	}
+	result := make([]*models.ExecutorProfile, 0, len(profiles))
+	for _, profile := range profiles {
+		if profile != nil && live[profile.ExecutorID] {
+			result = append(result, profile)
+		}
+	}
+	return result, nil
 }

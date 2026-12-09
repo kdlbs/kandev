@@ -27,6 +27,7 @@ export function listWorkspaceProfileBindings(workspaceId: string, signal?: Abort
   );
 }
 
+/** Acknowledges only the changed rows committed by this patch. */
 export function patchWorkspaceProfileBindings(
   workspaceId: string,
   bindings: WorkspaceProfileBindingInput[],

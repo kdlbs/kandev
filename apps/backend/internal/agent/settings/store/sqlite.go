@@ -919,7 +919,11 @@ func (r *sqliteRepository) CreateAgentProfile(ctx context.Context, profile *mode
 	if err := r.insertAgentProfile(ctx, tx, profile); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	profile.CaptureCredentialSources()
+	return nil
 }
 
 var _ DynamicProfileRepository = (*sqliteRepository)(nil)
@@ -1193,7 +1197,11 @@ func (r *sqliteRepository) DuplicateAgentProfile(ctx context.Context, input Dupl
 			return err
 		}
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	input.Profile.CaptureCredentialSources()
+	return nil
 }
 
 // verifySourceSnapshot checks, inside the duplicate transaction, that the
@@ -2148,5 +2156,6 @@ func scanAgentProfile(scanner interface {
 	// Leaving CLIFlags as nil here is deliberate: non-nil vs nil discriminates
 	// "stored empty list" from "never written". applyLegacyBackfill rewrites
 	// nil → []CLIFlag{} so downstream code never sees a nil slice.
+	profile.CaptureCredentialSources()
 	return profile, nil
 }

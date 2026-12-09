@@ -40,6 +40,9 @@ it("keeps edited and saved choices when a delayed catalog arrives", async () => 
     }),
   );
   api.patch.mockResolvedValue({ slots: [{ ...slot, revision: 2, secret_id: "b" }] });
+  api.list
+    .mockResolvedValueOnce({ slots: [slot] })
+    .mockResolvedValue({ slots: [{ ...slot, revision: 2, secret_id: "b" }] });
   const view = renderHook(() => useWorkspaceProfileBindings("ws"));
   await act(async () => {});
   act(() => view.result.current.setChoice("slot", "b"));
@@ -68,7 +71,9 @@ it("preserves conflict drafts, refreshes revisions, and ignores old workspace re
   });
   await act(async () => {});
   act(() => view.result.current.setChoice("slot", "b"));
-  await act(async () => view.result.current.save());
+  await act(async () => {
+    await expect(view.result.current.save()).rejects.toBeInstanceOf(ApiError);
+  });
   expect(view.result.current.error).toBe("conflict");
   expect(view.result.current.selectedSecret(slot)).toBe("b");
   api.list.mockResolvedValueOnce({ slots: [{ ...slot, revision: 3 }] });
@@ -93,9 +98,9 @@ it("does not load private catalogs for read-only slots or mistake denial for no 
   const view = renderHook(() => useWorkspaceProfileBindings("ws"));
   await act(async () => {});
   expect(api.secrets).not.toHaveBeenCalled();
-  api.list.mockRejectedValueOnce(new Error("denied"));
+  api.list.mockRejectedValueOnce(new ApiError("denied", 403, {}));
   await act(async () => view.result.current.reload());
-  expect(view.result.current.error).toBeTruthy();
+  expect(view.result.current.error).toBe("denied");
 });
 
 it("uses the authorized workspace catalog without requiring redacted Org allowlists", () => {
@@ -131,4 +136,209 @@ it("reports catalog permission denial separately from an empty eligible catalog"
   expect(view.result.current.error).toBe("denied");
   expect(view.result.current.catalogFailed).toBe(true);
   expect(view.result.current.secrets).toEqual([]);
+});
+
+it("forgets reverted edits when reloading a conflict", async () => {
+  api.list.mockResolvedValueOnce({ slots: [slot] });
+  api.secrets.mockResolvedValue([]);
+  const view = renderHook(() => useWorkspaceProfileBindings("ws"));
+  await act(async () => {});
+  act(() => {
+    view.result.current.setChoice("slot", "b");
+    view.result.current.setChoice("slot", "a");
+  });
+  api.list.mockResolvedValueOnce({ slots: [{ ...slot, revision: 2, secret_id: "external" }] });
+  await act(async () => view.result.current.reload());
+  expect(view.result.current.selectedSecret(view.result.current.slots[0])).toBe("external");
+  expect(view.result.current.choices).toEqual({});
+});
+it("merges changed acknowledgements and succeeds when the subsequent refresh fails", async () => {
+  const second = { ...slot, slot_id: "second", key: "SECOND" };
+  api.list
+    .mockResolvedValueOnce({ slots: [slot, second] })
+    .mockRejectedValueOnce(new Error("refresh"));
+  api.secrets.mockResolvedValue([]);
+  api.patch.mockResolvedValue({ slots: [{ ...slot, revision: 2, secret_id: "b" }] });
+  const view = renderHook(() => useWorkspaceProfileBindings("ws"));
+  await act(async () => {});
+  act(() => view.result.current.setChoice("slot", "b"));
+  await act(async () => view.result.current.save());
+  expect(view.result.current.slots).toEqual([{ ...slot, revision: 2, secret_id: "b" }, second]);
+  expect(view.result.current.dirty).toBe(false);
+  expect(api.list).toHaveBeenCalledTimes(2);
+  expect(view.result.current.error).toBe("refresh");
+});
+it("allows removal after transient catalog failure", async () => {
+  api.list.mockResolvedValue({ slots: [slot] });
+  api.secrets.mockRejectedValue(new ApiError("catalog failed", 500, {}));
+  api.patch.mockResolvedValue({ slots: [] });
+  const view = renderHook(() => useWorkspaceProfileBindings("ws"));
+  await act(async () => {});
+  act(() => view.result.current.setChoice("slot", "b"));
+  await act(async () => view.result.current.save());
+  expect(api.patch).not.toHaveBeenCalled();
+  act(() => view.result.current.setChoice("slot", ""));
+  await act(async () => view.result.current.save());
+  expect(api.patch).toHaveBeenCalledTimes(1);
+});
+it("clears manager metadata on save denial and loads read-only state", async () => {
+  api.list
+    .mockResolvedValueOnce({ slots: [slot] })
+    .mockResolvedValueOnce({ slots: [{ ...slot, can_manage: false, secret_id: undefined }] });
+  api.secrets.mockResolvedValue([]);
+  api.patch.mockRejectedValue(new ApiError("denied", 403, {}));
+  const view = renderHook(() => useWorkspaceProfileBindings("ws"));
+  await act(async () => {});
+  act(() => view.result.current.setChoice("slot", "b"));
+  await act(async () => {
+    try {
+      await view.result.current.save();
+    } catch {
+      /* Expected rejection. */
+    }
+  });
+  expect(view.result.current.secrets).toEqual([]);
+  expect(view.result.current.choices).toEqual({});
+  expect(view.result.current.slots[0]).toMatchObject({ can_manage: false, secret_id: undefined });
+});
+it("blocks oversized batches and identifies an authorized conflicting input", async () => {
+  api.patch.mockResolvedValue({ slots: [] });
+  api.list.mockResolvedValue({
+    slots: Array.from({ length: 201 }, (_, index) => ({ ...slot, slot_id: `slot-${index}` })),
+  });
+  api.secrets.mockResolvedValue([]);
+  const view = renderHook(() => useWorkspaceProfileBindings("ws"));
+  await act(async () => {});
+  act(() => {
+    for (let index = 0; index < 201; index++) view.result.current.setChoice(`slot-${index}`, "b");
+  });
+  await act(async () => {
+    try {
+      await view.result.current.save();
+    } catch {
+      /* Expected rejection. */
+    }
+  });
+  expect(api.patch).not.toHaveBeenCalled();
+  expect(view.result.current.error).toBe("limit");
+  act(() => view.result.current.setChoice("slot-200", "a"));
+  api.patch.mockRejectedValue(new ApiError("conflict", 409, { slot_id: "slot-3" }));
+  await act(async () => {
+    try {
+      await view.result.current.save();
+    } catch {
+      /* Expected rejection. */
+    }
+  });
+  expect(view.result.current.errorSlotId).toBe("slot-3");
+  expect(api.patch.mock.calls[0][1]).toHaveLength(200);
+});
+
+it("retains explicit removal for unavailable slots whose credential ID is redacted", async () => {
+  api.list.mockResolvedValue({ slots: [{ ...slot, secret_id: undefined, state: "unavailable" }] });
+  api.secrets.mockResolvedValue([]);
+  api.patch.mockResolvedValue({ slots: [] });
+  const view = renderHook(() => useWorkspaceProfileBindings("ws"));
+  await act(async () => {});
+  act(() => view.result.current.setChoice("slot", ""));
+  expect(view.result.current.dirty).toBe(true);
+  await act(async () => view.result.current.save());
+  expect(api.patch).toHaveBeenCalledWith("ws", [
+    expect.objectContaining({ slot_id: "slot", secret_id: "", expected_revision: 1 }),
+  ]);
+});
+
+it("preserves edits made during a save while acknowledging only its submitted choices", async () => {
+  api.list
+    .mockResolvedValueOnce({ slots: [slot] })
+    .mockResolvedValue({ slots: [{ ...slot, revision: 2, secret_id: "b" }] });
+  api.secrets.mockResolvedValue([]);
+  let acknowledge!: (response: unknown) => void;
+  api.patch.mockReturnValue(
+    new Promise((resolve) => {
+      acknowledge = resolve;
+    }),
+  );
+  const view = renderHook(() => useWorkspaceProfileBindings("ws"));
+  await act(async () => {});
+  act(() => view.result.current.setChoice("slot", "b"));
+  let save!: Promise<void>;
+  act(() => {
+    save = view.result.current.save();
+  });
+  act(() => view.result.current.setChoice("slot", "later"));
+  await act(async () => {
+    acknowledge({ slots: [{ ...slot, revision: 2, secret_id: "b" }] });
+    await save;
+  });
+  expect(view.result.current.selectedSecret(view.result.current.slots[0])).toBe("later");
+  expect(view.result.current.slots[0].revision).toBe(2);
+  expect(view.result.current.dirty).toBe(true);
+});
+
+it("keeps removal save ownership when a stale Reload callback runs during the write", async () => {
+  const acknowledged = { ...slot, secret_id: undefined, state: "unbound" as const, revision: 2 };
+  api.list.mockResolvedValueOnce({ slots: [slot] }).mockResolvedValue({ slots: [acknowledged] });
+  api.secrets.mockRejectedValueOnce(new ApiError("catalog failed", 500, {})).mockResolvedValue([]);
+  let acknowledge!: (response: unknown) => void;
+  api.patch.mockReturnValue(
+    new Promise((resolve) => {
+      acknowledge = resolve;
+    }),
+  );
+  const view = renderHook(() => useWorkspaceProfileBindings("ws"));
+  await act(async () => {});
+  act(() => view.result.current.setChoice("slot", ""));
+  const reloadBeforeSave = view.result.current.reload;
+  let save!: Promise<void>;
+  act(() => {
+    save = view.result.current.save();
+  });
+  expect(view.result.current.saving).toBe(true);
+  try {
+    await act(async () => reloadBeforeSave());
+    expect(api.list).toHaveBeenCalledTimes(1);
+  } finally {
+    await act(async () => {
+      acknowledge({ slots: [acknowledged] });
+      await save;
+    });
+  }
+  expect(view.result.current.slots).toEqual([acknowledged]);
+  expect(view.result.current.saving).toBe(false);
+  expect(view.result.current.dirty).toBe(false);
+  expect(api.list).toHaveBeenCalledTimes(2);
+});
+
+it("loads a new workspace identity while the previous workspace write is pending", async () => {
+  api.list.mockResolvedValueOnce({ slots: [slot] }).mockResolvedValue({ slots: [] });
+  api.secrets.mockResolvedValue([]);
+  let acknowledge!: (response: unknown) => void;
+  api.patch.mockReturnValue(
+    new Promise((resolve) => {
+      acknowledge = resolve;
+    }),
+  );
+  const view = renderHook(({ id }) => useWorkspaceProfileBindings(id), {
+    initialProps: { id: "ws" },
+  });
+  await act(async () => {});
+  act(() => view.result.current.setChoice("slot", ""));
+  const reloadOldIdentity = view.result.current.reload;
+  let save!: Promise<void>;
+  act(() => {
+    save = view.result.current.save();
+  });
+  await act(async () => view.rerender({ id: "other" }));
+  expect(api.list).toHaveBeenLastCalledWith("other", expect.any(AbortSignal));
+  expect(view.result.current.slots).toEqual([]);
+  expect(view.result.current.saving).toBe(false);
+  await act(async () => reloadOldIdentity());
+  expect(api.list).toHaveBeenCalledTimes(2);
+  await act(async () => {
+    acknowledge({ slots: [{ ...slot, revision: 2 }] });
+    await save;
+  });
+  expect(view.result.current.slots).toEqual([]);
+  expect(view.result.current.saving).toBe(false);
 });

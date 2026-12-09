@@ -44,6 +44,11 @@ func (m *Manager) mergeAgentProfileEnvFromInfoWithPartial(ctx context.Context, i
 	values := make([]settingsmodels.ProfileEnvVar, 0, len(info.EnvVars))
 	for _, value := range info.EnvVars {
 		if _, exists := env[value.Key]; exists && (secrets.IsOrgSecretID(value.SecretID) || value.WorkspaceSecretSlotID != "") && !gitconfigenv.IsIndexedKey(value.Key) {
+			if value.WorkspaceSecretSlotID != "" {
+				if _, err := m.resolveWorkspaceSlotValue(ctx, value.WorkspaceSecretSlotID, value.Key, true); err != nil {
+					return err
+				}
+			}
 			continue
 		}
 		values = append(values, value)

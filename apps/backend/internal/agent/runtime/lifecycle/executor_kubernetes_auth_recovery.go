@@ -28,6 +28,14 @@ func (r *KubernetesExecutor) restoreKubernetesAuthVolume(
 	if req.BootstrapNonce == "" {
 		return errors.New("kubernetes lifecycle: auth volume was re-created but the bootstrap nonce is unavailable")
 	}
+	if req.CheckpointRuntimeInventory != nil {
+		if err := checkpointKubernetesRuntimeInventory(ctx, req, req.Metadata); err != nil {
+			return err
+		}
+	}
+	if err := r.restoreKubernetesRecoveryEnvironment(ctx, req); err != nil {
+		return err
+	}
 	data, err := kubernetesSerializeEnvironment(kubernetesPodAuthEnvironment(req, req.BootstrapNonce))
 	if err != nil {
 		return err

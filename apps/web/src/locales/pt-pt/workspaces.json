@@ -325,5 +325,7 @@
   "profileSlotShared": "Partilhado",
   "profileSlotSource": "Fornecido pelo espaço de trabalho",
   "profileSlotUnavailable": "Credencial indisponível",
-  "profileSlotUnbound": "Não configurado"
+  "profileSlotUnbound": "Não configurado",
+  "profileSlotChangeLimit": "Guarde no máximo 200 alterações de credenciais de cada vez. Anule algumas alterações antes de guardar.",
+  "profileSlotRefreshFailed": "As credenciais foram guardadas, mas não foi possível carregar a vista mais recente. Recarregue para a atualizar."
 }

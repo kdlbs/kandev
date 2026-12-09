@@ -22,6 +22,7 @@ type secretAgentReferenceReader interface {
 }
 
 type secretTaskReferenceReader interface {
+	ListExecutors(context.Context) ([]*models.Executor, error)
 	ListAllExecutorProfiles(context.Context) ([]*models.ExecutorProfile, error)
 	ListWorkspaces(context.Context) ([]*models.Workspace, error)
 	ListRepositories(context.Context, string) ([]*models.Repository, error)

@@ -44,13 +44,13 @@ Credential delivery, rendered UI, live configuration, and new transport or polic
 
 ## Verification
 
-Run from repository root. Tests named `WorkspaceProfileSlot`/`WorkspaceProfileBinding` are proposed in this task; add to nearby suites only for distinct behaviors. The PostgreSQL DSN must point to the repository's disposable test database and must not be printed.
+Run from repository root. Use the maintained `WorkspaceProfileSlot`, `WorkspaceProfileBinding`, and `ProfileSecretBinding` test families; the last includes persistence and PostgreSQL authorization-after-wait regressions. The PostgreSQL DSN must point to the repository's disposable test database and must not be printed.
 
 ```bash
-(cd apps/backend && go test -trimpath -race ./internal/agent/settings/controller ./internal/agent/settings/store ./internal/task/service ./internal/task/handlers ./internal/task/repository/sqlite -run 'WorkspaceProfileSlot|WorkspaceProfileBinding' -count=1)
+(cd apps/backend && go test -trimpath -race ./internal/agent/settings/controller ./internal/agent/settings/store ./internal/task/service ./internal/task/handlers ./internal/task/repository/sqlite -run 'WorkspaceProfileSlot|WorkspaceProfileBinding|ProfileSecretBinding|ProfileWorkspaceSlot|ProfileCredentialSource' -count=1)
 (cd apps/backend && go test -trimpath -race ./internal/persistence/requiredstores ./internal/persistence/storeconformance -count=1)
 : "${KANDEV_TEST_POSTGRES_DSN:?Set an isolated PostgreSQL test DSN}"
-(cd apps/backend && go test -trimpath -race ./internal/task/repository/sqlite ./internal/agent/settings/store ./internal/persistence/storeconformance -run 'WorkspaceProfileSlot|WorkspaceProfileBinding|Upgrade|Conformance' -count=1)
+(cd apps/backend && go test -trimpath -race ./internal/task/repository/sqlite ./internal/agent/settings/store ./internal/persistence/storeconformance -run 'WorkspaceProfileSlot|WorkspaceProfileBinding|ProfileSecretBinding|ProfileWorkspaceSlot|ProfileCredentialSource|Upgrade|Conformance' -count=1)
 (cd apps/backend && go run ./cmd/sqlguard ./internal)
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
@@ -86,3 +86,21 @@ Requirements 001/004, native profile CRUD/copy, `GetBindableForWorkspace`, works
 Implemented native Agent env/provider and Executor env declarations, server-generated opaque IDs, copy/recreate identity fences, provider-destination identity, and metadata-only workspace GET/PATCH APIs. Binding persistence uses atomic CAS batches, revision tombstones, immutable cleanup ownership, existing workspace writer/advisory lock, and active-reference cleanup. Managers bind only current eligible Org/local Shared secrets; collaborators receive safe summaries.
 
 Focused declaration/controller/store/service race suites passed. Full required-store/upgrade conformance passed for SQLite and PostgreSQL; independent PostgreSQL writer-lock demotion, stale-batch rollback, transfer lock compatibility, tombstones, owner immutability, and no-op checks passed. An initial executable native integration exposed a nested SQLite writer during Org eligibility; validation now precedes the binding transaction, with current manager/declaration/CAS checked after writer admission and secret authority checked again on release. Final integrated changed-Go lint passed for all 88 changed Go files; SQL guard passed.
+
+
+### Required-command receipts
+
+The verification recipes above were corrected during PR review to include the actual binding test names. Do not infer execution of a literal command from aggregate coverage.
+
+| Required command | Recorded outcome |
+| --- | --- |
+| Focused grouped race recipe, corrected selector | Not run as that single corrected command. Native declaration/controller/DTO/service/HTTP race checks and the separate binding persistence command ran as recorded in task 05. |
+| Full `requiredstores` / `storeconformance` race recipe | Historical SQLite/PostgreSQL suites passed before publication integration; the exact literal command receipt was not preserved. Not rerun for this review batch. |
+| Isolated PostgreSQL DSN prerequisite | Satisfied by an owned disposable PostgreSQL 17 test container for review follow-up; DSN is not published. |
+| Corrected PostgreSQL profile/conformance recipe | Not run as that single corrected command. Separate independent-connection profile-source, binding persistence, authorization-after-wait, and deletion-race checks are recorded in task 05. |
+| `go run ./cmd/sqlguard ./internal` | Historical pass; review follow-up result recorded in task 05. |
+| `python3 scripts/list-docs.py validate` | Historical pass; final follow-up result recorded in task 05. |
+| `python3 scripts/lint-spec-files.py --all` | Historical pass; final follow-up result recorded in task 05. |
+| `git diff --check` | Historical pass; final follow-up result recorded in task 05. |
+
+Actual maintained persistence methods include `TestProfileSecretBindingPersistence`, `TestProfileSecretBindingDatabaseRestart`, `TestProfileSecretBindingExecutorHardDeletion`, `TestPostgresProfileSecretBindingPersistence`, `TestPostgresProfileSecretBindingConcurrentAbsentInsert`, `TestPostgresProfileSecretBindingAuthorizationAfterWait`, `TestPostgresProfileSecretBindingFirstInsertSerializesDeletion`, and `TestPostgresProfileSecretBindingDeletionWinsFirstInsert`. Source-race and new inventory-provenance tests are owned by task 05.

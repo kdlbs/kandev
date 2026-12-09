@@ -57,6 +57,7 @@ func UpdateProfileRequestFromDTO(request dto.ProfileUpdateRequest) UpdateProfile
 		Enabled:                         request.Enabled,
 		CLIFlags:                        request.CLIFlags,
 		EnvVars:                         request.EnvVars,
+		RemovedWorkspaceSecretSlotIDs:   request.RemovedWorkspaceSecretSlotIDs,
 		CommandPrefix:                   request.CommandPrefix,
 		ProviderKind:                    request.ProviderKind,
 		ProviderBaseURL:                 request.ProviderBaseURL,

@@ -49,11 +49,11 @@ New provider kinds, personal provider-key override surfaces, protected-handle ch
 
 ## Verification
 
-Run from repository root. Proposed tests in `lifecycle/workspace_profile_provider_slots_test.go` and `backendapp/workspace_profile_provider_slots_test.go` include `TestWorkspaceProfileProviderSlotURLPolicy`, `TestWorkspaceProfileProviderSlotRuntimeReceiverAndRetry`, receiver/rotation, creator and proxy exposure cases.
+Run from repository root. Maintained tests in `lifecycle/workspace_profile_provider_slots_test.go` include `TestWorkspaceProfileProviderSlotURLPolicy`, `TestWorkspaceProfileProviderSlotRuntimeReceiverAndRetry`, receiver/rotation, creator and proxy exposure cases.
 
 ```bash
-(cd apps/backend && go test -trimpath -race ./internal/agent/runtime/lifecycle ./internal/backendapp ./internal/agent/settings/controller ./internal/agent/hostutility ./internal/orchestrator -run 'WorkspaceProfileProviderSlot|WorkspaceProfileSlotsTaskless|OrgSecretTasklessUtilityAndProvider|OrgSecretProxy|ProviderGateway' -count=1)
-(cd apps/backend && go test -trimpath -race ./internal/agent/remoteauth ./internal/agent/llmproxy -count=1)
+(cd apps/backend && go test -trimpath -p=2 -race -tags fts5 ./internal/agent/runtime/lifecycle ./internal/backendapp ./internal/agent/settings/controller ./internal/agent/hostutility ./internal/orchestrator -run 'WorkspaceProfileProviderSlot|WorkspaceProfileSlotsTaskless|OrgSecretTasklessUtilityAndProvider|OrgSecretProxy|ProviderGateway' -count=1)
+(cd apps/backend && go test -trimpath -p=2 -race -tags fts5 ./internal/agent/remoteauth ./internal/agent/llmproxy -count=1)
 git diff --check
 ```
 
@@ -86,3 +86,14 @@ Requirements 001.4/002/003; `provider_gateway.go`, existing A1/A2 proxy design a
 Implemented native provider-key slot propagation, destination-bound identity, workspace-aware resolution, safe discovery, and direct-or-slot URL validation. Focused URL and production launch-builder receiver tests passed, including wrong-credential rejection, authority revocation preventing consumer invocation, and explicit fresh-launch success after restoration. The final native `ErrProviderMisconfigured` assertion, unchanged proxy authority/exposure test, and durable initial-prompt settlement/callback test passed under the race detector. Terminal-prepared provider-slot launch now follows fresh native instance creation; receiver verifies current gateway authorization and child API key, unbound refuses before teardown, and executor/proxy/peer controls pass (part of the 6.579s final promotion race suite).
 
 Implementation inspection refined the proposed evidence: executor Config owns A1/A2 broker CredentialRefs and is outside this feature. Native provider slots resolve before executor creation or at utility calls, not after agentctl reserves a prompt. Therefore the planned slot-specific durable-submission fixture would invent an unsupported route. Retain the generic known-unsent requirement at reachable native boundaries and test unchanged shared ordering separately; do not claim provider receiver evidence establishes durable prompt settlement, correlated outer launch failure, live vendor integration, or broker-only egress.
+
+
+### Required-command receipts
+
+| Required command | Recorded outcome |
+| --- | --- |
+| Filtered provider race recipe | Passed on review source: lifecycle 3.471s, backendapp 3.888s, hostutility 1.727s. Controller and orchestrator had no matching tests in this selector; their separate profile/source checks remain separately scoped. |
+| Full `remoteauth` / `llmproxy` race recipe | Passed on review source: remoteauth 1.950s and llmproxy 10.544s, with -trimpath -p=2 -race -tags fts5. |
+| `git diff --check` | Historical pass; final follow-up result recorded in task 05. |
+
+The historical absence of a literal grouped receipt is a capture gap, not a claim that every proposed command ran. Current actual method names include `TestWorkspaceProfileProviderSlotURLPolicy`, `TestWorkspaceProfileProviderSlotRuntimeReceiverAndRetry`, `TestWorkspaceProfileProviderSlotPromotionCreatesCurrentAuth`, and `TestWorkspaceProviderSlotPromotionPreservesOtherRoutes`.

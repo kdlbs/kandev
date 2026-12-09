@@ -1,116 +1,30 @@
 "use client";
 
-import type { TFunction } from "i18next";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
-import { Combobox, type ComboboxOption } from "@/components/combobox";
+import AppLink from "@/components/routing/app-link";
+import { useSettingsSaveContributor } from "@/components/settings/settings-save-provider";
 import { SettingsSection } from "@/components/settings/settings-section";
 import { SettingsRow } from "@/components/settings/settings-group";
 import { settingsActionClassName } from "@/components/settings/settings-control";
-import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useWorkspaceProfileBindings } from "@/hooks/domains/settings/use-workspace-profile-bindings";
 import { workspaceSettingsHref } from "@/lib/settings/workspace-settings-tabs";
 import type { WorkspaceProfileSlot } from "@/lib/api/domains/workspace-profile-bindings-api";
 
-type Bindings = ReturnType<typeof useWorkspaceProfileBindings>;
-
-function slotOptions(bindings: Bindings, value: string, t: TFunction) {
-  const options: ComboboxOption[] = bindings.secrets.map((secret) => ({
-    value: secret.id,
-    label: secret.name,
-    description: t(
-      secret.owner_kind === "org" ? "workspaces:profileSlotOrg" : "workspaces:profileSlotShared",
-    ),
-    renderLabel: () => (
-      <span className="flex min-w-0 flex-1 items-center gap-2">
-        <span className="min-w-0 flex-1 truncate">{secret.name}</span>
-        <span className="shrink-0 text-xs text-muted-foreground">
-          {t(
-            secret.owner_kind === "org"
-              ? "workspaces:profileSlotOrg"
-              : "workspaces:profileSlotShared",
-          )}
-        </span>
-      </span>
-    ),
-  }));
-  if (value && !options.some((option) => option.value === value))
-    options.unshift({ value, label: t("workspaces:profileSlotUnavailable"), description: "" });
-  return options;
-}
-
-function SlotControl({ slot, bindings }: { slot: WorkspaceProfileSlot; bindings: Bindings }) {
-  const { t } = useTranslation();
-  const { isMobile, isFinePointer } = useResponsiveBreakpoint();
-  if (!slot.can_manage)
-    return (
-      <span className="text-sm">
-        {t(
-          slot.state === "bound"
-            ? "workspaces:profileSlotConfigured"
-            : "workspaces:profileSlotUnavailable",
-        )}
-      </span>
-    );
-  const value = bindings.selectedSecret(slot);
-  const options = slotOptions(bindings, value, t);
-  const unavailable =
-    slot.state === "unavailable" && !Object.hasOwn(bindings.choices, slot.slot_id);
-  return (
-    <div className="flex w-full min-w-0 flex-col gap-2 md:flex-row md:items-center">
-      <Combobox
-        options={options}
-        value={value}
-        onValueChange={(id) => bindings.setChoice(slot.slot_id, id)}
-        ariaLabel={t("workspaces:profileSlotChooseFor", { key: slot.key })}
-        drawerTitle={isMobile ? t("workspaces:profileSlotChoose") : undefined}
-        placeholder={t(
-          unavailable ? "workspaces:profileSlotUnavailable" : "workspaces:profileSlotUnbound",
-        )}
-        searchPlaceholder={t("common:searchPlaceholder")}
-        emptyMessage={t("workspaces:profileSlotNoSecrets")}
-        disabled={
-          bindings.loading ||
-          bindings.catalogLoading ||
-          bindings.catalogFailed ||
-          bindings.saving ||
-          bindings.error === "denied"
-        }
-        touchTarget={isMobile || !isFinePointer}
-        triggerClassName="min-w-0 w-full md:w-0 md:flex-1"
-        testId={`workspace-profile-slot-${slot.slot_id}`}
-        dropdownTestId="workspace-profile-slot-options"
-      />
-      <Button
-        variant="outline"
-        className={settingsActionClassName()}
-        disabled={
-          (!value && !unavailable) ||
-          bindings.loading ||
-          bindings.saving ||
-          bindings.error === "denied"
-        }
-        onClick={() => bindings.setChoice(slot.slot_id, "")}
-      >
-        {t("settings:remove")}
-      </Button>
-    </div>
-  );
-}
-
-function bindingErrorKey(error: Bindings["error"]) {
-  if (error === "denied") return "workspaces:profileSlotDenied";
-  if (error === "conflict") return "workspaces:profileSlotConflict";
-  return "workspaces:profileSlotFailed";
-}
+import {
+  SlotControl,
+  bindingErrorKey,
+  type Bindings,
+} from "./workspace-profile-credential-control";
 
 function BindingStatus({ bindings, workspaceId }: { bindings: Bindings; workspaceId: string }) {
   const { t } = useTranslation();
   const errorRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (bindings.error || bindings.catalogFailed) errorRef.current?.focus();
-  }, [bindings.error, bindings.catalogFailed]);
+    if ((bindings.error || bindings.catalogFailed) && !bindings.errorSlotId)
+      errorRef.current?.focus();
+  }, [bindings.error, bindings.catalogFailed, bindings.errorSlotId]);
   if (bindings.loading || bindings.catalogLoading)
     return (
       <p role="status" className="text-sm text-muted-foreground">
@@ -124,6 +38,7 @@ function BindingStatus({ bindings, workspaceId }: { bindings: Bindings; workspac
         <Button
           variant="outline"
           className={settingsActionClassName()}
+          disabled={bindings.saving}
           onClick={() => void bindings.reload()}
         >
           {t("workspaces:profileSlotReload")}
@@ -136,9 +51,12 @@ function BindingStatus({ bindings, workspaceId }: { bindings: Bindings; workspac
     );
   if (!bindings.secrets.length && bindings.slots.some((slot) => slot.can_manage))
     return (
-      <a className="text-sm underline" href={workspaceSettingsHref(workspaceId, "secrets")}>
+      <AppLink
+        className="cursor-pointer text-sm underline"
+        href={workspaceSettingsHref(workspaceId, "secrets")}
+      >
         {t("workspaces:profileSlotNoSecrets")}
-      </a>
+      </AppLink>
     );
   return null;
 }
@@ -146,7 +64,22 @@ function BindingStatus({ bindings, workspaceId }: { bindings: Bindings; workspac
 export function WorkspaceProfileCredentials({ workspaceId }: { workspaceId: string }) {
   const { t } = useTranslation();
   const bindings = useWorkspaceProfileBindings(workspaceId);
-  const groups = Map.groupBy(bindings.slots, (slot) => `${slot.profile_kind}:${slot.profile_id}`);
+  useSettingsSaveContributor({
+    id: `workspace-profile-credentials:${workspaceId}`,
+    revision: JSON.stringify(bindings.choices),
+    isDirty: bindings.dirty,
+    canSave: bindings.canSave,
+    invalidReason: bindings.canSave ? undefined : t(bindingErrorKey(bindings.error)),
+    save: bindings.save,
+    discard: bindings.discard,
+  });
+  const groups = new Map<string, WorkspaceProfileSlot[]>();
+  for (const slot of bindings.slots) {
+    const key = `${slot.profile_kind}:${slot.profile_id}`;
+    const group = groups.get(key) ?? [];
+    group.push(slot);
+    groups.set(key, group);
+  }
   return (
     <div className="min-w-0 space-y-6" data-testid="workspace-profile-credentials">
       <SettingsSection
@@ -177,23 +110,6 @@ export function WorkspaceProfileCredentials({ workspaceId }: { workspaceId: stri
           ))}
         </SettingsSection>
       ))}
-      {bindings.slots.some((slot) => slot.can_manage) && (
-        <Button
-          data-testid="workspace-profile-bindings-save"
-          className={settingsActionClassName()}
-          disabled={
-            !bindings.dirty ||
-            bindings.loading ||
-            bindings.catalogLoading ||
-            bindings.catalogFailed ||
-            bindings.saving ||
-            Boolean(bindings.error)
-          }
-          onClick={() => void bindings.save()}
-        >
-          {t("settings:saveChanges")}
-        </Button>
-      )}
       <p role="status" className="sr-only">
         {bindings.saving ? t("settings:saving") : ""}
       </p>

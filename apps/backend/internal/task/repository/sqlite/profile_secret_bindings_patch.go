@@ -2,7 +2,10 @@ package sqlite
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
+	"sort"
 	"time"
 
 	"github.com/jmoiron/sqlx"
@@ -30,6 +33,9 @@ func (r *Repository) PatchProfileSecretBindingsAuthorized(ctx context.Context, w
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := r.lockProfileBindingExecutorOwners(ctx, tx, patches); err != nil {
+		return nil, err
+	}
 	if dialect.IsPostgres(r.db.DriverName()) {
 		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1)`, db.WorkspaceSecretLockKey(workspaceID)); err != nil {
 			return nil, err
@@ -56,15 +62,15 @@ func (r *Repository) PatchProfileSecretBindingsAuthorized(ctx context.Context, w
 
 func validateProfileSecretBindingPatches(workspaceID string, patches []models.ProfileSecretBindingPatch) error {
 	if workspaceID == "" {
-		return fmt.Errorf("workspace ID is required")
+		return fmt.Errorf("%w: workspace ID is required", models.ErrInvalidProfileSecretBinding)
 	}
 	seen := make(map[string]bool, len(patches))
 	for _, patch := range patches {
 		if patch.SlotID == "" || patch.ProfileID == "" || (patch.ProfileKind != models.ProfileSecretKindAgent && patch.ProfileKind != models.ProfileSecretKindExecutor) || patch.ExpectedRevision < 0 {
-			return fmt.Errorf("invalid profile secret binding patch")
+			return models.ErrInvalidProfileSecretBinding
 		}
 		if seen[patch.SlotID] {
-			return fmt.Errorf("duplicate profile secret binding slot")
+			return fmt.Errorf("%w: duplicate slot", models.ErrInvalidProfileSecretBinding)
 		}
 		seen[patch.SlotID] = true
 	}
@@ -78,11 +84,11 @@ func patchProfileSecretBinding(ctx context.Context, tx *sqlx.Tx, workspaceID str
 	}
 	if current == nil {
 		if patch.ExpectedRevision != 0 {
-			return nil, models.ErrProfileSecretBindingConflict
+			return nil, profileBindingConflict(patch.SlotID)
 		}
 	} else {
 		if current.Revision != patch.ExpectedRevision || current.ProfileKind != patch.ProfileKind || current.ProfileID != patch.ProfileID {
-			return nil, models.ErrProfileSecretBindingConflict
+			return nil, profileBindingConflict(patch.SlotID)
 		}
 		if current.SecretID == patch.SecretID {
 			return current, nil
@@ -104,7 +110,54 @@ func patchProfileSecretBinding(ctx context.Context, tx *sqlx.Tx, workspaceID str
 		return nil, err
 	}
 	if count != 1 {
-		return nil, models.ErrProfileSecretBindingConflict
+		return nil, profileBindingConflict(patch.SlotID)
 	}
 	return getProfileSecretBinding(ctx, tx, workspaceID, patch.SlotID)
+}
+
+func profileBindingConflict(slotID string) error {
+	return &models.ProfileSecretBindingError{SlotID: slotID, Err: models.ErrProfileSecretBindingConflict}
+}
+
+// Parent admission precedes workspace binding admission, matching profile deletion.
+func (r *Repository) lockProfileBindingExecutorOwners(ctx context.Context, tx *sqlx.Tx, patches []models.ProfileSecretBindingPatch) error {
+	parents := make(map[string]string)
+	for _, patch := range patches {
+		if patch.ProfileKind != models.ProfileSecretKindExecutor {
+			continue
+		}
+		var parent string
+		if err := tx.GetContext(ctx, &parent, tx.Rebind(`SELECT executor_id FROM executor_profiles WHERE id = ?`), patch.ProfileID); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return models.ErrProfileSecretBindingConflict
+			}
+			return err
+		}
+		parents[patch.ProfileID] = parent
+	}
+	ordered := make([]string, 0, len(parents))
+	for _, parent := range parents {
+		ordered = append(ordered, parent)
+	}
+	sort.Strings(ordered)
+	last := ""
+	for _, parent := range ordered {
+		if parent != last {
+			if err := r.lockExecutorOwnershipTx(ctx, tx, parent); err != nil {
+				return err
+			}
+			last = parent
+		}
+	}
+	for profileID, parent := range parents {
+		var current string
+		err := tx.GetContext(ctx, &current, tx.Rebind(`SELECT executor_id FROM executor_profiles WHERE id = ?`), profileID)
+		if errors.Is(err, sql.ErrNoRows) || (err == nil && current != parent) {
+			return models.ErrProfileSecretBindingConflict
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }

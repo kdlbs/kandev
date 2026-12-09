@@ -1256,6 +1256,7 @@ type executionCreatePreparation struct {
 }
 
 type executionEnvironmentPreparation struct {
+	workspaceSlotKeys                string
 	env                              map[string]string
 	approvedSecretEnvKeys            []string
 	managedGoCachePath               string
@@ -1333,6 +1334,9 @@ func (m *Manager) prepareExecutionCreateRequestForPurpose(
 	}
 	if workspace.Metadata == nil {
 		workspace.Metadata = make(map[string]interface{})
+	}
+	if envPreparation.workspaceSlotKeys != "" {
+		workspace.Metadata[metadataWorkspaceSlotKeys] = envPreparation.workspaceSlotKeys
 	}
 	delete(workspace.Metadata, MetadataKeyAgentAuthMode)
 	delete(workspace.Metadata, MetadataKeyAgentAuthModeExplicit)
@@ -1519,6 +1523,7 @@ func (m *Manager) prepareExecutionEnvironment(
 		env = nil
 	}
 	return &executionEnvironmentPreparation{
+		workspaceSlotKeys:                getMetadataString(managedReq.Metadata, metadataWorkspaceSlotKeys),
 		env:                              env,
 		approvedSecretEnvKeys:            managedReq.ApprovedSecretEnvKeys,
 		managedGoCachePath:               managedReq.managedGoCachePath,

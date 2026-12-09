@@ -2607,7 +2607,7 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 					}
 				}
 				if (req.LLMProxy != nil && existingExecution.LLMProxy == nil) || freshInputs {
-					if err := m.cleanupStaleExecution(ctx, existingExecution); err != nil {
+					if err := m.cleanupWorkspacePromotion(ctx, existingExecution); err != nil {
 						return nil, err
 					}
 					break

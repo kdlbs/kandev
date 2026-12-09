@@ -21,9 +21,11 @@ type slotReceiverExecutor struct {
 	*MockExecutor
 	expected string
 	received int
+	attempts int
 }
 
 func (e *slotReceiverExecutor) CreateInstance(ctx context.Context, req *ExecutorCreateRequest) (*ExecutorInstance, error) {
+	e.attempts++
 	command := exec.CommandContext(ctx, "/bin/sh", "-c", `test "$TEAM_TOKEN" = "$EXPECTED_TOKEN"`)
 	command.Env = []string{"TEAM_TOKEN=" + req.Env["TEAM_TOKEN"], "EXPECTED_TOKEN=" + e.expected}
 	if err := command.Run(); err != nil {
@@ -57,9 +59,12 @@ func TestWorkspaceProfileSlotsRepoFreeReceiver(t *testing.T) {
 			_, _, _, err = manager.launchBuildExecutorRequest(ctx, "wrong-value", req, agent, profile, "", "", "", nil)
 			require.Error(t, err)
 			require.Equal(t, 1, backend.received)
+			backend.expected = "synthetic-org-token"
+			attempts := backend.attempts
 			req.WorkspaceID = "unbound"
 			_, _, _, err = manager.launchBuildExecutorRequest(ctx, "unbound", req, agent, profile, "", "", "", nil)
-			require.Error(t, err)
+			require.ErrorIs(t, err, ErrProfileSecretUnavailable)
+			require.Equal(t, attempts, backend.attempts)
 			require.Equal(t, 1, backend.received)
 		})
 	}
@@ -102,7 +107,9 @@ func TestWorkspaceProfileSlotSuppressedInputs(t *testing.T) {
 
 func TestWorkspaceProfileSlotKubernetesRecoveryCurrentBinding(t *testing.T) {
 	fixture := newKubernetesRecoveryFixture(t, false)
-	manager, _, id, ctx := orgRuntimeFixture(t, secrets.AccessPolicyOrg)
+	manager, service, id, ctx := orgRuntimeFixture(t, secrets.AccessPolicyOrg)
+	decoy, err := service.Create(ctx, &secrets.CreateSecretRequest{Name: "legacy-decoy", Value: "synthetic-legacy-decoy", OwnerKind: secrets.OwnerKindOrg, AccessPolicy: secrets.AccessPolicyOrg})
+	require.NoError(t, err)
 	identity, _ := authn.IdentityFromContext(ctx)
 	agent := agents.NewCodexACP()
 	if _, ok := manager.registry.Get(agent.ID()); !ok {
@@ -125,7 +132,8 @@ func TestWorkspaceProfileSlotKubernetesRecoveryCurrentBinding(t *testing.T) {
 	manager.executorRegistry.Register(fixture.executor)
 	manager.SetSecretStore(manager.secretStore)
 	fixture.row.Metadata[MetadataKeyAgentAuthMode] = string(authmode.Executor)
-	fixture.row.Metadata["env_secret_id_TEAM_TOKEN"] = "obsolete-personal-reference"
+	fixture.row.Metadata["env_secret_id_TEAM_TOKEN"] = decoy.ID
+	fixture.row.Metadata[metadataWorkspaceSlotKeys] = `["TEAM_TOKEN"]`
 	fixture.resources.mu.Lock()
 	fixture.resources.pod.Status.ContainerStatuses[0].RestartCount = 1
 	fixture.resources.mu.Unlock()

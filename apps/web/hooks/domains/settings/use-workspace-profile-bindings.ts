@@ -21,7 +21,8 @@ type BindingState = {
   catalogLoading: boolean;
   catalogFailed: boolean;
   saving: boolean;
-  error: "denied" | "conflict" | "failed" | null;
+  error: "denied" | "conflict" | "failed" | "limit" | "refresh" | null;
+  errorSlotId: string | null;
 };
 const empty = (key: string): BindingState => ({
   key,
@@ -33,6 +34,7 @@ const empty = (key: string): BindingState => ({
   catalogFailed: false,
   saving: false,
   error: null,
+  errorSlotId: null,
 });
 
 // Org entries in this workspace-scoped catalog already passed the server's eligibility check.
@@ -70,8 +72,11 @@ function failure(error: unknown): BindingState["error"] {
 async function loadBindingCatalog(
   workspaceId: string,
   setState: Dispatch<SetStateAction<BindingState>>,
-  isCurrent: () => boolean,
-  signal?: AbortSignal,
+  {
+    isCurrent,
+    signal,
+    afterCommit,
+  }: { isCurrent: () => boolean; signal?: AbortSignal; afterCommit: boolean },
 ) {
   try {
     const items = await listSecrets({
@@ -92,113 +97,195 @@ async function loadBindingCatalog(
     if (isCurrent())
       setState((old) => ({
         ...old,
-        secrets: [],
+        ...(failure(error) === "denied" ? withoutManagerMetadata(old) : { secrets: [] }),
         catalogLoading: false,
         catalogFailed: true,
-        error: failure(error),
+        error: viewFailure(error, afterCommit),
       }));
   }
 }
 
+function viewFailure(error: unknown, afterCommit: boolean): BindingState["error"] {
+  if (failure(error) === "denied") return "denied";
+  return afterCommit ? "refresh" : "failed";
+}
+
+type RequestOwner = {
+  workspaceId: string;
+  key: string;
+  currentKey: { current: string };
+  generation: { current: number };
+  activeWrite: { current: { key: string; request: number } | null };
+  setState: Dispatch<SetStateAction<BindingState>>;
+};
+function withoutManagerMetadata(state: BindingState): BindingState {
+  return {
+    ...state,
+    secrets: [],
+    choices: {},
+    slots: state.slots.map((slot) => ({ ...slot, can_manage: false, secret_id: undefined })),
+  };
+}
+async function loadBindings(owner: RequestOwner, signal?: AbortSignal, afterCommit = false) {
+  const { workspaceId, key, currentKey, generation, setState } = owner;
+  const request = ++generation.current;
+  const isCurrent = () =>
+    currentKey.current === key && generation.current === request && !signal?.aborted;
+  setState((old) => ({
+    ...(old.key === key ? old : empty(key)),
+    loading: true,
+    error: null,
+    errorSlotId: null,
+  }));
+  try {
+    const response = await listWorkspaceProfileBindings(workspaceId, signal);
+    if (!isCurrent()) return;
+    const slots = response.slots ?? [];
+    const manager = slots.some((slot) => slot.can_manage);
+    setState((old) => ({
+      ...old,
+      slots,
+      loading: false,
+      catalogLoading: manager,
+      catalogFailed: false,
+      secrets: manager ? old.secrets : [],
+      choices: Object.fromEntries(
+        Object.entries(old.choices).filter(([id]) =>
+          slots.some((slot) => slot.slot_id === id && slot.can_manage),
+        ),
+      ),
+    }));
+    if (manager)
+      await loadBindingCatalog(workspaceId, setState, { isCurrent, signal, afterCommit });
+  } catch (error) {
+    if (isCurrent())
+      setState((old) => ({
+        ...(failure(error) === "denied" ? withoutManagerMetadata(old) : old),
+        loading: false,
+        catalogLoading: false,
+        error: viewFailure(error, afterCommit),
+      }));
+  }
+}
+function safeErrorSlot(error: unknown, slots: WorkspaceProfileSlot[]): string | null {
+  if (
+    !(error instanceof ApiError) ||
+    ![400, 409].includes(error.status) ||
+    !error.body ||
+    typeof error.body !== "object"
+  )
+    return null;
+  const id = "slot_id" in error.body ? error.body.slot_id : undefined;
+  return typeof id === "string" && slots.some((slot) => slot.slot_id === id && slot.can_manage)
+    ? id
+    : null;
+}
+function canSaveBindings(state: BindingState, bindings: WorkspaceProfileBindingInput[]) {
+  return (
+    bindings.length > 0 &&
+    bindings.length <= 200 &&
+    !state.loading &&
+    !state.catalogLoading &&
+    (!state.catalogFailed || bindings.every((binding) => !binding.secret_id)) &&
+    !state.saving &&
+    state.error !== "denied"
+  );
+}
+async function saveBindings(owner: RequestOwner, current: BindingState) {
+  const { workspaceId, key, currentKey, generation, setState } = owner;
+  const bindings = changedBindings(current);
+  if (bindings.length > 200) {
+    setState((old) => ({ ...old, error: "limit", errorSlotId: null }));
+    throw new ApiError("", 400, {});
+  }
+  if (!canSaveBindings(current, bindings) || owner.activeWrite.current?.key === key) return;
+  const request = ++generation.current;
+  owner.activeWrite.current = { key, request };
+  setState((old) => ({ ...old, saving: true, error: null, errorSlotId: null }));
+  try {
+    const response = await patchWorkspaceProfileBindings(workspaceId, bindings);
+    if (currentKey.current !== key || generation.current !== request) return;
+    setState((old) => ({
+      ...old,
+      saving: false,
+      slots: old.slots.map(
+        (slot) => response.slots.find((ack) => ack.slot_id === slot.slot_id) ?? slot,
+      ),
+      choices: Object.fromEntries(
+        Object.entries(old.choices).filter(
+          ([id, value]) =>
+            !bindings.some((binding) => binding.slot_id === id && binding.secret_id === value),
+        ),
+      ),
+    }));
+  } catch (error) {
+    if (currentKey.current === key && generation.current === request) {
+      setState((old) => ({
+        ...(failure(error) === "denied" ? withoutManagerMetadata(old) : old),
+        saving: false,
+        error: failure(error),
+        errorSlotId: safeErrorSlot(error, old.slots),
+      }));
+      if (failure(error) === "denied") await loadBindings(owner);
+    }
+    throw error;
+  } finally {
+    if (owner.activeWrite.current?.request === request) owner.activeWrite.current = null;
+  }
+  // The write is acknowledged before this fallible refresh of the current view.
+  if (currentKey.current === key && generation.current === request)
+    await loadBindings(owner, undefined, true);
+}
 export function useWorkspaceProfileBindings(workspaceId: string) {
   const auth = useAppStore((state) => state.auth);
   const key = JSON.stringify([workspaceId, auth]);
   const currentKey = useRef(key);
   currentKey.current = key;
   const generation = useRef(0);
+  const activeWrite = useRef<{ key: string; request: number } | null>(null);
   const [state, setState] = useState<BindingState>(() => empty(key));
   const current = state.key === key ? state : empty(key);
-
-  const load = async (signal?: AbortSignal) => {
-    const request = ++generation.current;
-    setState((old) => ({ ...(old.key === key ? old : empty(key)), loading: true, error: null }));
-    try {
-      const response = await listWorkspaceProfileBindings(workspaceId, signal);
-      if (currentKey.current !== key || generation.current !== request || signal?.aborted) return;
-      const slots = response.slots ?? [];
-      const manager = slots.some((slot) => slot.can_manage);
-      setState((old) => ({
-        ...old,
-        slots,
-        loading: false,
-        catalogLoading: manager,
-        catalogFailed: false,
-        secrets: manager ? old.secrets : [],
-        choices: Object.fromEntries(
-          Object.entries(old.choices).filter(([id]) =>
-            slots.some((slot) => slot.slot_id === id && slot.can_manage),
-          ),
-        ),
-      }));
-      if (manager)
-        await loadBindingCatalog(
-          workspaceId,
-          setState,
-          () => currentKey.current === key && generation.current === request && !signal?.aborted,
-          signal,
-        );
-    } catch (error) {
-      if (currentKey.current === key && generation.current === request && !signal?.aborted)
-        setState((old) => ({
-          ...old,
-          loading: false,
-          catalogLoading: false,
-          error: failure(error),
-        }));
-    }
-  };
+  const owner = { workspaceId, key, currentKey, generation, activeWrite, setState };
   useEffect(() => {
     const controller = new AbortController();
-    void load(controller.signal);
+    void loadBindings(owner, controller.signal);
     return () => controller.abort();
     // The request owner is the authorized workspace and identity, not render-local closures.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
-
-  const save = async () => {
-    const bindings = changedBindings(current);
-    if (
-      !bindings.length ||
-      current.loading ||
-      current.catalogLoading ||
-      current.catalogFailed ||
-      current.saving ||
-      current.error === "denied"
-    )
-      return;
-    const request = ++generation.current;
-    setState((old) => ({ ...old, saving: true, error: null }));
-    try {
-      const response = await patchWorkspaceProfileBindings(workspaceId, bindings);
-      if (currentKey.current !== key || generation.current !== request) return;
-      setState((old) => ({
-        ...old,
-        slots: response.slots,
-        saving: false,
-        choices: Object.fromEntries(
-          Object.entries(old.choices).filter(
-            ([id, value]) =>
-              !bindings.some((binding) => binding.slot_id === id && binding.secret_id === value),
-          ),
-        ),
-      }));
-    } catch (error) {
-      if (currentKey.current === key && generation.current === request)
-        setState((old) => ({ ...old, saving: false, error: failure(error) }));
-    }
-  };
+  const changes = changedBindings(current);
   return {
     ...current,
-    dirty: changedBindings(current).length > 0,
-    save,
-    reload: () => load(),
+    error: changes.length > 200 ? ("limit" as const) : current.error,
+    dirty: changes.length > 0,
+    canSave: canSaveBindings(current, changes),
+    save: () => saveBindings(owner, current),
+    reload: () => {
+      if (currentKey.current !== key || activeWrite.current?.key === key) return Promise.resolve();
+      return loadBindings(owner);
+    },
+    discard: () =>
+      setState((old) =>
+        old.key === key ? { ...old, choices: {}, error: null, errorSlotId: null } : old,
+      ),
     selectedSecret: (slot: WorkspaceProfileSlot) =>
       current.choices[slot.slot_id] ?? slot.secret_id ?? "",
     setChoice: (slotId: string, secretId: string) => {
       if (currentKey.current !== key) return;
-      setState((old) =>
-        old.key === key ? { ...old, choices: { ...old.choices, [slotId]: secretId } } : old,
-      );
+      setState((old) => {
+        const slot = old.slots.find((item) => item.slot_id === slotId);
+        if (old.key !== key || !slot?.can_manage) return old;
+        const choices = { ...old.choices };
+        if (secretId === (slot.secret_id ?? "") && slot.state !== "unavailable")
+          delete choices[slotId];
+        else choices[slotId] = secretId;
+        return {
+          ...old,
+          choices,
+          error: old.error === "denied" ? old.error : null,
+          errorSlotId: null,
+        };
+      });
     },
   };
 }

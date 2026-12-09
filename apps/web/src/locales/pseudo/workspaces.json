@@ -325,5 +325,7 @@
   "profileSlotShared": "Śĥàŕēď",
   "profileSlotSource": "Ŵōŕķśƥàćē-ƥŕōvĩďēď",
   "profileSlotUnavailable": "Ũńàvàĩĺàƀĺē ćŕēďēńţĩàĺ",
-  "profileSlotUnbound": "Ńōţ ćōńƒĩĝũŕēď"
+  "profileSlotUnbound": "Ńōţ ćōńƒĩĝũŕēď",
+  "profileSlotChangeLimit": "Śàvē àţ ḿōśţ 200 ćŕēďēńţĩàĺ ćĥàńĝēś àţ ōńćē. Ũńďō śōḿē ćĥàńĝēś ƀēƒōŕē śàvĩńĝ.",
+  "profileSlotRefreshFailed": "Ćŕēďēńţĩàĺś śàvēď, ƀũţ ţĥē ĺàţēśţ vĩēŵ ćōũĺď ńōţ ƀē ĺōàďēď. Ŕēĺōàď ţō ŕēƒŕēśĥ ĩţ."
 }

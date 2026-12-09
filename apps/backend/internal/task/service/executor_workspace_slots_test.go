@@ -15,7 +15,7 @@ func TestUpdateExecutorProfileWorkspaceSlotProvisioningCompatibility(t *testing.
 	require.NoError(t, err)
 	yes := true
 	_, err = svc.UpdateExecutorProfile(t.Context(), profile.ID, &UpdateExecutorProfileRequest{EnvVars: []models.ProfileEnvVar{{Key: spritesTokenEnvKey, WorkspaceProvided: &yes}}})
-	require.Error(t, err)
+	require.ErrorIs(t, err, ErrInvalidExecutorConfig)
 	unchanged, err := repo.GetExecutorProfile(t.Context(), profile.ID)
 	require.NoError(t, err)
 	require.True(t, hasSpritesToken(unchanged.EnvVars))
@@ -43,4 +43,30 @@ func TestExecutorProfileWorkspaceSlotsPreserveBlankLegacyEntries(t *testing.T) {
 	stored, err := repo.GetExecutorProfile(t.Context(), profile.ID)
 	require.NoError(t, err)
 	require.Equal(t, updated.EnvVars, stored.EnvVars)
+}
+
+func TestExecutorProfileWorkspaceSlotValidationClassification(t *testing.T) {
+	yes := true
+	_, err := prepareExecutorProfileEnv([]models.ProfileEnvVar{{Key: "TOKEN", Value: "literal", WorkspaceProvided: &yes}}, nil, models.ExecutorTypeLocal)
+	require.ErrorIs(t, err, ErrInvalidExecutorConfig)
+}
+
+// @covers AC-WORKSPACES-PROFILE-SLOTS-001.1
+func TestExecutorProfileWorkspaceSlotRemovalIntent(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	executor := createTestExecutor(t, svc, "Local", models.ExecutorTypeLocal)
+	yes := true
+	profile, err := svc.CreateExecutorProfile(t.Context(), &CreateExecutorProfileRequest{ExecutorID: executor.ID, Name: "Slots", EnvVars: []models.ProfileEnvVar{{Key: "TOKEN", WorkspaceProvided: &yes}, {Key: "LITERAL", Value: "old"}}})
+	require.NoError(t, err)
+	req := &UpdateExecutorProfileRequest{EnvVars: []models.ProfileEnvVar{{Key: "LITERAL", Value: "next"}}}
+	_, err = svc.UpdateExecutorProfile(t.Context(), profile.ID, req)
+	require.ErrorIs(t, err, ErrInvalidExecutorConfig)
+	req.RemovedWorkspaceSecretSlotIDs = []string{profile.EnvVars[0].WorkspaceSecretSlotID}
+	updated, err := svc.UpdateExecutorProfile(t.Context(), profile.ID, req)
+	require.NoError(t, err)
+	require.Equal(t, req.EnvVars, updated.EnvVars)
+	stored, err := repo.GetExecutorProfile(t.Context(), profile.ID)
+	require.NoError(t, err)
+	require.Len(t, stored.EnvVars, 1)
+	require.Equal(t, "LITERAL", stored.EnvVars[0].Key)
 }

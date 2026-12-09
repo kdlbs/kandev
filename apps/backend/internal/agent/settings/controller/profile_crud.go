@@ -508,7 +508,8 @@ type UpdateProfileRequest struct {
 	// unchanged" — the UI always sends the full desired list on save.
 	CLIFlags *[]dto.CLIFlagDTO
 	// EnvVars replaces the entire list when non-nil.
-	EnvVars *[]dto.ProfileEnvVarDTO
+	EnvVars                       *[]dto.ProfileEnvVarDTO
+	RemovedWorkspaceSecretSlotIDs []string
 	// CommandPrefix replaces the value when non-nil. Nil means "leave
 	// unchanged" — the UI always sends the desired value on save.
 	CommandPrefix *string
@@ -556,6 +557,7 @@ func (c *Controller) UpdateProfile(ctx context.Context, req UpdateProfileRequest
 	if err != nil {
 		return nil, ErrAgentProfileNotFound
 	}
+	profile.CaptureCredentialSources()
 	savedModel := profile.Model
 	savedRequireExactModel := profile.RequireExactModel
 	savedEnvVars := append([]models.ProfileEnvVar(nil), profile.EnvVars...)
@@ -725,7 +727,7 @@ func (c *Controller) UpdateProfile(ctx context.Context, req UpdateProfileRequest
 		if err := c.validateGlobalSecretRefs(ctx, *req.EnvVars, savedEnvVars); err != nil {
 			return nil, err
 		}
-		prepared, err := profileenv.PrepareSlots(envVarsFromDTO(*req.EnvVars), savedEnvVars)
+		prepared, err := profileenv.PrepareSlots(envVarsFromDTO(*req.EnvVars), savedEnvVars, req.RemovedWorkspaceSecretSlotIDs...)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %v", ErrInvalidProfileEnvVars, err)
 		}
