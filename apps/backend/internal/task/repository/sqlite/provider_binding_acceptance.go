@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	"github.com/kandev/kandev/internal/agentctl/types"
 	p "github.com/kandev/kandev/internal/mcp/profile"
 	"github.com/kandev/kandev/internal/task/models"
@@ -164,7 +163,7 @@ func (r *Repository) writeBuiltinExecutorMetadataTx(ctx context.Context, tx *sql
 }
 
 func builtinProviderManifestMatchesApplication(manifest *p.BuiltinManifest, app *models.BuiltinMCPApplication) bool {
-	return mcpconfig.BuiltinSelectionHash(manifest.Packages) == app.AttemptSelectionHash && manifest.TaskID == app.TaskID && manifest.WorkspaceID == app.WorkspaceID && manifest.TaskRevision == app.AttemptRevision && manifest.WorkspaceRevision == app.AttemptPolicyRevision
+	return p.BuiltinSelectionHash(manifest.Packages) == app.AttemptSelectionHash && manifest.TaskID == app.TaskID && manifest.WorkspaceID == app.WorkspaceID && manifest.TaskRevision == app.AttemptRevision && manifest.WorkspaceRevision == app.AttemptPolicyRevision
 }
 
 func builtinProviderApplicationMatchesTarget(app *models.BuiltinMCPApplication, binding p.ProviderMCPBinding) bool {

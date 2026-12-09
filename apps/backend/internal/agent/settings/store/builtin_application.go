@@ -22,7 +22,7 @@ func writeBuiltinApplicationIntents(ctx context.Context, tx *sqlx.Tx, current *m
 		return err
 	}
 	changed := !slices.Equal(before.Packages, after.Packages)
-	hash := mcpconfig.BuiltinSelectionHash(after.Packages)
+	hash := p.BuiltinSelectionHash(after.Packages)
 	requestID := uuid.NewString()
 	// Equivalent preference edits still update the target revision of existing
 	// requests, but cannot create a request or reset a failed attempt.

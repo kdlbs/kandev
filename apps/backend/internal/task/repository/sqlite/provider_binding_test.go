@@ -3,11 +3,10 @@ package sqlite
 import (
 	"context"
 	"encoding/json"
-	"github.com/kandev/kandev/internal/agent/mcpconfig"
-	settingsstore "github.com/kandev/kandev/internal/agent/settings/store"
 	"testing"
 	"time"
 
+	settingsstore "github.com/kandev/kandev/internal/agent/settings/store"
 	"github.com/kandev/kandev/internal/agentctl/types"
 	p "github.com/kandev/kandev/internal/mcp/profile"
 	"github.com/kandev/kandev/internal/task/models"
@@ -43,7 +42,7 @@ func TestBuiltinGenerationAcceptanceCAS(t *testing.T) {
 			target.BuiltinPackages.TaskRevision = 3
 			target.BuiltinPackages.Packages = append(target.BuiltinPackages.Packages, p.PackageConfiguration)
 			target.BuiltinPackages.Origins[p.PackageConfiguration] = "task"
-			savedHash := mcpconfig.BuiltinSelectionHash(target.BuiltinPackages.Packages)
+			savedHash := p.BuiltinSelectionHash(target.BuiltinPackages.Packages)
 			_, err = repo.DB().Exec(`UPDATE task_builtin_mcp_applications SET selection_hash=?,attempt_selection_hash=? WHERE session_id='session'`, savedHash, savedHash)
 			require.NoError(t, err)
 			if scenario == "wider-than-saved" || scenario == "wider-before-start" {

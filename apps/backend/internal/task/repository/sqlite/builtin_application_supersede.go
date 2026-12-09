@@ -3,10 +3,10 @@ package sqlite
 import (
 	"context"
 	"encoding/json"
-	"github.com/kandev/kandev/internal/agent/mcpconfig"
+	"time"
+
 	p "github.com/kandev/kandev/internal/mcp/profile"
 	"github.com/kandev/kandev/internal/task/models"
-	"time"
 )
 
 // SupersedeBuiltinMCPApplication settles a reverted selection without replacing
@@ -41,7 +41,7 @@ func (r *Repository) SupersedeBuiltinMCPApplication(ctx context.Context, session
 	if frozenDigest != sourceDigest {
 		return false, models.ErrExecutionRotated
 	}
-	hash := mcpconfig.BuiltinSelectionHash(current.BuiltinPackages.Packages)
+	hash := p.BuiltinSelectionHash(current.BuiltinPackages.Packages)
 	result, err := tx.ExecContext(ctx, tx.Rebind(`UPDATE task_builtin_mcp_applications SET stage='superseded',reason='already_current',row_version=row_version+1,updated_at=? WHERE session_id=? AND row_version=? AND stage='pending' AND retry_of_operation_id='' AND selection_hash=? AND task_id=? AND workspace_id=? AND EXISTS (SELECT 1 FROM task_builtin_mcp_preferences pref WHERE pref.task_id=task_builtin_mcp_applications.task_id AND pref.revision=task_builtin_mcp_applications.target_revision AND pref.workspace_id=task_builtin_mcp_applications.workspace_id) AND COALESCE((SELECT revision FROM workspace_builtin_mcp_policies WHERE workspace_id=task_builtin_mcp_applications.workspace_id),0)=policy_revision`), time.Now().UTC(), sessionID, version, hash, current.BuiltinPackages.TaskID, current.BuiltinPackages.WorkspaceID)
 	if err != nil {
 		return false, err

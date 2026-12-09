@@ -3,12 +3,12 @@ package sqlite
 import (
 	"context"
 	"encoding/json"
+	"time"
+
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	"github.com/kandev/kandev/internal/agentctl/types"
 	p "github.com/kandev/kandev/internal/mcp/profile"
 	"github.com/kandev/kandev/internal/task/models"
-	"time"
 )
 
 func (r *Repository) stageBuiltinRetirementTx(ctx context.Context, tx *sqlx.Tx, app, request *models.BuiltinMCPApplication, metadata map[string]any) (bool, error) {
@@ -45,7 +45,7 @@ func (r *Repository) stageBuiltinProviderTarget(app, request *models.BuiltinMCPA
 	if profile.BuiltinPackages.TaskID != app.TaskID || profile.BuiltinPackages.WorkspaceID != app.WorkspaceID || profile.BuiltinPackages.TaskRevision != app.AttemptRevision || profile.BuiltinPackages.WorkspaceRevision != app.AttemptPolicyRevision {
 		return false, nil
 	}
-	if mcpconfig.BuiltinSelectionHash(profile.BuiltinPackages.Packages) != app.AttemptSelectionHash {
+	if p.BuiltinSelectionHash(profile.BuiltinPackages.Packages) != app.AttemptSelectionHash {
 		return false, nil
 	}
 	app.TargetBindingID = binding.Scope.BindingID
