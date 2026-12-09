@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import { SidebarFilterPopoverPage } from "../../pages/sidebar-filter-popover";
@@ -9,6 +10,55 @@ export type SeededConversation = {
   sessionId: string;
   response: string;
 };
+
+const COMPLETED_SESSION_STATES = ["COMPLETED", "WAITING_FOR_INPUT"];
+
+/**
+ * Create a completed task whose session owns a prepared task environment.
+ * Layout restoration needs a real environment to save and restore; plain
+ * seeded sessions do not have one.
+ */
+export async function seedEnvironmentConversation(
+  apiClient: ApiClient,
+  seedData: SeedData,
+  title: string,
+  response: string,
+): Promise<SeededConversation & { environmentId: string }> {
+  const task = await apiClient.createTaskWithAgent(
+    seedData.workspaceId,
+    title,
+    seedData.agentProfileId,
+    {
+      description: `/e2e:message("${response}")`,
+      workflow_id: seedData.workflowId,
+      workflow_step_id: seedData.startStepId,
+      repository_ids: [seedData.repositoryId],
+    },
+  );
+  if (!task.session_id) throw new Error(`${title} did not return a session_id`);
+
+  await expect
+    .poll(
+      async () => {
+        const { sessions } = await apiClient.listTaskSessions(task.id);
+        return COMPLETED_SESSION_STATES.includes(sessions[0]?.state ?? "");
+      },
+      { timeout: 45_000, message: `Waiting for ${title} session to finish` },
+    )
+    .toBe(true);
+
+  const { sessions } = await apiClient.listTaskSessions(task.id);
+  const environmentId = sessions[0]?.task_environment_id;
+  if (!environmentId) throw new Error(`${title} session has no task environment`);
+
+  return {
+    id: task.id,
+    title,
+    sessionId: task.session_id,
+    response,
+    environmentId,
+  };
+}
 
 export async function seedActiveConversation(
   apiClient: ApiClient,
