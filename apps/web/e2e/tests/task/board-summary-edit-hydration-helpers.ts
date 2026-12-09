@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
-import type { SeedData } from "../fixtures/test-base";
-import type { ApiClient } from "../helpers/api-client";
-import { KanbanPage } from "../pages/kanban-page";
+import type { SeedData } from "../../fixtures/test-base";
+import type { ApiClient } from "../../helpers/api-client";
+import { KanbanPage } from "../../pages/kanban-page";
 
 export const LONG_SUMMARY_DESCRIPTION = Array.from(
   { length: 10 },
