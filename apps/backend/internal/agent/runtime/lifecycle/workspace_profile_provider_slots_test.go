@@ -36,6 +36,38 @@ func TestWorkspaceProfileProviderSlotURLPolicy(t *testing.T) {
 	require.Error(t, err, "workspace-less key must not fall back")
 }
 
+func TestWorkspaceProfileProviderSlotPreflightDoesNotReleaseEnvCredentials(t *testing.T) {
+	manager, _, envSecretID, ctx := orgRuntimeFixture(t, secrets.AccessPolicyOrg)
+	manager.SetWorkspaceProfileSlotResolver(func(_ context.Context, workspace, slot string) (string, error) {
+		require.Equal(t, "search", workspace)
+		if slot == "env-slot" {
+			return envSecretID, nil
+		}
+		return "", errors.New("provider slot is unbound")
+	})
+	backend := &slotReceiverExecutor{
+		MockExecutor: &MockExecutor{name: executor.NameStandalone},
+		expected:     "synthetic-org-token",
+	}
+	manager.executorRegistry = NewExecutorRegistry(newTestLogger())
+	manager.executorRegistry.Register(backend)
+	req := &LaunchRequest{
+		WorkspaceID: "search", TaskID: "provider-preflight-task", SessionID: "provider-preflight-session",
+		EnvironmentResolutionRequired: true,
+	}
+	profile := &AgentProfileInfo{
+		AgentName: "codex-acp", ProviderKind: settingsmodels.ProviderKindOpenAICompatible,
+		ProviderBaseURL: "https://provider.example.test/v1", ProviderAPIKeyWorkspaceSlotID: "provider-slot",
+		EnvVars: []settingsmodels.ProfileEnvVar{{Key: "TEAM_TOKEN", WorkspaceSecretSlotID: "env-slot"}},
+	}
+	_, _, _, err := manager.launchBuildExecutorRequest(ctx, "provider-preflight-execution", req, agents.NewCodexACP(), profile, "", "", "", nil)
+	require.ErrorIs(t, err, ErrProviderMisconfigured)
+	uses, err := manager.secretStore.(secrets.SharedSecretStore).SharedSecretUsesForTask(ctx, req.TaskID)
+	require.NoError(t, err)
+	require.Empty(t, uses, "reject an unbound selected provider before releasing any environment slot")
+	require.Zero(t, backend.attempts, "a rejected provider slot must not create a runtime instance")
+}
+
 type workspaceProviderReceiver struct {
 	*MockExecutor
 	client   *http.Client

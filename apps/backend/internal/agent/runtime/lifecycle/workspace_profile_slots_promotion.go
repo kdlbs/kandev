@@ -16,6 +16,16 @@ func selectedWorkspaceProviderSlot(req *LaunchRequest, profile *AgentProfileInfo
 	return profile != nil && profile.ProviderKind == settingsmodels.ProviderKindOpenAICompatible && profile.ProviderAPIKeyWorkspaceSlotID != "" && req.AgentAuthMode != authmode.Executor && req.LLMProxy == nil
 }
 
+func (m *Manager) preflightWorkspaceProviderSlot(ctx context.Context, req *LaunchRequest, profile *AgentProfileInfo) error {
+	if !selectedWorkspaceProviderSlot(req, profile) {
+		return nil
+	}
+	if err := m.ValidateWorkspaceSlotReference(ctx, profile.ProviderAPIKeyWorkspaceSlotID, req.WorkspaceID); err != nil {
+		return fmt.Errorf("%w: workspace provider credential unavailable: %w", ErrProviderMisconfigured, err)
+	}
+	return nil
+}
+
 func workspacePromotionRequiresCreation(req *LaunchRequest, profile *AgentProfileInfo) bool {
 	if req.EnvironmentResolutionRequired || hasWorkspaceSlotDefinitions(req.EnvironmentDefinitions) || selectedWorkspaceProviderSlot(req, profile) {
 		return true
@@ -70,10 +80,8 @@ func (m *Manager) preflightWorkspacePromotion(ctx context.Context, execution *Ag
 	}); err != nil {
 		return err
 	}
-	if selectedWorkspaceProviderSlot(req, profile) {
-		if err := m.ValidateWorkspaceSlotReference(ctx, profile.ProviderAPIKeyWorkspaceSlotID, req.WorkspaceID); err != nil {
-			return fmt.Errorf("%w: workspace provider credential unavailable: %w", ErrProviderMisconfigured, err)
-		}
+	if err := m.preflightWorkspaceProviderSlot(ctx, req, profile); err != nil {
+		return err
 	}
 	return nil
 }
@@ -82,7 +90,7 @@ const stopReasonWorkspacePromotion = "workspace helper promotion"
 
 func (m *Manager) cleanupWorkspacePromotion(ctx context.Context, execution *AgentExecution) error {
 	reason := stopReasonStaleExecutionCleanup
-	if execution.RuntimeName == executor.NameDocker {
+	if execution.RuntimeName == executor.NameDocker || execution.RuntimeName == executor.NameRemoteDocker {
 		reason = stopReasonWorkspacePromotion
 	}
 	return m.cleanupTrackedExecution(ctx, execution, nil, reason)

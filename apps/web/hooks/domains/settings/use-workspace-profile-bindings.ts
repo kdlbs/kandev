@@ -69,6 +69,11 @@ function failure(error: unknown): BindingState["error"] {
   return "failed";
 }
 
+function bindingFailure(error: unknown): BindingState["error"] {
+  if (error instanceof ApiError && error.status === 404) return "denied";
+  return failure(error);
+}
+
 async function loadBindingCatalog(
   workspaceId: string,
   setState: Dispatch<SetStateAction<BindingState>>,
@@ -107,6 +112,11 @@ async function loadBindingCatalog(
 
 function viewFailure(error: unknown, afterCommit: boolean): BindingState["error"] {
   if (failure(error) === "denied") return "denied";
+  return afterCommit ? "refresh" : "failed";
+}
+
+function bindingViewFailure(error: unknown, afterCommit: boolean): BindingState["error"] {
+  if (bindingFailure(error) === "denied") return "denied";
   return afterCommit ? "refresh" : "failed";
 }
 
@@ -160,10 +170,10 @@ async function loadBindings(owner: RequestOwner, signal?: AbortSignal, afterComm
   } catch (error) {
     if (isCurrent())
       setState((old) => ({
-        ...(failure(error) === "denied" ? withoutManagerMetadata(old) : old),
+        ...(bindingFailure(error) === "denied" ? withoutManagerMetadata(old) : old),
         loading: false,
         catalogLoading: false,
-        error: viewFailure(error, afterCommit),
+        error: bindingViewFailure(error, afterCommit),
       }));
   }
 }
@@ -221,12 +231,12 @@ async function saveBindings(owner: RequestOwner, current: BindingState) {
   } catch (error) {
     if (currentKey.current === key && generation.current === request) {
       setState((old) => ({
-        ...(failure(error) === "denied" ? withoutManagerMetadata(old) : old),
+        ...(bindingFailure(error) === "denied" ? withoutManagerMetadata(old) : old),
         saving: false,
-        error: failure(error),
+        error: bindingFailure(error),
         errorSlotId: safeErrorSlot(error, old.slots),
       }));
-      if (failure(error) === "denied") await loadBindings(owner);
+      if (bindingFailure(error) === "denied") await loadBindings(owner);
     }
     throw error;
   } finally {

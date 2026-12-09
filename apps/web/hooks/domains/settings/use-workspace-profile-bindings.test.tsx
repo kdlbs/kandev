@@ -103,6 +103,22 @@ it("does not load private catalogs for read-only slots or mistake denial for no 
   expect(view.result.current.error).toBe("denied");
 });
 
+it("clears cached management data when the binding endpoint hides a lost workspace", async () => {
+  api.list.mockResolvedValueOnce({ slots: [slot] });
+  api.secrets.mockResolvedValue([]);
+  const view = renderHook(() => useWorkspaceProfileBindings("ws"));
+  await act(async () => {});
+  act(() => view.result.current.setChoice("slot", "b"));
+
+  api.list.mockRejectedValueOnce(new ApiError("not found", 404, {}));
+  await act(async () => view.result.current.reload());
+
+  expect(view.result.current.error).toBe("denied");
+  expect(view.result.current.choices).toEqual({});
+  expect(view.result.current.secrets).toEqual([]);
+  expect(view.result.current.slots[0]).toMatchObject({ can_manage: false, secret_id: undefined });
+});
+
 it("uses the authorized workspace catalog without requiring redacted Org allowlists", () => {
   const metadata = (
     id: string,

@@ -71,17 +71,18 @@ export function toAgentProfilePatch(patch: Partial<ProfileFormData>): Partial<Dr
   return next;
 }
 
-/**
- * OpenAI-compatible provider fields for a profile save payload. The backend
- * normalizes them (clears everything when the kind is not
- * `openai_compatible`), so sending the cleared triple is safe and lets a
- * switch back to Native persist.
- */
+/** Provider fields for a new profile; the backend creates its workspace slot. */
 function providerPayloadFields(profile: DraftProfile) {
+  const isOpenAI = (profile.providerKind ?? "") === "openai_compatible";
+  const workspaceProvided =
+    isOpenAI &&
+    Boolean(profile.providerApiKeyWorkspaceProvided ?? profile.providerApiKeyWorkspaceSlotId);
   return {
     provider_kind: profile.providerKind ?? "",
-    provider_base_url: profile.providerBaseUrl ?? "",
-    provider_api_key_secret_id: profile.providerApiKeySecretId ?? "",
+    provider_base_url: isOpenAI ? (profile.providerBaseUrl ?? "") : "",
+    provider_api_key_secret_id:
+      isOpenAI && !workspaceProvided ? (profile.providerApiKeySecretId ?? "") : "",
+    provider_api_key_workspace_provided: workspaceProvided,
   };
 }
 
