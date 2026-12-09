@@ -92,10 +92,64 @@ function mergeTaskParkedFields(
 // Ordered delivery is not guaranteed, so a client comparing two events must
 // ignore one whose updated_at is older than the cached value rather than
 // trust arrival order. Missing timestamps on either side skip the check.
-function isStaleTaskUpdate(existing: KanbanTask, nextTask: KanbanTask): boolean {
+function compareTaskUpdateTimes(existing: KanbanTask, nextTask: KanbanTask): number | null {
   const previous = parseStrictRfc3339Timestamp(existing.updatedAt?.replace(" ", "T"));
   const incoming = parseStrictRfc3339Timestamp(nextTask.updatedAt?.replace(" ", "T"));
-  return previous !== null && incoming !== null && incoming < previous;
+  if (previous === null || incoming === null) return null;
+  if (incoming < previous) return -1;
+  if (incoming > previous) return 1;
+  return 0;
+}
+
+function isStaleTaskUpdate(existing: KanbanTask, nextTask: KanbanTask): boolean {
+  return compareTaskUpdateTimes(existing, nextTask) === -1;
+}
+
+function retainCanonicalTaskFields(target: KanbanTask, source: KanbanTask): void {
+  target.description = source.description;
+  target.descriptionTruncated = false;
+  target.metadata = source.metadata;
+  target.repositories = source.repositories;
+  target.workspaceFolders = source.workspaceFolders;
+  target.projection = "full";
+}
+
+function reconcileTaskProvenance(
+  existing: KanbanTask,
+  nextTask: KanbanTask,
+  payload: TaskEventPayload,
+): KanbanTask {
+  const incomingProjection = nextTask.projection;
+  if (!incomingProjection) {
+    nextTask.projection = existing.projection;
+    return nextTask;
+  }
+  const order = compareTaskUpdateTimes(existing, nextTask);
+  const newer = order === 1;
+  if (incomingProjection === "partial") {
+    if (!newer) {
+      nextTask.projection = existing.projection ?? "partial";
+      if (nextTask.projection === "full") retainCanonicalTaskFields(nextTask, existing);
+      return nextTask;
+    }
+    nextTask.projection = "partial";
+    nextTask.descriptionTruncated = false;
+    return nextTask;
+  }
+  if (incomingProjection === "summary") {
+    if (!newer && existing.projection === "full") {
+      retainCanonicalTaskFields(nextTask, existing);
+      return nextTask;
+    }
+    nextTask.projection = "summary";
+    if (!hasPayloadField(payload, "description_truncated")) {
+      nextTask.descriptionTruncated = false;
+    }
+    return nextTask;
+  }
+  nextTask.projection = "full";
+  nextTask.descriptionTruncated = false;
+  return nextTask;
 }
 
 export function mergeTaskUpdate(
@@ -183,5 +237,5 @@ export function mergeTaskUpdate(
     taskField: "statusSummary",
   });
   preserveOmittedDependencyFields(existing, merged, payload);
-  return merged;
+  return reconcileTaskProvenance(existing, merged, payload);
 }

@@ -1,6 +1,10 @@
 package models
 
-import "testing"
+import (
+	"math"
+	"strings"
+	"testing"
+)
 
 // The transient workflow-move marker carries an internal move ID and encoded
 // one-shot instruction text. A public projection (task.updated events, REST
@@ -91,5 +95,123 @@ func TestPublicTaskMetadataNilAndEmpty(t *testing.T) {
 	got := PublicTaskMetadata(map[string]interface{}{})
 	if got == nil || len(got) != 0 {
 		t.Fatalf("empty metadata must project to an empty map, got %v", got)
+	}
+}
+
+func TestListTaskMetadataAllowlistBoundsAndMalformedValues(t *testing.T) {
+	metadata := map[string]interface{}{
+		"review_watch_id":                  "watch-1",
+		"issue_watch_id":                   strings.Repeat("x", 257),
+		"issue_url":                        strings.Repeat("u", 2049),
+		"issue_number":                     float64(42),
+		"config_mode":                      true,
+		MetaKeyManagedConversationDetached: true,
+		MetaKeyForkPRRequiresManualStart:   true,
+		"workspace": map[string]interface{}{
+			"mode":     "inherit_parent",
+			"orphaned": true,
+			"secret":   "drop",
+		},
+		MetaKeyWorkflowInitialSession: WorkflowInitialSessionSnapshot{
+			SessionID:      "session-1",
+			AgentProfileID: "profile-1",
+		},
+		MetaKeyWorkflowSessionRoute: WorkflowSessionRoute{
+			OperationID:       "operation-1",
+			DestinationStepID: "step-1",
+			EntryIdentity:     "entry-1",
+			TargetKind:        "session",
+			DestinationID:     "session-2",
+			Phase:             "prepared",
+		},
+		MetaKeyInitialSessionRuntimeConfig: map[string]interface{}{
+			"model":  "one",
+			"effort": "high",
+		},
+		MetaKeyInitialSessionRuntimeConfigProfileID: "profile-seed",
+		"unknown_blob":      map[string]interface{}{"secret": "drop"},
+		"last_launch_error": map[string]interface{}{"message": "drop"},
+	}
+
+	projected := ListTaskMetadata(metadata)
+	if projected["review_watch_id"] != "watch-1" {
+		t.Fatalf("review_watch_id = %v", projected["review_watch_id"])
+	}
+	if _, ok := projected["issue_watch_id"]; ok {
+		t.Fatal("oversized scalar was retained")
+	}
+	if _, ok := projected["issue_url"]; ok {
+		t.Fatal("oversized issue_url was retained")
+	}
+	if projected["issue_number"] != int64(42) {
+		t.Fatalf("issue_number = %v (%T)", projected["issue_number"], projected["issue_number"])
+	}
+	if projected["config_mode"] != true || projected[MetaKeyManagedConversationDetached] != true ||
+		projected[MetaKeyForkPRRequiresManualStart] != true {
+		t.Fatal("boolean list metadata was not retained")
+	}
+	workspace := projected["workspace"].(map[string]interface{})
+	if workspace["mode"] != "inherit_parent" || workspace["orphaned"] != true {
+		t.Fatalf("workspace = %v", workspace)
+	}
+	if _, ok := workspace["secret"]; ok {
+		t.Fatal("workspace extra key was retained")
+	}
+	initial := projected[MetaKeyWorkflowInitialSession].(map[string]interface{})
+	if initial["session_id"] != "session-1" || initial["agent_profile_id"] != "profile-1" {
+		t.Fatalf("workflow_initial_session = %v", initial)
+	}
+	route := projected[MetaKeyWorkflowSessionRoute].(map[string]interface{})
+	if route["operation_id"] != "operation-1" || route["destination_session_id"] != "session-2" {
+		t.Fatalf("workflow_session_route = %v", route)
+	}
+	if _, ok := route["target_kind"]; ok {
+		t.Fatal("route target_kind was retained")
+	}
+	digest := projected["initial_session_runtime_config_digest"]
+	if digest == nil {
+		t.Fatal("runtime config digest missing")
+	}
+	for _, key := range []string{
+		MetaKeyInitialSessionRuntimeConfig, "unknown_blob", "last_launch_error",
+	} {
+		if _, ok := projected[key]; ok {
+			t.Fatalf("excluded metadata key %q was retained", key)
+		}
+	}
+
+	reordered := map[string]interface{}{
+		MetaKeyInitialSessionRuntimeConfig: map[string]interface{}{
+			"effort": "high",
+			"model":  "one",
+		},
+	}
+	if got := ListTaskMetadata(reordered)["initial_session_runtime_config_digest"]; got != digest {
+		t.Fatalf("digest is not key-order deterministic: %v != %v", got, digest)
+	}
+}
+
+func TestListTaskMetadataDropsMalformedObjectsAndEmpty(t *testing.T) {
+	projected := ListTaskMetadata(map[string]interface{}{
+		"workspace":                                 map[string]interface{}{"mode": "bogus", "orphaned": "yes"},
+		MetaKeyWorkflowInitialSession:               map[string]interface{}{"session_id": 7},
+		MetaKeyWorkflowSessionRoute:                 "not-an-object",
+		"issue_number":                              math.NaN(),
+		MetaKeyInitialSessionRuntimeConfigProfileID: "profile",
+	})
+	if _, ok := projected["workspace"]; ok {
+		t.Fatal("malformed workspace object was retained")
+	}
+	if _, ok := projected[MetaKeyWorkflowInitialSession]; ok {
+		t.Fatal("malformed initial session object was retained")
+	}
+	if _, ok := projected[MetaKeyWorkflowSessionRoute]; ok {
+		t.Fatal("malformed route object was retained")
+	}
+	if _, ok := projected["issue_number"]; ok {
+		t.Fatal("NaN issue_number was retained")
+	}
+	if len(projected) != 1 {
+		t.Fatalf("projected = %v, want only the valid profile id", projected)
 	}
 }

@@ -962,6 +962,8 @@
   "loadingConversation": "A carregar a conversa...",
   "updatingConversation": "A atualizar a conversa…",
   "loadingDependencies": "A carregar dependências...",
+  "loadingFullTaskDetails": "A carregar os detalhes completos da tarefa...",
+  "failedToLoadFullTaskDetails": "Não foi possível carregar os detalhes completos da tarefa.",
   "loadingEditor": "A carregar o editor...",
   "loadingFile": "A carregar o ficheiro...",
   "loadingFiles": "A carregar os ficheiros...",

@@ -1,6 +1,6 @@
 "use client";
 
-/* eslint-disable max-lines -- the setup module owns the task dialog's complete hook and submit wiring. */
+/* eslint-disable max-lines, max-lines-per-function -- the setup module owns the task dialog's complete hook and submit wiring. */
 
 import { executorProfileAvailable } from "@/lib/auth/executor-ownership";
 import { FormEvent, useCallback } from "react";
@@ -40,6 +40,7 @@ import { listRepositoryBranchPolicies } from "@/lib/api";
 import { useTaskCreateDialogMCPSetup } from "@/components/task-create-dialog-mcp";
 import { useMCPSelectionEditor } from "@/hooks/domains/workspace/use-mcp-selection-editor";
 import { useTaskEditDialogDependencies } from "@/hooks/domains/task/use-task-edit-dialog-dependencies";
+import { useEditTaskFullHydration } from "@/hooks/domains/task/use-edit-task-full-hydration";
 import {
   buildWorkflowAgentOverrideValidation,
   type WorkflowAgentOverrideValidation,
@@ -152,6 +153,8 @@ type SubmitWiringArgs = {
   isCreateMode: boolean;
   autoTitle: boolean;
   editDependencies: ReturnType<typeof useTaskEditDialogDependencies>;
+  editCanonicalReady: boolean;
+  canonicalInitialDescription: string;
   refreshBranchPolicies: () => Promise<void>;
   preserveQueuedLastUsedOnClose: () => void;
   workflowAgentOverridesBlockedReason?: string;
@@ -181,6 +184,8 @@ function useSubmitHandlersWiring({
   isCreateMode,
   autoTitle,
   editDependencies,
+  editCanonicalReady,
+  canonicalInitialDescription,
   refreshBranchPolicies,
   preserveQueuedLastUsedOnClose,
   workflowAgentOverridesBlockedReason,
@@ -257,6 +262,8 @@ function useSubmitHandlersWiring({
     blockedBy: fs.blockedBy,
     relatedTaskIds: fs.relatedTaskIds,
     editDependencies,
+    editCanonicalReady,
+    canonicalInitialDescription,
     mcpServerIds: fs.mcpServerIds,
     builtinMCPPreferences: fs.builtinMCPPreferences,
     mcpServerIdsDirty: fs.mcpServerIdsDirty,
@@ -506,7 +513,7 @@ function resolveInitialWorkspaceLayoutForDialog(
   };
 }
 
-// eslint-disable-next-line max-lines-per-function -- the setup hook preserves one ordered wiring boundary for the dialog.
+// eslint-disable-next-line complexity, max-lines-per-function -- the setup hook preserves one ordered wiring boundary for the dialog.
 export function useTaskCreateDialogSetup(
   props: TaskCreateDialogProps,
   options: { preserveQueuedLastUsedOnClose?: () => void } = {},
@@ -534,6 +541,42 @@ export function useTaskCreateDialogSetup(
     resolvedProps.lockedFields?.workflow === true,
   );
   const editDependencies = useEditDialogDependencies(resolvedProps, isEditMode);
+  const editHydration = useEditTaskFullHydration({
+    open,
+    mode,
+    taskId: editingTask?.id ?? null,
+    projection: editingTask?.projection,
+    workspaceId,
+    onHydrated: (task) => {
+      if (fs.taskName === (editingTask?.title ?? "")) {
+        fs.setTaskName(task.title);
+        fs.setHasTitle(task.title.trim().length > 0);
+      }
+      const currentDescription = fs.descriptionInputRef.current?.getValue() ?? "";
+      if (currentDescription === (editingTask?.description ?? "")) {
+        const description = task.description ?? "";
+        fs.descriptionInputRef.current?.setValue(description);
+        fs.setHasDescription(description.trim().length > 0);
+      }
+      if (!fs.repositoriesDirty && task.repositories && task.repositories.length > 0) {
+        fs.setRepositories(
+          task.repositories.map((repository, index) => ({
+            key: fs.repositories[index]?.key ?? `row-${index}`,
+            repositoryId: repository.repository_id,
+            branch:
+              repository.branch_policy_base_branch ??
+              repository.base_branch ??
+              repository.checkout_branch ??
+              "",
+            baseBranch: repository.base_branch,
+            branchPolicyId: repository.branch_policy_id,
+          })),
+        );
+      }
+    },
+  });
+  const canonicalInitialDescription =
+    editHydration.task?.description ?? editingTask?.description ?? "";
   const sessionRepoName = useSessionRepoName(isSessionMode);
   const data = useDialogSetupData(resolvedProps, fs);
   const {
@@ -566,6 +609,8 @@ export function useTaskCreateDialogSetup(
     isCreateMode,
     autoTitle,
     editDependencies,
+    editCanonicalReady: editHydration.editCanonicalReady,
+    canonicalInitialDescription,
     refreshBranchPolicies,
     preserveQueuedLastUsedOnClose: options.preserveQueuedLastUsedOnClose ?? (() => undefined),
     workflowAgentOverridesBlockedReason,
@@ -575,7 +620,10 @@ export function useTaskCreateDialogSetup(
   const recoveryBlocksSubmit = isRecoverySubmitBlocked(submitHandlers.recovery?.receipt);
   const { guardedHandleSubmit, handleKeyDown } = useDialogSubmitShortcut(
     submitHandlers.handleSubmit,
-    resolvedProps.submitBlockedReason ??
+    (!editHydration.editCanonicalReady && isEditMode
+      ? t("task:loadingFullTaskDetails")
+      : undefined) ??
+      resolvedProps.submitBlockedReason ??
       savedBaseSubmitBlockedReason ??
       workflowAgentOverridesBlockedReason ??
       data.executorOwnershipBlockedReason,
@@ -612,6 +660,9 @@ export function useTaskCreateDialogSetup(
     handleJiraImport,
     handleLinearImport,
     editDependencies,
+    editHydration,
+    editCanonicalReady: editHydration.editCanonicalReady,
+    canonicalInitialDescription,
     savedBaseSubmitBlockedReason,
     workflowAgentOverrideValidation,
     mcpDefinitions: mcp.definitions,

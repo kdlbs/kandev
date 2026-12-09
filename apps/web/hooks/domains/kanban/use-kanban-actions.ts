@@ -7,6 +7,7 @@ import { useTaskCRUD } from "@/hooks/use-task-crud";
 import type { Task as BackendTask } from "@/lib/types/http";
 import type { KanbanState, WorkspaceState, WorkflowsState } from "@/lib/state/slices";
 import { linkToTaskOverview } from "@/lib/links";
+import { toKanbanTask } from "@/lib/kanban/map-task";
 
 type UseKanbanActionsOptions = {
   workspaceState: WorkspaceState;
@@ -58,6 +59,7 @@ function hydrateCreatedTask(
             workflowStepId: task.workflow_step_id,
             title: task.title,
             description: task.description ?? undefined,
+            projection: "full",
             position: task.position ?? 0,
             state: task.state,
             repositoryId: repoId,
@@ -77,6 +79,7 @@ export function hydrateEditedTask(
   task: BackendTask,
   currentKanban: KanbanState,
 ) {
+  const canonical = toKanbanTask(task, { defaultProjection: "full" });
   store.getState().hydrate({
     kanban: {
       ...currentKanban,
@@ -86,12 +89,15 @@ export function hydrateEditedTask(
               ...item,
               title: task.title,
               description: task.description ?? undefined,
+              projection: "full",
+              descriptionTruncated: false,
               repositoryId: task.repositories?.[0]?.repository_id ?? item.repositoryId,
             }
           : item,
       ),
     },
   });
+  store.getState().retainTaskOverviews("edit", [canonical]);
 }
 
 export function useKanbanActions({ workspaceState, workflowsState }: UseKanbanActionsOptions) {

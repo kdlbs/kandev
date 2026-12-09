@@ -70,8 +70,8 @@ func TestHandlerInjectsBootPayloadForSPARoutes(t *testing.T) {
 	if !strings.Contains(body, `"taskId":"task-1"`) {
 		t.Fatalf("body missing task route params: %s", body)
 	}
-	if got := resp.Header().Get("Cache-Control"); got != "no-store" {
-		t.Fatalf("Cache-Control = %q, want no-store", got)
+	if got := resp.Header().Get("Cache-Control"); got != "no-store, no-transform" {
+		t.Fatalf("Cache-Control = %q, want no-store, no-transform", got)
 	}
 }
 

@@ -110,6 +110,14 @@ export type KanbanState = {
     /** Card identifier (e.g. "KAN-42"); shown in place of the title where the UI calls for it. */
     identifier?: string;
     description?: string;
+    /**
+     * Record completeness: "full" only from a confirmed canonical read,
+     * "summary" from a bounded list projection, and "partial" from an
+     * event-only WebSocket stub.
+     */
+    projection?: "full" | "summary" | "partial";
+    /** True when a summary description was truncated at the 512-rune cap. */
+    descriptionTruncated?: boolean;
     flagNote?: string;
     autopilot?: boolean;
     priority?: TaskPriority;

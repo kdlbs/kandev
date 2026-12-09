@@ -111,7 +111,9 @@ export async function loadSidebarFallbackTasks(
     );
     return {
       tasks: response.entries.flatMap((entry) =>
-        entry.kind === "task" && entry.task ? [toKanbanTask(entry.task)] : [],
+        entry.kind === "task" && entry.task
+          ? [toKanbanTask(entry.task, { defaultProjection: "full" })]
+          : [],
       ),
       hasNext: response.has_next,
     };

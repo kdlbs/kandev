@@ -202,5 +202,6 @@ export function buildDialogFooterProps(
       workflowAgentOverridesBlockedReason ??
       setup.executorOwnershipBlockedReason,
     editDependenciesReady: setup.isEditMode ? setup.editDependencies.ready : undefined,
+    editCanonicalReady: setup.isEditMode ? setup.editCanonicalReady : undefined,
   };
 }

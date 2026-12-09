@@ -31,5 +31,9 @@ export function taskOverviewPatch(source: TaskLike): TaskOverviewPatch {
   // Permission projections fail closed when an older publisher omits them.
   patch.runnerEditable = mapped.runnerEditable;
   patch.runnerIneligibleReason = mapped.runnerIneligibleReason;
+  // Event payloads always carry provenance: an omitted wire projection is an
+  // unconfirmed partial stub, never an unchanged timestamp to preserve.
+  patch.projection = mapped.projection;
+  if (mapped.descriptionTruncated) patch.descriptionTruncated = true;
   return patch;
 }

@@ -961,6 +961,8 @@
   "loadingConversation": "正在加载对话…",
   "updatingConversation": "正在更新对话…",
   "loadingDependencies": "正在加载依赖关系…",
+  "loadingFullTaskDetails": "正在加载任务完整详情...",
+  "failedToLoadFullTaskDetails": "无法加载任务完整详情。",
   "loadingEditor": "正在加载编辑器…",
   "loadingFile": "正在加载文件…",
   "loadingFiles": "正在加载文件…",
