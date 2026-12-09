@@ -49,8 +49,9 @@ const (
 	// whose automation run closed before dispatch: nothing was launched.
 	ceilingReplayRunClosed
 	// ceilingReplayPermanentlyFailed means the launch failed for a reason a
-	// later pass cannot fix (its built command failed validation): the record
-	// is dropped so the sweep does not leave a failed session per retry.
+	// later pass cannot fix (its built command failed validation, or its
+	// session already left the CREATED state the record requires): the record is
+	// dropped so the sweep does not leave a failed session per retry.
 	ceilingReplayPermanentlyFailed
 )
 
@@ -881,6 +882,17 @@ func (s *Service) replayCeilingLaunchStartCreated(ctx context.Context, task *mod
 		stringField(payload, "prompt_reference_context"),
 		options,
 	)
+	// A record pinned to CREATED can only start a session that has never run.
+	// A session never re-enters CREATED, so once another path has moved it on,
+	// no later sweep can admit the record; retrying would fail on every pass
+	// and keep the task's single deferral slot occupied. Drop it instead.
+	// Other pins (for example WAITING_FOR_INPUT) can be reached again, so
+	// their mismatches keep the retry.
+	if options.requiredSessionState != nil &&
+		*options.requiredSessionState == models.TaskSessionStateCreated &&
+		errors.Is(err, executor.ErrSessionStateChangedBeforeStart) {
+		return ceilingReplayPermanentlyFailedResult(err, "session left the CREATED state its record requires")
+	}
 	return ceilingReplayResultFromExecution(execution, err)
 }
 
