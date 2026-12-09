@@ -6,12 +6,78 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
 
+	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
+
+type changelogInstallationProvider struct{ client Client }
+
+func (p changelogInstallationProvider) ResolveInstallation(context.Context, *WorkspaceConnection, ResolveCredentialRequest) (*ResolvedCredential, error) {
+	return &ResolvedCredential{
+		Client: p.client, Capabilities: allTokenCapabilities(),
+		Principal: AuthPrincipal{Kind: AuthPrincipalApp, Source: ConnectionSourceGitHubAppInstallation},
+	}, nil
+}
+
+func TestPRChangelogHTTPUsesPersonalCredential(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	client := NewMockClient()
+	automation := NewMockClient()
+	automation.AddRepos("acme", []GitHubRepo{{FullName: "acme/widget"}})
+	head := strings.Repeat("a", 40)
+	fragmentPath := ".changelog/pr-42.json"
+	client.AddPR(&PR{Number: 42, State: "open", RepoOwner: "acme", RepoName: "widget", HeadBranch: "feature", HeadSHA: head})
+	client.SeedRepoFile("acme", "widget", "", ".github/pr-changelog", []byte("1\n"))
+	client.SeedRepoFile("acme", "widget", "", fragmentPath, []byte(`{"schemaVersion":2,"summary":"Original"}`))
+	client.AddPRFiles("acme", "widget", 42, []PRFile{{Filename: fragmentPath, Status: prChangelogAddedFile}})
+	installationID := int64(42)
+	connections := &fakeConnectionReader{
+		workspaces: map[string]*WorkspaceConnection{
+			"ws": {WorkspaceID: "ws", Source: ConnectionSourceGitHubAppInstallation, InstallationID: &installationID, AppRegistrationID: "app", Status: ConnectionStatusActive, CredentialGeneration: 1},
+		},
+		users: map[string]*UserConnection{},
+	}
+	svc := NewService(nil, AuthMethodNone, nil, nil, nil, testLogger(t))
+	t.Cleanup(svc.Stop)
+	svc.resolver = NewCredentialResolver(connections, nil)
+	svc.resolver.SetUserProvider(fixedUserCredentialProvider{client: client})
+	svc.resolver.SetInstallationProvider(changelogInstallationProvider{client: automation})
+	router := gin.New()
+	NewController(svc, testLogger(t)).RegisterHTTPRoutes(router)
+	const endpoint = "/api/v1/github/prs/acme/widget/42/changelog?workspace_id=ws"
+	put := func(expectedHead, fragment string, status int) *httptest.ResponseRecorder {
+		t.Helper()
+		body := fmt.Sprintf(`{"expected_head":%q,"fragment":%s}`, expectedHead, fragment)
+		req := httptest.NewRequest(http.MethodPut, endpoint, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, req)
+		require.Equal(t, status, response.Code, response.Body.String())
+		return response
+	}
+	const entry = `{"schemaVersion":2,"summary":"Updated"}`
+	put("invalid", entry, http.StatusBadRequest)
+	put(head, entry, http.StatusForbidden)
+	connections.users["ws:"+defaultGitHubUserID] = &UserConnection{
+		WorkspaceID: "ws", UserID: defaultGitHubUserID, AppRegistrationID: "app", Login: "octocat",
+		Status: ConnectionStatusActive, CredentialGeneration: 1,
+	}
+	updated := put(head, entry, http.StatusOK)
+	var view PRChangelogView
+	require.NoError(t, json.Unmarshal(updated.Body.Bytes(), &view))
+	require.NotEqual(t, head, view.Head)
+	require.NotNil(t, view.Fragment)
+	require.Equal(t, "Updated", view.Fragment.Summary)
+	put(head, entry, http.StatusConflict)
+	removed := put(view.Head, "null", http.StatusOK)
+	require.Contains(t, removed.Body.String(), `"fragment":null`)
+}
 
 func TestPRChangelogSharedFormat(t *testing.T) {
 	raw, err := os.ReadFile("../../../../scripts/release/fixtures/pr-changelog.json")

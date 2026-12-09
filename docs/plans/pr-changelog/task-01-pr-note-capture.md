@@ -34,3 +34,9 @@ fixture GitHub provider commits the entry with the expected head. The
 browser reopens it and the fixture Stable release carries its release link.
 The validation fixtures cover omitted entries, wrong PR ownership, invalid
 categories, and stale or uncertain writes.
+
+Run the backend tests from `apps/backend` with `go test ./internal/github
+-run PRChangelog`. Run the shared format checks from the repository root with
+`node --test scripts/release/pr-changelog-validation.test.mjs`. The desktop
+and phone `pr-changelog` Playwright specs use the managed `pnpm e2e:run` runner
+from `apps/web`.

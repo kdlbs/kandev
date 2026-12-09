@@ -6,7 +6,7 @@ import test from "node:test";
 import {
   composer,
   fixtureRepository,
-} from "../../../scripts/release/fixtures/pr-changelog-repository.mjs";
+} from "./fixtures/pr-changelog-repository.mjs";
 
 test("the signed-tag publication selector and both in-app generators share the same body", (t) => {
   const fixture = fixtureRepository(t);
@@ -47,7 +47,7 @@ test("the signed-tag publication selector and both in-app generators share the s
   execFileSync(
     process.execPath,
     [
-      new URL("../../../scripts/release/existing-release.mjs", import.meta.url).pathname,
+      new URL("./existing-release.mjs", import.meta.url).pathname,
       "verify-source",
       "--tag",
       "v1.0.1",
@@ -63,12 +63,12 @@ test("the signed-tag publication selector and both in-app generators share the s
   const web = join(fixture.cwd, "apps/web");
   mkdirSync(join(web, "scripts"), { recursive: true });
   copyFileSync(
-    new URL("./changelog-section.mjs", import.meta.url),
+    new URL("../../apps/web/scripts/changelog-section.mjs", import.meta.url),
     join(web, "scripts", "changelog-section.mjs"),
   );
   for (const script of ["generate-release-notes.mjs", "generate-changelog.mjs"]) {
     const target = join(web, "scripts", script);
-    copyFileSync(new URL(script, import.meta.url), target);
+    copyFileSync(new URL(`../../apps/web/scripts/${script}`, import.meta.url), target);
     execFileSync(process.execPath, [target], { cwd: web, env, stdio: "pipe" });
   }
   const read = (name) => JSON.parse(readFileSync(join(web, "generated", name), "utf8"));
@@ -79,4 +79,19 @@ test("the signed-tag publication selector and both in-app generators share the s
   assert.equal(read("changelog.json")[0].commits, commits);
   assert.equal([...body.matchAll(/\/pull\/42\)/g)].length, 1);
   assert.match(body, /Reconnects remote agents/);
+
+  const encoded = Buffer.from("- A commit-only release").toString("base64");
+  fixture.write(
+    "CHANGELOG.md",
+    `# Changelog\n\n## 1.0.2\n\n<!-- kandev-stable-notes:v1 -->\n<!-- kandev-commits:${encoded} -->\n\n## 1.0.1\n\n${body}`,
+  );
+  execFileSync(process.execPath, [join(web, "scripts", "generate-release-notes.mjs")], {
+    cwd: web,
+    env: { ...env, KANDEV_VERSION: "v1.0.3" },
+    stdio: "pipe",
+  });
+  const fallback = read("release-notes.json");
+  assert.equal(fallback.version, "1.0.2");
+  assert.equal(fallback.notes, "");
+  assert.match(fallback.commits, /A commit-only release/);
 });

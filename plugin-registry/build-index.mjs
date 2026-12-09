@@ -27,6 +27,7 @@
 
 import fs from "node:fs/promises";
 import { pluginChangelogReleases } from "./plugin-changelog.mjs";
+import { pluginChangelogBytes } from "../scripts/release/pr-changelog-format.mjs";
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import os from "node:os";
@@ -585,7 +586,7 @@ async function readPluginChangelog(
   )
     return [];
   try {
-    const bytes = await fetchBytes(expectedURL, 2 * 1024 * 1024);
+    const bytes = await fetchBytes(expectedURL, pluginChangelogBytes);
     const notes = pluginChangelogReleases(
       JSON.parse(bytes.toString("utf8")),
       id,

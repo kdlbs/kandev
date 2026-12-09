@@ -990,11 +990,15 @@ Use the PR number in the base repository, including when you work in a fork.
 
 Omit `category` for an ordinary entry. Omit the file when the PR has no
 user-facing entry. Repository maintainers can enable the pane by committing
-`.github/pr-changelog` with the value `1` to the default branch. The trusted
-PR check validates the committed entry and reports the result on its head.
+`.github/pr-changelog` with the value `1` to the default branch. In Kandev's
+repository, the trusted PR check validates entries when the marker is present
+in the PR's base commit. Other repositories must configure their own PR check.
 
 
 ### GitHub PR automation
+
+<details>
+<summary>GitHub PR automation controls</summary>
 
 The PR panel has two action controls:
 

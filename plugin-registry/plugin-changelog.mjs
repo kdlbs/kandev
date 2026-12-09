@@ -1,4 +1,8 @@
-import { mediaURLPattern } from "../scripts/release/pr-changelog-format.mjs";
+import {
+  mediaURLPattern,
+  pluginChangelogEntryLimit,
+  pluginChangelogReleaseLimit,
+} from "../scripts/release/pr-changelog-format.mjs";
 
 const versionPattern = /^\d+\.\d+\.\d+$/;
 const note = (value) =>
@@ -41,7 +45,7 @@ export function pluginChangelogReleases(
     raw.repository !== repo ||
     raw.version !== version ||
     !Array.isArray(raw.releases) ||
-    raw.releases.length > 12
+    raw.releases.length > pluginChangelogReleaseLimit
   )
     return [];
   const seen = new Set();
@@ -65,7 +69,7 @@ export function pluginChangelogReleases(
       ) ||
       !Array.isArray(entries) ||
       !entries.length ||
-      entries.length > 1000 ||
+      entries.length > pluginChangelogEntryLimit ||
       !entries.every(validEntry) ||
       new Set(entries.map((entry) => entry.pr)).size !== entries.length
     )

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PRChangelog } from "./pr-changelog";
 import type { TaskPR } from "@/lib/types/github";
@@ -14,6 +14,9 @@ vi.mock("@/lib/api/domains/github-pr-changelog-api", async (importOriginal) => (
   getPRChangelog: vi.fn(),
   putPRChangelog: vi.fn(),
 }));
+
+const ENTRY_LABEL = "Changelog entry";
+const SAVE_LABEL = "Save to PR";
 
 const taskPR = {
   owner: "acme",
@@ -36,8 +39,8 @@ function mount() {
 async function editNote() {
   mount();
   fireEvent.click(await screen.findByRole("button", { name: "Edit notes" }));
-  fireEvent.change(screen.getByLabelText("Changelog entry"), { target: { value: "My draft" } });
-  fireEvent.click(screen.getByRole("button", { name: "Save to PR" }));
+  fireEvent.change(screen.getByLabelText(ENTRY_LABEL), { target: { value: "My draft" } });
+  fireEvent.click(screen.getByRole("button", { name: SAVE_LABEL }));
 }
 
 afterEach(() => {
@@ -64,13 +67,13 @@ describe("PR changelog editor", () => {
 
     await editNote();
     expect((await screen.findByRole("alert")).textContent).toContain("The PR changed");
-    expect((screen.getByLabelText("Changelog entry") as HTMLInputElement).value).toBe("My draft");
-    expect((screen.getByRole("button", { name: "Save to PR" }) as HTMLButtonElement).disabled).toBe(
+    expect((screen.getByLabelText(ENTRY_LABEL) as HTMLInputElement).value).toBe("My draft");
+    expect((screen.getByRole("button", { name: SAVE_LABEL }) as HTMLButtonElement).disabled).toBe(
       true,
     );
     fireEvent.click(screen.getByRole("button", { name: "Refresh PR changelog" }));
-    const save = await screen.findByRole("button", { name: "Save to PR" });
-    await screen.findByRole("textbox", { name: "Changelog entry" });
+    const save = await screen.findByRole("button", { name: SAVE_LABEL });
+    await screen.findByRole("textbox", { name: ENTRY_LABEL });
     await vi.waitFor(() => expect((save as HTMLButtonElement).disabled).toBe(false));
     expect(putPRChangelog).toHaveBeenCalledTimes(1);
     fireEvent.click(save);
@@ -96,6 +99,41 @@ describe("PR changelog editor", () => {
     expect(await screen.findByText("My draft")).toBeTruthy();
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(putPRChangelog).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps saves disabled during a concurrent head update and ignores its stale read", async () => {
+    const pendingRead = Promise.withResolvers<PRChangelogView>();
+    const pendingWrite = Promise.withResolvers<PRChangelogView>();
+    vi.mocked(getPRChangelog)
+      .mockResolvedValueOnce(original)
+      .mockReturnValueOnce(pendingRead.promise);
+    vi.mocked(putPRChangelog).mockReturnValueOnce(pendingWrite.promise);
+    const { rerender } = render(
+      <PRChangelog workspaceId="workspace" taskPR={taskPR} onBack={vi.fn()} />,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Edit notes" }));
+    fireEvent.change(screen.getByLabelText(ENTRY_LABEL), { target: { value: "Saved note" } });
+    fireEvent.click(screen.getByRole("button", { name: SAVE_LABEL }));
+    rerender(
+      <PRChangelog
+        workspaceId="workspace"
+        taskPR={{ ...taskPR, head_sha: "other-head" }}
+        onBack={vi.fn()}
+      />,
+    );
+    const input = screen.getByLabelText(ENTRY_LABEL);
+    expect(input.closest("fieldset")?.disabled).toBe(true);
+    await act(async () =>
+      pendingWrite.resolve({
+        ...original,
+        head: "saved-head",
+        fragment: { schemaVersion: 2, summary: "Saved note" },
+      }),
+    );
+    await act(async () => pendingRead.resolve(original));
+    expect(await screen.findByText("Saved note")).toBeTruthy();
+    expect(screen.queryByText("First note")).toBeNull();
   });
 
   it("retries loading and displays read-only notes as text", async () => {

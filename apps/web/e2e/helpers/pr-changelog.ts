@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 import { expect, test } from "../fixtures/test-base";
 import { seedReviewThread } from "./review-thread-context";
 import { SessionPage } from "../pages/session-page";
@@ -124,8 +124,16 @@ export function testPRChangelog() {
     writeFileSync(join(dir, saved.path), JSON.stringify(saved.fragment));
     git("add", saved.path);
     git("commit", "-m", "docs: update PR changelog");
-    await pane.getByRole("button", { name: "Back to PR" }).click();
-    await testPage.getByTestId("pr-changelog-open").click();
+    await testPage.reload();
+    const changelogButton = testPage.getByTestId("pr-changelog-open");
+    const reviewButton = isMobile
+      ? testPage.getByRole("button", { name: "Review", exact: true })
+      : session.prTopbarButton();
+    await expect(changelogButton.or(reviewButton).filter({ visible: true }).first()).toBeVisible();
+    if (!(await changelogButton.isVisible())) {
+      await reviewButton.click();
+    }
+    await changelogButton.click();
     await expect(pane.getByText("Reconnects remote agents.", { exact: true })).toBeVisible();
     await expect(pane.getByText("Breaking change", { exact: true })).toBeVisible();
     await expect(pane.getByRole("img", { name: "Settings screen" })).toHaveAttribute(
@@ -149,7 +157,14 @@ export function testPRChangelog() {
     const notes = execFileSync(
       process.execPath,
       [join(root, "scripts/release/pr-changelog.mjs"), "compose", "v1.0.1", "v1.0.0", "HEAD"],
-      { cwd: dir, encoding: "utf8" },
+      {
+        cwd: dir,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          PATH: [join(root, "apps/web/node_modules/.bin"), process.env.PATH].join(delimiter),
+        },
+      },
     );
     expect(notes.match(/\/pull\/821\)/g)).toHaveLength(1);
     expect(notes).toContain("**Breaking change** · Reconnects remote agents\\.");

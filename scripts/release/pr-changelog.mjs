@@ -2,7 +2,12 @@ import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { fragmentPattern } from "./pr-changelog-format.mjs";
+import {
+  fragmentPattern,
+  pluginChangelogBytes,
+  pluginChangelogEntryLimit,
+  pluginChangelogReleaseLimit,
+} from "./pr-changelog-format.mjs";
 import {
   changedFiles,
   commitSHA,
@@ -10,8 +15,7 @@ import {
   git,
   readAddedFragment,
   validatePR,
-  exactRevert,
-  revertReference,
+  exactRevertReference,
   withTempDirectory,
 } from "./pr-changelog-git.mjs";
 
@@ -39,14 +43,10 @@ function collectFragments(commits) {
   }
 
   const withdrawn = new Set();
-  for (const [sha, { parents }] of changes) {
-    if (parents.length !== 1) continue;
-    const original = revertReference(sha);
-    if (
-      changes.get(original)?.parents.length === 1 &&
-      commits.indexOf(original) < commits.indexOf(sha) &&
-      exactRevert(original, parents[0], sha)
-    ) {
+  for (const [sha, { parents }] of [...changes].reverse()) {
+    if (parents.length !== 1 || withdrawn.has(sha)) continue;
+    const original = exactRevertReference(parents[0], sha);
+    if (original) {
       withdrawn.add(original);
       withdrawn.add(sha);
     }
@@ -63,7 +63,6 @@ function collectFragments(commits) {
       if (
         parents.length !== 1 ||
         !number ||
-        [...subject.matchAll(/\(#[0-9]+\)/g)].length !== 1 ||
         fragments.length !== 1 ||
         fragmentPattern.exec(change.path)?.[1] !== number ||
         usedPRs.has(number)
@@ -80,7 +79,7 @@ function collectFragments(commits) {
       );
     }
   }
-  return { notes, withdrawn };
+  return { notes };
 }
 
 export function enrichEntries(entries, notes, releaseURL) {
@@ -276,35 +275,46 @@ export function pluginChangelog(pluginID, repository, tag, publishedTags) {
     const commit = commitSHA(`refs/tags/${previous}`);
     if (!releasesByCommit.has(commit)) releasesByCommit.set(commit, previous);
   }
-  const releases = [];
-  let start = 0;
-  for (let i = 1; i <= commits.length && releases.length < 12; i++) {
-    if (i !== commits.length && !releasesByCommit.has(commits[i])) continue;
-    const releaseTag = releasesByCommit.get(commits[start]);
-    const { notes } = collectFragments(commits.slice(start, i).toReversed());
-    if (notes.size)
-      releases.push({
-        version: releaseTag.replace(/^v/, ""),
-        date: git("show", "-s", "--format=%cs", commits[start]).trim(),
-        release_url: `https://github.com/${repository}/releases/tag/${releaseTag}`,
-        entries: [...notes.values()]
-          .reverse()
-          .map(({ number, summary, media, category }) => ({
-            pr: Number(number),
-            summary,
-            ...(media ? { media } : {}),
-            ...(category ? { category } : {}),
-          })),
-      });
-    start = i;
-  }
-  return {
+  const document = {
     schema_version: 1,
     plugin_id: pluginID,
     repository,
     version: tag.replace(/^v/, ""),
-    releases,
+    releases: [],
   };
+  const { releases } = document;
+  let bytes = Buffer.byteLength(JSON.stringify(document)) + 1;
+  let start = 0;
+  for (let i = 1; i <= commits.length && releases.length < pluginChangelogReleaseLimit; i++) {
+    if (i !== commits.length && !releasesByCommit.has(commits[i])) continue;
+    const releaseTag = releasesByCommit.get(commits[start]);
+    const { notes } = collectFragments(commits.slice(start, i).toReversed());
+    if (notes.size) {
+      const release = {
+        version: releaseTag.replace(/^v/, ""),
+        date: git("show", "-s", "--format=%cs", commits[start]).trim(),
+        release_url: `https://github.com/${repository}/releases/tag/${releaseTag}`,
+        entries: [],
+      };
+      bytes += Buffer.byteLength(JSON.stringify(release)) + Number(releases.length > 0);
+      for (const { number, summary, media, category } of [...notes.values()].reverse()) {
+        if (release.entries.length === pluginChangelogEntryLimit) break;
+        const entry = {
+          pr: Number(number),
+          summary,
+          ...(media ? { media } : {}),
+          ...(category ? { category } : {}),
+        };
+        bytes += Buffer.byteLength(JSON.stringify(entry)) + Number(release.entries.length > 0);
+        if (bytes > pluginChangelogBytes) break;
+        release.entries.push(entry);
+      }
+      if (release.entries.length) releases.push(release);
+      if (bytes > pluginChangelogBytes) break;
+    }
+    start = i;
+  }
+  return document;
 }
 
 function main([command, ...args]) {
@@ -317,8 +327,6 @@ function main([command, ...args]) {
           ...args,
           process.env.PLUGIN_PUBLISHED_TAGS?.split("\n"),
         ),
-        null,
-        2,
       ) + "\n",
     );
   else if (command === "validate" && args.length === 3) validatePR(...args);

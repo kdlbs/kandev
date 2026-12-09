@@ -36,3 +36,14 @@ the upgrade. They remain visible as installed v1.1.0 afterward. The desktop
 fixture verifies What's New and the commit view for an older host release.
 GitHub writes and marketplace responses use local stubs. The package
 installation uses the normal Kandev API.
+
+Release fixture tests cover full reverts of published changes and reverts
+that restore an entry before publication. Browser fixtures check that plugin
+entries link to both the published release and the originating pull request.
+
+From the repository root, run `node --test scripts/release/pr-changelog.test.mjs
+scripts/release/user-changelog.test.mjs scripts/release/pr-changelog-consumers.test.mjs
+plugin-registry/*.test.mjs` with `git-cliff` and `gpg` on `PATH`. The release
+contract uses `python3 .github/scripts/release-workflow-contract_test.py`.
+The specification and diff checks use `python3 scripts/lint-spec-files.py --all`
+and `git diff --check`.

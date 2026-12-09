@@ -75,12 +75,19 @@ func (m *mockChangelogExecutor) response(query string, vars map[string]any, key 
 }
 
 func (m *mockChangelogExecutor) file(repo repoKey, ref, path string) []byte {
+	var fallback []byte
 	for _, entry := range m.client.repoFiles[repo] {
-		if entry.Path == path && (entry.Ref == ref || entry.Ref == "") {
+		if entry.Path != path {
+			continue
+		}
+		if entry.Ref == ref {
 			return entry.Content
 		}
+		if entry.Ref == "" {
+			fallback = entry.Content
+		}
 	}
-	return nil
+	return fallback
 }
 
 func mockChangelogObject(query, path string, content []byte) any {
@@ -107,14 +114,16 @@ func (m *mockChangelogExecutor) commit(query string, vars map[string]any, key pr
 	}
 	digest := sha256.Sum256([]byte(pr.HeadSHA + query))
 	sha := hex.EncodeToString(digest[:20])
+	var content []byte
 	if query == prChangelogAdd {
 		encoded, _ := vars[changelogVarContents].(string)
-		content, err := base64.StdEncoding.DecodeString(encoded)
+		var err error
+		content, err = base64.StdEncoding.DecodeString(encoded)
 		if err != nil {
 			return nil, err
 		}
-		m.client.repoFiles[repo] = append(m.client.repoFiles[repo], repoFileEntry{Ref: sha, Path: path, Content: content})
 	}
+	m.client.repoFiles[repo] = append(m.client.repoFiles[repo], repoFileEntry{Ref: sha, Path: path, Content: content})
 	files := make([]PRFile, 0, len(m.client.files[key])+1)
 	for _, f := range m.client.files[key] {
 		if f.Filename != path {

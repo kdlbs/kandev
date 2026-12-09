@@ -59,7 +59,8 @@ def parse_notes(notes: str, repository: str) -> dict[str, list[Entry]]:
         elif category and raw[category] and line.startswith(('  ', '\t')) and line.strip():
             raw[category][-1][1].append(line.strip().removeprefix('- ').strip())
     composed = '<!-- kandev-stable-notes:v1 -->' in notes.splitlines()
-    return {name: [_with_details(_entry(title, repository), details, composed)
+    return {name: [_with_details(_entry(title, repository), details, composed) if composed
+                   else _entry(' '.join([title, *details]), repository)
                    for title, details in entries]
             for name, entries in raw.items() if entries}
 

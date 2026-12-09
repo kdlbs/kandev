@@ -69,7 +69,7 @@ export function withTempDirectory(run) {
   }
 }
 
-export function revertReference(commit) {
+function revertReference(commit) {
   const message = git("show", "-s", "--format=%B", commit);
   const refs = [
     ...message.matchAll(/^This reverts commit ([0-9a-f]{40})\.$/gm),
@@ -77,7 +77,7 @@ export function revertReference(commit) {
   return refs.length === 1 ? refs[0][1] : null;
 }
 
-export function exactRevert(original, parent, revert) {
+function exactRevert(original, parent, revert) {
   return withTempDirectory((dir) => {
     const env = { ...process.env, GIT_INDEX_FILE: join(dir, "index") };
     const patch = execFileSync(
@@ -108,32 +108,28 @@ export function exactRevert(original, parent, revert) {
   });
 }
 
-function isUnpublishedRevert(base, head) {
-  if (git("show", "-s", "--format=%P", head).trim() !== base) return false;
+export function exactRevertReference(parent, head) {
   const original = revertReference(head);
-  if (!original) return false;
-  const baseline = git("tag", "--merged", base, "--sort=-version:refname")
-    .split("\n")
-    .find((tag) => /^v\d+\.\d+(?:\.\d+)?$/.test(tag));
-  const history = git(
-    "rev-list",
-    "--first-parent",
-    baseline ? `${baseline}..${base}` : base,
-  );
-  return (
-    history.split("\n").includes(original) &&
-    git("show", "-s", "--format=%P", original).trim().split(" ").length === 1 &&
-    exactRevert(original, base, head)
-  );
+  if (!original) return null;
+  const history = git("rev-list", "--first-parent", parent).split("\n");
+  if (!history.includes(original)) return null;
+  if (!/^[0-9a-f]{40}$/.test(git("show", "-s", "--format=%P", original).trim()))
+    return null;
+  return exactRevert(original, parent, head) ? original : null;
 }
 
 export function validatePR(number, baseRef, headRef) {
   if (!/^[1-9][0-9]*$/.test(number)) throw new Error("invalid PR number");
   const base = commitSHA(baseRef);
   const head = commitSHA(headRef);
-  const files = changedFiles(git("merge-base", base, head).trim(), head);
-  const fragments = fragmentChanges(files);
-  if (!fragments.length || isUnpublishedRevert(base, head)) return;
+  const parent = git("merge-base", base, head).trim();
+  const fragments = fragmentChanges(changedFiles(parent, head));
+  if (!fragments.length) return;
+  if (
+    git("show", "-s", "--format=%P", head).trim() === parent &&
+    exactRevertReference(parent, head)
+  )
+    return;
   for (const change of fragments) {
     try {
       if (change.path !== `.changelog/pr-${number}.json`)

@@ -566,7 +566,6 @@ function PRDetailOverview({
       }}
       headerActions={
         <>
-          {action}
           <ApproveButton
             workspaceId={workspaceId}
             taskPR={taskPR}
@@ -574,6 +573,7 @@ function PRDetailOverview({
             onRefresh={refresh}
           />
           <PRMergeButton taskPR={taskPR} onMerged={refresh} />
+          {action}
         </>
       }
       notice={

@@ -41,4 +41,8 @@ test("permits PRs without an entry and checks ownership and immutability", (t) =
   assert.throws(() => validate("42", head, stale), /regular fragment addition/);
   fixture.git("revert", "--no-edit", stale);
   assert.doesNotThrow(() => validate("45", stale, "HEAD"));
+  fixture.git("tag", "v1.0.1", head);
+  const published = fixture.git("rev-parse", "HEAD");
+  fixture.git("revert", "--no-edit", head);
+  assert.doesNotThrow(() => validate("46", published, "HEAD"));
 });

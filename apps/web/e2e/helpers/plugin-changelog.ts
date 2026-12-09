@@ -19,10 +19,10 @@ function buildPluginUpdate(dir: string) {
   mkdirSync(dir, { recursive: true });
   execFileSync("tar", ["-xzf", PACKAGE_PATH, "-C", dir]);
   const manifest = join(dir, "manifest.yaml");
-  writeFileSync(
-    manifest,
-    readFileSync(manifest, "utf8").replace(/^version: "1\.0\.0"$/m, `version: "${nextVersion}"`),
-  );
+  const original = readFileSync(manifest, "utf8");
+  const updated = original.replace(/^version: (?:"1\.0\.0"|1\.0\.0)$/m, `version: ${nextVersion}`);
+  expect(updated).not.toBe(original);
+  writeFileSync(manifest, updated);
   const digest = createHash("sha256").update(readFileSync(manifest)).digest("hex");
   const checksums = join(dir, "checksums.txt");
   writeFileSync(
@@ -127,6 +127,8 @@ export function testPluginChangelog() {
       }
 
       await testPage.goto("/settings/changelog");
+      await testPage.getByTestId("changelog-page-2").press("Enter");
+      await expect(testPage).toHaveURL(/[?&]page=2/);
       const filter = testPage.getByLabel("Product");
       await expect(filter.locator(`[value="${PLUGIN_ID}"]`)).toBeAttached();
       await expect(testPage.locator('[data-testid^="host-changelog-"]').first()).toBeVisible();
@@ -136,9 +138,13 @@ export function testPluginChangelog() {
       await expect(entry.getByText("Available v1.1.0")).toBeVisible();
       await expect(entry.getByText("Breaking change", { exact: true })).toBeVisible();
       await expect(entry.getByText("Open Settings to migrate saved diagrams.")).toBeVisible();
-      await expect(entry.getByRole("link")).toHaveAttribute(
+      await expect(entry.getByRole("link", { name: "View on GitHub" })).toHaveAttribute(
         "href",
         `https://github.com/${repository}/releases/tag/v1.1.0`,
+      );
+      await expect(entry.getByRole("link", { name: "PR #10" })).toHaveAttribute(
+        "href",
+        `https://github.com/${repository}/pull/10`,
       );
       await expect(testPage.getByText("Warning", { exact: true })).toBeVisible();
       await expect(testPage.locator('[data-testid^="host-changelog-"]')).toHaveCount(0);
@@ -151,7 +157,8 @@ export function testPluginChangelog() {
           response.request().method() === "POST" && response.url().includes("/api/plugins/install"),
       );
       await uploadPackage(testPage, upgrade);
-      expect((await upload).ok()).toBe(true);
+      const response = await upload;
+      expect(response.ok(), await response.text()).toBe(true);
       installed = nextVersion;
       await testPage.goto(`/settings/changelog?product=${PLUGIN_ID}`);
       await expect(entry.getByText("Installed v1.1.0")).toBeVisible();

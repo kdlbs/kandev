@@ -4925,7 +4925,7 @@ plugin template's opt-in `recipes/file-viewer` example for read/disposal wiring.
 
 Commit a user-facing entry as `.changelog/pr-<number>.json` in the plugin PR.
 Use the base repository's PR number and squash merge with that number in the
-commit title. The entry uses format v2. See [Add an optional changelog entry](./sessions-and-review#add-an-optional-changelog-entry).
+commit title. The entry uses format v2. See [Add an optional changelog entry](sessions-and-review.md#add-an-optional-changelog-entry).
 
 Check out the plugin tag with full history in the plugin release workflow.
 Run `kdlbs/kandev/.github/actions/plugin-changelog@<reviewed-commit>` with

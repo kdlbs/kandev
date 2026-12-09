@@ -35,6 +35,9 @@ separate job reports the result on the validated PR head.
 
 Stable finds entries in the first-parent squash range after the prior
 Stable tag. It pairs each entry with its original PR and links the release.
+An exact revert can remove a fragment after publication without altering its
+historical release. If a change is restored before publication, its original
+entry returns to the release.
 Git-cliff supplies grouping and credits. The workflow preserves historical
 sections and publishes the committed section from the signed tag. The new section embeds a separate git-cliff commit list as encoded metadata. The web build exposes it independently. Legacy bodies serve as commit lists.
 

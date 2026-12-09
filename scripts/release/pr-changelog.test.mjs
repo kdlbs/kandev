@@ -97,6 +97,27 @@ test("rejects provenance and fragment changes unless a same-range revert fully w
   assert.throws(() => fixture.compose(), /matching squash PR provenance/);
 });
 
+test("keeps released history on revert and includes a feature restored before release", (t) => {
+  const fixture = fixtureRepository(t);
+  fixture.write("feature.ts", "feature\n");
+  fixture.fragment(42, { summary: "Open the feature in Settings." });
+  const feature = fixture.commit("feat: follow up on (#12) (#42)");
+  const publishedSectionBody = versionSection(fixture.compose(), "v1.0.1").body;
+  fixture.git("revert", "--no-edit", feature);
+  const revert = fixture.git("rev-parse", "HEAD");
+  fixture.git("revert", "--no-edit", revert);
+  assert.match(versionSection(fixture.compose(), "v1.0.1").body, /\/pull\/42\)/);
+
+  fixture.git("reset", "--hard", feature);
+  fixture.write("CHANGELOG.md", `# Changelog\n\n## 1.0.1\n\n${publishedSectionBody}\n`);
+  fixture.commit("release: publish 1.0.1");
+  fixture.git("tag", "v1.0.1");
+  fixture.git("revert", "--no-edit", feature);
+  const next = fixture.compose("v1.0.2", "v1.0.1");
+  assert.doesNotMatch(versionSection(next, "v1.0.2").body, /\/pull\/42\)/);
+  assert.equal(versionSection(next, "v1.0.1").body, publishedSectionBody);
+});
+
 test("preserves remote attribution and escapes public notes", (t) => {
   const fixture = fixtureRepository(t);
   fixture.write("new.ts", "fixture");

@@ -12,7 +12,9 @@ export function ChangelogSettings() {
   return (
     <div className="space-y-8">
       <div>
-        <h2 className="text-2xl font-bold">{t("common:changelog")}</h2>
+        <h2 data-testid="system-page-title" className="text-2xl font-bold">
+          {t("common:changelog")}
+        </h2>
         <p className="text-sm text-muted-foreground mt-1">
           {t("settings:changelogPageDescription")}
         </p>

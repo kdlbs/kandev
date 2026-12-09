@@ -12,9 +12,13 @@ export function PluginVersions({ plugin }: { plugin: PluginChangelog }) {
       className="flex flex-wrap gap-x-3 text-xs text-muted-foreground"
       data-testid="plugin-changelog-versions"
     >
-      <span>{t("changelogInstalledVersion", { version: plugin.installed })}</span>
+      <span>
+        {t("changelogInstalledVersion", { version: plugin.installed.replace(/^v/i, "") })}
+      </span>
       {plugin.available && (
-        <span>{t("changelogAvailableVersion", { version: plugin.available })}</span>
+        <span>
+          {t("changelogAvailableVersion", { version: plugin.available.replace(/^v/i, "") })}
+        </span>
       )}
     </p>
   );
@@ -28,6 +32,7 @@ export function PluginReleaseNotes({
   release: PluginRelease;
 }) {
   const { t } = useTranslation("system");
+  const repositoryURL = release.release_url.replace(/\/releases\/tag\/[^/]+$/, "");
   return (
     <article
       className="min-w-0 space-y-3 rounded-lg border p-4"
@@ -50,7 +55,17 @@ export function PluginReleaseNotes({
       <ul className="space-y-3">
         {release.entries.map((entry) => (
           <li key={entry.pr} className="space-y-2 break-words">
-            <EntryCategory category={entry.category}>{entry.summary}</EntryCategory>
+            <EntryCategory category={entry.category}>
+              {entry.summary}{" "}
+              <a
+                href={`${repositoryURL}/pull/${entry.pr}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-11 items-center text-sm underline underline-offset-4 md:min-h-7"
+              >
+                {t("github:prTaskStatusNumber", { number: entry.pr })}
+              </a>
+            </EntryCategory>
             {entry.media && (
               <img
                 className="max-h-64 max-w-full rounded-md object-contain"

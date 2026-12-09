@@ -90,11 +90,11 @@ function buildPageNumbers(currentPage: number, totalPages: number): (number | "e
 function ChangelogPagination({
   currentPage,
   totalPages,
-  setPage,
+  pageHref,
 }: {
   currentPage: number;
   totalPages: number;
-  setPage: (page: number) => void;
+  pageHref: (page: number) => string;
 }) {
   if (totalPages <= 1) return null;
   const pageNumbers = buildPageNumbers(currentPage, totalPages);
@@ -103,7 +103,8 @@ function ChangelogPagination({
       <PaginationContent>
         <PaginationItem>
           <PaginationPrevious
-            onClick={() => setPage(currentPage - 1)}
+            href={currentPage > 1 ? pageHref(currentPage - 1) : undefined}
+            aria-disabled={currentPage === 1 || undefined}
             className={currentPage === 1 ? "pointer-events-none opacity-50" : "cursor-pointer"}
           />
         </PaginationItem>
@@ -116,7 +117,7 @@ function ChangelogPagination({
             <PaginationItem key={page}>
               <PaginationLink
                 isActive={currentPage === page}
-                onClick={() => setPage(page)}
+                href={pageHref(page)}
                 className="cursor-pointer"
                 data-testid={`changelog-page-${page}`}
               >
@@ -127,7 +128,8 @@ function ChangelogPagination({
         )}
         <PaginationItem>
           <PaginationNext
-            onClick={() => setPage(currentPage + 1)}
+            href={currentPage < totalPages ? pageHref(currentPage + 1) : undefined}
+            aria-disabled={currentPage === totalPages || undefined}
             className={
               currentPage === totalPages ? "pointer-events-none opacity-50" : "cursor-pointer"
             }
@@ -204,7 +206,7 @@ export function ChangelogList() {
   const totalPages = Math.max(1, Math.ceil(changelog.length / PAGE_SIZE));
   const currentPage = parsePageParam(searchParams.get(PAGE_PARAM), totalPages);
 
-  const setPage = useCallback(
+  const pageHref = useCallback(
     (next: number) => {
       const clamped = Math.min(Math.max(1, next), totalPages);
       const params = new URLSearchParams(searchParams.toString());
@@ -214,9 +216,9 @@ export function ChangelogList() {
         params.set(PAGE_PARAM, String(clamped));
       }
       const qs = params.toString();
-      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+      return qs ? `${pathname}?${qs}` : pathname;
     },
-    [pathname, router, searchParams, totalPages],
+    [pathname, searchParams, totalPages],
   );
 
   const pageEntries = useMemo(() => {
@@ -267,7 +269,7 @@ export function ChangelogList() {
           />
         ),
       )}
-      <ChangelogPagination totalPages={totalPages} currentPage={currentPage} setPage={setPage} />
+      <ChangelogPagination totalPages={totalPages} currentPage={currentPage} pageHref={pageHref} />
     </div>
   );
 }

@@ -84,6 +84,7 @@ func loadPRChangelog(ctx context.Context, client Client, exec GraphQLExecutor, p
 	}
 	view := &PRChangelogView{Path: ref.path(), Head: source}
 	if pr.State != prChangelogMerged {
+		// The changed-file listing must describe the same head as the fragment.
 		current, err := readPRChangelogMetadata(ctx, exec, ref)
 		if err != nil {
 			return nil, err
@@ -137,7 +138,6 @@ func fillPRChangelogView(ctx context.Context, exec GraphQLExecutor, view *PRChan
 	if exists {
 		view.Fragment, err = decodePRChangelog(raw)
 		view.Invalid = view.Invalid || err != nil
-
 	}
 	return nil
 }

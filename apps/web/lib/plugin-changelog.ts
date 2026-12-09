@@ -34,6 +34,7 @@ function isReleaseEntry(item: unknown): item is PluginReleaseEntry {
   return (
     (category === undefined || category === "warning" || category === "breaking") &&
     Number.isSafeInteger(pr) &&
+    Number(pr) > 0 &&
     typeof summary === "string" &&
     !!summary.trim() &&
     [...summary].length <= 280 &&

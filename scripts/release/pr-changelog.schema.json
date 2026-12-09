@@ -1,5 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "The runtime also checks normalized text length, control characters, UTF-8, and duplicate keys.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -12,8 +13,7 @@
     },
     "summary": {
       "type": "string",
-      "minLength": 1,
-      "maxLength": 280
+      "pattern": "\\S"
     },
     "media": {
       "type": "object",
@@ -25,12 +25,12 @@
       "properties": {
         "url": {
           "type": "string",
-          "maxLength": 1024
+          "maxLength": 1024,
+          "pattern": "^https://(?:raw\\.githubusercontent\\.com|media\\.githubusercontent\\.com|github\\.com/user-attachments)/[A-Za-z0-9._~/%-]+$"
         },
         "alt": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 280
+          "pattern": "\\S"
         }
       }
     },

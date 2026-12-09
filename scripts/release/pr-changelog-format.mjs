@@ -1,10 +1,14 @@
 export const fragmentBytes = 32 * 1024;
+export const pluginChangelogBytes = 2 * 1024 * 1024;
+export const pluginChangelogReleaseLimit = 12;
+export const pluginChangelogEntryLimit = 1000;
 export const fragmentDirectory = ".changelog";
 export const fragmentPattern = /^\.changelog\/pr-([1-9][0-9]*)\.json$/u;
 export const isFragmentPath = (path) =>
   path === fragmentDirectory || path.startsWith(`${fragmentDirectory}/`);
 
 const invalidCharacters = /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}]/u;
+const whitespace = /\p{White_Space}/u;
 
 export const mediaURLPattern =
   /^https:\/\/(?:raw\.githubusercontent\.com|media\.githubusercontent\.com|github\.com\/user-attachments)\/[A-Za-z0-9._~/%-]+$/;
@@ -12,7 +16,11 @@ export const mediaURLPattern =
 function note(value) {
   if (typeof value !== "string" || invalidCharacters.test(value))
     throw new Error("invalid note text");
-  const trimmed = value.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
+  let start = 0;
+  let end = value.length;
+  while (start < end && whitespace.test(value[start])) start++;
+  while (end > start && whitespace.test(value[end - 1])) end--;
+  const trimmed = value.slice(start, end);
   if ([...trimmed].length > 280) throw new Error("note exceeds 280 characters");
   return trimmed;
 }

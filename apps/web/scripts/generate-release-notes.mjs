@@ -63,7 +63,7 @@ function findLatestVersionInChangelog(changelog) {
   while ((match = headerPattern.exec(changelog)) !== null) {
     const version = match[1];
     const extracted = extractVersionNotes(changelog, version);
-    if (extracted && extracted.notes) {
+    if (extracted && (extracted.notes || extracted.commits)) {
       return { version, ...extracted };
     }
   }

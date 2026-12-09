@@ -34,46 +34,84 @@ type Draft = {
   head: string;
 };
 
+function rebaseDraft(previous: Draft | null, head: string, saved?: PRChangelogFragment) {
+  return previous && previous.fragment !== saved ? { ...previous, head } : null;
+}
+
+type ChangelogError = "load" | "save" | "conflict" | "invalid" | "disabled" | null;
+
+function useChangelogLoader(
+  read: (signal?: AbortSignal) => Promise<PRChangelogView>,
+  writeInFlight: { current: boolean },
+  applyLoaded: (current: PRChangelogView, refresh: boolean) => void,
+  setError: (error: ChangelogError) => void,
+) {
+  const [loading, setLoading] = useState(true);
+  const readGeneration = useRef(0);
+  const load = useCallback(
+    async (signal?: AbortSignal, refresh = false) => {
+      const generation = ++readGeneration.current;
+      const isCurrent = () => !signal?.aborted && generation === readGeneration.current;
+      setLoading(true);
+      try {
+        const current = await read(signal);
+        if (!isCurrent() || writeInFlight.current) return;
+        applyLoaded(current, refresh);
+        setError(null);
+      } catch (error) {
+        if (isCurrent() && !writeInFlight.current) {
+          setError(prChangelogError(error) === "pr_changelog_disabled" ? "disabled" : "load");
+        }
+      } finally {
+        if (isCurrent()) setLoading(false);
+      }
+    },
+    [applyLoaded, read, setError, writeInFlight],
+  );
+  return {
+    load,
+    loading,
+    invalidateRead: () => {
+      ++readGeneration.current;
+      setLoading(false);
+    },
+  };
+}
+
 export function usePRChangelog(workspaceId: string, taskPR: TaskPR) {
   const { owner, repo, pr_number: number, github_host: expected_host, head_sha: head } = taskPR;
   const [view, setView] = useState<PRChangelogView | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [error, setError] = useState<"load" | "save" | "conflict" | "invalid" | "disabled" | null>(
-    null,
-  );
-  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState<ChangelogError>(null);
+  const [saving, setSaving] = useState(false);
   const [failedWrite, setFailedWrite] = useState(false);
-  const intended = useRef<{ fragment: PRChangelogFragment | null } | null>(null);
+  const intended = useRef<{ fragment: PRChangelogFragment | null; draft: Draft } | null>(null);
+  const writeInFlight = useRef(false);
   const read = useCallback(
     (signal?: AbortSignal) =>
       getPRChangelog(workspaceId, { owner, repo, number, expected_host }, signal),
     [workspaceId, owner, repo, number, expected_host],
   );
 
-  const load = useCallback(
-    async (signal?: AbortSignal, refresh = false) => {
-      setBusy(true);
-      try {
-        const current = await read(signal);
-        if (signal?.aborted) return;
-        if (refresh) {
-          const saved = matchesIntendedWrite(current, intended.current);
-          setDraft((previous) => (previous && !saved ? { ...previous, head: current.head } : null));
-          setFailedWrite(false);
-          intended.current = null;
-        }
-        setView(current);
-        setError(null);
-      } catch (error) {
-        if (!signal?.aborted) {
-          setError(prChangelogError(error) === "pr_changelog_disabled" ? "disabled" : "load");
-        }
-      } finally {
-        if (!signal?.aborted) setBusy(false);
-      }
-    },
-    [read],
+  const applyLoaded = useCallback((current: PRChangelogView, refresh: boolean) => {
+    if (refresh) {
+      const attempted = intended.current;
+      const saved = matchesIntendedWrite(current, attempted);
+      setDraft((previous) =>
+        rebaseDraft(previous, current.head, saved ? attempted?.draft.fragment : undefined),
+      );
+      setFailedWrite(false);
+      intended.current = null;
+    }
+    setView(current);
+  }, []);
+  const { load, loading, invalidateRead } = useChangelogLoader(
+    read,
+    writeInFlight,
+    applyLoaded,
+    setError,
   );
+  const busy = loading || saving;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -82,20 +120,28 @@ export function usePRChangelog(workspaceId: string, taskPR: TaskPR) {
   }, [load, head]);
 
   async function save(fragment: PRChangelogFragment | null) {
-    if (!draft || busy || failedWrite || draft.head !== view?.head || !view.writable) return;
-    setBusy(true);
+    if (
+      !draft ||
+      busy ||
+      writeInFlight.current ||
+      failedWrite ||
+      draft.head !== view?.head ||
+      !view.writable
+    )
+      return;
+    writeInFlight.current = true;
+    setSaving(true);
     setError(null);
-    intended.current = { fragment };
+    intended.current = { fragment, draft };
     try {
-      setView(
-        await putPRChangelog(
-          workspaceId,
-          { owner, repo, number, expected_host },
-          draft.head,
-          fragment,
-        ),
+      const saved = await putPRChangelog(
+        workspaceId,
+        { owner, repo, number, expected_host },
+        draft.head,
+        fragment,
       );
-      setDraft(null);
+      setView(saved);
+      setDraft((previous) => rebaseDraft(previous, saved.head, draft.fragment));
       intended.current = null;
     } catch (error) {
       const code = prChangelogError(error);
@@ -107,7 +153,9 @@ export function usePRChangelog(workspaceId: string, taskPR: TaskPR) {
         setError(code === "pr_changelog_conflict" ? "conflict" : "save");
       }
     } finally {
-      setBusy(false);
+      invalidateRead();
+      writeInFlight.current = false;
+      setSaving(false);
     }
   }
 

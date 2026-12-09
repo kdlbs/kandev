@@ -43,6 +43,7 @@ export function fixtureRepository(t) {
   git("init", "-b", "main");
   git("config", "user.name", "Fixture Author");
   git("config", "user.email", "fixture@example.com");
+  git("config", "commit.gpgsign", "false");
   const config = readFileSync(
     new URL("../../../cliff.toml", import.meta.url),
     "utf8",
