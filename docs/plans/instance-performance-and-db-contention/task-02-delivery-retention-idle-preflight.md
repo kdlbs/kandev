@@ -174,7 +174,9 @@ Implemented in `apps/backend/internal/task/repository/sqlite`:
   cursor is at reset and its full-budget page is smaller than `MaxCandidates`.
   A nonzero receipt cursor always falls through to the writer so it advances or
   wraps instead of stranding earlier keys behind a protected tail, and an
-  exactly full pinned page also advances through the writer.
+  exactly full pinned page also advances through the writer. When the primary
+  page frontier is unchanged, the preflight still probes a full receipt page
+  beyond its last key, so a pinned page cannot mask a later eligible receipt.
 - Added `agentDeliveryRetentionBeginTxHook` (test-only, nil in production) to
   count writer transaction admissions.
 
@@ -187,6 +189,9 @@ an unsettled terminal, ReplayAge expiry, and ReplayEvents expiry on SQLite
 pinned receipts cannot starve an expired retirable receipt in a later stream,
 and `TestDeliveryRetentionWrapsPastProtectedReceiptTail` proves an earlier
 receipt that expires later is still reached after a partial protected tail.
+`TestDeliveryRetentionChecksReceiptPageWhenPrimaryFrontierIsUnchanged` proves a
+full pinned receipt page is still advanced when a protected compaction page
+keeps the primary frontier unchanged.
 Existing protected-sweep, rollback, discovery-vector, prompt, and preview
 suites remain green.
 

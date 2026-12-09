@@ -59,26 +59,14 @@ func (r *Repository) preflightAgentDeliveryRetentionBatch(
 	}
 	previous := agentDeliveryDiscoveryVector(progress)
 	next := agentDeliveryDiscoveryVector(nextAgentDeliveryRetentionProgress(progress, candidates, prompts, wrapped, promptWrapped))
-	if next != previous {
-		exhausted := false
-		if progress.lastStreamID == "" && agentDeliveryRetentionForwardReceiptOnly(previous, next) {
-			exhausted, err = r.agentDeliveryRetentionReceiptPageExhausted(ctx, tx, progress, options, ageCutoff)
-			if err != nil {
-				return models.AgentDeliveryRetentionBatchResult{}, false, err
-			}
-		}
-		if !exhausted {
-			return models.AgentDeliveryRetentionBatchResult{}, false, nil
-		}
-	}
-
-	actionable, err := r.agentDeliveryRetentionPreflightActionable(
-		ctx, tx, progress, options, now, cutoff, ageCutoff, candidates, prompts, eventByteLimit,
+	shouldWrite, err := r.agentDeliveryRetentionPreflightShouldWrite(
+		ctx, tx, progress, options, now, cutoff, ageCutoff,
+		previous, next, candidates, prompts, eventByteLimit,
 	)
 	if err != nil {
 		return models.AgentDeliveryRetentionBatchResult{}, false, err
 	}
-	if actionable {
+	if shouldWrite {
 		return models.AgentDeliveryRetentionBatchResult{}, false, nil
 	}
 
@@ -90,6 +78,41 @@ func (r *Repository) preflightAgentDeliveryRetentionBatch(
 		EligibleCandidates:       0,
 		OldestEligibleAgeSeconds: -1,
 	}, true, nil
+}
+
+func (r *Repository) agentDeliveryRetentionPreflightShouldWrite(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	progress agentDeliveryRetentionProgress,
+	options models.AgentDeliveryRetentionBatchOptions,
+	now, cutoff, ageCutoff time.Time,
+	previous, next models.AgentDeliveryRetentionDiscovery,
+	candidates []agentDeliveryRetentionCandidate,
+	prompts []agentDeliveryPromptRetentionCandidate,
+	eventByteLimit int64,
+) (bool, error) {
+	if next != previous &&
+		(progress.lastStreamID != "" || !agentDeliveryRetentionForwardReceiptOnly(previous, next)) {
+		return true, nil
+	}
+	actionable, err := r.agentDeliveryRetentionPreflightActionable(
+		ctx, tx, progress, options, now, cutoff, ageCutoff, candidates, prompts, eventByteLimit,
+	)
+	if err != nil {
+		return false, err
+	}
+	if actionable {
+		return true, nil
+	}
+	// A full receipt page can be hidden behind an unchanged primary frontier.
+	// Probe beyond that page so pinned rows cannot mask a later eligible receipt.
+	exhausted, err := r.agentDeliveryRetentionReceiptPageExhausted(
+		ctx, tx, progress, options, ageCutoff,
+	)
+	if err != nil {
+		return false, err
+	}
+	return !exhausted, nil
 }
 
 func (r *Repository) agentDeliveryRetentionPreflightActionable(
@@ -203,10 +226,10 @@ func agentDeliveryRetentionForwardReceiptOnly(
 		(next.ReceiptStreamID == previous.ReceiptStreamID && next.ReceiptSequence > previous.ReceiptSequence)
 }
 
-// agentDeliveryRetentionReceiptPageExhausted reports whether one full-budget
-// receipt page already contains every remaining candidate. An exactly full page
-// must reach the writer so the persisted receipt cursor advances past a pinned
-// block instead of re-reading the same page forever and starving later streams.
+// agentDeliveryRetentionReceiptPageExhausted reports whether the full-budget
+// receipt page contains every remaining candidate. An exactly full page is
+// probed beyond its last key; when another receipt exists, the writer must run
+// so the persisted cursor advances instead of re-reading the same page forever.
 func (r *Repository) agentDeliveryRetentionReceiptPageExhausted(
 	ctx context.Context,
 	tx *sqlx.Tx,
@@ -220,7 +243,18 @@ func (r *Repository) agentDeliveryRetentionReceiptPageExhausted(
 	if err != nil {
 		return false, err
 	}
-	return len(receipts) < options.MaxCandidates, nil
+	if len(receipts) < options.MaxCandidates {
+		return true, nil
+	}
+	last := receipts[len(receipts)-1]
+	query, args := agentDeliveryReceiptCandidateQuery(
+		last.event.StreamID, last.event.Sequence, 1, ageCutoff, options.ReplayEvents,
+	)
+	beyond, err := r.scanAgentDeliveryDiscoveryCandidates(ctx, tx, query, args)
+	if err != nil {
+		return false, err
+	}
+	return len(beyond) == 0, nil
 }
 
 func agentDeliveryRetentionHasRetirablePrefix(

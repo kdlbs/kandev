@@ -160,6 +160,59 @@ func TestDeliveryRetentionWrapsPastProtectedReceiptTail(t *testing.T) {
 	}
 }
 
+// @covers AC-PLATFORM-DELIVERY-RETENTION-005.5 AC-PLATFORM-DELIVERY-RETENTION-005.8
+func TestDeliveryRetentionChecksReceiptPageWhenPrimaryFrontierIsUnchanged(t *testing.T) {
+	for _, engine := range []string{"SQLite", "Postgres"} {
+		t.Run(engine, func(t *testing.T) {
+			repo := newRetentionTestRepo(t, engine)
+			base := time.Date(2025, 4, 5, 6, 7, 8, 0, time.UTC)
+			repo.clockNow = func() time.Time { return base }
+			sessionID := "retention-unchanged-frontier-session"
+			incarnationID := "retention-unchanged-frontier-incarnation"
+			seedAgentDeliveryTestSession(t, repo, sessionID, incarnationID)
+			compactA := "compact-a-unchanged-frontier"
+			seedRetentionStreamEvents(t, repo, sessionID, incarnationID, compactA, 1, base)
+			compactB := "compact-b-unchanged-frontier"
+			seedRetentionStreamEvents(t, repo, sessionID, incarnationID, compactB, 1, base)
+			pinnedStream := "stream-a-pinned-tail"
+			pinned := seedRetentionStreamEventsWithTerminal(t, repo, sessionID, incarnationID, pinnedStream, 2, 1, base)
+			eligibleStream := "stream-b-eligible-receipt"
+			eligible := seedRetentionStreamEvents(t, repo, sessionID, incarnationID, eligibleStream, 1, base)
+			pruneRetentionInboxPayloads(t, repo, append(pinned, eligible...))
+			if _, err := repo.db.Exec(repo.db.Rebind(`
+				UPDATE agent_delivery_effects SET state = 'pending', completed_at = NULL
+				 WHERE stream_id IN (?, ?)`), compactA, compactB); err != nil {
+				t.Fatal(err)
+			}
+			var compactAt time.Time
+			if err := repo.db.QueryRow(repo.db.Rebind(`
+				SELECT projected_at FROM agent_delivery_inbox
+				 WHERE stream_id = ? AND sequence = 1`), compactB).Scan(&compactAt); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := repo.db.Exec(repo.db.Rebind(`
+				UPDATE agent_delivery_retention_state
+				   SET last_compaction_at = ?, last_compaction_stream_id = ?, last_compaction_sequence = 1
+				 WHERE id = 1`), compactAt, compactB); err != nil {
+				t.Fatal(err)
+			}
+
+			repo.clockNow = func() time.Time { return base.Add(26 * time.Hour) }
+			options := models.AgentDeliveryRetentionBatchOptions{MaxCandidates: 2}
+			retired := 0
+			for pass := 0; pass < 8 && retired == 0; pass++ {
+				result, _ := runRetentionBatchCountingWriterBegins(t, repo, options)
+				retired += result.EventRowsRetired
+			}
+			if retired != 1 {
+				t.Fatalf("receipt page was masked by the unchanged compaction page: retired=%d", retired)
+			}
+			assertRetentionRowCount(t, repo, "agent_delivery_inbox", "stream_id = ?", eligibleStream, 0)
+			assertRetentionRowCount(t, repo, "agent_delivery_inbox", "stream_id = ?", pinnedStream, 2)
+		})
+	}
+}
+
 func assertLaterStreamRetiredDespiteFullPinnedPage(t *testing.T, repo *Repository) {
 	t.Helper()
 	options := models.AgentDeliveryRetentionBatchOptions{MaxCandidates: 2}
