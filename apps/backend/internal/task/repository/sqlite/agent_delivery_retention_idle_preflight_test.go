@@ -107,6 +107,59 @@ func TestDeliveryRetentionAdvancesPastFullPinnedReceiptPage(t *testing.T) {
 	}
 }
 
+// @covers AC-PLATFORM-DELIVERY-RETENTION-005.5 AC-PLATFORM-DELIVERY-RETENTION-005.8
+func TestDeliveryRetentionWrapsPastProtectedReceiptTail(t *testing.T) {
+	for _, engine := range []string{"SQLite", "Postgres"} {
+		t.Run(engine, func(t *testing.T) {
+			repo := newRetentionTestRepo(t, engine)
+			base := time.Date(2025, 4, 5, 6, 7, 8, 0, time.UTC)
+			repo.clockNow = func() time.Time { return base }
+			sessionID := "retention-protected-tail-session"
+			incarnationID := "retention-protected-tail-incarnation"
+			seedAgentDeliveryTestSession(t, repo, sessionID, incarnationID)
+			earlierStream := "stream-a-late-expiry"
+			earlier := seedRetentionStreamEvents(t, repo, sessionID, incarnationID, earlierStream, 2, base)
+			protectedStream := "stream-b-protected-tail"
+			protectedEvents := seedRetentionStreamEventsWithTerminal(
+				t, repo, sessionID, incarnationID, protectedStream, 2, 1, base,
+			)
+			// The second earlier receipt is still inside the replay window until
+			// time advances; the protected tail keeps the forward scan nonempty.
+			if _, err := repo.db.Exec(repo.db.Rebind(`
+				UPDATE agent_delivery_inbox SET projected_at = ?
+				 WHERE stream_id = ? AND sequence = 2`), base.Add(3*time.Hour), earlierStream); err != nil {
+				t.Fatal(err)
+			}
+			all := append(append([]*models.AgentDeliveryEvent{}, earlier...), protectedEvents...)
+			pruneRetentionInboxPayloads(t, repo, all)
+
+			repo.clockNow = func() time.Time { return base.Add(26 * time.Hour) }
+			options := models.AgentDeliveryRetentionBatchOptions{MaxCandidates: 2}
+			first, _ := runRetentionBatchCountingWriterBegins(t, repo, options)
+			if first.EventRowsRetired != 1 {
+				t.Fatalf("first pass did not retire the expired earlier receipt: %+v", first)
+			}
+			// This pass advances past the partial protected tail instead of
+			// leaving the cursor stuck in front of it.
+			if _, begins := runRetentionBatchCountingWriterBegins(t, repo, options); begins != 1 {
+				t.Fatalf("protected tail did not advance the receipt cursor: begins=%d", begins)
+			}
+
+			repo.clockNow = func() time.Time { return base.Add(30 * time.Hour) }
+			retired := 0
+			for pass := 0; pass < 4 && retired == 0; pass++ {
+				result, _ := runRetentionBatchCountingWriterBegins(t, repo, options)
+				retired += result.EventRowsRetired
+			}
+			if retired != 1 {
+				t.Fatalf("earlier receipt stayed stranded behind the protected tail: retired=%d", retired)
+			}
+			assertRetentionRowCount(t, repo, "agent_delivery_inbox", "stream_id = ?", earlierStream, 0)
+			assertRetentionRowCount(t, repo, "agent_delivery_inbox", "stream_id = ?", protectedStream, 2)
+		})
+	}
+}
+
 func assertLaterStreamRetiredDespiteFullPinnedPage(t *testing.T, repo *Repository) {
 	t.Helper()
 	options := models.AgentDeliveryRetentionBatchOptions{MaxCandidates: 2}
@@ -130,19 +183,36 @@ func seedRetentionStreamEvents(
 	receivedAt time.Time,
 ) []*models.AgentDeliveryEvent {
 	t.Helper()
+	return seedRetentionStreamEventsWithTerminal(
+		t, repo, sessionID, incarnationID, streamID, count, 0, receivedAt,
+	)
+}
+
+func seedRetentionStreamEventsWithTerminal(
+	t *testing.T,
+	repo *Repository,
+	sessionID, incarnationID, streamID string,
+	count, terminalSequence int,
+	receivedAt time.Time,
+) []*models.AgentDeliveryEvent {
+	t.Helper()
 	ctx := context.Background()
 	events := make([]*models.AgentDeliveryEvent, 0, count)
 	for sequence := 1; sequence <= count; sequence++ {
+		eventType := streams.EventTypeMessageChunk
+		if sequence == terminalSequence {
+			eventType = streams.EventTypeComplete
+		}
 		payload, err := json.Marshal(streams.AgentEvent{
-			Type: streams.EventTypeMessageChunk, Text: fmt.Sprintf("%s-%d", streamID, sequence),
+			Type: eventType, Text: fmt.Sprintf("%s-%d", streamID, sequence),
 		})
 		if err != nil {
 			t.Fatalf("marshal retention stream event: %v", err)
 		}
 		event := &models.AgentDeliveryEvent{
 			SessionID: sessionID, IncarnationID: incarnationID, HarnessGeneration: 1,
-			StreamID: streamID, Sequence: int64(sequence), EventType: streams.EventTypeMessageChunk,
-			Payload: payload, ReceivedAt: receivedAt,
+			StreamID: streamID, Sequence: int64(sequence), EventType: eventType,
+			Payload: payload, ReceivedAt: receivedAt, Terminal: sequence == terminalSequence,
 		}
 		inserted, err := repo.ReceiveAgentDeliveryEvent(ctx, event, int64(sequence))
 		if err != nil || !inserted {

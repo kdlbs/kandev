@@ -170,10 +170,11 @@ Implemented in `apps/backend/internal/task/repository/sqlite`:
   preserves the protected-sweep `DiscoveryAdvanced` behavior.
 - Each source is additionally probed with its own full candidate budget in the
   preflight, so an idle fast path cannot starve the other sweep phase. A
-  forward-only receipt frontier is suppressed only when its full-budget page is
-  smaller than `MaxCandidates`; an exactly full pinned page falls through to
-  the writer so the persisted receipt cursor advances and later streams remain
-  discoverable instead of re-reading the same page forever.
+  forward-only receipt frontier is suppressed only when the persisted receipt
+  cursor is at reset and its full-budget page is smaller than `MaxCandidates`.
+  A nonzero receipt cursor always falls through to the writer so it advances or
+  wraps instead of stranding earlier keys behind a protected tail, and an
+  exactly full pinned page also advances through the writer.
 - Added `agentDeliveryRetentionBeginTxHook` (test-only, nil in production) to
   count writer transaction admissions.
 
@@ -183,7 +184,9 @@ already-pruned receipts, expired receipts behind a gap, expired receipts behind
 an unsettled terminal, ReplayAge expiry, and ReplayEvents expiry on SQLite
 (PostgreSQL subtests skip without `KANDEV_TEST_POSTGRES_DSN`).
 `TestDeliveryRetentionAdvancesPastFullPinnedReceiptPage` proves a full page of
-pinned receipts cannot starve an expired retirable receipt in a later stream.
+pinned receipts cannot starve an expired retirable receipt in a later stream,
+and `TestDeliveryRetentionWrapsPastProtectedReceiptTail` proves an earlier
+receipt that expires later is still reached after a partial protected tail.
 Existing protected-sweep, rollback, discovery-vector, prompt, and preview
 suites remain green.
 

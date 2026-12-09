@@ -15,9 +15,9 @@ import (
 // and eligibility rules as the writer path on the read-only pool. It reports
 // idle only when no compaction, prompt, or contiguous-prefix retirement is
 // eligible and the persisted discovery vector has no compaction, prompt, or
-// wrap movement. A forward-only receipt frontier may stay unpersisted so
-// pinned receipts do not open a writer every interval; stale cursor wraps still
-// reach the writer.
+// wrap movement. A forward-only receipt frontier may stay unpersisted only at a
+// reset receipt cursor, so the writer cannot skip an earlier key after a
+// nonzero cursor; stale or advancing cursors always reach the writer.
 func (r *Repository) preflightAgentDeliveryRetentionBatch(
 	ctx context.Context,
 	options models.AgentDeliveryRetentionBatchOptions,
@@ -61,7 +61,7 @@ func (r *Repository) preflightAgentDeliveryRetentionBatch(
 	next := agentDeliveryDiscoveryVector(nextAgentDeliveryRetentionProgress(progress, candidates, prompts, wrapped, promptWrapped))
 	if next != previous {
 		exhausted := false
-		if agentDeliveryRetentionForwardReceiptOnly(previous, next) {
+		if progress.lastStreamID == "" && agentDeliveryRetentionForwardReceiptOnly(previous, next) {
 			exhausted, err = r.agentDeliveryRetentionReceiptPageExhausted(ctx, tx, progress, options, ageCutoff)
 			if err != nil {
 				return models.AgentDeliveryRetentionBatchResult{}, false, err

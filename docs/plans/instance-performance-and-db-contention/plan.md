@@ -293,8 +293,8 @@ unset.
   (`^TestDeliveryRetention|^TestAgentDeliveryRetention`) and
   `./internal/task/deliveryretention` pass; the idle preflight test covers
   unexpired, gap-pinned, unsettled-terminal, ReplayAge, and ReplayEvents
-  scenarios with zero writer admissions on idle passes, and a full pinned
-  receipt page cannot starve a later stream.
+  scenarios with zero writer admissions on idle passes, and full/partial
+  protected receipt pages cannot starve later or earlier streams.
 - Task 03: the full `./internal/orchestrator/messagequeue` package and focused
   snapshot/identity suites pass, including the new held-writer, shared-handle,
   eviction, legacy-unbound incarnation, prior-incarnation, and
