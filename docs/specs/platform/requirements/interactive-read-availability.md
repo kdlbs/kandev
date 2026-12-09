@@ -62,6 +62,8 @@ Task and workspace systems retain authority over their records and permissions.
 - **AC-PLATFORM-INTERACTIVE-READS-004.4:** Within one active browser workspace, all inbox refresh triggers shall share one request. Events during that request shall schedule at most one subsequent refresh.
 - **AC-PLATFORM-INTERACTIVE-READS-004.5:** Temporary inbox failures shall impose a retry delay on every trigger. Repeated events shall not bypass that delay.
 - **AC-PLATFORM-INTERACTIVE-READS-004.6:** Changing workspace or authentication shall cancel obsolete inbox requests and timers. Obsolete results shall not update the new selection.
+- **AC-PLATFORM-INTERACTIVE-READS-004.7:** Unresolved clarification listing and hidden-count query plans and benchmark costs shall be measured before and after optimization on SQLite and PostgreSQL with substantial unrelated completed history; optimization shall reduce scan cost over unrelated history without schema migrations, shall not regress long-lived active sessions, and shall preserve `AC-PLATFORM-INTERACTIVE-READS-004.3` parity and shared non-terminal session authority with `claimActiveClarificationBundle`.
+- **AC-PLATFORM-INTERACTIVE-READS-004.8:** Within the browser Needs-you Inbox controller, metadata-only `session.state_changed` notifications carrying no non-empty `new_state` (such as `context_window` or compaction-metadata updates) shall not trigger `GET /api/v1/clarification-inbox`, while real state transitions and `session.pending_action_changed` shall retain coalesced refresh behavior and other controllers sharing `useInboxWsRefresh` shall remain unaffected.
 
 ### REQ-PLATFORM-INTERACTIVE-READS-005: Task navigation recovery
 
