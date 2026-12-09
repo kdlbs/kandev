@@ -1,53 +1,50 @@
 ---
 id: "03-drop-stale-state-pinned-start-created"
-title: "Drop stale state-pinned start_created replays"
-status: in_progress
+title: "Settle superseded state-pinned starts"
+status: done
 wave: 3
 depends_on:
-  - "01-drop-invalid-launch-replays"
+  - "02-drop-structurally-unavailable-entries"
 plan: "plan.md"
 requirements:
   - REQ-AGENTS-SESSION-CEILING-001
 acceptance_criteria:
+  - AC-AGENTS-SESSION-CEILING-001.4
   - AC-AGENTS-SESSION-CEILING-001.5
+  - AC-AGENTS-SESSION-CEILING-001.12
 system_design:
   - ../../specs/agents/system-design/session-concurrency-ceiling.md
 ---
 
-# Task 03: Drop stale state-pinned start_created replays
+# Task 03: Settle superseded state-pinned starts
 
 ## Summary
 
-A `start_created` record can pin the session state it may start from
-(`required_session_state`, usually `CREATED`). If another path starts the
-session first, every later replay fails the pinned-state check with
-`ErrSessionStateChangedBeforeStart`. The sweep classifies that as a non-ceiling
-failure and retries it on every pass, and the record keeps the task's single
-deferral slot, so later automatic launches for the task are refused as
-conflicts. A session never re-enters `CREATED`, so for a `CREATED` pin this
-refusal is confirmed and permanent. Classify that case as a permanent failure so
-the sweep drops the record.
+A `start_created` record can require the session to be in `CREATED`. If
+another path starts the session first, replay can return
+`ErrSessionStateChangedBeforeStart` before it checks the workflow binding.
+Recovery can set the session back to `CREATED`. The sweep keeps the launch
+while its binding is current or uncertain.
 
-## In scope
+If a committed successor route supersedes the binding during replay, the
+sweep clears the exact old record. The next eligible launch can use its slot.
 
-- In `replayCeilingLaunchStartCreated`, return the permanent-failure outcome
-  when the record pins `CREATED` and the start reports
-  `ErrSessionStateChangedBeforeStart`. Settlement reuses the existing
-  `ceiling_dropped_launch_invalid` drop, including Office run settlement.
-- Focused unit tests beside the replay tests: a `CREATED` pin is dropped, and a
-  reachable `WAITING_FOR_INPUT` pin keeps its retry.
+## Implementation
 
-## Out of scope
-
-- Records without a pinned state, or pinned to a state the session can reach
-  again (such as `WAITING_FOR_INPUT`). They keep the existing retry.
-- The session itself. The drop clears only the deferral record.
-- Other launch kinds and the conflict between two different deferral kinds for
-  the same task.
+- Read the task route after a bound `start_created` replay reports a
+  `CREATED` state mismatch.
+- Use the existing superseded settlement when a committed replacement
+  disagrees with the stored binding.
+- Exercise the persisted record in the sweep tests. Cover delivery after a
+  session reset and admission of a successor record after supersession.
 
 ## Verification
 
 ```bash
-cd apps/backend && go test ./internal/orchestrator/ -run 'TestReplayStartCreated_'
+(cd apps/backend && go test -race -trimpath ./internal/orchestrator -run '^(TestCeilingSweep|TestDrainDeferredCeilingLaunches|TestReplayCeilingDeferralRejects|TestValidateCeilingEntry|TestStartCreatedSession_SecondAutomaticLaunchOverCeilingIsDeferred)' -count=1)
+python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 ```
+
+The two new sweep tests failed on the original PR code. The revised sweep
+passes the focused race-enabled suite and the specification checks.

@@ -14,9 +14,8 @@ legacy_specs: []
 
 ## Overview
 
-The session ceiling sweep runs every 20 seconds and preserves a deferred launch
-whenever its replay fails for a non-ceiling reason. Two kinds of record can
-never succeed on a later pass, yet the sweep keeps them forever:
+The session ceiling sweep runs every 20 seconds and retries deferred launches.
+It must clear records when it confirms that a later replay cannot succeed.
 
 - A replay whose launch fails command validation. `startTask` creates a session
   before the lifecycle manager rejects the built command, so every pass leaves
@@ -27,6 +26,9 @@ never succeed on a later pass, yet the sweep keeps them forever:
   reports these as `unavailable`, the same disposition as a failed read, so the
   record is retried indefinitely and keeps refusing later automatic launches for
   the task as conflicts.
+- A `start_created` record can outlive its committed route if the route changes
+  during replay. The sweep clears the record when the new route supersedes it.
+  A recoverable session state mismatch keeps the saved launch.
 
 Office run retries have the same gap for launch-validation failures: four
 backoff attempts each rebuild the same invalid command.
@@ -37,7 +39,7 @@ backoff attempts each rebuild the same invalid command.
 | --- | --- | --- | --- |
 | 01 | [Drop invalid launch replays](task-01-drop-invalid-launch-replays.md) | Replay results carry their cause; launch-validation failures drop the record and skip Office backoff. | None |
 | 02 | [Drop structurally unavailable entries](task-02-drop-structurally-unavailable-entries.md) | Entry validation separates permanent dead ends from read failures; dead ends are dropped. | 01 (shares `ceiling_replay.go` result plumbing) |
-| 03 | [Drop stale state-pinned start_created replays](task-03-drop-stale-state-pinned-start-created.md) | A `start_created` record pinned to `CREATED` whose session already started is dropped instead of retried on every pass. | 01 (reuses the permanent-failure outcome) |
+| 03 | [Settle superseded state-pinned starts](task-03-drop-stale-state-pinned-start-created.md) | Preserve the prompt across a session reset and clear the deferral when a committed route supersedes it. | 02 (uses the existing superseded outcome) |
 
 ## Scope
 
@@ -50,6 +52,7 @@ backoff attempts each rebuild the same invalid command.
 - Immediate escalation of Office runs whose launch fails command validation.
 - A `permanently unavailable` entry disposition for unreplayable shapes, and an
   error return for step, transition, and task reads during entry validation.
+- A route ownership check after a `CREATED` state mismatch during replay.
 
 ### Out of scope
 

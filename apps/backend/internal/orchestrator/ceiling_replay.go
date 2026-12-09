@@ -48,10 +48,8 @@ const (
 	// ceilingReplayRunClosed is a terminal disposition for a claimed start
 	// whose automation run closed before dispatch: nothing was launched.
 	ceilingReplayRunClosed
-	// ceilingReplayPermanentlyFailed means the launch failed for a reason a
-	// later pass cannot fix (its built command failed validation, or its
-	// session already left the CREATED state the record requires): the record is
-	// dropped so the sweep does not leave a failed session per retry.
+	// ceilingReplayPermanentlyFailed drops a launch failure that a later pass
+	// cannot repair, such as a built command that failed validation.
 	ceilingReplayPermanentlyFailed
 )
 
@@ -865,7 +863,8 @@ func (s *Service) replayCeilingLaunchStartCreated(ctx context.Context, task *mod
 		ceilingEntryBinding:         entryBinding,
 		origin:                      launchOrigin(stringField(payload, "origin")),
 	}
-	if requiredState := models.TaskSessionState(stringField(payload, "required_session_state")); requiredState != "" {
+	requiredState := models.TaskSessionState(stringField(payload, "required_session_state"))
+	if requiredState != "" {
 		options.requiredSessionState = &requiredState
 	}
 
@@ -882,18 +881,31 @@ func (s *Service) replayCeilingLaunchStartCreated(ctx context.Context, task *mod
 		stringField(payload, "prompt_reference_context"),
 		options,
 	)
-	// A record pinned to CREATED can only start a session that has never run.
-	// A session never re-enters CREATED, so once another path has moved it on,
-	// no later sweep can admit the record; retrying would fail on every pass
-	// and keep the task's single deferral slot occupied. Drop it instead.
-	// Other pins (for example WAITING_FOR_INPUT) can be reached again, so
-	// their mismatches keep the retry.
-	if options.requiredSessionState != nil &&
-		*options.requiredSessionState == models.TaskSessionStateCreated &&
-		errors.Is(err, executor.ErrSessionStateChangedBeforeStart) {
-		return ceilingReplayPermanentlyFailedResult(err, "session left the CREATED state its record requires")
+	// Recovery can restore CREATED. The state check can return before the
+	// binding check, so confirm a route replacement before settling the start.
+	if requiredState == models.TaskSessionStateCreated &&
+		entryBinding != nil &&
+		errors.Is(err, executor.ErrSessionStateChangedBeforeStart) &&
+		s.startCreatedReplayRouteSuperseded(ctx, task.ID, payload) {
+		return ceilingReplaySupersededResult()
 	}
 	return ceilingReplayResultFromExecution(execution, err)
+}
+
+func (s *Service) startCreatedReplayRouteSuperseded(ctx context.Context, taskID string, payload map[string]interface{}) bool {
+	ctx, release := s.lockCeilingEntryAdmission(ctx, taskID)
+	defer release()
+
+	task, err := s.repo.GetTask(ctx, taskID)
+	if err != nil || task == nil {
+		return false
+	}
+	route, ok := models.LoadWorkflowSessionRoute(task.Metadata)
+	if !ok || route.Phase != workflowSessionRouteCommitted || route.EntryIdentity == "" || route.DestinationID == "" {
+		return false
+	}
+	deferral := models.CeilingDeferral{Kind: models.CeilingLaunchStartCreated, Payload: payload}
+	return !models.CeilingDeferralTargetsSession(task, deferral, sessionIDFromCeilingPayload(deferral))
 }
 
 // replayCeilingLaunchPromptEnsure replays an AC-42 "prompt_ensure" record.
