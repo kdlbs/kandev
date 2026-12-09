@@ -45,8 +45,9 @@ export async function checkBuiltinPendingAddition(
   expect((await saved).ok()).toBe(true);
   await activate(page.getByTestId("mcp-connections-tab"), touch);
   const pending = page.getByTestId("builtin-mcp-pending-configuration");
-  await expect(pending).toContainText("Configuration");
-  await expect(pending).toContainText("Add");
+  await expect(page.getByTestId("builtin-mcp-pending-changes")).toContainText("Saved selection");
+  await expect(pending.getByText("Configuration", { exact: true })).toBeVisible();
+  await expect(pending.getByText("Selected", { exact: true })).toBeVisible();
   await expect(page.getByTestId("mcp-server-row-kandev-configuration")).toHaveCount(0);
   await activate(pending, touch);
   await expect(page.getByTestId("builtin-mcp-choice-configuration")).toContainText("On");

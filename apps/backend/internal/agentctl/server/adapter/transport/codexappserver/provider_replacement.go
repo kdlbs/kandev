@@ -135,7 +135,7 @@ func (a *Adapter) RecordedTurnStart(threadID string) (time.Time, bool) {
 func replacementTurnBoundary(turns []protocol.Turn) (time.Time, error) {
 	for _, turn := range turns {
 		switch turn.Status {
-		case childStatusCompleted, "interrupted", "failed":
+		case childStatusCompleted, childStatusInterrupted, childStatusFailed:
 		default:
 			return time.Time{}, errors.New("provider conversation has unsettled work")
 		}
