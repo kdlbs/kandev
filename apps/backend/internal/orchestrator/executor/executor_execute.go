@@ -3665,12 +3665,6 @@ func (e *Executor) startAgentOnExistingWorkspaceWithRequest(
 	if refuseIfAgentRunning && e.executorHasActiveAgent(ctx, session, running) {
 		return nil, ErrExecutionAlreadyRunning
 	}
-	// Workspace-only helpers need full launch promotion before profile
-	// credentials are resolved or staged on the existing execution.
-	if !e.agentManager.IsAgentCommandConfigured(executionID) {
-		return nil, ErrAgentCommandMissing
-	}
-
 	// Update the task description in the existing execution so StartAgentProcess picks it up
 	if prompt != "" {
 		if err := e.agentManager.SetExecutionDescription(ctx, executionID, prompt); err != nil {
@@ -3693,6 +3687,11 @@ func (e *Executor) startAgentOnExistingWorkspaceWithRequest(
 		}
 	}
 	e.bindPromptTurnID(ctx, session.ID, executionID, turnIDs)
+	// Workspace-only helpers need full launch promotion before profile
+	// credentials are resolved or staged on the existing execution.
+	if !e.agentManager.IsAgentCommandConfigured(executionID) {
+		return nil, ErrAgentCommandMissing
+	}
 	if err := e.configureExistingWorkspace(ctx, task, session, executionID, mcpMode, request); err != nil {
 		return nil, err
 	}

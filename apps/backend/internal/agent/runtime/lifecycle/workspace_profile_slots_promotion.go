@@ -26,8 +26,12 @@ func (m *Manager) preflightWorkspaceProviderSlot(ctx context.Context, req *Launc
 	return nil
 }
 
-func workspacePromotionRequiresCreation(req *LaunchRequest, profile *AgentProfileInfo) bool {
-	if req.EnvironmentResolutionRequired || hasWorkspaceSlotDefinitions(req.EnvironmentDefinitions) || selectedWorkspaceProviderSlot(req, profile) {
+const metadataPreparedWorkspaceHasSlots = "prepared_workspace_has_slots"
+
+func workspacePromotionRequiresCreation(execution *AgentExecution, req *LaunchRequest, profile *AgentProfileInfo) bool {
+	if hasWorkspaceSlotDefinitions(req.EnvironmentDefinitions) ||
+		execution.metadataBool(metadataPreparedWorkspaceHasSlots) ||
+		selectedWorkspaceProviderSlot(req, profile) {
 		return true
 	}
 	if profile != nil {
@@ -42,8 +46,8 @@ func workspacePromotionRequiresCreation(req *LaunchRequest, profile *AgentProfil
 
 // joinedWorkspacePromotionRequiresCreation covers a launch that joined an
 // EnsureWorkspace request and therefore has not entered launchInternal yet.
-func (m *Manager) joinedWorkspacePromotionRequiresCreation(ctx context.Context, req *LaunchRequest) (bool, error) {
-	if req.EnvironmentResolutionRequired || hasWorkspaceSlotDefinitions(req.EnvironmentDefinitions) {
+func (m *Manager) joinedWorkspacePromotionRequiresCreation(ctx context.Context, execution *AgentExecution, req *LaunchRequest) (bool, error) {
+	if workspacePromotionRequiresCreation(execution, req, nil) {
 		return true, nil
 	}
 	name, profile, err := m.resolveAgentProfile(ctx, req)
@@ -60,7 +64,7 @@ func (m *Manager) joinedWorkspacePromotionRequiresCreation(ctx context.Context, 
 	if err := m.resolveConfiguredLLMProxyIntent(req, agent); err != nil {
 		return false, err
 	}
-	return workspacePromotionRequiresCreation(req, profile), nil
+	return workspacePromotionRequiresCreation(execution, req, profile), nil
 }
 
 // preflightWorkspacePromotion checks current credential metadata before the

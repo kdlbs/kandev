@@ -53,6 +53,7 @@ func TestWorkspaceProfileSlotPromotionUsesCurrentBinding(t *testing.T) {
 			manager.executorRegistry = NewExecutorRegistry(manager.logger)
 			manager.executorRegistry.Register(receiver)
 			execution := &AgentExecution{ID: "promotion-execution", TaskID: "promotion-task", SessionID: "promotion-session", WorkspaceID: "search", WorkspacePath: workspace, metadata: map[string]interface{}{}, agentctl: nativePromotionClient(t, workspace, prepared.env, &observed)}
+			execution.setMetadataValue(metadataPreparedWorkspaceHasSlots, prepared.hasWorkspaceSlots)
 			execution.setRuntimeEnvironment(prepared.env)
 			require.NoError(t, manager.executionStore.Add(execution))
 			currentID = replacement.ID
@@ -77,7 +78,7 @@ func TestWorkspaceProfileSlotPromotionUsesCurrentBinding(t *testing.T) {
 			switch source {
 			case "unbound":
 				currentID = ""
-			case "literal", "ordinary literal":
+			case "literal":
 				currentID = ""
 				expected = "synthetic-promotion-literal-C"
 				profile.EnvVars = []models.ProfileEnvVar{{Key: "TEAM_TOKEN", Value: expected}}
@@ -125,8 +126,8 @@ func TestWorkspaceProfileSlotPromotionUsesCurrentBinding(t *testing.T) {
 			require.NoError(t, err)
 			_, err = manager.configureAndStartAgent(ctx, promoted)
 			require.NoError(t, err)
-			if source == "legacy unflagged" {
-				require.Equal(t, "x:synthetic-org-token", observed.Load(), "native legacy overlay preserves its base")
+			if source == "legacy unflagged" || source == "ordinary literal" {
+				require.Equal(t, "x:synthetic-org-token", observed.Load(), "a helper without slot credentials keeps its base environment")
 				require.Equal(t, execution.ID, promoted.ID)
 				require.Zero(t, receiver.received)
 				return

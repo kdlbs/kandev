@@ -475,6 +475,7 @@ var persistentMetadataKeys = map[string]bool{
 	MetadataKeyKubernetesProfileSnapshot:        true,
 	MetadataKeyKubernetesInventoryState:         true,
 	metadataWorkspaceSlotKeys:                   true,
+	metadataPreparedWorkspaceHasSlots:           true,
 
 	MetadataKeyKubernetesSandboxRootKind:           true,
 	MetadataKeyKubernetesSandboxRootName:           true,

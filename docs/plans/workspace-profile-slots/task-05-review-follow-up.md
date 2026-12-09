@@ -86,6 +86,13 @@ The [CodeRabbit review](https://github.com/kdlbs/kandev/pull/5796#pullrequestrev
 
 ### Executed focused evidence
 
+The CI follow-up limits helper replacement to current or previously delivered workspace slots. Prepared launches retain their description before promotion. Kubernetes task controllers restore their auth volume without rewriting the task environment inventory. The Settings catalog snapshots and the distinct Profile Credentials icon match the Settings contract.
+
+- The failing Kubernetes restart and reconnect cases and the prepared session promotion cases passed with the Go race detector. The cold provider-slot rejection test also passed with zero credential-use records.
+- `GOFLAGS=-trimpath node --test scripts/settings-contract-ci.test.mjs` passed (3 tests).
+- `pnpm --filter @kandev/web exec vitest run components/app-sidebar/sections/settings/settings-menu-branches.test.ts lib/settings/workspace-settings-tabs.test.ts` passed (39 tests). Web lint and type checking passed.
+- Playwright passed with retries disabled for the two local workspace source cases, tokenless Remote Docker recovery, the phone workspace move retry, and the three workspace slot journeys on each viewport.
+
 The contributor-fixup checks passed:
 
 - `GOFLAGS=-trimpath go test -v -run '^Test(DockerWorkspacePromotion|RemoteDockerWorkspacePromotion|WorkspaceProfileProviderSlot|WorkspaceProfileSlot)' ./internal/agent/runtime/lifecycle`

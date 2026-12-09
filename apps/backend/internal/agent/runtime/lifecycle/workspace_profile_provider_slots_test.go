@@ -53,14 +53,18 @@ func TestWorkspaceProfileProviderSlotPreflightDoesNotReleaseEnvCredentials(t *te
 	manager.executorRegistry.Register(backend)
 	req := &LaunchRequest{
 		WorkspaceID: "search", TaskID: "provider-preflight-task", SessionID: "provider-preflight-session",
+		AgentProfileID: "profile-1", ExecutorType: "local", WorkspacePath: t.TempDir(),
 		EnvironmentResolutionRequired: true,
 	}
 	profile := &AgentProfileInfo{
-		AgentName: "codex-acp", ProviderKind: settingsmodels.ProviderKindOpenAICompatible,
+		ProfileID: req.AgentProfileID, AgentName: "codex-acp", ProviderKind: settingsmodels.ProviderKindOpenAICompatible,
 		ProviderBaseURL: "https://provider.example.test/v1", ProviderAPIKeyWorkspaceSlotID: "provider-slot",
 		EnvVars: []settingsmodels.ProfileEnvVar{{Key: "TEAM_TOKEN", WorkspaceSecretSlotID: "env-slot"}},
 	}
-	_, _, _, err := manager.launchBuildExecutorRequest(ctx, "provider-preflight-execution", req, agents.NewCodexACP(), profile, "", "", "", nil)
+	manager.profileResolver = &countingProfileResolver{info: profile}
+	_, err := manager.Launch(ctx, req)
+	require.ErrorIs(t, err, ErrProviderMisconfigured)
+	_, _, _, err = manager.launchBuildExecutorRequest(ctx, "provider-preflight-execution", req, agents.NewCodexACP(), profile, "", "", "", nil)
 	require.ErrorIs(t, err, ErrProviderMisconfigured)
 	uses, err := manager.secretStore.(secrets.SharedSecretStore).SharedSecretUsesForTask(ctx, req.TaskID)
 	require.NoError(t, err)

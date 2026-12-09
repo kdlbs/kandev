@@ -101,10 +101,10 @@ func TestWorkspaceProfileProviderSlotPromotionCreatesCurrentAuth(t *testing.T) {
 func TestWorkspaceProviderSlotPromotionPreservesOtherRoutes(t *testing.T) {
 	selected := &AgentProfileInfo{ProviderKind: settingsmodels.ProviderKindOpenAICompatible, ProviderAPIKeyWorkspaceSlotID: "unbound"}
 	for _, req := range []*LaunchRequest{{AgentAuthMode: authmode.Executor}, {LLMProxy: &llmproxy.Intent{}}} {
-		require.False(t, workspacePromotionRequiresCreation(req, selected))
+		require.False(t, workspacePromotionRequiresCreation(nil, req, selected))
 	}
 	direct := *selected
 	direct.ProviderAPIKeyWorkspaceSlotID = ""
 	direct.ProviderAPIKeySecretID = "legacy-direct"
-	require.False(t, workspacePromotionRequiresCreation(&LaunchRequest{}, &direct))
+	require.False(t, workspacePromotionRequiresCreation(nil, &LaunchRequest{}, &direct))
 }

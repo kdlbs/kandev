@@ -1866,6 +1866,7 @@ type LaunchRequest struct {
 	// every managed runtime value and can perform the final strict resolution.
 	EnvironmentDefinitions        []runtimeenv.Definition
 	EnvironmentResolutionRequired bool
+	resolvedWorkspaceSlots        bool
 	// ManagedRuntimeInstallerEnvDigest fingerprints the authorized installer
 	// environment for reusable managed npm repairs. It is runtime-only and is
 	// never persisted with the execution.

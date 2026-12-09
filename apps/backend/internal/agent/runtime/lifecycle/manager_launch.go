@@ -2249,7 +2249,7 @@ func (m *Manager) Launch(ctx context.Context, req *LaunchRequest) (*AgentExecuti
 	// Promote it in place so the agent subprocess can start against the
 	// existing agentctl instance.
 	if execution.AgentCommand == "" {
-		requiresCreation, err := m.joinedWorkspacePromotionRequiresCreation(ctx, req)
+		requiresCreation, err := m.joinedWorkspacePromotionRequiresCreation(ctx, execution, req)
 		if err != nil {
 			return nil, err
 		}
@@ -2600,7 +2600,7 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 				}
 				m.retireStaleLocalExecution(existingExecution)
 			case existingExecution.AgentCommand == "":
-				freshInputs := workspacePromotionRequiresCreation(req, profileInfo)
+				freshInputs := workspacePromotionRequiresCreation(existingExecution, req, profileInfo)
 				if freshInputs {
 					if err := m.preflightWorkspacePromotion(ctx, existingExecution, req, agentConfig, profileInfo); err != nil {
 						return nil, err
@@ -2652,6 +2652,10 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 		return nil, err
 	}
 	if err := m.resolveLLMProxyIntent(&reqWithWorktree, executionID); err != nil {
+		m.publishLaunchPrepareCompleted(req, nil, progressRecorder, workspacePath, false, err)
+		return nil, err
+	}
+	if err := m.preflightWorkspaceProviderSlot(ctx, &reqWithWorktree, profileInfo); err != nil {
 		m.publishLaunchPrepareCompleted(req, nil, progressRecorder, workspacePath, false, err)
 		return nil, err
 	}

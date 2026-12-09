@@ -1256,6 +1256,7 @@ type executionCreatePreparation struct {
 }
 
 type executionEnvironmentPreparation struct {
+	hasWorkspaceSlots                bool
 	workspaceSlotKeys                string
 	env                              map[string]string
 	approvedSecretEnvKeys            []string
@@ -1337,6 +1338,10 @@ func (m *Manager) prepareExecutionCreateRequestForPurpose(
 	}
 	if envPreparation.workspaceSlotKeys != "" {
 		workspace.Metadata[metadataWorkspaceSlotKeys] = envPreparation.workspaceSlotKeys
+	}
+	delete(workspace.Metadata, metadataPreparedWorkspaceHasSlots)
+	if envPreparation.hasWorkspaceSlots {
+		workspace.Metadata[metadataPreparedWorkspaceHasSlots] = true
 	}
 	delete(workspace.Metadata, MetadataKeyAgentAuthMode)
 	delete(workspace.Metadata, MetadataKeyAgentAuthModeExplicit)
@@ -1523,6 +1528,7 @@ func (m *Manager) prepareExecutionEnvironment(
 		env = nil
 	}
 	return &executionEnvironmentPreparation{
+		hasWorkspaceSlots:                managedReq.resolvedWorkspaceSlots,
 		workspaceSlotKeys:                getMetadataString(managedReq.Metadata, metadataWorkspaceSlotKeys),
 		env:                              env,
 		approvedSecretEnvKeys:            managedReq.ApprovedSecretEnvKeys,

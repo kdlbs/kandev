@@ -8,6 +8,7 @@ import {
   IconLayoutGrid,
   IconPlugConnected,
   IconServer,
+  IconShieldLock,
 } from "@tabler/icons-react";
 
 import { CoordinatorIcon } from "@/lib/coordinator/icon";
@@ -60,7 +61,7 @@ export const WORKSPACE_SETTINGS_TABS: ReadonlyArray<WorkspaceTabSpec> = [
   { tab: "canvases", labelKey: "canvases:canvases", icon: IconApps },
   { tab: "integrations", labelKey: "common:integrations", icon: IconPlugConnected },
   { tab: "automations", labelKey: "common:automations", icon: IconBolt },
-  { tab: "profile-credentials", labelKey: "workspaces:profileCredentials", icon: IconKey },
+  { tab: "profile-credentials", labelKey: "workspaces:profileCredentials", icon: IconShieldLock },
   { tab: "secrets", labelKey: "settings:secrets", icon: IconKey },
   { tab: "mcp-servers", labelKey: "settings:mcpServers", icon: IconServer },
   { tab: "coordinators", labelKey: "coordinator:coordinators", icon: CoordinatorIcon },
