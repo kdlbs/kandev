@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { useDockviewStore } from "@/lib/state/dockview-store";
 import { getTaskPlan } from "@/lib/api/domains/plan-api";
+import { gridOwnsTaskEnvironment } from "@/components/task/dockview-session-ownership";
 
 /**
  * Watches the active task's plan and opens the Plan panel quietly (without
@@ -88,6 +89,7 @@ export function usePlanPanelAutoOpen() {
 
   useEffect(() => {
     if (!api || isRestoringLayout) return;
+    if (!gridOwnsTaskEnvironment(api, storeApi, activeTaskId)) return;
     if (!plan || plan.created_by !== "agent") return;
     if (lastSeen === plan.updated_at) return;
     const planPanel = api.getPanel("plan");
@@ -116,5 +118,14 @@ export function usePlanPanelAutoOpen() {
 
     addedPlanPanelRef.current = true;
     addPlanPanel({ quiet: true, inCenter: true });
-  }, [api, isRestoringLayout, plan, lastSeen, addPlanPanel, markTaskPlanSeen]);
+  }, [
+    api,
+    isRestoringLayout,
+    plan,
+    lastSeen,
+    addPlanPanel,
+    markTaskPlanSeen,
+    activeTaskId,
+    storeApi,
+  ]);
 }

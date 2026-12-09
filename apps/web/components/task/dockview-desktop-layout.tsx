@@ -13,6 +13,7 @@ import {
   resolveRestoredLayoutProfile,
   useDockviewStore,
   performLayoutSwitch,
+  releaseLayoutToDefault,
   hasRightColumn,
 } from "@/lib/state/dockview-store";
 import type { SessionListRestoreState } from "@/lib/state/dockview-env-switch";
@@ -209,18 +210,70 @@ export const DESKTOP_VALID_COMPONENTS = new Set(Object.keys(components));
 // useEnvSwitchCleanup — backup layout switch for external session changes
 // ---------------------------------------------------------------------------
 
+type EnvSwitchHandoff = {
+  newEnvId: string | null;
+  effectiveSessionId: string | null;
+  activeTaskId: string | null;
+  initialLayout?: string | null;
+  appStore: ReturnType<typeof useAppStoreApi>;
+};
+
+/** Apply the handoff between the mounted grid's owner and the rendered task. */
+function handOffLayout({
+  newEnvId,
+  effectiveSessionId,
+  activeTaskId,
+  initialLayout,
+  appStore,
+}: EnvSwitchHandoff): void {
+  const state = appStore.getState();
+  const ownerEnvId = useDockviewStore.getState().currentLayoutEnvId;
+  if (!newEnvId) {
+    // The destination has no environment yet, or never will. Save and release
+    // the mounted owner before session reconciliation may touch its grid.
+    releaseLayoutToDefault(ownerEnvId);
+    return;
+  }
+  if (ownerEnvId === newEnvId) return;
+  const currentSessionIds: string[] = activeTaskId
+    ? (state.taskSessionsByTask.itemsByTaskId[activeTaskId] ?? []).map((session) =>
+        String(session.id),
+      )
+    : [];
+  if (effectiveSessionId && !currentSessionIds.includes(effectiveSessionId)) {
+    currentSessionIds.unshift(effectiveSessionId);
+  }
+  const sessionListRestoreState: SessionListRestoreState = {
+    loaded: activeTaskId ? (state.taskSessionsByTask.loadedByTaskId[activeTaskId] ?? false) : false,
+    knownForeignSessionIds: collectPhantomSessionIdsForEnv(state, newEnvId),
+  };
+  performLayoutSwitch(ownerEnvId, newEnvId, effectiveSessionId, currentSessionIds, {
+    initialLayout,
+    sessionListRestoreState,
+  });
+}
+
 /**
- * Backup layout-switch hook for external session changes (e.g. WS-driven)
- * that don't go through the sidebar/dropdown switch helpers. When the
- * effective task env actually changes (ignoring the same-task env-id bounce
- * that launch races can produce), performs a layout switch to the new env;
- * same-env session switches are a no-op.
+ * Backup layout-switch hook for navigation that doesn't go through the
+ * sidebar/dropdown switch helpers. It compares the rendered task and its
+ * owned environment against the mounted grid owner:
+ *
+ * - A known target environment adopts its saved layout before session
+ *   reconciliation can mutate the outgoing one.
+ * - A same-environment task switch keeps the live grid.
+ * - A task change with no resolved session or environment saves the mounted
+ *   grid once and releases it to an unowned default workbench. A later
+ *   environment id adopts its own layout without writing the temporary grid
+ *   under the previous or incoming environment.
+ * - Same-task environment changes between real envs are launch races and are
+ *   ignored, preserving the task's stable environment for a later real switch.
  */
 export function useEnvSwitchCleanup(
   effectiveSessionId: string | null,
   effectiveEnvId: string | null,
   activeTaskId: string | null,
   initialLayout?: string | null,
+  renderedTaskId?: string | null,
 ) {
   const prevEnvRef = useRef<string | null | undefined>(undefined);
   const prevTaskRef = useRef<string | null | undefined>(undefined);
@@ -231,18 +284,36 @@ export function useEnvSwitchCleanup(
       .map((session) => session.id)
       .join(",");
   });
+  // A route-owned session can lag the application's task selection. Its
+  // environment belongs to the outgoing task, so treat the target as
+  // unresolved until the session belongs to the rendered task.
+  const effectiveSessionTaskId = useAppStore((state) =>
+    effectiveSessionId ? (state.taskSessions.items[effectiveSessionId]?.task_id ?? null) : null,
+  );
+  const targetEnvId =
+    effectiveSessionId &&
+    activeTaskId &&
+    effectiveSessionTaskId &&
+    effectiveSessionTaskId !== activeTaskId
+      ? null
+      : effectiveEnvId;
+  // A retained route keeps rendering the previous task and its owned session
+  // while the sidebar has already selected the next task and switched the
+  // grid. That mismatch is not an envless destination: the explicit switch
+  // owns the handoff, so do not release its freshly adopted grid.
+  const routeMismatch = Boolean(renderedTaskId && activeTaskId && renderedTaskId !== activeTaskId);
   useEffect(() => {
-    const newEnvId = effectiveEnvId;
+    const newEnvId = targetEnvId;
     const newTaskId = activeTaskId;
     if (prevEnvRef.current === undefined) {
       prevEnvRef.current = newEnvId;
       prevTaskRef.current = newTaskId;
       return;
     }
-    if (prevEnvRef.current === newEnvId) {
-      prevTaskRef.current = newTaskId;
-      return;
-    }
+    if (routeMismatch) return;
+    const taskChanged = prevTaskRef.current !== newTaskId;
+    const envChanged = prevEnvRef.current !== newEnvId;
+    if (!taskChanged && !envChanged) return;
 
     // Every session of a task shares ONE task_environment_id by design — the
     // backend reuses the task's environment for each session it launches (see
@@ -255,45 +326,25 @@ export function useEnvSwitchCleanup(
     // task render in one shared layout, so keep the current layout and do NOT
     // advance prevEnvRef (preserve the task's stable env for a later real
     // task switch).
-    const taskChanged = prevTaskRef.current !== newTaskId;
-    if (!taskChanged && prevEnvRef.current && newEnvId) {
-      return;
-    }
+    if (!taskChanged && prevEnvRef.current && newEnvId) return;
+    // A missing environment while the task is unchanged is transient hydration.
+    // Keep the mounted grid; a later task change owns the handoff.
+    if (!taskChanged && !newEnvId) return;
 
-    const oldEnvId = prevEnvRef.current;
     prevEnvRef.current = newEnvId;
     prevTaskRef.current = newTaskId;
-
-    // Portal cleanup is handled synchronously inside switchEnvLayout (in the
-    // dockview store action) before any fromJSON call. This hook serves as a
-    // backup for external session changes (e.g. WS-driven) that don't go
-    // through the sidebar/dropdown switch helpers. Same-env switches return
-    // early above (no-op).
-    if (newEnvId) {
-      const state = appStore.getState();
-      const currentSessionIds: string[] = activeTaskId
-        ? (state.taskSessionsByTask.itemsByTaskId[activeTaskId] ?? []).map((session) =>
-            String(session.id),
-          )
-        : [];
-      if (effectiveSessionId && !currentSessionIds.includes(effectiveSessionId)) {
-        currentSessionIds.unshift(effectiveSessionId);
-      }
-      const sessionListRestoreState: SessionListRestoreState = {
-        loaded: activeTaskId
-          ? (state.taskSessionsByTask.loadedByTaskId[activeTaskId] ?? false)
-          : false,
-        knownForeignSessionIds: collectPhantomSessionIdsForEnv(state, newEnvId),
-      };
-      performLayoutSwitch(oldEnvId, newEnvId, effectiveSessionId, currentSessionIds, {
-        initialLayout,
-        sessionListRestoreState,
-      });
-    }
+    handOffLayout({
+      newEnvId,
+      effectiveSessionId,
+      activeTaskId,
+      initialLayout,
+      appStore,
+    });
   }, [
-    effectiveEnvId,
+    targetEnvId,
     effectiveSessionId,
     activeTaskId,
+    routeMismatch,
     currentSessionIdsKey,
     initialLayout,
     appStore,
@@ -347,7 +398,7 @@ type ReadyDockviewSetup = {
  * cleanup, container resize, and sash-drag-cap disposers — all recorded on
  * `refs.readyDisposersRef`.
  */
-function setupReadyDockview({ api, appStore, layout, refs }: ReadyDockviewSetup): void {
+export function setupReadyDockview({ api, appStore, layout, refs }: ReadyDockviewSetup): void {
   // Dockview can become ready before the parent passive effect synchronizes
   // settings. Seed the store before exposing the API or building a cold layout.
   useDockviewStore
@@ -361,7 +412,7 @@ function setupReadyDockview({ api, appStore, layout, refs }: ReadyDockviewSetup)
   }
 
   const currentEnvId = refs.envIdRef.current;
-  useDockviewStore.setState({ currentLayoutEnvId: currentEnvId });
+  useDockviewStore.setState({ currentLayoutEnvId: currentEnvId, isRestoringLayout: false });
   const restored =
     !layout.initialLayout &&
     restoreEnvLayout(api, currentEnvId, appStore, DESKTOP_VALID_COMPONENTS);
@@ -390,9 +441,7 @@ function setupReadyDockview({ api, appStore, layout, refs }: ReadyDockviewSetup)
   refs.readyDisposersRef.current.push(() => sessionTabSyncDisposable.dispose());
   const chatPanelSafetyNetDisposable = setupChatPanelSafetyNet(api, appStore);
   refs.readyDisposersRef.current.push(() => chatPanelSafetyNetDisposable.dispose());
-  refs.readyDisposersRef.current.push(
-    setupLayoutPersistence(api, refs.saveTimerRef, refs.envIdRef),
-  );
+  refs.readyDisposersRef.current.push(setupLayoutPersistence(api, refs.saveTimerRef));
   setupPortalCleanup(api, appStore);
   refs.readyDisposersRef.current.push(setupContainerResizeSync(api));
   refs.readyDisposersRef.current.push(setupSashDragCapToggle(api));
@@ -471,7 +520,6 @@ export const DockviewDesktopLayout = memo(function DockviewDesktopLayout({
     useSyncUserDefaultLayout();
   useLspFileOpener();
   useEditorKeybinds();
-  usePlanPanelAutoOpen();
   useCompactDockviewDefault(compact);
   useCloseRevokedPluginPanels(api);
 
@@ -512,9 +560,13 @@ export const DockviewDesktopLayout = memo(function DockviewDesktopLayout({
   // IMPORTANT: this must run BEFORE useAutoSessionTab so the old layout is
   // saved before a new session tab is created — otherwise the new session's
   // panel could leak into the old session's persisted layout.
-  useEnvSwitchCleanup(effectiveSessionId, effectiveEnvId, activeTaskId, initialLayout);
+  useEnvSwitchCleanup(effectiveSessionId, effectiveEnvId, activeTaskId, initialLayout, taskId);
 
   useAutoSessionTab(effectiveSessionId);
+  // Task-scoped auto-open effects must run after the outgoing snapshot. A
+  // sidebar switch can select the next task before its route renders, and
+  // adding that task's Plan first would persist it into the departing layout.
+  usePlanPanelAutoOpen();
   useChangesPanelAutoFocus(changesFocusKey);
 
   useSyncReviewPanel();

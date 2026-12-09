@@ -10,6 +10,11 @@ const mockMarkTaskPlanSeen = vi.fn();
 const mockGetTaskPlan = vi.fn();
 
 let mockActiveTaskId: string | null = "task-1";
+let mockActiveSessionId: string | null = "session-1";
+let mockCurrentLayoutEnvId: string | null = null;
+let mockTaskSessions: Record<string, unknown> = {};
+let mockTaskSessionsByTask: Record<string, unknown[]> = {};
+let mockEnvironmentIdBySessionId: Record<string, string> = {};
 let mockPlan: TaskPlan | null = null;
 let mockLastSeen: string | undefined = undefined;
 let mockIsLoaded = true;
@@ -22,12 +27,16 @@ function makeApi() {
   return {
     getPanel: mockGetPanel,
     activePanel: mockActivePanelId ? { id: mockActivePanelId } : null,
+    panels: [] as Array<{ id: string }>,
   };
 }
 
 function buildState() {
   return {
-    tasks: { activeTaskId: mockActiveTaskId },
+    tasks: { activeTaskId: mockActiveTaskId, activeSessionId: mockActiveSessionId },
+    taskSessions: { items: mockTaskSessions },
+    taskSessionsByTask: { itemsByTaskId: mockTaskSessionsByTask },
+    environmentIdBySessionId: mockEnvironmentIdBySessionId,
     taskPlans: {
       byTaskId: mockActiveTaskId && mockPlan ? { [mockActiveTaskId]: mockPlan } : {},
       loadedByTaskId: mockActiveTaskId ? { [mockActiveTaskId]: mockIsLoaded } : {},
@@ -47,12 +56,16 @@ vi.mock("@/components/state-provider", () => ({
 }));
 
 vi.mock("@/lib/state/dockview-store", () => ({
-  useDockviewStore: (selector: (state: Record<string, unknown>) => unknown) =>
-    selector({
-      api: mockApi,
-      isRestoringLayout: mockIsRestoringLayout,
-      addPlanPanel: mockAddPlanPanel,
-    }),
+  useDockviewStore: Object.assign(
+    (selector: (state: Record<string, unknown>) => unknown) =>
+      selector({
+        api: mockApi,
+        currentLayoutEnvId: mockCurrentLayoutEnvId,
+        isRestoringLayout: mockIsRestoringLayout,
+        addPlanPanel: mockAddPlanPanel,
+      }),
+    { getState: () => ({ currentLayoutEnvId: mockCurrentLayoutEnvId }) },
+  ),
 }));
 
 vi.mock("@/lib/api/domains/plan-api", () => ({
@@ -80,6 +93,11 @@ describe("usePlanPanelAutoOpen", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockActiveTaskId = "task-1";
+    mockActiveSessionId = "session-1";
+    mockCurrentLayoutEnvId = null;
+    mockTaskSessions = { "session-1": { id: "session-1", task_id: "task-1" } };
+    mockTaskSessionsByTask = { "task-1": [{ id: "session-1" }] };
+    mockEnvironmentIdBySessionId = {};
     mockPlan = agentPlan();
     mockLastSeen = undefined;
     mockIsLoaded = true;
@@ -138,12 +156,41 @@ describe("usePlanPanelAutoOpen", () => {
     renderHook(() => usePlanPanelAutoOpen());
     expect(mockAddPlanPanel).not.toHaveBeenCalled();
   });
+
+  it("does not open when the mounted grid belongs to another task environment", () => {
+    mockActiveTaskId = "task-b";
+    mockActiveSessionId = "session-b";
+    mockCurrentLayoutEnvId = "env-old";
+    mockTaskSessions = { "session-b": { id: "session-b", task_id: "task-b" } };
+    mockTaskSessionsByTask = { "task-b": [{ id: "session-b" }] };
+    mockEnvironmentIdBySessionId = {};
+    mockPlan = { ...agentPlan(), task_id: "task-b" };
+    renderHook(() => usePlanPanelAutoOpen());
+    expect(mockAddPlanPanel).not.toHaveBeenCalled();
+  });
+
+  it("opens when the rendered task shares the mounted grid environment", () => {
+    mockActiveTaskId = "task-b";
+    mockActiveSessionId = "session-b";
+    mockCurrentLayoutEnvId = "env-shared";
+    mockTaskSessions = { "session-b": { id: "session-b", task_id: "task-b" } };
+    mockTaskSessionsByTask = { "task-b": [{ id: "session-b" }] };
+    mockEnvironmentIdBySessionId = { "session-b": "env-shared" };
+    mockPlan = { ...agentPlan(), task_id: "task-b" };
+    renderHook(() => usePlanPanelAutoOpen());
+    expect(mockAddPlanPanel).toHaveBeenCalledWith({ quiet: true, inCenter: true });
+  });
 });
 
 describe("usePlanPanelAutoOpen — eager fetch", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockActiveTaskId = "task-1";
+    mockActiveSessionId = "session-1";
+    mockCurrentLayoutEnvId = null;
+    mockTaskSessions = { "session-1": { id: "session-1", task_id: "task-1" } };
+    mockTaskSessionsByTask = { "task-1": [{ id: "session-1" }] };
+    mockEnvironmentIdBySessionId = {};
     mockPlan = agentPlan();
     mockLastSeen = undefined;
     mockIsLoaded = true;
@@ -241,6 +288,11 @@ describe("usePlanPanelAutoOpen — race guards", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockActiveTaskId = "task-1";
+    mockActiveSessionId = "session-1";
+    mockCurrentLayoutEnvId = null;
+    mockTaskSessions = { "session-1": { id: "session-1", task_id: "task-1" } };
+    mockTaskSessionsByTask = { "task-1": [{ id: "session-1" }] };
+    mockEnvironmentIdBySessionId = {};
     mockPlan = agentPlan();
     mockLastSeen = undefined;
     mockIsLoaded = true;

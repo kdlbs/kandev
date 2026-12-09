@@ -1,7 +1,7 @@
 import type { DockviewApi, DockviewReadyEvent } from "dockview-react";
 import type { StoreApi } from "zustand";
 import type { AppState } from "@/lib/state/store";
-import { useDockviewStore } from "@/lib/state/dockview-store";
+import { captureLayoutApplication, useDockviewStore } from "@/lib/state/dockview-store";
 import { getRootSplitview } from "@/lib/state/dockview-layout-builders";
 import {
   computeRightMaxPx,
@@ -441,21 +441,25 @@ export function setupGroupTracking(api: DockviewReadyEvent["api"]): () => void {
 /** Debounce-save the dockview layout to localStorage and the env layout store
  *  on layout changes (skipping restores and maximize overlays), flush pending
  *  saves on page unload, and expose `__persistDockviewLayout__` for e2e tests;
- *  returns a cleanup that removes listeners and cancels the debounce. */
+ *  returns a cleanup that removes listeners and cancels the debounce. Each
+ *  scheduled save is bound to the mounted API and layout application that
+ *  produced it, so a delayed callback cannot publish a successor's grid. */
 export function setupLayoutPersistence(
   api: DockviewReadyEvent["api"],
   saveTimerRef: React.MutableRefObject<ReturnType<typeof setTimeout> | null>,
-  envIdRef: React.MutableRefObject<string | null>,
 ): () => void {
-  /** Serialize the current dockview layout to localStorage and, when an env
-   *  id is set, to the env layout store; skips while a restore is in flight
-   *  or a pre-maximize layout is pending. */
-  const persistNow = (): void => {
+  let pendingApplication: (() => boolean) | null = null;
+
+  /** Serialize the current dockview layout to localStorage and, when the API
+   *  still owns the grid, to the mounted environment's layout store; skips
+   *  while a restore is in flight or a pre-maximize layout is pending. */
+  const persistNow = (isCurrent: () => boolean): void => {
+    if (!isCurrent()) return;
     const live = useDockviewStore.getState();
     if (live.preMaximizeLayout !== null || live.isRestoringLayout) return;
     try {
       const json = api.toJSON();
-      const envId = envIdRef.current;
+      const envId = live.currentLayoutEnvId;
       localStorage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(json));
       if (envId) {
         setEnvLayout(envId, withHiddenRightPaneMetadata(json, live.hiddenRightPane));
@@ -471,12 +475,12 @@ export function setupLayoutPersistence(
       // Ignore serialization errors
     }
   };
-  // Expose `persistNow` to e2e tests so the helper can flush the saved layout
+  // Expose a flush to e2e tests so the helper can persist the saved layout
   // after a programmatic `sv.resizeView` (which doesn't emit
   // `onDidLayoutChange` and therefore can't ride the debounced auto-save).
   if (typeof window !== "undefined") {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (window as any).__persistDockviewLayout__ = persistNow;
+    (window as any).__persistDockviewLayout__ = () => persistNow(() => true);
   }
 
   const sub = api.onDidLayoutChange(() => {
@@ -489,25 +493,28 @@ export function setupLayoutPersistence(
     if (useDockviewStore.getState().preMaximizeLayout !== null) return;
 
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    pendingApplication = captureLayoutApplication();
+    const scheduledApplication = pendingApplication;
     saveTimerRef.current = setTimeout(() => {
-      // Re-check at fire time: a maximize (or another restore) may have
-      // started after this timer was scheduled. Persisting api.toJSON() now
-      // would write the maximize overlay as the env's regular layout — the
-      // bug this guard is meant to prevent.
+      // Re-check at fire time: the mounted API or layout application may have
+      // been replaced after this timer was scheduled. Persisting api.toJSON()
+      // then would write the successor grid (or a maximize overlay) under the
+      // wrong environment.
       saveTimerRef.current = null;
-      persistNow();
+      pendingApplication = null;
+      persistNow(scheduledApplication);
     }, 300);
   });
 
   // Flush a pending debounced save on tab close / reload — otherwise a
   // resize completed less than 300ms before unload is lost.
-  /** Flush any pending debounced layout save before the page unloads so a
-   *  resize made less than the debounce window ago isn't lost. */
   const onBeforeUnload = (): void => {
-    if (saveTimerRef.current) {
+    if (saveTimerRef.current && pendingApplication) {
+      const scheduledApplication = pendingApplication;
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
-      persistNow();
+      pendingApplication = null;
+      persistNow(scheduledApplication);
     }
   };
   if (typeof window !== "undefined") {
@@ -527,6 +534,7 @@ export function setupLayoutPersistence(
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
     }
+    pendingApplication = null;
   };
 }
 

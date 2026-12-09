@@ -1578,7 +1578,9 @@ function buildEnvSwitchAction(set: StoreSet, get: StoreGet) {
     // useEnvSwitchCleanup hook firing after passing through a null state),
     // fall back to currentLayoutEnvId so we correctly save and release the
     // outgoing env rather than silently skipping it.
-    const effectiveOld = oldEnvId ?? currentLayoutEnvId;
+    // The mounted grid's owner is the source for a save, not a caller's
+    // session→environment mapping, which can already point at the successor.
+    const effectiveOld = currentLayoutEnvId;
     saveOutgoingEnv(api, effectiveOld, preMaximizeLayout, get().pinnedWidths);
     set({ preMaximizeLayout: null, maximizedGroupId: null });
     const manualRightWidth = getManualRightWidth(newEnvId);
@@ -1587,8 +1589,7 @@ function buildEnvSwitchAction(set: StoreSet, get: StoreGet) {
     const savedLayoutProfile = getEnvLayoutProfile(newEnvId);
     beginEnvSwitchState(set, newEnvId, hiddenRightPane, manualRightWidth);
     try {
-      const hasFirstAdoptionRouteLayout =
-        oldEnvId === null && currentLayoutEnvId === null && Boolean(initialLayout);
+      const hasFirstAdoptionRouteLayout = effectiveOld === null && Boolean(initialLayout);
       if (
         restoreIncomingMaximize({
           api,
@@ -1943,7 +1944,12 @@ function performBuildDefault(
     applyDeferredPanelActions(api, pending);
   }
 
+  const isCurrent = captureLayoutApplication();
   requestAnimationFrame(() => {
+    // A later handoff may have replaced this application before the frame.
+    // Clearing the restore flag then would unblock panel mutations against
+    // the successor grid mid-restore.
+    if (!isCurrent()) return;
     api.layout(safeWidth, safeHeight);
     enforceFromStore(api, get);
     syncPinnedWidthsFromApi(api, set);
@@ -2033,12 +2039,20 @@ function resolveActiveFile(api: DockviewApi, panelId: string | undefined): Activ
 
 function buildSetApiAction(set: StoreSet, get: StoreGet): DockviewStore["setApi"] {
   return (api) => {
+    const replacedOwner = get().api !== api;
     // Reusable geometry belongs to the Dockview instance that claimed it.
     // A later mount must restore from its saved layout instead of inheriting
     // the previous instance's transient source.
-    if (api === null || get().api !== api) clearReusableRightTarget();
+    if (api === null || replacedOwner) clearReusableRightTarget();
     set({
       api,
+      // A pending restore frame from a retired owner must not leave the next
+      // workbench masked or carrying its transient maximize overlay.
+      // Replacement initialization starts from a settled state before it
+      // restores or builds its own layout.
+      ...(replacedOwner
+        ? { isRestoringLayout: false, preMaximizeLayout: null, maximizedGroupId: null }
+        : {}),
       activeFilePath: null,
       activeFileRepo: null,
       activePanelComponent: null,
@@ -2200,13 +2214,17 @@ export function performLayoutSwitch(
  * `buildDefaultLayout` (`performBuildDefault`) owns the success-path reset: it
  * re-asserts the flag synchronously and clears it inside its own rAF. We only
  * clear here on a synchronous throw so the flag does not get stuck.
+ *
+ * The previous-environment argument is retained for existing helper call
+ * sites; persistence always uses the mounted grid's owner.
  */
-export function releaseLayoutToDefault(oldEnvId: string | null): void {
+export function releaseLayoutToDefault(_oldEnvId: string | null): void {
   const { api, currentLayoutEnvId, preMaximizeLayout, buildDefaultLayout, pinnedWidths } =
     useDockviewStore.getState();
   if (!api) return;
-  const effectiveOld = oldEnvId ?? currentLayoutEnvId;
-  saveOutgoingEnv(api, effectiveOld, preMaximizeLayout, pinnedWidths);
+  // Persist under the mounted grid's owner. A caller's previous session
+  // mapping can already belong to the successor and must not receive this grid.
+  saveOutgoingEnv(api, currentLayoutEnvId, preMaximizeLayout, pinnedWidths);
   useDockviewStore.setState({
     preMaximizeLayout: null,
     maximizedGroupId: null,
