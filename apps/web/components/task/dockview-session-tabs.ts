@@ -646,7 +646,7 @@ export function runAutoSessionTabEffect(
 
   if (shouldRebuildDefaultForPendingSession(api, effectiveSessionId, currentSessionIds)) {
     logPendingSessionReset(api, effectiveSessionId, currentSessionIds);
-    releaseLayoutToDefault(useDockviewStore.getState().currentLayoutEnvId);
+    releaseLayoutToDefault();
     updateAutoSessionTabRefs(refs, tid, effectiveSessionId);
     return;
   }

@@ -170,16 +170,16 @@ session and environment switch tests for shared environments and maximize.
 Implementation and verification passed on 2026-12-09, including the
 code-review follow-up findings.
 
-- The focused handoff, session, profile, and Plan suites passed 124 tests,
-  including both loading orders, the owner-bound delayed save, retained-route
-  ownership, owner replacement, Plan auto-open ordering, and the existing
-  session and environment switch coverage.
+- The focused handoff, session, task-selection, profile, and Plan suites passed
+  127 tests, including both loading orders, the owner-bound delayed save,
+  retained-route ownership, owner replacement, Plan auto-open ordering, and
+  the existing session and environment switch coverage.
 - All 56 Dockview Vitest suites passed 808 tests.
 - `pnpm run typecheck` and focused `oxlint --deny-warnings` passed.
 - Chromium E2E passed 5 tests in `archived-task-navigation.spec.ts` and
   `saved-layout-session-isolation.spec.ts`. This includes the new
   environment-backed split round trip through an archived conversation and
-  reload.
+  reload, checked from both serialized root sizes and rendered group bounds.
 - `mobile-chrome` passed the existing phone archived-navigation
   compatibility scenario.
 - `python3 scripts/list-docs.py validate`,

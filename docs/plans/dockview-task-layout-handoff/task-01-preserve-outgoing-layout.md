@@ -109,7 +109,7 @@ From the repository root, install dependencies with
 these checks after the targeted RED and implementation:
 
 ```bash
-(cd apps/web && pnpm exec vitest run components/task/dockview-desktop-layout.env-switch.test.tsx components/task/dockview-session-tabs.hook.test.tsx components/task/task-select-helpers-archived.test.ts lib/state/dockview-env-switch-action.test.ts lib/state/dockview-preset-persistence.test.ts)
+(cd apps/web && pnpm exec vitest run components/task/dockview-desktop-layout.env-switch.test.tsx components/task/dockview-desktop-layout.handoff.test.tsx components/task/dockview-session-tabs.hook.test.tsx hooks/use-plan-panel-auto-open.test.ts components/task/task-select-helpers-archived.test.ts lib/state/dockview-env-switch-action.test.ts lib/state/dockview-preset-persistence.test.ts)
 (cd apps/web && pnpm run typecheck)
 (cd apps/web && pnpm e2e:run --host --shards 1 --project chromium -- tests/task/archived-task-navigation.spec.ts tests/layout/saved-layout-session-isolation.spec.ts)
 (cd apps/web && pnpm e2e:run --host --shards 1 --project mobile-chrome -- tests/task/mobile-archived-task-navigation.spec.ts)
@@ -179,7 +179,11 @@ code-review follow-up findings.
   workbench settled and usable, and the stale frame cannot clear its state.
 - Task-scoped Plan auto-open runs after the outgoing save. An incoming task's
   unseen agent Plan cannot add a Plan tab to the departing task's saved
-  layout.
+  layout, and the hook re-evaluates when the mounted grid adopts the active
+  task's environment.
+- Review follow-up removed the obsolete previous-environment parameter from
+  the default-layout release action and restored the hydration test's
+  empty-string environment mapping setup.
 - The delayed-save regression schedules an A save, changes the layout
   application through an A→B→A return, and proves the stale callback writes
   nothing. A new A save and the unload flush still write to A.
@@ -187,9 +191,9 @@ code-review follow-up findings.
   archived conversation, return to the original task, and reload with the same
   separate groups and root proportions. The existing shared-environment and
   archived-navigation checks also passed.
-- Verification passed: focused Vitest 124 tests, all Dockview Vitest 808
+- Verification passed: focused Vitest 127 tests, all Dockview Vitest 808
   tests, `pnpm run typecheck`, focused `oxlint --deny-warnings`, Chromium 5
-  tests, `mobile-chrome` 1 test, spec catalog validation, spec lint, and
-  `git diff --check`.
+  tests with rendered split bounds, `mobile-chrome` 1 test, spec catalog
+  validation, spec lint, and `git diff --check`.
 - Agent pause, resume, and backend restart are outside this client layout
   change.

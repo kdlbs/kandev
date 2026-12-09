@@ -2215,10 +2215,8 @@ export function performLayoutSwitch(
  * re-asserts the flag synchronously and clears it inside its own rAF. We only
  * clear here on a synchronous throw so the flag does not get stuck.
  *
- * The previous-environment argument is retained for existing helper call
- * sites; persistence always uses the mounted grid's owner.
  */
-export function releaseLayoutToDefault(_oldEnvId: string | null): void {
+export function releaseLayoutToDefault(): void {
   const { api, currentLayoutEnvId, preMaximizeLayout, buildDefaultLayout, pinnedWidths } =
     useDockviewStore.getState();
   if (!api) return;

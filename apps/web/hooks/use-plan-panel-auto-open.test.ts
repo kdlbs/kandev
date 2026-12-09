@@ -74,6 +74,11 @@ vi.mock("@/lib/api/domains/plan-api", () => ({
 
 import { usePlanPanelAutoOpen } from "./use-plan-panel-auto-open";
 
+const OTHER_TASK_ID = "task-b";
+const OTHER_SESSION_ID = "session-b";
+const OUTGOING_ENV_ID = "env-old";
+const SHARED_ENV_ID = "env-shared";
+
 const TS = "2026-04-20T00:00:00Z";
 const TS_LATER = "2026-04-20T01:00:00Z";
 
@@ -158,26 +163,42 @@ describe("usePlanPanelAutoOpen", () => {
   });
 
   it("does not open when the mounted grid belongs to another task environment", () => {
-    mockActiveTaskId = "task-b";
-    mockActiveSessionId = "session-b";
-    mockCurrentLayoutEnvId = "env-old";
-    mockTaskSessions = { "session-b": { id: "session-b", task_id: "task-b" } };
-    mockTaskSessionsByTask = { "task-b": [{ id: "session-b" }] };
+    mockActiveTaskId = OTHER_TASK_ID;
+    mockActiveSessionId = OTHER_SESSION_ID;
+    mockCurrentLayoutEnvId = OUTGOING_ENV_ID;
+    mockTaskSessions = { [OTHER_SESSION_ID]: { id: OTHER_SESSION_ID, task_id: OTHER_TASK_ID } };
+    mockTaskSessionsByTask = { [OTHER_TASK_ID]: [{ id: OTHER_SESSION_ID }] };
     mockEnvironmentIdBySessionId = {};
-    mockPlan = { ...agentPlan(), task_id: "task-b" };
+    mockPlan = { ...agentPlan(), task_id: OTHER_TASK_ID };
     renderHook(() => usePlanPanelAutoOpen());
     expect(mockAddPlanPanel).not.toHaveBeenCalled();
   });
 
   it("opens when the rendered task shares the mounted grid environment", () => {
-    mockActiveTaskId = "task-b";
-    mockActiveSessionId = "session-b";
-    mockCurrentLayoutEnvId = "env-shared";
-    mockTaskSessions = { "session-b": { id: "session-b", task_id: "task-b" } };
-    mockTaskSessionsByTask = { "task-b": [{ id: "session-b" }] };
-    mockEnvironmentIdBySessionId = { "session-b": "env-shared" };
-    mockPlan = { ...agentPlan(), task_id: "task-b" };
+    mockActiveTaskId = OTHER_TASK_ID;
+    mockActiveSessionId = OTHER_SESSION_ID;
+    mockCurrentLayoutEnvId = SHARED_ENV_ID;
+    mockTaskSessions = { [OTHER_SESSION_ID]: { id: OTHER_SESSION_ID, task_id: OTHER_TASK_ID } };
+    mockTaskSessionsByTask = { [OTHER_TASK_ID]: [{ id: OTHER_SESSION_ID }] };
+    mockEnvironmentIdBySessionId = { [OTHER_SESSION_ID]: SHARED_ENV_ID };
+    mockPlan = { ...agentPlan(), task_id: OTHER_TASK_ID };
     renderHook(() => usePlanPanelAutoOpen());
+    expect(mockAddPlanPanel).toHaveBeenCalledWith({ quiet: true, inCenter: true });
+  });
+
+  it("opens after a deferred handoff adopts the active task's environment", () => {
+    mockActiveTaskId = OTHER_TASK_ID;
+    mockActiveSessionId = OTHER_SESSION_ID;
+    mockCurrentLayoutEnvId = "env-a";
+    mockTaskSessions = { [OTHER_SESSION_ID]: { id: OTHER_SESSION_ID, task_id: OTHER_TASK_ID } };
+    mockTaskSessionsByTask = { [OTHER_TASK_ID]: [{ id: OTHER_SESSION_ID }] };
+    mockEnvironmentIdBySessionId = { [OTHER_SESSION_ID]: SHARED_ENV_ID };
+    mockPlan = { ...agentPlan(), task_id: OTHER_TASK_ID };
+    const { rerender } = renderHook(() => usePlanPanelAutoOpen());
+    expect(mockAddPlanPanel).not.toHaveBeenCalled();
+
+    mockCurrentLayoutEnvId = SHARED_ENV_ID;
+    rerender();
     expect(mockAddPlanPanel).toHaveBeenCalledWith({ quiet: true, inCenter: true });
   });
 });

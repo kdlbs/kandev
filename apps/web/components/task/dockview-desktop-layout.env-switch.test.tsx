@@ -139,6 +139,7 @@ function expectLiveSplit(sessionId: string): void {
 
 /** Existing hydration-only guard for the backup switch. */
 function HydrationHarness({ taskId, envId }: { taskId: string; envId: string }) {
+  appStore = useAppStoreApi();
   useEnvSwitchCleanup(`session-${taskId}`, envId, taskId);
   return null;
 }

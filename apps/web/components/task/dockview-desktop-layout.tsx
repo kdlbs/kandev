@@ -231,7 +231,7 @@ function handOffLayout({
   if (!newEnvId) {
     // The destination has no environment yet, or never will. Save and release
     // the mounted owner before session reconciliation may touch its grid.
-    releaseLayoutToDefault(ownerEnvId);
+    releaseLayoutToDefault();
     return;
   }
   if (ownerEnvId === newEnvId) return;

@@ -32,8 +32,15 @@ export function usePlanPanelAutoOpen() {
   const connectionStatus = useAppStore((s) => s.connection.status);
   const storeApi = useAppStoreApi();
   const api = useDockviewStore((s) => s.api);
+  const gridEnvId = useDockviewStore((s) => s.currentLayoutEnvId);
   const isRestoringLayout = useDockviewStore((s) => s.isRestoringLayout);
   const addPlanPanel = useDockviewStore((s) => s.addPlanPanel);
+  const taskEnvironmentKey = useAppStore((state) => {
+    if (!activeTaskId) return "";
+    return (state.taskSessionsByTask.itemsByTaskId[activeTaskId] ?? [])
+      .map((session) => `${session.id}:${state.environmentIdBySessionId[session.id] ?? ""}`)
+      .join(",");
+  });
 
   // Track tasks we've already attempted to fetch so a transient failure
   // doesn't put us in an infinite retry loop. Cleared on WS disconnect so a
@@ -120,12 +127,14 @@ export function usePlanPanelAutoOpen() {
     addPlanPanel({ quiet: true, inCenter: true });
   }, [
     api,
+    gridEnvId,
     isRestoringLayout,
     plan,
     lastSeen,
     addPlanPanel,
     markTaskPlanSeen,
     activeTaskId,
+    taskEnvironmentKey,
     storeApi,
   ]);
 }

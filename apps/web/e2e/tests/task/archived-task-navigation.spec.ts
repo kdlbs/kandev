@@ -13,6 +13,14 @@ import {
   selectArchivedSidebarView,
 } from "./archived-task-navigation-helpers";
 
+type GroupBounds = {
+  left: number;
+  right: number;
+  top: number;
+  width: number;
+  height: number;
+};
+
 type SplitSnapshot = {
   orientation: string;
   rootColumnCount: number;
@@ -21,6 +29,8 @@ type SplitSnapshot = {
   filesGroup: string | null;
   changesGroup: string | null;
   terminalGroup: string | null;
+  agentBounds: GroupBounds | null;
+  filesBounds: GroupBounds | null;
   rightColumnPreserved: boolean;
   panelIds: string[];
 };
@@ -32,7 +42,7 @@ async function dockviewSplitSnapshot(page: Page, sessionId: string) {
       | { type: "branch"; data: GridNode[]; size: number }
       | { type: "leaf"; data: { views: string[] }; size: number };
     type Api = {
-      getPanel: (id: string) => { group: { id: string } } | null;
+      getPanel: (id: string) => { group: { id: string; element?: HTMLElement } } | null;
       panels: Array<{ id: string }>;
       toJSON: () => { grid: { orientation: string; root: GridNode } };
     };
@@ -43,6 +53,18 @@ async function dockviewSplitSnapshot(page: Page, sessionId: string) {
     const rootColumns: GridNode[] = root.type === "branch" ? root.data : [];
     const views = (node: GridNode): string[] =>
       node.type === "leaf" ? node.data.views : node.data.flatMap(views);
+    const groupBounds = (panelId: string): GroupBounds | null => {
+      const element = api.getPanel(panelId)?.group.element;
+      if (!element) return null;
+      const rect = element.getBoundingClientRect();
+      return {
+        left: Math.round(rect.left),
+        right: Math.round(rect.right),
+        top: Math.round(rect.top),
+        width: Math.round(rect.width),
+        height: Math.round(rect.height),
+      };
+    };
     return {
       orientation: layout.grid.orientation,
       rootColumnCount: rootColumns.length,
@@ -51,6 +73,8 @@ async function dockviewSplitSnapshot(page: Page, sessionId: string) {
       filesGroup: api.getPanel("files")?.group.id ?? null,
       changesGroup: api.getPanel("changes")?.group.id ?? null,
       terminalGroup: api.getPanel("terminal-default")?.group.id ?? null,
+      agentBounds: groupBounds(`session:${currentSessionId}`),
+      filesBounds: groupBounds("files"),
       rightColumnPreserved: rootColumns.some((column) => {
         const ids = views(column);
         return ids.includes("files") && ids.includes("changes") && ids.includes("terminal-default");
@@ -73,11 +97,19 @@ function splitStructure(snapshot: SplitSnapshot) {
 }
 
 function splitMatches(after: SplitSnapshot, before: SplitSnapshot) {
+  const renderedHorizontalSplit =
+    Boolean(after.agentBounds && after.filesBounds) &&
+    after.agentBounds!.width > 0 &&
+    after.filesBounds!.width > 0 &&
+    after.agentBounds!.left < after.filesBounds!.left &&
+    after.agentBounds!.right <= after.filesBounds!.left + 2 &&
+    Math.abs(after.agentBounds!.top - after.filesBounds!.top) <= 2;
   return {
     structure: splitStructure(after),
     sameGeometry:
       after.rootSizes.length === before.rootSizes.length &&
       after.rootSizes.every((size, index) => Math.abs(size - (before.rootSizes[index] ?? 0)) <= 2),
+    renderedHorizontalSplit,
   };
 }
 
@@ -234,7 +266,11 @@ test("desktop restores the task split after visiting an archived conversation", 
       async () => splitMatches(await dockviewSplitSnapshot(testPage, active.sessionId), before),
       { timeout: 15_000, message: "Waiting for the returning task layout" },
     )
-    .toEqual({ structure: splitStructure(before), sameGeometry: true });
+    .toEqual({
+      structure: splitStructure(before),
+      sameGeometry: true,
+      renderedHorizontalSplit: true,
+    });
   const returned = await dockviewSplitSnapshot(testPage, active.sessionId);
   expect(returned.agentGroup).not.toBe(returned.filesGroup);
   expect(returned.filesGroup).toBe(returned.changesGroup);
@@ -261,5 +297,9 @@ test("desktop restores the task split after visiting an archived conversation", 
       async () => splitMatches(await dockviewSplitSnapshot(testPage, active.sessionId), before),
       { timeout: 15_000, message: "Waiting for the reloaded task layout" },
     )
-    .toEqual({ structure: splitStructure(before), sameGeometry: true });
+    .toEqual({
+      structure: splitStructure(before),
+      sameGeometry: true,
+      renderedHorizontalSplit: true,
+    });
 });
