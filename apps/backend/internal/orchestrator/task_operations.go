@@ -11908,7 +11908,6 @@ type cancelAgentPreparation struct {
 	session            *models.TaskSession
 	completionEligible bool
 	capturedTurnID     string
-	cancelTurnID       string
 	identity           cancellationIdentity
 }
 
@@ -12212,7 +12211,6 @@ func (s *Service) reconcileJoinedExplicitCancellationLocked(
 			session:            session,
 			completionEligible: completionEligible,
 			capturedTurnID:     identity.turnID,
-			cancelTurnID:       identity.turnID,
 			identity:           identity,
 		}
 		operation.explicitReconcileErr = s.finishCancelledAgentTurnWithFreshContext(operationCtx, sessionID, prepared)
@@ -12236,16 +12234,10 @@ func (s *Service) prepareCancelAgent(ctx context.Context, sessionID string) (can
 	if err != nil {
 		return cancelAgentPreparation{}, err
 	}
-	capturedTurnID := identity.turnID
-	cancelTurnID := capturedTurnID
-	if expected, _ := ctx.Value(continuationCancelContextKey{}).(*transientRetryEntry); cancelTurnID == "" && expected == nil {
-		cancelTurnID = s.getActiveTurnID(sessionID)
-	}
 	return cancelAgentPreparation{
 		session:            session,
 		completionEligible: completionEligible,
-		capturedTurnID:     capturedTurnID,
-		cancelTurnID:       cancelTurnID,
+		capturedTurnID:     identity.turnID,
 		identity:           identity,
 	}, nil
 }
@@ -12403,7 +12395,7 @@ func (s *Service) finishCancelledAgentTurn(ctx context.Context, sessionID string
 	}
 
 	if expected, _ := ctx.Value(continuationCancelContextKey{}).(*transientRetryEntry); expected == nil {
-		s.recordCancelledAgentMessage(ctx, session, sessionID, prepared.cancelTurnID)
+		s.recordCancelledAgentMessage(ctx, session, sessionID, prepared.capturedTurnID)
 	}
 	s.reconcileCancelledAgentWorkflow(ctx, session, prepared.completionEligible)
 	return nil
@@ -12419,24 +12411,23 @@ func (s *Service) finishCancelledAgentTurnWithFreshContext(
 	return s.finishCancelledAgentTurn(finishCtx, sessionID, prepared)
 }
 
-func (s *Service) recordCancelledAgentMessage(ctx context.Context, session *models.TaskSession, sessionID, cancelTurnID string) {
+func (s *Service) recordCancelledAgentMessage(ctx context.Context, session *models.TaskSession, sessionID, turnID string) {
 	if s.messageCreator == nil || session == nil {
 		return
 	}
+	const content = "Turn cancelled by user"
+	messageType := string(v1.MessageTypeStatus)
 	metadata := map[string]interface{}{
 		"cancelled": true,
 		"variant":   "warning",
 	}
-	if err := s.messageCreator.CreateSessionMessage(
-		ctx,
-		session.TaskID,
-		"Turn cancelled by user",
-		sessionID,
-		string(v1.MessageTypeStatus),
-		cancelTurnID,
-		metadata,
-		false,
-	); err != nil {
+	var err error
+	if turnID == "" {
+		err = s.messageCreator.CreateLifecycleSessionMessage(ctx, session.TaskID, content, sessionID, messageType, metadata)
+	} else {
+		err = s.messageCreator.CreateSessionMessage(ctx, session.TaskID, content, sessionID, messageType, turnID, metadata, false)
+	}
+	if err != nil {
 		s.logger.Warn("failed to create cancel message",
 			zap.String("session_id", sessionID),
 			zap.Error(err))
