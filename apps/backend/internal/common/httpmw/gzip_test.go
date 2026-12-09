@@ -330,6 +330,19 @@ func TestGzipDefersStatusCommitUntilWriteHeaderNow(t *testing.T) {
 	}
 }
 
+func TestGzipWriteHeaderNowKeepsBufferedWriteOrder(t *testing.T) {
+	router := gzipTestRouter(func(c *gin.Context) {
+		c.Header("Content-Type", "application/json")
+		_, _ = c.Writer.Write([]byte("first"))
+		c.Writer.WriteHeaderNow()
+		_, _ = c.Writer.Write([]byte("second"))
+	})
+	resp := performGzipTest(router, http.MethodGet, nil)
+	if got := resp.Body.String(); got != "firstsecond" {
+		t.Fatalf("body = %q, want firstsecond", got)
+	}
+}
+
 func TestGzipPoolReusedPerLevel(t *testing.T) {
 	defaultA := gzipPoolForLevel(gzip.DefaultCompression)
 	defaultB := gzipPoolForLevel(gzip.DefaultCompression)

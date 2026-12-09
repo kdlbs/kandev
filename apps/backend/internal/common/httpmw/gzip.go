@@ -297,7 +297,10 @@ func (g *gzipCore) headerNow() {
 	if !g.headerWritten {
 		switch g.mode {
 		case gzipModePending, gzipModePassthrough:
+			// Drain any buffered prefix before later writes go straight to the
+			// origin writer; otherwise WriteHeaderNow reorders the body.
 			g.commitPassthroughWithEmptyBodyVary()
+			_, _ = g.flushBuffer()
 		}
 	}
 	g.commitHeaderNow()
