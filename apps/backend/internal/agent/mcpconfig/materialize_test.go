@@ -28,16 +28,31 @@ func TestManagedPackageCommandUsesScopedPackageExecutableAndArguments(t *testing
 	}
 }
 
-func TestManagedPackageCommandFallsBackToScopedPackageBaseName(t *testing.T) {
-	_, args, err := ManagedPackageCommand(MCPServerConfiguration{
-		PackageType:    "npm",
-		PackageName:    "@example/mcp-server",
-		PackageVersion: "1.2.3",
-	})
-	if err != nil {
-		t.Fatalf("ManagedPackageCommand: %v", err)
-	}
-	if got := args[len(args)-1]; got != "mcp-server" {
-		t.Fatalf("fallback executable = %q, want mcp-server", got)
+func TestManagedPackageCommandWithoutExecutableRunsPackageBinary(t *testing.T) {
+	const spec = "@example/mcp-server@1.2.3"
+	for _, tc := range []struct {
+		name             string
+		runtimeArguments []string
+		want             []string
+	}{
+		{"no runtime arguments", nil, []string{"--yes", spec, "--stdio"}},
+		{"non-package option", []string{"-prefer-offline"}, []string{"--yes", "-prefer-offline", spec, "--stdio"}},
+		{"--package", []string{"--package", "helper@1.0.0"}, []string{"--yes", "--package", spec, "--package", "helper@1.0.0", "mcp-server", "--stdio"}},
+		{"--package=", []string{"--package=helper@1.0.0"}, []string{"--yes", "--package", spec, "--package=helper@1.0.0", "mcp-server", "--stdio"}},
+		{"-p", []string{"-p", "helper@1.0.0"}, []string{"--yes", "--package", spec, "-p", "helper@1.0.0", "mcp-server", "--stdio"}},
+		{"-p=", []string{"-p=helper@1.0.0"}, []string{"--yes", "--package", spec, "-p=helper@1.0.0", "mcp-server", "--stdio"}},
+		{"--p=", []string{"--p=helper@1.0.0"}, []string{"--yes", "--package", spec, "--p=helper@1.0.0", "mcp-server", "--stdio"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, executable := range []string{"", managedPackageCommand} {
+				_, args, err := ManagedPackageCommand(MCPServerConfiguration{
+					PackageType: "npm", PackageName: "@example/mcp-server", PackageVersion: "1.2.3",
+					PackageExecutable: executable, PackageRuntimeArguments: tc.runtimeArguments, PackageArguments: []string{"--stdio"},
+				})
+				if err != nil || !reflect.DeepEqual(args, tc.want) {
+					t.Fatalf("executable %q: managed command args = %#v, %v; want %#v", executable, args, err, tc.want)
+				}
+			}
+		})
 	}
 }
