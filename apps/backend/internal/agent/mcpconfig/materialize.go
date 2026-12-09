@@ -3,6 +3,7 @@ package mcpconfig
 import (
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 )
 
@@ -42,27 +43,33 @@ func ManagedPackageCommand(configuration MCPServerConfiguration) (string, []stri
 // (-p, --package and their = forms). npx then runs the command as given
 // instead of inferring a package binary.
 func addsPackages(arguments []string) bool {
+	if end := slices.Index(arguments, "--"); end >= 0 {
+		arguments = arguments[:end]
+	}
 	for index := 0; index < len(arguments); index++ {
 		argument := arguments[index]
-		if argument == "--" {
-			return false
+		if !strings.HasPrefix(argument, "-") {
+			continue
 		}
-		name, _, _ := strings.Cut(strings.TrimLeft(argument, "-"), "=")
-		if strings.HasPrefix(argument, "-") && (name == "p" || name == "package") {
+		name, _, inlineValue := strings.Cut(strings.TrimLeft(argument, "-"), "=")
+		if name == "p" || name == "package" {
 			return true
 		}
-		if strings.HasPrefix(argument, "-") && !strings.Contains(argument, "=") && npmOptionTakesValue(name) {
+		if !inlineValue && npmOptionAcceptsFlagValue(name) {
 			index++
 		}
 	}
 	return false
 }
 
-func npmOptionTakesValue(name string) bool {
+// npmOptionAcceptsFlagValue lists options that can consume a token beginning
+// with a dash, such as a cache path whose name starts with "--package".
+func npmOptionAcceptsFlagValue(name string) bool {
+	const npmWorkspaceOption = "workspace"
 	switch name {
-	case "cache", "cafile", "call", "c", "fetch-retry-factor", "fetch-retry-mintimeout",
+	case "cache", "cafile", "fetch-retry-factor", "fetch-retry-mintimeout",
 		"fetch-retry-maxtimeout", "fetch-timeout", "globalconfig", "https-proxy", "loglevel",
-		"prefix", "proxy", "registry", "script-shell", "tag", "userconfig", "w":
+		"prefix", "proxy", "registry", "script-shell", "shell", "userconfig", npmWorkspaceOption, "w":
 		return true
 	default:
 		return false
