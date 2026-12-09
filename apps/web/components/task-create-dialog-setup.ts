@@ -3,7 +3,7 @@
 /* eslint-disable max-lines, max-lines-per-function -- the setup module owns the task dialog's complete hook and submit wiring. */
 
 import { executorProfileAvailable } from "@/lib/auth/executor-ownership";
-import { FormEvent, useCallback } from "react";
+import { FormEvent, useCallback, useEffect, useRef } from "react";
 import type { JiraTicket } from "@/lib/types/jira";
 import type { LinearIssue } from "@/lib/types/linear";
 import type { InitialWorkspaceLayout, Repository } from "@/lib/types/http";
@@ -541,22 +541,33 @@ export function useTaskCreateDialogSetup(
     resolvedProps.lockedFields?.workflow === true,
   );
   const editDependencies = useEditDialogDependencies(resolvedProps, isEditMode);
+  const hydratedTitleRef = useRef<string | null>(null);
+  const hydratedDescriptionRef = useRef<string | null>(null);
+  useEffect(() => {
+    hydratedTitleRef.current = null;
+    hydratedDescriptionRef.current = null;
+  }, [editingTask?.id, open, workspaceId]);
   const editHydration = useEditTaskFullHydration({
     open,
     mode,
     taskId: editingTask?.id ?? null,
     projection: editingTask?.projection,
     workspaceId,
+    // eslint-disable-next-line complexity -- baseline tracking separates accepted reads from user edits.
     onHydrated: (task) => {
-      if (fs.taskName === (editingTask?.title ?? "")) {
+      const titleBaseline = hydratedTitleRef.current ?? editingTask?.title ?? "";
+      if (fs.taskName === titleBaseline) {
         fs.setTaskName(task.title);
         fs.setHasTitle(task.title.trim().length > 0);
+        hydratedTitleRef.current = task.title;
       }
       const currentDescription = fs.descriptionInputRef.current?.getValue() ?? "";
-      if (currentDescription === (editingTask?.description ?? "")) {
+      const descriptionBaseline = hydratedDescriptionRef.current ?? editingTask?.description ?? "";
+      if (currentDescription === descriptionBaseline) {
         const description = task.description ?? "";
         fs.descriptionInputRef.current?.setValue(description);
         fs.setHasDescription(description.trim().length > 0);
+        hydratedDescriptionRef.current = description;
       }
       if (!fs.repositoriesDirty && task.repositories && task.repositories.length > 0) {
         fs.setRepositories(

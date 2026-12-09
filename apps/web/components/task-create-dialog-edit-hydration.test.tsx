@@ -1,4 +1,4 @@
-/* eslint-disable sonarjs/no-duplicate-string -- hydration cases share one task identity fixture. */
+/* eslint-disable max-lines-per-function, sonarjs/no-duplicate-string -- hydration cases share one task identity fixture. */
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -148,6 +148,70 @@ describe("task edit dialog canonical hydration", () => {
     await waitFor(() => expect(result.current.status).toBe("loading"));
     await waitFor(() => expect(result.current.editCanonicalReady).toBe(true));
     expect(mockedFetchTask).toHaveBeenCalledTimes(2);
+    expect(result.current.task?.description).toBe("canonical v2");
+  });
+
+  it("fetches when a full edit target is downgraded to a live partial row", async () => {
+    mockedFetchTask.mockResolvedValueOnce(canonical("full from read"));
+    const { result } = renderHook(
+      () =>
+        useEditTaskFullHydration({
+          open: true,
+          mode: "edit",
+          taskId: "task-1",
+          projection: "full",
+          workspaceId: "workspace",
+        }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.editCanonicalReady).toBe(true));
+    const store = (window as ExposedWindow).__KANDEV_E2E_STORE__;
+    act(() => {
+      store!.getState().retainTaskOverviews("test", [
+        toKanbanTask(
+          {
+            id: "task-1",
+            workspace_id: "workspace",
+            workflow_id: "workflow",
+            workflow_step_id: "step",
+            title: "Task",
+            updated_at: "2026-12-09T12:00:00Z",
+          },
+          { defaultProjection: "partial" },
+        ),
+      ]);
+    });
+
+    await waitFor(() => expect(mockedFetchTask).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(result.current.editCanonicalReady).toBe(true));
+  });
+
+  it("re-reads when a newer full row replaces an already hydrated task", async () => {
+    mockedFetchTask
+      .mockResolvedValueOnce(canonical("canonical v1", "2026-12-09T10:00:00Z"))
+      .mockResolvedValueOnce(canonical("canonical v2", "2026-12-09T12:00:00Z"));
+    const { result } = renderHook(() => useHydration(), { wrapper });
+    await waitFor(() => expect(result.current.editCanonicalReady).toBe(true));
+    const store = (window as ExposedWindow).__KANDEV_E2E_STORE__;
+    act(() => {
+      store!.getState().retainTaskOverviews("test", [
+        toKanbanTask(
+          {
+            id: "task-1",
+            workspace_id: "workspace",
+            workflow_id: "workflow",
+            workflow_step_id: "step",
+            title: "Task",
+            description: "canonical v2",
+            updated_at: "2026-12-09T12:00:00Z",
+          },
+          { defaultProjection: "full" },
+        ),
+      ]);
+    });
+
+    await waitFor(() => expect(mockedFetchTask).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(result.current.editCanonicalReady).toBe(true));
     expect(result.current.task?.description).toBe("canonical v2");
   });
 

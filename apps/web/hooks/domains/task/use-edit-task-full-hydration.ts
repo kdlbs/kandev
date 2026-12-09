@@ -52,6 +52,7 @@ export function useEditTaskFullHydration({
   const liveRow = useAppStore((state) => (taskId ? state.taskOverview?.byId[taskId] : undefined));
   const liveRowRef = useRef(liveRow);
   liveRowRef.current = liveRow;
+  const forceReadRef = useRef(false);
   const [state, setState] = useState<HydrationState>({
     taskId: null,
     status: "idle",
@@ -66,7 +67,14 @@ export function useEditTaskFullHydration({
       setState({ taskId: null, status: "idle", task: null });
       return;
     }
-    if (projection === "full") {
+    const forceRead = forceReadRef.current;
+    forceReadRef.current = false;
+    const liveProjection = liveRowRef.current?.projection;
+    if (
+      !forceRead &&
+      projection === "full" &&
+      (liveProjection === undefined || liveProjection === "full")
+    ) {
       setState((current) =>
         current.taskId === taskId && current.task
           ? { ...current, status: "ready" }
@@ -140,7 +148,8 @@ export function useEditTaskFullHydration({
     if (!row) return;
     const staleFullRow =
       row?.projection === "full" && state.task !== null && row.updatedAt !== state.task.updated_at;
-    if (row?.projection === "full" && !staleFullRow) return;
+    if (row.projection === "full" && !staleFullRow) return;
+    forceReadRef.current = true;
     setState((current) => ({ ...current, status: "loading" }));
     setRetryVersion((value) => value + 1);
   }, [liveRow?.projection, liveRow?.updatedAt, open, mode, taskId, state.status, state.taskId]);
