@@ -3244,6 +3244,7 @@
   "copilotInterruptionTool": "Uma chamada de ferramenta foi interrompida. Verifique os seus efeitos antes de tentar novamente.",
   "copilotInterruptionDetails": "Detalhes",
   "copilotManagedPluginsWarning": "O Copilot não conseguiu atualizar os plugins da sua organização. Vai continuar com a configuração atual.",
+  "copilotSkillBudgetWarningLabel": "Aviso de orçamento de prompts de skills do Copilot",
   "copilotInterruptionHideDetails": "Ocultar detalhes",
   "contextCompactionActive": "A compactar o contexto",
   "contextCompactionUnconfirmed": "Estado da compactação não confirmado",

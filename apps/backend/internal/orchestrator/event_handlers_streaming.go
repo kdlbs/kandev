@@ -146,6 +146,12 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 		)
 		return
 	}
+	if eventType == streams.EventTypeCopilotSkillBudgetWarning {
+		s.handleCopilotSkillBudgetWarning(
+			ctx, payload.TaskID, payload.SessionID, payload.Timestamp, payload.Data.Data,
+		)
+		return
+	}
 	if eventType == streams.EventTypeCopilotInterruptionNotice {
 		s.handleCopilotInterruptionStatus(ctx, payload)
 		return

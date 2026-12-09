@@ -11,6 +11,7 @@ import (
 	"github.com/jmoiron/sqlx"
 
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kandev/kandev/internal/db"
 	"github.com/kandev/kandev/internal/db/dialect"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
@@ -44,6 +45,8 @@ func (r *Repository) initAgentDeliverySchema() error {
 			session_id TEXT NOT NULL,
 			incarnation_id TEXT NOT NULL,
 			harness_generation BIGINT NOT NULL,
+			task_id TEXT NOT NULL DEFAULT '',
+			execution_id TEXT NOT NULL DEFAULT '',
 			submission_id TEXT NOT NULL DEFAULT '',
 			event_type TEXT NOT NULL,
 			payload %s NOT NULL,
@@ -87,7 +90,39 @@ func (r *Repository) initAgentDeliverySchema() error {
 	if err != nil {
 		return err
 	}
+	if err := r.ensureAgentDeliveryInboxOwnerColumns(); err != nil {
+		return err
+	}
 	return r.initAgentDeliveryRetentionSchema()
+}
+
+// ensureAgentDeliveryInboxOwnerColumns adds the receipt owner identity to
+// databases created before projection rechecks. These columns are part of the
+// inbox schema, not the separate retention format marker.
+func (r *Repository) ensureAgentDeliveryInboxOwnerColumns() error {
+	for _, column := range []struct {
+		name       string
+		definition string
+	}{
+		{name: "task_id", definition: "TEXT NOT NULL DEFAULT ''"},
+		{name: "execution_id", definition: "TEXT NOT NULL DEFAULT ''"},
+	} {
+		exists, err := db.ColumnExistsContext(r.migrationContext(), r.db, "agent_delivery_inbox", column.name)
+		if err != nil {
+			return fmt.Errorf("check agent delivery inbox column %s: %w", column.name, err)
+		}
+		if exists {
+			continue
+		}
+		query := fmt.Sprintf("ALTER TABLE agent_delivery_inbox ADD COLUMN %s %s", column.name, column.definition)
+		if dialect.IsPostgres(r.db.DriverName()) {
+			query = fmt.Sprintf("ALTER TABLE agent_delivery_inbox ADD COLUMN IF NOT EXISTS %s %s", column.name, column.definition)
+		}
+		if err := r.migrate.Apply("agent_delivery.inbox."+column.name, query); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (r *Repository) PrepareAgentDeliverySubmission(ctx context.Context, submission *models.AgentDeliverySubmission) (bool, error) {
@@ -404,11 +439,13 @@ func (r *Repository) insertAgentDeliveryEventTx(ctx context.Context, tx *sqlx.Tx
 	result, err := tx.ExecContext(ctx, r.db.Rebind(`
 		INSERT INTO agent_delivery_inbox
 		(stream_id, sequence, session_id, incarnation_id, harness_generation,
-		 submission_id, event_type, payload, terminal, received_at, content_hash, hash_version, payload_bytes)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		 task_id, execution_id, submission_id, event_type, payload, terminal, received_at,
+		 content_hash, hash_version, payload_bytes)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (stream_id, sequence) DO NOTHING`),
 		event.StreamID, event.Sequence, event.SessionID, event.IncarnationID,
-		event.HarnessGeneration, event.SubmissionID, event.EventType, event.Payload,
+		event.HarnessGeneration, event.TaskID, event.ExecutionID,
+		event.SubmissionID, event.EventType, event.Payload,
 		boolToInt(event.Terminal), event.ReceivedAt, contentHash,
 		agentDeliveryPayloadHashVersion, len(event.Payload))
 	if err != nil {
@@ -535,40 +572,56 @@ func (r *Repository) ProjectCopilotManagedPluginsWarningEvent(
 	event *models.AgentDeliveryEvent,
 	effect *models.AgentDeliveryEffect,
 ) (models.CopilotManagedPluginsWarningProjection, error) {
-	_, projection, err := r.projectAgentDeliveryEvent(ctx, event, effect)
-	return projection, err
+	_, projections, err := r.projectAgentDeliveryEvent(ctx, event, effect)
+	return projections.managedPlugins, err
+}
+
+// ProjectCopilotSkillBudgetWarningEvent projects one warning and reports the
+// committed session snapshot when this transaction changed it.
+func (r *Repository) ProjectCopilotSkillBudgetWarningEvent(
+	ctx context.Context,
+	event *models.AgentDeliveryEvent,
+	effect *models.AgentDeliveryEffect,
+) (models.CopilotSkillBudgetWarningProjection, error) {
+	_, projections, err := r.projectAgentDeliveryEvent(ctx, event, effect)
+	return projections.skillBudget, err
+}
+
+type agentDeliveryWarningProjections struct {
+	managedPlugins models.CopilotManagedPluginsWarningProjection
+	skillBudget    models.CopilotSkillBudgetWarningProjection
 }
 
 func (r *Repository) projectAgentDeliveryEvent(
 	ctx context.Context,
 	event *models.AgentDeliveryEvent,
 	effect *models.AgentDeliveryEffect,
-) (bool, models.CopilotManagedPluginsWarningProjection, error) {
-	var warningProjection models.CopilotManagedPluginsWarningProjection
+) (bool, agentDeliveryWarningProjections, error) {
+	var projections agentDeliveryWarningProjections
 	if event == nil {
-		return false, warningProjection, fmt.Errorf("event is required")
+		return false, projections, fmt.Errorf("event is required")
 	}
 	if err := r.prepareAgentDeliveryReceiptStatement(ctx); err != nil {
-		return false, warningProjection, err
+		return false, projections, err
 	}
 	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
-		return false, warningProjection, err
+		return false, projections, err
 	}
 	defer func() { _ = tx.Rollback() }()
 	stored, projectedAt, terminalEffect, err := r.lockAndLoadAgentDeliveryEventTx(ctx, tx, event)
 	if err != nil {
-		return false, warningProjection, err
+		return false, projections, err
 	}
 	if projectedAt.Valid {
-		return false, warningProjection, commitProjectedTerminalEffect(ctx, tx, r.db.Rebind, terminalEffect)
+		return false, projections, commitProjectedTerminalEffect(ctx, tx, r.db.Rebind, terminalEffect)
 	}
 	var projectedSequence int64
 	var boundary sql.NullInt64
 	if err := tx.QueryRowxContext(ctx, r.db.Rebind(`
 		SELECT projected_sequence, message_segment_boundary_sequence
 		FROM agent_delivery_cursors WHERE stream_id = ?`), event.StreamID).Scan(&projectedSequence, &boundary); err != nil {
-		return false, warningProjection, err
+		return false, projections, err
 	}
 	boundarySequence := projectedSequence
 	if boundary.Valid {
@@ -576,24 +629,34 @@ func (r *Repository) projectAgentDeliveryEvent(
 	}
 	boundarySequence, err = r.projectionBoundarySequence(ctx, tx, stored, projectedSequence, boundarySequence)
 	if err != nil {
-		return false, warningProjection, err
+		return false, projections, err
 	}
 	if err := insertProjectionEffects(ctx, tx, r.db.Rebind, effect, terminalEffect); err != nil {
-		return false, warningProjection, err
+		return false, projections, err
 	}
-	warningProjection, err = r.copilotManagedPluginsWarningProjectionTx(ctx, tx, stored)
+	projections.managedPlugins, err = r.copilotManagedPluginsWarningProjectionTx(ctx, tx, stored)
 	if err != nil {
-		return false, warningProjection, err
+		return false, projections, err
+	}
+	projections.skillBudget, err = r.copilotSkillBudgetWarningProjectionTx(ctx, tx, stored)
+	if err != nil {
+		return false, projections, err
+	}
+	if stored.EventType == streams.EventTypeCopilotSkillBudgetWarning &&
+		r.agentDeliveryWarningProjectionFailpoint != nil {
+		if err := r.agentDeliveryWarningProjectionFailpoint("after_skill_budget_warning"); err != nil {
+			return false, projections, err
+		}
 	}
 	now := r.nowUTC()
 	if err := r.markAgentDeliveryProjectedTx(ctx, tx, event, boundarySequence, now); err != nil {
-		return false, warningProjection, err
+		return false, projections, err
 	}
 	if err := tx.Commit(); err != nil {
-		return false, warningProjection, err
+		return false, projections, err
 	}
 	r.refreshAgentDeliveryLag(ctx)
-	return true, warningProjection, nil
+	return true, projections, nil
 }
 
 func (r *Repository) lockAndLoadAgentDeliveryEventTx(
@@ -735,6 +798,7 @@ func (r *Repository) findAgentDeliveryEventTx(ctx context.Context, tx *sqlx.Tx, 
 	}
 	err = row.Scan(
 		&stored.SessionID, &stored.IncarnationID, &stored.HarnessGeneration,
+		&stored.TaskID, &stored.ExecutionID,
 		&stored.SubmissionID, &stored.EventType, &stored.Payload, &terminal, &stored.ReceivedAt, &projectedAt,
 		&stored.ContentHash, &stored.HashVersion, &payloadPrunedAt, &stored.PayloadBytes,
 		&stored.CanonicalMessageID)

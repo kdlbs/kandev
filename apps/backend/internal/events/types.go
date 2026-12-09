@@ -369,8 +369,11 @@ const (
 	// SessionCopilotManagedPluginsWarning announces the first committed Copilot
 	// managed-plugin refresh warning. It never creates a turn or unread activity.
 	SessionCopilotManagedPluginsWarning = "session.copilot_managed_plugins_warning"
-	BackgroundWorkUpdated               = "background_work.updated" // Background workload updated
-	BackgroundWorkOutput                = "background_work.output"  // Background workload output streamed
+	// SessionCopilotSkillBudgetWarning announces the versioned Copilot skill
+	// prompt budget warning. It never creates a turn or unread activity.
+	SessionCopilotSkillBudgetWarning = "session.copilot_skill_budget_warning"
+	BackgroundWorkUpdated            = "background_work.updated" // Background workload updated
+	BackgroundWorkOutput             = "background_work.output"  // Background workload output streamed
 )
 
 // Event types for session todos (ACP plan entries)
@@ -591,6 +594,18 @@ func BuildSessionCopilotManagedPluginsWarningSubject(sessionID string) string {
 // Copilot managed-plugin refresh warning publications.
 func BuildSessionCopilotManagedPluginsWarningWildcardSubject() string {
 	return SessionCopilotManagedPluginsWarning + ".*"
+}
+
+// BuildSessionCopilotSkillBudgetWarningSubject creates a session-scoped subject
+// for the versioned Copilot skill prompt budget warning.
+func BuildSessionCopilotSkillBudgetWarningSubject(sessionID string) string {
+	return SessionCopilotSkillBudgetWarning + "." + sessionID
+}
+
+// BuildSessionCopilotSkillBudgetWarningWildcardSubject subscribes to all
+// skill prompt budget warning publications.
+func BuildSessionCopilotSkillBudgetWarningWildcardSubject() string {
+	return SessionCopilotSkillBudgetWarning + ".*"
 }
 
 // BuildAgentCapabilitiesWildcardSubject creates a wildcard subscription for all agent capabilities events

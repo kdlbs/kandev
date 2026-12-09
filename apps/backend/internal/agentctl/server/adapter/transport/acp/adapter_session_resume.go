@@ -17,9 +17,10 @@ func (a *Adapter) restoreSessionState(
 	conn *acp.ClientSideConnection,
 	capabilities acp.AgentCapabilities,
 	req acp.LoadSessionRequest,
-) (acp.LoadSessionResponse, error) {
+) (acp.LoadSessionResponse, bool, error) {
 	if capabilities.SessionCapabilities.Resume == nil {
-		return a.loadSessionWithReplay(ctx, conn, req)
+		resp, err := a.loadSessionWithReplay(ctx, conn, req)
+		return resp, true, err
 	}
 	a.logger.Info("resuming session without history replay", zap.String("session_id", string(req.SessionId)))
 	resumeCtx, span := shared.TraceProtocolRequest(ctx, shared.ProtocolACP, a.agentID, "session.resume")
@@ -38,9 +39,10 @@ func (a *Adapter) restoreSessionState(
 	if ctx.Err() == nil && capabilities.LoadSession && errors.As(err, &requestErr) && requestErr.Code == -32601 {
 		a.logger.Warn("advertised session/resume unsupported, loading session history",
 			zap.String("session_id", string(req.SessionId)))
-		return a.loadSessionWithReplay(ctx, conn, req)
+		resp, err := a.loadSessionWithReplay(ctx, conn, req)
+		return resp, true, err
 	}
-	return acp.LoadSessionResponse(resp), err
+	return acp.LoadSessionResponse(resp), false, err
 }
 
 // loadSessionWithReplay traces the history transfer separately from a preceding resume attempt.
@@ -49,6 +51,11 @@ func (a *Adapter) loadSessionWithReplay(
 	conn *acp.ClientSideConnection,
 	req acp.LoadSessionRequest,
 ) (acp.LoadSessionResponse, error) {
+	a.mu.Lock()
+	a.isLoadingSession = true
+	a.loadingSessionID = string(req.SessionId)
+	a.loadReplayPlan = nil
+	a.mu.Unlock()
 	ctx, span := shared.TraceProtocolRequest(ctx, shared.ProtocolACP, a.agentID, "session.load")
 	defer span.End()
 	span.SetAttributes(attribute.String("session_id", string(req.SessionId)))

@@ -1709,6 +1709,9 @@ func (m *Manager) handleAgentEventAtContextResetBoundaryInternal(
 	if m.handleCopilotManagedPluginsWarningEvent(execution, event, attemptID) {
 		return
 	}
+	if m.handleCopilotSkillBudgetWarningEvent(execution, event, attemptID) {
+		return
+	}
 	if streams.CopilotInterruptionNoticeType(event.Data) != "" {
 		if event.TurnID == "" && event.PromptGeneration != 0 {
 			event.TurnID = execution.promptTurnIDForGeneration(event.PromptGeneration)
@@ -1807,6 +1810,37 @@ func (m *Manager) handleCopilotManagedPluginsWarningEvent(
 	attemptID string,
 ) bool {
 	if event.Type != streams.EventTypeCopilotManagedPluginsWarning {
+		return false
+	}
+	event.PromptGeneration = 0
+	event.TurnID = ""
+	event.DeliverySubmissionID = ""
+	event.ProtocolMessageID = ""
+	event.Text = ""
+	event.Role = ""
+	event.CanonicalMessageID = ""
+	event.CanonicalMessageBaseID = ""
+	event.CanonicalMessageAppend = false
+	event.CanonicalProjection = false
+	event.ToolName = ""
+	event.ToolTitle = ""
+	event.ToolStatus = ""
+	event.ToolStatusMissing = false
+	event.ToolCallContents = nil
+	m.eventPublisher.publishAgentStreamEventWithAttempt(execution, event, attemptID)
+	return true
+}
+
+// handleCopilotSkillBudgetWarningEvent routes the versioned Copilot warning
+// outside turn, activity, and assistant message handling. The durable
+// projection committed the session snapshot before this event reached the
+// manager; the published event only carries that committed value.
+func (m *Manager) handleCopilotSkillBudgetWarningEvent(
+	execution *AgentExecution,
+	event agentctl.AgentEvent,
+	attemptID string,
+) bool {
+	if event.Type != streams.EventTypeCopilotSkillBudgetWarning {
 		return false
 	}
 	event.PromptGeneration = 0

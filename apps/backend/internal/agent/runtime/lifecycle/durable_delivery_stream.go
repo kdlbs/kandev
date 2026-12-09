@@ -50,6 +50,12 @@ type copilotManagedPluginsWarningProjector interface {
 	ProjectCopilotManagedPluginsWarningEvent(ctx context.Context, event *models.AgentDeliveryEvent, effect *models.AgentDeliveryEffect) (models.CopilotManagedPluginsWarningProjection, error)
 }
 
+// copilotSkillBudgetWarningProjector is implemented by the backend repository
+// that can commit the versioned warning session value with its inbox cursor.
+type copilotSkillBudgetWarningProjector interface {
+	ProjectCopilotSkillBudgetWarningEvent(ctx context.Context, event *models.AgentDeliveryEvent, effect *models.AgentDeliveryEffect) (models.CopilotSkillBudgetWarningProjection, error)
+}
+
 type agentDeliveryAcknowledger interface {
 	AcknowledgeDelivery(ctx context.Context, streamID string, sequence uint64) error
 }
@@ -458,6 +464,26 @@ func (sm *StreamManager) projectCopilotManagedPluginsWarningEventWithEffect(
 	return projection, err
 }
 
+// projectCopilotSkillBudgetWarningEventWithEffect keeps the committed session
+// snapshot when the repository supports it and otherwise falls back to the
+// generic projection without inventing a publication.
+func (sm *StreamManager) projectCopilotSkillBudgetWarningEventWithEffect(
+	ctx context.Context,
+	deliveryEvent *models.AgentDeliveryEvent,
+	repository AgentDeliveryRepository,
+	effect *models.AgentDeliveryEffect,
+) (models.CopilotSkillBudgetWarningProjection, error) {
+	var projection models.CopilotSkillBudgetWarningProjection
+	if deliveryEvent == nil || deliveryEvent.StreamID == "" || deliveryEvent.Sequence == 0 {
+		return projection, nil
+	}
+	if projector, ok := repository.(copilotSkillBudgetWarningProjector); ok {
+		return projector.ProjectCopilotSkillBudgetWarningEvent(ctx, deliveryEvent, effect)
+	}
+	_, err := sm.projectDurableAgentDeliveryEventWithEffect(ctx, deliveryEvent, repository, effect)
+	return projection, err
+}
+
 func projectedDeliveryTerminalOutcome(event *models.AgentDeliveryEvent) models.DeliverySubmissionState {
 	switch event.EventType {
 	case streams.EventTypeComplete:
@@ -714,14 +740,16 @@ func durableAgentEvent(execution *AgentExecution, event agentctl.AgentEvent) *mo
 	}
 	payloadEvent := event
 	if payloadEvent.TurnID == "" && execution != nil &&
-		event.Type != streams.EventTypeCopilotManagedPluginsWarning {
+		event.Type != streams.EventTypeCopilotManagedPluginsWarning &&
+		event.Type != streams.EventTypeCopilotSkillBudgetWarning {
 		if streams.CopilotInterruptionNoticeType(event.Data) != "" {
 			payloadEvent.TurnID = execution.promptTurnIDForGeneration(event.PromptGeneration)
 		} else {
 			payloadEvent.TurnID = execution.promptTurnIDForEvent(event)
 		}
 	}
-	if event.Type == streams.EventTypeCopilotManagedPluginsWarning {
+	if event.Type == streams.EventTypeCopilotManagedPluginsWarning ||
+		event.Type == streams.EventTypeCopilotSkillBudgetWarning {
 		payloadEvent.TurnID = ""
 		payloadEvent.CanonicalMessageBaseID = ""
 		payloadEvent.CanonicalMessageID = ""
@@ -737,6 +765,11 @@ func durableAgentEvent(execution *AgentExecution, event agentctl.AgentEvent) *mo
 	payloadEvent.DeliverySequence = 0
 	payloadEvent.DeliverySubmissionID = ""
 	payload, _ := json.Marshal(payloadEvent)
+	submissionID := event.DeliverySubmissionID
+	if event.Type == streams.EventTypeCopilotManagedPluginsWarning ||
+		event.Type == streams.EventTypeCopilotSkillBudgetWarning {
+		submissionID = ""
+	}
 	return &models.AgentDeliveryEvent{
 		SessionID:         sessionID,
 		IncarnationID:     incarnationID,
@@ -747,7 +780,7 @@ func durableAgentEvent(execution *AgentExecution, event agentctl.AgentEvent) *mo
 		ExpectedStreamID:  durableEventExpectedStreamID(execution),
 		StreamID:          event.DeliveryStreamID,
 		Sequence:          int64(event.DeliverySequence),
-		SubmissionID:      event.DeliverySubmissionID,
+		SubmissionID:      submissionID,
 		EventType:         event.Type,
 		Payload:           payload,
 		Terminal:          event.Type == streams.EventTypeComplete || event.Type == streams.EventTypeError,

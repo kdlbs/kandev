@@ -179,6 +179,7 @@ func (a *Adapter) discardPendingSessionStartupWarnings() {
 	a.mu.Lock()
 	a.sessionCreationPending = false
 	a.pendingSessionStartupWarnings = nil
+	a.clearCopilotSkillBudgetWarningEchoLocked()
 	a.mu.Unlock()
 }
 
@@ -275,6 +276,11 @@ func (a *Adapter) handleACPUpdate(
 	promptGeneration uint64,
 ) {
 	sessionID := string(n.SessionId)
+	if a.consumeCopilotSkillBudgetWarningEcho(sessionID, n.Update) {
+		// The provider echoes the native skill budget warning as assistant text.
+		// The typed warning already owns this information.
+		return
+	}
 	if a.agentID == openCodeAgentID && n.Update.SessionInfoUpdate != nil {
 		info := *n.Update.SessionInfoUpdate
 		info.Meta = openCodeSessionInfoMeta(info.Meta)

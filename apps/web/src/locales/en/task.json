@@ -3244,6 +3244,7 @@
   "copilotInterruptionTool": "A tool call was interrupted. Check its effects before retrying.",
   "copilotInterruptionDetails": "Details",
   "copilotManagedPluginsWarning": "Copilot could not refresh your organization's plugins. It will continue with the current setup.",
+  "copilotSkillBudgetWarningLabel": "Copilot skill prompt budget warning",
   "copilotInterruptionHideDetails": "Hide details",
   "contextCompactionActive": "Compacting context",
   "contextCompactionUnconfirmed": "Compaction status is unconfirmed",

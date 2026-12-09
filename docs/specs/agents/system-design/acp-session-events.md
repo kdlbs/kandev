@@ -10,6 +10,7 @@ requirements:
   - REQ-AGENTS-ACP-SESSION-EVENTS-006
   - REQ-AGENTS-ACP-SESSION-EVENTS-007
   - REQ-AGENTS-ACP-SESSION-EVENTS-008
+  - REQ-AGENTS-ACP-SESSION-EVENTS-009
 ---
 
 # ACP Session Events System Design
@@ -35,6 +36,7 @@ The [Copilot native design](copilot-native-compaction.md) defines a separate evi
 | `REQ-AGENTS-ACP-SESSION-EVENTS-006` | [Copilot interrupted-call recovery](#copilot-interrupted-call-recovery) |
 | `REQ-AGENTS-ACP-SESSION-EVENTS-007` | [Routine Copilot plugin notices](#routine-copilot-plugin-notices) |
 | `REQ-AGENTS-ACP-SESSION-EVENTS-008` | [Copilot managed plugin refresh warnings](#copilot-managed-plugin-refresh-warnings) |
+| `REQ-AGENTS-ACP-SESSION-EVENTS-009` | [Copilot skill prompt budget warnings](#copilot-skill-prompt-budget-warnings) |
 
 ## SDK pin
 
@@ -243,6 +245,91 @@ scroller. The composer stays available under the usual session rules.
 Only the timestamp and warning type leave the runtime. Use the existing ACP
 debug boundary for raw frames. Provider error details can contain remote URLs
 or identifiers.
+
+## Copilot skill prompt budget warnings
+
+### Subscription and validation
+
+Use the [Copilot vendor subscription](copilot-native-compaction.md#transport-prerequisite-and-negotiation).
+Extend the launch request with the optional `copilot_skill_budget_warnings` bit.
+Set it for task-session launches that qualify for Copilot native events and
+have the warning projector. Forward it through the same executor paths as
+`CopilotNativeSessionEvents`. The ACP adapter adds `session.warning` to that
+subscription only when the bit is set. Older helpers ignore the bit. Older
+backends omit it, so their launches keep the existing subscription.
+The vendor path uses the current standard ACP capability set.
+
+Accept a root `github.com/copilot/sessionEvent` notification of type
+`session.warning` with `data.warningType` equal to `skill_budget`. Require a
+nonblank `data.message` of at most 4 KiB. Use the existing native envelope size
+and attribution rules. The provider sends the counts within that message.
+Carry only its text in the typed `copilot_skill_budget_warning` stream event.
+Keep the raw envelope within the existing ACP diagnostic boundary.
+
+### Startup binding and echo consumption
+
+The update worker owns one pending echo. Set it for an accepted warning and
+compare it with the next provider notification in the shared adapter FIFO.
+Consume that notification only if it is an `agent_message_chunk` for the
+same native session, has no message ID, and contains one text block.
+The text must equal `Warning: ` followed by the exact native message, including
+provider whitespace. Clear the candidate after examining that notification,
+including on mismatch. Process every unpaired chunk through the existing
+notification path.
+
+The pair can arrive before the `session/new` response. During creation, stage
+the warning in the bounded native binding buffer and match its echo on receipt.
+Publish buffered warnings at the binding barrier only for the native ID of
+the successful response. Arm the candidate only if the buffer accepts the
+warning. A barrier can carry an unconsumed candidate into the live session
+only when it binds the same ID. Clear candidates on failed binding, native
+session replacement, replay, and connection close. The buffer flush publishes
+the warning without rearming its echo.
+A session restore that uses `session/resume` has no history replay, so keep the
+live binding window through its response. Only `session/load`, including the
+method-not-found fallback, suppresses replay. Clear a failed resume at the FIFO
+barrier.
+Reject unqualified warnings before they occupy binding slots. On warning buffer
+overflow, keep the ordinary chunk path. Reserve the compaction coverage marker
+for dropped compaction or usage evidence, including buffer truncation.
+
+Match the echo before interruption, continuation, and assistant activity
+observers. Use the current live native identity for warnings after binding.
+Session history replay follows the existing load suppression. Keep the last
+committed status available throughout restore.
+
+### Session projection and presentation
+
+Use the session-scoped delivery path from requirement 008. The warning has
+an empty turn ID, submission ID, prompt generation, and canonical message ID.
+Process it before lifecycle activity and conversation projection.
+
+On `task_sessions`, add `copilot_skill_budget_warning_at`,
+`copilot_skill_budget_warning_text`, and `copilot_skill_budget_warning_revision`.
+The conditional write sets the first receipt time once. When the text changes,
+it replaces the text and increments the warning revision. Existing sessions
+start with null warning data and revision zero. Preserve regular session
+activity timestamps. Commit the warning and the delivery cursor in one
+transaction. Identical reports advance only the cursor and delivery effects.
+Recheck the session incarnation and active runtime execution under the warning
+projection transaction. A delayed receipt from a superseded execution must not
+change the session value, but it still projects so recovery does not replay it.
+Require the projected effect and the session warning marker before pruning or
+retiring a warning receipt.
+If a typed warning reaches the legacy stream, use the same conditional write
+after the existing execution-owner guard and publish only a committed change.
+
+Publish the committed `{first_at, text, revision}` through the session-detail
+subscription. Include it in session detail hydration. Use the higher revision
+when live and hydrated values overlap. A missing field from an older response
+keeps the existing value. Scope reads and broadcasts through the owning task.
+
+Render the status with the inline layout used for the managed plugin warning.
+Use one row ID per session and condition. Use the transcript placement helper
+with the first receipt time and exclude the row from unread calculations.
+Render a localized label and plain-text provider details. The row stays
+inside the transcript scroller on desktop and phone, with the composer in its
+existing position. A narrow viewport wraps the details in the same row.
 
 ## Capability advertisement
 

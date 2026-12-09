@@ -97,6 +97,10 @@ type Config struct {
 	// CopilotNativeSessionEvents enables Copilot's opt-in native compaction and
 	// attributed usage notifications for this launch.
 	CopilotNativeSessionEvents bool
+
+	// CopilotSkillBudgetWarnings adds the provider's skill prompt budget warning
+	// to the same native subscription. Older agentctl builds ignore it.
+	CopilotSkillBudgetWarnings bool
 }
 
 // GetPermissionTimeout returns the configured permission timeout or the default.

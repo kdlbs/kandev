@@ -163,8 +163,9 @@ or whether a tool may have changed their workspace.
 - **AC-AGENTS-ACP-SESSION-EVENTS-007.1:** Chat shall omit a Copilot assistant text chunk without a message ID when its text equals
   `Info: Plugins required by your organization admin are ready.` or starts with
   `Info: Updating plugins required by your organization admin:`.
-- **AC-AGENTS-ACP-SESSION-EVENTS-007.2:** All other chunks shall keep their existing handling. This includes identical text with a message ID,
-  other agents' output, and plugin warnings and errors outside requirement 008.
+- **AC-AGENTS-ACP-SESSION-EVENTS-007.2:** Other chunks shall follow their
+  applicable handling, including the warning rules in requirements 008 and 009.
+  Identical text with a message ID and other agents' output remain ordinary chunks.
 - **AC-AGENTS-ACP-SESSION-EVENTS-007.3:** A routine notice before a qualified interruption warning shall preserve the warning's classification.
 
 ### REQ-AGENTS-ACP-SESSION-EVENTS-008: Copilot managed plugin refresh warnings
@@ -186,6 +187,31 @@ when a marketplace refresh fails.
   and user notifications. This applies while the session is idle or has an active turn.
 - **AC-AGENTS-ACP-SESSION-EVENTS-008.4:** Ordinary assistant replies, requests for
   input, blocking failures, and unrecognized warning text shall follow their usual paths.
+
+### REQ-AGENTS-ACP-SESSION-EVENTS-009: Copilot skill prompt budget warnings
+
+**Intent:** Users can see when Copilot shortened or omitted skill information
+because it exceeded the skill prompt budget.
+
+#### Acceptance criteria
+
+- **AC-AGENTS-ACP-SESSION-EVENTS-009.1:** When Copilot reports a qualified
+  skill prompt budget warning, chat shall show one session status row with its
+  reported details. The text shall wrap within the transcript on desktop and
+  phone, use plain text, and meet 4.5:1 contrast.
+- **AC-AGENTS-ACP-SESSION-EVENTS-009.2:** An identical report shall keep the
+  same row. A report with different details shall update that row at the
+  first occurrence's position.
+- **AC-AGENTS-ACP-SESSION-EVENTS-009.3:** A qualified report and its paired
+  text shall create zero assistant messages, turns, unread markers, and user
+  notifications. This applies at startup, during a turn, and while idle.
+  The active prompt controls session activity and turn completion.
+- **AC-AGENTS-ACP-SESSION-EVENTS-009.4:** An unpaired assistant chunk shall
+  follow ordinary message handling. Other warning conditions shall follow
+  their applicable handling.
+- **AC-AGENTS-ACP-SESSION-EVENTS-009.5:** After a reconnect, page reload, or
+  backend restart, chat shall show the last committed details at the same
+  timeline position. History replay shall preserve that status.
 
 ## Out of scope
 

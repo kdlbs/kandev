@@ -22,6 +22,8 @@ function deferred<T>() {
 
 const SAVED_MODEL = "saved-model";
 const SESSION_ETAG_V1 = '"session-v1"';
+const SKILL_BUDGET_100 = "100 budget";
+const SKILL_BUDGET_450 = "450 budget";
 
 function sessionWithSavedModel(): TaskSession {
   return {
@@ -210,5 +212,74 @@ it("keeps a committed warning from a stale readiness snapshot", async () => {
 
   const merged = store.getState().taskSessions.items[current.id];
   expect(merged.copilot_managed_plugins_warning_at).toBe("2026-11-30T10:00:05Z");
+  expect(merged.state).toBe("WAITING_FOR_INPUT");
+});
+
+it("keeps the higher skill budget warning revision from a stale readiness snapshot", async () => {
+  const store = createAppStore();
+  const current = {
+    id: "session",
+    task_id: "task",
+    state: "WAITING_FOR_INPUT",
+    updated_at: "2026-12-09T10:00:10Z",
+    copilot_skill_budget_warning_at: "2026-12-09T10:00:05Z",
+    copilot_skill_budget_warning_text: SKILL_BUDGET_100,
+    copilot_skill_budget_warning_revision: 1,
+  } as TaskSession;
+  store.getState().setTaskSession(current);
+  vi.spyOn(api, "fetchTaskSessionConditional").mockResolvedValue({
+    status: "ok",
+    data: {
+      session: {
+        ...current,
+        updated_at: "2026-12-09T10:00:00Z",
+        state: "RUNNING",
+        copilot_skill_budget_warning_text: SKILL_BUDGET_450,
+        copilot_skill_budget_warning_revision: 2,
+      },
+    },
+    etag: null,
+  });
+
+  await reconcileSessionStateNow(store, current.id);
+
+  const merged = store.getState().taskSessions.items[current.id];
+  expect(merged.copilot_skill_budget_warning_at).toBe("2026-12-09T10:00:05Z");
+  expect(merged.copilot_skill_budget_warning_text).toBe(SKILL_BUDGET_450);
+  expect(merged.copilot_skill_budget_warning_revision).toBe(2);
+  expect(merged.state).toBe("WAITING_FOR_INPUT");
+});
+
+it("ignores lower skill budget warning details from a stale readiness snapshot", async () => {
+  const store = createAppStore();
+  const current = {
+    id: "session",
+    task_id: "task",
+    state: "WAITING_FOR_INPUT",
+    updated_at: "2026-12-09T10:00:10Z",
+    copilot_skill_budget_warning_at: "2026-12-09T10:00:05Z",
+    copilot_skill_budget_warning_text: SKILL_BUDGET_450,
+    copilot_skill_budget_warning_revision: 2,
+  } as TaskSession;
+  store.getState().setTaskSession(current);
+  vi.spyOn(api, "fetchTaskSessionConditional").mockResolvedValue({
+    status: "ok",
+    data: {
+      session: {
+        ...current,
+        updated_at: "2026-12-09T10:00:00Z",
+        state: "RUNNING",
+        copilot_skill_budget_warning_text: SKILL_BUDGET_100,
+        copilot_skill_budget_warning_revision: 1,
+      },
+    },
+    etag: null,
+  });
+
+  await reconcileSessionStateNow(store, current.id);
+
+  const merged = store.getState().taskSessions.items[current.id];
+  expect(merged.copilot_skill_budget_warning_text).toBe(SKILL_BUDGET_450);
+  expect(merged.copilot_skill_budget_warning_revision).toBe(2);
   expect(merged.state).toBe("WAITING_FOR_INPUT");
 });

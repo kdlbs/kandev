@@ -300,6 +300,7 @@ func buildStandaloneCreateInstanceRequest(
 		McpMode:                     req.McpMode,
 		PromptSuggestions:           req.PromptSuggestions,
 		CopilotNativeSessionEvents:  req.CopilotNativeSessionEvents,
+		CopilotSkillBudgetWarnings:  req.CopilotSkillBudgetWarnings,
 		McpProviders:                req.McpProviders,
 		McpProfile:                  req.McpProfile,
 		NamespacesMCPToolsByServer:  namespacesMCPToolsByServerFromReq(req),

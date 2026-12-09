@@ -12,6 +12,7 @@ import {
 } from "@/lib/state/slices/session-runtime/context-window";
 import { parseTurnTimestamp } from "./turn-actions";
 import { mergeCopilotManagedPluginsWarningAt } from "@/lib/copilot-managed-plugins-warning";
+import { mergeCopilotSkillBudgetWarning } from "@/lib/copilot-skill-budget-warning";
 
 // i18n-exempt: stable backend failure code, not user-facing copy.
 const DURABLE_DELIVERY_UNCERTAIN = "DURABLE_DELIVERY_UNCERTAIN";
@@ -388,6 +389,27 @@ export function mergeTaskSession(existing: TaskSession, incoming: TaskSession): 
       existing.copilot_managed_plugins_warning_at,
       incoming.copilot_managed_plugins_warning_at,
     ),
+    ...mergedCopilotSkillBudgetWarning(existing, incoming),
+  };
+}
+
+function mergedCopilotSkillBudgetWarning(existing: TaskSession, incoming: TaskSession) {
+  const merged = mergeCopilotSkillBudgetWarning(
+    {
+      at: existing.copilot_skill_budget_warning_at,
+      text: existing.copilot_skill_budget_warning_text,
+      revision: existing.copilot_skill_budget_warning_revision,
+    },
+    {
+      at: incoming.copilot_skill_budget_warning_at,
+      text: incoming.copilot_skill_budget_warning_text,
+      revision: incoming.copilot_skill_budget_warning_revision,
+    },
+  );
+  return {
+    copilot_skill_budget_warning_at: merged?.at,
+    copilot_skill_budget_warning_text: merged?.text,
+    copilot_skill_budget_warning_revision: merged?.revision,
   };
 }
 

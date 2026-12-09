@@ -21,6 +21,7 @@ import {
 } from "./configuration-feedback-status";
 import { CopilotInterruptionMessage } from "./copilot-interruption-message";
 import { CopilotManagedPluginsWarningMessage } from "./copilot-managed-plugins-warning-message";
+import { CopilotSkillBudgetWarningMessage } from "./copilot-skill-budget-warning-message";
 
 const UNKNOWN_TASK_KEY = "task:unknown";
 
@@ -479,6 +480,9 @@ type SpecialStatusArguments = {
 function renderSpecialStatusMessage(args: SpecialStatusArguments): ReactElement | null {
   if (args.metadata?.kind === "copilot_managed_plugins_warning") {
     return <CopilotManagedPluginsWarningMessage />;
+  }
+  if (args.metadata?.kind === "copilot_skill_budget_warning") {
+    return <CopilotSkillBudgetWarningMessage text={args.message} />;
   }
   return renderConfigurationCommandStatus(args) ?? renderBaseSpecialStatusMessage(args);
 }

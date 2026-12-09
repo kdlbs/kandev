@@ -164,6 +164,12 @@ but the row appears only once and stays in the same place after reconnect or
 reload. The warning does not create a turn, an unread marker, or a notification.
 Normal replies and later prompts continue in the same conversation.
 
+Copilot can also report that skills exceeded its skill prompt budget. The
+session then shows one muted status row with the provider's counts. Later
+reports replace the details in that row without moving it. The warning does not
+create a turn, an unread marker, or a notification. It stays available after
+reconnect and reload.
+
 If Restart's Resume returns a history-continuation action, the selected
 session's recovery card keeps that action available after the menu closes.
 Select **Continue from saved history** to start a new native conversation

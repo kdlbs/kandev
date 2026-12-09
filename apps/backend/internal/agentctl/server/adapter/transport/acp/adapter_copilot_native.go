@@ -41,11 +41,37 @@ func (a *Adapter) handleCopilotNativeWork(event decodedCopilotNativeEvent) {
 		a.mu.Unlock()
 		return
 	}
+	// Only the immediately following provider notification may be the paired
+	// warning echo. This native event is not that ACP notification.
+	a.clearCopilotSkillBudgetWarningEchoLocked()
+	if event.Type == copilotNativeTypeWarning {
+		// Unqualified warnings never occupy binding slots or mark lost
+		// compaction evidence.
+		if _, ok := copilotSkillBudgetWarningText(event); !ok || !a.copilotSkillBudgetWarnings {
+			a.mu.Unlock()
+			return
+		}
+	}
 	if a.sessionID == "" || a.isLoadingSession || a.bindingCopilotNative {
+		// Session history replay keeps the committed status; replayed warnings
+		// must not replace it.
+		if a.isLoadingSession && event.Type == copilotNativeTypeWarning {
+			a.mu.Unlock()
+			return
+		}
 		if len(a.pendingCopilotNative) < copilotPendingNativeLimit {
 			a.pendingCopilotNative = append(a.pendingCopilotNative, event)
+			if event.Type == copilotNativeTypeWarning {
+				// The provider can echo the warning before session/new returns.
+				// Arm the pair only when the bounded buffer accepted the event.
+				if message, ok := copilotSkillBudgetWarningText(event); ok && a.copilotSkillBudgetWarnings {
+					a.armCopilotSkillBudgetWarningEchoLocked(event.SessionID, message)
+				}
+			}
 		} else {
-			a.pendingCopilotNativeDropped = true
+			if copilotNativeEventAffectsCoverage(event) {
+				a.pendingCopilotNativeDropped = true
+			}
 			a.logger.Warn("dropping Copilot native event: pending binding buffer full",
 				zap.String("event_type", event.Type))
 		}
@@ -60,7 +86,7 @@ func (a *Adapter) handleCopilotNativeWork(event decodedCopilotNativeEvent) {
 			zap.String("native_session_id", event.SessionID))
 		return
 	}
-	a.applyCopilotNativeEvent(event)
+	a.applyCopilotNativeEvent(event, true)
 }
 
 // flushPendingCopilotNative drains buffered events in arrival order. The caller
@@ -81,8 +107,13 @@ func (a *Adapter) flushPendingCopilotNative() {
 		a.pendingCopilotNativeDropped = a.pendingCopilotNativeDropped || dropped
 		pending = append(pending, a.pendingCopilotNative...)
 		if len(pending) > copilotPendingNativeLimit {
+			truncated := pending[copilotPendingNativeLimit:]
 			pending = pending[:copilotPendingNativeLimit]
-			a.pendingCopilotNativeDropped = true
+			for _, event := range truncated {
+				if copilotNativeEventAffectsCoverage(event) {
+					a.pendingCopilotNativeDropped = true
+				}
+			}
 		}
 		a.pendingCopilotNative = pending
 		a.mu.Unlock()
@@ -92,7 +123,7 @@ func (a *Adapter) flushPendingCopilotNative() {
 		if event.SessionID != activeSession {
 			continue
 		}
-		a.applyCopilotNativeEvent(event)
+		a.applyCopilotNativeEvent(event, false)
 	}
 	if dropped && activeSession != "" {
 		a.emitCopilotNativeReporting(activeSession, streams.ContextCompactionAvailabilityAvailable,
@@ -100,8 +131,21 @@ func (a *Adapter) flushPendingCopilotNative() {
 	}
 }
 
-func (a *Adapter) applyCopilotNativeEvent(event decodedCopilotNativeEvent) {
+// copilotNativeEventAffectsCoverage reports whether a lost event carries
+// compaction or usage evidence. Warning losses never reduce coverage.
+func copilotNativeEventAffectsCoverage(event decodedCopilotNativeEvent) bool {
 	switch event.Type {
+	case copilotNativeTypeCompactionStart, copilotNativeTypeCompactionComplete, copilotNativeTypeUsage:
+		return true
+	default:
+		return false
+	}
+}
+
+func (a *Adapter) applyCopilotNativeEvent(event decodedCopilotNativeEvent, armEcho bool) {
+	switch event.Type {
+	case copilotNativeTypeWarning:
+		a.publishCopilotSkillBudgetWarning(event, armEcho)
 	case copilotNativeTypeUsage:
 		used, size, ok := copilotRootUsage(event)
 		if !ok {
@@ -274,6 +318,9 @@ func (a *Adapter) installNativeBindingBarrier(
 		}
 		a.sessionID = sessionID
 		a.bindingCopilotNative = false
+		if a.pendingCopilotWarningEcho != nil && a.pendingCopilotWarningEcho.SessionID != sessionID {
+			a.clearCopilotSkillBudgetWarningEchoLocked()
+		}
 		if a.sessionCreationPending {
 			for _, event := range a.pendingSessionStartupWarnings {
 				if event.SessionID == sessionID {
@@ -318,6 +365,7 @@ func (a *Adapter) installNativeBindingBarrier(
 	a.pendingSessionStartupWarnings = nil
 	a.pendingCopilotNative = nil
 	a.pendingCopilotNativeDropped = false
+	a.clearCopilotSkillBudgetWarningEchoLocked()
 	a.mu.Unlock()
 	return false
 }

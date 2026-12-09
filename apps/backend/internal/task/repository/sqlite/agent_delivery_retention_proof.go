@@ -87,7 +87,7 @@ func retentionEventPayloadSupported(eventType string, terminal bool) bool {
 		streams.EventTypeSessionMode, streams.EventTypeSessionModels, streams.EventTypeSessionInfo,
 		streams.EventTypeContextWindow, streams.EventTypeContextCompactionObservation, streams.EventTypeForegroundIdle,
 		streams.EventTypeMCPAttachment, streams.EventTypeMCPStartupWarning, streams.EventTypeTurnStarted,
-		streams.EventTypeCopilotManagedPluginsWarning:
+		streams.EventTypeCopilotManagedPluginsWarning, streams.EventTypeCopilotSkillBudgetWarning:
 		return true
 	default:
 		return false

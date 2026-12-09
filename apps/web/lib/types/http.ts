@@ -865,6 +865,12 @@ export type TaskSession = ActiveSubagentCountFields & {
   last_read_message_id?: string;
   /** First committed Copilot managed-plugin refresh warning. Omitted when absent. */
   copilot_managed_plugins_warning_at?: string;
+  /** First committed Copilot skill prompt budget warning. Omitted when absent. */
+  copilot_skill_budget_warning_at?: string;
+  /** Latest provider message for the skill prompt budget warning. */
+  copilot_skill_budget_warning_text?: string;
+  /** Revision of the latest skill prompt budget warning details. */
+  copilot_skill_budget_warning_revision?: number;
 };
 
 export type {

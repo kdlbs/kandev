@@ -454,3 +454,27 @@ describe("StatusMessage detached turn notices", () => {
     expect(screen.getByText(text)).toBeTruthy();
   });
 });
+
+describe("StatusMessage Copilot skill budget warnings", () => {
+  it("renders the localized label with plain provider details", () => {
+    const comment: Message = {
+      id: "session-1:copilot-skill-budget-warning",
+      session_id: toSessionId("session-1"),
+      task_id: toTaskId("task-1"),
+      author_type: "agent",
+      content: "3 of 4 skills exceeded the 450-character skill prompt budget.",
+      type: "status",
+      created_at: STATUS_CREATED_AT,
+      metadata: { kind: "copilot_skill_budget_warning" },
+    };
+
+    render(<StatusMessage comment={comment} />);
+
+    const status = screen.getByTestId("copilot-skill-budget-warning");
+    expect(status.getAttribute("role")).toBe("status");
+    expect(status.textContent).toContain("Copilot skill prompt budget warning");
+    expect(status.textContent).toContain(
+      "3 of 4 skills exceeded the 450-character skill prompt budget.",
+    );
+  });
+});

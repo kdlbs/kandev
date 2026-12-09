@@ -214,6 +214,9 @@ type CreateRequest struct {
 	// CopilotNativeSessionEvents asks Copilot for its opt-in native compaction
 	// and attributed usage notifications. Older agentctl builds ignore it.
 	CopilotNativeSessionEvents bool `json:"copilot_native_session_events,omitempty"`
+	// CopilotSkillBudgetWarnings adds the skill prompt budget warning to that
+	// same native subscription. Older agentctl builds ignore it.
+	CopilotSkillBudgetWarnings bool `json:"copilot_skill_budget_warnings,omitempty"`
 
 	// AssumeMcpSse overrides MCP capability filtering to assume SSE support.
 	AssumeMcpSse bool `json:"assume_mcp_sse,omitempty"`

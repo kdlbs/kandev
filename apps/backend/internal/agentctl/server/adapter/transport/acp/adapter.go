@@ -138,11 +138,18 @@ type Adapter struct {
 	// copilotNativeSessionEvents enables the opt-in Copilot native session-event
 	// subscription and its normalization path for this launch.
 	copilotNativeSessionEvents bool
+	// copilotSkillBudgetWarnings adds session.warning to that subscription. It
+	// is only set by a backend that can persist the warning as session status.
+	copilotSkillBudgetWarnings bool
 	// copilotNativeActive requires both the launch opt-in and a qualified
 	// Copilot runtime contract. An unqualified runtime keeps the legacy gauge
 	// and reports native collection unavailable. It is written during
 	// Initialize while SDK notifications may already arrive, so it is atomic.
 	copilotNativeActive atomic.Bool
+
+	// pendingCopilotWarningEcho is the one paired assistant chunk expected
+	// after a native skill budget warning. Guarded by mu.
+	pendingCopilotWarningEcho *copilotSkillBudgetWarningEcho
 
 	// pendingCopilotNative buffers bounded vendor events that arrive while the
 	// native conversation is being created, loaded, or replaced. It is drained
@@ -658,6 +665,7 @@ func NewAdapter(cfg *shared.Config, log *logger.Logger) *Adapter {
 		logger:                            l,
 		agentID:                           cfg.AgentID,
 		copilotNativeSessionEvents:        cfg.CopilotNativeSessionEvents && cfg.AgentID == copilotAgentID,
+		copilotSkillBudgetWarnings:        cfg.CopilotSkillBudgetWarnings && cfg.AgentID == copilotAgentID,
 		backgroundWorkEnabled:             cfg.AgentBackgroundWorkEnabled,
 		normalizer:                        NewNormalizerWithBackgroundWork(cfg.AgentID, cfg.AgentBackgroundWorkEnabled),
 		dialect:                           newACPDialect(cfg.AgentID),
@@ -782,7 +790,7 @@ func (a *Adapter) Initialize(ctx context.Context) error {
 
 	resp, err := a.acpConn.Initialize(ctx, acp.InitializeRequest{
 		ProtocolVersion:    acp.ProtocolVersionNumber,
-		ClientCapabilities: clientCapabilitiesForAgent(a.agentID, a.cfg.ProviderGatewayAuth != nil, a.copilotNativeSessionEvents),
+		ClientCapabilities: clientCapabilitiesForAgent(a.agentID, a.cfg.ProviderGatewayAuth != nil, a.copilotNativeSessionEvents, a.copilotSkillBudgetWarnings),
 		ClientInfo:         clientInfoForAgent(a.agentID, a.cfg.AuthPolicy),
 	})
 	if err != nil {
@@ -1131,6 +1139,7 @@ func (a *Adapter) Close() error {
 	clear(a.cursorChildLaunches)
 	clear(a.retiredCursorChildren)
 	a.clearCopilotInterruptionLocked()
+	a.clearCopilotSkillBudgetWarningEchoLocked()
 	if a.closedCh != nil {
 		close(a.closedCh)
 	}

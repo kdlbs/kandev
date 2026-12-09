@@ -5,6 +5,8 @@ import type { AppState } from "@/lib/state/store";
 import type { TaskSession } from "@/lib/types/http";
 import { captureTaskSessionHydrationEpoch } from "@/lib/state/slices/session/hydration-epochs";
 import { isStaleSessionStateEvent } from "@/lib/session-state";
+import { mergeCopilotManagedPluginsWarningAt } from "@/lib/copilot-managed-plugins-warning";
+import { mergeCopilotSkillBudgetWarning } from "@/lib/copilot-skill-budget-warning";
 
 const BUSY_SESSION_STATES = new Set(["STARTING", "RUNNING", "CREATED"]);
 const RECONCILE_POLL_INTERVAL_MS = 750;
@@ -156,18 +158,13 @@ function applySessionSnapshot(
 ): boolean {
   const current = store.getState().taskSessions.items[sessionId];
   if (isStaleSessionStateEvent(current, session.updated_at)) {
-    if (
-      current &&
-      !current.copilot_managed_plugins_warning_at &&
-      session.copilot_managed_plugins_warning_at
-    ) {
-      store.getState().setTaskSession(
-        {
-          ...current,
-          copilot_managed_plugins_warning_at: session.copilot_managed_plugins_warning_at,
-        },
-        hydrationEpochAtRequestStart,
-      );
+    if (current) {
+      const warningSnapshot = mergeStaleSessionWarnings(current, session);
+      if (warningSnapshot) {
+        store
+          .getState()
+          .setTaskSession({ ...current, ...warningSnapshot }, hydrationEpochAtRequestStart);
+      }
     }
     return false;
   }
@@ -177,6 +174,40 @@ function applySessionSnapshot(
     store.getState().hydrate(modelState);
   }
   return true;
+}
+
+function mergeStaleSessionWarnings(
+  current: TaskSession,
+  incoming: TaskSession,
+): Partial<TaskSession> | null {
+  const managedPluginsAt = mergeCopilotManagedPluginsWarningAt(
+    current.copilot_managed_plugins_warning_at,
+    incoming.copilot_managed_plugins_warning_at,
+  );
+  const skillBudget = mergeCopilotSkillBudgetWarning(
+    {
+      at: current.copilot_skill_budget_warning_at,
+      text: current.copilot_skill_budget_warning_text,
+      revision: current.copilot_skill_budget_warning_revision,
+    },
+    {
+      at: incoming.copilot_skill_budget_warning_at,
+      text: incoming.copilot_skill_budget_warning_text,
+      revision: incoming.copilot_skill_budget_warning_revision,
+    },
+  );
+  const changed =
+    managedPluginsAt !== current.copilot_managed_plugins_warning_at ||
+    skillBudget?.at !== current.copilot_skill_budget_warning_at ||
+    skillBudget?.text !== current.copilot_skill_budget_warning_text ||
+    skillBudget?.revision !== current.copilot_skill_budget_warning_revision;
+  if (!changed) return null;
+  return {
+    copilot_managed_plugins_warning_at: managedPluginsAt,
+    copilot_skill_budget_warning_at: skillBudget?.at,
+    copilot_skill_budget_warning_text: skillBudget?.text,
+    copilot_skill_budget_warning_revision: skillBudget?.revision,
+  };
 }
 
 /**

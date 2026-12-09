@@ -18,6 +18,11 @@ const (
 	copilotNativeTypeCompactionStart    = "session.compaction_start"
 	copilotNativeTypeCompactionComplete = "session.compaction_complete"
 	copilotNativeTypeUsage              = "session.usage_info"
+	copilotNativeTypeWarning            = "session.warning"
+
+	// copilotWarningTypeSkillBudget is the only warning condition Kandev
+	// presents as session status.
+	copilotWarningTypeSkillBudget = "skill_budget"
 
 	// copilotNativeMaxPayloadBytes bounds one decoded vendor notification before
 	// normalization. Copilot itself caps event data at 32 KiB; the extra room
@@ -94,7 +99,8 @@ func copilotEnvelopeString(raw json.RawMessage) string {
 
 func knownCopilotNativeType(eventType string) bool {
 	switch eventType {
-	case copilotNativeTypeCompactionStart, copilotNativeTypeCompactionComplete, copilotNativeTypeUsage:
+	case copilotNativeTypeCompactionStart, copilotNativeTypeCompactionComplete, copilotNativeTypeUsage,
+		copilotNativeTypeWarning:
 		return true
 	default:
 		return false

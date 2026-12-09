@@ -511,6 +511,13 @@ type TaskSessionDTO struct {
 	// Copilot managed-plugin refresh warning. Omitted when never observed so a
 	// partial session merge never clears a live value.
 	CopilotManagedPluginsWarningAt *time.Time `json:"copilot_managed_plugins_warning_at,omitempty"`
+	// CopilotSkillBudgetWarningAt is the first committed Copilot skill prompt
+	// budget warning. Text is the latest provider message and Revision advances
+	// when that text changes. Each field is omitted when absent so a partial
+	// merge never clears a live value.
+	CopilotSkillBudgetWarningAt       *time.Time `json:"copilot_skill_budget_warning_at,omitempty"`
+	CopilotSkillBudgetWarningText     string     `json:"copilot_skill_budget_warning_text,omitempty"`
+	CopilotSkillBudgetWarningRevision int64      `json:"copilot_skill_budget_warning_revision,omitempty"`
 	// Usage/cost rollup (docs/specs/task-cost-ledger/spec.md AC-28, AC-29).
 	// Deliberately not on TaskSessionSummaryDTO - the summary projection used
 	// by cross-task views is not widened by this card.
@@ -1365,17 +1372,20 @@ func FromTaskSession(session *models.TaskSession) TaskSessionDTO {
 		AdmittedExecutionGrade:      session.AdmittedExecutionGrade,
 		AdmittedExecutionGradeKnown: session.AdmittedExecutionGradeKnown,
 		// Workflow fields
-		IsPrimary:                      session.IsPrimary,
-		IsPassthrough:                  session.IsPassthrough,
-		ReviewStatus:                   session.ReviewStatus,
-		TaskEnvironmentID:              session.TaskEnvironmentID,
-		SessionRecoveryBlocks:          []SessionRecoveryBlockDTO{},
-		LastReadMessageID:              session.LastReadMessageID,
-		CopilotManagedPluginsWarningAt: session.CopilotManagedPluginsWarningAt,
-		CostSubcents:                   session.CostSubcents,
-		TokensIn:                       session.TokensIn,
-		TokensCachedIn:                 session.TokensCachedIn,
-		TokensOut:                      session.TokensOut,
+		IsPrimary:                         session.IsPrimary,
+		IsPassthrough:                     session.IsPassthrough,
+		ReviewStatus:                      session.ReviewStatus,
+		TaskEnvironmentID:                 session.TaskEnvironmentID,
+		SessionRecoveryBlocks:             []SessionRecoveryBlockDTO{},
+		LastReadMessageID:                 session.LastReadMessageID,
+		CopilotManagedPluginsWarningAt:    session.CopilotManagedPluginsWarningAt,
+		CopilotSkillBudgetWarningAt:       session.CopilotSkillBudgetWarningAt,
+		CopilotSkillBudgetWarningText:     session.CopilotSkillBudgetWarningText,
+		CopilotSkillBudgetWarningRevision: session.CopilotSkillBudgetWarningRevision,
+		CostSubcents:                      session.CostSubcents,
+		TokensIn:                          session.TokensIn,
+		TokensCachedIn:                    session.TokensCachedIn,
+		TokensOut:                         session.TokensOut,
 	}
 	if worktrees := session.WorktreesAPI(); len(worktrees) > 0 {
 		result.WorktreeID = session.Worktrees[0].WorktreeID
