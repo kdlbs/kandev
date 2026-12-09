@@ -93,6 +93,8 @@ The CI follow-up limits helper replacement to current or previously delivered wo
 - `pnpm --filter @kandev/web exec vitest run components/app-sidebar/sections/settings/settings-menu-branches.test.ts lib/settings/workspace-settings-tabs.test.ts` passed (39 tests). Web lint and type checking passed.
 - Playwright passed with retries disabled for the two local workspace source cases, tokenless Remote Docker recovery, the phone workspace move retry, and the three workspace slot journeys on each viewport.
 
+The next CI run also exposed a Claude Monitor test fixture issue. A worker restart cleared its one-time mock provider settings. The desktop and phone specs now keep those settings for the lifetime of the suite. A forced restart reproduced the profile creation error before the change and passed after it. The fixture environment unit suites passed 15 tests.
+
 The contributor-fixup checks passed:
 
 - `GOFLAGS=-trimpath go test -v -run '^Test(DockerWorkspacePromotion|RemoteDockerWorkspacePromotion|WorkspaceProfileProviderSlot|WorkspaceProfileSlot)' ./internal/agent/runtime/lifecycle`
