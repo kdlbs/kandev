@@ -3,7 +3,7 @@
 /* eslint-disable max-lines, max-lines-per-function -- the setup module owns the task dialog's complete hook and submit wiring. */
 
 import { executorProfileAvailable } from "@/lib/auth/executor-ownership";
-import { FormEvent, useCallback, useEffect, useRef } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { JiraTicket } from "@/lib/types/jira";
 import type { LinearIssue } from "@/lib/types/linear";
 import type { InitialWorkspaceLayout, Repository } from "@/lib/types/http";
@@ -20,6 +20,7 @@ import {
   useTaskCreationRecovery,
 } from "@/components/task-create-dialog-recovery";
 import { resolveTaskCreationDraftId } from "@/lib/task-creation-receipt";
+import { scheduleFrontendErrorReport } from "@/lib/api/domains/frontend-error-log-api";
 import { useToast } from "@/components/toast-provider";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import {
@@ -173,6 +174,26 @@ function useRecoveryForSubmit(props: TaskCreateDialogProps, isCreateMode: boolea
   });
 }
 
+type SubmitError = { title: string; description: string };
+
+function useSubmitFeedback(open: boolean, workspaceId: string | null, taskId: string | null) {
+  const owner = useMemo(() => ({ open, workspaceId, taskId }), [open, workspaceId, taskId]);
+  const activeOwner = useRef(owner);
+  activeOwner.current = owner;
+  const [feedback, setFeedback] = useState<{ owner: typeof owner; error: SubmitError } | null>(
+    null,
+  );
+  const onSubmitError = useCallback(
+    (error: SubmitError | null) => {
+      if (error) scheduleFrontendErrorReport({ source: "toast-provider", ...error });
+      if (activeOwner.current !== owner || !owner.open) return;
+      setFeedback(error ? { owner, error } : null);
+    },
+    [owner],
+  );
+  return { submitError: feedback?.owner === owner ? feedback.error : null, onSubmitError };
+}
+
 function useSubmitHandlersWiring({
   props,
   fs,
@@ -204,7 +225,9 @@ function useSubmitHandlersWiring({
   const { parentTaskId } = props;
   const taskId = props.taskId ?? editingTask?.id ?? null;
   const recovery = useRecoveryForSubmit(props, isCreateMode);
+  const { submitError, onSubmitError } = useSubmitFeedback(props.open, workspaceId, taskId);
   const submitHandlers = useTaskSubmitHandlers({
+    onSubmitError,
     isSessionMode,
     isEditMode,
     autoTitle,
@@ -273,7 +296,7 @@ function useSubmitHandlersWiring({
         : undefined,
     recovery,
   });
-  return { submitHandlers, recovery };
+  return { submitHandlers, submitError, recovery };
 }
 
 function resolveSingleRowLocalPath(fs: DialogFormState, repositories: Repository[]): string {
@@ -609,7 +632,7 @@ export function useTaskCreateDialogSetup(
   );
   const { mode: initialWorkspaceLayoutMode, layout: initialWorkspaceLayout } =
     resolveInitialWorkspaceLayoutForDialog(fs, data, isCreateMode, isTaskStarted);
-  const { submitHandlers } = useSubmitHandlersWiring({
+  const { submitHandlers, submitError } = useSubmitHandlersWiring({
     props: resolvedProps,
     fs,
     computed,
@@ -662,6 +685,7 @@ export function useTaskCreateDialogSetup(
     sessionRepoName,
     computed,
     submitHandlers,
+    submitError,
     recovery: submitHandlers.recovery,
     handleKeyDown,
     freshBranchAvailable,

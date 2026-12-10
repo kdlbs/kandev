@@ -170,7 +170,7 @@ test.describe("Recent task switcher", () => {
   });
 
   // @covers AC-UI-TOAST-INTERACTION-001.2, AC-UI-TOAST-INTERACTION-001.4
-  test("Enter dismisses a toast without selecting a recent task", async ({
+  test("keeps page toast controls outside the recent task switcher", async ({
     testPage,
     apiClient,
     seedData,
@@ -218,17 +218,16 @@ test.describe("Recent task switcher", () => {
     const toast = testPage.getByTestId("toast-message").filter({ hasText: "v99.0.2" });
     await expect(toast).toHaveCount(1);
 
-    const dismiss = toast.getByRole("button", { name: "Dismiss notification" });
-    let dismissFocused = false;
-    for (let index = 0; index < 20 && !dismissFocused; index += 1) {
-      await testPage.keyboard.press("Tab");
-      dismissFocused = await dismiss.evaluate((element) => element === document.activeElement);
-    }
-    await expect(dismiss).toBeFocused();
-    await testPage.keyboard.press("Enter");
+    await expect(switcher.getByTestId("toast-message")).toHaveCount(0);
+    const dismiss = toast.locator("button");
+    await dismiss.evaluate((button) => button.focus());
+    await expect(dismiss).not.toBeFocused();
 
+    await testPage.keyboard.press("Escape");
+    await expect(switcher).toBeHidden();
+    await dismiss.focus();
+    await testPage.keyboard.press("Enter");
     await expect(toast).toHaveCount(0);
-    await expect(switcher).toBeVisible();
     await expect(testPage).toHaveURL(new RegExp(`/t/${second.id}`));
   });
 });

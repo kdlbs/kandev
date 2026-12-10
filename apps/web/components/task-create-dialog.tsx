@@ -581,6 +581,15 @@ function TaskCreateDialogContent(inputProps: TaskCreateDialogProps) {
                 {...buildDialogFormBodyProps(setup, props)}
                 onComposerSubmit={handleComposerSubmit}
               />
+              {setup.submitError && (
+                <p
+                  role="alert"
+                  data-testid="task-submit-error"
+                  className="shrink-0 text-sm text-destructive"
+                >
+                  <strong>{setup.submitError.title}</strong> {setup.submitError.description}
+                </p>
+              )}
               <TaskCreateFooterSlot
                 setup={setup}
                 props={props}

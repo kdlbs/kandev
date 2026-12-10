@@ -462,7 +462,7 @@ describe("current task edit save retry", () => {
     expect((screen.queryByTestId(SELECTORS.title) as HTMLInputElement | null)?.value).toBe(
       DRAFT.title,
     );
-    expect(screen.getByText("Task edit rejected")).toBeTruthy();
+    expect(screen.getByTestId("task-submit-error").textContent).toContain("Task edit rejected");
     expect(transport.patches).toEqual([WIRE_DRAFT]);
     assertConfirmed();
     expect(transport.errorReports).toBe(1);

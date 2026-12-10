@@ -562,6 +562,7 @@ export type DialogFormState = {
 };
 
 export type SubmitHandlersDeps = {
+  onSubmitError?: (error: { title: string; description: string } | null) => void;
   builtinMCPPreferences?: BuiltinMCPCreateDraft;
   isSessionMode: boolean;
   isEditMode: boolean;

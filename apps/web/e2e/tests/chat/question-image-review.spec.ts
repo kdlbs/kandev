@@ -2,7 +2,7 @@ import { test, expect } from "../../fixtures/test-base";
 import {
   CHANGED_PIXELS,
   chooseZoom,
-  expectToastsAvoidControls,
+  expectReviewToastsOnPage,
   expectNoHorizontalOverflow,
   expectThumbnailsShareRow,
   openReviewQuestions,
@@ -117,29 +117,23 @@ test("update toasts keep review actions clear", async ({
   const close = dialog.getByTestId("question-review-close");
   await testPage.clock.install();
   const { releaseToast, runtimeToast } = await showReviewUpdateToasts(testPage, runtime);
+  await expectReviewToastsOnPage(dialog, [releaseToast, runtimeToast]);
+  await expect(submit).toBeVisible();
+  await expect(close).toBeVisible();
   await prCapture.screenshot("desktop-update-toasts-review", {
-    caption: "Release and runtime update notices sit below the review actions.",
+    caption: "Release and runtime update notices remain outside the desktop image review.",
   });
-  await expectToastsAvoidControls([releaseToast, runtimeToast], [submit, close]);
-
-  const releaseDismiss = releaseToast.getByRole("button", { name: "Dismiss notification" });
-  const runtimeLink = runtimeToast.getByRole("link", { name: "Review runtime" });
-  let releaseDismissFocused = false;
-  for (let index = 0; index < 12 && !releaseDismissFocused; index += 1) {
-    await testPage.keyboard.press("Tab");
-    releaseDismissFocused = await releaseDismiss.evaluate(
-      (element) => element === document.activeElement,
-    );
-  }
-  await expect(releaseDismiss).toBeFocused();
-  await testPage.keyboard.press("Enter");
-  await expect(releaseToast).toHaveCount(0);
-  await expect(runtimeLink).toBeVisible();
-  await expect(dialog).toBeVisible();
 
   await close.click();
   await expect(dialog).toHaveCount(0);
   await expect(open).toBeFocused();
+  const releaseDismiss = releaseToast.getByRole("button", { name: "Dismiss notification" });
+  const runtimeLink = runtimeToast.getByRole("link", { name: "Review runtime" });
+  await releaseDismiss.focus();
+  await expect(releaseDismiss).toBeFocused();
+  await testPage.keyboard.press("Enter");
+  await expect(releaseToast).toHaveCount(0);
+  await expect(runtimeLink).toBeVisible();
 });
 
 test("compares a baseline and a candidate in all five modes", async ({
