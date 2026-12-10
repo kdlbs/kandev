@@ -167,3 +167,12 @@ warnings, and actual Tab navigation to Dismiss after closing the dialog.
 The held-save test failed on the previous code. The revised tests passed,
 including 84 focused unit tests, six desktop cases, and four phone cases.
 Type checking, web lint, and specification checks passed.
+
+Frontend CI found four older TaskFormInputs assertions that still expected a
+toast. They now check inline feedback for count, aggregate size, file size,
+and unreadable pasted images. All 52 focused tests passed.
+
+```bash
+cd apps
+pnpm --filter @kandev/web test components/task-create-dialog-selectors.test.tsx components/task-create-dialog-selectors-attachment-lifecycle.test.tsx components/task-create-dialog-save-retry.test.tsx components/toast-provider.test.tsx
+```
