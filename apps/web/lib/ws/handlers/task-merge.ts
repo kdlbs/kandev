@@ -105,6 +105,15 @@ function isStaleTaskUpdate(existing: KanbanTask, nextTask: KanbanTask): boolean 
   return compareTaskUpdateTimes(existing, nextTask) === -1;
 }
 
+function hasCanonicalEventFields(payload: TaskEventPayload): boolean {
+  return (
+    hasPayloadField(payload, "description") ||
+    hasPayloadField(payload, "metadata") ||
+    hasPayloadField(payload, "repositories") ||
+    hasPayloadField(payload, "workspace_folders")
+  );
+}
+
 function retainCanonicalTaskFields(target: KanbanTask, source: KanbanTask): void {
   target.description = source.description;
   target.descriptionTruncated = false;
@@ -127,6 +136,14 @@ function reconcileTaskProvenance(
   const order = compareTaskUpdateTimes(existing, nextTask);
   const newer = order === 1;
   if (incomingProjection === "partial") {
+    // A task.updated payload is canonical when it carries canonical fields,
+    // even though the wire omits an explicit projection. Repository attachment
+    // does not bump the task timestamp, so equality must still accept them.
+    if (hasCanonicalEventFields(payload)) {
+      nextTask.projection = "full";
+      nextTask.descriptionTruncated = false;
+      return nextTask;
+    }
     if (!newer) {
       nextTask.projection = existing.projection ?? "partial";
       if (nextTask.projection === "full") retainCanonicalTaskFields(nextTask, existing);

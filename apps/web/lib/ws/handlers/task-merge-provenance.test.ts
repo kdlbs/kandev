@@ -38,6 +38,34 @@ describe("mergeTaskUpdate — task-list provenance", () => {
     expect(merged.metadata).toEqual({ full: true });
   });
 
+  it("accepts canonical repositories from a same-version task event", () => {
+    const primary = {
+      id: "repo-primary",
+      repository_id: "repository",
+      base_branch: "main",
+      position: 0,
+    };
+    const adopted = {
+      id: "repo-adopted",
+      repository_id: "repository",
+      base_branch: "main",
+      workspace_relative_path: ".claude/worktrees/fix-b",
+      position: 1,
+    };
+    const existing = task({ repositories: [primary] });
+    const incoming = task({
+      projection: "partial",
+      repositories: [primary, adopted],
+    });
+    const merged = mergeTaskUpdate(
+      existing,
+      incoming,
+      payload({ repositories: [primary, adopted] }),
+    );
+    expect(merged.projection).toBe("full");
+    expect(merged.repositories).toEqual([primary, adopted]);
+  });
+
   it("downgrades a full row when a newer partial event advances the version", () => {
     const existing = task();
     const incoming = task({
