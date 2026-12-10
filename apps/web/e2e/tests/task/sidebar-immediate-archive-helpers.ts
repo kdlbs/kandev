@@ -74,23 +74,7 @@ export async function checkImmediateArchive(options: {
     await expect(announcer).toContainText("Archiving in progress");
     await expect(progressToast()).toBeInViewport();
     await expect(page.getByText("Kandev update available", { exact: true })).toBeHidden();
-    await expect
-      .poll(async () => {
-        const currentViewport = page.viewportSize();
-        const currentBox = await progressToast().boundingBox();
-        if (!currentViewport || !currentBox) return null;
-        return Math.round(currentViewport.width - currentBox.x - currentBox.width);
-      })
-      .toBe(16);
-    const viewport = page.viewportSize();
-    const toastBox = await progressToast().boundingBox();
-    expect(viewport).not.toBeNull();
-    expect(toastBox).not.toBeNull();
-    expect(toastBox!.x).toBeGreaterThanOrEqual(0);
-    expect(viewport!.width - toastBox!.x - toastBox!.width).toBeGreaterThanOrEqual(0);
-    expect(viewport!.width - toastBox!.x - toastBox!.width).toBeLessThanOrEqual(24);
-    expect(viewport!.height - toastBox!.y - toastBox!.height).toBeGreaterThanOrEqual(0);
-    expect(viewport!.height - toastBox!.y - toastBox!.height).toBeLessThanOrEqual(80);
+    await expectAtPageCorner(page, progressToast());
     await options.prCapture.screenshot(
       mobile ? "archive-progress-mobile" : "archive-progress-desktop",
       {
@@ -131,16 +115,32 @@ export async function checkImmediateArchive(options: {
     await press(page.getByTestId("archive-task-confirm"));
     await expect.poll(() => pending !== null).toBe(true);
     await expect(progressToast()).toBeVisible();
-    if (mobile) await page.getByTestId("mobile-task-picker-trigger").tap();
-    await expect(targetRow()).toBeVisible();
-    await expect(targetRow()).toHaveAttribute("aria-busy", "true");
-    await expect(targetRow().getByTestId("task-state-removal-pending")).toBeVisible();
+    const modal = await openArchiveModal(page, sheet, mobile);
+    if (mobile) {
+      await expect(targetRow()).toBeVisible();
+      await expect(targetRow()).toHaveAttribute("aria-busy", "true");
+      await expect(targetRow().getByTestId("task-state-removal-pending")).toBeVisible();
+    }
+    const modalAction = mobile
+      ? modal.getByRole("button", { name: "New", exact: true })
+      : modal.getByTestId("submit-cancel");
+    await modalAction.focus();
+    await expect(modalAction).toBeFocused();
     await pending!.continue();
     pending = null;
     await expect(progressToast()).toHaveCount(0);
-    await expect(
-      page.getByTestId("toast-message").filter({ hasText: "Archived 1 task." }),
-    ).toBeVisible();
+    const success = page.getByTestId("toast-message").filter({ hasText: "Archived 1 task." });
+    await expect(modal.getByTestId("toast-message")).toHaveCount(0);
+    await expectAtPageCorner(page, success);
+    await expect(page.getByTestId("toast-container")).toHaveAttribute("inert", "");
+    await expect(modal.getByTestId("toast-announcer")).toContainText("Archived 1 task.");
+    await expect(modal).toBeVisible();
+    await expect(modalAction).toBeFocused();
+    await options.prCapture.screenshot(
+      mobile ? "archive-complete-phone-page" : "archive-complete-desktop-page",
+      { caption: "Archive completion stays in the page stack while the modal stays open." },
+    );
+    if (!mobile) await modal.getByTestId("submit-cancel").click();
     await expect(targetRow()).toHaveCount(0);
   } finally {
     if (pending) await (pending as Route).abort();
@@ -149,7 +149,30 @@ export async function checkImmediateArchive(options: {
   }
 }
 
-// @covers AC-UI-TOAST-INTERACTION-001.3, AC-UI-TOAST-INTERACTION-001.6
+async function openArchiveModal(page: Page, sheet: Locator, mobile: boolean) {
+  if (mobile) {
+    await page.getByTestId("mobile-task-picker-trigger").tap();
+  } else {
+    await new AppSidebarPage(page).expandNavigationIfCollapsed();
+    await page.getByTestId("create-task-button").first().click();
+  }
+  const modal = mobile ? sheet : page.getByTestId("create-task-dialog");
+  await expect(modal).toBeVisible();
+  return modal;
+}
+
+async function expectAtPageCorner(page: Page, toast: Locator) {
+  await expect(toast).toHaveCount(1);
+  await expect(toast).toBeInViewport();
+  await expect.poll(async () => Math.round((await toast.boundingBox())?.x ?? -1)).toBe(16);
+  const viewport = page.viewportSize()!;
+  const box = (await toast.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+  expect(viewport.height - box.y - box.height).toBeGreaterThanOrEqual(0);
+  expect(viewport.height - box.y - box.height).toBeLessThanOrEqual(80);
+}
+
+// @covers AC-UI-TOAST-INTERACTION-001.3, AC-UI-TOAST-INTERACTION-001.6, AC-UI-TOAST-INTERACTION-001.7
 async function checkProgressWithModal(
   page: Page,
   toast: Locator,
@@ -159,14 +182,7 @@ async function checkProgressWithModal(
 ) {
   const before = await toast.boundingBox();
   expect(before).not.toBeNull();
-  const picker = page.getByTestId("mobile-task-picker-trigger");
-  if (mobile) {
-    await picker.tap();
-  } else {
-    await new AppSidebarPage(page).expandNavigationIfCollapsed();
-    await page.getByTestId("create-task-button").first().click();
-  }
-  const modal = mobile ? sheet : page.getByTestId("create-task-dialog");
+  const modal = await openArchiveModal(page, sheet, mobile);
   const closeOrNew = mobile
     ? modal.getByRole("button", { name: "New", exact: true })
     : modal.getByTestId("submit-cancel");

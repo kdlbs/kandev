@@ -167,14 +167,11 @@ test.describe("first-use plugin repository task creation", () => {
     const response = await createWithoutAgent(testPage);
     expect(response.status()).toBe(503);
     await expect(dialog).toBeVisible();
-    await expect(
-      testPage.getByText(
-        "The repository provider is unavailable. Check the connection and try again.",
-        {
-          exact: true,
-        },
-      ),
-    ).toBeVisible();
+    const error = dialog.getByTestId("task-submit-error");
+    await expect(error).toBeVisible();
+    await expect(error).toContainText(
+      "The repository provider is unavailable. Check the connection and try again.",
+    );
     const tasks = await apiClient.listTasks(seedData.workspaceId);
     expect(tasks.tasks.some((task) => task.title === title)).toBe(false);
     expect(await fixtureRepositories(apiClient, seedData.workspaceId)).toHaveLength(0);

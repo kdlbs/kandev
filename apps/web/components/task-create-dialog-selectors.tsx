@@ -1039,6 +1039,7 @@ export const TaskFormInputs = memo(function TaskFormInputs({
   });
   const {
     attachments,
+    validationError,
     isDragging,
     setIsDragging,
     addFiles,
@@ -1160,6 +1161,15 @@ export const TaskFormInputs = memo(function TaskFormInputs({
           rowClassName={quickChatComposer ? "gap-2 px-3 py-2" : undefined}
           scrollable={!quickChatComposer}
         />
+        {validationError && (
+          <p
+            role="alert"
+            data-testid="task-attachment-error"
+            className="px-3 py-1 text-xs text-destructive"
+          >
+            <strong>{validationError.title}</strong> {validationError.description}
+          </p>
+        )}
         <TaskDescriptionInput
           isLaunchPromptPreview={isLaunchPromptPreview}
           launchPromptPreview={launchPromptPreview}
