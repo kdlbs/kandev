@@ -1013,8 +1013,9 @@ stale browser action does not replace a newer route decision.
 Each dynamic profile has a **Try the next candidate after a provider limit**
 toggle in its profile editor, below the candidate list (off by default; shown
 while dynamic routing is enabled). When it is on for the profile that drives a
-task, a rate limit, exhausted quota or overloaded provider that
-stops a turn which already produced output performs **Try next agent** once for
+task, a rate limit, exhausted quota, overloaded or unavailable provider, or
+model capacity error that stops a turn which already produced output or edited
+files performs **Try next agent** once for
 you after the turn settles. The next candidate continues from the saved task
 context; the failed request is not sent again. If the same candidate fails the
 same way again in that chain, or no candidate is left, the session waits for

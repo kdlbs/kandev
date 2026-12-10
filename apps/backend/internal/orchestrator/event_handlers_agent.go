@@ -1156,6 +1156,9 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 	// A turn completed successfully — clear any transient retry budget so a
 	// later, unrelated provider overload starts its backoff fresh at attempt 1.
 	s.resetTransientRetry(data.SessionID)
+	// A completed turn also ends the chain of automatic mid-turn failovers, so
+	// a later, unrelated provider limit is not mistaken for a repeat.
+	s.resetMidTurnFailoverChain(data.SessionID)
 
 	// Snapshot the turn this event is about to close for the office cost
 	// subscriber's benefit: publishPromptUsage's complete-stream frame for
