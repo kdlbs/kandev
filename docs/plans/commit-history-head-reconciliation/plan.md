@@ -1,6 +1,6 @@
 ---
 created: 2026-12-10
-status: complete
+status: in_progress
 requirements:
   - REQ-PLATFORM-GIT-REFRESH-CONTINUITY-001
   - REQ-PLATFORM-BOUNDED-TASK-STATUS-DELIVERY-001
@@ -40,11 +40,13 @@ The issue also asks for recovery when an event is missed while the socket stays 
 
 ## Technical approach
 
-One frontend change in `apps/web/lib/ws/handlers/git-status.ts`, with no backend or wire change:
+Frontend changes in `apps/web/lib/ws/handlers/git-status.ts` and `apps/web/hooks/domains/session/use-session-commits.ts`, with no backend or wire change:
 
 - In `applyGitStatusUpdate` / `applyAcceptedGitStatus`, capture the previous `gitStatus.byEnvironmentRepo[env][repo]?.head_commit` before `setGitStatus`.
-- After an accepted complete snapshot, call a small pure helper `shouldReconcileCommits(previousHead, nextHead, cachedCommits)`. It returns true only when the previous HEAD is nonempty, the next HEAD is nonempty and different, the cache is defined, and no cached `commit_sha` equals the next HEAD.
+- After an accepted complete snapshot, call a small pure helper `shouldReconcileCommits(previousHead, nextHead, repositoryName, cachedCommits)`. It returns true only when the previous HEAD is nonempty, the next HEAD is nonempty and different, the cache is defined, and no cached `commit_sha` equals the next HEAD in that repository scope.
 - When true, bump the environment's `sessionCommits.refetchTrigger`. Add `bumpEnvironmentCommitsRefetch(environmentId)` beside `bumpSessionCommitsRefetch` in the session-runtime slice, because the status event routes by `task_environment_id`, not by session mapping. `bumpSessionCommitsRefetch` delegates to it after resolving the environment.
+- In `commit_created`, compare the incoming commit's parent with the cached repository head. A parent that neither continues nor amends the head means an intermediate commit was missed, so bump the same trigger. This covers a lost commit when a later live commit is already cached.
+- Capture the environment's cached commits array before an authoritative read. If a live commit replaces it before the response arrives, discard the snapshot and let `SessionRead` schedule the existing shared follow-up read, preserving the newer list.
 
 The existing refetch path already keeps old rows visible, accepts an authoritative empty result (`allowEmpty`), dedups concurrent consumers, and retries temporary failures.
 
@@ -90,7 +92,9 @@ No new copy, controls, or layout. The existing list stays visible during the rer
 | --- | --- |
 | `.5` stale cached empty history | `git-status-commits.test.ts`: cached `[]`, previous HEAD `A`, accepted status HEAD `B`. The refetch trigger increments. This test must fail before the fix. |
 | `.5` no extra reads | `git-status-commits.test.ts`: first status, unchanged HEAD, HEAD already cached after `commit_created`, transient or incomplete status, rejected older timestamp, and undefined cache do not bump. |
-| `.5` multi-repo scope | `git-status-commits.test.ts`: repo `b` HEAD change bumps the shared environment trigger; repo `a` duplicate status does not. |
+| `.5` multi-repo scope | `git-status-commits.test.ts`: repo `b` HEAD change bumps the shared environment trigger; repo `a` duplicate status does not; a cached HEAD in repo `a` does not suppress repo `b`'s reread. |
+| `.5` live commit gap | `git-status-commits.test.ts`: a live commit whose parent skips the cached repository head bumps the trigger; direct continuation and amend do not. |
+| `.5` snapshot overlap | `use-session-commits.test.ts`: a snapshot that resolves after a live commit keeps the live row and schedules one follow-up read. |
 | `.5` remount convergence | `use-session-commits.test.ts`: mount and load `[]`, unmount, bump the environment trigger, remount. One `session.git.commits` request returns the commit; `useSessionChangesCount` reports 1. |
 
 | Bounded delivery `.17` | `client_send_queue_test.go`: `TestClient_SemanticDropsAreCounted` asserts the close and must fail first. New `TestClient_SemanticBarrierOverflowClosesConnection`. The replaceable-pressure test asserts the client stays open. |

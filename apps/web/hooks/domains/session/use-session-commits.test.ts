@@ -85,6 +85,8 @@ describe("authoritative shared commit snapshots", () => {
     const { result } = renderSessionRead(() => useSessionCommits("session"), undefined);
     act(() => result.current.store.getState().addSessionCommit("session", commit("live")));
     await act(async () => response.resolve({ commits: [] }));
+    await flush();
+    expect(request).toHaveBeenCalledTimes(2);
     expect(result.current.value.commits).toEqual([commit("live")]);
     expect(result.current.value.loading).toBe(false);
   });
@@ -177,6 +179,26 @@ describe("commit read subscription lifecycle", () => {
 });
 
 describe("commit invalidation ownership", () => {
+  it("discards a snapshot that overlaps a live commit and retries", async () => {
+    const stale = deferred<{ commits: SessionCommit[] }>();
+    request
+      .mockReturnValueOnce(stale.promise)
+      .mockResolvedValueOnce({ commits: [commit("c"), commit("b")] });
+    const { result } = renderSessionRead(() => useSessionCommits("session"), undefined);
+    await flush();
+    expect(request).toHaveBeenCalledTimes(1);
+
+    act(() => result.current.store.getState().addSessionCommit("session", commit("c")));
+    await act(async () => stale.resolve({ commits: [commit("b")] }));
+
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(result.current.value.commits.map((entry) => entry.commit_sha)).toEqual(["c"]);
+
+    await flush();
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(result.current.value.commits.map((entry) => entry.commit_sha)).toEqual(["c", "b"]);
+  });
+
   it("rereads commits after an environment trigger survives consumer unmount", async () => {
     request
       .mockResolvedValueOnce({ commits: [] })

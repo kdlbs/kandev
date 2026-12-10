@@ -123,12 +123,17 @@ After `setGitStatus` accepts a complete snapshot, bump the environment's commits
 - a previous accepted entry existed with a nonempty `head_commit`;
 - the new `head_commit` is nonempty and different;
 - the environment has a cached commits list;
-- no cached commit in that list has the new `head_commit` as its `commit_sha`.
+- no cached commit in that repository scope has the new `head_commit` as its `commit_sha`.
 
 The bump makes `SessionRead.ensure` invalidate on the next observation, whether the Changes consumer is mounted now or mounts later.
 The existing refetch path keeps the old list visible and accepts an authoritative empty result.
-Transient, incomplete, and timestamp-rejected statuses never bump. A live `commit_created` that arrives first adds the HEAD commit, so the later status causes no extra read.
-This adds at most one read per unseen HEAD transition, with no timer or polling. Reset and branch-switch events keep their existing triggers.
+Transient, incomplete, and timestamp-rejected statuses never bump.
+
+`commit_created` is also a reconciliation signal. When the incoming commit neither continues the cached repository head nor amends it (its parent equals the cached head's parent), a commit was missed; bump the same trigger. This covers a lost intermediate commit when a later live commit is already the accepted HEAD. A live commit that directly continues the cached head stays cached, so the later status causes no extra read.
+
+Commit reads are fenced by cached-list identity. Capture the environment's cached array before requesting, and if a live commit replaces it before the response, discard the snapshot and schedule the existing shared follow-up read. An authoritative empty result still applies when no mutation interleaved.
+
+This adds at most one read per unseen HEAD transition or live history gap, with no timer or polling. Reset and branch-switch events keep their existing triggers.
 
 ## Scroll continuity
 

@@ -11,14 +11,15 @@ acceptance_criteria:
   - AC-PLATFORM-BOUNDED-TASK-STATUS-DELIVERY-001.17
 system_design:
   - ../../specs/platform/system-design/bounded-task-status-delivery.md
-decision: ../../decisions/2026-12-10-close-websocket-on-semantic-notification-loss.md
 ---
 
 # Task 02: Close on Semantic Notification Loss
 
 ## Summary
 
-The gateway silently drops semantic notifications when a client's queue is full and keeps the socket open, so the browser never learns it missed state. Turn that silent loss into a disconnect, so the browser's existing reconnect recovery reconciles it. See [ADR-2026-12-10](../../decisions/2026-12-10-close-websocket-on-semantic-notification-loss.md).
+The gateway silently drops semantic notifications when a client's queue is full and keeps the socket open, so the browser never learns it missed state. Turn that silent loss into a disconnect, so the browser's existing reconnect recovery reconciles it.
+
+Decision: [ADR-2026-12-10](../../decisions/2026-12-10-close-websocket-on-semantic-notification-loss.md).
 
 ## Scope
 

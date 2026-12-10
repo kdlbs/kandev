@@ -174,16 +174,40 @@ function statusOrdering(event: GitStatusUpdateEvent) {
 
 /**
  * A cached commit list is stale when an accepted status reports a HEAD that it
- * does not contain. The caller supplies the previous accepted HEAD so a first
- * status or an unchanged HEAD never triggers a reread.
+ * does not contain in the same repository scope. The caller supplies the
+ * previous accepted HEAD so a first status or an unchanged HEAD never triggers
+ * a reread.
  */
 export function shouldReconcileCommits(
   previousHead: string | undefined,
   nextHead: string | undefined,
+  repositoryName: string | undefined,
   commits: SessionCommit[] | undefined,
 ): boolean {
   if (!previousHead || !nextHead || previousHead === nextHead || !commits) return false;
-  return !commits.some((commit) => commit.commit_sha === nextHead);
+  const scope = repositoryName ?? "";
+  return !commits.some(
+    (commit) => commit.commit_sha === nextHead && (commit.repository_name ?? "") === scope,
+  );
+}
+
+/**
+ * A live commit that neither continues nor amends the cached repository head
+ * skipped an intermediate commit, so the cached history must be reread.
+ */
+export function commitCreatesHistoryGap(
+  commits: SessionCommit[] | undefined,
+  incoming: Pick<SessionCommit, "commit_sha" | "parent_sha" | "repository_name">,
+): boolean {
+  if (!commits || commits.length === 0) return false;
+  const scope = incoming.repository_name ?? "";
+  const cachedHead = commits.find((commit) => (commit.repository_name ?? "") === scope);
+  if (!cachedHead) return false;
+  return (
+    cachedHead.commit_sha !== incoming.commit_sha &&
+    cachedHead.commit_sha !== incoming.parent_sha &&
+    cachedHead.parent_sha !== incoming.parent_sha
+  );
 }
 
 function applyAcceptedGitStatus(
@@ -225,6 +249,7 @@ function applyAcceptedGitStatus(
     shouldReconcileCommits(
       previousHead,
       event.status.head_commit,
+      repositoryName,
       state.sessionCommits.byEnvironmentId[environmentId],
     )
   ) {
@@ -280,6 +305,11 @@ const gitEventHandlers: GitEventHandlers = {
         filesChanged: event.commit.files_changed,
       });
     }
+    const environmentId = resolveEnvKey(store, event.session_id);
+    const historyGap = commitCreatesHistoryGap(
+      store.getState().sessionCommits.byEnvironmentId[environmentId],
+      event.commit,
+    );
     store.getState().addSessionCommit(event.session_id, {
       id: event.commit.id,
       session_id: event.session_id,
@@ -296,8 +326,9 @@ const gitEventHandlers: GitEventHandlers = {
       // Multi-repo: tag the commit so the Commits panel can group per repo.
       repository_name: event.commit.repository_name,
     });
+    if (historyGap) store.getState().bumpEnvironmentCommitsRefetch(environmentId);
     // Invalidate cumulative diff cache when new commit is created
-    invalidateCumulativeDiffCache(store, resolveEnvKey(store, event.session_id));
+    invalidateCumulativeDiffCache(store, environmentId);
   },
 
   commits_reset: (store, event) => {

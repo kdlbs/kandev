@@ -9,7 +9,11 @@ import type {
 } from "@/lib/state/slices/session-runtime/types";
 import type { AppState } from "@/lib/state/store";
 import type { GitCommitCreatedEvent, GitStatusUpdateEvent } from "@/lib/types/git-events";
-import { registerGitStatusHandlers, shouldReconcileCommits } from "./git-status";
+import {
+  commitCreatesHistoryGap,
+  registerGitStatusHandlers,
+  shouldReconcileCommits,
+} from "./git-status";
 
 vi.mock("@/hooks/domains/session/use-cumulative-diff", () => ({
   invalidateCumulativeDiffCache: vi.fn(),
@@ -35,7 +39,7 @@ function makeStore() {
   ) as unknown as StoreApi<AppState>;
 }
 
-function commit(sha: string): SessionCommit {
+function commit(sha: string, repositoryName?: string): SessionCommit {
   return {
     id: sha,
     session_id: SESSION,
@@ -47,6 +51,7 @@ function commit(sha: string): SessionCommit {
     files_changed: 0,
     insertions: 0,
     deletions: 0,
+    repository_name: repositoryName,
     committed_at: "2026-05-28T00:00:00Z",
     created_at: "2026-05-28T00:00:00Z",
   };
@@ -99,7 +104,11 @@ function statusEvent(
   };
 }
 
-function commitCreatedEvent(sha: string): GitCommitCreatedEvent {
+function commitCreatedEvent(
+  sha: string,
+  parentSha = "parent",
+  repositoryName?: string,
+): GitCommitCreatedEvent {
   return {
     type: "commit_created",
     session_id: SESSION,
@@ -107,13 +116,14 @@ function commitCreatedEvent(sha: string): GitCommitCreatedEvent {
     commit: {
       id: sha,
       commit_sha: sha,
-      parent_sha: "parent",
+      parent_sha: parentSha,
       commit_message: sha,
       author_name: "Test",
       author_email: "test@example.test",
       files_changed: 0,
       insertions: 0,
       deletions: 0,
+      repository_name: repositoryName,
       committed_at: STATUS_TIME_2,
       created_at: STATUS_TIME_2,
     },
@@ -136,22 +146,82 @@ function refetchTrigger(store: StoreApi<AppState>) {
   return store.getState().sessionCommits.refetchTrigger[ENVIRONMENT];
 }
 
-describe("shouldReconcileCommits", () => {
-  const cases: Array<
-    [string, string | undefined, string | undefined, SessionCommit[] | undefined, boolean]
-  > = [
-    ["first status", undefined, "b", [], false],
-    ["empty previous head", "", "b", [], false],
-    ["unchanged head", "a", "a", [], false],
-    ["missing next head", "a", undefined, [], false],
-    ["undefined cache", "a", "b", undefined, false],
-    ["cached head", "a", "b", [commit("b")], false],
-    ["unseen head", "a", "b", [commit("a")], true],
-    ["empty cached history", "a", "b", [], true],
+describe("shouldReconcileCommits — reconcile", () => {
+  const cases: Array<{
+    label: string;
+    previous?: string;
+    next?: string;
+    repositoryName?: string;
+    commits?: SessionCommit[];
+  }> = [
+    { label: "unseen head", previous: "a", next: "b", commits: [commit("a")] },
+    { label: "empty cached history", previous: "a", next: "b", commits: [] },
+    {
+      label: "cached head in a sibling repository",
+      previous: "a",
+      next: "b",
+      repositoryName: "repo-b",
+      commits: [commit("b", "repo-a")],
+    },
   ];
 
-  it.each(cases)("%s", (_label, previous, next, commits, expected) => {
-    expect(shouldReconcileCommits(previous, next, commits)).toBe(expected);
+  it.each(cases)("$label", ({ previous, next, repositoryName, commits }) => {
+    expect(shouldReconcileCommits(previous, next, repositoryName, commits)).toBe(true);
+  });
+});
+
+describe("shouldReconcileCommits — skip", () => {
+  const cases: Array<{
+    label: string;
+    previous?: string;
+    next?: string;
+    repositoryName?: string;
+    commits?: SessionCommit[];
+  }> = [
+    { label: "first status", next: "b", commits: [] },
+    { label: "empty previous head", previous: "", next: "b", commits: [] },
+    { label: "unchanged head", previous: "a", next: "a", commits: [] },
+    { label: "missing next head", previous: "a", commits: [] },
+    { label: "undefined cache", previous: "a", next: "b" },
+    { label: "cached head", previous: "a", next: "b", commits: [commit("b")] },
+    {
+      label: "cached head with an implicit repository",
+      previous: "a",
+      next: "b",
+      commits: [commit("b")],
+    },
+    {
+      label: "cached head in the same repository",
+      previous: "a",
+      next: "b",
+      repositoryName: "repo-b",
+      commits: [commit("b", "repo-b")],
+    },
+  ];
+
+  it.each(cases)("$label", ({ previous, next, repositoryName, commits }) => {
+    expect(shouldReconcileCommits(previous, next, repositoryName, commits)).toBe(false);
+  });
+});
+
+describe("commitCreatesHistoryGap", () => {
+  const cases: Array<[string, SessionCommit[] | undefined, SessionCommit, boolean]> = [
+    ["empty cache", [], commit("c"), false],
+    ["undefined cache", undefined, commit("c"), false],
+    ["direct continuation", [commit("a")], commit("b"), false],
+    ["duplicate delivery", [commit("b")], commit("b"), false],
+    ["amend", [commit("b")], { ...commit("c"), parent_sha: "parent" }, false],
+    ["skipped parent", [commit("a")], { ...commit("c"), parent_sha: "b" }, true],
+    [
+      "sibling repository head does not suppress",
+      [commit("a", "repo-a")],
+      { ...commit("c", "repo-b"), parent_sha: "b" },
+      false,
+    ],
+  ];
+
+  it.each(cases)("%s", (_label, commits, incoming, expected) => {
+    expect(commitCreatesHistoryGap(commits, incoming)).toBe(expected);
   });
 });
 
@@ -203,6 +273,29 @@ describe("git-status WS handler — commit history HEAD reconciliation", () => {
     expect(refetchTrigger(store)).toBeUndefined();
   });
 
+  it("rereads history when a live commit skips the cached repository head", () => {
+    const store = storeWithCommits([commit("head-a", "repo-a")]);
+
+    emit(store, statusEvent(STATUS_TIME_1, "head-a", { repositoryName: "repo-a" }));
+    emit(store, commitCreatedEvent("head-c", "head-b", "repo-a"));
+
+    expect(refetchTrigger(store)).toBe(1);
+    expect(store.getState().sessionCommits.byEnvironmentId[ENVIRONMENT]).toContainEqual(
+      expect.objectContaining({ commit_sha: "head-c", repository_name: "repo-a" }),
+    );
+  });
+
+  it("does not reread a live commit that continues or amends the cached head", () => {
+    const store = storeWithCommits([commit("head-a")]);
+    emit(store, statusEvent(STATUS_TIME_1, "head-a"));
+
+    emit(store, commitCreatedEvent("head-b", "head-a"));
+    expect(refetchTrigger(store)).toBeUndefined();
+
+    emit(store, commitCreatedEvent("head-c", "head-a"));
+    expect(refetchTrigger(store)).toBeUndefined();
+  });
+
   const deferredStates: Array<[string, StatusOptions]> = [
     ["transient", { statusState: "loading", filesComplete: false }],
     ["incomplete", { statusState: "ready", filesComplete: false }],
@@ -240,6 +333,16 @@ describe("git-status WS handler — commit history HEAD reconciliation", () => {
     expect(refetchTrigger(store)).toBeUndefined();
 
     emit(store, statusEvent(STATUS_TIME_4, "head-b", { repositoryName: "repo-b" }));
+    expect(refetchTrigger(store)).toBe(1);
+  });
+
+  it("does not let a sibling repository's cached HEAD suppress a reread", () => {
+    const store = storeWithCommits([commit("head-b", "repo-a")]);
+
+    emit(store, statusEvent(STATUS_TIME_1, "head-a", { repositoryName: "repo-a" }));
+    emit(store, statusEvent(STATUS_TIME_2, "head-a", { repositoryName: "repo-b" }));
+    emit(store, statusEvent(STATUS_TIME_3, "head-b", { repositoryName: "repo-b" }));
+
     expect(refetchTrigger(store)).toBe(1);
   });
 });
