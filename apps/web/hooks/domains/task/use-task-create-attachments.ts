@@ -266,6 +266,7 @@ export function useTaskCreateAttachments({
     (id: string) => {
       if (!acceptingRef.current) return;
       const removed = attachmentsRef.current.find((attachment) => attachment.id === id);
+      if (removed) setValidationError(null);
       const next = attachmentsRef.current.filter((att) => att.id !== id);
       attachmentsRef.current = next;
       setAttachments(next);

@@ -149,3 +149,7 @@ pnpm e2e:run --host --shards 1 --no-build --project chromium tests/task/sidebar-
 - The review regressions failed before the follow-up. After the fix,
   97 focused unit tests, three desktop cases, and four phone cases passed.
   The phone coverage included Agent options. Type checking and web lint passed.
+
+- The attachment-removal regression failed before clearing stale validation.
+  After the fix, all four attachment lifecycle tests passed. Type checking,
+  two desktop cases, and three phone cases also passed.
