@@ -79,10 +79,19 @@ function composeFixtureReleases(dir: string) {
 }
 
 async function checkWhatsNew(page: Page, apiClient: ApiClient) {
-  const filename = resolve(__dirname, "../../generated/changelog.json");
-  const history: { version: string }[] = JSON.parse(readFileSync(filename, "utf8"));
-  const shipped = history.slice(0, 3).map(({ version }) => version);
-  const previous = history[3].version;
+  const prefix = "host-changelog-";
+  const selector = `[data-testid^="${prefix}"]`;
+  const releaseCards = page.locator(selector);
+  await page.goto("/settings/changelog?product=%40host");
+  await expect(releaseCards.nth(3)).toBeVisible();
+  const [newest, middle, oldest, previous] = await releaseCards.evaluateAll(
+    (cards, idPrefix) =>
+      cards.slice(0, 4).map((card) => card.getAttribute("data-testid")?.slice(idPrefix.length)),
+    prefix,
+  );
+  expect(previous).toBeTruthy();
+  if (!previous) throw new Error("Missing the test account's previous release");
+  const shipped = [newest, middle, oldest];
   await apiClient.saveUserSettings({ release_notes_last_seen_version: previous });
   await page.goto("/");
 
@@ -93,7 +102,7 @@ async function checkWhatsNew(page: Page, apiClient: ApiClient) {
   await openWhatsNew();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText("Open Settings to migrate saved diagrams.")).toBeVisible();
-  const releases = dialog.locator('[data-testid^="host-changelog-"]');
+  const releases = dialog.locator(selector);
   await expect(releases).toHaveCount(3);
   for (const [index, version] of shipped.entries()) {
     await expect(releases.nth(index)).toHaveAttribute("data-testid", `host-changelog-${version}`);
