@@ -66,6 +66,11 @@ func (c *Controller) DiscoverCopilotPlugins(
 	profileContext, err := c.resolveProfileProbeContext(
 		ctx, agent.Name, req.AuthorizationScope, req.ProfileID, req.LaunchSettings, nil,
 	)
+	if errors.Is(err, errWorkspaceProfileDiscovery) {
+		unsupported.Status = string(hostutility.StatusNotConfigured)
+		unsupported.Reason = "workspace_credentials_required"
+		return unsupported, nil
+	}
 	if err != nil {
 		return nil, err
 	}

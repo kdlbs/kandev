@@ -491,11 +491,15 @@ export function PRCIPopover({
               </div>
               <PRMergeabilityRow pr={pr} />
               <PRCIAutomationControls pr={pr} />
-              <PRMergeButton taskPR={pr} onMerged={refetch} compact />
             </>
           )}
         </div>
       </div>
+      {!authLost ? (
+        <div data-testid="pr-popover-merge-action" className="shrink-0 empty:hidden">
+          <PRMergeButton taskPR={pr} onMerged={refetch} compact />
+        </div>
+      ) : null}
       <div className="h-6 shrink-0 overflow-hidden">
         <PRPopoverFooter lastUpdatedAt={lastUpdatedAt} isRefreshing={isRefreshing} />
       </div>

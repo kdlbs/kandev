@@ -360,6 +360,8 @@ export function useTaskSubmitHandlers({
   executorProfileId,
   seededExecutorProfileId,
   editingTask,
+  editCanonicalReady = true,
+  canonicalInitialDescription,
   onSuccess,
   onCreateSession,
   onOpenChange,
@@ -647,8 +649,10 @@ export function useTaskSubmitHandlers({
     mcpServerIds,
   ]);
 
+  // eslint-disable-next-line complexity -- one save owner orders runner, patch, dependency, and MCP writes.
   const performTaskUpdate = useCallback(async () => {
     if (!editingTask) return null;
+    if (isEditMode && !editCanonicalReady) return null;
     if (!areEditDependenciesReady(isEditMode, editDependencies)) return null;
     const trimmedTitle = taskName.trim();
     if (!trimmedTitle) return null;
@@ -667,10 +671,13 @@ export function useTaskSubmitHandlers({
     const trimmedDescription = description.trim();
     const repositoriesPayload = !isStartedEdit && repositoriesDirty ? getRepositoriesPayload() : [];
     const titleChanged = trimmedTitle !== editingTask.title;
+    const canonicalDescription = canonicalInitialDescription ?? editingTask.description ?? "";
+    const descriptionUntouched =
+      !isStartedEdit && trimmedDescription === canonicalDescription.trim();
 
     const updatePayload: Parameters<typeof updateTask>[1] = {
       ...(titleChanged && { title: trimmedTitle }),
-      ...(!isStartedEdit && { description: trimmedDescription }),
+      ...(!isStartedEdit && !descriptionUntouched && { description: trimmedDescription }),
       ...(!isStartedEdit && repositoriesDirty && { repositories: repositoriesPayload }),
     };
 
@@ -700,20 +707,27 @@ export function useTaskSubmitHandlers({
     saveTaskMCPSelections,
     editDependencies,
     isEditMode,
+    editCanonicalReady,
+    canonicalInitialDescription,
     setTaskName,
     setHasDescription,
     executorProfileId,
     markRunnerConfirmed,
   ]);
 
+  // eslint-disable-next-line complexity -- one edit submit owner gates hydration, dependencies, save, launch, and close.
   const handleEditSubmit = useCallback(async () => {
+    if (isEditMode && !editCanonicalReady) return;
     if (!areEditDependenciesReady(isEditMode, editDependencies)) return;
     if (checkRemoteResolution()) return;
     setIsCreatingTask(true);
     let closeDialog = true;
     try {
       const result = await performTaskUpdate();
-      if (!result) return;
+      if (!result) {
+        closeDialog = false;
+        return;
+      }
       const { updatedTask, trimmedDescription } = result;
 
       let taskSessionId: string | null = null;
@@ -771,16 +785,21 @@ export function useTaskSubmitHandlers({
     applyAgentProfileRecentUse,
     editDependencies,
     isEditMode,
+    editCanonicalReady,
   ]);
 
   const handleUpdateWithoutAgent = useCallback(async () => {
+    if (isEditMode && !editCanonicalReady) return;
     if (!areEditDependenciesReady(isEditMode, editDependencies)) return;
     if (checkRemoteResolution()) return;
     setIsCreatingTask(true);
     let closeDialog = true;
     try {
       const result = await performTaskUpdate();
-      if (!result) return;
+      if (!result) {
+        closeDialog = false;
+        return;
+      }
       onSuccess?.(result.updatedTask, "edit");
     } catch (error) {
       closeDialog = false;
@@ -806,6 +825,7 @@ export function useTaskSubmitHandlers({
     setIsCreatingTask,
     editDependencies,
     isEditMode,
+    editCanonicalReady,
   ]);
 
   const submissionMatchesLiveDraft = useLiveDraftMatch({
@@ -1116,6 +1136,7 @@ export function useTaskSubmitHandlers({
 
   const handleCreateWithPlanMode = useCallback(async () => {
     if (isEditMode) {
+      if (!editCanonicalReady) return;
       if (editDependencies && !editDependencies.ready) return;
       setIsCreatingTask(true);
       try {
@@ -1141,6 +1162,7 @@ export function useTaskSubmitHandlers({
     toast,
     setIsCreatingTask,
     editDependencies,
+    editCanonicalReady,
   ]);
 
   const submitCreateTask = useCallback(

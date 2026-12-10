@@ -98,7 +98,7 @@ export async function exerciseSharedPaging(
   const anchor = await anchorTask(api, seed);
   let requests = 0;
   page.on("request", (request) => {
-    if (request.url().endsWith("/sidebar/query")) requests++;
+    if (new URL(request.url()).pathname.endsWith("/sidebar/query")) requests++;
   });
   await page.goto("/");
   await waitForCoverage(page, seed.workspaceId);
@@ -201,7 +201,7 @@ export async function exerciseSharedFirstResponse(
     }
     const { rows } = await surface(page, mobile);
 
-    await page.route("**/sidebar/query", async (route) => {
+    await page.route("**/sidebar/query*", async (route) => {
       const query = route.request().postDataJSON() as SidebarTaskQuery;
       if (
         !query.filters.some((filter) => filter.dimension === "archived" && filter.value === true) ||

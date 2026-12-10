@@ -1,13 +1,59 @@
 package webapp
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
-	"github.com/kdlbs/kandev/pluginsdk"
 	"sort"
+	"strings"
+
+	"github.com/kdlbs/kandev/pluginsdk"
+	"golang.org/x/net/html"
 )
 
 const BootPayloadVersion = 2
+
+// BootPayloadOptions carries delivery-boundary capabilities negotiated by the
+// caller. HTML shells couple it to the served bundle's boot capability marker.
+type BootPayloadOptions struct {
+	TaskSummary bool
+}
+
+// HTMLSupportsTaskSummary reports whether the served index.html declares the
+// task-summary-v1 boot capability. The content attribute is a token list so
+// future capabilities can be added without changing this check.
+func HTMLSupportsTaskSummary(indexHTML []byte) bool {
+	tokenizer := html.NewTokenizer(bytes.NewReader(indexHTML))
+	for {
+		switch tokenizer.Next() {
+		case html.ErrorToken:
+			return false
+		case html.StartTagToken, html.SelfClosingTagToken:
+			name, hasAttributes := tokenizer.TagName()
+			if string(name) != "meta" || !hasAttributes {
+				continue
+			}
+			attributes := map[string]string{}
+			for {
+				key, value, more := tokenizer.TagAttr()
+				attributes[strings.ToLower(string(key))] = string(value)
+				if !more {
+					break
+				}
+			}
+			if !strings.EqualFold(attributes["name"], "kandev-boot-capabilities") {
+				continue
+			}
+			for _, token := range strings.FieldsFunc(attributes["content"], func(r rune) bool {
+				return r == ',' || r == ' ' || r == '\t' || r == '\n' || r == '\r'
+			}) {
+				if token == "task-summary-v1" {
+					return true
+				}
+			}
+		}
+	}
+}
 
 // BootPayload is the JSON-safe data blob the Go server will embed in the SPA
 // shell before React hydrates.
@@ -298,11 +344,28 @@ func addBootEntity(entities map[string]any, value map[string]any) string {
 }
 
 func mergeBootEntity(existing, incoming map[string]any) map[string]any {
+	existingSummary := isSummaryBootTask(existing)
+	incomingSummary := isSummaryBootTask(incoming)
 	merged := make(map[string]any, len(existing)+len(incoming))
 	for key, value := range existing {
 		merged[key] = value
 	}
+	if existingSummary && !incomingSummary {
+		// Canonical fields replace the bounded projection wholesale. Deep
+		// merging metadata would leak summary-only keys into the canonical
+		// entity, or leave summary metadata behind when canonical omits it.
+		for _, key := range canonicalBootTaskFields {
+			if value, exists := incoming[key]; exists {
+				merged[key] = value
+			} else {
+				delete(merged, key)
+			}
+		}
+	}
 	for key, value := range incoming {
+		if canonicalBootTaskField(key) && existingSummary != incomingSummary {
+			continue
+		}
 		if old, ok := merged[key].(map[string]any); ok {
 			if next, ok := value.(map[string]any); ok {
 				merged[key] = mergeBootEntity(old, next)
@@ -312,6 +375,24 @@ func mergeBootEntity(existing, incoming map[string]any) map[string]any {
 		merged[key] = value
 	}
 	return merged
+}
+
+func isSummaryBootTask(task map[string]any) bool {
+	return bootString(task["projection"]) == "summary"
+}
+
+var canonicalBootTaskFields = []string{
+	"description", "metadata", "repositories", "workspace_folders", "workspaceFolders",
+	"description_truncated", "descriptionTruncated", "projection",
+}
+
+func canonicalBootTaskField(key string) bool {
+	for _, field := range canonicalBootTaskFields {
+		if key == field {
+			return true
+		}
+	}
+	return false
 }
 
 func bootString(value any) string {

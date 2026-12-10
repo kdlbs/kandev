@@ -955,5 +955,17 @@
   "executorPolicyUnavailable": "此实例已禁用这种执行器类型。",
   "featureToggleFlag.features.terminalPrimaryQueueHandoff.label": "移交已结束主会话的队列",
   "featureToggleFlag.features.terminalPrimaryQueueHandoff.description": "任务的主会话失败、取消或完成时，将其排队消息移交给新的主会话。",
-  "featureToggleFlag.features.terminalPrimaryQueueHandoff.riskDescription": "排队消息可能会被投递到与最初目标不同的会话。若要让每条排队消息保留在原会话中，请保持关闭。"
+  "featureToggleFlag.features.terminalPrimaryQueueHandoff.riskDescription": "排队消息可能会被投递到与最初目标不同的会话。若要让每条排队消息保留在原会话中，请保持关闭。",
+  "changelogProduct": "产品",
+  "changelogAllProducts": "所有产品",
+  "changelogInstalledPlugins": "已安装插件的变更",
+  "changelogInstalledVersion": "已安装 v{{version}}",
+  "changelogAvailableVersion": "可用 v{{version}}",
+  "changelogNoUpdateNotes": "此更新没有变更日志条目。",
+  "changelogWarning": "警告",
+  "changelogBreaking": "不兼容变更",
+  "changelogViewCommits": "查看提交",
+  "changelogViewEntries": "查看条目",
+  "changelogHostRelease": "Kandev 版本",
+  "changelogRecentHostReleases": "最近的 Kandev 版本"
 }

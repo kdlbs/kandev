@@ -96,6 +96,8 @@ func (c *Controller) RegisterHTTPRoutes(router *gin.Engine) {
 	api.GET("/prs/:owner/:repo/:number", c.httpGetPRFeedback)
 	api.GET("/prs/:owner/:repo/:number/info", c.httpGetPRInfo)
 	api.GET("/prs/:owner/:repo/:number/status", c.httpGetPRStatus)
+	api.GET("/prs/:owner/:repo/:number/changelog", c.httpPRChangelog)
+	api.PUT("/prs/:owner/:repo/:number/changelog", c.httpPRChangelog)
 	api.POST("/prs/statuses", c.httpGetPRStatusesBatch)
 	api.POST("/prs/:owner/:repo/:number/reviews", c.httpSubmitReview)
 	api.POST("/prs/:owner/:repo/:number/requested-reviewers", c.httpRequestReviewers)

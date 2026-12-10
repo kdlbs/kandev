@@ -90,7 +90,7 @@ export async function exerciseSharedSidebarState(
   });
   const forwards: Promise<void>[] = [];
   let queryCount = 0;
-  await page.route("**/sidebar/query", (route) => {
+  await page.route("**/sidebar/query*", (route) => {
     queryCount += 1;
     const forward = gate.then(() => route.continue()).catch(() => undefined);
     forwards.push(forward);

@@ -3665,7 +3665,6 @@ func (e *Executor) startAgentOnExistingWorkspaceWithRequest(
 	if refuseIfAgentRunning && e.executorHasActiveAgent(ctx, session, running) {
 		return nil, ErrExecutionAlreadyRunning
 	}
-
 	// Update the task description in the existing execution so StartAgentProcess picks it up
 	if prompt != "" {
 		if err := e.agentManager.SetExecutionDescription(ctx, executionID, prompt); err != nil {
@@ -3688,16 +3687,13 @@ func (e *Executor) startAgentOnExistingWorkspaceWithRequest(
 		}
 	}
 	e.bindPromptTurnID(ctx, session.ID, executionID, turnIDs)
-	if err := e.configureExistingWorkspace(ctx, task, session, executionID, mcpMode, request); err != nil {
-		return nil, err
-	}
-	// Lazy workspace restoration creates an execution without an agent command.
-	// Preserve the request's description, environment, and MCP mode above, then
-	// route it through LaunchAgent so lifecycle.Launch can promote the execution
-	// with the effective profile, model, route override, and CLI flags before the
-	// subprocess is started.
+	// Workspace-only helpers need full launch promotion before profile
+	// credentials are resolved or staged on the existing execution.
 	if !e.agentManager.IsAgentCommandConfigured(executionID) {
 		return nil, ErrAgentCommandMissing
+	}
+	if err := e.configureExistingWorkspace(ctx, task, session, executionID, mcpMode, request); err != nil {
+		return nil, err
 	}
 
 	if request.BeforeAgentStart != nil {

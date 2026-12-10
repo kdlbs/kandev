@@ -151,6 +151,18 @@ queue fallback for eligible peer `message_task` follow-ups. Both viewports use
 the existing localized guard message. Before a failed attempt, the conflict
 reports recovery in progress.
 
+### Prompt admission while recovery finishes
+
+If the journal refuses admission before recording the prompt while it
+reopens or drains, `agent.prompt` returns `durable_delivery_recovering` in the
+error details. The backend retries the same submission ID and payload up to
+five times with increasing delays. Request cancellation or explicit Cancel
+ends the retry. Storage and cancellation failures keep their diagnostics.
+
+If a concurrent Resume owns the execution, the second caller waits for prompt
+readiness. At its timeout, it returns `ErrSessionRuntimeUnavailable` and leaves
+the other caller's execution in place.
+
 ### Stopped agent in a retained remote environment
 
 For `AC-PLATFORM-DURABLE-RESTART-RECONCILIATION-001.6`, startup and periodic
@@ -199,8 +211,6 @@ definitively verifies that its exact recorded container exited during the
 outage. This disposition keeps the failed session state and only settles the
 runtime owner row. A missing agentctl instance inside a still-running
 container, an unknown process, or ambiguous provider evidence keeps the guard.
-Plugin sessions require the authenticated stopped association because their
-provider absence does not prove that the exact resource is gone.
 
 Settlement leaves the agent stopped and the queue intact. Ordinary Resume
 reuses the saved workspace and any available native conversation. Verified
@@ -209,6 +219,24 @@ the existing path. An interrupted instruction is never sent again by recovery.
 
 The [retained remote restart package](../../../plans/retained-remote-restart-recovery/plan.md)
 records the checks for this disposition.
+
+### Parked plugin environments
+
+Startup skips terminal plugin runtime rows when it establishes guards and
+queues background recovery. For a live row, inspect the exact recorded resource
+through its recorded provider before attachment. A settled `suspended` result
+includes an empty or quiescent reason. Transitional or ambiguous responses
+require the ordinary authenticated recovery path.
+
+For eligible sessions outside `STARTING` and `RUNNING` with no delivery source,
+settle the runtime row as stopped under the existing owner locks. Use the row
+revision returned by the inspection checkpoint. Keep the resource and resume
+token for ordinary Resume. Pending Stop can settle the same owner without
+waking the resource. Explicit cleanup uses the existing destroy path.
+
+Warn when repeated attach or proof failures reach the diagnostic threshold.
+Keep the pending owner, Stop control, and launch guard until a supported
+recovery disposition completes.
 
 ### Still-running agent after a stream drop
 

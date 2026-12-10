@@ -140,7 +140,7 @@ function buildSessionPageState(p: BuildSessionPageStateParams) {
       kanban: {
         workflowId: task.workflow_id ?? "",
         steps: value.steps.map(workflowStepToState),
-        tasks: [toKanbanTask(task)],
+        tasks: [toKanbanTask(task, { defaultProjection: "full" })],
         isLoading: false,
         taskCoverage: {
           workspace_id: task.workspace_id,

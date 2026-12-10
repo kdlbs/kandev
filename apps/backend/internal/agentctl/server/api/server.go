@@ -110,7 +110,16 @@ func NewServer(cfg *config.InstanceConfig, procMgr *process.Manager, mcpServer *
 		procMgr.SetUserInputRequestHandler(newCodexUserInputRequestHandler(cfg, mcpBackendClient, s.logger))
 	}
 
-	s.router.Use(httpmw.RequestLogger(s.logger, "agentctl-instance"))
+	s.router.Use(httpmw.RequestLoggerWithQuietPaths(
+		s.logger,
+		"agentctl-instance",
+		httpmw.DefaultQuietPathSlowThreshold,
+		"/health",
+		"/api/v1/status",
+		"/api/v1/system/metrics",
+		"/api/v1/agent/delivery",
+		"/api/v1/agent/delivery/stream/ack",
+	))
 	s.router.Use(s.rejectUnboundBuiltinMCPRoutes())
 	// Exempt paths from auth:
 	// - /health: liveness probe

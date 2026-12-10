@@ -152,7 +152,6 @@ func definitionInputForChoice(entry Entry, choice Choice, request InstallRequest
 		input.Configuration.PackageName = choice.Identifier
 		input.Configuration.PackageVersion = choice.Version
 		input.Configuration.PackageRegistry = choice.RegistryBaseURL
-		input.Configuration.PackageExecutable = choice.RuntimeHint
 		input.Configuration.PackageRuntimeArguments = argumentValues(choice.RuntimeArguments)
 		input.Configuration.PackageArguments = argumentValues(choice.PackageArguments)
 		applyRegistryInputs(&input.Configuration, choice.EnvironmentVariables, choice.Headers)

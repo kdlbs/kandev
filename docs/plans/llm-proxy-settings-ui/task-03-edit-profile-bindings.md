@@ -210,3 +210,12 @@ serializer, create-config, binding-draft, and save-contributor tests. The
 desktop Playwright scenario and unqualified regression were added to
 `executor-agent-config.spec.ts`; all 10 Chromium cases in that spec pass, including retained-binding
 acknowledgment, exact `"{}"` clearing, and the discovery-failure retry.
+
+Follow-up UI polish fixes (`remote-auth-section.tsx`, `llm-proxy-agent-row.tsx`,
+`llm-proxy-binding-editor-fields.tsx`, `llm-proxy-binding-editor-choices.tsx`):
+show the header `Configured` badge for proxy-configured agents, omit the proxy
+card on unbound non-proxy tools once catalog discovery is ready while keeping
+stale-binding recovery rows visible, widen dialog/drawer selects to `w-full`,
+and hide the permanently disabled `+ Add route` button on single-slot adapters.
+Verified with `llm-proxy-ui.test.tsx`, `remote-credentials-card.test.tsx`,
+`typecheck`, `oxlint`, `i18n:check`, and desktop/mobile Playwright profile specs.

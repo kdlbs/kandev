@@ -17,7 +17,7 @@ const (
 	agentDeliveryRetentionPhaseReceipts   = "receipts"
 )
 
-func (r *Repository) selectAgentDeliveryEventRetentionPages(ctx context.Context, tx *sqlx.Tx, progress agentDeliveryRetentionProgress, limit int, cutoff time.Time) ([]agentDeliveryRetentionCandidate, bool, error) {
+func (r *Repository) selectAgentDeliveryEventRetentionPages(ctx context.Context, tx *sqlx.Tx, progress agentDeliveryRetentionProgress, limit int, cutoff, ageCutoff time.Time, replayEvents int) ([]agentDeliveryRetentionCandidate, bool, error) {
 	if limit <= 0 {
 		return nil, false, nil
 	}
@@ -32,10 +32,10 @@ func (r *Repository) selectAgentDeliveryEventRetentionPages(ctx context.Context,
 	if compactionFirst {
 		compact, err = r.selectAgentDeliveryCompactionCandidates(ctx, tx, progress, firstLimit, cutoff)
 		if err == nil {
-			receipts, wrapped, err = r.selectAgentDeliveryReceiptCandidates(ctx, tx, progress, limit-len(compact))
+			receipts, wrapped, err = r.selectAgentDeliveryReceiptCandidates(ctx, tx, progress, limit-len(compact), ageCutoff, replayEvents)
 		}
 	} else {
-		receipts, wrapped, err = r.selectAgentDeliveryReceiptCandidates(ctx, tx, progress, firstLimit)
+		receipts, wrapped, err = r.selectAgentDeliveryReceiptCandidates(ctx, tx, progress, firstLimit, ageCutoff, replayEvents)
 		if err == nil {
 			compact, err = r.selectAgentDeliveryCompactionCandidates(ctx, tx, progress, limit-len(receipts), cutoff)
 		}
@@ -78,26 +78,44 @@ func (r *Repository) selectAgentDeliveryCompactionCandidates(ctx context.Context
 	return candidates, err
 }
 
-func agentDeliveryReceiptCandidateQuery(lastStreamID string, lastSequence int64, limit int) (string, []any) {
-	filters := []string{"i.payload_pruned_at IS NOT NULL"}
-	var args []any
+func agentDeliveryReceiptCandidateQuery(lastStreamID string, lastSequence int64, limit int, ageCutoff time.Time, replayEvents int) (string, []any) {
+	// Receipts that are still inside the replay window, or that sit outside
+	// the tracked cursor span, cannot retire yet. This is a superset
+	// pre-filter: contiguous-prefix order and firstTerminalSequence remain
+	// authoritative in the reload/retirement checks.
+	filters := []string{
+		"i.payload_pruned_at IS NOT NULL",
+		"i.projected_at IS NOT NULL",
+		"i.sequence <= c.projected_sequence",
+		"i.sequence > c.retired_sequence",
+		"(i.projected_at <= ? OR i.sequence <= c.projected_sequence - ?)",
+	}
+	args := []any{ageCutoff, replayEvents}
 	if lastStreamID != "" {
 		filters = append(filters, "(i.stream_id,i.sequence) > (?,?)")
 		args = append(args, lastStreamID, lastSequence)
 	}
-	return agentDeliveryDiscoveryQuery(filters, args, limit, "i.stream_id,i.sequence")
+	return agentDeliveryReceiptDiscoveryQuery(filters, args, limit, "i.stream_id,i.sequence")
 }
 
-func (r *Repository) selectAgentDeliveryReceiptCandidates(ctx context.Context, tx *sqlx.Tx, progress agentDeliveryRetentionProgress, limit int) ([]agentDeliveryRetentionCandidate, bool, error) {
+func agentDeliveryReceiptDiscoveryQuery(filters []string, args []any, limit int, order string) (string, []any) {
+	query := `SELECT i.stream_id,i.sequence,i.session_id,i.projected_at
+	 FROM agent_delivery_inbox i
+	 JOIN agent_delivery_cursors c ON c.stream_id = i.stream_id
+	 WHERE ` + strings.Join(filters, " AND ") + ` ORDER BY ` + order + ` LIMIT ?`
+	return query, append(args, limit)
+}
+
+func (r *Repository) selectAgentDeliveryReceiptCandidates(ctx context.Context, tx *sqlx.Tx, progress agentDeliveryRetentionProgress, limit int, ageCutoff time.Time, replayEvents int) ([]agentDeliveryRetentionCandidate, bool, error) {
 	if limit <= 0 {
 		return nil, false, nil
 	}
-	query, args := agentDeliveryReceiptCandidateQuery(progress.lastStreamID, progress.lastSequence, limit)
+	query, args := agentDeliveryReceiptCandidateQuery(progress.lastStreamID, progress.lastSequence, limit, ageCutoff, replayEvents)
 	candidates, err := r.scanAgentDeliveryDiscoveryCandidates(ctx, tx, query, args)
 	if err != nil || len(candidates) > 0 || progress.lastStreamID == "" {
 		return candidates, false, err
 	}
-	query, args = agentDeliveryReceiptCandidateQuery("", 0, limit)
+	query, args = agentDeliveryReceiptCandidateQuery("", 0, limit, ageCutoff, replayEvents)
 	candidates, err = r.scanAgentDeliveryDiscoveryCandidates(ctx, tx, query, args)
 	return candidates, true, err
 }
@@ -135,13 +153,7 @@ func (r *Repository) reloadAgentDeliverySelectedCandidates(ctx context.Context, 
 	if len(selected) > agentDeliveryRetentionCandidateLimit {
 		return nil, fmt.Errorf("agent delivery locked reload exceeds candidate limit")
 	}
-	sources := make(map[string]map[int64]bool)
-	for _, candidate := range selected {
-		if sources[candidate.event.StreamID] == nil {
-			sources[candidate.event.StreamID] = make(map[int64]bool)
-		}
-		sources[candidate.event.StreamID][candidate.event.Sequence] = candidate.compactionSource
-	}
+	sources := agentDeliveryCandidateSources(selected)
 	_, args := agentDeliverySelectedCandidateQuery(selected, byteLimit, cutoff)
 	prepared, err := r.agentDeliveryReloadStatement()
 	if err != nil {
@@ -154,10 +166,53 @@ func (r *Repository) reloadAgentDeliverySelectedCandidates(ctx context.Context, 
 		return nil, fmt.Errorf("scan agent delivery retention candidates: %w", err)
 	}
 	candidates, err := scanAgentDeliveryRetentionCandidates(rows)
+	applyAgentDeliveryCandidateSources(candidates, sources)
+	return candidates, err
+}
+
+// reloadAgentDeliverySelectedCandidatesReadOnly reloads the selected receipts
+// on the read-only pool without taking the writer connection. It uses the same
+// proof query as the locked reload; only the prepared-statement cache is
+// bypassed because that cache belongs to the writer handle.
+func (r *Repository) reloadAgentDeliverySelectedCandidatesReadOnly(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	selected []agentDeliveryRetentionCandidate,
+	byteLimit int64,
+	cutoff time.Time,
+) ([]agentDeliveryRetentionCandidate, error) {
+	if len(selected) == 0 {
+		return nil, nil
+	}
+	if len(selected) > agentDeliveryRetentionCandidateLimit {
+		return nil, fmt.Errorf("agent delivery preflight reload exceeds candidate limit")
+	}
+	sources := agentDeliveryCandidateSources(selected)
+	query, args := agentDeliverySelectedCandidateQuery(selected, byteLimit, cutoff)
+	rows, err := tx.QueryxContext(ctx, r.db.Rebind(query), args...)
+	if err != nil {
+		return nil, fmt.Errorf("scan agent delivery retention candidates: %w", err)
+	}
+	candidates, err := scanAgentDeliveryRetentionCandidates(rows)
+	applyAgentDeliveryCandidateSources(candidates, sources)
+	return candidates, err
+}
+
+func agentDeliveryCandidateSources(selected []agentDeliveryRetentionCandidate) map[string]map[int64]bool {
+	sources := make(map[string]map[int64]bool)
+	for _, candidate := range selected {
+		if sources[candidate.event.StreamID] == nil {
+			sources[candidate.event.StreamID] = make(map[int64]bool)
+		}
+		sources[candidate.event.StreamID][candidate.event.Sequence] = candidate.compactionSource
+	}
+	return sources
+}
+
+func applyAgentDeliveryCandidateSources(candidates []agentDeliveryRetentionCandidate, sources map[string]map[int64]bool) {
 	for index := range candidates {
 		candidates[index].compactionSource = sources[candidates[index].event.StreamID][candidates[index].event.Sequence]
 	}
-	return candidates, err
 }
 
 var agentDeliveryLockedReloadQuery = func() string {

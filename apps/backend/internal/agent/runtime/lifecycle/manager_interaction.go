@@ -3593,6 +3593,16 @@ func (m *Manager) stopAgentViaBackend(ctx context.Context, executionID string, e
 		StopReason:           reason,
 		AgentStopFailed:      agentStopFailed,
 	}
+	if reason == stopReasonWorkspacePromotion {
+		ref, err := m.dockerInventorySecret(ctx, buildRunningFromExecution(execution, nil), MetadataKeyAuthTokenSecret)
+		if err != nil {
+			return err
+		}
+		runtimeInstance.AuthToken, err = ref.reveal(ctx, m.secretStore)
+		if err != nil {
+			return err
+		}
+	}
 	if execution.RuntimeName == executor.NameStandalone {
 		client, release := execution.AcquireAgentCtlClient()
 		runtimeInstance.Client = client

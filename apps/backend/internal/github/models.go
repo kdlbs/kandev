@@ -548,6 +548,10 @@ type PRFeedback struct {
 	ChecksState       *string            `json:"checks_state,omitempty"`
 	HasIssues         bool               `json:"has_issues"`
 	WorkflowAttention *WorkflowAttention `json:"workflow_attention,omitempty"`
+	// checkFailureRecords counts failing provider records observed before the
+	// selected reduction. It is internal evidence for the persisted display
+	// observation; the API keeps exposing the selected check set.
+	checkFailureRecords int
 }
 
 // PRStatus contains lightweight PR state used by the background poller.

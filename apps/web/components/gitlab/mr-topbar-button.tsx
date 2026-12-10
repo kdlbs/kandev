@@ -196,6 +196,7 @@ function MRDropdownList({
   onOpenReview,
   onUnlink,
   onLink,
+  onReviewSelected,
 }: {
   taskId: string;
   mrs: TaskMR[];
@@ -203,13 +204,21 @@ function MRDropdownList({
   onOpenReview: (mr: TaskMR) => void;
   onUnlink: (associationId: string) => void;
   onLink: () => void;
+  /** Called after a review selection so a hosting menu can close. */
+  onReviewSelected?: () => void;
 }) {
   const { t } = useTranslation();
   return (
     <DropdownMenuContent align="end" className="w-72">
       {mrs.map((mr) => (
         <div key={mr.id}>
-          <DropdownMenuItem className="cursor-pointer" onSelect={() => onOpenReview(mr)}>
+          <DropdownMenuItem
+            className="cursor-pointer"
+            onSelect={() => {
+              onOpenReview(mr);
+              onReviewSelected?.();
+            }}
+          >
             <IconGitMerge className="h-4 w-4" />
             <span className="min-w-0 truncate">
               {t("gitlab:review")} {mr.project_path}!{mr.mr_iid}
@@ -299,6 +308,8 @@ function MRMenuButton({
   mobile,
   onLink,
   onUnlink,
+  onReviewSelected,
+  dropdownModal,
 }: {
   taskId: string;
   mrs: TaskMR[];
@@ -307,6 +318,9 @@ function MRMenuButton({
   mobile: boolean;
   onLink: () => void;
   onUnlink: (associationId: string) => void;
+  onReviewSelected?: () => void;
+  /** Non-modal inside an owning drawer keeps the drawer's pointer ownership. */
+  dropdownModal?: boolean;
 }) {
   const single = mrs.length === 1 ? mrs[0] : null;
   const openReview = useMRDesktopReviewOpener(mobile);
@@ -343,6 +357,7 @@ function MRMenuButton({
             onClick={() => {
               onPopoverOpenChange(false);
               openReview(single);
+              onReviewSelected?.();
             }}
           />
         </PopoverAnchor>
@@ -371,7 +386,7 @@ function MRMenuButton({
   }
 
   return (
-    <DropdownMenu>
+    <DropdownMenu modal={dropdownModal}>
       <MRMenuTriggerButtonInDropdown
         single={single}
         count={mrs.length}
@@ -385,6 +400,7 @@ function MRMenuButton({
         onOpenReview={openReview}
         onUnlink={onUnlink}
         onLink={onLink}
+        onReviewSelected={onReviewSelected}
       />
     </DropdownMenu>
   );
@@ -425,6 +441,8 @@ function MRTopbarControl({
   mobile,
   onLink,
   onUnlink,
+  onReviewSelected,
+  dropdownModal,
 }: {
   taskId: string;
   mrs: TaskMR[];
@@ -433,6 +451,8 @@ function MRTopbarControl({
   mobile: boolean;
   onLink: () => void;
   onUnlink: (associationId: string) => void;
+  onReviewSelected?: () => void;
+  dropdownModal?: boolean;
 }) {
   if (mrs.length > 0) {
     return (
@@ -444,20 +464,22 @@ function MRTopbarControl({
         mobile={mobile}
         onLink={onLink}
         onUnlink={onUnlink}
+        onReviewSelected={onReviewSelected}
+        dropdownModal={dropdownModal}
       />
     );
   }
   return null;
 }
 
-export const MRTopbarButton = memo(function MRTopbarButton({
-  compact = false,
-  mobile = false,
+/** The MR link dialog with its own store reads, owned above responsive triggers. */
+export function MRTaskLinkDialog({
+  open,
+  onOpenChange,
 }: {
-  compact?: boolean;
-  mobile?: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }) {
-  const [linkOpen, setLinkOpen] = useState(false);
   const activeTaskId = useAppStore((s) => s.tasks.activeTaskId);
   const workspaceId = useAppStore((s) => s.workspaces.activeId);
   const repositories = useAppStore((state) =>
@@ -466,6 +488,38 @@ export const MRTopbarButton = memo(function MRTopbarButton({
       : EMPTY_REPOSITORIES,
   );
   const task = useTaskById(activeTaskId);
+  if (!activeTaskId || !workspaceId) return null;
+  return (
+    <TaskMRLinkDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      taskId={activeTaskId}
+      workspaceId={workspaceId}
+      taskRepositories={task?.repositories ?? EMPTY_TASK_REPOSITORIES}
+      repositories={repositories}
+    />
+  );
+}
+
+export const MRTopbarButton = memo(function MRTopbarButton({
+  compact = false,
+  mobile = false,
+  onLinkRequested,
+  onReviewSelected,
+  dropdownModal,
+}: {
+  compact?: boolean;
+  mobile?: boolean;
+  /** Own the link dialog above a responsive trigger instead of inside it. */
+  onLinkRequested?: () => void;
+  /** Called after a review selection in a dropdown presentation. */
+  onReviewSelected?: () => void;
+  /** Non-modal inside an owning drawer keeps the drawer's pointer ownership. */
+  dropdownModal?: boolean;
+}) {
+  const [linkOpen, setLinkOpen] = useState(false);
+  const activeTaskId = useAppStore((s) => s.tasks.activeTaskId);
+  const workspaceId = useAppStore((s) => s.workspaces.activeId);
   useWorkspaceMRs(workspaceId);
   const mrs = useTaskMRs(activeTaskId);
   const gitlabAvailable = useGitLabAvailable();
@@ -481,17 +535,14 @@ export const MRTopbarButton = memo(function MRTopbarButton({
         gitlabAvailable={gitlabAvailable}
         compact={compact}
         mobile={mobile}
-        onLink={() => setLinkOpen(true)}
+        onLink={onLinkRequested ?? (() => setLinkOpen(true))}
         onUnlink={(associationId) => void unlink(associationId)}
+        onReviewSelected={onReviewSelected}
+        dropdownModal={dropdownModal}
       />
-      <TaskMRLinkDialog
-        open={linkOpen}
-        onOpenChange={setLinkOpen}
-        taskId={activeTaskId}
-        workspaceId={workspaceId}
-        taskRepositories={task?.repositories ?? EMPTY_TASK_REPOSITORIES}
-        repositories={repositories}
-      />
+      {onLinkRequested === undefined && (
+        <MRTaskLinkDialog open={linkOpen} onOpenChange={setLinkOpen} />
+      )}
     </>
   );
 });

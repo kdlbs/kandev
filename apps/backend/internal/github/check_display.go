@@ -33,41 +33,75 @@ var checkDisplayStatusStates = map[string]string{
 }
 
 // displayCheckStateFromRollupCounts derives the display-only state from the
-// bounded GraphQL counters on one PR head. The boolean reports whether the
-// counters are complete and consistent; an incomplete observation must not
-// replace the provider rollup for display.
-func displayCheckStateFromRollupCounts(counts *batchedStatusCheckContexts) (string, bool) {
+// bounded GraphQL counters on one PR head. The failure count covers failing
+// check runs and status contexts so a selection can later prove how many of
+// them were superseded. The boolean reports whether the counters are complete
+// and consistent; an incomplete observation must not replace the provider
+// rollup for display.
+func displayCheckStateFromRollupCounts(counts *batchedStatusCheckContexts) (string, int, bool) {
 	if counts == nil {
-		return "", false
+		return "", 0, false
 	}
 	if counts.TotalCount < 0 || counts.CheckRunCount < 0 || counts.StatusContextCount < 0 {
-		return "", false
+		return "", 0, false
 	}
 	if counts.CheckRunCount+counts.StatusContextCount != counts.TotalCount {
-		return "", false
+		return "", 0, false
 	}
 	runFailure, runPending, runPassing, ok := sumDisplayCheckStateCounts(
 		counts.CheckRunCountsByState, counts.CheckRunCount, checkDisplayRunStates,
 	)
 	if !ok {
-		return "", false
+		return "", 0, false
 	}
 	statusFailure, statusPending, statusPassing, ok := sumDisplayCheckStateCounts(
 		counts.StatusContextCountsByState, counts.StatusContextCount, checkDisplayStatusStates,
 	)
 	if !ok {
-		return "", false
+		return "", 0, false
 	}
+	failureRecords := runFailure + statusFailure
 	switch {
-	case runFailure+statusFailure > 0:
-		return checkConclusionFail, true
+	case failureRecords > 0:
+		return checkConclusionFail, failureRecords, true
 	case runPending+statusPending > 0:
-		return checkStatusPending, true
+		return checkStatusPending, 0, true
 	case runPassing+statusPassing > 0:
-		return checkStatusSuccess, true
+		return checkStatusSuccess, 0, true
 	default:
-		return "", true
+		return "", 0, true
 	}
+}
+
+// checkRecordIsDisplayFailure classifies one unselected provider record with
+// the same maps used for rollup counters. A completed record is classified by
+// its conclusion; a running or queued one by its status.
+func checkRecordIsDisplayFailure(check CheckRun) bool {
+	stateKey := strings.ToLower(strings.TrimSpace(check.Status))
+	if stateKey == checkStatusCompleted {
+		stateKey = strings.ToLower(strings.TrimSpace(check.Conclusion))
+	}
+	states := checkDisplayRunStates
+	if check.Source == checkSourceStatusContext {
+		states = checkDisplayStatusStates
+	}
+	return states[stateKey] == checkConclusionFail
+}
+
+// countCheckDisplayFailureRecords bounds the failing records observed before
+// selection so a rollup failure can be compared with settled selected evidence.
+func countCheckDisplayFailureRecords(checks []CheckRun) int {
+	records := 0
+	for _, check := range checks {
+		if !checkRecordIsDisplayFailure(check) {
+			continue
+		}
+		records++
+		if records >= maxCheckSummaryObserved {
+			return records
+		}
+	}
+	return records
 }
 
 func sumDisplayCheckStateCounts(

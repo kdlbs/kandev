@@ -955,5 +955,17 @@
   "executorPolicyUnavailable": "このインスタンスでは、この種類の実行環境は無効です。",
   "featureToggleFlag.features.terminalPrimaryQueueHandoff.label": "終了したプライマリセッションのキューを引き継ぐ",
   "featureToggleFlag.features.terminalPrimaryQueueHandoff.description": "タスクのプライマリセッションが失敗、キャンセル、または完了したとき、待機中のメッセージを新しいプライマリセッションへ移します。",
-  "featureToggleFlag.features.terminalPrimaryQueueHandoff.riskDescription": "キュー内のメッセージが、登録先とは異なるセッションへ配信される場合があります。各メッセージを元のセッションに残すには、無効のままにしてください。"
+  "featureToggleFlag.features.terminalPrimaryQueueHandoff.riskDescription": "キュー内のメッセージが、登録先とは異なるセッションへ配信される場合があります。各メッセージを元のセッションに残すには、無効のままにしてください。",
+  "changelogProduct": "製品",
+  "changelogAllProducts": "すべての製品",
+  "changelogInstalledPlugins": "インストール済みプラグインの変更",
+  "changelogInstalledVersion": "インストール済み v{{version}}",
+  "changelogAvailableVersion": "利用可能 v{{version}}",
+  "changelogNoUpdateNotes": "この更新には変更履歴の項目がありません。",
+  "changelogWarning": "警告",
+  "changelogBreaking": "互換性を損なう変更",
+  "changelogViewCommits": "コミットを表示",
+  "changelogViewEntries": "項目を表示",
+  "changelogHostRelease": "Kandev のリリース",
+  "changelogRecentHostReleases": "最近の Kandev リリース"
 }
