@@ -5,10 +5,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/pkg/api/v1"
@@ -70,6 +72,42 @@ func TestHTTPGetTaskSessionConditionalAuthorizesBeforeMatching(t *testing.T) {
 	require.NotEqual(t, http.StatusNotModified, rec.Code)
 	require.Empty(t, rec.Header().Get("ETag"))
 	require.Contains(t, rec.Body.String(), `"task session not found"`)
+}
+
+type sessionNoticeDetailRepo struct {
+	handlerRepo
+	notices []models.SessionNotice
+	reads   int
+}
+
+func (r *sessionNoticeDetailRepo) ListTaskSessionNotices(_ context.Context, _ string) ([]models.SessionNotice, error) {
+	r.reads++
+	return r.notices, nil
+}
+
+func TestSessionNoticeDetailAuthorizesAndInvalidatesETag(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := newForeignSessionHandlers(t)
+	repo := &sessionNoticeDetailRepo{}
+	h.repo = repo
+	first := getTaskSessionRecorderAs(t, h, "user-b", "sess-b", "")
+	require.Equal(t, http.StatusOK, first.Code)
+	etag := first.Header().Get("ETag")
+	require.NotEmpty(t, etag)
+
+	repo.notices = []models.SessionNotice{{
+		Key: "receipt:stream-1:1", FirstAt: time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC),
+		SessionNotice: streams.SessionNotice{AgentType: "claude-acp", Severity: "warning", Title: "Model fallback"},
+	}}
+	denied := getTaskSessionRecorderAs(t, h, "user-a", "sess-b", etag)
+	require.Equal(t, http.StatusNotFound, denied.Code)
+	require.Equal(t, 1, repo.reads)
+
+	changed := getTaskSessionRecorderAs(t, h, "user-b", "sess-b", etag)
+	require.Equal(t, http.StatusOK, changed.Code)
+	require.NotEqual(t, etag, changed.Header().Get("ETag"))
+	require.Contains(t, changed.Body.String(), `"session_notices"`)
+	require.Contains(t, changed.Body.String(), "Model fallback")
 }
 
 func getTaskSessionRecorderAs(t *testing.T, h *TaskHandlers, userID, id, etag string) *httptest.ResponseRecorder {

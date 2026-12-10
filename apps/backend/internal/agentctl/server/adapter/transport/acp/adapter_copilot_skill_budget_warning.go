@@ -11,7 +11,7 @@ import (
 const (
 	// copilotSkillBudgetWarningMaxMessageBytes bounds the provider detail that
 	// becomes session status. The native envelope has its own larger bound.
-	copilotSkillBudgetWarningMaxMessageBytes = 4 << 10
+	copilotSkillBudgetWarningMaxMessageBytes = streams.SessionNoticeMaxTextBytes
 	// copilotSkillBudgetWarningEchoPrefix is the literal provider prefix on the
 	// assistant text chunk that accompanies a native skill budget warning.
 	copilotSkillBudgetWarningEchoPrefix = "Warning: "
@@ -26,30 +26,58 @@ type copilotSkillBudgetWarningEcho struct {
 }
 
 type copilotNativeWarningData struct {
-	WarningType string `json:"warningType"`
-	Message     string `json:"message"`
+	WarningType          string          `json:"warningType"`
+	Message              string          `json:"message"`
+	OriginatingMessageID json.RawMessage `json:"originatingMessageId"`
+	Remediation          json.RawMessage `json:"remediation"`
 }
 
-// copilotSkillBudgetWarningText extracts the bounded root skill-budget message
-// from a decoded vendor event. Child, malformed, omitted, and other warning
-// conditions do not qualify.
-func copilotSkillBudgetWarningText(event decodedCopilotNativeEvent) (string, bool) {
+func (a *Adapter) qualifyCopilotNativeWarning(event decodedCopilotNativeEvent) (*AgentEvent, string) {
 	if event.Type != copilotNativeTypeWarning || event.DataOmitted || event.Malformed || !event.Root {
-		return "", false
+		return nil, ""
 	}
 	var data copilotNativeWarningData
-	if err := json.Unmarshal(event.Data, &data); err != nil {
-		return "", false
+	if err := json.Unmarshal(event.Data, &data); err != nil || !data.advisory() {
+		return nil, ""
 	}
-	if data.WarningType != copilotWarningTypeSkillBudget {
-		return "", false
+	if data.WarningType == copilotWarningTypeSkillBudget {
+		if !a.cfg.SessionNotices && !a.copilotSkillBudgetWarnings {
+			return nil, ""
+		}
+		if !a.cfg.SessionNotices {
+			legacy := copilotSkillBudgetWarningEvent(event.SessionID, data.Message)
+			return &legacy, data.Message
+		}
+		return copilotConditionNotice(event.SessionID, streams.SessionNoticeSkillBudget, data.Message), data.Message
 	}
-	// Correlate the original provider text. Trimming is only a blank check;
-	// otherwise a whitespace-preserving echo would reach chat as assistant text.
-	if strings.TrimSpace(data.Message) == "" || len(data.Message) > copilotSkillBudgetWarningMaxMessageBytes {
-		return "", false
+	if !a.cfg.SessionNotices {
+		return nil, ""
 	}
-	return data.Message, true
+	if data.WarningType == streams.SessionNoticeManagedPlugins {
+		return copilotConditionNotice(event.SessionID, streams.SessionNoticeManagedPlugins, ""), ""
+	}
+	return newACPNoticeEvent(event.SessionID, streams.SessionNotice{
+		AgentType: copilotAgentID, Severity: streams.SessionNoticeWarning, Title: data.Message,
+	}), ""
+}
+
+func (data copilotNativeWarningData) advisory() bool {
+	category := strings.TrimSpace(data.WarningType)
+	return category != "" && len(category) <= 128 && category != "policy_blocked" &&
+		!hasCopilotWarningAction(data.OriginatingMessageID) && !hasCopilotWarningAction(data.Remediation) &&
+		strings.TrimSpace(data.Message) != "" && len(data.Message) <= copilotSkillBudgetWarningMaxMessageBytes &&
+		!strings.ContainsRune(data.Message, '\x00')
+}
+
+func hasCopilotWarningAction(value json.RawMessage) bool {
+	return len(value) != 0 && !isJSONNull(value)
+}
+
+func copilotConditionNotice(sessionID, condition, text string) *AgentEvent {
+	return newACPNoticeEvent(sessionID, streams.SessionNotice{
+		AgentType: copilotAgentID, Severity: streams.SessionNoticeWarning,
+		Condition: condition, Description: text,
+	})
 }
 
 // copilotSkillBudgetWarningEvent builds the typed session status event. The
@@ -68,7 +96,7 @@ func copilotSkillBudgetWarningEvent(sessionID, message string) AgentEvent {
 // armCopilotSkillBudgetWarningEcho records the expected paired text chunk for
 // the next provider notification. Callers hold a.mu.
 func (a *Adapter) armCopilotSkillBudgetWarningEchoLocked(sessionID, message string) {
-	if !a.copilotSkillBudgetWarnings {
+	if message == "" {
 		return
 	}
 	a.pendingCopilotWarningEcho = &copilotSkillBudgetWarningEcho{
@@ -102,19 +130,4 @@ func (a *Adapter) consumeCopilotSkillBudgetWarningEcho(
 		return false
 	}
 	return chunk.Content.Text.Text == candidate.Text
-}
-
-// publishCopilotSkillBudgetWarning emits one typed session status. The pair
-// buffer drains without rearming because its echo was consumed when staged.
-func (a *Adapter) publishCopilotSkillBudgetWarning(event decodedCopilotNativeEvent, armEcho bool) {
-	message, ok := copilotSkillBudgetWarningText(event)
-	if !ok || !a.copilotSkillBudgetWarnings {
-		return
-	}
-	if armEcho {
-		a.mu.Lock()
-		a.armCopilotSkillBudgetWarningEchoLocked(event.SessionID, message)
-		a.mu.Unlock()
-	}
-	a.sendUpdate(copilotSkillBudgetWarningEvent(event.SessionID, message))
 }

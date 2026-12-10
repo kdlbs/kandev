@@ -858,6 +858,7 @@ func buildReconnectCreateInstanceRequest(req *ExecutorCreateRequest, instanceID 
 		PromptSuggestions:          req.PromptSuggestions,
 		CopilotNativeSessionEvents: req.CopilotNativeSessionEvents,
 		CopilotSkillBudgetWarnings: req.CopilotSkillBudgetWarnings,
+		SessionNotices:             req.SessionNotices,
 		RequiresProcessKill:        requiresProcessKill,
 		OfflineBudgetMinutes:       offlineBudgetFromMetadata(req.Metadata),
 		StripEnv:                   stripEnv,

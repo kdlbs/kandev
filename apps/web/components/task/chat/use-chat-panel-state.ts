@@ -39,7 +39,7 @@ import type {
 import type { ActiveDocument } from "@/lib/state/slices/ui/types";
 import type { BuiltInPreset } from "@/lib/state/layout-manager/presets";
 import { readLastAgentError } from "@/lib/session-last-agent-error";
-import { useCopilotWarningStatusMessages } from "./use-copilot-warning-status-messages";
+import { useSessionNoticeStatusMessages } from "./use-session-notice-status-messages";
 import { isPassthroughSession } from "@/lib/session/is-passthrough-session";
 import { clarificationTurnIdForSession } from "@/lib/utils/pending-clarification";
 import { usePlanCommentMigration } from "@/hooks/domains/comments/use-plan-comment-migration";
@@ -416,18 +416,13 @@ function useSessionData(
     isPassthrough ? null : resolvedSessionId,
     taskId,
   );
-  const copilotWarnings = useCopilotWarningStatusMessages({
-    enabled: !isPassthrough,
-    sessionId: resolvedSessionId,
-    taskId,
-    managedPluginsWarningAt: session?.copilot_managed_plugins_warning_at,
-    skillBudgetWarningAt: session?.copilot_skill_budget_warning_at,
-    skillBudgetWarningText: session?.copilot_skill_budget_warning_text,
-  });
+  const sessionNotices = useSessionNoticeStatusMessages(
+    isPassthrough ? undefined : (session ?? undefined),
+  );
   const localStatusMessages = useMemo(() => {
-    const combined = [...(configurationStatusMessages ?? []), ...(copilotWarnings ?? [])];
+    const combined = [...(configurationStatusMessages ?? []), ...(sessionNotices ?? [])];
     return combined.length > 0 ? combined : undefined;
-  }, [configurationStatusMessages, copilotWarnings]);
+  }, [configurationStatusMessages, sessionNotices]);
   const processed = useProcessedMessages(messages, taskId, resolvedSessionId, taskDescription, {
     initialPromptPreview: session?.metadata?.initial_prompt_preview,
     historyInitialized,

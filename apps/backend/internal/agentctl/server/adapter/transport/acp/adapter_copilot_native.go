@@ -44,41 +44,28 @@ func (a *Adapter) handleCopilotNativeWork(event decodedCopilotNativeEvent) {
 	// Only the immediately following provider notification may be the paired
 	// warning echo. This native event is not that ACP notification.
 	a.clearCopilotSkillBudgetWarningEchoLocked()
+	var echo string
 	if event.Type == copilotNativeTypeWarning {
 		// Unqualified warnings never occupy binding slots or mark lost
 		// compaction evidence.
-		if _, ok := copilotSkillBudgetWarningText(event); !ok || !a.copilotSkillBudgetWarnings {
+		event.notice, echo = a.qualifyCopilotNativeWarning(event)
+		if event.notice == nil || a.isLoadingSession {
 			a.mu.Unlock()
 			return
 		}
+		event.Data = nil
 	}
 	if a.sessionID == "" || a.isLoadingSession || a.bindingCopilotNative {
-		// Session history replay keeps the committed status; replayed warnings
-		// must not replace it.
-		if a.isLoadingSession && event.Type == copilotNativeTypeWarning {
-			a.mu.Unlock()
-			return
-		}
-		if len(a.pendingCopilotNative) < copilotPendingNativeLimit {
-			a.pendingCopilotNative = append(a.pendingCopilotNative, event)
-			if event.Type == copilotNativeTypeWarning {
-				// The provider can echo the warning before session/new returns.
-				// Arm the pair only when the bounded buffer accepted the event.
-				if message, ok := copilotSkillBudgetWarningText(event); ok && a.copilotSkillBudgetWarnings {
-					a.armCopilotSkillBudgetWarningEchoLocked(event.SessionID, message)
-				}
-			}
-		} else {
-			if copilotNativeEventAffectsCoverage(event) {
-				a.pendingCopilotNativeDropped = true
-			}
-			a.logger.Warn("dropping Copilot native event: pending binding buffer full",
-				zap.String("event_type", event.Type))
+		if a.stageNativeBindingEventLocked(event) {
+			a.armCopilotSkillBudgetWarningEchoLocked(event.SessionID, echo)
 		}
 		a.mu.Unlock()
 		return
 	}
 	active := event.SessionID == a.sessionID
+	if active {
+		a.armCopilotSkillBudgetWarningEchoLocked(event.SessionID, echo)
+	}
 	a.mu.Unlock()
 	if !active {
 		a.logger.Debug("dropping Copilot native event for a stale conversation",
@@ -86,7 +73,19 @@ func (a *Adapter) handleCopilotNativeWork(event decodedCopilotNativeEvent) {
 			zap.String("native_session_id", event.SessionID))
 		return
 	}
-	a.applyCopilotNativeEvent(event, true)
+	a.applyCopilotNativeEvent(event)
+}
+
+// stageNativeBindingEventLocked shares the ordered binding buffer between
+// vendor frames and standard ACP notices. Callers hold a.mu.
+func (a *Adapter) stageNativeBindingEventLocked(event decodedCopilotNativeEvent) bool {
+	if len(a.pendingCopilotNative) < copilotPendingNativeLimit {
+		a.pendingCopilotNative = append(a.pendingCopilotNative, event)
+		return true
+	}
+	a.pendingCopilotNativeDropped = a.pendingCopilotNativeDropped || copilotNativeEventAffectsCoverage(event)
+	a.logger.Warn("dropping native event: pending binding buffer full", zap.String("event_type", event.Type))
+	return false
 }
 
 // flushPendingCopilotNative drains buffered events in arrival order. The caller
@@ -123,7 +122,7 @@ func (a *Adapter) flushPendingCopilotNative() {
 		if event.SessionID != activeSession {
 			continue
 		}
-		a.applyCopilotNativeEvent(event, false)
+		a.applyCopilotNativeEvent(event)
 	}
 	if dropped && activeSession != "" {
 		a.emitCopilotNativeReporting(activeSession, streams.ContextCompactionAvailabilityAvailable,
@@ -142,10 +141,12 @@ func copilotNativeEventAffectsCoverage(event decodedCopilotNativeEvent) bool {
 	}
 }
 
-func (a *Adapter) applyCopilotNativeEvent(event decodedCopilotNativeEvent, armEcho bool) {
+func (a *Adapter) applyCopilotNativeEvent(event decodedCopilotNativeEvent) {
+	if event.notice != nil {
+		a.sendUpdate(*event.notice)
+		return
+	}
 	switch event.Type {
-	case copilotNativeTypeWarning:
-		a.publishCopilotSkillBudgetWarning(event, armEcho)
 	case copilotNativeTypeUsage:
 		used, size, ok := copilotRootUsage(event)
 		if !ok {

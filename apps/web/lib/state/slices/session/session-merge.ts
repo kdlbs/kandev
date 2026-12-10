@@ -13,6 +13,7 @@ import {
 import { parseTurnTimestamp } from "./turn-actions";
 import { mergeCopilotManagedPluginsWarningAt } from "@/lib/copilot-managed-plugins-warning";
 import { mergeCopilotSkillBudgetWarning } from "@/lib/copilot-skill-budget-warning";
+import { mergeSessionNotices } from "@/lib/session-notices";
 
 // i18n-exempt: stable backend failure code, not user-facing copy.
 const DURABLE_DELIVERY_UNCERTAIN = "DURABLE_DELIVERY_UNCERTAIN";
@@ -390,6 +391,7 @@ export function mergeTaskSession(existing: TaskSession, incoming: TaskSession): 
       incoming.copilot_managed_plugins_warning_at,
     ),
     ...mergedCopilotSkillBudgetWarning(existing, incoming),
+    session_notices: mergeSessionNotices(existing.session_notices, incoming.session_notices),
   };
 }
 

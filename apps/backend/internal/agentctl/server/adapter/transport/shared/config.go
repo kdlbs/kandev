@@ -101,6 +101,7 @@ type Config struct {
 	// CopilotSkillBudgetWarnings adds the provider's skill prompt budget warning
 	// to the same native subscription. Older agentctl builds ignore it.
 	CopilotSkillBudgetWarnings bool
+	SessionNotices             bool
 }
 
 // GetPermissionTimeout returns the configured permission timeout or the default.

@@ -520,6 +520,7 @@ func agentctlInstanceRequest(req *ExecutorCreateRequest, workspacePath string) a
 		PromptSuggestions:          req.PromptSuggestions,
 		CopilotNativeSessionEvents: req.CopilotNativeSessionEvents,
 		CopilotSkillBudgetWarnings: req.CopilotSkillBudgetWarnings,
+		SessionNotices:             req.SessionNotices,
 		McpProviders:               req.McpProviders,
 		McpProfile:                 req.McpProfile,
 		NamespacesMCPToolsByServer: namespacesMCPToolsByServerFromReq(req),

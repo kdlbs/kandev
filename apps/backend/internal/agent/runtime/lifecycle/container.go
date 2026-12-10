@@ -48,6 +48,7 @@ type ContainerConfig struct {
 	CopilotNativeSessionEvents bool
 	// CopilotSkillBudgetWarnings adds the provider warning event to it.
 	CopilotSkillBudgetWarnings bool
+	SessionNotices             bool
 	// ProviderGatewayAuth authenticates the ACP agent against an
 	// OpenAI-compatible gateway right after initialize.
 	ProviderGatewayAuth         *acpprovider.GatewayAuth
@@ -181,6 +182,7 @@ func buildContainerCreateInstanceRequest(
 		PromptSuggestions:           config.PromptSuggestions,
 		CopilotNativeSessionEvents:  config.CopilotNativeSessionEvents,
 		CopilotSkillBudgetWarnings:  config.CopilotSkillBudgetWarnings,
+		SessionNotices:              config.SessionNotices,
 		McpProviders:                config.McpProviders,
 		McpProfile:                  config.McpProfile,
 		NamespacesMCPToolsByServer:  namespacesMCPToolsByServerFromAgent(config.AgentConfig),

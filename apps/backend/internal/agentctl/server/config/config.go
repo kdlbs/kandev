@@ -440,6 +440,7 @@ type InstanceConfig struct {
 	// CopilotSkillBudgetWarnings adds the provider skill prompt budget warning
 	// to the same native subscription.
 	CopilotSkillBudgetWarnings bool
+	SessionNotices             bool
 
 	// AssumeMcpSse overrides MCP capability filtering to assume the agent supports SSE.
 	AssumeMcpSse bool
@@ -910,6 +911,9 @@ func applyOverrides(cfg *InstanceConfig, overrides *InstanceOverrides) {
 	if overrides.CopilotSkillBudgetWarnings {
 		cfg.CopilotSkillBudgetWarnings = true
 	}
+	if overrides.SessionNotices {
+		cfg.SessionNotices = true
+	}
 	if overrides.AssumeMcpSse {
 		cfg.AssumeMcpSse = true
 	}
@@ -1026,6 +1030,7 @@ type InstanceOverrides struct {
 	PromptSuggestions            bool
 	CopilotNativeSessionEvents   bool
 	CopilotSkillBudgetWarnings   bool
+	SessionNotices               bool
 	AssumeMcpSse                 bool
 	AssumeMcpHttp                bool
 	McpMode                      string

@@ -521,9 +521,10 @@ type TaskSessionDTO struct {
 	// budget warning. Text is the latest provider message and Revision advances
 	// when that text changes. Each field is omitted when absent so a partial
 	// merge never clears a live value.
-	CopilotSkillBudgetWarningAt       *time.Time `json:"copilot_skill_budget_warning_at,omitempty"`
-	CopilotSkillBudgetWarningText     string     `json:"copilot_skill_budget_warning_text,omitempty"`
-	CopilotSkillBudgetWarningRevision int64      `json:"copilot_skill_budget_warning_revision,omitempty"`
+	CopilotSkillBudgetWarningAt       *time.Time             `json:"copilot_skill_budget_warning_at,omitempty"`
+	CopilotSkillBudgetWarningText     string                 `json:"copilot_skill_budget_warning_text,omitempty"`
+	CopilotSkillBudgetWarningRevision int64                  `json:"copilot_skill_budget_warning_revision,omitempty"`
+	SessionNotices                    []models.SessionNotice `json:"session_notices,omitempty"`
 	// Usage/cost rollup (docs/specs/task-cost-ledger/spec.md AC-28, AC-29).
 	// Deliberately not on TaskSessionSummaryDTO - the summary projection used
 	// by cross-task views is not widened by this card.

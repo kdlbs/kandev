@@ -9,7 +9,7 @@ import {
   IconChevronRight,
 } from "@tabler/icons-react";
 import { cn } from "@/lib/utils";
-import type { Message } from "@/lib/types/http";
+import type { Message, SessionNotice } from "@/lib/types/http";
 import type { StatusMetadata } from "@/components/task/chat/types";
 import { sanitizeSessionErrorDetails } from "@/lib/session-error-details";
 import { useAppStore } from "@/components/state-provider";
@@ -20,12 +20,12 @@ import {
   PickerConfigurationStatus,
 } from "./configuration-feedback-status";
 import { CopilotInterruptionMessage } from "./copilot-interruption-message";
-import { CopilotManagedPluginsWarningMessage } from "./copilot-managed-plugins-warning-message";
-import { CopilotSkillBudgetWarningMessage } from "./copilot-skill-budget-warning-message";
+import { SessionNoticeMessage } from "./session-notice-message";
 
 const UNKNOWN_TASK_KEY = "task:unknown";
 
 interface ErrorMetadata extends StatusMetadata {
+  session_notice?: SessionNotice;
   error?: string;
   text?: string;
   error_data?: Record<string, unknown>;
@@ -478,11 +478,20 @@ type SpecialStatusArguments = {
 };
 
 function renderSpecialStatusMessage(args: SpecialStatusArguments): ReactElement | null {
+  if (args.metadata?.kind === "session_notice" && args.metadata.session_notice) {
+    return <SessionNoticeMessage {...args.metadata.session_notice} />;
+  }
   if (args.metadata?.kind === "copilot_managed_plugins_warning") {
-    return <CopilotManagedPluginsWarningMessage />;
+    return <SessionNoticeMessage condition="managed_plugins" severity="warning" />;
   }
   if (args.metadata?.kind === "copilot_skill_budget_warning") {
-    return <CopilotSkillBudgetWarningMessage text={args.message} />;
+    return (
+      <SessionNoticeMessage
+        condition="skill_budget"
+        severity="warning"
+        description={args.message}
+      />
+    );
   }
   return renderConfigurationCommandStatus(args) ?? renderBaseSpecialStatusMessage(args);
 }

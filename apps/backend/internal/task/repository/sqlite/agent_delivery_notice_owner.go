@@ -9,11 +9,11 @@ import (
 	"github.com/kandev/kandev/internal/task/models"
 )
 
-// copilotSkillBudgetWarningOwnerCurrentTx rechecks the session incarnation and
+// sessionNoticeOwnerCurrentTx rechecks the session incarnation and
 // active runtime owner under the projection transaction's write locks. A
 // delayed receipt from a superseded execution must not overwrite the value
 // committed by its replacement.
-func (r *Repository) copilotSkillBudgetWarningOwnerCurrentTx(
+func (r *Repository) sessionNoticeOwnerCurrentTx(
 	ctx context.Context,
 	tx *sqlx.Tx,
 	event *models.AgentDeliveryEvent,

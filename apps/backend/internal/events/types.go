@@ -372,6 +372,7 @@ const (
 	// SessionCopilotSkillBudgetWarning announces the versioned Copilot skill
 	// prompt budget warning. It never creates a turn or unread activity.
 	SessionCopilotSkillBudgetWarning = "session.copilot_skill_budget_warning"
+	SessionNoticeChanged             = "session.notice_changed"
 	BackgroundWorkUpdated            = "background_work.updated" // Background workload updated
 	BackgroundWorkOutput             = "background_work.output"  // Background workload output streamed
 )
@@ -606,6 +607,14 @@ func BuildSessionCopilotSkillBudgetWarningSubject(sessionID string) string {
 // skill prompt budget warning publications.
 func BuildSessionCopilotSkillBudgetWarningWildcardSubject() string {
 	return SessionCopilotSkillBudgetWarning + ".*"
+}
+
+func BuildSessionNoticeSubject(sessionID string) string {
+	return SessionNoticeChanged + "." + sessionID
+}
+
+func BuildSessionNoticeWildcardSubject() string {
+	return SessionNoticeChanged + ".*"
 }
 
 // BuildAgentCapabilitiesWildcardSubject creates a wildcard subscription for all agent capabilities events

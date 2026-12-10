@@ -157,18 +157,16 @@ Workspace or organization deletion has separate [accounting erasure rules](usage
 
 Restart is available while a session is starting, running, or waiting for input. Stopping the primary session can make another active session primary, as with a normal Stop. If Stop fails, Kandev does not attempt Resume. If Resume fails, the conversation remains available for recovery. A lost connection between the two actions can leave the session stopped.
 
-Copilot can fail to refresh plugins that your organization requires. When that
-non-blocking refresh fails, the session shows one muted status row that says
-Copilot continues with its current plugin setup. Copilot can retry the refresh,
-but the row appears only once and stays in the same place after reconnect or
-reload. The warning does not create a turn, an unread marker, or a notification.
-Normal replies and later prompts continue in the same conversation.
+Supported agents can show session notices in the chat transcript. Examples
+include Copilot warnings, Claude model fallback notices, and Codex session
+warnings. Each saved notice stays in the same place after a reconnect or page
+reload. Turns and unread markers follow the conversation.
 
-Copilot can also report that skills exceeded its skill prompt budget. The
-session then shows one muted status row with the provider's counts. Later
-reports replace the details in that row without moving it. The warning does not
-create a turn, an unread marker, or a notification. It stays available after
-reconnect and reload.
+Copilot shows one row when it cannot refresh plugins that your organization
+requires. The row says that Copilot continues with its current plugin setup.
+When Copilot reports that skills exceeded its skill prompt budget, the row
+shows the reported counts. Later skill budget reports update that row at its
+original position. Independent warnings have their own rows.
 
 If Restart's Resume returns a history-continuation action, the selected
 session's recovery card keeps that action available after the menu closes.

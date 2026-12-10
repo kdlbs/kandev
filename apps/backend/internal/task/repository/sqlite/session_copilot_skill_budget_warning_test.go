@@ -211,7 +211,7 @@ func TestCopilotSkillBudgetWarningProjectionRollbackRetries(t *testing.T) {
 	}
 
 	repo.agentDeliveryWarningProjectionFailpoint = func(point string) error {
-		if point != "after_skill_budget_warning" {
+		if point != "after_session_notice" {
 			t.Fatalf("unexpected projection failpoint %q", point)
 		}
 		return errors.New("injected warning projection failure")

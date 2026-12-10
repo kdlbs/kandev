@@ -72,8 +72,29 @@ const agentDeliveryRetainedSubmissionProofSQL = `(submission_id = '' OR (
 func retentionCandidateProofQuery(query string) string {
 	query = strings.ReplaceAll(query, "/* unsettled terminal */", "NOT "+agentDeliveryRetainedTerminalProofSQL)
 	query = strings.ReplaceAll(query, "/* settled event */", agentDeliveryRetainedSubmissionProofSQL)
+	query = strings.ReplaceAll(query, "/* session notice projection */", agentDeliveryRetainedSessionNoticeProofSQL)
 	return query
 }
+
+// Older projections can prove a Copilot warning with the legacy session
+// marker. New projections identify their exact notice row or skipped receipt.
+const agentDeliveryRetainedSessionNoticeProofSQL = `(CASE
+ WHEN session_notice_key <> '' THEN session_notice_key = '` + sessionNoticeSkippedKey + `' OR EXISTS (
+  SELECT 1 FROM task_session_notices notice
+  WHERE notice.session_id = source.session_id AND notice.notice_key = source.session_notice_key
+ )
+ WHEN event_type = 'copilot_managed_plugins_warning' THEN EXISTS (
+  SELECT 1 FROM task_sessions warning_session
+  WHERE warning_session.id = source.session_id
+   AND warning_session.copilot_managed_plugins_warning_at IS NOT NULL
+ )
+ WHEN event_type = 'copilot_skill_budget_warning' THEN copilot_skill_budget_warning_skipped = 1 OR EXISTS (
+  SELECT 1 FROM task_sessions warning_session
+  WHERE warning_session.id = source.session_id
+   AND warning_session.copilot_skill_budget_warning_at IS NOT NULL
+ )
+ ELSE event_type <> 'session_notice'
+END)`
 
 func retentionEventPayloadSupported(eventType string, terminal bool) bool {
 	if terminal {
@@ -87,7 +108,7 @@ func retentionEventPayloadSupported(eventType string, terminal bool) bool {
 		streams.EventTypeSessionMode, streams.EventTypeSessionModels, streams.EventTypeSessionInfo,
 		streams.EventTypeContextWindow, streams.EventTypeContextCompactionObservation, streams.EventTypeForegroundIdle,
 		streams.EventTypeMCPAttachment, streams.EventTypeMCPStartupWarning, streams.EventTypeTurnStarted,
-		streams.EventTypeCopilotManagedPluginsWarning, streams.EventTypeCopilotSkillBudgetWarning:
+		streams.EventTypeCopilotManagedPluginsWarning, streams.EventTypeCopilotSkillBudgetWarning, streams.EventTypeSessionNotice:
 		return true
 	default:
 		return false

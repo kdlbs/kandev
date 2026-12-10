@@ -13,8 +13,9 @@ owners:
 ACP schema 1.28 lets a client receive explicit context-compaction and notice
 events instead of inferring them from text or usage changes. Kandev users can see
 when an agent compacts its context and can tell provider warnings apart from the
-agent's reply. The agents system owns this contract because it interprets provider
-wire behavior. Task storage and chat consume the normalized result.
+agent's reply. Session notices also accept structured advisory events from native
+transports. The agents system owns provider event interpretation. Task storage
+and chat consume the normalized result.
 Copilot can also report an interrupted tool call as text when a session resumes.
 
 ## Terminology
@@ -83,22 +84,35 @@ the conversation, so that I can explain a change in the agent's retained context
 
 ### REQ-AGENTS-ACP-SESSION-EVENTS-003: Provider notices
 
-**Intent:** Users can notice provider warnings without mistaking them for the agent's
-reply or for a failed session.
+**Intent:** Users can see provider advisories in the same transcript across
+supported agents.
 
 #### Acceptance criteria
 
-- **AC-AGENTS-ACP-SESSION-EVENTS-003.1:** When an agent reports a notice, the chat shall
-  show a status row with its title, and its description when one exists.
+- **AC-AGENTS-ACP-SESSION-EVENTS-003.1:** When an agent reports a supported
+  advisory, chat shall show a status row with its title and optional description.
+  The row shall be available at startup, during a turn, and while idle.
 - **AC-AGENTS-ACP-SESSION-EVENTS-003.2:** The row shall distinguish info, warning, and
   error severity. An unknown severity shall render as info.
 - **AC-AGENTS-ACP-SESSION-EVENTS-003.3:** A notice, including one with error severity,
-  shall not change session state, end a turn, or start error recovery.
+  shall create zero turns, session-state changes, error-recovery actions, unread
+  markers, or user notifications.
 - **AC-AGENTS-ACP-SESSION-EVENTS-003.4:** Provider notice text shall render as plain
   text and shall not be interpreted as markup.
-- **AC-AGENTS-ACP-SESSION-EVENTS-003.5:** A notice delivered once by the provider shall
-  produce one row after a reconnect or restart, and notices replayed during session load
-  shall not create rows.
+- **AC-AGENTS-ACP-SESSION-EVENTS-003.5:** After a reconnect, page reload, or backend
+  restart, chat shall show each committed notice at its original position.
+  Replaying an already delivered notice shall create zero additional rows.
+- **AC-AGENTS-ACP-SESSION-EVENTS-003.6:** Each supported recurring condition
+  shall have one row. Changed details shall update that row at its first
+  position according to the condition's documented behavior. Independent
+  advisory occurrences shall have distinct rows, including equal-text occurrences.
+- **AC-AGENTS-ACP-SESSION-EVENTS-003.7:** Supported advisories shall include
+  Copilot's structured display warnings, including its skill-budget and
+  managed-plugin conditions, Codex's session-scoped runtime warnings, and
+  Claude's ACP model fallback notices. Other agents that implement the
+  standard ACP notice capability shall use the same path.
+- **AC-AGENTS-ACP-SESSION-EVENTS-003.8:** The row shall wrap within the transcript
+  with at least 4.5:1 text contrast on desktop and phone.
 
 ### REQ-AGENTS-ACP-SESSION-EVENTS-004: Scoped capability advertisement
 
@@ -106,8 +120,9 @@ reply or for a failed session.
 
 #### Acceptance criteria
 
-- **AC-AGENTS-ACP-SESSION-EVENTS-004.1:** Interactive agent sessions shall advertise
-  compaction and notice support to every ACP agent.
+- **AC-AGENTS-ACP-SESSION-EVENTS-004.1:** Interactive ACP sessions shall advertise
+  compaction support. They shall advertise notice support when the session can
+  preserve and restore delivered notices.
 - **AC-AGENTS-ACP-SESSION-EVENTS-004.2:** Probe and utility inference sessions shall not
   advertise either capability, because they do not present these events.
 - **AC-AGENTS-ACP-SESSION-EVENTS-004.3:** Kandev shall not advertise subagent-session

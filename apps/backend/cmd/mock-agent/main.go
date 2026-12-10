@@ -56,6 +56,7 @@ type mockAgent struct {
 	copilotNativeSubscribed            bool
 	copilotSkillBudgetSubscribed       bool
 	clientSupportsCompaction           bool
+	clientSupportsSessionNotices       bool
 	sessions                           map[acp.SessionId]bool
 	promptCancels                      map[acp.SessionId]context.CancelFunc
 	promptCancelHolds                  map[acp.SessionId]chan struct{}
@@ -148,6 +149,8 @@ func (a *mockAgent) Initialize(_ context.Context, req acp.InitializeRequest) (ac
 	a.mu.Lock()
 	a.clientSupportsCompaction = req.ClientCapabilities.Session != nil &&
 		req.ClientCapabilities.Session.Compaction != nil
+	a.clientSupportsSessionNotices = req.ClientCapabilities.Session != nil &&
+		req.ClientCapabilities.Session.Notices != nil
 	a.copilotNativeSubscribed = copilotNativeSubscriptionRequested(req.ClientCapabilities)
 	a.copilotSkillBudgetSubscribed = copilotSkillBudgetSubscriptionRequested(req.ClientCapabilities)
 	a.mu.Unlock()
@@ -237,11 +240,14 @@ func (a *mockAgent) NewSession(ctx context.Context, req acp.NewSessionRequest) (
 	// flushes. Real ACP agents (OpenCode, Claude) emit available_commands_update
 	// here, which lets clients populate slash menus before the first prompt.
 	if a.conn != nil {
-		go a.emitAvailableCommandsAfterDelay(sid)
-		go a.emitCopilotManagedPluginsWarningsAfterDelay(sid)
 		if err := a.emitCopilotSkillBudgetStartupPair(sid); err != nil {
 			return acp.NewSessionResponse{}, err
 		}
+		if err := a.emitSessionNoticeFixture(ctx, sid); err != nil {
+			return acp.NewSessionResponse{}, err
+		}
+		go a.emitAvailableCommandsAfterDelay(sid)
+		go a.emitCopilotManagedPluginsWarningsAfterDelay(sid)
 	}
 
 	return acp.NewSessionResponse{

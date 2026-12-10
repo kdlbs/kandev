@@ -234,7 +234,7 @@ func (a *Adapter) newSession(ctx context.Context, mcpServers []types.McpServer) 
 	a.mu.Lock()
 	// Publish the binding barrier only once every pre-RPC return has been
 	// cleared, so a failed preparation cannot strand the previous session.
-	a.bindingCopilotNative = a.copilotNativeSessionEvents
+	a.bindingCopilotNative = a.copilotNativeSessionEvents || a.cfg.SessionNotices
 	a.sessionCreationPending = true
 	a.pendingSessionStartupWarnings = nil
 	a.mu.Unlock()
@@ -736,7 +736,7 @@ func (a *Adapter) LoadSession(ctx context.Context, sessionID string, mcpServers 
 	// on replay suppression. Buffer native events in both cases until the
 	// binding barrier accepts the response identity.
 	a.mu.Lock()
-	a.bindingCopilotNative = a.copilotNativeSessionEvents
+	a.bindingCopilotNative = a.copilotNativeSessionEvents || a.cfg.SessionNotices
 	a.isLoadingSession = false
 	a.loadingSessionID = ""
 	a.clearCopilotSkillBudgetWarningEchoLocked()
@@ -911,7 +911,7 @@ func (a *Adapter) ResumeSession(ctx context.Context, sessionID string, mcpServer
 	ctx, span := shared.TraceProtocolRequest(ctx, shared.ProtocolACP, a.agentID, "session.resume")
 	defer span.End()
 	a.mu.Lock()
-	a.bindingCopilotNative = a.copilotNativeSessionEvents
+	a.bindingCopilotNative = a.copilotNativeSessionEvents || a.cfg.SessionNotices
 	a.isLoadingSession = false
 	a.loadingSessionID = ""
 	a.pendingCopilotNative = nil

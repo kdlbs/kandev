@@ -48,6 +48,7 @@ func (r *Repository) initAgentDeliverySchema() error {
 			task_id TEXT NOT NULL DEFAULT '',
 			execution_id TEXT NOT NULL DEFAULT '',
 			copilot_skill_budget_warning_skipped INTEGER NOT NULL DEFAULT 0,
+			session_notice_key TEXT NOT NULL DEFAULT '',
 			submission_id TEXT NOT NULL DEFAULT '',
 			event_type TEXT NOT NULL,
 			payload %s NOT NULL,
@@ -108,6 +109,7 @@ func (r *Repository) ensureAgentDeliveryInboxOwnerColumns() error {
 		{name: "task_id", definition: "TEXT NOT NULL DEFAULT ''"},
 		{name: "execution_id", definition: "TEXT NOT NULL DEFAULT ''"},
 		{name: "copilot_skill_budget_warning_skipped", definition: "INTEGER NOT NULL DEFAULT 0"},
+		{name: "session_notice_key", definition: "TEXT NOT NULL DEFAULT ''"},
 	} {
 		exists, err := db.ColumnExistsContext(r.migrationContext(), r.db, "agent_delivery_inbox", column.name)
 		if err != nil {
@@ -574,8 +576,8 @@ func (r *Repository) ProjectCopilotManagedPluginsWarningEvent(
 	event *models.AgentDeliveryEvent,
 	effect *models.AgentDeliveryEffect,
 ) (models.CopilotManagedPluginsWarningProjection, error) {
-	_, projections, err := r.projectAgentDeliveryEvent(ctx, event, effect)
-	return projections.managedPlugins, err
+	projection, err := r.ProjectSessionNoticeEvent(ctx, event, effect)
+	return managedPluginsNoticeProjection(projection), err
 }
 
 // ProjectCopilotSkillBudgetWarningEvent projects one warning and reports the
@@ -585,45 +587,49 @@ func (r *Repository) ProjectCopilotSkillBudgetWarningEvent(
 	event *models.AgentDeliveryEvent,
 	effect *models.AgentDeliveryEffect,
 ) (models.CopilotSkillBudgetWarningProjection, error) {
-	_, projections, err := r.projectAgentDeliveryEvent(ctx, event, effect)
-	return projections.skillBudget, err
+	projection, err := r.ProjectSessionNoticeEvent(ctx, event, effect)
+	return skillBudgetNoticeProjection(projection), err
 }
 
-type agentDeliveryWarningProjections struct {
-	managedPlugins models.CopilotManagedPluginsWarningProjection
-	skillBudget    models.CopilotSkillBudgetWarningProjection
+func (r *Repository) ProjectSessionNoticeEvent(
+	ctx context.Context,
+	event *models.AgentDeliveryEvent,
+	effect *models.AgentDeliveryEffect,
+) (models.SessionNoticeProjection, error) {
+	_, projection, err := r.projectAgentDeliveryEvent(ctx, event, effect)
+	return projection, err
 }
 
 func (r *Repository) projectAgentDeliveryEvent(
 	ctx context.Context,
 	event *models.AgentDeliveryEvent,
 	effect *models.AgentDeliveryEffect,
-) (bool, agentDeliveryWarningProjections, error) {
-	var projections agentDeliveryWarningProjections
+) (bool, models.SessionNoticeProjection, error) {
+	var projection models.SessionNoticeProjection
 	if event == nil {
-		return false, projections, fmt.Errorf("event is required")
+		return false, projection, fmt.Errorf("event is required")
 	}
 	if err := r.prepareAgentDeliveryReceiptStatement(ctx); err != nil {
-		return false, projections, err
+		return false, projection, err
 	}
 	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
-		return false, projections, err
+		return false, projection, err
 	}
 	defer func() { _ = tx.Rollback() }()
 	stored, projectedAt, terminalEffect, err := r.lockAndLoadAgentDeliveryEventTx(ctx, tx, event)
 	if err != nil {
-		return false, projections, err
+		return false, projection, err
 	}
 	if projectedAt.Valid {
-		return false, projections, commitProjectedTerminalEffect(ctx, tx, r.db.Rebind, terminalEffect)
+		return false, projection, commitProjectedTerminalEffect(ctx, tx, r.db.Rebind, terminalEffect)
 	}
 	var projectedSequence int64
 	var boundary sql.NullInt64
 	if err := tx.QueryRowxContext(ctx, r.db.Rebind(`
 		SELECT projected_sequence, message_segment_boundary_sequence
 		FROM agent_delivery_cursors WHERE stream_id = ?`), event.StreamID).Scan(&projectedSequence, &boundary); err != nil {
-		return false, projections, err
+		return false, projection, err
 	}
 	boundarySequence := projectedSequence
 	if boundary.Valid {
@@ -631,42 +637,26 @@ func (r *Repository) projectAgentDeliveryEvent(
 	}
 	boundarySequence, err = r.projectionBoundarySequence(ctx, tx, stored, projectedSequence, boundarySequence)
 	if err != nil {
-		return false, projections, err
+		return false, projection, err
 	}
 	if err := insertProjectionEffects(ctx, tx, r.db.Rebind, effect, terminalEffect); err != nil {
-		return false, projections, err
+		return false, projection, err
 	}
-	projections.managedPlugins, err = r.copilotManagedPluginsWarningProjectionTx(ctx, tx, stored)
-	if err != nil {
-		return false, projections, err
-	}
-	projections.skillBudget, err = r.copilotSkillBudgetWarningProjectionTx(ctx, tx, stored)
-	if err != nil {
-		return false, projections, err
-	}
-	if stored.EventType == streams.EventTypeCopilotSkillBudgetWarning &&
-		r.agentDeliveryWarningProjectionFailpoint != nil {
-		if err := r.agentDeliveryWarningProjectionFailpoint("after_skill_budget_warning"); err != nil {
-			return false, projections, err
-		}
-	}
-	if projections.skillBudget.Skipped {
-		if _, err := tx.ExecContext(ctx, r.db.Rebind(`
-			UPDATE agent_delivery_inbox
-			SET copilot_skill_budget_warning_skipped = 1
-			WHERE stream_id = ? AND sequence = ?`), stored.StreamID, stored.Sequence); err != nil {
-			return false, projections, err
+	if streams.IsSessionNoticeEvent(stored.EventType) {
+		projection, err = r.projectSessionNoticeTx(ctx, tx, stored)
+		if err != nil {
+			return false, models.SessionNoticeProjection{}, err
 		}
 	}
 	now := r.nowUTC()
 	if err := r.markAgentDeliveryProjectedTx(ctx, tx, event, boundarySequence, now); err != nil {
-		return false, projections, err
+		return false, models.SessionNoticeProjection{}, err
 	}
 	if err := tx.Commit(); err != nil {
-		return false, projections, err
+		return false, models.SessionNoticeProjection{}, err
 	}
 	r.refreshAgentDeliveryLag(ctx)
-	return true, projections, nil
+	return true, projection, nil
 }
 
 func (r *Repository) lockAndLoadAgentDeliveryEventTx(
@@ -718,28 +708,6 @@ func (r *Repository) projectionBoundarySequence(
 		return 0, fmt.Errorf("top-level tool boundary sequence gap: expected %d, got %d", projectedSequence+1, stored.Sequence)
 	}
 	return stored.Sequence, nil
-}
-
-func (r *Repository) copilotManagedPluginsWarningProjectionTx(
-	ctx context.Context,
-	tx *sqlx.Tx,
-	stored models.AgentDeliveryEvent,
-) (models.CopilotManagedPluginsWarningProjection, error) {
-	var projection models.CopilotManagedPluginsWarningProjection
-	if stored.EventType != streams.EventTypeCopilotManagedPluginsWarning {
-		return projection, nil
-	}
-	first, err := recordTaskSessionCopilotManagedPluginsWarningTx(
-		ctx, tx, r.db.Rebind, stored.SessionID, stored.ReceivedAt,
-	)
-	if err != nil {
-		return projection, err
-	}
-	if first {
-		projection.FirstRecorded = true
-		projection.CommittedAt = stored.ReceivedAt.UTC()
-	}
-	return projection, nil
 }
 
 func (r *Repository) markAgentDeliveryProjectedTx(

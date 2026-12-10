@@ -204,52 +204,52 @@ export async function expectCopilotSkillBudgetWarningBeforeSetupReply(
 }
 
 export async function skillBudgetWarningContrast(page: Page): Promise<number> {
-  return page
-    .getByTestId("copilot-skill-budget-warning")
-    .locator("p")
-    .last()
-    .evaluate((element) => {
-      const canvas = document.createElement("canvas");
-      canvas.width = canvas.height = 1;
-      const context = canvas.getContext("2d", { willReadFrequently: true });
-      if (!context) throw new Error("Canvas color conversion is unavailable");
-      const parse = (color: string): [number, number, number, number] => {
-        context.clearRect(0, 0, 1, 1);
-        context.fillStyle = color;
-        context.fillRect(0, 0, 1, 1);
-        const [red, green, blue, alpha] = context.getImageData(0, 0, 1, 1).data;
-        return [red, green, blue, alpha / 255];
-      };
-      const blend = (
-        foreground: [number, number, number, number],
-        background: [number, number, number],
-      ): [number, number, number] => [
-        foreground[0] * foreground[3] + background[0] * (1 - foreground[3]),
-        foreground[1] * foreground[3] + background[1] * (1 - foreground[3]),
-        foreground[2] * foreground[3] + background[2] * (1 - foreground[3]),
-      ];
-      const ancestors: Element[] = [];
-      let parent: Element | null = element;
-      while (parent) {
-        ancestors.push(parent);
-        parent = parent.parentElement;
-      }
-      let background: [number, number, number] = [255, 255, 255];
-      for (const ancestor of ancestors.reverse()) {
-        background = blend(parse(getComputedStyle(ancestor).backgroundColor), background);
-      }
-      const foreground = parse(getComputedStyle(element).color);
-      const linear = (value: number) => {
-        const channel = value / 255;
-        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-      };
-      const luminance = (rgb: [number, number, number]) =>
-        0.2126 * linear(rgb[0]) + 0.7152 * linear(rgb[1]) + 0.0722 * linear(rgb[2]);
-      const textLuminance = luminance(blend(foreground, background));
-      const backgroundLuminance = luminance(background);
-      return (
-        (Math.max(textLuminance, backgroundLuminance) + 0.05) /
-        (Math.min(textLuminance, backgroundLuminance) + 0.05)
-      );
-    });
+  return noticeTextContrast(page.getByTestId("copilot-skill-budget-warning").locator("p").last());
+}
+
+export async function noticeTextContrast(text: Locator): Promise<number> {
+  return text.evaluate((element) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (!context) throw new Error("Canvas color conversion is unavailable");
+    const parse = (color: string): [number, number, number, number] => {
+      context.clearRect(0, 0, 1, 1);
+      context.fillStyle = color;
+      context.fillRect(0, 0, 1, 1);
+      const [red, green, blue, alpha] = context.getImageData(0, 0, 1, 1).data;
+      return [red, green, blue, alpha / 255];
+    };
+    const blend = (
+      foreground: [number, number, number, number],
+      background: [number, number, number],
+    ): [number, number, number] => [
+      foreground[0] * foreground[3] + background[0] * (1 - foreground[3]),
+      foreground[1] * foreground[3] + background[1] * (1 - foreground[3]),
+      foreground[2] * foreground[3] + background[2] * (1 - foreground[3]),
+    ];
+    const ancestors: Element[] = [];
+    let parent: Element | null = element;
+    while (parent) {
+      ancestors.push(parent);
+      parent = parent.parentElement;
+    }
+    let background: [number, number, number] = [255, 255, 255];
+    for (const ancestor of ancestors.reverse()) {
+      background = blend(parse(getComputedStyle(ancestor).backgroundColor), background);
+    }
+    const foreground = parse(getComputedStyle(element).color);
+    const linear = (value: number) => {
+      const channel = value / 255;
+      return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+    };
+    const luminance = (rgb: [number, number, number]) =>
+      0.2126 * linear(rgb[0]) + 0.7152 * linear(rgb[1]) + 0.0722 * linear(rgb[2]);
+    const textLuminance = luminance(blend(foreground, background));
+    const backgroundLuminance = luminance(background);
+    return (
+      (Math.max(textLuminance, backgroundLuminance) + 0.05) /
+      (Math.min(textLuminance, backgroundLuminance) + 0.05)
+    );
+  });
 }

@@ -766,6 +766,17 @@ func (h *TaskHandlers) httpGetTaskSession(c *gin.Context) {
 		return
 	}
 	sessionDTO := h.taskSessionDTOForFullRead(c.Request.Context(), session)
+	if reader, ok := h.repo.(interface {
+		ListTaskSessionNotices(context.Context, string) ([]models.SessionNotice, error)
+	}); ok {
+		notices, err := reader.ListTaskSessionNotices(c.Request.Context(), session.ID)
+		if err != nil {
+			h.logger.Error("get task session notices failed", zap.String("session_id", session.ID), zap.Error(err))
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get session notices"})
+			return
+		}
+		sessionDTO.SessionNotices = notices
+	}
 	dto.EnrichForegroundActivity(&sessionDTO, h.foregroundActivity)
 	writeConditionalTaskSessionResponse(c, dto.GetTaskSessionResponse{
 		Session: sessionDTO,

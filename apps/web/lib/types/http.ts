@@ -752,6 +752,17 @@ export type RuntimeStorageHealth = {
   epoch: number;
 };
 
+export type SessionNotice = {
+  key: string;
+  first_at: string;
+  revision: number;
+  agent_type: string;
+  severity: "info" | "warning" | "error";
+  condition?: string;
+  title?: string;
+  description?: string;
+};
+
 export type TaskSession = ActiveSubagentCountFields & {
   id: SessionId;
   task_id: TaskId;
@@ -875,6 +886,7 @@ export type TaskSession = ActiveSubagentCountFields & {
   copilot_skill_budget_warning_text?: string;
   /** Revision of the latest skill prompt budget warning details. */
   copilot_skill_budget_warning_revision?: number;
+  session_notices?: SessionNotice[];
 };
 
 export type {

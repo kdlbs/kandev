@@ -297,6 +297,7 @@ const (
 	ActionSessionMCPStatusUpdated       = "session.mcp_status_updated"
 	ActionSessionCopilotManagedPlugins  = "session.copilot_managed_plugins_warning"
 	ActionSessionCopilotSkillBudget     = "session.copilot_skill_budget_warning"
+	ActionSessionNoticeChanged          = "session.notice_changed"
 	ActionSessionInfoUpdated            = "session.info_updated"
 	ActionSessionPromptSuggestion       = "session.prompt_suggestion"
 	ActionSessionSetMode                = "session.set_mode"

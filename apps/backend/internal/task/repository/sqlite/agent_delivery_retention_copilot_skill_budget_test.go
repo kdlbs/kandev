@@ -66,7 +66,7 @@ func TestCopilotSkillBudgetWarningRetentionRequiresSessionMarker(t *testing.T) {
 				t.Fatalf("project missing-marker warning = %+v, %v", projection, err)
 			}
 			if _, err := repo.db.ExecContext(ctx, repo.db.Rebind(`
-				UPDATE task_sessions SET copilot_skill_budget_warning_at = NULL WHERE id = ?`),
+				DELETE FROM task_session_notices WHERE session_id = ?`),
 				"skill-missing-session"); err != nil {
 				t.Fatalf("clear missing marker: %v", err)
 			}
@@ -164,14 +164,14 @@ func TestCopilotSkillBudgetSkippedWarningCanRetire(t *testing.T) {
 	if current.CopilotSkillBudgetWarningAt != nil {
 		t.Fatal("skipped warning wrote a session marker")
 	}
-	var skipped int
+	var skipped string
 	if err := repo.db.QueryRowxContext(ctx, repo.db.Rebind(`
-		SELECT copilot_skill_budget_warning_skipped FROM agent_delivery_inbox
+		SELECT session_notice_key FROM agent_delivery_inbox
 		WHERE stream_id = ? AND sequence = 1`), streamID).Scan(&skipped); err != nil {
 		t.Fatalf("read skipped marker: %v", err)
 	}
-	if skipped != 1 {
-		t.Fatalf("skipped marker = %d, want 1", skipped)
+	if skipped != sessionNoticeSkippedKey {
+		t.Fatalf("skipped marker = %q, want %q", skipped, sessionNoticeSkippedKey)
 	}
 
 	repo.clockNow = func() time.Time { return base.Add(26 * time.Hour) }

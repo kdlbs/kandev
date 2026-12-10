@@ -290,7 +290,7 @@ func (r *Repository) CheckAgentDeliveryRetentionReady(ctx context.Context) error
 func (r *Repository) assertAgentDeliveryRetentionSchemaContext(ctx context.Context) error {
 	columns := map[string][]string{
 		"agent_delivery_inbox": {
-			"task_id", "execution_id", "copilot_skill_budget_warning_skipped",
+			"task_id", "execution_id", "copilot_skill_budget_warning_skipped", "session_notice_key",
 			"content_hash", "hash_version", "payload_pruned_at", "payload_bytes",
 		},
 		"agent_delivery_submissions": {

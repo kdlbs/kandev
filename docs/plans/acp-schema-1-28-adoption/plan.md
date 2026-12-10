@@ -153,7 +153,7 @@ host paths before committing.
 - [x] [Task 01: Repin the ACP SDK to fork main](task-01-repin-sdk.md)
 - [x] [Task 02: Extend acpdbg capabilities and model selection](task-02-acpdbg-capabilities.md)
 - [x] [Task 03: Show compaction entries](task-03-compaction-entries.md)
-- [ ] [Task 04: Show provider notices](task-04-provider-notices.md) (blocked: notice row and durable inbox cursor are not committed atomically)
+- [ ] Show provider notices through the [shared session notice plan](../provider-session-notices/plan.md). The [original work order](task-04-provider-notices.md) records the durable projection blocker.
 - [x] [Task 05: Label subagent control operations](task-05-control-labels.md)
 - [x] [Task 06: Apply Codex child outcomes](task-06-codex-outcomes.md)
 - [x] [Task 07: Add the Copilot subagent dialect](task-07-copilot-dialect.md)

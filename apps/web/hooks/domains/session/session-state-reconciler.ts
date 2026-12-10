@@ -7,6 +7,7 @@ import { captureTaskSessionHydrationEpoch } from "@/lib/state/slices/session/hyd
 import { isStaleSessionStateEvent } from "@/lib/session-state";
 import { mergeCopilotManagedPluginsWarningAt } from "@/lib/copilot-managed-plugins-warning";
 import { mergeCopilotSkillBudgetWarning } from "@/lib/copilot-skill-budget-warning";
+import { mergeSessionNotices } from "@/lib/session-notices";
 
 const BUSY_SESSION_STATES = new Set(["STARTING", "RUNNING", "CREATED"]);
 const RECONCILE_POLL_INTERVAL_MS = 750;
@@ -196,13 +197,16 @@ function mergeStaleSessionWarnings(
       revision: incoming.copilot_skill_budget_warning_revision,
     },
   );
+  const notices = mergeSessionNotices(current.session_notices, incoming.session_notices);
   const changed =
+    notices !== current.session_notices ||
     managedPluginsAt !== current.copilot_managed_plugins_warning_at ||
     skillBudget?.at !== current.copilot_skill_budget_warning_at ||
     skillBudget?.text !== current.copilot_skill_budget_warning_text ||
     (skillBudget?.revision ?? 0) !== (current.copilot_skill_budget_warning_revision ?? 0);
   if (!changed) return null;
   return {
+    session_notices: notices,
     copilot_managed_plugins_warning_at: managedPluginsAt,
     copilot_skill_budget_warning_at: skillBudget?.at,
     copilot_skill_budget_warning_text: skillBudget?.text,

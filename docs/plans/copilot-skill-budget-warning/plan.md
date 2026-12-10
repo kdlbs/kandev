@@ -22,6 +22,9 @@ events. Session delivery stores the warning, and chat renders that session data.
 [Requirement 009](../../specs/agents/requirements/acp-session-events.md#req-agents-acp-session-events-009-copilot-skill-prompt-budget-warnings)
 [System design](../../specs/agents/system-design/acp-session-events.md#copilot-skill-prompt-budget-warnings)
 
+The [provider session notice plan](../provider-session-notices/plan.md)
+uses this implemented warning behavior as the baseline for the shared path.
+
 ## Evidence
 
 - On the affected 1.0.123 session, the issue reports one startup warning and

@@ -17,9 +17,10 @@ requirements:
 
 ## Purpose and boundaries
 
-The ACP adapter translates schema 1.28 compaction and notice updates into existing
-normalized streams. Message persistence, durable delivery, and turn lifecycle keep
-their current owners. The usage-derived count in the
+The ACP adapter translates schema 1.28 compaction and notice updates into normalized
+streams. Native adapters can also report session notices. The Agents system owns
+normalization, Tasks owns storage, and chat consumes the committed view.
+The usage-derived count in the
 [context compaction count](../../ui/requirements/context-compaction-count.md)
 contract does not change through standard timeline events.
 The [Copilot native design](copilot-native-compaction.md) defines a separate evidence-driven counter path.
@@ -88,25 +89,87 @@ all seven locales.
 
 ## Notices as status messages
 
-The [standard notice work order](../../../plans/acp-schema-1-28-adoption/task-04-provider-notices.md)
-records the prerequisite for committing a notice with its delivery cursor.
+### Provider input and identity
 
-`EventTypeSessionNotice` carries `SessionNotice{Severity, Title, Description}` through
-`AgentStreamEventPayload` to `handleSessionNoticeEvent`. The handler creates one
-`MessageTypeStatus` row with metadata `{variant, notice: true, text}`:
+`streams.EventTypeSessionNotice` carries a typed `SessionNotice` with severity,
+title, optional description, and an optional recognized condition. The adapter
+normalizes and bounds only user-facing fields. Unknown severities render as info.
+The authenticated execution supplies the agent type and the session owner.
+Provider metadata cannot supply a Kandev row key.
 
-- `variant` is `info`, `warning`, or `error`; unknown values become `info`.
-- `content` is the title and `text` is the description. `StatusMessage` already renders
-  variant styling, plain text, and expandable details.
-- The handler does not change session state, publish a failure, or enter
-  `transient_retry` paths. `notice: true` excludes the row from failure-specific
-  handling such as `isRetainedTurnFailure` and running-notice activity.
+- Use the standard ACP `notice` shape for Claude model fallback, Codex ACP
+  warnings, and other compatible ACP agents. Each advisory has an occurrence
+  identity supplied by its durable delivery receipt.
+- Native Codex `warning` notifications qualify with an explicit `threadId`
+  matching the bound root thread. Handle them before updating turn state.
+  Process-scoped warnings require a separate ownership contract.
+- Route structured Copilot advisories through the Copilot dialect. Copilot
+  provides a categorized, display-ready `message`. Require an eligible root
+  `session.warning` with a nonblank `warningType` and bounded message. The two
+  recognized conditions below use stable keys. Other advisory categories use
+  occurrence keys and the shared warning label.
 
-The notice has no provider identity. Exactly-once behavior therefore relies on the
-durable delivery cursor. `agent_delivery_retention_proof.go` classifies the event as
-projected state so its row remains recoverable. A test replays one delivered notice
-across a reconnect and asserts one row. If the cursor does not provide that guarantee,
-implementation stops and reports the gap instead of hashing notice text.
+Use the ordered ACP worker and its binding barrier for notices received before
+the native session is bound. Stage bounded data and release it only for the
+bound owner. For native Codex, accept an explicitly identified warning
+received during thread start or resume after the response confirms its thread.
+Suppress provider history replay at session load. Live resume
+uses the open binding window with the same ownership checks. Prompt responses
+and explicit error, retry, and approval events own lifecycle decisions.
+Copilot's `policy_blocked` category, request-linked warnings with
+`originatingMessageId`, and warnings with a `remediation` action fall outside
+the default advisory mapping. Use only display text from the eligible shape.
+[Copilot warning schema](https://github.com/microsoft/copilot-sdk/blob/main/nodejs/src/generated/session-events.ts#L3652-L3716)
+
+### Persist and publish the notice
+
+Put session notices on the session-scoped delivery path before activity and
+turn processing. Their turn, submission, prompt, and message identities are
+empty. `task_session_messages` requires a turn foreign key. Use a session-owned
+`task_session_notices` table with a key unique within the session and a foreign
+key that follows session deletion. Store the agent type, condition if any,
+severity, bounded title and description, first receipt time, and revision.
+
+Build a recognized condition key from the verified agent type and condition.
+Build an occurrence key from the journal stream ID and sequence. Equal text has
+no identity authority. An unchanged condition advances its receipt without
+rewriting the row. Changed advisory details increment the revision and preserve
+the first receipt time. The managed-plugin condition keeps its first value.
+
+Update the notice, the projection effect, and the delivery cursor in one
+transaction. Recheck session incarnation, harness generation, and execution
+ownership using the existing warning projection locks. A stale receipt records
+a skipped projection. Retention requires a projected effect and either its
+session notice key or a skipped marker. Journal release follows the existing
+[durability barrier](../../../decisions/2026-10-29-coalesced-delivery-durability-barrier.md).
+The repository backfills recognized legacy warning values and accepts old
+warning event tags from retained journals. Its compatibility inputs share the
+same condition keys.
+
+Publish a changed, committed row on the task-authorized session-detail
+subscription as `session.notice_changed`. This publication carries only
+presentation data and may follow a valid recovery projection even when recovery
+suppresses lifecycle callbacks. Include the same rows in authorized session
+detail reads and their ETag. Reads supply the committed values after a dropped
+publication, reconnect, or restart.
+
+### Render the session view
+
+Merge hydrated rows and live events by notice key and revision. An omitted
+collection from an older response carries no notice authority. When an older
+snapshot carries Copilot's previous warning fields, normalize them to the
+same condition keys before merging. Insert each row
+using the shared transcript status placement helper and its first receipt time.
+Keep its key outside message read cursors and unread-divider selection.
+
+Reuse the inline Copilot warnings and `StatusMessage` severity styles for one
+shared renderer. Kandev labels use the locale catalog. Provider text renders as
+plain text and wraps in the existing transcript scroller on desktop and phone.
+Use that scroller as the only scroll owner for the row. The notice has no action
+control, so the existing composer remains the task's action surface.
+
+See the [session notice plan](../../../plans/provider-session-notices/plan.md)
+for the provider compatibility matrix and verification.
 
 ## Copilot interrupted-call recovery
 
@@ -196,75 +259,30 @@ an omitted `messageId`. Match the fixed continuation wording and marketplace
 failure form from a sanitized frame in the Copilot dialect. Anchor the match to
 the full warning shape. Treat the remote-specific details as opaque input.
 
-Emit `EventTypeCopilotManagedPluginsWarning` for a match from the bound live
-session. Apply the existing load-replay suppression before publication. Route
-the event before interruption, continuation, and assistant activity observers.
-Its only attribution is the owning session. The agentctl journal records it
-with an empty submission ID, and the backend assigns an empty turn ID.
-
-This path handles one verified condition. A typed provider event can use it
-when provider evidence identifies the same condition. Standard ACP `notice`
-handling follows requirement 003 and the [ACP notice contract](https://agentclientprotocol.com/protocol/v1/prompt-turn#session-notices).
-
-### Commit the first occurrence on the session
-
-`task_session_messages` requires a turn foreign key. Store the warning on
-`task_sessions` in the nullable `copilot_managed_plugins_warning_at` column.
-The timestamp belongs to the Kandev session across executions and harness
-generations. A backend-owned column keeps the value safe from full metadata
-replacement. Existing sessions start with a null value.
-
-Project the event through the canonical delivery transaction. Update the column
-only where it is null and use the first event's receipt time. The update leaves
-the activity timestamp alone. Commit the session value and inbox cursor together.
-Repeats advance their own cursor and skip publication. Keep the retained event
-eligible for pruning only after the existing projected-effect proof applies and
-the stored session marker covers the event. The established [durability barrier](../../../decisions/2026-10-29-coalesced-delivery-durability-barrier.md)
-still governs acknowledgements. A legacy stream uses the same conditional write
-after the existing execution guards accept the event.
-
-### Show the committed row
-
-Publish the session ID and timestamp on the existing session-detail subscription
-path after the first write commits. Include the optional timestamp in session
-detail hydration for reconnects and restarts. Preserve it when an older snapshot
-omits it. Scope both reads and broadcasts to the existing task authorization.
-
-Render one local status row at the first occurrence using the transcript status
-placement helper. Use a stable ID derived from the session and warning type.
-When the first occurrence precedes the loaded history, place the row at the
-start of the loaded transcript. Exclude that ID from divider placement. Read
-cursors and unread badges continue to use persisted messages. User notifications
-continue to follow turn completion, pending input, and failure events.
-
-The row uses the inline Copilot interruption status as its visual precedent.
-Use localized text, full-opacity `text-muted-foreground`, and a decorative icon.
-Share the row across viewports and let the text wrap in the existing transcript
-scroller. The composer stays available under the usual session rules.
-
-Only the timestamp and warning type leave the runtime. Use the existing ACP
-debug boundary for raw frames. Provider error details can contain remote URLs
-or identifiers.
+The native event and the verified fallback normalize to the same
+`managed_plugins` condition on the [session notice path](#notices-as-status-messages).
+Use the localized label and first receipt time. Keep remote URLs and identifiers
+inside the existing ACP diagnostic boundary. Translate the former
+`copilot_managed_plugins_warning` event into the same key during delivery
+replay, and backfill the condition from its existing session timestamp.
 
 ## Copilot skill prompt budget warnings
 
 ### Subscription and validation
 
 Use the [Copilot vendor subscription](copilot-native-compaction.md#transport-prerequisite-and-negotiation).
-Extend the launch request with the optional `copilot_skill_budget_warnings` bit.
-Set it for task-session launches that qualify for Copilot native events and
-have the warning projector. Forward it through the same executor paths as
-`CopilotNativeSessionEvents`. The ACP adapter adds `session.warning` to that
-subscription only when the bit is set. Older helpers ignore the bit. Older
-backends omit it, so their launches keep the existing subscription.
-The vendor path uses the current standard ACP capability set.
+Add `session.warning` to that subscription for task-session launches that
+qualify for Copilot native events and negotiated session notice delivery.
+Forward the notice capability through the executor launch paths. Translate the
+old `copilot_skill_budget_warnings` opt-in into the legacy event shape when
+an older backend requests it.
 
 Accept a root `github.com/copilot/sessionEvent` notification of type
 `session.warning` with `data.warningType` equal to `skill_budget`. Require a
 nonblank `data.message` of at most 4 KiB. Use the existing native envelope size
 and attribution rules. The provider sends the counts within that message.
-Carry only its text in the typed `copilot_skill_budget_warning` stream event.
-Keep the raw envelope within the existing ACP diagnostic boundary.
+Normalize the text to a session notice with condition `skill_budget`. Keep the
+raw envelope within the existing ACP diagnostic boundary.
 
 ### Startup binding and echo consumption
 
@@ -301,45 +319,21 @@ committed status available throughout restore.
 
 ### Session projection and presentation
 
-Use the session-scoped delivery path from requirement 008. The warning has
-an empty turn ID, submission ID, prompt generation, and canonical message ID.
-Process it before lifecycle activity and conversation projection.
-
-On `task_sessions`, add `copilot_skill_budget_warning_at`,
-`copilot_skill_budget_warning_text`, and `copilot_skill_budget_warning_revision`.
-The conditional write sets the first receipt time once. When the text changes,
-it replaces the text and increments the warning revision. Existing sessions
-start with null warning data and revision zero. Preserve regular session
-activity timestamps. Commit the warning and the delivery cursor in one
-transaction. Identical reports advance only the cursor and delivery effects.
-Recheck the session incarnation and active runtime execution under the warning
-projection transaction. A delayed receipt from a superseded execution must not
-change the session value, but it still projects so recovery does not replay it.
-Mark that skipped receipt so retention can retire it without a session warning
-value. Require the projected effect and either the session warning marker or the
-skipped-receipt marker before pruning or retiring a warning receipt.
-If a typed warning reaches the legacy stream, use the same conditional write
-after the existing execution-owner guard and publish only a committed change.
-
-Publish the committed `{first_at, text, revision}` through the session-detail
-subscription. Include it in session detail hydration. Use the higher revision
-when live and hydrated values overlap. A missing field from an older response
-keeps the existing value. Scope reads and broadcasts through the owning task.
-
-Render the status with the inline layout used for the managed plugin warning.
-Use one row ID per session and condition. Use the transcript placement helper
-with the first receipt time and exclude the row from unread calculations.
-Render a localized label and plain-text provider details. The row stays
-inside the transcript scroller on desktop and phone, with the composer in its
-existing position. A narrow viewport wraps the details in the same row.
+Use the [session notice path](#notices-as-status-messages) with replaceable
+details and a localized skill-budget label. Backfill the existing warning
+timestamp, text, and revision into the condition row. Translate former
+`copilot_skill_budget_warning` events into the same condition during replay.
 
 ## Capability advertisement
 
-`clientCapabilitiesForAgent` sets `Session.Notices` and `Session.Compaction` for every
-agent. `clientCapabilitiesForInference` remains unchanged. Neither sets `Subagents` nor
-`_meta.jetbrains.air`. Compaction and notice handling ship in the same change as
-advertisement, because Claude replaces its tool-call and transcript fallbacks once it
-sees the capability.
+`clientCapabilitiesForAgent` sets `Session.Compaction` for interactive ACP
+agents. It sets `Session.Notices` when the launch has a journal stream and the
+backend can project and read notices. The optional launch capability defaults
+to false on older backends and helpers. Send the previous Copilot opt-in
+alongside the new capability for helpers that support only the Copilot event.
+Utility and probe capabilities omit both properties. Claude's fallback
+depends on advertisement, so enable the capability with the persistence and
+rendered view.
 
 There is no release toggle. The events are additive, agents that ignore the capability
 keep today's frames, and handling is per update. A failure in conversion logs and drops
@@ -362,8 +356,9 @@ empty SDK union, reach `convertNotification` without a matching case, and keep t
 
 ## Persistence
 
-No schema change. Compaction entries are tool-call messages and notices are status
-messages, both in existing tables. Rows created before this change keep their rendering.
+Compaction entries use existing tool-call messages. The session notice table
+owns advisory rows, including backfilled Copilot warning values. Existing
+assistant messages keep their history.
 
 ## Security
 

@@ -217,6 +217,7 @@ type CreateRequest struct {
 	// CopilotSkillBudgetWarnings adds the skill prompt budget warning to that
 	// same native subscription. Older agentctl builds ignore it.
 	CopilotSkillBudgetWarnings bool `json:"copilot_skill_budget_warnings,omitempty"`
+	SessionNotices             bool `json:"session_notices,omitempty"`
 
 	// AssumeMcpSse overrides MCP capability filtering to assume SSE support.
 	AssumeMcpSse bool `json:"assume_mcp_sse,omitempty"`

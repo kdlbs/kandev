@@ -1034,9 +1034,7 @@ func (m *Manager) submissionForGeneration(generation uint64) string {
 }
 
 func (m *Manager) deliverySubmissionIDForEvent(update adapter.AgentEvent) string {
-	if update.Type == streams.EventTypeMCPStartupWarning ||
-		update.Type == streams.EventTypeCopilotManagedPluginsWarning ||
-		update.Type == streams.EventTypeCopilotSkillBudgetWarning {
+	if update.Type == streams.EventTypeMCPStartupWarning || streams.IsSessionNoticeEvent(update.Type) {
 		return ""
 	}
 	if (update.Type == streams.EventTypeComplete || update.Type == streams.EventTypeError) &&
@@ -2934,6 +2932,7 @@ func (m *Manager) buildAdapterConfig() error {
 		PromptSuggestions:          m.cfg.PromptSuggestions,
 		CopilotNativeSessionEvents: m.cfg.CopilotNativeSessionEvents,
 		CopilotSkillBudgetWarnings: m.cfg.CopilotSkillBudgetWarnings,
+		SessionNotices:             m.cfg.SessionNotices,
 	}
 
 	if m.cfg.AuthPolicy != nil && acpcompat.IsAntigravity(m.cfg.AgentType) {

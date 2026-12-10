@@ -20,9 +20,7 @@ const (
 	copilotNativeTypeUsage              = "session.usage_info"
 	copilotNativeTypeWarning            = "session.warning"
 
-	// copilotWarningTypeSkillBudget is the only warning condition Kandev
-	// presents as session status.
-	copilotWarningTypeSkillBudget = "skill_budget"
+	copilotWarningTypeSkillBudget = streams.SessionNoticeSkillBudget
 
 	// copilotNativeMaxPayloadBytes bounds one decoded vendor notification before
 	// normalization. Copilot itself caps event data at 32 KiB; the extra room
@@ -49,6 +47,7 @@ type decodedCopilotNativeEvent struct {
 	Malformed   bool
 	DataOmitted bool
 	Data        json.RawMessage
+	notice      *AgentEvent
 }
 
 // copilotCapabilityMetaKey is the vendor capability namespace Copilot reads to

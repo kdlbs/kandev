@@ -804,6 +804,7 @@ type ExecutorCreateRequest struct {
 	// CopilotSkillBudgetWarnings adds the provider skill prompt budget warning
 	// to the same native subscription. Older agentctl peers ignore it.
 	CopilotSkillBudgetWarnings bool
+	SessionNotices             bool
 	WorkspaceSourceRoots       []string
 	WorkspaceExcludedRoots     []string
 	TaskWorkspaceRoot          string

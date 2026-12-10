@@ -180,6 +180,7 @@ func buildDockerContainerConfig(req *ExecutorCreateRequest, executorType string)
 		PromptSuggestions:              req.PromptSuggestions,
 		CopilotNativeSessionEvents:     req.CopilotNativeSessionEvents,
 		CopilotSkillBudgetWarnings:     req.CopilotSkillBudgetWarnings,
+		SessionNotices:                 req.SessionNotices,
 		PrepareScript:                  prepareScript,
 		StatePrepareScript:             statePrepareScript,
 		StateRequireExisting:           req.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) && dockerHasPreviousLaunch(req),
