@@ -68,7 +68,7 @@ var registry = []Definition{
 	{ScopeSessionControl, KindWorkspace, "Stop or cancel a running agent"},
 	{ScopeSessionExec, KindWorkspace, "Open a terminal, run shell commands, write files, and open port previews"},
 	{ScopeRepositoryManage, KindWorkspace, "Add or remove workspace repositories"},
-	{ScopeSecretManage, KindWorkspace, "Manage workspace secrets and integration credentials"},
+	{ScopeSecretManage, KindWorkspace, "Manage workspace secrets, integration credentials, and MCP definitions"},
 	{ScopeMemberManage, KindWorkspace, "Add or remove workspace members and transfer ownership"},
 }
 

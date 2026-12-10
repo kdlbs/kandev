@@ -122,6 +122,9 @@ func (r *KubernetesExecutor) inspectKubernetesRefresh(
 	}
 	restarts := kubernetesMainContainerRestartCount(pod, recorded.mainContainer)
 	restarted := restarts != current.restartCount
+	if !restarted {
+		restarted = r.kubernetesWorkerWaitingForAuthVolume(ctx, freshRuntime, pod, recorded.mainContainer)
+	}
 	inspection := kubernetesRefreshInspection{
 		recorded: recorded, identity: identity, pod: pod, restarts: restarts, restarted: restarted,
 	}
@@ -200,11 +203,11 @@ func (r *KubernetesExecutor) connectKubernetesRefresh(
 	inspection kubernetesRefreshInspection,
 ) (*agentctl.Client, kubeexecutor.PortForwardSession, string, int, error) {
 	if getMetadataBool(req.Metadata, metadataKubernetesTaskOwned) {
-		return r.connectSharedKubernetesAgentctl(ctx, freshRuntime, req, inspection.pod, inspection.recorded.agentctlInstanceID)
+		return r.connectSharedKubernetesAgentctl(ctx, freshRuntime, req, inspection.pod, inspection.recorded.agentctlInstanceID, inspection.restarted)
 	}
 	if inspection.restarted {
 		return r.connectRestartedKubernetesAgentctl(
-			ctx, freshRuntime, req, inspection.pod, inspection.recorded.agentctlInstanceID,
+			ctx, freshRuntime, req, inspection.pod, inspection.recorded.agentctlInstanceID, true,
 		)
 	}
 	client, forward, err := r.reattachKubernetesAgentctl(

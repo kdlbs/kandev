@@ -969,25 +969,28 @@ func (p *Projector) applyPREventLocked(state *projectionState, data map[string]i
 	}
 	attention, _ := data["workflow_attention"].(map[string]interface{})
 	attentionStale, _ := attention["stale"].(bool)
+	checkDisplayState, checkDisplayAuthoritative := prEventCheckDisplay(data)
 	observation := pullRequestObservation{
-		state:                    stringField(data, "state"),
-		owner:                    stringField(data, "owner"),
-		repo:                     stringField(data, "repo"),
-		number:                   intValueOrZero(data["pr_number"]),
-		url:                      stringField(data, "pr_url"),
-		reviewState:              stringField(data, "review_state"),
-		checksState:              stringField(data, "checks_state"),
-		mergeableState:           stringField(data, "mergeable_state"),
-		hasMergeConflicts:        boolPointerField(data, "has_merge_conflicts"),
-		mergeQueueState:          stringField(data, "merge_queue_state"),
-		unresolvedReviewCount:    intValueOrZero(data["unresolved_review_threads"]),
-		pendingReviewCount:       intValueOrZero(data["pending_review_count"]),
-		checksTotal:              intValueOrZero(data["checks_total"]),
-		checksPassing:            intValueOrZero(data["checks_passing"]),
-		headSHA:                  boundedWorkflowValue(stringField(data, "head_sha")),
-		workflowAttentionState:   boundedWorkflowValue(stringField(attention, "state")),
-		workflowAttentionHeadSHA: boundedWorkflowValue(stringField(attention, "head_sha")),
-		workflowAttentionStale:   attentionStale,
+		state:                     stringField(data, "state"),
+		owner:                     stringField(data, "owner"),
+		repo:                      stringField(data, "repo"),
+		number:                    intValueOrZero(data["pr_number"]),
+		url:                       stringField(data, "pr_url"),
+		reviewState:               stringField(data, "review_state"),
+		checksState:               stringField(data, "checks_state"),
+		checkDisplayState:         checkDisplayState,
+		checkDisplayAuthoritative: checkDisplayAuthoritative,
+		mergeableState:            stringField(data, "mergeable_state"),
+		hasMergeConflicts:         boolPointerField(data, "has_merge_conflicts"),
+		mergeQueueState:           stringField(data, "merge_queue_state"),
+		unresolvedReviewCount:     intValueOrZero(data["unresolved_review_threads"]),
+		pendingReviewCount:        intValueOrZero(data["pending_review_count"]),
+		checksTotal:               intValueOrZero(data["checks_total"]),
+		checksPassing:             intValueOrZero(data["checks_passing"]),
+		headSHA:                   boundedWorkflowValue(stringField(data, "head_sha")),
+		workflowAttentionState:    boundedWorkflowValue(stringField(attention, "state")),
+		workflowAttentionHeadSHA:  boundedWorkflowValue(stringField(attention, "head_sha")),
+		workflowAttentionStale:    attentionStale,
 	}
 	// PR refresh events do not carry the per-PR automation switches. Preserve
 	// the last authoritative values from the CI-options projection instead of
@@ -1016,6 +1019,31 @@ func (p *Projector) applyPREventLocked(state *projectionState, data map[string]i
 
 func pullRequestObservationsEqual(left, right pullRequestObservation) bool {
 	return reflect.DeepEqual(left, right)
+}
+
+// prEventCheckDisplay selects the display state carried by the event's
+// head-scoped check summary. A missing or wrong-head display keeps the
+// provider aggregate.
+func prEventCheckDisplay(data map[string]interface{}) (string, bool) {
+	summary, _ := data["check_summary"].(map[string]interface{})
+	if summary == nil {
+		return "", false
+	}
+	headSHA := stringField(data, "head_sha")
+	if headSHA == "" || stringField(summary, "head_sha") != headSHA {
+		return "", false
+	}
+	display, _ := summary["display"].(map[string]interface{})
+	if display == nil {
+		return "", false
+	}
+	state := strings.ToLower(strings.TrimSpace(stringField(display, "state")))
+	switch state {
+	case "", prStateSuccess, prStateFailure, prStatePending, prStateUnstable:
+		return state, true
+	default:
+		return "", false
+	}
 }
 
 func boolPointerField(data map[string]interface{}, key string) *bool {

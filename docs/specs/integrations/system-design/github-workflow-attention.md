@@ -74,6 +74,24 @@ The unwatched-task lifecycle sweep only reconciles PR state, the observed head, 
 The REST [workflow runs contract](https://docs.github.com/en/rest/actions/workflow-runs) defines collection and permission requirements.
 GitHub documents the maintainer action in [Approving workflow runs from forks](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/approve-runs-from-forks).
 
+### Incomplete PR association in REST
+
+This handling applies to `AC-INTEGRATIONS-GITHUB-WORKFLOW-ATTENTION-001.5`,
+`001.6`, and `001.7`. GitHub can return a `pull_request_review_comment` run
+with an empty PR association and the base repository as the run's source.
+The batched path can establish that run's association from the PR's check suite.
+
+When REST would return `none`, check for this incomplete response shape. A
+current `action_required` run for the same head SHA and branch is ambiguous if
+the source matches the base or head repository. Carry it as generic workflow
+attention. Use the existing run ordering when a newer execution supersedes the
+candidate; a run explicitly associated with another PR cannot supersede it.
+Reconcile ambiguity by run identity so a previously verified reason for the
+same run is preserved alongside independently matched runs. A complete
+observation or an authoritative REST observation for a different run can still
+clear that run. A new head clears the old reason through the existing head guard.
+See the [stable PR check status plan](../../../plans/github-pr-status-stability/plan.md).
+
 ## Data contract
 
 Add an additive `workflow_attention` object to `PRStatus`, `PRFeedback`, and `TaskPR`:

@@ -34,11 +34,25 @@ func RegisterWorkspaceRoutes(router *gin.Engine, dispatcher *ws.Dispatcher, svc 
 	handlers.registerWS(dispatcher)
 }
 
+func RegisterWorkspaceOverviewRoutes(
+	router *gin.Engine,
+	svc *service.Service,
+	log *logger.Logger,
+	authorize gin.HandlerFunc,
+) {
+	handlers := NewWorkspaceHandlers(svc, log)
+	api := router.Group("/api/v1")
+	api.GET("/workspaces/overview/counts", authorize, handlers.httpWorkspaceOverviewCounts)
+	api.GET("/workspaces/:id/overview/tasks", authorize, handlers.httpWorkspaceOverviewTasks)
+}
+
 func (h *WorkspaceHandlers) registerHTTP(router *gin.Engine) {
 	api := router.Group("/api/v1")
 	api.GET("/workspaces", h.httpListWorkspaces)
 	api.POST("/workspaces", h.httpCreateWorkspace)
 	api.POST("/workspaces/:id/clone", h.httpCloneWorkspace)
+	api.GET("/workspaces/:id/profile-secret-bindings", h.httpProfileSecretBindings)
+	api.PATCH("/workspaces/:id/profile-secret-bindings", h.httpPatchProfileSecretBindings)
 	api.GET("/workspaces/:id", h.httpGetWorkspace)
 	api.PATCH("/workspaces/:id", h.httpUpdateWorkspace)
 	api.DELETE("/workspaces/:id", h.httpDeleteWorkspace)
@@ -72,6 +86,17 @@ func (h *WorkspaceHandlers) httpListWorkspaces(c *gin.Context) {
 	if err != nil {
 		h.logger.Error("failed to list workspaces", zap.Error(err))
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list workspaces"})
+		return
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
+func (h *WorkspaceHandlers) httpWorkspaceOverviewCounts(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	resp, err := h.service.GetWorkspaceOverviewCounts(c.Request.Context())
+	if err != nil {
+		h.logger.Warn("failed to read workspace overview counts", zap.Error(err))
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "workspace overview counts unavailable"})
 		return
 	}
 	c.JSON(http.StatusOK, resp)

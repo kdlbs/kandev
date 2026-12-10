@@ -18,6 +18,7 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/server/process"
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/subproc"
+	"github.com/kandev/kandev/internal/task/models"
 	"github.com/stretchr/testify/require"
 )
 
@@ -291,4 +292,75 @@ func TestLaunchRepositoryReconciliationCancellationStopsOnlyOwnedProbe(t *testin
 	require.True(t, exists, "unrelated session processes must survive")
 	require.EqualValues(t, 1, fixture.stops.Load())
 	require.Zero(t, fixture.materializations.Load())
+}
+
+// @covers AC-EXECUTORS-PLUGIN-002.3
+// @covers AC-EXECUTORS-PLUGIN-004.1
+// @covers AC-PLATFORM-DURABLE-RESTART-RECONCILIATION-001.6
+func TestPluginRemoteLaunchReconcilesWorkspace(t *testing.T) {
+	tests := []struct {
+		name               string
+		reuseRequired      bool
+		repositories       []RepoLaunchSpec
+		wantErr            string
+		wantMaterialized   int32
+		wantWorkspaceCalls int32
+	}{
+		{
+			name:          "retained reattach reuses the recorded checkout without a clone URL",
+			reuseRequired: true,
+			repositories: []RepoLaunchSpec{{
+				RepoName: "primary", BaseBranch: "main",
+			}},
+		},
+		{
+			name:          "retained reattach ignores populated clone URLs",
+			reuseRequired: true,
+			repositories: []RepoLaunchSpec{
+				{RepoName: "primary", RepositoryURL: "https://example.com/primary.git", BaseBranch: "main"},
+				{RepoName: "secondary", RepositoryURL: "https://example.com/secondary.git", BaseBranch: "main"},
+			},
+		},
+		{
+			name: "fresh launch materializes the primary repository",
+			repositories: []RepoLaunchSpec{{
+				RepoName: "primary", RepositoryURL: "https://example.com/primary.git", BaseBranch: "main",
+			}},
+			wantMaterialized:   1,
+			wantWorkspaceCalls: 1,
+		},
+		{
+			name: "fresh launch without a clone URL is refused",
+			repositories: []RepoLaunchSpec{{
+				RepoName: "primary", BaseBranch: "main",
+			}},
+			wantErr: "has no clone URL",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			request := &LaunchRequest{
+				SessionID:              "plugin-reconcile-" + tt.name,
+				ExecutorType:           string(models.ExecutorTypePluginRemote),
+				WorkspaceReuseRequired: tt.reuseRequired,
+				Repositories:           tt.repositories,
+			}
+			fixture := newRetainedRepositoryHTTPFixture(t, true)
+			instance := &ExecutorInstance{
+				RuntimeName:   agentruntime.RuntimePluginRemote,
+				Client:        fixture.client,
+				WorkspacePath: t.TempDir(),
+			}
+			runtime := NewPluginRemoteExecutor(&pluginExecutorOperationsFake{}, dialerTestLogger(t))
+
+			err := reconcileLaunchWorkspace(context.Background(), runtime, request, instance)
+			if tt.wantErr != "" {
+				require.ErrorContains(t, err, tt.wantErr)
+			} else {
+				require.NoError(t, err)
+			}
+			require.Equal(t, tt.wantMaterialized, fixture.materializations.Load())
+			require.Equal(t, tt.wantWorkspaceCalls, fixture.rescans.Load())
+		})
+	}
 }

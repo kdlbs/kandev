@@ -161,12 +161,12 @@ that toast and increment the count. Every request decrements the count in a
 operations started from separate surfaces retain separate feedback, matching
 the existing surface-local concurrency contract.
 
-The loading toast uses the existing non-expiring loading variant, spinner, and
-bottom-right `aria-live="polite"` toast stack. It has the title `Archiving in
-progress` in the English catalog and equivalent copy in every shipped locale.
-It adds no action, drawer, scroll owner, or focus target. Desktop and phone use
-the same toast component; the phone check verifies that the fixed toast remains
-inside the viewport and above the existing app status bar.
+The loading toast uses the existing non-expiring loading variant and spinner.
+It has the title `Archiving in progress` in the English catalog and equivalent
+copy in every shipped locale. The shared provider renders progress and
+success with [page toast placement](../../ui/system-design/toast-interaction.md#modal-placement-and-focus).
+Desktop and phone use the same toast component. The active live region
+announces the toast.
 
 The progress lifetime is scoped to the archive mutation request. On settlement
 the action hook dismisses it without claiming an outcome. The existing removal

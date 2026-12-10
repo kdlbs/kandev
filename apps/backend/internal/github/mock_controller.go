@@ -59,6 +59,7 @@ func (c *MockController) RegisterRoutes(router *gin.Engine) {
 	api.POST("/branches", c.addBranches)
 	api.POST("/repo-files", c.addRepoFiles)
 	api.POST("/task-prs", c.associateTaskPR)
+	api.POST("/task-prs/batch-refresh", c.refreshTaskPRBatch)
 	api.POST("/pr-feedback", c.seedPRFeedback)
 	api.POST("/workflow-runs", c.addWorkflowRuns)
 	api.POST("/workflow-jobs", c.addWorkflowRunJobs)
@@ -806,6 +807,72 @@ func (c *MockController) associateTaskPR(ctx *gin.Context) {
 		}
 	}
 	ctx.JSON(http.StatusCreated, tp)
+}
+
+// refreshTaskPRBatch applies one raw batched rollup observation through the
+// graph conversion and task-PR writer. E2E uses it to replay a later batch on
+// the same head without a live GraphQL provider.
+func (c *MockController) refreshTaskPRBatch(ctx *gin.Context) {
+	var req struct {
+		TaskID              string                   `json:"task_id"`
+		Owner               string                   `json:"owner"`
+		Repo                string                   `json:"repo"`
+		PRNumber            int                      `json:"pr_number"`
+		PRURL               string                   `json:"pr_url"`
+		PRTitle             string                   `json:"pr_title"`
+		HeadBranch          string                   `json:"head_branch"`
+		BaseBranch          string                   `json:"base_branch"`
+		HeadSHA             string                   `json:"head_sha"`
+		RollupState         string                   `json:"rollup_state"`
+		CheckRunCounts      []batchedCheckStateCount `json:"check_run_counts"`
+		StatusContextCounts []batchedCheckStateCount `json:"status_context_counts"`
+	}
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid payload"})
+		return
+	}
+	if c.service == nil || req.TaskID == "" || req.Owner == "" || req.Repo == "" ||
+		req.PRNumber <= 0 || req.HeadSHA == "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "task_id, owner, repo, pr_number, head_sha are required"})
+		return
+	}
+	checkRuns, statusContexts := 0, 0
+	for _, count := range req.CheckRunCounts {
+		checkRuns += count.Count
+	}
+	for _, count := range req.StatusContextCounts {
+		statusContexts += count.Count
+	}
+	raw := &batchedPRResult{
+		State: "OPEN", Title: req.PRTitle, URL: req.PRURL,
+		HeadRefName: req.HeadBranch, BaseRefName: req.BaseBranch, HeadRefOid: req.HeadSHA,
+	}
+	raw.Author.Login = "test-user"
+	raw.Commits.Nodes = []batchedPRCommitNode{{
+		Commit: batchedPRCommit{
+			OID: req.HeadSHA,
+			StatusCheckRollup: &batchedStatusCheckRollup{
+				State: req.RollupState,
+				Contexts: &batchedStatusCheckContexts{
+					TotalCount:                 checkRuns + statusContexts,
+					CheckRunCount:              checkRuns,
+					StatusContextCount:         statusContexts,
+					CheckRunCountsByState:      req.CheckRunCounts,
+					StatusContextCountsByState: req.StatusContextCounts,
+				},
+			},
+		},
+	}}
+	status := convertBatchedPRResult(raw, req.Owner, req.Repo, req.PRNumber)
+	if err := c.service.SyncTaskPR(ctx.Request.Context(), req.TaskID, status); err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	displayState := ""
+	if status.CheckDisplay != nil {
+		displayState = status.CheckDisplay.State
+	}
+	ctx.JSON(http.StatusOK, gin.H{"checks_state": status.ChecksState, "display_state": displayState})
 }
 
 // buildTaskPRFromRequest copies the required fields from the JSON body into

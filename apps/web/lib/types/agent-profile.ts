@@ -166,6 +166,8 @@ export type AgentProfile = {
   providerBaseUrl?: string;
   /** Kandev global secret ID holding the provider bearer key. Never returned. */
   providerApiKeySecretId?: string;
+  providerApiKeyWorkspaceSlotId?: string;
+  providerApiKeyWorkspaceProvided?: boolean;
   /**
    * Computed at read time: true when this profile's agent advertises
    * OpenAI-compatible provider support. Not persisted; never sent back.
@@ -269,8 +271,11 @@ export type AgentProfilePayload = {
   provider_kind?: string;
   provider_base_url?: string;
   provider_api_key_secret_id?: string;
+  provider_api_key_workspace_slot_id?: string;
+  provider_api_key_workspace_provided?: boolean;
   provider_supported?: boolean;
   env_vars?: ProfileEnvVar[];
+  removed_workspace_secret_slot_ids?: string[];
   cli_passthrough: boolean;
   cursor_mcp_auth_enabled?: boolean;
   cursor_plugins_mcp_enabled?: boolean;

@@ -9,6 +9,22 @@ import { taskMatchesPriorityFilter } from "@/lib/kanban/priority-filter-tokens";
 import { changeRequestSearchText } from "@/lib/kanban/task-search-index";
 import type { TaskPriority } from "@/lib/types/http";
 
+/** Maximum description prefix board quick-search may match, in code points. */
+export const DESCRIPTION_SEARCH_PREVIEW_LENGTH = 512;
+
+/**
+ * Returns the deterministic description prefix used by client-side board
+ * quick-search. Summary projections are truncated at exactly this boundary, so
+ * matching the prefix keeps results identical before and after hydration.
+ */
+export function descriptionSearchPreview(description: string | undefined | null): string {
+  if (!description) return "";
+  const codePoints = Array.from(description);
+  return codePoints.length <= DESCRIPTION_SEARCH_PREVIEW_LENGTH
+    ? description
+    : codePoints.slice(0, DESCRIPTION_SEARCH_PREVIEW_LENGTH).join("");
+}
+
 type FilterTasksOptions = {
   searchQuery?: string;
   repositoriesById?: RepositorySearchLookup;
@@ -49,7 +65,7 @@ export function filterTasks(
     tasks = tasks.filter(
       (task) =>
         task.title.toLowerCase().includes(query) ||
-        (task.description && task.description.toLowerCase().includes(query)) ||
+        descriptionSearchPreview(task.description).toLowerCase().includes(query) ||
         taskMatchesRepositorySearch(task, query, repositoriesById) ||
         changeRequestSearchText(task).toLowerCase().includes(query) ||
         (vcsSearchTextByTaskId?.[task.id]?.toLowerCase().includes(query) ?? false),

@@ -2,6 +2,7 @@
 status: active
 system: tasks
 created: 2026-07-14
+updated: 2026-12-08
 owners:
   - kandev
 ---
@@ -21,6 +22,33 @@ This document is the migrated task-system source for the capability. The source 
 #### Acceptance criteria
 
 - **AC-TASKS-QUICK-CHAT-REPOSITORY-CONTEXT-001.1:** When a consumer uses this capability, the system shall provide the observable behavior and exclusions documented below.
+
+### REQ-TASKS-QUICK-CHAT-REPOSITORY-CONTEXT-002: Quick Chat executor selection
+
+Users can start an ordinary Quick Chat on their configured plugin executor.
+
+#### Acceptance criteria
+
+- **AC-TASKS-QUICK-CHAT-REPOSITORY-CONTEXT-002.1:** For a chat without a repository,
+  an explicit executor takes precedence over the workspace default. If the
+  selected executor comes from a plugin, Quick Chat shall use the profile
+  when the requesting user can use exactly one profile for that executor.
+- **AC-TASKS-QUICK-CHAT-REPOSITORY-CONTEXT-002.2:** If the user can use zero or
+  multiple profiles for the selected plugin executor, a new submission shall
+  stop before task or session creation. The desktop and phone setup shall
+  keep the draft and attachments. The error shall direct the user to
+  Executors settings if no profile is available, or to New Task if a choice
+  is required.
+- **AC-TASKS-QUICK-CHAT-REPOSITORY-CONTEXT-002.3:** A retry of the same creation
+  shall keep its recorded executor profile after changes to the workspace
+  default or profile list. Launch shall check that the user can still use
+  the recorded profile.
+- **AC-TASKS-QUICK-CHAT-REPOSITORY-CONTEXT-002.4:** If the user selects a
+  repository, Quick Chat shall use the built-in Worktree executor. Before
+  selection, the desktop and phone pickers shall explain that Worktree runs
+  on the Kandev host.
+
+See the [Quick Chat opening composer design](../system-design/quick-chat-opening-composer.md#executor-selection-for-ordinary-quick-chat).
 
 ## Migrated source detail
 

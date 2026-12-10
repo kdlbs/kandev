@@ -31,6 +31,7 @@ The workflow has four mutually exclusive operating modes:
 | Normal release     | `bump=patch`, `minor`, or `major` | Creates and merges a release PR, tags its merge, builds, and publishes                                                                                     |
 | Dry run            | `dry_run=true`                    | Computes the next version and exercises CLI package/lock plus changelog generation in the runner; no PR, tag, artifact build, or publication               |
 | Desktop validation | `desktop_validation_only=true`    | Builds web, five runtime bundles, and five desktop targets from the selected commit; no PR, tag, GitHub release, GHCR, npm, Homebrew, or Scoop publication |
+| Unpublished recovery | `recover_release_pr=<number>` | Rebuilds the release PR for an already stamped version before tagging |
 | Backfill           | `backfill_tag=vX.Y.Z`             | Rebuilds and repairs channels for the latest existing release tag without creating a host version or host tag; can complete a missing SDK tag                                                        |
 
 `dry_run` and desktop validation are not release candidates. Backfill cannot be combined with either and accepts only the latest exact SemVer tag after version manifests are checked for agreement.
@@ -87,6 +88,7 @@ For release automation changes, run:
 python3 .github/scripts/release-workflow-contract_test.py
 node --test scripts/release/npm-auth-preflight.test.mjs scripts/release/sdk-diagnostics.test.mjs
 bash scripts/release-desktop.test.sh
+bash scripts/release/external-agent-assets.test.sh
 make test-cli
 ```
 
@@ -184,10 +186,10 @@ Normal mode performs these stages:
 
 1. **Verify npm authentication and prepare version.** Verify package-scoped OIDC authentication for the `kandev` launcher, the five `@kdlbs/runtime-*` packages, and the SDK publisher when it exists. Then compute the next version from packages and tags, and verify that the committed public key matches the `release` environment fingerprint before changing release files. Update the CLI package/lock, desktop package and Tauri/Cargo manifests, and `CHANGELOG.md`.
 2. **Merge and tag.** Open a release branch and PR. Use the protected administrator token to squash-merge the exact head without queue or CI latency. If GitHub returns a gateway error, read the same PR state and retry only while it remains open at the expected head and targets `main`, with at most three merge attempts. Select GitHub's reported merge commit, then revalidate the public key before importing the protected signing key. Verify the signed `vX.Y.Z` tag locally before the push.
-3. **Build web and runtimes.** Build the SPA and five runtime targets: Linux x64/arm64, macOS x64/arm64, and Windows x64. Stable standard archives contain `kandev`, host `agentctl`, and `remote-helpers.json`. Stable `-full` archives add all five remote helpers, including `windows/amd64`. Windows also gets standard and full ZIP archives. The workflow publishes checksums for every archive and helper asset.
+3. **Build web and runtimes.** Build the SPA and five runtime targets: Linux x64/arm64, macOS x64/arm64, and Windows x64. Stable standard archives contain `kandev`, host `agentctl`, and `remote-helpers.json`. Stable `-full` archives add all five remote helpers, including `windows/amd64`. Windows also gets standard and full ZIP archives. Stage `kandev-external-skill.zip` and `kandev-external-openapi.yaml` from the same prepared tag checkout. The ZIP contains `kandev-external/` with the canonical schema at `references/openapi.yaml`; the standalone YAML is the same bytes. The workflow writes SHA-256 files for both assets. The workflow publishes checksums for every archive and helper asset.
 4. **Build desktop.** Embed the matching runtime and package the same five platform/architecture targets into macOS, Linux, and Windows installer formats.
 5. **Build containers.** Publish amd64/arm64 base manifests, enforce the universal-image size gate, then publish multi-architecture universal images.
-6. **Publish GitHub Release.** Attach runtime archives, checksums, desktop artifacts, notes, and the updater feed when eligible.
+6. **Publish GitHub Release.** Attach runtime archives, checksums, desktop artifacts, the verified external agent skill ZIP and OpenAPI YAML, notes, and the updater feed when eligible. Release notes link the two external agent assets for that tag. For an older tag without either input, use that tag's asset set; an incomplete pair fails staging. Immutable release reuse compares the published skill contents and YAML with the tagged source.
 7. **Publish npm.** Use OIDC trusted publishing for five `@kdlbs/runtime-*` packages first, then the `kandev` launcher. Existing versions are skipped; the main package is not published after a runtime-package failure.
 8. **Update Homebrew.** Push the formula update to `kdlbs/homebrew-kandev` using release checksums and its deploy key. The generated formula records `X.Y.Z` explicitly; platform archive suffixes such as `x64` are not version identifiers.
 9. **Update Scoop.** Push `bucket/kandev.json` to `kdlbs/scoop-kandev` using the Windows tarball checksum and its separate deploy key. The manifest records the exact Stable version, release URL, and SHA-256 value.
@@ -195,6 +197,28 @@ Normal mode performs these stages:
 10. **Verify plugin SDKs.** Retain and sign the original SDK candidate, publish or verify its independent Go/npm version, and pass public consumer checks. `stable-complete` requires all publication jobs.
 
 GHCR images are built before the GitHub Release. npm, Homebrew, and Scoop start only after the GitHub Release and may run in parallel. A late failure can therefore leave some channels complete and others missing.
+
+## Preview and recover Stable changelog notes
+
+Run **Release** with **dry_run** to generate the changelog for the selected
+source revision. Stable uses git-cliff categories and credits. It includes
+only entries that authors committed with their PRs. Each entry links to its
+Stable release. PRs without an entry remain available under **View commits**
+in What's New. GitHub and the in-app changelog read the signed-tag section.
+GitHub can add platform signing warnings above that section.
+
+A malformed fragment stops generation and identifies the commit and PR.
+Before the next release, fully revert the offending change and include valid
+notes with its replacement PR. Keep Git's `This reverts commit <sha>.` line
+in the squash commit for the revert.
+
+If `main` changes before the release PR merges, dispatch a fresh Stable run
+to regenerate the candidate. If the release PR merged after `main` changed
+and the workflow stopped before tagging, use **recover_release_pr** with the
+merged release PR number. This retains the stamped version and composes a new
+section from the updated source. The workflow checks the prior release PR and
+requires the intended tag and GitHub release to be absent. Use
+**backfill_tag** when the signed tag already exists.
 
 ## Plugin SDK publication
 
@@ -541,7 +565,7 @@ Before dispatching another run after the retry budget expires, inspect the relea
 gh pr view <release-pr> --json state,headRefOid,baseRefName,mergeCommit
 ```
 
-If the PR remains `OPEN`, GitHub did not merge it. A rerun uses the original dispatch SHA, so rerun the failed `prepare` job only when `main` and the release baseline (the latest tag and package versions) have not changed since that dispatch. If `main` advanced, a rerun can generate `CHANGELOG.md` from the older checkout and sign a squash merge that includes newer commits, and a newer tag can change version computation. In that case, do not rerun. When the intended release remains unmerged and untagged, dispatch a new normal release from the current tested `main`. If the PR reports `MERGED` at the expected head, the merge succeeded and the next version is already on `main`. Do not dispatch another normal release, because it would compute the following version. Record the reported merge commit, recreate and verify the tag at that commit with the tag recovery procedure below, then run `backfill_tag` for that tag to publish the remaining channels. A `CLOSED` PR or a changed head or target needs investigation before any further release work.
+If the PR remains `OPEN`, GitHub did not merge it. A rerun uses the original dispatch SHA, so rerun the failed `prepare` job only when `main` and the release baseline (the latest tag and package versions) have not changed since that dispatch. If `main` advanced, a rerun can generate `CHANGELOG.md` from the older checkout and sign a squash merge that includes newer commits, and a newer tag can change version computation. In that case, do not rerun. When the intended release remains unmerged and untagged, dispatch a new normal release from the current tested `main`. If the PR reports `MERGED` at the expected head, the merge succeeded and the next version is already on `main`. Do not dispatch another normal release, because it would compute the following version. If the merge commit's first parent differs from the release source, use `recover_release_pr` to rebuild the untagged release. Use the tag recovery procedure below only if source verification succeeded before the tag step failed. A `CLOSED` PR or a changed head or target needs investigation before any further release work.
 
 If both tag push attempts fail after the release PR merges, the workflow logs the exact release merge commit. First confirm that `refs/tags/vX.Y.Z` is absent from the remote. Then, from an audited recovery context authorized by the tag ruleset and using the configured release signing identity, recreate and verify the tag at that exact commit:
 

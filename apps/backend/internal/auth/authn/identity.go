@@ -28,6 +28,15 @@ const (
 // GinContextKey is the gin-context key holding the request Identity.
 const GinContextKey = "kandev_auth_identity"
 
+// ExternalAgentGinContextKey is the gin-context key holding the external agent
+// token binding. It is set only by the bearer-only external API middleware.
+const ExternalAgentGinContextKey = "kandev_external_agent_binding"
+
+const (
+	ExternalAgentWorkspaceModeSelected      = "selected"
+	ExternalAgentWorkspaceModeAllAccessible = "all_accessible"
+)
+
 // AuthUnavailableCode is the stable machine-readable code for a credential
 // verification dependency that could not be read. Clients treat it as
 // retryable and keep the existing browser session.
@@ -61,22 +70,115 @@ type Identity struct {
 	Synthetic bool
 	// SessionID is set when the identity came from a browser session cookie.
 	SessionID string
-	// TokenID is set when the identity came from a personal access token.
+	// TokenID is set when the identity came from a personal access token or a
+	// scoped external agent token.
 	TokenID string
 	// OrgID is the caller's tenant. It comes from the user record and from
 	// nowhere else: no route, payload, header or WS frame may name an org, so
 	// the tenant is a total function of the authenticated identity and no
 	// request can move a caller between tenants.
 	OrgID string
-	// Instance marks the operator tier, which manages organizations, feature
-	// toggles and instance-wide configuration. An operator holds NO org scopes
-	// and reaches no org's workspaces: it is an administration tier, not a
-	// visibility one.
+	// Instance marks the operator tier for instance-wide administration.
+	// Tenant access uses the account's separate OrgID and Role.
 	Instance bool
 }
 
 // IsAdmin reports whether the identity carries the admin role.
 func (i Identity) IsAdmin() bool { return i.Role == RoleAdmin }
+
+// CanUseExternalAgentCredentials admits real accounts to the external agent
+// surface. Instance operators need a tenant membership to use it.
+func (i Identity) CanUseExternalAgentCredentials() bool {
+	return i.UserID != "" && !i.Synthetic && (!i.Instance || i.OrgID != "")
+}
+
+// ExternalAgentBinding is the workspace and access level delegated to an
+// external agent token. The caller identity still comes from the token owner,
+// so every request applies the account's current permissions on top.
+type ExternalAgentBinding struct {
+	TokenID          string
+	WorkspaceMode    string
+	WorkspaceID      string
+	WorkspaceIDs     []string
+	Access           string
+	ManagementGrants []string
+	Extended         bool
+}
+
+// AllowsWorkspace reports whether the token's issued reach includes a
+// workspace. Live visibility and scopes must still be checked by the owner.
+func (b ExternalAgentBinding) AllowsWorkspace(workspaceID string) bool {
+	if workspaceID == "" {
+		return false
+	}
+	if b.WorkspaceMode == "" {
+		return workspaceID == b.WorkspaceID
+	}
+	if b.WorkspaceMode == ExternalAgentWorkspaceModeAllAccessible {
+		return true
+	}
+	if b.WorkspaceMode != ExternalAgentWorkspaceModeSelected {
+		return false
+	}
+	for _, selected := range b.WorkspaceIDs {
+		if selected == workspaceID {
+			return true
+		}
+	}
+	return false
+}
+
+// HasManagementGrant reports whether the token includes one named grant.
+func (b ExternalAgentBinding) HasManagementGrant(grant string) bool {
+	for _, issued := range b.ManagementGrants {
+		if issued == grant {
+			return true
+		}
+	}
+	return false
+}
+
+// AllowsManagement requires the base resource family and every listed opt-in.
+// It checks the issued token only; the owning service must check current
+// authorization and resource ownership separately.
+func (b ExternalAgentBinding) AllowsManagement(family string, optIns ...string) bool {
+	if b.Access != "manage" || !b.HasManagementGrant(family) {
+		return false
+	}
+	for _, optIn := range optIns {
+		if !b.HasManagementGrant(optIn) {
+			return false
+		}
+	}
+	return true
+}
+
+// CanCreate reports whether the binding grants task submission.
+func (b ExternalAgentBinding) CanCreate() bool {
+	return b.Access == "create" || b.Access == "create_and_start" ||
+		b.AllowsManagement("tasks")
+}
+
+// CanStart reports whether the binding grants explicit Kanban launch.
+func (b ExternalAgentBinding) CanStart() bool {
+	return b.Access == "create_and_start" ||
+		b.AllowsManagement("tasks", "sessions")
+}
+
+// SetExternalAgentOnGin stores the external agent binding on the gin context.
+func SetExternalAgentOnGin(c *gin.Context, binding ExternalAgentBinding) {
+	c.Set(ExternalAgentGinContextKey, binding)
+}
+
+// ExternalAgentFromGin reads the external agent binding from a gin context.
+func ExternalAgentFromGin(c *gin.Context) (ExternalAgentBinding, bool) {
+	if v, ok := c.Get(ExternalAgentGinContextKey); ok {
+		if binding, ok := v.(ExternalAgentBinding); ok {
+			return binding, true
+		}
+	}
+	return ExternalAgentBinding{}, false
+}
 
 // WithIdentity returns a context carrying the identity.
 func WithIdentity(ctx context.Context, id Identity) context.Context {

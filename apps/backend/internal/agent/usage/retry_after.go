@@ -26,23 +26,17 @@ type statusCodeHint interface {
 
 // statusError is a non-OK provider response. It keeps the provider status and
 // the provider's own retry hint readable by the cache, which cannot recover
-// either from an opaque message string.
+// either from an opaque message string. It deliberately omits the provider
+// body so a quota failure can never echo credential material.
 type statusError struct {
 	provider   string
 	status     int
-	body       string
 	retryAfter time.Duration
 }
 
 func (e *statusError) Error() string {
 	if e.retryAfter > 0 {
-		if e.body != "" {
-			return fmt.Sprintf("%s usage: unexpected status %d (retry after %s): %s", e.provider, e.status, e.retryAfter.Round(time.Second), e.body)
-		}
 		return fmt.Sprintf("%s usage: unexpected status %d (retry after %s)", e.provider, e.status, e.retryAfter.Round(time.Second))
-	}
-	if e.body != "" {
-		return fmt.Sprintf("%s usage: unexpected status %d: %s", e.provider, e.status, e.body)
 	}
 	return fmt.Sprintf("%s usage: unexpected status %d", e.provider, e.status)
 }
@@ -53,11 +47,10 @@ func (e *statusError) StatusCode() int { return e.status }
 
 // newStatusError classifies a non-OK provider response, reading the retry hint
 // from the response headers while they are still in scope.
-func newStatusError(provider string, status int, header http.Header, body []byte) *statusError {
+func newStatusError(provider string, status int, header http.Header) *statusError {
 	return &statusError{
 		provider:   provider,
 		status:     status,
-		body:       string(body),
 		retryAfter: parseRetryAfter(header.Get("Retry-After"), time.Now()),
 	}
 }

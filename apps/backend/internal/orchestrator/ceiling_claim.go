@@ -29,12 +29,15 @@ const (
 // record. It is persisted in the shared deferred_launch row while the runtime
 // dispatch is in flight, which serializes replay with an explicit Send Now.
 type ceilingDeferredLaunchClaim struct {
-	svc      *Service
-	taskID   string
-	deferral models.CeilingDeferral
-	id       string
-	owner    string
-	held     bool
+	svc                    *Service
+	taskID                 string
+	deferral               models.CeilingDeferral
+	id                     string
+	owner                  string
+	held                   bool
+	officeSessionID        string
+	officeClaimedAt        time.Time
+	officeBindingAttempted bool
 }
 
 // claimCeilingDeferredLaunch claims only a matching ceiling record. The bool

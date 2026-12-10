@@ -1,3 +1,4 @@
+import { waitForFiniteAnimations } from "../../helpers/animations";
 import { type CDPSession, type Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import { dwell } from "../../helpers/causal-waits";
@@ -181,40 +182,17 @@ test.describe("Mobile subtask re-parenting by drag and drop", () => {
       "library-timer",
       "long-press hold outlasts the 250ms sensor and ~700ms menu",
     );
-    // Scope to the menu this gesture opened: another mounted menu must not
-    // satisfy the assertion.
-    const openMenu = testPage.getByRole("menu");
-    await expect(openMenu.getByRole("menuitem", { name: /color/i })).toBeVisible();
-    // The long-press drag was cancelled when the menu opened: no nest zones
-    // render and the source row is not dimmed.
+    const menuContent = testPage.getByTestId("sidebar-task-action-sheet");
+    await expect(menuContent.getByRole("button", { name: /color/i })).toBeVisible();
     await expect(taskList.getByTestId("nest-drop-zone")).toHaveCount(0);
     await expect(handle).not.toHaveCSS("opacity", "0.5");
 
-    // Keep the finger down and drag inside the open menu: the row must not
-    // move or reorder. Aim at an inert point in the menu content — Radix
-    // items click on pointerup when they did not receive the pointerdown, so
-    // ending on an item could run its action. Scan the content (p-1 padding)
-    // for a point that is not over a menu item.
-    const menuContent = testPage.locator('[data-slot="context-menu-content"]');
-    await expect(menuContent).toBeVisible();
-    const inertPoint = await testPage.evaluate(() => {
-      const menu = document.querySelector('[data-slot="context-menu-content"]');
-      if (!menu) return null;
-      const r = menu.getBoundingClientRect();
-      for (let dy = 1; dy <= 8; dy += 1) {
-        for (let dx = 1; dx <= 8; dx += 1) {
-          const el = document.elementFromPoint(r.x + dx, r.y + dy);
-          if (el && !el.closest('[role="menuitem"]')) {
-            return { x: r.x + dx, y: r.y + dy };
-          }
-        }
-      }
-      return null;
-    });
-    if (!inertPoint) throw new Error("no inert point inside the context menu content");
+    // Continue the original gesture into the fixed header without tapping an action.
+    const heading = await menuContent.getByRole("heading", { name: "Task actions" }).boundingBox();
+    if (!heading) throw new Error("no task actions heading");
     await cdp.send("Input.dispatchTouchEvent", {
       type: "touchMove",
-      touchPoints: [{ x: inertPoint.x, y: inertPoint.y }],
+      touchPoints: [{ x: heading.x + heading.width / 2, y: heading.y + heading.height / 2 }],
     });
     // Let dnd-kit's sensor process the move before the touch ends.
     await dwell(testPage, 100, "library-timer", "sensor move processing settles before touch end");
@@ -225,5 +203,41 @@ test.describe("Mobile subtask re-parenting by drag and drop", () => {
     await expect(menuContent).toBeVisible();
     await expect.poll(async () => await orderOf()).toEqual(beforeOrder);
     await expect.poll(async () => (await apiClient.getTask(child.id)).parent_id ?? "").toBe("");
+
+    await menuContent.getByRole("button", { name: "Close", exact: true }).tap();
+    await expect(menuContent).toBeHidden();
+    const reopenBox = await handle.boundingBox();
+    if (!reopenBox) throw new Error("drag source handle has no bounding box after close");
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [
+        { x: reopenBox.x + reopenBox.width / 2, y: reopenBox.y + reopenBox.height / 2 },
+      ],
+    });
+    try {
+      await expect(menuContent.getByRole("button", { name: /color/i })).toBeVisible();
+      await expect(taskList.getByTestId("nest-drop-zone")).toHaveCount(0);
+    } finally {
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    }
+
+    await waitForFiniteAnimations(menuContent);
+    await expect(menuContent.getByRole("heading", { name: "Task actions" })).toBeVisible();
+    const color = menuContent.getByRole("button", { name: /color/i });
+    const colorBox = await color.boundingBox();
+    if (!colorBox) throw new Error("Color action has no bounding box");
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: colorBox.x + colorBox.width / 2, y: colorBox.y + colorBox.height / 2 }],
+    });
+    try {
+      await dwell(testPage, 350, "library-timer", "hold the action past the drag activation delay");
+      await expect(taskList.getByTestId("nest-drop-zone")).toHaveCount(0);
+      await expect(handle).not.toHaveCSS("opacity", "0.5");
+    } finally {
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+      await cdp.detach();
+    }
+    await expect.poll(orderOf).toEqual(beforeOrder);
   });
 });

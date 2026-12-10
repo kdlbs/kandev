@@ -99,6 +99,8 @@ func (h *Handlers) requireMarketplace(c *gin.Context) bool {
 
 func (h *Handlers) writeMarketplaceError(c *gin.Context, err error) {
 	switch {
+	case errors.Is(err, mcpconfig.ErrMCPManagementAccess):
+		c.JSON(http.StatusForbidden, gin.H{"error": "MCP definition management is not permitted", "error_code": "forbidden"})
 	case errors.Is(err, registry.ErrRegistryEntryNotFound):
 		c.JSON(http.StatusNotFound, gin.H{"error": "marketplace entry not found"})
 	case errors.Is(err, mcpconfig.ErrMCPWorkspaceAccess), errors.Is(err, mcpconfig.ErrMCPServerDefinitionNotFound):

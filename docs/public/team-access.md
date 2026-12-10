@@ -156,24 +156,66 @@ A workspace owner can also create a **Shared** secret. It belongs to the workspa
 
 Each Shared secret has a use policy:
 
-- **Workspace owner only** is the default. Only the current owner can use it at runtime, and a manager can still approve it for one automation.
+- **Workspace owner only** is the default. Only the current owner can use it at runtime. A manager can still approve an existing repository binding for one automation; that grant does not cover MCP inputs.
 - **Owner and collaborators** lets the owner and every collaborator use it in their own tasks and automations. Viewers are never eligible.
 
 Use implies read access. A person who can use a Shared secret can obtain its value through an agent, a setup script, or a shell in a task that received it. The editor states this before the owner confirms collaborator sharing.
 
 Kandev checks the current policy and the account's current workspace role at every start, resume, retry, and prompt or shell admission. Removing a member or narrowing a policy blocks the next resolution and the next prompt or shell request. A process that already received the value keeps it until it stops. Reading the task or its transcript still follows `workspace.read`.
 
-A Shared secret cannot be copied, moved, or converted from a personal secret. It binds through repositories only.
+A Shared secret cannot be copied, moved, or converted from a personal secret. It can bind to repository environment variables, an MCP definition, or a [workspace-provided profile input](#workspace-provided-profile-credentials) in the same workspace. For MCP, select it beside a remote header or local server environment input. The picker shows **Shared** and its use policy. Repository-free tasks can use the selected MCP without a repository binding.
+
+Workspace `secret.manage` is required to create, install, edit, disable, or delete MCP definitions, including their commands, URLs, and bindings. Collaborators can inspect definitions and select permitted tools for their tasks. Shared use does not grant management authority. An unavailable credential for an effective, transport-permitted MCP stops the operation; Kandev does not silently attach a partial MCP set. This also applies to existing personal MCP references.
+
+Automation runs resolve MCP credentials as their creator. Repository approval grants do not authorize MCP inputs. Shared MCP access does not supply an agent profile's provider key or an executor's credentials; those selections must be usable independently. Use [Org secrets](#org-secrets) for centrally managed credentials, or [workspace-provided profile inputs](#workspace-provided-profile-credentials) to select different credentials per workspace on one profile.
+
+An admin-bound workspace secret-use handle is not a Shared secret. Only an installation administrator with `secret.manage` can create or revoke it; eligible members can read its metadata, and an operator who can edit the executor profile and has `workspace.read` plus `session.prompt` can select it for a managed remote profile in Mode A2, but its value is never revealed and it cannot be used as an environment binding. These handles cannot fill workspace-provided profile inputs. See [Admin-bound secret-use handles](executors.md#admin-bound-secret-use-handles).
 
 A manager can select **View usage** from the Shared secret's actions menu. The list shows the latest 50 uses with the account, task, and time.
 
 A member acts under their **own** GitHub connection wherever per-user identity is supported, so "Approve as ..." on a pull request is that person, not the workspace owner.
+
+### Org secrets
+
+An org administrator can create an **Org** secret in **Settings > Global Secrets** and rotate its value centrally. Workspace managers with `secret.manage` can bind eligible org secrets to repository environment variables and MCP inputs. Org references also work in agent and executor profile environment fields, provider API keys, and selected managed authentication methods. Compute-provider credentials, such as a Sprites API token, remain personal.
+
+| Access policy | Eligible accounts |
+| --- | --- |
+| `admins_only` (default) | Current org administrators |
+| `org` | Current org members and administrators, excluding guests |
+| `selected_workspaces` | Current owners and collaborators in selected workspaces, including explicitly admitted guest collaborators; excludes viewers |
+
+Use implies read access: the task's agent, scripts, and shell can obtain delivered values. Confirm the access expansion before sharing. Eligibility grants no workspace, executor, or profile access by itself. Administrators can select only workspaces they already reach; saving visible selections preserves hidden selections. Changing the policy can revoke access across the organization.
+
+Repository-free tasks can use org-backed profile and MCP references. Without a workspace, only `org` and `admins_only` can qualify; `selected_workspaces` requires an allowed workspace even for an administrator. Background or utility execution still needs an attributable, active account.
+
+Kandev records task exposure before releasing a value. Later prompts and shell commands check the caller's current authority and the task's current workspace. Moving a task or deleting its original workspace does not erase these restrictions. Revocation blocks callers who no longer qualify; deleting the secret blocks further prompt and shell admission for everyone on exposed tasks, including administrators. Removing a binding does not undo exposure. Existing read and stop permissions remain independent. Already admitted operations and running processes can retain values; rotate the credential at its provider if necessary.
+
+**View usage** shows recent attributed uses with private workspace and task details redacted. Unavailable saved references remain visible for repair or removal and can remain during unrelated edits. Org secrets cannot be copied, moved, or converted to another ownership kind. See [automation credentials](automation-and-mcp.md#automation-credentials) for supported personal overrides and [Organizations](organizations.md#current-limits) for tenant and migration limits.
+
+### Workspace-provided profile credentials
+
+Use **Workspace-provided** when one Agent or Executor profile needs a different credential in each consuming workspace. The profile declares a named input; each workspace binds that input to an eligible local Shared secret or Org secret. Repository-free tasks use the same bindings.
+
+1. In the concrete Agent or Executor profile, choose **Workspace-provided** for an environment entry and save. A supported Agent profile can also use this source for its OpenAI-compatible provider API key.
+2. Open **Settings > Workspaces > _workspace_ > Profile credentials**. With workspace `secret.manage`, select an eligible secret for each declared input and save.
+3. Start the task with that profile. The caller must still qualify under the secret's current policy and retain workspace, profile, and executor access.
+
+An unbound profile can be saved before any workspace is configured. The workspace page groups inputs by concrete profile and shows missing or unavailable bindings. Non-managers can inspect safe availability information but cannot change bindings. Personal secret references keep their existing behavior; personal secrets cannot fill these inputs. Pending changes participate in the shared Settings save/discard navigation guard. A conflict identifies the affected input and preserves the draft; reload and review that input before retrying. Saves remain atomic and accept at most 200 changes. Removing a binding remains available after a transient catalog-loading failure, while selecting a new credential requires a loaded eligible catalog.
+
+Each input has one source, with no fallback to a literal, personal default, or another workspace. Missing workspace context or an unavailable effective binding blocks execution. Optional host model discovery instead reports not configured without probing workspace credentials. Generic Executor configuration, provisioning credentials such as `SPRITES_API_TOKEN`, and the controller-owned `KANDEV_COPILOT_APP_GRANT` selector do not support this source. MCP definitions and assignments remain separate.
+
+Rotation or rebinding affects the next supported fresh resolution. A healthy retained Kubernetes worker can reattach using its existing credentials and exposure history; backend restart alone does not deliver a newly bound value. Rebuilding a missing session-Pod auth volume resolves current authorized inputs and fails closed when a required source is unavailable. A shared task controller rebuilds only its control credentials; session inputs resolve when a new instance is created. It does not refresh credentials already held by running processes, open terminals, or retained environments. Starting an agent from a terminal-only workspace closes existing terminal connections while applying the current profile inputs; workspace files are preserved. Reopen the terminals after the agent starts. Removing an input or binding does not revoke a value already delivered: task exposure remains tied to the old secret, and later prompt and shell admission still checks that secret's current policy.
+
+Copied profiles receive fresh input identities and start unbound. Removing and recreating an input or changing a provider recipient also requires rebinding. Portable exports do not transfer workspace binding authority or secret values; review the destination workspace before execution.
 
 ## Upgrading an existing server
 
 Every workspace you already own moves into **your personal unit**, so it stays exactly as private as it was. A workspace with no owner, created before authentication existed, moves to the root, which is where everyone already reached it.
 
 An upgrade never widens access. Sharing is an explicit act afterwards: move a workspace into a unit, or add people to the unit it is already in.
+
+Older binaries can ignore workspace-provided source markers. Before downgrading, restore a backup from before this configuration existed, or explicitly remove and reconfigure every affected input while running a version that understands it. Do not open slot configuration with an older reader.
 
 ## Permission reference
 
@@ -188,12 +230,12 @@ Every guarded action names a scope. These strings appear in the API and are what
 | `session.control` | Stop or cancel a running agent |
 | `session.exec` | Terminal, shell, file writes, port previews, VS Code, LSP |
 | `repository.manage` | Add or remove workspace repositories |
-| `secret.manage` | Workspace secrets and integration credentials |
+| `secret.manage` | Workspace secrets, integration credentials, and MCP definition management |
 | `member.manage` | Add or remove members, transfer ownership |
 | `org.members.manage` | Invite, create, disable and re-role users |
 | `org.settings.manage` | Org-wide settings and defaults |
 | `unit.manage` | Create, rename, move and delete units, and place workspaces in them |
-| `org.config.manage` | Executors, agent profiles, environments, editors, prompts, notification providers |
+| `org.config.manage` | Org secrets, executors, agent profiles, environments, editors, prompts, notification providers |
 
 `GET /api/v1/authz/scopes` returns this list with descriptions.
 

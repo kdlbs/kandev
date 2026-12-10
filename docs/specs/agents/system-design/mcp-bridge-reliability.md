@@ -171,6 +171,10 @@ disconnect events use `Warn` or `Error`. Accepted requests and terminal bridge
 errors include the action, request ID, and server-configured session ID. The
 bridge does not record request payloads or tool arguments at these levels.
 
+For a send timeout, `ChannelBackendClient` uses the session ID from the
+pending request. The client captures this ID at registration so the warning
+identifies the sender even if the configured session changes during the wait.
+
 Existing trace spans continue to measure dispatcher duration and response
 outcome.
 
@@ -201,4 +205,5 @@ production startup seam, not only an independently ordered callback helper.
 
 ## Implementation plans
 
+- [MCP send timeout session correlation](../../../plans/mcp-send-timeout-session-correlation/plan.md)
 - [Startup log corrections](../../../plans/startup-log-corrections/plan.md)

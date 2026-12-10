@@ -11,7 +11,10 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/authz"
+	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 const archivedRetentionPath = "/api/v1/system/database/archived-data-retention"
@@ -47,7 +50,16 @@ func (s *dataRetentionHandlerFake) Cancel(context.Context, string) (Status, erro
 	return defaultRecord().Status, s.err
 }
 
+func (s *dataRetentionHandlerFake) CancelPreparation(context.Context, int64) (Status, error) {
+	s.calls = append(s.calls, "cancel_preparation")
+	return defaultRecord().Status, s.err
+}
+
 func dataRetentionRouter(service HTTPService, role authn.Role) *gin.Engine {
+	return dataRetentionRouterWithLogger(service, role, nil)
+}
+
+func dataRetentionRouterWithLogger(service HTTPService, role authn.Role, log *logger.Logger) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	router.Use(func(c *gin.Context) {
@@ -56,12 +68,35 @@ func dataRetentionRouter(service HTTPService, role authn.Role) *gin.Engine {
 	})
 	read := router.Group("/api/v1/system")
 	admin := read.Group("", authz.RequireOrgScope(authz.ScopeOrgSettingsManage))
-	RegisterRoutes(read, admin, service, func(_ context.Context, _ string, err error) {
+	RegisterRoutes(read, admin, service, func(ctx context.Context, message string, err error) {
+		if log != nil {
+			log.WithContext(ctx).WithError(err).Error(message)
+		}
 		if fake, ok := service.(*dataRetentionHandlerFake); ok {
 			fake.logged = append(fake.logged, err)
 		}
 	})
 	return router
+}
+
+func TestHandlerLogsUnexpectedErrorsWithRequestContext(t *testing.T) {
+	core, observed := observer.New(zap.ErrorLevel)
+	log, err := logger.NewFromZap(zap.New(core))
+	require.NoError(t, err)
+	router := dataRetentionRouterWithLogger(
+		&dataRetentionHandlerFake{err: errors.New("database secret /private/path")}, authn.RoleAdmin, log)
+	request := httptest.NewRequest(http.MethodPost, archivedRetentionPath+"/run", strings.NewReader(`{"revision":0}`))
+	request = request.WithContext(context.WithValue(request.Context(), logger.RequestIDKey, "request-1"))
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+
+	require.Equal(t, http.StatusInternalServerError, response.Code)
+	require.JSONEq(t, `{"code":"internal_error"}`, response.Body.String())
+	require.NotContains(t, response.Body.String(), "database secret")
+	entries := observed.FilterMessage("archived data retention request failed").All()
+	require.Len(t, entries, 1)
+	require.Equal(t, "request-1", entries[0].ContextMap()["request_id"])
+	require.Contains(t, entries[0].ContextMap()["error"], "database secret")
 }
 
 func dataRetentionRequest(router *gin.Engine, method, path, body string) *httptest.ResponseRecorder {
@@ -82,11 +117,21 @@ func TestHandlerMembersCanOnlyReadStatus(t *testing.T) {
 		{http.MethodPost, "/analyze"},
 		{http.MethodPost, "/run"},
 		{http.MethodPost, "/cancel"},
+		{http.MethodPost, "/cancel-preparation"},
 	} {
 		require.Equal(t, http.StatusForbidden,
 			dataRetentionRequest(router, request.method, request.path, `{}`).Code)
 	}
 	require.Equal(t, []string{"get"}, service.calls)
+}
+
+func TestHandlerCancelsPreparationByPolicyRevision(t *testing.T) {
+	service := &dataRetentionHandlerFake{}
+	router := dataRetentionRouter(service, authn.RoleAdmin)
+	response := dataRetentionRequest(router, http.MethodPost, "/cancel-preparation", `{"revision":3}`)
+
+	require.Equal(t, http.StatusOK, response.Code)
+	require.Equal(t, []string{"cancel_preparation"}, service.calls)
 }
 
 func TestHandlerMapsOperationErrors(t *testing.T) {
@@ -145,29 +190,37 @@ func TestHandlerRejectsInvalidBodies(t *testing.T) {
 }
 
 func TestHandlerRejectsIncompletePolicyTargets(t *testing.T) {
-	for _, field := range []string{"enabled", "age"} {
-		missingField := field
-		t.Run("cleanup_snapshots missing "+missingField, func(t *testing.T) {
-			var missingTarget string
-			if missingField == "enabled" {
-				missingTarget = `{"age":{"days":7}}`
-			} else {
-				missingTarget = `{"enabled":false}`
-			}
-			body := `{"cleanup_snapshots":` + missingTarget + `,"revision":0}`
-			for _, endpoint := range []struct{ method, path string }{
-				{http.MethodPut, ""},
-				{http.MethodPost, "/analyze"},
-			} {
-				service := &dataRetentionHandlerFake{}
-				router := dataRetentionRouter(service, authn.RoleAdmin)
-				response := dataRetentionRequest(router, endpoint.method, endpoint.path, body)
+	for _, target := range []string{"cleanup_snapshots", "message_metadata"} {
+		for _, field := range []string{"enabled", "age"} {
+			t.Run(target+" missing "+field, func(t *testing.T) {
+				var missingTarget string
+				if field == "enabled" {
+					missingTarget = `{"age":{"days":14}}`
+				} else {
+					missingTarget = `{"enabled":false}`
+				}
+				cleanupSnapshots := `{"enabled":false,"age":{"days":7}}`
+				messages := `{"enabled":false,"age":{"days":14}}`
+				if target == "cleanup_snapshots" {
+					cleanupSnapshots = missingTarget
+				} else {
+					messages = missingTarget
+				}
+				body := `{"cleanup_snapshots":` + cleanupSnapshots + `,"message_metadata":` + messages + `,"revision":0}`
+				for _, endpoint := range []struct{ method, path string }{
+					{http.MethodPut, ""},
+					{http.MethodPost, "/analyze"},
+				} {
+					service := &dataRetentionHandlerFake{}
+					router := dataRetentionRouter(service, authn.RoleAdmin)
+					response := dataRetentionRequest(router, endpoint.method, endpoint.path, body)
 
-				require.Equal(t, http.StatusBadRequest, response.Code)
-				require.JSONEq(t, `{"code":"invalid_request"}`, response.Body.String())
-				require.Empty(t, service.calls)
-			}
-		})
+					require.Equal(t, http.StatusBadRequest, response.Code)
+					require.JSONEq(t, `{"code":"invalid_request"}`, response.Body.String())
+					require.Empty(t, service.calls)
+				}
+			})
+		}
 	}
 }
 
@@ -176,8 +229,8 @@ func TestHandlerDispatchesOperationRoutes(t *testing.T) {
 		method, path, body, call string
 		status                   int
 	}{
-		{http.MethodPut, "", `{"cleanup_snapshots":{"enabled":false,"age":{"days":7}},"revision":0}`, "save", http.StatusOK},
-		{http.MethodPost, "/analyze", `{"cleanup_snapshots":{"enabled":false,"age":{"days":7}}}`, "analyze", http.StatusAccepted},
+		{http.MethodPut, "", `{"cleanup_snapshots":{"enabled":false,"age":{"days":7}},"message_metadata":{"enabled":false,"age":{"days":14}},"revision":0}`, "save", http.StatusOK},
+		{http.MethodPost, "/analyze", `{"cleanup_snapshots":{"enabled":false,"age":{"days":7}},"message_metadata":{"enabled":false,"age":{"days":14}}}`, "analyze", http.StatusAccepted},
 		{http.MethodPost, "/run", `{"revision":0}`, "run", http.StatusAccepted},
 		{http.MethodPost, "/cancel", `{"operation_id":"operation"}`, "cancel", http.StatusOK},
 	} {

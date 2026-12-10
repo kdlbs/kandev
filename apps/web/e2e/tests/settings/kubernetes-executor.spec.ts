@@ -161,6 +161,7 @@ test("administrator tests, saves, and reloads Kubernetes connection and profile 
   try {
     await openCreateFlow(page);
     await fillCreateForm(page, name);
+    await page.getByRole("radio", { name: "Use remote host credentials" }).click();
 
     const diagnosticRequest = page.waitForRequest(
       (request) => request.url().endsWith("/api/v1/kubernetes/test") && request.method() === "POST",
@@ -183,6 +184,7 @@ test("administrator tests, saves, and reloads Kubernetes connection and profile 
         "workspace.storage_class": "standard",
       },
     });
+    expect(request.postDataJSON().profile_config).not.toHaveProperty("auth_mode");
     await expect(page.getByTestId("kubernetes-test-result")).toContainText("v1.36.1");
     await expect(page.getByTestId("kubernetes-test-step-rbac")).toBeVisible();
 
@@ -196,10 +198,18 @@ test("administrator tests, saves, and reloads Kubernetes connection and profile 
     await expect
       .poll(async () => (await apiClient.getExecutorProfile(executor!.id, profileId)).name)
       .toBe("Settings profile");
+    await expect
+      .poll(async () => (await apiClient.getExecutorProfile(executor!.id, profileId)).config)
+      .toMatchObject({ auth_mode: "executor" });
+    expect((await apiClient.getExecutor(executor!.id)).config?.auth_mode).toBe("kubeconfig");
     await expect(page).toHaveURL(`/settings/executors/${profileId}`);
 
     await page.reload();
     await expect(page.getByTestId("kubernetes-executor-name")).toHaveValue(name);
+    await expect(page.getByRole("radio", { name: "Use remote host credentials" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
     await expect(page.getByTestId("kubernetes-namespace")).toHaveValue("e2e-settings");
     await expect(page.getByTestId("kubernetes-kubeconfig-path")).toHaveValue(
       "/tmp/e2e-settings.kubeconfig",

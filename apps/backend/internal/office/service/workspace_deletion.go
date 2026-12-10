@@ -169,6 +169,9 @@ func (s *Service) deleteWorkspaceTasks(ctx context.Context, tasks []*taskmodels.
 		if task == nil || task.ID == "" {
 			continue
 		}
+		if task.Origin == taskmodels.TaskOriginOfficeAgentChat {
+			continue
+		}
 		if s.taskTreeDeleter != nil {
 			if err := s.taskTreeDeleter(ctx, task.ID); err != nil {
 				return fmt.Errorf("delete task %s through lifecycle: %w", task.ID, err)
