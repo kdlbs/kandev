@@ -28,6 +28,10 @@ const STATUS_KEYS = {
   },
 } as const;
 
+const ACTION_CLASS =
+  "h-11 w-full cursor-pointer sm:[@media(pointer:fine)]:h-7 sm:[@media(pointer:fine)]:w-auto";
+const SURFACE_CLASS = "rounded-md border border-border bg-muted/40 px-3 py-2 text-sm";
+
 function statusKeys(receipt: TaskCreationReceipt) {
   return STATUS_KEYS[receipt.state];
 }
@@ -42,12 +46,7 @@ function RecoveryNotice({
   const { t } = useTranslation();
   const keys = statusKeys(receipt);
   return (
-    <div
-      role="status"
-      aria-live="polite"
-      data-testid="task-create-recovery-status"
-      className="rounded-md border border-border bg-muted/40 px-3 py-2 text-sm"
-    >
+    <div role="status" aria-live="polite">
       <p className="font-medium text-foreground">{t(keys.title)}</p>
       <p className="text-muted-foreground">{t(keys.description)}</p>
       {receipt.state === "unknown" && !receipt.replayable ? (
@@ -60,6 +59,48 @@ function RecoveryNotice({
   );
 }
 
+function discardWarningKey(receipt: TaskCreationReceipt): string {
+  return receipt.taskId
+    ? "task:taskCreationDiscardKnownTaskWarning"
+    : "task:taskCreationDiscardUnknownWarning";
+}
+
+function DiscardConfirmation({
+  receipt,
+  recovery,
+}: {
+  receipt: TaskCreationReceipt;
+  recovery: TaskCreateRecoveryView;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div role="alert">
+      <p className="font-medium text-foreground">{t("task:taskCreationDiscardTitle")}</p>
+      <p className="text-muted-foreground">{t(discardWarningKey(receipt))}</p>
+      <div className="mt-2 flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <Button
+          type="button"
+          variant="outline"
+          className={ACTION_CLASS}
+          onClick={recovery.cancelDiscard}
+          data-testid="task-create-recovery-discard-cancel"
+        >
+          {t("task:taskCreationKeepRecovery")}
+        </Button>
+        <Button
+          type="button"
+          variant="destructive"
+          className={ACTION_CLASS}
+          onClick={recovery.discard}
+          data-testid="task-create-recovery-discard-confirm"
+        >
+          {t("task:taskCreationDiscardSubmission")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 /**
  * Inline status above the fixed footer. State and action order come from the
  * system design's recovery-surface table; the full draft stays editable.
@@ -67,12 +108,18 @@ function RecoveryNotice({
 export function TaskCreateDialogRecoveryPanel({ recovery }: { recovery: TaskCreateRecoveryView }) {
   if (!recovery.receipt) return null;
   return (
-    <RecoveryNotice receipt={recovery.receipt} storageUnavailable={recovery.storageUnavailable} />
+    <div className={SURFACE_CLASS} data-testid="task-create-recovery-status">
+      {recovery.discardConfirming ? (
+        <DiscardConfirmation receipt={recovery.receipt} recovery={recovery} />
+      ) : (
+        <RecoveryNotice
+          receipt={recovery.receipt}
+          storageUnavailable={recovery.storageUnavailable}
+        />
+      )}
+    </div>
   );
 }
-
-const ACTION_CLASS =
-  "h-11 w-full cursor-pointer sm:[@media(pointer:fine)]:h-7 sm:[@media(pointer:fine)]:w-auto";
 
 /**
  * Replaces the ordinary submit footer while a native submission is
@@ -90,6 +137,7 @@ export function TaskCreateDialogRecoveryFooter({ recovery }: { recovery: TaskCre
   const showRetry = recovery.canRetry;
   const showCheck = recovery.canCheck;
   const primary = resolvePrimaryAction(showOpen);
+  const actionsDisabled = recovery.busy || recovery.discardConfirming;
 
   return (
     <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end sm:gap-2">
@@ -102,13 +150,25 @@ export function TaskCreateDialogRecoveryFooter({ recovery }: { recovery: TaskCre
       >
         {t("common:close")}
       </Button>
+      {recovery.canDiscard ? (
+        <Button
+          type="button"
+          variant="outline"
+          className={ACTION_CLASS}
+          onClick={recovery.beginDiscard}
+          disabled={actionsDisabled}
+          data-testid="task-create-recovery-discard"
+        >
+          {t("task:taskCreationDiscardSubmission")}
+        </Button>
+      ) : null}
       {showRetry ? (
         <Button
           type="button"
           variant="outline"
           className={ACTION_CLASS}
           onClick={() => void recovery.retry()}
-          disabled={recovery.busy}
+          disabled={actionsDisabled}
           data-testid="task-create-recovery-retry"
         >
           {t("task:taskCreationRetrySubmission")}
@@ -120,7 +180,7 @@ export function TaskCreateDialogRecoveryFooter({ recovery }: { recovery: TaskCre
           variant={primary === "check" ? "default" : "outline"}
           className={ACTION_CLASS}
           onClick={() => void recovery.checkStatus()}
-          disabled={recovery.busy}
+          disabled={actionsDisabled}
           data-testid="task-create-recovery-check"
         >
           {t("task:taskCreationCheckStatus")}
@@ -132,7 +192,7 @@ export function TaskCreateDialogRecoveryFooter({ recovery }: { recovery: TaskCre
           variant={primary === "open" ? "default" : "outline"}
           className={ACTION_CLASS}
           onClick={() => void recovery.openTask()}
-          disabled={recovery.busy}
+          disabled={actionsDisabled}
           data-testid="task-create-recovery-open"
         >
           {t("task:taskCreationOpenTask")}
