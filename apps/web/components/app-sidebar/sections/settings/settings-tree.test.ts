@@ -112,6 +112,7 @@ describe("settings menu shape", () => {
       "/settings/system/storage",
       "/settings/system/feature-toggles",
       "/settings/system/updates",
+      "/settings/changelog",
       "/settings/system/about",
     ]);
     expect(system?.items[2]?.labelKey).toBe("system:storageTitle");

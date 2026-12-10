@@ -1,8 +1,10 @@
 "use client";
 
+import { removedWorkspaceSlotIDs } from "@/lib/profile-env-slots";
+
 import { SecretOptionsStatus } from "@/components/settings/secret-options-status";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useRouter } from "@/lib/routing/client-router";
 import { runWithNavigationBlockerBypassed } from "@/lib/routing/navigation-guard";
@@ -15,9 +17,8 @@ import {
   updateExecutorProfile,
   deleteExecutorProfile,
   removeDockerContainer,
-  listScriptPlaceholders,
 } from "@/lib/api/domains/settings-api";
-import type { ScriptPlaceholder } from "@/lib/api/domains/settings-api";
+import { useScriptPlaceholders } from "@/hooks/domains/settings/use-script-placeholders";
 import { ExecutorOwnershipCard } from "@/components/settings/executor-ownership";
 import { ProfileDetailsCard } from "@/components/settings/profile-edit/profile-details-card";
 import { getExecutorDescription } from "@/components/settings/executor-description";
@@ -152,7 +153,13 @@ function useProfilePersistence(executor: Executor, profile: ExecutorProfile) {
       setSaveStatus("loading");
       setError(null);
       try {
-        const updated = await updateExecutorProfile(executor.id, profile.id, data);
+        const updated = await updateExecutorProfile(executor.id, profile.id, {
+          ...data,
+          removed_workspace_secret_slot_ids: removedWorkspaceSlotIDs(
+            profile.env_vars,
+            data.env_vars,
+          ),
+        });
         setSaveStatus("success");
         toast({ title: t("executors:profileSaved"), variant: "success" });
         setExecutors(upsertExecutorProfile(appStore.getState().executors.items, executor, updated));
@@ -169,7 +176,7 @@ function useProfilePersistence(executor: Executor, profile: ExecutorProfile) {
         throw err;
       }
     },
-    [executor, profile.id, appStore, setExecutors, toast, t],
+    [executor, profile, appStore, setExecutors, toast, t],
   );
 
   const remove = useCallback(
@@ -197,16 +204,6 @@ function useProfilePersistence(executor: Executor, profile: ExecutorProfile) {
   );
 
   return { saveStatus, error, deleting, deleteDialogOpen, setDeleteDialogOpen, save, remove };
-}
-
-function useScriptPlaceholders() {
-  const [placeholders, setPlaceholders] = useState<ScriptPlaceholder[]>([]);
-  useEffect(() => {
-    listScriptPlaceholders()
-      .then((res) => setPlaceholders(res.placeholders ?? []))
-      .catch(() => {});
-  }, []);
-  return placeholders;
 }
 
 export function useProfileFormState(executor: Executor, profile: ExecutorProfile) {

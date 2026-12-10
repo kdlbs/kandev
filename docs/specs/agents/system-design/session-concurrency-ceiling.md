@@ -1,7 +1,7 @@
 ---
 status: current
 system: agents
-updated: 2026-12-05
+updated: 2026-12-09
 requirements:
   - REQ-AGENTS-SESSION-CEILING-001
   - REQ-AGENTS-SESSION-CEILING-002
@@ -432,17 +432,16 @@ failed. A deferred detached relaunch leaves the automation run and its durable
 record for the sweep. Queue dispatch treats a seam-3 refusal as retryable so the
 original message remains in the queue.
 
-A replay returns its outcome together with the error and a short detail, so the
-warning for a preserved non-ceiling failure names the cause. Validation of the
-built agent or continue command (`validate agent command:` or
-`validate continue command:`) is a permanent failure. A later pass rebuilds the
-same command from the same profile, and each attempt leaves a failed session.
-The sweep drops that record with `ceiling_dropped_launch_invalid`. The lifecycle command producer emits a typed `BuiltCommandValidationError`,
-and consumers recognize it through `errors.As`, including resume, sanitizer,
-and cleanup wrappers. Display text alone never proves this failure. All seven
-replay kinds preserve the error until settlement; ensure and dynamic-relaunch
-paths classify it after their accepted/deferred/superseded guards. Other
-failures keep their retry.
+Replay logs the cause of a retained failure. All seven kinds preserve the
+typed `BuiltCommandValidationError` through wrappers for `errors.As`. Ensure
+and dynamic relaunch handle accepted, deferred, and superseded outcomes first.
+Retrying an invalid command leaves another failed session, so the sweep drops
+the record with `ceiling_dropped_launch_invalid`.
+
+A `start_created` replay can see a `CREATED` mismatch before it checks the
+workflow binding. Recovery can restore `CREATED`. Replay keeps the original
+payload and queue time while the binding is current or uncertain. A committed
+successor route supersedes the old binding and frees the queue slot.
 
 Entry validation distinguishes uncertainty from a dead end. `unavailable` keeps
 the record; it is reserved for failed step, transition, or task reads, which

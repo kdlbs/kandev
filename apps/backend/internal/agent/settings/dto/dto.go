@@ -49,12 +49,13 @@ type AgentProfileDTO struct {
 	ProviderBaseURL string `json:"provider_base_url,omitempty"`
 	// ProviderAPIKeySecretID references the Kandev global secret holding the
 	// bearer key. The value is never returned.
-	ProviderAPIKeySecretID  string   `json:"provider_api_key_secret_id,omitempty"`
-	CursorMCPAuthEnabled    bool     `json:"cursor_mcp_auth_enabled"`
-	CursorPluginsMCPEnabled bool     `json:"cursor_plugins_mcp_enabled"`
-	MCPSelectionMode        string   `json:"mcp_selection_mode"`
-	MCPSelectedServers      []string `json:"mcp_selected_servers"`
-	CopilotSelectedPlugins  []string `json:"copilot_selected_plugins"`
+	ProviderAPIKeySecretID        string   `json:"provider_api_key_secret_id,omitempty"`
+	ProviderAPIKeyWorkspaceSlotID string   `json:"provider_api_key_workspace_slot_id,omitempty"`
+	CursorMCPAuthEnabled          bool     `json:"cursor_mcp_auth_enabled"`
+	CursorPluginsMCPEnabled       bool     `json:"cursor_plugins_mcp_enabled"`
+	MCPSelectionMode              string   `json:"mcp_selection_mode"`
+	MCPSelectedServers            []string `json:"mcp_selected_servers"`
+	CopilotSelectedPlugins        []string `json:"copilot_selected_plugins"`
 	// ProviderSupported is computed at read time: true when the profile's
 	// agent advertises OpenAI-compatible provider support. Not persisted.
 	ProviderSupported bool `json:"provider_supported"`
@@ -148,9 +149,11 @@ type CLIFlagDTO struct {
 
 // ProfileEnvVarDTO mirrors models.ProfileEnvVar on the wire.
 type ProfileEnvVarDTO struct {
-	Key      string `json:"key"`
-	Value    string `json:"value,omitempty"`
-	SecretID string `json:"secret_id,omitempty"`
+	Key                   string `json:"key"`
+	Value                 string `json:"value,omitempty"`
+	SecretID              string `json:"secret_id,omitempty"`
+	WorkspaceProvided     *bool  `json:"workspace_provided,omitempty"`
+	WorkspaceSecretSlotID string `json:"workspace_secret_slot_id,omitempty"`
 }
 
 type TUIConfigDTO struct {
@@ -679,9 +682,11 @@ type DynamicModelsResponse struct {
 // ProfileLaunchSettingsRequest is a complete, request-only profile snapshot.
 // Pointer fields distinguish an explicit empty value from an omitted field.
 type ProfileLaunchSettingsRequest struct {
-	EnvVars       *[]ProfileEnvVarDTO `json:"env_vars"`
-	CLIFlags      *[]CLIFlagDTO       `json:"cli_flags"`
-	CommandPrefix *string             `json:"command_prefix"`
+	ProviderAPIKeyWorkspaceSlotID   string              `json:"provider_api_key_workspace_slot_id,omitempty"`
+	ProviderAPIKeyWorkspaceProvided *bool               `json:"provider_api_key_workspace_provided,omitempty"`
+	EnvVars                         *[]ProfileEnvVarDTO `json:"env_vars"`
+	CLIFlags                        *[]CLIFlagDTO       `json:"cli_flags"`
+	CommandPrefix                   *string             `json:"command_prefix"`
 	// Mode is the draft ACP mode. A pointer distinguishes an explicit empty
 	// value from an omitted field on an older client. It is request-only and
 	// never persisted by discovery.

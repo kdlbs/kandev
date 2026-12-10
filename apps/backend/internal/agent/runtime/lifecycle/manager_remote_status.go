@@ -63,7 +63,7 @@ func (m *Manager) pollOneRemoteStatus(ctx context.Context, execution *AgentExecu
 				RuntimeName: execution.RuntimeName, LastCheckedAt: time.Now().UTC(),
 				ErrorMessage: refreshErr.Error(),
 			})
-			m.logger.Debug("remote control refresh failed",
+			m.logger.Warn("remote control refresh failed",
 				zap.String("session_id", execution.SessionID),
 				zap.String("execution_id", execution.ID),
 				zap.Error(refreshErr))

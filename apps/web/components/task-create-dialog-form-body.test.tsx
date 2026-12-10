@@ -280,6 +280,25 @@ describe("DialogPromptSection launch preview", () => {
   });
 });
 
+describe("DialogPromptSection canonical edit hydration", () => {
+  it("keeps the description read-only until canonical hydration resolves", () => {
+    const view = render(
+      <DialogPromptSection
+        isSessionMode={false}
+        isTaskStarted={false}
+        descriptionDisabled
+        initialDescription="bounded"
+        fs={makeFs()}
+        handleKeyDown={(() => {}) as never}
+      />,
+    );
+    expect((view.getByTestId("task-description-textarea") as HTMLTextAreaElement).disabled).toBe(
+      true,
+    );
+    view.unmount();
+  });
+});
+
 describe("DialogPromptSection (CLI-mode parity)", () => {
   it("keeps a started task prompt locked", () => {
     taskFormInputsCalls.length = 0;

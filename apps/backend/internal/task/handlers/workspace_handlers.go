@@ -51,6 +51,8 @@ func (h *WorkspaceHandlers) registerHTTP(router *gin.Engine) {
 	api.GET("/workspaces", h.httpListWorkspaces)
 	api.POST("/workspaces", h.httpCreateWorkspace)
 	api.POST("/workspaces/:id/clone", h.httpCloneWorkspace)
+	api.GET("/workspaces/:id/profile-secret-bindings", h.httpProfileSecretBindings)
+	api.PATCH("/workspaces/:id/profile-secret-bindings", h.httpPatchProfileSecretBindings)
 	api.GET("/workspaces/:id", h.httpGetWorkspace)
 	api.PATCH("/workspaces/:id", h.httpUpdateWorkspace)
 	api.DELETE("/workspaces/:id", h.httpDeleteWorkspace)

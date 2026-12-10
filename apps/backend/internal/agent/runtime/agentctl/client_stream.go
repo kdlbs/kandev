@@ -91,6 +91,11 @@ func (c *Client) sendStreamRequest(ctx context.Context, action string, payload i
 	}
 
 	c.streamWriteMu.Lock()
+	if err := ctx.Err(); err != nil {
+		c.streamWriteMu.Unlock()
+		tracing.TraceWSResponse(span, "", err)
+		return nil, &RequestNotSentError{Err: err}
+	}
 	// Honor a caller deadline for the write itself, not just the response wait:
 	// a stalled conn.WriteMessage (full send buffer to a half-open peer) would
 	// otherwise block uninterruptibly and, for a steer, pin the lifecycle lock the

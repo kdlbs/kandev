@@ -80,7 +80,7 @@ func (m *Manager) resolveProviderGatewayAuth(
 			ErrProviderMisconfigured, profileInfo.AgentName)
 	}
 	validateBaseURL := acpprovider.ValidateBaseURL
-	if profileInfo.ProviderAPIKeySecretID != "" {
+	if profileInfo.ProviderAPIKeySecretID != "" || profileInfo.ProviderAPIKeyWorkspaceSlotID != "" {
 		// The revealed key rides in an Authorization header to this URL; refuse a
 		// cleartext non-loopback destination rather than leak it on the wire.
 		validateBaseURL = acpprovider.ValidateCredentialedBaseURL
@@ -92,16 +92,12 @@ func (m *Manager) resolveProviderGatewayAuth(
 	if verr != nil {
 		return nil, "", "", verr
 	}
-	key := ""
-	if profileInfo.ProviderAPIKeySecretID != "" {
-		revealed, revErr := m.revealGlobalSecret(ctx, profileInfo.ProviderAPIKeySecretID)
-		if revErr != nil {
-			if errors.Is(revErr, context.Canceled) || errors.Is(revErr, context.DeadlineExceeded) {
-				return nil, "", "", revErr
-			}
-			return nil, "", "", fmt.Errorf("%w: could not reveal the provider API key", ErrProviderMisconfigured)
+	key, keyErr := m.resolveProviderAPIKey(ctx, profileInfo)
+	if keyErr != nil {
+		if errors.Is(keyErr, context.Canceled) || errors.Is(keyErr, context.DeadlineExceeded) {
+			return nil, "", "", keyErr
 		}
-		key = revealed
+		return nil, "", "", fmt.Errorf("%w: could not reveal the provider API key", ErrProviderMisconfigured)
 	}
 	gw := acpprovider.BuildGatewayAuth(spec.AuthMethodID, spec.ProviderName, baseURL, key)
 	return &gw, spec.KeyEnvVar, key, nil
@@ -129,4 +125,14 @@ func providerBaseURLForRuntime(rawURL string, runtime agentruntime.Runtime) (str
 	default:
 		return rawURL, nil
 	}
+}
+
+func (m *Manager) resolveProviderAPIKey(ctx context.Context, profile *AgentProfileInfo) (string, error) {
+	if profile.ProviderAPIKeyWorkspaceSlotID != "" {
+		return m.resolveWorkspaceSlotValue(ctx, profile.ProviderAPIKeyWorkspaceSlotID, "provider API key", false)
+	}
+	if profile.ProviderAPIKeySecretID != "" {
+		return m.revealGlobalSecret(ctx, profile.ProviderAPIKeySecretID)
+	}
+	return "", nil
 }

@@ -178,6 +178,55 @@ samples cannot replace newer display evidence. Clear prior display evidence on
 head change. Legacy rows fall back to `checks_state` until a successful refresh.
 Publish semantic changes through `github.task_pr.updated`.
 
+### Superseded failures in batch counters
+
+Batch counters cannot identify superseded executions. A failed run that a
+newer run of the same workflow replaced still counts as a failure there. A
+counter-derived failure is therefore not authoritative over selected evidence
+for the same head.
+
+Each display observation records its `source` (`selected` or `rollup`) and
+`failure_records`. For `selected`, `failure_records` counts the failing check
+runs and status contexts the provider returned before selection. For `rollup`,
+it counts the failing check runs and status contexts in complete batch
+counters; an incomplete counter set leaves the count unknown. Both use the
+failure classification in `check_display.go`.
+
+A rollup failure for the same head is *covered* when the stored display came
+from selection, that selection has settled (it is not `pending`), the rollup
+carries a positive `failure_records` count, and that count is not greater than
+the stored count. Only rollup samples can be covered; a detailed failure always
+replaces older evidence, including when it counts the same failures. A covered
+rollup failure adds no failure evidence, so the stored display stays and no
+event is published. This is the storage boundary's preservation rule for rollup
+evidence that reaches it without an escalation, such as a capped cycle or a
+failed read. Failures accumulate per head, so a new failing record raises the
+count. A rollup failure without a count, including every GitHub Enterprise read
+that omits the bounded counters, is never covered: it is persisted as before.
+
+A rollup failure with a positive counter-derived count validates the selection
+once for its watch, head, and count before it is persisted. The count comparison
+does not replace that validation because a new failure can replace a superseded
+one without changing the count. The numbered batch phase runs the existing full
+status read for that watch (`checkPRWatchWithClient`, with the shared Actions
+cache) and copies the selected check evidence onto the batch status, preserving
+fields the read does not observe such as the merge-queue entry. Only failures
+with a positive count escalate; an unknown count is persisted without a read. At
+most `maxBatchedFailureEscalations` PRs escalate per workspace cycle. A
+completed read settles that watch, head, and count for one hour, so identical
+later rollups reuse the selected display even when the selection legitimately
+counted fewer records after provider-level deduplication. A failed or deferred
+attempt retries after `PRSyncFreshnessWindow`, and a higher failure count
+validates again. Counters identify a failure count but not the failing records,
+so a new failing check that replaces a superseded one can leave the count
+unchanged. The numbered phase validates the first observation of each watch,
+head, and count; during that settlement the stored selected display stays
+authoritative, and the next validation, a hover refresh, or a backend restart
+updates it. This bounded staleness is the accepted cost of not running a full
+status read on every poll. When escalation is skipped or fails, the rollup
+failure is persisted as before. Missing evidence never erases a failure.
+Provider `checks_state` and merge and automation eligibility are unchanged.
+
 Use the same validated display state for the compact task projection and the
 hydrated sidebar, topbar, composer, and status disclosures. The compact
 projector reads it during source hydration and event updates. Display-only

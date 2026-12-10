@@ -320,6 +320,10 @@ func (h *WorkflowHandlers) httpDeleteWorkflow(c *gin.Context) {
 }
 
 func (h *WorkflowHandlers) httpGetWorkflowSnapshot(c *gin.Context) {
+	summary, ok := parseTaskListView(c)
+	if !ok {
+		return
+	}
 	workflowID := c.Param("id")
 
 	workflow, err := h.service.GetWorkflow(c.Request.Context(), workflowID)
@@ -348,6 +352,9 @@ func (h *WorkflowHandlers) httpGetWorkflowSnapshot(c *gin.Context) {
 		handleNotFound(c, h.logger, err, "workflow not found")
 		return
 	}
+	if summary {
+		taskDTOs = dto.ProjectTaskListSummaries(taskDTOs)
+	}
 
 	c.JSON(http.StatusOK, dto.WorkflowSnapshotDTO{
 		Workflow:     dto.FromWorkflow(workflow),
@@ -358,6 +365,10 @@ func (h *WorkflowHandlers) httpGetWorkflowSnapshot(c *gin.Context) {
 }
 
 func (h *WorkflowHandlers) httpGetWorkspaceSnapshot(c *gin.Context) {
+	summary, ok := parseTaskListView(c)
+	if !ok {
+		return
+	}
 	workspaceID := c.Param("id")
 	if workspaceID == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "workspace id is required"})
@@ -411,6 +422,9 @@ func (h *WorkflowHandlers) httpGetWorkspaceSnapshot(c *gin.Context) {
 	if err != nil {
 		handleNotFound(c, h.logger, err, "workflow not found")
 		return
+	}
+	if summary {
+		taskDTOs = dto.ProjectTaskListSummaries(taskDTOs)
 	}
 
 	c.JSON(http.StatusOK, dto.WorkflowSnapshotDTO{

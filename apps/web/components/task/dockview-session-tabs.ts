@@ -33,6 +33,7 @@ import {
   shouldPreserveUnrequestedPanel,
 } from "./dockview-session-removal-focus";
 import { activateSessionPanel, type AutoSessionTabRefs } from "./dockview-session-tab-focus";
+import { gridOwnsRenderedTask } from "./dockview-session-ownership";
 
 const debug = createDebugLogger("dockview:session-tabs");
 
@@ -520,64 +521,26 @@ function activateMaximizedRouteTarget(
   });
 }
 
-/**
- * Core effect body for useAutoSessionTab — extracted to reduce complexity of
- * the hook itself.
- */
-export function runAutoSessionTabEffect(
-  effectiveSessionId: string | null,
-  appStore: ReturnType<typeof useAppStoreApi>,
-  refs: AutoSessionTabRefs,
-): void {
-  const api = useDockviewStore.getState().api;
-  if (!api) return;
+type EnsureActiveSessionPanelsArgs = {
+  api: DockviewApi;
+  appStore: ReturnType<typeof useAppStoreApi>;
+  refs: AutoSessionTabRefs;
+  tid: string | null;
+  effectiveSessionId: string;
+  currentSessionIds: string[];
+  routeFocusRequested: boolean;
+};
 
-  const { tid, currentSessionIds, sessionListLoaded } = resolveCurrentSessionIds(appStore);
-  const routeFocusRequested = reopenExplicitRouteTarget(api, appStore, tid, effectiveSessionId);
-
-  logAutoSessionTabEffectEntry(api, effectiveSessionId, tid, currentSessionIds, refs);
-
-  if (shouldRebuildDefaultForPendingSession(api, effectiveSessionId, currentSessionIds)) {
-    logPendingSessionReset(api, effectiveSessionId, currentSessionIds);
-    releaseLayoutToDefault(useDockviewStore.getState().currentLayoutEnvId);
-    updateAutoSessionTabRefs(refs, tid, effectiveSessionId);
-    return;
-  }
-
-  reconcileLoadedSessionPanels(api, refs, currentSessionIds, effectiveSessionId, sessionListLoaded);
-  pruneHiddenSessionIds(api, appStore.getState);
-
-  if (!effectiveSessionId) {
-    if (isDebug()) debug("useAutoSessionTab: no effectiveSessionId, returning");
-    updateAutoSessionTabRefs(refs, tid, effectiveSessionId);
-    return;
-  }
-
-  if (hiddenSessionIdsFor(api).has(effectiveSessionId)) {
-    const visibleSessionId = resolveVisibleSessionId(
-      effectiveSessionId,
-      currentSessionIds,
-      hiddenSessionIdsFor(api),
-    );
-    if (tid && visibleSessionId && !getProvenRemovalPredecessor(appStore, tid, effectiveSessionId))
-      appStore.getState().setActiveSessionAuto(tid, visibleSessionId);
-    updateAutoSessionTabRefs(refs, tid, effectiveSessionId);
-    return;
-  }
-
-  if (
-    shouldSkipPanelEnsure(
-      api,
-      effectiveSessionId,
-      currentSessionIds,
-      refs.sessionTabCreatedRef.current,
-    )
-  ) {
-    activateMaximizedRouteTarget(api, appStore, refs, tid, effectiveSessionId);
-    updateAutoSessionTabRefs(refs, tid, effectiveSessionId);
-    return;
-  }
-
+/** Ensure the active session and its sibling tabs occupy the owned grid. */
+function ensureActiveSessionPanels({
+  api,
+  appStore,
+  refs,
+  tid,
+  effectiveSessionId,
+  currentSessionIds,
+  routeFocusRequested,
+}: EnsureActiveSessionPanelsArgs): void {
   const chatWasSelected = isChatPlaceholderSelected(api);
   const workflowFocusRequestId = workflowFocusRequestIdForSession(
     appStore,
@@ -651,6 +614,86 @@ export function runAutoSessionTabEffect(
   logAutoSessionTabEffectExit(api, effectiveSessionId, siblingsCreated, activePanel);
 
   updateAutoSessionTabRefs(refs, tid, effectiveSessionId);
+}
+
+/**
+ * Core effect body for useAutoSessionTab — extracted to reduce complexity of
+ * the hook itself.
+ */
+export function runAutoSessionTabEffect(
+  effectiveSessionId: string | null,
+  appStore: ReturnType<typeof useAppStoreApi>,
+  refs: AutoSessionTabRefs,
+): void {
+  const api = useDockviewStore.getState().api;
+  if (!api) return;
+
+  const { tid, currentSessionIds, sessionListLoaded } = resolveCurrentSessionIds(appStore);
+  if (!gridOwnsRenderedTask(api, appStore, tid, effectiveSessionId)) {
+    if (isDebug()) {
+      debug("useAutoSessionTab: skip (grid owned by another task environment)", {
+        effectiveSessionId,
+        activeTaskId: tid,
+        currentLayoutEnvId: useDockviewStore.getState().currentLayoutEnvId,
+      });
+    }
+    updateAutoSessionTabRefs(refs, tid, effectiveSessionId);
+    return;
+  }
+  const routeFocusRequested = reopenExplicitRouteTarget(api, appStore, tid, effectiveSessionId);
+
+  logAutoSessionTabEffectEntry(api, effectiveSessionId, tid, currentSessionIds, refs);
+
+  if (shouldRebuildDefaultForPendingSession(api, effectiveSessionId, currentSessionIds)) {
+    logPendingSessionReset(api, effectiveSessionId, currentSessionIds);
+    releaseLayoutToDefault();
+    updateAutoSessionTabRefs(refs, tid, effectiveSessionId);
+    return;
+  }
+
+  reconcileLoadedSessionPanels(api, refs, currentSessionIds, effectiveSessionId, sessionListLoaded);
+  pruneHiddenSessionIds(api, appStore.getState);
+
+  if (!effectiveSessionId) {
+    if (isDebug()) debug("useAutoSessionTab: no effectiveSessionId, returning");
+    updateAutoSessionTabRefs(refs, tid, effectiveSessionId);
+    return;
+  }
+
+  if (hiddenSessionIdsFor(api).has(effectiveSessionId)) {
+    const visibleSessionId = resolveVisibleSessionId(
+      effectiveSessionId,
+      currentSessionIds,
+      hiddenSessionIdsFor(api),
+    );
+    if (tid && visibleSessionId && !getProvenRemovalPredecessor(appStore, tid, effectiveSessionId))
+      appStore.getState().setActiveSessionAuto(tid, visibleSessionId);
+    updateAutoSessionTabRefs(refs, tid, effectiveSessionId);
+    return;
+  }
+
+  if (
+    shouldSkipPanelEnsure(
+      api,
+      effectiveSessionId,
+      currentSessionIds,
+      refs.sessionTabCreatedRef.current,
+    )
+  ) {
+    activateMaximizedRouteTarget(api, appStore, refs, tid, effectiveSessionId);
+    updateAutoSessionTabRefs(refs, tid, effectiveSessionId);
+    return;
+  }
+
+  ensureActiveSessionPanels({
+    api,
+    appStore,
+    refs,
+    tid,
+    effectiveSessionId,
+    currentSessionIds,
+    routeFocusRequested,
+  });
 }
 
 /**

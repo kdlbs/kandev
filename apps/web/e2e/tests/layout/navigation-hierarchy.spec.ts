@@ -234,6 +234,7 @@ test("release notes stay reachable and readable after being seen with notificati
     await notes.click();
     const dialog = testPage.getByRole("dialog");
     await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "View commits" }).first().click();
     await expect(dialog.locator(".markdown-body").first()).toContainText(/\S.{20}/);
     await testPage.keyboard.press("Escape");
     await expect(dialog).toBeHidden();

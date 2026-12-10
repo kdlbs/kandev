@@ -451,6 +451,7 @@ func kubernetesRefreshMetadata(metadata map[string]interface{}) map[string]inter
 		MetadataKeyKubernetesAgentctlRemotePort,
 		MetadataKeyKubernetesContainerRestartCount,
 		MetadataKeyKubernetesInventoryState,
+		metadataWorkspaceSlotKeys,
 		MetadataKeyIsRemote,
 	)
 	refreshed := make(map[string]interface{}, len(keys))

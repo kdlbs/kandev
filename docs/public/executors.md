@@ -147,16 +147,18 @@ Open a saved profile from the Executors hub, the Settings tree, an executor prof
 A profile stores:
 
 - its name;
-- environment variables, either as a literal value or a Kandev secret reference;
+- environment variables, supplied as a literal value, a direct Kandev secret reference, or a workspace-provided input;
 - a prepare script and cleanup script;
 - an MCP policy JSON object;
 - runtime-specific configuration.
 
 Literal environment values are stored with the profile. Use secret references for credentials. Resolved values and copied credential files normally become accessible to the agent and commands in that environment, including repository setup scripts and the terminal panel's shells. A terminal that is already open keeps the environment it started with; open a new terminal after changing the profile. SSH is narrower: its remote agent process and terminals receive only the credential allowlist documented below, not arbitrary profile variables.
 
+Choose **Workspace-provided** on an environment entry to let each consuming workspace select a local Shared or eligible Org secret. Save the profile, then bind the input under **Settings > Workspaces > _workspace_ > Profile credentials**. This also works without a repository. Generic profile configuration and provisioning credentials such as `SPRITES_API_TOKEN` remain outside this mechanism. See [workspace-provided profile credentials](team-access.md#workspace-provided-profile-credentials) for eligibility and recovery limits.
+
 ### Automation credential bindings
 
-An automation creator can choose a personal Global secret for a supported secret-backed field on a shared agent or executor profile. The creator makes this choice at the field in the automation editor. The choice is stored on that automation and overrides the profile's secret reference for its runs. It does not change the shared profile or another automation. The resolved value is available to the run's agent and commands, subject to the executor's environment boundary. Portable automation exports omit this choice and import disabled for review. See [Automation credentials](automation-and-mcp.md#automation-credentials).
+An automation creator can choose a personal Global secret for a supported secret-backed field on a shared agent or executor profile. The creator makes this choice at the field in the automation editor. The choice is stored on that automation and overrides the profile's secret reference for its runs. It does not change the shared profile or another automation. The resolved value is available to the run's agent and commands, subject to the executor's environment boundary. Portable automation exports omit this choice and import disabled for review. If the profile field becomes workspace-provided, the creator must explicitly remove an existing personal choice before execution can proceed. See [Automation credentials](automation-and-mcp.md#automation-credentials).
 
 The MCP editor checks only that the value is a JSON object. Its presets cover stdio, HTTP, and SSE transport allowances, server allowlists, and URL rewrites. Test restrictive policies with the actual MCP servers the agent needs; see [Automation and MCP](automation-and-mcp.md).
 
@@ -875,7 +877,7 @@ Plain Stop preserves the sandbox and workspace for resume. Archive/delete termin
 
 ## SSH
 
-Guarded workflow changes require a usable selected credential for the destination agent profile. The check uses the current user's personal Global visibility or current Org policy. An agent-profile `ANTHROPIC_API_KEY` binding satisfies the check without a duplicate executor binding. See [Agents and profiles](agents-and-profiles.md#environment-variables-and-secrets) for profile environment guidance.
+Guarded workflow changes require a usable selected credential for the destination agent profile. The check uses the current user's personal Global visibility, current Org policy, or the eligible binding for an effective workspace-provided input. An agent-profile `ANTHROPIC_API_KEY` binding satisfies the check without a duplicate executor binding. See [Agents and profiles](agents-and-profiles.md#environment-variables-and-secrets) for profile environment guidance.
 
 > **Trust boundary:** Verify host fingerprints independently. Managed connections pin both destination and bastion keys. An unknown or changed key requires review in **Access**. Remote credential transfers write sensitive material under the remote user's home.
 
@@ -981,7 +983,7 @@ Org-backed managed authentication rechecks the active actor and the task's curre
 
 For Claude, the card offers two independent stored-secret choices: `CLAUDE_CODE_OAUTH_TOKEN` and `ANTHROPIC_API_KEY`. Select the route that matches the account on the remote host. You can save both choices independently; clearing one does not convert or clear the other. The API-key route sets `ANTHROPIC_API_KEY` for the child process and does not create an OAuth credential file. The OAuth route keeps the existing remote credentials-file setup.
 
-Profile environment entries use personal Global or eligible [Org secrets](team-access.md#org-secrets). A selected managed authentication method resolves the stored secret's own scope instead: it can use a Global secret or a Workspace secret that the task's authorized workspace can access, and a foreign or inaccessible Workspace secret blocks admission. Kandev checks the selected binding when it previews or applies a guarded workflow change. A missing, deleted, unreadable, empty, or unauthorized binding blocks the change before the task moves. An agent-profile `ANTHROPIC_API_KEY` binding satisfies this check without a duplicate executor binding. This check validates configuration only. It does not contact Anthropic and does not prove that the provider accepts the credential.
+Profile environment entries use personal Global or eligible [Org secrets](team-access.md#org-secrets) as direct references, or [workspace-provided inputs](team-access.md#workspace-provided-profile-credentials). A selected managed authentication method resolves the stored secret's own scope instead: it can use a Global secret or a Workspace secret that the task's authorized workspace can access, and a foreign or inaccessible Workspace secret blocks admission. Kandev checks the selected binding when it previews or applies a guarded workflow change. A missing, deleted, unreadable, empty, or unauthorized binding blocks the change before the task moves. An agent-profile `ANTHROPIC_API_KEY` binding satisfies this check without a duplicate executor binding. This check validates configuration only. It does not contact Anthropic and does not prove that the provider accepts the credential.
 
 OpenCode V1 credential copies merge top-level provider entries with the existing remote `auth.json`. Remote-only providers remain, and the selected host entry replaces the same provider on the remote. If either file is unreadable or is not a JSON object, Kandev leaves the remote file unchanged and reports the credential-copy error.
 

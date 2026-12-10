@@ -95,7 +95,7 @@ func (m *Manager) stopAbsentRemoteOwner(
 	if err := m.validatePendingRemoteStopOwner(ctx, entry); err != nil {
 		return false, err
 	}
-	if !remoteRecoveryNoMatchProvesStopped(entry.record.Runtime) {
+	if !remoteRecoveryOutcomeProvesStopped(entry.record.Runtime, outcome) {
 		return false, errors.New("runtime did not prove the exact agent process or resource is absent")
 	}
 	if force || shouldRunExecutorCleanup(reason) {

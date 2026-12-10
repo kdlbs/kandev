@@ -10,35 +10,74 @@ import (
 )
 
 func TestPreflightKnownAndDeferredGitValues(t *testing.T) {
-	for _, field := range []string{"GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0"} {
-		for _, scenario := range []string{"deferred", "known valid", "known invalid"} {
-			definitions := []Definition{{Key: "GIT_CONFIG_COUNT", Literal: "1", Origin: OriginAgentProfile}, {Key: "GIT_CONFIG_KEY_0", Literal: "http.version", Origin: OriginAgentProfile}, {Key: "GIT_CONFIG_VALUE_0", Literal: "HTTP/1.1", Origin: OriginAgentProfile}}
-			value := "1"
-			if field == "GIT_CONFIG_KEY_0" {
-				value = "http.version"
-			}
-			for i := range definitions {
-				if definitions[i].Key == field {
-					definitions[i].SecretID = "secret"
-					definitions[i].Literal = ""
+	for _, source := range []string{"direct", "slot"} {
+		for _, field := range []string{"GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0"} {
+			for _, scenario := range []string{"deferred", "known valid", "known invalid"} {
+				if field == "GIT_CONFIG_VALUE_0" && scenario == "known invalid" {
+					continue
 				}
+				t.Run(source+"/"+field+"/"+scenario, func(t *testing.T) { testPreflightGitValue(t, source, field, scenario) })
 			}
-			if scenario == "known invalid" {
-				value = ""
-				if field == "GIT_CONFIG_COUNT" {
-					value = "invalid-count"
-				}
-			}
-			availability, err := Preflight(t.Context(), definitions, func(context.Context, Definition) (string, bool, error) { return value, scenario != "deferred", nil })
-			if scenario == "known invalid" {
-				require.Error(t, err)
-				require.Nil(t, availability)
-			} else {
-				require.NoError(t, err)
-				require.True(t, availability[field])
-			}
-			require.NotEmpty(t, definitions[0].SecretID+definitions[1].SecretID, "input source identities must remain intact")
 		}
+	}
+}
+
+func testPreflightGitValue(t *testing.T, source, field, scenario string) {
+	t.Helper()
+	definitions := []Definition{{Key: "GIT_CONFIG_COUNT", Literal: "1", Origin: OriginAgentProfile}, {Key: "GIT_CONFIG_KEY_0", Literal: "http.version", Origin: OriginAgentProfile}, {Key: "GIT_CONFIG_VALUE_0", Literal: "HTTP/1.1", Origin: OriginAgentProfile}}
+	value := ""
+	for i := range definitions {
+		if definitions[i].Key != field {
+			continue
+		}
+		value = definitions[i].Literal
+		if source == "slot" {
+			definitions[i].WorkspaceSecretSlotID = "slot"
+		} else {
+			definitions[i].SecretID = "secret"
+		}
+		definitions[i].Literal = ""
+	}
+	if scenario == "known invalid" {
+		value = ""
+		if field == "GIT_CONFIG_COUNT" {
+			value = "invalid-count"
+		}
+	}
+	calls := 0
+	checkSource := func(d Definition) {
+		calls++
+		if source == "slot" {
+			require.Equal(t, "slot", d.WorkspaceSecretSlotID)
+			require.Empty(t, d.SecretID)
+		} else {
+			require.Equal(t, "secret", d.SecretID)
+		}
+	}
+	availability, err := Preflight(t.Context(), definitions, func(_ context.Context, d Definition) (string, bool, error) {
+		checkSource(d)
+		if scenario == "deferred" {
+			return "", false, nil
+		}
+		return value, true, nil
+	})
+	require.Equal(t, 1, calls)
+	if scenario == "known invalid" {
+		require.Error(t, err)
+		require.Nil(t, availability)
+	} else {
+		require.NoError(t, err)
+		require.True(t, availability[field])
+	}
+	calls = 0
+	got, _, err := Resolve(t.Context(), definitions, func(_ context.Context, d Definition) (string, error) { checkSource(d); return value, nil })
+	require.Equal(t, 1, calls)
+	if scenario == "known invalid" {
+		require.Error(t, err)
+		require.Nil(t, got)
+	} else {
+		require.NoError(t, err)
+		require.Equal(t, value, got[field])
 	}
 }
 

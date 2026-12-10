@@ -70,7 +70,9 @@ const mockState = {
             autoApprove: true,
             cliFlags: [],
             cliPassthrough: false,
-            envVars: [{ key: "SERVICE_KEY", secret_id: "profile-secret" }],
+            envVars: [
+              { key: "SERVICE_KEY", secret_id: "profile-secret" },
+            ] as import("@/lib/types/http").ProfileEnvVar[],
           },
         ],
       },
@@ -258,6 +260,19 @@ describe("ConfigSection shared task selectors", () => {
     renderConfig({ agentProfileId: "agent-1" });
 
     expect(screen.getByTestId("automation-personal-credential-SERVICE_KEY")).toBeTruthy();
+  });
+
+  it("keeps workspace source intent through the actual profile-to-automation fields", () => {
+    const profile = mockState.settingsAgents.items[0].profiles[0];
+    const prior = profile.envVars;
+    profile.envVars = [{ key: "TEAM_TOKEN", workspace_secret_slot_id: "slot" }];
+    try {
+      renderConfig({ agentProfileId: "agent-1" });
+      expect(screen.getByTestId("automation-workspace-slot-TEAM_TOKEN")).toBeTruthy();
+      expect(screen.queryByTestId("automation-personal-secret-TEAM_TOKEN")).toBeNull();
+    } finally {
+      profile.envVars = prior;
+    }
   });
 
   it("hides personal secret selection when the draft uses unsupported settings", () => {
