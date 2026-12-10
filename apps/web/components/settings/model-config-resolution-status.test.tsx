@@ -2,11 +2,13 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ModelConfigResolutionStatus } from "./model-config-resolution-status";
 
+const ERROR_TEST_ID = "model-config-resolution-error";
+
 afterEach(cleanup);
 
 describe("ModelConfigResolutionStatus", () => {
-  it("shows a localized loading state", () => {
-    render(
+  it("renders nothing while resolution is loading or probing", () => {
+    const { rerender } = render(
       <ModelConfigResolutionStatus
         status="probing"
         error={null}
@@ -15,8 +17,18 @@ describe("ModelConfigResolutionStatus", () => {
       />,
     );
 
-    expect(screen.getByTestId("model-config-resolution-loading")).toBeTruthy();
-    expect(screen.getByText("Loading model options…")).toBeTruthy();
+    expect(screen.queryByTestId("model-config-resolution-loading")).toBeNull();
+    expect(screen.queryByText("Loading model options…")).toBeNull();
+
+    rerender(
+      <ModelConfigResolutionStatus
+        status="probing"
+        error={null}
+        isLoading={false}
+        onRetry={vi.fn(async () => {})}
+      />,
+    );
+    expect(screen.queryByTestId(ERROR_TEST_ID)).toBeNull();
   });
 
   it("shows a localized failure and retries resolution", () => {
@@ -30,12 +42,10 @@ describe("ModelConfigResolutionStatus", () => {
       />,
     );
 
-    expect(screen.getByTestId("model-config-resolution-error")).toBeTruthy();
+    expect(screen.getByTestId(ERROR_TEST_ID)).toBeTruthy();
     expect(screen.getByText("Model options could not be loaded.")).toBeTruthy();
     expect(screen.queryByText("raw provider stderr")).toBeNull();
-    expect(screen.getByTestId("model-config-resolution-error").className).not.toContain(
-      "flex-wrap",
-    );
+    expect(screen.getByTestId(ERROR_TEST_ID).className).not.toContain("flex-wrap");
     expect(screen.getByRole("button", { name: "Retry" }).className).toContain("shrink-0");
 
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
@@ -53,7 +63,7 @@ describe("ModelConfigResolutionStatus", () => {
       />,
     );
 
-    expect(screen.getByTestId("model-config-resolution-error").textContent).toContain(
+    expect(screen.getByTestId(ERROR_TEST_ID).textContent).toContain(
       "Model options are blocked by this plugin selection. Uncheck plugins, Save, then retry model options.",
     );
     expect(screen.queryByText("Model options could not be loaded.")).toBeNull();

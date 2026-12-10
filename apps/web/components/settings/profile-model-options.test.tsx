@@ -85,6 +85,7 @@ function modelOptionsResponse(
   model: string,
   value: string,
   name: string,
+  choices: { value: string; name: string }[] = [{ value, name }],
 ): AgentModelConfigResponse {
   return {
     agent_name: MOCK_AGENT_NAME,
@@ -96,7 +97,7 @@ function modelOptionsResponse(
         id: EFFORT_OPTION_ID,
         name: EFFORT_OPTION_NAME,
         current_value: value,
-        options: [{ value, name }],
+        options: choices,
       },
     ],
     context_revision: "profile-model-options-test",
@@ -161,5 +162,29 @@ describe("ProfileFormFields model options after selection", () => {
       expect(screen.getByTestId(`config-option-trigger-${EFFORT_OPTION_ID}`)).toBeTruthy(),
     );
     expect(screen.queryByTestId("model-config-options-loading")).toBeNull();
+  });
+
+  it("keeps resolved options without re-probing when a config option value changes", async () => {
+    probeAgentProfileMock.mockResolvedValueOnce(capabilityResponse());
+    resolveAgentModelConfigMock.mockResolvedValue(
+      modelOptionsResponse(MODEL_A, "medium", "Medium", [
+        { value: "medium", name: "Medium" },
+        { value: "high", name: "High" },
+      ]),
+    );
+
+    renderStatefulProfile();
+
+    const selector = await screen.findByRole("button", { name: PROFILE_START_MODEL_LABEL });
+    await waitFor(() => expect(selector.textContent).toContain("Medium"));
+    expect(resolveAgentModelConfigMock).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(selector);
+    fireEvent.click(await screen.findByTestId(`config-option-trigger-${EFFORT_OPTION_ID}`));
+    fireEvent.click(screen.getByRole("button", { name: "High" }));
+
+    await waitFor(() => expect(selector.textContent).toContain("High"));
+    expect(screen.getByTestId(`config-option-trigger-${EFFORT_OPTION_ID}`)).toBeTruthy();
+    expect(resolveAgentModelConfigMock).toHaveBeenCalledTimes(1);
   });
 });

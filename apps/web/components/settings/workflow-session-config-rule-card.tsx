@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { IconTrash } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import { Label } from "@kandev/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
+import { Spinner } from "@kandev/ui/spinner";
 import {
   configOptionToModelOptions,
   isModelConfigOption,
@@ -172,6 +173,7 @@ function useSessionConfigRuleModelState({
   );
   const needsReconciliation =
     !readOnly &&
+    hasUserSelectedModel.current &&
     rule.operation === "set" &&
     configStatus === "ok" &&
     isConfigResolvedForRequest &&
@@ -364,38 +366,62 @@ function SessionConfigRuleSettings({
   onConfigurationApply?: ModelConfigSelectorProps["onConfigurationApply"];
 }) {
   const { t } = useTranslation();
+  const isResolutionLoading = configIsLoading || isConfigResolutionPending;
+  let modelControl: ReactNode;
+  if (modelOptions.length > 0 || configOptions.length > 0) {
+    modelControl = (
+      <ModelConfigSelector
+        modelOptions={modelOptions}
+        currentModel={currentModel}
+        configOptions={configOptions}
+        onModelChange={(model) => onChange({ ...rule, model })}
+        onConfigChange={(configId, value) =>
+          onChange({
+            ...rule,
+            config_options: { ...(rule.config_options ?? {}), [configId]: value },
+          })
+        }
+        disabled={readOnly}
+        placeholder={t("workflows:chooseModelAndSessionSettings")}
+        ariaLabel={t("workflows:settingsForAgent", { agent: rule.agent_name })}
+        configOptionsLoading={isResolutionLoading}
+        triggerClassName={settingsControlClassName("w-full")}
+        resolveConfigurationOptions={resolveConfigurationOptions}
+        onConfigurationApply={onConfigurationApply}
+      />
+    );
+  } else if (isResolutionLoading) {
+    modelControl = <ModelOptionsResolutionLoading />;
+  } else {
+    modelControl = (
+      <p className="rounded-md border border-border/60 p-2 text-xs text-muted-foreground">
+        {t("workflows:sessionConfigModelOptionsUnavailable")}
+      </p>
+    );
+  }
   return (
     <div className="space-y-2 border-t border-border/60 pt-3">
-      {modelOptions.length > 0 || configOptions.length > 0 ? (
-        <ModelConfigSelector
-          modelOptions={modelOptions}
-          currentModel={currentModel}
-          configOptions={configOptions}
-          onModelChange={(model) => onChange({ ...rule, model })}
-          onConfigChange={(configId, value) =>
-            onChange({
-              ...rule,
-              config_options: { ...(rule.config_options ?? {}), [configId]: value },
-            })
-          }
-          disabled={readOnly}
-          placeholder={t("workflows:chooseModelAndSessionSettings")}
-          ariaLabel={t("workflows:settingsForAgent", { agent: rule.agent_name })}
-          triggerClassName={settingsControlClassName("w-full")}
-          resolveConfigurationOptions={resolveConfigurationOptions}
-          onConfigurationApply={onConfigurationApply}
-        />
-      ) : (
-        <p className="rounded-md border border-border/60 p-2 text-xs text-muted-foreground">
-          {t("workflows:sessionConfigModelOptionsUnavailable")}
-        </p>
-      )}
+      {modelControl}
       <ModelConfigResolutionStatus
         status={configStatus}
         error={configError}
-        isLoading={configIsLoading || isConfigResolutionPending}
+        isLoading={isResolutionLoading}
         onRetry={onRetryConfig}
       />
     </div>
+  );
+}
+
+function ModelOptionsResolutionLoading() {
+  const { t } = useTranslation();
+  return (
+    <p
+      className="flex items-center gap-2 text-xs text-muted-foreground"
+      data-testid="model-config-resolution-loading"
+      role="status"
+    >
+      <Spinner aria-hidden="true" className="size-3.5 shrink-0 text-primary" />
+      {t("agents:resolvingModelOptions")}
+    </p>
   );
 }

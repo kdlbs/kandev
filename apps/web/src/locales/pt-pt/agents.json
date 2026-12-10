@@ -311,6 +311,7 @@
   "requestFailed": "O pedido falhou",
   "rescan": "Voltar a analisar",
   "resolvingModelOptions": "A carregar as opções do modelo…",
+  "loadingModelOptionsShort": "A carregar opções…",
   "retry": "Tentar novamente",
   "retryModelOptions": "Tentar novamente",
   "retryUpdate": "Repetir a atualização",

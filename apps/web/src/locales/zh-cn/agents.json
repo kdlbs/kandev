@@ -401,6 +401,7 @@
   "requestFailed": "请求失败",
   "rescan": "重新扫描",
   "resolvingModelOptions": "正在加载模型选项…",
+  "loadingModelOptionsShort": "正在加载选项…",
   "retry": "重试",
   "retryModelOptions": "重试",
   "retryUpdate": "重试更新",

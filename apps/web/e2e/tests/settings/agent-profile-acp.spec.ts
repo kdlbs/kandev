@@ -192,7 +192,9 @@ test.describe("Agent profile — ACP-first", () => {
     });
 
     try {
+      let resolveRequestCount = 0;
       await testPage.route("**/api/v1/agent-models/mock-agent/resolve", async (route) => {
+        resolveRequestCount += 1;
         const request = route.request().postDataJSON() as { model?: string };
         if (request.model === "mock-smart") {
           await injectLatency(
@@ -205,6 +207,9 @@ test.describe("Agent profile — ACP-first", () => {
       await testPage.goto(`/settings/agents/${agent.name}/profiles/${profile.id}`);
       const selector = testPage.getByRole("button", { name: "Profile start model settings" });
       await expect(selector).toBeVisible({ timeout: 15_000 });
+      const selectorBox = await selector.boundingBox();
+      expect(selectorBox?.height ?? 0).toBeGreaterThanOrEqual(27);
+      expect(selectorBox?.height ?? 0).toBeLessThanOrEqual(29);
       // Shared profile selectors retain the all-values summary; baseline
       // compaction applies only to task chat.
       await expect(selector).toHaveText("Mock Fast / High", { timeout: 10_000 });
@@ -214,6 +219,10 @@ test.describe("Agent profile — ACP-first", () => {
       await expect(testPage.getByTestId("profile-refresh-capabilities")).toBeEnabled({
         timeout: 15_000,
       });
+      const initialResolveCount = resolveRequestCount;
+      const siblingTop = await testPage
+        .getByTestId("profile-disclosure-stack")
+        .evaluate((element) => element.getBoundingClientRect().top + window.scrollY);
 
       await selector.click();
       await expect(
@@ -224,12 +233,20 @@ test.describe("Agent profile — ACP-first", () => {
       await effortTrigger.click();
       await testPage.getByRole("button", { name: "Low", exact: true }).click();
       await expect(selector).toHaveText("Mock Fast / Low");
+      expect(resolveRequestCount).toBe(initialResolveCount);
 
       // Changing the model must replace the option snapshot. mock-smart
       // exposes Max while mock-fast exposes Medium, so this also proves the
       // profile selector does not keep the previous model's option list.
       await testPage.getByRole("option", { name: /Mock Smart/ }).click();
       await expect(testPage.getByTestId("model-config-options-loading")).toBeVisible();
+      await expect(selector).toHaveAttribute("aria-busy", "true");
+      await expect(selector).toHaveAttribute("data-loading", "true");
+      await expect(selector.getByTestId("model-config-resolution-loading")).toBeVisible();
+      const loadingSiblingTop = await testPage
+        .getByTestId("profile-disclosure-stack")
+        .evaluate((element) => element.getBoundingClientRect().top + window.scrollY);
+      expect(Math.abs(loadingSiblingTop - siblingTop)).toBeLessThanOrEqual(1);
       const selectedModelRow = testPage.getByTestId("model-config-selected-row");
       await expect(selectedModelRow.locator("svg.tabler-icon-loader")).toBeVisible();
       await expect(selectedModelRow.locator("svg.tabler-icon-check.absolute")).toHaveCount(0);
@@ -238,24 +255,33 @@ test.describe("Agent profile — ACP-first", () => {
       await expect(testPage.getByTestId("model-config-resolution-loading")).toBeHidden({
         timeout: 15_000,
       });
+      expect(await selector.getAttribute("aria-busy")).toBeNull();
+      expect(await selector.getAttribute("data-loading")).toBeNull();
       await expect(testPage.getByTestId("model-config-options-loading")).toHaveCount(0);
       await expect(selectedModelRow.locator("svg.tabler-icon-loader")).toHaveCount(0);
       await expect(selectedModelRow.locator("svg.tabler-icon-check.absolute")).toBeVisible();
       await expect(selector).toContainText("Mock Smart", { timeout: 10_000 });
+      const smartResolveCount = resolveRequestCount;
+      expect(smartResolveCount).toBeGreaterThan(initialResolveCount);
       await expect(testPage.getByTestId("config-option-trigger-effort")).toBeVisible();
       await testPage.getByTestId("config-option-trigger-effort").click();
       await expect(testPage.getByRole("button", { name: "Max", exact: true })).toBeVisible();
       await testPage.getByRole("button", { name: "Max", exact: true }).click();
       await expect(selector).toHaveText("Mock Smart / Max");
+      expect(resolveRequestCount).toBe(smartResolveCount);
 
-      // Restore the original model before exercising persistence below.
+      // Restore the original model before exercising persistence below. The
+      // component-local snapshot must satisfy the cached return without a probe.
       await testPage.getByRole("option", { name: /Mock Fast/ }).click();
       await expect(testPage.getByTestId("model-config-resolution-loading")).toBeHidden({
         timeout: 15_000,
       });
+      await expect(selector).toContainText("Mock Fast", { timeout: 10_000 });
+      expect(resolveRequestCount).toBe(smartResolveCount);
       await testPage.getByTestId("config-option-trigger-effort").click();
       await testPage.getByRole("button", { name: "Low", exact: true }).click();
       await expect(selector).toHaveText("Mock Fast / Low");
+      expect(resolveRequestCount).toBe(smartResolveCount);
       await selector.click();
 
       const saveButton = testPage.getByRole("button", { name: /^Save( changes)?$/i }).first();

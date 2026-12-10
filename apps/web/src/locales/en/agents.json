@@ -191,6 +191,7 @@
   "copilotPluginModelOptionsRecovery": "Model options are blocked by this plugin selection. Uncheck plugins, Save, then retry model options.",
   "modelSettings": "Model settings",
   "resolvingModelOptions": "Loading model options…",
+  "loadingModelOptionsShort": "Loading options…",
   "retryModelOptions": "Retry",
   "failedToLoadCommandPreview": "Failed to load command preview",
   "failedToLoadMcpConfig": "Failed to load MCP config",

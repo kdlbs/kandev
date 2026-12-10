@@ -2,7 +2,7 @@
 status: active
 system: agents
 created: 2026-09-29
-updated: 2026-11-07
+updated: 2026-12-10
 owners:
   - kandev
 ---
@@ -71,6 +71,18 @@ This capability extends the launch context of discovery.
   retry, and authentication recovery shall remain available without enlarging
   the desktop refresh action.
 
+### REQ-AGENTS-PROFILE-DISCOVERY-004: Model-option cache reuse and inline loading feedback
+
+**Intent:** Changing model configuration options does not trigger redundant provider probes, and option-resolution progress stays visually attached to the model selector without shifting surrounding form layout.
+
+#### Acceptance criteria
+
+- **AC-AGENTS-PROFILE-DISCOVERY-004.1:** Selecting or changing a resolved provider configuration option value, or reconciling unsupported saved options after a model change, shall not start a new model-option probe or clear the resolved option list while the selected model, mode, and profile launch context are unchanged.
+- **AC-AGENTS-PROFILE-DISCOVERY-004.2:** Returning to a previously resolved model and mode within the same profile launch context and discovery revision shall reuse the cached option snapshot without showing a loading state or issuing a duplicate probe, until explicit refresh, launch-setting edit, or runtime activation invalidates the context.
+- **AC-AGENTS-PROFILE-DISCOVERY-004.3:** Successful baseline profile discovery for an unchanged default model and mode shall make that context's model options available for cache reuse without requiring a second provider probe on initial load, and candidate model preview during composed selection shall reuse the active profile cache without invalidating the profile's discovery revision.
+- **AC-AGENTS-PROFILE-DISCOVERY-004.4:** While model-dependent options are resolving on settings surfaces, the model selector trigger shall display an inline loading state directly on the control (an accented border, busy accessibility state, and a localized loading indicator with spinner) instead of rendering a separate loading paragraph below the selector that shifts surrounding layout. Actionable error and retry controls shall remain below the selector.
+- **AC-AGENTS-PROFILE-DISCOVERY-004.5:** Desktop and phone settings surfaces shall keep the current model label visible during loading, retain the 28px fine-pointer desktop and at least 44px phone/coarse-pointer control height contract without horizontal document overflow, and preserve non-color, reduced-motion, and screen-reader status legibility.
+
 ## Out of scope
 
 - Updating the Codex CLI bundled inside an ACP bridge or changing runtime updater labels.
@@ -87,3 +99,4 @@ Host discovery remains an editing aid. Executor startup retains its existing mod
 - [First-run agent setup and compact profile refresh](../../../plans/first-run-agent-setup/plan.md)
 - [Generic launch wrapper implementation plan](../../../plans/generic-launch-wrappers/plan.md)
 - [First-draft profile discovery repair](../../../plans/first-draft-profile-discovery/plan.md)
+- [Profile model options caching and inline loading UX](../../../plans/profile-model-options-cache-and-ux/plan.md)

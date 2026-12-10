@@ -33,7 +33,9 @@ test.describe("Mobile agent profile config selector", () => {
     });
 
     try {
+      let resolveRequestCount = 0;
       await testPage.route("**/api/v1/agent-models/mock-agent/resolve", async (route) => {
+        resolveRequestCount += 1;
         const request = route.request().postDataJSON() as { model?: string };
         if (request.model === "mock-smart") {
           await injectLatency(
@@ -46,15 +48,24 @@ test.describe("Mobile agent profile config selector", () => {
       await testPage.goto(`/settings/agents/${agent.name}/profiles/${profile.id}`);
       const selector = testPage.getByTestId("model-config-trigger");
       await expect(selector).toBeVisible({ timeout: 15_000 });
+      const selectorBox = await selector.boundingBox();
+      expect(selectorBox?.height ?? 0).toBeGreaterThanOrEqual(44);
       await expect(testPage.getByTestId("model-config-resolution-loading")).toBeHidden({
         timeout: 15_000,
       });
       await expect(testPage.getByTestId("profile-refresh-capabilities")).toBeEnabled({
         timeout: 15_000,
       });
+      const initialResolveCount = resolveRequestCount;
       await selector.tap();
       await testPage.getByRole("option", { name: /Mock Smart/ }).tap();
       await expect(testPage.getByTestId("model-config-options-loading")).toBeVisible();
+      await expect(selector).toHaveAttribute("aria-busy", "true");
+      await expect(selector).toHaveAttribute("data-loading", "true");
+      const inlineLoading = selector.getByTestId("model-config-resolution-loading");
+      await expect(inlineLoading).toBeVisible();
+      await expect(inlineLoading.locator("svg.tabler-icon-loader")).toBeVisible();
+      await expect(inlineLoading.getByText("Loading options…", { exact: true })).toBeHidden();
       const selectedModelRow = testPage.getByTestId("model-config-selected-row");
       await expect(selectedModelRow.locator("svg.tabler-icon-loader")).toBeVisible();
       await expect(selectedModelRow.locator("svg.tabler-icon-check.absolute")).toHaveCount(0);
@@ -68,10 +79,25 @@ test.describe("Mobile agent profile config selector", () => {
       await expect(testPage.getByTestId("model-config-resolution-loading")).toBeHidden({
         timeout: 15_000,
       });
+      expect(await selector.getAttribute("aria-busy")).toBeNull();
+      expect(await selector.getAttribute("data-loading")).toBeNull();
       await expect(testPage.getByTestId("model-config-options-loading")).toHaveCount(0);
       await expect(selectedModelRow.locator("svg.tabler-icon-loader")).toHaveCount(0);
       await expect(selectedModelRow.locator("svg.tabler-icon-check.absolute")).toBeVisible();
       await expect(selector).toContainText("Mock Smart", { timeout: 10_000 });
+      const smartResolveCount = resolveRequestCount;
+      expect(smartResolveCount).toBeGreaterThan(initialResolveCount);
+
+      // Cached returns must not issue another resolve request.
+      await testPage.getByRole("option", { name: /Mock Fast/ }).tap();
+      await expect(selector).toContainText("Mock Fast", { timeout: 10_000 });
+      await expect(testPage.getByTestId("model-config-resolution-loading")).toBeHidden();
+      expect(resolveRequestCount).toBe(smartResolveCount);
+      await testPage.getByRole("option", { name: /Mock Smart/ }).tap();
+      await expect(selector).toContainText("Mock Smart", { timeout: 10_000 });
+      await expect(testPage.getByTestId("model-config-resolution-loading")).toBeHidden();
+      expect(resolveRequestCount).toBe(smartResolveCount);
+
       const effortTrigger = testPage.getByTestId("config-option-trigger-effort");
       await expect(effortTrigger).toBeVisible();
       await effortTrigger.tap();
@@ -80,6 +106,7 @@ test.describe("Mobile agent profile config selector", () => {
       });
       await testPage.getByRole("button", { name: "Max", exact: true }).tap();
       await expect(selector).toHaveText("Mock Smart / Max");
+      expect(resolveRequestCount).toBe(smartResolveCount);
     } finally {
       await apiClient.deleteAgentProfile(profile.id, true);
     }
