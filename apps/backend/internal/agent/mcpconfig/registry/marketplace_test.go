@@ -66,7 +66,7 @@ func TestRegistryChoicePreservesInstallMetadata(t *testing.T) {
 			RegistryBaseURL:      "https://npm.example.test",
 			Identifier:           "@example/tools",
 			Version:              "1.2.3",
-			RuntimeHint:          "tools-bin",
+			RuntimeHint:          "npx",
 			RuntimeArguments:     []Argument{{Value: "--runtime"}},
 			PackageArguments:     []Argument{{Value: "--stdio"}},
 			EnvironmentVariables: []KeyValueInput{{Name: "MODE", Value: "safe"}},
@@ -82,7 +82,7 @@ func TestRegistryChoicePreservesInstallMetadata(t *testing.T) {
 		t.Fatalf("definitionInputForChoice: %v", err)
 	}
 	configuration := input.Configuration
-	if configuration.PackageRegistry != entry.Packages[0].RegistryBaseURL || configuration.PackageExecutable != "tools-bin" {
+	if configuration.PackageRegistry != entry.Packages[0].RegistryBaseURL || configuration.PackageExecutable != "" {
 		t.Fatalf("package metadata = %#v", configuration)
 	}
 	if !reflect.DeepEqual(configuration.PackageRuntimeArguments, []string{"--runtime"}) || !reflect.DeepEqual(configuration.PackageArguments, []string{"--stdio"}) {

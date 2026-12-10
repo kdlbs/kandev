@@ -18,6 +18,8 @@ export function ForkReviewTaskStart({
   const taskValues = {
     title: task.title,
     description: task.description,
+    projection: task.projection,
+    descriptionTruncated: task.description_truncated,
     state: task.state,
     repositories: task.repositories,
   };

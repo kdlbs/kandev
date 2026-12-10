@@ -43,6 +43,10 @@ vi.mock("@/components/state-provider", () => ({
   useAppStoreApi: () => ({ getState: () => storeMocks.state }),
 }));
 
+vi.mock("@/hooks/use-nav-availability", () => ({
+  useNavIntegrationPolicy: () => ({ hideDisabled: false, scopedWorkspaceId: null }),
+}));
+
 vi.mock("@/components/theme/app-theme", () => ({
   useTheme: () => ({
     savedTheme: "system",
@@ -111,6 +115,7 @@ async function verifyUntouchedExternalAppearanceValueIsNotOverwritten() {
   await waitFor(() => expect(apiMocks.updateUserSettings).toHaveBeenCalledOnce());
   const payload = apiMocks.updateUserSettings.mock.calls[0]?.[0];
   expect(payload).toMatchObject({ app_status_bar_enabled: false });
+
   expect(payload).not.toHaveProperty("changes_panel_layout");
 }
 

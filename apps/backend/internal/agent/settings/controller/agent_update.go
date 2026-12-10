@@ -410,6 +410,14 @@ type hostRuntimeUpdater struct {
 type directCommandExecutor interface {
 	Output(ctx context.Context, command agents.Command) (string, error)
 	Stream(ctx context.Context, command agents.Command, onChunk func(string)) error
+	StreamWithEnvironment(ctx context.Context, command agents.Command, env []string, onChunk func(string)) error
+}
+
+// TrustedNativeUpdateRunner runs a harness-owned updater with the same
+// credential-free environment as the native update check. Broader managed npm
+// and installer paths keep their existing environment.
+type TrustedNativeUpdateRunner interface {
+	RunTrustedNativeUpdate(ctx context.Context, command agents.Command, onChunk func(string)) error
 }
 
 type execDirectCommandExecutor struct{ policy *policy.Policy }
@@ -431,12 +439,30 @@ func (e execDirectCommandExecutor) Stream(
 	command agents.Command,
 	onChunk func(string),
 ) error {
+	return e.stream(ctx, command, filteredInstallEnv(), onChunk)
+}
+
+func (e execDirectCommandExecutor) StreamWithEnvironment(
+	ctx context.Context,
+	command agents.Command,
+	env []string,
+	onChunk func(string),
+) error {
+	return e.stream(ctx, command, env, onChunk)
+}
+
+func (e execDirectCommandExecutor) stream(
+	ctx context.Context,
+	command agents.Command,
+	env []string,
+	onChunk func(string),
+) error {
 	ctx, finish, err := e.policy.AdmitLocalJob(ctx)
 	if err != nil {
 		return err
 	}
 	defer finish()
-	return runDirectCommand(ctx, command, onChunk)
+	return runDirectCommand(ctx, command, env, onChunk)
 }
 
 func (u *hostRuntimeUpdater) CurrentCapabilities(agentName string) (hostutility.AgentCapabilities, bool) {
@@ -581,6 +607,14 @@ func (u *hostRuntimeUpdater) RunUpdate(
 	return u.executor.Stream(ctx, command, onChunk)
 }
 
+func (u *hostRuntimeUpdater) RunTrustedNativeUpdate(
+	ctx context.Context,
+	command agents.Command,
+	onChunk func(string),
+) error {
+	return u.executor.StreamWithEnvironment(ctx, command, nativeUpdateCheckEnvironment(), onChunk)
+}
+
 func (u *hostRuntimeUpdater) npxCacheRoot(ctx context.Context) (string, error) {
 	args := append(managedruntime.NPMProjectPrefixArgs(), "config", "get", "cache")
 	output, err := u.executor.Output(ctx, agents.NewCommand(append([]string{"npm"}, args...)...))
@@ -654,12 +688,16 @@ func (u *hostRuntimeUpdater) InvalidateCapabilities(agentName string) {
 	u.host.InvalidateCapabilities(agentName)
 }
 
-func runDirectCommand(ctx context.Context, command agents.Command, onChunk func(string)) error {
+func runDirectCommand(
+	ctx context.Context,
+	command agents.Command,
+	env []string,
+	onChunk func(string),
+) error {
 	argv := command.Args()
 	if len(argv) == 0 {
 		return errors.New("runtime update command is empty")
 	}
-	env := filteredInstallEnv()
 	if err := managedruntime.PrepareNPMProjectPrefix(argv); err != nil {
 		return errors.New("managed npm project prefix could not be prepared")
 	}

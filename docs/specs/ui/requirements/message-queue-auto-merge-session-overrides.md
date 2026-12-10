@@ -181,6 +181,14 @@ default.
   cancellation, prompt dispatch, restore, acknowledgement, and terminal
   cleanup. Delayed old work shall not prompt, restore into, block, or clear
   in-flight ownership for a replacement session.
+- **AC-UI-MESSAGE-QUEUE-AUTO-MERGE-OVERRIDE-001.26:** On SQLite,
+  `message.queue.get` snapshots shall execute against the read-only pool
+  without acquiring the single SQLite writer connection, so queue reads succeed
+  while an unrelated writer transaction is active while preserving per-session
+  monotonic `status_generation` ordering across services sharing the repository
+  and existing incarnation-mismatch rejection. On PostgreSQL, snapshots shall
+  retain transactional row-locked generation advancement for multi-instance
+  ordering.
 
 ## Exclusions
 

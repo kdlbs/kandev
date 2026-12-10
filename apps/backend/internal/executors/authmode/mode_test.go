@@ -24,6 +24,13 @@ func TestResolveExecutorProfileAuthMode(t *testing.T) {
 			want:  Executor,
 		},
 		{
+			name: "ssh with profile managed intent defaults to managed",
+			input: Input{
+				ExecutorType: string(models.ExecutorTypeSSH), AgentProfileManagedIntent: true,
+			},
+			want: Managed,
+		},
+		{
 			name:  "sprites without managed intent defaults to managed",
 			input: Input{ExecutorType: string(models.ExecutorTypeSprites)},
 			want:  Managed,

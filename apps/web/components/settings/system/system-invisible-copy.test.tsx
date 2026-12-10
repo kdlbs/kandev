@@ -156,7 +156,7 @@ describe("copy the guard cannot see, under the pseudo-locale", () => {
   });
 
   it("accents every job state label", () => {
-    for (const state of ["queued", "running", "succeeded", "failed"]) {
+    for (const state of ["queued", "running", "succeeded", "failed", "cancelled"]) {
       jobs.current = [
         { id: "j1", kind: "vacuum", state, started_at: "2026-08-03T10:00:00Z", message: "" },
       ];

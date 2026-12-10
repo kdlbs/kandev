@@ -84,6 +84,11 @@ func (r *Repository) writeRepositoryCheckout(ctx context.Context, row *models.Re
 		}
 		return fmt.Errorf("repository not found: %s", row.ID)
 	}
+	if bindings != nil {
+		if err := r.requireRepositorySecretBindings(ctx, tx, row.ID, row.SecretBindings); err != nil {
+			return err
+		}
+	}
 	proposed := *row
 	proposed.UpdatedAt = nextRepositoryUpdatedAt(stored)
 	query, args := repositoryUpdateQuery(&proposed, intent)

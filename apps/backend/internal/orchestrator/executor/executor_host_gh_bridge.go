@@ -248,7 +248,7 @@ func winningGitHubCredentialSelection(profileEnvVars []models.ProfileEnvVar) map
 	selected := make(map[string]models.ProfileEnvVar, len(profileEnvVars))
 	for _, envVar := range profileEnvVars {
 		if !isGitHubCredentialSelectionEnv(envVar.Key) ||
-			(envVar.SecretID == "" && strings.TrimSpace(envVar.Value) == "") {
+			(envVar.SecretID == "" && envVar.WorkspaceSecretSlotID == "" && strings.TrimSpace(envVar.Value) == "") {
 			continue
 		}
 		// The effective profile is ordered from weaker agent values to stronger
@@ -276,6 +276,9 @@ func (e *Executor) resolveHostGitHubProbeOverrides(
 		// profile-backed directory that cannot affect the selected account.
 		if nonEmptyEnvValue(requestEnv, envVar.Key) {
 			continue
+		}
+		if envVar.WorkspaceSecretSlotID != "" {
+			return nil, false
 		}
 		if envVar.SecretID == "" {
 			if envVar.Value != "" {
@@ -306,7 +309,7 @@ func isGitHubCredentialSelectionEnv(key string) bool {
 
 func hasExplicitGitHubTokenInProfile(profileEnvVars []models.ProfileEnvVar, host string) bool {
 	for _, envVar := range profileEnvVars {
-		if envVar.SecretID == "" && strings.TrimSpace(envVar.Value) == "" {
+		if envVar.SecretID == "" && envVar.WorkspaceSecretSlotID == "" && strings.TrimSpace(envVar.Value) == "" {
 			continue
 		}
 		switch envVar.Key {

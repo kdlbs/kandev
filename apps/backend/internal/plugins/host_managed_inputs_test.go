@@ -126,8 +126,10 @@ func TestManagedInputReceipts(t *testing.T) {
 
 type managedInputServiceFake struct {
 	*managedConversationServiceFake
-	inputMu sync.Mutex
-	inputs  map[string]pluginsdk.ManagedAgentInputReceipt
+	inputMu     sync.Mutex
+	inputs      map[string]pluginsdk.ManagedAgentInputReceipt
+	enqueueErr  error
+	dispatchErr error
 }
 
 func newManagedInputServiceFake() *managedInputServiceFake {
@@ -140,6 +142,9 @@ func newManagedInputServiceFake() *managedInputServiceFake {
 func (f *managedInputServiceFake) EnqueueManagedInput(_ context.Context, installationID, hostInputID string, input pluginsdk.ManagedAgentInputEnqueue, _, _ string) (pluginsdk.ManagedAgentInputReceipt, bool, error) {
 	f.inputMu.Lock()
 	defer f.inputMu.Unlock()
+	if f.enqueueErr != nil {
+		return pluginsdk.ManagedAgentInputReceipt{}, false, f.enqueueErr
+	}
 	key := managedInputFakeKey(installationID, input.WorkspaceID, input.InstanceKey, hostInputID)
 	if current, ok := f.inputs[key]; ok {
 		if current.Payload != input.Payload || current.OccurrenceKey != input.OccurrenceKey {
@@ -196,6 +201,9 @@ func (f *managedInputServiceFake) CancelManagedInput(_ context.Context, installa
 }
 
 func (f *managedInputServiceFake) DispatchManagedInput(context.Context, string, pluginsdk.ManagedAgentConversationDispatch, string, string) (pluginsdk.ManagedAgentDispatchStatus, pluginsdk.ManagedAgentConversationDescriptor, error) {
+	if f.dispatchErr != nil {
+		return "", pluginsdk.ManagedAgentConversationDescriptor{}, f.dispatchErr
+	}
 	return pluginsdk.ManagedAgentDispatchBusy, pluginsdk.ManagedAgentConversationDescriptor{}, nil
 }
 

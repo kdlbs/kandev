@@ -15,6 +15,8 @@ export type ProviderConfigDraft = {
   providerKind?: string;
   providerBaseUrl?: string;
   providerApiKeySecretId?: string;
+  providerApiKeyWorkspaceSlotId?: string;
+  providerApiKeyWorkspaceProvided?: boolean;
   model?: string;
   cliPassthrough?: boolean;
 };
@@ -74,7 +76,12 @@ export function providerConfigInvalidReasonKey(draft: ProviderConfigDraft): stri
   if (!isValidProviderBaseUrl(baseUrl)) {
     return "agents:providerBaseUrlInvalid";
   }
-  if ((draft.providerApiKeySecretId ?? "").trim() !== "" && !isCredentialTransportSafe(baseUrl)) {
+  if (
+    (draft.providerApiKeySecretId ||
+      draft.providerApiKeyWorkspaceSlotId ||
+      draft.providerApiKeyWorkspaceProvided) &&
+    !isCredentialTransportSafe(baseUrl)
+  ) {
     // Reuses the base-URL-invalid key (no new catalog entry): the precise
     // "use https for a credentialed provider" reason comes from the backend on
     // save. The point here is to block the cleartext-credential save up front.

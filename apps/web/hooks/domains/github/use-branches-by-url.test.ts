@@ -571,6 +571,7 @@ vi.mock("@/components/state-provider", () => ({
           "workspace-1": { status: { automation: { github_host: hostScope.host } } },
         },
       },
+      gitlabStatus: { byWorkspaceId: {} },
     }),
 }));
 

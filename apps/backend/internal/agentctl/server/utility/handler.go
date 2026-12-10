@@ -17,6 +17,7 @@ const inferenceErrorKey = "error"
 const (
 	probeDiagnosticOperation = "agent_probe"
 	probeDiagnosticUnknown   = "unknown"
+	instanceIDHeader         = "X-Instance-ID"
 )
 
 // Handler provides HTTP handlers for inference operations.
@@ -82,6 +83,11 @@ func (h *Handler) handleProbe(c *gin.Context) {
 	}
 	if req.InstallContext != nil && (h.authenticatedControl == nil || !h.authenticatedControl(c) || !req.InstallContext.Valid()) {
 		c.AbortWithStatusJSON(http.StatusForbidden, ProbeResponse{Success: false, Error: "authenticated installer provenance is required for reusable repairs"})
+		return
+	}
+	if req.CopilotAppToken != "" && (h.authenticatedControl == nil || !h.authenticatedControl(c) ||
+		!h.exactInstanceRequest(c)) {
+		c.AbortWithStatusJSON(http.StatusForbidden, ProbeResponse{Success: false, Error: "exact-instance authenticated control is required for Copilot App credential delivery"})
 		return
 	}
 
@@ -226,6 +232,13 @@ func (h *Handler) promptExecutor(req PromptRequest) inferenceExecutor {
 type inferenceExecutor interface {
 	Execute(context.Context, *PromptRequest) (*PromptResponse, error)
 	Probe(context.Context, *ProbeRequest) (*ProbeResponse, error)
+}
+
+func (h *Handler) exactInstanceRequest(c *gin.Context) bool {
+	if h == nil || h.instanceID == "" || c == nil {
+		return false
+	}
+	return strings.TrimSpace(c.GetHeader(instanceIDHeader)) == h.instanceID
 }
 
 // SetInstanceID supplies the trusted instance identity for failure

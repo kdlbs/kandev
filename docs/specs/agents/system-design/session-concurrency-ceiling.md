@@ -1,7 +1,7 @@
 ---
 status: current
 system: agents
-updated: 2026-12-01
+updated: 2026-12-09
 requirements:
   - REQ-AGENTS-SESSION-CEILING-001
   - REQ-AGENTS-SESSION-CEILING-002
@@ -40,17 +40,16 @@ in force when enabled.
 
 ## Execution-grade capacity
 
-The existing capacity setting also stores `policy` (`automatic` by default,
-or explicitly `all`) and `grade_limits`. Defaults remain disabled. The legacy
-environment override retains automatic-only behavior. Settings apply the total,
-policy and grade map together under the admission controller's existing lock.
-The 64-entry limit bounds task summaries and update events.
+The capacity setting also stores `policy` (default `automatic`) and
+`grade_limits`. The legacy environment override stays automatic-only. Apply the
+total, policy and grades together under the controller lock. A 64-entry limit
+bounds summaries and update events.
 
-The `execution_grade` profile and task field is an explicit, trimmed name of
-at most 64 Unicode characters without control characters. Empty is unconfigured.
-Omitted or null profile PATCH values retain the stored grade; an explicit empty
-string clears it. A nonempty task grade wins over the selected logical profile.
-Profile duplication and prepared execution snapshots preserve this classification.
+The `execution_grade` profile and task field is an explicit trimmed name of at
+most 64 Unicode characters without controls; empty is unconfigured. Omitted or
+null profile PATCH values retain the stored grade; empty clears it. A nonempty
+task grade wins over the selected logical profile. Profile copies and prepared
+execution snapshots preserve this classification.
 
 Admission persists `admitted_execution_grade` and its separate known bit.
 Active sessions retain their admitted grade across later profile/task edits.
@@ -60,12 +59,11 @@ maximum is valid. Unknown population and unconfigured grades have distinct
 refusal reasons; neither is treated as zero usage. Existing admitted work survives
 settings changes. Automatic-only policy preserves manual overrides.
 
-All-policy message turns check both capacity dimensions before warm dispatch
-or cold resume. Their tickets retain and persist the admitted grade. A nested
-resume uses that snapshot despite later profile or task edits. Count tickets,
-launch reservations, and admitted rows once per session under the same lock.
-A legacy ungraded ticket remains unknown until a counted row supplies its grade.
-Existing ownership survives settings changes; automatic-only overrides remain.
+All-policy message turns check both limits before warm dispatch or cold resume
+and retain the admitted grade on their tickets. A nested resume uses that
+snapshot after profile/task edits. Count tickets, launch reservations and rows
+once per session under the same lock. A legacy ungraded ticket remains unknown
+until a counted row supplies its grade.
 
 Explicit workflow starts capture their selected destination before grade
 admission. A lost promotion releases only that launch's reservation and readmits
@@ -79,7 +77,7 @@ retains stale/conflict feedback rather than claiming an unapplied change.
 
 | Component | Responsibility |
 | --- | --- |
-| `sessionCeilingController` | Counts persisted `STARTING`/`RUNNING` sessions and process-local reservations. It admits, refuses, confirms, and releases launches. |
+| `sessionCeilingController` | Counts task `STARTING`/`RUNNING` and Office `preparing`/`running` sessions with reservations. Preserves known task membership on Office read failure, but refuses new bounded work when the aggregate is unknown. |
 | Orchestrator launch seams | Pass the launch origin and complete replay payload to the controller. They consume a reservation only after launch success. |
 | `deferCeilingRefusal` | Merges the ceiling-owned keys into task `deferred_launch` with compare-and-set semantics. |
 | Ceiling sweep | Lists tasks with ceiling records, validates eligibility, and dispatches the stored launch kind. |
@@ -289,9 +287,11 @@ other message and launch requests.
 
 Extend `sessionCeilingController` with attempt-owned turn reservations under its
 existing mutex. Keep launch reservations and turn reservations separately owned.
-Population is the union of counted session IDs and both reservation sets.
-Nested admission for the same session must see either reservation without
-counting that session twice.
+Population unions task `STARTING`/`RUNNING` IDs and Office `preparing`/`running`
+IDs with both reservation sets, deduplicated by ID. Office uses a state-leading
+index to read IDs/profiles and loads grades only under the all policy. An
+unreadable optional source makes the aggregate unknown, but known task-session
+membership still permits handoff.
 
 A new turn ticket binds the task, session incarnation, and an attempt token.
 Reserve before cold resume, a counted-state claim, or provider input.
@@ -432,17 +432,16 @@ failed. A deferred detached relaunch leaves the automation run and its durable
 record for the sweep. Queue dispatch treats a seam-3 refusal as retryable so the
 original message remains in the queue.
 
-A replay returns its outcome together with the error and a short detail, so the
-warning for a preserved non-ceiling failure names the cause. Validation of the
-built agent or continue command (`validate agent command:` or
-`validate continue command:`) is a permanent failure. A later pass rebuilds the
-same command from the same profile, and each attempt leaves a failed session.
-The sweep drops that record with `ceiling_dropped_launch_invalid`. The lifecycle command producer emits a typed `BuiltCommandValidationError`,
-and consumers recognize it through `errors.As`, including resume, sanitizer,
-and cleanup wrappers. Display text alone never proves this failure. All seven
-replay kinds preserve the error until settlement; ensure and dynamic-relaunch
-paths classify it after their accepted/deferred/superseded guards. Other
-failures keep their retry.
+Replay logs the cause of a retained failure. All seven kinds preserve the
+typed `BuiltCommandValidationError` through wrappers for `errors.As`. Ensure
+and dynamic relaunch handle accepted, deferred, and superseded outcomes first.
+Retrying an invalid command leaves another failed session, so the sweep drops
+the record with `ceiling_dropped_launch_invalid`.
+
+A `start_created` replay can see a `CREATED` mismatch before it checks the
+workflow binding. Recovery can restore `CREATED`. Replay keeps the original
+payload and queue time while the binding is current or uncertain. A committed
+successor route supersedes the old binding and frees the queue slot.
 
 Entry validation distinguishes uncertainty from a dead end. `unavailable` keeps
 the record; it is reserved for failed step, transition, or task reads, which

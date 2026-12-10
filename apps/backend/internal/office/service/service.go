@@ -841,6 +841,10 @@ func (s *Service) CreateOfficeSubtaskAsAgent(
 
 // GetTaskWorkspaceID returns the workspace that owns a task for runtime scope validation.
 func (s *Service) GetTaskWorkspaceID(ctx context.Context, taskID string) (string, error) {
+	recipient, err := s.repo.AgentChatRecipient(ctx, taskID)
+	if err != nil || recipient != "" {
+		return "", err
+	}
 	return s.repo.GetTaskWorkspaceID(ctx, taskID)
 }
 

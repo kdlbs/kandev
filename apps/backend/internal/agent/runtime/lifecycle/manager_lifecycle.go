@@ -41,6 +41,7 @@ type recoveryOutcomeSummary struct {
 	notRetrackedAgent              int
 	notRetrackedTurnStatus         int
 	notRetrackedDuplicate          int
+	notRetrackedAgentStopped       int
 }
 
 func (s recoveryOutcomeSummary) notRetrackedCount() int {
@@ -55,7 +56,7 @@ func (s recoveryOutcomeSummary) knownNotRetrackedCount() int {
 	return s.notRetrackedNoMatchingInstance + s.notRetrackedEnumerationFailed +
 		s.notRetrackedDeadline + s.notRetrackedCanceled + s.notRetrackedTaskID +
 		s.notRetrackedEnvironment + s.notRetrackedAgent + s.notRetrackedTurnStatus +
-		s.notRetrackedDuplicate
+		s.notRetrackedDuplicate + s.notRetrackedAgentStopped
 }
 
 func (s recoveryOutcomeSummary) unknownNotRetrackedCount() int {
@@ -81,6 +82,7 @@ func (s recoveryOutcomeSummary) logFields() []zap.Field {
 		zap.Int("not_retracked_agent_identity", s.notRetrackedAgent),
 		zap.Int("not_retracked_turn_status", s.notRetrackedTurnStatus),
 		zap.Int("not_retracked_duplicate_execution", s.notRetrackedDuplicate),
+		zap.Int("not_retracked_agent_stopped", s.notRetrackedAgentStopped),
 		zap.Int("not_retracked_unknown", s.unknownNotRetrackedCount()),
 	}
 }
@@ -604,8 +606,12 @@ func (m *Manager) Start(ctx context.Context) error {
 		m.logger.Info("recovered executions", zap.Int("count", len(recovered)))
 	}
 	for _, record := range records {
-		if record == nil || !remoteRecoveryOutcomeProvesAbsence(record.Runtime, detailedOutcomes[record.SessionID]) ||
-			!remoteRecoveryNoMatchProvesStopped(record.Runtime) {
+		if record == nil {
+			continue
+		}
+		outcome := detailedOutcomes[record.SessionID]
+		if !remoteRecoveryOutcomeProvesAbsence(record.Runtime, outcome) ||
+			!remoteRecoveryOutcomeProvesStopped(record.Runtime, outcome) {
 			continue
 		}
 		if _, returned := recoveredSessions[record.SessionID]; returned || ctx.Err() != nil {
@@ -616,7 +622,7 @@ func (m *Manager) Start(ctx context.Context) error {
 			continue
 		}
 		absenceCtx, cancelAbsence := m.remoteAttemptContext(ctx)
-		settled, err := m.settleRemoteRecoveryAbsence(absenceCtx, pending, record, true, detailedOutcomes[record.SessionID])
+		settled, err := m.settleRemoteRecoveryAbsence(absenceCtx, pending, record, true, outcome)
 		if err != nil {
 			m.logger.Debug("confirmed remote absence remains guarded until its runtime row is repaired",
 				zap.String("session_id", record.SessionID), zap.Error(err))
@@ -680,6 +686,8 @@ func (m *Manager) Start(ctx context.Context) error {
 			recoveryOutcome.notRetrackedTurnStatus++
 		case "duplicate":
 			recoveryOutcome.notRetrackedDuplicate++
+		case string(RecoveryOutcomeAgentStopped):
+			recoveryOutcome.notRetrackedAgentStopped++
 		}
 	}
 

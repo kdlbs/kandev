@@ -22,6 +22,7 @@ var (
 	ErrMCPDeleteConfirmation       = errors.New("mcp server deletion requires confirmation")
 	ErrMCPRevisionConflict         = errors.New("mcp server definition revision conflict")
 	ErrMCPWorkspaceAccess          = errors.New("mcp workspace access denied")
+	ErrMCPManagementAccess         = errors.New("mcp configuration management denied")
 	ErrMCPDefinitionSelected       = errors.New("mcp server definition is selected")
 )
 
@@ -52,10 +53,12 @@ func (e *MCPRevisionConflictError) Unwrap() error { return ErrMCPRevisionConflic
 
 // CatalogService validates and persists MCP definitions without materializing them.
 type CatalogService struct {
-	automationUsage func(context.Context, string) (map[string]int, error)
-	repo            CatalogRepository
-	authorizer      WorkspaceAuthorizer
-	selectionRepo   SelectionRepository
+	automationUsage        func(context.Context, string) (map[string]int, error)
+	repo                   CatalogRepository
+	authorizer             WorkspaceAuthorizer
+	managementAuthorizer   WorkspaceAuthorizer
+	selectionRepo          SelectionRepository
+	secretBindingValidator func(context.Context, string, string) error
 }
 
 func NewCatalogService(repo CatalogRepository) *CatalogService {
@@ -100,9 +103,14 @@ func (s *CatalogService) Get(ctx context.Context, workspaceID, id string) (*MCPS
 }
 
 func (s *CatalogService) Create(ctx context.Context, input CreateDefinitionInput) (*MCPServerDefinition, error) {
+	if err := s.authorizeManagement(ctx, input.WorkspaceID); err != nil {
+		return nil, err
+	}
 	return s.createDefinition(ctx, input, false)
 }
 
+// createDefinition also serves the trusted startup importer, which preserves existing
+// access and imported references without granting caller-facing management authority.
 func (s *CatalogService) createDefinition(ctx context.Context, input CreateDefinitionInput, preserveLegacyCollision bool) (*MCPServerDefinition, error) {
 	if err := s.authorize(ctx, input.WorkspaceID); err != nil {
 		return nil, err
@@ -110,6 +118,11 @@ func (s *CatalogService) createDefinition(ctx context.Context, input CreateDefin
 	definition, err := newDefinition(input, preserveLegacyCollision)
 	if err != nil {
 		return nil, err
+	}
+	if !preserveLegacyCollision {
+		if err := s.validateChangedSecretBindings(ctx, nil, definition); err != nil {
+			return nil, err
+		}
 	}
 	if err := s.ensureRuntimeNameAvailable(ctx, definition.WorkspaceID, definition.NormalizedRuntimeName, ""); err != nil {
 		return nil, err
@@ -121,7 +134,7 @@ func (s *CatalogService) createDefinition(ctx context.Context, input CreateDefin
 }
 
 func (s *CatalogService) Update(ctx context.Context, input UpdateDefinitionInput) (*MCPServerDefinition, error) {
-	if err := s.authorize(ctx, input.WorkspaceID); err != nil {
+	if err := s.authorizeManagement(ctx, input.WorkspaceID); err != nil {
 		return nil, err
 	}
 	current, err := s.Get(ctx, input.WorkspaceID, input.ID)
@@ -133,6 +146,9 @@ func (s *CatalogService) Update(ctx context.Context, input UpdateDefinitionInput
 	}
 	candidate := applyDefinitionUpdate(current, input)
 	if err := validateDefinition(candidate, false); err != nil {
+		return nil, err
+	}
+	if err := s.validateChangedSecretBindings(ctx, current, candidate); err != nil {
 		return nil, err
 	}
 	if err := s.ensureRuntimeNameAvailable(ctx, candidate.WorkspaceID, candidate.NormalizedRuntimeName, candidate.ID); err != nil {
@@ -147,7 +163,7 @@ func (s *CatalogService) Update(ctx context.Context, input UpdateDefinitionInput
 // Delete requires the current revision and explicit confirmation of all selection impacts.
 // Automation references remain stored so later resolutions can report missing definitions.
 func (s *CatalogService) Delete(ctx context.Context, workspaceID, id string, expectedRevision int64, confirm bool) error {
-	if err := s.authorize(ctx, workspaceID); err != nil {
+	if err := s.authorizeManagement(ctx, workspaceID); err != nil {
 		return err
 	}
 	current, err := s.Get(ctx, workspaceID, id)
@@ -304,7 +320,7 @@ func validateDefinition(definition *MCPServerDefinition, preserveLegacyCollision
 	if err := validateConfiguration(definition); err != nil {
 		return err
 	}
-	return validateSecretBindings(definition.SecretBindings)
+	return validateDefinitionBindings(definition)
 }
 
 func validateNames(definition *MCPServerDefinition, preserveLegacyCollision bool) error {

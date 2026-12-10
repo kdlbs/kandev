@@ -15,6 +15,7 @@ type HTTPService interface {
 	Analyze(context.Context, Policy) (string, error)
 	Run(context.Context, int64) (string, error)
 	Cancel(context.Context, string) (Status, error)
+	CancelPreparation(context.Context, int64) (Status, error)
 }
 
 // Analyze starts a read-only estimate of every target with the draft windows,
@@ -102,6 +103,52 @@ func (s *Service) Cancel(ctx context.Context, id string) (Status, error) {
 	s.mu.Unlock()
 	s.notify()
 	return r.Status, nil
+}
+
+// CancelPreparation stops a pending or running backup choice. The saved target
+// switches remain in place, but the revision stays unarmed until a new choice
+// completes successfully.
+func (s *Service) CancelPreparation(ctx context.Context, revision int64) (Status, error) {
+	observed, err := s.interruptValidated(ctx, func(r *record) error {
+		return validatePreparationCancellation(r, revision)
+	})
+	if err != nil {
+		return Status{}, err
+	}
+	r, err := s.change(ctx, func(r *record, _ *sqlx.Tx) error {
+		if r.Policy.Revision != observed.Policy.Revision {
+			return errors.New("conflict")
+		}
+		if err := validatePreparationCancellation(r, revision); err != nil {
+			return err
+		}
+		if r.Operation != nil && r.Operation.Kind == choiceBackup && r.Operation.State == stateRunning {
+			finishOperation(r, stateCancelled, "", s.opts.Now())
+		}
+		clearApproval(r)
+		r.Preparation = Preparation{State: stateNone}
+		return nil
+	})
+	if err != nil {
+		return Status{}, err
+	}
+	s.notify()
+	return r.Status, nil
+}
+
+func validatePreparationCancellation(r *record, revision int64) error {
+	if r.Policy.Revision != revision {
+		return errors.New("conflict")
+	}
+	switch r.Preparation.State {
+	case statePending:
+		return nil
+	case stateRunning:
+		if r.Operation != nil && r.Operation.Kind == choiceBackup && r.Operation.State == stateRunning {
+			return nil
+		}
+	}
+	return errors.New("conflict")
 }
 
 func validateCancellation(r *record, id string) error {

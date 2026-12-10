@@ -171,7 +171,7 @@ type workflowStepAdmissionTaskCreator interface {
 
 // isOfficeRequest returns true if the request should create an office task.
 func isOfficeRequest(req *CreateTaskRequest) bool {
-	return req.ProjectID != "" ||
+	return req.OfficeDestination || req.ProjectID != "" ||
 		req.Origin == models.TaskOriginAgentCreated ||
 		req.Origin == models.TaskOriginRoutine ||
 		req.Origin == models.TaskOriginOnboarding
@@ -1970,7 +1970,7 @@ func parseRemoteRepositoryURL(raw, providerHint string) (provider, owner, name, 
 	}
 	host := strings.ToLower(parsed.Hostname())
 	originHost := strings.ToLower(parsed.Host)
-	parts := strings.Split(strings.Trim(strings.TrimSuffix(parsed.Path, ".git"), "/"), "/")
+	parts := strings.Split(strings.TrimSuffix(strings.Trim(parsed.Path, "/"), ".git"), "/")
 	switch host {
 	case publicGitHubHostname, legacyGitHubHostname:
 		return parseGitHubRemote(host, parts, sshStyle)
@@ -2258,7 +2258,7 @@ func (s *Service) updateTask(ctx context.Context, id string, req *UpdateTaskRequ
 	if err != nil {
 		return nil, err
 	}
-	if isPriorityOnlyTaskUpdate(req) {
+	if isPriorityOnlyTaskUpdate(req) && req.ExpectedWorkspaceID == "" && req.ExpectedUpdatedAt == nil {
 		updated, handled, err := s.tryUpdateTaskPriorityOnly(ctx, id, task, *req.Priority)
 		if handled {
 			return updated, err
@@ -2337,7 +2337,10 @@ func (s *Service) writeTaskUpdateFields(
 	admission *completion.Admission,
 ) (*models.TaskFieldUpdateResult, error) {
 	update := models.TaskFieldUpdate{
-		Title: req.Title, Description: req.Description, Priority: req.Priority, ExecutionGrade: req.ExecutionGrade,
+		OfficeEditScope:     req.OfficeEditScope,
+		ExpectedWorkspaceID: req.ExpectedWorkspaceID,
+		ExpectedUpdatedAt:   req.ExpectedUpdatedAt,
+		Title:               req.Title, Description: req.Description, Priority: req.Priority, ExecutionGrade: req.ExecutionGrade,
 		State: req.State, WorkflowStepID: req.WorkflowStepID, Position: req.Position,
 		ParentID: req.ParentID, Metadata: req.Metadata, FlagNote: req.FlagNote,
 	}
@@ -3203,6 +3206,9 @@ func (s *Service) deleteTaskWithReasonAndOptions(
 	task, err := s.tasks.GetTask(operationCtx, id)
 	if err != nil {
 		return err
+	}
+	if task.Origin == models.TaskOriginOfficeAgentChat {
+		return ErrForbidden
 	}
 	if task.Metadata[models.MetaKeyManagedRetained] == true {
 		request := managed.DeleteRequest{Identity: managedTaskIdentity(task), TaskCreatedAt: task.CreatedAt, ExpectedRevision: managed.Revision(task), OperationID: uuid.NewString(), PayloadDigest: uuid.NewString(), Ordinary: true}

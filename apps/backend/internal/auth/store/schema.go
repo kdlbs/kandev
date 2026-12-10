@@ -76,8 +76,24 @@ func (s *Store) initSchema() error {
 	); err != nil {
 		return fmt.Errorf("auth schema migration: %w", err)
 	}
+	if err := migrate.Apply(
+		"auth_external_agent_grants",
+		`CREATE TABLE IF NOT EXISTS auth_external_agent_grants (
+			token_id TEXT PRIMARY KEY NOT NULL,
+			workspace_mode TEXT NOT NULL,
+			access TEXT NOT NULL,
+			workspace_ids_json TEXT NOT NULL,
+			management_grants_json TEXT NOT NULL,
+			FOREIGN KEY (token_id) REFERENCES auth_api_tokens(id) ON DELETE CASCADE
+		)`,
+	); err != nil {
+		return fmt.Errorf("auth schema migration: %w", err)
+	}
 	if err := migrate.Err(); err != nil {
 		return fmt.Errorf("auth schema migration: %w", err)
+	}
+	if err := s.migrateInlineExternalAgentGrants(); err != nil {
+		return fmt.Errorf("auth external grant migration: %w", err)
 	}
 	return nil
 }

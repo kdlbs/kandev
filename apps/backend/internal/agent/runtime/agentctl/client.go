@@ -107,6 +107,12 @@ type Client struct {
 	// the most recent accepted prompt. It lets lifecycle reconcile a disconnect
 	// even when no terminal event reached the backend yet.
 	lastDeliverySubmissionID string
+
+	// promptCancelMu guards promptCancelCh, which is closed and replaced when
+	// Cancel is called so any in-flight prompt recovery retry aborts promptly
+	// without resubmitting a cancelled prompt.
+	promptCancelMu sync.Mutex
+	promptCancelCh chan struct{}
 }
 
 type updatesStreamDial struct {
@@ -419,6 +425,12 @@ func (c *Client) beginUpdatesStreamDial(ctx context.Context) (*updatesStreamDial
 	}
 
 	c.mu.Lock()
+	if exclusiveUpdatesDial(ctx) && (c.agentStreamConn != nil || c.updatesDial != nil) {
+		c.mu.Unlock()
+		dialCancel()
+		streamCancel()
+		return nil, nil, ErrUpdatesStreamAlreadyActive
+	}
 	c.updatesDialSequence++
 	attempt.sequence = c.updatesDialSequence
 	previous := c.takeUpdatesStreamDialLocked()
@@ -959,15 +971,20 @@ func (c *Client) configureAgentWithAuthPolicy(
 // validateConfigureResponse rejects transport and host-configured failures
 // without decoding into accepted agent state.
 func validateConfigureResponse(status int, body []byte) error {
+	var result struct {
+		Success   bool   `json:"success"`
+		Error     string `json:"error,omitempty"`
+		ErrorCode string `json:"error_code,omitempty"`
+	}
+	decodeErr := json.Unmarshal(body, &result)
+	if result.ErrorCode == types.AgentConfigureErrorCodeAgentRunning {
+		return fmt.Errorf("configure failed: %w: %s", ErrConfigureWhileRunning, result.Error)
+	}
 	if status < 200 || status >= 300 {
 		return fmt.Errorf("configure request failed with status %d: %s", status, string(body))
 	}
-	var result struct {
-		Success bool   `json:"success"`
-		Error   string `json:"error,omitempty"`
-	}
-	if err := json.Unmarshal(body, &result); err != nil {
-		return fmt.Errorf("failed to parse configure response (status %d, body: %s): %w", status, truncateBody(body), err)
+	if decodeErr != nil {
+		return fmt.Errorf("failed to parse configure response (status %d, body: %s): %w", status, truncateBody(body), decodeErr)
 	}
 	if !result.Success {
 		return fmt.Errorf("configure failed: %s", result.Error)
@@ -1119,7 +1136,19 @@ func (c *Client) StreamCanvasSource(ctx context.Context, root string) (io.ReadCl
 
 // Start starts the agent process and returns the full command that was executed.
 func (c *Client) Start(ctx context.Context) (string, error) {
-	return c.start(ctx, nil)
+	return c.start(ctx, nil, nil)
+}
+
+// StartWithCopilotAppToken delivers one Copilot App access token at the
+// authenticated start boundary. The token is not part of configuration.
+func (c *Client) StartWithCopilotAppToken(ctx context.Context, token string) (string, error) {
+	if token == "" {
+		return c.Start(ctx)
+	}
+	if err := c.RequireCapability(ctx, types.CopilotAppCredentialCapability); err != nil {
+		return "", err
+	}
+	return c.start(ctx, nil, &types.StartOptions{CopilotAppToken: token})
 }
 
 // StartWithManagedRuntimePreparation sends a generation-bound private
@@ -1131,7 +1160,23 @@ func (c *Client) StartWithManagedRuntimePreparation(
 	if err := c.RequireCapability(ctx, types.ManagedRuntimePrivatePreparationCapability); err != nil {
 		return "", err
 	}
-	return c.start(ctx, &directive)
+	return c.start(ctx, &directive, nil)
+}
+
+// StartWithManagedRuntimePreparationAndCopilotAppToken combines prepared
+// runtime recovery with one-shot Copilot App credential delivery.
+func (c *Client) StartWithManagedRuntimePreparationAndCopilotAppToken(
+	ctx context.Context,
+	directive types.ManagedRuntimePreparationDirective,
+	token string,
+) (string, error) {
+	if err := c.RequireCapability(ctx, types.ManagedRuntimePrivatePreparationCapability); err != nil {
+		return "", err
+	}
+	if err := c.RequireCapability(ctx, types.CopilotAppCredentialCapability); err != nil {
+		return "", err
+	}
+	return c.start(ctx, &directive, &types.StartOptions{CopilotAppToken: token})
 }
 
 // StartRejectedError reports that agentctl answered a start request without
@@ -1167,30 +1212,27 @@ func (e *AgentctlTransportError) Unwrap() error {
 	return e.Cause
 }
 
-func (c *Client) start(ctx context.Context, preparation *types.ManagedRuntimePreparationDirective) (string, error) {
+func (c *Client) start(
+	ctx context.Context,
+	preparation *types.ManagedRuntimePreparationDirective,
+	options *types.StartOptions,
+) (string, error) {
 	c.mu.Lock()
 	c.processGeneration = 0
 	c.mu.Unlock()
 	ctx, span := tracing.TraceHTTPRequest(ctx, "POST", "/api/v1/start", c.executionID)
 	defer span.End()
 
-	var body io.Reader
-	if preparation != nil {
-		encoded, err := json.Marshal(struct {
-			Preparation *types.ManagedRuntimePreparationDirective `json:"preparation"`
-		}{Preparation: preparation})
-		if err != nil {
-			tracing.TraceHTTPResponse(span, 0, err)
-			return "", fmt.Errorf("encode managed runtime preparation directive: %w", err)
-		}
-		body = bytes.NewReader(encoded)
+	body, err := encodeStartBody(preparation, options)
+	if err != nil {
+		tracing.TraceHTTPResponse(span, 0, err)
+		return "", err
 	}
 	req, err := http.NewRequestWithContext(ctx, "POST", c.baseURL+"/api/v1/start", body)
 	if err != nil {
 		tracing.TraceHTTPResponse(span, 0, err)
 		return "", err
 	}
-
 	httpClient := c.httpClient
 	if preparation != nil {
 		httpClient = c.longRunningHTTPClient
@@ -1204,60 +1246,95 @@ func (c *Client) start(ctx context.Context, preparation *types.ManagedRuntimePre
 		return "", &AgentctlTransportError{Cause: err}
 	}
 	defer func() { _ = resp.Body.Close() }()
-
 	respBody, err := readResponseBody(resp)
 	if err != nil {
 		tracing.TraceHTTPResponse(span, resp.StatusCode, err)
 		return "", fmt.Errorf("failed to read response body: %w", err)
 	}
-
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		var rejected struct {
-			Error string `json:"error"`
-		}
-		_ = json.Unmarshal(respBody, &rejected)
-		httpErr := &StartRejectedError{
-			StatusCode:    resp.StatusCode,
-			AgentctlError: rejected.Error,
-			message:       fmt.Sprintf("start request failed with status %d: %s", resp.StatusCode, string(respBody)),
-		}
-		tracing.TraceHTTPResponse(span, resp.StatusCode, httpErr)
-		return "", httpErr
-	}
-
-	var result struct {
-		Success           bool   `json:"success"`
-		Command           string `json:"command,omitempty"`
-		ProcessGeneration uint64 `json:"process_generation,omitempty"`
-		Error             string `json:"error,omitempty"`
-	}
-	if err := json.Unmarshal(respBody, &result); err != nil {
+	result, err := decodeStartResult(resp.StatusCode, respBody)
+	if err != nil {
 		tracing.TraceHTTPResponse(span, resp.StatusCode, err)
-		return "", fmt.Errorf("failed to parse start response (status %d, body: %s): %w", resp.StatusCode, truncateBody(respBody), err)
-	}
-	if !result.Success {
-		startErr := &StartRejectedError{
-			StatusCode:    resp.StatusCode,
-			AgentctlError: result.Error,
-			message:       "start failed: " + result.Error,
-		}
-		tracing.TraceHTTPResponse(span, resp.StatusCode, startErr)
-		return "", startErr
+		return "", err
 	}
 	c.mu.Lock()
 	c.processGeneration = result.ProcessGeneration
 	c.mu.Unlock()
-
 	tracing.TraceHTTPResponse(span, resp.StatusCode, nil)
 	return result.Command, nil
 }
 
+func encodeStartBody(
+	preparation *types.ManagedRuntimePreparationDirective,
+	options *types.StartOptions,
+) (io.Reader, error) {
+	if preparation == nil && options == nil {
+		return nil, nil
+	}
+	payload := struct {
+		Preparation     *types.ManagedRuntimePreparationDirective `json:"preparation,omitempty"`
+		CopilotAppToken string                                    `json:"copilot_app_token,omitempty"`
+	}{Preparation: preparation}
+	if options != nil {
+		payload.CopilotAppToken = options.CopilotAppToken
+	}
+	encoded, err := json.Marshal(payload)
+	if err != nil {
+		return nil, fmt.Errorf("encode start options: %w", err)
+	}
+	return bytes.NewReader(encoded), nil
+}
+
+type startResponse struct {
+	Success           bool   `json:"success"`
+	Command           string `json:"command,omitempty"`
+	ProcessGeneration uint64 `json:"process_generation,omitempty"`
+	Error             string `json:"error,omitempty"`
+}
+
+func decodeStartResult(status int, respBody []byte) (startResponse, error) {
+	if status < 200 || status >= 300 {
+		var rejected struct {
+			Error string `json:"error"`
+		}
+		_ = json.Unmarshal(respBody, &rejected)
+		return startResponse{}, &StartRejectedError{
+			StatusCode:    status,
+			AgentctlError: rejected.Error,
+			message:       fmt.Sprintf("start request failed with status %d: %s", status, string(respBody)),
+		}
+	}
+	var result startResponse
+	if err := json.Unmarshal(respBody, &result); err != nil {
+		return startResponse{}, fmt.Errorf(
+			"failed to parse start response (status %d, body: %s): %w",
+			status, truncateBody(respBody), err,
+		)
+	}
+	if !result.Success {
+		return startResponse{}, &StartRejectedError{
+			StatusCode:    status,
+			AgentctlError: result.Error,
+			message:       "start failed: " + result.Error,
+		}
+	}
+	return result, nil
+}
+
 // Stop stops the agent process
 func (c *Client) Stop(ctx context.Context) error {
-	ctx, span := tracing.TraceHTTPRequest(ctx, "POST", "/api/v1/stop", c.executionID)
+	return c.stopAgentEndpoint(ctx, "/api/v1/stop", "stop")
+}
+
+// StopAgentProcess stops only the agent subprocess and preserves workspace tools.
+func (c *Client) StopAgentProcess(ctx context.Context) error {
+	return c.stopAgentEndpoint(ctx, "/api/v1/agent/stop", "stop agent process")
+}
+
+func (c *Client) stopAgentEndpoint(ctx context.Context, path, operation string) error {
+	ctx, span := tracing.TraceHTTPRequest(ctx, "POST", path, c.executionID)
 	defer span.End()
 
-	req, err := http.NewRequestWithContext(ctx, "POST", c.baseURL+"/api/v1/stop", nil)
+	req, err := http.NewRequestWithContext(ctx, "POST", c.baseURL+path, nil)
 	if err != nil {
 		tracing.TraceHTTPResponse(span, 0, err)
 		return err
@@ -1277,7 +1354,7 @@ func (c *Client) Stop(ctx context.Context) error {
 	}
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		httpErr := fmt.Errorf("stop request failed with status %d: %s", resp.StatusCode, string(respBody))
+		httpErr := fmt.Errorf("%s request failed with status %d: %s", operation, resp.StatusCode, string(respBody))
 		tracing.TraceHTTPResponse(span, resp.StatusCode, httpErr)
 		return httpErr
 	}
@@ -1288,10 +1365,10 @@ func (c *Client) Stop(ctx context.Context) error {
 	}
 	if err := json.Unmarshal(respBody, &result); err != nil {
 		tracing.TraceHTTPResponse(span, resp.StatusCode, err)
-		return fmt.Errorf("failed to parse stop response (status %d, body: %s): %w", resp.StatusCode, truncateBody(respBody), err)
+		return fmt.Errorf("failed to parse %s response (status %d, body: %s): %w", operation, resp.StatusCode, truncateBody(respBody), err)
 	}
 	if !result.Success {
-		stopErr := fmt.Errorf("stop failed: %s", result.Error)
+		stopErr := fmt.Errorf("%s failed: %s", operation, result.Error)
 		tracing.TraceHTTPResponse(span, resp.StatusCode, stopErr)
 		return stopErr
 	}

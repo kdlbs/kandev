@@ -7,11 +7,14 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net/url"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
-	"regexp"
 	"strings"
+
+	"golang.org/x/net/html"
 )
 
 // appsDir is the apps/ workspace root relative to the working directory (apps/backend/).
@@ -224,19 +227,114 @@ func validateViteWebDist(webDistDir string) error {
 	return nil
 }
 
-var (
-	scriptTagPattern      = regexp.MustCompile(`(?is)<script\b[^>]*>`)
-	moduleTypeAttrPattern = regexp.MustCompile(`(?is)\btype\s*=\s*["']module["']`)
-	assetSrcAttrPattern   = regexp.MustCompile(`(?is)\bsrc\s*=\s*["']/assets/`)
-)
-
 func viteIndexHasEntrypoint(indexHTML string) bool {
-	for _, tag := range scriptTagPattern.FindAllString(indexHTML, -1) {
-		if moduleTypeAttrPattern.MatchString(tag) && assetSrcAttrPattern.MatchString(tag) {
-			return true
+	src, err := viteEntryModuleSrc(indexHTML)
+	if err != nil {
+		return false
+	}
+	_, err = parseViteAssetReference(src)
+	return err == nil
+}
+
+// viteEntryModuleSrc returns the src attribute of the first active module
+// script. Commented, templated, and noscript scripts are inert and ignored.
+func viteEntryModuleSrc(indexHTML string) (string, error) {
+	doc, err := html.Parse(strings.NewReader(indexHTML))
+	if err != nil {
+		return "", fmt.Errorf("parse preview HTML: %w", err)
+	}
+	src, ok := findActiveModuleSrc(doc)
+	if !ok {
+		return "", fmt.Errorf("no active vite module entry below /assets/")
+	}
+	return src, nil
+}
+
+func findActiveModuleSrc(node *html.Node) (string, bool) {
+	if node.Type == html.ElementNode {
+		switch strings.ToLower(node.Data) {
+		case "template", "noscript":
+			return "", false
+		case "script":
+			if node.Namespace == "" && isModuleScript(node) {
+				if src, ok := htmlAttribute(node, "src"); ok && src != "" {
+					return src, true
+				}
+			}
 		}
 	}
-	return false
+	for child := node.FirstChild; child != nil; child = child.NextSibling {
+		if src, ok := findActiveModuleSrc(child); ok {
+			return src, true
+		}
+	}
+	return "", false
+}
+
+func isModuleScript(node *html.Node) bool {
+	value, ok := htmlAttribute(node, "type")
+	return ok && strings.EqualFold(value, "module")
+}
+
+// activeBaseHref returns the first active base href, which changes how the
+// browser resolves the entry module.
+func activeBaseHref(indexHTML string) (string, bool, error) {
+	doc, err := html.Parse(strings.NewReader(indexHTML))
+	if err != nil {
+		return "", false, fmt.Errorf("parse preview HTML: %w", err)
+	}
+	href, ok := findActiveBaseHref(doc)
+	return href, ok, nil
+}
+
+func findActiveBaseHref(node *html.Node) (string, bool) {
+	if node.Type == html.ElementNode {
+		switch strings.ToLower(node.Data) {
+		case "template", "noscript":
+			return "", false
+		case "base":
+			if href, ok := htmlAttribute(node, "href"); ok {
+				return href, true
+			}
+		}
+	}
+	for child := node.FirstChild; child != nil; child = child.NextSibling {
+		if href, ok := findActiveBaseHref(child); ok {
+			return href, true
+		}
+	}
+	return "", false
+}
+
+func htmlAttribute(node *html.Node, name string) (string, bool) {
+	for _, attr := range node.Attr {
+		if strings.EqualFold(attr.Key, name) {
+			return attr.Val, true
+		}
+	}
+	return "", false
+}
+
+// parseViteAssetReference keeps the escaped asset reference and rejects any
+// reference outside /assets/ on the preview origin.
+func parseViteAssetReference(raw string) (*url.URL, error) {
+	ref, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return nil, fmt.Errorf("parse vite entry %q: %w", raw, err)
+	}
+	if ref.Scheme != "" || ref.Host != "" || ref.User != nil {
+		return nil, fmt.Errorf("vite entry %q must stay on the preview origin", raw)
+	}
+	if ref.Path == "" {
+		return nil, fmt.Errorf("vite entry %q has no path", raw)
+	}
+	cleaned := path.Clean(ref.Path)
+	if !strings.HasPrefix(cleaned, "/assets/") || cleaned != ref.Path {
+		return nil, fmt.Errorf("vite entry %q is outside /assets/", raw)
+	}
+	ref.Fragment = ""
+	ref.RawFragment = ""
+	return ref, nil
 }
 
 func addSymlinkToTar(tw *tar.Writer, name, target string) error {

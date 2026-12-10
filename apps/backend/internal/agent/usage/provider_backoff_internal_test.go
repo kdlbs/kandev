@@ -10,18 +10,21 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/kandev/kandev/internal/agent/credentials/hostusage"
 )
 
 func localUsageClient(t *testing.T, provider, endpoint string) ProviderUsageClient {
 	t.Helper()
 	if provider == "claude" {
-		c := NewClaudeUsageClientWithPath(writeClaudeCreds(t, t.TempDir(), futureExpiryMillis(), nil))
-		c.usageURL, c.refreshURL = endpoint, endpoint+"/refresh"
-		return c
+		return newTestClaudeClient(&fakeClaudeResolver{
+			credential: hostusage.ClaudeCredential{AccessToken: "live-token", Plan: "max"},
+		}, endpoint)
 	}
-	c := NewCodexUsageClientWithPath(writeCodexAuth(t, t.TempDir(), true))
-	c.usageURL, c.refreshURL = endpoint, endpoint+"/refresh"
-	return c
+	return newTestCodexClient(&fakeCodexResolver{
+		credential: hostusage.CodexCredential{AccessToken: "access-token", AccountID: "acct-123"},
+		refreshed:  hostusage.CodexCredential{AccessToken: "refreshed", AccountID: "acct-123"},
+	}, endpoint)
 }
 
 // @covers AC-COSTS-SUBSCRIPTION-USAGE-001.9
@@ -123,11 +126,10 @@ func TestProviderFetchUsageCancellationThroughService(t *testing.T) {
 }
 
 func TestCodexRefreshRetryReturnsFinalStatus(t *testing.T) {
-	var calls, refreshes atomic.Int32
+	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/refresh" {
-			refreshes.Add(1)
-			_, _ = w.Write([]byte(`{"access_token":"refreshed"}`))
+			t.Error("credential refresh escaped the host adapter")
 			return
 		}
 		if calls.Add(1) == 1 {
@@ -141,12 +143,15 @@ func TestCodexRefreshRetryReturnsFinalStatus(t *testing.T) {
 		w.WriteHeader(http.StatusTooManyRequests)
 	}))
 	defer srv.Close()
-	client := localUsageClient(t, "codex", srv.URL)
-	_, err := client.FetchUsage(t.Context())
+	resolver := &fakeCodexResolver{
+		credential: hostusage.CodexCredential{AccessToken: "access-token", AccountID: "acct-123"},
+		refreshed:  hostusage.CodexCredential{AccessToken: "refreshed", AccountID: "acct-123"},
+	}
+	_, err := newTestCodexClient(resolver, srv.URL).FetchUsage(t.Context())
 	var status statusCodeHint
 	var hint retryAfterHint
-	if !errors.As(err, &status) || status.StatusCode() != 429 || !errors.As(err, &hint) || hint.RetryAfter() != time.Minute || calls.Load() != 2 || refreshes.Load() != 1 {
-		t.Fatalf("final refreshed status lost: %v calls=%d refreshes=%d", err, calls.Load(), refreshes.Load())
+	if !errors.As(err, &status) || status.StatusCode() != 429 || !errors.As(err, &hint) || hint.RetryAfter() != time.Minute || calls.Load() != 2 || resolver.refreshCalls != 1 {
+		t.Fatalf("final refreshed status lost: %v calls=%d refreshes=%d", err, calls.Load(), resolver.refreshCalls)
 	}
 }
 
@@ -160,10 +165,13 @@ func TestClaudeUnauthorizedDoesNotRefreshValidToken(t *testing.T) {
 		w.WriteHeader(http.StatusUnauthorized)
 	}))
 	defer srv.Close()
-	_, err := localUsageClient(t, "claude", srv.URL).FetchUsage(t.Context())
+	resolver := &fakeClaudeResolver{
+		credential: hostusage.ClaudeCredential{AccessToken: "live-token", Plan: "max"},
+	}
+	_, err := newTestClaudeClient(resolver, srv.URL).FetchUsage(t.Context())
 	var status statusCodeHint
-	if !errors.As(err, &status) || status.StatusCode() != 401 || calls.Load() != 1 {
-		t.Fatalf("Claude 401 behavior changed: %v calls=%d", err, calls.Load())
+	if !errors.As(err, &status) || status.StatusCode() != 401 || calls.Load() != 1 || resolver.calls != 1 {
+		t.Fatalf("Claude 401 behavior changed: %v calls=%d resolves=%d", err, calls.Load(), resolver.calls)
 	}
 }
 

@@ -148,6 +148,54 @@ describe("office WS handler — workspace filter", () => {
   });
 });
 
+describe("office WS handler — task parent updates", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("maps an explicit parent change to the open Office task", () => {
+    const { store, patchTaskInStore } = makeStore(ACTIVE_WS);
+    const handlers = registerOfficeHandlers(store);
+    const handler = handlers[ACTION_TASK_UPDATED]!;
+
+    handler({
+      type: "notification",
+      action: ACTION_TASK_UPDATED,
+      payload: { workspace_id: ACTIVE_WS, task_id: "t-1", parent_id: "parent-2" },
+    } as Parameters<typeof handler>[0]);
+
+    expect(patchTaskInStore).toHaveBeenCalledWith("t-1", { parentId: "parent-2" });
+  });
+
+  it("clears the parent when the live update explicitly detaches the task", () => {
+    const { store, patchTaskInStore } = makeStore(ACTIVE_WS);
+    const handlers = registerOfficeHandlers(store);
+    const handler = handlers[ACTION_TASK_UPDATED]!;
+
+    handler({
+      type: "notification",
+      action: ACTION_TASK_UPDATED,
+      payload: { workspace_id: ACTIVE_WS, task_id: "t-1", parent_id: null },
+    } as Parameters<typeof handler>[0]);
+
+    expect(patchTaskInStore).toHaveBeenCalledWith("t-1", { parentId: undefined });
+  });
+
+  it("does not clear the parent when a partial update omits parent_id", () => {
+    const { store, patchTaskInStore } = makeStore(ACTIVE_WS);
+    const handlers = registerOfficeHandlers(store);
+    const handler = handlers[ACTION_TASK_UPDATED]!;
+
+    handler({
+      type: "notification",
+      action: ACTION_TASK_UPDATED,
+      payload: { workspace_id: ACTIVE_WS, task_id: "t-1", title: "Renamed" },
+    } as Parameters<typeof handler>[0]);
+
+    expect(patchTaskInStore).toHaveBeenCalledWith("t-1", { title: "Renamed" });
+  });
+});
+
 describe("office WS handler — task field updates", () => {
   beforeEach(() => {
     vi.clearAllMocks();

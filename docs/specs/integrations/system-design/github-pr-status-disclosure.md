@@ -33,28 +33,68 @@ was not available for inspection.
 | .1, .4 | Stable frame and scroll ownership |
 | .2, .3 | Header and asynchronous content |
 | .5, .6 | Pointer, keyboard, and mobile |
+| .7, .8 | Desktop height at opening |
 
 ## Stable frame and scroll ownership
 
 Use the existing Radix Popover and Drawer primitives. Do not modify their
 global defaults. Apply stable geometry explicitly to GitHub status surfaces.
 
-Desktop starts with a preferred outer height of 28rem, capped by the dynamic
-viewport and Radix's available-height constraint. Retain current widths:
-20rem for single-PR surfaces and 24rem for multi-PR surfaces.
-Use a width cap for narrow viewports. Height must be independent of result
-count from the first visible frame. Preserve collision handling at opening.
+Desktop caps the outer height at 28rem, bounded by the dynamic viewport and
+Radix's available-height constraint. The opening height is selected from the
+initial content as described below. Retain current widths: 20rem for single-PR
+surfaces and 24rem for multi-PR surfaces. Use a width cap for narrow
+viewports. Height must be independent of result count after the first visible
+frame. Preserve collision handling at opening.
 Viewport resizing may recompute geometry. Data updates must not do so.
 
 The hierarchy is an outer non-scrolling flex column, an optional fixed tab
-strip, a fixed PR header, one flexible scrolling details region, and a fixed
-refresh footer. Propagate `min-h-0` and flex sizing through the multi-PR
+strip, a fixed PR header, one flexible scrolling details region, a fixed merge
+action row, and a fixed refresh footer. `PRMergeButton` renders in the action
+row outside the scroll body. The row collapses when no merge action is
+available. When a merge action appears during an opening, the outer frame and
+Open PR position stay fixed and the details region shrinks to make room. Propagate `min-h-0` and flex sizing through the multi-PR
 tabpanel. Avoid a second scroll container at the PopoverContent level.
 The body uses `overflow-y-auto`, `overscroll-contain`, and a stable scrollbar
 gutter. Check small viewports where header and footer consume more space.
 
 Keep the same frame across PR tab selection. Each selected PR may reset its
 details scroll position. Retain existing selection and unlink rules.
+
+### Desktop height at opening
+
+This design sets the preferred height for desktop popovers. The frame still
+has a fixed height for the duration of a visible opening.
+
+Apply the sizing at the GitHub `PopoverContent` boundary in
+`PRStatusChipHoverCard`, `PRStatusChipMultiHoverCard`, `PRSingleButton`, and
+`PRMultiDesktopSurface`. Use the live `PRCIPopover` and, when present, the
+selector in `MultiPRCIPopover`. Keep the sizing state with the open frame so
+the selected PR can change without starting another measurement.
+
+Measure the initial content once before the popover becomes visible. Use the
+actual capped width and untransformed layout dimensions. Include the frame
+padding, selector, header, gaps, natural details height, and footer. Measure
+the details content inside the flexible scroll body to exclude its empty
+space. The existing feedback snapshot supplies already loaded check rows.
+For a cold opening, allow a minimum of 9rem for the details region
+so the loading rows and known status have room. A known authentication error
+can size from its reconnect content. Apply that reserve only while selecting
+the opening height; the scroll region must stay shrinkable inside short
+drawers and an already-pinned frame.
+
+Pin the resulting preferred height to that opening and retain the existing
+28rem, dynamic viewport, and Radix available-height caps. Use the current
+capped height if the frame cannot be measured at opening. Hold the size
+through refresh, PR selection, Automation expansion, and exit motion. The
+next opening can size from newly available content. Keep later status updates
+in the existing scroll region. Use the same `usePRCIPopover` resource and
+request timing for every state.
+
+Verify a sparse cached opening with the footer directly after the details,
+and a cold opening with replies delayed until after the first visible frame.
+Scroll to Automation and operate the original Open PR target after the body
+grows. Check both desktop entry points and the bounded multi-PR selector.
 
 ## Header and asynchronous content
 
@@ -147,3 +187,4 @@ target, internal scroll, safe-area containment, and no page overflow.
 - [Shared task summaries](../../ui/system-design/pr-task-status-summary.md)
 - [Feedback resource efficiency](../../ui/requirements/session-refresh-efficiency.md)
 - [Implementation plan](../../../plans/stable-pr-status-disclosure/plan.md)
+- [Compact desktop disclosure plan](../../../plans/compact-pr-status-disclosure/plan.md)

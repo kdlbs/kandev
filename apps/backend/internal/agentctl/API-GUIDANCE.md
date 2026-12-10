@@ -3,13 +3,19 @@
 agentctl exposes these route groups (see `server/api/`):
 - `/health`, `/info`, `/status`, `/runtime/storage` - Health, status, and the read-only executor filesystem advisory
 - `/instances/*` - Multi-instance management
-- `/processes/*` - Agent subprocess management (start/stop)
-- `/agent/configure`, `/agent/stream` - Agent configuration and event streaming
+- `/processes/*` - Workspace process management (start/stop)
+- `/agent/configure`, `/agent/stop`, `/agent/stream` - Agent configuration, agent-only stop, and event streaming
+- `/stop` - Full instance stop, including workspace tools
 - `/lsp/stream` - Task-host language-server stdio/WebSocket bridge
 - `/git/*` - Git operations (status, commit, push, pull, rebase, stage, create PR, etc.)
 - `/shell/*` - Shell session management
 - `/workspace/*` - File operations, search, tree
 - `/vscode/*` - VS Code integration proxy
+
+`POST /api/v1/agent/configure` returns HTTP 409 with
+`error_code: agent_running` when an agent process is active. The backend can
+then call `POST /api/v1/agent/stop` to stop that process while it keeps
+workspace tools running. `POST /api/v1/stop` keeps its full-instance behavior.
 
 The **control server** (`server/api/control_server.go`) is a separate router from
 the per-instance ones above, and it owns the agent-survival surface:
@@ -46,7 +52,7 @@ to the parent gitlink. The focused contract tests are in
 
 | Remote host | CLI | Notes |
 |-------------|-----|-------|
-| `github.com`, `*.github.com` | `gh pr create` | Requires `gh` on `PATH` (included in the Kandev Docker image). |
+| `github.com`, `*.github.com` | `gh pr create` | Resolves `gh` from the task PATH and uses task PATHEXT on Windows so the managed shim can use the repository-scoped lease. |
 | `gitlab.com`, configured self-managed host | `glab mr create` or REST v4 | `KANDEV_GITLAB_HOST` binds detection/auth to the workspace origin. `GITLAB_TOKEN` is used only for that exact host; the REST fallback resolves the project default branch and reuses an existing open source/target MR on retry. |
 | Other hosts | — | Returns an unsupported-remote error. Plugin-owned providers, such as Azure Repos through `kandev-plugin-azure-devops`, create pull requests through the plugin's `createChangeRequest` callback or agent tools, not agentctl. |
 

@@ -15,10 +15,12 @@ import (
 const (
 	defaultBusyTimeout = 5 * time.Second
 
-	// sqliteWriterDriverName is a writer-only driver whose connections apply
-	// the writer pragmas that have no DSN parameter. Callers still pass
-	// "sqlite3" to sqlx.NewDb, which takes the dialect from that argument.
+	// sqliteWriterDriverName and sqliteReaderDriverName are driver-only
+	// registrations whose connections apply connection-local pragmas that have
+	// no DSN parameter. Callers still pass "sqlite3" to sqlx.NewDb, which takes
+	// the dialect from that argument.
 	sqliteWriterDriverName = "sqlite3_kandev_writer"
+	sqliteReaderDriverName = "sqlite3_kandev_reader"
 
 	// journalSizeLimitSQL bounds the WAL file that remains after a WAL reset.
 	// A checkpoint rewrites the WAL in place without shrinking it, so without
@@ -27,10 +29,20 @@ const (
 	// room for a burst well over the ~4 MiB default autocheckpoint.
 	journalSizeLimitSQL = "PRAGMA journal_size_limit = 67108864"
 
+	// tempStoreMemorySQL keeps temporary tables and sort structures in memory
+	// instead of spilling them to disk. It is connection-local and resets on
+	// every new connection.
+	tempStoreMemorySQL = "PRAGMA temp_store = MEMORY"
+
+	// writerCacheSizeSQL and readerCacheSizeSQL bound the page cache in KiB
+	// (negative values). The writer owns 32 MiB; each reader owns 16 MiB.
+	writerCacheSizeSQL = "PRAGMA cache_size = -32768"
+	readerCacheSizeSQL = "PRAGMA cache_size = -16384"
+
 	// defaultSQLiteReaderConns is the number of concurrent read connections.
-	// SQLite WAL mode allows many readers alongside a single writer; 4 is a
+	// SQLite WAL mode allows many readers alongside a single writer; eight is a
 	// reasonable default for a desktop/server workload.
-	defaultSQLiteReaderConns = 4
+	defaultSQLiteReaderConns = 8
 
 	// maxSQLiteReaderConns bounds a configured reader pool so a mistaken
 	// setting cannot consume an unbounded number of file descriptors.
@@ -39,20 +51,37 @@ const (
 
 func init() {
 	sql.Register(sqliteWriterDriverName, &sqlite3.SQLiteDriver{ConnectHook: applyWriterPragmas})
+	sql.Register(sqliteReaderDriverName, &sqlite3.SQLiteDriver{ConnectHook: applyReaderPragmas})
 }
 
-// applyWriterPragmas runs on every new writer connection. journal_size_limit
-// is per-connection state and the pool can replace its connection at any time,
-// so it cannot be set once per handle. The standard driver.ExecerContext
-// interface keeps one code path for cgo and non-cgo builds: the non-cgo
-// go-sqlite3 stub does not implement it and cannot open a database anyway.
+// applyWriterPragmas runs on every new writer connection. All three pragmas
+// are per-connection state and the pool can replace its connection at any
+// time, so they cannot be set once per handle. The standard
+// driver.ExecerContext interface keeps one code path for cgo and non-cgo
+// builds: the non-cgo go-sqlite3 stub does not implement it and cannot open a
+// database anyway.
 func applyWriterPragmas(conn *sqlite3.SQLiteConn) error {
+	return execSQLitePragmas(conn, journalSizeLimitSQL, tempStoreMemorySQL, writerCacheSizeSQL)
+}
+
+// applyReaderPragmas runs on every new read-only connection. It deliberately
+// sets no WAL, journal_size_limit, or durability pragma: those remain writer
+// state, and readers keep SQLite's default journal_size_limit.
+func applyReaderPragmas(conn *sqlite3.SQLiteConn) error {
+	return execSQLitePragmas(conn, tempStoreMemorySQL, readerCacheSizeSQL)
+}
+
+func execSQLitePragmas(conn *sqlite3.SQLiteConn, statements ...string) error {
 	execer, ok := any(conn).(driver.ExecerContext)
 	if !ok {
 		return nil
 	}
-	_, err := execer.ExecContext(context.Background(), journalSizeLimitSQL, nil)
-	return err
+	for _, statement := range statements {
+		if _, err := execer.ExecContext(context.Background(), statement, nil); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // OpenSQLite opens a SQLite database configured for writes (single connection).
@@ -72,11 +101,14 @@ func OpenSQLite(dbPath string) (*sql.DB, error) {
 	// - synchronous=NORMAL: commits survive process termination. Power-loss
 	//   durability for journal release comes from db.DurabilityBarrier, which
 	//   commits on this connection with FULL before any journal release.
-	// - cache=shared: allow multiple connections to share a page cache.
 	// - txlock=immediate: acquire the writer before transaction predicate reads.
-	// journal_size_limit has no DSN parameter; applyWriterPragmas sets it.
+	// Shared-cache mode is deliberately disabled: this pool has one connection,
+	// so it cannot share a page cache with another connection of its own, and an
+	// unrelated active reader could otherwise observe a stale snapshot.
+	// journal_size_limit, temp_store, and cache_size have no DSN parameter;
+	// applyWriterPragmas sets them.
 	dsn := fmt.Sprintf(
-		"file:%s?_foreign_keys=on&_mode=rwc&_busy_timeout=%d&_journal_mode=WAL&_synchronous=NORMAL&_cache=shared&_txlock=immediate",
+		"file:%s?_foreign_keys=on&_mode=rwc&_busy_timeout=%d&_journal_mode=WAL&_synchronous=NORMAL&_txlock=immediate",
 		normalizedPath,
 		int(defaultBusyTimeout/time.Millisecond),
 	)
@@ -116,12 +148,13 @@ func OpenSQLiteReaderWithConns(dbPath string, readerConns int) (*sql.DB, error) 
 	// Do not enable SQLite shared-cache mode: an active reader in that cache
 	// can make a later reader observe its stale snapshot after a writer commits.
 	// WAL is persistent; synchronous is connection-local and only the writer commits.
+	// applyReaderPragmas sets connection-local temp_store and cache_size.
 	dsn := fmt.Sprintf(
 		"file:%s?_foreign_keys=on&mode=ro&_busy_timeout=%d",
 		normalizedPath,
 		int(defaultBusyTimeout/time.Millisecond),
 	)
-	db, err := sql.Open("sqlite3", dsn)
+	db, err := sql.Open(sqliteReaderDriverName, dsn)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open read-only database: %w", err)
 	}

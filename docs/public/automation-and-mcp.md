@@ -129,15 +129,31 @@ The form can save an empty agent or executor selection, but launch still needs a
 
 ### Automation credentials
 
-When an automation is enabled, **Save** checks that its known agent-profile, executor-profile, and repository secret references are readable by its creator. A failed check names the field and source, then keeps the draft in the editor. Turn **Enabled** off to save the draft while you repair access. Kandev checks the current references again before each launch, including scheduled and manual runs.
+When an automation is enabled, **Save** checks that its known agent-profile, executor-profile, repository, and selected MCP secret references are readable by its creator. A failed check names the field and source, then keeps the draft in the editor. Turn **Enabled** off to save the draft while you repair access. Kandev checks the current references again before each launch, including scheduled and manual runs.
 
 Credential choices apply to automation-history runs that create a new task, use fixed agent and executor profiles, and start from a manual or scheduled trigger. Task-based webhook and provider-event runs keep checking their existing references. Continued-task runs and managed-conversation delivery do not use these choice controls.
 
-For a supported secret-backed environment field on a shared agent or executor profile, the automation creator can choose one of their own Global secrets beside that field. This binding applies only to that automation and does not edit the shared profile. The resolved value is available to the agent and commands in the run environment. Portable exports omit personal bindings and import as disabled automations for review.
+For a supported secret-backed environment field on a shared agent or executor profile, the automation creator can choose one of their own Global secrets beside that field. This binding applies only to that automation and does not edit the shared profile. The resolved value is available to the agent and commands in the run environment. Portable exports omit personal bindings and import as disabled automations for review. This also applies when the profile default is an Org secret. Changing that default to a different secret ID invalidates the saved override until the creator explicitly repairs or removes it; rotating the same ID preserves it. Provider API-key and MCP fields gain no personal override option.
+
+Workspace-provided Agent and Executor inputs resolve through the automation's actual consuming workspace under its active saved creator. Eligible Shared or Org bindings need no new per-automation grant. This also works for repository-free tasks. For continued or reused tasks, Kandev checks the persisted task and session profiles, rather than replacing them with the creation defaults.
+
+If a profile input becomes workspace-provided while the automation retains a personal choice for that field, the sources conflict. The creator must explicitly remove the personal choice; neither source silently overrides the other. An unbound or unavailable effective input blocks the operation without a fallback. Rotation and rebinding apply at supported fresh resolution boundaries, and existing task exposure to an old secret remains subject to that secret's current policy. See [workspace-provided profile credentials](team-access.md#workspace-provided-profile-credentials).
 
 A personal Workspace secret already bound to a selected repository needs owner approval before an automation creator can use it. The current workspace owner can grant that exact secret at that repository field on one saved automation, if the owner also owns the secret. The approval applies to that automation's fixed creator; another automation needs its own grant. Revoking approval blocks future starts, retries, prompts, and runtime attachments. A process that already received the value keeps it until it stops. Portable exports omit grants. See [Team Access](team-access.md#what-stays-with-the-owner) and [Executor profiles](executors.md#automation-credential-bindings).
 
-A **Shared** secret needs no per-automation approval when the creator is eligible under its use policy. The editor shows that the field is available through the policy. Under **Workspace owner only**, a manager can grant it to one automation like a personal Workspace secret. When the creator is not eligible, the editor names the affected repository and key as unavailable, and a launch records one failed run. Use implies read access; see [Shared secrets](team-access.md#shared-secrets).
+A **Shared** secret in a repository or selected MCP needs no per-automation approval when the creator is eligible under its use policy. The editor shows that the field is available through the policy. Under **Workspace owner only**, a manager can grant an existing repository binding to one automation like a personal Workspace secret. MCP inputs have no per-automation grant in this release. When the creator is not eligible, the editor names the affected repository/key or MCP/input as unavailable, and a launch records one failed run. Use implies read access; see [Shared secrets](team-access.md#shared-secrets).
+
+An Org-backed reference needs no per-automation grant when the creator qualifies under its current policy. Repository grants do not authorize Org secrets. Unattended launches recheck the creator, tenant, and actual target workspace; see [Org secrets](team-access.md#org-secrets).
+
+### Shared credentials for workspace MCPs
+
+A workspace manager can bind a Shared or eligible Org secret directly to a remote MCP header or a local MCP environment input. Select the definition for the task, profile, or automation in its workspace. No repository is required to deliver that MCP credential. The creator still needs separately usable agent and executor credentials.
+
+An effective MCP binding that cannot resolve blocks startup or the requested reconfiguration. Kandev records Shared credential use before releasing its value; a storage failure also blocks delivery. This replaces the previous behavior of omitting a server with an unavailable personal credential. Existing successful personal references keep their IDs and ownership.
+
+Live changes apply only when the provider supports them. If a turn completes without an attributable caller for new credential delivery, the change waits for the next admitted prompt or supported process start. The next caller is checked before the update and prompt are sent. A failed update keeps the previous accepted setup. Role or policy restoration permits a subsequent explicit retry; it does not itself prove that a provider reloaded configuration.
+
+Use exposes the credential inside the task executor. Revocation blocks future delivery and prompt/shell admission, including after the MCP selection is removed. A running process retains values it already received; transcript access keeps its existing rules. See [Shared secrets](team-access.md#shared-secrets).
 
 ### What a firing produces
 
@@ -427,7 +443,7 @@ The same data is available directly over REST for scripting: `GET /api/v1/worksp
 
 Workspace MCP definitions are reusable, workspace-owned server configurations. Open **Settings > Workspaces > _workspace_ > MCP servers** to use the **Configured** and **Marketplace** views. This page manages MCP servers that Kandev delivers to agents. **External MCP** is separate and exposes Kandev's own MCP endpoint to outside clients.
 
-Add a custom definition as a remote endpoint, an exact-version managed npm package, or an existing executable. Bind secrets by workspace-secret reference. Saving a definition does not download, connect to, or start a server. Managed npm packages are materialized lazily in a Kandev-owned task-executor cache and do not change repository files or lockfiles.
+Add a custom definition as a remote endpoint, an exact-version managed npm package, or an existing executable. Bind credentials by personal, Shared, or eligible Org secret reference. Saving a definition does not download, connect to, or start a server. Managed npm packages are materialized lazily in a Kandev-owned task-executor cache and do not change repository files or lockfiles.
 
 After adding a custom or marketplace server, **Saved to _workspace_** confirms
 its name in **Configured**. Choose **Done** to leave it saved, or **Use in** to
@@ -1397,7 +1413,7 @@ External MCP exposes tools in these groups:
 - executors: list executors and profiles; create, update, or delete executor profiles;
 - saved prompts: list prompt summaries without content or read one prompt by its exact, case-sensitive name; create new prompts or update custom prompts that allow agent edits;
 - agent-accessible settings: search setting definitions, describe a field, list authorized resource targets, read saved values, and update declared values through one compact contract;
-- tasks: list, create, move, delete, archive, update task fields and state, and change task priority; list a task's sessions; read task conversation; discover or answer pending clarification questions; and discover or resolve live agent permission requests.
+- tasks: list, create, move, delete, archive, update task fields and state, and change task priority; list a task's sessions; read task conversation; send a user follow-up to an exact session, confirm its acceptance, and stop one observed turn; discover or answer pending clarification questions; and discover or resolve live agent permission requests.
 
 ### Set task priority through MCP
 
@@ -1662,7 +1678,36 @@ In external mode, `create_task_kandev` has no current task and does not accept t
 
 `create_task_kandev` accepts task titles up to 60 characters. Use a concise, few-word title and put the implementation context in `description`; longer titles are rejected as validation errors.
 
-External mode has no live Kandev session, so it does not expose `stop_task_kandev` or other task-scoped questions, plans, walkthroughs, sibling-session spawning, targeted session messages, branch operations, or step-completion signals. Some external tools can delete or materially reconfigure data; review the client's tool approvals.
+External mode has no live Kandev session, so it does not expose session-bound peer messaging (`message_task_kandev`), task-wide stop (`stop_task_kandev`), task-scoped questions, plans, walkthroughs, sibling-session spawning, branch operations, or step-completion signals. The external `send_task_message_kandev`, `get_task_message_status_kandev`, and `stop_task_session_kandev` tools act as the authenticated user instead. Some external tools can delete or materially reconfigure data; review the client's tool approvals.
+
+### Continue a task from an external client
+
+Both `/mcp` and the legacy `/mcp/sse` transport expose the same conversation tools.
+
+1. Call `list_task_sessions_kandev` with `task_id`. Each session includes `session_id` and `session_incarnation_id`. Keep both; they identify one session row even if its text ID is later reused.
+2. Optionally call `get_task_conversation_kandev` with `task_id`, `session_id`, and `include_active_turn: true`. The response includes `active_turn_id` only while that session has an active turn. Keep the `cursor` value for polling.
+3. Call `send_task_message_kandev` with `task_id`, `session_id`, `session_incarnation_id`, `content`, and a caller-generated UUID `client_message_id`.
+
+```json
+{
+  "task_id": "task-uuid",
+  "session_id": "session-uuid",
+  "session_incarnation_id": "incarnation-uuid",
+  "content": "Also add a regression test.",
+  "client_message_id": "11111111-2222-4333-8444-555555555555",
+  "delivery_mode": "queued"
+}
+```
+
+`delivery_mode` defaults to `queued`. A busy session keeps the message in its user queue and follows the session's normal Auto-run and capacity policy. An idle, promptable session with an empty queue may dispatch it immediately. To replace an observed turn, pass `delivery_mode: "interrupt"` and the `active_turn_id` as `expected_turn_id`; the follow-up is admitted first and remains queued if the turn changed or dispatch must wait.
+
+4. Poll `get_task_conversation_kandev` with `after` set to the previous `cursor` value to read the delivered user message and the reply.
+
+If a send response is lost, call `get_task_message_status_kandev` with the same task, session, incarnation, and `client_message_id`. `status: "accepted"` with a `queue_entry_id` confirms admission. `status: "not_found"` means this caller has no receipt for that identity. A receipt confirms acceptance, not provider delivery or a reply; only the transcript shows those. Retrying with the same `client_message_id` returns the original admission. Changing `content`, `delivery_mode`, or `expected_turn_id` under that ID returns `CONFLICT`.
+
+5. To stop one observed turn without sending a message, call `stop_task_session_kandev` with the same task, session, incarnation, and `expected_turn_id`. A stale turn or an overlapping cancellation returns `CONFLICT` and leaves a successor turn alone. A successful stop ends only that turn; the session stays available under its normal lifecycle.
+
+A client must rediscover the session and active turn after replacement. Use `list_task_sessions_kandev` and `get_task_conversation_kandev` before targeting a new incarnation or turn.
 
 </details>
 

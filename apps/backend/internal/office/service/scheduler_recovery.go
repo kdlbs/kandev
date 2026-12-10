@@ -48,6 +48,9 @@ func (h *OfficeRecoveryHandler) Tick(ctx context.Context) error {
 		return nil
 	}
 	h.scheduler.recoverUnstartedTasks(ctx, h.logger)
+	if err := h.scheduler.svc.replayChatHandoffs(ctx); err != nil && ctx.Err() == nil {
+		h.logger.Error("replay private chat handoffs", zap.Error(err))
+	}
 	if err := h.scheduler.svc.ReplayPendingDeferredAssignments(ctx); err != nil {
 		if ctx.Err() != nil {
 			return nil

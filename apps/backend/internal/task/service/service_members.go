@@ -290,8 +290,8 @@ func (s *Service) ProjectWorkspaceAccess(ctx context.Context, workspaces []*mode
 		memberRoles = roles
 	}
 
-	inherited, ok := s.inheritedRolesFor(ctx, subject.UserID, workspaces)
-	if !ok {
+	inherited, err := s.inheritedRolesFor(ctx, subject.UserID, workspaces)
+	if err != nil {
 		for _, workspace := range workspaces {
 			if workspace != nil {
 				projection.Decisions[workspace.ID] = authz.Denied()

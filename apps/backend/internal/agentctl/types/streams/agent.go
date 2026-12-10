@@ -141,6 +141,10 @@ const (
 )
 
 const (
+	AgentEventDataSynthetic                 = "synthetic"
+	AgentEventDataSyntheticReason           = "synthetic_reason"
+	SyntheticReasonAsyncTurnIdle            = "async_turn_idle"
+	SyntheticReasonScheduleWakeup           = "schedule_wakeup"
 	AgentEventDataCopilotInterruptionNotice = "copilot_interruption_notice"
 	CopilotInterruptionClarification        = "clarification"
 	CopilotInterruptionTool                 = "tool"
@@ -154,6 +158,18 @@ const (
 	AgentEventDataCopilotManagedPluginsWarningFirstAt = "copilot_managed_plugins_warning_first_at"
 	CopilotManagedPluginsWarningType                  = "managed_plugins"
 )
+
+// IsSyntheticAsyncTurnIdle reports whether event data marks a native idle
+// terminal emitted when an asynchronous output turn ended.
+func IsSyntheticAsyncTurnIdle(data any) bool {
+	values, ok := data.(map[string]any)
+	if !ok {
+		return false
+	}
+	synthetic, _ := values[AgentEventDataSynthetic].(bool)
+	reason, _ := values[AgentEventDataSyntheticReason].(string)
+	return synthetic && reason == SyntheticReasonAsyncTurnIdle
+}
 
 // CopilotInterruptionNoticeType returns the supported classification carried by
 // an assistant event, or an empty string when the marker is absent or invalid.

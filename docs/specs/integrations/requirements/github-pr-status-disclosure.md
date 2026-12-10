@@ -37,7 +37,9 @@ owns informational sidebar and card tooltips.
   updating indicator. Updates shall remain live without closing the disclosure.
 - **AC-INTEGRATIONS-GITHUB-PR-DISCLOSURE-001.4:** Long content shall use one
   vertical scroll region below the PR identity and action. All status details
-  and existing automation and merge controls shall remain reachable. The frame
+  and existing automation controls shall remain reachable. An available merge
+  action shall stay fully visible in a fixed area below the details region,
+  including when it becomes available during an opening. The frame
   shall fit the available viewport without horizontal page or details-body
   overflow. Phone PR tabs shall fit or wrap without horizontal scrolling.
   An overflowing PR selector shall stay bounded on short phones so that PR
@@ -53,6 +55,16 @@ owns informational sidebar and card tooltips.
   Its height shall remain stable during data updates. Phone and coarse-pointer
   PR actions shall have a target of at least 44 by 44 CSS pixels. Closing,
   safe-area spacing, and all existing PR capabilities shall remain available.
+- **AC-INTEGRATIONS-GITHUB-PR-DISCLOSURE-001.7:** When status details are
+  available at opening, the desktop disclosure shall fit the selected PR's
+  visible content up to the viewport and height limits. When every row fits,
+  the refresh footer shall follow the final row with the standard section gap.
+  Automation shall open on request from its collapsed summary row.
+- **AC-INTEGRATIONS-GITHUB-PR-DISCLOSURE-001.8:** The desktop disclosure shall
+  open with a compact loading area when detailed status is unavailable. Within
+  an opening, later details, tab selection, and Automation expansion shall use
+  the same frame and Open PR position. Overflowing details shall remain
+  reachable by scrolling. Each new opening shall size from the available content.
 
 ## Out of scope
 
@@ -64,3 +76,4 @@ owns informational sidebar and card tooltips.
 
 - [System design](../system-design/github-pr-status-disclosure.md)
 - [Implementation plan](../../../plans/stable-pr-status-disclosure/plan.md)
+- [Compact desktop disclosure plan](../../../plans/compact-pr-status-disclosure/plan.md)

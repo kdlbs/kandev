@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 
@@ -19,6 +20,8 @@ type committingBackgroundWorkObserver struct {
 	mu       sync.Mutex
 	observed []streams.WorkloadRunObservation
 	commit   streams.WorkloadRunObservation
+	changed  bool
+	err      error
 }
 
 func (o *committingBackgroundWorkObserver) RecordBackgroundWorkloadObservation(
@@ -44,14 +47,17 @@ func (o *committingBackgroundWorkObserver) RecordBackgroundWorkloadObservationWi
 	_ context.Context,
 	obs streams.WorkloadRunObservation,
 	_, _ string,
-) (streams.WorkloadRunObservation, error) {
+) (streams.WorkloadRunObservation, bool, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.observed = append(o.observed, obs)
+	if o.err != nil {
+		return streams.WorkloadRunObservation{}, false, o.err
+	}
 	committed := o.commit
 	committed.SessionID = obs.SessionID
 	committed.WorkID = obs.WorkID
-	return committed, nil
+	return committed, o.changed, nil
 }
 
 // TestBackgroundWorkPublicationCarriesCommittedProjection pins the publisher
@@ -62,6 +68,7 @@ func TestBackgroundWorkPublicationCarriesCommittedProjection(t *testing.T) {
 	log := testLogger()
 	bus := eventbus.NewMemoryEventBus(log)
 	observer := &committingBackgroundWorkObserver{
+		changed: true,
 		commit: streams.WorkloadRunObservation{
 			State:    streams.RunStateFailed,
 			Revision: 7,
@@ -114,6 +121,82 @@ func TestBackgroundWorkPublicationCarriesCommittedProjection(t *testing.T) {
 	require.Equal(t, "snapshot", published.Capabilities.Output,
 		"adapter-declared capabilities are not persisted and must travel with the frame")
 	require.Len(t, observer.observed, 1)
+
+	// An equal cleanup observation commits no change and must not publish a
+	// duplicate WebSocket event.
+	publications := 0
+	_, err = bus.Subscribe(
+		events.BuildBackgroundWorkUpdatedSubject(sessionID),
+		func(_ context.Context, _ *eventbus.Event) error {
+			publications++
+			return nil
+		},
+	)
+	require.NoError(t, err)
+	observer.mu.Lock()
+	observer.changed = false
+	observer.mu.Unlock()
+	svc.handleAgentStreamEvent(context.Background(), &lifecycle.AgentStreamEventPayload{
+		TaskID:    "task-committed",
+		SessionID: sessionID,
+		Data: &lifecycle.AgentStreamEventData{
+			Type:           streams.EventTypeBackgroundWorkUpdated,
+			BackgroundWork: &incoming,
+		},
+	})
+	require.Len(t, observer.observed, 2)
+	require.Zero(t, publications, "an unchanged cleanup must not republish")
+
+	// A failed paired write must not broadcast a state that never persisted.
+	observer.mu.Lock()
+	observer.err = errors.New("injected pair rollback")
+	observer.changed = true
+	observer.mu.Unlock()
+	svc.handleAgentStreamEvent(context.Background(), &lifecycle.AgentStreamEventPayload{
+		TaskID:    "task-committed",
+		SessionID: sessionID,
+		Data: &lifecycle.AgentStreamEventData{
+			Type:           streams.EventTypeBackgroundWorkUpdated,
+			BackgroundWork: &incoming,
+		},
+	})
+	require.Len(t, observer.observed, 3)
+	require.Zero(t, publications, "a rolled-back write must not publish")
+
+	// A launch replay publishes the committed capabilities, not the
+	// inspection-only declaration carried by the launch frame.
+	observer.mu.Lock()
+	observer.err = nil
+	observer.changed = true
+	observer.commit = streams.WorkloadRunObservation{
+		State:    streams.RunStateRunning,
+		Revision: 8,
+		Capabilities: streams.WorkloadCapabilities{
+			Discovery: "snapshot",
+			Output:    "stream",
+			Actions: map[streams.WorkloadActionKind]streams.ActionCapability{
+				streams.WorkloadActionStop: {Supported: true, Available: true},
+			},
+		},
+	}
+	observer.mu.Unlock()
+	launchReplay := incoming
+	launchReplay.State = streams.RunStateRunning
+	launchReplay.LaunchOnly = true
+	launchReplay.Capabilities = streams.InspectionOnlyWorkloadCapabilities()
+	svc.handleAgentStreamEvent(context.Background(), &lifecycle.AgentStreamEventPayload{
+		TaskID:    "task-committed",
+		SessionID: sessionID,
+		Data: &lifecycle.AgentStreamEventData{
+			Type:           streams.EventTypeBackgroundWorkUpdated,
+			BackgroundWork: &launchReplay,
+		},
+	})
+	require.EqualValues(t, 1, publications)
+	require.NotNil(t, published)
+	require.EqualValues(t, 8, published.Revision)
+	require.Equal(t, "stream", published.Capabilities.Output)
+	require.True(t, published.Capabilities.Actions[streams.WorkloadActionStop].Available)
 }
 
 func exitCodePtr(code int) *int { return &code }

@@ -859,15 +859,16 @@ type Service struct {
 
 	// Task event publisher for emitting task.updated events.
 	// Task service owns the rich payload; orchestrator delegates.
-	taskEvents                  TaskEventPublisher
-	feederPulls                 FeederPullReconciler
-	backgroundWorkObserver      BackgroundWorkObserver
-	backgroundWorkSettleMu      sync.Mutex
-	backgroundWorkSettleCtx     context.Context
-	backgroundWorkSettleCancel  context.CancelFunc
-	backgroundWorkSettleStopped bool
-	backgroundWorkSettleWorkers *sync.WaitGroup
-	backgroundWorkSettleDrain   chan struct{}
+	taskEvents                   TaskEventPublisher
+	feederPulls                  FeederPullReconciler
+	backgroundWorkObserver       BackgroundWorkObserver
+	deferredBackgroundWorkRepair sync.Map
+	backgroundWorkSettleMu       sync.Mutex
+	backgroundWorkSettleCtx      context.Context
+	backgroundWorkSettleCancel   context.CancelFunc
+	backgroundWorkSettleStopped  bool
+	backgroundWorkSettleWorkers  *sync.WaitGroup
+	backgroundWorkSettleDrain    chan struct{}
 
 	// launchAttachmentClaimer binds staged descriptors before any launch intent
 	// can dispatch them to the runtime. Inline attachments need no claim.
@@ -1082,6 +1083,10 @@ type Service struct {
 	// onProcessOnEnterComplete is a package-test hook for synchronizing with
 	// applyEngineTransition's asynchronous processOnEnter goroutine.
 	onProcessOnEnterComplete func()
+	// beforeNativeAsyncStepCompletionEvaluation is a package-test hook that
+	// runs after asynchronous completion qualification and before the engine
+	// reloads the task.
+	beforeNativeAsyncStepCompletionEvaluation func()
 	// queuedMoveExitStart and queuedMoveExitComplete are package-test hooks
 	// for the durable source-exit barrier.
 	onQueuedMoveExitStart             func()

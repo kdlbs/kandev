@@ -50,7 +50,9 @@ function validateRelease(release, tag) {
     throw new Error("invalid existing release identity or metadata");
   }
 }
-async function verifySource({ tag, commit, root, run }) {
+async function verifySource({ tag, commit, root, run = execute }) {
+  if (!/^v\d+\.\d+\.\d+$/.test(tag) || !/^[a-f0-9]{40}$/.test(commit))
+    throw new Error("invalid release source");
   const options = { cwd: root, encoding: "utf8" };
   const peeled = (
     await run("git", ["rev-parse", `${tag}^{commit}`], options)
@@ -290,6 +292,7 @@ async function verifyRuntimeArchives({
       !name.startsWith("kandev-") ||
       name.startsWith("kandev-desktop-") ||
       name.startsWith("kandev-browser-demo") ||
+      name.startsWith("kandev-external-") ||
       !(name.endsWith(".tar.gz") || name.endsWith(".zip"))
     )
       continue;
@@ -492,6 +495,12 @@ async function main() {
     console.log(
       JSON.stringify({ reuse: result.reuse, release_id: result.release?.id }),
     );
+  } else if (positionals[0] === "verify-source") {
+    await verifySource({
+      tag: values.tag,
+      commit: values.commit,
+      root: process.cwd(),
+    });
   } else if (positionals[0] === "verify") {
     const { release, tag, commit, reuse } = JSON.parse(
       await readFile(values["release-json"], "utf8"),
@@ -518,7 +527,7 @@ async function main() {
         }),
       ),
     );
-  } else throw new Error("expected inspect or verify");
+  } else throw new Error("expected inspect, verify-source, or verify");
 }
 if (
   process.argv[1] &&

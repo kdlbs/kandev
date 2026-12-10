@@ -23,7 +23,7 @@ func PreferAgentProviderLiterals(definitions []Definition, providerKeys map[stri
 		}
 		for _, index := range indexes {
 			definition := definitions[index]
-			if definition.Origin == OriginExecutorProfile && definition.SecretID == "" {
+			if definition.Origin == OriginExecutorProfile && !definition.IsSecret() {
 				drop[index] = struct{}{}
 			}
 		}
@@ -45,13 +45,13 @@ func hasAgentLiteralForProviderPrecedence(definitions []Definition, indexes []in
 	hasAgentLiteral := false
 	for _, index := range indexes {
 		definition := definitions[index]
-		if definition.Origin == OriginExecutorProfile && definition.SecretID != "" {
+		if definition.Origin == OriginExecutorProfile && definition.IsSecret() {
 			// A secret-backed executor binding must reach the veto rather
 			// than disappear behind an agent literal.
 			return false
 		}
 		if definition.Origin == OriginAgentProfile {
-			if definition.SecretID != "" {
+			if definition.IsSecret() {
 				return false
 			}
 			hasAgentLiteral = true
