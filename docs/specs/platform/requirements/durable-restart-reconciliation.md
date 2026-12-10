@@ -42,14 +42,15 @@ inconsistent delivery records do not strand their saved conversations.
   checks pass. A formerly active session shall then show that it needs
   Resume. Settlement shall leave the agent stopped and preserve queued work.
   For a failed Remote Docker or plugin session without a delivery source,
-  recovery may release its startup guard only after the exact authenticated
-  agentctl association proves the recorded agent is stopped. A failed
-  tokenless Remote Docker session may also release its guard when the executor
-  definitively proves that the exact recorded container exited during the
-  outage. Keep the session failed for ordinary Resume. A running or unknown
-  agent, a missing agentctl instance inside a still-running container, or
-  ambiguous container evidence does not provide this proof. Plugin sessions
-  still require the authenticated stopped association.
+  an exact authenticated stopped agentctl association can release the startup
+  guard. A failed tokenless Remote Docker session can also release its guard
+  when the executor proves that the exact recorded container exited during the
+  outage. If the recorded plugin provider confirms settled suspension of the
+  exact retained environment, recovery can mark its runtime stopped. This
+  applies to sessions outside `STARTING` and `RUNNING` with no delivery source.
+  These dispositions preserve the workspace and session state. A running or
+  unknown agent, a missing agentctl instance inside a running container, and
+  ambiguous provider evidence keep the guard.
 - **AC-PLATFORM-DURABLE-RESTART-RECONCILIATION-001.7:** When the startup recovery
   guard refuses manual Resume with a retryable result, Kandev shall report the
   temporary block. Kandev shall preserve the session and task state, open turns,

@@ -1413,12 +1413,19 @@ func registerRoutes(p routeParams) {
 		c.JSON(http.StatusOK, p.features)
 	})
 	p.router.GET("/api/v1/app-state", func(c *gin.Context) {
+		taskSummary, ok := parseBootTaskSummaryView(c)
+		if !ok {
+			return
+		}
+		c.Header("Cache-Control", "no-store, no-transform")
 		routePath := c.Query("path")
 		if routePath == "" {
 			routePath = c.Request.URL.Path
 		}
 		route := webapp.ClassifyRoute(routePath)
-		payload := bootPayload(c.Request.Context(), c.Request, p, route)
+		payload := bootPayload(c.Request.Context(), c.Request, p, route, webapp.BootPayloadOptions{
+			TaskSummary: taskSummary,
+		})
 		c.JSON(http.StatusOK, payload)
 	})
 	if p.webInternalURL == "" {
@@ -1459,6 +1466,25 @@ func registerRoutes(p routeParams) {
 			})
 			p.log.Info("Web dev handler enabled", zap.String("target", p.webInternalURL))
 		}
+	}
+}
+
+func resolveBootPayloadOptions(options []webapp.BootPayloadOptions) webapp.BootPayloadOptions {
+	if len(options) == 0 {
+		return webapp.BootPayloadOptions{}
+	}
+	return options[0]
+}
+
+func parseBootTaskSummaryView(c *gin.Context) (bool, bool) {
+	switch c.Query("view") {
+	case "", "full":
+		return false, true
+	case "summary":
+		return true, true
+	default:
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid view"})
+		return false, false
 	}
 }
 
@@ -1545,8 +1571,8 @@ func newWebDevHandler(p routeParams) (*webapp.DevHandler, error) {
 
 func webAppHandlerOptions(p routeParams) []webapp.HandlerOption {
 	return []webapp.HandlerOption{
-		webapp.WithPayloadBuilder(func(req *http.Request, route webapp.RouteClassification) webapp.BootPayload {
-			return bootPayload(req.Context(), req, p, route)
+		webapp.WithPayloadBuilder(func(req *http.Request, route webapp.RouteClassification, opts webapp.BootPayloadOptions) webapp.BootPayload {
+			return bootPayload(req.Context(), req, p, route, opts)
 		}),
 	}
 }
@@ -1571,11 +1597,18 @@ func webRuntimeConfig(debug bool, titlePrefix string, req *http.Request) webapp.
 	}
 }
 
-func bootPayload(ctx context.Context, req *http.Request, p routeParams, route webapp.RouteClassification) webapp.BootPayload {
-	initialState := bootInitialState(ctx, req, p, route)
-	routeData := bootRouteData(ctx, req, p, route)
+func bootPayload(
+	ctx context.Context,
+	req *http.Request,
+	p routeParams,
+	route webapp.RouteClassification,
+	options ...webapp.BootPayloadOptions,
+) webapp.BootPayload {
+	opts := resolveBootPayloadOptions(options)
+	initialState := bootInitialState(ctx, req, p, route, opts)
+	routeData := bootRouteData(ctx, req, p, route, opts)
 	if route.Route == webapp.RouteTaskDetail && routeData == nil && canLoadTaskDetailFallback(req, p.authSvc) {
-		bootStateBuilder{p: p}.addHomeKanbanRouteState(ctx, req, initialState)
+		bootStateBuilder{p: p, taskSummary: opts.TaskSummary}.addHomeKanbanRouteState(ctx, req, initialState)
 	}
 	runtime := webRuntimeConfig(p.devMode, p.webTitlePrefix, req)
 	if p.systemSvc != nil && p.systemSvc.Info != nil {

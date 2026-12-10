@@ -1015,6 +1015,8 @@
   "loadingConversation": "Loading conversation...",
   "updatingConversation": "Updating conversation…",
   "loadingDependencies": "Loading dependencies...",
+  "loadingFullTaskDetails": "Loading full task details...",
+  "failedToLoadFullTaskDetails": "Could not load full task details.",
   "loadingEditor": "Loading editor...",
   "loadingFile": "Loading file...",
   "loadingFiles": "Loading files...",

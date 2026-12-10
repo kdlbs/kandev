@@ -988,6 +988,8 @@
   "loadingConversation": "대화 불러오는 중...",
   "updatingConversation": "대화 업데이트 중…",
   "loadingDependencies": "종속성 불러오는 중...",
+  "loadingFullTaskDetails": "작업 전체 세부 정보를 불러오는 중...",
+  "failedToLoadFullTaskDetails": "작업 전체 세부 정보를 불러오지 못했습니다.",
   "loadingEditor": "편집기 불러오는 중...",
   "loadingFile": "파일 불러오는 중...",
   "loadingFiles": "파일 불러오는 중...",

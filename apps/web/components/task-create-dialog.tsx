@@ -12,6 +12,8 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { Dialog, DialogContent, DialogHeader, DialogFooter } from "@kandev/ui/dialog";
+import { Button } from "@kandev/ui/button";
+import { IconAlertTriangle, IconLoader2 } from "@tabler/icons-react";
 import type { TaskCreateLastUsedState } from "@/lib/state/slices/settings/types";
 import {
   isNativeSubmitDisabled,
@@ -69,6 +71,7 @@ function CreateModeBody(props: DialogFormBodyProps) {
     autoTitle,
     isEditMode,
     isTaskStarted,
+    editCanonicalReady,
     workspaceId,
     onJiraImport,
     onLinearImport,
@@ -127,6 +130,7 @@ function CreateModeBody(props: DialogFormBodyProps) {
         isSessionMode={false}
         promptReferencesEnabled={isCreateMode}
         isTaskStarted={isTaskStarted}
+        descriptionDisabled={isEditMode && editCanonicalReady === false}
         initialDescription={props.initialDescription}
         fs={fs}
         onPendingAttachmentUploadsChange={fs.setHasPendingAttachmentUploads}
@@ -374,6 +378,45 @@ function useTaskCreateDialogQueuedSettingsCloseReset(
   }, [open, preserveRef, resetHandledRef, reset]);
 }
 
+function TaskEditHydrationNotice({
+  status,
+  onRetry,
+}: {
+  status: ReturnType<typeof useTaskCreateDialogSetup>["editHydration"]["status"];
+  onRetry: () => void;
+}) {
+  const { t } = useTranslation();
+  if (status !== "loading" && status !== "error") return null;
+  const failed = status === "error";
+  return (
+    <div
+      className="flex min-h-11 items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground"
+      data-testid={failed ? "edit-task-hydration-error" : "edit-task-hydration-loading"}
+      role={failed ? "alert" : "status"}
+    >
+      {failed ? (
+        <IconAlertTriangle className="h-4 w-4 shrink-0 text-amber-500" />
+      ) : (
+        <IconLoader2 className="h-4 w-4 shrink-0 animate-spin" />
+      )}
+      <span className="flex-1">
+        {failed ? t("task:failedToLoadFullTaskDetails") : t("task:loadingFullTaskDetails")}
+      </span>
+      {failed && (
+        <Button
+          type="button"
+          variant="outline"
+          className="min-h-11 cursor-pointer"
+          onClick={onRetry}
+          data-testid="edit-task-hydration-retry"
+        >
+          {t("task:retry")}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 function TaskCreateFooterSlot({
   setup,
   props,
@@ -446,6 +489,7 @@ function useEditPropsWithManualStart(props: TaskCreateDialogProps): TaskCreateDi
   };
 }
 
+// eslint-disable-next-line max-lines-per-function -- the dialog content composes its header, form, footer, and recovery surfaces.
 function TaskCreateDialogContent(inputProps: TaskCreateDialogProps) {
   const props = useEditPropsWithManualStart(inputProps);
   const { t } = useTranslation("chat");
@@ -523,6 +567,12 @@ function TaskCreateDialogContent(inputProps: TaskCreateDialogProps) {
                 initialTitle={props.initialValues?.title}
               />
             </DialogHeader>
+            {setup.isEditMode && (
+              <TaskEditHydrationNotice
+                status={setup.editHydration.status}
+                onRetry={setup.editHydration.retry}
+              />
+            )}
             <form
               onSubmit={guardedHandleSubmit}
               className="flex min-w-0 flex-col gap-4 overflow-hidden"

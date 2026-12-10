@@ -318,7 +318,9 @@ export class SidebarTaskPageCache {
       state.finishTaskOverviewRead(
         request.readId,
         raw.entries.flatMap((entry) =>
-          entry.task && admittedIds.has(entry.task.id) ? [toKanbanTask(entry.task)] : [],
+          entry.task && admittedIds.has(entry.task.id)
+            ? [toKanbanTask(entry.task, { defaultProjection: "full" })]
+            : [],
         ),
       );
       page = { ...reconciled.page, provisional: reconciled.provisional || epoch !== this.epoch };
