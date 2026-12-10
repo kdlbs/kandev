@@ -668,16 +668,15 @@
         HTML_INTEGRATION_POINTS: { foreignobject: true },
       });
       const diagrams = Array.from(document.querySelectorAll('pre.mermaid-src'), (pre) => {
-        const figure = pre.closest('#architecture');
         const host = document.createElement('div');
         host.className = 'mermaid-host';
         const source = pre.textContent;
-        pre.replaceWith(host);
-        return { source, host, figure };
+        pre.after(host);
+        return { source, host, pre };
       });
       if (!diagrams.length) return;
 
-      const renderDiagram = async ({ source, host, figure }, id) => {
+      const renderDiagram = async ({ source, host, pre }, id) => {
         try {
           const { svg } = await mermaid.render(id, source);
           host.innerHTML = sanitizeSvg(svg);
@@ -689,11 +688,11 @@
           diagram.style.height = 'auto';
           // Small diagrams fit the frame. Wide diagrams scroll before the
           // labels become too small to read.
-          diagram.style.maxWidth = figure ? 'max(100%, ' + Math.ceil(width * .8) + 'px)' : '100%';
+          diagram.style.maxWidth = pre.closest('#architecture') ? 'max(100%, ' + Math.ceil(width * .8) + 'px)' : '100%';
           diagram.style.display = 'block';
           diagram.style.margin = '0 auto';
           host.style.overflowX = 'auto';
-          if (figure) figure.hidden = false;
+          pre.hidden = true;
         } catch (e) {
           console.warn('Mermaid diagram failed:', e);
         }

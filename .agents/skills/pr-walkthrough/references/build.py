@@ -504,7 +504,7 @@ def sec_explanation(why, architecture):
         if architecture.get("caption"):
             caption = (f'<figcaption class="mt-2 text-sm text-slate-600 dark:text-slate-300">'
                        f'{esc(architecture["caption"])}</figcaption>')
-        diagram = f'''<figure id="architecture" class="anchor-target" hidden>
+        diagram = f'''<figure id="architecture" class="anchor-target">
           {mermaid_box(architecture["mermaid"])}
           {caption}
         </figure>'''

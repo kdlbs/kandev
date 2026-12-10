@@ -152,6 +152,12 @@ async function main() {
       await page.close();
       console.log(`PASS ${width}px: compatibility, risk, explanation, impact, flags, themes, and navigation`);
     }
+    const fallback = await browser.newPage();
+    await fallback.route(/\/npm\/mermaid@/, route => route.abort());
+    await fallback.goto(pathToFileURL(output).href);
+    assert.ok(await fallback.locator('#architecture pre.mermaid-src').isVisible());
+    assert.match(await fallback.locator('#architecture figcaption').innerText(), /failure type and attempt limit/);
+    await fallback.close();
   } finally {
     await browser.close();
     fs.rmSync(dir, { recursive: true, force: true });
