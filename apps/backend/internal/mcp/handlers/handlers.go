@@ -364,10 +364,12 @@ type Handlers struct {
 	// Native code review (optional, set via SetReviewService /
 	// SetReviewRunner). Without them the review actions are simply not
 	// registered — see registerReviewHandlers.
-	reviewService      *service.ReviewService
-	reviewRunner       ReviewRunner
-	pluginSvc          *plugins.Service
-	canvasAuthoringSvc CanvasAuthoringService
+	reviewService *service.ReviewService
+	reviewRunner  ReviewRunner
+	// reviewSourcesEnabled mirrors features.reviewMcpTools.
+	reviewSourcesEnabled bool
+	pluginSvc            *plugins.Service
+	canvasAuthoringSvc   CanvasAuthoringService
 	// pluginToolAuthEnabled reports whether endpoint authentication is
 	// enforced; external workspace scope fails closed when it cannot resolve a
 	// real caller identity.

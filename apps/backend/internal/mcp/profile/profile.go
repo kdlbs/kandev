@@ -43,6 +43,9 @@ const (
 	CapabilityGitHubPR       Capability = "github-pr"
 	CapabilityGitLabMR       Capability = "gitlab-mr"
 	CapabilityCanvas         Capability = "canvas-authoring"
+	// CapabilityTaskReview exposes the task code-review run, source and
+	// readback tools while features.reviewMcpTools is enabled.
+	CapabilityTaskReview Capability = "task-review"
 	// CapabilityPostMessage exposes post_message_kandev. Only Claude ACP
 	// sessions that also have CapabilityUserQuestion receive it.
 	CapabilityPostMessage Capability = "post-message"

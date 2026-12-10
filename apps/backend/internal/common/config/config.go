@@ -661,6 +661,17 @@ type FeaturesConfig struct {
 	// session records its verdict. A successor launched in the same session
 	// keeps the run instead. Off in every embedded profile.
 	OfficeAgentErrorSessionVerdict bool `mapstructure:"office_agent_error_session_verdict" json:"officeAgentErrorSessionVerdict"`
+
+	// ReviewWriterExclusion makes a workflow-step code review, and a manual
+	// review an agent starts through MCP, skip a reviewer whose profile, or
+	// agent and model, wrote the changes. Off in every embedded profile and
+	// restart-required.
+	ReviewWriterExclusion bool `mapstructure:"review_writer_exclusion" json:"reviewWriterExclusion"`
+
+	// ReviewMCPTools exposes the task code-review run, source and readback
+	// MCP tools to Kanban task agents and enables explicit and saved local
+	// Git review sources. Off in every embedded profile and restart-required.
+	ReviewMCPTools bool `mapstructure:"review_mcp_tools" json:"reviewMcpTools"`
 }
 
 // LoggingConfig holds logging configuration.
