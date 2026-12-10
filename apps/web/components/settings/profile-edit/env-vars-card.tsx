@@ -25,29 +25,63 @@ const SECRET_LABEL_KEY = "executors:secret";
 
 export type EnvVarRow = {
   key: string;
-  mode: "value" | "secret";
+  mode: "value" | "secret" | "workspace";
+  workspaceSlotId?: string;
+  workspaceSlotKey?: string;
   value: string;
   secretId: string;
 };
+
+function envVarMode(value: ProfileEnvVar): EnvVarRow["mode"] {
+  if (value.workspace_provided || value.workspace_secret_slot_id) return "workspace";
+  return value.secret_id ? "secret" : "value";
+}
 
 export function envVarsToRows(envVars?: ProfileEnvVar[]): EnvVarRow[] {
   if (!envVars || envVars.length === 0) return [];
   return envVars.map((ev) => ({
     key: ev.key,
-    mode: ev.secret_id ? "secret" : "value",
+    mode: envVarMode(ev),
+    workspaceSlotId: ev.workspace_secret_slot_id,
+    workspaceSlotKey: ev.workspace_secret_slot_id ? ev.key : undefined,
     value: ev.value ?? "",
     secretId: ev.secret_id ?? "",
   }));
+}
+
+// Saved source metadata may change while row values are still being edited.
+export function reconcileEnvRowSources(rows: EnvVarRow[], saved?: ProfileEnvVar[]): EnvVarRow[] {
+  if (!saved) return rows;
+  return rows.map((row) => {
+    const source =
+      saved.find((value) => value.key === row.key.trim()) ??
+      saved.find((value) => value.key === row.workspaceSlotKey);
+    return {
+      ...row,
+      workspaceSlotId: source?.workspace_secret_slot_id,
+      workspaceSlotKey: source?.workspace_secret_slot_id ? source.key : undefined,
+    };
+  });
 }
 
 export function rowsToEnvVars(rows: EnvVarRow[]): ProfileEnvVar[] {
   return rows
     .filter((r) => r.key.trim())
     .map((r) => {
-      if (r.mode === "secret" && r.secretId) {
-        return { key: r.key.trim(), secret_id: r.secretId };
+      if (r.mode === "workspace") {
+        return {
+          key: r.key.trim(),
+          workspace_provided: true,
+          ...(r.workspaceSlotId && r.key.trim() === r.workspaceSlotKey
+            ? { workspace_secret_slot_id: r.workspaceSlotId }
+            : {}),
+        };
       }
-      return { key: r.key.trim(), value: r.value };
+      const conversion = r.workspaceSlotId ? { workspace_provided: false } : {};
+      if (r.mode === "secret" && r.secretId) {
+        return { key: r.key.trim(), secret_id: r.secretId, ...conversion };
+      }
+      return { key: r.key.trim(), value: r.value, ...conversion };
     });
 }
 
@@ -67,6 +101,12 @@ function ValueOrSecretInput({
   const { t } = useTranslation();
   const hasMissingSecret =
     Boolean(row.secretId) && !secrets.some((secret) => secret.id === row.secretId);
+  if (row.mode === "workspace")
+    return (
+      <p className="col-span-2 min-w-0 text-xs text-muted-foreground md:flex-[3]">
+        {t("workspaces:profileSlotHelp")}
+      </p>
+    );
   if (row.mode === "value") {
     return (
       <Input
@@ -143,7 +183,7 @@ function EnvVarRowComponent({
       />
       <Select value={row.mode} onValueChange={(v) => onUpdate(index, "mode", v)}>
         <SelectTrigger
-          className={settingsControlClassName("col-span-2 w-full md:w-[100px]")}
+          className={settingsControlClassName("col-span-2 w-full md:w-[160px]")}
           aria-label={t("executors:mode")}
           data-settings-dirty={!baselineRow || row.mode !== baselineRow.mode}
         >
@@ -152,6 +192,9 @@ function EnvVarRowComponent({
         <SelectContent>
           <SelectItem value="value">{t(VALUE_LABEL_KEY)}</SelectItem>
           <SelectItem value="secret">{t(SECRET_LABEL_KEY)}</SelectItem>
+          <SelectItem value="workspace" disabled={row.key === "KANDEV_COPILOT_APP_GRANT"}>
+            {t("workspaces:profileSlotSource")}
+          </SelectItem>
         </SelectContent>
       </Select>
       <ValueOrSecretInput
@@ -192,6 +235,8 @@ function DraftValueInput({
   setDraft: React.Dispatch<React.SetStateAction<EnvVarRow>>;
 }) {
   const { t } = useTranslation();
+  if (draft.mode === "workspace")
+    return <p className="text-xs text-muted-foreground">{t("workspaces:profileSlotHelp")}</p>;
   if (draft.mode === "value") {
     return (
       <Input
@@ -292,15 +337,18 @@ function EnvVarAddForm({
         <Select
           value={draft.mode}
           onValueChange={(v) =>
-            setDraft((d) => ({ ...d, mode: v as "value" | "secret", value: "", secretId: "" }))
+            setDraft((d) => ({ ...d, mode: v as EnvVarRow["mode"], value: "", secretId: "" }))
           }
         >
-          <SelectTrigger id={modeId} className={settingsControlClassName("w-[100px]")}>
+          <SelectTrigger id={modeId} className={settingsControlClassName("w-full md:w-[160px]")}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="value">{t(VALUE_LABEL_KEY)}</SelectItem>
             <SelectItem value="secret">{t(SECRET_LABEL_KEY)}</SelectItem>
+            <SelectItem value="workspace" disabled={draft.key === "KANDEV_COPILOT_APP_GRANT"}>
+              {t("workspaces:profileSlotSource")}
+            </SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -378,7 +426,8 @@ function EnvVarsFieldBody({
 }
 
 export function useEnvVarRows(initialEnvVars?: ProfileEnvVar[]) {
-  const [envVarRows, setEnvVarRows] = useState<EnvVarRow[]>(() => envVarsToRows(initialEnvVars));
+  const [draftRows, setEnvVarRows] = useState<EnvVarRow[]>(() => envVarsToRows(initialEnvVars));
+  const envVarRows = reconcileEnvRowSources(draftRows, initialEnvVars);
 
   const resetEnvVars = useCallback((envVars?: ProfileEnvVar[]) => {
     setEnvVarRows(envVarsToRows(envVars));

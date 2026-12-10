@@ -1,3 +1,5 @@
+import { areEnvVarsEqual } from "@/components/settings/profile-edit/profile-env-vars-section";
+import { removedWorkspaceSlotIDs } from "@/lib/profile-env-slots";
 import {
   createAgentAction,
   createAgentProfileAction,
@@ -12,7 +14,6 @@ import type {
   McpServerDef,
   PermissionSetting,
   ModelConfig,
-  ProfileEnvVar,
 } from "@/lib/types/http";
 import { arePermissionsDirty, permissionsToProfilePatch } from "@/lib/agent-permissions";
 import { isProviderConfigDirty } from "@/components/settings/agent-profile-dirty";
@@ -70,30 +71,19 @@ export function toAgentProfilePatch(patch: Partial<ProfileFormData>): Partial<Dr
   return next;
 }
 
-/**
- * OpenAI-compatible provider fields for a profile save payload. The backend
- * normalizes them (clears everything when the kind is not
- * `openai_compatible`), so sending the cleared triple is safe and lets a
- * switch back to Native persist.
- */
+/** Provider fields for a new profile; the backend creates its workspace slot. */
 function providerPayloadFields(profile: DraftProfile) {
+  const isOpenAI = (profile.providerKind ?? "") === "openai_compatible";
+  const workspaceProvided =
+    isOpenAI &&
+    Boolean(profile.providerApiKeyWorkspaceProvided ?? profile.providerApiKeyWorkspaceSlotId);
   return {
     provider_kind: profile.providerKind ?? "",
-    provider_base_url: profile.providerBaseUrl ?? "",
-    provider_api_key_secret_id: profile.providerApiKeySecretId ?? "",
+    provider_base_url: isOpenAI ? (profile.providerBaseUrl ?? "") : "",
+    provider_api_key_secret_id:
+      isOpenAI && !workspaceProvided ? (profile.providerApiKeySecretId ?? "") : "",
+    provider_api_key_workspace_provided: workspaceProvided,
   };
-}
-
-function areEnvVarsEqual(a?: ProfileEnvVar[], b?: ProfileEnvVar[]): boolean {
-  const left = a ?? [];
-  const right = b ?? [];
-  if (left.length !== right.length) return false;
-  return left.every(
-    (ev, i) =>
-      ev.key === right[i]?.key &&
-      (ev.value ?? "") === (right[i]?.value ?? "") &&
-      (ev.secret_id ?? "") === (right[i]?.secret_id ?? ""),
-  );
 }
 
 type DraftMcpConfig = {
@@ -326,6 +316,10 @@ function buildUpdateProfilePayload(profile: DraftProfile, savedProfile: AgentPro
     command_prefix: profile.commandPrefix ?? "",
     ...providerPayloadFields(profile),
     env_vars: profile.envVars ?? [],
+    removed_workspace_secret_slot_ids: removedWorkspaceSlotIDs(
+      savedProfile.envVars,
+      profile.envVars ?? [],
+    ),
     devin_sandbox_inherited: profile.devinSandboxInherited ?? false,
     dynamic: dynamicProfilePayload(profile),
   };

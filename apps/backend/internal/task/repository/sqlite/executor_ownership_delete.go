@@ -40,6 +40,9 @@ func (r *Repository) DeleteExecutorProfileIfOwnershipUnmodified(ctx context.Cont
 	} else if err != nil || owner != *parentOwner {
 		return models.ErrExecutorOwnershipChanged
 	}
+	if err := deleteExecutorProfileSecretBindings(ctx, tx, profile.ID); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, tx.Rebind("DELETE FROM executor_profiles WHERE id = ?"), profile.ID); err != nil {
 		return err
 	}
