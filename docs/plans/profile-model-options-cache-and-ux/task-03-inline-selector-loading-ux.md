@@ -67,9 +67,10 @@ Start model
 
 ```bash
 # In a fresh worktree without node_modules, run `(cd apps && pnpm install --frozen-lockfile)` first.
-(cd apps/web && pnpm vitest run components/model-config-selector.test.tsx components/settings/model-config-resolution-status.test.tsx components/settings/workflow-session-config-editor.test.tsx components/settings/profile-model-options.test.tsx)
+(cd apps/web && pnpm vitest run components/model-config-selector.test.tsx components/model-config-selector-loading.test.tsx components/settings/model-config-resolution-status.test.tsx components/settings/workflow-session-config-editor.test.tsx components/settings/profile-model-options.test.tsx)
 (cd apps/web && pnpm run i18n:check && pnpm run i18n:parity && pnpm run typecheck && pnpm run lint)
 make build-web && make build-backend
+make build-e2e-delivery-fixture build-e2e-send-now-fixture build-e2e-plugin-package
 (cd apps/web && pnpm e2e:raw --project=chromium e2e/tests/settings/agent-profile-acp.spec.ts e2e/tests/settings/onboarding-agent-setup.spec.ts)
 (cd apps/web && pnpm e2e:raw --project=mobile-chrome e2e/tests/settings/mobile-agent-profile-config-selector.spec.ts)
 ```
@@ -113,5 +114,8 @@ Implemented on 2026-12-10.
 - `ModelConfigResolutionStatus` now renders only actionable error and recovery states; the loading paragraph was removed.
 - Added `agents:loadingModelOptionsShort` to every supported locale and wired the trigger loading state through workflow session configuration.
 - Updated unit tests for the trigger, resolution status, workflow editor, and profile option flows; extended desktop, mobile, and onboarding Playwright specs with inline loading, `aria-busy`, `data-loading`, and control-height checks.
-- Typecheck, lint, i18n key check, locale parity, and `make build-web` passed.
-- Playwright passed for the full desktop `agent-profile-acp.spec.ts`, the full mobile-chrome `mobile-agent-profile-config-selector.spec.ts`, and the targeted onboarding model-option scenario, including zero extra `/resolve` requests, stable vertical layout, and phone-hidden secondary loading text.
+- The dynamic-only workflow fallback keeps the selector mounted with the current model while resolution is pending, then settles into the unavailable note on failure.
+- Focused Vitest run passed: 61 tests across the selector loading, resolution status, workflow editor, profile options, profile capabilities, profile form fields, and option cache suites.
+- `pnpm run i18n:check`, `pnpm run i18n:parity`, `pnpm run typecheck`, and `pnpm run lint` passed.
+- `make build-backend` and `make build-web` passed.
+- Playwright passed for the full desktop `agent-profile-acp.spec.ts`, the full `onboarding-agent-setup.spec.ts` (16 tests), and the full mobile-chrome `mobile-agent-profile-config-selector.spec.ts`, including zero extra `/resolve` requests with negative-assertion dwell windows, stable vertical layout, and phone-hidden secondary loading text.

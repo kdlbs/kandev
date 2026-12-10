@@ -367,8 +367,10 @@ function SessionConfigRuleSettings({
 }) {
   const { t } = useTranslation();
   const isResolutionLoading = configIsLoading || isConfigResolutionPending;
+  const hasSelectorOptions = modelOptions.length > 0 || configOptions.length > 0;
+  const showLoadingSelector = isResolutionLoading && Boolean(currentModel);
   let modelControl: ReactNode;
-  if (modelOptions.length > 0 || configOptions.length > 0) {
+  if (hasSelectorOptions || showLoadingSelector) {
     modelControl = (
       <ModelConfigSelector
         modelOptions={modelOptions}

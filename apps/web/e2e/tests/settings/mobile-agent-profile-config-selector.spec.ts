@@ -1,5 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
-import { injectLatency } from "../../helpers/causal-waits";
+import { dwell, injectLatency } from "../../helpers/causal-waits";
 
 test.describe("Mobile agent profile config selector", () => {
   test("changes a dynamic profile config option", async ({ testPage, apiClient, backend }) => {
@@ -56,6 +56,12 @@ test.describe("Mobile agent profile config selector", () => {
       await expect(testPage.getByTestId("profile-refresh-capabilities")).toBeEnabled({
         timeout: 15_000,
       });
+      await dwell(
+        testPage,
+        500,
+        "negative-assertion",
+        "initial mobile profile resolve must settle",
+      );
       const initialResolveCount = resolveRequestCount;
       await selector.tap();
       await testPage.getByRole("option", { name: /Mock Smart/ }).tap();
@@ -85,6 +91,7 @@ test.describe("Mobile agent profile config selector", () => {
       await expect(selectedModelRow.locator("svg.tabler-icon-loader")).toHaveCount(0);
       await expect(selectedModelRow.locator("svg.tabler-icon-check.absolute")).toBeVisible();
       await expect(selector).toContainText("Mock Smart", { timeout: 10_000 });
+      await dwell(testPage, 500, "negative-assertion", "mobile model switch resolve must settle");
       const smartResolveCount = resolveRequestCount;
       expect(smartResolveCount).toBeGreaterThan(initialResolveCount);
 
@@ -92,10 +99,12 @@ test.describe("Mobile agent profile config selector", () => {
       await testPage.getByRole("option", { name: /Mock Fast/ }).tap();
       await expect(selector).toContainText("Mock Fast", { timeout: 10_000 });
       await expect(testPage.getByTestId("model-config-resolution-loading")).toBeHidden();
+      await dwell(testPage, 500, "negative-assertion", "cached Fast return must not probe again");
       expect(resolveRequestCount).toBe(smartResolveCount);
       await testPage.getByRole("option", { name: /Mock Smart/ }).tap();
       await expect(selector).toContainText("Mock Smart", { timeout: 10_000 });
       await expect(testPage.getByTestId("model-config-resolution-loading")).toBeHidden();
+      await dwell(testPage, 500, "negative-assertion", "cached Smart return must not probe again");
       expect(resolveRequestCount).toBe(smartResolveCount);
 
       const effortTrigger = testPage.getByTestId("config-option-trigger-effort");
@@ -106,6 +115,7 @@ test.describe("Mobile agent profile config selector", () => {
       });
       await testPage.getByRole("button", { name: "Max", exact: true }).tap();
       await expect(selector).toHaveText("Mock Smart / Max");
+      await dwell(testPage, 500, "negative-assertion", "mobile option edits must not probe again");
       expect(resolveRequestCount).toBe(smartResolveCount);
     } finally {
       await apiClient.deleteAgentProfile(profile.id, true);

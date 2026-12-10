@@ -1,5 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
-import { injectLatency } from "../../helpers/causal-waits";
+import { dwell, injectLatency } from "../../helpers/causal-waits";
 import { SessionPage } from "../../pages/session-page";
 
 /**
@@ -219,6 +219,7 @@ test.describe("Agent profile — ACP-first", () => {
       await expect(testPage.getByTestId("profile-refresh-capabilities")).toBeEnabled({
         timeout: 15_000,
       });
+      await dwell(testPage, 500, "negative-assertion", "initial profile resolve must settle");
       const initialResolveCount = resolveRequestCount;
       const siblingTop = await testPage
         .getByTestId("profile-disclosure-stack")
@@ -233,6 +234,12 @@ test.describe("Agent profile — ACP-first", () => {
       await effortTrigger.click();
       await testPage.getByRole("button", { name: "Low", exact: true }).click();
       await expect(selector).toHaveText("Mock Fast / Low");
+      await dwell(
+        testPage,
+        500,
+        "negative-assertion",
+        "option edits must not issue a resolve request",
+      );
       expect(resolveRequestCount).toBe(initialResolveCount);
 
       // Changing the model must replace the option snapshot. mock-smart
@@ -261,6 +268,7 @@ test.describe("Agent profile — ACP-first", () => {
       await expect(selectedModelRow.locator("svg.tabler-icon-loader")).toHaveCount(0);
       await expect(selectedModelRow.locator("svg.tabler-icon-check.absolute")).toBeVisible();
       await expect(selector).toContainText("Mock Smart", { timeout: 10_000 });
+      await dwell(testPage, 500, "negative-assertion", "model switch resolve must settle");
       const smartResolveCount = resolveRequestCount;
       expect(smartResolveCount).toBeGreaterThan(initialResolveCount);
       await expect(testPage.getByTestId("config-option-trigger-effort")).toBeVisible();
@@ -268,6 +276,12 @@ test.describe("Agent profile — ACP-first", () => {
       await expect(testPage.getByRole("button", { name: "Max", exact: true })).toBeVisible();
       await testPage.getByRole("button", { name: "Max", exact: true }).click();
       await expect(selector).toHaveText("Mock Smart / Max");
+      await dwell(
+        testPage,
+        500,
+        "negative-assertion",
+        "smart option edits must not issue a resolve request",
+      );
       expect(resolveRequestCount).toBe(smartResolveCount);
 
       // Restore the original model before exercising persistence below. The
@@ -277,10 +291,12 @@ test.describe("Agent profile — ACP-first", () => {
         timeout: 15_000,
       });
       await expect(selector).toContainText("Mock Fast", { timeout: 10_000 });
+      await dwell(testPage, 500, "negative-assertion", "cached model return must not probe again");
       expect(resolveRequestCount).toBe(smartResolveCount);
       await testPage.getByTestId("config-option-trigger-effort").click();
       await testPage.getByRole("button", { name: "Low", exact: true }).click();
       await expect(selector).toHaveText("Mock Fast / Low");
+      await dwell(testPage, 500, "negative-assertion", "restored option edit must not probe again");
       expect(resolveRequestCount).toBe(smartResolveCount);
       await selector.click();
 

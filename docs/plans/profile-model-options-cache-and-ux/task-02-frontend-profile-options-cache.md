@@ -46,7 +46,7 @@ Stop `useProfileModelOptions` from re-probing when the user selects or reconcile
 
 ```bash
 # In a fresh worktree without node_modules, run `(cd apps && pnpm install --frozen-lockfile)` first.
-(cd apps/web && pnpm vitest run hooks/domains/settings/use-profile-model-capabilities.test.tsx components/settings/profile-model-options.test.tsx components/settings/profile-composed-config.test.tsx components/settings/profile-form-fields.test.tsx)
+(cd apps/web && pnpm vitest run hooks/domains/settings/use-profile-model-capabilities.test.tsx hooks/domains/settings/use-profile-model-options-cache.test.tsx hooks/domains/settings/use-candidate-model-options.test.ts components/settings/profile-model-options.test.tsx components/settings/profile-composed-config.test.tsx components/settings/profile-form-fields.test.tsx)
 (cd apps/web && pnpm run typecheck && pnpm run lint)
 ```
 

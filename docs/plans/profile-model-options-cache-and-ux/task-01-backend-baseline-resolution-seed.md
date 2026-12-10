@@ -40,7 +40,7 @@ Seed `hostutility.Manager`'s in-memory `profileCache` with the default model's r
 ## Verification
 
 ```bash
-(cd apps/backend && go test -race -count=1 ./internal/agent/hostutility/...)
+(cd apps/backend && go test -race -count=1 -trimpath ./internal/agent/hostutility/...)
 bash scripts/lint-go-changed apps/backend/internal/agent/hostutility/profile_probe.go apps/backend/internal/agent/hostutility/profile_probe_test.go
 ```
 
