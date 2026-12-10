@@ -1,9 +1,12 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import type { ReactElement, ReactNode } from "react";
+import { Children, type ReactElement, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MobileRemoteExecutorIndicator, SessionMobileTopBar } from "./session-mobile-top-bar";
 
-const mocks = vi.hoisted(() => ({ pluginActions: undefined as unknown }));
+const mocks = vi.hoisted(() => ({
+  pluginActions: undefined as unknown,
+  taskActions: undefined as unknown,
+}));
 
 vi.mock("@/hooks/domains/session/use-session-git-status", () => ({
   useSessionGitStatus: () => null,
@@ -11,8 +14,12 @@ vi.mock("@/hooks/domains/session/use-session-git-status", () => ({
 vi.mock("@/hooks/domains/session/use-session-commits", () => ({
   useSessionCommits: () => ({ commits: [] }),
 }));
-vi.mock("@/components/gitlab/mr-topbar-button", () => ({ MRTopbarButton: () => null }));
-vi.mock("@/components/task/port-forward-dialog", () => ({ PortForwardButton: () => null }));
+vi.mock("@/components/gitlab/mr-topbar-button", () => ({
+  MRTopbarButton: () => <button data-testid="mr-topbar-button" />,
+}));
+vi.mock("@/components/task/port-forward-dialog", () => ({
+  PortForwardButton: () => <button data-testid="port-forward-button" />,
+}));
 vi.mock("@/components/task/executor-settings-button", () => ({
   ExecutorSettingsButton: () => <button data-testid="executor-settings-button" />,
 }));
@@ -26,14 +33,22 @@ vi.mock("@/components/task/task-top-bar-plugin-actions", () => ({
   useHasTaskTopBarPluginActions: () => true,
 }));
 vi.mock("@/components/navigation/app-nav-sheet", () => ({
-  AppNavSheet: ({ pluginActions }: { pluginActions?: ReactNode }) => {
+  AppNavSheet: ({
+    pluginActions,
+    taskActions,
+  }: {
+    pluginActions?: ReactNode;
+    taskActions?: ReactNode;
+  }) => {
     mocks.pluginActions = pluginActions;
+    mocks.taskActions = taskActions;
     return <button aria-label="Open navigation menu" />;
   },
 }));
 afterEach(() => {
   cleanup();
   mocks.pluginActions = undefined;
+  mocks.taskActions = undefined;
 });
 
 describe("phone task navigation controls", () => {
@@ -85,6 +100,39 @@ describe("phone task navigation controls", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Open navigation menu" }));
     expect(onTaskPickerClick).not.toHaveBeenCalled();
+  });
+
+  it("moves optional header actions into navigation when the title controls are squeezed", () => {
+    const props = {
+      taskId: "task-1",
+      workspaceId: "workspace-1",
+      sessionId: "session-1",
+      taskTitle: "Fix checkout",
+      onTaskPickerClick: vi.fn(),
+      taskPickerOpen: false,
+    };
+    const view = render(<SessionMobileTopBar {...props} />);
+    expect(screen.getByTestId("mr-topbar-button")).toBeTruthy();
+    expect(screen.getByTestId("port-forward-button")).toBeTruthy();
+
+    const identity = screen.getByTestId("mobile-task-identity");
+    Object.defineProperty(identity, "clientWidth", { configurable: true, value: 116 });
+    Object.defineProperty(identity, "scrollWidth", { configurable: true, value: 150 });
+    view.rerender(<SessionMobileTopBar {...props} taskTitle="Fix checkout again" />);
+
+    expect(screen.getByTestId("mobile-task-identity").closest("header")?.dataset.compact).toBe(
+      "true",
+    );
+    expect(screen.queryByTestId("mr-topbar-button")).toBeNull();
+    expect(screen.queryByTestId("port-forward-button")).toBeNull();
+
+    const fragment = mocks.taskActions as ReactElement<{ children: ReactNode }>;
+    const overflow = Children.toArray(fragment.props.children).find(
+      (child) =>
+        (child as ReactElement<Record<string, unknown>>).props?.["data-testid"] ===
+        "mobile-topbar-overflow-actions",
+    ) as ReactElement | undefined;
+    expect(overflow).toBeTruthy();
   });
 
   // @covers AC-UI-MOBILE-TASK-CHROME-001.7
