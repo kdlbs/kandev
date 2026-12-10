@@ -2,7 +2,7 @@
 status: active
 system: agents
 created: 2026-09-15
-updated: 2026-12-09
+updated: 2026-12-10
 owners:
   - kandev
 ---
@@ -76,7 +76,9 @@ bounded instance capacity, so that one installation does not overload its host.
   AC-AGENTS-SESSION-CEILING-001.12. A `start_created` record with a required
   `CREATED` state shall stay queued after a state mismatch while its workflow
   ownership is current or uncertain. The log entry for a preserved non-ceiling
-  failure shall name its cause.
+  failure shall name its cause. A replayed `prompt_ensure` shall return once the
+  prompt is dispatched, regardless of its stored `dispatch_only` value, so one
+  agent turn cannot stall the sweep for other tasks.
 - **AC-AGENTS-SESSION-CEILING-001.6:** A callback from an older execution shall
   not release or confirm a reservation held by a successor execution for the
   same session.
