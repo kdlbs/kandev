@@ -5,11 +5,9 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
-  type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import { IconCheck, IconX, IconInfoCircle, IconLoader2 } from "@tabler/icons-react";
 import Link from "@/components/routing/app-link";
@@ -244,56 +242,35 @@ function ModalToastProvider({
   dismissToast: (id: string) => void;
 }) {
   const modalOutletsRef = useRef(new Set<string>());
-  const committedViewportToasts = useRef<Toast[]>([]);
-  const [modal, setModal] = useState<{
-    outletId: string;
-    viewportToastIds: ReadonlySet<string>;
-  } | null>(null);
+  const [activeOutletId, setActiveOutletId] = useState<string | null>(null);
   const registerModalOutlet = useCallback((id: string) => {
     const outlets = modalOutletsRef.current;
-    const viewportToastIds =
-      outlets.size === 0 ? new Set(committedViewportToasts.current.map((toast) => toast.id)) : null;
-    outlets.delete(id);
     outlets.add(id);
-    setModal((current) => ({
-      outletId: id,
-      viewportToastIds: viewportToastIds ?? current?.viewportToastIds ?? new Set<string>(),
-    }));
+    setActiveOutletId(id);
+
     return () => {
       outlets.delete(id);
-      const outletId = Array.from(outlets).at(-1);
-      setModal((current) => (current && outletId ? { ...current, outletId } : null));
+      setActiveOutletId(Array.from(outlets).at(-1) ?? null);
     };
   }, []);
-  const viewportToasts = useMemo(
-    () => (modal ? toasts.filter((toast) => modal.viewportToastIds.has(toast.id)) : toasts),
-    [modal, toasts],
-  );
-  useLayoutEffect(() => {
-    committedViewportToasts.current = viewportToasts;
-  }, [viewportToasts]);
-  const modalContent = useMemo(() => {
-    if (!modal) return null;
-    const modalToasts = toasts.filter((toast) => !modal.viewportToastIds.has(toast.id));
-    return modalToasts.length > 0 ? (
-      <ModalToastContent toasts={modalToasts} dismissToast={dismissToast} />
-    ) : null;
-  }, [dismissToast, modal, toasts]);
   const modalOutletContext = useMemo<ModalToastOutletContextValue>(
     () => ({
-      activeOutletId: modal?.outletId ?? null,
-      content: modalContent,
+      activeOutletId,
       announcement,
       registerOutlet: registerModalOutlet,
     }),
-    [modal, announcement, modalContent, registerModalOutlet],
+    [activeOutletId, announcement, registerModalOutlet],
   );
 
   return (
     <ModalToastOutletContext.Provider value={modalOutletContext}>
       {children}
-      {!modal && <ToastAnnouncementRegion announcement={announcement} />}
-      <ToastList behindModal={modal !== null} toasts={viewportToasts} dismissToast={dismissToast} />
+      {activeOutletId === null && <ToastAnnouncementRegion announcement={announcement} />}
+      <ToastList
+        behindModal={activeOutletId !== null}
+        toasts={toasts}
+        dismissToast={dismissToast}
+      />
     </ModalToastOutletContext.Provider>
   );
 }
@@ -342,35 +319,17 @@ function ToastList({
     <div
       className={cn("pointer-events-none fixed inset-0", behindModal ? "z-[49]" : "z-[60]")}
       inert={behindModal}
-      data-testid={behindModal ? undefined : "toast-container"}
+      data-testid="toast-container"
     >
       <ToastStack
         dismissToast={dismissToast}
         toasts={bottomToasts}
-        className="absolute bottom-[calc(1rem+var(--app-status-bar-height))] right-4 flex w-[calc(100vw-2rem)] max-w-[360px] flex-col-reverse gap-2"
+        className="absolute bottom-[calc(1rem+var(--app-status-bar-height))] left-4 flex w-[calc(100vw-2rem)] max-w-[360px] flex-col-reverse gap-2"
       />
       <ToastStack
         dismissToast={dismissToast}
         toasts={topToasts}
         className="absolute top-[calc(3.25rem+env(safe-area-inset-top,0px)+var(--app-status-bar-height))] right-4 flex w-[calc(100vw-2rem)] max-w-[360px] flex-col-reverse gap-2"
-      />
-    </div>
-  );
-}
-
-function ModalToastContent({
-  toasts,
-  dismissToast,
-}: {
-  toasts: Toast[];
-  dismissToast: (id: string) => void;
-}) {
-  return (
-    <div className="pointer-events-none" data-testid="toast-container">
-      <ToastStack
-        dismissToast={dismissToast}
-        toasts={toasts}
-        className="ml-auto flex w-full max-w-[360px] flex-col-reverse gap-2 max-md:max-w-none"
       />
     </div>
   );
@@ -388,7 +347,7 @@ function ToastStack({
   const { t } = useTranslation();
   if (toasts.length === 0) return null;
   return (
-    <div className={cn("pointer-events-none", className)} onKeyDown={stopToastEnterPropagation}>
+    <div className={cn("pointer-events-none", className)}>
       {toasts.map((toast) => {
         const variant = toast.variant ?? "default";
         const styles = variantStyles[variant];
@@ -399,12 +358,18 @@ function ToastStack({
             data-testid="toast-message"
             className={cn(
               "pointer-events-none flex items-start gap-3 rounded-lg border px-4 py-3 shadow-lg backdrop-blur-sm",
-              "animate-in slide-in-from-right-full duration-300",
+              "motion-safe:animate-in motion-safe:duration-300",
+              toast.placement === "top"
+                ? "motion-safe:slide-in-from-right-full"
+                : "motion-safe:slide-in-from-left-full",
               styles.container,
             )}
           >
             <div className={cn("mt-0.5 flex-shrink-0", styles.icon)}>
-              <Icon aria-hidden="true" className={cn("h-5 w-5", styles.spin && "animate-spin")} />
+              <Icon
+                aria-hidden="true"
+                className={cn("h-5 w-5", styles.spin && "animate-spin motion-reduce:animate-none")}
+              />
             </div>
             <div className="min-w-0 flex-1 space-y-1">
               {toast.title && (
@@ -444,16 +409,6 @@ function ToastStack({
       })}
     </div>
   );
-}
-
-function stopToastEnterPropagation(event: ReactKeyboardEvent<HTMLDivElement>) {
-  if (
-    event.key === "Enter" &&
-    event.target instanceof Element &&
-    event.target.closest("button, a")
-  ) {
-    event.stopPropagation();
-  }
 }
 
 export function useToast() {

@@ -561,7 +561,10 @@ export type DialogFormState = {
   setInitialWorkspaceLayout?: (v: InitialWorkspaceLayout) => void;
 };
 
+export type TaskSubmitError = { title: string; description: string };
+
 export type SubmitHandlersDeps = {
+  onSubmitError?: (error: TaskSubmitError | null) => void;
   builtinMCPPreferences?: BuiltinMCPCreateDraft;
   isSessionMode: boolean;
   isEditMode: boolean;
