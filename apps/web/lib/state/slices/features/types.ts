@@ -20,6 +20,7 @@ export const defaultFeatureFlags = {
   claudeBackgroundPromptHandoff: false,
   claudeMidTurnSteering: false,
   needsYouInbox: false,
+  replacedSessionReclaim: false,
   agentSurvival: false,
   coordinator: false,
   coordinatorPhase2: false,

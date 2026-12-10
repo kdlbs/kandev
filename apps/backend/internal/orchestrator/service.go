@@ -78,6 +78,11 @@ type ServiceConfig struct {
 	SessionCapacity               int
 	ClaudeBackgroundPromptHandoff bool
 
+	// ReplacedSessionReclaim stops the execution of a session the user
+	// replaced as primary (PromotePrimarySession), once that session has
+	// settled.
+	ReplacedSessionReclaim bool
+
 	// ClaudeMidTurnSteering enables delivering a prompt into a still-generating
 	// turn for an agent that advertised prompt queueing. Independent of
 	// ClaudeBackgroundPromptHandoff, which covers the foreground-idle handoff.
@@ -1284,10 +1289,12 @@ type Service struct {
 	// / stopIdleSessionReaper no-op. See idle_session_reaper.go.
 	idleReaper *idleSessionReaper
 
-	idleParkingMu         sync.Mutex
-	idleParkingCandidates map[idleParkingCandidateKey]time.Time
-	idleParkingFocusAt    map[string]time.Time
-	idleParkingInFlight   map[idleParkingCandidateKey]struct{}
+	idleParkingMu              sync.Mutex
+	replacedSessionReclaims    sync.Map // map[sessionID]replacedSessionReclaim
+	primarySessionReclaimLocks sync.Map // map[taskID]*sync.Mutex
+	idleParkingCandidates      map[idleParkingCandidateKey]time.Time
+	idleParkingFocusAt         map[string]time.Time
+	idleParkingInFlight        map[idleParkingCandidateKey]struct{}
 
 	// lspLeases pins an execution while a browser-independent language-server
 	// lease owns its task-host stream. The gateway is wired through this narrow
