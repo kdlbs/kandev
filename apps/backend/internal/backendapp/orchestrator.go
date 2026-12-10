@@ -100,6 +100,9 @@ func provideOrchestrator(
 	if retryClock != nil {
 		serviceCfg.RetryClock = retryClock
 	}
+	serviceCfg.AutoStartPendingWork = cfg != nil && cfg.Features.AutoStartPendingWork
+	serviceCfg.AutoContinueFromHistory = cfg != nil && cfg.Features.AutoContinueFromHistory
+	serviceCfg.AutoRetryUnsentRequests = cfg != nil && cfg.Features.AutoRetryUnsentRequests
 	serviceCfg.ClaudeBackgroundPromptHandoff =
 		cfg != nil && cfg.Features.ClaudeBackgroundPromptHandoff
 	serviceCfg.ClaudeMidTurnSteering =

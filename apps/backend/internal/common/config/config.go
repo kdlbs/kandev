@@ -559,6 +559,10 @@ type FeaturesConfig struct {
 	// HTTP/WS route registration, and frontend nav/route visibility.
 	Office bool `mapstructure:"office" json:"office"`
 
+	AutoStartPendingWork    bool `mapstructure:"auto_start_pending_work" json:"autoStartPendingWork"`
+	AutoContinueFromHistory bool `mapstructure:"auto_continue_from_history" json:"autoContinueFromHistory"`
+	AutoRetryUnsentRequests bool `mapstructure:"auto_retry_unsent_requests" json:"autoRetryUnsentRequests"`
+
 	// WorkspaceCollaboration narrows conversation callers with explicit grants.
 	WorkspaceCollaboration bool `mapstructure:"workspace_collaboration" json:"workspaceCollaboration"`
 
