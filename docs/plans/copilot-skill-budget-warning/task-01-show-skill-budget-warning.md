@@ -259,3 +259,18 @@ go test -trimpath -race -covermode=atomic -timeout=15m -count=20 \
 go test -trimpath -race -covermode=atomic -timeout=15m -count=1 \
   ./internal/agent/runtime/lifecycle
 ```
+
+- Picker CI fixup: configuration writes lock the current session row and
+  check the route before updating metadata. The SQLite service regression,
+  HTTP configuration tests, and PostgreSQL row lock test passed. The two
+  picker feedback specs passed all five desktop and phone cases.
+
+```bash
+(cd apps/backend && go test -trimpath -tags fts5 -count=1 \
+  -run 'RuntimeConfig|SessionConfiguration' ./internal/task/service ./internal/task/handlers)
+(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 \
+  -run '^TestPostgresRuntimeConfigWriteLocksCurrentSessionMetadata$' ./internal/task/repository/sqlite)
+(cd apps && E2E_FAIL_ON_FLAKY=1 pnpm --filter @kandev/web run e2e:run --host --project chromium -- \
+  --project mobile-chrome --retries=0 tests/chat/session-configuration-feedback.spec.ts \
+  tests/chat/mobile-session-configuration-feedback.spec.ts)
+```
