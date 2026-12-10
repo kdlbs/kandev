@@ -7,6 +7,7 @@ import { useTaskCRUD } from "@/hooks/use-task-crud";
 import type { Task as BackendTask } from "@/lib/types/http";
 import type { KanbanState, WorkspaceState, WorkflowsState } from "@/lib/state/slices";
 import { linkToTaskOverview } from "@/lib/links";
+import { toKanbanTask } from "@/lib/kanban/map-task";
 
 type UseKanbanActionsOptions = {
   workspaceState: WorkspaceState;
@@ -58,6 +59,7 @@ function hydrateCreatedTask(
             workflowStepId: task.workflow_step_id,
             title: task.title,
             description: task.description ?? undefined,
+            projection: "full",
             position: task.position ?? 0,
             state: task.state,
             repositoryId: repoId,
@@ -75,23 +77,12 @@ function hydrateCreatedTask(
 export function hydrateEditedTask(
   store: ReturnType<typeof useAppStoreApi>,
   task: BackendTask,
-  currentKanban: KanbanState,
+  _currentKanban: KanbanState,
 ) {
-  store.getState().hydrate({
-    kanban: {
-      ...currentKanban,
-      tasks: currentKanban.tasks.map((item: KanbanTask) =>
-        item.id === task.id
-          ? {
-              ...item,
-              title: task.title,
-              description: task.description ?? undefined,
-              repositoryId: task.repositories?.[0]?.repository_id ?? item.repositoryId,
-            }
-          : item,
-      ),
-    },
-  });
+  // The save response is one candidate canonical read, not an unconditional
+  // board write. Reconciliation rejects it when a newer summary already won
+  // and lets normalization project the accepted row back into the board.
+  store.getState().retainTaskOverviews("edit", [toKanbanTask(task, { defaultProjection: "full" })]);
 }
 
 export function useKanbanActions({ workspaceState, workflowsState }: UseKanbanActionsOptions) {

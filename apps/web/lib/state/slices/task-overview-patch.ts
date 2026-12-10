@@ -31,5 +31,15 @@ export function taskOverviewPatch(source: TaskLike): TaskOverviewPatch {
   // Permission projections fail closed when an older publisher omits them.
   patch.runnerEditable = mapped.runnerEditable;
   patch.runnerIneligibleReason = mapped.runnerIneligibleReason;
+  // Canonical task events omit the wire projection; only an event without
+  // canonical fields is an unconfirmed partial stub.
+  patch.projection =
+    Object.hasOwn(source, "description") ||
+    Object.hasOwn(source, "metadata") ||
+    Object.hasOwn(source, "repositories") ||
+    Object.hasOwn(source, "workspace_folders")
+      ? "full"
+      : mapped.projection;
+  if (mapped.descriptionTruncated) patch.descriptionTruncated = true;
   return patch;
 }

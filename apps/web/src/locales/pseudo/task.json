@@ -1015,6 +1015,8 @@
   "loadingConversation": "Ĺōàďĩńĝ ćōńvēŕśàţĩōń...",
   "updatingConversation": "Ũƥďàţĩńĝ ćōńvēŕśàţĩōń…",
   "loadingDependencies": "Ĺōàďĩńĝ ďēƥēńďēńćĩēś...",
+  "loadingFullTaskDetails": "Ĺōàďĩńĝ ƒũĺĺ ţàśķ ďēţàĩĺś...",
+  "failedToLoadFullTaskDetails": "Ćōũĺď ńōţ ĺōàď ƒũĺĺ ţàśķ ďēţàĩĺś.",
   "loadingEditor": "Ĺōàďĩńĝ ēďĩţōŕ...",
   "loadingFile": "Ĺōàďĩńĝ ƒĩĺē...",
   "loadingFiles": "Ĺōàďĩńĝ ƒĩĺēś...",

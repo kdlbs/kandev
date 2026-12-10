@@ -311,7 +311,7 @@ describe("toKanbanTask — state normalization", () => {
       wsPayload({ metadata: undefined }),
       wsPayload({ metadata: {} }),
     ];
-    const mapped = cases.map(toKanbanTask);
+    const mapped = cases.map((task) => toKanbanTask(task));
     const first = mapped[0];
     expect(first.isPRReview).toBe(false);
     expect(first.isIssueWatch).toBe(false);
@@ -447,4 +447,24 @@ it.each([
     const mapped = toKanbanTask(makeTask({ metadata: { [key]: "watch" } }));
     expect([mapped.isIssueWatch, mapped.isPRReview]).toEqual([issue, review]);
   }
+});
+
+describe("toKanbanTask — bounded list provenance", () => {
+  it("stamps explicit summary projections and truncation flags", () => {
+    const mapped = toKanbanTask(httpDTO({ projection: "summary", description_truncated: true }));
+    expect(mapped.projection).toBe("summary");
+    expect(mapped.descriptionTruncated).toBe(true);
+  });
+
+  it("defaults unmarked payloads to partial unless a complete read opts in", () => {
+    expect(toKanbanTask(httpDTO()).projection).toBe("partial");
+    expect(toKanbanTask(httpDTO(), { defaultProjection: "full" }).projection).toBe("full");
+    expect(toKanbanTask(httpDTO(), { defaultProjection: "partial" }).projection).toBe("partial");
+  });
+
+  it("honors an explicit full projection over the default", () => {
+    expect(
+      toKanbanTask(httpDTO({ projection: "full" }), { defaultProjection: "partial" }).projection,
+    ).toBe("full");
+  });
 });

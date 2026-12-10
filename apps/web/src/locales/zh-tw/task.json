@@ -961,6 +961,8 @@
   "loadingConversation": "正在載入對話…",
   "updatingConversation": "正在更新對話…",
   "loadingDependencies": "正在載入依賴關係…",
+  "loadingFullTaskDetails": "正在載入任務完整詳情...",
+  "failedToLoadFullTaskDetails": "無法載入任務完整詳情。",
   "loadingEditor": "正在載入編輯器…",
   "loadingFile": "正在載入檔案…",
   "loadingFiles": "正在載入檔案…",

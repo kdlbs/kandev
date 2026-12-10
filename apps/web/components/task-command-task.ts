@@ -3,7 +3,7 @@ import type { Task } from "@/lib/types/http";
 import type { TaskSwitcherItem } from "./task/task-switcher-types";
 
 export function taskCommandItemFromDetail(task: Task): TaskSwitcherItem {
-  const mapped = toKanbanTask(task);
+  const mapped = toKanbanTask(task, { defaultProjection: "full" });
   return {
     id: mapped.id,
     title: mapped.title,
