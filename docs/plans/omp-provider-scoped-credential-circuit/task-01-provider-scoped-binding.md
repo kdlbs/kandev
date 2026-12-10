@@ -100,12 +100,15 @@ Steps:
 
 ## Verification
 
-- `go test -trimpath -tags fts5 ./internal/agent/agents/ -run TestOmpModelProvider`
-- `go test -trimpath -tags fts5 ./internal/agent/runtime/dynamic/ -run 'TestCredentialBinding'`
-- `go test -trimpath -tags fts5 ./internal/agent/runtime/ -run 'TestOmpProviderScopedCircuit'`
-- `go test -trimpath -tags fts5 ./internal/agent/runtime/... ./internal/backendapp/...`
+- `(cd apps/backend && go test -trimpath -tags fts5 ./internal/agent/agents/ -run TestOmpModelProvider)`
+- `(cd apps/backend && go test -trimpath -tags fts5 ./internal/agent/runtime/dynamic/ -run 'TestCredentialBinding')`
+- `(cd apps/backend && go test -trimpath -tags fts5 ./internal/agent/runtime/ -run 'TestOmpProviderScopedCircuit')`
+- `(cd apps/backend && go test -trimpath -tags fts5 ./internal/agent/runtime/... ./internal/backendapp/...)`
 - `bash scripts/lint-go-changed <changed-go-files>` (from repo root)
 - `make -C apps/backend build`
+- `python3 scripts/list-docs.py validate` (from repo root)
+- `python3 scripts/lint-spec-files.py --all` (from repo root)
+- `git diff --check` (from repo root)
 
 ## Results
 
@@ -128,3 +131,28 @@ Implemented on 2026-12-10 after the explicit implementation request.
   `go test -trimpath -tags fts5 ./internal/agent/runtime/...
   ./internal/backendapp/...`; `bash scripts/lint-go-changed` on the changed Go
   files; and `make -C apps/backend build`.
+
+### Verification results
+
+- `(cd apps/backend && go test -trimpath -tags fts5 ./internal/agent/agents/ -run TestOmpModelProvider)` — passed (`ok`).
+- `(cd apps/backend && go test -trimpath -tags fts5 ./internal/agent/runtime/dynamic/ -run 'TestCredentialBinding')` — passed (`ok`).
+- `(cd apps/backend && go test -trimpath -tags fts5 ./internal/agent/runtime/ -run 'TestOmpProviderScopedCircuit')` — passed (`ok`). The same test fails when the provider resolver is left unwired, reproducing the shared-key bug.
+- `(cd apps/backend && go test -trimpath -tags fts5 ./internal/agent/runtime/... ./internal/backendapp/...)` — passed; every runtime package and `backendapp` reported `ok`.
+- `bash scripts/lint-go-changed <changed-go-files>` — `0 issues.`
+- `make -C apps/backend build` — passed.
+- `python3 scripts/list-docs.py validate` — `Validated 495 decisions and 2264 specifications.` (exit 0).
+- `python3 scripts/lint-spec-files.py --all` — `All specification files passed.` (exit 0).
+- `git diff --check` — clean (exit 0).
+
+### Fixup review dispositions
+
+- The CodeRabbit review's two documentation findings were applied: the Go
+  verification commands now run from `apps/backend`, and the spec, spec-lint,
+  and diff gates are part of Verification with their actual outcomes above.
+- The agent-lookup fallback remains the plan's documented choice. Admission
+  already treats an unreadable profile as an unknown verdict, and a persistent
+  agent-row failure blocks the downstream launch that resolves the same row.
+- Cross-provider startup `FallbackModel` attribution is out of scope: the
+  design keys the credential binding by the profile's configured model, and
+  admission runs before the effective model is selected. Tracked as a follow-up
+  if the fallback policy needs provider attribution.

@@ -103,9 +103,12 @@ an isolated `profile:` key.
 
 ## Verification
 
-- `go test -trimpath -tags fts5 ./internal/agent/agents/ -run TestOmpModelProvider`
-- `go test -trimpath -tags fts5 ./internal/agent/runtime/dynamic/ -run 'TestCredentialBinding'`
-- `go test -trimpath -tags fts5 ./internal/agent/runtime/ -run 'TestOmpProviderScopedCircuit'`
-- `go test -trimpath -tags fts5 ./internal/agent/runtime/... ./internal/backendapp/...`
+- `(cd apps/backend && go test -trimpath -tags fts5 ./internal/agent/agents/ -run TestOmpModelProvider)`
+- `(cd apps/backend && go test -trimpath -tags fts5 ./internal/agent/runtime/dynamic/ -run 'TestCredentialBinding')`
+- `(cd apps/backend && go test -trimpath -tags fts5 ./internal/agent/runtime/ -run 'TestOmpProviderScopedCircuit')`
+- `(cd apps/backend && go test -trimpath -tags fts5 ./internal/agent/runtime/... ./internal/backendapp/...)`
 - `bash scripts/lint-go-changed <changed-go-files>` (from repo root)
 - `make -C apps/backend build`
+- `python3 scripts/list-docs.py validate` (from repo root)
+- `python3 scripts/lint-spec-files.py --all` (from repo root)
+- `git diff --check` (from repo root)
