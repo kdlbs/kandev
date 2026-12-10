@@ -110,18 +110,24 @@ Completed on 2026-12-10.
 - Review follow-up bound the confirmation intent to the recovery generation, so
   closing the dialog through any path closes the confirmation for the restored
   receipt.
+- Review follow-up releases claimed attachment IDs from the draft and uploads
+  fresh copies for the next submission. The earlier task keeps its attachment
+  ownership, and the new task cannot reuse IDs the server rejected.
 - Added hook and component regressions. Desktop Chromium and phone Chrome
   scenarios cancel the confirmation, confirm without adding a task, edit the
   prompt, submit, and observe a new external ID and the edited opening prompt.
+  Desktop also covers a lost response with an uploaded attachment: the next
+  submission claims a different attachment ID and creates the task.
 - Added the public recovery guidance in `docs/public/tasks-and-workflows.md`.
 
 Verification passed:
 
-- `cd apps && pnpm --filter @kandev/web exec vitest run components/task-create-dialog-recovery.test.tsx components/task-create-dialog-recovery-panel.test.tsx components/task-create-dialog-submit.test.tsx`: 71 tests passed.
+- `cd apps && pnpm --filter @kandev/web exec vitest run components/task-create-dialog-recovery.test.tsx components/task-create-dialog-recovery-panel.test.tsx components/task-create-dialog-submit.test.tsx hooks/domains/task/use-task-create-attachments.test.tsx components/task-create-dialog-selectors-attachment-lifecycle.test.tsx`: 92 tests passed.
 - `cd apps/web && pnpm run typecheck`: passed.
 - `cd apps/web && pnpm run lint`: passed.
 - `cd apps/web && pnpm run i18n:check`: passed; every locale complete and pseudo in sync.
-- Desktop Chromium `tests/task/task-create-recovery.spec.ts`: 6 passed, including the new discard scenario.
+- `cd apps && pnpm --filter @kandev/web exec vitest run components/task-create-dialog`: 803 tests passed.
+- Desktop Chromium `tests/task/task-create-recovery.spec.ts`: 7 passed, including the discard and uploaded-attachment scenarios.
 - Phone `mobile-chrome` `tests/task/mobile-task-create-recovery.spec.ts`: 2 passed, including the new discard scenario.
 - `node --test scripts/validate-public-docs.test.mjs`: 63 passed.
 - `node scripts/validate-public-docs.mjs`: 59 pages validated.

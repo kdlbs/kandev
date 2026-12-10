@@ -284,6 +284,8 @@ It does not call lookup, create, delete, or external-ID release routes.
 The fence generation does not change, so late results find no retained receipt and are ignored.
 An in-flight request can still allocate a task; the warning covers this case.
 The draft record is separate and stays unchanged, so ordinary create actions return with the visible draft.
+Attachments claimed by the earlier submission stay owned by that task.
+The next submission clears their browser claim markers and uploads fresh copies, so a new task cannot reuse IDs the server rejected.
 The next explicit submission creates a new receipt with a fresh identity.
 
 ## Observability and verification

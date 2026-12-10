@@ -297,7 +297,7 @@ describe("useRecoveryDiscard close and reopen", () => {
     const { result, rerender } = renderHook(
       (args: typeof RECOVERY_ARGS) => {
         const recovery = useTaskCreationRecovery(args);
-        return { recovery, discard: useRecoveryDiscard(recovery) };
+        return { recovery, discard: useRecoveryDiscard(recovery, () => undefined) };
       },
       { initialProps: RECOVERY_ARGS },
     );
@@ -324,6 +324,43 @@ describe("useRecoveryDiscard close and reopen", () => {
       result.current.discard.begin();
     });
     expect(result.current.discard.confirming).toBe(true);
+    window.sessionStorage.clear();
+  });
+
+  it("prepares fresh attachments only when discard confirms", () => {
+    window.sessionStorage.clear();
+    const prepare = vi.fn();
+    const { result } = renderHook(
+      (args: typeof RECOVERY_ARGS) => {
+        const recovery = useTaskCreationRecovery(args);
+        return { recovery, discard: useRecoveryDiscard(recovery, prepare) };
+      },
+      { initialProps: RECOVERY_ARGS },
+    );
+    act(() => {
+      result.current.recovery.beginSubmission(discardPayload());
+    });
+    act(() => {
+      result.current.recovery.applyLookupMiss(result.current.recovery.receipt!);
+    });
+
+    act(() => {
+      result.current.discard.begin();
+    });
+    expect(prepare).not.toHaveBeenCalled();
+    act(() => {
+      result.current.discard.cancel();
+    });
+    expect(prepare).not.toHaveBeenCalled();
+
+    act(() => {
+      result.current.discard.begin();
+    });
+    act(() => {
+      result.current.discard.discard();
+    });
+    expect(prepare).toHaveBeenCalledTimes(1);
+    expect(result.current.recovery.receipt).toBeNull();
     window.sessionStorage.clear();
   });
 });

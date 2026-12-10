@@ -127,7 +127,8 @@ Completed on 2026-12-10.
   sessionStorage receipt, keeps the draft, and sends no server request.
 - Closing the dialog through any path closes the confirmation; reopening the
   same receipt does not restore it.
-- The next submission uses the visible draft with a new external ID.
+- The next submission uses the visible draft with a new external ID. Attachments
+  claimed by the earlier task are uploaded again instead of being reused.
 - Unit, component, typecheck, lint, i18n, desktop Chromium, phone Chrome, and
   documentation checks passed. See the
   [work-order results](task-01-discard-submission.md#results).

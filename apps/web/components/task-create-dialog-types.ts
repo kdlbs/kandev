@@ -417,6 +417,7 @@ export type TaskFormInputsHandle = {
   setValue: (v: string) => void;
   getAttachments: () => FileAttachment[];
   clearAttachments?: () => void;
+  resetAttachmentClaims?: () => void;
 };
 
 export type DialogFormState = {

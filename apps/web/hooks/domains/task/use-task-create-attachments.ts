@@ -89,6 +89,12 @@ export type TaskCreateAttachmentController = {
   handleRemoveAttachment: (id: string) => void;
   handleRetryAttachment: (id: string) => void;
   clearAttachments: (options?: { deleteStaged?: boolean }) => void;
+  /**
+   * Removes claimed attachment ids from the draft while preserving the files
+   * and the earlier task's ownership, so the next submission uploads fresh
+   * copies instead of reusing ids the server rejected for a new task.
+   */
+  resetAttachmentClaims?: () => void;
   setAccepting: (accepting: boolean) => void;
 };
 
@@ -294,6 +300,45 @@ export function useTaskCreateAttachments({
     [publishAttachments],
   );
 
+  const resetAttachmentClaims = useCallback(() => {
+    const current = attachmentsRef.current;
+    if (!current.some((attachment) => attachment.attachmentId)) return;
+    const next = current.map((attachment): FileAttachment => {
+      if (!attachment.attachmentId) return attachment;
+      if (attachment.file) {
+        return {
+          ...attachment,
+          attachmentId: undefined,
+          expiresAt: undefined,
+          uploadStatus: "pending",
+          uploadError: undefined,
+        };
+      }
+      if (attachment.data) {
+        return {
+          ...attachment,
+          attachmentId: undefined,
+          expiresAt: undefined,
+          uploadStatus: undefined,
+          uploadError: undefined,
+        };
+      }
+      return {
+        ...attachment,
+        attachmentId: undefined,
+        expiresAt: undefined,
+        uploadStatus: "failed",
+        uploadError: t(UPLOAD_FAILED_KEY),
+      };
+    });
+    attachmentsRef.current = next;
+    setAttachments(next);
+    publishAttachments(next);
+    next.forEach((attachment) => {
+      if (!attachment.attachmentId && attachment.file) void uploadPendingAttachment(attachment);
+    });
+  }, [publishAttachments, uploadPendingAttachment]);
+
   const handleRetryAttachment = useCallback(
     (id: string) => {
       if (!acceptingRef.current) return;
@@ -334,6 +379,7 @@ export function useTaskCreateAttachments({
     handleRemoveAttachment,
     handleRetryAttachment,
     clearAttachments,
+    resetAttachmentClaims,
     setAccepting,
   };
 }

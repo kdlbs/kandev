@@ -17,6 +17,7 @@ export type CapturedCreate = {
   id: string;
   external_id: string;
   description?: string;
+  attachment_ids?: string[];
   status?: string;
 };
 
@@ -99,6 +100,7 @@ export async function installLostResponseRoute(page: Page, captured: CapturedCre
     const body = route.request().postDataJSON() as {
       external_id?: string;
       description?: string;
+      attachments?: Array<{ attachment_id?: string }>;
     };
     const upstream = await route.fetch();
     const response = (await upstream.json()) as { id?: string };
@@ -107,6 +109,9 @@ export async function installLostResponseRoute(page: Page, captured: CapturedCre
         id: response.id,
         external_id: body.external_id,
         description: body.description,
+        attachment_ids: (body.attachments ?? []).flatMap((attachment) =>
+          attachment.attachment_id ? [attachment.attachment_id] : [],
+        ),
       });
     }
     if (hideNextResponse) {

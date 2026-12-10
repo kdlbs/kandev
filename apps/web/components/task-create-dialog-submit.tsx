@@ -112,7 +112,10 @@ type DiscardIntent = {
  * so a changed receipt or a close/reopen cycle cannot inherit an open
  * confirmation.
  */
-export function useRecoveryDiscard(recovery: TaskCreateRecovery) {
+export function useRecoveryDiscard(
+  recovery: TaskCreateRecovery,
+  prepareFreshAttachments: () => void,
+) {
   const [intent, setIntent] = useState<DiscardIntent>({
     submissionId: null,
     generation: -1,
@@ -141,8 +144,9 @@ export function useRecoveryDiscard(recovery: TaskCreateRecovery) {
     const current = recovery.getReceipt();
     if (!current || !isRecoverySubmitBlocked(current)) return;
     recovery.retire(current, "discarded");
+    prepareFreshAttachments();
     setIntent({ submissionId: null, generation: -1, confirming: false });
-  }, [recovery]);
+  }, [prepareFreshAttachments, recovery]);
   return { receipt, confirming, begin, cancel, discard };
 }
 
@@ -471,13 +475,16 @@ export function useTaskSubmitHandlers({
   const isStartedEdit = computeIsTaskStarted(isEditMode, editingTask);
   const nativeRecoveryActive = hasNativeRecovery(recovery, createTask);
   const recoveryOwner = selectRecoveryOwner(recovery, createTask);
+  const prepareFreshAttachments = useCallback(() => {
+    descriptionInputRef.current?.resetAttachmentClaims?.();
+  }, [descriptionInputRef]);
   const {
     receipt: recoveryReceipt,
     confirming: discardConfirming,
     begin: beginDiscard,
     cancel: cancelDiscard,
     discard: discardRecovery,
-  } = useRecoveryDiscard(recoveryOwner);
+  } = useRecoveryDiscard(recoveryOwner, prepareFreshAttachments);
   const taskNameRef = useRef(taskName);
   taskNameRef.current = taskName;
   const seededRunnerRef = useRef(seededExecutorProfileId);
