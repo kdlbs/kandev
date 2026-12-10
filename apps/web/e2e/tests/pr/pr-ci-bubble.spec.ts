@@ -5,7 +5,8 @@ import type { ApiClient } from "../../helpers/api-client";
 import type { Page } from "@playwright/test";
 import {
   expectConflictCornerGeometry,
-  expectMixedCICornerGeometry,
+  expectPRAutomationDotGeometry,
+  expectTopbarPRCornerGeometry,
 } from "../../helpers/pr-badge-geometry";
 import { mixedPRChecks, publishSelectedPRChecks } from "../../helpers/pr-checks";
 import { PrAssetCapture } from "../../helpers/pr-asset-capture";
@@ -159,14 +160,8 @@ test.describe("PR CI bubble", () => {
     await session.waitForLoad();
     const topbar = session.prTopbarButton();
     const composer = session.prStatusChip();
-    await expect(topbar.getByTestId(mixedBadge)).toBeVisible();
-    const corner = await expectMixedCICornerGeometry(topbar);
-    const topbarBounds = await topbar.boundingBox();
-    const labelBounds = await topbar.getByText(`#${pr.pr_number}`, { exact: true }).boundingBox();
-    if (!topbarBounds || !labelBounds)
-      throw new Error("Expected topbar button and PR number bounds");
-    expect(corner.y).toBeGreaterThanOrEqual(topbarBounds.y + 2);
-    expect(corner.x + corner.width).toBeLessThanOrEqual(labelBounds.x - 2);
+    const prLabel = `#${pr.pr_number}`;
+    await expectTopbarPRCornerGeometry(topbar, mixedBadge, prLabel);
     await expect(composer.getByTestId(mixedBadge)).toBeVisible();
     await expect(composer).toHaveAttribute(
       "aria-label",
@@ -187,12 +182,12 @@ test.describe("PR CI bubble", () => {
       mixedPRChecks[0],
       { ...mixedPRChecks[1], status: "completed", conclusion: "success" },
     ]);
-    await expect(topbar.getByTestId("pr-ci-bubble-failed")).toBeVisible();
+    await expectTopbarPRCornerGeometry(topbar, "pr-ci-bubble-failed", prLabel);
     await expect(composer.getByTestId(mixedBadge)).toHaveCount(0);
     await publish(mixedPRChecks);
     await expect(composer.getByTestId(mixedBadge)).toBeVisible();
     await publish([{ ...mixedPRChecks[0], conclusion: "success" }, mixedPRChecks[1]]);
-    await expect(topbar.getByTestId("pr-ci-bubble-in-progress")).toBeVisible();
+    await expectTopbarPRCornerGeometry(topbar, "pr-ci-bubble-in-progress", prLabel);
     await expect(composer).toHaveAttribute("data-status", "in_progress");
   });
 
@@ -302,8 +297,7 @@ test.describe("PR CI bubble", () => {
     await expect(icon).toBeVisible({ timeout: 15_000 });
     await expect(icon.getByTestId("pr-ci-bubble-failed-in-progress")).toHaveCount(0);
     await expect(icon.getByTestId("pr-merge-conflict-warning")).toBeVisible();
-    await expect(icon.getByTestId("pr-task-automation-auto-fix")).toBeVisible();
-    await expect(icon.getByTestId("pr-task-automation-auto-merge")).toBeVisible();
+    await expectPRAutomationDotGeometry(icon);
     await expect(icon).toHaveAttribute("aria-label", /Checks failed\. CI is still in progress\./);
     await expect(icon).toHaveAttribute("aria-label", /Conflicts/);
 
@@ -563,7 +557,7 @@ test.describe("PR CI bubble", () => {
     await expect(button.getByTestId("pr-merge-conflict-warning")).toBeVisible();
     await expect(button).toHaveAttribute("aria-label", /Checks failed/);
     await expect(button).toHaveAttribute("aria-label", /Conflicts/);
-    await expectConflictCornerGeometry(button, 16);
+    await expectTopbarPRCornerGeometry(button, "pr-merge-conflict-warning", "#604");
   });
 });
 

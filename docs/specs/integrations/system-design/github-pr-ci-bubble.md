@@ -189,24 +189,25 @@ The new task summary fields are additive and remain bounded to one CI identity p
 ## Shared presentation
 
 Extend `PRStatusGlyph` with an explicit `ciState` prop.
-Use a 10px upper-right wrapper and an 8px inner symbol for single-state badges.
+Use an 8px background halo and an explicit 6px inner symbol for each corner
+badge. Center the badge on the base glyph's right edge and place the halo
+3px above the glyph to clear the PR stroke and number. Explicit SVG sizes
+keep the marks within the halo in buttons and menus.
 Reuse existing red status tokens and approval amber `#D97706` in light mode, `#FBBF24` in dark mode.
 The progress ring animates only under `motion-safe`. Its gap communicates
 progress in a static view. Set the arc color through the light and dark text
-tokens so the border gap stays visible in both themes. The combined corner
-mark uses an 8px background halo and a 6px arc with a 1px stroke around a
-stationary red cross. Center the mark on the base glyph's right edge and
-place the halo 3px above the glyph to clear the PR stroke and number.
+tokens so the border gap stays visible in both themes. A corner ring has a 1px
+stroke. The combined mark centers a stationary red cross in the ring.
 `PRStatusGlyph` owns one relative container and one upper-right badge slot.
 When `hasMergeConflicts` is true, render `IconAlertTriangleFilled` in that slot and omit `PRCIBubble`.
-Reuse the 10px wrapper, 8px triangle, background halo, and `absolute -right-1 -top-1` placement.
 Retain `pr-merge-conflict-warning` as the conflict test identifier.
 Otherwise render `PRCIBubble` from the selected `ciState` prop.
 Without conflicts, `none` renders no upper-right element. Success never produces a green bubble.
 
 The base glyph retains its existing inline footprint. Remove the trailing conflict span and its flex gap.
 The PR count follows the glyph without a reserved conflict column.
-Keep auto-fix at the upper-left and auto-merge at the lower-right.
+Center the 4px auto-fix dot on the upper-left corner and the 4px auto-merge
+dot on the lower-right corner to leave both branch endpoints visible.
 Keep the 14px task and 16px top-bar base glyph sizes.
 
 Badge priority is presentation-only: conflict, then the existing ordered CI state.
@@ -259,8 +260,9 @@ The whole PR control owns the touch target. Preserve its effective 44px minimum 
 Fine-pointer desktop controls retain their existing density.
 Measure containment at the canonical phone viewport and just below/above 768px, including a narrow fine-pointer phone viewport.
 Verify focus return, reduced motion, light/dark status meaning, and no document horizontal overflow.
-Rendered checks compare the conflict badge with the main PR SVG: the badge overlaps its right edge and extends above its top edge.
-Measure both glyph sizes and the allocated inline width. Presence assertions alone cannot detect a trailing-triangle regression.
+Rendered checks measure the badge and its symbol against both main PR SVG
+sizes. Compare the allocated width and check clearance from the topbar border
+and PR number. Measure the automation dot positions in the task row and picker.
 
 ## Delivery and compatibility
 

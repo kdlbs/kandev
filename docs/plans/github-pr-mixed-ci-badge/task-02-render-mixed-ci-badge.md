@@ -10,6 +10,7 @@ requirements:
   - REQ-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001
 acceptance_criteria:
   - AC-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001.2
+  - AC-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001.3
   - AC-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001.7
   - AC-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001.9
   - AC-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001.10
@@ -40,8 +41,9 @@ both conditions in the existing desktop and phone disclosures.
   compact/full freshness decision for the mark, name, and summary row.
 - Reuse a single mark in the shared corner and composer failure position.
   Apply existing conflict priority in the shared corner. Use a static
-  amber arc and a stationary red cross in reduced motion. The compact corner
-  uses a 6px ring and an 8px halo to fit beside the PR number in the topbar.
+  amber arc and a stationary red cross in reduced motion. Use an explicit
+  6px symbol and 8px halo for each corner state. Center the 4px automation
+  dots on their corners to leave the underlying PR endpoints visible.
 - Localize the accessible name and detail text. Update the
   badge explanation in the GitHub section of `docs/public/integrations.md`
   when the behavior lands. Add the combined cue to its existing badge legend.
@@ -106,9 +108,10 @@ browser opens any details. Assert the compact icon before hover or tap. Use
 the same sequence to send new provider observations while the page stays open.
 
 On desktop, assert the sidebar and composer marks and the topbar glyph.
-Check the compact mark's dimensions and clearance from the topbar border and
-PR number. Verify both statuses through focus and hover. On phone, tap the
-compact task picker control and verify the combined sentence in its drawer.
+Check CI and conflict dimensions, clearance from the topbar border and PR
+number, and automation dot placement. Verify both statuses through focus and
+hover. On phone, tap the compact task picker control and verify the combined
+sentence in its drawer.
 Verify both check buckets in the composer drawer. Check focus return and
 the current touch target. Include reduced motion and a dark-theme check
 of the rendered mark. Record the observed results for UI-01 and UI-02.
@@ -183,6 +186,13 @@ with `--host --no-build`.
 The compact corner regression reproduced the oversized halo in both projects.
 With the smaller mark, all seven desktop and three phone tests passed. The
 desktop assertion also checked clearance from the border and the PR number.
+
+A follow-up browser audit measured 12px failure, approval, and attention SVGs
+inside 10px halos in the topbar. The running and conflict halos crossed the
+PR stroke. The automation dots covered the branch endpoints. The updated
+badges cleared the PR stroke and label in the task row, topbar, and 24px
+control in light and dark themes. The Playwright checks cover the updated
+corner dimensions and automation placement on desktop and phone.
 
 The frozen dependency install, localization checks, 83 focused Vitest tests,
 and TypeScript check passed. The public documentation validator accepted all

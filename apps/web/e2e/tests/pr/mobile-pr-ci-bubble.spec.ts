@@ -5,7 +5,7 @@ import { waitForFiniteAnimations } from "../../helpers/animations";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import {
   expectConflictCornerGeometry,
-  expectMixedCICornerGeometry,
+  expectPRCornerGeometry,
 } from "../../helpers/pr-badge-geometry";
 import { mixedPRChecks, publishSelectedPRChecks } from "../../helpers/pr-checks";
 import { PrAssetCapture } from "../../helpers/pr-asset-capture";
@@ -91,8 +91,7 @@ test.describe("Mobile PR CI bubble", () => {
       .getByRole("dialog", { name: "Tasks" })
       .getByTestId(`pr-task-icon-${targetTaskId}`);
     const mixedBadge = "pr-ci-bubble-failed-in-progress";
-    await expect(icon.getByTestId(mixedBadge)).toBeVisible();
-    await expectMixedCICornerGeometry(icon);
+    await expectPRCornerGeometry(icon, mixedBadge, 14);
     await expect(icon).toHaveAttribute("aria-label", /Checks failed\. CI is still in progress\./);
     const ring = icon.getByTestId("pr-ci-progress-ring");
     await expect(ring).toHaveCSS("animation-name", "none");
@@ -335,7 +334,7 @@ test.describe("Mobile PR CI bubble", () => {
     await waitForFiniteAnimations(sheet);
     const row = sheet.locator(`[data-task-row-id="${targetTask.task_id}"]`);
     const icon = row.getByTestId(`pr-task-icon-${targetTask.task_id}`);
-    await expect(icon.getByTestId("pr-ci-bubble-in-progress")).toBeVisible();
+    await expectPRCornerGeometry(icon, "pr-ci-bubble-in-progress", 14);
     await expect(icon.getByTestId("pr-ci-bubble-failed")).toHaveCount(0);
     await prCapture.screenshot("github-pr-ci-stable-mobile", {
       caption: "Phone task row keeps the amber CI indicator before opening the PR drawer.",
