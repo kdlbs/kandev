@@ -1,6 +1,24 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fixtureRepository } from "./fixtures/pr-changelog-repository.mjs";
+import { addPluginRelease } from "./pr-changelog.mjs";
+
+test("plugin history only charges bytes for releases and entries it keeps", () => {
+  const releases = [];
+  const release = {
+    version: "1.2.0",
+    date: "2026-12-10",
+    release_url: "https://github.com/fixture/diagrams/releases/tag/v1.2.0",
+    entries: [],
+  };
+  const smallEntry = { pr: 1, summary: "Preview diagrams." };
+  const largeEntry = { pr: 2, summary: "Long".repeat(70) };
+  const budget = Buffer.byteLength(JSON.stringify({ ...release, entries: [smallEntry] }));
+  assert.equal(addPluginRelease(releases, { ...release, entries: [] }, [largeEntry], budget), 0);
+  assert.deepEqual(releases, []);
+  assert.equal(addPluginRelease(releases, release, [smallEntry, largeEntry], budget), budget);
+  assert.deepEqual(releases, [{ ...release, entries: [smallEntry] }]);
+});
 
 test("host and plugin releases include only authored entries with their own release links", (t) => {
   const host = fixtureRepository(t);

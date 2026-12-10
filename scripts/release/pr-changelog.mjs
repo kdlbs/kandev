@@ -257,6 +257,21 @@ export function taggedSection(tag) {
   return section?.startsWith(sectionMarker) ? publishedSection(section) : null;
 }
 
+export function addPluginRelease(releases, release, entries, budget) {
+  let bytes = Buffer.byteLength(JSON.stringify(release)) + Number(releases.length > 0);
+  for (const entry of entries) {
+    if (release.entries.length === pluginChangelogEntryLimit) break;
+    const entryBytes =
+      Buffer.byteLength(JSON.stringify(entry)) + Number(release.entries.length > 0);
+    if (bytes + entryBytes > budget) break;
+    release.entries.push(entry);
+    bytes += entryBytes;
+  }
+  if (!release.entries.length) return 0;
+  releases.push(release);
+  return bytes;
+}
+
 export function pluginChangelog(pluginID, repository, tag, publishedTags) {
   if (
     !/^[a-z0-9][a-z0-9._-]{0,127}$/.test(pluginID) ||
@@ -296,21 +311,16 @@ export function pluginChangelog(pluginID, repository, tag, publishedTags) {
         release_url: `https://github.com/${repository}/releases/tag/${releaseTag}`,
         entries: [],
       };
-      bytes += Buffer.byteLength(JSON.stringify(release)) + Number(releases.length > 0);
-      for (const { number, summary, media, category } of [...notes.values()].reverse()) {
-        if (release.entries.length === pluginChangelogEntryLimit) break;
-        const entry = {
+      const entries = [...notes.values()].reverse().map(
+        ({ number, summary, media, category }) => ({
           pr: Number(number),
           summary,
           ...(media ? { media } : {}),
           ...(category ? { category } : {}),
-        };
-        bytes += Buffer.byteLength(JSON.stringify(entry)) + Number(release.entries.length > 0);
-        if (bytes > pluginChangelogBytes) break;
-        release.entries.push(entry);
-      }
-      if (release.entries.length) releases.push(release);
-      if (bytes > pluginChangelogBytes) break;
+        }),
+      );
+      bytes += addPluginRelease(releases, release, entries, pluginChangelogBytes - bytes);
+      if (bytes === pluginChangelogBytes) break;
     }
     start = i;
   }
