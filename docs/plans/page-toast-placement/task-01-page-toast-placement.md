@@ -153,3 +153,11 @@ pnpm e2e:run --host --shards 1 --no-build --project chromium tests/task/sidebar-
 - The attachment-removal regression failed before clearing stale validation.
   After the fix, all four attachment lifecycle tests passed. Type checking,
   two desktop cases, and three phone cases also passed.
+- CI on the original PR commit found two browser assertions that still
+  expected toast feedback. The updated provider and runner rejection cases
+  passed and checked that each error stays visible in the open form.
+
+```bash
+cd apps/web
+pnpm e2e:run --host --shards 1 --no-build --project chromium tests/task/plugin-repository-task-create.spec.ts tests/task/runner-switch.spec.ts -- --grep 'keeps the form open when the provider becomes inactive|a switch rejected after the dialog opened'
+```
