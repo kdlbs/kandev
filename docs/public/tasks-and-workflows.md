@@ -388,6 +388,8 @@ When the dialog reports that creation is unconfirmed:
 3. If no task exists and **Retry submission** is available, select it. Kandev sends the earlier values and keeps newer edits in the draft.
 4. Select **Close** to keep the unconfirmed submission for later. Closing does not cancel the agent or delete a task.
 
+If the earlier submission is no longer needed, select **Discard submission** and confirm the warning. Discard forgets only the saved browser receipt. It does not delete a task that may already exist. The draft stays editable, and the next submission uses the visible draft with a new identity.
+
 An unconfirmed submission keeps its earlier values and start mode. A later error or an empty status check does not create a second task. After you open a recovered task, a new submission creates a new task.
 
 If **Check status** reports that creation is still in progress, open the task and wait. Recovery does not start or repair the task. If the task is no longer available, select **Close** and create a new task only when the work is still required.

@@ -2,7 +2,7 @@
 
 /* eslint-disable max-lines -- create and edit submit flows share one lifecycle boundary. */
 
-import { useCallback, useRef, FormEvent } from "react";
+import { useCallback, useRef, useState, FormEvent } from "react";
 import { useRouter } from "@/lib/routing/client-router";
 import { updateTask } from "@/lib/api";
 import { useAppStore } from "@/components/state-provider";
@@ -21,7 +21,10 @@ import { isTaskDependencyUpdateFailure } from "@/hooks/domains/task/use-task-edi
 import { recordAgentProfileRecentUseBestEffort } from "@/lib/agent-profile-recent-use";
 import { switchTaskRunner } from "@/lib/api/domains/task-runner-api";
 import { WebSocketRequestError } from "@/lib/ws/client";
-import type { TaskCreateRecovery } from "@/components/task-create-dialog-recovery";
+import {
+  isRecoverySubmitBlocked,
+  type TaskCreateRecovery,
+} from "@/components/task-create-dialog-recovery";
 import { useLiveDraftMatch } from "@/components/task-create-dialog-live-draft";
 import {
   isStaleBranchPolicyError,
@@ -95,6 +98,52 @@ function selectRecoveryOwner(
   createTask: SubmitHandlersDeps["createTask"],
 ): TaskCreateRecovery {
   return recovery && !createTask ? recovery : NO_RECOVERY;
+}
+
+type DiscardIntent = {
+  submissionId: string | null;
+  generation: number;
+  confirming: boolean;
+};
+
+/**
+ * Owns the inline discard confirmation and the one call that forgets the
+ * receipt. The intent is keyed by submission identity and recovery generation,
+ * so a changed receipt or a close/reopen cycle cannot inherit an open
+ * confirmation.
+ */
+export function useRecoveryDiscard(recovery: TaskCreateRecovery) {
+  const [intent, setIntent] = useState<DiscardIntent>({
+    submissionId: null,
+    generation: -1,
+    confirming: false,
+  });
+  const receipt = recovery.receipt;
+  const confirming =
+    intent.confirming &&
+    intent.submissionId !== null &&
+    intent.submissionId === receipt?.submissionId &&
+    intent.generation === recovery.getGeneration();
+  const begin = useCallback(() => {
+    const current = recovery.getReceipt();
+    if (!current || recovery.busy) return;
+    setIntent({
+      submissionId: current.submissionId,
+      generation: recovery.getGeneration(),
+      confirming: true,
+    });
+  }, [recovery]);
+  const cancel = useCallback(() => {
+    setIntent((previous) => ({ ...previous, confirming: false }));
+  }, []);
+  const discard = useCallback(() => {
+    if (recovery.busy) return;
+    const current = recovery.getReceipt();
+    if (!current || !isRecoverySubmitBlocked(current)) return;
+    recovery.retire(current, "discarded");
+    setIntent({ submissionId: null, generation: -1, confirming: false });
+  }, [recovery]);
+  return { receipt, confirming, begin, cancel, discard };
 }
 
 function computeFreshBranchActive(
@@ -422,6 +471,13 @@ export function useTaskSubmitHandlers({
   const isStartedEdit = computeIsTaskStarted(isEditMode, editingTask);
   const nativeRecoveryActive = hasNativeRecovery(recovery, createTask);
   const recoveryOwner = selectRecoveryOwner(recovery, createTask);
+  const {
+    receipt: recoveryReceipt,
+    confirming: discardConfirming,
+    begin: beginDiscard,
+    cancel: cancelDiscard,
+    discard: discardRecovery,
+  } = useRecoveryDiscard(recoveryOwner);
   const taskNameRef = useRef(taskName);
   taskNameRef.current = taskName;
   const seededRunnerRef = useRef(seededExecutorProfileId);
@@ -1435,7 +1491,6 @@ export function useTaskSubmitHandlers({
     onOpenChange(false);
   }, [resetForm, onOpenChange]);
 
-  const recoveryReceipt = recoveryOwner.receipt;
   return {
     resetForm,
     handleSubmit,
@@ -1452,6 +1507,10 @@ export function useTaskSubmitHandlers({
       retry: handleRecoveryRetry,
       openTask: openRecoveryTask,
       close: closeRecovery,
+      beginDiscard,
+      cancelDiscard,
+      discard: discardRecovery,
+      discardConfirming,
       canRetry: Boolean(
         recoveryReceipt?.replayable &&
         recoveryReceipt.state === "unknown" &&
@@ -1463,6 +1522,7 @@ export function useTaskSubmitHandlers({
         recoveryReceipt.state !== "accepted" &&
         recoveryReceipt.state !== "submitting",
       ),
+      canDiscard: isRecoverySubmitBlocked(recoveryReceipt),
     },
   };
 }
