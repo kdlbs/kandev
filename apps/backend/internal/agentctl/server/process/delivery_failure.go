@@ -27,9 +27,9 @@ func (m *Manager) recordDeliveryWriteFailure(err error, update adapter.AgentEven
 	if m == nil || err == nil || !deliveryFailureEligible(update.Type) {
 		return
 	}
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		// Shutdown or an expired request is transport uncertainty, not a
-		// storage or size failure.
+	if errors.Is(err, errDeliveryWriterClosed) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		// The event writer can retire while its journal remains available to
+		// the next process generation.
 		return
 	}
 	if update.Type == adapter.EventTypeError && update.DeliverySubmissionID == "" {
