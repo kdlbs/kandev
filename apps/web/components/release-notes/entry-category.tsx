@@ -3,28 +3,39 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+type Category = "warning" | "breaking";
+
+export function EntryCategoryLabel({ category }: { category: Category }) {
+  const { t } = useTranslation("system");
+  const breaking = category === "breaking";
+  return (
+    <span
+      className={
+        breaking
+          ? "rounded-sm border border-destructive/35 bg-destructive/10 px-1.5 py-0.5 text-xs font-semibold whitespace-nowrap text-foreground"
+          : "rounded-sm border border-warning/40 bg-warning/30 px-1.5 py-0.5 text-xs font-medium whitespace-nowrap text-foreground"
+      }
+    >
+      {t(breaking ? "changelogBreaking" : "changelogWarning")}
+    </span>
+  );
+}
+
 export function EntryCategory({
   category,
   children,
 }: {
-  category?: "warning" | "breaking";
+  category?: Category;
   children: ReactNode;
 }) {
-  const { t } = useTranslation("system");
-  if (!category) return <p className="break-words">{children}</p>;
-  const breaking = category === "breaking";
   return (
-    <div
-      className={
-        breaking
-          ? "space-y-1 rounded-md border-2 border-destructive bg-destructive/10 p-3"
-          : "space-y-1 rounded-md border-l-2 border-border bg-muted/50 px-3 py-2"
-      }
-    >
-      <strong className={breaking ? "text-base" : "text-sm"}>
-        {t(breaking ? "changelogBreaking" : "changelogWarning")}
-      </strong>
-      <p className="break-words">{children}</p>
-    </div>
+    <p className="leading-relaxed break-words">
+      {category && (
+        <>
+          <EntryCategoryLabel category={category} />{" "}
+        </>
+      )}
+      <span>{children}</span>
+    </p>
   );
 }

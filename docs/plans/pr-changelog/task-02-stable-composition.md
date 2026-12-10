@@ -20,7 +20,11 @@ system_design:
 
 Compose Stable and independent plugin releases. Verify signed output, plugin identity, and timeline filtering before and after a plugin update.
 
-Check distinct Warning and Breaking change labels. Verify the commit view for the selected release, including a commit-only release.
+Check the yellow Warning and subdued Breaking change labels beside their
+entries. Verify that What's New groups only the three unseen Kandev releases
+after a three-release update and keeps plugin highlights below them. Select an
+older commit-only release and verify that View commits reveals its commits.
+Return to the group, close the dialog, and reopen it to see the current release.
 
 
 ## Results

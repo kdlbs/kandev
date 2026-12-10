@@ -51,9 +51,23 @@ asset leaves the valid package available.
 ## In-app surfaces
 
 The Changelog orders host releases and releases for installed plugins by date.
-A filter selects all products, Kandev, or one installed plugin. What's New
-keeps host changes first, then shows recent changes for installed plugins. A View commits control beside each host release toggles its commit list. Both products carry category labels and Breaking change receives stronger emphasis.
-The install state controls version labels. It does not hide recent entries.
+A filter selects all products, Kandev, or one installed plugin. The timeline
+uses the same release heading for Kandev and plugins, with date and version
+details as supporting text. Dividers mark release boundaries.
+
+What's New opens with the Kandev releases newer than the user's last seen
+version. When several releases are new, it shows them newest first with one
+heading per version. The version picker can show a single release or return
+to the group. With no saved baseline or no unseen releases, the dialog starts
+with the current release. View commits toggles the commit list within each
+release. Recent changes for installed plugins sit below one shared heading.
+The dialog body scrolls between its heading and the link to the changelog.
+
+Both products use inline category labels. Warning uses the yellow warning
+color. Breaking change uses a restrained red accent and heavier text. Inline
+labels identify severity groups in the app. The timeline shows installed and
+available versions on the relevant plugin release or in a separate row when
+that version has no entry. Past entries stay visible.
 
 ```text
 Changelog

@@ -4,8 +4,6 @@ import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { usePathname, useRouter, useSearchParams } from "@/lib/routing/client-router";
 import { ReleaseEntryBody } from "@/components/release-notes/release-entry-body";
-import { Card, CardContent, CardHeader, CardTitle } from "@kandev/ui/card";
-import { Badge } from "@kandev/ui/badge";
 import {
   Pagination,
   PaginationContent,
@@ -22,9 +20,7 @@ import {
   PluginReleaseNotes,
   PluginVersions,
 } from "@/components/release-notes/plugin-release-notes";
-import { IconExternalLink } from "@tabler/icons-react";
-import { getChangelog, type ChangelogEntry } from "@/lib/changelog";
-import { getReleaseUrl } from "@/lib/release-notes";
+import { getChangelog } from "@/lib/changelog";
 
 const PAGE_SIZE = 10;
 const PAGE_PARAM = "page";
@@ -35,40 +31,6 @@ function parsePageParam(raw: string | null, totalPages: number): number {
   if (Number.isNaN(parsed) || parsed < 1) return 1;
   if (parsed > totalPages) return totalPages;
   return parsed;
-}
-
-function ChangelogEntryCard({ entry }: { entry: ChangelogEntry }) {
-  const { t } = useTranslation();
-  const releaseUrl = getReleaseUrl(entry.version);
-
-  return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center justify-between">
-          {/* Version, date and the release notes body are all release data. */}
-          <CardTitle className="text-base flex items-center gap-2">
-            <span>Kandev</span>
-            <Badge variant="secondary">v{entry.version}</Badge>
-            {entry.date && (
-              <span className="text-sm font-normal text-muted-foreground">{entry.date}</span>
-            )}
-          </CardTitle>
-          <a
-            href={releaseUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-          >
-            {t("system:changelogViewOnGitHub")}
-            <IconExternalLink className="h-3 w-3" />
-          </a>
-        </div>
-      </CardHeader>
-      <CardContent>
-        <ReleaseEntryBody entry={entry} hideVersion />
-      </CardContent>
-    </Card>
-  );
 }
 
 function buildPageNumbers(currentPage: number, totalPages: number): (number | "ellipsis")[] {
@@ -152,7 +114,9 @@ function ProductFilter({
   const { t } = useTranslation();
   return (
     <label className="block space-y-1">
-      <span className="text-sm font-medium">{t("system:changelogProduct")}</span>
+      <span className="text-xs font-medium text-muted-foreground">
+        {t("system:changelogProduct")}
+      </span>
       <select
         className={controlSizingClassName(
           "standard",
@@ -227,7 +191,7 @@ export function ChangelogList() {
   }, [changelog, currentPage]);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <ProductFilter
         selected={filter}
         plugins={plugins}
@@ -247,8 +211,8 @@ export function ChangelogList() {
             ),
         )
         .map((plugin) => (
-          <section className="rounded-lg border p-4" key={plugin.id}>
-            <h3>{plugin.name}</h3>
+          <section className="space-y-2 border-b py-4" key={plugin.id}>
+            <h3 className="text-base font-semibold">{plugin.name}</h3>
             <PluginVersions plugin={plugin} />
             {plugin.available && (
               <p className="text-sm text-muted-foreground">{t("system:changelogNoUpdateNotes")}</p>
@@ -258,16 +222,20 @@ export function ChangelogList() {
       {changelog.length === 0 && (
         <p className="text-sm text-muted-foreground">{t("system:changelogEmpty")}</p>
       )}
-      {pageEntries.map((item) =>
-        item.kind === "host" ? (
-          <ChangelogEntryCard key={item.entry.version} entry={item.entry} />
-        ) : (
-          <PluginReleaseNotes
-            key={`${item.plugin.id}/${item.release.version}`}
-            plugin={item.plugin}
-            release={item.release}
-          />
-        ),
+      {pageEntries.length > 0 && (
+        <div className="divide-y border-y">
+          {pageEntries.map((item) =>
+            item.kind === "host" ? (
+              <div className="py-4" key={item.entry.version}>
+                <ReleaseEntryBody entry={item.entry} />
+              </div>
+            ) : (
+              <div className="py-4" key={`${item.plugin.id}/${item.release.version}`}>
+                <PluginReleaseNotes plugin={item.plugin} release={item.release} />
+              </div>
+            ),
+          )}
+        </div>
       )}
       <ChangelogPagination totalPages={totalPages} currentPage={currentPage} pageHref={pageHref} />
     </div>

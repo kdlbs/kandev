@@ -2,7 +2,9 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/test-base";
+import type { ApiClient } from "./api-client";
 import {
   openInstallDialog,
   PACKAGE_PATH,
@@ -76,6 +78,50 @@ function composeFixtureReleases(dir: string) {
   return JSON.parse(result).releases;
 }
 
+async function checkWhatsNew(page: Page, apiClient: ApiClient) {
+  const filename = resolve(__dirname, "../../generated/changelog.json");
+  const history: { version: string }[] = JSON.parse(readFileSync(filename, "utf8"));
+  const shipped = history.slice(0, 3).map(({ version }) => version);
+  const previous = history[3].version;
+  await apiClient.saveUserSettings({ release_notes_last_seen_version: previous });
+  await page.goto("/");
+
+  const openWhatsNew = async () => {
+    await page.getByTestId("sidebar-footer-more-button").click();
+    await page.getByTestId("sidebar-release-notes-button").click();
+  };
+  await openWhatsNew();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Open Settings to migrate saved diagrams.")).toBeVisible();
+  const releases = dialog.locator('[data-testid^="host-changelog-"]');
+  await expect(releases).toHaveCount(3);
+  for (const [index, version] of shipped.entries()) {
+    await expect(releases.nth(index)).toHaveAttribute("data-testid", `host-changelog-${version}`);
+  }
+  await expect(dialog.getByTestId(`host-changelog-${previous}`)).toHaveCount(0);
+
+  const releasePicker = dialog.getByLabel("Kandev release");
+  await releasePicker.focus();
+  await releasePicker.selectOption(previous);
+  await expect(releasePicker).toBeFocused();
+  await expect(releases).toHaveCount(1);
+  const older = dialog.getByTestId(`host-changelog-${previous}`);
+  await expect(older.getByRole("link", { name: "View on GitHub" })).toHaveAttribute(
+    "href",
+    `https://github.com/kdlbs/kandev/releases/tag/v${previous}`,
+  );
+  await older.getByRole("button", { name: "View commits" }).click();
+  await expect(older.getByRole("button", { name: "View entries" })).toBeVisible();
+  await releasePicker.selectOption("");
+  await expect(releases).toHaveCount(3);
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await openWhatsNew();
+  await expect(releases).toHaveCount(1);
+  await expect(dialog.getByTestId(`host-changelog-${shipped[0]}`)).toBeVisible();
+}
+
 export function testPluginChangelog() {
   test("browses independent plugin releases before and after a real package update", async ({
     testPage,
@@ -113,18 +159,7 @@ export function testPluginChangelog() {
       await uploadPackage(testPage, PACKAGE_PATH);
       await expect(testPage.getByTestId(`plugin-row-${PLUGIN_ID}`)).toBeVisible();
 
-      if (!isMobile) {
-        await testPage.goto("/");
-        await testPage.getByTestId("sidebar-footer-more-button").click();
-        await testPage.getByTestId("sidebar-release-notes-button").click();
-        const dialog = testPage.getByRole("dialog");
-        await expect(dialog.getByText("Open Settings to migrate saved diagrams.")).toBeVisible();
-        const releasePicker = dialog.getByLabel("Kandev release");
-        await releasePicker.selectOption("0.105.0");
-        const older = dialog.getByTestId("host-changelog-0.105.0");
-        await older.getByRole("button", { name: "View commits" }).click();
-        await expect(older.getByRole("button", { name: "View entries" })).toBeVisible();
-      }
+      if (!isMobile) await checkWhatsNew(testPage, apiClient);
 
       await testPage.goto("/settings/changelog");
       await testPage.getByTestId("changelog-page-2").press("Enter");
