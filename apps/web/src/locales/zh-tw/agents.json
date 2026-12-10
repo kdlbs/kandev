@@ -401,6 +401,7 @@
   "requestFailed": "請求失敗",
   "rescan": "重新掃描",
   "resolvingModelOptions": "正在載入模型選項…",
+  "loadingModelOptionsShort": "正在載入選項…",
   "retry": "重試",
   "retryModelOptions": "重試",
   "retryUpdate": "重試更新",
