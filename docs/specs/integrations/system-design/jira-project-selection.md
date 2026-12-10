@@ -58,8 +58,9 @@ Neither limit is repaired in this package.
 which returns Jira's paged project-search envelope (`values`, `isLast`) with a
 default page of 50. The client requests pages of 50 with an increasing
 `startAt`, preserving provider order, and stops when the provider reports
-`isLast`, returns a short or empty page, or returns a page that adds no new
-project (a provider that ignores `startAt`). A fixed cap of 40 pages bounds the
+`isLast`, returns an empty page, or returns a page that adds no new project (a
+provider that ignores `startAt`). `maxResults` is only an upper bound, so a
+short page ends the walk only when the response omits `isLast`. A fixed cap of 40 pages bounds the
 walk. Entries are de-duplicated by ID and key. Any page error is returned
 unchanged and discards earlier pages.
 

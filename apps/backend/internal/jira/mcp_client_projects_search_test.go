@@ -211,3 +211,41 @@ func TestMCPClientSearchTicketsNormalizesMaxResults(t *testing.T) {
 		})
 	}
 }
+
+func TestMCPClientListProjectsShortPageStopsOnlyWithoutIsLast(t *testing.T) {
+	t.Run("short nonfinal page advances", func(t *testing.T) {
+		var starts []int
+		c := newFakeMCPToolServer(t, func(call mcpToolCall) (string, bool) {
+			start := argInt(t, call.Arguments, "startAt")
+			starts = append(starts, start)
+			if start == 0 {
+				return projectPage(0, 30, false), false
+			}
+			return projectPage(start, 20, true), false
+		})
+		projects, err := c.ListProjects(context.Background())
+		if err != nil {
+			t.Fatalf("ListProjects: %v", err)
+		}
+		if len(projects) != 50 {
+			t.Fatalf("got %d projects, want 50", len(projects))
+		}
+		if got := fmt.Sprint(starts); got != "[0 30]" {
+			t.Fatalf("startAt sequence = %s, want [0 30]", got)
+		}
+	})
+	t.Run("short page without isLast stops", func(t *testing.T) {
+		calls := 0
+		c := newFakeMCPToolServer(t, func(call mcpToolCall) (string, bool) {
+			calls++
+			return `{"values":[{"id":"1","key":"A","name":"A"}]}`, false
+		})
+		projects, err := c.ListProjects(context.Background())
+		if err != nil {
+			t.Fatalf("ListProjects: %v", err)
+		}
+		if len(projects) != 1 || calls != 1 {
+			t.Fatalf("got %d projects after %d calls, want 1 after 1", len(projects), calls)
+		}
+	})
+}

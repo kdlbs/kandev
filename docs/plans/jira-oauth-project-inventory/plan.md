@@ -30,7 +30,8 @@ watch polling, OAuth policy, and UI changes.
 ## Technical approach
 
 - Page `getVisibleJiraProjects` with `startAt` and `maxResults: 50`; stop on
-  `isLast`, a short or empty page, a page adding no new project, or 40 pages.
+  `isLast`, an empty page, a page adding no new project, or 40 pages; a short
+  page stops only when `isLast` is omitted.
   De-duplicate by ID and key; return any page error unchanged.
 - Normalize search `maxResults` to the `CloudClient` bounds (default 25,
   maximum 100) before calling `searchJiraIssuesUsingJql`.

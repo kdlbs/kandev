@@ -379,10 +379,14 @@ func (c *MCPClient) ListProjects(ctx context.Context) ([]JiraProject, error) {
 			out = append(out, p)
 			added++
 		}
-		// Stop on the provider's last page, an empty or short page, or a page
-		// that adds nothing new (a provider ignoring startAt would otherwise
-		// repeat the first page until the page cap).
-		if isLast || len(values) < mcpProjectPageSize || added == 0 {
+		// isLast is the provider's end signal; a short page ends the walk only
+		// when the response omits it. A page that adds nothing new stops a
+		// provider ignoring startAt from repeating until the page cap.
+		lastPage := len(values) < mcpProjectPageSize
+		if isLast != nil {
+			lastPage = *isLast
+		}
+		if lastPage || len(values) == 0 || added == 0 {
 			break
 		}
 		startAt += len(values)
@@ -390,7 +394,9 @@ func (c *MCPClient) ListProjects(ctx context.Context) ([]JiraProject, error) {
 	return out, nil
 }
 
-func (c *MCPClient) listProjectsPage(ctx context.Context, startAt int) ([]JiraProject, bool, error) {
+// listProjectsPage returns one project page and the provider's isLast flag,
+// which is nil when the response omits it.
+func (c *MCPClient) listProjectsPage(ctx context.Context, startAt int) ([]JiraProject, *bool, error) {
 	result, err := c.call(ctx, "tools/call", map[string]interface{}{
 		"name": "getVisibleJiraProjects",
 		"arguments": map[string]interface{}{
@@ -400,10 +406,10 @@ func (c *MCPClient) listProjectsPage(ctx context.Context, startAt int) ([]JiraPr
 		},
 	})
 	if err != nil {
-		return nil, false, err
+		return nil, nil, err
 	}
 	var resp struct {
-		IsLast bool `json:"isLast"`
+		IsLast *bool `json:"isLast"`
 		Values []struct {
 			Key  string `json:"key"`
 			Name string `json:"name"`
@@ -411,7 +417,7 @@ func (c *MCPClient) listProjectsPage(ctx context.Context, startAt int) ([]JiraPr
 		} `json:"values"`
 	}
 	if err := json.Unmarshal([]byte(result), &resp); err != nil {
-		return nil, false, fmt.Errorf("decode projects: %w", err)
+		return nil, nil, fmt.Errorf("decode projects: %w", err)
 	}
 	out := make([]JiraProject, 0, len(resp.Values))
 	for _, p := range resp.Values {
