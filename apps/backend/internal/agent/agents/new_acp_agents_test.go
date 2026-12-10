@@ -192,6 +192,14 @@ grep -qxF 'export PATH="$HOME/.local/bin:$PATH"' "$HOME/.bashrc" 2>/dev/null || 
 		stripEnv:               []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME"},
 		sessionDirTemplate:     "{home}",
 	}},
+	{func() Agent { return NewFreeHandACP() }, acpAgentSpec{
+		id: "freehand-acp", displayName: "FreeHand", detectBinaries: []string{"freehand"},
+		expectedArgv:       []string{"freehand", "acp"},
+		inferenceArgv:      []string{"freehand", "acp"},
+		passthroughArgv:    []string{"freehand"},
+		installViaNpm:      false,
+		sessionDirTemplate: "{home}/.freehand",
+	}},
 }
 
 func TestNewACPAgents_IDAndDisplay(t *testing.T) {

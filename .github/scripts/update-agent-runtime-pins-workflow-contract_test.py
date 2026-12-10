@@ -2,6 +2,7 @@
 """Contract tests for the managed runtime pin update workflow."""
 
 from pathlib import Path
+import json
 import os
 import re
 import subprocess
@@ -132,6 +133,125 @@ class ManagedRuntimePinWorkflowContractTest(unittest.TestCase):
         self.assertIn("--ref main", docs_command)
         self.assertIn('PR_NUMBER: ${{ steps.pr.outputs.pr_number }}', dispatch_step)
         self.assertIn('-f pr_number="$PR_NUMBER"', docs_command)
+
+    def test_workflow_qualifies_staged_candidates_before_publication(self) -> None:
+        qualification_start = self.workflow.index(
+            "- name: Qualify managed runtime candidates"
+        )
+        qualification_end = self.workflow.index(
+            "- name: Qualify Codex durable auth behavior"
+        )
+        qualification_step = self.workflow[qualification_start:qualification_end]
+        self.assertIn("KANDEV_PROXY_QUALIFY: \"1\"", qualification_step)
+        self.assertIn("node scripts/qualify-proxy-agents.mjs", qualification_step)
+        self.assertIn("--catalogue apps/backend/internal/agent/agents/managed_npm_runtime_versions.json", qualification_step)
+        self.assertIn("--case harness,codex-acp,claude-acp,opencode-v1,opencode-v2", qualification_step)
+        self.assertIn('--evidence-dir "$RUNNER_TEMP/proxy-qualification"', qualification_step)
+        self.assertNotIn("continue-on-error", qualification_step)
+        self.assertNotIn("|| true", qualification_step)
+        update_pos = self.workflow.index("node scripts/update-agent-runtime-pins.mjs")
+        record_pos = self.workflow.index(
+            "node .github/scripts/record-agent-runtime-pin-refresh.mjs"
+        )
+        commit_pos = self.workflow.index("git commit")
+        self.assertLess(update_pos, qualification_start)
+        self.assertLess(qualification_start, record_pos)
+        self.assertLess(qualification_start, commit_pos)
+        self.assertIn(
+            "node scripts/qualify-codex-acp-auth.mjs",
+            self.workflow[qualification_end:],
+        )
+
+    def test_qualification_runner_owns_only_a_fresh_scratch_tree(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            sentinel = root / "keep-me.txt"
+            sentinel.write_text("caller-owned", encoding="utf-8")
+            evidence = root / "evidence"
+            evidence.mkdir()
+            stale = evidence / "codex-acp-_openai.json"
+            stale.write_text('{"outcome":"passed","run_id":"stale"}', encoding="utf-8")
+            env = dict(os.environ)
+            env["KANDEV_PROXY_QUALIFY"] = "1"
+            env["KANDEV_QUALIFY_SCRATCH"] = str(root)
+            result = subprocess.run(
+                [
+                    "node",
+                    "scripts/qualify-proxy-agents.mjs",
+                    "--case",
+                    "harness",
+                    "--no-isolate",
+                    "--evidence-dir",
+                    str(evidence),
+                ],
+                cwd=REPO_ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=300,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue(sentinel.exists(), "runner deleted a caller-owned scratch path")
+            self.assertEqual(stale.read_text(encoding="utf-8"), '{"outcome":"passed","run_id":"stale"}')
+            summaries = list(evidence.glob("run-*/qualification-summary.json"))
+            self.assertEqual(len(summaries), 1)
+            summary = json.loads(summaries[0].read_text(encoding="utf-8"))
+            self.assertTrue(summary["runId"])
+            self.assertEqual(summary["cases"][0]["outcome"], "passed")
+
+    def test_qualification_runner_rejects_unisolated_vendor_turns(self) -> None:
+        env = dict(os.environ)
+        env["KANDEV_PROXY_QUALIFY"] = "1"
+        result = subprocess.run(
+            [
+                "node",
+                "scripts/qualify-proxy-agents.mjs",
+                "--case",
+                "codex-acp",
+                "--no-isolate",
+            ],
+            cwd=REPO_ROOT,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("requires loopback isolation", result.stderr)
+
+    def test_qualification_runner_fails_for_missing_required_candidate(self) -> None:
+        catalogue = json.loads(
+            (REPO_ROOT / "apps/backend/internal/agent/agents/managed_npm_runtime_versions.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        catalogue.pop("@agentclientprotocol/codex-acp")
+        with tempfile.TemporaryDirectory() as temporary:
+            staged = Path(temporary) / "catalogue.json"
+            staged.write_text(json.dumps(catalogue), encoding="utf-8")
+            env = dict(os.environ)
+            env["KANDEV_PROXY_QUALIFY"] = "1"
+            result = subprocess.run(
+                [
+                    "node",
+                    "scripts/qualify-proxy-agents.mjs",
+                    "--case",
+                    "codex-acp",
+                    "--no-isolate",
+                    "--catalogue",
+                    str(staged),
+                    "--evidence-dir",
+                    str(Path(temporary) / "evidence"),
+                ],
+                cwd=REPO_ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("catalogue is missing", result.stderr)
+        self.assertNotIn("gh pr create", result.stderr)
 
     def test_workflow_validates_before_any_commit_or_push(self) -> None:
         baseline_pos = self.workflow.index('cp "$CATALOGUE"')

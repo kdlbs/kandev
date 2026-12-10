@@ -46,6 +46,13 @@ The missing producer events are a delivery dependency, not a frontend defect.
 Task 01 can deliver honest launch inspection independently. Full continuity
 cannot complete until Task 02 proves and packages the upstream change.
 
+The [running-state repair](../background-work-running-evidence/plan.md) covers
+the OpenCode 2.4.2 incident. It projects unverified launches as Unknown
+initially. Prompt-end settlement still retires adapter tracking and sends a
+compatibility notice. Identical Unknown state and metadata preserve the
+revision. The same cleanup covers completed launches from automatic turns.
+Task 02 still owns provider evidence for a verified running count.
+
 ## Related v2 compatibility package
 
 The user authorized the

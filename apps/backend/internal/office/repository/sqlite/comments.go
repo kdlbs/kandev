@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jmoiron/sqlx"
 
 	"github.com/kandev/kandev/internal/office/models"
 )
@@ -21,7 +22,14 @@ func (r *Repository) CreateTaskComment(ctx context.Context, comment *models.Task
 		comment.CreatedAt = comment.CreatedAt.UTC()
 	}
 
-	_, err := r.db.ExecContext(ctx, r.db.Rebind(`
+	if comment.ChatSourceRunID != "" {
+		return r.createChatHandoff(ctx, comment)
+	}
+	return r.insertTaskComment(ctx, r.db, comment)
+}
+
+func (r *Repository) insertTaskComment(ctx context.Context, db sqlx.ExecerContext, comment *models.TaskComment) error {
+	_, err := db.ExecContext(ctx, r.db.Rebind(`
 		INSERT INTO task_comments (
 			id, task_id, author_type, author_id, body,
 			source, reply_channel_id, created_at

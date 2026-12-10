@@ -100,6 +100,10 @@ type ProbeRequest struct {
 	// request. It prevents launch settings and provider diagnostics from entering
 	// command logs or client-visible errors.
 	ProfileContext bool `json:"profile_context,omitempty"`
+	// CopilotAppToken is a one-shot managed grant value for a Copilot probe.
+	// It is accepted only on an authenticated control request and is added to
+	// the child environment after command preparation.
+	CopilotAppToken string `json:"copilot_app_token,omitempty"`
 	// RuntimeObservation contains trusted descriptors supplied by backend
 	// registration. It never comes from a browser request.
 	RuntimeObservation *agents.RuntimeObservationDescriptor `json:"runtime_observation,omitempty"`

@@ -80,6 +80,46 @@ func Inspect(identity Identity) (State, error) {
 	return StateAlive, nil
 }
 
+// originalOwnerDescendantsAlive reports whether work owned by an exited or
+// reused root process still runs in its recorded session or agent group.
+//
+//nolint:nestif // Boot and leader identity checks must precede the descendant scan.
+func originalOwnerDescendantsAlive(identity Identity) (bool, error) {
+	if identity.SessionID == identity.PID && identity.SessionID > 0 {
+		wantBoot, start, err := parseBirthToken(identity.BirthToken)
+		if err != nil {
+			return false, err
+		}
+		boot, err := os.ReadFile("/proc/sys/kernel/random/boot_id")
+		if err != nil {
+			return false, err
+		}
+		if strings.TrimSpace(string(boot)) != wantBoot {
+			return false, nil
+		}
+		if current, statErr := readProcStat(identity.PID); statErr == nil && current.startTime != start {
+			// The session-leader PID now belongs to a replacement process.
+			return false, nil
+		}
+		processes, err := processesInOwnedSession(identity.SessionID, start)
+		if err != nil {
+			return false, err
+		}
+		return len(processes) > 0, nil
+	}
+	if identity.AgentGroupID > 0 && identity.AgentBirthToken != "" {
+		group := Identity{PID: identity.AgentGroupID, GroupID: identity.AgentGroupID, BirthToken: identity.AgentBirthToken}
+		terminated, err := OwnedGroupTerminated(group)
+		if err == nil {
+			return !terminated, nil
+		}
+		if !errors.Is(err, ErrUnverifiableIdentity) {
+			return false, err
+		}
+	}
+	return false, nil
+}
+
 func TerminateOwnedSession(ctx context.Context, identity Identity, grace time.Duration) error {
 	if err := identity.Validate(); err != nil {
 		return err

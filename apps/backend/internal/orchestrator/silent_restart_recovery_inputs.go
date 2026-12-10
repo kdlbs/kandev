@@ -58,6 +58,9 @@ func (s *Service) loadSilentRestoreInputs(
 	if err != nil || !eligible || !silentRestoreSessionRouteEligible(session) {
 		return nil, err
 	}
+	if err := s.persistSilentRestoreRecovery(owner.ctx, session.ID, recovery); err != nil {
+		return nil, err
+	}
 	checkpoint := models.SilentRestoreCheckpoint{
 		Version: 1, Stage: models.SilentRestoreStagePrepared,
 		SourceRecovery: recovery, SourceGeneration: *generation, SourceBlock: *block,
@@ -152,9 +155,60 @@ func (s *Service) loadSilentRestoreSession(
 		s.warnPendingRecoveryNoticeFailure(session.ID, s.publishPendingRecoveryNotice(ctx, session.ID))
 	}
 	if !ok || !silentRestoreRecoveryPhase(recovery.Phase) || !silentRestoreRecoveryMatchesSession(recovery, session) {
-		return nil, models.AgentDeliveryRecovery{}, false, nil
+		synthesized, usable, synthErr := s.synthesizeACPFirstRestartRecovery(ctx, session)
+		if synthErr != nil {
+			return nil, models.AgentDeliveryRecovery{}, false, synthErr
+		}
+		if !usable {
+			return nil, models.AgentDeliveryRecovery{}, false, nil
+		}
+		recovery = synthesized
 	}
 	return session, recovery, true, nil
+}
+
+// synthesizeACPFirstRestartRecovery builds the minimal recovery snapshot for an
+// interrupted session whose native conversation can load. ACP-first settlement
+// does not require a previously persisted delivery snapshot or SQL submission.
+func (s *Service) synthesizeACPFirstRestartRecovery(ctx context.Context, session *models.TaskSession) (models.AgentDeliveryRecovery, bool, error) {
+	continuity, ok := s.repo.(sessionContinuityStore)
+	if !ok {
+		return models.AgentDeliveryRecovery{}, false, nil
+	}
+	incarnationID := session.QueueIncarnationID
+	if incarnationID == "" {
+		incarnationID = session.ID
+	}
+	generation, err := continuity.GetCurrentHarnessSessionGeneration(ctx, session.ID, incarnationID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return models.AgentDeliveryRecovery{}, false, nil
+	}
+	if err != nil || generation == nil || generation.NativeSessionID == "" {
+		return models.AgentDeliveryRecovery{}, false, err
+	}
+	blocks, ok := s.repo.(sessionRecoveryBlockStore)
+	if !ok {
+		return models.AgentDeliveryRecovery{}, false, nil
+	}
+	if !soleAgentDeliveryRecoveryBlock(ctx, s.repo, session.ID, incarnationID, generation.Generation) {
+		return models.AgentDeliveryRecovery{}, false, nil
+	}
+	block, err := blocks.GetOpenSessionRecoveryBlock(ctx, session.ID, incarnationID, generation.Generation)
+	if errors.Is(err, sql.ErrNoRows) {
+		return models.AgentDeliveryRecovery{}, false, nil
+	}
+	if err != nil || block == nil || block.ConsumerReference != agentDeliveryConsumer {
+		return models.AgentDeliveryRecovery{}, false, err
+	}
+	if block.DeliverySubmissionID == "" {
+		fillSynthesizedRecoverySubmission(ctx, s.repo, session.ID, incarnationID, generation.Generation, block)
+	}
+	return models.AgentDeliveryRecovery{
+		Phase: models.AgentDeliveryRecoveryUncertain, Revision: 1, SessionID: session.ID,
+		IncarnationID: incarnationID, HarnessGeneration: generation.Generation,
+		SubmissionID: block.DeliverySubmissionID, StreamID: block.DeliveryStreamID,
+		UpdatedAt: time.Now().UTC(),
+	}, true, nil
 }
 
 func silentRestoreRecoveryMatchesSession(recovery models.AgentDeliveryRecovery, session *models.TaskSession) bool {
@@ -223,12 +277,17 @@ func (s *Service) validateSilentRestoreSubmission(
 		return errors.New("agent delivery repository is unavailable")
 	}
 	submission, err := repo.GetAgentDeliverySubmission(ctx, recovery.SubmissionID)
+	if recovery.SubmissionID == "" || errors.Is(err, sql.ErrNoRows) ||
+		errors.Is(err, models.ErrTaskSessionNotFound) || errors.Is(err, taskrepo.ErrAgentDeliverySubmissionNotFound) {
+		// ACP-first recovery accepts a missing SQL submission when the open
+		// agent_delivery block and native generation still fence the incident.
+		return nil
+	}
 	if err != nil {
 		return err
 	}
-	if !canonicalRecoverySubmissionMatches(session, recovery, submission, generation) ||
-		terminalDeliverySubmission(submission.State) {
-		return errors.New("silent restart source submission is not recoverable")
+	if !canonicalRecoverySubmissionMatches(session, recovery, submission, generation) {
+		return errors.New("silent restart source submission identity changed")
 	}
 	return nil
 }
@@ -386,11 +445,30 @@ func (s *Service) reconcileSilentRestoreSource(ctx context.Context, inputs *sile
 		PromptGeneration:  inputs.recovery.PromptGeneration,
 		HistoryGap:        inputs.recovery.HistoryGap, PayloadHash: recoveryPayloadHash(inputs.recovery),
 	}
+	if !silentRestoreIdentityComplete(identity) {
+		// ACP-first recovery relies on the later source-death proof and native
+		// load; the missing journal/SQL linkage is settled transactionally after
+		// the replacement execution is ready.
+		alive, err := s.nativeResumeRecordedOwnerAlive(ctx, inputs.session.ID)
+		if err != nil {
+			return err
+		}
+		if alive {
+			return errors.New("historical delivery owner is still alive")
+		}
+		return nil
+	}
 	result := s.runSessionDeliveryRecovery(ctx, identity)
 	if result.outcome != SessionDeliveryRecoveryUncertain || !result.processTerminated {
 		return fmt.Errorf("interrupted durable owner is not proven terminated: outcome=%s reason=%s terminated=%t", result.outcome, result.reason, result.processTerminated)
 	}
 	return s.reconcileRestartSubmissionStates(ctx, inputs)
+}
+
+func silentRestoreIdentityComplete(identity agentruntime.AgentDeliveryRecoveryIdentity) bool {
+	return identity.TaskID != "" && identity.SessionID != "" && identity.ExecutionID != "" &&
+		identity.SubmissionID != "" && identity.StreamID != "" && identity.IncarnationID != "" &&
+		identity.HarnessGeneration > 0 && identity.PromptGeneration > 0
 }
 
 func (s *Service) revalidateSilentRestoreInputs(
@@ -582,4 +660,66 @@ func silentRestoreIncidentAttemptID(ctx context.Context, store taskrepo.SilentRe
 	}
 	return silentRestoreAttemptID(inputs.session.ID, inputs.recovery.IncarnationID, inputs.generation.Generation) + "-" +
 		silentRestoreAttemptID(inputs.recovery.SubmissionID, inputs.recovery.AgentExecutionID, inputs.generation.Generation), nil
+}
+
+func fillSynthesizedRecoverySubmission(
+	ctx context.Context,
+	repo any,
+	sessionID, incarnationID string,
+	generation int64,
+	block *models.SessionRecoveryBlock,
+) {
+	lister, ok := repo.(nativeResumeDeliverySubmissionReader)
+	if !ok {
+		return
+	}
+	rows, err := lister.ListAgentDeliverySubmissions(ctx, sessionID)
+	if err != nil {
+		return
+	}
+	for _, row := range rows {
+		if row == nil || row.IncarnationID != incarnationID || row.HarnessGeneration != generation {
+			continue
+		}
+		switch row.State {
+		case models.DeliverySubmissionCompleted, models.DeliverySubmissionFailed, models.DeliverySubmissionCancelled:
+			continue
+		}
+		block.DeliverySubmissionID = row.ID
+		return
+	}
+}
+
+func (s *Service) persistSilentRestoreRecovery(
+	ctx context.Context,
+	sessionID string,
+	recovery models.AgentDeliveryRecovery,
+) error {
+	current, err := s.repo.GetTaskSession(ctx, sessionID)
+	if err != nil || current == nil {
+		return err
+	}
+	existing, exists := models.LoadAgentDeliveryRecovery(current.Metadata)
+	if exists && sameSilentRestoreRecovery(existing, recovery) {
+		return nil
+	}
+	return s.repo.SetSessionMetadataKey(ctx, sessionID, models.SessionMetaKeyAgentDeliveryRecovery, recovery)
+}
+
+func soleAgentDeliveryRecoveryBlock(ctx context.Context, repo any, sessionID, incarnationID string, generation int64) bool {
+	list, ok := repo.(taskrepo.SessionRecoveryBlockListRepository)
+	if !ok {
+		return true
+	}
+	blocks, err := list.ListOpenSessionRecoveryBlocks(ctx, sessionID, incarnationID, generation)
+	if err != nil {
+		return false
+	}
+	count := 0
+	for _, block := range blocks {
+		if block != nil && block.ConsumerReference == agentDeliveryConsumer {
+			count++
+		}
+	}
+	return count <= 1
 }

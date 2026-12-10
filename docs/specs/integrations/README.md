@@ -21,6 +21,9 @@ pull-request synchronization, integration settings, provider-aware review
 automation, external question or answer flows, and provider-specific UI
 outcomes that expose those contracts.
 
+It also owns the client contract for external Kandev access, including External
+MCP and the external agent HTTP API.
+
 ## Exclusions
 
 - Generic authentication belongs to the [auth system](../auth/README.md).

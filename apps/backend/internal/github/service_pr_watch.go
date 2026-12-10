@@ -1309,6 +1309,7 @@ func prStatusFromTaskPRSnapshot(snapshot *TaskPR) *PRStatus {
 		InboxEvidence:                         snapshot.InboxEvidence,
 		WorkflowAttention:                     snapshot.WorkflowAttention,
 		CheckSummary:                          cloneCheckSummary(snapshot.CheckSummary),
+		CheckDisplay:                          storedCheckDisplay(snapshot.CheckSummary, snapshot.HeadSHA),
 		ReviewState:                           snapshot.ReviewState,
 		ChecksState:                           snapshot.ChecksState,
 		MergeableState:                        snapshot.MergeableState,

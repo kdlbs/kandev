@@ -364,5 +364,8 @@
   "authorExclusionCheckFailedFixHere": "請重新載入頁面後重試。",
   "authorExclusionCheckFailedFixElsewhere": "請開啟 辦公室 > 路由 進行檢查。",
   "importReviewTitle": "檢查匯入的工作流程",
-  "importReviewDescription": "在建立工作流程之前，請先查看這些提示。"
+  "importReviewDescription": "在建立工作流程之前，請先查看這些提示。",
+  "advancedSettings": "高級設定",
+  "autoApproveForkCI": "自動批准 Fork CI",
+  "autoApproveForkCIHelp": "當 GitHub 要求維護者批准時，啟動已連結 Fork PR 的 GitHub Actions。"
 }

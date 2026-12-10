@@ -114,6 +114,46 @@ func TestExistingWorkspaceStart_PreparedWorkspaceCanStart(t *testing.T) {
 	}
 }
 
+func TestExistingWorkspaceStart_MissingAgentCommandSkipsCredentialResolution(t *testing.T) {
+	var profileEnvReads atomic.Int32
+	agentManager := &mockAgentManager{
+		getExecutionIDForSessionFunc: func(context.Context, string) (string, error) {
+			return "execution-prepared", nil
+		},
+		isAgentRunningForSessionFunc: func(context.Context, string) bool { return false },
+		isAgentCommandConfiguredFunc: func(string) bool { return false },
+		executorProfileEnvFunc: func(context.Context, string, string) (map[string]string, error) {
+			profileEnvReads.Add(1)
+			return map[string]string{"TEAM_TOKEN": "synthetic-secret"}, nil
+		},
+	}
+	repo := newMockRepository()
+	task := &v1.Task{ID: "task-prepared", WorkspaceID: "workspace-prepared"}
+	session := &models.TaskSession{
+		ID: "session-prepared", TaskID: task.ID, State: models.TaskSessionStateWaitingForInput,
+		AgentProfileID: "profile-prepared",
+	}
+	repo.sessions[session.ID] = cloneMockTaskSession(session)
+	repo.executorsRunning[session.ID] = &models.ExecutorRunning{
+		ID: "runtime-prepared", TaskID: task.ID, SessionID: session.ID,
+		Status: models.ExecutorRunningStatusPrepared, AgentExecutionID: "execution-prepared",
+	}
+	request := &LaunchAgentRequest{
+		TaskID: task.ID, WorkspaceID: task.WorkspaceID, SessionID: session.ID,
+		TaskEnvironmentID: "environment-prepared", ExecutorType: "local_pc",
+	}
+	exec := newTestExecutor(t, agentManager, repo)
+
+	_, err := exec.startAgentOnExistingWorkspaceWithRequest(
+		context.Background(), task, session, "initial brief", true, "", request,
+		nil, nil, nil, nil, nil, true, session.State,
+	)
+
+	require.ErrorIs(t, err, ErrAgentCommandMissing)
+	require.Zero(t, profileEnvReads.Load(), "full launch owns credentials for a workspace-only helper")
+	require.Zero(t, agentManager.setExecutionEnvCallCount)
+}
+
 func TestExistingWorkspaceStart_BindsInitialDeliveryBeforeAdmission(t *testing.T) {
 	ctx := context.Background()
 	repo := newMockRepository()

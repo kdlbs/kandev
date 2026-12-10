@@ -36,6 +36,10 @@ const (
 	checkConclusionCancelled      = "cancelled"
 	checkConclusionTimedOut       = "timed_out"
 	checkConclusionActionRequired = "action_required"
+
+	// checkDisplayStateUnstable is a provider rollup state that needs display
+	// attention without proving that any individual check failed.
+	checkDisplayStateUnstable = "unstable"
 )
 
 // Check source identifiers.

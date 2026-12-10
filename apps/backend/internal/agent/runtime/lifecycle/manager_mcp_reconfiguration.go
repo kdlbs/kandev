@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kandev/kandev/internal/secrets"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 	"go.uber.org/zap"
 )
@@ -120,7 +122,14 @@ func (m *Manager) reconfigureIdleSessionMCP(ctx context.Context, execution *Agen
 
 	operation, err := m.prepareExecutionMCP(ctx, execution, agentConfig)
 	if err != nil {
-		return m.saveFailedSessionMCP(ctx, sessionID, state.DesiredRevision, err)
+		if errors.Is(err, secrets.ErrSecretActorRequired) {
+			return m.saveDeferredSessionMCP(ctx, sessionID)
+		}
+		saved := m.saveFailedSessionMCP(ctx, sessionID, state.DesiredRevision, err)
+		if errors.Is(err, mcpconfig.ErrMCPSecretResolution) {
+			return errors.Join(err, saved)
+		}
+		return saved
 	}
 	setup, revision, captured := operation.setup, operation.revision, operation.captured
 	if !captured {
@@ -198,6 +207,15 @@ func (m *Manager) saveFailedSessionMCP(ctx context.Context, sessionID string, op
 		state.ApplyState = mcpconfig.SessionMCPApplyStateFailed
 		state.FailureCode = code
 		state.FailureSummary = "The agent did not accept the MCP update."
+		var secretErr *mcpconfig.MCPSecretResolutionError
+		if errors.As(cause, &secretErr) {
+			state.FailureCode = "secret_resolution_failed"
+			contextJSON, _ := json.Marshal(struct {
+				RuntimeName string `json:"runtime_name"`
+				InputName   string `json:"input_name"`
+			}{RuntimeName: secretErr.RuntimeName, InputName: secretErr.InputName})
+			state.FailureSummary = string(contextJSON)
+		}
 	})
 }
 

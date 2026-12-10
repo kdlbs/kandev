@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/orchestrator/watcher"
 	"github.com/kandev/kandev/internal/task/models"
@@ -571,22 +572,36 @@ func seedNativeResumeDeliveryMetadata(t *testing.T, repo *sqliterepo.Repository,
 	require.NoError(t, err)
 }
 
-func TestNativeResumeRefusesUnresolvedLiveBackendWork(t *testing.T) {
+func TestNativeResumeLoadsPastStaleBackendWorkButRefusesActiveDispatch(t *testing.T) {
 	for _, state := range []models.DeliverySubmissionState{models.DeliverySubmissionPrepared, models.DeliverySubmissionAccepted, models.DeliverySubmissionDispatching} {
 		t.Run(string(state), func(t *testing.T) {
-			service, _, block, submission, launched, _ := nativeResumeFixture(t, durableDeliveryUnresolvedReason, false, false)
+			service, manager, block, submission, launched, _ := nativeResumeFixture(t, durableDeliveryUnresolvedReason, false, false)
 			repo := service.repo.(nativeResumeTestRepository)
 			live := *submission
 			live.ID, live.State = "prompt:live", state
 			_, err := repo.PrepareAgentDeliverySubmission(context.Background(), &live)
 			require.NoError(t, err)
+			manager.acknowledge = func(context.Context, string) error {
+				if state == models.DeliverySubmissionDispatching {
+					return reasonedDeliveryRefusal{reason: agentruntime.DeliveryRecoveryRefusalLiveWork, cause: errors.New("dispatch in flight")}
+				}
+				return nil
+			}
 			_, err = service.RecoverSession(context.Background(), "task1", submission.SessionID, "resume")
-			var blocked *sessionRecoveryRequiredError
-			require.ErrorAs(t, err, &blocked)
-			require.Nil(t, *launched)
+			if state == models.DeliverySubmissionDispatching {
+				require.Error(t, err)
+				require.Equal(t, agentruntime.DeliveryRecoveryRefusalLiveWork, deliveryRecoveryRefusalReason(err))
+			} else {
+				require.NoError(t, err, "stale non-dispatching work must settle")
+			}
+			require.NotNil(t, *launched, "stale SQL work must not block the native load")
 			stored, err := repo.GetSessionRecoveryBlock(context.Background(), block.ID)
 			require.NoError(t, err)
-			require.Equal(t, models.RecoveryBlockOpen, stored.State)
+			expectedState := models.RecoveryBlockResolved
+			if state == models.DeliverySubmissionDispatching {
+				expectedState = models.RecoveryBlockOpen
+			}
+			require.Equal(t, expectedState, stored.State)
 		})
 	}
 }
@@ -605,4 +620,45 @@ func TestNativeResumeKeepsOfficeDurableRecoveryWithScheduler(t *testing.T) {
 	stored, err := service.repo.(nativeResumeTestRepository).GetSessionRecoveryBlock(ctx, block.ID)
 	require.NoError(t, err)
 	require.Equal(t, models.RecoveryBlockOpen, stored.State)
+}
+
+func TestRecoveryNoticeSurvivesMissingCanonicalSubmission(t *testing.T) {
+	ctx := context.Background()
+	service, _, block, submission, _, _ := nativeResumeFixture(t, durableDeliveryUnresolvedReason, false, false)
+	repo := service.repo.(*sqliterepo.Repository)
+	_, err := repo.DB().ExecContext(ctx, `DELETE FROM agent_delivery_submissions WHERE id = ?`, submission.ID)
+	require.NoError(t, err)
+	require.NoError(t, repo.SetSessionMetadataKey(ctx, submission.SessionID,
+		models.SessionMetaKeyAgentDeliveryRecovery, models.AgentDeliveryRecovery{
+			Phase: models.AgentDeliveryRecoveryRestored, Revision: 2, SessionID: submission.SessionID,
+			AgentExecutionID: "new-execution", SubmissionID: submission.ID,
+			StreamID: block.DeliveryStreamID, IncarnationID: submission.IncarnationID,
+			HarnessGeneration: submission.HarnessGeneration, PromptGeneration: 1,
+		}))
+	session, err := repo.GetTaskSession(ctx, submission.SessionID)
+	require.NoError(t, err)
+	source := models.AgentDeliveryRecovery{
+		SessionID: submission.SessionID, IncarnationID: submission.IncarnationID,
+		HarnessGeneration: submission.HarnessGeneration, SubmissionID: submission.ID,
+		StreamID: block.DeliveryStreamID,
+	}
+	require.NoError(t, service.validateRecoveryNoticeSubmission(ctx, session, source))
+	require.NoError(t, repo.SetSessionMetadataKey(ctx, submission.SessionID,
+		models.SessionMetaKeyRecoveryNoticePending, models.RecoveryNoticeSourceIdentity(source)))
+	service.messageCreator = &mockMessageCreator{}
+	beforePublish, err := repo.GetTaskSession(ctx, submission.SessionID)
+	require.NoError(t, err)
+	loadedRecovery, loadedOK := models.LoadAgentDeliveryRecovery(beforePublish.Metadata)
+	require.True(t, loadedOK)
+	require.Equal(t, models.RecoveryNoticeSourceIdentity(source), models.RecoveryNoticeSourceIdentity(loadedRecovery))
+	require.Equal(t, source.StreamID, loadedRecovery.StreamID)
+	require.Equal(t, models.AgentDeliveryRecoveryRestored, loadedRecovery.Phase)
+	require.NoError(t, service.publishPendingRecoveryNotice(ctx, submission.SessionID))
+	creator := service.messageCreator.(*mockMessageCreator)
+	require.Len(t, creator.sessionMessages, 1)
+	require.Equal(t, sessionRecoveryNoticeContent, creator.sessionMessages[0].content)
+	current, err := repo.GetTaskSession(ctx, submission.SessionID)
+	require.NoError(t, err)
+	_, pending := current.Metadata[models.SessionMetaKeyRecoveryNoticePending]
+	require.False(t, pending, "publishing the notice must clear the pending marker")
 }

@@ -567,7 +567,7 @@ type PermissionMeta struct {
 	Key         string `json:"key"`
 	Label       string `json:"label"`
 	Description string `json:"description"`
-	Type        string `json:"type"` // "bool" or "int"
+	Type        string `json:"type"` // "bool", "int" or "task_update"
 }
 
 // MetaResponse contains all office metadata for the frontend.

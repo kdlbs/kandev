@@ -25,6 +25,7 @@ func (r *Repository) initSchemaContext(ctx context.Context) error {
 	steps := []func() error{
 		r.initDesktopDiscoverySchema,
 		r.initCoreSchema,
+		r.initProfileSecretBindingsSchema,
 		r.initBuiltinMCPPreferencesSchema,
 		r.initRepositorySetsSchema,
 		r.initRepositoryBranchPoliciesSchema,
@@ -1352,6 +1353,7 @@ func (r *Repository) initMessageTurnSchema() error {
 		completed_at TIMESTAMP,
 		execution_profile_id TEXT NOT NULL DEFAULT '',
 		route_generation BIGINT NOT NULL DEFAULT 0,
+		usage_binding_id TEXT NOT NULL DEFAULT '',
 		metadata TEXT DEFAULT '{}',
 		created_at TIMESTAMP NOT NULL,
 		updated_at TIMESTAMP NOT NULL,
@@ -1425,6 +1427,7 @@ const sessionWorktreeSchemaDDL = `
 		route_state TEXT NOT NULL DEFAULT '',
 		route_reason TEXT NOT NULL DEFAULT '',
 		downstream_acp_session_id TEXT NOT NULL DEFAULT '',
+		state_layout TEXT,
 		executor_id TEXT DEFAULT '',
 		executor_profile_id TEXT DEFAULT '',
 		environment_id TEXT DEFAULT '',
@@ -1450,6 +1453,7 @@ const sessionWorktreeSchemaDDL = `
 		tokens_in INTEGER NOT NULL DEFAULT 0,
 		tokens_cached_in BIGINT NOT NULL DEFAULT 0,
 		tokens_out INTEGER NOT NULL DEFAULT 0,
+		usage_execution_binding_id TEXT NOT NULL DEFAULT '',
 		FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE
 	);
 
@@ -1467,6 +1471,7 @@ const sessionWorktreeSchemaDDL = `
 		control_port INTEGER DEFAULT 0,
 		status TEXT NOT NULL DEFAULT 'creating',
 		materialization_session_id TEXT DEFAULT '',
+		worktree_preparation_root TEXT,
 		workspace_path TEXT DEFAULT '',
 		workspace_layout TEXT NOT NULL DEFAULT '',
 		container_id TEXT DEFAULT '',

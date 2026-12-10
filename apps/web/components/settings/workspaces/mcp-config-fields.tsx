@@ -106,33 +106,36 @@ export function MCPSecretFields({
       {bindings.map((binding, index) => (
         <div
           key={index}
-          className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] sm:items-end"
+          className="grid min-w-0 items-start gap-x-2 gap-y-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto]"
         >
-          <div className="min-w-0 space-y-1">
-            <Label htmlFor={`mcp-secret-name-${index}`}>
-              {t("settings:mcpInputName", { number: index + 1 })}
-            </Label>
-            <Input
-              id={`mcp-secret-name-${index}`}
-              value={binding.input_name}
-              onChange={(event) =>
-                onChange(
-                  bindings.map((item, position) =>
-                    position === index ? { ...item, input_name: event.target.value } : item,
-                  ),
-                )
-              }
-            />
-          </div>
-          <div className="min-w-0 space-y-1">
-            <Label htmlFor={`mcp-secret-reference-${index}`}>
-              {t("settings:mcpSecretReference", { number: index + 1 })}
-            </Label>
+          <Label htmlFor={`mcp-secret-name-${index}`} className="sm:col-start-1 sm:row-start-1">
+            {t("settings:mcpInputName", { number: index + 1 })}
+          </Label>
+          <Input
+            id={`mcp-secret-name-${index}`}
+            className="sm:col-start-1 sm:row-start-2"
+            value={binding.input_name}
+            onChange={(event) =>
+              onChange(
+                bindings.map((item, position) =>
+                  position === index ? { ...item, input_name: event.target.value } : item,
+                ),
+              )
+            }
+          />
+          <Label
+            htmlFor={`mcp-secret-reference-${index}`}
+            className="sm:col-start-2 sm:row-start-1"
+          >
+            {t("settings:mcpSecretReference", { number: index + 1 })}
+          </Label>
+          <div className="min-w-0 sm:col-start-2 sm:row-start-2">
             <MCPSecretSelect
               id={`mcp-secret-reference-${index}`}
               value={binding.secret_id}
               items={secrets.items}
               loading={secrets.loading}
+              failed={secrets.failed}
               onChange={(secret_id) =>
                 onChange(
                   bindings.map((item, position) =>
@@ -146,7 +149,10 @@ export function MCPSecretFields({
             type="button"
             variant="ghost"
             size="icon"
-            className={controlSizingClassName("icon", buttonCursorClassName)}
+            className={controlSizingClassName(
+              "icon",
+              `${buttonCursorClassName} sm:col-start-3 sm:row-start-2`,
+            )}
             aria-label={t("settings:mcpRemoveInput", { number: index + 1 })}
             onClick={() => onChange(bindings.filter((_, position) => position !== index))}
           >

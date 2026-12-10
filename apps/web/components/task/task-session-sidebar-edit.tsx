@@ -14,6 +14,8 @@ export type SidebarTaskEditTarget = {
   id: string;
   title: string;
   description?: string;
+  projection?: "full" | "summary" | "partial";
+  descriptionTruncated?: boolean;
   workflowId: string;
   workflowStepId: string;
   state?: Task["state"];
@@ -37,6 +39,8 @@ export function buildSidebarTaskEditTarget(
     id: sourceTask.id,
     title: sourceTask.title,
     description: sourceTask.description,
+    projection: sourceTask.projection,
+    descriptionTruncated: sourceTask.descriptionTruncated,
     workflowId: item.workflowId,
     workflowStepId,
     state: sourceTask.state,
@@ -100,6 +104,8 @@ export function SidebarTaskEditDialog({
               id: target.id,
               title: target.title,
               description: target.description,
+              projection: target.projection,
+              descriptionTruncated: target.descriptionTruncated,
               workflowStepId: target.workflowStepId,
               state: target.state,
               manualStartRequired: target.manualStartRequired,

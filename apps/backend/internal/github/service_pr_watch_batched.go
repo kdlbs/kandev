@@ -541,6 +541,7 @@ func (s *Service) runBatchedLeaderPhases(
 	}
 	numbered, searching := splitBatchGroups(leaderGroups)
 	now := time.Now().UTC()
+	s.pruneBatchedFailureEscalations(now)
 	numberedStatuses, err := s.fetchBatchedNumberedPhase(
 		req.ctx, req.client, req.exec, req.cacheScope,
 		batchGroupWatches(numbered), req.explicitRefresh,
@@ -554,6 +555,7 @@ func (s *Service) runBatchedLeaderPhases(
 	}
 	s.applyNumberedBatchGroups(
 		req, numbered, &batchedWatchStatuses{byKey: numberedStatuses}, now, resultsByWatch,
+		newBatchedFailureEscalationBudget(),
 	)
 	if len(searching) == 0 {
 		return prWatchSyncOutcome{}
@@ -667,11 +669,13 @@ func (s *Service) applyNumberedBatchGroups(
 	req batchedPRWatchSync, groups []*prWatchBatchGroup,
 	statuses *batchedWatchStatuses, now time.Time,
 	resultsByWatch map[*PRWatch]PRWatchSyncResult,
+	escalationBudget *batchedFailureEscalationBudget,
 ) {
 	for _, group := range groups {
 		if group.attempt.result.invalidated() {
 			continue
 		}
+		s.escalateBatchedFailure(req, group, statuses, now, escalationBudget)
 		representative := s.applyNumberedBatchGroup(req, group, statuses, now, resultsByWatch)
 		s.completePRDiscoveryWatchAttempt(
 			group.attempt, representative.Status, true, representative.SyncFailed, nil, false,

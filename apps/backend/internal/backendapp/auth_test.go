@@ -67,6 +67,9 @@ func newEnabledAuthService(t *testing.T, cfg *config.Config) *auth.Service {
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
+	// A shared in-memory database exists per connection. Keep this fixture on
+	// one connection so concurrent handler tests see one schema.
+	conn.SetMaxOpenConns(1)
 	t.Cleanup(func() { _ = conn.Close() })
 	users, cleanup, err := userstore.Provide(conn, conn)
 	if err != nil {

@@ -30,9 +30,9 @@ runtime:
     windows-amd64: "server/plugin-windows-amd64.exe"
 
 capabilities:
-  api_read: ["messages", "managed_agent_conversations", "tasks", "sessions", "interactions", "automations"]
+  api_read: ["messages", "managed_agent_conversations", "tasks", "sessions", "interactions", "automations", "session_usage"]
   events: ["task.created"]
-  api_write: ["tasks", "managed_agent_conversations", "execution", "interactions", "automations"]
+  api_write: ["tasks", "managed_agent_conversations", "execution", "interactions", "automations", "session_usage"]
   agent_invoke: true
   state: true
   secrets: true
@@ -154,6 +154,9 @@ actions:
   - key: "connection-status"
     scope: "workspace"
     max_body_bytes: 4096
+  - key: "usage-history-fixture"
+    scope: "workspace"
+    max_body_bytes: 16384
   - key: "sidebar-labels"
     scope: "workspace"
     max_body_bytes: 16
@@ -323,16 +326,28 @@ ui:
 
 config_schema:
   type: object
-  required: ["api_token"]
+  required: ["numbers_format"]
+  x-kandev-settings:
+    order: [numbers_format, advanced_note]
+    advanced: [numbers_format, advanced_note]
   properties:
     api_token:
       type: string
       title: "API token"
       description: "Secret token; masked on the operator API, delivered to the plugin via the Host GetConfig RPC."
       secret: true
+    numbers_format:
+      type: string
+      title: "Numbers format"
+      description: "First-time default used by the Save defaults flow."
+      enum: ["inline", "compact"]
+      default: "inline"
     greeting:
       type: string
       title: "Greeting"
+    advanced_note:
+      type: string
+      title: "Advanced note"
     agent_profile:
       type: string
       format: agent-profile

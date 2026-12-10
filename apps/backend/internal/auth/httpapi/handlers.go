@@ -9,6 +9,7 @@
 //	DELETE /api/v1/auth/sessions/:id     session
 //	GET    /api/v1/auth/tokens           session
 //	POST   /api/v1/auth/tokens           session (returns raw PAT once)
+//	POST   /api/v1/auth/external-agent-tokens session (returns raw external token once)
 //	DELETE /api/v1/auth/tokens/:id       session
 //	GET    /api/v1/auth/invites          admin
 //	POST   /api/v1/auth/invites          admin (returns invite URL once)
@@ -64,6 +65,7 @@ func RegisterRoutes(router *gin.Engine, svc *auth.Service, resolver *hostnames.R
 	managed.DELETE("/sessions/:id", h.revokeSession)
 	managed.GET("/tokens", h.listTokens)
 	managed.POST("/tokens", h.mintToken)
+	managed.POST("/external-agent-tokens", h.mintExternalAgentToken)
 	managed.DELETE("/tokens/:id", h.revokeToken)
 
 	// RequireAdmin allows the synthetic admin, so RequireRealIdentity must

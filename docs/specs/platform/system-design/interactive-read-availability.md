@@ -188,14 +188,19 @@ must release capacity without changing required-store health. MCP keeps its
 existing error envelope, and mutating clarification responses keep their current
 ownership and transaction path.
 
-Measure the list and hidden-count query plans before changing SQL or indexes.
-`clarificationBundleTableExpr` currently groups message history before applying
-workspace conditions. Inspect its access paths on substantial unrelated history.
-Push eligible task/session restrictions into candidate selection where semantics
-permit, or add a measured dialect-safe index through existing schema replay.
-Keep the common predicate shared by listing and counts. Preserve mixed-status
-bundles, parent-question exclusion, current-turn authority, nested question IDs,
-sidecars, and cursor ordering. Do not copy a live database into a fixture.
+Measure baseline SQLite `EXPLAIN QUERY PLAN`, PostgreSQL `EXPLAIN`, and
+`clarification_read_reference_bench_test.go` before rewriting
+`clarificationBundleTableExpr`. Do not assume driving from `idx_messages_session_id`
+wins: long-lived active sessions can hold thousands of non-clarification rows
+while `idx_messages_clarification_bundle` is already sparse. Adopt a rewrite
+(such as pushing workspace/non-terminal filtering ahead of `GROUP BY` or probing
+the partial index per active session, with zero schema migrations) only when
+measured plans and benchmarks improve without regressing active-session cost.
+Keep the common predicate shared by listing and counts, retain shared
+`nonTerminalSessionPredicate` alignment with `claimActiveClarificationBundle`,
+and preserve mixed-status bundles, parent-question exclusion, current-turn
+authority, nested question IDs, sidecars, visibility, and cursor ordering. Do
+not copy a live database into a fixture.
 
 The admission test holds the admitted query at a barrier. Excess work must wait
 without borrowing connections. A task read and real `requiredstores.Health.Check`
@@ -203,15 +208,17 @@ must succeed through the same factory-created SQLite pool. Test cancellation,
 SQL failures, missing tables, and recovery separately. PostgreSQL retains the
 same operation cap and equivalent query results.
 
-`useNeedsYouInboxController` owns one refresh coordinator for all five existing
-trigger families. Coalesce mount, reconnect, foreground, periodic, snooze, and
-WS refresh requests into one in-flight read for the active scope. Events during
-execution set one dirty marker; a trailing read refreshes the latest state.
-Use a one-second minimum between background request starts. A failed temporary
-read imposes a shared cooldown of 2, 5, 15, then 30 seconds, capped at 30 seconds.
-Honor a longer Retry-After. Events cannot reset the failure count or shorten it.
-The cooldown itself does not create an endless timer: a pending trigger can
-produce one deferred read. Retain the existing visible-only periodic trigger.
+`useNeedsYouInboxController` owns one refresh coordinator for all five trigger
+families (mount, reconnect, foreground, periodic, snooze, WS). `client.on` passes
+the WS message envelope `{ action, payload }`; `useInboxWsRefresh` accepts an
+optional `shouldRefresh(event, message)` predicate (leaving
+`use-pr-attention-controller.ts` unaffected) and `useNeedsYouInboxWsRefresh`
+ignores `session.state_changed` frames without a non-empty string
+`message.payload.new_state` (metadata-only `context_window` / compaction
+updates), keeping real state transitions and `session.pending_action_changed`.
+In-flight events set one dirty marker for one trailing read, with a 1 s minimum
+interval and 2/5/15/30 s failure cooldown (honoring longer `Retry-After`) that
+events cannot reset. Retain the existing visible-only periodic trigger.
 
 Abort outstanding reads and clear pending work when workspace, identity, feature
 activation, or component lifetime changes. Keep generation guards as a second

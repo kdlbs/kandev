@@ -18,6 +18,7 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/kandev/kandev/internal/common/launchwrapper"
 	"github.com/kandev/kandev/internal/common/subproc"
 )
 
@@ -219,9 +220,18 @@ func (g *GitOperator) getOriginRemoteURL(ctx context.Context) (string, error) {
 }
 
 func (g *GitOperator) runRepositoryCommand(ctx context.Context, name string, args ...string) (string, string, error) {
-	cmd := exec.CommandContext(ctx, name, args...)
+	env := filterGitEnv(g.environmentValues())
+	executable := name
+	if name == "gh" {
+		var err error
+		executable, err = repositoryGHExecutable(env)
+		if err != nil {
+			return "", "", err
+		}
+	}
+	cmd := exec.CommandContext(ctx, executable, args...)
 	cmd.Dir = g.workDir
-	cmd.Env = filterGitEnv(g.environmentValues())
+	cmd.Env = env
 
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
@@ -255,6 +265,16 @@ func (g *GitOperator) runRepositoryCommand(ctx context.Context, name string, arg
 		return stdoutOutput, stderrOutput, fmt.Errorf("%w: %s", err, combined)
 	}
 	return stdoutOutput, stderrOutput, nil
+}
+
+// Resolve gh before constructing the command so the task's managed shim can
+// supply repository credentials.
+func repositoryGHExecutable(env []string) (string, error) {
+	executable, err := launchwrapper.FindExecutable("gh", env)
+	if err != nil {
+		return "", &exec.Error{Name: "gh", Err: exec.ErrNotFound}
+	}
+	return executable, nil
 }
 
 func (g *GitOperator) createGitHubPR(

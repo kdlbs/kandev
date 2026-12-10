@@ -58,6 +58,11 @@ features:
     dev:  "false"
     e2e:  "false"
 
+  KANDEV_FEATURES_SSH_CONNECTION_MANAGER:
+    prod: "true"
+    dev: "true"
+    e2e: "true"
+
   # Office (autonomous agent surface). Off in prod until the feature
   # is user-ready; on in dev/e2e so contributors and tests exercise it.
   KANDEV_FEATURES_OFFICE:
@@ -97,6 +102,14 @@ features:
     prod: "false"
     dev:  "false"
     e2e:  "false"
+
+  # Retained token and cost history. Off in production and dev until a real
+  # install exercises the import; on in e2e because the retained usage suites
+  # depend on it.
+  KANDEV_FEATURES_USAGE_HISTORY:
+    prod: "false"
+    dev:  "false"
+    e2e:  "true"
 
   # Native Codex app-server is separate from Codex ACP and remains opt-in.
   KANDEV_FEATURES_CODEX_APP_SERVER:

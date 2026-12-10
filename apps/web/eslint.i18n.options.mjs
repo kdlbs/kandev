@@ -226,6 +226,9 @@ export const noLiteralStringOptions = {
  * the completeness check. See docs/i18n.md.
  */
 export const i18nGuardFiles = [
+  "components/settings/secrets-org-fields.tsx",
+  "components/settings/secret-options-status.tsx",
+  "lib/secrets-metadata.ts",
   "app/needs-you-inbox/needs-you-inbox-page-client.tsx",
   "components/needs-you-inbox/pr-attention-row.tsx",
   "components/needs-you-inbox/pr-attention-section.tsx",
@@ -999,23 +1002,8 @@ export const i18nGuardFiles = [
   //     `<PromptsSettings />` directly, so the SSR prefetch in that page never
   //     runs. `external-mcp` and `utility-agents`
   //     go through their page, and are live.
-  //   - `app/settings/changelog/page.tsx` is likewise unreferenced; the route
-  //     table has its own `SettingsRedirect` to `/settings/system/updates`.
-  //   - `changelog-settings.tsx` and `changelog-notification-card.tsx` are
-  //     migrated but unreachable: nothing imports `ChangelogSettings`, and it is
-  //     the only importer of `ChangelogNotificationCard`. The pseudo-locale
-  //     therefore cannot verify either from any route — they were read by eye.
-  //
-  // That makes the whole changelog surface — the release-history list and the
-  // topbar-notification card — currently unreachable, which is worth stating
-  // plainly because it is easy to get wrong. `/settings/system/updates` renders
-  // `renderUpdatesRoute` from the route table, which mounts `UpdatesCard` and
-  // nothing else; it has never mounted `ChangelogList`. The
-  // `app/settings/system/updates/page.tsx` that did was itself a dead twin, and
-  // #2219 deleted it along with the other eight. So `changelog-list.tsx`, which
-  // #2202 allowlisted as part of that route, has no live consumer either. It is
-  // left listed here — an allowlist entry on unreachable code costs nothing and
-  // removing one is the thing this file must never do.
+  // The changelog route now renders the combined release timeline through
+  // ChangelogSettings, which also owns its notification controls.
   //
   // Deleting the five is a correctness change, not tidiness, and belongs in its
   // own PR rather than inside a copy-only migration.

@@ -5,12 +5,92 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/authz"
 )
 
 type failingUsageStore struct {
 	*sqliteStore
 	failInsert bool
+}
+
+type countingTaskUseStore struct {
+	*sqliteStore
+	taskUseReads int
+}
+
+func (s *countingTaskUseStore) SharedSecretUsesForTask(ctx context.Context, taskID string) ([]*SharedSecretUse, error) {
+	s.taskUseReads++
+	return s.sqliteStore.SharedSecretUsesForTask(ctx, taskID)
+}
+
+func TestAuthorizeTaskSecretUseReadsHistoryOnceAndKeepsBothPolicies(t *testing.T) {
+	raw := newTestSQLiteStore(t)
+	store := &countingTaskUseStore{sqliteStore: raw}
+	svc := NewService(store, nil)
+	svc.SetAuthEnabled(func() bool { return true })
+	svc.SetSharedSecretAuthority(func(ctx context.Context, _ string, userID string) (authz.Decision, error) {
+		if userID == "" {
+			if identity, ok := authn.IdentityFromContext(ctx); ok {
+				userID = identity.UserID
+			}
+		}
+		role := authz.WorkspaceRoleCollaborator
+		if userID == "owner" {
+			role = authz.WorkspaceRoleOwner
+		}
+		return authz.Decision{Role: role, Scopes: authz.WorkspaceScopes(role)}, nil
+	})
+	ownerCtx := authn.WithIdentity(context.Background(), authn.Identity{UserID: "owner", Role: authn.RoleAdmin, OrgID: "tenant"})
+	shared, err := svc.Create(ownerCtx, &CreateSecretRequest{
+		Name: "TEAM_TOKEN", Value: "synthetic", Scope: ScopeWorkspace, WorkspaceID: "workspace-1",
+		OwnerKind: OwnerKindWorkspace, UsePolicy: UsePolicyOwner,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	org, err := svc.Create(ownerCtx, &CreateSecretRequest{
+		Name: "ORG_TOKEN", Value: "synthetic", OwnerKind: OwnerKindOrg,
+		AccessPolicy: AccessPolicySelectedWorkspaces, AllowedWorkspaceIDs: []string{"workspace-1"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = store.InsertSharedSecretUse(ownerCtx, &SharedSecretUse{
+		OwnerKind: OwnerKindWorkspace, SecretID: shared.ID, WorkspaceID: "workspace-1", TaskID: "task-1", ActorUserID: "owner",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err = store.InsertSharedSecretUse(ownerCtx, &SharedSecretUse{
+		OwnerKind: OwnerKindOrg, OrgID: "tenant", SecretID: org.ID, WorkspaceID: "workspace-1", TaskID: "task-1", ActorUserID: "owner",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err = svc.AuthorizeTaskSecretUse(ownerCtx, "task-1", "owner", "workspace-1"); err != nil {
+		t.Fatalf("owner admission: %v", err)
+	}
+	if store.taskUseReads != 1 {
+		t.Fatalf("task-use reads = %d, want one", store.taskUseReads)
+	}
+	collaboratorCtx := authn.WithIdentity(context.Background(), authn.Identity{UserID: "collab", Role: authn.RoleMember, OrgID: "tenant"})
+	if err = svc.AuthorizeTaskSecretUse(collaboratorCtx, "task-1", "collab", "workspace-1"); !errors.Is(err, ErrSharedSecretNotPermitted) {
+		t.Fatalf("owner-only Shared policy admission = %v, want denial", err)
+	}
+	if store.taskUseReads != 2 {
+		t.Fatalf("task-use reads after collaborator check = %d, want two total", store.taskUseReads)
+	}
+	adminsOnly := AccessPolicyAdminsOnly
+	if _, err = svc.UpdateOrgSecret(ownerCtx, org.ID, &UpdateSecretRequest{AccessPolicy: &adminsOnly}); err != nil {
+		t.Fatalf("narrow Org policy: %v", err)
+	}
+	workspaceOwnerCtx := authn.WithIdentity(context.Background(), authn.Identity{UserID: "owner", Role: authn.RoleMember, OrgID: "tenant"})
+	if err = svc.AuthorizeTaskSecretUse(workspaceOwnerCtx, "task-1", "owner", "workspace-1"); !errors.Is(err, ErrOrgSecretNotPermitted) {
+		t.Fatalf("Org policy denial after Shared admission = %v", err)
+	}
+	if store.taskUseReads != 3 {
+		t.Fatalf("task-use reads after Org policy check = %d, want three total", store.taskUseReads)
+	}
 }
 
 func (s *failingUsageStore) InsertSharedSecretUse(ctx context.Context, use *SharedSecretUse) error {

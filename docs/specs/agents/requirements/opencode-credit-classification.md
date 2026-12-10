@@ -39,7 +39,8 @@ and users can repair inactive billing.
 
 - **AC-AGENTS-OPENCODE-CREDIT-001.1:** When `opencode-acp` reports one of the
   bounded credit-exhaustion phrases, the system shall classify it as
-  high-confidence `quota_limited` and allow fallback.
+  high-confidence `quota_limited` and allow fallback. This includes the ACP
+  diagnostic `Internal error: Dev Plan credit limit reached`.
 - **AC-AGENTS-OPENCODE-CREDIT-001.2:** When `opencode-acp` reports only
   `payment required`, the system shall classify it as high-confidence
   `subscription_required`, set user action, and disable automatic retry.

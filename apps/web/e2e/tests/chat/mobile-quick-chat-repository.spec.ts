@@ -35,6 +35,9 @@ test.describe("Quick Chat repository context on mobile", () => {
       await testPage.getByRole("option").first().click();
     }
     await dialog.getByTestId("add-repository").click();
+    await expect(testPage.getByTestId("quick-chat-repository-context-help")).toContainText(
+      "Kandev host",
+    );
     await testPage.getByRole("option").first().click();
     await expect(dialog.getByTestId("branch-chip-trigger")).toContainText("main", {
       timeout: 10_000,

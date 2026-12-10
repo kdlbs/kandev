@@ -58,7 +58,7 @@ func (r *Repository) AnalyzeAgentDeliveryRetention(
 		return preview, err
 	}
 	selectedEvents, selectedPrompts, _, _, _, err := r.selectAgentDeliveryRetentionBatch(
-		ctx, tx, progress, options, cutoff,
+		ctx, tx, progress, options, cutoff, now.Add(-options.ReplayAge),
 	)
 	if err != nil {
 		return preview, err

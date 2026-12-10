@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/auth/authn"
 )
@@ -36,6 +37,8 @@ type WorkspaceReadersResolver func(ctx context.Context, workspaceID string) ([]s
 
 // AuthPolicy groups the gateway's auth hooks.
 type AuthPolicy struct {
+	// OfficeChatWorkspace resolves private conversation records for event fanout.
+	OfficeChatWorkspace func(context.Context, string, bool) (string, error)
 	// ExecutorConfiguration authorizes a current executor/profile projection.
 	ExecutorConfiguration func(ctx context.Context, executorID, profileID string) error
 	// Enforced reports whether authentication is currently required
@@ -208,4 +211,26 @@ func clientMayReceiveAny(client *Client, allowed map[string]struct{}) bool {
 	}
 	_, ok := allowed[client.identity.UserID]
 	return ok
+}
+
+// Chat history is read from the manager-scoped endpoint. Its task and run
+// events must never take the ordinary workspace-wide broadcast path.
+func (h *Hub) officeChatEvent(ctx context.Context, data interface{}) bool {
+	if !h.workspaceScopeEnforced() || h.authPolicy.OfficeChatWorkspace == nil {
+		return false
+	}
+	return h.privateChatResource(ctx, extractTaskID(data), false) ||
+		h.privateChatResource(ctx, extractStringField(data, "run_id"), true)
+}
+
+func (h *Hub) privateChatResource(ctx context.Context, id string, run bool) bool {
+	if id == "" {
+		return false
+	}
+	workspace, err := h.authPolicy.OfficeChatWorkspace(ctx, id, run)
+	if err != nil {
+		h.logger.Warn("dropping event with unknown Office chat visibility", zap.String("resource_id", id), zap.Bool("run", run), zap.Error(err))
+		return true
+	}
+	return workspace != ""
 }

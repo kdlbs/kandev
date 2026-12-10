@@ -164,36 +164,25 @@ func TestRuntimeHealthConfirmsDeadlineOnlyFailure(t *testing.T) {
 func TestRuntimeHealthRecordsFailedConfirmation(t *testing.T) {
 	conn, _, tracker, health := newHealthySQLiteHealth(t)
 	capture := captureHealthLogs(t, health)
+	capture.releaseWarnings()
 	health.SetConfirmationDelay(time.Millisecond)
 	_ = holdWriter(t, conn)
-	cancel, done := startHealthLoop(health, time.Millisecond)
-	defer func() {
-		capture.releaseWarnings()
-		stopHealthLoop(t, cancel, done)
-	}()
 
-	if warning := waitForWarning(t, capture); warning != "required persistence probe deadline unconfirmed" {
-		t.Fatalf("first warning = %q, want unconfirmed deadline warning", warning)
+	if !health.runProbeCycle(t.Context()) {
+		t.Fatal("failed confirmation stopped the periodic loop")
 	}
-	capture.releaseWarnings()
-	if warning := waitForWarning(t, capture); warning != "required persistence probe failed" {
-		t.Fatalf("confirmation warning = %q, want probe failure", warning)
-	}
-	cancel()
 	status, _ := tracker.Status("first")
 	if status.State != StateUnhealthy || !strings.Contains(status.Error, "context deadline exceeded") {
 		t.Fatalf("failed confirmation status = %#v, want its deadline diagnostic", status)
 	}
-	failed := capture.observed.FilterMessage("required persistence probe failed").All()
-	if len(failed) != 1 {
-		t.Fatalf("recorded probe failure warnings = %d, want one", len(failed))
+	warnings := capture.observed.FilterLevelExact(zapcore.WarnLevel).All()
+	if len(warnings) != 2 || warnings[0].Message != "required persistence probe deadline unconfirmed" ||
+		warnings[1].Message != "required persistence probe failed" {
+		t.Fatalf("warnings = %+v, want one unconfirmed deadline followed by one probe failure", warnings)
 	}
-	fields := failed[0].ContextMap()
+	fields := warnings[1].ContextMap()
 	if fields["stage"] != "writer_acquire" || fields["error_class"] != "deadline_exceeded" {
 		t.Fatalf("confirmation diagnostics = %#v, want writer deadline", fields)
-	}
-	if entries := capture.observed.FilterMessage("required persistence probe deadline unconfirmed").All(); len(entries) != 1 {
-		t.Fatalf("unconfirmed deadline warnings = %d, want one per confirmation cycle", len(entries))
 	}
 }
 

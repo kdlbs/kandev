@@ -10,6 +10,7 @@ import type { PluginRepositoryProviderRegistration } from "@/lib/plugins/registr
 import { repositoryProviderMatchesURL } from "@/lib/plugins/repository-provider-url-resolution";
 import { parseGitHubAnyUrl } from "@/hooks/domains/github/use-pr-info-by-url";
 import { looksLikeSupportedRemoteURL } from "@/components/workspace-source-picker/remote-url";
+import { configuredGitLabOrigin, matchGitLabProjectURL } from "@/lib/utils/gitlab-repo-url";
 
 export const REMOTE_REPOSITORY_PROVIDERS = ["github", "gitlab"] as const;
 
@@ -40,6 +41,8 @@ export type UseRemoteRepositoriesResult = {
   matchesURL?: (url: string) => boolean;
   /** The workspace's GitHub host, for parsing typed repository URLs. */
   githubHost?: string;
+  /** The workspace's GitLab origin, for recognizing pasted project URLs. */
+  gitlabHost?: string;
 };
 
 type RemoteRepositoryLoad = {
@@ -72,6 +75,7 @@ type BuiltInRepositoryAccess = {
   eligibility: BuiltInRepositoryEligibility;
   refresh: () => void;
   githubHost?: string;
+  gitlabHost?: string;
 };
 
 export type GitHubRepositorySource = "workspace" | "scope-editor";
@@ -119,7 +123,12 @@ function useBuiltInRepositoryAccess(
     void githubStatus.refresh();
     if (wantsGitLab) void gitlabStatus.refresh();
   }, [githubStatus.refresh, gitlabStatus.refresh, wantsGitLab]);
-  return { eligibility, refresh, githubHost: githubStatus.status?.automation?.github_host };
+  return {
+    eligibility,
+    refresh,
+    githubHost: githubStatus.status?.automation?.github_host,
+    gitlabHost: configuredGitLabOrigin(gitlabStatus.status),
+  };
 }
 
 async function loadBuiltInRepositories(
@@ -426,7 +435,10 @@ export function useRemoteRepositories(
     eligibility: connectedEligibility,
     refresh: refreshBuiltIns,
     githubHost,
+    gitlabHost: connectedGitLabHost,
   } = useBuiltInRepositoryAccess(workspaceId, allowedProviders);
+  const gitlabHost =
+    allowedProviders && !allowedProviders.has("gitlab") ? undefined : connectedGitLabHost;
   const eligibility = useRestrictedEligibility(connectedEligibility, allowedProviders);
   const builtInSource = useBuiltInRepositorySource(
     workspaceId,
@@ -470,8 +482,9 @@ export function useRemoteRepositories(
     (url: string) =>
       Boolean(parseGitHubAnyUrl(url, githubHost)) ||
       looksLikeSupportedRemoteURL(url) ||
+      Boolean(matchGitLabProjectURL(url, gitlabHost)) ||
       pluginProviders.some((provider) => repositoryProviderMatchesURL(provider, url)),
-    [githubHost, pluginProviders],
+    [githubHost, gitlabHost, pluginProviders],
   );
   return {
     repos,
@@ -484,6 +497,7 @@ export function useRemoteRepositories(
     refresh,
     matchesURL,
     githubHost,
+    gitlabHost,
   };
 }
 

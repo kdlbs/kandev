@@ -38,6 +38,28 @@ func TestWorkflowFieldUpdatesFailures(t *testing.T) {
 	require.ErrorIs(t, err, repoerrors.ErrWorkflowNotFound)
 }
 
+func TestWorkflowAutoApproveForkCIOptInPresence(t *testing.T) {
+	repo := newRepoForWorkflowSourceTests(t)
+	ctx := context.Background()
+	seed := &models.Workflow{ID: "fork-ci-presence", WorkspaceID: "ws", Name: "before", Prompt: "keep prompt"}
+	require.NoError(t, repo.CreateWorkflow(ctx, seed))
+	stored, err := repo.GetWorkflow(ctx, seed.ID)
+	require.NoError(t, err)
+	require.False(t, stored.AutoApproveForkCI, "new workflows start with approval off")
+
+	enabled := true
+	updated, err := repo.UpdateWorkflowFields(ctx, seed.ID, models.WorkflowFieldUpdate{AutoApproveForkCI: &enabled})
+	require.NoError(t, err)
+	require.True(t, updated.AutoApproveForkCI)
+	require.Equal(t, "keep prompt", updated.Prompt)
+
+	disabled := false
+	updated, err = repo.UpdateWorkflowFields(ctx, seed.ID, models.WorkflowFieldUpdate{AutoApproveForkCI: &disabled})
+	require.NoError(t, err)
+	require.False(t, updated.AutoApproveForkCI)
+	require.Equal(t, "keep prompt", updated.Prompt)
+}
+
 // @covers AC-TASKS-FIELD-UPDATES-002.2, AC-TASKS-FIELD-UPDATES-002.5
 func TestWorkflowFieldUpdatesPresence(t *testing.T) {
 	repo := newRepoForWorkflowSourceTests(t)

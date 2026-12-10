@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -136,18 +137,20 @@ func (c *profileCapabilityCache) entry(element *list.Element) *profileCapability
 }
 
 type profileContextIdentity struct {
-	Scope             string             `json:"scope"`
-	AgentType         string             `json:"agent_type"`
-	Protocol          string             `json:"protocol"`
-	Command           []string           `json:"command"`
-	OperatorDefined   bool               `json:"operator_defined"`
-	CLIFlags          []string           `json:"cli_flags"`
-	CopilotPlugins    []string           `json:"copilot_selected_plugins"`
-	LaunchWrapper     launchwrapper.Spec `json:"launch_wrapper,omitzero"`
-	Env               []profileEnvValue  `json:"env"`
-	StripEnv          []string           `json:"strip_env"`
-	RuntimeGeneration uint64             `json:"runtime_generation"`
-	ContextGeneration uint64             `json:"context_generation"`
+	Scope              string             `json:"scope"`
+	AgentType          string             `json:"agent_type"`
+	Protocol           string             `json:"protocol"`
+	Command            []string           `json:"command"`
+	OperatorDefined    bool               `json:"operator_defined"`
+	CLIFlags           []string           `json:"cli_flags"`
+	CopilotPlugins     []string           `json:"copilot_selected_plugins"`
+	LaunchWrapper      launchwrapper.Spec `json:"launch_wrapper,omitzero"`
+	Env                []profileEnvValue  `json:"env"`
+	StripEnv           []string           `json:"strip_env"`
+	CredentialIdentity string             `json:"credential_identity,omitempty"`
+	CredentialRevision string             `json:"credential_revision,omitempty"`
+	RuntimeGeneration  uint64             `json:"runtime_generation"`
+	ContextGeneration  uint64             `json:"context_generation"`
 }
 
 type profileEnvValue struct {
@@ -163,7 +166,13 @@ func profileContextRevision(key []byte, context ProfileProbeContext, agentType, 
 	sort.Strings(envKeys)
 	env := make([]profileEnvValue, 0, len(envKeys))
 	for _, name := range envKeys {
-		env = append(env, profileEnvValue{Key: name, Value: context.Env[name]})
+		value := context.Env[name]
+		if strings.EqualFold(name, "COPILOT_GITHUB_TOKEN") && context.CredentialRevision != "" {
+			// Managed grants are keyed by their opaque identity and revision.
+			// Legacy profile tokens keep their HMACed value in the identity.
+			value = ""
+		}
+		env = append(env, profileEnvValue{Key: name, Value: value})
 	}
 	identity := profileContextIdentity{
 		Scope: context.Scope, AgentType: agentType, Protocol: protocol,
@@ -171,8 +180,10 @@ func profileContextRevision(key []byte, context ProfileProbeContext, agentType, 
 		CLIFlags:       append([]string(nil), context.CLIFlags...),
 		CopilotPlugins: append([]string(nil), context.CopilotSelectedPlugins...),
 		LaunchWrapper:  launchwrapper.Profile(context.CommandPrefix), Env: env,
-		StripEnv:          append([]string(nil), stripEnv...),
-		RuntimeGeneration: runtimeGeneration, ContextGeneration: contextGeneration,
+		StripEnv:           append([]string(nil), stripEnv...),
+		CredentialIdentity: context.CredentialIdentity,
+		CredentialRevision: context.CredentialRevision,
+		RuntimeGeneration:  runtimeGeneration, ContextGeneration: contextGeneration,
 	}
 	data, _ := json.Marshal(identity)
 	return profileHMAC(key, append([]byte("profile-context-v2:"), data...))

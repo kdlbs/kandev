@@ -694,6 +694,20 @@ persisting:
   override for the property (falling back to the property name); it has no
   backend validation effect.
 
+Use `x-kandev-settings` at the root of `config_schema` to arrange the installation form.
+
+```yaml
+x-kandev-settings:
+  order: [warn_threshold, high_threshold, command]
+  advanced: [command]
+```
+
+`order` lists properties to show first, in order. Other properties follow
+in the normal form order. `advanced` lists optional properties to place
+under a collapsed **Advanced** disclosure. Required fields stay visible.
+Older hosts show all properties in their flat form. The hint affects
+presentation only.
+
 The plugin process itself always sees real, unmasked values (secrets
 included) via the `GetConfig` Host RPC; masking only applies to the
 operator-facing API/UI.

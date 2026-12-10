@@ -1043,6 +1043,11 @@ type ResumeOptions struct {
 	// Existing NoInitialPrompt and continuation suppression still take
 	// precedence.
 	InitialPromptOverride *string
+	// AfterRuntimeAdmitted runs once the lifecycle has admitted this resume and
+	// before the agent process can publish boot readiness. The orchestrator
+	// settles predecessor turns here so a turn started by queued work after
+	// readiness cannot be mistaken for an orphan.
+	AfterRuntimeAdmitted func(context.Context)
 	// BeforeInitialPromptDispatch validates legacy recovery prompt ownership
 	// immediately before provider admission. It runs only when the lifecycle
 	// is about to send the prepared initial prompt.
@@ -1451,7 +1456,7 @@ func (e *Executor) resumeSession(
 
 	req.Env = e.applyPreferredShellEnv(launchCtx, req.ExecutorType, req.Env)
 
-	resp, err := e.agentManager.LaunchAgent(launchCtx, req)
+	resp, err := e.launchAgentWithWorktreePreparation(launchCtx, task, existingEnv, req)
 	if err != nil && isAgentAlreadyRunningError(err) && options.RequiredNativeConversationID == "" {
 		// A registered execution may be live or stale. Only clean up a live-state
 		// session after checking liveness; terminal sessions already passed cleanup.
@@ -1495,7 +1500,7 @@ func (e *Executor) resumeSession(
 				zap.Error(cleanupErr))
 			err = newResumeCleanupFailure(cleanupErr, nil)
 		} else {
-			resp, err = e.agentManager.LaunchAgent(launchCtx, req)
+			resp, err = e.launchAgentWithWorktreePreparation(launchCtx, task, existingEnv, req)
 		}
 	}
 	if err != nil && isCancellableResumeContext(launchCtx) && launchCtx.Err() != nil {
@@ -1514,7 +1519,8 @@ func (e *Executor) resumeSession(
 			credentialSnapshotBackup := resumeCredentialSnapshotBackupIfPersisted(
 				credentialSnapshotPersisted, previousCredentialSnapshot,
 			)
-			if worktree.IsRecoveryInspectionContentionOnly(err) {
+			switch {
+			case worktree.IsRecoveryInspectionContentionOnly(err):
 				if rollbackErr := e.rollbackResumeStateForInspectionContention(
 					launchCtx, task.ID, session.ID, resumeAttemptID, resumeInitialState,
 					resumeInitialErrorMessage, credentialSnapshotBackup,
@@ -1523,11 +1529,23 @@ func (e *Executor) resumeSession(
 				} else {
 					err = safeResumeInspectionDeferral(err)
 				}
-			} else if rollbackErr := e.rollbackResumeStateAfterFailure(
-				launchCtx, task.ID, session.ID, resumeAttemptID, resumeInitialState, err,
-				credentialSnapshotBackup,
-			); rollbackErr != nil {
-				err = errors.Join(err, rollbackErr)
+			case agentruntime.IsRetryableSessionRecoveryGuardError(err):
+				// A guard refusal happened before the retryable launch could
+				// take ownership. Restore the pre-attempt projection instead
+				// of stamping the temporary refusal as a session error.
+				if rollbackErr := e.rollbackResumeStateForInspectionContention(
+					launchCtx, task.ID, session.ID, resumeAttemptID, resumeInitialState,
+					resumeInitialErrorMessage, credentialSnapshotBackup,
+				); rollbackErr != nil {
+					err = errors.Join(err, rollbackErr)
+				}
+			default:
+				if rollbackErr := e.rollbackResumeStateAfterFailure(
+					launchCtx, task.ID, session.ID, resumeAttemptID, resumeInitialState, err,
+					credentialSnapshotBackup,
+				); rollbackErr != nil {
+					err = errors.Join(err, rollbackErr)
+				}
 			}
 		}
 		e.captureResumeCleanupFailureSnapshot(launchCtx, err, session.ID, resumeAttemptID, terminalRollbackState(resumeInitialState))
@@ -1536,6 +1554,13 @@ func (e *Executor) resumeSession(
 			zap.String("session_id", session.ID),
 			zap.Error(err))
 		return nil, err
+	}
+
+	// The lifecycle admitted this resume, so the startup recovery guard can no
+	// longer refuse it. Settle predecessor turns before the agent process can
+	// publish boot readiness and let queued work start a successor turn.
+	if startAgent && options.AfterRuntimeAdmitted != nil {
+		options.AfterRuntimeAdmitted(launchCtx)
 	}
 
 	if !startAgent {
@@ -2103,6 +2128,15 @@ func (e *Executor) buildResumeRequestAtCredentialBoundaryWithOptions(
 	options ResumeOptions,
 ) (*LaunchAgentRequest, string, executorConfig, *models.TaskEnvironment, *models.ExecutorRunning, error) {
 	req, metadata := newResumeLaunchRequest(task, session, startAgent, options, e.managedRuntimeOwnerUserID(ctx, task.WorkspaceID))
+	req.StateLayout = string(session.StateLayout)
+	req.StateLayoutKnown = session.StateLayoutKnown
+	if session.StateLayoutKnown && session.StateLayout != "" && !session.StateLayout.Valid() {
+		return nil, "", executorConfig{}, nil, nil, fmt.Errorf("session %s has invalid state layout %q", session.ID, session.StateLayout)
+	}
+	req.PersistStateLayout = e.persistStateLayoutForSession(session)
+	req.DurableStateKeepHashesFn = func(keepCtx context.Context) ([]string, error) {
+		return e.durableStateKeepHashes(keepCtx, session), nil
+	}
 	if err := e.applyDeliveryIdentity(ctx, req, session); err != nil {
 		return nil, "", executorConfig{}, nil, nil, err
 	}
@@ -2283,7 +2317,9 @@ func newResumeLaunchRequest(
 	metadata := map[string]interface{}{}
 	if session.Metadata != nil {
 		for key, value := range session.Metadata {
-			metadata[key] = value
+			if !lifecycle.IsRuntimeSecretMetadataKey(key) {
+				metadata[key] = value
+			}
 		}
 	}
 	if session.ExecutorProfileID != "" {
@@ -2686,6 +2722,13 @@ func (e *Executor) applyRunningRecordToResumeRequest(
 		req.PreviousExecutionID = running.AgentExecutionID
 	}
 
+	if running.Runtime == agentruntime.RuntimeSSH {
+		for key := range req.Metadata {
+			if lifecycle.IsSSHRuntimeRouteMetadataKey(key) {
+				delete(req.Metadata, key)
+			}
+		}
+	}
 	// Carry forward only persistent metadata from the previous run.
 	// Keys not in lifecycle.ShouldPersistMetadataKey() are launch-time-only
 	// and are intentionally NOT carried forward (e.g., task_description).
