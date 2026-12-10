@@ -1142,6 +1142,25 @@ and a source-of-truth reconciliation path when loss matters. The full
 subscription vocabulary and wildcard rules are in the
 [manifest reference](plugins-manifest.md#event-subscription-vocabulary).
 
+### Reporting provider usage
+
+A managed plugin can declare `provider_usage: { providers: [codex] }` and
+report provider quota observations through the optional
+`pluginsdk.ProviderUsageHost` interface. Call
+`ReportProviderUsage(ctx, snapshot)` after each refresh. The snapshot replaces
+all previous observations from that plugin. Send an empty snapshot to clear it.
+The plugin owns fetching and keeps all credentials in its own process.
+
+Use an opaque account key without credential or personal data. Use the key
+`default` only when the observation comes from the agent's default Host login.
+A report carries
+collection and expiry timestamps plus named windows with utilization on a
+zero-to-one scale. A reset can be omitted when the provider does not report it.
+Kandev caps expiry at 15 minutes and removes observations on disable or
+uninstall. Reporting requires `features.providerUsageLimits`, which defaults
+to off and requires a restart after enabling it. An older or disabled Host returns gRPC `Unimplemented`; the plugin
+can continue to serve its own usage UI and agent tools.
+
 ### Host API matrix
 
 | Host surface               | Methods                                                                                                                          | Required manifest capability                                                                                                                      | Notes                                                                                                                                                                                                                                                                                     |

@@ -270,6 +270,23 @@ func (r *CircuitRegistry) IsOpen(key string, now time.Time) bool {
 	return entry.state == CircuitOpen && !entry.until.IsZero()
 }
 
+// OpenUntil reports the timed circuit or its in-flight probe lease expiry.
+func (r *CircuitRegistry) OpenUntil(key string) (time.Time, bool) {
+	if key == "" {
+		return time.Time{}, false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	entry, ok := r.circuits[key]
+	if !ok || entry.state == CircuitClosed || entry.held() {
+		return time.Time{}, false
+	}
+	if entry.state == CircuitHalfOpen {
+		return entry.probeUntil, true
+	}
+	return entry.until, !entry.until.IsZero()
+}
+
 // ActiveSuspension reports the circuit refusing a new dispatch on key at now.
 // A held circuit has no reset instant. A half-open circuit blocks only while
 // its probe lease is live; once that lease expires the entry falls back to its
@@ -314,6 +331,25 @@ func (c circuit) blocksFixedDispatchAt(now time.Time) bool {
 type ProbeLease struct {
 	Key       string
 	ExpiresAt time.Time
+}
+
+func usageCircuit(key string, now, until time.Time) (CircuitSnapshot, bool) {
+	if key == "" || !until.After(now) {
+		return CircuitSnapshot{}, false
+	}
+	return CircuitSnapshot{Key: key, State: CircuitOpen, Code: routingerr.CodeQuotaLimited, Until: until}, true
+}
+
+// admitResource resolves live observations and the existing refusal/probe
+// state together. Observation suspensions do not acquire leases or persist.
+func (r *CircuitRegistry) admitResource(key string, now, usageUntil time.Time) (ProbeLease, bool) {
+	if _, suspended := usageCircuit(key, now, usageUntil); suspended {
+		return ProbeLease{}, false
+	}
+	if key == "" || !r.IsOpen(key, now) {
+		return ProbeLease{}, true
+	}
+	return r.AcquireProbe(key, probeLeaseDuration)
 }
 
 func (r *CircuitRegistry) AcquireProbe(key string, duration time.Duration) (ProbeLease, bool) {

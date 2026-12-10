@@ -91,8 +91,10 @@ func (s *Service) DisableWithResult(id string) (DisableResult, error) {
 		}
 		rec.Status = StatusDisabled
 	}
+	s.clearProcessToken(id)
 	if s.runtime != nil {
 		s.runtime.Stop(id)
+		s.clearProcessToken(id)
 	}
 	if err := s.cancelAutomationDeliveries(id); err != nil {
 		return result, err

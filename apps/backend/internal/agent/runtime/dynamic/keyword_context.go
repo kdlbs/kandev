@@ -7,24 +7,34 @@ import (
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
 )
 
-func (e *Engine) acquireCandidateProbes(candidate Candidate, sessionID string, generation int64, now time.Time) bool {
+func candidateCircuitKeys(candidate Candidate) []string {
 	keys := append([]string{candidate.BindingKey}, keywordCircuitKeys(candidate)...)
 	if candidate.KeywordContextEnabled && candidate.KeywordAccountID != "" {
 		keys = append(keys, keywordAccountCircuitKey(candidate.KeywordAccountID))
 	}
+	return keys
+}
+
+func (e *Engine) acquireCandidateProbes(candidate Candidate, sessionID string, generation int64, now time.Time) bool {
 	var leases []ProbeLease
-	for _, key := range keys {
-		if key == "" || !e.circuits.IsOpen(key, now) {
-			continue
+	for _, key := range candidateCircuitKeys(candidate) {
+		var usageUntil time.Time
+		if key == candidate.BindingKey && candidate.ProviderUsageUntil != nil {
+			usageUntil = candidate.ProviderUsageUntil(now)
+			if key != "" && usageUntil.After(now) {
+				e.recordUsageReadback(candidate, now, usageUntil)
+			}
 		}
-		lease, ok := e.circuits.AcquireProbe(key, probeLeaseDuration)
+		lease, ok := e.circuits.admitResource(key, now, usageUntil)
 		if !ok {
 			for _, acquired := range leases {
 				e.circuits.ReleaseProbe(acquired, false, 0)
 			}
 			return false
 		}
-		leases = append(leases, lease)
+		if lease.Key != "" {
+			leases = append(leases, lease)
+		}
 	}
 	if len(leases) > 0 {
 		e.probes[probeKey(sessionID, generation, candidate.ID)] = leases

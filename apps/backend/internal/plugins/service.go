@@ -105,8 +105,10 @@ type Service struct {
 	// processTokens identify the current Host process for each plugin. A new
 	// Host is created on every spawn, including config restarts and crash
 	// recovery, so an observation cannot survive a process replacement.
-	processTokensMu sync.Mutex
-	processTokens   map[string]string
+	processTokensMu      sync.Mutex
+	processTokens        map[string]string
+	providerUsageEnabled bool
+	providerUsage        map[string][]*pluginsdk.ProviderUsageObservation
 	// Test hooks observe the follower before it blocks. Production leaves them nil.
 	sourceWritebackWaitHook func()
 	sourceIssueLinkLockHook func(requestID string)
@@ -957,25 +959,38 @@ func (s *Service) hostForPluginForProcess(pluginID string) pluginsdk.Host {
 	if s.processTokens == nil {
 		s.processTokens = make(map[string]string)
 	}
-	s.processTokens[pluginID] = uuid.NewString()
+	token := uuid.NewString()
+	s.processTokens[pluginID] = token
+	delete(s.providerUsage, pluginID)
 	s.processTokensMu.Unlock()
-	return s.hostForPlugin(pluginID)
+	return s.buildPluginHost(pluginID, token)
 }
 
 func (s *Service) clearProcessToken(pluginID string) {
 	s.processTokensMu.Lock()
 	delete(s.processTokens, pluginID)
+	delete(s.providerUsage, pluginID)
 	s.processTokensMu.Unlock()
 }
 
 // hostForPlugin builds a Host for the current plugin process. It does not
 // rotate the process token; call hostForPluginForProcess from runtime.Start.
 func (s *Service) hostForPlugin(pluginID string) pluginsdk.Host {
+	return s.buildPluginHost(pluginID, "")
+}
+
+func (s *Service) buildPluginHost(pluginID, processToken string) *pluginHost {
 	rec, err := s.Get(pluginID)
 	if err != nil {
 		rec = &store.Record{} // every capability check below denies; should not happen in practice
 	}
+	var usageProviders []string
+	if rec.ProviderUsage != nil {
+		usageProviders = rec.ProviderUsage.Providers
+	}
 	return &pluginHost{
+		usageProviders:             usageProviders,
+		processToken:               processToken,
 		service:                    s,
 		pluginID:                   pluginID,
 		installationID:             rec.InstallationID,
