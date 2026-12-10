@@ -190,7 +190,6 @@ test("mobile Files drawer attaches sources with fixed controls and persisted wor
   const scrollOwners = await drawer.locator("*").evaluateAll(
     (elements) =>
       elements.filter((element) => {
-        if (element.closest('[data-slot="modal-toast-outlet"]')) return false;
         const overflowY = getComputedStyle(element).overflowY;
         return overflowY === "auto" || overflowY === "scroll";
       }).length,

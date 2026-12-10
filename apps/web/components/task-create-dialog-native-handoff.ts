@@ -27,27 +27,27 @@ export function isStaleBranchPolicyError(error: unknown): boolean {
   );
 }
 
-function isDefinitiveCreateRejection(error: unknown, receipt: TaskCreationReceipt): boolean {
+function hasCreateRejectionMarker(error: unknown): boolean {
   if (!(error instanceof ApiError)) return false;
-  if (receipt.everUncertain || receipt.taskId) return false;
   const body = error.body as { creation_rejected?: unknown } | null;
   return body?.creation_rejected === true;
+}
+
+function canRetireRejectedReceipt(receipt: TaskCreationReceipt): boolean {
+  return !receipt.everUncertain && !receipt.taskId;
 }
 
 type NativeCreateError =
   | { kind: "fresh-branch"; dirtyFiles: string[] }
   | { kind: "stale-policy"; error: unknown }
-  | { kind: "definitive"; error: unknown }
+  | { kind: "rejected"; error: unknown }
   | { kind: "uncertain" };
 
-function classifyNativeCreateError(
-  error: unknown,
-  candidate: TaskCreationReceipt,
-): NativeCreateError {
+function classifyNativeCreateError(error: unknown): NativeCreateError {
   const dirtyFiles = dirtyFilesFromApiError(error);
   if (dirtyFiles) return { kind: "fresh-branch", dirtyFiles };
   if (isStaleBranchPolicyError(error)) return { kind: "stale-policy", error };
-  if (isDefinitiveCreateRejection(error, candidate)) return { kind: "definitive", error };
+  if (hasCreateRejectionMarker(error)) return { kind: "rejected", error };
   return { kind: "uncertain" };
 }
 
@@ -85,7 +85,7 @@ async function resolveStalePolicyFailure(args: {
   generation: number;
   refreshStaleBranchPolicies: (error: unknown) => Promise<unknown>;
 }): Promise<NativeSendResult> {
-  if (isDefinitiveCreateRejection(args.error, args.candidate)) {
+  if (hasCreateRejectionMarker(args.error) && canRetireRejectedReceipt(args.candidate)) {
     args.recovery.retire(args.candidate);
     return { kind: "rejected", error: args.error };
   }
@@ -95,7 +95,7 @@ async function resolveStalePolicyFailure(args: {
     return { kind: "stale" };
   }
   args.recovery.markUncertain(args.candidate);
-  return { kind: "uncertain" };
+  return { kind: "rejected", error: args.error };
 }
 
 export function useNativeCreateTransport(args: {
@@ -116,7 +116,7 @@ export function useNativeCreateTransport(args: {
         const response = await createTaskNative(candidate.payload);
         return { kind: "response", response };
       } catch (error) {
-        const classified = classifyNativeCreateError(error, candidate);
+        const classified = classifyNativeCreateError(error);
         if (classified.kind === "fresh-branch" && !reconsented && isFreshBranchActive) {
           const retry = await retryWithFreshBranchConsent({
             recovery,
@@ -137,8 +137,9 @@ export function useNativeCreateTransport(args: {
             refreshStaleBranchPolicies,
           });
         }
-        if (classified.kind === "definitive") {
-          recovery.retire(candidate);
+        if (classified.kind === "rejected") {
+          if (canRetireRejectedReceipt(candidate)) recovery.retire(candidate);
+          else recovery.markUncertain(candidate);
           return { kind: "rejected", error: classified.error };
         }
         recovery.markUncertain(candidate);

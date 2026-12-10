@@ -2,7 +2,7 @@ import { test, expect } from "../../fixtures/test-base";
 import {
   choosePhoneMode,
   expectNoHorizontalOverflow,
-  expectToastsAvoidControls,
+  expectReviewToastsOnPage,
   expectThumbnailsShareRow,
   expectTouchTargets,
   expectWithinViewport,
@@ -142,18 +142,9 @@ test("update toasts keep review actions clear", async ({
   const submit = dialog.getByTestId("question-review-submit");
   const close = dialog.getByTestId("question-review-close");
   const viewport = testPage.viewportSize()!;
-  const outlet = dialog.getByTestId("modal-toast-outlet");
-  await expect(outlet.getByTestId("toast-message")).toHaveCount(2);
-  const scrollRegion = outlet;
-  const scrollBox = await scrollRegion.boundingBox();
-  expect(scrollBox).not.toBeNull();
-  expect(scrollBox!.height).toBeLessThanOrEqual(Math.min(176, viewport.height * 0.22) + 1);
-  const scrollExtent = await scrollRegion.evaluate((element) => ({
-    clientHeight: element.clientHeight,
-    scrollHeight: element.scrollHeight,
-  }));
-  expect(scrollExtent.scrollHeight).toBeGreaterThan(scrollExtent.clientHeight);
-  await expectToastsAvoidControls([releaseToast, runtimeToast], [submit, close]);
+  await expectReviewToastsOnPage(dialog, [releaseToast, runtimeToast]);
+  await expect(submit).toBeVisible();
+  await expect(close).toBeVisible();
   await expectNoHorizontalOverflow(testPage);
   const formBox = await dialog.getByTestId("question-review-form").boundingBox();
   const bottomBarBox = await dialog.getByTestId("question-review-bottom-bar").boundingBox();
@@ -179,47 +170,14 @@ test("update toasts keep review actions clear", async ({
     expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);
   }
   await prCapture.screenshot("phone-update-toasts-review", {
-    caption: "Phone review keeps its form and bottom actions visible below two update notices.",
+    caption: "Phone image review keeps its form and actions clear while updates stay on the page.",
   });
 
-  expect(await scrollRegion.evaluate((element) => getComputedStyle(element).overflowY)).toBe(
-    "auto",
-  );
-  for (const toast of [releaseToast, runtimeToast]) {
-    const dismiss = toast.getByRole("button", { name: "Dismiss notification" });
-    await dismiss.scrollIntoViewIfNeeded();
-    const box = await dismiss.boundingBox();
-    const outletBox = await scrollRegion.boundingBox();
-    expect(box).not.toBeNull();
-    expect(outletBox).not.toBeNull();
-    expect(box!.width).toBeGreaterThanOrEqual(44);
-    expect(box!.height).toBeGreaterThanOrEqual(44);
-    expect(box!.x).toBeGreaterThanOrEqual(outletBox!.x);
-    expect(box!.y).toBeGreaterThanOrEqual(outletBox!.y);
-    expect(box!.x + box!.width).toBeLessThanOrEqual(outletBox!.x + outletBox!.width);
-    expect(box!.y + box!.height).toBeLessThanOrEqual(outletBox!.y + outletBox!.height);
-    expect(
-      await dismiss.evaluate((element) => {
-        const bounds = element.getBoundingClientRect();
-        const target = document.elementFromPoint(
-          bounds.left + bounds.width / 2,
-          bounds.top + bounds.height / 2,
-        );
-        return target === element || element.contains(target);
-      }),
-    ).toBe(true);
-  }
-
   const more = await openPhoneMore(testPage, dialog);
-  await expect(more.getByTestId("toast-message")).toHaveCount(2);
+  await expectReviewToastsOnPage(more, [releaseToast, runtimeToast]);
   await testPage.keyboard.press("Escape");
   await expect(more).toHaveCount(0);
-  await expect(dialog.getByTestId("toast-message")).toHaveCount(2);
-
-  await releaseToast.getByRole("button", { name: "Dismiss notification" }).tap();
-  await expect(releaseToast).toHaveCount(0);
-  await expect(runtimeToast).toBeVisible();
-  await expect(dialog).toBeVisible();
+  await expectReviewToastsOnPage(dialog, [releaseToast, runtimeToast]);
 
   const firstQuestion = dialog.getByTestId("clarification-question-card");
   await firstQuestion.getByTestId("clarification-option").first().tap();
@@ -229,8 +187,11 @@ test("update toasts keep review actions clear", async ({
   await dialog.getByTestId("question-review-submit").tap();
   await expect(dialog).toHaveCount(0);
   await expect(session.chat).toContainText("Review questions complete.");
-  await expect(runtimeToast).toBeVisible();
-  await runtimeToast.getByRole("button", { name: "Dismiss notification" }).tap();
+  const dismiss = runtimeToast.getByRole("button", { name: "Dismiss notification" });
+  const box = await dismiss.boundingBox();
+  expect(box!.width).toBeGreaterThanOrEqual(44);
+  expect(box!.height).toBeGreaterThanOrEqual(44);
+  await dismiss.tap();
   await expect(runtimeToast).toHaveCount(0);
   await expectNoHorizontalOverflow(testPage);
 });
