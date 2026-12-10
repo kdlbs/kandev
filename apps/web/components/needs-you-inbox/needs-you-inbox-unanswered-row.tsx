@@ -159,6 +159,15 @@ export function NeedsYouInboxUnansweredRow({
       </div>
       {expanded && (
         <div className="space-y-1 pb-2">
+          {/* Below sm the header has no room for Open task without hiding the
+              title, and this row has no actions menu, so it moves here. */}
+          <div className="px-4 sm:hidden">
+            <Button asChild variant="ghost" size="sm" className="cursor-pointer min-h-11 px-0">
+              <Link href={taskHref} data-testid="needs-you-unanswered-open-task-mobile">
+                {t("needsYouInbox:openTask")}
+              </Link>
+            </Button>
+          </div>
           {bundle.original_session_terminal && (
             <p className="px-4 text-xs text-muted-foreground">
               {t("needsYouInbox:unansweredSessionEnded")}

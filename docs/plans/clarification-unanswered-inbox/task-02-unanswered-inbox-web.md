@@ -14,7 +14,6 @@ acceptance_criteria:
   - AC-TASKS-CLARIFICATION-UNANSWERED-001.4
   - AC-TASKS-CLARIFICATION-UNANSWERED-001.5
   - AC-TASKS-CLARIFICATION-UNANSWERED-001.7
-  - AC-TASKS-CLARIFICATION-UNANSWERED-001.9
 system_design:
   - ../../specs/tasks/system-design/clarification-active-lifecycle.md
 ---
