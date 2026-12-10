@@ -7,6 +7,7 @@ afterEach(() => cleanup());
 
 const CI_TEST_IDS: Record<Exclude<PRCIState, "none">, string> = {
   failed: "pr-ci-bubble-failed",
+  failed_in_progress: "pr-ci-bubble-failed-in-progress",
   approval_required: "pr-ci-bubble-approval-required",
   attention: "pr-ci-bubble-attention",
   in_progress: "pr-ci-bubble-in-progress",
@@ -16,6 +17,7 @@ const APPROVAL_BUBBLE = "pr-ci-bubble-approval-required";
 const ALL_CI_STATES: PRCIState[] = [
   "none",
   "failed",
+  "failed_in_progress",
   "approval_required",
   "attention",
   "in_progress",
@@ -83,10 +85,9 @@ describe("PRStatusGlyph", () => {
         expect(conflict.className).toContain("absolute");
         expect(conflict.className).toContain("-right-1");
         expect(conflict.className).toContain("-top-1");
-        expect(glyph.queryByTestId("pr-ci-bubble-failed")).toBeNull();
-        expect(glyph.queryByTestId(APPROVAL_BUBBLE)).toBeNull();
-        expect(glyph.queryByTestId("pr-ci-bubble-attention")).toBeNull();
-        expect(glyph.queryByTestId("pr-ci-bubble-in-progress")).toBeNull();
+        for (const testId of Object.values(CI_TEST_IDS)) {
+          expect(glyph.queryByTestId(testId)).toBeNull();
+        }
         expect(glyph.getByTestId("pr-task-automation-auto-fix")).not.toBeNull();
         expect(glyph.getByTestId("pr-task-automation-auto-merge")).not.toBeNull();
       }

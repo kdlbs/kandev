@@ -4,6 +4,8 @@ import { SessionPage } from "../../pages/session-page";
 import type { ApiClient } from "../../helpers/api-client";
 import type { Page } from "@playwright/test";
 import { expectConflictCornerGeometry } from "../../helpers/pr-badge-geometry";
+import { mixedPRChecks, publishSelectedPRChecks } from "../../helpers/pr-checks";
+import { PrAssetCapture } from "../../helpers/pr-asset-capture";
 
 async function seedCITest(
   apiClient: ApiClient,
@@ -105,6 +107,85 @@ test.describe("PR CI bubble", () => {
     });
   });
 
+  test("shows failed checks while CI runs and updates both signals", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    await testPage.emulateMedia({ reducedMotion: "reduce" });
+    await testPage.addInitScript(() => localStorage.setItem("theme", "light"));
+    const title = "Mixed CI status";
+    const { task } = await seedCITest(
+      apiClient,
+      seedData.workspaceId,
+      seedData.agentProfileId,
+      seedData.repositoryId,
+      title,
+    );
+    const pr = basePR(task.id, seedData.workspaceId, seedData.repositoryId, 608);
+    await apiClient.mockGitHubAssociateTaskPR({ ...pr, mergeable_state: "clean" });
+    const publish = (checks: typeof mixedPRChecks) =>
+      publishSelectedPRChecks(apiClient, seedData.workspaceId, {
+        owner: pr.owner,
+        repo: pr.repo,
+        pr_number: pr.pr_number,
+        checks,
+      });
+    await publish(mixedPRChecks);
+
+    await testPage.goto("/tasks");
+    const icon = sidebarIcon(testPage, task.id, title);
+    const mixedBadge = "pr-ci-bubble-failed-in-progress";
+    await expect(icon.getByTestId(mixedBadge)).toBeVisible();
+    await expect(icon.getByTestId("pr-ci-bubble-failed")).toHaveCount(0);
+    await expect(icon).toHaveAttribute("aria-label", /Checks failed\. CI is still in progress\./);
+    const ring = icon.getByTestId("pr-ci-progress-ring");
+    await expect(ring).toHaveCSS("animation-name", "none");
+    await expect(ring).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+    await icon.focus();
+    const tooltip = testPage.locator('[data-slot="tooltip-content"]:not([data-state="closed"])');
+    const ciRow = tooltip.getByTestId(/^pr-task-status-ci(?:-ci-state)?$/).first();
+    await expect(ciRow).toContainText("Checks failed. CI is still in progress.");
+    await testPage.keyboard.press("Escape");
+    await icon.hover();
+    await expect(ciRow).toContainText("Checks failed. CI is still in progress.");
+
+    await testPage.goto(`/t/${task.id}`);
+    const session = new SessionPage(testPage);
+    await session.waitForLoad();
+    const topbar = session.prTopbarButton();
+    const composer = session.prStatusChip();
+    await expect(topbar.getByTestId(mixedBadge)).toBeVisible();
+    await expect(composer.getByTestId(mixedBadge)).toBeVisible();
+    await expect(composer).toHaveAttribute(
+      "aria-label",
+      /Checks failed\. CI is still in progress\./,
+    );
+    const capture = new PrAssetCapture(testPage, testInfo.file, { captureKey: "mixed" });
+    if (capture.capturing) {
+      await sidebarIcon(testPage, task.id, title).hover();
+      await expect(ciRow).toContainText("Checks failed. CI is still in progress.");
+    }
+    await capture.screenshot("desktop-combined-ci", {
+      caption:
+        "The desktop task row and composer show a red cross inside an amber CI ring, with both CI states in the task row tooltip.",
+    });
+    capture.flush();
+
+    await publish([
+      mixedPRChecks[0],
+      { ...mixedPRChecks[1], status: "completed", conclusion: "success" },
+    ]);
+    await expect(topbar.getByTestId("pr-ci-bubble-failed")).toBeVisible();
+    await expect(composer.getByTestId(mixedBadge)).toHaveCount(0);
+    await publish(mixedPRChecks);
+    await expect(composer.getByTestId(mixedBadge)).toBeVisible();
+    await publish([{ ...mixedPRChecks[0], conclusion: "success" }, mixedPRChecks[1]]);
+    await expect(topbar.getByTestId("pr-ci-bubble-in-progress")).toBeVisible();
+    await expect(composer).toHaveAttribute("data-status", "in_progress");
+  });
+
   test("shows a draft CI failure before hover and clears on success", async ({
     testPage,
     apiClient,
@@ -180,7 +261,12 @@ test.describe("PR CI bubble", () => {
       mergeable_state: "dirty",
       has_merge_conflicts: true,
     });
-    await seedCheck(apiClient, 602, "failure");
+    await publishSelectedPRChecks(apiClient, seedData.workspaceId, {
+      owner: pr.owner,
+      repo: pr.repo,
+      pr_number: pr.pr_number,
+      checks: mixedPRChecks,
+    });
     await apiClient.updateTaskCIAutomationOptions(task.id, {
       repository_id: seedData.repositoryId,
       pr_number: 602,
@@ -204,11 +290,11 @@ test.describe("PR CI bubble", () => {
     await testPage.goto("/tasks");
     const icon = sidebarIcon(testPage, task.id, title);
     await expect(icon).toBeVisible({ timeout: 15_000 });
-    await expect(icon.getByTestId("pr-ci-bubble-failed")).toHaveCount(0);
+    await expect(icon.getByTestId("pr-ci-bubble-failed-in-progress")).toHaveCount(0);
     await expect(icon.getByTestId("pr-merge-conflict-warning")).toBeVisible();
     await expect(icon.getByTestId("pr-task-automation-auto-fix")).toBeVisible();
     await expect(icon.getByTestId("pr-task-automation-auto-merge")).toBeVisible();
-    await expect(icon).toHaveAttribute("aria-label", /Checks failed/);
+    await expect(icon).toHaveAttribute("aria-label", /Checks failed\. CI is still in progress\./);
     await expect(icon).toHaveAttribute("aria-label", /Conflicts/);
 
     await expectConflictCornerGeometry(icon, 14);
@@ -223,7 +309,9 @@ test.describe("PR CI bubble", () => {
       .getByTestId("pr-task-status-summary")
       .filter({ hasText: "PR #602" })
       .first();
-    await expect(summary.getByTestId("pr-task-status-ci")).toContainText("Failed");
+    await expect(summary.getByTestId(/^pr-task-status-ci(?:-ci-state)?$/).first()).toContainText(
+      "Checks failed. CI is still in progress.",
+    );
     await expect(summary.getByTestId("pr-task-status-merge")).toContainText("Conflicts");
   });
 

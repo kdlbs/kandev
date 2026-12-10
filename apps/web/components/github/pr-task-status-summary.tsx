@@ -22,6 +22,7 @@ import {
 } from "./pr-workflow-attention";
 import {
   getDisplayChecksState,
+  getPRCIState,
   hasDisplayChecksObservation,
   isAllSkippedCheckSummary,
   skippedCheckCount,
@@ -121,7 +122,11 @@ function primaryCIRow(
   const checksState = getDisplayChecksState(pr);
   if (checksState === "failure") {
     return withSkippedDetail(
-      { kind: "ci", status: "failed", tone: "danger" },
+      {
+        kind: "ci",
+        status: getPRCIState(pr) === "failed_in_progress" ? "failed_in_progress" : "failed",
+        tone: "danger",
+      },
       historyDetail ?? mixedDetail,
     );
   }

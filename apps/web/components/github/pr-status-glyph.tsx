@@ -5,6 +5,7 @@ import {
   IconGitPullRequest,
   IconLockFilled,
   IconCircleXFilled,
+  IconX,
 } from "@tabler/icons-react";
 import type { PRCIState } from "@/lib/types/github";
 import { cn } from "@/lib/utils";
@@ -41,8 +42,47 @@ export function AutomationIndicatorDots({
 const CI_BUBBLE_CLASS =
   "absolute -right-1 -top-1 inline-flex h-2.5 w-2.5 items-center justify-center rounded-full bg-background";
 
+function CIProgressRing({ className }: { className: string }) {
+  return (
+    <span
+      data-testid="pr-ci-progress-ring"
+      className={cn(
+        "rounded-full border-[1.5px] border-current border-t-transparent motion-safe:animate-spin",
+        AMBER,
+        className,
+      )}
+    />
+  );
+}
+
+export function PRCIMixedMark({ composer = false }: { composer?: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      data-testid="pr-ci-bubble-failed-in-progress"
+      className={cn(
+        "relative inline-flex shrink-0 items-center justify-center",
+        composer ? "size-3.5" : "size-2",
+      )}
+    >
+      <CIProgressRing className="absolute inset-0" />
+      <IconX
+        stroke={3.25}
+        className={cn("relative text-red-500", composer ? "size-2.5" : "size-1.5")}
+      />
+    </span>
+  );
+}
+
 function PRCIBubble({ state }: { state: PRCIState }) {
   if (state === "none") return null;
+  if (state === "failed_in_progress") {
+    return (
+      <span className={CI_BUBBLE_CLASS}>
+        <PRCIMixedMark />
+      </span>
+    );
+  }
   if (state === "failed") {
     return (
       <span data-testid="pr-ci-bubble-failed" className={cn(CI_BUBBLE_CLASS, "text-red-500")}>
@@ -70,7 +110,7 @@ function PRCIBubble({ state }: { state: PRCIState }) {
   }
   return (
     <span data-testid="pr-ci-bubble-in-progress" className={CI_BUBBLE_CLASS}>
-      <span className="h-2 w-2 rounded-full border-[1.5px] border-[#D97706] border-t-transparent motion-safe:animate-spin dark:border-[#FBBF24]" />
+      <CIProgressRing className="size-2" />
     </span>
   );
 }

@@ -23,6 +23,7 @@ func TestDisplayCheckStateFromRollupCounts(t *testing.T) {
 		counts       *batchedStatusCheckContexts
 		want         string
 		wantFailures int
+		wantActive   int
 		ok           bool
 	}{
 		{
@@ -30,8 +31,9 @@ func TestDisplayCheckStateFromRollupCounts(t *testing.T) {
 			counts: displayCounts(3, 3, 0,
 				[]batchedCheckStateCount{{State: "SUCCESS", Count: 1}, {State: "IN_PROGRESS", Count: 1}, {State: "CANCELLED", Count: 1}},
 				nil),
-			want: checkStatusPending,
-			ok:   true,
+			want:       checkStatusPending,
+			wantActive: 1,
+			ok:         true,
 		},
 		{
 			name: "real failure wins over running siblings",
@@ -40,6 +42,7 @@ func TestDisplayCheckStateFromRollupCounts(t *testing.T) {
 				nil),
 			want:         checkConclusionFail,
 			wantFailures: 1,
+			wantActive:   1,
 			ok:           true,
 		},
 		{
@@ -88,11 +91,11 @@ func TestDisplayCheckStateFromRollupCounts(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			got, failures, ok := displayCheckStateFromRollupCounts(test.counts)
-			if ok != test.ok || got != test.want || failures != test.wantFailures {
+			got, failures, active, ok := displayCheckStateFromRollupCounts(test.counts)
+			if ok != test.ok || got != test.want || failures != test.wantFailures || active != test.wantActive {
 				t.Fatalf(
-					"displayCheckStateFromRollupCounts = (%q, %d, %v), want (%q, %d, %v)",
-					got, failures, ok, test.want, test.wantFailures, test.ok,
+					"displayCheckStateFromRollupCounts = (%q, %d, %d, %v), want (%q, %d, %d, %v)",
+					got, failures, active, ok, test.want, test.wantFailures, test.wantActive, test.ok,
 				)
 			}
 		})
@@ -392,6 +395,41 @@ func TestTaskPRDisplayChecksLegacyRefresh(t *testing.T) {
 	}
 	if got.ChecksTotal != 2 || got.ChecksPassing != 1 {
 		t.Fatalf("checks counts = %d/%d, want 2/1", got.ChecksPassing, got.ChecksTotal)
+	}
+}
+
+func TestTaskPRDisplayChecksClearsActivityWithCompleteBatch(t *testing.T) {
+	svc, store, _ := setupSyncTest(t)
+	ctx := t.Context()
+	at := nowUTC().Add(-time.Minute)
+	taskPR := &TaskPR{
+		TaskID: "task-mixed", Owner: "owner", Repo: "repo", PRNumber: 64,
+		PRURL: "https://example.test/64", State: prStateOpen, HeadSHA: "head-a", CreatedAt: at,
+	}
+	if err := store.CreateTaskPR(ctx, taskPR); err != nil {
+		t.Fatal(err)
+	}
+	pr := &PR{Number: 64, State: prStateOpen, HeadSHA: taskPR.HeadSHA, RepoOwner: "owner", RepoName: "repo", ObservedAt: at}
+	mixed := newPRStatusWithCheckState(pr, nil, []CheckRun{
+		{Name: "failure", Status: checkStatusCompleted, Conclusion: checkConclusionFail},
+		{Name: "running", Status: checkStatusInProgress},
+	}, nil, nil, 1)
+	active := 0
+	settled := &PRStatus{
+		PR: pr, ChecksState: checkConclusionFail, ObservedAt: at.Add(time.Second),
+		CheckDisplay: &CheckDisplayObservation{
+			State: checkConclusionFail, Source: checkDisplaySourceRollup, ObservedAt: at.Add(time.Second),
+			FailureRecords: 1, rollupActiveRecords: &active,
+		},
+	}
+	for i, status := range []*PRStatus{mixed, settled, mixed} {
+		if err := svc.SyncTaskPR(ctx, taskPR.TaskID, status); err != nil {
+			t.Fatal(err)
+		}
+		stored := mustGetTaskPR(t, store, ctx, taskPR.ID)
+		if stored.CheckSummary.Display.IsFailureWithActiveChecks() != (i == 0) {
+			t.Fatalf("refresh %d stored display = %+v", i, stored.CheckSummary.Display)
+		}
 	}
 }
 

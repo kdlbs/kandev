@@ -227,6 +227,43 @@ status read on every poll. When escalation is skipped or fails, the rollup
 failure is persisted as before. Missing evidence never erases a failure.
 Provider `checks_state` and merge and automation eligibility are unchanged.
 
+### Revalidation of check activity
+
+The [CI badge design](github-pr-ci-bubble.md#failure-with-active-checks)
+uses selected checks to establish concurrent failure and activity.
+`convertBatchedCheckDisplay` also reports the known active count from
+complete, current-head counters. This count guides refresh and supplies a
+definite zero when every check has settled. Positive raw counts can include
+superseded checks. The batch cannot use them to set `has_active_checks`.
+
+The numbered watch phase uses its existing selected-read budget. Include the
+active count in the latest settlement for a watch and head. A change to that
+count warrants validation even if the failure count stays the same. Invalidate
+settlement on a head change or a complete observation with no failure. An
+earlier signature must not suppress validation when that signature recurs.
+For raw failure with ongoing activity, reuse a successful validation only
+within `PRSyncFreshnessWindow`. An unchanged count can conceal replacement
+jobs. Use the existing poll cycle and give the oldest eligible validation
+attempts priority within the cap. A failure-only observation uses the
+settlement interval above.
+
+The existing full Inbox refresh uses the same bounded validation for batched
+URL-only associations with evidence of failure and activity. Key its
+settlement by the admitted workspace, credential scope, provider target, and
+head. The lifecycle-only sweep stays on the lightweight read. A validation
+added for the badge copies display evidence alone. Normal failing-rollup
+escalation continues to apply its existing check fields. Both paths accept
+the selected result only if its PR head matches the batch.
+
+A newer, complete zero-active count clears a retained mixed indicator even
+when the detailed read is deferred. The existing failure coverage rules
+still determine the single-state display in that case. Apply the clear in the
+same head and timestamp comparison that protects display writes. A later
+positive batch count cannot restore it. Missing or invalid counters use the
+normal rollup fallback if there is no eligible selected observation.
+GitHub Enterprise batches that omit counters depend on existing detailed reads
+for combined evidence.
+
 Use the same validated display state for the compact task projection and the
 hydrated sidebar, topbar, composer, and status disclosures. The compact
 projector reads it during source hydration and event updates. Display-only

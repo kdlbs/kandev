@@ -22,9 +22,9 @@ Dependencies:
 
 The original CI-bubble package completed on November 10. Its completed work orders and results remain historical evidence.
 The November 11 corner-badge amendment is implemented in its linked fix work order.
-The amendment restores conflict priority in the shared corner slot. Provider data, CI classification, and freshness selection retain their existing contracts.
-The base icon's existing color, review precedence, and merge permissions remain independent.
-No new ADR is needed for this local display extension.
+The [combined CI badge package](../../../plans/github-pr-mixed-ci-badge/plan.md)
+extends the selected display evidence and uses the same corner. Base icon
+color, review precedence, and merge permissions use their own inputs.
 
 ## Requirement mapping
 
@@ -32,15 +32,16 @@ All suffixes reference `AC-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001`.
 
 | Criteria | Design section |
 | --- | --- |
-| .1-.4, .7-.8, .14, .17 | CI classification |
-| .5-.6, .13, .17 | Selected check summary |
-| .8, .12-.14 | Compact projection and freshness |
-| .9-.12, .15-.16, .18 | Shared presentation |
+| .1-.4, .7-.8, .14, .17, .19 | CI classification |
+| .5-.6, .13, .17, .20-.21 | Selected check summary |
+| .8, .12-.14, .19-.21 | Compact projection and freshness |
+| .9-.12, .15-.16, .18-.20 | Shared presentation |
 
 ## CI classification
 
-Add the display-only `PRCIState` union to `lib/types/github-checks.ts`:
-`none`, `failed`, `approval_required`, `attention`, and `in_progress`.
+The display-only `PRCIState` union in `lib/types/github-checks.ts` includes
+`none`, `failed`, `failed_in_progress`, `approval_required`, `attention`, and
+`in_progress`.
 `none` means no CI bubble. It does not certify successful checks.
 The classification table selects a CI state independently of conflict presentation. A conflict can hide its marker without changing that state.
 
@@ -51,14 +52,17 @@ If the display observation is absent, use the existing `checks_state` field.
 
 | Priority | Evidence on an open PR | State | Upper-right marker |
 | --- | --- | --- | --- |
-| 1 | Display state `failure` | `failed` | Red filled circle with white cross |
-| 2 | Eligible current-head `approval_required` workflow observation | `approval_required` | Amber filled lock |
-| 3 | Eligible `action_required` observation, or display state `unstable` | `attention` | Amber exclamation mark |
-| 4 | Display state `pending` | `in_progress` | Amber progress ring |
-| 5 | Success, empty, unavailable, or unsupported check state | `none` | None |
+| 1 | Selected display state `failure` with `has_active_checks` on the same head | `failed_in_progress` | Red cross inside an amber progress ring |
+| 2 | Display state `failure` | `failed` | Red filled circle with white cross |
+| 3 | Eligible current-head `approval_required` workflow observation | `approval_required` | Amber filled lock |
+| 4 | Eligible `action_required` observation, or display state `unstable` | `attention` | Amber exclamation mark |
+| 5 | Display state `pending` | `in_progress` | Amber progress ring |
+| 6 | Success, empty, unavailable, or unsupported check state | `none` | None |
 
-Filter terminal PRs before aggregation. Select the highest-priority state over every open PR.
-Break ties with the existing deterministic repository/PR identity ordering.
+Classify each open PR before aggregation. Select the highest-priority state
+and its PR identity. Separate PRs can each contribute a detail row. The
+combined state requires both conditions on the selected PR. Break remaining
+ties with the existing deterministic repository/PR identity ordering.
 Do not infer CI from review state, draft status, queue membership, mergeability, or `checks_total - checks_passing`.
 In particular, count differences do not establish running jobs.
 Preserve the selected-check reducer's active-workflow signal when jobs have not appeared yet.
@@ -116,6 +120,31 @@ No historical backfill or startup provider scan is needed. Legacy rows remain un
 Map the optional object into `lib/types/github.ts` and preserve it through existing API/WS task-PR adapters.
 Raw check arrays remain outside task summaries.
 
+### Failure with active checks
+
+Extend the existing `CheckDisplayObservation` in `check_summary.display`
+with optional `has_active_checks`. A positive value describes queued or
+running records in the same selected snapshot as the display state
+`failure`. Only a validated observation with `source: selected` can set
+that value. Legacy and rollup-only observations use the single-state
+classification.
+
+Derive the value from the selected records passed to
+`newPRStatusWithCheckState` by status and feedback. Use the existing
+active check-run and status-context classes. Workflow-only pending evidence
+retains its existing progress behavior for an empty selection. The combined
+state requires a concrete active check.
+
+`resolveTaskPRCheckSummary` and the store write guard compare the display
+observation as one value. A newer selected observation can clear the activity
+value while the state remains `failure`. Include the value in semantic
+equality so `github.task_pr.updated` publishes that change.
+
+The [check refresh design](github-pr-check-results.md#revalidation-of-check-activity)
+defines when a batch can confirm or clear activity. A head change discards the
+previous head's display observation. The existing JSON column stores the field
+without a schema migration.
+
 ## Compact projection and freshness
 
 Extend `statussummary.PullRequestSummary` and the matching web summary type with:
@@ -126,17 +155,27 @@ Extend `statussummary.PullRequestSummary` and the matching web summary type with
 | `ci_pr_number` | One representative open PR for a visible CI state |
 | `ci_repository` | Its bounded `owner/repo` identity |
 | `ci_stale` | Selected workflow attention is retained stale evidence |
+| `ci_has_active_checks` | Optional true value for the same selected PR when `ci_state` is `failed` |
 
 The existing `PullRequestInput` already carries check state and workflow evidence.
 Derive the new aggregate independently from `aggregate_state`, which intentionally mutes draft PRs.
-Reuse `githubTaskStatusSummaryPRReader` and `Projector.applyPREventLocked` for rebuild/event parity.
+Read the activity value in `githubTaskStatusSummaryPRReader` and
+`Projector.applyPREventLocked` with the same head and source rules. The summary
+emits the value only for the chosen failing PR. A replacement payload with an
+omitted value clears a previous positive.
 If a source cannot be read, retain the existing baseline policy.
 Serialize `ci_state: none` for current payloads that have no bubble, including all-terminal associations.
 Omitted fields from old payloads remain unknown.
 
-Map these fields through `taskPRInfoFromSummary` to `TaskPRInfo`.
-Extend the existing compact/full freshness selection in `pr-task-workflow-projection.ts` to choose one coherent CI observation.
+Map these fields through `taskPRInfoFromSummary` to `TaskPRInfo`. Translate
+the wire pair `failed` and true `ci_has_active_checks` into
+`failed_in_progress`. Retaining the wire state `failed` lets existing readers
+show the failure.
+Use the compact/full freshness selection in `pr-task-workflow-projection.ts`
+for the glyph, accessible name, and disclosure.
 A compact summary can supersede full records only when its valid timestamp is strictly newer than every full sync and workflow observation.
+For CI, also consider the full current-head display observation time. A
+feedback write can update that time without advancing `last_synced_at`.
 Missing or malformed required timestamps keep full-record authority.
 Never combine an old compact positive with a newer full negative, or vice versa.
 
@@ -152,12 +191,15 @@ The new task summary fields are additive and remain bounded to one CI identity p
 Extend `PRStatusGlyph` with an explicit `ciState` prop.
 Use a 10px upper-right wrapper and an 8px inner symbol, with a background halo.
 Reuse existing red status tokens and approval amber `#D97706` in light mode, `#FBBF24` in dark mode.
-The progress ring animates only under `motion-safe`; its static shape still communicates progress.
+The progress ring animates only under `motion-safe`. Its gap communicates
+progress in a static view. Set the arc color through the light and dark text
+tokens so the border gap stays visible in both themes. The combined mark
+centers a stationary red cross inside the arc and fits the same corner slot.
 `PRStatusGlyph` owns one relative container and one upper-right badge slot.
 When `hasMergeConflicts` is true, render `IconAlertTriangleFilled` in that slot and omit `PRCIBubble`.
 Reuse the 10px wrapper, 8px triangle, background halo, and `absolute -right-1 -top-1` placement.
 Retain `pr-merge-conflict-warning` as the conflict test identifier.
-Otherwise render `PRCIBubble` from the unchanged `ciState` prop.
+Otherwise render `PRCIBubble` from the selected `ciState` prop.
 Without conflicts, `none` renders no upper-right element. Success never produces a green bubble.
 
 The base glyph retains its existing inline footprint. Remove the trailing conflict span and its flex gap.
@@ -178,8 +220,10 @@ Consumers:
 - `TaskContributionIcons`: static compact fallback.
 - `PRTopbarButton`: single, multi-PR, and per-PR entries.
 - `SubtaskCIGlyph`: reuse the presentational glyph without nesting disclosure roots.
-- `PRStatusChip`: retain its existing status composition. When its draft glyph hides CI, render the shared draft PR glyph and CI bubble.
-  Existing non-draft primary status glyphs remain intact; do not add a second badge to a checkmark or failure glyph.
+- `PRStatusChip`: use the same combined mark in the existing inline failure
+  glyph position. Share the mark between its single and multi-PR triggers.
+  When the chip uses the shared draft glyph, apply the corner's existing
+  conflict and CI priority.
 
 There is one status interpretation across these consumers. Generic PR links and dashboard type icons remain outside this task-status contract.
 
@@ -194,6 +238,12 @@ Use `t()` and count-based plural keys for every new label, accessible name, and 
 Update English, Portuguese, Simplified Chinese, Japanese, and Korean catalogs.
 Generate Traditional Chinese catalogs through `pnpm run i18n:zh-hant`.
 Keep complete status, conflict, automation, and per-PR meaning in the existing accessible name and disclosure.
+Use the localized sentence “Checks failed. CI is still in progress.” in the
+control's accessible name and in the compact or hydrated summary row. Keep this
+row in the check-outcome group so a fresh single-state observation replaces
+it. Composer and topbar disclosures use the selected failed and in-progress
+buckets when details load. A fallback can show the combined sentence without
+inventing a count.
 
 ## Desktop and phone composition
 
@@ -214,5 +264,6 @@ Measure both glyph sizes and the allocated inline width. Presence assertions alo
 
 The [plan](../../../plans/github-pr-ci-bubble/plan.md) sequences additive metadata/projection, presentation, then browser evidence and documentation.
 The [corner-badge fix](../../../plans/pr-conflict-corner-badge/plan.md) amends presentation and its regression coverage without reopening that completed delivery.
-Current runtime flags, credentials, check selection, CI cache policy, and merge/repair authorization remain outside this extension.
-No new metrics are required. Existing sync logs and the projected API state provide diagnostic evidence.
+The [combined CI badge package](../../../plans/github-pr-mixed-ci-badge/plan.md)
+sequences display evidence and projection before the shared presentation.
+Existing sync logs and the projected API state provide diagnostic evidence.

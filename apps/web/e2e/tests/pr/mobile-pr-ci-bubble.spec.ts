@@ -4,6 +4,8 @@ import type { ApiClient } from "../../helpers/api-client";
 import { waitForFiniteAnimations } from "../../helpers/animations";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { expectConflictCornerGeometry } from "../../helpers/pr-badge-geometry";
+import { mixedPRChecks, publishSelectedPRChecks } from "../../helpers/pr-checks";
+import { PrAssetCapture } from "../../helpers/pr-asset-capture";
 
 const OWNER = "testorg";
 const REPO = "testrepo";
@@ -12,6 +14,7 @@ const PR_NUMBER = 611;
 async function seedMobileCI(
   apiClient: ApiClient,
   seedData: SeedData,
+  conflicted = true,
 ): Promise<{ navigationTaskId: string; targetTaskId: string }> {
   await apiClient.mockGitHubReset();
   await apiClient.mockGitHubSetUser("test-user");
@@ -44,8 +47,8 @@ async function seedMobileCI(
     state: "open",
     head_sha: "mobile-ci-head",
     checks_state: "failure",
-    mergeable_state: "draft",
-    has_merge_conflicts: true,
+    mergeable_state: conflicted ? "draft" : "clean",
+    has_merge_conflicts: conflicted,
   });
   await expect
     .poll(async () => {
@@ -57,11 +60,70 @@ async function seedMobileCI(
         conflicts: pullRequest?.has_merge_conflicts === true,
       };
     })
-    .toMatchObject({ ci_state: "failed", conflicts: true });
+    .toMatchObject({ ci_state: "failed", conflicts: conflicted });
   return { navigationTaskId: navigationTask.task_id, targetTaskId: targetTask.task_id };
 }
 
 test.describe("Mobile PR CI bubble", () => {
+  test("shows failed checks while CI runs in the task picker and composer", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    await testPage.emulateMedia({ reducedMotion: "reduce" });
+    await testPage.addInitScript(() => localStorage.setItem("theme", "dark"));
+    const { navigationTaskId, targetTaskId } = await seedMobileCI(apiClient, seedData, false);
+    await publishSelectedPRChecks(apiClient, seedData.workspaceId, {
+      owner: OWNER,
+      repo: REPO,
+      pr_number: PR_NUMBER,
+      checks: mixedPRChecks,
+    });
+
+    await testPage.goto(`/t/${navigationTaskId}`);
+    await new SessionPage(testPage).waitForLoad();
+    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    const icon = testPage
+      .getByRole("dialog", { name: "Tasks" })
+      .getByTestId(`pr-task-icon-${targetTaskId}`);
+    const mixedBadge = "pr-ci-bubble-failed-in-progress";
+    await expect(icon.getByTestId(mixedBadge)).toBeVisible();
+    await expect(icon).toHaveAttribute("aria-label", /Checks failed\. CI is still in progress\./);
+    const ring = icon.getByTestId("pr-ci-progress-ring");
+    await expect(ring).toHaveCSS("animation-name", "none");
+    await expect(ring).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+    const originalURL = testPage.url();
+    await icon.tap();
+    const summary = testPage.getByTestId(`pr-task-automation-drawer-${targetTaskId}`);
+    await expect(summary.getByTestId(/^pr-task-status-ci(?:-ci-state)?$/).first()).toContainText(
+      "Checks failed. CI is still in progress.",
+    );
+    expect(testPage.url()).toBe(originalURL);
+    await testPage.keyboard.press("Escape");
+    await expect(summary).toBeHidden();
+    await expect(icon).toBeFocused();
+
+    await testPage.goto(`/t/${targetTaskId}`);
+    const session = new SessionPage(testPage);
+    await session.waitForLoad();
+    await expect(session.prStatusChip().getByTestId(mixedBadge)).toBeVisible();
+    await session.tapPRStatusChip();
+    const drawer = session.prStatusChipDrawer();
+    await expect(
+      drawer.locator("[data-testid='pr-check-group'][data-kind='failed']"),
+    ).toContainText("Lint");
+    await expect(
+      drawer.locator("[data-testid='pr-check-group'][data-kind='in_progress']"),
+    ).toContainText("Integration");
+    await assertNoDocumentHorizontalOverflow(testPage);
+    const capture = new PrAssetCapture(testPage, testInfo.file, { captureKey: "mixed" });
+    await capture.screenshot("phone-combined-ci", {
+      caption: "The phone PR drawer shows failed and in-progress checks for the same pull request.",
+    });
+    capture.flush();
+  });
+
   test("shows the bubble before tap and opens the existing PR drawer from the wide hitbox", async ({
     testPage,
     apiClient,

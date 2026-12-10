@@ -93,6 +93,28 @@ func TestInboxAttentionRefreshDeduplicatesProviderTargetAndUpdatesSiblings(t *te
 	}
 }
 
+func TestInboxAttentionRefreshConfirmsSelectedCheckActivity(t *testing.T) {
+	ctx := t.Context()
+	s, tasks := newInboxTestService(t)
+	row := seedInboxRefreshPR(t, s, tasks, "url-mixed", 1)
+	client := &graphQLMockClient{MockClient: NewMockClient()}
+	configureTestWorkspaceAuth(t, s, client, "workspace")
+	client.AddPR(&PR{Number: 1, State: prStateOpen, RepoOwner: row.Owner, RepoName: row.Repo, HeadSHA: row.HeadSHA, HeadBranch: row.HeadBranch, BaseBranch: row.BaseBranch})
+	client.ReplaceCheckRuns(row.Owner, row.Repo, row.HeadSHA, []CheckRun{
+		{Name: "lint", Status: checkStatusCompleted, Conclusion: checkConclusionFail},
+		{Name: "test", Status: checkStatusInProgress},
+	})
+	failures := 1
+	client.prResponses = []string{escalationBatchResponseWithCounts(t, &failures, 1, []escalationBatchPR{
+		{Number: 1, Head: row.HeadSHA, Branch: row.HeadBranch, Title: row.PRTitle},
+	})}
+	require.NoError(t, s.refreshInboxAssociations(ctx, "workspace", []*TaskPR{row}))
+	require.Equal(t, 1, client.statusCalls)
+	stored := mustGetTaskPR(t, s.store, ctx, row.ID)
+	require.True(t, stored.CheckSummary.Display.IsFailureWithActiveChecks())
+	require.Equal(t, row.ChecksTotal, stored.ChecksTotal)
+}
+
 func TestInboxAttentionRefreshFailedAttemptCannotStaleNewerObservation(t *testing.T) {
 	s, tasks := newInboxTestService(t)
 	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)

@@ -93,6 +93,7 @@
   "checksFailed": "檢查失敗",
   "checksFailedCount_one": "{{count}} 個失敗",
   "checksFailedCount_other": "{{count}} 個失敗",
+  "checksFailedWhileRunning": "檢查失敗。CI 仍在執行。",
   "checksPassed": "檢查通過",
   "checksPassedCount_one": "{{count}} 個通過",
   "checksPassedCount_other": "{{count}} 個通過",
