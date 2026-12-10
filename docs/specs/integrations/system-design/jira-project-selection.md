@@ -3,6 +3,7 @@ status: current
 system: integrations
 requirements:
   - REQ-INTEGRATIONS-JIRA-PROJECT-SELECTION-001
+  - REQ-INTEGRATIONS-JIRA-PROJECT-SELECTION-002
 ---
 
 # Jira Project Selection System Design
@@ -19,6 +20,7 @@ storage, API fields, authentication policy, or ADR.
 | Requirement | Design sections |
 | --- | --- |
 | `REQ-INTEGRATIONS-JIRA-PROJECT-SELECTION-001` | [Provider contracts](#provider-contracts), [Request and projection flow](#request-and-projection-flow), [Failure and security](#failure-and-security), [Verification boundary](#verification-boundary) |
+| `REQ-INTEGRATIONS-JIRA-PROJECT-SELECTION-002` | [OAuth MCP client](#oauth-mcp-client), [Failure and security](#failure-and-security) |
 
 ## Provider contracts
 
@@ -36,7 +38,7 @@ defines project search with a paged `values` envelope.
 | `InstanceTypeServer`, existing PAT | `GET /rest/api/2/project`, no Cloud pagination query | Decode a bare array into `[]JiraProject` |
 | `InstanceTypeCloud`, existing REST auth | `GET /rest/api/3/project/search?maxResults=200` | Keep current `values` decoding and projection |
 | Empty instance type | Existing constructor defaults to Cloud | Same Cloud operation and envelope |
-| OAuth through `DefaultClientFactory` | Existing `MCPClient` | Unchanged; outside this REST correction |
+| OAuth through `DefaultClientFactory` | `MCPClient` `getVisibleJiraProjects`, paged with `startAt`/`maxResults` | See [OAuth MCP client](#oauth-mcp-client) |
 
 Select the Server path from the existing normalized `instanceType` before
 the Cloud operation. Decode the Server response using the existing public
@@ -49,6 +51,24 @@ Update the method comment to describe both provider shapes accurately without
 claiming a universal 200-project limit. Cloud still requests one page of 200;
 the shared transport still bounds response bodies to its existing size limit.
 Neither limit is repaired in this package.
+
+## OAuth MCP client
+
+`MCPClient.ListProjects` calls the Atlassian MCP `getVisibleJiraProjects` tool,
+which returns Jira's paged project-search envelope (`values`, `isLast`) with a
+default page of 50. The client requests pages of 50 with an increasing
+`startAt`, preserving provider order, and stops when the provider reports
+`isLast`, returns a short or empty page, or returns a page that adds no new
+project (a provider that ignores `startAt`). A fixed cap of 40 pages bounds the
+walk. Entries are de-duplicated by ID and key. Any page error is returned
+unchanged and discards earlier pages.
+
+`MCPClient.SearchTickets` normalizes `maxResults` like
+`CloudClient.searchTickets`: values `<= 0` become 25 and values above 100
+become 100. `httpSearchTickets` parses an omitted `max_results` query as 0, and
+the web client omits it by default, so without this normalization Jira rejects
+the MCP search with 400 ("maxResults must be between 1 and 5000"). Watch
+polling passes 50 and is unaffected.
 
 ## Request and projection flow
 
