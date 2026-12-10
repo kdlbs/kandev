@@ -102,6 +102,7 @@ def step_run_script(block: str) -> str:
 def run_release_merge_step(
     merge_responses: list[tuple[int, str, str]],
     view_responses: list[tuple[int, str, str]],
+    main_sha: str = "b" * 40,
 ) -> tuple[subprocess.CompletedProcess, list[dict], list[str]]:
     """Run the real merge step against recorded gh responses and sleep calls.
 
@@ -154,9 +155,14 @@ def run_release_merge_step(
         sleep.write_text('#!/bin/sh\nprintf \'%s\\n\' "$1" >> "$SLEEPS"\n')
         sleep.chmod(0o755)
 
+        git = tools / "git"
+        git.write_text('#!/bin/sh\nprintf "%s\trefs/heads/main\n" "$FIXTURE_MAIN_SHA"\n')
+        git.chmod(0o755)
         env = {
             **os.environ,
             "PATH": f"{tools}:{os.environ['PATH']}",
+            "FIXTURE_MAIN_SHA": main_sha,
+            "SOURCE_SHA": "b" * 40,
             "CALLS": str(calls),
             "STATE_DIR": str(root),
             "RESPONSES": str(responses),
@@ -1422,6 +1428,25 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
                 )
                 self.assertEqual(expected_sleeps, sleeps)
 
+    def test_release_source_guard_stops_before_a_merge_attempt(self):
+        result, calls, sleeps = run_release_merge_step(
+            merge_responses=[(0, "", "")], view_responses=[], main_sha="c" * 40
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Release source changed", result.stderr)
+        self.assertEqual(calls, [])
+        self.assertEqual(sleeps, [])
+
+    def test_composed_release_checks_source_before_tagging(self):
+        prepare = job_block("prepare")
+        select = step_block("Select merged release commit")
+        self.assertIn('git rev-parse "$MERGE_COMMIT^1"', select)
+        self.assertIn('"$SOURCE_SHA"', select)
+        self.assertIn("recover_release_pr", select)
+        self.assertLess(prepare.index("Select merged release commit"), prepare.index("Create and push signed release tag"))
+        for step in ("Bump version + generate CHANGELOG (in working tree)", "Dry-run summary"):
+            self.assertIn('pr-changelog.mjs compose "$TAG" "$PREVIOUS_TAG" "$SOURCE_SHA"', step_block(step))
+
     def test_normal_release_preflights_and_revalidates_signing_key_around_merge(
         self,
     ) -> None:
@@ -2131,7 +2156,8 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
         self.assertIn("existing-release.mjs verify", verify)
         self.assertNotIn("continue-on-error", verify)
         for name in (
-            "Generate release notes",
+            "Read notes from the selected Stable tag",
+            "Generate legacy backfill release notes",
             "Add unsigned desktop warning to release notes",
             "Generate and verify updater manifest",
             "Publish release",

@@ -166,6 +166,15 @@ class ReleaseContributorNotificationsTest(unittest.TestCase):
         self.assertEqual(result.release.tag, TAG)
         self.assertEqual([row.status for row in result.rows], ["planned"])
 
+    def test_composed_entry_notifies_for_the_parent_pr_only(self) -> None:
+        api = FakeApi()
+        api.release = dict(RELEASE, body=(
+            RELEASE["body"] + "\n"
+            r"  - auth\.ts: Example \[\#999\]\(https\:\/\/github\.com\/kdlbs\/kandev\/pull\/999\)" + "\n"
+        ))
+        result = run_notifier(api)
+        self.assertEqual([row.status for row in result.rows], ["planned"])
+
     def test_missing_latest_release_fails_before_posting(self) -> None:
         api = FakeApi(release=None)
 

@@ -952,5 +952,17 @@
   "executorPolicySaveFailed": "実行環境ポリシーを保存できませんでした。",
   "executorPolicyRetry": "クリーンアップを再試行",
   "executorPolicySave": "変更を保存",
-  "executorPolicyUnavailable": "このインスタンスでは、この種類の実行環境は無効です。"
+  "executorPolicyUnavailable": "このインスタンスでは、この種類の実行環境は無効です。",
+  "changelogProduct": "製品",
+  "changelogAllProducts": "すべての製品",
+  "changelogInstalledPlugins": "インストール済みプラグインの変更",
+  "changelogInstalledVersion": "インストール済み v{{version}}",
+  "changelogAvailableVersion": "利用可能 v{{version}}",
+  "changelogNoUpdateNotes": "この更新には変更履歴の項目がありません。",
+  "changelogWarning": "警告",
+  "changelogBreaking": "互換性を損なう変更",
+  "changelogViewCommits": "コミットを表示",
+  "changelogViewEntries": "項目を表示",
+  "changelogHostRelease": "Kandev のリリース",
+  "changelogRecentHostReleases": "最近の Kandev リリース"
 }
