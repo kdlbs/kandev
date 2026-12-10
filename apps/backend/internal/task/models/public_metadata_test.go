@@ -105,6 +105,7 @@ func TestListTaskMetadataAllowlistBoundsAndMalformedValues(t *testing.T) {
 		"issue_url":                        strings.Repeat("u", 2049),
 		"issue_number":                     float64(42),
 		"config_mode":                      true,
+		MetaKeyPortForwardingEnabled:       true,
 		MetaKeyManagedConversationDetached: true,
 		MetaKeyForkPRRequiresManualStart:   true,
 		"workspace": map[string]interface{}{
@@ -146,7 +147,8 @@ func TestListTaskMetadataAllowlistBoundsAndMalformedValues(t *testing.T) {
 	if projected["issue_number"] != int64(42) {
 		t.Fatalf("issue_number = %v (%T)", projected["issue_number"], projected["issue_number"])
 	}
-	if projected["config_mode"] != true || projected[MetaKeyManagedConversationDetached] != true ||
+	if projected["config_mode"] != true || projected[MetaKeyPortForwardingEnabled] != true ||
+		projected[MetaKeyManagedConversationDetached] != true ||
 		projected[MetaKeyForkPRRequiresManualStart] != true {
 		t.Fatal("boolean list metadata was not retained")
 	}
@@ -188,6 +190,26 @@ func TestListTaskMetadataAllowlistBoundsAndMalformedValues(t *testing.T) {
 	}
 	if got := ListTaskMetadata(reordered)["initial_session_runtime_config_digest"]; got != digest {
 		t.Fatalf("digest is not key-order deterministic: %v != %v", got, digest)
+	}
+}
+
+func TestListTaskMetadataRejectsOutOfRangeIssueNumbers(t *testing.T) {
+	cases := []struct {
+		name  string
+		value float64
+		want  bool
+	}{
+		{"min int64", float64(math.MinInt64), true},
+		{"below min int64", math.Nextafter(float64(math.MinInt64), math.Inf(-1)), false},
+		{"2^63", math.Ldexp(1, 63), false},
+		{"largest float below 2^63", math.Nextafter(math.Ldexp(1, 63), 0), true},
+	}
+	for _, tc := range cases {
+		projected := ListTaskMetadata(map[string]interface{}{"issue_number": tc.value})
+		_, retained := projected["issue_number"]
+		if retained != tc.want {
+			t.Fatalf("%s: retained = %v, want %v", tc.name, retained, tc.want)
+		}
 	}
 }
 

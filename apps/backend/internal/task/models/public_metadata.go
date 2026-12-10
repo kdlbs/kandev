@@ -66,7 +66,12 @@ func ListTaskMetadata(metadata map[string]interface{}) map[string]interface{} {
 	if value, ok := finiteInteger(public["issue_number"]); ok {
 		result["issue_number"] = value
 	}
-	for _, key := range []string{"config_mode", MetaKeyManagedConversationDetached, MetaKeyForkPRRequiresManualStart} {
+	for _, key := range []string{
+		"config_mode",
+		MetaKeyPortForwardingEnabled,
+		MetaKeyManagedConversationDetached,
+		MetaKeyForkPRRequiresManualStart,
+	} {
 		if value, ok := public[key].(bool); ok {
 			result[key] = value
 		}
@@ -147,7 +152,8 @@ func finiteFloatInteger(value float64) (int64, bool) {
 	if math.IsNaN(value) || math.IsInf(value, 0) || math.Trunc(value) != value {
 		return 0, false
 	}
-	if value < math.MinInt64 || value > math.MaxInt64 {
+	// float64(math.MaxInt64) rounds up to 2^63, which does not fit int64.
+	if value < math.MinInt64 || value >= math.MaxInt64 {
 		return 0, false
 	}
 	return int64(value), true
