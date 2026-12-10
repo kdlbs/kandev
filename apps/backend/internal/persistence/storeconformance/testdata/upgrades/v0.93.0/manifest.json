@@ -558,6 +558,7 @@
       "usage_projection_history"
     ],
     "auth": ["auth_external_agent_grants"],
+    "workflow": ["prompt_source_instances", "prompt_source_templates"],
     "task": [
       "agent_delivery_cursors",
       "agent_delivery_cleanup_jobs",
