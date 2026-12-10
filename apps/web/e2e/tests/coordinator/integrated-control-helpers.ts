@@ -165,8 +165,8 @@ async function workspaceOverviewPicker(context: Context, mobile: boolean) {
     const overview = page.getByTestId("workspace-overview");
     const total = overview.getByTestId("workspace-overview-total");
     await expect(total).toContainText("1");
-    // Needs-you Inbox is off by default, so the total is plain text, not an inbox link.
-    await expect(total.getByRole("link")).toHaveCount(0);
+    // The e2e profile enables the Needs-you Inbox, so the total links to it.
+    await expect(total.getByRole("link")).toHaveAttribute("href", "/needs-you-inbox");
     await expect(overview.getByTestId("workspace-overview-partial")).toHaveCount(0);
     const row = overview.getByTestId(`workspace-overview-row-${seedData.workspaceId}`);
     await expect(row).toContainText("Waiting for input");
