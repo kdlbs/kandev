@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useAppStore } from "@/components/state-provider";
 import { listSecretUses } from "@/lib/api/domains/secrets-api";
 import type { SecretUsage } from "@/lib/types/http-secrets";
 
@@ -10,30 +11,32 @@ export function useSecretUsage(
   workspaceId: string | undefined,
   enabled: boolean,
 ) {
-  const [uses, setUses] = useState<SecretUsage[] | null>(null);
-  const [failed, setFailed] = useState(false);
-
+  const auth = useAppStore((state) => state.auth);
+  const key = enabled ? JSON.stringify([secretId, workspaceId, auth]) : "";
+  const [result, setResult] = useState({
+    key: "",
+    uses: null as SecretUsage[] | null,
+    failed: false,
+  });
   useEffect(() => {
-    if (!enabled || !secretId || !workspaceId) {
-      setUses(null);
-      setFailed(false);
-      return;
-    }
+    setResult({ key, uses: null, failed: false });
+    if (!enabled || !secretId) return;
     const controller = new AbortController();
-    setUses(null);
-    setFailed(false);
     listSecretUses(secretId, {
       workspaceId,
       cache: "no-store",
       init: { signal: controller.signal },
     })
-      .then((result) => setUses(result))
-      .catch((error: unknown) => {
-        if (error instanceof DOMException && error.name === "AbortError") return;
-        setFailed(true);
+      .then((uses) => {
+        if (!controller.signal.aborted) setResult({ key, uses, failed: false });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setResult({ key, uses: null, failed: true });
       });
     return () => controller.abort();
-  }, [enabled, secretId, workspaceId]);
-
-  return { uses, failed };
+  }, [enabled, secretId, workspaceId, key]);
+  return {
+    uses: result.key === key ? result.uses : null,
+    failed: result.key === key && result.failed,
+  };
 }

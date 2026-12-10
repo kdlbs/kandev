@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"go.uber.org/zap"
 
@@ -47,9 +48,8 @@ const (
 	// ceilingReplayRunClosed is a terminal disposition for a claimed start
 	// whose automation run closed before dispatch: nothing was launched.
 	ceilingReplayRunClosed
-	// ceilingReplayPermanentlyFailed means the launch failed for a reason a
-	// later pass cannot fix (its built command failed validation): the record
-	// is dropped so the sweep does not leave a failed session per retry.
+	// ceilingReplayPermanentlyFailed drops a launch failure that a later pass
+	// cannot repair, such as a built command that failed validation.
 	ceilingReplayPermanentlyFailed
 )
 
@@ -227,13 +227,13 @@ func (s *Service) settleCeilingReplay(
 		s.notifyCeilingDeferredLaunchReplayed(ctx, task.ID, deferral, result)
 		s.publishTaskUpdatedByID(ctx, task.ID)
 	case ceilingReplaySuperseded:
-		s.dropCeilingDeferral(ctx, task, sessionIDFromCeilingPayload(deferral), deferral,
+		s.dropCeilingDeferral(ctx, task, ceilingReplayDropSessionID(claim, deferral), deferral,
 			ceilingReasonSuperseded, "workflow destination changed before dispatch")
 	case ceilingReplayRunClosed:
-		s.dropCeilingDeferral(ctx, task, sessionIDFromCeilingPayload(deferral), deferral,
+		s.dropCeilingDeferral(ctx, task, ceilingReplayDropSessionID(claim, deferral), deferral,
 			ceilingReasonDroppedTaskIneligible, ceilingDetailAutomationRunClosed)
 	case ceilingReplayPermanentlyFailed:
-		s.dropCeilingDeferral(ctx, task, sessionIDFromCeilingPayload(deferral), deferral,
+		s.dropCeilingDeferral(ctx, task, ceilingReplayDropSessionID(claim, deferral), deferral,
 			ceilingReasonDroppedLaunchInvalid, result.failureDetail())
 	case ceilingReplayFailed:
 		s.logger.Zap().Warn("ceiling retry replay failed for a non-ceiling reason; will retry on a later sweep",
@@ -424,9 +424,16 @@ func (s *Service) bindCeilingDeferredLaunchSession(
 	if s.ceilingDeferredLaunchSettler == nil {
 		return fmt.Errorf("ceiling replay session binding is unavailable")
 	}
-	return s.ceilingDeferredLaunchSettler.CeilingDeferredLaunchSessionPrepared(
+	claimedAt, err := s.ceilingDeferredLaunchSettler.CeilingDeferredLaunchSessionPrepared(
 		ctx, taskID, causingRunID, sessionID,
 	)
+	if err != nil {
+		return err
+	}
+	claim.officeSessionID = sessionID
+	claim.officeClaimedAt = claimedAt
+	claim.officeBindingAttempted = true
+	return nil
 }
 
 // notifyCeilingDeferredLaunchDropped reports a terminal drop to the caller that
@@ -442,8 +449,15 @@ func (s *Service) notifyCeilingDeferredLaunchDropped(
 	if causingRunID == "" {
 		return nil
 	}
+	officeSessionID := ""
+	var claimedAt time.Time
+	if claim, ok := ctx.Value(ceilingDispatchClaimContextKey{}).(*ceilingDeferredLaunchClaim); ok &&
+		claim != nil && claim.svc == s && claim.taskID == taskID && claim.officeBindingAttempted {
+		officeSessionID = claim.officeSessionID
+		claimedAt = claim.officeClaimedAt
+	}
 	if err := s.ceilingDeferredLaunchSettler.CeilingDeferredLaunchDropped(
-		ctx, taskID, causingRunID, reasonCode, detail,
+		ctx, taskID, causingRunID, officeSessionID, claimedAt, reasonCode, detail,
 	); err != nil {
 		s.logger.Zap().Warn("ceiling drop: caller could not settle its deferred launch",
 			zap.String("task_id", taskID),
@@ -452,6 +466,13 @@ func (s *Service) notifyCeilingDeferredLaunchDropped(
 		return err
 	}
 	return nil
+}
+
+func ceilingReplayDropSessionID(claim *ceilingDeferredLaunchClaim, deferral models.CeilingDeferral) string {
+	if claim != nil && claim.officeBindingAttempted && claim.officeSessionID != "" {
+		return claim.officeSessionID
+	}
+	return sessionIDFromCeilingPayload(deferral)
 }
 
 // ceilingClearResult reports why a ceiling-record clear did or did not land.
@@ -842,7 +863,8 @@ func (s *Service) replayCeilingLaunchStartCreated(ctx context.Context, task *mod
 		ceilingEntryBinding:         entryBinding,
 		origin:                      launchOrigin(stringField(payload, "origin")),
 	}
-	if requiredState := models.TaskSessionState(stringField(payload, "required_session_state")); requiredState != "" {
+	requiredState := models.TaskSessionState(stringField(payload, "required_session_state"))
+	if requiredState != "" {
 		options.requiredSessionState = &requiredState
 	}
 
@@ -859,7 +881,31 @@ func (s *Service) replayCeilingLaunchStartCreated(ctx context.Context, task *mod
 		stringField(payload, "prompt_reference_context"),
 		options,
 	)
+	// Recovery can restore CREATED. The state check can return before the
+	// binding check, so confirm a route replacement before settling the start.
+	if requiredState == models.TaskSessionStateCreated &&
+		entryBinding != nil &&
+		errors.Is(err, executor.ErrSessionStateChangedBeforeStart) &&
+		s.startCreatedReplayRouteSuperseded(ctx, task.ID, payload) {
+		return ceilingReplaySupersededResult()
+	}
 	return ceilingReplayResultFromExecution(execution, err)
+}
+
+func (s *Service) startCreatedReplayRouteSuperseded(ctx context.Context, taskID string, payload map[string]interface{}) bool {
+	ctx, release := s.lockCeilingEntryAdmission(ctx, taskID)
+	defer release()
+
+	task, err := s.repo.GetTask(ctx, taskID)
+	if err != nil || task == nil {
+		return false
+	}
+	route, ok := models.LoadWorkflowSessionRoute(task.Metadata)
+	if !ok || route.Phase != workflowSessionRouteCommitted || route.EntryIdentity == "" || route.DestinationID == "" {
+		return false
+	}
+	deferral := models.CeilingDeferral{Kind: models.CeilingLaunchStartCreated, Payload: payload}
+	return !models.CeilingDeferralTargetsSession(task, deferral, sessionIDFromCeilingPayload(deferral))
 }
 
 // replayCeilingLaunchPromptEnsure replays an AC-42 "prompt_ensure" record.

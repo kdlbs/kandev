@@ -1,0 +1,39 @@
+---
+status: active
+system: tasks
+created: 2026-12-04
+owners:
+  - kandev
+---
+
+# Workspace Overview Counts Requirements
+
+## Overview
+
+Workspace overview helps an operator find tasks that wait for input across their
+workspaces. The task system owns the count because it owns task and session state.
+
+## Terminology
+
+- **Waiting for input:** The recorded state of an unfinished task's primary session.
+- **Partial:** The overview has fewer successful count results than visible workspaces.
+
+## Requirements
+
+### REQ-TASKS-WORKSPACE-OVERVIEW-COUNTS-001: Scoped waiting-input counts
+
+**Intent:** An operator can compare recorded waiting-input counts from the workspace picker on desktop and phone.
+
+#### Acceptance criteria
+
+- **AC-TASKS-WORKSPACE-OVERVIEW-COUNTS-001.1:** When Integrated Control is enabled, Workspace overview shall obtain counts with Office enabled or disabled, including on local installs.
+- **AC-TASKS-WORKSPACE-OVERVIEW-COUNTS-001.2:** A browser caller shall receive rows only for workspaces it can read. With Organizations enabled, rows shall belong to the signed-in account's organization. A workspace access lookup failure shall return an unavailable result. The read shall reject agent callers.
+- **AC-TASKS-WORKSPACE-OVERVIEW-COUNTS-001.3:** Each row shall count eligible unfinished tasks whose recorded primary session waits for input. A successful read with no matching tasks shall return zero. Archived, ephemeral, and automation-run tasks are ineligible.
+- **AC-TASKS-WORKSPACE-OVERVIEW-COUNTS-001.4:** Each overview refresh shall obtain counts for all visible workspaces in one bounded request. The request shall report failed workspace reads as unavailable.
+- **AC-TASKS-WORKSPACE-OVERVIEW-COUNTS-001.5:** After a count read finishes, Workspace overview shall show **Partial** if a workspace count is unavailable. The total shall include successful counts only. If all counts are unavailable, Workspace overview shall show **Unknown** for the total.
+- **AC-TASKS-WORKSPACE-OVERVIEW-COUNTS-001.6:** With Integrated Control disabled, the count read and picker entry shall be unavailable. The count read shall use existing state only.
+
+## Related scope
+
+- [Office Workspace Overview](../../office/requirements/workspace-overview.md) owns Office agent, approval, and activity data.
+- [Workspace overview discussion](https://github.com/kdlbs/kandev/issues/5683#issuecomment-7390165726) assigns task-level reasons to [#5636](https://github.com/kdlbs/kandev/pull/5636) and picker delivery to [#5682](https://github.com/kdlbs/kandev/pull/5682).

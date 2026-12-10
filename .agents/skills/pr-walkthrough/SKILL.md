@@ -10,7 +10,8 @@ description: >-
 # PR Walkthrough
 
 Generate one HTML file that explains why a PR exists and what changes for its users.
-Lead with the problem, outcome, and compatibility impact. Follow with architecture, code, and trade-offs.
+Lead with the problem, the result, and the impact on existing users.
+Follow with a visual explanation, detailed impact, code, and trade-offs.
 
 This skill is **not** a code-review skill. Do not produce review findings, approve/request-changes verdicts, or a full critique. Explain the change so a reviewer understands it fast.
 
@@ -31,7 +32,7 @@ You do not write HTML. You write one JSON data file per PR, then run a renderer 
 
 For example, PR #12407 writes `pr-12407.json`, and the renderer writes `pr-12407.html`. Never write to a shared `index.html`, and never overwrite a walkthrough for a different PR. This keeps earlier walkthroughs on disk so several can be opened and compared at once. If a file for the same PR already exists, ask the user before overwriting it.
 
-The renderer is `references/build.py` (Python standard library only). It reads your JSON and the fixed shell at `references/shell.html`, then writes the HTML page. The shell holds all CSS and JS and stays the same for every PR. **Do not edit `shell.html` or `build.py`.** The renderer owns the parts that are easy to get wrong: it escapes all code, builds both the canvas and the list from one data source, places the canvas nodes, computes the GitHub file links, and fails loudly on a missing field.
+The renderer is `references/build.py` (Python standard library only). It reads your JSON and the fixed shell at `references/shell.html`, then writes the HTML page. The shell holds all CSS and JS and stays the same for every PR. **Leave `shell.html` and `build.py` intact when generating a walkthrough.** The renderer owns code escaping, diagram placement, canvas layout, GitHub links, and required-field validation.
 
 The renderer does not judge whether the content is true, clear, or useful. That is your job, and it is the whole job. A page that passes the build but has a vague `tldr`, a wrong `sig`, or a diagram that does not match the code is a failed walkthrough. Spend your effort on the quality of each JSON section, not on the mechanics the renderer already handles. Each section below states the bar it must meet.
 
@@ -116,7 +117,8 @@ Distinguish confirmed absence from missing evidence. Do not infer user impact fr
 
 ### 3. Plan the sections
 
-The page order is: header, why, impact, feature flags, optional data diagram, architecture, code, risk, and review notes.
+The PR summary shows the compatibility verdict and risk rating before the visual explanation.
+Impact, feature flags, data, code, risk details, and review notes follow.
 New walkthroughs must include `impact` with all five categories and `feature_flags`.
 The renderer accepts older files without these sections for compatibility. Managed generation requires both.
 Unchanged categories occupy one summary line each. Only changed categories get detail tables.
@@ -124,10 +126,15 @@ The keys map to sections like this:
 
 1. **Header / TL;DR** (`pr`) - the PR title, URL, base and head, file and line counts, and a one line `tldr`. The renderer builds the `<h1>`, the badges, and the topbar. The topbar **Review split button** opens the GitHub review pane and copies `gh pr review <number> --repo <repo> --approve`. It never approves on its own; the page holds no credentials. Set `pr.repo` to the `owner/repo` slug (for example `example-org/parcel-service`) so the copied command is correct.
    - Quality bar: `tldr` states, in one sentence, what the PR changes and why. A reader who reads only this line knows the point of the PR. Do not restate the title. Do not use vague words such as "improve" or "update" without the concrete change.
-2. **Why this PR exists** (`why`) - name the affected user in `audience`, the concrete failure or limitation in `problem`, and the benefit in `outcome`.
-   - State the trigger and previous consequence. For new capabilities, explain the workflow that users cannot complete before this PR.
-   - Use one short sentence per field and 1-3 `what` bullets for the mechanism. Do not repeat the impact tables or enumerate test files.
-   - Derive the explanation from code, tests, and linked requirements. Label inferred motivation when the PR does not establish it.
+   - The compatibility card shows Yes, No, or Unknown from `impact.breaking.status`. It shows the first affected group, consequence, and action for a confirmed break.
+   - The risk card shows the level, score, and first reason from `risk`. Put the main failure scenario first.
+2. **How the change works** (`why`, `architecture`) - give reviewers a mental model of the issue, fix, and implementation.
+   - Name who encounters the issue in `why.audience`. The **Before** card uses `why.problem` for the trigger and its previous consequence. The **After** card uses `why.outcome` for what happens after the fix under the same conditions.
+   - Use 1-3 short `why.what` entries for the implementation. Follow the flow from trigger to result so reviewers can understand it without a diagram. Name the components that make a decision or pass data.
+   - Use one compact Mermaid diagram in `architecture.mermaid` when it can show a cause, decision, or handoff. The page renders it as SVG next to the steps on wide screens and above them on phones.
+   - Show where the flow changes. Include both paths when comparing them explains the fix. Use real component names and short labels. Prefer a top-to-bottom flow when it keeps labels readable on a phone.
+   - Give the diagram an accessible title and description with Mermaid's `accTitle` and `accDescr`. Use `architecture.caption` to point out the decision or transition that matters. Omit `architecture` when the steps convey the whole change.
+   - Derive the explanation from code, tests, and linked requirements. Label inferences and keep compatibility details in Impact.
 3. **Impact at a glance** (`impact`) - breaking changes, visible UX, plugin interfaces, MCP tools by context, and database changes.
    - Read [impact.md](references/impact.md) for the schema, evidence checklist, count rules, and examples.
    - Put compatibility alerts first. Describe actual before/after behavior, including new errors that replace automatic fallback.
@@ -136,16 +143,14 @@ The keys map to sections like this:
      State full, partial, or absent coverage. Identify new flags, defaults, and every UX change that remains with flags off.
 4. **Data and storage** (`data`) - an optional Mermaid diagram in `data.mermaid`, or a non-database `data.fields` table of `field`, `type`, and `note`. Database migrations belong in `impact.database`. Do not duplicate that table here.
    - Quality bar: every field or entity is one the PR adds or changes. Types match the code. Omit the section for a PR that touches no data model.
-5. **Architecture, end to end** (`architecture`) - one high-level Mermaid `flowchart` in `architecture.mermaid`, with a short `architecture.caption`. Omit the key for a PR that needs no diagram. Choose the flow direction from the first token: use `flowchart LR` (left to right) for a linear pipeline so it fills the full-width container and stays short, and `flowchart TD` (top to bottom) when the flow branches enough that `LR` would grow too wide. The renderer passes the direction through unchanged; it is your choice, not a fixed default.
-   - Quality bar: the diagram shows the real components and the real flow the PR touches, with names that match the code. It is not a generic box diagram. Omit the section rather than draw a diagram that does not match the change.
-6. **Key code changes** (`changes`, `edges`) - the code canvas plus a linear fallback list. See "Changes" below. Use 2-6 changes.
+5. **Key code changes** (`changes`, `edges`) - the code canvas plus a linear fallback list. See "Changes" below. Use 2-6 changes.
    - Quality bar: each change points at a real file and shows real code from the head commit. Each `why` says what the code does, not that it "was added". Each `sig` is the true signature. Each `edge` is a real call or data flow. A reviewer can trust the canvas as a map of the change. Show changed code as a diff so the reviewer sees what moved: use `patch` for a real hunk, or `diff: true` for an excerpt that is entirely new in this PR (it renders green). Use a plain `code` block only for context that the PR does not change.
-7. **Risk** (`risk`) - a score from 1 to 10 (10 = highest risk) in `risk.score`, and short bullets in `risk.reasons`. See "Risk score" below.
+6. **Risk details** (`risk`) - the full reasons and score. See "Risk score" below.
    - Quality bar: the score follows from the reasons, and each reason is a real signal from this PR (blast radius, test coverage, rollback cost, data or contract change). Do not give a default middle score with generic reasons.
-8. **Trade-offs and review notes** (`review`) - `review.tradeoffs` is a bullet list. `review.focus` is an ordered "where to look first" list.
+7. **Trade-offs and review notes** (`review`) - `review.tradeoffs` is a bullet list. `review.focus` is an ordered "where to look first" list.
    - Quality bar: `review.tradeoffs` names real choices the PR makes and what it gives up. `review.focus` orders the files or areas a reviewer should read first, most important first. Do not fill it with "check the tests" boilerplate.
 
-For a section the PR needs but the schema does not cover (for example a state-machine diagram or a config table), tell the user which section you cannot express and ask how to proceed. Do not edit `shell.html` to add it.
+For content the schema cannot express, tell the user what is missing and ask how to proceed.
 
 #### Changes
 
@@ -190,11 +195,17 @@ The renderer builds each file link for you. It anchors a file on the PR diff pag
 
 #### Risk score
 
-Score the PR risk from 1 to 10, where 10 is the highest risk, in `risk.score`. The renderer sets the knob position and the level color (Low, Medium, High) from the number. Judge the score from real signals: blast radius, test coverage of the change, rollback cost, data or migration changes, and public contract changes. Give three short bullets in `risk.reasons` that justify the score.
+Assess risk independently of the compatibility verdict. Score the scope and severity of a plausible failure and the cost of recovery.
+
+- **Low (1–3).** A failure affects a narrow path and is easy to reverse.
+- **Medium (4–6).** A failure can disrupt a shared path or a subset of upgrades. Users have a practical recovery path.
+- **High (7–10).** A failure can cause broad disruption, data loss, or a hard-to-reverse upgrade.
+
+Give three short reasons in `risk.reasons`. Put the most important failure scenario first. Use the other reasons to explain the scope, rollback cost, or evidence from tests. Identify verification gaps that affect the score.
 
 ### 4. Generate the page
 
-Write the data file to `<output-dir>/pr-<number>.json` (see "Output" for how to resolve `<output-dir>`). Follow the shape in `references/example.json`. Use real file paths and real code from the head commit. Do not fabricate code. Keep the diagrams small: 5-12 nodes each.
+Write the data file to `<output-dir>/pr-<number>.json` (see "Output" for how to resolve `<output-dir>`). Follow the shape in `references/example.json`. Use real file paths and real code from the head commit. Keep each diagram focused on the changed path.
 
 Then run the renderer (`<skill-dir>` is the directory this skill lives in):
 
@@ -217,6 +228,8 @@ cd <skill-dir>/references && python3 -m unittest test_build
 The renderer already guarantees the mechanical parts: every code block is escaped, the canvas and the list match, no placeholder is left, and every edge points at a real node. Open the HTML in a browser and confirm the parts that need a live page:
 
 - Confirm the file opens from `file://` and needs no local server.
+- Confirm the compatibility answer and risk rating are visible before the explanation. Follow both links to their details.
+- Confirm the Before and After cards describe the same trigger. Read the diagram and implementation steps at desktop and phone widths.
 - Confirm the theme toggle switches dark and light, and that code and diagrams stay readable in both.
 - Confirm every code block is highlighted and every Mermaid diagram renders.
 - Confirm the canvas spans the full browser width while the prose around it stays centered, and that the page has no horizontal scrollbar.
@@ -229,12 +242,12 @@ The renderer already guarantees the mechanical parts: every code block is escape
 - Confirm panning does not highlight node text, and that text inside the panel is still selectable.
 - Confirm a block with `"render": "markdown"` renders as HTML (a table shows rows and columns, not raw pipes).
 - Confirm a block with `"diff": true` tints removed lines red and added lines green, and that no `[!code ++]` or `[!code --]` marker is visible in the rendered code. A blank line inside an all-added block keeps the green tint but shows no `+` glyph, and its tint never overflows onto the line below it.
-- Confirm every Mermaid diagram is legible: a tall or square diagram fills the container width, and a wide `LR` chain holds a readable height and scrolls sideways instead of shrinking to a thin strip.
+- Confirm Mermaid SVG labels stay readable. A wide explanation diagram scrolls within its frame.
 - Confirm every boundary box sits behind its nodes, holds them with a margin, and shows a readable label.
 - Confirm every canvas edge draws an arrow and no node overlaps another.
 - Confirm the `<h1>` title and the `PR #<number>` badge both link to the PR URL.
 - Confirm each GitHub file link opens the right file in the PR diff.
-- Confirm the risk knob sits at the score and the level color matches (Low, Medium, High).
+- Confirm the summary, topbar, and risk details use the same score and level.
 - Confirm a block with a `risk` shows a colored chip beside its label, tints each flagged line with a left bar, and shows the line's `note` on hover.
 - Confirm the Review split button opens the correct GitHub review pane, and the dropdown copies the `gh pr review ... --approve` command for the right PR number and repo.
 - Confirm all prose follows Simplified Technical English.

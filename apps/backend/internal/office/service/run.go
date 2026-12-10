@@ -132,6 +132,7 @@ func (s *Service) QueueRunWithActor(
 			ActorKind:      actorKind,
 			ActorID:        actorID,
 			CausingRunID:   causingRunID,
+			SkipCoalesce:   reason == RunReasonHandoffCompleted,
 		})
 	}
 	return s.queueRunInline(ctx, agentInstanceID, reason, payload, idempotencyKey)

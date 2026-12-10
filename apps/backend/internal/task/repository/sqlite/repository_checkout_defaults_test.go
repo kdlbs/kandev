@@ -60,6 +60,46 @@ func TestRepositoryCheckoutDefaultsAdvanceFromStoredVersion(t *testing.T) {
 	require.Equal(t, "second", stored.Name)
 }
 
+func TestRepositorySecretBindingWriteConflictsWhenStoredBindingsChanged(t *testing.T) {
+	r, row := checkoutStoreFixture(t)
+	initial := []models.RepositorySecretBinding{{Key: "TOKEN", SecretID: "org-secret:central"}}
+	require.NoError(t, r.UpdateRepositoryWithSecretBindings(t.Context(), row, initial))
+	stale, err := r.GetRepository(t.Context(), row.ID)
+	require.NoError(t, err)
+	require.NoError(t, r.ReplaceRepositorySecretBindings(t.Context(), row.ID, nil))
+	stale.Name = "stale editor name"
+
+	err = r.UpdateRepositoryWithSecretBindingsAndCheckoutIntent(t.Context(), stale, initial, models.RepositoryCheckoutIntent{})
+	require.ErrorIs(t, err, repoerrors.ErrTaskVersionConflict)
+
+	stored, err := r.GetRepository(t.Context(), row.ID)
+	require.NoError(t, err)
+	require.Equal(t, "Before", stored.Name)
+	require.Empty(t, stored.SecretBindings)
+}
+
+func TestRepositorySecretBindingWriteAllowsUnrelatedEditWhenBindingsMatch(t *testing.T) {
+	r, row := checkoutStoreFixture(t)
+	initial := []models.RepositorySecretBinding{{Key: "TOKEN", SecretID: "org-secret:central"}}
+	require.NoError(t, r.UpdateRepositoryWithSecretBindings(t.Context(), row, initial))
+	stale, err := r.GetRepository(t.Context(), row.ID)
+	require.NoError(t, err)
+	newer, err := r.GetRepository(t.Context(), row.ID)
+	require.NoError(t, err)
+	newer.Name = "concurrent edit"
+	require.NoError(t, r.UpdateRepository(t.Context(), newer))
+	stale.Name = "binding-aware edit"
+
+	require.NoError(t, r.UpdateRepositoryWithSecretBindingsAndCheckoutIntent(t.Context(), stale, initial, models.RepositoryCheckoutIntent{}))
+
+	stored, err := r.GetRepository(t.Context(), row.ID)
+	require.NoError(t, err)
+	require.Equal(t, "binding-aware edit", stored.Name)
+	require.Len(t, stored.SecretBindings, 1)
+	require.Equal(t, initial[0].Key, stored.SecretBindings[0].Key)
+	require.Equal(t, initial[0].SecretID, stored.SecretBindings[0].SecretID)
+}
+
 func TestRepositoryUpdateAdvancesFromStoredVersion(t *testing.T) {
 	future := time.Date(2100, time.January, 1, 0, 0, 0, 0, time.UTC)
 	t.Run("exact", func(t *testing.T) {

@@ -27,13 +27,58 @@ export type AuthSession = {
   current: boolean;
 };
 
+export type ApiTokenKind = "personal_access" | "external_agent";
+export type ExternalAgentAccess = "read" | "create" | "create_and_start" | "manage";
+export type ExternalAgentTokenStatus = "active" | "expired" | "workspace_unavailable";
+export type ExternalAgentManagementGrant =
+  | "tasks"
+  | "sessions"
+  | "workspaces"
+  | "agent_profiles"
+  | "configure_execution"
+  | "delete";
+export type ExternalAgentWorkspaceScope =
+  | { mode: "selected"; workspace_ids: string[] }
+  | { mode: "all_accessible" };
+
+type LegacyExternalAgentAccess = Exclude<ExternalAgentAccess, "manage">;
+export type NonEmptyExternalAgentManagementGrants = [
+  ExternalAgentManagementGrant,
+  ...ExternalAgentManagementGrant[],
+];
+
+export type MintExternalAgentTokenRequest =
+  | { name: string; workspace_id: string; access: LegacyExternalAgentAccess }
+  | {
+      name: string;
+      workspace_scope: ExternalAgentWorkspaceScope;
+      access: LegacyExternalAgentAccess;
+      management_grants?: never;
+    }
+  | {
+      name: string;
+      workspace_scope: ExternalAgentWorkspaceScope;
+      access: "manage";
+      management_grants: NonEmptyExternalAgentManagementGrants;
+    };
+
 export type ApiToken = {
   id: string;
   user_id: string;
   name: string;
+  kind?: ApiTokenKind;
   created_at: string;
   last_used_at?: string | null;
   expires_at?: string | null;
+  workspace_id?: string;
+  workspace_name?: string;
+  workspace_scope?: ExternalAgentWorkspaceScope;
+  workspace_names?: string[];
+  unavailable_workspace_count?: number;
+  access?: ExternalAgentAccess;
+  management_grants?: ExternalAgentManagementGrant[];
+  can_manage?: boolean;
+  status?: ExternalAgentTokenStatus;
 };
 
 export type Invite = {
@@ -128,6 +173,13 @@ export function mintToken(
   options?: ApiRequestOptions,
 ): Promise<{ token: string; record: ApiToken }> {
   return post("/tokens", body, options);
+}
+
+export function mintExternalAgentToken(
+  body: MintExternalAgentTokenRequest,
+  options?: ApiRequestOptions,
+): Promise<{ token: string; record: ApiToken }> {
+  return post("/external-agent-tokens", body, options);
 }
 
 export function revokeToken(id: string, options?: ApiRequestOptions): Promise<void> {

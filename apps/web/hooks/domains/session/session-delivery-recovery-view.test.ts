@@ -30,26 +30,27 @@ const restored: AgentDeliveryRecovery = {
   promptGeneration: 1,
 };
 
-// @covers AC-PLATFORM-DURABLE-AGENT-DELIVERY-006.8
-// @covers AC-PLATFORM-DURABLE-AGENT-DELIVERY-008.5
+// @covers AC-PLATFORM-DURABLE-RESTART-RECONCILIATION-003.3
 describe("legacy delivery Resume availability", () => {
   it("offers Resume with absent or historical restored metadata", () => {
     expect(canResumeDeliveryBlock(null, block)).toBe(true);
     expect(canResumeDeliveryBlock(restored, block)).toBe(true);
   });
-  it.each(["uncertain", "reconnecting"] as const)(
-    "keeps %s recovery on its existing path",
-    (phase) => {
-      expect(canResumeDeliveryBlock({ ...restored, phase }, block)).toBe(false);
-    },
-  );
+  it("keeps Resume available while the previous outcome is uncertain", () => {
+    expect(canResumeDeliveryBlock({ ...restored, phase: "uncertain" }, block)).toBe(true);
+  });
+  it("hides Resume only while reconnecting", () => {
+    expect(canResumeDeliveryBlock({ ...restored, phase: "reconnecting" }, block)).toBe(false);
+  });
   it.each([
     { delivery_submission_id: "identified" },
     { delivery_stream_id: "identified" },
-    { consumer_reference: "workspace" },
     { reason: "native_state_missing" },
-  ])("does not offer legacy Resume for unrelated or identified blocks: %o", (override) => {
-    expect(canResumeDeliveryBlock(null, { ...block, ...override })).toBe(false);
+  ])("offers Resume for every open agent_delivery block: %o", (override) => {
+    expect(canResumeDeliveryBlock(null, { ...block, ...override })).toBe(true);
+  });
+  it("does not offer Resume for non-delivery blocks", () => {
+    expect(canResumeDeliveryBlock(null, { ...block, consumer_reference: "workspace" })).toBe(false);
   });
   it("offers Resume for a bound cancellation block without active recovery metadata", () => {
     const cancelled = {
@@ -59,10 +60,28 @@ describe("legacy delivery Resume availability", () => {
     };
     expect(canResumeDeliveryBlock(null, cancelled)).toBe(true);
     expect(canResumeDeliveryBlock(restored, cancelled)).toBe(true);
-    expect(canResumeDeliveryBlock({ ...restored, phase: "uncertain" }, cancelled)).toBe(false);
+    expect(canResumeDeliveryBlock({ ...restored, phase: "uncertain" }, cancelled)).toBe(true);
   });
   it("does not infer recovery from a restored snapshot alone", () => {
     expect(canResumeDeliveryBlock(restored, undefined)).toBe(false);
+  });
+  it("keeps the history-gap notice ahead of the Resume notice", () => {
+    expect(
+      persistedDeliveryRecoveryNotice(
+        {
+          ...restored,
+          phase: "uncertain",
+          historyGap: {
+            firstSequence: 1,
+            lastSequence: 2,
+            receivedSequence: 2,
+            projectedSequence: 2,
+          },
+        },
+        block,
+        ((key: string) => key) as TFunction,
+      ),
+    ).toBe("task:deliveryHistoryGapBody");
   });
   it("shows the new block cause instead of a historical reconstruction warning", () => {
     const notice = persistedDeliveryRecoveryNotice(
@@ -72,14 +91,14 @@ describe("legacy delivery Resume availability", () => {
     );
     expect(notice).toBe("task:deliveryRecoveryLegacyResume");
   });
-  it("preserves the missing-record notice for an identified missing submission", () => {
+  it("offers Resume on an identified missing submission", () => {
     expect(
       persistedDeliveryRecoveryNotice(
         null,
         { ...block, reason: "missing_canonical_submission", delivery_submission_id: "missing" },
         ((key: string) => key) as TFunction,
       ),
-    ).toBe("task:deliveryRecoveryMissingSubmission");
+    ).toBe("task:deliveryRecoveryLegacyResume");
   });
   it("fences retry results by recovery revision and block projection time", () => {
     const before = deliveryRecoveryRequestIdentity(restored, block);

@@ -61,6 +61,7 @@ type TurnChangedFilesCapturePolicy = turnchanges.CapturePolicy
 type UpdateUserSettingsRequest struct {
 	SidebarViewState                  *models.SidebarWorkspacePatch
 	SidebarLayoutState                *models.SidebarLayoutPatch
+	OfficeTaskFilters                 *models.OfficeTaskFiltersPatch
 	WorkspaceID                       *string
 	KanbanViewMode                    *string
 	StartupPage                       *string
@@ -268,10 +269,7 @@ func (s *Service) UpdateUserSettings(ctx context.Context, req *UpdateUserSetting
 			return nil, err
 		}
 	}
-	if err := s.validateSidebarWorkspacePatch(ctx, req, sidebarWorkspaceIDs); err != nil {
-		return nil, err
-	}
-	if err := s.validateSidebarLayoutPatch(ctx, req, sidebarWorkspaceIDs); err != nil {
+	if err := s.validateWorkspaceSettingsPatches(ctx, req, sidebarWorkspaceIDs); err != nil {
 		return nil, err
 	}
 	if s.sidebarWorkspaceAccess != nil {
@@ -293,6 +291,7 @@ func (s *Service) UpdateUserSettings(ctx context.Context, req *UpdateUserSetting
 		// mutating them in place. In-place mutation would alias before and make
 		// DeepEqual miss the write.
 		before := *settings
+		applyOfficeTaskFiltersPatch(settings, req.OfficeTaskFilters)
 		if err := applySidebarWorkspacePatch(settings, req); err != nil {
 			return false, err
 		}
@@ -1245,6 +1244,7 @@ func addSidebarWorkspaceState(data map[string]interface{}, settings *models.User
 	if include {
 		data["sidebar_views_by_workspace"] = settings.SidebarViewsByWorkspace
 		data["sidebar_layouts_by_workspace"] = settings.SidebarLayoutsByWorkspace
+		data["office_task_filters_by_workspace"] = settings.OfficeTaskFiltersByWorkspace
 	}
 }
 

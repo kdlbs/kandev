@@ -1,6 +1,8 @@
 "use client";
 
 import { useTranslation } from "react-i18next";
+import { IconChevronRight } from "@tabler/icons-react";
+import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import { Input } from "@kandev/ui/input";
 import { Label } from "@kandev/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
@@ -38,18 +40,41 @@ export function PluginConfigForm({
   disabled,
   onChange,
 }: PluginConfigFormProps) {
+  const { t } = useTranslation();
+  const renderField = (field: PluginConfigField) => (
+    <ConfigFieldRow
+      key={field.name}
+      field={field}
+      value={values[field.name] ?? ""}
+      isDirty={values[field.name] !== initialValues[field.name]}
+      disabled={disabled}
+      onChange={onChange}
+    />
+  );
+  const advancedFields = fields.filter((field) => field.advanced);
   return (
     <div className="space-y-5">
-      {fields.map((field) => (
-        <ConfigFieldRow
-          key={field.name}
-          field={field}
-          value={values[field.name] ?? ""}
-          isDirty={values[field.name] !== initialValues[field.name]}
-          disabled={disabled}
-          onChange={onChange}
-        />
-      ))}
+      {fields.filter((field) => !field.advanced).map(renderField)}
+      {advancedFields.length > 0 && (
+        <details
+          className="group/advanced border-t border-border/70 pt-2"
+          data-testid="plugin-config-advanced"
+        >
+          <summary
+            className={controlSizingClassName(
+              "standard",
+              "flex cursor-pointer list-none items-center gap-2 rounded-sm text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden",
+            )}
+          >
+            <IconChevronRight
+              aria-hidden="true"
+              className="size-4 shrink-0 transition-transform group-open/advanced:rotate-90"
+            />
+            {t("plugins:advanced")}
+          </summary>
+          <div className="space-y-5 pt-4">{advancedFields.map(renderField)}</div>
+        </details>
+      )}
     </div>
   );
 }

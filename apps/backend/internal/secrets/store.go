@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"hash/fnv"
 
 	"github.com/jmoiron/sqlx"
+	"github.com/kandev/kandev/internal/db"
 )
 
 // ErrNotFound is the sentinel returned (wrapped) by store implementations when
@@ -35,8 +35,6 @@ var ErrSecretValidation = errors.New("secret validation failed")
 // serialize and exactly one wins.
 const GlobalSecretTransferLockKey int64 = 0x4B53544600000001 // "KSTF"
 
-const transferLockPrefix = "kandev-secret-transfer:"
-
 // WorkspaceLockKey returns the deterministic advisory-lock key for a
 // workspace. The FNV-1a 64-bit hash is stable across restarts and
 // collision-safe for UUID inputs (a theoretical collision only over-serializes
@@ -44,9 +42,7 @@ const transferLockPrefix = "kandev-secret-transfer:"
 // secret transfers with workspace deletion; SQLite's single writer needs no
 // advisory locks.
 func WorkspaceLockKey(workspaceID string) int64 {
-	h := fnv.New64a()
-	_, _ = h.Write([]byte(transferLockPrefix + workspaceID))
-	return int64(h.Sum64())
+	return db.WorkspaceSecretLockKey(workspaceID)
 }
 
 // SecretStore abstracts secret storage. Implementations handle

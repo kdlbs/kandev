@@ -160,6 +160,75 @@ and conversation state stay in the memory-backed session home unless a qualified
 agent opts into the durable state plane below. Legacy
 session-owned pods keep their current environment.
 
+## Auth volume recovery after Pod restart
+
+`kandev-auth` stays a memory-backed `emptyDir` so credentials never reach
+persistent storage (see
+[the split-storage ADR](../../../decisions/2026-11-30-kubernetes-split-pvc-storage.md)).
+A node reboot or container restart therefore empties `/run/kandev` while the
+Pod, the disk-backed `kandev-runtime` volume at `/opt/kandev`, and the managed
+workspace claim survive. Recovery cannot wait for a new Pod and must not move
+the credential onto disk.
+
+- **Single auth-file source (`executor_kubernetes_bootstrap.go`):**
+  `kubernetesPodAuthEnvironment` resolves the credential written to
+  `/run/kandev/auth.env` for both initial bootstrapping and recovery. Task-owned
+  Pods receive `AGENTCTL_BOOTSTRAP_NONCE` and task-level durable-state control
+  settings, but never inherit an attaching session's agent environment. Legacy
+  session-owned Pods keep their full session environment. Startup recovery
+  restores referenced provider environment secrets from the existing secret
+  store before it reconstructs this file.
+- **Credential restoration (`executor_kubernetes_auth_recovery.go`):**
+  `restoreKubernetesAuthVolume` creates the managed session home with mode
+  `0700` before it publishes `/run/kandev/auth.env` with mode `0600`. It skips
+  the managed home when `auth_mode=executor`, because that worker uses its own
+  home. Recovery leaves an intact auth file in place, which preserves deliberate
+  credential scrubbing such as selected-PR Git cleanup. Legacy session recovery
+  rematerializes the existing credential/config files before it creates a fresh
+  helper instance.
+- **Worker wait (`internal/agent/kubernetes/worker_bootstrap.go`):**
+  `WorkerBootstrapCommand` waits for `/opt/kandev/start`, then waits for
+  `/run/kandev/auth.env` when it is absent before sourcing it. While it waits,
+  the worker creates `/run/kandev/.auth-volume-waiting`; it removes the marker
+  before it starts `agentctl`.
+- **Restart-aware attachment paths:** reconnect, refresh, and backend-restart
+  recovery compare the observed main-container restart count with the recorded
+  count, then check the waiting marker if the count is unchanged. The marker
+  handles Kubernetes restart-count resets such as `0` to `0`. Helper-only
+  recreation is not restart evidence and must not rewrite the auth file. An
+  already-provisioned worker with the old bootstrap command has no marker, so an
+  in-place `0` to `0` recovery cannot be detected for that Pod; replacing the
+  worker adds this evidence. The old command remains accepted by warm-pool
+  validation for compatibility, but new Pods from a template that still uses it
+  also lack the marker. Update the template command and replace its old workers
+  to gain `0` to `0` recovery. Existing workers continue to work when their
+  restart count changes.
+- **Shared Pod ordering:** each session writes its own auth file under its
+  session home when it attaches, even if a sibling already restored the shared
+  Pod credential and advanced the recorded restart count. The shared credential
+  contains no sibling's agent identity. The session-file uploader creates the
+  session-home parents; recovery does not issue a redundant home `mkdir` for a
+  healthy sibling.
+- **Handshake and state recovery:** a newly issued control token is persisted
+  before recovery checks whether the exact old helper instance still exists.
+  This keeps a missing-instance result from losing the single-use bootstrap
+  nonce. Selected legacy environment files are restored before helper creation.
+- **Failure behavior:** a missing bootstrap nonce returns a recoverable
+  attachment error; recovery reports `RecoveryOutcomeUnknown` and leaves the
+  recorded Pod and claim intact. No path creates a fresh workspace or adopts a
+  replacement Pod because the credential was lost.
+- **Security:** restored files remain on tmpfs with `0600`/`0700` permissions.
+  Session homes are checked for unsafe paths and symlink components before they
+  are created. Recovery uses the existing encrypted credential store and does
+  not persist plaintext credentials in backend storage.
+- **Verification:** `TestWorkerBootstrapWaitsForRecoveredAuthVolume`;
+  `TestKubernetesTaskPodContainerRestartRestoresAuthVolume`;
+  `TestKubernetesTaskPodWaitingMarkerRestoresAuthWhenRestartCountIsUnchanged`;
+  `TestKubernetesRefreshRemoteInstanceRestoresAuthVolumeAfterRestart`;
+  `TestKubernetesRecoveryRestoresAuthVolumeAfterContainerRestart`;
+  `TestKubernetesRecoveryPersistsRotatedTokenBeforeResumeAndRestoresProviderEnv`;
+  and `TestKubernetesTaskPodContainerRestartSharesRotatedControlToken`.
+
 ## Durable state storage (`split-v1`)
 
 Newly provisioned `managed_pvc` task environments record

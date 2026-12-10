@@ -285,21 +285,29 @@ function ActivityView({
           <AutomationCredentialErrorMessage error={credentialError} context="run" />
         </div>
       ) : null}
-      {/* Keyed on the exact session turn so selecting two runs in one shared
-          session remounts the conversation for the requested firing. */}
-      {selected.session_id ? (
-        <RunTranscript
-          key={`${selected.session_id}:${selected.turn_id ?? ""}:${selected.id}`}
-          sessionId={selected.session_id}
-          taskId={selected.task_id || null}
-          turnId={selected.turn_id}
-        />
-      ) : (
-        <p className={MUTED_NOTE} data-testid="automation-run-read-restricted">
-          {t("automations:credentialRunOwnerStopInfo")}
-        </p>
-      )}
+      <RunConversation run={selected} />
     </div>
+  );
+}
+
+function RunConversation({ run }: { run: AutomationRun }) {
+  const { t } = useTranslation();
+  if (run.session_id) {
+    // Each firing in a shared session has its own transcript boundary.
+    return (
+      <RunTranscript
+        key={`${run.session_id}:${run.turn_id ?? ""}:${run.id}`}
+        sessionId={run.session_id}
+        taskId={run.task_id || null}
+        turnId={run.turn_id}
+      />
+    );
+  }
+  if (!isOpenRun(run.status)) return null;
+  return (
+    <p className={MUTED_NOTE} data-testid="automation-run-read-restricted">
+      {t("automations:credentialRunOwnerStopInfo")}
+    </p>
   );
 }
 

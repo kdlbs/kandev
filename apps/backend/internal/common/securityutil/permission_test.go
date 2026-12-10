@@ -34,6 +34,20 @@ func TestProjectPermissionActionAllowlistAndRedaction(t *testing.T) {
 	}
 }
 
+func TestProjectPermissionActionRedactsHyphenatedExternalToken(t *testing.T) {
+	const token = "kandev_agent_ab-cd_ef-GH"
+	projection := ProjectPermissionAction("command", "Run command", map[string]any{
+		"description": "Use token=" + token,
+	})
+	encoded, err := json.Marshal(projection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(encoded), token) || strings.Contains(string(encoded), "ef-GH") {
+		t.Fatalf("projection leaked a hyphenated token: %s", encoded)
+	}
+}
+
 func TestSanitizePermissionTextTruncatesAtUTF8Boundary(t *testing.T) {
 	value := strings.Repeat("a", maxPermissionPresentationBytes-1) + "€tail"
 	sanitized, changed := SanitizePermissionText(value)

@@ -379,6 +379,25 @@ func TestMidTurnFailover_CompletedTurnStartsNewChain(t *testing.T) {
 	}
 }
 
+// A normal successful turn ends with agent.ready, not agent.completed, so the
+// ready handler must also end the chain.
+func TestMidTurnFailover_ReadyTurnStartsNewChain(t *testing.T) {
+	f := newMidTurnFixture(t, "midturn-ready", true)
+	f.fail(rateLimited())
+	if !f.svc.midTurnFailovers.hasChain(f.session) {
+		t.Fatal("expected a failover chain after the first handoff")
+	}
+	if err := f.repo.UpdateTaskSessionState(f.ctx, f.session, models.TaskSessionStateRunning, ""); err != nil {
+		t.Fatalf("UpdateTaskSessionState: %v", err)
+	}
+	f.svc.handleAgentReady(f.ctx, watcher.AgentEventData{
+		TaskID: f.taskID, SessionID: f.session, AgentExecutionID: f.execution,
+	})
+	if f.svc.midTurnFailovers.hasChain(f.session) {
+		t.Fatal("agent.ready for a completed turn must end the failover chain")
+	}
+}
+
 func TestMidTurnFailover_IneligibleFailuresKeepManualRecovery(t *testing.T) {
 	cases := map[string]*routingerr.Error{
 		"unclassified": {Code: routingerr.CodeUnknownProvider, Class: routingerr.ClassUnclassified, FallbackAllowed: true},
@@ -489,4 +508,11 @@ func TestMidTurnFailover_FailureOfAnotherPromptAttemptDoesNothing(t *testing.T) 
 	if got := f.requestCount(); got != 0 {
 		t.Fatalf("route actions = %d, want 0 for a failure of a different prompt generation", got)
 	}
+}
+
+func (st *midTurnFailoverState) hasChain(sessionID string) bool {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	_, ok := st.chains[sessionID]
+	return ok
 }

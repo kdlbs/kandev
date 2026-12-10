@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -15,7 +16,13 @@ func TestDeliveryRetentionIntegrationHistoricalSweep(t *testing.T) {
 			repo, terminal, advance := seedRetentionPromptSubmission(t, engine, "historical-sweep")
 			seedHistoricalCanonicalOutputs(t, repo, terminal)
 			advance(26 * time.Hour)
-			options := models.AgentDeliveryRetentionBatchOptions{MaxCandidates: 1}
+			options := normalizeAgentDeliveryRetentionOptions(models.AgentDeliveryRetentionBatchOptions{MaxCandidates: 1})
+			// Use a fixture deadline for the persisted sweep assertions. The public budget has separate coverage.
+			runBatch := func(repo *Repository) (models.AgentDeliveryRetentionBatchResult, error) {
+				ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+				defer cancel()
+				return repo.runAgentDeliveryRetentionBatch(ctx, options)
+			}
 			rollback := errors.New("rollback protected discovery")
 			repo.agentDeliveryRetentionFailpoint = func(point string) error {
 				if point == "after_progress" {
@@ -23,12 +30,12 @@ func TestDeliveryRetentionIntegrationHistoricalSweep(t *testing.T) {
 				}
 				return nil
 			}
-			result, err := repo.RunAgentDeliveryRetentionBatch(t.Context(), options)
+			result, err := runBatch(repo)
 			if !errors.Is(err, rollback) || result.DiscoveryAdvanced {
 				t.Fatalf("rolled back scan claimed progress: %+v %v", result, err)
 			}
 			repo.agentDeliveryRetentionFailpoint = nil
-			result, err = repo.RunAgentDeliveryRetentionBatch(t.Context(), options)
+			result, err = runBatch(repo)
 			if err != nil || !result.DiscoveryAdvanced || result.EventPayloadsPruned != 0 {
 				t.Fatalf("protected first page must commit discovery progress: %+v %v", result, err)
 			}
@@ -42,7 +49,7 @@ func TestDeliveryRetentionIntegrationHistoricalSweep(t *testing.T) {
 			})
 			pruned := 0
 			for attempt := 0; attempt < 20; attempt++ {
-				result, err = reopened.RunAgentDeliveryRetentionBatch(t.Context(), options)
+				result, err = runBatch(reopened)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -57,7 +64,7 @@ func TestDeliveryRetentionIntegrationHistoricalSweep(t *testing.T) {
 			// Once only protected rows remain, wrap must stop forward discovery.
 			advancedOnly := true
 			for attempt := 0; attempt < 20; attempt++ {
-				result, err = reopened.RunAgentDeliveryRetentionBatch(t.Context(), options)
+				result, err = runBatch(reopened)
 				if err != nil {
 					t.Fatal(err)
 				}

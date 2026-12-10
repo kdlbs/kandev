@@ -89,6 +89,41 @@ func TestTaskStatusRuntimeProvidersTreatNilOrchestratorAsAbsent(t *testing.T) {
 	}
 }
 
+func TestGitHubTaskStatusSummaryPRReaderIncludesCheckDisplay(t *testing.T) {
+	ctx := context.Background()
+	store := newStatusSummaryTestStore(t)
+	displayPR := &github.TaskPR{
+		TaskID: "task-display-summary", RepositoryID: "repo-display-summary", PRNumber: 42,
+		PRURL: "https://example.test/42", State: "open", HeadSHA: "head-a", CreatedAt: time.Now().UTC(),
+		ChecksState: "failure",
+		CheckSummary: &github.CheckSummary{
+			HeadSHA: "head-a", Observed: 2, Skipped: 0,
+			Display: &github.CheckDisplayObservation{State: "pending", ObservedAt: time.Now().UTC()},
+		},
+	}
+	if err := store.CreateTaskPR(ctx, displayPR); err != nil {
+		t.Fatalf("CreateTaskPR: %v", err)
+	}
+	reader := &githubTaskStatusSummaryPRReader{
+		gh: github.NewService(nil, "", nil, store, nil, nil),
+	}
+	result, err := reader.ListTaskStatusSummaryPullRequests(ctx, []string{displayPR.TaskID})
+	if err != nil {
+		t.Fatalf("ListTaskStatusSummaryPullRequests: %v", err)
+	}
+	inputs := result[displayPR.TaskID]
+	if len(inputs) != 1 {
+		t.Fatalf("summary inputs = %+v, want one input", inputs)
+	}
+	input := inputs[0]
+	if !input.CheckDisplayObserved || input.CheckDisplayState != "pending" || input.CheckDisplayHeadSHA != "head-a" {
+		t.Fatalf("display input = %+v, want observed pending head-a", input)
+	}
+	if input.ChecksState != "failure" {
+		t.Fatalf("ChecksState = %q, want provider failure", input.ChecksState)
+	}
+}
+
 func TestGitHubTaskStatusSummaryPRReaderPreservesMergeQueueState(t *testing.T) {
 	ctx := context.Background()
 	store := newStatusSummaryTestStore(t)

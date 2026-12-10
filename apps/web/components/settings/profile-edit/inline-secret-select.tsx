@@ -1,5 +1,8 @@
 "use client";
 
+import { OrgSecretMetadata } from "../secret-options-status";
+import { orgSecretLabel } from "@/lib/secrets-metadata";
+
 import { useState, useCallback } from "react";
 import { IconPlus, IconLoader2 } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
@@ -65,7 +68,11 @@ export function InlineSecretSelect({
             <SelectItem value={secretId}>{t("executors:missingSecretReference")}</SelectItem>
           )}
           {secrets.map((s) => (
-            <SelectItem key={s.id} value={s.id}>
+            <SelectItem
+              key={s.id}
+              value={s.id}
+              description={s.owner_kind === "org" ? orgSecretLabel(t, s) : undefined}
+            >
               {s.name}
             </SelectItem>
           ))}
@@ -77,6 +84,7 @@ export function InlineSecretSelect({
           </SelectItem>
         </SelectContent>
       </Select>
+      <OrgSecretMetadata secret={secrets.find((secret) => secret.id === secretId)} />
       {creating && (
         <InlineCreateForm
           onCreated={(item) => {

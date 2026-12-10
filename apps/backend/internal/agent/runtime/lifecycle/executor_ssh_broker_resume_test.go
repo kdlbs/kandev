@@ -29,7 +29,7 @@ func TestSSHBrokerResumeConfirmedAbsentController(t *testing.T) {
 			metadata[MetadataKeySSHRemoteAgentctlPort] = "43123"
 			metadata[MetadataKeySSHWorkdirRoot] = "/home/kandev/.kandev"
 
-			exec := NewSSHExecutor(nil, nil, nil, newTestLogger())
+			exec := newRetainedWireSSHTestExecutor(newTestLogger())
 			preflightCalls, verifyCalls, stopCalls, closeCalls := 0, 0, 0, 0
 			exec.brokerPreflight = func(context.Context, *ssh.Client, *ExecutorCreateRequest, SSHRemotePlatform) error {
 				preflightCalls++
@@ -108,7 +108,7 @@ func TestSSHResumePreviousBootController(t *testing.T) {
 	metadata := resumeMetadataForTest(t, server, receipt)
 	metadata[MetadataKeySSHRemoteAgentctlPort] = "43123"
 	metadata[MetadataKeySSHWorkdirRoot] = "/home/kandev/.kandev"
-	exec := NewSSHExecutor(nil, nil, nil, newTestLogger())
+	exec := newRetainedWireSSHTestExecutor(newTestLogger())
 	verifyCalls := 0
 	exec.reconcileRemote = func(_ context.Context, _ *ssh.Client, request sshlaunch.ReconcileRequest) sshlaunch.ReconcileResult {
 		verifyCalls++
@@ -159,7 +159,7 @@ func TestSSHResumePreviousBootSkipsPermissionDeniedPIDProbe(t *testing.T) {
 	metadata := resumeMetadataForTest(t, server, receipt)
 	metadata[MetadataKeySSHRemoteAgentctlPort] = "43123"
 	metadata[MetadataKeySSHWorkdirRoot] = "/home/kandev/.kandev"
-	exec := NewSSHExecutor(nil, nil, nil, newTestLogger())
+	exec := newRetainedWireSSHTestExecutor(newTestLogger())
 	verifyCalls := 0
 	exec.reconcileRemote = func(_ context.Context, _ *ssh.Client, request sshlaunch.ReconcileRequest) sshlaunch.ReconcileResult {
 		verifyCalls++
@@ -189,7 +189,7 @@ func TestSSHBrokerResumeAbsentDiagnosticContainsOutcome(t *testing.T) {
 	owner := testSSHLaunchOwner()
 	server := newFakeSSHServer(t, nil)
 	receipt := testSSHLaunchReceiptForServer(t, server, 4242)
-	exec := NewSSHExecutor(nil, nil, nil, newTestLogger())
+	exec := newRetainedWireSSHTestExecutor(newTestLogger())
 	exec.brokerPreflight = func(context.Context, *ssh.Client, *ExecutorCreateRequest, SSHRemotePlatform) error { return nil }
 	exec.reconcileRemote = func(context.Context, *ssh.Client, sshlaunch.ReconcileRequest) sshlaunch.ReconcileResult {
 		return sshlaunch.Unresolved(sshlaunch.ReasonProbeUnknown, "broker credential response unavailable")

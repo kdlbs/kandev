@@ -78,6 +78,7 @@
 
   var FIXTURE_REPOSITORY_ID = "fixture-repository";
   var FIXTURE_HELLO_PATH = "/plugins/e2e-hello";
+  var FIXTURE_INTEGRATION_ID = "e2e-integration";
   var FIXTURE_MANAGED_CHAT_PATH = "/plugins/e2e-managed-chat";
   var FIXTURE_SIDEBAR_SECTION = "sidebar-footer";
   var PROVIDER_ID = "fixture-source-control";
@@ -243,6 +244,50 @@
           });
         }, []);
         return value;
+      }
+
+      function IntegrationSettingsPage(props) {
+        var workspaceId = props.workspaceId || "";
+        var publishedState = React.useState("unknown");
+        var published = publishedState[0];
+        var setPublished = publishedState[1];
+        function publish(enabled) {
+          host.setIntegrationEnabled(FIXTURE_INTEGRATION_ID, workspaceId, enabled);
+          setPublished(enabled ? "enabled" : "disabled");
+        }
+        return jsx(
+          "div",
+          {
+            "data-testid": "fixture-integration-settings",
+            style: { display: "grid", gap: "8px" },
+          },
+          jsx("p", { "data-testid": "fixture-integration-workspace" }, workspaceId),
+          jsx("p", { "data-testid": "fixture-integration-state" }, published),
+          jsx(
+            "button",
+            {
+              type: "button",
+              "data-testid": "fixture-integration-enable",
+              style: { minHeight: "44px", padding: "8px 12px" },
+              onClick: function () {
+                publish(true);
+              },
+            },
+            "Publish enabled",
+          ),
+          jsx(
+            "button",
+            {
+              type: "button",
+              "data-testid": "fixture-integration-disable",
+              style: { minHeight: "44px", padding: "8px 12px" },
+              onClick: function () {
+                publish(false);
+              },
+            },
+            "Publish disabled",
+          ),
+        );
       }
 
       function PluginPage() {
@@ -1657,11 +1702,18 @@
         path: FIXTURE_HELLO_PATH,
         section: FIXTURE_SIDEBAR_SECTION,
       });
+      registry.registerIntegrationSettings({
+        id: FIXTURE_INTEGRATION_ID,
+        label: "E2E Integration",
+        description: "Fixture integration used by navigation availability tests.",
+        Component: IntegrationSettingsPage,
+      });
       registry.registerNavItem({
         id: "e2e-integration",
         label: "E2E Integration",
         path: FIXTURE_HELLO_PATH,
         section: "integrations",
+        integrationId: FIXTURE_INTEGRATION_ID,
       });
       registry.registerRoute(FIXTURE_HELLO_PATH, PluginPage);
       registry.registerRoute(FIXTURE_MANAGED_CHAT_PATH, ManagedChatPage);
@@ -1933,6 +1985,63 @@
           };
         },
       });
+      function FixturePersonalSettings() {
+        const React = host.React;
+        const h = host.jsx;
+        const [enabled, setEnabled] = React.useState(false);
+        const interacted = React.useRef(false);
+        React.useEffect(function () {
+          let cancelled = false;
+          host.storage
+            .get("instance", "global", "fixture-personal")
+            .then(function (entry) {
+              if (!cancelled && !interacted.current) {
+                setEnabled(Boolean(entry && entry.value && entry.value.enabled));
+              }
+            })
+            .catch(function () {});
+          return function () {
+            cancelled = true;
+          };
+        }, []);
+        const toggle = function (next) {
+          interacted.current = true;
+          setEnabled(next);
+          host.storage
+            .set("instance", "global", "fixture-personal", { enabled: next })
+            .catch(function () {});
+        };
+        return h(
+          "div",
+          { "data-testid": "fixture-personal-settings", className: "space-y-3" },
+          h("p", { className: "text-sm text-muted-foreground" }, "Personal fixture preferences"),
+          h(host.ui.SettingsRow, {
+            label: "Personal fixture switch",
+            description: "Stored for the signed-in user only.",
+            controlId: "fixture-personal-enabled",
+            touchTarget: "switch",
+            control: h(host.ui.Switch, {
+              id: "fixture-personal-enabled",
+              "data-testid": "fixture-personal-enabled",
+              checked: enabled,
+              onCheckedChange: toggle,
+            }),
+          }),
+        );
+      }
+
+      function FixtureAdminSettings() {
+        const h = host.jsx;
+        return h(
+          "div",
+          { "data-testid": "fixture-admin-settings", className: "space-y-2" },
+          h("h3", { className: "text-base font-semibold" }, "Administrator fixture settings"),
+          h("p", { className: "text-sm text-muted-foreground" }, "Visible only to administrators."),
+        );
+      }
+
+      registry.registerComponent("plugin-personal-settings", FixturePersonalSettings);
+      registry.registerComponent("plugin-settings", FixtureAdminSettings);
       registry.registerComponent("chat-input-actions", ComposerAction);
       registry.registerComponent("task-create-input-actions", ComposerAction);
       registry.registerComponent("new-session-input-actions", ComposerAction);

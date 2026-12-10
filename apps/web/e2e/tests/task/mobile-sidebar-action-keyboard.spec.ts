@@ -32,7 +32,7 @@ test("phone task picker retains keyboard and touch task actions", async ({
   for (const key of ["Enter", "Space"]) {
     await tabTo(testPage, actions);
     await actions.press(key);
-    const menu = testPage.getByRole("menu").last();
+    const menu = testPage.getByTestId("sidebar-task-action-sheet");
     await expect(menu).toBeVisible();
     expect(testPage.url()).toBe(originalUrl);
     expect(await row.getAttribute("data-multiselected")).toBe(selected);
@@ -45,7 +45,7 @@ test("phone task picker retains keyboard and touch task actions", async ({
     await expect(menu).toBeHidden();
   }
   await actions.tap();
-  const menu = testPage.getByRole("menu").last();
+  const menu = testPage.getByTestId("sidebar-task-action-sheet");
   await expect(menu).toBeVisible();
   expect(testPage.url()).toBe(originalUrl);
   await testPage.keyboard.press("Escape");

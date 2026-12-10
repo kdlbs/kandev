@@ -132,6 +132,48 @@ func TestTaskFieldUpdatesRequestPresence(t *testing.T) {
 	}
 }
 
+func TestTaskFieldUpdatesExternalFenceIncludesPriorityOnlyUpdates(t *testing.T) {
+	services, _, gates := taskFieldServicePair(t)
+	repo := gates[0].Repository
+	seedFieldTask(t, repo, nil)
+	ctx := context.Background()
+	before, err := repo.GetTask(ctx, "field-task")
+	if err != nil {
+		t.Fatal(err)
+	}
+	priority := "high"
+
+	_, err = services[0].UpdateTask(ctx, before.ID, &UpdateTaskRequest{
+		ExpectedWorkspaceID: "another-workspace",
+		Priority:            &priority,
+	})
+	if !errors.Is(err, repoerrors.ErrTaskVersionConflict) {
+		t.Fatalf("priority-only workspace mismatch error = %v, want task version conflict", err)
+	}
+
+	stale := before.UpdatedAt.Add(-time.Second)
+	_, err = services[0].UpdateTask(ctx, before.ID, &UpdateTaskRequest{
+		ExpectedWorkspaceID: before.WorkspaceID,
+		ExpectedUpdatedAt:   &stale,
+		Priority:            &priority,
+	})
+	if !errors.Is(err, repoerrors.ErrTaskVersionConflict) {
+		t.Fatalf("priority-only stale version error = %v, want task version conflict", err)
+	}
+	unchanged, err := repo.GetTask(ctx, before.ID)
+	if err != nil || unchanged.Priority != before.Priority {
+		t.Fatalf("rejected priority-only updates changed task: %+v, error = %v", unchanged, err)
+	}
+
+	if _, err := services[0].UpdateTask(ctx, before.ID, &UpdateTaskRequest{
+		ExpectedWorkspaceID: before.WorkspaceID,
+		ExpectedUpdatedAt:   &before.UpdatedAt,
+		Priority:            &priority,
+	}); err != nil {
+		t.Fatalf("priority-only update with current fence: %v", err)
+	}
+}
+
 func TestTaskFieldUpdatePublicMetadataRoundTripPreservesTwoInterruptedSessions(t *testing.T) {
 	services, _, gates := taskFieldServicePair(t)
 	repo := gates[0].Repository

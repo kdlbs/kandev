@@ -34,6 +34,7 @@ import (
 	"github.com/kandev/kandev/internal/common/githubhost"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/coordinator"
+	"github.com/kandev/kandev/internal/credentialrefresh"
 	"github.com/kandev/kandev/internal/db"
 	editorservice "github.com/kandev/kandev/internal/editors/service"
 	"github.com/kandev/kandev/internal/events/bus"
@@ -55,6 +56,7 @@ import (
 	"github.com/kandev/kandev/internal/repoclone"
 	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/sentry"
+	"github.com/kandev/kandev/internal/sshconnections"
 	"github.com/kandev/kandev/internal/steptelemetry"
 	systemsettings "github.com/kandev/kandev/internal/system/settings"
 	taskmodels "github.com/kandev/kandev/internal/task/models"
@@ -118,6 +120,17 @@ func provideServices(ctx context.Context, cfg *config.Config, log *logger.Logger
 	if err != nil {
 		return nil, nil, err
 	}
+	credentialRefresh := credentialrefresh.New(nil)
+	if providers.github != nil {
+		providers.github.SetCredentialRefreshCoordinator(credentialRefresh)
+	}
+	if providers.jira != nil {
+		providers.jira.SetCredentialRefreshCoordinator(credentialRefresh)
+	}
+	if providers.github != nil {
+		agentSettingsController.SetCopilotGrantProbeResolver(copilotGrantProbeAdapter{github: providers.github})
+	}
+	agentSettingsController.SetWorkspaceAuthorizer(core.taskSvc.AuthorizeWorkspaceAccess)
 	credentialCopier, _ := repos.Secrets.(secrets.CredentialCopier)
 	taskSvc.SetWorkspaceCloner(&workspaceClonePersistence{
 		writer: dbPool.Writer(), tasks: repos.Task, workflows: repos.Workflow,
@@ -125,7 +138,7 @@ func provideServices(ctx context.Context, cfg *config.Config, log *logger.Logger
 		validateProfile: taskSvc.ValidateWorkspaceCloneProfile,
 	})
 	integrations, err := initIntegrationWiring(
-		ctx, cfg, dbPool, eventBus, repos, storeTracker, taskSvc, workflowSvc, agentSettingsController, providers.github, providers.gitlab, version, log,
+		ctx, cfg, dbPool, eventBus, repos, storeTracker, taskSvc, workflowSvc, agentSettingsController, providers.github, providers.gitlab, agentRegistry, version, log,
 	)
 	if err != nil {
 		return nil, nil, err
@@ -137,12 +150,19 @@ func provideServices(ctx context.Context, cfg *config.Config, log *logger.Logger
 		taskSvc.SetSidebarGroupingResolver(pluginsSvc)
 	}
 
-	services := assembleServices(managedRuntimeSelections, core, providers, integrations)
+	services := assembleServices(managedRuntimeSelections, core, providers, integrations, credentialRefresh)
 	if services.Plugins != nil {
 		services.Plugins.SetSourceIssueController(pluginSourceIssueController{
 			tasks: services.Task, jira: services.Jira, linear: services.Linear,
 			links: services.Plugins, provider: services.Plugins,
 		})
+	}
+	services.SSHConnections = newSSHConnections(cfg, repos)
+	repos.Task.SetExecutorBindingGuard(sshconnections.NewService(cfg.Features.SSHConnectionManager, repos.SSHConnections, repos.SSHIdentityVault))
+	if services.SSHConnections != nil {
+		if err := services.SSHConnections.RecoverEnrollments(ctx); err != nil {
+			return nil, nil, fmt.Errorf("recover SSH enrollment: %w", err)
+		}
 	}
 	mentionProviders := builtinMentionProviders(services, repos.Task)
 	reserveBuiltinMentionIdentities(pluginsSvc, mentionProviders)
@@ -166,9 +186,11 @@ func assembleServices(
 	core *coreTaskServices,
 	providers *thirdPartyProviders,
 	integrations *integrationWiring,
+	credentialRefresh *credentialrefresh.Coordinator,
 ) *Services {
 	return &Services{
 		ManagedRuntimeSelections: managedRuntimeSelections,
+		CredentialRefresh:        credentialRefresh,
 		DynamicProfileResolver:   core.dynamicResolver,
 		DynamicBindingResolver:   core.dynamicBindingResolver,
 		Task:                     core.taskSvc,
@@ -283,7 +305,7 @@ func initCoreTaskServices(
 			BackgroundWork:     repos.Task,
 			RecoveryOperations: repos.Task,
 			AgentProfiles:      repos.AgentSettings,
-			AgentProfileExecutorValidator: taskAgentExecutorCompatibilityValidator{
+			AgentProfileExecutorValidator: &taskAgentExecutorCompatibilityValidator{
 				profiles:        repos.AgentSettings,
 				agentRegistry:   agentRegistry,
 				dynamicResolver: dynamicResolver,
@@ -461,11 +483,12 @@ func initIntegrationWiring(
 	agentSettingsController *agentsettingscontroller.Controller,
 	githubSvc *github.Service,
 	gitlabSvc *gitlab.Service,
+	agentRegistry *registry.Registry,
 	version string,
 	log *logger.Logger,
 ) (*integrationWiring, error) {
 	pluginsSvc, pluginsCleanup, agentConversationsSvc, err := initPluginsWiring(
-		ctx, cfg, dbPool, eventBus, repos, storeTracker, taskSvc, workflowSvc, agentSettingsController, githubSvc, version, log,
+		ctx, cfg, dbPool, eventBus, repos, storeTracker, taskSvc, workflowSvc, agentSettingsController, githubSvc, agentRegistry, version, log,
 	)
 	if err != nil {
 		return nil, err
@@ -686,6 +709,7 @@ func initPluginsWiring(
 	workflowSvc *workflowservice.Service,
 	agentSettingsController *agentsettingscontroller.Controller,
 	githubSvc *github.Service,
+	agentRegistry *registry.Registry,
 	version string,
 	log *logger.Logger,
 ) (*plugins.Service, func() error, *taskservice.AgentConversationService, error) {
@@ -703,16 +727,20 @@ func initPluginsWiring(
 		// caller; without it the check stays a no-op. An un-stamped local
 		// build passes "dev", which the service treats as "don't enforce".
 		pluginsSvc.SetKandevVersion(version)
+		analyticsSvc := analyticsservice.New(repos.Analytics)
 		taskSvc.SetExecutorProviderCatalog(pluginsSvc)
-		pluginsSvc.SetDataSources(taskSvc, taskSvc, workflowSvc, agentSettingsController, analyticsservice.New(repos.Analytics), taskSvc, taskSvc, pluginsTaskWriterAdapter{svc: taskSvc, allowsInsecureHTTPFor: pluginsSvc.AllowsInsecureHTTPForProvider})
+		pluginsSvc.SetDataSources(taskSvc, taskSvc, workflowSvc, agentSettingsController, analyticsSvc, taskSvc, taskSvc, pluginsTaskWriterAdapter{svc: taskSvc, allowsInsecureHTTPFor: pluginsSvc.AllowsInsecureHTTPForProvider})
 		pluginsSvc.SetWorkspaceAdminWriter(pluginsWorkspaceAdminAdapter{tasks: taskSvc, workflows: workflowSvc, agents: agentSettingsController})
+		if cfg.Features.UsageHistory {
+			pluginsSvc.SetUsageSource(analyticsSvc)
+		}
 		// Wire the managed agent conversation service for the agent_conversation
 		// Host capability. Wired here (not at boot time in main.go) because the
 		// task service, shared repository, agent settings repository, and
 		// plugin state store are all available at this point. Its runtime
 		// dispatcher is wired later, once the orchestrator exists — see
 		// SetAgentConversationsDispatcher in main.go.
-		agentConversationsSvc = NewAgentConversationService(repos.Task, repos.AgentSettings, pluginsSvc.StateStore(), eventBus)
+		agentConversationsSvc = NewAgentConversationService(repos.Task, repos.AgentSettings, agentRegistry, pluginsSvc.StateStore(), eventBus)
 		agentConversationsSvc.SetTaskDeleter(taskSvc)
 		pluginsSvc.SetAgentConversations(agentConversationsSvc)
 		pluginsSvc.SetManagedAgentConversations(agentConversationsSvc)

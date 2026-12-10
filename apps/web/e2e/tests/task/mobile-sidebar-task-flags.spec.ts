@@ -20,7 +20,7 @@ test("adds a flag from phone task actions and opens its note by touch", async ({
   const tasks = testPage.getByRole("dialog", { name: "Tasks", exact: true });
   const row = tasks.getByTestId("sidebar-task-item").filter({ hasText: title });
   await row.getByRole("button", { name: "Task actions" }).tap();
-  await testPage.getByRole("menuitem", { name: "Add flag" }).tap();
+  await testPage.getByRole("button", { name: "Add flag" }).tap();
   const editor = testPage.getByRole("dialog").filter({ has: testPage.getByRole("textbox") });
   await expect(editor).toHaveAttribute("data-slot", "drawer-content");
   const note = editor.getByRole("textbox");
@@ -35,6 +35,7 @@ test("adds a flag from phone task actions and opens its note by touch", async ({
   await picker.tap();
   const flag = row.getByRole("button", { name: /flag/i });
   await expect(flag).toBeVisible();
+  await waitForFiniteAnimations(tasks);
   const bounds = await flag.boundingBox();
   expect(bounds?.width).toBeGreaterThanOrEqual(44);
   expect(bounds?.height).toBeGreaterThanOrEqual(44);
@@ -48,10 +49,10 @@ test("adds a flag from phone task actions and opens its note by touch", async ({
   await expect(reader).toBeHidden();
   await picker.tap();
   await row.getByRole("button", { name: "Task actions" }).tap();
-  await testPage.getByRole("menuitem", { name: "Change flag", exact: true }).tap();
-  const editFlag = testPage.getByRole("menuitem", { name: "Edit flag", exact: true });
+  await testPage.getByRole("button", { name: "Change flag", exact: true }).tap();
+  const editFlag = testPage.getByRole("button", { name: "Edit flag", exact: true });
   await expect(editFlag).toBeVisible();
-  await waitForFiniteAnimations(editFlag.locator("xpath=ancestor::*[@role='menu'][1]"));
+  await waitForFiniteAnimations(testPage.getByTestId("sidebar-task-action-sheet"));
   expect(Math.round((await editFlag.boundingBox())!.height)).toBeGreaterThanOrEqual(44);
   await editFlag.tap();
   await expect(editor).toHaveAttribute("data-slot", "drawer-content");
@@ -68,10 +69,10 @@ test("adds a flag from phone task actions and opens its note by touch", async ({
   await expect(reader).toBeHidden();
   await picker.tap();
   await row.getByRole("button", { name: "Task actions" }).tap();
-  await testPage.getByRole("menuitem", { name: "Change flag", exact: true }).tap();
-  const removeFlag = testPage.getByRole("menuitem", { name: "Remove flag", exact: true });
+  await testPage.getByRole("button", { name: "Change flag", exact: true }).tap();
+  const removeFlag = testPage.getByRole("button", { name: "Remove flag", exact: true });
   await expect(removeFlag).toBeVisible();
-  await waitForFiniteAnimations(removeFlag.locator("xpath=ancestor::*[@role='menu'][1]"));
+  await waitForFiniteAnimations(testPage.getByTestId("sidebar-task-action-sheet"));
   expect(Math.round((await removeFlag.boundingBox())!.height)).toBeGreaterThanOrEqual(44);
   await writeSidebarFlag(testPage, target.task_id, "", () => removeFlag.tap());
   await expect(editor).toBeHidden();

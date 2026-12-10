@@ -323,6 +323,8 @@ describe("loadBootPayload", () => {
       expect.stringContaining("/api/v1/app-state?path=%2F%3FworkspaceId%3Dws-1"),
       expect.objectContaining({ cache: "no-store", credentials: "include" }),
     );
+    const requestedUrl = new URL(String(fetcher.mock.calls[0]?.[0]));
+    expect(requestedUrl.searchParams.get("view")).toBe("summary");
   });
 });
 

@@ -116,15 +116,17 @@ type CreateProfileRequest struct {
 	CommandPrefix string
 	// ProviderKind / ProviderBaseURL / ProviderAPIKeySecretID configure an
 	// injected OpenAI-compatible provider. Empty ProviderKind = native.
-	ProviderKind            string
-	ProviderBaseURL         string
-	ProviderAPIKeySecretID  string
-	CursorMCPAuthEnabled    *bool
-	CursorPluginsMCPEnabled *bool
-	MCPSelectionMode        *string
-	MCPSelectedServers      *[]string
-	CopilotSelectedPlugins  *[]string
-	Dynamic                 *dto.DynamicAgentProfileDTO
+	ProviderKind                    string
+	ProviderBaseURL                 string
+	ProviderAPIKeyWorkspaceSlotID   string
+	ProviderAPIKeyWorkspaceProvided *bool
+	ProviderAPIKeySecretID          string
+	CursorMCPAuthEnabled            *bool
+	CursorPluginsMCPEnabled         *bool
+	MCPSelectionMode                *string
+	MCPSelectedServers              *[]string
+	CopilotSelectedPlugins          *[]string
+	Dynamic                         *dto.DynamicAgentProfileDTO
 }
 
 // AgentProfileExists reports whether id names a profile. It exists so callers
@@ -177,6 +179,9 @@ func (c *Controller) CreateProfile(ctx context.Context, req CreateProfileRequest
 		return nil, err
 	}
 	if agent.Name == agents.DynamicAgentID {
+		if profileEnvHasWorkspaceSlots(req.EnvVars) || workspaceProviderRequested(req.ProviderAPIKeyWorkspaceSlotID, req.ProviderAPIKeyWorkspaceProvided) {
+			return nil, fmt.Errorf("%w: workspace slots require a concrete profile", ErrInvalidProfileEnvVars)
+		}
 		return c.createDynamicProfile(ctx, agent, displayName, req)
 	}
 	cliFlags := cliFlagsFromDTO(req.CLIFlags)
@@ -211,32 +216,41 @@ func (c *Controller) CreateProfile(ctx context.Context, req CreateProfileRequest
 		return nil, err
 	}
 	profile := &models.AgentProfile{
-		AgentID:                 req.AgentID,
-		Name:                    req.Name,
-		ExecutionGrade:          req.ExecutionGrade,
-		AgentDisplayName:        displayName,
-		Model:                   req.Model,
-		FallbackModel:           strings.TrimSpace(req.FallbackModel),
-		AutoFallback:            req.AutoFallback,
-		RequireExactModel:       req.RequireExactModel,
-		Mode:                    mode,
-		ConfigOptions:           profileconfig.SanitizeConfigOptions(req.ConfigOptions),
-		AllowIndexing:           req.AllowIndexing,
-		AutoApprove:             req.AutoApprove,
-		CLIPassthrough:          req.CLIPassthrough,
-		CursorMCPAuthEnabled:    cursorMCPAuthEnabled(req.CursorMCPAuthEnabled),
-		CursorPluginsMCPEnabled: cursorPluginsMCPEnabled(req.CursorPluginsMCPEnabled),
-		MCPSelectionMode:        mcpSelectionMode,
-		MCPSelectedServers:      mcpSelectedServers,
-		CopilotSelectedPlugins:  copilotPlugins,
-		Enabled:                 true,
-		CLIFlags:                cliFlags,
-		EnvVars:                 envVarsFromDTO(envVars),
-		CommandPrefix:           strings.TrimSpace(req.CommandPrefix),
-		ProviderKind:            req.ProviderKind,
-		ProviderBaseURL:         req.ProviderBaseURL,
-		ProviderAPIKeySecretID:  req.ProviderAPIKeySecretID,
-		UserModified:            true,
+		AgentID:                       req.AgentID,
+		Name:                          req.Name,
+		ExecutionGrade:                req.ExecutionGrade,
+		AgentDisplayName:              displayName,
+		Model:                         req.Model,
+		FallbackModel:                 strings.TrimSpace(req.FallbackModel),
+		AutoFallback:                  req.AutoFallback,
+		RequireExactModel:             req.RequireExactModel,
+		Mode:                          mode,
+		ConfigOptions:                 profileconfig.SanitizeConfigOptions(req.ConfigOptions),
+		AllowIndexing:                 req.AllowIndexing,
+		AutoApprove:                   req.AutoApprove,
+		CLIPassthrough:                req.CLIPassthrough,
+		CursorMCPAuthEnabled:          cursorMCPAuthEnabled(req.CursorMCPAuthEnabled),
+		CursorPluginsMCPEnabled:       cursorPluginsMCPEnabled(req.CursorPluginsMCPEnabled),
+		MCPSelectionMode:              mcpSelectionMode,
+		MCPSelectedServers:            mcpSelectedServers,
+		CopilotSelectedPlugins:        copilotPlugins,
+		Enabled:                       true,
+		CLIFlags:                      cliFlags,
+		EnvVars:                       envVarsFromDTO(envVars),
+		CommandPrefix:                 strings.TrimSpace(req.CommandPrefix),
+		ProviderKind:                  req.ProviderKind,
+		ProviderBaseURL:               req.ProviderBaseURL,
+		ProviderAPIKeySecretID:        req.ProviderAPIKeySecretID,
+		ProviderAPIKeyWorkspaceSlotID: req.ProviderAPIKeyWorkspaceSlotID,
+		UserModified:                  true,
+	}
+	prepared, err := profileenv.PrepareSlots(profile.EnvVars, nil)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrInvalidProfileEnvVars, err)
+	}
+	profile.EnvVars = prepared
+	if err := prepareProviderSlot(profile, nil, req.ProviderAPIKeyWorkspaceProvided, req.ProviderAPIKeyWorkspaceSlotID != ""); err != nil {
+		return nil, err
 	}
 	canonicalizePiThinkingProfile(agent.Name, profile, false)
 	if err := c.normalizeProviderConfig(ctx, profile, agent.Name); err != nil {
@@ -566,26 +580,29 @@ type UpdateProfileRequest struct {
 	// unchanged" — the UI always sends the full desired list on save.
 	CLIFlags *[]dto.CLIFlagDTO
 	// EnvVars replaces the entire list when non-nil.
-	EnvVars *[]dto.ProfileEnvVarDTO
+	EnvVars                       *[]dto.ProfileEnvVarDTO
+	RemovedWorkspaceSecretSlotIDs []string
 	// CommandPrefix replaces the value when non-nil. Nil means "leave
 	// unchanged" — the UI always sends the desired value on save.
 	CommandPrefix *string
 	// Provider* replace their value when non-nil. When any of the three is
 	// non-nil the provider configuration is re-validated and normalized.
-	ProviderKind            *string
-	ProviderBaseURL         *string
-	ProviderAPIKeySecretID  *string
-	CursorMCPAuthEnabled    *bool
-	CursorPluginsMCPEnabled *bool
-	MCPSelectionMode        *string
-	MCPSelectedServers      *[]string
-	CopilotSelectedPlugins  *[]string
-	Dynamic                 *dto.DynamicAgentProfileDTO
-	Force                   bool
+	ProviderKind                    *string
+	ProviderBaseURL                 *string
+	ProviderAPIKeyWorkspaceSlotID   *string
+	ProviderAPIKeyWorkspaceProvided *bool
+	ProviderAPIKeySecretID          *string
+	CursorMCPAuthEnabled            *bool
+	CursorPluginsMCPEnabled         *bool
+	MCPSelectionMode                *string
+	MCPSelectedServers              *[]string
+	CopilotSelectedPlugins          *[]string
+	Dynamic                         *dto.DynamicAgentProfileDTO
+	Force                           bool
 }
 
 func (req UpdateProfileRequest) touchesProvider() bool {
-	return req.ProviderKind != nil || req.ProviderBaseURL != nil || req.ProviderAPIKeySecretID != nil
+	return req.ProviderAPIKeyWorkspaceSlotID != nil || req.ProviderAPIKeyWorkspaceProvided != nil || req.ProviderKind != nil || req.ProviderBaseURL != nil || req.ProviderAPIKeySecretID != nil
 }
 
 func enabledOnlyUpdate(req UpdateProfileRequest) bool {
@@ -612,6 +629,7 @@ func (c *Controller) UpdateProfile(ctx context.Context, req UpdateProfileRequest
 	if err != nil {
 		return nil, ErrAgentProfileNotFound
 	}
+	profile.CaptureCredentialSources()
 	savedModel := profile.Model
 	savedRequireExactModel := profile.RequireExactModel
 	savedEnvVars := append([]models.ProfileEnvVar(nil), profile.EnvVars...)
@@ -641,6 +659,9 @@ func (c *Controller) UpdateProfile(ctx context.Context, req UpdateProfileRequest
 		profile.CopilotSelectedPlugins = selection
 	}
 	isDynamic := profileKind(profile) == dynamicProfileKind
+	if isDynamic && dynamicUpdateHasWorkspaceSlots(req) {
+		return nil, fmt.Errorf("%w: workspace slots require a concrete profile", ErrInvalidProfileEnvVars)
+	}
 	if isDynamic && !c.dynamicAgentRoutingEnabled {
 		return nil, ErrDynamicAgentRoutingDisabled
 	}
@@ -778,10 +799,14 @@ func (c *Controller) UpdateProfile(ctx context.Context, req UpdateProfileRequest
 		if err := validateProfileEnvVarDTOs(*req.EnvVars); err != nil {
 			return nil, err
 		}
-		if err := c.validateGlobalSecretRefs(ctx, *req.EnvVars); err != nil {
+		if err := c.validateGlobalSecretRefs(ctx, *req.EnvVars, savedEnvVars); err != nil {
 			return nil, err
 		}
-		profile.EnvVars = envVarsFromDTO(*req.EnvVars)
+		prepared, err := profileenv.PrepareSlots(envVarsFromDTO(*req.EnvVars), savedEnvVars, req.RemovedWorkspaceSecretSlotIDs...)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", ErrInvalidProfileEnvVars, err)
+		}
+		profile.EnvVars = prepared
 	}
 	if (req.Model != nil || req.RequireExactModel != nil || req.EnvVars != nil) &&
 		isNewClaudeExactModelAliasConflict(
@@ -874,6 +899,8 @@ func (c *Controller) UpdateProfile(ctx context.Context, req UpdateProfileRequest
 func (c *Controller) applyProviderConfigUpdate(
 	ctx context.Context, req UpdateProfileRequest, profile *models.AgentProfile,
 ) error {
+	previous := *profile
+	savedKind, savedURL, savedKey := profile.ProviderKind, profile.ProviderBaseURL, profile.ProviderAPIKeySecretID
 	if req.touchesProvider() {
 		if req.ProviderKind != nil {
 			profile.ProviderKind = *req.ProviderKind
@@ -884,6 +911,12 @@ func (c *Controller) applyProviderConfigUpdate(
 		if req.ProviderAPIKeySecretID != nil {
 			profile.ProviderAPIKeySecretID = *req.ProviderAPIKeySecretID
 		}
+	}
+	if req.ProviderAPIKeyWorkspaceSlotID != nil {
+		profile.ProviderAPIKeyWorkspaceSlotID = *req.ProviderAPIKeyWorkspaceSlotID
+	}
+	if err := prepareProviderSlot(profile, &previous, req.ProviderAPIKeyWorkspaceProvided, req.ProviderAPIKeyWorkspaceSlotID != nil || req.ProviderAPIKeySecretID != nil); err != nil {
+		return err
 	}
 	modelChangedOnProviderProfile := req.Model != nil &&
 		strings.TrimSpace(profile.ProviderKind) == models.ProviderKindOpenAICompatible
@@ -896,7 +929,7 @@ func (c *Controller) applyProviderConfigUpdate(
 	if ag, agErr := c.repo.GetAgent(ctx, profile.AgentID); agErr == nil && ag != nil {
 		agentName = ag.Name
 	}
-	return c.normalizeProviderConfig(ctx, profile, agentName)
+	return c.normalizeProviderConfig(ctx, profile, agentName, savedKind == profile.ProviderKind && savedURL == profile.ProviderBaseURL && savedKey == profile.ProviderAPIKeySecretID && secrets.IsOrgSecretID(savedKey))
 }
 
 // validateRequireExactModelPolicy validates the merged profile policy before
@@ -1068,48 +1101,49 @@ func isRetryableDuplicateErr(err error) bool {
 // last-run timestamp, or consecutive-failure count.
 func duplicateClone(source *models.AgentProfile) *models.AgentProfile {
 	return &models.AgentProfile{
-		AgentID:                    source.AgentID,
-		Name:                       strings.TrimSpace(source.Name) + " Copy",
-		ExecutionGrade:             source.ExecutionGrade,
-		AgentDisplayName:           source.AgentDisplayName,
-		Model:                      source.Model,
-		FallbackModel:              strings.TrimSpace(source.FallbackModel),
-		AutoFallback:               source.AutoFallback,
-		RequireExactModel:          source.RequireExactModel,
-		Mode:                       source.Mode,
-		ConfigOptions:              profileconfig.SanitizeConfigOptions(cloneStringMap(source.ConfigOptions)),
-		AllowIndexing:              source.AllowIndexing,
-		AutoApprove:                source.AutoApprove,
-		CLIPassthrough:             source.CLIPassthrough,
-		CLIFlags:                   cloneCLIFlags(source.CLIFlags),
-		EnvVars:                    cloneEnvVars(source.EnvVars),
-		CommandPrefix:              source.CommandPrefix,
-		ProviderKind:               source.ProviderKind,
-		ProviderBaseURL:            source.ProviderBaseURL,
-		ProviderAPIKeySecretID:     source.ProviderAPIKeySecretID,
-		CursorMCPAuthEnabled:       source.CursorMCPAuthEnabled,
-		CursorPluginsMCPEnabled:    source.CursorPluginsMCPEnabled,
-		MCPSelectionMode:           mcpSelectionModeOrInherit(&source.MCPSelectionMode),
-		MCPSelectedServers:         append([]string{}, source.MCPSelectedServers...),
-		CopilotSelectedPlugins:     append([]string{}, source.CopilotSelectedPlugins...),
-		UserModified:               true,
-		Enabled:                    source.Enabled,
-		WorkspaceID:                source.WorkspaceID,
-		Role:                       source.Role,
-		Icon:                       source.Icon,
-		ReportsTo:                  source.ReportsTo,
-		SkillIDs:                   source.SkillIDs,
-		DesiredSkills:              source.DesiredSkills,
-		MaxConcurrentSessions:      source.MaxConcurrentSessions,
-		CooldownSec:                source.CooldownSec,
-		SkipIdleRuns:               source.SkipIdleRuns,
-		FailureThreshold:           cloneIntPtr(source.FailureThreshold),
-		ExecutorPreference:         source.ExecutorPreference,
-		BudgetMonthlyCents:         source.BudgetMonthlyCents,
-		Settings:                   source.Settings,
-		Permissions:                source.Permissions,
-		DangerouslySkipPermissions: source.DangerouslySkipPermissions,
-		CustomPrompt:               source.CustomPrompt,
+		AgentID:                       source.AgentID,
+		Name:                          strings.TrimSpace(source.Name) + " Copy",
+		ExecutionGrade:                source.ExecutionGrade,
+		AgentDisplayName:              source.AgentDisplayName,
+		Model:                         source.Model,
+		FallbackModel:                 strings.TrimSpace(source.FallbackModel),
+		AutoFallback:                  source.AutoFallback,
+		RequireExactModel:             source.RequireExactModel,
+		Mode:                          source.Mode,
+		ConfigOptions:                 profileconfig.SanitizeConfigOptions(cloneStringMap(source.ConfigOptions)),
+		AllowIndexing:                 source.AllowIndexing,
+		AutoApprove:                   source.AutoApprove,
+		CLIPassthrough:                source.CLIPassthrough,
+		CLIFlags:                      cloneCLIFlags(source.CLIFlags),
+		EnvVars:                       cloneEnvVars(source.EnvVars),
+		CommandPrefix:                 source.CommandPrefix,
+		ProviderKind:                  source.ProviderKind,
+		ProviderBaseURL:               source.ProviderBaseURL,
+		ProviderAPIKeySecretID:        source.ProviderAPIKeySecretID,
+		ProviderAPIKeyWorkspaceSlotID: cloneSlotID(source.ProviderAPIKeyWorkspaceSlotID),
+		CursorMCPAuthEnabled:          source.CursorMCPAuthEnabled,
+		CursorPluginsMCPEnabled:       source.CursorPluginsMCPEnabled,
+		MCPSelectionMode:              mcpSelectionModeOrInherit(&source.MCPSelectionMode),
+		MCPSelectedServers:            append([]string{}, source.MCPSelectedServers...),
+		CopilotSelectedPlugins:        append([]string{}, source.CopilotSelectedPlugins...),
+		UserModified:                  true,
+		Enabled:                       source.Enabled,
+		WorkspaceID:                   source.WorkspaceID,
+		Role:                          source.Role,
+		Icon:                          source.Icon,
+		ReportsTo:                     source.ReportsTo,
+		SkillIDs:                      source.SkillIDs,
+		DesiredSkills:                 source.DesiredSkills,
+		MaxConcurrentSessions:         source.MaxConcurrentSessions,
+		CooldownSec:                   source.CooldownSec,
+		SkipIdleRuns:                  source.SkipIdleRuns,
+		FailureThreshold:              cloneIntPtr(source.FailureThreshold),
+		ExecutorPreference:            source.ExecutorPreference,
+		BudgetMonthlyCents:            source.BudgetMonthlyCents,
+		Settings:                      source.Settings,
+		Permissions:                   source.Permissions,
+		DangerouslySkipPermissions:    source.DangerouslySkipPermissions,
+		CustomPrompt:                  source.CustomPrompt,
 	}
 }
 
@@ -1135,6 +1169,10 @@ func cloneCLIFlags(in []models.CLIFlag) []models.CLIFlag {
 func cloneEnvVars(in []models.ProfileEnvVar) []models.ProfileEnvVar {
 	out := make([]models.ProfileEnvVar, len(in))
 	copy(out, in)
+	for i := range out {
+		out[i].WorkspaceSecretSlotID = cloneSlotID(out[i].WorkspaceSecretSlotID)
+		out[i].WorkspaceProvided = nil
+	}
 	return out
 }
 
@@ -1174,15 +1212,15 @@ func cloneIntPtr(in *int) *int {
 	return &v
 }
 
-func (c *Controller) validateGlobalSecretRefs(ctx context.Context, envVars []dto.ProfileEnvVarDTO) error {
-	if c.secretStore == nil {
-		return nil
-	}
+func (c *Controller) validateGlobalSecretRefs(ctx context.Context, envVars []dto.ProfileEnvVarDTO, previous ...[]models.ProfileEnvVar) error {
 	for i, envVar := range envVars {
-		if strings.TrimSpace(envVar.SecretID) == "" {
+		if strings.TrimSpace(envVar.SecretID) == "" || (c.secretStore == nil && !secrets.IsOrgSecretID(envVar.SecretID)) {
 			continue
 		}
-		if err := secrets.ValidateGlobalReference(ctx, c.secretStore, envVar.SecretID); err != nil {
+		if secrets.IsOrgSecretID(envVar.SecretID) && unchangedOrgEnvReference(previous, envVar.Key, envVar.SecretID) {
+			continue
+		}
+		if err := c.validateProfileSecretReference(ctx, envVar.SecretID); err != nil {
 			return fmt.Errorf("%w: env_vars[%d] secret must be global", ErrInvalidProfileEnvVars, i)
 		}
 	}
@@ -1250,11 +1288,12 @@ func (c *Controller) providerSupported(agentName string) bool {
 // routes a slash-prefixed model to its built-in vendor provider). The secret
 // ref, when set, must resolve to a global secret, and the base URL must then be
 // https or a loopback host so the bearer key is never sent in cleartext.
-func (c *Controller) normalizeProviderConfig(ctx context.Context, p *models.AgentProfile, agentName string) error {
+func (c *Controller) normalizeProviderConfig(ctx context.Context, p *models.AgentProfile, agentName string, preserveOrgReference ...bool) error {
 	if strings.TrimSpace(p.ProviderKind) != models.ProviderKindOpenAICompatible {
 		p.ProviderKind = models.ProviderKindNative
 		p.ProviderBaseURL = ""
 		p.ProviderAPIKeySecretID = ""
+		p.ProviderAPIKeyWorkspaceSlotID = ""
 		return nil
 	}
 	p.ProviderKind = models.ProviderKindOpenAICompatible
@@ -1267,7 +1306,7 @@ func (c *Controller) normalizeProviderConfig(ctx context.Context, p *models.Agen
 	p.ProviderBaseURL = strings.TrimSpace(p.ProviderBaseURL)
 	p.ProviderAPIKeySecretID = strings.TrimSpace(p.ProviderAPIKeySecretID)
 	validateBaseURL := acpprovider.ValidateBaseURL
-	if p.ProviderAPIKeySecretID != "" {
+	if p.ProviderAPIKeySecretID != "" || p.ProviderAPIKeyWorkspaceSlotID != "" {
 		validateBaseURL = acpprovider.ValidateCredentialedBaseURL
 	}
 	if err := validateBaseURL(p.ProviderBaseURL); err != nil {
@@ -1276,8 +1315,8 @@ func (c *Controller) normalizeProviderConfig(ctx context.Context, p *models.Agen
 	if strings.Contains(p.Model, "/") {
 		return fmt.Errorf("%w: model id %q must not contain '/'", ErrInvalidProviderConfig, p.Model)
 	}
-	if p.ProviderAPIKeySecretID != "" && c.secretStore != nil {
-		if err := secrets.ValidateGlobalReference(ctx, c.secretStore, p.ProviderAPIKeySecretID); err != nil {
+	if p.ProviderAPIKeySecretID != "" && c.secretStore != nil && (len(preserveOrgReference) == 0 || !preserveOrgReference[0]) {
+		if err := c.validateProfileSecretReference(ctx, p.ProviderAPIKeySecretID); err != nil {
 			return fmt.Errorf("%w: API key secret must be global", ErrInvalidProviderConfig)
 		}
 	}
@@ -1658,37 +1697,38 @@ func (c *Controller) decorateAgentDTO(ctx context.Context, result *dto.AgentDTO)
 
 func toProfileDTO(profile *models.AgentProfile) dto.AgentProfileDTO {
 	return dto.AgentProfileDTO{
-		ID:                      profile.ID,
-		AgentID:                 profile.AgentID,
-		Kind:                    profileKind(profile),
-		Name:                    profile.Name,
-		AgentDisplayName:        profile.AgentDisplayName,
-		Model:                   profile.Model,
-		FallbackModel:           profile.FallbackModel,
-		AutoFallback:            profile.AutoFallback,
-		RequireExactModel:       profile.RequireExactModel,
-		Mode:                    profile.Mode,
-		ConfigOptions:           profileconfig.SanitizeConfigOptions(profile.ConfigOptions),
-		AllowIndexing:           profile.AllowIndexing,
-		AutoApprove:             profile.AutoApprove,
-		CLIFlags:                cliFlagsToDTO(profile.CLIFlags),
-		EnvVars:                 envVarsToDTO(profile.EnvVars),
-		ExecutionGrade:          profile.ExecutionGrade,
-		CLIPassthrough:          profile.CLIPassthrough,
-		Enabled:                 profile.Enabled,
-		CommandPrefix:           profile.CommandPrefix,
-		ProviderKind:            profile.ProviderKind,
-		ProviderBaseURL:         profile.ProviderBaseURL,
-		ProviderAPIKeySecretID:  profile.ProviderAPIKeySecretID,
-		CursorMCPAuthEnabled:    profile.CursorMCPAuthEnabled,
-		CursorPluginsMCPEnabled: profile.CursorPluginsMCPEnabled,
-		MCPSelectionMode:        mcpSelectionModeOrInherit(&profile.MCPSelectionMode),
-		MCPSelectedServers:      append([]string{}, profile.MCPSelectedServers...),
-		CopilotSelectedPlugins:  append([]string{}, profile.CopilotSelectedPlugins...),
-		UserModified:            profile.UserModified,
-		WorkspaceID:             profile.WorkspaceID,
-		CreatedAt:               profile.CreatedAt,
-		UpdatedAt:               profile.UpdatedAt,
+		ID:                            profile.ID,
+		AgentID:                       profile.AgentID,
+		Kind:                          profileKind(profile),
+		Name:                          profile.Name,
+		AgentDisplayName:              profile.AgentDisplayName,
+		Model:                         profile.Model,
+		FallbackModel:                 profile.FallbackModel,
+		AutoFallback:                  profile.AutoFallback,
+		RequireExactModel:             profile.RequireExactModel,
+		Mode:                          profile.Mode,
+		ConfigOptions:                 profileconfig.SanitizeConfigOptions(profile.ConfigOptions),
+		AllowIndexing:                 profile.AllowIndexing,
+		AutoApprove:                   profile.AutoApprove,
+		CLIFlags:                      cliFlagsToDTO(profile.CLIFlags),
+		EnvVars:                       envVarsToDTO(profile.EnvVars),
+		ExecutionGrade:                profile.ExecutionGrade,
+		CLIPassthrough:                profile.CLIPassthrough,
+		Enabled:                       profile.Enabled,
+		CommandPrefix:                 profile.CommandPrefix,
+		ProviderKind:                  profile.ProviderKind,
+		ProviderBaseURL:               profile.ProviderBaseURL,
+		ProviderAPIKeySecretID:        profile.ProviderAPIKeySecretID,
+		ProviderAPIKeyWorkspaceSlotID: profile.ProviderAPIKeyWorkspaceSlotID,
+		CursorMCPAuthEnabled:          profile.CursorMCPAuthEnabled,
+		CursorPluginsMCPEnabled:       profile.CursorPluginsMCPEnabled,
+		MCPSelectionMode:              mcpSelectionModeOrInherit(&profile.MCPSelectionMode),
+		MCPSelectedServers:            append([]string{}, profile.MCPSelectedServers...),
+		CopilotSelectedPlugins:        append([]string{}, profile.CopilotSelectedPlugins...),
+		UserModified:                  profile.UserModified,
+		WorkspaceID:                   profile.WorkspaceID,
+		CreatedAt:                     profile.CreatedAt,
+		UpdatedAt:                     profile.UpdatedAt,
 	}
 }
 
@@ -1740,7 +1780,7 @@ func envVarsToDTO(in []models.ProfileEnvVar) []dto.ProfileEnvVarDTO {
 	}
 	out := make([]dto.ProfileEnvVarDTO, len(in))
 	for i, ev := range in {
-		out[i] = dto.ProfileEnvVarDTO{Key: ev.Key, Value: ev.Value, SecretID: ev.SecretID}
+		out[i] = dto.ProfileEnvVarDTO{Key: ev.Key, Value: ev.Value, SecretID: ev.SecretID, WorkspaceSecretSlotID: ev.WorkspaceSecretSlotID}
 	}
 	return out
 }
@@ -1752,9 +1792,10 @@ func envVarsFromDTO(in []dto.ProfileEnvVarDTO) []models.ProfileEnvVar {
 			continue
 		}
 		out = append(out, models.ProfileEnvVar{
-			Key:      strings.TrimSpace(ev.Key),
-			Value:    ev.Value,
-			SecretID: ev.SecretID,
+			Key:               strings.TrimSpace(ev.Key),
+			Value:             ev.Value,
+			SecretID:          ev.SecretID,
+			WorkspaceProvided: ev.WorkspaceProvided, WorkspaceSecretSlotID: ev.WorkspaceSecretSlotID,
 		})
 	}
 	return out
@@ -1767,7 +1808,7 @@ const (
 func validateProfileEnvVarDTOs(in []dto.ProfileEnvVarDTO) error {
 	entries := make([]models.ProfileEnvVar, len(in))
 	for i, ev := range in {
-		entries[i] = models.ProfileEnvVar{Key: ev.Key, Value: ev.Value, SecretID: ev.SecretID}
+		entries[i] = models.ProfileEnvVar{Key: ev.Key, Value: ev.Value, SecretID: ev.SecretID, WorkspaceProvided: ev.WorkspaceProvided, WorkspaceSecretSlotID: ev.WorkspaceSecretSlotID}
 	}
 	if err := profileenv.Validate(entries); err != nil {
 		return fmt.Errorf("%w: %v", ErrInvalidProfileEnvVars, err)

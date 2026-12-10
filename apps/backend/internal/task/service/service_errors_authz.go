@@ -26,6 +26,10 @@ func IsForbidden(err error) bool { return errors.Is(err, ErrForbidden) }
 // reach lookup rather than a settled authorization decision.
 var errAccessLookupFailed = errors.New("workspace access lookup failed")
 
+// ErrWorkspaceAccessLookupUnavailable identifies a membership or unit lookup
+// failure while building a caller-scoped workspace projection.
+var ErrWorkspaceAccessLookupUnavailable = errAccessLookupFailed
+
 // accessDenial is the fail-closed not-found error for an unreadable resource. It
 // reads exactly as notFound; when lookupErr is set it also matches
 // errAccessLookupFailed, so a caller that must not settle on an interrupted

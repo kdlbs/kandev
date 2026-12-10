@@ -302,6 +302,13 @@ export function normalizeAgentProfile(raw: unknown): AgentProfile {
       "providerApiKeySecretId",
       "provider_api_key_secret_id",
     ),
+    providerApiKeyWorkspaceSlotId: pickOptionalString(
+      profile,
+      "providerApiKeyWorkspaceSlotId",
+      "provider_api_key_workspace_slot_id",
+    ),
+    providerApiKeyWorkspaceProvided: (profile.providerApiKeyWorkspaceProvided ??
+      profile.provider_api_key_workspace_provided) as boolean | undefined,
     providerSupported: pickBool(profile, "providerSupported", "provider_supported"),
     envVars: pickEnvVars(profile),
     cliPassthrough: pickBool(profile, "cliPassthrough", "cli_passthrough"),
@@ -357,6 +364,26 @@ function setPayloadField<K extends keyof AgentProfilePayload>(
   }
 }
 
+function setProviderPayloadFields(
+  payload: Partial<AgentProfilePayload>,
+  profile: Partial<AgentProfile>,
+) {
+  setPayloadField(payload, "provider_kind", profile.providerKind);
+  setPayloadField(payload, "provider_base_url", profile.providerBaseUrl);
+  setPayloadField(payload, "provider_api_key_secret_id", profile.providerApiKeySecretId);
+  setPayloadField(
+    payload,
+    "provider_api_key_workspace_slot_id",
+    profile.providerApiKeyWorkspaceSlotId,
+  );
+  setPayloadField(
+    payload,
+    "provider_api_key_workspace_provided",
+    profile.providerApiKeyWorkspaceProvided ??
+      (profile.providerApiKeyWorkspaceSlotId ? true : undefined),
+  );
+}
+
 /**
  * Inverse of `normalizeAgentProfile` — convert the canonical shape back to
  * a snake_case wire payload for `POST/PATCH` to the kanban endpoints.
@@ -380,10 +407,14 @@ export function toAgentProfilePayload(
   setPayloadField(payload, "auto_approve", profile.autoApprove);
   setPayloadField(payload, "cli_flags", profile.cliFlags);
   setPayloadField(payload, "command_prefix", profile.commandPrefix);
-  setPayloadField(payload, "provider_kind", profile.providerKind);
-  setPayloadField(payload, "provider_base_url", profile.providerBaseUrl);
-  setPayloadField(payload, "provider_api_key_secret_id", profile.providerApiKeySecretId);
-  setPayloadField(payload, "env_vars", profile.envVars);
+  setProviderPayloadFields(payload, profile);
+  setPayloadField(
+    payload,
+    "env_vars",
+    profile.envVars?.map((value) =>
+      value.workspace_secret_slot_id ? { ...value, workspace_provided: true } : value,
+    ),
+  );
   setPayloadField(payload, "cli_passthrough", profile.cliPassthrough);
   setPayloadField(payload, "cursor_mcp_auth_enabled", profile.cursorMcpAuthEnabled);
   setPayloadField(payload, "cursor_plugins_mcp_enabled", profile.cursorPluginsMcpEnabled);

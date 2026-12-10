@@ -16,8 +16,10 @@ import type {
   PluginActionGroupProps as PublicPluginActionGroupProps,
   PluginActionProps as PublicPluginActionProps,
   PluginNavSection as PublicPluginNavSection,
+  PluginPersonalSettingsSlotProps as PublicPluginPersonalSettingsSlotProps,
   PluginRegistry as PublicPluginRegistry,
   PluginSessionMessagesQuery as PublicPluginSessionMessagesQuery,
+  PluginSettingsRowProps as PublicPluginSettingsRowProps,
   PluginSessionMessagesState as PublicPluginSessionMessagesState,
   PluginSessionTurnsState as PublicPluginSessionTurnsState,
   PluginTaskPanelContext as PublicPluginTaskPanelContext,
@@ -45,7 +47,10 @@ import type {
   PluginActionGroupProps,
   PluginActionProps,
   PluginNavSection,
+  PluginPersonalSettingsSlotProps,
   PluginRegistry,
+  PluginSettingsRowProps,
+  NavItem,
   PluginSessionMessagesQuery,
   PluginSessionMessagesState,
   PluginSessionTurnsState,
@@ -151,6 +156,17 @@ const legacyTaskPanelRegistration: PublicTaskPanelRegistration = {
   id: "legacy",
   title: "Legacy",
   Component: () => null,
+};
+
+const legacyNavItem: Parameters<PublicPluginRegistry["registerNavItem"]>[0] = {
+  id: "legacy",
+  label: "Legacy",
+  path: "/legacy",
+};
+const linkedNavItem: Parameters<PublicPluginRegistry["registerNavItem"]>[0] = {
+  ...legacyNavItem,
+  section: "integrations",
+  integrationId: "legacy-integration",
 };
 
 function publicHostContract(value: PluginHostApi): PublicPluginHostApi {
@@ -262,6 +278,19 @@ describe("public plugin SDK", () => {
   });
 });
 
+describe("plugin nav item SDK contract", () => {
+  it("accepts an optional integration link on a nav item", () => {
+    const navItemIsCanonical: SameType<
+      NavItem,
+      Parameters<PublicPluginRegistry["registerNavItem"]>[0]
+    > = true;
+    const linkedNavItemIsHostNavItem: NavItem = linkedNavItem;
+    expect(navItemIsCanonical).toBe(true);
+    expect(linkedNavItemIsHostNavItem.integrationId).toBe("legacy-integration");
+    expect(legacyNavItem.integrationId).toBeUndefined();
+  });
+});
+
 describe("task creation completion SDK contract", () => {
   it("publishes generic, matching host and plugin callback types", () => {
     const composerSlotPropsAreCanonical: SameType<
@@ -313,6 +342,38 @@ describe("task menu submenu SDK contract", () => {
     // optional `items` field.
     expect(flatOnlyTaskMenuAction.run).toBeTypeOf("function");
     expect(submenuTaskMenuAction.items).toBeTypeOf("function");
+  });
+});
+
+describe("plugin settings SDK contract", () => {
+  it("publishes the host SettingsRow and personal-settings slot contracts", () => {
+    const rowPropsAreCanonical: SameType<PluginSettingsRowProps, PublicPluginSettingsRowProps> =
+      true;
+    const personalPropsAreCanonical: SameType<
+      PluginPersonalSettingsSlotProps,
+      PublicPluginPersonalSettingsSlotProps
+    > = true;
+    const rowConsumerProps: PublicPluginSettingsRowProps = {
+      label: "Setting",
+      description: "Explanation",
+      control: null,
+      controlId: "setting-control",
+      touchTarget: "switch",
+    };
+    const personalConsumerProps: PublicPluginPersonalSettingsSlotProps = {
+      pluginId: "example",
+      status: "active",
+      isAdministrator: false,
+      shortcutLink: (bindingId) => ({
+        href: `/settings/plugins/example#${bindingId}`,
+        onClick: () => {},
+      }),
+    };
+
+    expect(rowPropsAreCanonical).toBe(true);
+    expect(personalPropsAreCanonical).toBe(true);
+    expect(rowConsumerProps.controlId).toBe("setting-control");
+    expect(personalConsumerProps.shortcutLink("toggle")?.href).toContain("toggle");
   });
 });
 
