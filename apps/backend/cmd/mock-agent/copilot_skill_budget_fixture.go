@@ -47,8 +47,8 @@ func copilotSkillBudgetSubscriptionRequested(caps acp.ClientCapabilities) bool {
 	return false
 }
 
-// handleCopilotSkillBudgetFixture completes the setup prompt without assistant
-// text, then emits an idle repeat and a changed report after the turn closes.
+// handleCopilotSkillBudgetFixture emits a setup reply to anchor the warning's
+// transcript position, then waits for the test to release the idle reports.
 func (a *mockAgent) handleCopilotSkillBudgetFixture(
 	ctx context.Context,
 	sessionID acp.SessionId,
@@ -61,6 +61,12 @@ func (a *mockAgent) handleCopilotSkillBudgetFixture(
 		return acp.PromptResponse{}, nil, false
 	}
 	traceACP("copilot_skill_budget_setup", string(sessionID), nil)
+	if err := a.conn.SessionUpdate(ctx, acp.SessionNotification{
+		SessionId: sessionID,
+		Update:    acp.UpdateAgentMessageText("Copilot skill budget fixture ready."),
+	}); err != nil {
+		return acp.PromptResponse{}, err, true
+	}
 	// The prompt context is canceled when this handler returns; the idle pairs
 	// intentionally arrive after the setup turn closes.
 	go a.emitCopilotSkillBudgetIdlePairs(context.Background(), sessionID)

@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import type { ApiClient } from "../../helpers/api-client";
 import type { BackendContext } from "../../fixtures/backend";
 import type { SeedData } from "../../fixtures/test-base";
@@ -192,6 +192,15 @@ export async function expectNoCopilotSkillBudgetEchoes(
 ): Promise<void> {
   const { messages } = await apiClient.listSessionMessages(sessionId);
   expect(messages.some((message) => message.content.includes("Warning: "))).toBe(false);
+}
+
+export async function expectCopilotSkillBudgetWarningBeforeSetupReply(
+  chat: Locator,
+): Promise<void> {
+  const setupReply = "Copilot skill budget fixture ready.";
+  const warning = chat.getByTestId("copilot-skill-budget-warning");
+  const reply = chat.getByText(setupReply, { exact: true });
+  await expect(warning.or(reply)).toHaveText([/Copilot skill prompt budget warning/, setupReply]);
 }
 
 export async function skillBudgetWarningContrast(page: Page): Promise<number> {

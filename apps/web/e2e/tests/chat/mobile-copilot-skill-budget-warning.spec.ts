@@ -1,6 +1,7 @@
 import { test, expect } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
 import {
+  expectCopilotSkillBudgetWarningBeforeSetupReply,
   expectNoCopilotSkillBudgetEchoes,
   markCopilotSkillBudgetSessionRead,
   seedCopilotSkillBudgetTask,
@@ -27,24 +28,20 @@ test.describe("Copilot skill budget warning on mobile", () => {
       const session = new SessionPage(testPage);
       await session.waitForLoad();
       await session.waitForChatIdle({ timeout: 45_000 });
-      await markCopilotSkillBudgetSessionRead(apiClient, fixture.sessionId);
       await waitForCopilotSkillBudgetStartup(apiClient, fixture.tracePath, fixture);
       const warning = testPage.getByTestId("copilot-skill-budget-warning");
       await expect(warning).toBeVisible();
-      await expect(warning).toContainText("Copilot skill prompt budget warning");
       await expect(warning).toContainText("100-character");
-      const startupBox = await warning.boundingBox();
+      await expectCopilotSkillBudgetWarningBeforeSetupReply(session.activeChat());
+      await markCopilotSkillBudgetSessionRead(apiClient, fixture.sessionId);
 
       signalCopilotSkillBudgetIdle(fixture);
       await waitForCopilotSkillBudgetDelivery(apiClient, fixture.tracePath, fixture);
       await expect(warning).toContainText("450-character");
-      const updatedBox = await warning.boundingBox();
-      expect(startupBox).toBeTruthy();
-      expect(updatedBox).toBeTruthy();
-      expect(Math.abs(updatedBox!.y - startupBox!.y)).toBeLessThanOrEqual(2);
+      await expectCopilotSkillBudgetWarningBeforeSetupReply(session.activeChat());
       await expectNoCopilotSkillBudgetEchoes(apiClient, fixture.sessionId);
 
-      const statusBox = updatedBox;
+      const statusBox = await warning.boundingBox();
       const chatBox = await session.chat.boundingBox();
       expect(statusBox).toBeTruthy();
       expect(chatBox).toBeTruthy();
@@ -80,10 +77,8 @@ test.describe("Copilot skill budget warning on mobile", () => {
 
       await testPage.reload();
       await session.waitForLoad();
-      await expect(testPage.getByTestId("copilot-skill-budget-warning")).toHaveCount(1);
-      await expect(testPage.getByTestId("copilot-skill-budget-warning")).toContainText(
-        "450-character",
-      );
+      await expect(warning).toContainText("450-character");
+      await expectCopilotSkillBudgetWarningBeforeSetupReply(session.activeChat());
       await expect(await session.composerReady()).toBeVisible();
 
       await session.sendMessageViaButton("Continue after the warning");
@@ -91,7 +86,7 @@ test.describe("Copilot skill budget warning on mobile", () => {
       await expect(session.chat).toContainText(
         'I\'ve completed the analysis of your request: "Continue after the warning"',
       );
-      await expect(testPage.getByTestId("copilot-skill-budget-warning")).toHaveCount(1);
+      await expect(warning).toHaveCount(1);
       await expectNoCopilotSkillBudgetEchoes(apiClient, fixture.sessionId);
     } finally {
       await fixture?.dispose();

@@ -2,6 +2,7 @@ import { test, expect } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
 import { taskUnreadSessionIds } from "../../helpers/unread-divider";
 import {
+  expectCopilotSkillBudgetWarningBeforeSetupReply,
   expectNoCopilotSkillBudgetEchoes,
   markCopilotSkillBudgetSessionRead,
   seedCopilotSkillBudgetTask,
@@ -27,6 +28,12 @@ test.describe("Copilot skill budget warning", () => {
       const session = new SessionPage(testPage);
       await session.waitForLoad();
       await session.waitForChatIdle({ timeout: 45_000 });
+      await waitForCopilotSkillBudgetStartup(apiClient, fixture.tracePath, fixture);
+      const warning = testPage.getByTestId("copilot-skill-budget-warning");
+      await expect(warning).toBeVisible();
+      await expect(warning).toContainText("100-character");
+      await expectCopilotSkillBudgetWarningBeforeSetupReply(session.activeChat());
+
       await markCopilotSkillBudgetSessionRead(apiClient, fixture.sessionId);
       await expect
         .poll(() => taskUnreadSessionIds(apiClient, seedData.workspaceId, fixture!.taskId), {
@@ -35,22 +42,10 @@ test.describe("Copilot skill budget warning", () => {
         })
         .toEqual([]);
 
-      await waitForCopilotSkillBudgetStartup(apiClient, fixture.tracePath, fixture);
-      const warning = testPage.getByTestId("copilot-skill-budget-warning");
-      await expect(warning).toBeVisible();
-      await expect(warning).toContainText("Copilot skill prompt budget warning");
-      await expect(warning).toContainText("100-character");
-      await expect(warning).toHaveCount(1);
-      const startupBox = await warning.boundingBox();
-
       signalCopilotSkillBudgetIdle(fixture);
       await waitForCopilotSkillBudgetDelivery(apiClient, fixture.tracePath, fixture);
       await expect(warning).toContainText("450-character");
-      await expect(warning).toHaveCount(1);
-      const updatedBox = await warning.boundingBox();
-      expect(startupBox).toBeTruthy();
-      expect(updatedBox).toBeTruthy();
-      expect(Math.abs(updatedBox!.y - startupBox!.y)).toBeLessThanOrEqual(2);
+      await expectCopilotSkillBudgetWarningBeforeSetupReply(session.activeChat());
       await expectNoCopilotSkillBudgetEchoes(apiClient, fixture.sessionId);
       // The setup prompt creates one turn. Startup and idle warnings must not add another.
       expect((await apiClient.listSessionTurns(fixture.sessionId)).turns).toHaveLength(1);
@@ -60,9 +55,8 @@ test.describe("Copilot skill budget warning", () => {
 
       await testPage.reload();
       await session.waitForLoad();
-      const reloaded = testPage.getByTestId("copilot-skill-budget-warning");
-      await expect(reloaded).toHaveCount(1);
-      await expect(reloaded).toContainText("450-character");
+      await expect(warning).toContainText("450-character");
+      await expectCopilotSkillBudgetWarningBeforeSetupReply(session.activeChat());
 
       await session.sendMessage("Continue after the skill budget warning");
       await session.waitForChatIdle({ timeout: 45_000 });
@@ -71,7 +65,7 @@ test.describe("Copilot skill budget warning", () => {
       await expect(session.chat).toContainText(
         'I\'ve completed the analysis of your request: "Continue after the skill budget warning"',
       );
-      await expect(testPage.getByTestId("copilot-skill-budget-warning")).toHaveCount(1);
+      await expect(warning).toHaveCount(1);
       await expectNoCopilotSkillBudgetEchoes(apiClient, fixture.sessionId);
     } finally {
       await fixture?.dispose();

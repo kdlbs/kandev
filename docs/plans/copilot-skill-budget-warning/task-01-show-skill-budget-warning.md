@@ -96,7 +96,8 @@ for the before view and the comparison against `009.1` through `009.5`.
    Test the DTO, subscription, and state merges against a stale hydration response.
 5. Replay the raw pair in the existing mock ACP writer. The startup pair goes
    before the new-session response. Synchronize the idle fixture with completion
-   of the setup turn. Assert one row, one setup turn, updated details, and one
+   of the setup turn. Assert one warning row before the setup reply at startup,
+   after the idle update, and after reload. Assert one setup turn and one
    additional turn after a later real prompt.
 
 ## Lifecycle evidence
@@ -213,10 +214,9 @@ projection before wiring the session view and running the browser tests.
   `tests/chat/copilot-skill-budget-warning.spec.ts` and
   `tests/chat/mobile-copilot-skill-budget-warning.spec.ts`. The tests assert the
   startup snapshot before releasing the idle reports through a fixture signal.
-  The desktop test confirmed one row at its first position, zero warning-only
-  turns, no unread markers, no assistant echoes, reload persistence, and a
-  normal later reply. The phone test confirmed containment, wrapping, 4.5:1
-  contrast in both themes, reload persistence, and the composer.
+  The desktop test confirmed zero warning-only turns, unread markers, or
+  assistant echoes. The phone test confirmed containment, wrapping, 4.5:1
+  contrast in both themes, and the composer.
 - Review remediation: warning projection rechecks the session incarnation and
   active execution under its write locks, and a delayed superseded receipt is
   projected without changing the session. The rollback test now fails after the
@@ -232,3 +232,16 @@ projection before wiring the session view and running the browser tests.
   marked for retention, so it can retire without a session warning value. The
   stale readiness merge normalizes an absent warning revision as zero, and the
   blocked-worker regression proves the drain ordering.
+- PR fixup: both Copilot specs check transcript order against the setup reply.
+  The queue-capacity specs wait for the computed yellow background. All six
+  scenarios passed with retries disabled.
+
+```bash
+cd apps
+pnpm --filter @kandev/web run e2e:run --host --project chromium -- \
+  --project mobile-chrome --retries=0 \
+  tests/chat/copilot-skill-budget-warning.spec.ts \
+  tests/chat/mobile-copilot-skill-budget-warning.spec.ts \
+  tests/session/message-turn-capacity.spec.ts \
+  tests/session/mobile-message-turn-capacity.spec.ts
+```

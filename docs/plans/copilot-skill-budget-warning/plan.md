@@ -162,7 +162,8 @@ tests, typecheck, localization check and parity, Oxlint, specification catalog
 and linter, and public-doc validation pass. Playwright passed on desktop and
 phone, including the startup pair, two idle reports with changed details, zero
 warning-only turns or unread markers, reload persistence, readable wrapping and
-contrast, and a normal later reply.
+contrast, and a normal later reply. The ordering check uses the setup reply as
+the transcript anchor before and after the warning changes and after reload.
 
 ## Risks
 
