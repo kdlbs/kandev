@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { StateProvider } from "@/components/state-provider";
+import { defaultFeatureFlags } from "@/lib/state/slices/features/types";
 import {
   parseOverviewCounts,
   parseOverviewWaitingTasks,
@@ -50,9 +51,11 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-const renderOverview = () =>
+const TOTAL_ID = "workspace-overview-total";
+
+const renderOverview = (needsYouInbox = false) =>
   render(
-    <StateProvider>
+    <StateProvider initialState={{ features: { ...defaultFeatureFlags, needsYouInbox } }}>
       <WorkspaceOverview />
     </StateProvider>,
   );
@@ -66,9 +69,19 @@ it("totals ready rows and links each waiting task with its recorded reason", asy
   );
   expect(within(alpha).getByText("1 task waiting for a WIP slot")).toBeTruthy();
   expect(within(alpha).getByText("6 more")).toBeTruthy();
-  expect(screen.getByTestId("workspace-overview-total").textContent).toContain("2");
+  expect(screen.getByTestId(TOTAL_ID).textContent).toContain("2");
   expect(screen.queryByTestId("workspace-overview-partial")).toBeNull();
   expect(api.counts).toHaveBeenCalledTimes(1);
+});
+
+it("links the waiting total to the inbox only when the Needs-you Inbox is enabled", async () => {
+  renderOverview();
+  const total = await screen.findByTestId(TOTAL_ID);
+  expect(within(total).getByText("Tasks waiting for input").closest("a")).toBeNull();
+  cleanup();
+  renderOverview(true);
+  const linked = await screen.findByTestId(TOTAL_ID);
+  expect(within(linked).getByRole("link").getAttribute("href")).toBe("/needs-you-inbox");
 });
 
 it("marks totals Partial and keeps other rows when a workspace read fails", async () => {
@@ -91,7 +104,7 @@ it("marks totals Partial and keeps other rows when a workspace read fails", asyn
 it("shows Partial and Unknown without rows when the count read fails, and retries on refresh", async () => {
   api.counts.mockRejectedValueOnce(new Error("503"));
   renderOverview();
-  const total = await screen.findByTestId("workspace-overview-total");
+  const total = await screen.findByTestId(TOTAL_ID);
   expect(total.textContent).toContain("Unknown");
   expect(screen.getByTestId("workspace-overview-partial")).toBeTruthy();
   expect(screen.queryByTestId("workspace-overview-row-alpha")).toBeNull();

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import Link from "@/components/routing/app-link";
 import { AppNavSheet } from "@/components/navigation/app-nav-sheet";
+import { useFeature } from "@/hooks/domains/features/use-feature";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import {
   useWorkspaceOverview,
@@ -14,7 +15,8 @@ import { formatNumber } from "@/lib/i18n/formats";
 import { linkToTask, linkToTasks } from "@/lib/links";
 import { NEEDS_YOU_INBOX_HREF } from "@/lib/navigation/needs-you-inbox-destination";
 
-const linkClass = "inline-flex items-center underline-offset-4 hover:underline max-md:min-h-11";
+const linkClass =
+  "inline-flex cursor-pointer items-center underline-offset-4 hover:underline max-md:min-h-11";
 
 export function WorkspaceOverview() {
   const { t } = useTranslation();
@@ -79,15 +81,22 @@ function OverviewBody({ overview }: { overview: WorkspaceOverviewState }) {
 
 function OverviewTotal({ total, partial }: { total: number | null; partial: boolean }) {
   const { t } = useTranslation();
+  // The inbox route only exists when the Needs-you Inbox flag is on.
+  const inboxEnabled = useFeature("needsYouInbox");
+  const label = t("sidebar:workspaceOverview.waitingInput");
   return (
     <div
       className="flex flex-wrap items-center gap-2 text-sm"
       role="status"
       data-testid="workspace-overview-total"
     >
-      <Link className={linkClass} href={NEEDS_YOU_INBOX_HREF}>
-        {t("sidebar:workspaceOverview.waitingInput")}
-      </Link>
+      {inboxEnabled ? (
+        <Link className={linkClass} href={NEEDS_YOU_INBOX_HREF}>
+          {label}
+        </Link>
+      ) : (
+        <span>{label}</span>
+      )}
       <span className="font-medium tabular-nums">
         {total === null ? t("common:unknown") : formatNumber(total)}
       </span>

@@ -85,8 +85,9 @@ unavailable. Cancellation of the HTTP request stops the read.
 
 The Workspace overview picker in #5682 consumes this response with one request
 per refresh. It totals ready rows. If no row is ready, it shows Unknown. It shows
-Partial for an incomplete overview. If access resolution fails, it shows Partial
-and Unknown without workspace rows. The account scope and request revision guard
+Partial for an incomplete overview. The total links to the Needs-you Inbox only
+when `features.needsYouInbox` is on; otherwise it is plain text. If access
+resolution fails, it shows Partial and Unknown without workspace rows. The account scope and request revision guard
 publication so that older responses cannot replace a newer visible set.
 
 The existing picker entry stays the same on desktop and phone. On phone, the

@@ -87,6 +87,7 @@ PR verifies UI-02 with counts and reasons applied to the same visible rows.
 
 - [x] [Task 01: Expose batched counts in the task service](task-01-task-owned-counts.md)
 - [x] [Task 02: Narrow #4628 to read APIs](task-02-split-control-ui.md)
+- [x] [Task 03: Show Workspace overview from the workspace picker](task-03-picker-overview.md)
 
 ## Tests
 
