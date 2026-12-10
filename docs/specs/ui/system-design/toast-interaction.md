@@ -24,11 +24,8 @@ pointers. Only the buttons and action links receive pointer events in an
 interactive viewport stack.
 
 The Dismiss button calls `dismissToast(id)`. The provider continues to run
-the timers and action handlers. `ToastStack` renders the same controls in
-either location.
-
-Toast controls stop Enter from reaching dialog-level key handlers while
-leaving the browser's native button and link activation intact.
+the timers and action handlers. Each toast stays mounted in its page stack
+for its full visible lifetime.
 
 `ToastProvider` queues announcements in creation and update order. It clears
 the current live-region text before restoring each notice so repeated messages
@@ -41,59 +38,56 @@ placement. Visual toast containers do not have live-region semantics.
 
 ## Modal placement and focus
 
-Add one optional `ModalToastOutlet` that the shared Dialog, AlertDialog,
-Sheet and Drawer use in modal mode. Use the primitive's existing mount and
-unmount lifecycle to register and remove its outlet in `ToastProvider`.
-When the first outlet registers, capture the IDs of the committed viewport
-toasts. Keep those IDs in the viewport until the last outlet unregisters.
-Updates to a captured ID keep it in the viewport stacks. Use that set across
-nested outlets. Filter the provider's toast list by ID so each toast renders
-in one place. The last mounted outlet shows notices added during the modal
-sequence. When the last outlet unregisters, clear the captured set. All
-remaining notices use the normal viewport stacks again. The provider keeps
-the same notice state and timers across these transitions.
-
-Keep the viewport stacks mounted at their existing top and bottom offsets.
-While a modal is active, put the viewport stacks below the shared modal
-backdrop and make the stack root inert. The backdrop dims the stack and
-modal content can cover it. The first outlet registration and last outlet
-cleanup change the layer and input state together. Keep the viewport stacks
-and their controls outside the modal scroll region. The active outlet still
-owns the live region for announcements from either placement.
-
-The outlet renders inside the modal's React tree. The existing focus scope
-includes the toast controls, and the modal treats a pointer press there as an
-inside interaction. Dismiss is a regular `type="button"`. Enter activates
-the focused toast control. Preserve polite announcements.
+Keep the existing modal registration in the shared Dialog, AlertDialog, Sheet
+and Drawer. The last registered modal owns the polite announcement region.
+When it closes, the next active modal owns that region. When the last modal
+closes, the provider owns it again. The outlet renders only screen-reader
+text. It has no visual row, scroll region, or controls. Nonmodal primitives
+leave announcement ownership with the current scope.
 [Radix Dialog](https://www.radix-ui.com/primitives/docs/components/dialog)
 
-### Modal layout
+Render every toast in the shared viewport stacks. Remove the captured
+viewport IDs, the outlet content field, and the visual modal stack. No toast
+producer chooses between the page and a modal. Anchor default placement 16
+CSS pixels from the left edge and 16 CSS pixels above the status bar. The
+existing explicit top placement stays at the top right. Use the existing
+width constraint and the corresponding edge for the entrance.
 
-In ordinary modals, the outlet occupies a row after dialog content and actions.
-It spans the available columns and collapses when empty. Limit its height and
-scroll its own contents on overflow. Keep the modal's persistent actions
-outside that scroll region. On desktop and phone, background toasts use no
-space in the modal, even when the modal fills the viewport.
-[Growing dialog content](dialog-content-containment.md)
+While a modal is active, put the page stacks below its backdrop and set the
+stack root to inert. Leave the same root in place when the last modal closes.
+The modal may cover any part of the toast, including the whole toast on a
+phone. A toast that remains after the last close accepts input again. Timers
+continue to run while the modal is open.
 
-Question image review supplies its outlet after `ReviewHeader` and before the
-stage and form. The same content and action markup serves both layouts. On
-desktop, align the region to the right under the header. On phones, place it
-in an inset, single-column row below the header. The review viewport already
-applies top and bottom safe-area insets. The mobile menu sheet provides the
-precedent for an inset section with bounded scrolling. The toast region has
-its own scroll only when the stack exceeds its available height. The answer
-form retains its existing scroll region. Let the phone stage wrapper shrink
-while toasts are present so the answer form and bottom controls fit. The
-Pixel 5 layout probe used a height cap of `min(11rem, 22dvh)`.
+### Form feedback and mobile layout
+
+The modal controls its own focus and scroll regions. Question image review
+uses the shared announcer in the dialog and keeps its existing image stage,
+answer form, and action bar. The phone Tasks drawer keeps its New action and
+list scroll. Neither modal allocates space to toasts.
+
+Use the form's existing inline error pattern when an open dialog contains an
+input the user must correct. Start Task displays localized validation feedback
+beside its attachment chips when it rejects an attachment. Use the same
+placement on desktop and phone and keep the prompt and ready files intact.
+Clear an attachment validation message when the user removes a file or
+chooses files again.
+Show a recoverable create or save failure through the form's error state if
+the dialog stays open. Use the same error reporter for repository preflight
+and native creation retry. An explicit rejection can explain the retry
+failure while the original receipt remains uncertain. Reuse existing error
+copy and report each failure once. Check the dialog owner before setting
+inline feedback. A failure from a closed or replaced owner uses the page
+stack so a later dialog cannot inherit the message. Keep application-wide
+status and outcomes in the page stack.
 [Question image review design](../../tasks/system-design/question-image-review.md)
 
 ## Requirement mapping
 
-| Criteria                                 | Design section                                              | Evidence                                                                                                        |
-| ---------------------------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `AC-UI-TOAST-INTERACTION-001.1`, `001.2` | [Toast controls and lifetime](#toast-controls-and-lifetime) | Provider dismissal and action tests. Browser keyboard and phone target measurements.                            |
-| `AC-UI-TOAST-INTERACTION-001.3`          | [Modal layout](#modal-layout)                               | Two real update notices during image review on desktop and phone. Compare rendered bounds with review controls. |
-| `AC-UI-TOAST-INTERACTION-001.4`          | [Modal placement and focus](#modal-placement-and-focus)     | Nested real primitives, active focus, one instance per toast, and one persistent polite live region.            |
-| `AC-UI-TOAST-INTERACTION-001.5`          | [Toast controls and lifetime](#toast-controls-and-lifetime) | Provider lifetime tests with a fake clock.                                                                      |
-| `AC-UI-TOAST-INTERACTION-001.6`          | [Modal placement and focus](#modal-placement-and-focus)     | Compare the pending archive toast's viewport bounds before and during desktop and phone modals.                |
+| Criteria | Evidence |
+| --- | --- |
+| `001.1`, `001.2` | Dismiss and action provider tests. After closing image review, verify keyboard activation and phone target size. |
+| `001.3` | Inject two update notices during desktop and phone image review. Verify both remain on the page and the review controls and form stay usable. |
+| `001.4`, `001.5` | Provider tests for nested modal registration, live-region ownership, stable toast identity, and expiration with a fake clock. |
+| `001.6`, `001.7` | Hold and settle an archive during Start Task or the phone Tasks drawer. Verify the page corner, layer, and inert stack before and after settlement. |
+| `001.8` | Reject an oversized attachment while Start Task stays open. Verify the existing localized reason appears beside the prompt on desktop and phone. |

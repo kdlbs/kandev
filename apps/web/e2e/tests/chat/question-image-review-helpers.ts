@@ -241,22 +241,12 @@ export async function expectNoHorizontalOverflow(page: Page) {
   ).toBe(true);
 }
 
-export async function expectToastsAvoidControls(toasts: Locator[], controls: Locator[]) {
-  const toastBoxes = await Promise.all(toasts.map((toast) => toast.boundingBox()));
-  const controlBoxes = await Promise.all(controls.map((control) => control.boundingBox()));
-  for (const [toastIndex, toastBox] of toastBoxes.entries()) {
-    if (!toastBox) throw new Error(`Toast ${toastIndex + 1} has no rendered bounds`);
-    for (const [controlIndex, controlBox] of controlBoxes.entries()) {
-      if (!controlBox) throw new Error(`Review control ${controlIndex + 1} has no rendered bounds`);
-      const overlaps =
-        toastBox.x < controlBox.x + controlBox.width &&
-        toastBox.x + toastBox.width > controlBox.x &&
-        toastBox.y < controlBox.y + controlBox.height &&
-        toastBox.y + toastBox.height > controlBox.y;
-      expect(overlaps, `toast ${toastIndex + 1} overlaps review control ${controlIndex + 1}`).toBe(
-        false,
-      );
-    }
+export async function expectReviewToastsOnPage(modal: Locator, toasts: Locator[]) {
+  await expect(modal.getByTestId("toast-message")).toHaveCount(0);
+  await expect(modal.getByTestId("toast-announcer")).toHaveAttribute("aria-live", "polite");
+  for (const toast of toasts) {
+    await expect(toast).toHaveCount(1);
+    expect(await toast.evaluate((element) => element.closest("[inert]") !== null)).toBe(true);
   }
 }
 
