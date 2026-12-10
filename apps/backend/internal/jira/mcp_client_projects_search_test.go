@@ -184,11 +184,11 @@ func TestMCPClientSearchTicketsNormalizesMaxResults(t *testing.T) {
 	for _, tc := range []struct {
 		in, want int
 	}{
-		{0, mcpSearchDefaultMaxResults},
-		{-3, mcpSearchDefaultMaxResults},
+		{0, searchDefaultMaxResults},
+		{-3, searchDefaultMaxResults},
 		{10, 10},
 		{100, 100},
-		{5000, mcpSearchMaxResults},
+		{5000, searchMaxResults},
 	} {
 		t.Run(fmt.Sprintf("in=%d", tc.in), func(t *testing.T) {
 			var sent int
@@ -248,4 +248,24 @@ func TestMCPClientListProjectsShortPageStopsOnlyWithoutIsLast(t *testing.T) {
 			t.Fatalf("got %d projects after %d calls, want 1 after 1", len(projects), calls)
 		}
 	})
+}
+
+func TestMCPClientListProjectsStopsAtPageCap(t *testing.T) {
+	calls := 0
+	c := newFakeMCPToolServer(t, func(call mcpToolCall) (string, bool) {
+		start := argInt(t, call.Arguments, "startAt")
+		calls++
+		// Provider never reports isLast; every page is full and distinct.
+		return projectPage(start, mcpProjectPageSize, false), false
+	})
+	projects, err := c.ListProjects(context.Background())
+	if err != nil {
+		t.Fatalf("ListProjects: %v", err)
+	}
+	if calls != mcpProjectMaxPages {
+		t.Fatalf("calls = %d, want %d (page cap)", calls, mcpProjectMaxPages)
+	}
+	if want := mcpProjectMaxPages * mcpProjectPageSize; len(projects) != want {
+		t.Fatalf("got %d projects, want %d", len(projects), want)
+	}
 }

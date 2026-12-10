@@ -11,9 +11,11 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kandev/kandev/internal/common/logger"
 	mcpclient "github.com/mark3labs/mcp-go/client"
 	mcptransport "github.com/mark3labs/mcp-go/client/transport"
 	"github.com/mark3labs/mcp-go/mcp"
+	"go.uber.org/zap"
 )
 
 // MCPClient implements the Client interface by calling Jira APIs through
@@ -343,28 +345,26 @@ func (c *MCPClient) DoTransition(ctx context.Context, ticketKey, transitionID st
 	return err
 }
 
-// MCP project inventory and search paging bounds. getVisibleJiraProjects
-// returns Jira's paged project-search envelope (50 per page by default), so
-// ListProjects walks pages with startAt until the provider reports the last
-// page. mcpProjectMaxPages bounds the walk against a provider that never
-// reports isLast. Search defaults mirror CloudClient.searchTickets.
+// getVisibleJiraProjects returns Jira's paged project-search envelope (50 per
+// page by default), so ListProjects walks pages with startAt until the provider
+// reports the last page. mcpProjectMaxPages bounds the walk against a provider
+// that never reports isLast.
 const (
-	mcpProjectPageSize         = 50
-	mcpProjectMaxPages         = 40
-	mcpSearchDefaultMaxResults = 25
-	mcpSearchMaxResults        = 100
-
-	mcpArgMaxResults = "maxResults"
+	mcpProjectPageSize = 50
+	mcpProjectMaxPages = 40
 )
 
 // ListProjects returns every project visible to the OAuth user, following
 // getVisibleJiraProjects pagination so inventories larger than one page are
 // complete. Any page error is returned unchanged rather than a partial list.
+// If the page cap is reached before the provider reports the last page, the
+// result is truncated; that case is logged as a warning.
 func (c *MCPClient) ListProjects(ctx context.Context) ([]JiraProject, error) {
 	out := make([]JiraProject, 0)
 	seen := make(map[string]struct{})
 	startAt := 0
-	for page := 0; page < mcpProjectMaxPages; page++ {
+	done := false
+	for page := 0; page < mcpProjectMaxPages && !done; page++ {
 		values, isLast, err := c.listProjectsPage(ctx, startAt)
 		if err != nil {
 			return nil, err
@@ -386,10 +386,12 @@ func (c *MCPClient) ListProjects(ctx context.Context) ([]JiraProject, error) {
 		if isLast != nil {
 			lastPage = *isLast
 		}
-		if lastPage || len(values) == 0 || added == 0 {
-			break
-		}
+		done = lastPage || len(values) == 0 || added == 0
 		startAt += len(values)
+	}
+	if !done {
+		logger.Default().Warn("jira: OAuth project inventory truncated at page cap",
+			zap.Int("projects", len(out)), zap.Int("max_pages", mcpProjectMaxPages))
 	}
 	return out, nil
 }
@@ -400,9 +402,9 @@ func (c *MCPClient) listProjectsPage(ctx context.Context, startAt int) ([]JiraPr
 	result, err := c.call(ctx, "tools/call", map[string]interface{}{
 		"name": "getVisibleJiraProjects",
 		"arguments": map[string]interface{}{
-			"cloudId":        c.cloudID,
-			"startAt":        startAt,
-			mcpArgMaxResults: mcpProjectPageSize,
+			"cloudId":    c.cloudID,
+			"startAt":    startAt,
+			"maxResults": mcpProjectPageSize,
 		},
 	})
 	if err != nil {
@@ -478,10 +480,10 @@ func (c *MCPClient) ListProjectStatuses(ctx context.Context, projectKey string) 
 // Jira's rejection of out-of-range values is never reached.
 func (c *MCPClient) SearchTickets(ctx context.Context, jql, pageToken string, maxResults int) (*SearchResult, error) {
 	if maxResults <= 0 {
-		maxResults = mcpSearchDefaultMaxResults
+		maxResults = searchDefaultMaxResults
 	}
-	if maxResults > mcpSearchMaxResults {
-		maxResults = mcpSearchMaxResults
+	if maxResults > searchMaxResults {
+		maxResults = searchMaxResults
 	}
 	args := map[string]interface{}{
 		"cloudId":    c.cloudID,
