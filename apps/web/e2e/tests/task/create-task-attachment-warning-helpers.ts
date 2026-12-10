@@ -20,6 +20,10 @@ export async function expectOversizedAttachmentWarning(dialog: Locator) {
   await expect(warning).toContainText(
     "copied-image.png is 100.0 MB. The maximum file size is 100.0 MB.",
   );
-  await expect(dialog.getByTestId("toast-message")).toHaveCount(0);
+  const duplicateToast = dialog
+    .page()
+    .getByTestId("toast-message")
+    .filter({ hasText: "Attachment is too large" });
+  await expect(duplicateToast).toHaveCount(0);
   await expect(prompt).toBeEditable();
 }

@@ -76,7 +76,10 @@ Show a recoverable create or save failure through the form's error state if
 the dialog stays open. Use the same error reporter for repository preflight
 and native creation retry. An explicit rejection can explain the retry
 failure while the original receipt remains uncertain. Reuse existing error
-copy and report each failure once. Keep application-wide status and outcomes in the page stack.
+copy and report each failure once. Check the dialog owner before setting
+inline feedback. A failure from a closed or replaced owner uses the page
+stack so a later dialog cannot inherit the message. Keep application-wide
+status and outcomes in the page stack.
 [Question image review design](../../tasks/system-design/question-image-review.md)
 
 ## Requirement mapping

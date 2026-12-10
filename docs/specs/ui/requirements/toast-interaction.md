@@ -67,6 +67,8 @@ drawers.
   leaves a requested create or save incomplete, the open form shall show the
   reason. Place an attachment explanation beside the attachment controls.
   This applies on desktop and on phones where the form covers the page.
+  A submit failure that arrives after its form closes shall use the page
+  stack and leave any new form unchanged.
 
 ## Related contracts
 

@@ -1,4 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
+import { tabTo } from "../../helpers/keyboard-focus";
 import {
   CHANGED_PIXELS,
   chooseZoom,
@@ -129,8 +130,7 @@ test("update toasts keep review actions clear", async ({
   await expect(open).toBeFocused();
   const releaseDismiss = releaseToast.getByRole("button", { name: "Dismiss notification" });
   const runtimeLink = runtimeToast.getByRole("link", { name: "Review runtime" });
-  await releaseDismiss.focus();
-  await expect(releaseDismiss).toBeFocused();
+  await tabTo(releaseDismiss);
   await testPage.keyboard.press("Enter");
   await expect(releaseToast).toHaveCount(0);
   await expect(runtimeLink).toBeVisible();

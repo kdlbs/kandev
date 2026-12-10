@@ -3,7 +3,15 @@
 /* eslint-disable max-lines, max-lines-per-function -- the setup module owns the task dialog's complete hook and submit wiring. */
 
 import { executorProfileAvailable } from "@/lib/auth/executor-ownership";
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  FormEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { JiraTicket } from "@/lib/types/jira";
 import type { LinearIssue } from "@/lib/types/linear";
 import type { InitialWorkspaceLayout, Repository } from "@/lib/types/http";
@@ -177,18 +185,27 @@ function useRecoveryForSubmit(props: TaskCreateDialogProps, isCreateMode: boolea
 
 function useSubmitFeedback(open: boolean, workspaceId: string | null, taskId: string | null) {
   const owner = useMemo(() => ({ open, workspaceId, taskId }), [open, workspaceId, taskId]);
-  const activeOwner = useRef(owner);
-  activeOwner.current = owner;
+  const { toast } = useToast();
+  const activeOwner = useRef<typeof owner | null>(null);
+  useLayoutEffect(() => {
+    activeOwner.current = owner;
+    return () => {
+      activeOwner.current = null;
+    };
+  }, [owner]);
   const [feedback, setFeedback] = useState<{ owner: typeof owner; error: TaskSubmitError } | null>(
     null,
   );
   const onSubmitError = useCallback(
     (error: TaskSubmitError | null) => {
+      if (activeOwner.current !== owner || !owner.open) {
+        if (error) toast({ ...error, variant: "error" });
+        return;
+      }
       if (error) scheduleFrontendErrorReport({ source: "toast-provider", ...error });
-      if (activeOwner.current !== owner || !owner.open) return;
       setFeedback(error ? { owner, error } : null);
     },
-    [owner],
+    [owner, toast],
   );
   return { submitError: feedback?.owner === owner ? feedback.error : null, onSubmitError };
 }

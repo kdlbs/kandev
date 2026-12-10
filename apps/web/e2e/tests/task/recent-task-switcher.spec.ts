@@ -1,4 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
+import { tabTo } from "../../helpers/keyboard-focus";
 import { installRuntimeUpdateFixture } from "../settings/agent-runtime-update-helpers";
 
 function taskSwitcherModifier() {
@@ -223,9 +224,10 @@ test.describe("Recent task switcher", () => {
     await dismiss.evaluate((button) => button.focus());
     await expect(dismiss).not.toBeFocused();
 
+    await testPage.clock.resume();
     await testPage.keyboard.press("Escape");
     await expect(switcher).toBeHidden();
-    await dismiss.focus();
+    await tabTo(dismiss, "Shift+Tab");
     await testPage.keyboard.press("Enter");
     await expect(toast).toHaveCount(0);
     await expect(testPage).toHaveURL(new RegExp(`/t/${second.id}`));

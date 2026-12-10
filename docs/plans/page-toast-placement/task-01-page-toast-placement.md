@@ -161,3 +161,9 @@ pnpm e2e:run --host --shards 1 --no-build --project chromium tests/task/sidebar-
 cd apps/web
 pnpm e2e:run --host --shards 1 --no-build --project chromium tests/task/plugin-repository-task-create.spec.ts tests/task/runner-switch.spec.ts -- --grep 'keeps the form open when the provider becomes inactive|a switch rejected after the dialog opened'
 ```
+
+The later review added a held-save test, a page query for duplicate attachment
+warnings, and actual Tab navigation to Dismiss after closing the dialog.
+The held-save test failed on the previous code. The revised tests passed,
+including 84 focused unit tests, six desktop cases, and four phone cases.
+Type checking, web lint, and specification checks passed.
