@@ -107,6 +107,12 @@ type Client struct {
 	// the most recent accepted prompt. It lets lifecycle reconcile a disconnect
 	// even when no terminal event reached the backend yet.
 	lastDeliverySubmissionID string
+
+	// promptCancelMu guards promptCancelCh, which is closed and replaced when
+	// Cancel is called so any in-flight prompt recovery retry aborts promptly
+	// without resubmitting a cancelled prompt.
+	promptCancelMu sync.Mutex
+	promptCancelCh chan struct{}
 }
 
 type updatesStreamDial struct {

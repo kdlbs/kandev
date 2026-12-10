@@ -1580,6 +1580,9 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 	if err := m.resolveConfiguredLLMProxyIntent(reqWithWorktree, agentConfig); err != nil {
 		return nil, nil, nil, err
 	}
+	if err := m.preflightWorkspaceProviderSlot(ctx, reqWithWorktree, profileInfo); err != nil {
+		return nil, nil, nil, err
+	}
 
 	env, err := m.buildEnvForExecution(ctx, executionID, reqWithWorktree, agentConfig, profileInfo)
 	if err != nil {
@@ -2246,7 +2249,11 @@ func (m *Manager) Launch(ctx context.Context, req *LaunchRequest) (*AgentExecuti
 	// Promote it in place so the agent subprocess can start against the
 	// existing agentctl instance.
 	if execution.AgentCommand == "" {
-		if req.startsSuccessorGeneration() {
+		requiresCreation, err := m.joinedWorkspacePromotionRequiresCreation(ctx, execution, req)
+		if err != nil {
+			return nil, err
+		}
+		if req.startsSuccessorGeneration() || requiresCreation {
 			value, err = m.doCoalescedExecution(ctx, req.SessionID, func(sharedCtx context.Context) (interface{}, error) {
 				return m.launchInternal(sharedCtx, req)
 			})
@@ -2593,8 +2600,17 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 				}
 				m.retireStaleLocalExecution(existingExecution)
 			case existingExecution.AgentCommand == "":
-				if req.LLMProxy != nil && existingExecution.LLMProxy == nil {
-					if err := m.cleanupStaleExecution(ctx, existingExecution); err != nil {
+				freshInputs := workspacePromotionRequiresCreation(existingExecution, req, profileInfo)
+				if freshInputs {
+					if err := m.preflightWorkspacePromotion(ctx, existingExecution, req, agentConfig, profileInfo); err != nil {
+						return nil, err
+					}
+					if req.WorkspacePath == "" {
+						req.WorkspacePath = existingExecution.WorkspacePath
+					}
+				}
+				if (req.LLMProxy != nil && existingExecution.LLMProxy == nil) || freshInputs {
+					if err := m.cleanupWorkspacePromotion(ctx, existingExecution); err != nil {
 						return nil, err
 					}
 					break
@@ -2636,6 +2652,10 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 		return nil, err
 	}
 	if err := m.resolveLLMProxyIntent(&reqWithWorktree, executionID); err != nil {
+		m.publishLaunchPrepareCompleted(req, nil, progressRecorder, workspacePath, false, err)
+		return nil, err
+	}
+	if err := m.preflightWorkspaceProviderSlot(ctx, &reqWithWorktree, profileInfo); err != nil {
 		m.publishLaunchPrepareCompleted(req, nil, progressRecorder, workspacePath, false, err)
 		return nil, err
 	}

@@ -17,6 +17,7 @@ type environmentSource struct {
 	key              string
 	literal          string
 	secretID         string
+	workspaceSlotID  string
 	origin           string
 	workspaceID      string
 	repositoryID     string
@@ -46,11 +47,11 @@ func (e *Executor) taskEnvironmentSources(
 		sources = append(sources, environmentSource{key: key, literal: managed[key], origin: runtimeenv.OriginManagedRuntime})
 	}
 	for _, envVar := range profileEnvVars {
-		if envVar.SecretID == "" && envVar.Value == "" {
+		if envVar.SecretID == "" && envVar.Value == "" && envVar.WorkspaceSecretSlotID == "" {
 			continue
 		}
 		sources = append(sources, environmentSource{
-			key: envVar.Key, literal: envVar.Value, secretID: envVar.SecretID, origin: runtimeenv.OriginExecutorProfile,
+			key: envVar.Key, literal: envVar.Value, secretID: envVar.SecretID, workspaceSlotID: envVar.WorkspaceSecretSlotID, origin: runtimeenv.OriginExecutorProfile,
 		})
 	}
 	for _, info := range repositories {
@@ -92,7 +93,7 @@ func (e *Executor) resolveLaunchEnvironment(
 	req.EnvironmentDefinitions = make([]runtimeenv.Definition, 0, len(sources))
 	for _, source := range sources {
 		req.EnvironmentDefinitions = append(req.EnvironmentDefinitions, runtimeenv.Definition{
-			Key: source.key, Literal: source.literal, SecretID: source.secretID,
+			Key: source.key, Literal: source.literal, SecretID: source.secretID, WorkspaceSecretSlotID: source.workspaceSlotID,
 			Origin: source.origin, WorkspaceID: source.workspaceID, RepositoryID: source.repositoryID,
 			BindingUpdatedAt: source.bindingUpdatedAt,
 		})

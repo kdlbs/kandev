@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { useFeature } from "@/hooks/domains/features/use-feature";
 import { useForegroundRefresh } from "@/hooks/use-foreground-refresh";
-import type { BackendMessageType } from "@/lib/types/backend";
+import type { BackendMessageMap, BackendMessageType } from "@/lib/types/backend";
 import { listClarificationInbox } from "@/lib/api/domains/clarification-inbox-api";
 import { selectNeedsYouInboxNextSnoozeExpiry } from "@/lib/state/slices/needs-you-inbox/selectors";
 import { readBootPayload } from "@/src/boot-payload";
@@ -13,6 +13,18 @@ const NEEDS_YOU_WS_EVENTS: readonly BackendMessageType[] = [
   "session.pending_action_changed",
   "session.state_changed",
 ];
+
+// `session.state_changed` also carries metadata-only updates (context window,
+// compaction counters) where `new_state` is absent. Those cannot change the
+// answerable inbox, so only a real state transition refreshes it.
+function shouldRefreshNeedsYouInboxEvent(
+  event: BackendMessageType,
+  message: BackendMessageMap[BackendMessageType],
+): boolean {
+  if (event !== "session.state_changed") return true;
+  const newState = (message?.payload as { new_state?: unknown } | undefined)?.new_state;
+  return typeof newState === "string" && newState.length > 0;
+}
 // A skewed client clock asking early must not spin; floor the reschedule.
 const MIN_SNOOZE_RESCHEDULE_MS = 5_000;
 // `next_snooze_expiry` is serialized at whole-second RFC3339 precision while
@@ -82,6 +94,7 @@ function useNeedsYouInboxWsRefresh(
     onEvent,
     onReconnect,
     triggerOnInitialConnect: true,
+    shouldRefresh: shouldRefreshNeedsYouInboxEvent,
   });
 }
 

@@ -417,7 +417,7 @@ func TestProvideAppliesSQLiteReaderPoolSize(t *testing.T) {
 		configured int
 		want       int
 	}{
-		{name: "default", configured: 0, want: 4},
+		{name: "default", configured: 0, want: 8},
 		{name: "configured", configured: 7, want: 7},
 	} {
 		t.Run(test.name, func(t *testing.T) {

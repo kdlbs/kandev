@@ -3329,22 +3329,28 @@ type ExecutorRunning struct {
 }
 
 // ProfileEnvVar represents an environment variable for an executor profile.
-// Either Value (plain text) or SecretID (reference to a secret) should be set, not both.
+// Exactly one of Value, SecretID, or WorkspaceSecretSlotID supplies the input.
+// WorkspaceProvided is request-only source intent cleared before persistence.
 type ProfileEnvVar struct {
-	Key      string `json:"key"`
-	Value    string `json:"value,omitempty"`
-	SecretID string `json:"secret_id,omitempty"`
+	Key                   string `json:"key"`
+	Value                 string `json:"value,omitempty"`
+	SecretID              string `json:"secret_id,omitempty"`
+	WorkspaceProvided     *bool  `json:"workspace_provided,omitempty"`
+	WorkspaceSecretSlotID string `json:"workspace_secret_slot_id,omitempty"`
 }
 
 // ExecutorProfile represents a named configuration preset for an executor.
 type ExecutorProfile struct {
-	OwnershipIntent *ExecutorOwnershipIntent `json:"-"`
-	OwnerUserID     string                   `json:"owner_user_id,omitempty"`
-	ID              string                   `json:"id"`
-	ExecutorID      string                   `json:"executor_id"`
-	Name            string                   `json:"name"`
-	McpPolicy       string                   `json:"mcp_policy,omitempty"`
-	Config          map[string]string        `json:"config,omitempty"`
+	// ExpectedCredentialEnv fences ordinary updates against concurrent slot source changes.
+	// Nil retains the legacy full-snapshot contract for internal callers.
+	ExpectedCredentialEnv *[]ProfileEnvVar         `json:"-"`
+	OwnershipIntent       *ExecutorOwnershipIntent `json:"-"`
+	OwnerUserID           string                   `json:"owner_user_id,omitempty"`
+	ID                    string                   `json:"id"`
+	ExecutorID            string                   `json:"executor_id"`
+	Name                  string                   `json:"name"`
+	McpPolicy             string                   `json:"mcp_policy,omitempty"`
+	Config                map[string]string        `json:"config,omitempty"`
 	// ConfigOmitted reports that the caller did not replace the config. The
 	// repository uses it to preserve a concurrently saved agent auth mode.
 	ConfigOmitted bool            `json:"-"`

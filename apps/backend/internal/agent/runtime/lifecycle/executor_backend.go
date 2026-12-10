@@ -188,6 +188,9 @@ const (
 	RecoveryOutcomeRecordedResourceAbsent RecoveryCandidateOutcome = "recorded_resource_absent"
 	RecoveryOutcomeEnumerationFailed      RecoveryCandidateOutcome = "enumeration_failed"
 	RecoveryOutcomeUnknown                RecoveryCandidateOutcome = "unknown"
+	// RecoveryOutcomeAgentStopped means the recorded resource still exists but the
+	// provider reports it parked or stopped, so no agent process can be running in it.
+	RecoveryOutcomeAgentStopped RecoveryCandidateOutcome = "agent_stopped"
 )
 
 // DetailedRecoveryBackend is an optional extension for ExecutorBackend implementations
@@ -474,6 +477,8 @@ var persistentMetadataKeys = map[string]bool{
 	MetadataKeyKubernetesTemplateHash:           true,
 	MetadataKeyKubernetesProfileSnapshot:        true,
 	MetadataKeyKubernetesInventoryState:         true,
+	metadataWorkspaceSlotKeys:                   true,
+	metadataPreparedWorkspaceHasSlots:           true,
 
 	MetadataKeyKubernetesSandboxRootKind:           true,
 	MetadataKeyKubernetesSandboxRootName:           true,
@@ -734,7 +739,8 @@ type RemoteInstanceRefresher interface {
 
 // ExecutorCreateRequest contains parameters for creating an agentctl instance.
 type ExecutorCreateRequest struct {
-	PreferACPV2 bool
+	workspaceSlotInventoryVersion time.Time
+	PreferACPV2                   bool
 
 	InstanceID    string
 	CausingRunID  string

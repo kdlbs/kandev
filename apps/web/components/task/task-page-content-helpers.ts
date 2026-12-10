@@ -428,6 +428,8 @@ export function useTaskActionsMenuBoardRow(task: Task | null): TaskActionsMenuBo
       id: boardTask.id,
       title: boardTask.title,
       description: boardTask.description,
+      projection: boardTask.projection,
+      descriptionTruncated: boardTask.descriptionTruncated,
       workflowStepId: boardTask.workflowStepId,
       state: boardTask.state,
       priority: boardTask.priority ?? taskPriority,

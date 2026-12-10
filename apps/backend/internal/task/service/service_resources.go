@@ -2388,6 +2388,11 @@ func (s *Service) CreateExecutorProfile(ctx context.Context, req *CreateExecutor
 			return nil, err
 		}
 	}
+	preparedEnv, err := prepareExecutorProfileEnv(req.EnvVars, nil, executor.Type)
+	if err != nil {
+		return nil, err
+	}
+	req.EnvVars = preparedEnv
 	if err := s.validateGlobalProfileEnvRefs(ctx, req.EnvVars); err != nil {
 		return nil, err
 	}
@@ -2427,6 +2432,8 @@ func (s *Service) UpdateExecutorProfile(ctx context.Context, id string, req *Upd
 	if err != nil {
 		return nil, err
 	}
+	expectedEnv := append([]models.ProfileEnvVar(nil), profile.EnvVars...)
+	profile.ExpectedCredentialEnv = &expectedEnv
 	executor, err := s.GetExecutor(ctx, profile.ExecutorID)
 	if err != nil {
 		return nil, err
@@ -2495,10 +2502,12 @@ func (s *Service) UpdateExecutorProfile(ctx context.Context, id string, req *Upd
 		if err := s.validateGlobalProfileEnvRefs(ctx, req.EnvVars, profile.EnvVars); err != nil {
 			return nil, err
 		}
-		if executor.Type == models.ExecutorTypeSprites {
-			req.EnvVars = mergeSpritesTokenEnvVars(profile.EnvVars, req.EnvVars)
+		preparedEnv, err := prepareExecutorProfileEnv(req.EnvVars, profile.EnvVars, executor.Type, req.RemovedWorkspaceSecretSlotIDs...)
+		if err != nil {
+			return nil, err
 		}
-		profile.EnvVars = req.EnvVars
+		req.EnvVars = preparedEnv
+		profile.EnvVars = preparedEnv
 	}
 	var updateErr error
 	if req.ExpectedUpdatedAt != nil {

@@ -464,6 +464,10 @@ export type Task = ActiveSubagentCountFields & {
   /** Card identifier (e.g. "KAN-42"); shown in place of the title where the UI calls for it. */
   identifier?: string;
   description: string;
+  /** Bounded list projection marker. Absent on canonical single-task reads. */
+  projection?: "summary" | "full";
+  /** True when a summary description was truncated at the 512-rune cap. */
+  description_truncated?: boolean;
   /** True when the task was created in autopilot mode. Immutable after creation. */
   autopilot?: boolean;
   state: TaskState;
@@ -1193,6 +1197,8 @@ export type Executor = {
 
 export type ProfileEnvVar = {
   key: string;
+  workspace_secret_slot_id?: string;
+  workspace_provided?: boolean;
   value?: string;
   secret_id?: string;
 };

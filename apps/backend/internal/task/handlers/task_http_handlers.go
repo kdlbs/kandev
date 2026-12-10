@@ -187,6 +187,10 @@ func (h *TaskHandlers) writeWorkspaceSourceError(c *gin.Context, err error) {
 }
 
 func (h *TaskHandlers) httpListTasks(c *gin.Context) {
+	summary, ok := parseTaskListView(c)
+	if !ok {
+		return
+	}
 	tasks, err := h.service.ListTasks(c.Request.Context(), c.Param("id"))
 	if err != nil {
 		handleNotFound(c, h.logger, err, "tasks not found")
@@ -200,6 +204,9 @@ func (h *TaskHandlers) httpListTasks(c *gin.Context) {
 		handleNotFound(c, h.logger, err, "tasks not found")
 		return
 	}
+	if summary {
+		taskDTOs = dto.ProjectTaskListSummaries(taskDTOs)
+	}
 	c.JSON(http.StatusOK, dto.ListTasksResponse{
 		Tasks: taskDTOs,
 		Total: len(tasks),
@@ -207,6 +214,10 @@ func (h *TaskHandlers) httpListTasks(c *gin.Context) {
 }
 
 func (h *TaskHandlers) httpListTasksByWorkspace(c *gin.Context) {
+	summary, ok := parseTaskListView(c)
+	if !ok {
+		return
+	}
 	page := 1
 	pageSize := 50
 
@@ -255,6 +266,9 @@ func (h *TaskHandlers) httpListTasksByWorkspace(c *gin.Context) {
 		}
 		handleNotFound(c, h.logger, err, "tasks not found")
 		return
+	}
+	if summary {
+		taskDTOs = dto.ProjectTaskListSummaries(taskDTOs)
 	}
 
 	c.JSON(http.StatusOK, dto.ListTasksResponse{

@@ -203,7 +203,7 @@ function SidebarFooterDialogs({
         workspaceId={workspaceId}
         onSuccess={onTaskCreated}
       />
-      {releaseNotes.hasNotes && (
+      {releaseNotes.dialogOpen && (
         <ReleaseNotesDialog
           open={releaseNotes.dialogOpen}
           onOpenChange={releaseNotes.closeDialog}
@@ -279,19 +279,17 @@ function SidebarFooterMenu({
             <IconStethoscope className="size-4" aria-hidden="true" />
             {t("sidebar:improveKandev")}
           </DropdownMenuItem>
-          {releaseNotes.hasNotes && (
-            <DropdownMenuItem
-              onClick={releaseNotes.openDialog}
-              className="cursor-pointer [@media(pointer:coarse)]:min-h-11"
-              data-testid="sidebar-release-notes-button"
-            >
-              <IconSparkles className="size-4" aria-hidden="true" />
-              {t("sidebar:whatsNew")}
-              {releaseNotes.hasUnseen && (
-                <span className="ml-auto size-1.5 rounded-full bg-primary" aria-hidden="true" />
-              )}
-            </DropdownMenuItem>
-          )}
+          <DropdownMenuItem
+            onClick={releaseNotes.openDialog}
+            className="cursor-pointer [@media(pointer:coarse)]:min-h-11"
+            data-testid="sidebar-release-notes-button"
+          >
+            <IconSparkles className="size-4" aria-hidden="true" />
+            {t("sidebar:whatsNew")}
+            {releaseNotes.hasUnseen && (
+              <span className="ml-auto size-1.5 rounded-full bg-primary" aria-hidden="true" />
+            )}
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       <TooltipContent side={collapsed ? "right" : "top"}>{label}</TooltipContent>

@@ -553,8 +553,8 @@ func TestSQLiteReaderConnsStartupResolution(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadWithPath default: %v", err)
 	}
-	if cfg.Database.SQLiteReaderConns != 4 {
-		t.Fatalf("default = %d, want 4", cfg.Database.SQLiteReaderConns)
+	if cfg.Database.SQLiteReaderConns != 8 {
+		t.Fatalf("default = %d, want 8", cfg.Database.SQLiteReaderConns)
 	}
 	if got := cfg.SourceFor("database.sqliteReaderConns"); got != SourceDefault {
 		t.Fatalf("default source = %q, want %q", got, SourceDefault)
@@ -675,8 +675,8 @@ func TestSQLiteReaderConnsPostgresIgnoresInvalidValues(t *testing.T) {
 	if cfg.Database.Driver != "postgres" {
 		t.Fatalf("driver = %q, want postgres", cfg.Database.Driver)
 	}
-	if cfg.Database.SQLiteReaderConns != 4 {
-		t.Fatalf("PostgreSQL ignored value = %d, want default 4", cfg.Database.SQLiteReaderConns)
+	if cfg.Database.SQLiteReaderConns != 8 {
+		t.Fatalf("PostgreSQL ignored value = %d, want default 8", cfg.Database.SQLiteReaderConns)
 	}
 }
 

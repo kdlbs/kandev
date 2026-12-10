@@ -3308,6 +3308,7 @@ func buildHTTPServer(
 	router.Use(gin.Recovery())
 	router.Use(originPolicyMiddleware(originPolicy))
 	router.Use(corsMiddleware())
+	router.Use(httpmw.Gzip(httpmw.WithPathPredicate(isCompressibleAPIPath)))
 	// Generate the interim-settings interlock token before touching any
 	// service deps, so a failure here aborts early (the test path passes nil
 	// services to exercise exactly this).
@@ -3349,6 +3350,7 @@ func buildHTTPServer(
 	secretsSvc.SetOrganizationsEnabled(func() bool { return cfg.Features.MultiTenancy })
 	secretsSvc.SetOrgIdentityResolver(services.Auth.IdentityForUser)
 	services.Task.SetOrgSecretAuthority(secretsSvc)
+	services.Task.SetWorkspaceProfileSecretAuthority(secretsSvc)
 	agentSettingsController.SetOrgSecretAuthority(secretsSvc)
 	secretsSvc.SetSharedSecretAuthority(sharedSecretAuthorityFor(services.Task, services.Auth))
 	secretsSvc.SetOrgSecretTaskMetadataResolver(func(ctx context.Context, id string) (string, string, error) {
@@ -3379,6 +3381,7 @@ func buildHTTPServer(
 	)
 	if lifecycleMgr != nil {
 		lifecycleMgr.SetSecretRuntimeResolver(secretsSvc)
+		lifecycleMgr.SetWorkspaceProfileSlotResolver(services.Task.ResolveWorkspaceProfileSecret)
 	}
 	services.Task.SetTaskSecretUseChecker(secretsSvc.AuthorizeTaskSecretUse)
 	if services.Automation != nil && services.Automation.Service != nil {

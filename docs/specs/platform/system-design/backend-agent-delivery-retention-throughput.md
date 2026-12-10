@@ -91,6 +91,44 @@ and drain the retention phase, even when its three sources wrap out of phase.
 A stream with new higher-key candidates may continue discovering within the
 existing pass bounds. A later idle cycle must still revisit earlier keys.
 
+## Replay-expiry receipt pre-filtering and read-only idle preflight
+
+Receipt discovery (`selectAgentDeliveryReceiptCandidates` in
+`internal/task/repository/sqlite/agent_delivery_retention_discovery.go`) uses a
+SQL superset pre-filter so it does not walk thousands of recent already-pruned
+receipts still inside the replay window. Keep `i.payload_pruned_at IS NOT NULL`,
+join `agent_delivery_cursors c ON c.stream_id = i.stream_id`, and require
+`i.projected_at IS NOT NULL AND i.sequence <= c.projected_sequence AND
+i.sequence > c.retired_sequence AND (i.projected_at <= ageCutoff OR
+i.sequence <= c.projected_sequence - replayEvents)`. Because full retirement
+eligibility also requires contiguous prefix order (`sequence ==
+expectedSequence`) and `sequence < firstTerminalSequence` (as checked by
+`agentDeliveryRetentionSequenceExpired` and `agentDeliveryRetentionCandidateReady`),
+this SQL clause is a superset pre-filter, not a standalone retirement proof.
+Orphan streams lacking a cursor remain handled by `RunAgentDeliveryOrphanBatch`.
+
+Before `runAgentDeliveryRetentionBatch` opens a writer transaction
+(`r.db.BeginTxx`), run a bounded read-only preflight on `r.ro` (using the same
+`workCtx`) that reads `agent_delivery_retention_state` and evaluates the same
+compaction, prompt, and contiguous/terminal-bounded receipt eligibility rules
+used by the writer path. When the preflight finds zero actionable mutations
+(zero prunable event payloads, zero prunable prompt payloads, zero retirable
+contiguous prefix rows) and all persisted scan cursors are already at reset
+(`!lastCompactionAt.Valid`, `lastStreamID == ""`, `lastSubmissionID == ""`),
+return a read-only `AgentDeliveryRetentionBatchResult` with `EligibleCandidates
+= 0`, `OldestEligibleAgeSeconds = -1`, and matching `DiscoveryBefore ==
+DiscoveryAfter` without opening a writer transaction or writing
+`agent_delivery_retention_state`. `deliveryretention.Worker.runBatch` records
+`BacklogSampleAvailable = true`, `BacklogSampleRows = 0`, accurate
+`ProtectedCandidates`, and `DiscoveryBatches = 0`, so
+`committedRetentionWork` stays zero, the phase does not requeue, the worker
+returns to idle cadence (`Interval`), and `AC-PLATFORM-DELIVERY-RETENTION-006.3`
+aggregate logs and expvar metrics remain accurate. When any mutation is
+eligible or a non-empty persisted cursor must advance/wrap, run the existing
+atomic writer transaction with all locks, reloads, hashes, and proofs
+unchanged. Both SQLite and PostgreSQL share this exact SQL with zero schema
+or index migrations.
+
 ## Evidence and criteria
 
 - AC-PLATFORM-DELIVERY-RETENTION-005.1/.005.5/.005.6: fake-clock productive continuation,
@@ -111,3 +149,5 @@ promise a total storage quota or physical file shrinkage.
 [Protected discovery continuation repair](../../../plans/delivery-retention-protected-sweep/plan.md).
 
 [Multi-repository status, start capture, and retention load fixes](../../../plans/capture-and-retention-load-fixes/plan.md).
+
+[Instance performance and DB contention](../../../plans/instance-performance-and-db-contention/plan.md).
