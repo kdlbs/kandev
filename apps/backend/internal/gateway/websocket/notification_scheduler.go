@@ -135,36 +135,47 @@ func (c *Client) enqueueNotification(frame outboundNotification) bool {
 		}
 		return accepted
 	}
-	accepted := c.enqueueSemanticLocked(frame.data)
+	accepted := c.enqueueSemanticLocked(frame)
 	c.mu.Unlock()
 	return accepted
 }
 
-func (c *Client) enqueueSemanticLocked(data []byte) bool {
+// dropSemanticLocked turns undetectable notification loss into a disconnect:
+// the browser cannot observe a gap on an open socket, so reconnect recovery
+// must run instead of leaving surfaces silently stale.
+func (c *Client) dropSemanticLocked(reason string, frame outboundNotification) {
+	c.droppedSemantic++
+	if c.logger != nil {
+		c.logger.Warn("Semantic websocket notification dropped; closing connection",
+			queueActionField(frame.action),
+			queueSessionField(frame.sessionID),
+			queueReasonField(reason),
+			queueDroppedSemanticField(c.droppedSemantic))
+	}
+	c.closeSendLocked()
+}
+
+func (c *Client) enqueueSemanticLocked(frame outboundNotification) bool {
 	if c.send == nil {
 		c.droppedSemantic++
 		return false
 	}
 	select {
-	case c.send <- data:
+	case c.send <- frame.data:
 		return true
 	default:
-		c.droppedSemantic++
-		if c.logger != nil {
-			c.logger.Warn("Client send buffer full")
-		}
+		c.dropSemanticLocked("send_buffer_full", frame)
 		return false
 	}
 }
 
 func (c *Client) enqueueSemanticBarrierLocked(frame outboundNotification) bool {
-	if c.scheduledSemantic >= cap(c.send) {
+	if c.send == nil {
 		c.droppedSemantic++
-		if c.logger != nil {
-			c.logger.Warn("Client semantic queue full; dropping notification",
-				queueActionField(frame.action),
-				queueSessionField(frame.sessionID))
-		}
+		return false
+	}
+	if c.scheduledSemantic >= cap(c.send) {
+		c.dropSemanticLocked("semantic_queue_full", frame)
 		return false
 	}
 	c.replaceableBySession[frame.sessionID] = append(
@@ -385,6 +396,10 @@ func queueReasonField(reason string) zap.Field {
 
 func queueDepthField(depth int) zap.Field {
 	return zap.Int("replaceable_queue_depth", depth)
+}
+
+func queueDroppedSemanticField(count uint64) zap.Field {
+	return zap.Uint64("dropped_semantic", count)
 }
 
 // notificationQueueStats intentionally exposes only queue metadata. Message
