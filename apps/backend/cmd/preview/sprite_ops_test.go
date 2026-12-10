@@ -349,7 +349,8 @@ func TestEnablePublicURLDoesNotRetryPermanentUpdateError(t *testing.T) {
 }
 
 func TestBuildExtractScript(t *testing.T) {
-	script := buildExtractScript(12345)
+	const previewOrigin = "https://kandev-pr-1-bwo7.sprites.app"
+	script := buildExtractScript(12345, previewOrigin)
 
 	if !strings.Contains(script, "--backend-port 12345") {
 		t.Errorf("expected --backend-port 12345 in script, got:\n%s", script)
@@ -368,6 +369,12 @@ func TestBuildExtractScript(t *testing.T) {
 	}
 	if !strings.Contains(script, "KANDEV_WEB_TITLE_PREFIX=Preview") {
 		t.Errorf("expected preview title prefix in script")
+	}
+	if !strings.Contains(script, `KANDEV_PREVIEW_PUBLIC_ORIGIN="$preview_origin"`) {
+		t.Errorf("expected the preview public origin export in script")
+	}
+	if !strings.Contains(script, `preview_origin="`+previewOrigin+`"`) {
+		t.Errorf("expected the start script to bake in the preview origin")
 	}
 	if !strings.Contains(script, "ln -sf /app/apps/backend/bin/kandev      /usr/local/bin/kandev") {
 		t.Errorf("expected native kandev symlink in script")

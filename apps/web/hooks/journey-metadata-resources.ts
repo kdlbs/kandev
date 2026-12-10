@@ -12,6 +12,10 @@ import { getAgentProfileMcpConfigAction } from "@/app/actions/agents";
 
 type ReadOptions = { signal?: AbortSignal; refresh?: boolean };
 
+function abortedMetadataRead(): DOMException {
+  return new DOMException("The operation was aborted", "AbortError");
+}
+
 /** Each projection has one flight per store and authorized workspace generation. */
 export function createScopedMetadataRead<T>() {
   const owners = new WeakMap<
@@ -24,7 +28,7 @@ export function createScopedMetadataRead<T>() {
     load: (signal: AbortSignal) => Promise<T>,
     options: ReadOptions = {},
   ): Promise<T> => {
-    if (options.signal?.aborted) throw new DOMException("The operation was aborted", "AbortError");
+    if (options.signal?.aborted) throw abortedMetadataRead();
     const identity = storeReadScopeIdentity(store);
     let owner = owners.get(store);
     if (owner?.identity !== identity) {
@@ -40,8 +44,7 @@ export function createScopedMetadataRead<T>() {
     try {
       const request = owner.reads.read(key, load, options);
       const result = await (options.signal ? raceSharedRead(request, options.signal) : request);
-      if (storeReadScopeIdentity(store) !== identity)
-        throw new DOMException("The operation was aborted", "AbortError");
+      if (storeReadScopeIdentity(store) !== identity) throw abortedMetadataRead();
       return result;
     } finally {
       options.signal?.removeEventListener("abort", release);
@@ -69,19 +72,43 @@ const settingsRead = metadataRead<Awaited<ReturnType<typeof fetchUserSettings>>>
 const ciRead = metadataRead<Awaited<ReturnType<typeof getTaskCIAutomationOptions>>>();
 const mcpRead = metadataRead<Awaited<ReturnType<typeof getAgentProfileMcpConfigAction>>>();
 
-export function readJourneyRepositories(
+function repositoryRevision(store: StoreApi<AppState> | undefined, workspaceId: string): number {
+  return store?.getState().repositories?.revisionByWorkspaceId?.[workspaceId] ?? 0;
+}
+
+export async function readJourneyRepositories(
   store: StoreApi<AppState> | undefined,
   workspaceId: string,
   options: ReadOptions & { includeScripts?: boolean; retryTransient?: boolean } = {},
 ) {
   const includeScripts = options.includeScripts ?? false;
-  return repositoryRead(
+  const revision = repositoryRevision(store, workspaceId);
+  const response = await repositoryRead(
     store,
-    JSON.stringify([workspaceId, includeScripts]),
+    JSON.stringify([workspaceId, includeScripts, revision]),
     (signal) =>
       loadRepositories(workspaceId, includeScripts, signal, options.retryTransient ?? true),
     options,
   );
+  return { ...response, revision };
+}
+
+export async function readJourneyRepositoryInventory(
+  store: StoreApi<AppState>,
+  workspaceId: string,
+  options: ReadOptions & { retryTransient?: boolean } = {},
+): Promise<void> {
+  const scope = storeReadScopeIdentity(store);
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const response = await readJourneyRepositories(store, workspaceId, options);
+    options.signal?.throwIfAborted();
+    if (storeReadScopeIdentity(store) !== scope) throw abortedMetadataRead();
+    if (response.revision === repositoryRevision(store, workspaceId)) {
+      store.getState().setRepositories(workspaceId, response.repositories);
+      return;
+    }
+  }
+  throw abortedMetadataRead();
 }
 
 async function loadRepositories(
@@ -110,7 +137,7 @@ function abortableDelay(delay: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     const onAbort = () => {
       clearTimeout(timer);
-      reject(new DOMException("The operation was aborted", "AbortError"));
+      reject(abortedMetadataRead());
     };
     const timer = setTimeout(() => {
       signal.removeEventListener("abort", onAbort);

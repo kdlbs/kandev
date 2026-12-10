@@ -54,6 +54,7 @@ type AgentEventData struct {
 	DeliverySequence          uint64                                `json:"delivery_sequence,omitempty"`
 	DeliverySubmissionID      string                                `json:"delivery_submission_id,omitempty"`
 	DeliveryOutcome           string                                `json:"delivery_outcome,omitempty"`
+	NativeAsyncCompletion     bool                                  `json:"native_async_completion,omitempty"`
 	DetachedAtCommit          bool                                  `json:"detached_at_commit,omitempty"`
 	CommittedAt               *time.Time                            `json:"committed_at,omitempty"`
 	CancelCause               string                                `json:"cancel_cause,omitempty"`

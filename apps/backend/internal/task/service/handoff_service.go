@@ -320,8 +320,26 @@ type cascadeArchiveTaskRepository interface {
 	ArchiveTaskIfActiveWithVacatedStep(ctx context.Context, id, cascadeID string) (string, bool, error)
 }
 
+type workspaceCascadeArchiveTaskRepository interface {
+	ArchiveTaskIfActiveWithVacatedStepInWorkspace(
+		ctx context.Context, id, cascadeID, expectedWorkspaceID string,
+	) (string, bool, error)
+}
+
 type cascadeDeleteTaskRepository interface {
 	DeleteTaskWithVacatedStep(ctx context.Context, id string) (string, error)
+}
+
+type workspaceCascadeDeleteTaskRepository interface {
+	DeleteTaskWithVacatedStepInWorkspace(ctx context.Context, id, expectedWorkspaceID string) (string, error)
+}
+
+type workspaceCascadeUnarchiveTaskRepository interface {
+	UnarchiveTaskByCascadeInWorkspace(ctx context.Context, id, cascadeID, expectedWorkspaceID string) (bool, error)
+}
+
+type workspaceManualUnarchiveTaskRepository interface {
+	UnarchiveTaskInWorkspace(ctx context.Context, id, expectedWorkspaceID string) (bool, error)
 }
 
 // taskSessionCancellationPublisher is the optional event side effect paired
@@ -795,6 +813,10 @@ func (s *HandoffService) ListDocumentsForCaller(ctx context.Context, currentTask
 	if !ok {
 		return nil, ErrAccessDenied
 	}
+	return s.listDocumentHeads(ctx, targetTaskID)
+}
+
+func (s *HandoffService) listDocumentHeads(ctx context.Context, targetTaskID string) ([]*models.TaskDocument, error) {
 	docs, err := s.docs.ListDocuments(ctx, targetTaskID)
 	if err != nil {
 		return nil, err

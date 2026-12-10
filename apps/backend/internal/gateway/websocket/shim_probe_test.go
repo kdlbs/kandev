@@ -21,7 +21,7 @@ func TestDumpShimProbe(t *testing.T) {
 	if os.Getenv("KANDEV_DUMP_SHIM") == "" {
 		t.Skip("diagnostic only: set KANDEV_DUMP_SHIM=1 to dump the shim for the node validator")
 	}
-	shim := runtimeShim(proxyPrefix, "cap.ABC-_123")
+	shim := runtimeShim(proxyPrefix, "cap.ABC-_123", "", 0)
 	idx := strings.LastIndex(shim, "})();")
 	if idx < 0 {
 		t.Fatal("shim template does not end with the IIFE close")

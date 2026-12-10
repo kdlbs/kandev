@@ -26,6 +26,7 @@ import { InlineConfirmActions } from "@/components/confirmation/inline-confirm-a
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { revealSecret } from "@/lib/api/domains/secrets-api";
 import type { SecretListItem } from "@/lib/types/http-secrets";
+import { orgPolicyKeys } from "./secrets-org-fields";
 import { cn } from "@/lib/utils";
 import { SecretDeleteConfirmation } from "./secrets-delete-dialog";
 import { useConfirmationBoundary } from "@/components/confirmation/mobile-action-confirmation";
@@ -84,14 +85,22 @@ const SHARED_MENU_ITEM_CLASS =
 
 /** Returns the row badge label for the secret's ownership and scope. */
 function secretBadgeLabel(t: TFunction, secret: SecretListItem) {
+  if (secret.owner_kind === "org") return t("settings:orgSecretOwner");
   if (secret.owner_kind === "workspace") return t("settings:sharedSecretBadge");
   if (secret.scope === "workspace") return t("settings:workspaceScope");
   return t("settings:globalScope");
 }
 
+function secretPolicyLabel(t: TFunction, secret: SecretListItem) {
+  if (secret.owner_kind === "org") return t(orgPolicyKeys[secret.access_policy ?? "admins_only"]);
+  return secret.use_policy === "collaborators"
+    ? t("settings:sharedSecretOwnerAndCollaborators")
+    : t("settings:sharedSecretOwnerOnly");
+}
+
 function SecretRowIdentity({ secret }: { secret: SecretListItem }) {
   const { t } = useTranslation();
-  const shared = secret.owner_kind === "workspace";
+  const shared = secret.owner_kind === "workspace" || secret.owner_kind === "org";
   const badge = (
     <Badge variant="outline" className="shrink-0 text-[10px]">
       {secretBadgeLabel(t, secret)}
@@ -116,9 +125,7 @@ function SecretRowIdentity({ secret }: { secret: SecretListItem }) {
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 md:max-w-1/2">
             {badge}
             <span className="min-w-0 wrap-anywhere text-xs text-muted-foreground">
-              {secret.use_policy === "collaborators"
-                ? t("settings:sharedSecretOwnerAndCollaborators")
-                : t("settings:sharedSecretOwnerOnly")}
+              {secretPolicyLabel(t, secret)}
             </span>
           </div>
         ) : (
@@ -213,9 +220,19 @@ export function SecretListItemRow({
 }
 
 function SecretListItemRowActions(props: SecretListItemRowActionsProps) {
-  if (props.secret.can_manage === false) return null;
-  if (props.secret.owner_kind === "workspace") return <SharedSecretRowActions {...props} />;
+  if (
+    props.secret.can_manage === false ||
+    (props.secret.owner_kind === "org" && props.secret.can_manage !== true)
+  )
+    return <ReadOnlySecret />;
+  if (props.secret.owner_kind === "workspace" || props.secret.owner_kind === "org")
+    return <SharedSecretRowActions {...props} />;
   return <PersonalSecretRowActions {...props} />;
+}
+
+function ReadOnlySecret() {
+  const { t } = useTranslation();
+  return <span className="text-xs text-muted-foreground">{t("settings:orgSecretReadOnly")}</span>;
 }
 
 function SharedSecretRowActions(props: SecretListItemRowActionsProps) {

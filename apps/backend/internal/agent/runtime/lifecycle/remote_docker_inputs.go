@@ -13,6 +13,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/executors/authmode"
+	"github.com/kandev/kandev/internal/task/models"
 )
 
 // mockAgentExecutablePath is the E2E helper's in-container path, alongside the
@@ -149,44 +150,50 @@ func (r *remoteContainerInputs) mockAgentPath() (string, error) {
 	return mockPath, nil
 }
 
-// addAgentSession creates the agent's session directory in the archive and
-// seeds it. Failures are recorded as warnings; the launch continues.
+// addAgentSession adds the agent's session directory and the files seeded into
+// it. An agent with no declared session-directory target still receives its
+// selected portable configuration, under the default container home. Failures
+// are recorded as warnings; the launch continues.
 func (r *remoteContainerInputs) addAgentSession(ctx context.Context, up *tarFileUploader, config ContainerConfig) {
 	if config.AgentConfig == nil || r.commandBuilder == nil {
 		return
 	}
 	target := r.commandBuilder.GetSessionDirTarget(config.AgentConfig)
-	if target == "" {
-		// The agent relies on its in-container setup script instead.
-		return
-	}
-	if config.AgentAuthMode != authmode.Executor {
-		if err := up.EnsureDir(target); err != nil {
-			r.logger.Warn("remote docker: could not create the agent session dir (continuing)",
+	home := defaultAgentHomePath
+	if target != "" {
+		if config.AgentAuthMode != authmode.Executor {
+			if err := up.EnsureDir(target); err != nil {
+				r.logger.Warn("remote docker: could not create the agent session dir (continuing)",
+					zap.String("instance_id", config.InstanceID), zap.Error(err))
+				return
+			}
+		}
+		resolved, err := containerHomeForSession(config.AgentConfig, target)
+		if err != nil {
+			r.logger.Warn("remote docker: could not resolve the container home for agent credentials (continuing)",
 				zap.String("instance_id", config.InstanceID), zap.Error(err))
 			return
 		}
+		home = resolved
 	}
 
-	home, err := containerHomeForSession(config.AgentConfig, target)
-	if err != nil {
-		r.logger.Warn("remote docker: could not resolve the container home for agent credentials (continuing)",
-			zap.String("instance_id", config.InstanceID), zap.Error(err))
-		return
-	}
 	onWarnings := func(warnings []PortableConfigWarning) {
 		reportPortableConfigWarnings(config.OnProgress, warnings)
 	}
-	selectedBundles := selectedPortableConfigBundleIDs(config.Metadata)
-	if config.AgentAuthMode == authmode.Executor {
-		warnings := UploadPortableConfigBundles(
+	selectedBundles := authorizedPortableConfigBundleIDs(
+		config.ExecutorProfileResolved, config.ExecutorProfileConfig,
+	)
+	// An empty target has no managed session directory to seed, and executor
+	// mode leaves authentication to the image. Both stop at the bundle copy.
+	if target == "" || config.AgentAuthMode == authmode.Executor {
+		onWarnings(UploadPortableConfigBundles(
 			ctx, up, config.AgentConfig, selectedBundles, home, r.logger,
-		)
-		onWarnings(warnings)
+		))
 		return
 	}
 	if err := seedAgentSessionArchive(ctx, up, config.AgentConfig, home,
-		selectedBundles, r.logger, onWarnings); err != nil {
+		selectedBundles, config.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1),
+		r.logger, onWarnings); err != nil {
 		r.logger.Warn("remote docker: failed to seed agent credentials (continuing)",
 			zap.String("instance_id", config.InstanceID), zap.Error(err))
 	}
@@ -246,6 +253,7 @@ func seedAgentSessionArchive(
 	ag agents.Agent,
 	targetHomeDir string,
 	selectedBundleIDs []string,
+	skipAuth bool,
 	log *logger.Logger,
 	onWarnings func([]PortableConfigWarning),
 ) error {
@@ -257,7 +265,7 @@ func seedAgentSessionArchive(
 	}
 
 	var authErr error
-	if auth := ag.RemoteAuth(); auth != nil {
+	if auth := ag.RemoteAuth(); auth != nil && !skipAuth {
 		// Source files are read from the backend host, so the host OS selects
 		// which of the agent's declared source lists applies.
 		methods := authMethodsForHost(auth.Methods, runtime.GOOS)

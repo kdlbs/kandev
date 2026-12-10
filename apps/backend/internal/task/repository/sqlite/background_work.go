@@ -12,6 +12,7 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/db/dialect"
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
 
 const (
@@ -153,6 +154,153 @@ func (r *Repository) UpsertBackgroundWorkload(ctx context.Context, workload *mod
 	if workload == nil {
 		return errors.New("background workload is nil")
 	}
+	tx, err := r.beginBackgroundWorkTx(ctx, workload.SessionID)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := upsertBackgroundWorkloadTx(ctx, tx, workload); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// UpsertBackgroundWorkloadAndRun commits the workload projection and its run
+// in one transaction so a reader never sees a half-applied observation.
+func (r *Repository) UpsertBackgroundWorkloadAndRun(
+	ctx context.Context,
+	workload *models.BackgroundWorkload,
+	run *models.BackgroundRun,
+) error {
+	if workload == nil {
+		return errors.New("background workload is nil")
+	}
+	tx, err := r.beginBackgroundWorkTx(ctx, workload.SessionID)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := upsertBackgroundWorkloadTx(ctx, tx, workload); err != nil {
+		return err
+	}
+	if run != nil {
+		if _, err := upsertBackgroundRunTx(ctx, tx, run); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// CompareAndSwapBackgroundWorkloadAndRun applies the paired projection only
+// when the workload revision still matches the caller's merge base. It returns
+// the committed rows from inside the same transaction so callers never need an
+// unlocked reread after a write.
+func (r *Repository) CompareAndSwapBackgroundWorkloadAndRun(
+	ctx context.Context,
+	workload *models.BackgroundWorkload,
+	run *models.BackgroundRun,
+	expectedRevision *int64,
+) (*models.BackgroundWorkload, *models.BackgroundRun, error) {
+	if workload == nil {
+		return nil, nil, errors.New("background workload is nil")
+	}
+	tx, err := r.beginBackgroundWorkTx(ctx, workload.SessionID)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	current, err := backgroundWorkloadTx(ctx, tx, workload.SessionID, workload.ID, true)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !backgroundWorkRevisionMatches(current, expectedRevision) {
+		return nil, nil, repoerrors.ErrBackgroundWorkVersionConflict
+	}
+
+	if err := upsertBackgroundWorkloadTx(ctx, tx, workload); err != nil {
+		return nil, nil, err
+	}
+	if run != nil {
+		if _, err := upsertBackgroundRunTx(ctx, tx, run); err != nil {
+			return nil, nil, err
+		}
+	}
+	committedWork, err := backgroundWorkloadTx(ctx, tx, workload.SessionID, workload.ID, false)
+	if err != nil {
+		return nil, nil, err
+	}
+	var committedRun *models.BackgroundRun
+	if run != nil {
+		committedRun, err = backgroundRunTx(ctx, tx, run.SessionID, run.ID)
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, nil, err
+	}
+	return committedWork, committedRun, nil
+}
+
+func backgroundWorkRevisionMatches(current *models.BackgroundWorkload, expected *int64) bool {
+	switch {
+	case expected == nil:
+		return current == nil
+	case current == nil:
+		return false
+	default:
+		return current.Revision == *expected
+	}
+}
+
+func backgroundWorkloadTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	sessionID, id string,
+	lock bool,
+) (*models.BackgroundWorkload, error) {
+	query := `SELECT id, task_id, session_id, kind, title, state, parent_work_id,
+				origin_turn_id, source_message_id, source_call_id, capabilities, exit_code,
+				output, output_truncated, output_offset, started_at, finished_at,
+				revision, created_at, updated_at
+	   FROM task_session_background_work WHERE session_id = ? AND id = ?`
+	if lock && dialect.IsPostgres(tx.DriverName()) {
+		query += forUpdateClause
+	}
+	var work models.BackgroundWorkload
+	if err := tx.GetContext(ctx, &work, tx.Rebind(query), sessionID, id); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &work, nil
+}
+
+func backgroundRunTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	sessionID, id string,
+) (*models.BackgroundRun, error) {
+	const query = `SELECT id, workload_id, session_id, provider_run_key, state, exit_code,
+				started_at, finished_at, created_at, updated_at
+	   FROM task_session_background_runs WHERE session_id = ? AND id = ?`
+	var run models.BackgroundRun
+	if err := tx.GetContext(ctx, &run, tx.Rebind(query), sessionID, id); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &run, nil
+}
+
+func upsertBackgroundWorkloadTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	workload *models.BackgroundWorkload,
+) error {
 	if workload.ID == "" {
 		workload.ID = uuid.New().String()
 	}
@@ -202,7 +350,7 @@ func (r *Repository) UpsertBackgroundWorkload(ctx context.Context, workload *mod
 	if err != nil {
 		return err
 	}
-	_, err = r.db.ExecContext(ctx, r.db.Rebind(query), args...)
+	_, err = tx.ExecContext(ctx, tx.Rebind(query), args...)
 	return err
 }
 
@@ -268,6 +416,22 @@ func (r *Repository) UpsertBackgroundRun(ctx context.Context, run *models.Backgr
 	if run == nil {
 		return errors.New("background run is nil")
 	}
+	tx, err := r.beginBackgroundWorkTx(ctx, run.SessionID)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := upsertBackgroundRunTx(ctx, tx, run); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func upsertBackgroundRunTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	run *models.BackgroundRun,
+) (bool, error) {
 	if run.ID == "" {
 		run.ID = uuid.New().String()
 	}
@@ -276,17 +440,12 @@ func (r *Repository) UpsertBackgroundRun(ctx context.Context, run *models.Backgr
 		run.CreatedAt = now
 	}
 	run.UpdatedAt = now
-	tx, err := r.beginBackgroundWorkTx(ctx, run.SessionID)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
 	write, err := reconcileBackgroundRun(ctx, tx, run)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if !write {
-		return tx.Commit()
+		return false, nil
 	}
 
 	query := `INSERT INTO task_session_background_runs (
@@ -306,9 +465,9 @@ func (r *Repository) UpsertBackgroundRun(ctx context.Context, run *models.Backgr
 		run.StartedAt, run.FinishedAt, run.CreatedAt, run.UpdatedAt,
 	)
 	if err != nil {
-		return err
+		return false, err
 	}
-	return tx.Commit()
+	return true, nil
 }
 
 func (r *Repository) GetBackgroundRun(ctx context.Context, sessionID, id string) (*models.BackgroundRun, error) {

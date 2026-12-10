@@ -162,13 +162,15 @@ test.describe("Settings composition", () => {
     await expect(testPage.locator('[data-settings-group="true"]').first()).toBeVisible();
   });
 
-  test("system account surfaces keep table and token groups discoverable", async ({ testPage }) => {
+  test("system account surfaces keep table and token lists under one heading", async ({
+    testPage,
+  }) => {
     await testPage.goto("/settings/system/users");
     await expect(testPage.getByTestId("users-table-card")).toBeVisible();
-    await expect(testPage.locator('[data-settings-group="true"]').first()).toBeVisible();
+    await expect(testPage.getByRole("heading", { name: "Users", exact: true })).toHaveCount(1);
 
     await testPage.goto("/settings/account/tokens");
     await expect(testPage.getByTestId("api-tokens-card")).toBeVisible();
-    await expect(testPage.locator('[data-settings-group="true"]').first()).toBeVisible();
+    await expect(testPage.getByRole("heading", { name: "API tokens", exact: true })).toHaveCount(1);
   });
 });

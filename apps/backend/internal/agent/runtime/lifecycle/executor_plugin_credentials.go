@@ -219,7 +219,7 @@ func (r *PluginRemoteExecutor) uploadPluginExecutorAgentCredentials(ctx context.
 	bundleIDs := selectedPortableConfigBundleIDs(req.Metadata)
 	var methods, setupMethods []remoteauth.Method
 	var err error
-	if !executorOwnsAgentAuth(req) {
+	if !suppressDirectProviderCredentials(req) {
 		methods, err = kubernetesSelectedCredentialMethods(req, catalog)
 		setupMethods = selectedSetupScriptMethods(catalog, req.Env)
 	}

@@ -39,10 +39,24 @@ import {
   looksLikeURL,
   looksLikeSupportedRemoteURL,
 } from "@/components/workspace-source-picker/remote-url";
+import { matchGitLabProjectURL } from "@/lib/utils/gitlab-repo-url";
+import { hasRegisteredRepositoryProviderCandidate } from "@/lib/plugins/repository-provider-url-resolution";
 import { Trans, useTranslation } from "react-i18next";
 import { t } from "@/lib/i18n";
 
 const TRUNCATE_THRESHOLD = 30;
+
+export type RemoteRepositoryURLMetadata = {
+  provider: RemoteRepositoryProvider;
+  fullName: string;
+  defaultBranch: string;
+  remoteUrl?: string;
+  providerHost?: string;
+  providerScope?: string;
+  providerRepoId?: string;
+  providerOwner?: string;
+  providerName?: string;
+};
 
 export type RemoteRepoChipProps = {
   workspaceId?: string | null;
@@ -59,17 +73,7 @@ export type RemoteRepoChipProps = {
   onURLChange: (
     url: string,
     source: "picker" | "paste",
-    metadata?: {
-      provider: RemoteRepositoryProvider;
-      fullName: string;
-      defaultBranch: string;
-      remoteUrl?: string;
-      providerHost?: string;
-      providerScope?: string;
-      providerRepoId?: string;
-      providerOwner?: string;
-      providerName?: string;
-    },
+    metadata?: RemoteRepositoryURLMetadata,
   ) => void;
   onBranchChange: (branch: string) => void;
   onRetry?: () => void;
@@ -294,8 +298,9 @@ function RemoteRepoPill({
             });
             setOpen(false);
           }}
-          onPaste={(value) => {
-            onURLChange(value, "paste");
+          onPaste={(value, metadata) => {
+            if (metadata) onURLChange(value, "paste", metadata);
+            else onURLChange(value, "paste");
             setOpen(false);
           }}
         />
@@ -348,11 +353,13 @@ function RemoteRepoPopoverContent({
   accessible: UseRemoteRepositoriesResult;
   selectedRepositoryIdentities: string[];
   onPick: (repo: RemoteRepository) => void;
-  onPaste: (value: string) => void;
+  onPaste: (value: string, metadata?: RemoteRepositoryURLMetadata) => void;
 }) {
   const { t } = useTranslation();
   const matchesURL = accessible.matchesURL ?? looksLikeSupportedRemoteURL;
-  const isSubmittable = (value: string) => isSupportedRemoteURL(value.trim(), matchesURL);
+  const isSubmittable = (value: string) =>
+    isSupportedRemoteURL(value.trim(), matchesURL) ||
+    Boolean(matchGitLabProjectURL(value.trim(), accessible.gitlabHost));
   return (
     <RemoteRepositoryPickerPanel
       accessible={accessible}
@@ -366,7 +373,7 @@ function RemoteRepoPopoverContent({
       onSubmitText={(value): RemoteRepositoryTextSubmitResult => {
         const trimmed = value.trim();
         if (isSubmittable(trimmed)) {
-          onPaste(trimmed);
+          onPaste(trimmed, gitLabPasteMetadata(trimmed, accessible));
           return { status: "accepted" };
         }
         if (looksLikeURL(trimmed)) {
@@ -383,6 +390,44 @@ function RemoteRepoPopoverContent({
 
 function isSupportedRemoteURL(value: string, matchesURL: (url: string) => boolean): boolean {
   return !!parseGitHubAnyUrl(value) || matchesURL(value);
+}
+
+/**
+ * A configured self-managed GitLab project needs a provider hint because the
+ * locator host is not one of the public built-in hosts. GitHub and registered
+ * plugin candidates keep their existing inspection routes.
+ */
+function gitLabPasteMetadata(
+  value: string,
+  accessible: UseRemoteRepositoriesResult,
+): RemoteRepositoryURLMetadata | undefined {
+  if (parseGitHubAnyUrl(value, accessible.githubHost)) return undefined;
+  if (hasRegisteredRepositoryProviderCandidate(value)) return undefined;
+  return configuredGitLabRepositoryMetadata(value, accessible.gitlabHost);
+}
+
+/**
+ * Builds the provider hint for a locator on the configured self-managed GitLab
+ * origin. Callers that have already ruled out a plugin match use this after
+ * inspection settles; the paste handler additionally keeps GitHub and plugin
+ * candidates on their existing routes.
+ */
+export function configuredGitLabRepositoryMetadata(
+  value: string,
+  gitlabHost: string | undefined,
+): RemoteRepositoryURLMetadata | undefined {
+  const match = matchGitLabProjectURL(value, gitlabHost);
+  if (!match) return undefined;
+  const separator = match.projectPath.lastIndexOf("/");
+  if (separator <= 0) return undefined;
+  return {
+    provider: "gitlab",
+    fullName: match.projectPath,
+    defaultBranch: "",
+    providerHost: match.origin,
+    providerOwner: match.projectPath.slice(0, separator),
+    providerName: match.projectPath.slice(separator + 1),
+  };
 }
 
 // --- Branch pill -------------------------------------------------------------

@@ -7,7 +7,6 @@ import {
   startQuickChat,
   type QuickChatRepositoryInput,
 } from "@/lib/api/domains/workspace-api";
-import { ApiError } from "@/lib/api/client";
 import {
   isTaskDeleteDirtyWorktreeError,
   isTaskDeletePreviewOutdatedError,
@@ -17,6 +16,7 @@ import { recordAgentProfileRecentUseBestEffort } from "@/lib/agent-profile-recen
 import type { QuickChatOpeningPayload } from "@/lib/state/slices/ui/types";
 import type { QuickChatStore } from "./use-quick-chat-modal";
 import { isQuickChatStartupPending } from "./quick-chat-startup-state";
+import { quickChatSetupErrorMessage } from "./quick-chat-setup-errors";
 
 type StartQuickChatForAgentOptions = {
   workspaceId: string;
@@ -165,12 +165,6 @@ function activateQuickChatStart(
   store.renameQuickChatSession(result.sessionId, result.name);
 }
 
-function setQuickChatSetupError(error: unknown): string | null {
-  return error instanceof ApiError && error.status >= 400 && error.status < 500
-    ? error.message
-    : null;
-}
-
 function useQuickChatSelectionRequestState(workspaceId: string) {
   const [pendingAgentId, setPendingAgentId] = useState<string | null>(null);
   const [setupError, setSetupError] = useState<string | null>(null);
@@ -204,7 +198,7 @@ export function useAgentSelection(workspaceId: string, store: QuickChatStore) {
         return setSetupError(t("task:deletePreflightError"));
       if (isTaskDeleteDirtyWorktreeError(error))
         return setSetupError(t("task:deleteDirtyWorktreeDescription"));
-      setSetupError(setQuickChatSetupError(error) ?? t("chat:unknownError"));
+      setSetupError(quickChatSetupErrorMessage(error, t) ?? t("chat:unknownError"));
     },
     [setSetupError, t],
   );
@@ -259,7 +253,7 @@ export function useAgentSelection(workspaceId: string, store: QuickChatStore) {
       } catch (error) {
         onFailure?.(error);
         if (latestRequestId.current !== requestId) return false;
-        setSetupError(setQuickChatSetupError(error));
+        setSetupError(quickChatSetupErrorMessage(error, t));
         return false;
       } finally {
         if (latestRequestId.current === requestId) setPendingAgentId(null);

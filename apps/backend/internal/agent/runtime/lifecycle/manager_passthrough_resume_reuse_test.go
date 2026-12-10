@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -24,6 +25,23 @@ func TestResumePassthroughSessionKeepsLiveLocalProcess(t *testing.T) {
 	require.NoError(t, mgr.ResumePassthroughSession(ctx, execution.SessionID))
 	require.Equal(t, firstID, execution.PassthroughProcessID, "a reconnect must reuse the current live process")
 	require.True(t, runner.IsProcessRunning(firstID))
+}
+
+func TestResumedOfficeWakeWritesToPassthroughOnce(t *testing.T) {
+	mgr, _, execution := newPassthroughResetReadyTest(t, `printf 'READY> '; while IFS= read -r input; do printf 'Processed: %s\nREADY> ' "$input"; done`)
+	execution.isResumedSession = true
+	execution.setMetadataValue("task_description", "old instruction")
+	req := &LaunchRequest{CausingRunID: "next-run", IsPassthrough: true, ResumePassthrough: true, TaskDescription: "new instruction"}
+	execution.officeWakePrompt.Store(req.resumedOfficeWakePrompt())
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	require.NoError(t, mgr.startPassthroughExecution(ctx, execution, nil))
+	require.Nil(t, execution.officeWakePrompt.Load())
+	require.NoError(t, mgr.startPassthroughExecution(ctx, execution, nil))
+	require.Eventually(t, func() bool {
+		text, err := mgr.GetPassthroughBuffer(ctx, execution.SessionID)
+		return err == nil && strings.Count(text, "Processed: new instruction") == 1 && !strings.Contains(text, "old instruction")
+	}, 5*time.Second, 25*time.Millisecond)
 }
 
 func TestPromotedPassthroughResumeAdoptsTerminalReadiness(t *testing.T) {

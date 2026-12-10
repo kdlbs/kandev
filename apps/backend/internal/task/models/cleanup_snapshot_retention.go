@@ -39,7 +39,7 @@ type SnapshotReduction struct {
 // snapshot is operational recovery material for a cleanup that already finished.
 // An unknown key is dropped deliberately, because the retained set is the
 // evidence contract rather than an inventory of known field names.
-func ReduceCleanupSnapshot(snapshot string, reducedAt time.Time) (SnapshotReduction, error) {
+func ReduceCleanupSnapshot(snapshot, cleanupJobID string, reducedAt time.Time) (SnapshotReduction, error) {
 	result := SnapshotReduction{Snapshot: snapshot}
 	var fields rawPayloadObject
 	if snapshot == "" || json.Unmarshal([]byte(snapshot), &fields) != nil || fields == nil {
@@ -50,7 +50,7 @@ func ReduceCleanupSnapshot(snapshot string, reducedAt time.Time) (SnapshotReduct
 		result.Reason = "already_removed"
 		return result, nil
 	}
-	if !retainedFieldsWellTyped(fields) {
+	if !retainedEvidenceWellFormed(fields, cleanupJobID) {
 		// The evidence reader decodes these keys into typed fields; a snapshot it
 		// cannot decode is left exactly as stored rather than partly reduced.
 		result.Reason = payloadMalformed
@@ -80,6 +80,23 @@ type cleanupSnapshotEvidence struct {
 	ArchiveSourceManifest []cleanupSnapshotArchiveSourceManifest `json:"archive_source_manifest"`
 	WorkspaceID           *string                                `json:"workspace_id"`
 	Worktrees             []*cleanupSnapshotWorktree             `json:"worktrees"`
+	ManagedDelete         *cleanupSnapshotManagedDelete          `json:"managed_delete"`
+}
+
+type cleanupSnapshotManagedDelete struct {
+	TaskID           string
+	InstallationID   string
+	WorkspaceID      string
+	InstanceKey      string
+	ExpectedRevision uint64    `json:"expected_revision"`
+	TaskCreatedAt    time.Time `json:"task_created_at"`
+	OperationID      string    `json:"operation_id"`
+	PayloadDigest    string    `json:"payload_digest"`
+	Ordinary         bool      `json:"ordinary,omitempty"`
+	Version          int       `json:"version"`
+	JobID            string    `json:"job_id"`
+	Owner            string    `json:"owner"`
+	Phase            string    `json:"phase"`
 }
 
 type cleanupSnapshotArchiveSourceManifest struct {
@@ -126,10 +143,9 @@ type cleanupSnapshotWorktree struct {
 	CheckoutOptions           *RepositoryCheckoutOptions `json:"checkout_options,omitempty"`
 }
 
-// retainedFieldsWellTyped checks the retained evidence against the types read
-// by GetTaskSourceManifest. Missing keys and JSON null retain the reader's
-// existing semantics.
-func retainedFieldsWellTyped(fields rawPayloadObject) bool {
+// retainedEvidenceWellFormed checks retained evidence against its reader
+// contracts. Missing keys and JSON null retain the readers' existing semantics.
+func retainedEvidenceWellFormed(fields rawPayloadObject, cleanupJobID string) bool {
 	raw, err := json.Marshal(fields)
 	if err != nil {
 		return false
@@ -138,6 +154,11 @@ func retainedFieldsWellTyped(fields rawPayloadObject) bool {
 	if json.Unmarshal(raw, &evidence) != nil {
 		return false
 	}
+	return archiveSourceManifestWellFormed(evidence, cleanupJobID) &&
+		managedDeleteEvidenceWellFormed(evidence.ManagedDelete, cleanupJobID)
+}
+
+func archiveSourceManifestWellFormed(evidence cleanupSnapshotEvidence, cleanupJobID string) bool {
 	if len(evidence.ArchiveSourceManifest) == 0 {
 		return true
 	}
@@ -145,19 +166,34 @@ func retainedFieldsWellTyped(fields rawPayloadObject) bool {
 		return false
 	}
 	for _, manifest := range evidence.ArchiveSourceManifest {
-		matched := false
-		for _, worktree := range evidence.Worktrees {
-			if worktree != nil && manifest.WorktreeID == worktree.ID && manifest.RepositoryID == worktree.RepositoryID &&
-				manifest.TaskEnvironmentID == worktree.TaskEnvironmentID && manifest.TaskID == worktree.TaskID {
-				matched = true
-				break
-			}
-		}
-		if !matched {
+		if !archiveManifestMatchesWorktree(manifest, cleanupJobID, evidence.Worktrees) {
 			return false
 		}
 	}
 	return true
+}
+
+func archiveManifestMatchesWorktree(manifest cleanupSnapshotArchiveSourceManifest, cleanupJobID string, worktrees []*cleanupSnapshotWorktree) bool {
+	if manifest.TaskID == "" || manifest.CleanupJobID != cleanupJobID || manifest.WorktreeID == "" || manifest.RepositoryID == "" {
+		return false
+	}
+	for _, worktree := range worktrees {
+		if worktree != nil && manifest.WorktreeID == worktree.ID && manifest.RepositoryID == worktree.RepositoryID &&
+			manifest.TaskEnvironmentID == worktree.TaskEnvironmentID && manifest.TaskID == worktree.TaskID {
+			return true
+		}
+	}
+	return false
+}
+
+func managedDeleteEvidenceWellFormed(claim *cleanupSnapshotManagedDelete, cleanupJobID string) bool {
+	if claim == nil {
+		return true
+	}
+	return claim.Version == 1 && claim.TaskID != "" && claim.InstallationID != "" &&
+		claim.WorkspaceID != "" && claim.InstanceKey != "" && !claim.TaskCreatedAt.IsZero() &&
+		claim.OperationID != "" && claim.PayloadDigest != "" && claim.JobID == cleanupJobID &&
+		claim.Owner != "" && (claim.Phase == "reserved" || claim.Phase == "prepared" || claim.Phase == "deleted")
 }
 
 func encodeSnapshotReduction(fields rawPayloadObject, removed []string, snapshot string, reducedAt time.Time) (SnapshotReduction, error) {

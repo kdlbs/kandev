@@ -1,6 +1,7 @@
 import { mergeTaskRepositoryFields } from "@/lib/ws/handlers/task-repositories";
 import { preserveOmittedDependencyFields } from "@/lib/ws/handlers/task-dependencies";
 import type { KanbanTask, TaskEventPayload } from "@/lib/ws/handlers/task-archive-cache";
+import { parseStrictRfc3339Timestamp } from "@/lib/utils/strict-timestamp";
 
 export function hasPayloadField(payload: TaskEventPayload, field: keyof TaskEventPayload): boolean {
   return Object.prototype.hasOwnProperty.call(payload, field);
@@ -91,9 +92,81 @@ function mergeTaskParkedFields(
 // Ordered delivery is not guaranteed, so a client comparing two events must
 // ignore one whose updated_at is older than the cached value rather than
 // trust arrival order. Missing timestamps on either side skip the check.
+function compareTaskUpdateTimes(existing: KanbanTask, nextTask: KanbanTask): number | null {
+  const previous = parseStrictRfc3339Timestamp(existing.updatedAt?.replace(" ", "T"));
+  const incoming = parseStrictRfc3339Timestamp(nextTask.updatedAt?.replace(" ", "T"));
+  if (previous === null || incoming === null) return null;
+  if (incoming < previous) return -1;
+  if (incoming > previous) return 1;
+  return 0;
+}
+
 function isStaleTaskUpdate(existing: KanbanTask, nextTask: KanbanTask): boolean {
-  if (!existing.updatedAt || !nextTask.updatedAt) return false;
-  return new Date(nextTask.updatedAt).getTime() < new Date(existing.updatedAt).getTime();
+  return compareTaskUpdateTimes(existing, nextTask) === -1;
+}
+
+function hasCanonicalEventFields(payload: TaskEventPayload): boolean {
+  return (
+    hasPayloadField(payload, "description") ||
+    hasPayloadField(payload, "metadata") ||
+    hasPayloadField(payload, "repositories") ||
+    hasPayloadField(payload, "workspace_folders")
+  );
+}
+
+function retainCanonicalTaskFields(target: KanbanTask, source: KanbanTask): void {
+  target.description = source.description;
+  target.descriptionTruncated = false;
+  target.metadata = source.metadata;
+  target.repositories = source.repositories;
+  target.workspaceFolders = source.workspaceFolders;
+  target.projection = "full";
+}
+
+function reconcileTaskProvenance(
+  existing: KanbanTask,
+  nextTask: KanbanTask,
+  payload: TaskEventPayload,
+): KanbanTask {
+  const incomingProjection = nextTask.projection;
+  if (!incomingProjection) {
+    nextTask.projection = existing.projection;
+    return nextTask;
+  }
+  const order = compareTaskUpdateTimes(existing, nextTask);
+  const newer = order === 1;
+  if (incomingProjection === "partial") {
+    // A task.updated payload is canonical when it carries canonical fields,
+    // even though the wire omits an explicit projection. Repository attachment
+    // does not bump the task timestamp, so equality must still accept them.
+    if (hasCanonicalEventFields(payload)) {
+      nextTask.projection = "full";
+      nextTask.descriptionTruncated = false;
+      return nextTask;
+    }
+    if (!newer) {
+      nextTask.projection = existing.projection ?? "partial";
+      if (nextTask.projection === "full") retainCanonicalTaskFields(nextTask, existing);
+      return nextTask;
+    }
+    nextTask.projection = "partial";
+    nextTask.descriptionTruncated = false;
+    return nextTask;
+  }
+  if (incomingProjection === "summary") {
+    if (!newer && existing.projection === "full") {
+      retainCanonicalTaskFields(nextTask, existing);
+      return nextTask;
+    }
+    nextTask.projection = "summary";
+    if (!hasPayloadField(payload, "description_truncated")) {
+      nextTask.descriptionTruncated = false;
+    }
+    return nextTask;
+  }
+  nextTask.projection = "full";
+  nextTask.descriptionTruncated = false;
+  return nextTask;
 }
 
 export function mergeTaskUpdate(
@@ -181,5 +254,5 @@ export function mergeTaskUpdate(
     taskField: "statusSummary",
   });
   preserveOmittedDependencyFields(existing, merged, payload);
-  return merged;
+  return reconcileTaskProvenance(existing, merged, payload);
 }

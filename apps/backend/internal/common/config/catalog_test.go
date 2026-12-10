@@ -191,6 +191,7 @@ func auditedStartupEnvironmentInventory() []auditedStartupEnvironment {
 		{envVar: "KANDEV_DESKTOP_RUNTIME", class: "exclusion"},
 		{envVar: "KANDEV_BUNDLE_DIR", class: "exclusion"},
 		{envVar: "KANDEV_WEB_DIST_DIR", class: "exclusion"},
+		{envVar: "KANDEV_PREVIEW_PUBLIC_ORIGIN", class: "exclusion"},
 		{envVar: "KANDEV_TASK_ID", class: "exclusion"},
 		{envVar: "KANDEV_SESSION_ID", class: "exclusion"},
 		{envVar: "KANDEV_WORKSPACE_ID", class: "exclusion"},

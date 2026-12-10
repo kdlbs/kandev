@@ -174,7 +174,7 @@ Open **Settings > Executors > Kubernetes** and set one connection mode:
 
 > **Trust kubeconfig content like executable code.** `client-go` can run credential helpers declared in `users[].user.exec` and initialize configured auth-provider plugins inside the Kandev backend, with the backend's OS privileges. Use a root-owned, read-only kubeconfig, or one owned by a dedicated Kandev service account and not writable by agents. Accept kubeconfigs only from trusted administrators, and review every exec plugin command and referenced binary.
 
-Set the exact executor namespace and a request timeout from 1 to 300 seconds; the UI defaults to `default` and 30 seconds. Kubeconfig bytes and resolved credentials are never copied into executor JSON or a session Pod. The saved path, context, namespace, auth mode, and timeout are connection configuration, so anyone who can mutate them can redirect the backend's cluster access.
+Set the exact executor namespace and a request timeout from 1 to 300 seconds; the UI defaults to `default` and 30 seconds. Kubeconfig bytes and resolved credentials are never copied into executor JSON or a session Pod. The saved path, context, namespace, auth mode, and timeout are connection configuration, so anyone who can mutate them can redirect the backend's cluster access. This cluster authentication is separate from the agent authentication mode under **Remote Credentials**. See [Remote Credentials](executors.md#remote-credentials) for the `managed` and `executor` agent modes.
 
 ### Choose the stream transport
 
@@ -392,10 +392,14 @@ ephemeral behavior. Kandev installs the portable configuration and
 ephemeral-store overlay before every new Codex process, including a second
 session attached to an existing task Pod, but does not overwrite a running
 instance's remote edits. Codex sessions that copy `~/.codex/auth.json` keep that
-credential file in memory-backed `/run/kandev` and remain ephemeral; they recover
-across Pod replacement through conversation history, not native transcript
-state. All other agents remain ephemeral until a minimum CLI version is
-qualified for them.
+credential file in memory-backed `/run/kandev` and remain ephemeral. Codex
+subscription authentication is not covered by the durable-state qualification:
+it stays in ephemeral storage and, after a Pod replacement, recovers through
+conversation history rather than native transcript state. The qualification
+covers API-key and ACP gateway delivery for the managed bridge version above; an
+external `CODEX_PATH`, passthrough launch, or operator `CODEX_HOME` preserves
+the ephemeral behavior. All other agents remain ephemeral until a minimum CLI
+version is qualified for them.
 
 ### Recovery, snapshots, and cleanup
 
@@ -414,7 +418,9 @@ On Kubernetes resume, Kandev reads these selections from the current configurati
 
 If a selected remote authentication secret is unavailable, that method's value is omitted. Profile and repository environment secret references still block launch when unavailable. If authentication fails after resume, check that the selected secret still exists and is accessible to the user resuming the session.
 
-Stop, including force-stop, terminates only the selected session’s agentctl instance and closes its local clients and forwards. Sibling sessions, the Pod, and the workspace remain available. Backend shutdown closes local connections and preserves the remote resources. Agent or main-container restart keeps the Pod volumes; Kandev performs a new nonce handshake and local port-forward. If a Pod disappears, managed or existing PVC storage can support a replacement Pod after identity checks; `emptyDir` cannot. A `split-v1` replacement mounts the same `workspace` and `state` subpaths, so qualified native agent state and delivery journals resume without copying from `/workspace`.
+Stop, including force-stop, terminates only the selected session’s agentctl instance and closes its local clients and forwards. Sibling sessions, the Pod, and the workspace remain available. Backend shutdown closes local connections and preserves the remote resources. After a main-container restart, Kandev restores a missing auth file when the restart count changes or the current worker reports that it is waiting for the auth volume. It creates a Kandev-managed session home before it publishes that file; `auth_mode=executor` keeps the workload's own home. A helper-only recreation does not rewrite the auth file. If a Pod disappears, managed or existing PVC storage can support a replacement Pod after identity checks; `emptyDir` cannot. A `split-v1` replacement mounts the same `workspace` and `state` subpaths, so qualified native agent state and delivery journals resume without copying from `/workspace`.
+
+Workers that use the previous bootstrap command cannot report that they are waiting for auth. If Kubernetes reports the same restart count before and after a node reboot, Kandev cannot detect this restart on those workers. To support this case, update each warm-pool template to the current Kandev bootstrap command, then replace its existing workers. Kandev still accepts the previous command for compatibility, but new Pods from a template that keeps it do not support this recovery case.
 
 Reconnecting to the same helper keeps that session's bound built-in MCP tool
 selection, even if the desired selection has changed. Active recovery preserves

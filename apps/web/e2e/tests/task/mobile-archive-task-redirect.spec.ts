@@ -94,7 +94,7 @@ test.describe("Mobile archive task redirect", () => {
     const parentRow = drawer.getByTestId("sidebar-task-item").filter({ hasText: parentTitle });
     await expect(parentRow).toBeVisible({ timeout: 15_000 });
     await parentRow.getByRole("button", { name: "Task actions" }).tap();
-    await testPage.getByRole("menuitem", { name: "Archive", exact: true }).tap();
+    await testPage.getByRole("button", { name: "Archive", exact: true }).tap();
 
     const archiveDialog = testPage.getByRole("dialog", { name: "Archive task?", exact: true });
     await expect(archiveDialog).toBeVisible();

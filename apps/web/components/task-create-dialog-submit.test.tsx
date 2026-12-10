@@ -493,10 +493,38 @@ describe("useTaskSubmitHandlers — started task edits", () => {
     });
 
     expect(updateTaskMock).toHaveBeenCalledWith(TASK_ID, {
-      description: ORIGINAL_PROMPT,
       repositories: [],
     });
     expect(buildRepositoriesPayloadMock).toHaveBeenCalled();
+  });
+
+  it("blocks every edit submit entry point before canonical hydration completes", async () => {
+    const onOpenChange = vi.fn();
+    const deps = makeDeps({
+      isEditMode: true,
+      taskName: RENAMED_TITLE,
+      editingTask: {
+        id: TASK_ID,
+        title: ORIGINAL_TITLE,
+        description: ORIGINAL_PROMPT,
+        workflowStepId: "step-1",
+        state: TODO_STATE,
+      },
+      descriptionInputRef: makeRef(UPDATED_PROMPT),
+      editCanonicalReady: false,
+      onOpenChange,
+    });
+    const { result } = renderHook(() => useTaskSubmitHandlers(deps));
+
+    await act(async () => {
+      await result.current.handleUpdateWithoutAgent();
+      await result.current.handleSubmit({ preventDefault: vi.fn() } as never);
+      await result.current.handleCreateWithPlanMode();
+    });
+
+    expect(updateTaskMock).not.toHaveBeenCalled();
+    expect(launchSessionMock).not.toHaveBeenCalled();
+    expect(onOpenChange).not.toHaveBeenCalled();
   });
 
   it("uses the update-only path when the started edit form is submitted", async () => {

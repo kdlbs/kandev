@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { IconFlag, IconPencil, IconTrash } from "@tabler/icons-react";
-import { ContextMenuItem, ContextMenuSub, ContextMenuSubTrigger } from "@kandev/ui/context-menu";
+import { ContextMenuItem, ContextMenuSub, ContextMenuSubTrigger } from "./task-action-sheet-items";
 import { useToast } from "@/components/toast-provider";
 import { useSaveTaskFlag } from "@/hooks/use-save-task-flag";
 import { TaskContextMenuSubContent } from "./task-context-menu-sub-content";

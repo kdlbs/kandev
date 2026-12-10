@@ -287,9 +287,6 @@ func (m *Manager) evictRolledBackWorktree(wt *Worktree) {
 			delete(m.worktrees, key)
 		}
 	}
-	if wt.SessionID != "" {
-		delete(m.worktrees, cacheKey(wt.SessionID, wt.RepositoryID, wt.BranchSlug))
-	}
 }
 
 // removeWorktree performs the actual removal of a worktree.
@@ -322,20 +319,21 @@ func (m *Manager) removeWorktreeWithReceipt(
 		return receipt, errors.New("worktree cleanup requires repository and worktree paths")
 	}
 	// Serialize cleanup with create/recreate operations that target the same
-	// path. The path lock is acquired before the repository lock to match the
+	// path. The repository lock is acquired before the path lock to match the
 	// creation order and avoid a lock-order deadlock.
-	releasePath, err := acquireWorktreeTargetPath(ctx, wt.Path)
-	if err != nil {
-		return receipt, fmt.Errorf("lock worktree cleanup path: %w", err)
-	}
-	defer releasePath()
-	// Get repository lock
 	repoLock := m.getRepoLock(wt.RepositoryPath)
 	repoLock.Lock()
 	defer func() {
 		repoLock.Unlock()
 		m.releaseRepoLock(wt.RepositoryPath)
 	}()
+	releasePath, err := acquireWorktreeTargetPath(ctx, wt.Path)
+	if err != nil {
+		return receipt, fmt.Errorf("lock worktree cleanup path: %w", err)
+	}
+	defer releasePath()
+	// Get repository lock
+
 	if err := m.checkCleanupInventoryIdentity(ctx, wt.ID); err != nil {
 		return receipt, err
 	}

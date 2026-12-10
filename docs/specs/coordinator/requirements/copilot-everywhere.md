@@ -6,7 +6,7 @@ system: coordinator
 owners:
   - kandev
 created: 2026-09-29
-last_updated: 2026-09-29
+last_updated: 2026-12-10
 ---
 
 # Copilot on every workspace page Requirements
@@ -108,13 +108,15 @@ Mockup:
   count as the manager closing it, and a panel that closes for any reason shall
   leave no stale claim on the right panel, so the saved preview restores the
   next time the board appears.
-- **AC-COORDINATOR-COPILOT-EVERYWHERE-001.7:** On a phone-width screen (the
-  application's mobile breakpoint), the panel shall open as a full-screen
-  sheet with a close control, covering the bottom navigation, and the
-  launcher shall sit above the bottom navigation in both position and stacking,
-  clearing its height and the device's bottom inset. On a task page that shows
-  the walkthrough launcher, the copilot launcher shall sit directly above it
-  so that neither covers the other.
+- **AC-COORDINATOR-COPILOT-EVERYWHERE-001.7:** At the phone breakpoint, the
+  panel shall open as a full-screen sheet with a Close control and cover the
+  bottom navigation. When the phone task workbench shows, its header shall
+  contain the launcher with a touch target of at least 44 by 44 CSS pixels.
+  The task chat composer and its Send control shall remain unobstructed by the
+  launcher. On other phone views, the floating launcher shall clear the bottom
+  navigation and the device's bottom inset, and stack above the navigation.
+  At or above `md`, the copilot launcher shall sit directly above the
+  walkthrough launcher when a task page shows both.
 - **AC-COORDINATOR-COPILOT-EVERYWHERE-001.8:** When the coordinator shown in
   the panel no longer exists, the panel shall switch to the first remaining
   coordinator in list order and forget the stale last-used choice; when none

@@ -16,6 +16,7 @@ import (
 	gorillaws "github.com/gorilla/websocket"
 
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
+	"github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/common/scripts"
 )
@@ -25,6 +26,7 @@ type shellStartRequest struct {
 	TerminalID string `json:"terminal_id"`
 	Cols       int    `json:"cols"`
 	Rows       int    `json:"rows"`
+	Command    string `json:"initial_command"`
 }
 
 // fakeShellAgentctl serves the per-terminal shell endpoints an executor's
@@ -35,6 +37,7 @@ type fakeShellAgentctl struct {
 
 	mu     sync.Mutex
 	starts []shellStartRequest
+	stops  int
 }
 
 func newFakeShellAgentctl(t *testing.T, startStatus, streamStatus int) *fakeShellAgentctl {
@@ -42,6 +45,13 @@ func newFakeShellAgentctl(t *testing.T, startStatus, streamStatus int) *fakeShel
 	fake := &fakeShellAgentctl{shells: make(chan *gorillaws.Conn, 1)}
 	fake.server = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
+		case r.Method == http.MethodDelete:
+			fake.mu.Lock()
+			fake.stops++
+			fake.mu.Unlock()
+			w.WriteHeader(http.StatusOK)
+		case r.URL.Path == "/identity":
+			_ = json.NewEncoder(w).Encode(map[string][]string{"capabilities": {types.ShellTerminalSettingsCapability}})
 		case r.URL.Path == "/api/v1/shell/terminal/start":
 			var req shellStartRequest
 			body, _ := io.ReadAll(r.Body)
@@ -50,6 +60,11 @@ func newFakeShellAgentctl(t *testing.T, startStatus, streamStatus int) *fakeShel
 			fake.starts = append(fake.starts, req)
 			fake.mu.Unlock()
 			w.WriteHeader(startStatus)
+			if startStatus == http.StatusOK {
+				_ = json.NewEncoder(w).Encode(types.ShellTerminalStartResult{
+					Created: true, InitialCommandSent: req.Command != "",
+				})
+			}
 		case strings.HasSuffix(r.URL.Path, "/stream"):
 			if streamStatus != http.StatusOK {
 				w.WriteHeader(streamStatus)
@@ -201,6 +216,60 @@ func TestHandleRemoteUserShellWSReportsShellStartFailure(t *testing.T) {
 	}
 }
 
+func TestHandleRemoteUserShellWSRejectsUnsupportedScriptStart(t *testing.T) {
+	log, _ := observedTerminalLogger(t)
+	handler, manager := newBridgeTestHandler(t, log)
+	handler.scriptService = &stubScriptService{script: &scripts.RepositoryScript{Command: "npm run dev"}}
+	older := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(older.Close)
+	execution := remoteExecutionFor(t, manager, "session-1", older.URL, log)
+
+	srv, served := serveOnce(t, func(c *gin.Context) {
+		handler.handleRemoteUserShellWS(c, execution, "env-1", "script-1")
+	})
+	conn := dialTerminal(t, srv, "/terminal/environment/env-1?terminalId=script-1&scriptId=script-1")
+	_ = conn.SetReadDeadline(time.Now().Add(wsTestTimeout))
+	_, _, err := conn.ReadMessage()
+	var closeErr *gorillaws.CloseError
+	if !errors.As(err, &closeErr) || closeErr.Code != gorillaws.CloseNormalClosure ||
+		closeErr.Text != "terminal_runtime_upgrade_required" {
+		t.Fatalf("read error = %v, want terminal runtime upgrade close", err)
+	}
+	joinWithin(t, served, "handleRemoteUserShellWS")
+}
+
+func TestRemoteLoginTerminalMarksCommandDelivery(t *testing.T) {
+	terminals, manager := newSharedEnvironmentTerminalService(t)
+	log, _ := observedTerminalLogger(t)
+	handler := NewTerminalHandler(manager, nil, nil, log)
+	handler.SetTerminalService(terminals)
+	fake := newFakeShellAgentctl(t, http.StatusOK, http.StatusOK)
+	execution := remoteExecutionFor(t, manager, "session-1", fake.server.URL, log)
+	execution.TaskID = "task-1"
+	client, release := execution.AcquireAgentCtlClient()
+	defer release()
+	ctx := context.Background()
+	const command = "cursor-agent mcp login server"
+	term, err := terminals.CreateWithOneShotInitialCommand(ctx, execution.TaskID, execution.TaskEnvironmentID, command)
+	if err != nil {
+		t.Fatal(err)
+	}
+	terminals.MarkCursorMCPAuthenticationAttemptPending(term.ID)
+	for range 2 {
+		c := sharedEnvironmentContext(t, execution.TaskEnvironmentID, term.ID)
+		if !handler.startRemoteUserShell(c, execution, client, execution.TaskEnvironmentID, term.ID) {
+			t.Fatal("remote login terminal failed to start")
+		}
+	}
+	requests := fake.startedShells()
+	if len(requests) != 2 || requests[0].Command != command || requests[1].Command != "" {
+		t.Fatalf("unexpected command delivery across %d starts", len(requests))
+	}
+	if terminals.CursorMCPAuthenticationAttemptPending(term.ID) {
+		t.Fatal("login remains pending after agentctl confirmed command delivery")
+	}
+}
+
 func TestHandleRemoteUserShellWSReportsStreamFailure(t *testing.T) {
 	log, _ := observedTerminalLogger(t)
 	handler, manager := newBridgeTestHandler(t, log)
@@ -258,8 +327,8 @@ func TestHandleRemoteUserShellWSBridgesAgentctlShell(t *testing.T) {
 		t.Fatalf("shell start = %+v, want term-1 at 80x24", starts[0])
 	}
 
-	if got := readBinary(t, shell); string(got) != "npm run dev\n" {
-		t.Fatalf("initial command sent upstream = %q, want %q", got, "npm run dev\n")
+	if starts[0].Command != "npm run dev" {
+		t.Fatalf("initial command in start request = %q", starts[0].Command)
 	}
 
 	if err := browser.WriteMessage(gorillaws.BinaryMessage, []byte("ls\r")); err != nil {
@@ -280,6 +349,11 @@ func TestHandleRemoteUserShellWSBridgesAgentctlShell(t *testing.T) {
 		t.Fatalf("close browser: %v", err)
 	}
 	joinWithin(t, served, "handleRemoteUserShellWS")
+	agentctl.mu.Lock()
+	defer agentctl.mu.Unlock()
+	if agentctl.stops != 0 {
+		t.Fatalf("browser disconnect sent %d stop requests", agentctl.stops)
+	}
 }
 
 // The local (host-executor) shell path: start a shell process for the terminal,

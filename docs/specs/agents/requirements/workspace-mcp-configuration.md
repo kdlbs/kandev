@@ -44,7 +44,7 @@ editing agent-specific JSON.
 #### Acceptance criteria
 
 - **AC-AGENTS-WORKSPACE-MCP-CONFIGURATION-001.1:** An authorized workspace
-  member can list, create, edit, disable, and delete workspace MCP definitions.
+  member can list definitions. MCP mutations require workspace `secret.manage`; selection permissions remain separate.
 - **AC-AGENTS-WORKSPACE-MCP-CONFIGURATION-001.2:** A custom MCP definition can
   describe a remote endpoint, a managed package, or an existing executable.
   It can include non-secret settings and workspace-secret bindings.
@@ -155,8 +155,7 @@ agent attachment attempt.
   selection does not mutate an MCP configuration already delivered to a
   running turn.
 - **AC-AGENTS-WORKSPACE-MCP-CONFIGURATION-004.6:** If a secret binding cannot be
-  resolved, the affected server is not delivered and the user receives a
-  sanitized, actionable error.
+  resolved for a permitted effective server, the operation stops before runtime creation or provider start/reconfiguration. No partial set is delivered. A safe error names the MCP/input. This rule covers all bindings.
 - **AC-AGENTS-WORKSPACE-MCP-CONFIGURATION-004.7:** Resolved secret values stay out
   of Kandev-owned storage, API responses, WebSocket payloads, logs, metrics, and
   attachment evidence. Delivery to the agent still places them in the task

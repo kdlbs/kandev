@@ -301,6 +301,13 @@ export type Workflow = {
    */
   source?: string;
   source_path?: string;
+  /**
+   * Workflow-scoped opt-in that starts GitHub Actions runs for linked public
+   * fork PRs when GitHub requires maintainer approval.
+   */
+  auto_approve_fork_ci?: boolean;
+  /** Client-only marker: the switch was changed in this draft. */
+  auto_approve_fork_ci_touched?: boolean;
   created_at: string;
   updated_at: string;
 };
@@ -457,6 +464,10 @@ export type Task = ActiveSubagentCountFields & {
   /** Card identifier (e.g. "KAN-42"); shown in place of the title where the UI calls for it. */
   identifier?: string;
   description: string;
+  /** Bounded list projection marker. Absent on canonical single-task reads. */
+  projection?: "summary" | "full";
+  /** True when a summary description was truncated at the 512-rune cap. */
+  description_truncated?: boolean;
   /** True when the task was created in autopilot mode. Immutable after creation. */
   autopilot?: boolean;
   state: TaskState;
@@ -1186,6 +1197,8 @@ export type Executor = {
 
 export type ProfileEnvVar = {
   key: string;
+  workspace_secret_slot_id?: string;
+  workspace_provided?: boolean;
   value?: string;
   secret_id?: string;
 };
@@ -1430,3 +1443,4 @@ export function stepHasOnEnterAction(
 ): boolean {
   return step.events?.on_enter?.some((a) => a.type === actionType) ?? false;
 }
+export * from "./http-usage-history";

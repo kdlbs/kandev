@@ -166,6 +166,50 @@ func (a *CodexACP) Runtime() *RuntimeConfig {
 	}
 }
 
+// CodexProxyShellEnvironmentExcludes returns the fixed exclusion set shared
+// by the durable config overlay and the agentctl launch overlay. The ACP
+// bridge passes the gateway nonce to Codex through CODEX_ACP_PROVIDER_HEADER_*
+// variables.
+func CodexProxyShellEnvironmentExcludes() []string {
+	names := make([]string, 0, 12)
+	for index := 0; index <= 8; index++ {
+		names = append(names, fmt.Sprintf("CODEX_ACP_PROVIDER_HEADER_%d", index))
+	}
+	return append(names, "OPENAI_API_KEY", "CODEX_API_KEY", "KANDEV_LLM_PROXY_NONCE")
+}
+
+// mergeCodexShellEnvironmentExcludes keeps proxy control credentials out of
+// shell snapshots and tool subprocess environments.
+func mergeCodexShellEnvironmentExcludes(values map[string]interface{}) {
+	policy, _ := values["shell_environment_policy"].(map[string]interface{})
+	if policy == nil {
+		policy = map[string]interface{}{}
+	}
+	exclude := make([]string, 0, 16)
+	switch current := policy["exclude"].(type) {
+	case []interface{}:
+		for _, item := range current {
+			if text, ok := item.(string); ok {
+				exclude = append(exclude, text)
+			}
+		}
+	case []string:
+		exclude = append(exclude, current...)
+	}
+	exclude = append(exclude, CodexProxyShellEnvironmentExcludes()...)
+	seen := make(map[string]struct{}, len(exclude))
+	unique := exclude[:0]
+	for _, name := range exclude {
+		if _, ok := seen[name]; ok {
+			continue
+		}
+		seen[name] = struct{}{}
+		unique = append(unique, name)
+	}
+	policy["exclude"] = unique
+	values["shell_environment_policy"] = policy
+}
+
 func (a *CodexACP) RemoteAuth() *RemoteAuth {
 	return &RemoteAuth{
 		Methods: []RemoteAuthMethod{
@@ -193,12 +237,16 @@ func (a *CodexACP) StateSpec() *AgentStateSpec {
 	return &AgentStateSpec{
 		StateSubdir:           "codex",
 		StateEnvVar:           "CODEX_HOME",
-		DurableSafeDeliveries: []string{StateDeliveryAPIKey, StateDeliveryGateway},
+		CredentialEnvVars:     []string{"OPENAI_API_KEY", "CODEX_API_KEY"},
+		DurableSafeDeliveries: []string{StateDeliveryAPIKey, StateDeliveryGateway, StateDeliveryLLMProxy},
 		StateConfigRelPath:    "config.toml",
+		StateConfigKey:        "cli_auth_credentials_store",
+		StateConfigValue:      codexEphemeralAuthStore,
 		EphemeralStoreConfig:  mergeCodexEphemeralAuthStore,
 		RuntimePackage:        codexACPPackage,
 		MinRuntimeVersion:     codexACPMinRuntimeVersion,
 		BinaryOverrideEnvVar:  "CODEX_PATH",
+		Qualified:             true,
 	}
 }
 
@@ -212,6 +260,7 @@ func mergeCodexEphemeralAuthStore(existing []byte) ([]byte, error) {
 		}
 	}
 	values["cli_auth_credentials_store"] = codexEphemeralAuthStore
+	mergeCodexShellEnvironmentExcludes(values)
 	merged, err := toml.Marshal(values)
 	if err != nil {
 		return nil, fmt.Errorf("encode Codex config.toml: %w", err)

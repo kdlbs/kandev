@@ -14,6 +14,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agentctl/acpcompat"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	llmproxytypes "github.com/kandev/kandev/internal/agentctl/types/llmproxy"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/common/acpprovider"
 	"github.com/kandev/kandev/internal/common/logger"
@@ -41,7 +42,10 @@ type ControlClient struct {
 
 var ErrControlCredentialsRejected = errors.New("agentctl control credentials rejected")
 
-const createInstanceHTTPTimeout = 120 * time.Second
+const (
+	createInstanceHTTPTimeout    = 120 * time.Second
+	durableStateReconcileTimeout = 2 * time.Minute
+)
 
 // McpServerConfig holds configuration for an MCP server.
 type McpServerConfig struct {
@@ -109,6 +113,9 @@ type CreateInstanceRequest struct {
 	// AgentProviderEnvKeyPrefixes are provider key prefixes such as
 	// GOOGLE_CLOUD_ that cannot be enumerated as exact names.
 	AgentProviderEnvKeyPrefixes []string `json:"agent_provider_env_key_prefixes,omitempty"`
+	// LLMProxy is the non-secret Mechanism A launch intent. Credential
+	// material is installed later through the protected binding endpoint.
+	LLMProxy *llmproxytypes.Intent `json:"llm_proxy,omitempty"`
 
 	// ProviderGatewayAuth, when set, makes the ACP adapter authenticate the
 	// agent against an OpenAI-compatible gateway (base URL + bearer key) right
@@ -406,6 +413,110 @@ func (c *ControlClient) CreateInstance(ctx context.Context, req *CreateInstanceR
 		zap.String("instance_id", result.ID),
 		zap.Int("port", result.Port))
 
+	return &result, nil
+}
+
+// DurableStateReconcileResult reports one scoped sweep of the control
+// server's private session state root.
+type DurableStateReconcileResult struct {
+	Root    string   `json:"root"`
+	Kept    int      `json:"kept"`
+	Removed []string `json:"removed"`
+}
+
+// DurableStateCandidates is the exact child inventory captured before the
+// backend reads its authoritative keep set.
+type DurableStateCandidates struct {
+	Root       string   `json:"root"`
+	Owner      string   `json:"owner"`
+	Generation string   `json:"generation"`
+	Candidates []string `json:"candidates"`
+}
+
+// DurableStateCandidates returns the inventory a live reconcile must fence.
+func (c *ControlClient) DurableStateCandidates(ctx context.Context) (*DurableStateCandidates, error) {
+	req, err := http.NewRequestWithContext(
+		ctx, http.MethodGet, c.baseURL+"/api/v1/durable-state/candidates", nil,
+	)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("list durable state candidates: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		var errResp struct {
+			Error string `json:"error"`
+		}
+		_ = json.NewDecoder(resp.Body).Decode(&errResp)
+		return nil, fmt.Errorf("list durable state candidates: %s (status %d)", errResp.Error, resp.StatusCode)
+	}
+	var result DurableStateCandidates
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return nil, fmt.Errorf("decode durable state candidates: %w", err)
+	}
+	return &result, nil
+}
+
+// ReconcileDurableState captures the compute inventory, reads the current
+// authoritative keep set, and asks the authenticated control server to remove
+// only fenced candidates. A nil/error keep set skips the sweep.
+func (c *ControlClient) ReconcileDurableState(
+	ctx context.Context,
+	keepHashesFn func(context.Context) ([]string, error),
+) (*DurableStateReconcileResult, error) {
+	inventory, err := c.DurableStateCandidates(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if keepHashesFn == nil {
+		return nil, fmt.Errorf("durable state keep set is required")
+	}
+	keepHashes, err := keepHashesFn(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read durable state keep set: %w", err)
+	}
+	body, err := json.Marshal(struct {
+		Owner      string   `json:"owner"`
+		Generation string   `json:"generation"`
+		Candidates []string `json:"candidates"`
+		KeepHashes []string `json:"keep_hashes"`
+	}{
+		Owner: inventory.Owner, Generation: inventory.Generation,
+		Candidates: inventory.Candidates, KeepHashes: keepHashes,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("marshal durable state reconcile: %w", err)
+	}
+	req, err := http.NewRequestWithContext(
+		ctx, http.MethodPost, c.baseURL+"/api/v1/durable-state/reconcile", bytes.NewReader(body),
+	)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	c.mu.Lock()
+	reconcileClient := *c.httpClient
+	c.mu.Unlock()
+	reconcileClient.Timeout = durableStateReconcileTimeout
+	resp, err := reconcileClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("reconcile durable state: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		var errResp struct {
+			Error string `json:"error"`
+		}
+		_ = json.NewDecoder(resp.Body).Decode(&errResp)
+		return nil, fmt.Errorf("reconcile durable state: %s (status %d)", errResp.Error, resp.StatusCode)
+	}
+	var result DurableStateReconcileResult
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return nil, fmt.Errorf("decode durable state reconcile: %w", err)
+	}
 	return &result, nil
 }
 

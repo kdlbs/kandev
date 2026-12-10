@@ -25,7 +25,10 @@ func TestMCPSessionExclusionResolution(t *testing.T) {
 	origin := mcpconfig.SelectionOrigin{Scope: mcpconfig.SelectionScopeTaskSession, WorkspaceID: def.WorkspaceID, OwnerID: "s"}
 	resolver := mcpconfig.NewResolver(repo, repo)
 	secrets := 0
-	resolver.SetSecretResolver(func(context.Context, string, string) (string, error) { secrets++; return "secret-value", nil })
+	resolver.SetSecretResolver(func(context.Context, mcpconfig.MCPSecretRequest) (string, error) {
+		secrets++
+		return "secret-value", nil
+	})
 	before, err := resolver.Resolve(ctx, rc, mcpconfig.Policy{AllowHTTP: true})
 	if err != nil || len(before.Servers) != 1 || secrets != 1 {
 		t.Fatalf("positive control: %#v %v secrets=%d", before, err, secrets)

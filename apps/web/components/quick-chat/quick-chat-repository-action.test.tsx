@@ -28,6 +28,9 @@ describe("Quick Chat repository action", () => {
       </TooltipProvider>,
     );
     fireEvent.click(screen.getByRole("button", { name: "Add repository" }));
+    expect(screen.getByTestId("quick-chat-repository-context-help").textContent).toContain(
+      "Kandev host",
+    );
     expect(onSelect).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("option", { name: /Alpha/ }));
     expect(onSelect).toHaveBeenCalledExactlyOnceWith("repo-a");

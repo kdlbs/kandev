@@ -2,13 +2,18 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"github.com/kandev/kandev/internal/common/logger"
 	ws "github.com/kandev/kandev/pkg/websocket"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 // fakeAttachment is a controllable AttachmentSnapshot source.
@@ -136,12 +141,50 @@ func TestBudgetFailurePassFailsWaitingCalls(t *testing.T) {
 	require.ErrorIs(t, <-errCh, ErrOfflineBudgetExhausted)
 }
 
+// @covers AC-AGENTS-MCP-BRIDGE-RELIABILITY-001.2
+// @covers AC-AGENTS-MCP-BRIDGE-RELIABILITY-001.7
 func TestAttachedReadySendTimeoutFailsAfterSendWindow(t *testing.T) {
-	client, att := newWaitingClient(t)
-	client.sendTimeout = 80 * time.Millisecond
-	att.set(func(s *AttachmentSnapshot) { s.Attached, s.Ready, s.Epoch = true, true, 1 })
-	err := client.RequestPayload(context.Background(), "test.action", nil, nil)
-	require.EqualError(t, err, "timeout sending request to agent stream")
+	synctest.Test(t, func(t *testing.T) {
+		core, observed := observer.New(zap.WarnLevel)
+		log, err := logger.NewFromZap(zap.New(core))
+		require.NoError(t, err)
+		client := NewChannelBackendClient(log)
+		t.Cleanup(client.Close)
+		client.SetSessionID("sender-session")
+		client.sendTimeout = 80 * time.Millisecond
+		att := newFakeAttachment()
+		client.SetAttachmentSnapshotter(att.Snapshot)
+		att.set(func(s *AttachmentSnapshot) { s.Attached, s.Ready, s.Epoch = true, true, 1 })
+
+		errCh := make(chan error, 1)
+		go func() {
+			errCh <- client.RequestPayload(context.Background(), ws.ActionMCPMessageTask, map[string]any{
+				"task_id":    "recipient-task",
+				"session_id": "recipient-session",
+				"prompt":     "canary-prompt-5e2b",
+			}, nil)
+		}()
+		synctest.Wait()
+		select {
+		case err := <-errCh:
+			t.Fatalf("call returned before the configured session changed: %v", err)
+		default:
+		}
+		client.SetSessionID("replacement-session")
+		require.EqualError(t, <-errCh, "timeout sending request to agent stream")
+		entries := observed.FilterMessage("timed out sending MCP request to agent stream").All()
+		require.Len(t, entries, 1)
+		fields := entries[0].ContextMap()
+		require.Equal(t, "sender-session", fields["session_id"])
+		require.Equal(t, ws.ActionMCPMessageTask, fields["action"])
+		require.NotEmpty(t, fields["request_id"])
+		require.Contains(t, fields, "duration")
+
+		logJSON, err := json.Marshal(fields)
+		require.NoError(t, err)
+		require.NotContains(t, string(logJSON), "recipient-session")
+		require.NotContains(t, string(logJSON), "canary-prompt-5e2b")
+	})
 }
 
 func TestSendTimeoutRestartsAtNextWriterReady(t *testing.T) {

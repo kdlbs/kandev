@@ -3,8 +3,10 @@ package backendapp
 import (
 	"errors"
 	replaywire "github.com/kandev/kandev/internal/coordinator/replay/wire"
+	"github.com/kandev/kandev/internal/sshconnections"
 	taskusage "github.com/kandev/kandev/internal/task/usage"
 
+	brokerllm "github.com/kandev/kandev/internal/agent/llmproxy"
 	"github.com/kandev/kandev/internal/agent/managedruntime"
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
 	dynamicruntime "github.com/kandev/kandev/internal/agent/runtime/dynamic"
@@ -16,6 +18,7 @@ import (
 	"github.com/kandev/kandev/internal/automation"
 	canvasservice "github.com/kandev/kandev/internal/canvas"
 	"github.com/kandev/kandev/internal/coordinator"
+	"github.com/kandev/kandev/internal/credentialrefresh"
 	editorservice "github.com/kandev/kandev/internal/editors/service"
 	editorstore "github.com/kandev/kandev/internal/editors/store"
 	"github.com/kandev/kandev/internal/executors/policy"
@@ -60,13 +63,17 @@ import (
 )
 
 type Repositories struct {
-	RequiredStores                   *requiredstores.Tracker
 	gitCredentialReissueSigner       *gitcredentials.ReissueCapabilitySigner
 	gitCredentialReissueSignerSource string
+	RequiredStores                   *requiredstores.Tracker
 	Task                             *sqliterepo.Repository
 	Analytics                        analyticsrepository.Repository
+	UsageHistoryStop                 func() error
+	usageHistoryControl              *usageHistoryProjectionControl
 	AgentSettings                    settingsstore.Repository
 	User                             userstore.Repository
+	SSHConnections                   *sshconnections.Store
+	SSHIdentityVault                 *secrets.SSHIdentityVault
 	// UserAccounts is the account-management view of the same user store
 	// (list/create/role/status), consumed by the auth service.
 	UserAccounts  userstore.AccountRepository
@@ -87,11 +94,14 @@ type Repositories struct {
 }
 
 type Services struct {
+	LLMProxyBroker           *brokerllm.Broker
+	CredentialRefresh        *credentialrefresh.Coordinator
 	ExecutionPolicy          *policy.Policy
 	capacityRetryClock       *e2eCapacityRetryClock
 	TurnHistoryStore         *taskchanges.GitHistoryStore
 	TurnHistory              *taskchanges.HistoryService
 	DeliveryRetention        *deliveryretention.Worker
+	SSHConnections           *sshconnections.Service
 	ManagedRuntimeSelections managedruntime.SelectionStore
 	DynamicProfileResolver   *agentruntime.ProfileExecutionResolver
 	DynamicBindingResolver   *dynamicruntime.CredentialBindingResolver
