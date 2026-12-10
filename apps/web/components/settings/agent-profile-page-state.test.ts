@@ -292,3 +292,47 @@ describe("useProfileSave Cursor MCP auth preference", () => {
     );
   });
 });
+
+it("authorizes omission only for saved workspace declarations intentionally removed from the payload", async () => {
+  const savedProfile = {
+    ...agent("a1", "p1").profiles[0],
+    envVars: [
+      { key: "REMOVE", workspace_secret_slot_id: "remove" },
+      { key: "KEEP", workspace_secret_slot_id: "keep" },
+      { key: "LITERAL", value: "ordinary" },
+    ],
+  };
+  const draft = {
+    ...savedProfile,
+    envVars: [
+      { key: "KEEP", workspace_secret_slot_id: "keep" },
+      { key: "NEW", workspace_provided: true },
+    ],
+  };
+  vi.mocked(updateAgentProfileAction).mockResolvedValue(draft);
+  const agents = [{ ...agent("a1", "p1"), profiles: [savedProfile] }];
+  vi.mocked(useAppStoreApi).mockReturnValue(createAppStore({ settingsAgents: { items: agents } }));
+  const { result } = renderHook(() =>
+    useProfileSave({
+      agent: agents[0],
+      draft,
+      savedProfile,
+      setSaveStatus: vi.fn(),
+      markProfileSubmitted: vi.fn(),
+      acceptProfileSaveResponse: () => true,
+      toast: vi.fn(),
+    }),
+  );
+  await act(async () => result.current());
+  expect(updateAgentProfileAction).toHaveBeenLastCalledWith(
+    "p1",
+    expect.objectContaining({
+      removed_workspace_secret_slot_ids: ["remove"],
+      env_vars: [
+        { key: "KEEP", workspace_secret_slot_id: "keep", workspace_provided: true },
+        { key: "NEW", workspace_provided: true },
+      ],
+    }),
+    false,
+  );
+});

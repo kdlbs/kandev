@@ -471,3 +471,25 @@ describe("toAgentProfilePayload dynamic candidates", () => {
     });
   });
 });
+
+it("round-trips workspace provider and env sources with explicit write intent", () => {
+  const source = normalizeAgentProfile({
+    id: "slot-profile",
+    name: "Slots",
+    provider_api_key_workspace_slot_id: "provider-slot",
+    env_vars: [{ key: "TOKEN", workspace_secret_slot_id: "env-slot" }],
+  });
+  expect(source.providerApiKeyWorkspaceSlotId).toBe("provider-slot");
+  expect(toAgentProfilePayload(source)).toMatchObject({
+    provider_api_key_workspace_slot_id: "provider-slot",
+    provider_api_key_workspace_provided: true,
+    env_vars: [{ key: "TOKEN", workspace_secret_slot_id: "env-slot", workspace_provided: true }],
+  });
+  expect(
+    toAgentProfilePayload({
+      ...source,
+      providerApiKeyWorkspaceSlotId: "",
+      providerApiKeyWorkspaceProvided: false,
+    }),
+  ).toMatchObject({ provider_api_key_workspace_provided: false });
+});

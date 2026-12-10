@@ -109,6 +109,10 @@ func (r *sqliteRepository) updateAgentProfileWithMembershipLocks(
 			_ = tx.Rollback()
 			continue
 		}
+		if err := checkAgentProfileCredentialSources(ctx, tx, profile); err != nil {
+			_ = tx.Rollback()
+			return err
+		}
 		if err := resetProfileOrderOnMembershipMove(ctx, tx, profile, actualAgentID, actualWorkspaceID); err != nil {
 			_ = tx.Rollback()
 			return err
@@ -121,6 +125,7 @@ func (r *sqliteRepository) updateAgentProfileWithMembershipLocks(
 		if err := tx.Commit(); err != nil {
 			return err
 		}
+		profile.CaptureCredentialSources()
 		profile.Enabled = committedEnabled
 		return nil
 	}

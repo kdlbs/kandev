@@ -13,6 +13,7 @@ import (
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/externalagent/apiv1"
 	externalprofiles "github.com/kandev/kandev/internal/externalagent/profiles"
+	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/service"
 )
 
@@ -268,7 +269,8 @@ func isExternalProfileInUse(err error) bool {
 }
 
 func isExternalProfileConflict(err error) bool {
-	return errors.Is(err, settingscontroller.ErrDynamicProfileVersionConflict) ||
+	return errors.Is(err, models.ErrProfileCredentialSourcesChanged) ||
+		errors.Is(err, settingscontroller.ErrDynamicProfileVersionConflict) ||
 		errors.Is(err, settingscontroller.ErrDynamicAgentRoutingDisabled) ||
 		errors.Is(err, settingscontroller.ErrAgentFeatureDisabled) ||
 		errors.Is(err, externalprofiles.ErrOfficeProfileConflict)

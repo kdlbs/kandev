@@ -55,15 +55,13 @@ func (r *KubernetesExecutor) recoverKubernetesRecord(
 	}
 	attemptCtx, cancel := context.WithTimeout(parent, remoteRecoveryAttemptTimeout)
 	defer cancel()
-	if err := r.restoreKubernetesRecoveryEnvironment(attemptCtx, req); err != nil {
-		return nil, RecoveryOutcomeUnknown
-	}
 
 	target, outcome := r.prepareKubernetesRecoveryTarget(attemptCtx, req)
 	if outcome != "" {
 		return nil, outcome
 	}
 	controlForward, control, outcome := r.openKubernetesRecoveryControl(attemptCtx, req, target)
+	applyRecoveredWorkspaceSlotInventory(req, record)
 	if outcome != "" {
 		return nil, outcome
 	}
@@ -327,7 +325,8 @@ func kubernetesRecoveryRequest(record *models.ExecutorRunning) (*ExecutorCreateR
 		providerKeys = remoteauth.DefaultProviderEnvKeys()
 	}
 	return &ExecutorCreateRequest{
-		InstanceID: record.AgentExecutionID, TaskID: record.TaskID, SessionID: record.SessionID,
+		workspaceSlotInventoryVersion: record.UpdatedAt,
+		InstanceID:                    record.AgentExecutionID, TaskID: record.TaskID, SessionID: record.SessionID,
 		TaskEnvironmentID: getMetadataString(metadata, MetadataKeyKubernetesResourceEnvironmentID),
 		AuthToken:         record.TransientAuthToken, BootstrapNonce: record.TransientBootstrapNonce,
 		AgentAuthMode: mode, AgentAuthModeExplicit: explicit,
@@ -341,12 +340,28 @@ func (r *KubernetesExecutor) restoreKubernetesRecoveryEnvironment(
 	ctx context.Context,
 	req *ExecutorCreateRequest,
 ) error {
+	// Shared task controllers receive only control credentials. Session inputs
+	// belong to per-instance creation and must not be resolved for this file.
+	if getMetadataBool(req.Metadata, metadataKubernetesTaskOwned) {
+		return nil
+	}
+	var slotKeys map[string]bool
+	if r.restoreWorkspaceSlots != nil {
+		var err error
+		slotKeys, err = r.restoreWorkspaceSlots(ctx, req)
+		if err != nil {
+			return err
+		}
+	}
 	preparedAgent := false
 	for metadataKey, rawID := range req.Metadata {
 		if !strings.HasPrefix(metadataKey, "env_secret_id_") || IsRuntimeSecretMetadataKey(metadataKey) {
 			continue
 		}
 		envKey := strings.TrimPrefix(metadataKey, "env_secret_id_")
+		if slotKeys[envKey] {
+			continue
+		}
 		secretID, ok := rawID.(string)
 		if !ok || strings.TrimSpace(secretID) == "" || secrets.IsInternalID(secretID) || !kubernetesEnvironmentKey.MatchString(envKey) ||
 			isKubernetesOwnedControlEnvironmentKey(envKey) {

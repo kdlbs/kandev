@@ -1869,6 +1869,7 @@ type LaunchRequest struct {
 	// every managed runtime value and can perform the final strict resolution.
 	EnvironmentDefinitions        []runtimeenv.Definition
 	EnvironmentResolutionRequired bool
+	resolvedWorkspaceSlots        bool
 	// ManagedRuntimeInstallerEnvDigest fingerprints the authorized installer
 	// environment for reusable managed npm repairs. It is runtime-only and is
 	// never persisted with the execution.
@@ -2106,9 +2107,10 @@ type AgentProfileInfo struct {
 
 	// ProviderKind / ProviderBaseURL / ProviderAPIKeySecretID configure an
 	// injected OpenAI-compatible provider (empty ProviderKind = native).
-	ProviderKind           string
-	ProviderBaseURL        string
-	ProviderAPIKeySecretID string
+	ProviderKind                  string
+	ProviderBaseURL               string
+	ProviderAPIKeySecretID        string
+	ProviderAPIKeyWorkspaceSlotID string
 
 	// Deprecated: legacy permission fields, no longer consulted by the launch
 	// path. Kept so existing call sites compile during the transition.
