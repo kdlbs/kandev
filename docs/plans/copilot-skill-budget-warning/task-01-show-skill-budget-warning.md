@@ -245,3 +245,17 @@ pnpm --filter @kandev/web run e2e:run --host --project chromium -- \
   tests/session/message-turn-capacity.spec.ts \
   tests/session/mobile-message-turn-capacity.spec.ts
 ```
+
+- Backend CI fixup: remote status polling resolves credentials from the runtime
+  identity and metadata snapshot. The projection and Kubernetes stop cases each
+  passed 20 times with the race detector. The full lifecycle package also passed
+  with the race detector and atomic coverage.
+
+```bash
+cd apps/backend
+go test -trimpath -race -covermode=atomic -timeout=15m -count=20 \
+  -run '^(TestPollOneRemoteStatusProjectsExecutionIntoInstance|TestStopAgentSerializesWithActiveKubernetesRefresh)$' \
+  ./internal/agent/runtime/lifecycle
+go test -trimpath -race -covermode=atomic -timeout=15m -count=1 \
+  ./internal/agent/runtime/lifecycle
+```
