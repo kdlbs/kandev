@@ -274,3 +274,15 @@ go test -trimpath -race -covermode=atomic -timeout=15m -count=1 \
   --project mobile-chrome --retries=0 tests/chat/session-configuration-feedback.spec.ts \
   tests/chat/mobile-session-configuration-feedback.spec.ts)
 ```
+
+- GitHub CI fixup: token reads that overlap a rotation use the shared refresh
+  coordinator and its current authority check. The runtime replacement test
+  passed 150 times with the race detector. Both the GitHub and credential
+  refresh packages also passed with the race detector.
+
+```bash
+cd apps/backend
+go test -trimpath -race -timeout=15m -count=150 \
+  -run '^TestPersonalAuthRefreshAcrossAppRuntimeReplacement$' ./internal/github
+go test -trimpath -race -timeout=15m -count=1 ./internal/github ./internal/credentialrefresh
+```
