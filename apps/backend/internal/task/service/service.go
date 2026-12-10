@@ -510,6 +510,8 @@ type Service struct {
 	executors                       repository.ExecutorRepository
 	executorProviderCatalog         models.ExecutorProviderCatalog
 	executorProviderCatalogMu       sync.Mutex
+	llmProxyRouteValidator          LLMProxyRouteValidator
+	llmProxyHandleValidator         LLMProxyHandleValidator
 	environments                    repository.EnvironmentRepository
 	taskEnvironments                repository.TaskEnvironmentRepository
 	reviews                         repository.ReviewRepository
@@ -621,6 +623,9 @@ type Service struct {
 	comments                       CommentRepository
 	taskStateActivity              TaskStateActivityLogger
 	secretStore                    secrets.SecretStore
+	orgSecrets                     OrgSecretAuthority
+	profileSlotSecrets             workspaceSlotSecretAuthority
+	taskSecretUse                  TaskSecretUseChecker
 	workspaceSecretDeleter         WorkspaceSecretDeleter
 	baseBranchPusher               AgentBaseBranchPusher
 	comparisonTargetPusher         AgentComparisonTargetPusher

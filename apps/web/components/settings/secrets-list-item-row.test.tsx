@@ -65,6 +65,30 @@ function copyMoveDisabled(): boolean {
   return (screen.getByRole("button", { name: COPY_MOVE_BUTTON }) as HTMLButtonElement).disabled;
 }
 
+// @covers AC-WORKSPACES-ORG-SECRETS-005.1
+describe("Org secret row authority", () => {
+  it.each([undefined, false])(
+    "requires explicit management permission for org actions (%s)",
+    (can_manage) => {
+      renderRow({ secret: { ...secret, owner_kind: "org", access_policy: "org", can_manage } });
+      expect(screen.getByText("Read only")).toBeDefined();
+      expect(screen.getByText("Organization members")).toBeDefined();
+      expect(screen.queryByRole("button")).toBeNull();
+    },
+  );
+
+  it("offers org management and usage without ownership transfer", async () => {
+    renderRow({
+      secret: { ...secret, owner_kind: "org", access_policy: "admins_only", can_manage: true },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Actions for API Key" }));
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getByText("Edit secret")).toBeDefined();
+    expect(within(menu).getByText("View usage")).toBeDefined();
+    expect(within(menu).queryByText("Copy/Move")).toBeNull();
+  });
+});
+
 describe("SecretListItemRow", () => {
   it("uses a named phone sheet while keeping the original row controls mounted", async () => {
     isMobile = true;

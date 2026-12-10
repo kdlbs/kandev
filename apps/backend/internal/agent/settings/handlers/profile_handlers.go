@@ -11,6 +11,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	"github.com/kandev/kandev/internal/agent/settings/controller"
 	"github.com/kandev/kandev/internal/agent/settings/dto"
+	taskmodels "github.com/kandev/kandev/internal/task/models"
 	ws "github.com/kandev/kandev/pkg/websocket"
 	"go.uber.org/zap"
 )
@@ -265,7 +266,8 @@ func isInvalidDynamicProfileUpdateError(err error) bool {
 }
 
 func isProfileUpdateConflictError(err error) bool {
-	return errors.Is(err, controller.ErrDynamicAgentRoutingDisabled) ||
+	return errors.Is(err, taskmodels.ErrProfileCredentialSourcesChanged) ||
+		errors.Is(err, controller.ErrDynamicAgentRoutingDisabled) ||
 		errors.Is(err, controller.ErrDynamicProfileVersionConflict)
 }
 

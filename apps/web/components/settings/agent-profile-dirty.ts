@@ -9,7 +9,13 @@ export function isProviderConfigDirty(draft: AgentProfile, savedProfile: AgentPr
   return (
     (draft.providerKind ?? "") !== (savedProfile.providerKind ?? "") ||
     (draft.providerBaseUrl ?? "") !== (savedProfile.providerBaseUrl ?? "") ||
-    (draft.providerApiKeySecretId ?? "") !== (savedProfile.providerApiKeySecretId ?? "")
+    (draft.providerApiKeySecretId ?? "") !== (savedProfile.providerApiKeySecretId ?? "") ||
+    (draft.providerApiKeyWorkspaceSlotId ?? "") !==
+      (savedProfile.providerApiKeyWorkspaceSlotId ?? "") ||
+    Boolean(draft.providerApiKeyWorkspaceProvided ?? draft.providerApiKeyWorkspaceSlotId) !==
+      Boolean(
+        savedProfile.providerApiKeyWorkspaceProvided ?? savedProfile.providerApiKeyWorkspaceSlotId,
+      )
   );
 }
 

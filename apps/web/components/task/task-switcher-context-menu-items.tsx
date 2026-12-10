@@ -8,7 +8,7 @@ import {
   ContextMenuSeparator,
   ContextMenuSub,
   ContextMenuSubTrigger,
-} from "@kandev/ui/context-menu";
+} from "./task-action-sheet-items";
 import type { TaskMoveWorkflow } from "@/components/task/task-move-context-menu";
 import {
   KanbanCardContextMenuItems,

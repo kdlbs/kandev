@@ -16,6 +16,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/common/constants"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/orchestrator"
@@ -186,6 +187,10 @@ func (h *TaskHandlers) writeWorkspaceSourceError(c *gin.Context, err error) {
 }
 
 func (h *TaskHandlers) httpListTasks(c *gin.Context) {
+	summary, ok := parseTaskListView(c)
+	if !ok {
+		return
+	}
 	tasks, err := h.service.ListTasks(c.Request.Context(), c.Param("id"))
 	if err != nil {
 		handleNotFound(c, h.logger, err, "tasks not found")
@@ -199,6 +204,9 @@ func (h *TaskHandlers) httpListTasks(c *gin.Context) {
 		handleNotFound(c, h.logger, err, "tasks not found")
 		return
 	}
+	if summary {
+		taskDTOs = dto.ProjectTaskListSummaries(taskDTOs)
+	}
 	c.JSON(http.StatusOK, dto.ListTasksResponse{
 		Tasks: taskDTOs,
 		Total: len(tasks),
@@ -206,6 +214,10 @@ func (h *TaskHandlers) httpListTasks(c *gin.Context) {
 }
 
 func (h *TaskHandlers) httpListTasksByWorkspace(c *gin.Context) {
+	summary, ok := parseTaskListView(c)
+	if !ok {
+		return
+	}
 	page := 1
 	pageSize := 50
 
@@ -254,6 +266,9 @@ func (h *TaskHandlers) httpListTasksByWorkspace(c *gin.Context) {
 		}
 		handleNotFound(c, h.logger, err, "tasks not found")
 		return
+	}
+	if summary {
+		taskDTOs = dto.ProjectTaskListSummaries(taskDTOs)
 	}
 
 	c.JSON(http.StatusOK, dto.ListTasksResponse{
@@ -1099,6 +1114,13 @@ type httpCreateTaskRequest struct {
 	// dependency resolution. nil derives it from StartAgent when BlockedBy is set.
 	StartWhenUnblocked *bool  `json:"start_when_unblocked,omitempty"`
 	ProjectID          string `json:"project_id,omitempty"`
+	// OfficeDestination marks the workspace's canonical Office workflow when
+	// no project_id is supplied. Internal-only.
+	OfficeDestination bool `json:"-"`
+	// RequireProjectWorkspaceValidation opts a trusted surface into the guarded
+	// project membership check for create-time and insert-time races. The
+	// external agent route sets it; the browser route keeps its existing path.
+	RequireProjectWorkspaceValidation bool `json:"-"`
 	// ExternalID is a caller-supplied identity used for create-idempotency
 	// (docs/specs/tasks/requirements/external-id-idempotency.md).
 	ExternalID string   `json:"external_id,omitempty"`
@@ -1213,7 +1235,7 @@ func validateAttachments(items []v1.MessageAttachment) error {
 func (h *TaskHandlers) httpCreateTask(c *gin.Context) {
 	var body httpCreateTaskRequest
 	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, rejectedCreateMessage("invalid payload"))
+		writeCreateRejection(c, http.StatusBadRequest, "invalid payload")
 		return
 	}
 	// Resolve an existing identity before validating request-specific fields so
@@ -1233,9 +1255,22 @@ func (h *TaskHandlers) httpCreateTask(c *gin.Context) {
 			return
 		}
 	}
-	if body.Repositories != nil && body.RepositoryIDs != nil {
-		c.JSON(http.StatusBadRequest, rejectedCreateMessage("repositories and repository_ids cannot both be provided"))
+	response, ok := h.executeTaskCreate(c, body)
+	if !ok {
 		return
+	}
+	c.JSON(http.StatusOK, response)
+}
+
+// prepareCreateTaskInput validates and normalizes the caller-supplied create
+// fields before the shared create sequence runs. It writes the surface error
+// response and reports false on rejection.
+func (h *TaskHandlers) prepareCreateTaskInput(
+	c *gin.Context, body httpCreateTaskRequest,
+) (httpCreateTaskRequest, string, []dto.TaskRepositoryInput, bool) {
+	if body.Repositories != nil && body.RepositoryIDs != nil {
+		writeCreateRejection(c, http.StatusBadRequest, "repositories and repository_ids cannot both be provided")
+		return body, "", nil, false
 	}
 	if body.RepositoryIDs != nil {
 		body.Repositories = make([]httpTaskRepositoryInput, len(body.RepositoryIDs))
@@ -1247,29 +1282,32 @@ func (h *TaskHandlers) httpCreateTask(c *gin.Context) {
 	if err != nil {
 		h.logger.Error("failed to encode task labels", zap.Error(err))
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to encode task labels"})
-		return
+		return body, "", nil, false
 	}
 	if err := validateAttachments(body.Attachments); err != nil {
-		c.JSON(http.StatusBadRequest, rejectedCreateMessage(err.Error()))
-		return
+		writeCreateRejection(c, http.StatusBadRequest, err.Error())
+		return body, "", nil, false
 	}
 	if body.WorkspaceID == "" {
-		c.JSON(http.StatusBadRequest, rejectedCreateMessage("workspace_id is required"))
-		return
+		writeCreateRejection(c, http.StatusBadRequest, "workspace_id is required")
+		return body, "", nil, false
 	}
 	if (body.StartAgent || body.PrepareSession) && body.AgentProfileID == "" {
-		c.JSON(http.StatusBadRequest, rejectedCreateMessage("agent_profile_id is required to start agent"))
-		return
+		writeCreateRejection(c, http.StatusBadRequest, "agent_profile_id is required to start agent")
+		return body, "", nil, false
 	}
 	repos, ok := convertCreateTaskRepositories(c, body.Repositories)
 	if !ok {
-		return
+		return body, "", nil, false
 	}
+	body, ok = normalizeCreateMetadata(c, body)
+	if !ok {
+		return body, "", nil, false
+	}
+	return body, labels, repos, true
+}
 
-	// Always persist profile IDs in task metadata so they can be used as the
-	// task's "default" agent profile. This is needed for deferred agent start
-	// (handleTaskMovedNoSession) and workflow steps that explicitly use the
-	// workflow/task default profile.
+func normalizeCreateMetadata(c *gin.Context, body httpCreateTaskRequest) (httpCreateTaskRequest, bool) {
 	if body.AgentProfileID != "" {
 		if body.Metadata == nil {
 			body.Metadata = make(map[string]interface{})
@@ -1282,26 +1320,47 @@ func (h *TaskHandlers) httpCreateTask(c *gin.Context) {
 		}
 		body.Metadata[models.MetaKeyExecutorProfileID] = body.ExecutorProfileID
 	}
+	body.Title = strings.TrimSpace(body.Title)
+	body.Description = strings.TrimSpace(body.Description)
+	if body.StartAgent && len(body.Description) > models.MaxInitialPromptSubmissionBytes {
+		writeCreateRejection(c, http.StatusBadRequest, "initial task prompt exceeds the maximum size")
+		return body, false
+	}
+	body.AssigneeAgentProfileID = strings.TrimSpace(body.AssigneeAgentProfileID)
+	return body, true
+}
 
-	title := strings.TrimSpace(body.Title)
-	description := strings.TrimSpace(body.Description)
-	if body.StartAgent && len(description) > models.MaxInitialPromptSubmissionBytes {
-		c.JSON(http.StatusBadRequest, rejectedCreateMessage("initial task prompt exceeds the maximum size"))
+// executeTaskCreate runs the shared post-identity-lookup create sequence. It
+// writes the surface's error response and reports false on failure; the caller
+// writes its own success shape because the public external API projects fewer
+// fields than the full REST DTO.
+// writeTaskCreateError maps the shared create failure onto the active
+// surface. The external API owns its public error shape; the REST routes keep
+// their existing rejection markers and status mapping.
+func (h *TaskHandlers) writeTaskCreateError(c *gin.Context, err error) {
+	if isExternalCreateSurface(c) {
+		h.writeExternalCreateFailure(c, err)
 		return
 	}
-	// Trimmed once here so the value ValidateAssigneeAgentProfile looks up
-	// and the value the runner seat is written under are identical — a
-	// padded ID that passed validation must not be stored un-trimmed, where
-	// an exact-ID lookup on the seat would never resolve it.
-	assigneeAgentProfileID := strings.TrimSpace(body.AssigneeAgentProfileID)
+	if respondTaskCreateAttachmentError(c, err) {
+		return
+	}
+	handleTaskCreateFailure(c, h.logger, err)
+}
+
+func (h *TaskHandlers) executeTaskCreate(c *gin.Context, body httpCreateTaskRequest) (createTaskResponse, bool) {
+	body, labels, repos, ok := h.prepareCreateTaskInput(c, body)
+	if !ok {
+		return createTaskResponse{}, false
+	}
 
 	// Office task-handoffs phase 5: resolve workspace policy from the
 	// request + parent task, merge into Metadata, and remember it so the
 	// post-create attach can record group membership / blocker chain.
 	wsPolicy, policyErr := h.resolveWorkspacePolicy(c.Request.Context(), body)
 	if policyErr != nil {
-		c.JSON(http.StatusBadRequest, rejectedCreateMessage(policyErr.Error()))
-		return
+		writeCreateRejection(c, http.StatusBadRequest, policyErr.Error())
+		return createTaskResponse{}, false
 	}
 	metadata := wsPolicy.MergeMetadataBlock(body.Metadata)
 	var deferredLaunch map[string]interface{}
@@ -1312,62 +1371,16 @@ func (h *TaskHandlers) httpCreateTask(c *gin.Context) {
 		}
 		deferredLaunch = map[string]interface{}{
 			"intent": intent, "agent_profile_id": body.AgentProfileID, "executor_id": body.ExecutorID,
-			"executor_profile_id": body.ExecutorProfileID, "prompt": description,
+			"executor_profile_id": body.ExecutorProfileID, "prompt": body.Description,
 			"plan_mode":   body.PlanMode,
 			"attachments": body.Attachments,
 		}
 	}
 
-	result, err := h.service.CreateTask(c.Request.Context(), &service.CreateTaskRequest{
-		WorkspaceID:            body.WorkspaceID,
-		WorkflowID:             body.WorkflowID,
-		WorkflowStepID:         body.WorkflowStepID,
-		WorkflowAgentOverrides: body.WorkflowAgentOverrides,
-		AssigneeAgentProfileID: assigneeAgentProfileID,
-		// This is untrusted browser input, unlike the internal callers
-		// (agent-created subtasks, onboarding, routines) that also populate
-		// AssigneeAgentProfileID — only this HTTP path opts into create-time
-		// validation of the named profile. Gating it inside
-		// prepareTaskForCreation (rather than checking it here, before
-		// CreateTask runs) means a duplicate external_id still short-circuits
-		// to the existing task without re-validating this request's assignee.
-		RequireAssigneeAgentProfileValidation: true,
-		ExecutorID:                            body.ExecutorID,
-		ExecutorProfileID:                     body.ExecutorProfileID,
-		Title:                                 title,
-		Description:                           description,
-		AutoTitle:                             body.AutoTitle,
-		Autopilot:                             body.Autopilot,
-		Priority:                              body.Priority,
-		ExecutionGrade:                        body.ExecutionGrade,
-		State:                                 body.State,
-		Repositories:                          convertTaskRepositories(body.Repositories != nil, repos),
-		Position:                              body.Position,
-		Metadata:                              metadata,
-		MCPServerIDs:                          body.MCPServerIDs,
-		Attachments:                           body.Attachments,
-		BuiltinMCPPreferences:                 body.BuiltinMCPPreferences,
-		DeferredLaunch:                        deferredLaunch,
-		RecordAgentProfileRecentUse:           true,
-		PlanMode:                              body.PlanMode,
-		StartAgent:                            body.StartAgent,
-		ParentID:                              body.ParentID,
-		WorkspacePath:                         body.WorkspacePath,
-		BlockedBy:                             body.BlockedBy,
-		RelatedTaskIDs:                        body.RelatedTaskIDs,
-		StartWhenUnblocked:                    body.StartWhenUnblocked,
-		ProjectID:                             body.ProjectID,
-		Labels:                                labels,
-		ExternalID:                            body.ExternalID,
-		WorkspacePolicy:                       &wsPolicy,
-		InitialWorkspaceLayout:                body.InitialWorkspaceLayout,
-	})
+	result, err := h.service.CreateTask(c.Request.Context(), h.buildServiceCreateRequest(body, labels, metadata, wsPolicy, repos, deferredLaunch))
 	if err != nil {
-		if respondTaskCreateAttachmentError(c, err) {
-			return
-		}
-		handleTaskCreateFailure(c, h.logger, err)
-		return
+		h.writeTaskCreateError(c, err)
+		return createTaskResponse{}, false
 	}
 	// Both Found outcomes have no side effects: skip every post-create step
 	// below (workspace-policy attach, fresh-branch commit, session
@@ -1379,13 +1392,12 @@ func (h *TaskHandlers) httpCreateTask(c *gin.Context) {
 	// Creation attachments follow the same rule: the insert transaction never
 	// claims a retry upload for an existing task.
 	if result.Outcome != service.CreateTaskOutcomeCreated {
-		c.JSON(http.StatusOK, foundCreateTaskResponse(result))
-		return
+		return foundCreateTaskResponse(result), true
 	}
 	task := result.Task
 
 	if !h.commitFreshBranch(c, task.ID, task.Title, body.WorkspaceID, body.Repositories, repos) {
-		return
+		return createTaskResponse{}, false
 	}
 
 	taskDTO := dto.FromTask(task)
@@ -1420,20 +1432,23 @@ func (h *TaskHandlers) httpCreateTask(c *gin.Context) {
 		if !isNotFound(settleErr) {
 			h.logger.Error("failed to settle external_id", zap.String("task_id", task.ID), zap.Error(settleErr))
 		}
-		handleNotFound(c, h.logger, settleErr, "task not created")
-		return
+		if isExternalCreateSurface(c) {
+			h.writeExternalServiceError(c, settleErr)
+		} else {
+			handleNotFound(c, h.logger, settleErr, "task not created")
+		}
+		return createTaskResponse{}, false
 	}
 	if !settled {
 		// CreatedIdentityLost: another actor released the identity while this
 		// create was running. The task survives holding no external_id; per
 		// the spec, no asynchronous work (session start, PR association) is
 		// dispatched for it. Any session prepared above is not launched.
-		c.JSON(http.StatusOK, createTaskResponse{
+		return createTaskResponse{
 			TaskDTO:          dto.FromTask(survivor),
 			Deduplicated:     false,
 			CreationComplete: true,
-		})
-		return
+		}, true
 	}
 
 	h.dispatchTaskSession(c.Request.Context(), taskDTO.ID, taskDTO.Description, body, dispatch)
@@ -1442,7 +1457,59 @@ func (h *TaskHandlers) httpCreateTask(c *gin.Context) {
 	// Associate PR with task if any repository input contains a PR URL
 	h.associatePRFromRepoInputs(taskDTO.ID, response.TaskSessionID, body.Repositories)
 
-	c.JSON(http.StatusOK, response)
+	return response, true
+}
+
+func (h *TaskHandlers) buildServiceCreateRequest(
+	body httpCreateTaskRequest, labels string, metadata map[string]interface{},
+	wsPolicy service.WorkspacePolicy, repos []dto.TaskRepositoryInput,
+	deferredLaunch map[string]interface{},
+) *service.CreateTaskRequest {
+	return &service.CreateTaskRequest{
+		WorkspaceID:            body.WorkspaceID,
+		WorkflowID:             body.WorkflowID,
+		WorkflowStepID:         body.WorkflowStepID,
+		WorkflowAgentOverrides: body.WorkflowAgentOverrides,
+		AssigneeAgentProfileID: body.AssigneeAgentProfileID,
+		// This is untrusted browser input, unlike the internal callers
+		// (agent-created subtasks, onboarding, routines) that also populate
+		// AssigneeAgentProfileID — only this HTTP path opts into create-time
+		// validation of the named profile. Gating it inside
+		// prepareTaskForCreation (rather than checking it here, before
+		// CreateTask runs) means a duplicate external_id still short-circuits
+		// to the existing task without re-validating this request's assignee.
+		RequireAssigneeAgentProfileValidation: true,
+		ExecutorID:                            body.ExecutorID,
+		ExecutorProfileID:                     body.ExecutorProfileID,
+		Title:                                 body.Title,
+		Description:                           body.Description,
+		AutoTitle:                             body.AutoTitle,
+		Autopilot:                             body.Autopilot,
+		Priority:                              body.Priority,
+		ExecutionGrade:                        body.ExecutionGrade,
+		State:                                 body.State,
+		Repositories:                          convertTaskRepositories(body.Repositories != nil, repos),
+		Position:                              body.Position,
+		Metadata:                              metadata,
+		MCPServerIDs:                          body.MCPServerIDs,
+		Attachments:                           body.Attachments,
+		BuiltinMCPPreferences:                 body.BuiltinMCPPreferences,
+		DeferredLaunch:                        deferredLaunch,
+		RecordAgentProfileRecentUse:           true,
+		PlanMode:                              body.PlanMode,
+		StartAgent:                            body.StartAgent,
+		ParentID:                              body.ParentID,
+		WorkspacePath:                         body.WorkspacePath,
+		BlockedBy:                             body.BlockedBy,
+		RelatedTaskIDs:                        body.RelatedTaskIDs,
+		StartWhenUnblocked:                    body.StartWhenUnblocked,
+		ProjectID:                             body.ProjectID,
+		OfficeDestination:                     body.OfficeDestination,
+		RequireProjectWorkspaceValidation:     body.RequireProjectWorkspaceValidation,
+		Labels:                                labels,
+		ExternalID:                            body.ExternalID,
+		WorkspacePolicy:                       &wsPolicy,
+		InitialWorkspaceLayout:                body.InitialWorkspaceLayout}
 }
 
 // respondTaskCreateAttachmentError maps a creation-attachment rejection to its
@@ -1749,7 +1816,7 @@ func convertCreateTaskRepositories(c *gin.Context, inputs []httpTaskRepositoryIn
 	var repos []dto.TaskRepositoryInput
 	for _, r := range inputs {
 		if r.RepositoryID == "" && r.LocalPath == "" && r.RemoteURL == "" && r.GitHubURL == "" {
-			c.JSON(http.StatusBadRequest, rejectedCreateMessage("repository_id, local_path, or remote_url is required"))
+			writeCreateRejection(c, http.StatusBadRequest, "repository_id, local_path, or remote_url is required")
 			return nil, false
 		}
 		repos = append(repos, dto.TaskRepositoryInput{
@@ -2601,11 +2668,12 @@ type httpStartQuickChatResponse struct {
 
 // quickChatParams holds resolved parameters for creating a quick chat session.
 type quickChatParams struct {
-	agentProfileID string
-	executorID     string
-	title          string
-	repos          []service.TaskRepositoryInput
-	metadata       map[string]interface{}
+	agentProfileID    string
+	executorID        string
+	executorProfileID string
+	title             string
+	repos             []service.TaskRepositoryInput
+	metadata          map[string]interface{}
 }
 
 // buildQuickChatRepositories builds the repository input list from the request.
@@ -2712,6 +2780,10 @@ func (h *TaskHandlers) httpStartQuickChat(c *gin.Context) {
 
 	var params quickChatParams
 	if task == nil {
+		if err := h.service.AuthorizeWorkspaceScope(ctx, workspaceID, authz.ScopeTaskWrite); err != nil {
+			handleNotFound(c, h.logger, err, "workspace not found")
+			return
+		}
 		workspace, workspaceErr := h.service.GetWorkspace(ctx, workspaceID)
 		if workspaceErr != nil {
 			handleNotFound(c, h.logger, workspaceErr, "workspace not found")
@@ -2721,6 +2793,10 @@ func (h *TaskHandlers) httpStartQuickChat(c *gin.Context) {
 		if params.agentProfileID == "" {
 			h.logger.Error("no agent profile configured for quick chat", zap.String("workspace_id", workspaceID))
 			c.JSON(http.StatusBadRequest, gin.H{"error": "workspace has no default agent profile configured"})
+			return
+		}
+		if err := h.applyQuickChatExecutorProfile(ctx, &params); err != nil {
+			h.respondQuickChatExecutorProfileError(c, err)
 			return
 		}
 	} else {
@@ -2781,6 +2857,14 @@ func (h *TaskHandlers) httpStartQuickChat(c *gin.Context) {
 		}
 	}
 	if prepareResp == nil {
+		if existingTask {
+			if profileErr := h.prepareExistingQuickChatProfile(ctx, task, &params); profileErr != nil {
+				h.logger.Warn("quick chat creation cannot resolve its executor profile",
+					zap.String("task_id", task.ID), zap.Error(profileErr))
+				h.writeQuickChatCreation(c, task, body.CreationID)
+				return
+			}
+		}
 		// Allocate the session without materializing its workspace. The accepted
 		// identity is returned before repository preparation and agent startup.
 		prepareResp, err = h.orchestrator.LaunchSession(ctx, &orchestrator.LaunchSessionRequest{
@@ -2790,6 +2874,7 @@ func (h *TaskHandlers) httpStartQuickChat(c *gin.Context) {
 			Intent:                  orchestrator.IntentPrepare,
 			AgentProfileID:          params.agentProfileID,
 			ExecutorID:              params.executorID,
+			ExecutorProfileID:       params.executorProfileID,
 			DeferredStart:           true,
 			Attachments:             body.Attachments,
 		})

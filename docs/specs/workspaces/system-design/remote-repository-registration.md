@@ -1,7 +1,7 @@
 ---
 status: current
 system: workspaces
-updated: 2026-11-08
+updated: 2026-12-04
 requirements:
   - REQ-WORKSPACES-REMOTE-REPOSITORY-REGISTRATION-001
   - REQ-WORKSPACES-REMOTE-REPOSITORY-REGISTRATION-002
@@ -55,8 +55,8 @@ system keeps the shared settings page chrome.
   with `useRemoteRepositories` and `useBranchesByURL`, so provider coverage is
   identical to the New Task Remote tab.
 - `workspace-remote-repository-registration.ts` builds the request body from
-  a picker row: GitHub and pasted URLs send the bare locator; other providers
-  also send the picker's descriptor hints.
+  a picker row. It sends the locator and any selected base branch. Rows with
+  a provider other than GitHub also send the available provider hints.
 
 ## Data and contracts
 
@@ -105,24 +105,34 @@ remote item opens `AddRemoteRepositoryDialog`.
 ### Remote dialog
 
 The form that owns the picker mounts only while the dialog is open, so
-provider catalogs are requested when the user opens the dialog, not on every
-settings page visit. The form holds one `TaskRemoteRepoRow`. Picker selection
-fills the row's URL, provider hints, and default branch; a pasted URL fills
-only the URL and is inspected through `usePRInfoByURL(workspaceId)`, the same
-inspection task creation uses: when a registered plugin provider claims the
-URL, its inspection descriptor (clone URL, provider identity, default branch)
-replaces the bare URL on the row before submission is allowed. A pasted row
-does not expose list-derived branch defaults until that inspection descriptor
-has been applied; a user-selected branch is preserved. Branch loading
-uses `useBranchesByURL(workspaceId)`, which already routes plugin providers
-through their `repositories.branches` action. Confirmation is enabled only
-with a non-empty URL. Pasted URLs require inspection to settle without error;
-picker rows already carry complete metadata and remain savable when optional
-browser lookups fail. Branch enumeration errors never block registration. A plain
-built-in repository URL settles without fetching PR or issue metadata. On success
-the page inserts the returned repository into the saved baseline and the
-rendered list; a repository the page already lists keeps its loaded entry and
-scripts, since the registration response carries no scripts.
+the dialog requests provider catalogs on open. The form holds one
+`TaskRemoteRepoRow`. Catalog selection fills the URL, provider hints, and
+default branch. Pasted rows use the same `usePRInfoByURL(workspaceId)`
+inspection as New Task. If a registered plugin claims the URL, its descriptor
+supplies the clone URL, provider identity, and default branch. The form waits
+for that descriptor before offering list-derived branch defaults. It preserves
+the user's branch choice.
+
+`useRemoteRepositories` and `useBranchesByURL` use the selected workspace's
+GitLab connection status to recognize a pasted self-managed project URL. Both
+match the repository locator against the configured scheme, host, and port.
+`RemoteRepoChip` supplies a `gitlab` hint for a configured match when neither
+the existing GitHub parser nor a registered plugin candidate applies.
+Pastes with a competing candidate follow the existing inspection and server
+admission rules. The locator and the hint travel through the existing row and
+request shapes. The server verifies the locator against the workspace connection.
+
+`useBranchesByURL` uses the full GitLab project path, the workspace ID, and the
+matching origin as `expected_host` on the existing GitLab project branches route.
+The branch cache tracks the workspace and its provider origins. Plugin branch
+lookups use their `repositories.branches` action.
+
+The confirm action requires a nonempty URL. For a pasted URL, inspection must
+settle successfully. A plain built-in repository URL settles without PR or
+issue metadata. Branch enumeration errors allow registration to proceed.
+On success the page inserts the returned repository into the saved baseline
+and the shown list. An already listed repository keeps its loaded entry and
+scripts because the response carries no scripts.
 
 ## Control flow
 
@@ -395,3 +405,4 @@ Do not substitute a decoder-only test or a fake service for this route evidence.
 - [Settings remote registration](../../../plans/settings-remote-repository/plan.md)
 - [Shared provider-neutral admission](../../../plans/office-project-self-managed-gitlab/plan.md)
 - [Git repository locator repair](../../../plans/git-repository-locator-repair/plan.md)
+- [Self-managed GitLab URL paste repair](../../../plans/self-managed-gitlab-repository-paste/plan.md)

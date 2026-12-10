@@ -76,10 +76,11 @@ review action is not prior review evidence. A mixed history with skipped runs
 and one started action denies admission. Active or malformed evidence that
 cannot distinguish these cases fails closed.
 
-Bound job pagination to 20 pages of 100 records. The workflow-runs endpoint
-exposes at most 1,000 results, so bound it to 10 pages and fail when the declared
-total exceeds 1,000. If another page exists at the bound, fail rather than
-treating partial history as empty. Propagate API and schema errors before the
+Bound job pagination to 20 pages of 100 records and each workflow-run query to
+10 pages. When GitHub reports more than 1,000 workflow runs, split the history
+into disjoint UTC date ranges and read each range completely. Fail if a single
+day exceeds the limit, if more than 31 ranges are needed, or if any query lacks
+complete history at its page bound. Propagate API and schema errors before the
 model step. Use API numeric IDs for matching. Do not evaluate PR metadata as
 JavaScript or shell code.
 

@@ -295,7 +295,11 @@ for (const draft of [false, true]) {
     });
     const bounded: unknown[] = [];
     testPage.on("request", (request) => {
-      if (request.method() !== "POST" || !request.url().endsWith("/sidebar/query")) return;
+      if (
+        request.method() !== "POST" ||
+        !new URL(request.url()).pathname.endsWith("/sidebar/query")
+      )
+        return;
       const query = request.postDataJSON();
       if (!query.disclosure_view_id && query.collapsed_group_keys?.length === 1)
         bounded.push(query.collapsed_group_keys);

@@ -611,3 +611,13 @@ function agentWithProfiles(profiles: DraftProfile[]): DraftAgent {
     updated_at: "",
   };
 }
+
+it("keeps workspace source changes dirty in the legacy profile editor", () => {
+  const saved = { ...baseProfile, envVars: [{ key: "TOKEN", value: "" }] };
+  expect(
+    isProfileDirty(
+      draftFrom(saved, { envVars: [{ key: "TOKEN", workspace_provided: true }] }),
+      saved,
+    ),
+  ).toBe(true);
+});

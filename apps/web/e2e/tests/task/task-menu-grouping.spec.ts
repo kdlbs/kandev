@@ -71,6 +71,30 @@ test.describe("Desktop task-row menu grouping", () => {
     await lowOption.click();
     await expect.poll(async () => (await apiClient.getTask(task.id)).priority).toBe("low");
 
+    await testPage.setViewportSize({ width: 767, height: 480 });
+    expect(await testPage.evaluate(() => matchMedia("(pointer: fine)").matches)).toBe(true);
+    await testPage.getByTestId("mobile-task-picker-trigger").click();
+    const sheet = testPage.getByRole("dialog", { name: "Tasks", exact: true });
+    const opener = sheet
+      .getByTestId("sidebar-task-item")
+      .filter({ hasText: task.title })
+      .getByRole("button", { name: "Task actions" });
+    const actionBox = await opener.boundingBox();
+    expect(actionBox?.width).toBeGreaterThanOrEqual(44);
+    expect(actionBox?.height).toBeGreaterThanOrEqual(44);
+    await opener.click();
+    const phoneActions = testPage.getByTestId("sidebar-task-action-sheet");
+    await expect(phoneActions).toBeVisible();
+    await phoneActions.getByRole("button", { name: "Close" }).click();
+    await expect(phoneActions).toBeHidden();
+    await testPage.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+
+    await testPage.setViewportSize({ width: 768, height: 800 });
+    await expect(phoneActions).toBeHidden();
+    await session.sidebarTaskItem(task.title).first().click({ button: "right" });
+    await expect(menu.getByRole("menuitem", { name: "Priority", exact: true })).toBeVisible();
+
     // Keep the move fixtures live in the test so the grouping assertion proves
     // both movement entries are admitted, not just the same-workflow branch.
     expect(sameWorkflowStep).toBeTruthy();

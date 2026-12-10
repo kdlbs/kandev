@@ -90,6 +90,7 @@ func RegisterRoutes(api *gin.RouterGroup, svc *DashboardService, labelRepo label
 	h := NewHandler(svc, labelRepo, gitMgr, handoff, guard, log)
 
 	api.GET("/meta", h.getMeta)
+	api.GET("/workspaces/aggregate", h.getWorkspacesAggregate)
 	api.GET("/workspaces/:wsId/dashboard", h.getDashboard)
 	api.GET("/workspaces/:wsId/live-runs", h.getLiveRuns)
 	api.GET("/workspaces/:wsId/agent-summaries", h.getAgentSummaries)
@@ -703,6 +704,10 @@ func (h *Handler) updateTask(c *gin.Context) {
 
 	taskID := c.Param("id")
 	actorAgentID := agentIDFromCtx(c)
+	if actorAgentID != "" && (req.Status != "" || req.ParentID != nil) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "use kandev task update for agent status and parent changes"})
+		return
+	}
 
 	moved, ok := h.applyTaskMutations(c, taskID, actorAgentID, &req)
 	if !ok {

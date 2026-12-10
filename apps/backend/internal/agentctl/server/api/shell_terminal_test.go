@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/stretchr/testify/require"
 )
 
 func shellTerminalRequest(t *testing.T, srv *Server, method, path string, body any) *httptest.ResponseRecorder {
@@ -99,6 +102,78 @@ func TestShellTerminalEndpoints_UnknownTerminal(t *testing.T) {
 	if got := decodeShellTerminalBody(t, stop); got["status"] != "stopped" || got["terminal_id"] != "ghost" {
 		t.Errorf("stop body = %+v, want a stopped acknowledgement for `ghost`", got)
 	}
+}
+
+func TestShellTerminalStartAppliesSettingsOnlyOnCreate(t *testing.T) {
+	srv := newTestServer(t)
+	t.Cleanup(func() { require.NoError(t, srv.procMgr.ShellManager().StopAll()) })
+	source := t.TempDir()
+	srv.procMgr.SetWorkspaceSourceRoots([]string{source})
+	body := map[string]any{
+		"terminal_id":     "script-settings",
+		"working_dir":     source,
+		"initial_command": "printf x >> deliveries",
+	}
+	start := func() map[string]any {
+		t.Helper()
+		rec := shellTerminalRequest(t, srv, http.MethodPost, "/api/v1/shell/terminal/start", body)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var result map[string]any
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &result))
+		return result
+	}
+	require.Equal(t, true, start()["created"])
+	retry := start()
+	require.Equal(t, false, retry["created"])
+	require.Equal(t, true, retry["initial_command_sent"])
+	session, ok := srv.procMgr.ShellManager().Get("script-settings")
+	require.True(t, ok)
+	_, err := session.Write([]byte("printf y >> deliveries\n"))
+	require.NoError(t, err)
+	require.Eventually(t, func() bool {
+		data, err := os.ReadFile(filepath.Join(source, "deliveries"))
+		return err == nil && string(data) == "xy"
+	}, time.Second, 10*time.Millisecond)
+}
+
+func TestShellTerminalScopedStopAndInstanceTeardown(t *testing.T) {
+	srv := newTestServer(t)
+	t.Cleanup(func() { require.NoError(t, srv.procMgr.ShellManager().StopAll()) })
+	rec := shellTerminalRequest(t, srv, http.MethodPost, "/api/v1/shell/terminal/start", map[string]any{
+		"terminal_id": "bottom-panel",
+		"scope":       map[string]string{"environment_id": "env-1"},
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	rec = shellTerminalRequest(t, srv, http.MethodDelete, "/api/v1/shell/terminal/bottom-panel?environment_id=env-2", nil)
+	require.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
+	rec = shellTerminalRequest(t, srv, http.MethodGet, "/api/v1/shell/terminals", nil)
+	require.JSONEq(t, `[{"terminal_id":"bottom-panel","scope":{"environment_id":"env-1"},"running":true}]`, rec.Body.String())
+
+	rec = shellTerminalRequest(t, srv, http.MethodPost, "/api/v1/stop", nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	rec = shellTerminalRequest(t, srv, http.MethodGet, "/api/v1/shell/terminals", nil)
+	require.JSONEq(t, "[]", rec.Body.String())
+	rec = shellTerminalRequest(t, srv, http.MethodPost, "/api/v1/shell/terminal/start", map[string]any{
+		"terminal_id": "bottom-panel",
+		"attach_only": true,
+	})
+	require.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
+}
+
+func TestShellTerminalFallsBackForDirectoryOutsideWorkspace(t *testing.T) {
+	srv := newTestServer(t)
+	t.Cleanup(func() { require.NoError(t, srv.procMgr.ShellManager().StopAll()) })
+	root := srv.procMgr.WorkDir()
+	link := filepath.Join(root, "external-directory")
+	require.NoError(t, os.Symlink(t.TempDir(), link))
+	rec := shellTerminalRequest(t, srv, http.MethodPost, "/api/v1/shell/terminal/start", map[string]string{
+		"terminal_id": "fallback",
+		"working_dir": link,
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	session, ok := srv.procMgr.ShellManager().Get("fallback")
+	require.True(t, ok)
+	require.Equal(t, root, session.Status().Cwd)
 }
 
 // TestShellTerminalLifecycle drives a real PTY session end to end: start,

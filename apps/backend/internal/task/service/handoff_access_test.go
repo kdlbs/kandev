@@ -47,6 +47,22 @@ func newTask(id, parent, ws string) *models.Task {
 	return &models.Task{ID: id, ParentID: parent, WorkspaceID: ws}
 }
 
+func TestOfficeAgentChatHandoffAccess(t *testing.T) {
+	chat := newTask("chat", "", "w")
+	chat.Origin = models.TaskOriginOfficeAgentChat
+	g := newGraph(chat, newTask("child", "chat", "w"))
+	for _, caller := range []string{"chat", "child"} {
+		ok, err := canReadDocuments(t.Context(), g, nil, caller, "chat")
+		if err != nil || ok {
+			t.Fatalf("read chat from %q: allowed=%v err=%v", caller, ok, err)
+		}
+		ok, err = canWriteDocuments(t.Context(), g, caller, "chat")
+		if err != nil || ok {
+			t.Fatalf("write chat from %q: allowed=%v err=%v", caller, ok, err)
+		}
+	}
+}
+
 func TestCanReadDocuments_Self(t *testing.T) {
 	g := newGraph(newTask("A", "", "ws-1"))
 	ok, err := canReadDocuments(context.Background(), g, nil, "A", "A")

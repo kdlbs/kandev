@@ -338,14 +338,23 @@ func samePluginOptions(left, right any) bool {
 }
 
 func processEnvValue(env []string, key string) string {
+	value, _ := processEnvEntry(env, key)
+	return value
+}
+
+// processEnvEntry distinguishes an absent key from a key explicitly set to an
+// empty value.
+func processEnvEntry(env []string, key string) (string, bool) {
 	prefix := key + "="
 	value := ""
+	found := false
 	for _, item := range env {
 		if strings.HasPrefix(item, prefix) {
 			value = strings.TrimPrefix(item, prefix)
+			found = true
 		}
 	}
-	return value
+	return value, found
 }
 
 func envKeyStripped(stripEnv []string, key string) bool {
@@ -355,4 +364,12 @@ func envKeyStripped(stripEnv []string, key string) bool {
 		}
 	}
 	return false
+}
+
+// OpenCodePluginReady reports whether the attached integration plugin host
+// completed its activation handshake. It is a diagnostic for launch
+// qualification and never exposes plugin secrets.
+func (m *Manager) OpenCodePluginReady() bool {
+	host := m.openCodePlugin()
+	return host != nil && host.Ready()
 }

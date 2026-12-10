@@ -32,7 +32,7 @@ func TestMCPSessionExclusionDiskReopen(t *testing.T) {
 	}
 	_, reopened := open()
 	resolver := mcpconfig.NewResolver(reopened, reopened)
-	resolver.SetSecretResolver(func(context.Context, string, string) (string, error) { return "test-value", nil })
+	resolver.SetSecretResolver(func(context.Context, mcpconfig.MCPSecretRequest) (string, error) { return "test-value", nil })
 	result, err := resolver.Resolve(context.Background(), rc, mcpconfig.Policy{AllowHTTP: true})
 	if err != nil || len(result.Servers) != 0 || result.DesiredRevision != 1 {
 		t.Fatalf("reopen did not use exclusion: %#v %v", result, err)

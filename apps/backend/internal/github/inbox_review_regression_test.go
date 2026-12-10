@@ -282,7 +282,7 @@ func TestInboxReviewObservedNoneUsesEffectiveState(t *testing.T) {
 		{name: "explicit pending", override: stringPtr("pending")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := newPRStatusWithCheckState(&PR{}, nil, tc.checks, nil, tc.override)
+			got := newPRStatusWithCheckState(&PR{}, nil, tc.checks, nil, tc.override, 0)
 			if got.ChecksObservedNone == nil || *got.ChecksObservedNone != tc.none {
 				t.Fatalf("observed none inconsistent with %q", got.ChecksState)
 			}

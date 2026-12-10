@@ -14,6 +14,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/copilotplugins"
 	"github.com/kandev/kandev/internal/agent/docker"
 	"github.com/kandev/kandev/internal/agent/executor"
+	brokerllm "github.com/kandev/kandev/internal/agent/llmproxy"
 	"github.com/kandev/kandev/internal/agent/managedruntime"
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	"github.com/kandev/kandev/internal/agent/registry"
@@ -67,6 +68,9 @@ type Manager struct {
 	// copilotPlugins is the bounded native inventory runner. Tests inject a
 	// fake so plugin resolution never requires an installed Copilot runtime.
 	copilotPlugins copilotplugins.Runner
+	// copilotAppGrants resolves a saved protected Copilot App grant only at
+	// the authenticated start boundary.
+	copilotAppGrants CopilotAppGrantResolver
 	// passthroughRunnerOverride is a test seam for the interactive process
 	// boundary. Production always resolves the executor-backed runner.
 	passthroughRunnerOverride executionPassthroughRunner
@@ -88,6 +92,7 @@ type Manager struct {
 
 	// Refactored components for separation of concerns
 	executionStore *ExecutionStore        // Thread-safe execution tracking
+	llmProxyBroker *brokerllm.Broker      // Optional Mechanism A credential broker
 	commandBuilder *CommandBuilder        // Builds agent commands from registry config
 	sessionManager *SessionManager        // Handles ACP session initialization
 	streamManager  *StreamManager         // Manages WebSocket streams
@@ -102,6 +107,10 @@ type Manager struct {
 	workspaceInfoProvider          WorkspaceInfoProvider
 	workspaceRecoveryErrorReporter WorkspaceRecoveryErrorReporter
 	turnChangeCaptureHandler       TurnChangeCaptureHandler
+	// beforeUnnumberedCompletionStoreLock pauses the unowned completion claim
+	// before it reads execution state under the store lock. Tests use it to order
+	// a recovery generation change against a live completion callback.
+	beforeUnnumberedCompletionStoreLock func()
 
 	// taskRuntimeFences serialize runtime creation with task-scoped cleanup.
 	taskRuntimeFences taskRuntimeOwnershipFences
@@ -297,7 +306,8 @@ type Manager struct {
 	secretStore secrets.SecretStore
 	// secretRuntimeResolver resolves workspace secret values with role and use
 	// policy enforcement. Nil preserves the store-level reveal behavior.
-	secretRuntimeResolver secrets.RuntimeResolver
+	secretRuntimeResolver        secrets.RuntimeResolver
+	workspaceProfileSlotResolver func(context.Context, string, string) (string, error)
 
 	// runningWriter persists the executors_running row in lockstep with executionStore.
 	// See SetExecutorRunningWriter and persistence.go. The lifecycle manager is the
@@ -611,6 +621,7 @@ func NewManager(
 	// Set session manager dependencies for full orchestration
 	sessionManager.SetDependencies(eventPublisher, mgr.streamManager, executionStore, historyManager)
 	sessionManager.SetPromptStarter(mgr.BeginPrompt)
+	sessionManager.preparePromptMCP = mgr.preparePromptMCP
 	sessionManager.persistPromptTurnBinding = mgr.persistExecutorRunningResult
 	sessionManager.SetInitialPromptFailureHandler(mgr.handleInitialPromptFailure)
 	sessionManager.SetTurnChangeCaptureCallbacks(mgr.admitTurnChangeCapture, mgr.failTurnChangeDispatch)
@@ -640,7 +651,7 @@ func (m *Manager) handleInitialPromptFailure(failure InitialPromptFailure) {
 		return
 	}
 	storage, _ := agentctl.StorageDiagnosticFromError(failure.Err)
-	settled := m.handleErrorEvent(execution, agentctl.AgentEvent{
+	settled := m.handleErrorEventWithInitialPromptReservation(execution, agentctl.AgentEvent{
 		Type: toolStatusError,
 		// Preserve the ACP prompt failure. Dynamic profiles classify this exact
 		// provider diagnostic to decide whether a safe pre-result retry or
@@ -651,7 +662,7 @@ func (m *Manager) handleInitialPromptFailure(failure InitialPromptFailure) {
 		SessionID:        failure.SessionID,
 		PromptGeneration: failure.PromptGeneration,
 		TurnID:           failure.TurnID,
-	})
+	}, failure.InitialPromptReservation)
 	if !settled {
 		m.logger.Debug("ignoring superseded initial prompt delivery failure",
 			zap.String("execution_id", failure.ExecutionID),

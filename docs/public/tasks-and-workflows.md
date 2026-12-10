@@ -356,7 +356,7 @@ use a separate `Cmd/Ctrl+Enter` shortcut or the visible submit action.
 
 For a Worktree task with one initial repository, **Advanced settings** includes **Start in a parent workspace folder**. It is off by default. Enable it when later repositories should be siblings and the agent should start in the task folder above the first repository. A task with multiple initial repositories uses that parent layout automatically. The setting is available only when the selected executor and source set support the layout.
 
-4. **Choose an executor and agent profile.** Both profiles must be compatible. A workflow default agent profile locks the task-level selector.
+4. **Choose an executor and agent profile.** Both profiles must be compatible. A plugin executor also needs an executor profile. A workflow default agent profile locks the task-level selector. For a repository-free Quick Chat, Kandev selects the only executor profile you can use for the plugin and asks you to add one or use **New Task** when that choice is missing or ambiguous.
 5. **Add a description when needed.** Use the eye button beside **Enhance prompt with AI** to preview a step's prompt template. The preview does not resolve task IDs or saved-prompt references until the task exists.
 6. **Choose how to start:**
    | Action | Result |
@@ -846,7 +846,10 @@ three situations:
 - **Opening or refocusing a session paused by the workspace ACP idle policy.**
   When this preference is on, the session stays suspended and the composer
   shows the start hint. Sending a message resumes the same conversation once.
-  With the preference off, opening or refocusing the task resumes the session.
+  With the preference off, opening or refocusing the task resumes the session,
+  except for [Agent Sandbox conversations](executors.md#run-tasks-with-agent-sandbox),
+  which stay parked on focus. Send a message to continue a waiting conversation;
+  an actionable workflow event can also wake it. **Resume** remains available for eligible stopped or failed sessions.
   A completed session keeps its terminal recovery actions instead of the
   composer hint.
 
@@ -1204,6 +1207,8 @@ When tasks are grouped, expand **Group by** and use **Indent grouped tasks** to 
 
 Expand **Task row** in sidebar filters to choose the details shown below each title and the value on the right. Choose **Nothing** on the right to hide change-request status icons; pull request numbers remain available as a separate detail. The task actions menu remains available.
 
+On a phone, tap the three-dot **Task actions** button beside a sidebar task. The sheet shows the task title. Swipe up in the action list to reach actions such as **Archive**. Choose **Priority**, **Link**, or **Move to** to see its choices. Use **Back** to return to the action list or **Close** to dismiss the sheet.
+
 To flag a task, right-click its sidebar row and choose **Add flag**. Enter a note and choose **Save**. A red flag appears beside the title. Anyone who can see the task can read the note. The limit is 1,024 UTF-16 code units. Most characters count as one unit, and many emoji count as two or more.
 
 To read a saved note, hover over the flag or focus it with the keyboard on desktop. On a phone, tap the flag. Both previews are read-only.
@@ -1480,7 +1485,7 @@ to review an action and return to your list.
 **Archive**
 
 - Kandev removes archived tasks from active views. Saved views that include archived tasks still show them.
-- While the request is pending, the task shows a spinner and **Archiving in progress** appears in the page corner. A dialog can cover that corner while the archive continues. If the archive fails, the task returns to its normal state.
+- While the request is pending, the task shows a spinner and **Archiving in progress** appears at the bottom left of the page. Archive success uses the same corner. An open dialog can cover it. If the archive fails, the task returns to its normal state.
 - Several archives can be pending at once. Each row keeps its own spinner and ignores repeated archive requests until its own request settles, and Kandev does not switch you to a task that is also being archived.
 - Runtime stop and cleanup run in the background with a 60-second timeout. Cleanup failure does not undo the archive. Kandev preserves a runtime or environment when it cannot stop a nonterminal session, or while another active task uses a shared environment or worktree.
 

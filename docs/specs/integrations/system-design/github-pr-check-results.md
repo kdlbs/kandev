@@ -28,7 +28,7 @@ The design reuses the
 | Requirement | Design sections |
 | --- | --- |
 | `REQ-INTEGRATIONS-GITHUB-PR-CHECK-RESULTS-001` | Provider identity; Current check selection; Collection and refresh; Failure behavior |
-| `REQ-INTEGRATIONS-GITHUB-PR-CHECK-RESULTS-002` | Conclusion policy; Status and automation; Desktop and phone presentation |
+| `REQ-INTEGRATIONS-GITHUB-PR-CHECK-RESULTS-002` | Conclusion policy; Display reconciliation; Status and automation; Desktop and phone presentation |
 
 ## Components and responsibilities
 
@@ -38,7 +38,8 @@ The design reuses the
 | New `check_selection.go` in `internal/github` | Select retained checks from PR, raw checks, and workflow evidence |
 | `workflow_attention.go`, `workflow_attention_cache.go` | Share workflow reads, matching primitives, ordering, cache scope, and invalidation |
 | `getPRFeedback`, `getPRStatus`, `service_pr_feedback_sync.go` | Select checks before deriving or persisting result state |
-| `service_pr_watch_batched.go` and its workflow enrichment | Keep native GraphQL rollup authoritative; apply normalized detail counts only when populated |
+| `graphql.go`, `service_pr_watch_batched.go` | Read the native rollup and bounded check evidence for the PR head |
+| `check_summary.go`, `prepareTaskPRSyncStateWithRequiredReviews` | Reconcile display evidence and selected check counts before publishing a task PR update |
 | `service_pr_status.go`, `client_helpers.go` | Apply cancellation semantics to the existing reducers and issue predicate |
 | Orchestrator `event_handlers_github_ci_automation.go` | Consume retained checks and exclude cancellation from repair deltas |
 | Web `check-buckets.ts`, `pr-ci-popover.tsx`, PR details | Share selected results while preserving provider-specific presentation |
@@ -125,15 +126,119 @@ summary state without adding a check or incrementing running counts.
 Carry that state through `PRFeedback.checks_state` and its persistence path;
 legacy feedback without the field retains the existing reduction fallback.
 
-Preserve native GraphQL `statusCheckRollup` in batch reads. Do not expand every
-background watch into a full check scan. A subsequent populated feedback/status
-read updates counts from retained checks. GraphQL and detailed reads must not
-alternate failure/pending solely because of superseded cancellations.
+Batch reads preserve the native GraphQL `statusCheckRollup`. Detailed reads
+update counts from retained checks. Both can contribute display evidence as
+described below.
 
 Preserve existing Actions cache lifetimes, credential generations, singleflight,
 and explicit-refresh invalidation. The selected result is scoped to the supplied
 PR head. Never store it under a different head or credential namespace.
 No job fan-out is required to repair distinct-run suite supersession.
+
+## Display reconciliation
+
+This section implements `AC-INTEGRATIONS-GITHUB-PR-CHECK-RESULTS-002.8`.
+The provider rollup and the display state describe different facts. Merge
+eligibility uses the existing provider state, head and branch protection gates.
+
+For GitHub.com, request the last commit OID and
+`statusCheckRollup.contexts(first: 0)` in the existing watch queries. Request
+`totalCount`, `checkRunCount`, `statusContextCount`, `checkRunCountsByState`, and
+`statusContextCountsByState`. This adds bounded counters to each existing query.
+It uses the same batch sizes, cadence, and rate coordinator. Keep the existing
+query shape for GitHub Enterprise through the host-specific GraphQL selection.
+
+When a failing aggregate has complete counts for the same head, check whether
+any check run or status context reports a failure. Validate both sets of counts
+against their reported totals and validate their combined total. A missing or
+unknown state with a positive count makes the evidence incomplete. A failed
+or error status context, or a failing check conclusion, preserves failure.
+When all counts are known and no failures exist, apply the detailed reducer's
+conclusion policy. Queued and running checks yield `pending`. Passing checks
+yield `success` after checks settle. Ignored outcomes alone yield the empty
+state. The returned counters describe status and supply no selected job counts.
+
+Carry this display state on `PRStatus` separately from `ChecksState`. Full
+status and feedback use the state from `selectCurrentPRChecks` and
+`selectedPRChecksState`. Other valid batch observations use their normal
+rollup state. A failing aggregate with incomplete counters keeps the
+conservative rollup fallback. GitHub Enterprise uses its existing rollup and
+selected detail evidence.
+
+Persist the effective display observation in an optional `display` object
+within `TaskPR.check_summary`. Use the summary's existing `head_sha`, a closed
+set of states, and a provider observation time. Stamp a batch observation with
+the provider read start time before its request, not with the decode time, so a
+delayed response cannot masquerade as newer evidence. An explicit empty state
+differs from an absent observation. Keep `observed` and `skipped` tied to
+selected details. A display-only summary uses zero for both counts until details
+arrive. The same-head merge preserves selected counts during a batch observation
+and compares display samples independently of the selected-count update. Older
+samples cannot replace newer display evidence. Clear prior display evidence on
+head change. Legacy rows fall back to `checks_state` until a successful refresh.
+Publish semantic changes through `github.task_pr.updated`.
+
+### Superseded failures in batch counters
+
+Batch counters cannot identify superseded executions. A failed run that a
+newer run of the same workflow replaced still counts as a failure there. A
+counter-derived failure is therefore not authoritative over selected evidence
+for the same head.
+
+Each display observation records its `source` (`selected` or `rollup`) and
+`failure_records`. For `selected`, `failure_records` counts the failing check
+runs and status contexts the provider returned before selection. For `rollup`,
+it counts the failing check runs and status contexts in complete batch
+counters; an incomplete counter set leaves the count unknown. Both use the
+failure classification in `check_display.go`.
+
+A rollup failure for the same head is *covered* when the stored display came
+from selection, that selection has settled (it is not `pending`), the rollup
+carries a positive `failure_records` count, and that count is not greater than
+the stored count. Only rollup samples can be covered; a detailed failure always
+replaces older evidence, including when it counts the same failures. A covered
+rollup failure adds no failure evidence, so the stored display stays and no
+event is published. This is the storage boundary's preservation rule for rollup
+evidence that reaches it without an escalation, such as a capped cycle or a
+failed read. Failures accumulate per head, so a new failing record raises the
+count. A rollup failure without a count, including every GitHub Enterprise read
+that omits the bounded counters, is never covered: it is persisted as before.
+
+A rollup failure with a positive counter-derived count validates the selection
+once for its watch, head, and count before it is persisted. The count comparison
+does not replace that validation because a new failure can replace a superseded
+one without changing the count. The numbered batch phase runs the existing full
+status read for that watch (`checkPRWatchWithClient`, with the shared Actions
+cache) and copies the selected check evidence onto the batch status, preserving
+fields the read does not observe such as the merge-queue entry. Only failures
+with a positive count escalate; an unknown count is persisted without a read. At
+most `maxBatchedFailureEscalations` PRs escalate per workspace cycle. A
+completed read settles that watch, head, and count for one hour, so identical
+later rollups reuse the selected display even when the selection legitimately
+counted fewer records after provider-level deduplication. A failed or deferred
+attempt retries after `PRSyncFreshnessWindow`, and a higher failure count
+validates again. Counters identify a failure count but not the failing records,
+so a new failing check that replaces a superseded one can leave the count
+unchanged. The numbered phase validates the first observation of each watch,
+head, and count; during that settlement the stored selected display stays
+authoritative, and the next validation, a hover refresh, or a backend restart
+updates it. This bounded staleness is the accepted cost of not running a full
+status read on every poll. When escalation is skipped or fails, the rollup
+failure is persisted as before. Missing evidence never erases a failure.
+Provider `checks_state` and merge and automation eligibility are unchanged.
+
+Use the same validated display state for the compact task projection and the
+hydrated sidebar, topbar, composer, and status disclosures. The compact
+projector reads it during source hydration and event updates. Display-only
+evidence can classify pending or passed checks. Ready-to-merge indicators,
+merge actions, and automation use the existing eligibility inputs. A known
+empty display state takes precedence over counts from an older observation.
+The disclosure uses actual selected check rows as they load. If only a display
+state is available, show the existing state label without an inferred count.
+
+Workflow reasons follow the [workflow attention design](github-workflow-attention.md#incomplete-pr-association-in-rest).
+The existing amber warning can coexist with running checks. An independent
+real failure still has priority in the existing indicator rules.
 
 ## Conclusion policy
 
@@ -221,6 +326,7 @@ path. They verify current links, counts, real failures, refresh, and reload.
 ## Related delivery records
 
 - [Repair plan](../../../plans/github-pr-check-results/plan.md)
+- [Stable PR check status plan](../../../plans/github-pr-status-stability/plan.md)
 - [Completed workflow-attention package](../../../plans/github-workflow-attention/plan.md)
 
 This repair uses existing integration ownership and provider-evidence boundaries.

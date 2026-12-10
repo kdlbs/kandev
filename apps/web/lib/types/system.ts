@@ -178,7 +178,7 @@ export type SystemJobKind =
   | "storage-cleanup"
   | "storage-quarantine-delete";
 
-export type SystemJobState = "queued" | "running" | "succeeded" | "failed";
+export type SystemJobState = "queued" | "running" | "succeeded" | "failed" | "cancelled";
 
 export interface SystemJob {
   id: string;

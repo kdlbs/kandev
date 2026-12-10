@@ -46,13 +46,15 @@ The classification table selects a CI state independently of conflict presentati
 
 A pure `components/github/pr-ci-state.ts` helper derives and aggregates this value from full `TaskPR` records.
 The backend summary projector uses the same ordered decision table, covered by equivalent fixtures.
+Both read the [current-head display observation](github-pr-check-results.md#display-reconciliation).
+If the display observation is absent, use the existing `checks_state` field.
 
 | Priority | Evidence on an open PR | State | Upper-right marker |
 | --- | --- | --- | --- |
-| 1 | Explicit `checks_state === failure` | `failed` | Red filled circle with white cross |
+| 1 | Display state `failure` | `failed` | Red filled circle with white cross |
 | 2 | Eligible current-head `approval_required` workflow observation | `approval_required` | Amber filled lock |
-| 3 | Eligible `action_required` observation, or explicit `checks_state === unstable` | `attention` | Amber exclamation mark |
-| 4 | Explicit `checks_state === pending` | `in_progress` | Amber progress ring |
+| 3 | Eligible `action_required` observation, or display state `unstable` | `attention` | Amber exclamation mark |
+| 4 | Display state `pending` | `in_progress` | Amber progress ring |
 | 5 | Success, empty, unavailable, or unsupported check state | `none` | None |
 
 Filter terminal PRs before aggregation. Select the highest-priority state over every open PR.

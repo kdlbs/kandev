@@ -143,6 +143,12 @@ func TestResolveSandboxPoolDiscoversPrivateAndColdWorkspace(t *testing.T) {
 		require.Equal(t, cold, resolved.ClaimVolumeTemplates)
 
 		args := main["args"]
+		main["args"] = []any{legacyWorkerBootstrapCommand()}
+		client = dynamicfake.NewSimpleDynamicClient(runtime.NewScheme(), sandboxSourceObject(SandboxTemplateKind, "workers", blueprint), pool)
+		_, err = ResolveSandboxSource(context.Background(), client, "tasks", profile)
+		require.NoError(t, err, "existing warm-pool templates must remain admissible")
+		main["args"] = args
+
 		main["args"] = []any{"echo incompatible"}
 		client = dynamicfake.NewSimpleDynamicClient(runtime.NewScheme(), sandboxSourceObject(SandboxTemplateKind, "workers", blueprint), pool)
 		_, err = ResolveSandboxSource(context.Background(), client, "tasks", profile)

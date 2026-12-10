@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- task navigation reads own the generation-scoped request and recovery lifecycle. */
 import { useSyncExternalStore } from "react";
 import type { StoreApi } from "zustand";
 import { ApiError } from "@/lib/api/client";
@@ -474,7 +475,13 @@ async function fetchTaskNavigationIdentity(
     );
     if (signal.aborted || !scopeIsCurrent()) throw abortError();
     if (isCurrentTaskDetailRead(store, taskId)) {
-      store.getState().retainTaskOverviews("detail", [toKanbanTask(task)], overviewReadId);
+      store
+        .getState()
+        .retainTaskOverviews(
+          "detail",
+          [toKanbanTask(task, { defaultProjection: "full" })],
+          overviewReadId,
+        );
     }
     return {
       task,

@@ -1,10 +1,12 @@
 "use client";
 
+import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppStore } from "@/components/state-provider";
 import { useExecutorAvailability } from "@/hooks/domains/system/use-executor-policy";
 import { useFeature } from "@/hooks/domains/features/use-feature";
+import { usePlugins } from "@/hooks/domains/plugins/use-plugins";
 import { resolveSettingsDiscovery } from "@/lib/settings-discovery/resolve";
 
 export function useSettingsDiscovery() {
@@ -12,12 +14,16 @@ export function useSettingsDiscovery() {
   const authEnabled = useFeature("auth");
   const multiTenancyEnabled = useFeature("multiTenancy");
   const coordinatorEnabled = useFeature("coordinator");
+  const sshEnabled = useFeature("sshConnectionManager");
+  const isAdmin = useIsAdmin();
+  const showSSHConnections = sshEnabled && isAdmin;
   const officeEnabled = useFeature("office");
   const authMode = useAppStore((state) => state.auth.mode);
   const role = useAppStore((state) => state.auth.user?.role);
   const workspaces = useAppStore((state) => state.workspaces.items);
   const agents = useAppStore((state) => state.settingsAgents.items);
   const executors = useAppStore((state) => state.executors.items);
+  const { items: plugins } = usePlugins();
   const canManageExecutorPolicy = useExecutorAvailability()?.can_manage;
   const showAccount = authEnabled && authMode === "enabled";
   const showUsers = authEnabled && (role === undefined || role === "admin");
@@ -35,10 +41,12 @@ export function useSettingsDiscovery() {
         showUsers,
         showOrganizations,
         coordinatorEnabled,
+        showSSHConnections,
         officeEnabled,
         workspaces,
         agents,
         executors,
+        plugins,
       }),
     [
       agents,
@@ -46,8 +54,10 @@ export function useSettingsDiscovery() {
       coordinatorEnabled,
       officeEnabled,
       executors,
+      plugins,
       showAccount,
       showOrganizations,
+      showSSHConnections,
       showUsers,
       t,
       workspaces,

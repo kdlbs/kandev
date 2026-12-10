@@ -63,6 +63,8 @@ export type SessionRecoveryGuardDetails = WebSocketRequestErrorDetails & {
   kind: "session_recovery_in_progress" | "session_recovery_unstoppable";
   retryable: boolean;
   session_id?: string;
+  /** Latest failed retry stage, absent before the first failed attempt. */
+  reason?: "executor_plugin_unavailable" | "remote_recovery_failed";
 };
 
 export type ContextContinuationDetails = WebSocketRequestErrorDetails & {
@@ -286,6 +288,12 @@ export function sessionRecoveryGuardMessage(
   t: Translator,
 ): string {
   if (details.kind === "session_recovery_in_progress") {
+    if (details.reason === "executor_plugin_unavailable") {
+      return t("task:sessionRecoveryGuardPluginUnavailable");
+    }
+    if (details.reason === "remote_recovery_failed") {
+      return t("task:sessionRecoveryGuardRecoveryFailed");
+    }
     return t("task:sessionRecoveryGuardInProgress");
   }
   return t("task:sessionRecoveryGuardUnstoppable");

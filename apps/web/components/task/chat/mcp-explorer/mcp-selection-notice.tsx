@@ -12,7 +12,7 @@ import { Button } from "@kandev/ui/button";
 import { useTranslation } from "react-i18next";
 import type { MCPSessionSelectionState } from "@/lib/types/http-mcp";
 import { cn } from "@/lib/utils";
-import { mcpSelectionPresentation } from "./mcp-selection-presentation";
+import { mcpSecretFailureContext, mcpSelectionPresentation } from "./mcp-selection-presentation";
 
 const STATE_STYLES = {
   applied: { icon: IconCheck, accent: "text-emerald-700 dark:text-emerald-400", surface: "" },
@@ -48,6 +48,7 @@ export function McpSelectionNotice({
 }) {
   const { t } = useTranslation();
   const presentation = mcpSelectionPresentation(state);
+  const failureContext = mcpSecretFailureContext(state);
   const style = STATE_STYLES[presentation.tone];
   const Icon = style.icon;
   return (
@@ -72,6 +73,16 @@ export function McpSelectionNotice({
         <p className="max-w-prose break-words text-pretty text-xs text-muted-foreground">
           {t(presentation.descriptionKey)}
         </p>
+        {presentation.reasonKey && (
+          <p className="break-words text-xs text-muted-foreground">
+            {failureContext
+              ? t("settings:mcpSecretInputUnavailable", {
+                  server: failureContext.runtimeName,
+                  input: failureContext.inputName,
+                })
+              : t(presentation.reasonKey)}
+          </p>
+        )}
         {changes}
         {state.apply_state === "failed" && retry && (
           <Button

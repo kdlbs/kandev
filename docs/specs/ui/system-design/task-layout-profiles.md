@@ -4,7 +4,7 @@ system: ui
 requirements:
   - REQ-UI-TASK-LAYOUT-PROFILES-001
 created: 2026-07-19
-updated: 2026-10-11
+updated: 2026-12-09
 owners:
   - kandev
 ---
@@ -22,7 +22,60 @@ task context, or lifecycle authority.
 
 | Requirement | Design section |
 | --- | --- |
-| `REQ-UI-TASK-LAYOUT-PROFILES-001` | [Migrated source detail](#migrated-source-detail) |
+| `REQ-UI-TASK-LAYOUT-PROFILES-001` | [Task layout ownership during navigation](#task-layout-ownership-during-navigation) for `AC-UI-TASK-LAYOUT-PROFILES-001.12`, [Migrated source detail](#migrated-source-detail) for the other criteria |
+
+## Task layout ownership during navigation
+
+`currentLayoutEnvId` identifies the environment that owns the mounted
+Dockview grid. Task selection can advance before the session and its
+environment are ready. The selected task and the owner of the mounted grid
+therefore have separate roles. The rendered task and its owned session provide
+the target for a handoff. The mounted grid provides the source for an outgoing
+save.
+
+- When the target and grid have the same known environment, keep the grid
+  and reconcile Agent tabs in place. Preserve the same-task protection for
+  transient environment changes during launch.
+- Before changing a grid to a different environment, save the outgoing
+  layout with its existing environment metadata. Release the old portals
+  and restore the target environment's saved layout or effective default.
+  Complete the handoff before the destination task can reconcile its tabs.
+- If the task changes before its session or environment is available, save and
+  release the old grid once. Use the existing default workbench without an
+  environment owner. While selection is unresolved, use the existing task
+  loading state. Once an owned session is readable, including an archived
+  session without an environment, it can use that workbench. A later
+  environment ID adopts its own layout without writing the temporary grid
+  under the previous or incoming environment.
+- A retained route can keep rendering the previous task and its owned session
+  after selection advances and the explicit switch adopts the next task's
+  grid. That mismatch is not an envless destination: the backup switch defers
+  until the route catches up instead of releasing the adopted or shared grid.
+  Task-scoped auto-open effects run only after the outgoing save, and a session
+  owned by another task is rejected before reconciliation checks environment
+  ownership.
+
+`useEnvSwitchCleanup` covers navigation that bypasses the explicit desktop
+switch helpers. `useAutoSessionTab` must check the live task, session, and
+layout state before it mutates the grid. A task change with no environment ID
+can require a handoff, even when the previous and next rendered IDs are both
+null. Tab reconciliation resumes when the current target owns the grid and
+the applicable restore has finished.
+
+The synchronous outgoing save and the debounced and unload saves use the
+mounted grid's owner. Delayed writes and restore completions are valid only
+for their originating API and layout application. Reuse
+`captureLayoutApplication` to fence these callbacks. A superseded callback
+cannot publish the successor grid or end its restore. Owner teardown or
+replacement retires the restore flag and transient maximize state so a
+canceled frame cannot leave the next workbench masked. Keep the existing
+pre-maximize, hidden right pane, and layout profile persistence rules.
+
+Existing single-group layouts remain valid. For an already affected layout,
+the task's **Reset Layout** action reapplies its effective default. This repair
+keeps the existing storage format and normal desktop restore paths. Phone and
+tablet task details use their existing session navigation through
+[`TaskLayout`](../../../../apps/web/components/task/task-layout.tsx).
 
 ## Migrated source detail
 

@@ -344,17 +344,27 @@ func newLifecycleAdapter(mgr *lifecycle.Manager, reg *registry.Registry, log *lo
 // sentinels into an orchestrator.SessionRecoveryGuardError so callers outside
 // internal/agent/runtime/ can distinguish a retryable in-progress recovery
 // from a non-retryable unstoppable-agent condition without importing
-// lifecycle directly. Errors that are not guard-related pass through
-// unchanged.
-func wrapSessionRecoveryGuardError(err error, sessionID string) error {
+// lifecycle directly. reason names the latest failed retry stage for a
+// retryable refusal. Errors that are not guard-related pass through unchanged.
+func wrapSessionRecoveryGuardError(err error, sessionID, reason string) error {
 	switch {
 	case errors.Is(err, lifecycle.ErrSessionRecoveryGuarded):
-		return &orchestrator.SessionRecoveryGuardError{Cause: err, SessionID: sessionID, Retryable: true}
+		return &orchestrator.SessionRecoveryGuardError{
+			Cause: err, SessionID: sessionID, Retryable: true, Reason: reason,
+		}
 	case errors.Is(err, lifecycle.ErrSessionUnstoppableAgent):
 		return &orchestrator.SessionRecoveryGuardError{Cause: err, SessionID: sessionID, Retryable: false}
 	default:
 		return err
 	}
+}
+
+func (a *lifecycleAdapter) WorktreePreparationRoot(taskDirName string) (string, error) {
+	manager := a.mgr.WorktreeManager()
+	if manager == nil {
+		return "", fmt.Errorf("worktree manager is unavailable")
+	}
+	return manager.PreparationRoot(taskDirName)
 }
 
 func (a *lifecycleAdapter) LaunchAgent(ctx context.Context, req *executor.LaunchAgentRequest) (*executor.LaunchAgentResponse, error) {
@@ -375,7 +385,7 @@ func (a *lifecycleAdapter) LaunchAgent(ctx context.Context, req *executor.Launch
 	// Create the agentctl execution (does NOT start agent process)
 	execution, err := a.mgr.Launch(ctx, launchReq)
 	if err != nil {
-		return nil, wrapSessionRecoveryGuardError(err, req.SessionID)
+		return nil, wrapSessionRecoveryGuardError(err, req.SessionID, a.mgr.SessionRecoveryGuardReason(req.SessionID))
 	}
 
 	// Extract worktree info from metadata if available
@@ -488,6 +498,11 @@ func buildLifecycleLaunchRequest(
 		TaskDescription:               req.TaskDescription,
 		Attachments:                   convertToLifecycleAttachments(req.Attachments),
 		Env:                           req.Env,
+		StateLayout:                   req.StateLayout,
+		StateLayoutKnown:              req.StateLayoutKnown,
+		PersistStateLayout:            req.PersistStateLayout,
+		DurableStateKeepHashes:        append([]string(nil), req.DurableStateKeepHashes...),
+		DurableStateKeepHashesFn:      req.DurableStateKeepHashesFn,
 		AdditionalSkillSlugs:          append([]string(nil), req.AdditionalSkillSlugs...),
 		ApprovedSecretEnvKeys:         append([]string(nil), req.ApprovedSecretEnvKeys...),
 		EnvironmentDefinitions:        append([]runtimeenv.Definition(nil), req.EnvironmentDefinitions...),
@@ -726,6 +741,16 @@ func (a *lifecycleAdapter) IsAgentCommandConfigured(agentInstanceID string) bool
 }
 
 // StopAgent stops a running agent
+// RemoveSessionDurableState forwards the post-commit session-state removal to
+// the lifecycle manager. The orchestrator asserts this method through a narrow
+// interface; omitting the forwarder silently disables durable cleanup.
+func (a *lifecycleAdapter) RemoveSessionDurableState(
+	ctx context.Context,
+	removal *lifecycle.SessionDurableStateRemoval,
+) error {
+	return a.mgr.RemoveSessionDurableState(ctx, removal)
+}
+
 func (a *lifecycleAdapter) StopAgent(ctx context.Context, agentInstanceID string, force bool) error {
 	return a.mgr.StopAgent(ctx, agentInstanceID, force)
 }
@@ -1174,7 +1199,7 @@ func (a *lifecycleAdapter) ConfirmTerminalRuntimeUnavailable(ctx context.Context
 
 func (a *lifecycleAdapter) EnsureWorkspaceExecutionForSession(ctx context.Context, taskID, sessionID string) error {
 	_, err := a.mgr.EnsureWorkspaceExecutionForSession(ctx, taskID, sessionID)
-	return err
+	return wrapSessionRecoveryGuardError(err, sessionID, a.mgr.SessionRecoveryGuardReason(sessionID))
 }
 
 func (a *lifecycleAdapter) CleanupFailedRestoreIfCurrent(

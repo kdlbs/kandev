@@ -21,7 +21,7 @@ func (m *Manager) PrepareStartupRecovery(ctx context.Context) error {
 		return err
 	}
 	records := append(append([]*models.ExecutorRunning(nil), local...), remote...)
-	records = append(records, plugins...)
+	records = append(records, liveStartupOwners(plugins)...)
 	lookup := m.passthroughLookup
 	if lookup == nil {
 		lookup = func(context.Context, string) (bool, bool) { return false, false }
@@ -29,13 +29,26 @@ func (m *Manager) PrepareStartupRecovery(ctx context.Context) error {
 	for _, id := range SessionsToGuard(ctx, sessionIDsFromExecutorRunning(records), lookup) {
 		m.recoveryGuard.AcquireOrObserve(id)
 	}
-	for _, record := range append(remote, plugins...) {
-		if record != nil && !remoteRecoveryOwnerUnsupported(record) &&
-			(record.Runtime != agentruntime.RuntimePluginRemote || !isTerminalExecutorRunningStatus(record.Status)) {
+	for _, record := range append(remote, liveStartupOwners(plugins)...) {
+		if record != nil && !remoteRecoveryOwnerUnsupported(record) {
 			m.queueRemoteRecovery(record, nil)
 		}
 	}
 	return ctx.Err()
+}
+
+// liveStartupOwners keeps the plugin records whose agent was running at shutdown.
+// A terminal plugin record is a parked or stopped environment: it is resumed only
+// on request, so startup neither guards it nor queues it for recovery.
+func liveStartupOwners(plugins []*models.ExecutorRunning) []*models.ExecutorRunning {
+	live := make([]*models.ExecutorRunning, 0, len(plugins))
+	for _, record := range plugins {
+		if record == nil || record.Runtime == agentruntime.RuntimePluginRemote && isTerminalExecutorRunningStatus(record.Status) {
+			continue
+		}
+		live = append(live, record)
+	}
+	return live
 }
 
 func (m *Manager) checkStartupRuntimeHealth(ctx context.Context, deferRemote bool) {
@@ -67,8 +80,8 @@ func (m *Manager) initialRemoteRecoveryRecords(ctx context.Context, pluginRecord
 			continue
 		}
 		copyRecord := cloneRemoteRecoveryRecord(record)
-		copyRecord.TransientAuthToken = m.revealRuntimeSecret(ctx, copyRecord.Metadata, MetadataKeyAuthTokenSecret)
-		copyRecord.TransientBootstrapNonce = m.revealRuntimeSecret(ctx, copyRecord.Metadata, MetadataKeyBootstrapNonceSecret)
+		copyRecord.TransientAuthToken = m.revealRuntimeSecret(ctx, copyRecord, MetadataKeyAuthTokenSecret)
+		copyRecord.TransientBootstrapNonce = m.revealRuntimeSecret(ctx, copyRecord, MetadataKeyBootstrapNonceSecret)
 		if isTerminalExecutorRunningStatus(copyRecord.Status) {
 			pluginTerminalRecords = append(pluginTerminalRecords, copyRecord)
 		} else {

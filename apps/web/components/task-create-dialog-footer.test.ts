@@ -14,6 +14,7 @@ import {
   REASON_DESCRIPTION,
   REASON_PROMPT,
   REASON_LOADING_DEPENDENCIES,
+  REASON_LOADING_FULL_TASK,
 } from "./task-create-dialog-footer";
 import { t } from "@/lib/i18n";
 import type { ButtonKind, TaskCreateDialogFooterProps } from "./task-create-dialog-footer";
@@ -320,5 +321,24 @@ describe("computeDisabledReason — agent compatibility states", () => {
         KIND_START,
       ),
     ).toBe("task:selectedAgentProfileUnavailable");
+  });
+});
+
+describe("edit canonical hydration gating", () => {
+  const editProps = (overrides: Partial<TaskCreateDialogFooterProps> = {}) =>
+    makeProps({ isCreateMode: false, isEditMode: true, ...overrides });
+
+  it("blocks native submission until the canonical edit row is ready", () => {
+    expect(isNativeSubmitDisabled(editProps({ editCanonicalReady: false }))).toBe(true);
+    expect(isNativeSubmitDisabled(editProps({ editCanonicalReady: true }))).toBe(false);
+  });
+
+  it("reports the loading reason while canonical hydration is pending", () => {
+    expect(computeDisabledReason(editProps({ editCanonicalReady: false }), KIND_UPDATE)).toBe(
+      REASON_LOADING_FULL_TASK,
+    );
+    expect(computeDisabledReason(editProps({ editCanonicalReady: false }), KIND_START)).toBe(
+      REASON_LOADING_FULL_TASK,
+    );
   });
 });

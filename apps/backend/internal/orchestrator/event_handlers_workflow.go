@@ -3239,6 +3239,44 @@ func (s *Service) stepProfileInputs(task *models.Task, step *wfmodels.WorkflowSt
 	return replacement, replaced, step.AgentProfileID
 }
 
+// completingEntryKeepsCurrentSession reports whether entering a completing
+// step carries no agent work of its own. Such an entry keeps the current
+// session rather than following the workflow default profile, so completing a
+// task cannot replace the conversation that finished the work. A finality
+// lookup failure returns an error so routing never treats an unknown
+// completing step as an ordinary profile-routed entry.
+func (s *Service) completingEntryKeepsCurrentSession(
+	ctx context.Context, task *models.Task, step *wfmodels.WorkflowStep,
+) (bool, error) {
+	if task == nil || step == nil || !step.CompleteTaskOnEnter ||
+		step.SessionTarget != nil || step.AgentProfileID != "" || len(step.Events.OnEnter) > 0 {
+		return false, nil
+	}
+	if _, replaced, _ := s.stepProfileInputs(task, step); replaced {
+		return false, nil
+	}
+	return s.workflowStepCompletesTaskOnEnter(ctx, step)
+}
+
+// workflowStepCompletesTaskOnEnter reports whether step is final and completes
+// its task on entry. Read failures return an error instead of an unknown
+// result.
+func (s *Service) workflowStepCompletesTaskOnEnter(
+	ctx context.Context, step *wfmodels.WorkflowStep,
+) (bool, error) {
+	if step == nil || !step.CompleteTaskOnEnter {
+		return false, nil
+	}
+	if s.workflowStepGetter == nil {
+		return false, fmt.Errorf("workflow step getter unavailable while checking completing step %q", step.ID)
+	}
+	nextStep, err := s.workflowStepGetter.GetNextStepByPosition(ctx, step.WorkflowID, step.Position)
+	if err != nil {
+		return false, fmt.Errorf("load next workflow step for completing check: %w", err)
+	}
+	return wfmodels.CompletesTaskOnEnter(step, nextStep), nil
+}
+
 // resolveStepAgentProfileForTask applies a task's fixed-step substitution
 // before the ordinary workflow profile resolution. Explicit session targets
 // remain authoritative and therefore never consult this map.
@@ -3252,18 +3290,57 @@ func (s *Service) resolveStepAgentProfileForTask(ctx context.Context, task *mode
 }
 
 func (s *Service) resolveStepAgentProfileForTaskID(ctx context.Context, taskID string, step *wfmodels.WorkflowStep) (string, error) {
+	task, err := s.loadTaskForWorkflowProfile(ctx, taskID)
+	if err != nil {
+		return "", err
+	}
+	return s.resolveStepAgentProfileForTask(ctx, task, step), nil
+}
+
+// loadTaskForWorkflowProfile loads the task whose fixed-step replacements may
+// affect workflow profile resolution. An empty task ID keeps the profile-only
+// resolution path.
+func (s *Service) loadTaskForWorkflowProfile(ctx context.Context, taskID string) (*models.Task, error) {
 	if taskID == "" {
-		return s.resolveStepAgentProfile(ctx, step), nil
+		return nil, nil
 	}
 	if s.repo == nil {
-		return "", fmt.Errorf("task repository unavailable while resolving workflow profile for task %q", taskID)
+		return nil, fmt.Errorf("task repository unavailable while resolving workflow profile for task %q", taskID)
 	}
 	task, err := s.repo.GetTask(ctx, taskID)
 	if err != nil {
-		return "", fmt.Errorf("load task %q while resolving workflow profile: %w", taskID, err)
+		return nil, fmt.Errorf("load task %q while resolving workflow profile: %w", taskID, err)
 	}
 	if task == nil {
-		return "", fmt.Errorf("task %q not found while resolving workflow profile", taskID)
+		return nil, fmt.Errorf("task %q not found while resolving workflow profile", taskID)
+	}
+	return task, nil
+}
+
+// resolveWorkflowEntryProfile resolves the profile a task entry must follow.
+// A completing entry without agent work resolves none so the current session
+// stays the step's recipient.
+func (s *Service) resolveWorkflowEntryProfile(ctx context.Context, taskID string, step *wfmodels.WorkflowStep) (string, error) {
+	task, err := s.loadTaskForWorkflowProfile(ctx, taskID)
+	if err != nil {
+		return "", err
+	}
+	return s.resolveWorkflowStepProfileForTask(ctx, task, step)
+}
+
+// resolveWorkflowStepProfileForTask resolves the profile a step expects for
+// this task. A completing entry without agent work imposes no profile
+// constraint, so every entry and primary-selection reader agrees on the
+// destination.
+func (s *Service) resolveWorkflowStepProfileForTask(
+	ctx context.Context, task *models.Task, step *wfmodels.WorkflowStep,
+) (string, error) {
+	keepCurrent, err := s.completingEntryKeepsCurrentSession(ctx, task, step)
+	if err != nil {
+		return "", err
+	}
+	if keepCurrent {
+		return "", nil
 	}
 	return s.resolveStepAgentProfileForTask(ctx, task, step), nil
 }
@@ -3449,14 +3526,22 @@ func (s *Service) switchSessionForStepWithPoliciesAndCandidateAndRoute(
 		return nil, err
 	}
 
-	// Signal to the frontend that the task is preparing a new agent.
+	// Signal to the frontend that the task is preparing a new agent. A
+	// terminal task keeps its state; only an active task shows preparation.
+	// The write is conditional so a completion committed during preflight is
+	// never overwritten by the stale state read above.
 	priorTaskState := dbTask.State
 	schedulingWritten := false
-	if err := s.taskRepo.UpdateTaskState(ctx, taskID, v1.TaskStateScheduling); err != nil {
-		s.logger.Warn("failed to set task SCHEDULING during agent switch",
-			zap.String("task_id", taskID), zap.Error(err))
-	} else {
-		schedulingWritten = true
+	if !models.IsTerminalTaskState(priorTaskState) {
+		updated, err := s.taskRepo.UpdateTaskStateIfCurrentIn(
+			ctx, taskID, v1.TaskStateScheduling, []v1.TaskState{priorTaskState},
+		)
+		if err != nil {
+			s.logger.Warn("failed to set task SCHEDULING during agent switch",
+				zap.String("task_id", taskID), zap.Error(err))
+		} else {
+			schedulingWritten = updated
+		}
 	}
 	defer func() {
 		if switchErr != nil && schedulingWritten {
@@ -4201,7 +4286,7 @@ func (s *Service) prepareWorkflowStepSession(
 	if step.SessionTarget != nil {
 		return s.prepareExplicitWorkflowSession(ctx, taskID, session, step, sourceStep, entryIDs...)
 	}
-	effectiveProfile, err := s.resolveStepAgentProfileForTaskID(ctx, taskID, step)
+	effectiveProfile, err := s.resolveWorkflowEntryProfile(ctx, taskID, step)
 	if err != nil {
 		return nil, false, err
 	}
@@ -4575,10 +4660,10 @@ func (s *Service) resolveWorkflowMovePreflightProfile(
 	candidate *models.Task,
 	targetStep *wfmodels.WorkflowStep,
 ) (string, error) {
-	if candidate != nil {
-		return s.resolveStepAgentProfileForTask(ctx, candidate, targetStep), nil
+	if candidate == nil {
+		return s.resolveWorkflowEntryProfile(ctx, taskID, targetStep)
 	}
-	return s.resolveStepAgentProfileForTaskID(ctx, taskID, targetStep)
+	return s.resolveWorkflowStepProfileForTask(ctx, candidate, targetStep)
 }
 
 // PreflightWorkflowStepMove exposes the destination lifecycle preflight to
@@ -8139,7 +8224,8 @@ func (s *Service) processOnTurnCompleteViaEngineWithCause(
 		return false
 	}
 	effect := workflowEffectFromContext(ctx)
-	if effect != nil && agentDeliveryEffectCarriesDeliveryIdentity(effect) && !isBoundAgentDeliveryWorkflowEffect(effect) {
+	if effect != nil && agentDeliveryEffectCarriesDeliveryIdentity(effect) && !isBoundAgentDeliveryWorkflowEffect(effect) &&
+		nativeAsyncStepCompletionTurnID(ctx) == "" {
 		s.logger.Warn("deferring workflow completion with incomplete delivery identity",
 			zap.String("task_id", taskID), zap.String("effect_key", effect.EffectKey))
 		s.surfaceDeferredOfficeCompletion(ctx, taskID, session.ID)
@@ -8152,6 +8238,10 @@ func (s *Service) processOnTurnCompleteViaEngineWithCause(
 		}
 		return false
 	}
+	if _, authorized := nativeAsyncStepCompletionAuthorizationFromContext(ctx); authorized &&
+		s.beforeNativeAsyncStepCompletionEvaluation != nil {
+		s.beforeNativeAsyncStepCompletionEvaluation()
+	}
 	task, err := s.repo.GetTask(ctx, taskID)
 	if err != nil {
 		s.logger.Warn("failed to load task for on_turn_complete",
@@ -8163,6 +8253,16 @@ func (s *Service) processOnTurnCompleteViaEngineWithCause(
 	unlock, task, proceed := s.acquireTurnCompletionCriticalSection(ctx, taskID, session, task)
 	defer unlock()
 	if !proceed {
+		return false
+	}
+	if authorization, authorized := nativeAsyncStepCompletionAuthorizationFromContext(ctx); authorized &&
+		!s.nativeAsyncAuthorizationMatchesSource(ctx, authorization, taskID, session, task) {
+		s.turnCompletionConsumedGeneration.CompareAndDelete(session.ID, session.UpdatedAt)
+		s.logger.Warn("rejecting asynchronous completion whose source step, entry, or gate changed",
+			zap.String("task_id", taskID),
+			zap.String("session_id", session.ID),
+			zap.String("expected_step_id", authorization.stepID),
+			zap.String("current_step_id", task.WorkflowStepID))
 		return false
 	}
 	if s.workflowEffectAlreadyApplied(ctx, workflowEffectFromContext(ctx)) {
@@ -8237,6 +8337,25 @@ func (s *Service) processOnTurnCompleteViaEngineWithCause(
 		zap.String("session_id", session.ID),
 		zap.String("from_step_id", result.FromStepID),
 		zap.String("to_step_id", result.ToStepID))
+
+	if authorization, authorized := nativeAsyncStepCompletionAuthorizationFromContext(ctx); authorized {
+		currentTask, loadErr := s.repo.GetTask(ctx, taskID)
+		if loadErr != nil || !s.nativeAsyncAuthorizationMatchesSource(ctx, authorization, taskID, session, currentTask) {
+			s.releaseTurnCompletionGenerationForCompletion(ctx, taskID, authorization.stepID, session)
+			s.logger.Warn("rejecting asynchronous completion whose source changed before apply",
+				zap.String("task_id", taskID),
+				zap.String("expected_step_id", authorization.stepID))
+			return false
+		}
+		if result.FromStepID != authorization.stepID {
+			s.releaseTurnCompletionGenerationForCompletion(ctx, taskID, authorization.stepID, session)
+			s.logger.Warn("rejecting asynchronous completion whose engine source changed",
+				zap.String("task_id", taskID),
+				zap.String("expected_step_id", authorization.stepID),
+				zap.String("engine_from_step_id", result.FromStepID))
+			return false
+		}
+	}
 
 	if cause == turnCompletionCauseUserCancellation {
 		evaluationCtx = cancellationTransitionAttribution(evaluationCtx)

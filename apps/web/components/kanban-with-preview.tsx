@@ -196,6 +196,8 @@ function useSelectedTask(
       state: task.state,
       isArchived: task.isArchived,
       description: task.description,
+      projection: task.projection,
+      descriptionTruncated: task.descriptionTruncated,
       position: task.position,
       repositoryId: task.repositoryId,
       repositories: task.repositories,

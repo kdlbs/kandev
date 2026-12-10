@@ -44,7 +44,10 @@ function archiveSurface(page: Page, mobile: boolean): ArchiveSurface {
     await openPicker();
     if (mobile) {
       await rowFor(title).getByRole("button", { name: "Task actions" }).tap();
-      await page.getByRole("menuitem", { name: "Archive" }).tap();
+      await page
+        .getByTestId("sidebar-task-action-sheet")
+        .getByRole("button", { name: "Archive", exact: true })
+        .tap();
       await expect(sheet).toBeHidden();
     } else {
       await session.openSidebarMenuAndClick(title, "Archive");
@@ -67,7 +70,11 @@ async function openArchiveMenuItem(surface: ArchiveSurface, title: string) {
     await row.hover();
     await row.getByRole("button", { name: "Task actions" }).click();
   }
-  const archiveItem = surface.page.getByRole("menuitem", { name: "Archive" });
+  const archiveItem = surface.mobile
+    ? surface.page
+        .getByTestId("sidebar-task-action-sheet")
+        .getByRole("button", { name: "Archive", exact: true })
+    : surface.page.getByRole("menuitem", { name: "Archive", exact: true });
   await expect(archiveItem).toBeVisible();
   return archiveItem;
 }

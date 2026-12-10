@@ -87,6 +87,17 @@ func (b bootStateBuilder) taskDetailSidebarTaskPage(
 		return nil
 	}
 	dtos := b.taskDTOsWithSessionInfo(ctx, page.Tasks)
+	if b.taskSummary {
+		projected := make([]taskdto.TaskDTO, 0, len(dtos))
+		for _, dto := range dtos {
+			if dto.ID == task.ID {
+				projected = append(projected, dto)
+				continue
+			}
+			projected = append(projected, taskdto.ProjectTaskListSummary(dto))
+		}
+		dtos = projected
+	}
 	tasksByID := make(map[string]*taskdto.TaskDTO, len(dtos))
 	for index := range dtos {
 		tasksByID[dtos[index].ID] = &dtos[index]

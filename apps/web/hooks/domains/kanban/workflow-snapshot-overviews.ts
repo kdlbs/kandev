@@ -13,7 +13,7 @@ export function acceptWorkflowSnapshotOverview(
 ): TaskOverview[] | null {
   const incoming = new Map(
     original.map((task) => {
-      const row = toKanbanTask(task);
+      const row = toKanbanTask(task, { defaultProjection: "full" });
       return [row.id, row];
     }),
   );
