@@ -970,12 +970,41 @@ The creation dialog requires a title, defaults it from the task title, accepts a
 
 GitHub has the complete in-app PR review path. A linked PR detail panel shows checks, reviews, comments, conflicts, and merge readiness. It can add PR feedback to agent context, submit an approval when allowed, ask an agent to address conflicts, and merge using a method allowed by the repository. On an open PR, use the reviews list to re-request a reviewer whose review was dismissed. On a phone, open **Review** from the task bottom navigation to reach the same PR detail. GitHub permissions and repository policy remain authoritative; merge is enabled only when required checks, review state, and mergeability are ready.
 
-GitLab has a provider-specific linked-MR panel. It shows overview and branch state, approvals and pipeline rollup, files, commits, reviewers, assignees, labels, and threaded discussions. It can add selected feedback to agent context, reply or resolve discussions, approve or unapprove, update people and labels, toggle MR notifications, merge, refresh, and unlink. GitLab permissions and project policy remain authoritative. See [Integrations](integrations.md#gitlab) for linking and watch limits.
+### Add an optional changelog entry
 
-<details>
-<summary>GitHub pull-request automation</summary>
+Open **Changelog** in the selected GitHub PR. On a phone, open **Review** first.
+Explain what users can now do or should know. Keep the entry to one line of up
+to 280 characters. Use **Warning** for an advisory, such as a possible slowdown.
+Use **Breaking change** when an update breaks compatibility.
+
+You can add a public GitHub-hosted screenshot or GIF with alternative text.
+Use a commit-pinned raw image URL or a GitHub attachment URL. **Save to PR**
+commits the entry to the PR branch with your personal GitHub connection.
+If the branch changes or GitHub cannot confirm the save, refresh and check
+your draft before you try again.
+
+You can also commit a file named `.changelog/pr-<number>.json` with Git.
+Use the PR number in the base repository, including when you work in a fork.
+
+```json
+{
+  "schemaVersion": 2,
+  "summary": "Large previews may take longer to open.",
+  "category": "warning"
+}
+```
+
+Omit `category` for an ordinary entry. Omit the file when the PR has no
+user-facing entry. Repository maintainers can enable the pane by committing
+`.github/pr-changelog` with the value `1` to the default branch. In Kandev's
+repository, the trusted PR check validates entries when the marker is present
+in the PR's base commit. Other repositories must configure their own PR check.
+
 
 ### GitHub PR automation
+
+<details>
+<summary>GitHub PR automation controls</summary>
 
 The PR panel has two action controls:
 

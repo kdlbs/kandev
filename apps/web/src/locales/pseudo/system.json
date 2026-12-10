@@ -952,5 +952,17 @@
   "executorPolicySaveFailed": "Ćōũĺď ńōţ śàvē ēxēćũţōŕ ƥōĺĩćŷ.",
   "executorPolicyRetry": "Ŕēţŕŷ ćĺēàńũƥ",
   "executorPolicySave": "Śàvē ćĥàńĝēś",
-  "executorPolicyUnavailable": "Ţĥĩś ēxēćũţōŕ ţŷƥē ĩś ďĩśàƀĺēď ōń ţĥĩś ĩńśţàńćē."
+  "executorPolicyUnavailable": "Ţĥĩś ēxēćũţōŕ ţŷƥē ĩś ďĩśàƀĺēď ōń ţĥĩś ĩńśţàńćē.",
+  "changelogProduct": "Ƥŕōďũćţ",
+  "changelogAllProducts": "Àĺĺ ƥŕōďũćţś",
+  "changelogInstalledPlugins": "Ĩńśţàĺĺēď ƥĺũĝĩń ćĥàńĝēś",
+  "changelogInstalledVersion": "Ĩńśţàĺĺēď v{{version}}",
+  "changelogAvailableVersion": "Àvàĩĺàƀĺē v{{version}}",
+  "changelogNoUpdateNotes": "Ńō ćĥàńĝēĺōĝ ēńţŕŷ ĩś àvàĩĺàƀĺē ƒōŕ ţĥĩś ũƥďàţē.",
+  "changelogWarning": "Ŵàŕńĩńĝ",
+  "changelogBreaking": "Ɓŕēàķĩńĝ ćĥàńĝē",
+  "changelogViewCommits": "Vĩēŵ ćōḿḿĩţś",
+  "changelogViewEntries": "Vĩēŵ ēńţŕĩēś",
+  "changelogHostRelease": "Ķàńďēv ŕēĺēàśē",
+  "changelogRecentHostReleases": "Ŕēćēńţ Ķàńďēv ŕēĺēàśēś"
 }

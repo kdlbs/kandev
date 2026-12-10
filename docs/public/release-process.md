@@ -31,6 +31,7 @@ The workflow has four mutually exclusive operating modes:
 | Normal release     | `bump=patch`, `minor`, or `major` | Creates and merges a release PR, tags its merge, builds, and publishes                                                                                     |
 | Dry run            | `dry_run=true`                    | Computes the next version and exercises CLI package/lock plus changelog generation in the runner; no PR, tag, artifact build, or publication               |
 | Desktop validation | `desktop_validation_only=true`    | Builds web, five runtime bundles, and five desktop targets from the selected commit; no PR, tag, GitHub release, GHCR, npm, Homebrew, or Scoop publication |
+| Unpublished recovery | `recover_release_pr=<number>` | Rebuilds the release PR for an already stamped version before tagging |
 | Backfill           | `backfill_tag=vX.Y.Z`             | Rebuilds and repairs channels for the latest existing release tag without creating a host version or host tag; can complete a missing SDK tag                                                        |
 
 `dry_run` and desktop validation are not release candidates. Backfill cannot be combined with either and accepts only the latest exact SemVer tag after version manifests are checked for agreement.
@@ -196,6 +197,28 @@ Normal mode performs these stages:
 10. **Verify plugin SDKs.** Retain and sign the original SDK candidate, publish or verify its independent Go/npm version, and pass public consumer checks. `stable-complete` requires all publication jobs.
 
 GHCR images are built before the GitHub Release. npm, Homebrew, and Scoop start only after the GitHub Release and may run in parallel. A late failure can therefore leave some channels complete and others missing.
+
+## Preview and recover Stable changelog notes
+
+Run **Release** with **dry_run** to generate the changelog for the selected
+source revision. Stable uses git-cliff categories and credits. It includes
+only entries that authors committed with their PRs. Each entry links to its
+Stable release. PRs without an entry remain available under **View commits**
+in What's New. GitHub and the in-app changelog read the signed-tag section.
+GitHub can add platform signing warnings above that section.
+
+A malformed fragment stops generation and identifies the commit and PR.
+Before the next release, fully revert the offending change and include valid
+notes with its replacement PR. Keep Git's `This reverts commit <sha>.` line
+in the squash commit for the revert.
+
+If `main` changes before the release PR merges, dispatch a fresh Stable run
+to regenerate the candidate. If the release PR merged after `main` changed
+and the workflow stopped before tagging, use **recover_release_pr** with the
+merged release PR number. This retains the stamped version and composes a new
+section from the updated source. The workflow checks the prior release PR and
+requires the intended tag and GitHub release to be absent. Use
+**backfill_tag** when the signed tag already exists.
 
 ## Plugin SDK publication
 
@@ -542,7 +565,7 @@ Before dispatching another run after the retry budget expires, inspect the relea
 gh pr view <release-pr> --json state,headRefOid,baseRefName,mergeCommit
 ```
 
-If the PR remains `OPEN`, GitHub did not merge it. A rerun uses the original dispatch SHA, so rerun the failed `prepare` job only when `main` and the release baseline (the latest tag and package versions) have not changed since that dispatch. If `main` advanced, a rerun can generate `CHANGELOG.md` from the older checkout and sign a squash merge that includes newer commits, and a newer tag can change version computation. In that case, do not rerun. When the intended release remains unmerged and untagged, dispatch a new normal release from the current tested `main`. If the PR reports `MERGED` at the expected head, the merge succeeded and the next version is already on `main`. Do not dispatch another normal release, because it would compute the following version. Record the reported merge commit, recreate and verify the tag at that commit with the tag recovery procedure below, then run `backfill_tag` for that tag to publish the remaining channels. A `CLOSED` PR or a changed head or target needs investigation before any further release work.
+If the PR remains `OPEN`, GitHub did not merge it. A rerun uses the original dispatch SHA, so rerun the failed `prepare` job only when `main` and the release baseline (the latest tag and package versions) have not changed since that dispatch. If `main` advanced, a rerun can generate `CHANGELOG.md` from the older checkout and sign a squash merge that includes newer commits, and a newer tag can change version computation. In that case, do not rerun. When the intended release remains unmerged and untagged, dispatch a new normal release from the current tested `main`. If the PR reports `MERGED` at the expected head, the merge succeeded and the next version is already on `main`. Do not dispatch another normal release, because it would compute the following version. If the merge commit's first parent differs from the release source, use `recover_release_pr` to rebuild the untagged release. Use the tag recovery procedure below only if source verification succeeded before the tag step failed. A `CLOSED` PR or a changed head or target needs investigation before any further release work.
 
 If both tag push attempts fail after the release PR merges, the workflow logs the exact release merge commit. First confirm that `refs/tags/vX.Y.Z` is absent from the remote. Then, from an audited recovery context authorized by the tag ruleset and using the configured release signing identity, recreate and verify the tag at that exact commit:
 

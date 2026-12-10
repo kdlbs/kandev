@@ -4919,3 +4919,21 @@ The shared host currently permits one live plugin preview per browser. Other
 visible cards can show Busy; collapse the active card and retry the other one.
 No additional plugin capability or MCP schema field is needed. Follow the
 plugin template's opt-in `recipes/file-viewer` example for read/disposal wiring.
+
+
+## Publish plugin changelog entries
+
+Commit a user-facing entry as `.changelog/pr-<number>.json` in the plugin PR.
+Use the base repository's PR number and squash merge with that number in the
+commit title. The entry uses format v2. See [Add an optional changelog entry](sessions-and-review.md#add-an-optional-changelog-entry).
+
+Check out the plugin tag with full history in the plugin release workflow.
+Run `kdlbs/kandev/.github/actions/plugin-changelog@<reviewed-commit>` with
+`plugin-id` and the exact `tag`. Attach the file from its `path` output when
+you publish the GitHub release. The asset is named `kandev-changelog.json`.
+Keep the package, checksums, and existing release steps in place.
+
+The marketplace checks the plugin ID, repository, and version before it
+shows the notes. Kandev lists these releases under **Settings → Changelog**
+for users who installed the plugin. A release without the asset remains
+installable.

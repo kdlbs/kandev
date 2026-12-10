@@ -230,5 +230,11 @@ export function ReviewDetailPanelComponent({
   if (provider === "gitlab") {
     return <MRDetailPanelComponent panelId={panelId} params={{ mrKey: identity.reviewKey }} />;
   }
-  return <PRDetailPanelComponent panelId={panelId} params={{ prKey: identity.reviewKey }} />;
+  return (
+    <PRDetailPanelComponent
+      panelId={panelId}
+      params={{ prKey: identity.reviewKey }}
+      presentation={presentation}
+    />
+  );
 }
