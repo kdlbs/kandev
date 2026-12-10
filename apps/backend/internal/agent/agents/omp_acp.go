@@ -30,13 +30,14 @@ const ompACPBin = "omp"
 const ompProxyMinRuntimeVersion = "19.4.7"
 
 var (
-	_ Agent                     = (*OmpACP)(nil)
-	_ PassthroughAgent          = (*OmpACP)(nil)
-	_ InferenceAgent            = (*OmpACP)(nil)
-	_ HarnessUpdateAgent        = (*OmpACP)(nil)
-	_ NativeUpdateCheckAgent    = (*OmpACP)(nil)
-	_ StateSpecAgent            = (*OmpACP)(nil)
-	_ NativeRuntimeVersionAgent = (*OmpACP)(nil)
+	_ Agent                       = (*OmpACP)(nil)
+	_ PassthroughAgent            = (*OmpACP)(nil)
+	_ InferenceAgent              = (*OmpACP)(nil)
+	_ ProviderQualifiedModelAgent = (*OmpACP)(nil)
+	_ HarnessUpdateAgent          = (*OmpACP)(nil)
+	_ NativeUpdateCheckAgent      = (*OmpACP)(nil)
+	_ StateSpecAgent              = (*OmpACP)(nil)
+	_ NativeRuntimeVersionAgent   = (*OmpACP)(nil)
 )
 
 // OmpACP implements Agent for the Oh My Pi (omp) coding agent via its native
@@ -206,6 +207,17 @@ func (a *OmpACP) InferenceConfig() *InferenceConfig {
 		Supported: true,
 		Command:   NewCommand(ompACPBin, "acp"),
 	}
+}
+
+// ModelProvider returns the provider segment of an OMP model selector such as
+// "anthropic/claude-sonnet". OMP reads every provider's key from the same
+// environment, so the provider must qualify the credential binding.
+func (a *OmpACP) ModelProvider(model string) string {
+	provider, _, found := strings.Cut(model, "/")
+	if !found {
+		return ""
+	}
+	return strings.ToLower(strings.TrimSpace(provider))
 }
 
 func (a *OmpACP) BillingType() usage.BillingType { return defaultBillingType() }

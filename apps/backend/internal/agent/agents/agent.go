@@ -118,6 +118,17 @@ func IsVirtualAgent(agent Agent) bool {
 	return ok && virtual.IsVirtual()
 }
 
+// ProviderQualifiedModelAgent is an optional capability for harnesses whose
+// model selector names the inference provider as the text before the first
+// "/". The provider qualifies credential-circuit keys so profiles that share
+// the harness and its credentials but select different providers do not share
+// provider health.
+type ProviderQualifiedModelAgent interface {
+	// ModelProvider returns the normalized provider segment of model, or ""
+	// when the selector carries no provider segment.
+	ModelProvider(model string) string
+}
+
 // InferenceAgent is an optional capability marker for agents that support
 // one-shot LLM inference via the host utility manager. The actual model list
 // is populated dynamically from the ACP probe — agents no longer declare a

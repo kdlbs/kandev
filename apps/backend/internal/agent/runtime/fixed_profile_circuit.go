@@ -36,7 +36,7 @@ func (r *ProfileExecutionResolver) ResourceCircuitKeyForProfile(profile *setting
 	if r.bindingResolver != nil {
 		return dynamic.ResourceKey(
 			dynamic.ScopeCredential,
-			r.bindingResolver.Resolve(profileCredentialBindingDescriptor(profile), profile.ID),
+			r.bindingResolver.Resolve(r.profileCredentialBindingDescriptor(context.Background(), profile), profile.ID),
 		)
 	}
 	return dynamic.ResourceKey(dynamic.ScopeProfile, profile.ID)

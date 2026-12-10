@@ -744,6 +744,7 @@ func startAgentInfrastructure(
 		lifecycleMgr.SetCopilotAppGrantResolver(copilotAppGrantResolverAdapter{github: services.GitHub})
 	}
 	if services.DynamicProfileResolver != nil {
+		services.DynamicProfileResolver.SetModelProviderResolver(providerModelResolver(agentRegistry))
 		lifecycleMgr.SetResourceCircuitKeyResolver(services.DynamicProfileResolver.ResourceCircuitKeyForProfile)
 	}
 
