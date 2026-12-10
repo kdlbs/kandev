@@ -427,7 +427,51 @@ def mermaid_box(src, extra=""):
             f'<pre class="mermaid-src"><code>{esc(src)}</code></pre></div>')
 
 
-def sec_tldr(pr):
+def risk_level(score):
+    return "Low" if score <= 3 else "Medium" if score <= 6 else "High"
+
+
+def compatibility_summary(breaking):
+    status = breaking["status"] if breaking else "unknown"
+    verdict, colors = BREAKING_VERDICTS[status]
+    detail, link = "", ""
+    note = "Compatibility evidence is unavailable in this walkthrough."
+    if breaking:
+        note = breaking.get("note", "")
+        link = '<a href="#impact">View impact assessment</a>'
+        if status == "changed":
+            item = breaking["items"][0]
+            count = len(breaking["items"])
+            label = "View breaking changes" if count == 1 else f"View all {count} breaking changes"
+            link = f'<a href="#impact-breaking">{label}</a>'
+            detail = f'''<dl>
+              <dt>Affected users</dt><dd>{esc(item["audience"])}</dd>
+              <dt>What breaks</dt><dd>{esc(item["after"])}</dd>
+              <dt>Required action</dt><dd>{esc(item["action"])}</dd>
+            </dl>'''
+    return f'''<article id="compatibility-summary" aria-labelledby="compatibility-heading">
+      <h2 id="compatibility-heading">Will this break existing users?</h2>
+      <p class="wt-summary-answer"><span class="wt-summary-status {colors}">{verdict}</span></p>
+      {detail}
+      {f'<p class="wt-summary-note">{esc(note)}</p>' if note else ''}
+      {link}
+    </article>'''
+
+
+def risk_summary(risk):
+    score = int(risk["score"])
+    return f'''<article id="risk-summary" aria-labelledby="risk-summary-heading">
+      <h2 id="risk-summary-heading">Overall risk</h2>
+      <p class="wt-summary-answer">
+        <span id="risk-summary-level" class="wt-summary-status">{risk_level(score)}</span>
+        <span>{score}/10</span>
+      </p>
+      <p class="wt-summary-note">{esc(risk["reasons"][0])}</p>
+      <a href="#risk">View risk details</a>
+    </article>'''
+
+
+def sec_tldr(pr, breaking, risk):
     url = esc_attr(pr["url"])
     return f'''<section id="tldr" class="anchor-target mb-14">
       <h1 class="text-3xl font-bold tracking-tight"><a href="{url}" class="hover:text-brand">{esc(pr["title"])} <span class="text-slate-400 dark:text-slate-500 font-normal">\u2197</span></a></h1>
@@ -439,30 +483,43 @@ def sec_tldr(pr):
         <a href="{url}" class="rounded-full border border-slate-300 dark:border-white/15 px-2.5 py-1 hover:text-brand">PR #{esc(pr["number"])} \u2197</a>
       </div>
       <p class="mt-5 text-lg text-slate-600 dark:text-slate-300">{esc(pr.get("tldr", ""))}</p>
+      <section class="wt-review-summary" aria-label="Compatibility and risk">
+        {compatibility_summary(breaking)}
+        {risk_summary(risk)}
+      </section>
     </section>'''
 
 
-def sec_why(why):
+def sec_explanation(why, architecture):
     items = "".join(f'<li>{esc(w)}</li>' for w in why["what"])
-    context = "".join(
-        f'<p class="mb-3"><strong>{label}:</strong> {esc(why[key])}</p>'
-        for key, label in (("audience", "Who is affected"), ("outcome", "Result"))
-        if why.get(key)
-    )
-    return f'''<section id="why" class="anchor-target mb-14">
-      <h2 class="text-xl font-semibold mb-3">Why this PR exists</h2>
-      <p class="mb-4">{esc(why["problem"])}</p>
-      {context}
-      <h3 class="text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-2">What it does</h3>
-      <ul class="list-disc pl-5 space-y-1.5 marker:text-brand">{items}</ul>
-    </section>'''
-
-
-def sec_arch(arch):
-    return f'''<section id="architecture" class="anchor-target mb-14">
-      <h2 class="text-xl font-semibold mb-3">Architecture, end to end</h2>
-      <p class="mb-4 text-slate-600 dark:text-slate-300">{esc(arch.get("caption", ""))}</p>
-      {mermaid_box(arch["mermaid"])}
+    audience = ""
+    if why.get("audience"):
+        audience = f'<p class="mb-4 text-slate-600 dark:text-slate-300">{esc(why["audience"])}</p>'
+    outcome = ""
+    if why.get("outcome"):
+        outcome = f'<div><h3>After</h3><p>{esc(why["outcome"])}</p></div>'
+    diagram = ""
+    if architecture:
+        caption = ""
+        if architecture.get("caption"):
+            caption = (f'<figcaption class="mt-2 text-sm text-slate-600 dark:text-slate-300">'
+                       f'{esc(architecture["caption"])}</figcaption>')
+        diagram = f'''<figure id="architecture" class="anchor-target" hidden>
+          {mermaid_box(architecture["mermaid"])}
+          {caption}
+        </figure>'''
+    return f'''<section id="why" class="anchor-target mb-14" aria-labelledby="why-heading">
+      <h2 id="why-heading" class="text-xl font-semibold mb-3">How the change works</h2>
+      {audience}
+      <div class="wt-comparison">
+        <div><h3>Before</h3><p>{esc(why["problem"])}</p></div>
+        {outcome}
+      </div>
+      <h3 class="font-semibold mb-3">Implementation</h3>
+      <div class="wt-implementation">
+        {diagram}
+        <ol class="list-decimal pl-5 space-y-2 marker:text-brand">{items}</ol>
+      </div>
     </section>'''
 
 
@@ -536,7 +593,6 @@ def sec_data(data):
 
 def sec_risk(risk):
     score = int(risk["score"])
-    level = "Low" if score <= 3 else "Medium" if score <= 6 else "High"
     reasons = "".join(f'<li>{esc(r)}</li>' for r in risk["reasons"])
     return f'''<section id="risk" class="anchor-target mb-14">
       <h2 class="text-xl font-semibold mb-3">Risk</h2>
@@ -544,7 +600,7 @@ def sec_risk(risk):
         <div class="flex items-baseline gap-3">
           <span class="text-4xl font-bold" id="risk-score">{score}</span>
           <span class="text-slate-500 dark:text-slate-400 text-lg">/ 10</span>
-          <span id="risk-level" class="ml-auto rounded-full px-3 py-1 text-sm font-semibold">{level}</span>
+          <span id="risk-level" class="ml-auto rounded-full px-3 py-1 text-sm font-semibold">{risk_level(score)}</span>
         </div>
         <div id="risk-meter" data-score="{score}" class="mt-4 relative">
           <div class="risk-track"></div>
@@ -584,6 +640,11 @@ IMPACT_COLUMNS = {
         ("upgrade", "Existing data / upgrade / rollback"))),
 }
 IMPACT_STATUS = {"changed": "Changed", "none": "No changes found", "unknown": "Not verified"}
+BREAKING_VERDICTS = {
+    "changed": ("Yes", "bg-rose-100 text-rose-800 dark:bg-rose-500/15 dark:text-rose-300"),
+    "none": ("No", "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300"),
+    "unknown": ("Unknown", "bg-slate-200 text-slate-700 dark:bg-white/10 dark:text-slate-300"),
+}
 
 
 def is_safe_repo_path(value):
@@ -760,15 +821,15 @@ def sec_feature_flags(section, pr):
 
 def render_content(data):
     pr = data["pr"]
-    parts = [sec_tldr(pr), sec_why(data["why"])]
-    if "impact" in data:
-        parts.append(sec_impact(data["impact"], pr))
+    impact = data.get("impact", {})
+    parts = [sec_tldr(pr, impact.get("breaking"), data["risk"]),
+             sec_explanation(data["why"], data.get("architecture"))]
+    if impact:
+        parts.append(sec_impact(impact, pr))
     if "feature_flags" in data:
         parts.append(sec_feature_flags(data["feature_flags"], pr))
     if data.get("data"):
         parts.append(sec_data(data["data"]))
-    if data.get("architecture"):
-        parts.append(sec_arch(data["architecture"]))
     parts.append(sec_changes(data["changes"], data.get("edges", []), pr))
     parts.append(sec_risk(data["risk"]))
     parts.append(sec_review(data["review"]))
