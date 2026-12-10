@@ -71,8 +71,10 @@ input the user must correct. Start Task displays localized validation feedback
 beside its attachment chips when it rejects an attachment. Use the same
 placement on desktop and phone and keep the prompt and ready files intact.
 Show a recoverable create or save failure through the form's error state if
-the dialog stays open. Reuse existing error copy and report each failure
-once. Keep application-wide status and outcomes in the page stack.
+the dialog stays open. Use the same error reporter for repository preflight
+and native creation retry. An explicit rejection can explain the retry
+failure while the original receipt remains uncertain. Reuse existing error
+copy and report each failure once. Keep application-wide status and outcomes in the page stack.
 [Question image review design](../../tasks/system-design/question-image-review.md)
 
 ## Requirement mapping

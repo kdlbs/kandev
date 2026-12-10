@@ -14,6 +14,7 @@ import { useIsUtilityConfigured } from "@/hooks/use-is-utility-configured";
 import { useKeyboardShortcutHandler } from "@/hooks/use-keyboard-shortcut";
 import { useUtilityAgentGenerator } from "@/hooks/use-utility-agent-generator";
 import { usePromptResultDelivery } from "@/hooks/use-prompt-result-delivery";
+import type { TaskSubmitError } from "@/components/task-create-dialog-types";
 import { useTaskSubmitHandlers } from "@/components/task-create-dialog-submit";
 import {
   isRecoverySubmitBlocked,
@@ -174,17 +175,15 @@ function useRecoveryForSubmit(props: TaskCreateDialogProps, isCreateMode: boolea
   });
 }
 
-type SubmitError = { title: string; description: string };
-
 function useSubmitFeedback(open: boolean, workspaceId: string | null, taskId: string | null) {
   const owner = useMemo(() => ({ open, workspaceId, taskId }), [open, workspaceId, taskId]);
   const activeOwner = useRef(owner);
   activeOwner.current = owner;
-  const [feedback, setFeedback] = useState<{ owner: typeof owner; error: SubmitError } | null>(
+  const [feedback, setFeedback] = useState<{ owner: typeof owner; error: TaskSubmitError } | null>(
     null,
   );
   const onSubmitError = useCallback(
-    (error: SubmitError | null) => {
+    (error: TaskSubmitError | null) => {
       if (error) scheduleFrontendErrorReport({ source: "toast-provider", ...error });
       if (activeOwner.current !== owner || !owner.open) return;
       setFeedback(error ? { owner, error } : null);

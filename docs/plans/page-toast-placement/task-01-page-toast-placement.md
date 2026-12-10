@@ -118,6 +118,24 @@ node --test scripts/validate-public-docs.test.mjs
 node scripts/validate-public-docs.mjs
 ```
 
+## Review follow-up
+
+Use the existing submit reporter for repository preflight and native retry
+failures. Keep creation receipts uncertain when an earlier request still
+has an unknown outcome. The mobile agent options test checks that page toast
+controls return after the drawer closes.
+
+```bash
+cd apps
+pnpm --filter @kandev/web test components/toast-provider.test.tsx components/task-create-dialog-fresh-branch-consent.test.tsx components/task-create-dialog-creation-retry.test.tsx components/task-create-dialog-submit.test.tsx components/task-create-dialog-save-retry.test.tsx
+cd web
+pnpm run typecheck
+pnpm run lint
+pnpm run build:e2e
+pnpm e2e:run --host --shards 1 --no-build --project mobile-chrome tests/task/mobile-sidebar-immediate-archive.spec.ts tests/task/mobile-create-task-attachment-warning.spec.ts tests/chat/mobile-question-image-review.spec.ts tests/settings/mobile-agent-page-options.spec.ts -- --grep 'phone picker shows archive progress|warns when a pasted image|update toasts keep review actions clear|opens the inset drawer'
+pnpm e2e:run --host --shards 1 --no-build --project chromium tests/task/sidebar-immediate-archive.spec.ts tests/task/create-task-attachment-warning.spec.ts tests/chat/question-image-review.spec.ts -- --grep 'sidebar shows archive progress|warns when a pasted image|update toasts keep review actions clear'
+```
+
 ## Results
 
 - The baseline failed both new provider placement assertions and the inline
@@ -128,3 +146,6 @@ node scripts/validate-public-docs.mjs
   validator passed all 63 tests and validated 59 pages.
 - The managed browser runs used the installed Nix Playwright libraries.
   The runner shut down the isolated backends after each project.
+- The review regressions failed before the follow-up. After the fix,
+  97 focused unit tests, three desktop cases, and four phone cases passed.
+  The phone coverage included Agent options. Type checking and web lint passed.

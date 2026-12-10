@@ -10,7 +10,7 @@ import { launchSession } from "@/lib/services/session-launch-service";
 import { buildStartRequest } from "@/lib/services/session-launch-helpers";
 import { useToast } from "@/components/toast-provider";
 import { linkToTask } from "@/lib/links";
-import type { SubmitHandlersDeps } from "@/components/task-create-dialog-types";
+import type { SubmitHandlersDeps, TaskSubmitError } from "@/components/task-create-dialog-types";
 import { t } from "@/lib/i18n";
 import { useFreshBranchConsent } from "@/components/task-create-dialog-fresh-branch-consent";
 import { queueTaskCreateLastUsedFromPayload } from "@/components/task-create-dialog-handlers";
@@ -410,7 +410,7 @@ export function useTaskSubmitHandlers({
   const autoFocusNewTasks = useAppStore((state) => state.userSettings.autoFocusNewTasks) !== false;
   const { toast } = useToast();
   const reportSubmitError = useCallback(
-    (error: { title: string; description: string }) => {
+    (error: TaskSubmitError) => {
       if (onSubmitError) onSubmitError(error);
       else toast({ ...error, variant: "error" });
     },
@@ -449,7 +449,7 @@ export function useTaskSubmitHandlers({
     isFreshBranchActive,
     workspaceId,
     repositoryLocalPath,
-    toast,
+    reportSubmitError,
     createTask,
   });
 
@@ -874,6 +874,7 @@ export function useTaskSubmitHandlers({
     sendNativeCreate,
     getDraftTitle: () => taskNameRef.current,
     errorMessage: taskSubmitErrorMessage,
+    reportSubmitError,
     toast,
   });
   const { checkStatus: checkRecoveryStatus, retry: retryRecovery } = useRecoveryLookupActions({
@@ -882,8 +883,12 @@ export function useTaskSubmitHandlers({
     sendNativeCreate,
     applyObservation: applyNativeObservation,
     errorMessage: taskSubmitErrorMessage,
-    toast,
+    reportSubmitError,
   });
+  const handleRecoveryRetry = useCallback(() => {
+    onSubmitError?.(null);
+    return retryRecovery();
+  }, [onSubmitError, retryRecovery]);
   const openRecoveryTask = useRecoveryTaskOpen({
     recovery: recoveryOwner,
     onOpenChange,
@@ -1444,7 +1449,7 @@ export function useTaskSubmitHandlers({
       busy: recoveryOwner.busy,
       storageUnavailable: recoveryOwner.storageUnavailable,
       checkStatus: checkRecoveryStatus,
-      retry: retryRecovery,
+      retry: handleRecoveryRetry,
       openTask: openRecoveryTask,
       close: closeRecovery,
       canRetry: Boolean(
