@@ -431,24 +431,8 @@ func (r *PluginRemoteExecutor) StopInstance(ctx context.Context, instance *Execu
 }
 
 func (r *PluginRemoteExecutor) RecoverInstances(ctx context.Context, records []*models.ExecutorRunning) ([]*ExecutorInstance, error) {
-	if err := r.recoveryDependencyError(); err != nil {
-		return nil, err
-	}
-	instances := make([]*ExecutorInstance, 0)
-	for _, record := range records {
-		if record == nil || record.Runtime != agentruntime.RuntimePluginRemote {
-			continue
-		}
-		instance, err := r.RecoverInstanceForOwner(ctx, record)
-		if err != nil {
-			r.logger.Warn("plugin executor recovery deferred", zap.String("session_id", record.SessionID), zap.Error(err))
-			continue
-		}
-		if instance != nil {
-			instances = append(instances, instance)
-		}
-	}
-	return instances, nil
+	instances, _, err := r.RecoverInstancesDetailed(ctx, records)
+	return instances, err
 }
 
 func (r *PluginRemoteExecutor) GetInteractiveRunner() *process.InteractiveRunner { return nil }
