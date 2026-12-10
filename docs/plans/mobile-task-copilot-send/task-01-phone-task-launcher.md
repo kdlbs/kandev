@@ -113,6 +113,7 @@ against the same successful Green build.
 pnpm --dir apps install --frozen-lockfile
 scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --shards 1 --project mobile-chrome tests/coordinator/mobile-workspace-copilot-task-send.spec.ts
 scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --shards 1 --no-build --project chromium tests/coordinator/copilot-everywhere.spec.ts
+pnpm --dir apps/web exec vitest run app/coordinator/copilot components/task/mobile/session-mobile-top-bar.test.tsx components/task/mobile/use-mobile-top-bar-overflow.test.tsx src/task-detail-route.test.tsx
 pnpm --dir apps/web run typecheck
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
@@ -170,11 +171,15 @@ launcher everywhere else. The header button uses the existing label, test ID,
 open handler, and focus ref at 44 by 44 CSS pixels. The slot collapses while
 empty, and the host clears it when the header unmounts or becomes inert.
 
-The header also measures whether its identity controls fit. When they are
-squeezed, the MR control moves into the app navigation and the port-forward
-shortcut leaves the header; port forwarding keeps its existing Panels entry.
-This preserves the back button, repository link, and task picker hit areas on
-a 320px phone without changing the wider layout.
+The header also measures whether its identity controls fit against their
+required width, not their allocated width. When they are squeezed, the MR
+control moves into the app navigation and the port-forward shortcut leaves the
+header; port forwarding keeps its existing Panels entry. The same mounted
+header restores the controls when the viewport widens. The MR link dialog is
+owned above the compact branch so its draft survives the transition, and
+selecting Review closes the navigation sheet. This preserves the back button,
+repository link, and task picker hit areas on a 320px phone without changing
+the wider layout.
 
 A task-to-task navigation that waits on a read keeps the outgoing shell inert
 under the loading overlay. The header slot unregisters while that shell is
@@ -187,10 +192,12 @@ reply, kept a 44px header touch target, kept the task picker's hit area, and
 closed the full-screen sheet back to the launcher. The identifier-less kanban
 task correctly showed no page chip (AC-COORDINATOR-COPILOT-EVERYWHERE-002.1).
 The 320px case compacted the optional actions, kept every visible control's
-center reachable, opened the MR menu from app navigation, and kept port
-forwarding in Panels. The inert-header case read the destination task behind
-a held request, used the floating launcher above the loading overlay, focused
-it, and returned the launcher to the destination header after release.
+center reachable, expanded the same header again at 390px, narrowed it back,
+opened the MR menu from app navigation, closed the sheet on Review, preserved
+the link dialog draft across a compact transition, and kept port forwarding in
+Panels. The inert-header case read the destination task behind a held request,
+used the floating launcher above the loading overlay, focused it, and returned
+the launcher to the destination header after release.
 
 The extended `copilot-everywhere.spec.ts` passed all five `chromium` cases:
 Copilot sat directly above Walkthrough with the same right edge on a wide task
@@ -198,7 +205,7 @@ page, moved into the header at 767px, floated with a fixed position at 768px,
 and used the floating fallback on a simple phone task view.
 
 Also passed: the focused Vitest suites for the workspace copilot, the phone
-task bar, the header overflow hook, and the task detail route (189 tests),
+task bar, the header overflow hook, and the task detail route (228 tests),
 `pnpm --dir apps/web run lint`, `pnpm --dir apps/web run typecheck`,
 `python3 scripts/list-docs.py validate`,
 `python3 scripts/lint-spec-files.py --all`, and `git diff --check`.

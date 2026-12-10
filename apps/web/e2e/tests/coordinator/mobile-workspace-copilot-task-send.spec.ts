@@ -270,6 +270,9 @@ test.describe("Mobile workspace copilot on a task page", () => {
     await expect(submit).toBeEnabled();
     expect(await centerHitsElement(submit)).toBe(true);
 
+    const replyText = "This is a simple mock response for e2e testing.";
+    const replyLocator = session.activeChat().getByText(replyText, { exact: false });
+    const repliesBeforeUi = await replyLocator.count();
     const repliesBefore = await simpleMockReplyCount(apiClient, sessionId);
     await submit.tap();
     await expect
@@ -278,6 +281,12 @@ test.describe("Mobile workspace copilot on a task page", () => {
         timeout: 30_000,
       })
       .toBe(repliesBefore + 1);
+    await expect
+      .poll(() => replyLocator.count(), {
+        message: "the new reply should render in the active task chat",
+        timeout: 30_000,
+      })
+      .toBe(repliesBeforeUi + 1);
 
     const coordinatorRead = waitForHttp(testPage, "GET", COORDINATOR_READ);
     await launcher.tap();
@@ -358,6 +367,14 @@ test.describe("Mobile workspace copilot on a task page", () => {
       await testPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
     ).toBe(false);
 
+    // The same mounted header expands again when the viewport frees space.
+    await testPage.setViewportSize({ width: 390, height: 800 });
+    await expect.poll(() => header.getAttribute("data-compact")).toBeNull();
+    await expect(header.getByTestId("mr-topbar-button")).toBeVisible();
+    await expect(header.getByTestId("port-forward-button")).toBeVisible();
+    await testPage.setViewportSize({ width: 320, height: 800 });
+    await expect.poll(() => header.getAttribute("data-compact")).toBe("true");
+
     // Every visible control receives its own tap. The task picker opens the
     // existing task sheet; Copilot opens and closes its sheet.
     await taskPicker.tap();
@@ -371,17 +388,45 @@ test.describe("Mobile workspace copilot on a task page", () => {
     await expect(panel).not.toBeVisible();
 
     // The MR control is reachable from the app navigation while compact.
-    await menuTrigger.tap();
     const navSheet = testPage.getByTestId("app-nav-sheet");
-    await expect(navSheet).toBeVisible();
-    await expect(navSheet.getByTestId("mobile-topbar-overflow-actions")).toBeVisible();
-    const mrButton = navSheet.getByTestId("mr-topbar-button");
-    await expect(mrButton).toBeVisible();
-    await mrButton.tap();
-    await expect(testPage.getByText("Review platform/kandev!191", { exact: true })).toBeVisible();
-    await testPage.keyboard.press("Escape");
-    await navSheet.getByRole("button", { name: "Close" }).tap();
+    const openOverflowMR = async () => {
+      await menuTrigger.tap();
+      await expect(navSheet).toBeVisible();
+      await expect(navSheet.getByTestId("mobile-topbar-overflow-actions")).toBeVisible();
+      const mrButton = navSheet.getByTestId("mr-topbar-button");
+      await expect(mrButton).toBeVisible();
+      // A pointer tap can race the menu opening and select the item under the
+      // release point; the keyboard opens the same dropdown without that race.
+      await mrButton.focus();
+      await testPage.keyboard.press("Enter");
+    };
+
+    await openOverflowMR();
+    // Selecting Review intentionally closes the owning sheet, so the menu item
+    // detaches during the tap; force skips Playwright's post-tap stability wait.
+    await testPage
+      .getByRole("menuitem", { name: "Review platform/kandev!191" })
+      .tap({ force: true });
     await expect(navSheet).toBeHidden();
+
+    // The link dialog and its draft live above the compact branch, so the
+    // trigger remounting at a wider viewport must not discard the URL.
+    await openOverflowMR();
+    await testPage
+      .getByRole("menuitem", { name: "Link another merge request" })
+      .tap({ force: true });
+    const linkDialog = testPage.getByRole("dialog", { name: "Link GitLab merge request" });
+    await expect(linkDialog).toBeVisible();
+    const urlInput = linkDialog.getByLabel("Merge request URL");
+    const draftURL = "https://gitlab.example.test/platform/kandev/-/merge_requests/192";
+    await urlInput.fill(draftURL);
+    await testPage.setViewportSize({ width: 390, height: 800 });
+    await expect(linkDialog).toBeVisible();
+    await expect(urlInput).toHaveValue(draftURL);
+    await linkDialog.getByRole("button", { name: "Cancel" }).tap();
+    await expect(linkDialog).toBeHidden();
+    await testPage.setViewportSize({ width: 320, height: 800 });
+    await expect.poll(() => header.getAttribute("data-compact")).toBe("true");
 
     // Port forwarding keeps its existing Panels entry.
     await session.mobilePanels.tap();

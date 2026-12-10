@@ -1,6 +1,6 @@
 "use client";
 
-import { memo } from "react";
+import { memo, useState } from "react";
 import Link from "@/components/routing/app-link";
 import {
   IconArrowLeft,
@@ -21,7 +21,7 @@ import {
   useHasTaskTopBarPluginActions,
 } from "@/components/task/task-top-bar-plugin-actions";
 import { TaskUnarchiveButton } from "@/components/task/task-unarchive-button";
-import { MRTopbarButton } from "@/components/gitlab/mr-topbar-button";
+import { MRTaskLinkDialog, MRTopbarButton } from "@/components/gitlab/mr-topbar-button";
 import { PortForwardButton } from "@/components/task/port-forward-dialog";
 import { linkToTaskOverview } from "@/lib/links";
 import { AppNavSheet } from "@/components/navigation/app-nav-sheet";
@@ -312,15 +312,17 @@ function MobileOptionalHeaderActions({
   compact,
   isArchived,
   sessionId,
+  onLinkRequested,
 }: {
   compact: boolean;
   isArchived?: boolean;
   sessionId?: string | null;
+  onLinkRequested: () => void;
 }) {
   if (compact) return null;
   return (
     <>
-      <MRTopbarButton compact mobile />
+      <MRTopbarButton compact mobile onLinkRequested={onLinkRequested} />
       {!isArchived && <PortForwardButton sessionId={sessionId} />}
     </>
   );
@@ -383,6 +385,7 @@ function MobileTopBarActions({
   onTaskUnarchived,
   onTaskPickerClick,
 }: MobileTopBarActionsProps) {
+  const [mrLinkOpen, setMrLinkOpen] = useState(false);
   const hasPluginActions = useHasTaskTopBarPluginActions();
   const pluginActions =
     !isArchived && hasPluginActions ? (
@@ -403,21 +406,13 @@ function MobileTopBarActions({
         mobile
       />
     ) : undefined;
-  // Port forwarding keeps its Panels entry; the MR control has no other phone
-  // surface, so it moves into the menu with the collapsed header actions.
-  const overflowTaskActions =
-    compact && !isArchived ? (
-      <div className="flex items-center gap-2" data-testid="mobile-topbar-overflow-actions">
-        <MRTopbarButton compact mobile />
-      </div>
-    ) : undefined;
-
   return (
     <div className="flex shrink-0 items-center gap-1" data-testid="mobile-topbar-actions">
       <MobileOptionalHeaderActions
         compact={compact}
         isArchived={isArchived}
         sessionId={sessionId}
+        onLinkRequested={() => setMrLinkOpen(true)}
       />
       <MobileStatusActions
         taskId={taskId}
@@ -439,16 +434,31 @@ function MobileTopBarActions({
         onOpenTaskViews={onTaskPickerClick}
         pluginActions={pluginActions}
         taskActions={
-          overflowTaskActions ? (
-            <>
-              {taskActions}
-              {overflowTaskActions}
-            </>
-          ) : (
-            taskActions
-          )
+          compact
+            ? (close) => (
+                <>
+                  {taskActions}
+                  <div
+                    className="flex items-center gap-2"
+                    data-testid="mobile-topbar-overflow-actions"
+                  >
+                    <MRTopbarButton
+                      compact
+                      mobile
+                      dropdownModal={false}
+                      onLinkRequested={() => {
+                        close();
+                        setMrLinkOpen(true);
+                      }}
+                      onReviewSelected={close}
+                    />
+                  </div>
+                </>
+              )
+            : taskActions
         }
       />
+      {mrLinkOpen && <MRTaskLinkDialog open onOpenChange={setMrLinkOpen} />}
     </div>
   );
 }

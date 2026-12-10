@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { MobileRemoteExecutorIndicator, SessionMobileTopBar } from "./session-mobile-top-bar";
 
 const mocks = vi.hoisted(() => ({
+  compact: false,
   pluginActions: undefined as unknown,
   taskActions: undefined as unknown,
 }));
@@ -16,15 +17,22 @@ vi.mock("@/hooks/domains/session/use-session-commits", () => ({
 }));
 vi.mock("@/components/gitlab/mr-topbar-button", () => ({
   MRTopbarButton: () => <button data-testid="mr-topbar-button" />,
+  MRTaskLinkDialog: () => null,
 }));
 vi.mock("@/components/task/port-forward-dialog", () => ({
   PortForwardButton: () => <button data-testid="port-forward-button" />,
+}));
+vi.mock("@/components/task/task-unarchive-button", () => ({
+  TaskUnarchiveButton: () => <button data-testid="task-unarchive-button" />,
 }));
 vi.mock("@/components/task/executor-settings-button", () => ({
   ExecutorSettingsButton: () => <button data-testid="executor-settings-button" />,
 }));
 vi.mock("@/components/task/remote-cloud-tooltip", () => ({
   RemoteCloudTooltip: () => <div data-testid="remote-cloud-tooltip" />,
+}));
+vi.mock("./use-mobile-top-bar-overflow", () => ({
+  useMobileTopBarOverflow: () => ({ identityRef: { current: null }, compact: mocks.compact }),
 }));
 vi.mock("@/components/task/task-top-bar-plugin-actions", () => ({
   TaskTopBarPluginActions: ({ presentation }: { presentation?: string }) => (
@@ -38,7 +46,7 @@ vi.mock("@/components/navigation/app-nav-sheet", () => ({
     taskActions,
   }: {
     pluginActions?: ReactNode;
-    taskActions?: ReactNode;
+    taskActions?: ReactNode | ((close: () => void) => ReactNode);
   }) => {
     mocks.pluginActions = pluginActions;
     mocks.taskActions = taskActions;
@@ -47,9 +55,20 @@ vi.mock("@/components/navigation/app-nav-sheet", () => ({
 }));
 afterEach(() => {
   cleanup();
+  mocks.compact = false;
   mocks.pluginActions = undefined;
   mocks.taskActions = undefined;
 });
+
+function overflowTaskActions(): ReactElement | undefined {
+  const renderTaskActions = mocks.taskActions as (close: () => void) => ReactNode;
+  const fragment = renderTaskActions(() => {}) as ReactElement<{ children: ReactNode }>;
+  return Children.toArray(fragment.props.children).find(
+    (child) =>
+      (child as ReactElement<Record<string, unknown>>).props?.["data-testid"] ===
+      "mobile-topbar-overflow-actions",
+  ) as ReactElement | undefined;
+}
 
 describe("phone task navigation controls", () => {
   it("uses the environment drawer for plugin remote executors", () => {
@@ -115,9 +134,7 @@ describe("phone task navigation controls", () => {
     expect(screen.getByTestId("mr-topbar-button")).toBeTruthy();
     expect(screen.getByTestId("port-forward-button")).toBeTruthy();
 
-    const identity = screen.getByTestId("mobile-task-identity");
-    Object.defineProperty(identity, "clientWidth", { configurable: true, value: 116 });
-    Object.defineProperty(identity, "scrollWidth", { configurable: true, value: 150 });
+    mocks.compact = true;
     view.rerender(<SessionMobileTopBar {...props} taskTitle="Fix checkout again" />);
 
     expect(screen.getByTestId("mobile-task-identity").closest("header")?.dataset.compact).toBe(
@@ -126,13 +143,23 @@ describe("phone task navigation controls", () => {
     expect(screen.queryByTestId("mr-topbar-button")).toBeNull();
     expect(screen.queryByTestId("port-forward-button")).toBeNull();
 
-    const fragment = mocks.taskActions as ReactElement<{ children: ReactNode }>;
-    const overflow = Children.toArray(fragment.props.children).find(
-      (child) =>
-        (child as ReactElement<Record<string, unknown>>).props?.["data-testid"] ===
-        "mobile-topbar-overflow-actions",
-    ) as ReactElement | undefined;
-    expect(overflow).toBeTruthy();
+    expect(overflowTaskActions()).toBeTruthy();
+  });
+
+  it("keeps the MR control in navigation for archived compact headers", () => {
+    mocks.compact = true;
+    render(
+      <SessionMobileTopBar
+        taskId="task-1"
+        workspaceId="workspace-1"
+        sessionId="session-1"
+        taskTitle="Archived task"
+        isArchived
+        onTaskPickerClick={vi.fn()}
+        taskPickerOpen={false}
+      />,
+    );
+    expect(overflowTaskActions()).toBeTruthy();
   });
 
   // @covers AC-UI-MOBILE-TASK-CHROME-001.7

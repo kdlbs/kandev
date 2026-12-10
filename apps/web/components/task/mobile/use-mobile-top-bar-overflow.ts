@@ -5,16 +5,34 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 /** Enough free identity width to restore the overflow actions without flicker. */
 const EXPAND_RESERVE_PX = 96;
 
-export type TopBarIdentityWidth = Pick<HTMLElement, "clientWidth" | "scrollWidth">;
+/**
+ * The width the title row needs before optional header actions take space:
+ * each shrinkable control's minimum plus the fixed controls and gaps. The
+ * picker and repository may truncate, so their allocated width in a roomy
+ * header is not their required width.
+ */
+export function topBarIdentityRequiredWidth(identity: HTMLElement): number {
+  const gap = Number.parseFloat(getComputedStyle(identity).columnGap || "0") || 0;
+  const children = Array.from(identity.children) as HTMLElement[];
+  let total = 0;
+  children.forEach((child, index) => {
+    if (index > 0) total += gap;
+    const minWidth = getComputedStyle(child).minWidth;
+    const parsedMin = Number.parseFloat(minWidth);
+    const hasExplicitMin = minWidth !== "auto" && Number.isFinite(parsedMin) && parsedMin > 0;
+    total += hasExplicitMin ? parsedMin : child.getBoundingClientRect().width;
+  });
+  return total;
+}
 
 /** The identity controls no longer fit in the width the action row leaves them. */
-export function topBarIdentityOverflows(identity: TopBarIdentityWidth): boolean {
-  return identity.scrollWidth > identity.clientWidth + 1;
+export function topBarIdentityOverflows(requiredWidth: number, allocatedWidth: number): boolean {
+  return requiredWidth > allocatedWidth + 1;
 }
 
 /** The identity controls leave room for the optional actions to return inline. */
-export function topBarIdentityCanExpand(identity: TopBarIdentityWidth): boolean {
-  return identity.clientWidth - identity.scrollWidth >= EXPAND_RESERVE_PX;
+export function topBarIdentityCanExpand(requiredWidth: number, allocatedWidth: number): boolean {
+  return allocatedWidth - requiredWidth >= EXPAND_RESERVE_PX;
 }
 
 /**
@@ -33,11 +51,12 @@ export function useMobileTopBarOverflow() {
   const measure = useCallback(() => {
     const identity = identityRef.current;
     if (!identity) return;
-    if (!compactRef.current && topBarIdentityOverflows(identity)) {
+    const required = topBarIdentityRequiredWidth(identity);
+    if (!compactRef.current && topBarIdentityOverflows(required, identity.clientWidth)) {
       setCompact(true);
       return;
     }
-    if (compactRef.current && topBarIdentityCanExpand(identity)) {
+    if (compactRef.current && topBarIdentityCanExpand(required, identity.clientWidth)) {
       setCompact(false);
     }
   }, []);
