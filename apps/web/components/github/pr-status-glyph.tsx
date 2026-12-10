@@ -40,7 +40,7 @@ export function AutomationIndicatorDots({
 }
 
 const CI_BUBBLE_CLASS =
-  "absolute -right-1 -top-1 inline-flex h-2.5 w-2.5 items-center justify-center rounded-full bg-background";
+  "absolute -right-1 -top-1 inline-flex size-2.5 items-center justify-center rounded-full bg-background";
 
 function CIProgressRing({ className }: { className: string }) {
   return (
@@ -62,13 +62,13 @@ export function PRCIMixedMark({ composer = false }: { composer?: boolean }) {
       data-testid="pr-ci-bubble-failed-in-progress"
       className={cn(
         "relative inline-flex shrink-0 items-center justify-center",
-        composer ? "size-3.5" : "size-2",
+        composer ? "size-3.5" : "size-1.5",
       )}
     >
-      <CIProgressRing className="absolute inset-0" />
+      <CIProgressRing className={cn("absolute inset-0", !composer && "border")} />
       <IconX
-        stroke={3.25}
-        className={cn("relative text-red-500", composer ? "size-2.5" : "size-1.5")}
+        stroke={composer ? 3.25 : 4}
+        className={cn("relative text-red-500", composer ? "size-2.5" : "size-[5px]")}
       />
     </span>
   );
@@ -78,7 +78,7 @@ function PRCIBubble({ state }: { state: PRCIState }) {
   if (state === "none") return null;
   if (state === "failed_in_progress") {
     return (
-      <span className={CI_BUBBLE_CLASS}>
+      <span className={cn(CI_BUBBLE_CLASS, "-top-[3px] size-2")}>
         <PRCIMixedMark />
       </span>
     );

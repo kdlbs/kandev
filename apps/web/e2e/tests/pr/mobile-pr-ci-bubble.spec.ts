@@ -3,7 +3,10 @@ import { SessionPage } from "../../pages/session-page";
 import type { ApiClient } from "../../helpers/api-client";
 import { waitForFiniteAnimations } from "../../helpers/animations";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
-import { expectConflictCornerGeometry } from "../../helpers/pr-badge-geometry";
+import {
+  expectConflictCornerGeometry,
+  expectMixedCICornerGeometry,
+} from "../../helpers/pr-badge-geometry";
 import { mixedPRChecks, publishSelectedPRChecks } from "../../helpers/pr-checks";
 import { PrAssetCapture } from "../../helpers/pr-asset-capture";
 
@@ -89,6 +92,7 @@ test.describe("Mobile PR CI bubble", () => {
       .getByTestId(`pr-task-icon-${targetTaskId}`);
     const mixedBadge = "pr-ci-bubble-failed-in-progress";
     await expect(icon.getByTestId(mixedBadge)).toBeVisible();
+    await expectMixedCICornerGeometry(icon);
     await expect(icon).toHaveAttribute("aria-label", /Checks failed\. CI is still in progress\./);
     const ring = icon.getByTestId("pr-ci-progress-ring");
     await expect(ring).toHaveCSS("animation-name", "none");

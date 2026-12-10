@@ -3,7 +3,10 @@ import { KanbanPage } from "../../pages/kanban-page";
 import { SessionPage } from "../../pages/session-page";
 import type { ApiClient } from "../../helpers/api-client";
 import type { Page } from "@playwright/test";
-import { expectConflictCornerGeometry } from "../../helpers/pr-badge-geometry";
+import {
+  expectConflictCornerGeometry,
+  expectMixedCICornerGeometry,
+} from "../../helpers/pr-badge-geometry";
 import { mixedPRChecks, publishSelectedPRChecks } from "../../helpers/pr-checks";
 import { PrAssetCapture } from "../../helpers/pr-asset-capture";
 
@@ -157,6 +160,13 @@ test.describe("PR CI bubble", () => {
     const topbar = session.prTopbarButton();
     const composer = session.prStatusChip();
     await expect(topbar.getByTestId(mixedBadge)).toBeVisible();
+    const corner = await expectMixedCICornerGeometry(topbar);
+    const topbarBounds = await topbar.boundingBox();
+    const labelBounds = await topbar.getByText(`#${pr.pr_number}`, { exact: true }).boundingBox();
+    if (!topbarBounds || !labelBounds)
+      throw new Error("Expected topbar button and PR number bounds");
+    expect(corner.y).toBeGreaterThanOrEqual(topbarBounds.y + 2);
+    expect(corner.x + corner.width).toBeLessThanOrEqual(labelBounds.x - 2);
     await expect(composer.getByTestId(mixedBadge)).toBeVisible();
     await expect(composer).toHaveAttribute(
       "aria-label",

@@ -189,12 +189,14 @@ The new task summary fields are additive and remain bounded to one CI identity p
 ## Shared presentation
 
 Extend `PRStatusGlyph` with an explicit `ciState` prop.
-Use a 10px upper-right wrapper and an 8px inner symbol, with a background halo.
+Use a 10px upper-right wrapper and an 8px inner symbol for single-state badges.
 Reuse existing red status tokens and approval amber `#D97706` in light mode, `#FBBF24` in dark mode.
 The progress ring animates only under `motion-safe`. Its gap communicates
 progress in a static view. Set the arc color through the light and dark text
-tokens so the border gap stays visible in both themes. The combined mark
-centers a stationary red cross inside the arc and fits the same corner slot.
+tokens so the border gap stays visible in both themes. The combined corner
+mark uses an 8px background halo and a 6px arc with a 1px stroke around a
+stationary red cross. Center the mark on the base glyph's right edge and
+place the halo 3px above the glyph to clear the PR stroke and number.
 `PRStatusGlyph` owns one relative container and one upper-right badge slot.
 When `hasMergeConflicts` is true, render `IconAlertTriangleFilled` in that slot and omit `PRCIBubble`.
 Reuse the 10px wrapper, 8px triangle, background halo, and `absolute -right-1 -top-1` placement.

@@ -2,6 +2,22 @@ import { expect, type Locator } from "@playwright/test";
 
 type GlyphSize = 14 | 16;
 
+export async function expectMixedCICornerGeometry(icon: Locator) {
+  const badge = icon.getByTestId("pr-ci-bubble-failed-in-progress");
+  const halo = await badge.locator("..").boundingBox();
+  const mark = await badge.boundingBox();
+  const glyph = await icon.locator("svg.tabler-icon-git-pull-request").boundingBox();
+  if (!halo || !mark || !glyph) throw new Error("Expected the mixed CI badge and its PR glyph");
+
+  expect(halo.width).toBeCloseTo(8, 1);
+  expect(halo.height).toBeCloseTo(8, 1);
+  expect(mark.width).toBeCloseTo(6, 1);
+  expect(mark.height).toBeCloseTo(6, 1);
+  expect(halo.x + halo.width / 2).toBeCloseTo(glyph.x + glyph.width, 1);
+  expect(halo.y).toBeCloseTo(glyph.y - 3, 1);
+  return halo;
+}
+
 export async function expectConflictTriangleSize(icon: Locator) {
   const triangle = await icon.getByTestId("pr-merge-conflict-warning").locator("svg").boundingBox();
   expect(triangle).not.toBeNull();
