@@ -4,6 +4,7 @@ import { setWebSocketClient } from "@/lib/ws/connection";
 import type { WebSocketClient } from "@/lib/ws/client";
 import type { SessionCommit } from "@/lib/state/slices/session-runtime/types";
 import { useSessionCommits } from "./use-session-commits";
+import { useSessionChangesCount } from "./use-session-changes-count";
 import { deferred, renderSessionRead } from "./session-read-test-helpers";
 
 const request = vi.fn();
@@ -176,6 +177,33 @@ describe("commit read subscription lifecycle", () => {
 });
 
 describe("commit invalidation ownership", () => {
+  it("rereads commits after an environment trigger survives consumer unmount", async () => {
+    request
+      .mockResolvedValueOnce({ commits: [] })
+      .mockResolvedValueOnce({ commits: [commit("head-b")] });
+    const { result, rerender } = renderSessionRead(
+      (id: string | null) => ({
+        commits: useSessionCommits(id),
+        count: useSessionChangesCount(id),
+      }),
+      "session" as string | null,
+    );
+    await flush();
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(result.current.value.count).toBe(0);
+
+    rerender(null);
+    act(() => result.current.store.getState().bumpEnvironmentCommitsRefetch("environment"));
+    rerender("session");
+    await flush();
+
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(result.current.value.commits.commits.map((entry) => entry.commit_sha)).toEqual([
+      "head-b",
+    ]);
+    expect(result.current.value.count).toBe(1);
+  });
+
   it("keeps existing commits during refresh and accepts an authoritative empty result", async () => {
     const response = deferred<{ commits: SessionCommit[] }>();
     request

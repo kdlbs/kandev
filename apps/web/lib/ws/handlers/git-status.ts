@@ -1,7 +1,7 @@
 import type { StoreApi } from "zustand";
 import type { AppState } from "@/lib/state/store";
 import type { WsHandlers } from "@/lib/ws/handlers/types";
-import type { GitStatusEntry } from "@/lib/state/slices/session-runtime/types";
+import type { GitStatusEntry, SessionCommit } from "@/lib/state/slices/session-runtime/types";
 import type {
   GitEventPayload,
   GitStatusUpdateEvent,
@@ -172,6 +172,20 @@ function statusOrdering(event: GitStatusUpdateEvent) {
   };
 }
 
+/**
+ * A cached commit list is stale when an accepted status reports a HEAD that it
+ * does not contain. The caller supplies the previous accepted HEAD so a first
+ * status or an unchanged HEAD never triggers a reread.
+ */
+export function shouldReconcileCommits(
+  previousHead: string | undefined,
+  nextHead: string | undefined,
+  commits: SessionCommit[] | undefined,
+): boolean {
+  if (!previousHead || !nextHead || previousHead === nextHead || !commits) return false;
+  return !commits.some((commit) => commit.commit_sha === nextHead);
+}
+
 function applyAcceptedGitStatus(
   store: StoreApi<AppState>,
   event: GitStatusUpdateEvent,
@@ -200,12 +214,22 @@ function applyAcceptedGitStatus(
     return false;
   }
 
+  const previousHead = getAcceptedGitStatus(state, environmentId, repositoryName)?.head_commit;
   const changed = state.setGitStatus(environmentId, buildGitStatusEntry(event));
   state.setGitStatusRefresh(
     environmentId,
     repositoryName,
     refreshForAcceptedStatus(event, ordering),
   );
+  if (
+    shouldReconcileCommits(
+      previousHead,
+      event.status.head_commit,
+      state.sessionCommits.byEnvironmentId[environmentId],
+    )
+  ) {
+    state.bumpEnvironmentCommitsRefetch(environmentId);
+  }
   const foregroundRefresh = state.gitStatus.refreshByEnvironmentId?.[environmentId];
   // Notifications can update the data while a foreground request is in flight.
   // Its coordinator must retain ownership until the correlated response arrives.

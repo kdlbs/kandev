@@ -25,6 +25,7 @@ During workspace Git refreshes, users must be able to keep reading eligible exis
 - **AC-PLATFORM-GIT-REFRESH-CONTINUITY-001.3:** When refresh changes displayed content, the view shall keep the same file and surviving line at its previous viewport offset. If the line is removed, it shall restore to nearest surviving same-side content, then clamp the previous offset if no line survives. Confirmed file removal or checkout, environment, repository, layer, or comparison replacement shall not reuse unrelated content.
 
 - **AC-PLATFORM-GIT-REFRESH-CONTINUITY-001.4:** Changes shall automatically retry temporary failures when reading session commits or the cumulative diff. During recovery it shall retain the last successful result, including a confirmed empty result. Before the first successful commits result it shall show loading rather than a clean empty message. Recovery shall stop after success or loss of the read's active scope; permanent errors shall not retry indefinitely.
+- **AC-PLATFORM-GIT-REFRESH-CONTINUITY-001.5:** When an accepted Git status for an environment and repository reports a new HEAD commit that the cached session commits do not contain, Changes shall reread session commits for that environment. This includes a cached empty list, a Changes view that was closed when the commit happened, and a status delivered on task reopen, foreground refresh, or reconnect. The commit list and change count shall converge without a manual reload or a later commit notification. The first status for an environment, an unchanged HEAD, a HEAD already in the cached list, and a rejected late status shall not cause an extra read.
 
 ## Out of scope
 
@@ -34,4 +35,4 @@ During workspace Git refreshes, users must be able to keep reading eligible exis
 
 ## System design
 
-See the [Git refresh display continuity design](../system-design/git-refresh-continuity.md) and [implementation plan](../../../plans/git-refresh-continuity/plan.md).
+See the [Git refresh display continuity design](../system-design/git-refresh-continuity.md) and [implementation plan](../../../plans/git-refresh-continuity/plan.md). Criterion `.5` is delivered by the [commit history reconciliation plan](../../../plans/commit-history-head-reconciliation/plan.md).
