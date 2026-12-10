@@ -1470,6 +1470,7 @@ func (h *TaskHandlers) buildServiceCreateRequest(
 		WorkflowID:             body.WorkflowID,
 		WorkflowStepID:         body.WorkflowStepID,
 		WorkflowAgentOverrides: body.WorkflowAgentOverrides,
+		ExplicitAgentProfileID: strings.TrimSpace(body.AgentProfileID),
 		AssigneeAgentProfileID: body.AssigneeAgentProfileID,
 		// This is untrusted browser input, unlike the internal callers
 		// (agent-created subtasks, onboarding, routines) that also populate

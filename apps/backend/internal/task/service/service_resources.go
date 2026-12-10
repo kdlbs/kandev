@@ -772,13 +772,14 @@ func (s *Service) CreateWorkflow(ctx context.Context, req *CreateWorkflowRequest
 		return nil, err
 	}
 	workflow := &models.Workflow{
-		ID:                 req.ID,
-		WorkspaceID:        req.WorkspaceID,
-		Name:               req.Name,
-		Description:        req.Description,
-		Prompt:             req.Prompt,
-		WorkflowTemplateID: req.WorkflowTemplateID,
-		Hidden:             req.Hidden,
+		ID:                          req.ID,
+		WorkspaceID:                 req.WorkspaceID,
+		Name:                        req.Name,
+		Description:                 req.Description,
+		Prompt:                      req.Prompt,
+		WorkflowTemplateID:          req.WorkflowTemplateID,
+		RequireExplicitAgentProfile: req.RequireExplicitAgentProfile,
+		Hidden:                      req.Hidden,
 	}
 	if workflow.ID == "" {
 		workflow.ID = uuid.New().String()
@@ -855,6 +856,9 @@ func (s *Service) UpdateWorkflow(ctx context.Context, id string, req *UpdateWork
 	if err := s.AuthorizeWorkflowExecutorMutation(ctx, id); err != nil {
 		return nil, err
 	}
+	if workflow != nil && workflow.Source == models.WorkflowSourcePromptSource {
+		return nil, models.ErrPromptSourceLocked
+	}
 	if req.ExpectedUpdatedAt != nil && !workflow.UpdatedAt.Equal(*req.ExpectedUpdatedAt) {
 		return nil, repoerrors.ErrTaskVersionConflict
 	}
@@ -871,6 +875,9 @@ func (s *Service) UpdateWorkflow(ctx context.Context, id string, req *UpdateWork
 	if req.AgentProfileID != nil {
 		workflow.AgentProfileID = strings.TrimSpace(*req.AgentProfileID)
 	}
+	if req.RequireExplicitAgentProfile != nil {
+		workflow.RequireExplicitAgentProfile = *req.RequireExplicitAgentProfile
+	}
 	if req.AutoApproveForkCI != nil {
 		workflow.AutoApproveForkCI = *req.AutoApproveForkCI
 	}
@@ -885,8 +892,8 @@ func (s *Service) UpdateWorkflow(ctx context.Context, id string, req *UpdateWork
 		updateErr = updater.UpdateWorkflowIfUnchanged(ctx, workflow, *req.ExpectedUpdatedAt)
 	} else {
 		workflow, updateErr = s.workflows.UpdateWorkflowFields(ctx, id, models.WorkflowFieldUpdate{
-			Name: req.Name, Description: req.Description, Prompt: req.Prompt,
-			AgentProfileID: normalizedWorkflowProfile(req.AgentProfileID), AutoApproveForkCI: req.AutoApproveForkCI,
+			Name: req.Name, Description: req.Description, Prompt: req.Prompt, AgentProfileID: normalizedWorkflowProfile(req.AgentProfileID),
+			RequireExplicitAgentProfile: req.RequireExplicitAgentProfile, AutoApproveForkCI: req.AutoApproveForkCI,
 		})
 	}
 	if updateErr != nil {
@@ -983,6 +990,9 @@ func (s *Service) DeleteWorkflow(ctx context.Context, id string) error {
 	workflow, err := s.workflows.GetWorkflow(ctx, id)
 	if err != nil {
 		return err
+	}
+	if workflow != nil && workflow.Source == models.WorkflowSourcePromptSource {
+		return models.ErrPromptSourceLocked
 	}
 	if workflow == nil {
 		return fmt.Errorf("workflow not found: %s", id)
