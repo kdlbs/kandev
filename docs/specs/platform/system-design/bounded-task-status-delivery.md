@@ -324,6 +324,14 @@ intermediate replacement.
   reconciliation cannot determine acceptance.
 - Notification overload may coalesce or drop replaceable notifications, but
   it cannot silently discard a correlated response/error.
+- If the semantic lane cannot queue a notification, whether because the send
+  channel is full or because the per-session barrier count reached its
+  capacity, the gateway closes that client through `closeSendLocked`, as on
+  control-lane overflow. The browser cannot detect a lost semantic frame on an
+  open socket, so a disconnect makes reconnect recovery run
+  ([ADR-2026-12-10](../../../decisions/2026-12-10-close-websocket-on-semantic-notification-loss.md),
+  `AC-PLATFORM-BOUNDED-TASK-STATUS-DELIVERY-001.17`). The warning log carries
+  action, session, and drop count, but no payload.
 - If one session exceeds its replaceable stream allowance, other sessions and
   semantic notifications continue to make progress. The noisy session retains
   exact persisted content and converges through its newest replacement or
