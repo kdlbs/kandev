@@ -233,8 +233,10 @@ projection before wiring the session view and running the browser tests.
   stale readiness merge normalizes an absent warning revision as zero, and the
   blocked-worker regression proves the drain ordering.
 - PR fixup: both Copilot specs check transcript order against the setup reply.
-  The queue-capacity specs wait for the computed yellow background. All six
-  scenarios passed with retries disabled.
+  The queue-capacity specs retry the yellow background and clock alignment in
+  one assertion. A single missing clock measurement recovered on retry. A
+  persistently missing clock measurement failed at the assertion deadline.
+  All six scenarios passed with test retries disabled.
 
 ```bash
 cd apps

@@ -41,28 +41,25 @@ export async function expectCollapsedCapacityNotice(
   );
   await expect(chat.getByRole("status").filter({ hasText: CAPACITY_NOTICE })).toHaveCount(1);
 
-  await expect
-    .poll(
-      () =>
-        notice.evaluate((element) => {
-          const backgroundColor = getComputedStyle(element).backgroundColor;
-          const canvas = document.createElement("canvas");
-          canvas.width = canvas.height = 1;
-          const context = canvas.getContext("2d")!;
-          context.fillStyle = backgroundColor;
-          context.fillRect(0, 0, 1, 1);
-          const [red = 0, green = 0, blue = 0, alpha = 0] = context.getImageData(0, 0, 1, 1).data;
-          const hasYellowBackground = alpha > 0 && red >= green && green > blue;
-          return hasYellowBackground ? null : backgroundColor;
-        }),
-      { message: "capacity notice has a yellow background" },
-    )
-    .toBeNull();
-  await assertVerticalCentersAligned(
-    notice.locator("svg"),
-    notice.getByText(CAPACITY_NOTICE),
-    "capacity notice clock and text",
-  );
+  await expect(async () => {
+    const unexpectedBackgroundColor = await notice.evaluate((element) => {
+      const backgroundColor = getComputedStyle(element).backgroundColor;
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 1;
+      const context = canvas.getContext("2d")!;
+      context.fillStyle = backgroundColor;
+      context.fillRect(0, 0, 1, 1);
+      const [red = 0, green = 0, blue = 0, alpha = 0] = context.getImageData(0, 0, 1, 1).data;
+      const hasYellowBackground = alpha > 0 && red >= green && green > blue;
+      return hasYellowBackground ? null : backgroundColor;
+    });
+    expect(unexpectedBackgroundColor, "capacity notice has a yellow background").toBeNull();
+    await assertVerticalCentersAligned(
+      notice.locator("svg"),
+      notice.getByText(CAPACITY_NOTICE),
+      "capacity notice clock and text",
+    );
+  }).toPass({ timeout: 5_000 });
 }
 
 const TARGET_DESCRIPTION = "/e2e:simple-message";
