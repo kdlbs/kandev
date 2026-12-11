@@ -1,0 +1,64 @@
+---
+id: "02-maintainer-settings"
+title: "Expose maintainer settings and team resource controls"
+status: in_progress
+wave: 2
+depends_on:
+  - "01-implementation"
+plan: "plan.md"
+requirements:
+  - REQ-AUTH-ROLES-AND-SCOPES-002
+acceptance_criteria:
+  - AC-AUTH-ROLES-AND-SCOPES-002.1
+  - AC-AUTH-ROLES-AND-SCOPES-002.2
+  - AC-AUTH-ROLES-AND-SCOPES-002.3
+  - AC-AUTH-ROLES-AND-SCOPES-002.4
+  - AC-AUTH-ROLES-AND-SCOPES-002.5
+system_design:
+  - ../../specs/auth/system-design/workspace-maintainer.md
+---
+
+# Expose maintainer settings and team resource controls
+
+## Outcome and scope
+
+Deliver the frontend half of [the plan](plan.md) after [the backend/API work order](task-01-implementation.md). Own `apps/web` role/types, settings controls, localization, component tests, authenticated desktop/phone tests, and the public team-access guide. Consume the backend role, scopes, `team_managed`, and `can_manage` contract; do not implement a second permission owner in the browser.
+
+The PR targets upstream `main` with an explicit dependency on backend PR #5829. The user authorized both PRs ready for review. Backend code is excluded from this branch; shared contracts/delivery records are included so documentation checks resolve the acceptance criteria. Merge backend first, then reconcile onto fresh `main` before merging this UI PR.
+
+## Acceptance conditions
+
+1. Direct and unit role selectors offer maintainer; all user-facing copy remains localized across supported catalogs.
+2. Team/protected resource controls reflect server authority on desktop and phone, retain existing forms and confirmations, and preserve native API denials.
+3. Component/static checks pass and authenticated browser journeys pass on the combined backend/UI tree. Standalone maintainer E2E on the UI-only branch requires backend integration; do not weaken or skip the tests to hide that dependency.
+
+## ASCII UI preview
+
+UI-01 and UI-02 follow [the combined preview](plan.md#ascii-ui-preview). Production copy comes from locale catalogs.
+
+```text
+Workspace team access
+  Team member                   [Maintainer v]
+
+Team resource
+  Team-managed configuration
+  [Edit] [Delete]
+
+Protected resource
+  Managed by the workspace owner
+```
+
+Desktop and phone share authority rules and existing forms. Phone retains its action and deletion-confirmation controls. The preview maps to AC-AUTH-ROLES-AND-SCOPES-002.1 through .3 and the component/browser regressions.
+
+## Verification and results
+
+From `apps/web`, run affected Vitest suites, `pnpm run typecheck`, scoped Oxlint/Prettier and all-locale checks. The original unchanged combined source passed 175 component tests across 21 suites and authenticated browser journeys with:
+
+```sh
+CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --no-build --shards 1 --project auth tests/auth/workspace-maintainer.spec.ts
+CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --no-build --shards 1 --project mobile-chrome tests/auth/mobile-workspace-maintainer.spec.ts
+```
+
+Those desktop/phone checks passed once each against the combined backend/UI source, not an old-backend UI-only checkout. The direct-role downgrade mutation failed at the missing Add secret control and was restored before final passes. Three screenshots show synthetic team/protected metadata and phone delete cancellation. Re-run the affected journeys on the combined tree after relevant review changes and after backend integration; recapture affected viewports when rendered behavior changes.
+
+Use `python3 scripts/list-docs.py validate`, `python3 scripts/lint-spec-files.py --all`, `node scripts/validate-public-docs.mjs`, and the native documentation/UI-evidence predicates. The full repository command sequence, full E2E suite, live-provider behavior, deployment, and hosted final-head checks remain unverified. The backend PR is an outstanding merge dependency.

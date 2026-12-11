@@ -1593,5 +1593,7 @@
   "orgSecretReadOnly": "Read only",
   "orgSecretLoadFailed": "Could not load secret options. Existing references are preserved.",
   "orgSecretConfirmationTitle": "Expand credential access?",
-  "orgSecretConfirmationConfirm": "Confirm access"
+  "orgSecretConfirmationConfirm": "Confirm access",
+  "protectedConfiguration": "Managed by the workspace owner.",
+  "teamManagedConfiguration": "Managed by workspace maintainers."
 }

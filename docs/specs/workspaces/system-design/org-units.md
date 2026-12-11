@@ -63,7 +63,7 @@ org_units
 unit_members
   unit_id    string   PK part, FK -> org_units.id (cascade delete)
   user_id    string   PK part, FK -> users.id     (cascade delete)
-  role       enum     owner | collaborator | viewer
+  role       enum     owner | maintainer | collaborator | viewer
   added_by   string
   created_at timestamp
 

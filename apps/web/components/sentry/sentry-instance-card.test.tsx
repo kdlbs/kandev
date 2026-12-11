@@ -1,7 +1,13 @@
+import { StateProvider } from "@/components/state-provider";
+import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render as renderUI, screen } from "@testing-library/react";
 import type { SentryConfig } from "@/lib/types/sentry";
 import { SentryInstanceCard } from "./sentry-instance-card";
+
+function render(ui: ReactElement) {
+  return renderUI(ui, { wrapper: StateProvider });
+}
 
 function instance(id: string, name: string): SentryConfig {
   return {

@@ -13,7 +13,7 @@ owners:
 A team wants to configure a credential once and let colleagues use it in their own tasks and automations.
 Personal secrets belong to individual accounts. Shared secrets let eligible colleagues use one workspace credential without supplying a personal copy.
 
-A Shared secret belongs to a workspace. The workspace owner manages it.
+A Shared secret belongs to a workspace. The owner manages protected secrets; the owner and all maintainers manage team-managed secrets.
 A separate use policy decides which workspace roles can use it at runtime.
 The workspace system owns this contract because it owns secret scope, workspace roles, and credential authority.
 The [repository secrets](repository-secrets.md) contract continues to own bindings and environment merge.
@@ -23,9 +23,9 @@ The [decision record](../../../decisions/2026-11-30-workspace-shared-secrets.md)
 
 - **Shared secret** means a Workspace-scope secret that belongs to its workspace instead of an account.
 - **Personal secret** means a Global or Workspace secret that belongs to one account. Existing secrets are personal.
-- **Manager** means an account with permission to manage secrets on the workspace. Today this is the workspace owner.
+- **Manager** means an account with permission to manage secrets on the workspace. The workspace owner manages protected resources; all maintainers can manage team-managed resources.
 - **Use policy** means the rule that decides who can use a Shared secret at runtime:
-  **Workspace owner only** or **Owner and collaborators**.
+  **Workspace owner only** or **Owner and collaborators** (including maintainers).
 - **Use** means delivering the value into a task environment or its selected MCP configuration. Runtime use does not grant settings/API reveal permission.
 - **Eligible account** means an account that the current use policy and its current workspace role permit.
 
@@ -37,13 +37,12 @@ The [decision record](../../../decisions/2026-11-30-workspace-shared-secrets.md)
 
 #### Acceptance criteria
 
-- **AC-WORKSPACES-SHARED-SECRETS-001.1:** When a manager creates a Workspace secret, Kandev shall offer **Personal** and **Shared** ownership.
-  Personal shall be the default. Other workspace members shall create only personal secrets.
+- **AC-WORKSPACES-SHARED-SECRETS-001.1:** When the owner creates a Workspace secret, Kandev shall offer **Personal** and **Shared** ownership, defaulting to Personal. Maintainers shall create Shared team-managed secrets; personal Workspace secret creation remains owner-managed.
 - **AC-WORKSPACES-SHARED-SECRETS-001.2:** When a manager creates a Shared secret, its use policy shall default to **Workspace owner only**.
 - **AC-WORKSPACES-SHARED-SECRETS-001.3:** Only a current manager shall be able to rename, change the value of, reveal, change the use policy of, or delete a Shared secret.
   Kandev shall reject other accounts' requests without changing the secret.
 - **AC-WORKSPACES-SHARED-SECRETS-001.4:** When workspace ownership transfers, the new owner shall manage existing Shared secrets.
-  The previous owner shall lose management and owner-only use of them.
+  The previous owner shall lose owner-only management and use. Any independently retained maintainer role shall still manage team-managed secrets.
 - **AC-WORKSPACES-SHARED-SECRETS-001.5:** When a member with workspace read access opens workspace secrets, Kandev shall list every Shared secret with its name, Shared label, and use policy.
   Kandev shall show management actions only to a manager.
 - **AC-WORKSPACES-SHARED-SECRETS-001.6:** When a manager selects **Owner and collaborators**, Kandev shall state that anyone who can use the secret can read it through an agent.
@@ -127,6 +126,6 @@ MCP definition management and failure behavior are defined by [workspace MCP con
 - Converting a personal secret into a Shared secret, and copy or move of Shared secrets.
 - Shared secrets in agent-profile or executor-profile inputs. MCP inputs and existing repository bindings are covered; profile inputs remain separate work.
 - Org-owned credentials, central rotation across workspaces, workspace-provided profile slots, and per-MCP automation grants.
-- Delegating secret management to roles other than the workspace owner.
+- Custom roles or arbitrary delegation beyond the fixed owner and maintainer resource-management contract.
 - Removing a value from a process that already received it.
 - Restricting transcript visibility for tasks that used a Shared secret.

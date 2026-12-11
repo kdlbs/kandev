@@ -85,7 +85,7 @@ they reach every board the team owns without further bookkeeping.
 #### Acceptance criteria
 
 - **AC-WORKSPACES-ORG-UNITS-002.1:** The system shall record a unit membership
-  as a user and a workspace role of `owner`, `collaborator`, or `viewer`.
+  as a user and a workspace role of `owner`, `maintainer`, `collaborator`, or `viewer`.
 - **AC-WORKSPACES-ORG-UNITS-002.2:** When a user is a member of a unit, the
   system shall give that user reach at that role to every workspace in that unit
   and in all of its descendants, with no per-workspace record.
