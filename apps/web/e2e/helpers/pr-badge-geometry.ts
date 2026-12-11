@@ -44,6 +44,23 @@ export async function expectConflictCornerGeometry(icon: Locator, size: GlyphSiz
   await expectPRCornerGeometry(icon, "pr-merge-conflict-warning", size);
 }
 
+export async function expectPRProgressRing(icon: Locator, motion: "static" | "animated") {
+  const ring = icon.getByTestId("pr-ci-progress-ring");
+  await expect(ring).toBeVisible();
+  const color = await ring.evaluate((element) => getComputedStyle(element).color);
+  for (const side of ["right", "bottom", "left"]) {
+    await expect(ring).toHaveCSS(`border-${side}-color`, color);
+  }
+  if (motion === "static") {
+    await expect(ring).toHaveCSS("animation-name", "none");
+    await expect(ring).toHaveCSS("border-top-color", color);
+  } else {
+    await expect(ring).toHaveCSS("animation-name", "spin");
+    await expect(ring).not.toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+    await expect(ring).not.toHaveCSS("border-top-color", color);
+  }
+}
+
 export async function expectPRAutomationDotGeometry(icon: Locator) {
   const [glyph, autoFix, autoMerge] = await Promise.all([
     icon.locator("svg.tabler-icon-git-pull-request").boundingBox(),

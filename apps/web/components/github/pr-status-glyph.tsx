@@ -48,7 +48,8 @@ function CIProgressRing({ className }: { className: string }) {
     <span
       data-testid="pr-ci-progress-ring"
       className={cn(
-        "rounded-full border border-current border-t-transparent motion-safe:animate-spin",
+        "rounded-full border border-current",
+        "motion-safe:animate-spin motion-safe:border-t-amber-800 dark:motion-safe:border-t-amber-600",
         AMBER,
         className,
       )}

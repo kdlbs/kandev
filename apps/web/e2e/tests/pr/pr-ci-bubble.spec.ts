@@ -6,6 +6,7 @@ import type { Page } from "@playwright/test";
 import {
   expectConflictCornerGeometry,
   expectPRAutomationDotGeometry,
+  expectPRProgressRing,
   expectTopbarPRCornerGeometry,
 } from "../../helpers/pr-badge-geometry";
 import { mixedPRChecks, publishSelectedPRChecks } from "../../helpers/pr-checks";
@@ -144,9 +145,7 @@ test.describe("PR CI bubble", () => {
     await expect(icon.getByTestId(mixedBadge)).toBeVisible();
     await expect(icon.getByTestId("pr-ci-bubble-failed")).toHaveCount(0);
     await expect(icon).toHaveAttribute("aria-label", /Checks failed\. CI is still in progress\./);
-    const ring = icon.getByTestId("pr-ci-progress-ring");
-    await expect(ring).toHaveCSS("animation-name", "none");
-    await expect(ring).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+    await expectPRProgressRing(icon, "static");
     await icon.focus();
     const tooltip = testPage.locator('[data-slot="tooltip-content"]:not([data-state="closed"])');
     const ciRow = tooltip.getByTestId(/^pr-task-status-ci(?:-ci-state)?$/);
@@ -163,7 +162,8 @@ test.describe("PR CI bubble", () => {
     const composer = session.prStatusChip();
     const prLabel = `#${pr.pr_number}`;
     await expectTopbarPRCornerGeometry(topbar, mixedBadge, prLabel);
-    await expect(composer.getByTestId(mixedBadge)).toBeVisible();
+    await expectPRProgressRing(topbar, "static");
+    await expectPRProgressRing(composer.getByTestId(mixedBadge), "static");
     await expect(composer).toHaveAttribute(
       "aria-label",
       /Checks failed\. CI is still in progress\./,
@@ -179,6 +179,8 @@ test.describe("PR CI bubble", () => {
     });
     capture.flush();
 
+    await testPage.emulateMedia({ reducedMotion: "no-preference" });
+    await expectPRProgressRing(topbar, "animated");
     await publish([
       mixedPRChecks[0],
       { ...mixedPRChecks[1], status: "completed", conclusion: "success" },
@@ -189,6 +191,7 @@ test.describe("PR CI bubble", () => {
     await expect(composer.getByTestId(mixedBadge)).toBeVisible();
     await publish([{ ...mixedPRChecks[0], conclusion: "success" }, mixedPRChecks[1]]);
     await expectTopbarPRCornerGeometry(topbar, "pr-ci-bubble-in-progress", prLabel);
+    await expectPRProgressRing(topbar, "animated");
     await expect(composer).toHaveAttribute("data-status", "in_progress");
   });
 
@@ -399,6 +402,7 @@ test.describe("PR CI bubble", () => {
   }) => {
     test.setTimeout(120_000);
     const title = "Running CI stability";
+    await testPage.emulateMedia({ reducedMotion: "reduce" });
     const { task } = await seedCITest(
       apiClient,
       seedData.workspaceId,
@@ -470,7 +474,7 @@ test.describe("PR CI bubble", () => {
     await testPage.goto("/tasks");
     const icon = sidebarIcon(testPage, task.id, title);
     await expect(icon).toBeVisible({ timeout: 15_000 });
-    await expect(icon.getByTestId("pr-ci-bubble-in-progress")).toBeVisible();
+    await expectPRProgressRing(icon.getByTestId("pr-ci-bubble-in-progress"), "static");
     await expect(icon.getByTestId("pr-ci-bubble-failed")).toHaveCount(0);
     await prCapture.screenshot("github-pr-ci-stable-desktop", {
       caption: "Desktop task row keeps the amber CI indicator before disclosure.",

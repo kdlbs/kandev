@@ -194,10 +194,10 @@ badge. Center the badge on the base glyph's right edge and place the halo
 3px above the glyph to clear the PR stroke and number. Explicit SVG sizes
 keep the marks within the halo in buttons and menus.
 Reuse existing red status tokens and approval amber `#D97706` in light mode, `#FBBF24` in dark mode.
-The progress ring animates only under `motion-safe`. Its gap communicates
-progress in a static view. Set the arc color through the light and dark text
-tokens so the border gap stays visible in both themes. A corner ring has a 1px
-stroke. The combined mark centers a stationary red cross in the ring.
+Draw the full circumference of the progress ring in both themes. Under
+`motion-safe`, a contrasting amber segment rotates around the ring. Reduced
+motion uses one amber shade on all sides. A corner ring has a 1px stroke.
+The combined mark centers a stationary red cross in the ring.
 `PRStatusGlyph` owns one relative container and one upper-right badge slot.
 When `hasMergeConflicts` is true, render `IconAlertTriangleFilled` in that slot and omit `PRCIBubble`.
 Retain `pr-merge-conflict-warning` as the conflict test identifier.

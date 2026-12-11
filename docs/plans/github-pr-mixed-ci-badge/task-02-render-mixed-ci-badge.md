@@ -41,7 +41,7 @@ both conditions in the existing desktop and phone disclosures.
   compact/full freshness decision for the mark, name, and summary row.
 - Reuse a single mark in the shared corner and composer failure position.
   Apply existing conflict priority in the shared corner. Use a static
-  amber arc and a stationary red cross in reduced motion. Use an explicit
+  amber circle and a stationary red cross in reduced motion. Use an explicit
   6px symbol and 8px halo for each corner state. Center the 4px automation
   dots on their corners to leave the underlying PR endpoints visible.
 - Localize the accessible name and detail text. Update the
@@ -113,8 +113,9 @@ number, and automation dot placement. Verify both statuses through focus and
 hover. On phone, tap the compact task picker control and verify the combined
 sentence in its drawer.
 Verify both check buckets in the composer drawer. Check focus return and
-the current touch target. Include reduced motion and a dark-theme check
-of the rendered mark. Record the observed results for UI-01 and UI-02.
+the current touch target. Check the full ring in reduced motion and a
+rotating amber accent with motion. Include the dark phone picker.
+Record the observed results for UI-01 and UI-02.
 
 ```bash
 (cd apps && pnpm install --frozen-lockfile)
@@ -223,3 +224,8 @@ pnpm --dir apps/web e2e:run --host --project chromium \
 pnpm --dir apps/web e2e:run --host --no-build --project mobile-chrome \
   tests/pr/mobile-pr-ci-bubble.spec.ts -- --retries=0
 ```
+
+A rendered check reproduced the missing top edge in reduced motion. The
+updated badge passed the same seven desktop and three phone tests. The
+matrix also showed complete rings in both themes at task row, topbar, and
+compact control sizes, including while the accent rotates.

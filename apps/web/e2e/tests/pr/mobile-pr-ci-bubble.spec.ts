@@ -6,6 +6,7 @@ import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-asserti
 import {
   expectConflictCornerGeometry,
   expectPRCornerGeometry,
+  expectPRProgressRing,
 } from "../../helpers/pr-badge-geometry";
 import { mixedPRChecks, publishSelectedPRChecks } from "../../helpers/pr-checks";
 import { PrAssetCapture } from "../../helpers/pr-asset-capture";
@@ -93,9 +94,11 @@ test.describe("Mobile PR CI bubble", () => {
     const mixedBadge = "pr-ci-bubble-failed-in-progress";
     await expectPRCornerGeometry(icon, mixedBadge, 14);
     await expect(icon).toHaveAttribute("aria-label", /Checks failed\. CI is still in progress\./);
-    const ring = icon.getByTestId("pr-ci-progress-ring");
-    await expect(ring).toHaveCSS("animation-name", "none");
-    await expect(ring).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+    await expectPRProgressRing(icon, "static");
+    const capture = new PrAssetCapture(testPage, testInfo.file, { captureKey: "mixed" });
+    await capture.screenshot("phone-combined-ci-picker", {
+      caption: "The phone task picker shows a red cross inside the complete amber CI ring.",
+    });
     const originalURL = testPage.url();
     await icon.tap();
     const summary = testPage.getByTestId(`pr-task-automation-drawer-${targetTaskId}`);
@@ -110,7 +113,7 @@ test.describe("Mobile PR CI bubble", () => {
     await testPage.goto(`/t/${targetTaskId}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
-    await expect(session.prStatusChip().getByTestId(mixedBadge)).toBeVisible();
+    await expectPRProgressRing(session.prStatusChip().getByTestId(mixedBadge), "static");
     await session.tapPRStatusChip();
     const drawer = session.prStatusChipDrawer();
     await expect(
@@ -120,7 +123,6 @@ test.describe("Mobile PR CI bubble", () => {
       drawer.locator("[data-testid='pr-check-group'][data-kind='in_progress']"),
     ).toContainText("Integration");
     await assertNoDocumentHorizontalOverflow(testPage);
-    const capture = new PrAssetCapture(testPage, testInfo.file, { captureKey: "mixed" });
     await capture.screenshot("phone-combined-ci", {
       caption: "The phone PR drawer shows failed and in-progress checks for the same pull request.",
     });
