@@ -351,3 +351,51 @@ func TestCreateWorktree_RefreshLockPolicy(t *testing.T) {
 		}
 	})
 }
+
+// @covers AC-WORKSPACES-WORKTREE-BASE-REFRESH-001.35
+func TestPullCurrentBranch_PRBaseDivergenceDoesNotMaskPullFailures(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		pullBody  string
+		timeout   time.Duration
+		wantError error
+	}{
+		{
+			name:      "deadline",
+			pullBody:  "sleep 1\nexit 0",
+			timeout:   200 * time.Millisecond,
+			wantError: context.DeadlineExceeded,
+		},
+		{
+			name:      "exhausted lock",
+			pullBody:  `echo "` + refreshLockFixtureOutput + `" >&2` + "\nexit 128",
+			timeout:   2 * time.Second,
+			wantError: ErrGitCommandFailed,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			writeRefreshLockFakeGitForCommand(t, "pull", `
+if [ "${1:-}" = "rev-parse" ]; then
+  exit 0
+fi
+if [ "${1:-}" = "merge-base" ]; then
+  exit 1
+fi
+if [ "${1:-}" = "pull" ]; then
+`+tc.pullBody+`
+fi
+exit 0
+`)
+			mgr := newRecreateTestManager(t)
+			mgr.pullTimeout = tc.timeout
+
+			ref, err := mgr.pullCurrentBranchOrFallback(
+				context.Background(), t.TempDir(), "feature/parent", "origin/feature/parent",
+				"Sync base branch", nil, true, true,
+			)
+			if !errors.Is(err, tc.wantError) {
+				t.Fatalf("pullCurrentBranchOrFallback() = (%q, %v), want %v", ref, err, tc.wantError)
+			}
+		})
+	}
+}

@@ -232,7 +232,11 @@ base-selection criteria remain active. Delivery belongs to the
   refreshed remote base, Kandev shall use the refreshed remote base, leave both
   refs unchanged, and show a warning that names both refs. This overrides .5
   for pull-request bases only; the divergence exclusion in .13 applies to
-  refresh failures, not to a verified successful refresh.
+  refresh failures, not to a verified successful refresh. A pull that fails for
+  any reason other than a fast-forward refusal, including a deadline,
+  cancellation, or exhausted lock retries, shall keep its failure. When a
+  missing base falls back to a diverged branch, the warning shall name the
+  missing base and both diverged refs.
 
 ## Compatibility
 

@@ -743,7 +743,7 @@ func (m *Manager) resolveBaseRefWithFallback(ctx context.Context, req *CreateReq
 		}
 	}
 	if resolvedFallback != "" {
-		return m.finishMissingRemoteBaseFallback(req, resolvedFallback, baseRef)
+		return m.finishMissingRemoteBaseFallback(req, resolvedFallback, baseRef, warning, detail)
 	}
 
 	baseExists, baseErr := m.branchExists(ctx, req.RepositoryPath, baseRef)
@@ -883,7 +883,7 @@ func (m *Manager) finishBaseFallback(req *CreateRequest, baseRef, fallback, reso
 }
 
 func (m *Manager) finishMissingRemoteBaseFallback(
-	req *CreateRequest, fallback, resolvedFallback string,
+	req *CreateRequest, fallback, resolvedFallback, priorWarning, priorDetail string,
 ) (string, string, string, error) {
 	m.logger.Warn("requested base branch no longer exists on origin, falling back",
 		zap.String("repository_path", req.RepositoryPath),
@@ -891,6 +891,12 @@ func (m *Manager) finishMissingRemoteBaseFallback(
 		zap.String("fallback_branch", fallback))
 	warning := fmt.Sprintf("Base branch %q no longer exists on origin; using %q instead.", req.BaseBranch, fallback)
 	detail := fmt.Sprintf("Required refresh could not find remote ref %q; fallback branch %q refreshed successfully", req.BaseBranch, fallback)
+	if priorWarning != "" {
+		warning += " " + priorWarning
+	}
+	if priorDetail != "" {
+		detail += "; " + priorDetail
+	}
 	req.BaseBranch = fallback
 	return resolvedFallback, warning, detail, nil
 }

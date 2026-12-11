@@ -197,11 +197,11 @@ func (m *Manager) resolveRefreshedBaseRefWithFallback(
 	reason := classifyBaseRefSelectionFailure(err)
 	fallback := strings.TrimSpace(fallbackBaseBranch)
 	if reason == gitFallbackReasonMissingRemoteRef && fallback != "" && fallback != baseBranch {
-		resolvedFallback, _, _, _, fallbackErr := m.resolveRefreshedBaseRefWithFallback(
+		resolvedFallback, fallbackWarning, fallbackDetail, _, fallbackErr := m.resolveRefreshedBaseRefWithFallback(
 			ctx, repoPath, fallback, "", preferRemoteOnDivergence,
 		)
 		if fallbackErr == nil {
-			return resolvedFallback, "", "", fallback, nil
+			return resolvedFallback, fallbackWarning, fallbackDetail, fallback, nil
 		}
 		return "", "", "", "", fallbackErr
 	}
@@ -768,6 +768,9 @@ func (m *Manager) pullCurrentBranchOrFallback(
 		resolved, selectErr := m.selectContainingRef(ctx, repoPath, baseBranch, remoteRef)
 		var diverged *baseRefsDivergedError
 		if preferRemoteOnDivergence && errors.As(selectErr, &diverged) {
+			if !isFastForwardRefusal(pullResult) {
+				return "", m.failRequiredSync(stepName, baseBranch, onProgress, reason, pullRefreshFailureCause(pullResult, nil))
+			}
 			return m.completeDivergedPRBaseSync(ctx, stepName, baseBranch, onProgress, diverged)
 		}
 		if selectErr != nil {
@@ -790,6 +793,23 @@ func (m *Manager) pullCurrentBranchOrFallback(
 	}
 	m.reportSyncCompleted(stepName, onProgress, fmt.Sprintf("Synced and using %s", baseBranch), "")
 	return baseBranch, nil
+}
+
+// isFastForwardRefusal reports whether a pull failed only because Git could
+// not fast-forward. Deadline, cancellation, and exhausted-lock failures are
+// excluded so they stay fatal for required refreshes.
+func isFastForwardRefusal(result refreshLockRetryResult) bool {
+	if result.runErr == nil || result.execCtxErr != nil {
+		return false
+	}
+	if errors.Is(result.runErr, context.DeadlineExceeded) || errors.Is(result.runErr, context.Canceled) {
+		return false
+	}
+	var lockErr *refreshLockExhaustedError
+	if errors.As(result.runErr, &lockErr) {
+		return false
+	}
+	return strings.Contains(strings.ToLower(string(result.output)), "fast-forward")
 }
 
 // pullRefreshFailureCause preserves execution-context and exhausted-lock
