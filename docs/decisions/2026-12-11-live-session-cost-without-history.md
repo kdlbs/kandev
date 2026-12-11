@@ -14,7 +14,9 @@ The composer therefore loses live estimates alongside the retained features.
 ## Decision
 
 Let a task-scoped plugin action with session usage read permission opt into Host-verified live source context.
-With Usage History off, Kandev resolves the transcript for the authenticated caller's current session and checks the same unsafe-source evidence that governs adoption.
+With Usage History off, Kandev resolves the transcript for the authenticated
+caller's current session and checks for forks, completed transfers, cross-scope
+use, and erasure.
 That check grants permission to display the live estimate in this action. It establishes no retained ownership or attribution.
 The Session Cost process may calculate and cache that estimate in memory for composer requests.
 Usage History remains the switch for retained reads, writes, collection, and import.

@@ -84,5 +84,6 @@ make -C apps/backend build-kandev build-agentctl build-mock-agent e2e-plugin-pac
 
 - The package verifier initially accepted an archive whose old packer dropped the live source declaration. The draft now pins the SDK and packer to `ff924a26ffae`, and the verifier rejects archives that lose the declaration.
 - Using the pinned SDK with `GOWORK=off`, the Go and UI tests, vet, format check, draft SDK check, and Linux amd64 packaging passed.
+- `make verify-package SDK_BUILD_PREREQUISITE=draft-sdk-check` also verified the package for all five declared platform and architecture combinations using the pinned packer.
 - The installed package passed both flag-off composer and refresh cases. With the flag on, the initial run passed five of six cases. The phone retention case returned a 503 after a Host restart and passed by itself on rerun.
 - The installed tests used the rebuilt Host and mock agent. The run used `KANDEV_E2E_SKIP_FRESHNESS=1` for prebuilt ancillary fixtures that the Session Cost scenarios do not invoke. The test servers bound to loopback.

@@ -220,11 +220,7 @@ func (r *Repository) usageSourceTaskWasTransferredTx(ctx context.Context, tx *sq
 	if err != nil || !exists {
 		return false, err
 	}
-	return r.usageTaskTransferExistsTx(ctx, tx, taskID)
-}
-
-func (r *Repository) usageTaskTransferExistsTx(ctx context.Context, tx *sqlx.Tx, taskID string) (bool, error) {
 	var transferred bool
-	err := tx.QueryRowxContext(ctx, r.db.Rebind(`SELECT EXISTS(SELECT 1 FROM task_transfer_audit WHERE task_id = ?)`), taskID).Scan(&transferred)
+	err = tx.QueryRowxContext(ctx, r.db.Rebind(`SELECT EXISTS(SELECT 1 FROM task_transfer_audit WHERE task_id = ?)`), taskID).Scan(&transferred)
 	return transferred, err
 }

@@ -6,6 +6,7 @@ import (
 
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/common/usagehistory"
+	taskmodels "github.com/kandev/kandev/internal/task/models"
 	"github.com/stretchr/testify/require"
 )
 
@@ -20,6 +21,7 @@ func testReadLiveUsageSource(t *testing.T, postgres bool) {
 	fixture.createSession(t, "ws", "task", "pending", "")
 	fixture.createSession(t, "ws", "fork", "forked", "forked-transcript")
 	fixture.createSession(t, "ws", "transfer", "transferred", "transferred-transcript")
+	fixture.createSession(t, "ws", "unmoved", "denied-transfer", "unmoved-transcript")
 	fixture.createSession(t, "ws", "task", "shared", "shared-transcript")
 	fixture.createSession(t, "other-ws", "other-task", "other-session", "shared-transcript")
 	fixture.createSession(t, "ws", "task", "guarded", "erased-transcript")
@@ -35,7 +37,14 @@ func testReadLiveUsageSource(t *testing.T, postgres bool) {
 		(id,operation_id,actor_kind,task_id,source_workspace_id,source_workflow_id,source_step_id,
 		 destination_workspace_id,destination_workflow_id,destination_step_id,task_generation,session_census_json,
 		 preservation_digest,idempotency_key,preservation_policy,result,created_at)
-		VALUES ('audit','operation','user','transfer','old','wf-a','step-a','ws','wf-b','step-b',?,'[]','digest','idem','preserve','committed',?)`, at, at)
+		VALUES ('audit','operation','user','transfer','old','wf-a','step-a','ws','wf-b','step-b',?,'[]','digest','idem','preserve','transferred',?)`, at, at)
+	require.NoError(t, fixture.tasks.RecordTaskTransferAttempt(t.Context(), taskmodels.TaskTransferCommand{
+		TaskID:                    "unmoved",
+		ExpectedSourceWorkspaceID: "ws",
+		DestinationWorkspaceID:    "other-ws",
+		ExpectedTaskUpdatedAt:     at,
+		Actor:                     taskmodels.TaskTransferActor{Kind: taskmodels.TaskTransferActorRejected, ID: "viewer"},
+	}, taskmodels.TaskTransferAuditDenied))
 	write(`INSERT INTO usage_collection_source_guards (source_hash,scope_hash,erased) VALUES (?, ?, 1)`,
 		usageSourceGuardHash("usage-transcript", "erased-transcript"), usageSourceGuardHash("usage-scope", usageScopeID("ws", "org-adopt")))
 
@@ -48,6 +57,7 @@ func testReadLiveUsageSource(t *testing.T, postgres bool) {
 		{task: "task", session: "pending"},
 		{task: "fork", session: "forked", ineligible: true},
 		{task: "transfer", session: "transferred", ineligible: true},
+		{task: "unmoved", session: "denied-transfer", transcript: "unmoved-transcript"},
 		{task: "task", session: "shared", ineligible: true},
 		{task: "task", session: "guarded", ineligible: true},
 	} {

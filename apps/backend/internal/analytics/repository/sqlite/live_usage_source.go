@@ -88,12 +88,8 @@ func (r *Repository) readLiveUsageTargetTx(ctx context.Context, tx *sqlx.Tx, wor
 
 func (r *Repository) liveUsageSourceUnsafeTx(ctx context.Context, tx *sqlx.Tx, target retainedTarget, organization string) (bool, error) {
 	unsafe, err := r.liveUsageSourceGuardedTx(ctx, tx, target, organization)
-	if err != nil || unsafe {
+	if err != nil || unsafe || target.ExternalSessionID == "" {
 		return unsafe, err
-	}
-	transferred, err := r.usageTaskTransferExistsTx(ctx, tx, target.TaskID)
-	if err != nil || transferred || target.ExternalSessionID == "" {
-		return transferred, err
 	}
 	foreign, err := r.usageRetainedSourceCrossesScopeTx(ctx, tx, target)
 	if err != nil || foreign {
@@ -108,9 +104,10 @@ func (r *Repository) liveUsageSourceGuardedTx(ctx context.Context, tx *sqlx.Tx, 
 	var guarded bool
 	err := tx.GetContext(ctx, &guarded, r.db.Rebind(`SELECT EXISTS(SELECT 1 FROM usage_scope_fences
 		WHERE state <> ? AND ((fence_kind='workspace' AND fence_id=?) OR (fence_kind='organization' AND fence_id=?)))
+		OR EXISTS(SELECT 1 FROM task_transfer_audit WHERE task_id=? AND result IN ('transferred','idempotent_replay'))
 		OR EXISTS(SELECT 1 FROM usage_collection_contexts WHERE context_id=? AND (scope_id<>? OR mixed<>0))
 		OR EXISTS(SELECT 1 FROM usage_collection_source_guards WHERE source_hash=? AND (scope_hash<>? OR mixed<>0 OR erased<>0))`),
-		usageFenceActive, target.WorkspaceID, organization, sourceContextKey(target), target.ScopeID,
+		usageFenceActive, target.WorkspaceID, organization, target.TaskID, sourceContextKey(target), target.ScopeID,
 		usageSourceGuardHash("usage-transcript", target.ExternalSessionID), usageSourceGuardHash("usage-scope", target.ScopeID))
 	return guarded, err
 }
