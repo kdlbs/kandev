@@ -10,6 +10,8 @@ import (
 	"github.com/kandev/kandev/internal/common/usagehistory"
 	"github.com/kandev/kandev/internal/plugins/manifest"
 	"github.com/kandev/kandev/internal/plugins/store"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	taskservice "github.com/kandev/kandev/internal/task/service"
 	"github.com/kdlbs/kandev/pluginsdk"
 )
 
@@ -48,7 +50,11 @@ func (c *Controller) prepareLiveUsageAction(ctx context.Context, httpCtx *gin.Co
 
 func (c *Controller) revalidateLiveUsageAction(ctx context.Context, httpCtx *gin.Context, verified pluginsdk.VerifiedActionContext, expected models.LiveUsageSource) bool {
 	task, err := c.svc.taskData.GetTask(ctx, verified.TaskID)
-	if err != nil || task == nil || task.WorkspaceID != verified.WorkspaceID {
+	if err != nil {
+		writeLiveUsageSourceError(ctx, httpCtx, err)
+		return false
+	}
+	if task == nil || task.WorkspaceID != verified.WorkspaceID {
 		writeLiveUsageSourceError(ctx, httpCtx, usagehistory.ErrNotVisible)
 		return false
 	}
@@ -70,7 +76,7 @@ func writeLiveUsageSourceError(ctx context.Context, httpCtx *gin.Context, err er
 		return
 	case errors.Is(ctx.Err(), context.DeadlineExceeded), errors.Is(err, context.DeadlineExceeded):
 		httpCtx.JSON(http.StatusGatewayTimeout, gin.H{actionErrorField: "plugin action timed out"})
-	case errors.Is(err, usagehistory.ErrNotVisible):
+	case errors.Is(err, usagehistory.ErrNotVisible), errors.Is(err, repoerrors.ErrTaskNotFound), taskservice.IsForbidden(err):
 		httpCtx.JSON(http.StatusNotFound, gin.H{actionErrorField: "session not found"})
 	default:
 		httpCtx.JSON(http.StatusServiceUnavailable, gin.H{actionErrorField: "live usage source unavailable"})

@@ -21,8 +21,9 @@ Rows retained before it was turned off stay readable in the database, but the To
 and new collection are unavailable.
 Task deletion still detaches live links, and workspace or organization deletion still erases retained rows.
 
-Compatible Kandev and Session Cost builds can still show and refresh live
-estimates for an eligible local session with Usage History off.
+Live estimates with Usage History off become available when Kandev and the
+Session Cost plugin both ship support for verified live sources. With those
+releases, you can view and refresh estimates for eligible local sessions.
 
 Existing sessions with a recorded transcript ID become available to the Session Cost plugin's
 historical import after the one-time adoption migration. Forked sessions, sessions with a

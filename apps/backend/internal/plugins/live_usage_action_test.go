@@ -3,6 +3,7 @@ package plugins
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"runtime"
@@ -12,6 +13,7 @@ import (
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/plugins/pkgtar/pkgtartest"
 	taskmodels "github.com/kandev/kandev/internal/task/models"
+	taskservice "github.com/kandev/kandev/internal/task/service"
 	"github.com/kdlbs/kandev/pluginsdk"
 	"github.com/stretchr/testify/require"
 )
@@ -97,6 +99,27 @@ func TestLiveUsageActionContext(t *testing.T) {
 	changed := doAuthenticatedActionRequest(router, root+"cost", envelope)
 	require.Equal(t, http.StatusConflict, changed.Code)
 	require.NotContains(t, changed.Body.String(), "cost")
+
+	for _, tc := range []struct {
+		name   string
+		err    error
+		status int
+	}{
+		{name: "task storage unavailable", err: errors.New("task store offline"), status: http.StatusServiceUnavailable},
+		{name: "task access denied", err: taskservice.ErrForbidden, status: http.StatusNotFound},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			invoker.invoke = func(context.Context, string, *pluginsdk.PluginActionRequest) (*pluginsdk.PluginActionResponse, error) {
+				service.taskData = failingMessageTaskSource{taskDataSource: tasks, err: tc.err}
+				return invoker.response, nil
+			}
+			response := doAuthenticatedActionRequest(router, root+"cost", envelope)
+			service.taskData = tasks
+			require.Equal(t, tc.status, response.Code)
+			require.NotContains(t, response.Body.String(), "cost")
+			require.NotContains(t, response.Body.String(), tc.err.Error())
+		})
+	}
 
 	invoker.invoke = func(context.Context, string, *pluginsdk.PluginActionRequest) (*pluginsdk.PluginActionResponse, error) {
 		delete(tasks.tasksByID, "task")
