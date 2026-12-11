@@ -1,6 +1,6 @@
 ---
 created: 2026-12-11
-status: in_progress
+status: done
 requirements:
   - REQ-COSTS-USAGE-IMPORT-005
 system_design:
@@ -27,7 +27,7 @@ The action relay already checks the browser's task and session. The Host also ne
 ## Scope and order
 
 - [x] [Task 01. Verify the live source in the Host](task-01-verify-live-source.md). Add the opt-in action context, enforce transcript and caller authorization, and preserve the retained API gates.
-- [ ] [Task 02. Restore composer cost and refresh](task-02-restore-composer-cost.md). Consume the action context, reuse the existing composer report, and verify an installed package on desktop and phone.
+- [x] [Task 02. Restore composer cost and refresh](task-02-restore-composer-cost.md). Consume the action context, reuse the existing composer report, and verify an installed package on desktop and phone.
 
 Task 02 follows Task 01. Keep the existing Usage History defaults, provider coverage, retention behavior, and import workflow. The new path covers local transcripts for existing sessions.
 
@@ -40,7 +40,7 @@ Task 02 follows Task 01. Keep the existing Usage History defaults, provider cove
 | Kandev 0.108.0 | Off | Existing compatibility message | Unavailable |
 | Kandev 0.108.0 | On | Existing saved and live behavior | Available |
 
-Use a workspace build to verify the two changes before a release. Keep the plugin PR in draft for compatibility testing. Before publishing, align the SDK pin and the advertised minimum Host version with the first compatible release so an automatic plugin update cannot remove live cost from an installation with the flag off.
+The draft plugin pins the Go SDK and package tooling to the same core revision. Before publishing, align the SDK pin and the advertised minimum Host version with the first compatible release so an automatic plugin update cannot remove live cost from an installation with the flag off.
 
 ## ASCII UI preview
 
@@ -68,4 +68,5 @@ Task 01 owns the SDK round trip, action access, read-only source checks on SQLit
 - Plugin baseline passed `go test ./server/... -run '^TestSessionUsageActionUnsupportedHostReturnsUpgradeRequiredWithoutReadingUsage$' -count=1 -v`. The current compatibility response arrives before the plugin reads usage or runs Tokscale.
 - Core baseline passed `go test -trimpath -tags fts5 ./internal/backendapp -run '^TestUsageHistoryToggleOffStopsWritesAndKeepsErasure$' -count=1` from `apps/backend`.
 - `python3 scripts/list-docs.py validate`, `python3 scripts/lint-spec-files.py --all`, and `git diff --check` passed.
-- The SDK, action relay, manifest, and source checks passed on the Host. The Session Cost package verification is in progress.
+- The SDK, action relay, manifest, and SQLite and PostgreSQL source checks passed on the Host. [Core #5834](https://github.com/kdlbs/kandev/pull/5834) delivers those changes.
+- Draft [Session Cost #10](https://github.com/kdlbs/kandev-plugin-session-cost/pull/10) at `5edf631` passed package verification. Eight installed cases passed across the two flag states, including the phone retention case on a focused rerun.

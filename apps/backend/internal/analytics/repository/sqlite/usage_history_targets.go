@@ -216,7 +216,9 @@ func (r *Repository) captureTargetSessionTx(ctx context.Context, tx *sqlx.Tx, v 
 		value := parseTimeString(end.String).UTC().Format(time.RFC3339Nano)
 		v.SessionEndedAt = &value
 	}
-	v.ExternalSessionID, v.Forked, _ = usageTranscriptMetadata(raw)
+	if transcript, forked, err := usageTranscriptMetadata(raw); err == nil {
+		v.ExternalSessionID, v.Forked = transcript, forked
+	}
 	if v.ExternalSessionID == "" {
 		err = tx.GetContext(ctx, &v.ExternalSessionID, r.db.Rebind(`SELECT COALESCE(resume_token, '') FROM executors_running WHERE session_id = ? LIMIT 1`), v.SessionID)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {

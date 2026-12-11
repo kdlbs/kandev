@@ -1,7 +1,7 @@
 ---
 id: "02-restore-composer-cost"
 title: "Restore live composer cost and refresh"
-status: in_progress
+status: done
 wave: 2
 depends_on:
   - "01-verify-live-source"
@@ -57,28 +57,18 @@ An ineligible session uses the existing status area in place of amounts. Copy an
 
 Start with `TestSessionUsageActionLiveWithoutHistory` in the plugin's action tests, including no Tokscale call or cached output on ineligible input. The existing unsupported and retained-action tests cover absence of the new context.
 
-Set `PLUGIN_ROOT` to the #10 checkout. Before SDK publication, link the core SDK with a temporary Go workspace. The installed-Host cases restart the fixture with `KANDEV_FEATURES_USAGE_HISTORY=false` for the flag-off scenarios because the regular E2E profile enables the flag. Keep the same packaged build for both flag states.
+Set `PLUGIN_ROOT` to the #10 checkout. The draft's Go module and packer pins refer to the same core commit. The installed cases restart the fixture with `KANDEV_FEATURES_USAGE_HISTORY=false` for the flag-off scenarios because the regular E2E profile enables the flag. Keep the same packaged build for both flag states.
 
 ```bash
 export KANDEV_HOST_ROOT="$(pwd)"
-session_cost_workspace="$(mktemp -d)"
-trap 'rm -rf -- "$session_cost_workspace"' EXIT
-export GOWORK="$session_cost_workspace/go.work"
-go work init "$PLUGIN_ROOT" "$KANDEV_HOST_ROOT/pluginsdk"
-go work edit -go=1.26.0
-(cd "$PLUGIN_ROOT" && make test vet check-format sdk-check)
-mkdir -p "$session_cost_workspace/stage/server"
-cp "$PLUGIN_ROOT/manifest.yaml" "$session_cost_workspace/stage/"
-cp -r "$PLUGIN_ROOT/ui" "$session_cost_workspace/stage/"
-(cd "$PLUGIN_ROOT" && go build -trimpath -o "$session_cost_workspace/stage/server/plugin-$(go env GOOS)-$(go env GOARCH)$(go env GOEXE)" ./server)
-unset GOWORK
-export SESSION_COST_PACKAGE_PATH="$session_cost_workspace/kandev-session-cost-0.8.0.tar.gz"
-(cd apps/backend && go run ./cmd/plugin-pack -dir "$session_cost_workspace/stage" -out "$SESSION_COST_PACKAGE_PATH" -platform-only)
+(cd "$PLUGIN_ROOT" && GOWORK=off make test vet check-format draft-sdk-check verify-package-host \
+  SDK_BUILD_PREREQUISITE=draft-sdk-check KANDEV_PACK_ROOT="$KANDEV_HOST_ROOT")
+export SESSION_COST_PACKAGE_PATH="$PLUGIN_ROOT/kandev-session-cost-0.8.0.tar.gz"
 (cd apps && pnpm install --frozen-lockfile)
 make build-web-e2e
 make -C apps/backend build-kandev build-agentctl build-mock-agent e2e-plugin-package build-e2e-delivery-fixture build-e2e-send-now-fixture
 (cd apps/web && NODE_OPTIONS="--import=\"$PWD/node_modules/tsx/dist/loader.mjs\"" TSX_TSCONFIG_PATH="$PWD/tsconfig.json" \
-  SESSION_COST_EXPECT_ACTION=1 SESSION_COST_EXPECT_LIVE_SOURCE=1 pnpm exec playwright test \
+  KANDEV_SERVER_HOST=127.0.0.1 SESSION_COST_EXPECT_ACTION=1 SESSION_COST_EXPECT_LIVE_SOURCE=1 pnpm exec playwright test \
   --config "$PLUGIN_ROOT/test/host-action-smoke.playwright.config.mjs" \
   'host-action-smoke.spec.mjs|mobile-session-cost-action-smoke.spec.mjs|historical-import-smoke.spec.mjs' \
   --workers=1 --retries=0)
@@ -92,4 +82,7 @@ make -C apps/backend build-kandev build-agentctl build-mock-agent e2e-plugin-pac
 
 ## Results
 
-Pending.
+- The package verifier initially accepted an archive whose old packer dropped the live source declaration. The draft now pins the SDK and packer to `ff924a26ffae`, and the verifier rejects archives that lose the declaration.
+- Using the pinned SDK with `GOWORK=off`, the Go and UI tests, vet, format check, draft SDK check, and Linux amd64 packaging passed.
+- The installed package passed both flag-off composer and refresh cases. With the flag on, the initial run passed five of six cases. The phone retention case returned a 503 after a Host restart and passed by itself on rerun.
+- The installed tests used the rebuilt Host and mock agent. The run used `KANDEV_E2E_SKIP_FRESHNESS=1` for prebuilt ancillary fixtures that the Session Cost scenarios do not invoke. The test servers bound to loopback.
