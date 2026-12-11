@@ -31,6 +31,7 @@ func applyPullRequestInputs(state *projectionState, inputs []PullRequestInput) {
 			checksState:               checksState,
 			checkDisplayState:         checkDisplayState,
 			checkDisplayAuthoritative: checkDisplayAuthoritative,
+			checkDisplayActive:        input.CheckDisplayActive,
 			mergeableState:            input.MergeableState,
 			hasMergeConflicts:         input.HasMergeConflicts,
 			mergeQueueState:           input.MergeQueueState,
@@ -157,6 +158,7 @@ func (c ciSelection) apply(summary *PullRequestSummary) {
 		return
 	}
 	summary.CIState = c.state
+	summary.CIHasActiveChecks = c.state == prCIStateFailed && c.observation.hasMixedCI()
 	summary.CIPRNumber = c.observation.number
 	summary.CIRepository = pullRequestRepositoryIdentity(*c.observation)
 	summary.CIStale = c.observation.workflowAttentionStale
@@ -226,6 +228,10 @@ func pullRequestCIStateRank(state string) int {
 	}
 }
 
+func (pr pullRequestObservation) hasMixedCI() bool {
+	return pr.checkDisplayAuthoritative && pr.checkDisplayState == prStateFailure && pr.checkDisplayActive
+}
+
 func betterCIRepresentative(
 	candidate pullRequestObservation,
 	candidateState string,
@@ -239,6 +245,9 @@ func betterCIRepresentative(
 	currentRank := pullRequestCIStateRank(currentState)
 	if candidateRank != currentRank {
 		return candidateRank > currentRank
+	}
+	if candidateState == prCIStateFailed && candidate.hasMixedCI() != current.hasMixedCI() {
+		return candidate.hasMixedCI()
 	}
 	if candidate.workflowAttentionStale != current.workflowAttentionStale {
 		return current.workflowAttentionStale

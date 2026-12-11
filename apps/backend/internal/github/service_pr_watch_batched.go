@@ -671,7 +671,7 @@ func (s *Service) applyNumberedBatchGroups(
 	resultsByWatch map[*PRWatch]PRWatchSyncResult,
 	escalationBudget *batchedFailureEscalationBudget,
 ) {
-	for _, group := range groups {
+	for _, group := range s.orderNumberedBatchGroups(req.cacheScope, groups) {
 		if group.attempt.result.invalidated() {
 			continue
 		}
@@ -694,6 +694,24 @@ func (s *Service) applyNumberedBatchGroups(
 			req.workspaceID, req.cacheScope, req.credentialGeneration, group.attempt,
 		)
 	}
+}
+
+func (s *Service) orderNumberedBatchGroups(scope string, groups []*prWatchBatchGroup) []*prWatchBatchGroup {
+	if len(groups) < 2 {
+		return groups
+	}
+	ordered := append([]*prWatchBatchGroup(nil), groups...)
+	keys := make([]string, len(ordered))
+	for i, group := range ordered {
+		keys[i] = batchedWatchFailureKey(scope, group.representative)
+	}
+	attempts := s.batchedFailureAttemptTimes(keys)
+	sort.SliceStable(ordered, func(i, j int) bool {
+		left := attempts[batchedWatchFailureKey(scope, ordered[i].representative)]
+		right := attempts[batchedWatchFailureKey(scope, ordered[j].representative)]
+		return left.Before(right)
+	})
+	return ordered
 }
 
 func (s *Service) applyNumberedBatchGroup(

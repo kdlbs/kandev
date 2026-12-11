@@ -3,7 +3,7 @@ import { KanbanPage } from "../../pages/kanban-page";
 import { SessionPage } from "../../pages/session-page";
 import type { ApiClient } from "../../helpers/api-client";
 import { waitForFiniteAnimations } from "../../helpers/animations";
-import { expectConflictTriangleSize } from "../../helpers/pr-badge-geometry";
+import { expectConflictCornerGeometry } from "../../helpers/pr-badge-geometry";
 
 const OWNER = "acme";
 
@@ -250,7 +250,7 @@ test.describe("Multi-PR CI popover", () => {
     const passing = testPage.getByTestId(`pr-topbar-menu-item-${OWNER}-api-77`);
     await expect(conflicted.getByTestId("pr-merge-conflict-warning")).toBeVisible();
     await waitForFiniteAnimations(testPage.getByRole("menu"));
-    await expectConflictTriangleSize(conflicted);
+    await expectConflictCornerGeometry(conflicted, 16);
     await expect(passing.getByTestId("pr-merge-conflict-warning")).toHaveCount(0);
     await passing.click();
     await expect(session.prDetailPanel()).toBeVisible();

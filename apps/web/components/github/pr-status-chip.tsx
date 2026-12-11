@@ -33,7 +33,7 @@ import {
   hasAnyPRMergeConflict,
 } from "@/components/github/pr-task-icon";
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
-import { PRStatusGlyph } from "@/components/github/pr-status-glyph";
+import { PRCIMixedMark, PRStatusGlyph } from "@/components/github/pr-status-glyph";
 import { PRComposerEntryChip, useTaskPREntryStatus } from "@/components/github/pr-entry-status";
 import { aggregatePRCIState, getDisplayChecksState } from "@/components/github/pr-ci-state";
 import {
@@ -252,6 +252,11 @@ type ChipButtonAttrs = {
   "aria-label": string;
 };
 
+function appendMixedCIStatus(label: string, prs: TaskPR[], t: TFunction): string {
+  if (aggregatePRCIState(prs).state !== "failed_in_progress") return label;
+  return `${label}, ${t("github:checksFailedWhileRunning")}`;
+}
+
 function chipButtonAttrs(
   pr: TaskPR,
   status: ChipStatus,
@@ -264,10 +269,14 @@ function chipButtonAttrs(
     "data-pr-state": pr.state,
     "data-status": status,
     "data-pr-ready-to-merge": isPRReadyToMerge(pr) ? "true" : "false",
-    "aria-label": t("github:pullRequestCiStatusAria", {
-      number: pr.pr_number,
-      automation: automationAriaSuffix(automation, t),
-    }),
+    "aria-label": appendMixedCIStatus(
+      t("github:pullRequestCiStatusAria", {
+        number: pr.pr_number,
+        automation: automationAriaSuffix(automation, t),
+      }),
+      [pr],
+      t,
+    ),
   };
 }
 
@@ -337,10 +346,14 @@ function multiChipButtonAttrs(
     "data-testid": "pr-status-chip",
     "data-pr-count": prs.length,
     "data-status": status,
-    "aria-label": t("github:pullRequestCountCiStatusAria", {
-      count: prs.length,
-      automation: automationAriaSuffix(automation, t),
-    }),
+    "aria-label": appendMixedCIStatus(
+      t("github:pullRequestCountCiStatusAria", {
+        count: prs.length,
+        automation: automationAriaSuffix(automation, t),
+      }),
+      prs,
+      t,
+    ),
   };
 }
 
@@ -498,6 +511,7 @@ function ChipStatusGlyph({ status, prs }: { status: ChipStatus; prs: TaskPR[] })
     case "passed":
       return <IconCircleCheckFilled className="h-3.5 w-3.5 text-green-500" aria-hidden="true" />;
     case "failed":
+      if (aggregatePRCIState(prs).state === "failed_in_progress") return <PRCIMixedMark composer />;
       return <IconCircleXFilled className="h-3.5 w-3.5 text-red-500" aria-hidden="true" />;
     case "conflict":
       return <IconAlertTriangleFilled className="h-3.5 w-3.5 text-red-500" aria-hidden="true" />;
@@ -526,7 +540,7 @@ function ChipStatusGlyph({ status, prs }: { status: ChipStatus; prs: TaskPR[] })
       // animate-spin (1s) feels frantic for a long-running task.
       return (
         <IconLoader2
-          className="h-3.5 w-3.5 text-yellow-500 animate-spin [animation-duration:3s]"
+          className="h-3.5 w-3.5 text-yellow-500 motion-safe:animate-spin [animation-duration:3s]"
           aria-hidden="true"
         />
       );

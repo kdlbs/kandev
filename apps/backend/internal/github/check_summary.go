@@ -31,6 +31,16 @@ type CheckDisplayObservation struct {
 	// observed before selection. Rollup counters cannot tell a superseded
 	// failure from a current one, so this count bounds that evidence.
 	FailureRecords int `json:"failure_records,omitempty"`
+	// HasActiveChecks accompanies a failure in the same selected snapshot.
+	HasActiveChecks bool `json:"has_active_checks,omitempty"`
+	// A batch hint from complete current-head counters. Nil means unknown.
+	rollupActiveRecords *int
+}
+
+// IsFailureWithActiveChecks reports when a selected observation establishes both conditions.
+func (d *CheckDisplayObservation) IsFailureWithActiveChecks() bool {
+	return d != nil && d.State == checkConclusionFail && d.Source == checkDisplaySourceSelected &&
+		d.HasActiveChecks && !d.ObservedAt.IsZero()
 }
 
 // CheckSummary is the bounded, head-scoped description of the last selected
@@ -101,6 +111,7 @@ func validCheckDisplayObservation(display *CheckDisplayObservation) *CheckDispla
 		return nil
 	}
 	copy := *display
+	copy.HasActiveChecks = display.IsFailureWithActiveChecks()
 	return &copy
 }
 
@@ -140,7 +151,7 @@ func checkDisplaySemanticEqual(left, right *CheckDisplayObservation) bool {
 		return left == right
 	}
 	return left.State == right.State && left.Source == right.Source &&
-		left.FailureRecords == right.FailureRecords
+		left.FailureRecords == right.FailureRecords && left.HasActiveChecks == right.HasActiveChecks
 }
 
 // coveredRollupFailure reports whether a rollup sample adds no failure evidence
@@ -191,7 +202,12 @@ func resolveTaskPRCheckSummary(previous *TaskPR, status *PRStatus, nextHeadSHA s
 	if previousSummary != nil {
 		previousDisplay = previousSummary.Display
 	}
-	chosenDisplay := chooseCheckDisplayObservation(previousDisplay, statusCheckDisplayObservation(status))
+	incomingDisplay := statusCheckDisplayObservation(status)
+	if incomingDisplay != nil && (status.PR == nil || nextHeadSHA == "" || strings.TrimSpace(status.PR.HeadSHA) != nextHeadSHA) {
+		incomingDisplay.HasActiveChecks = false
+		incomingDisplay.rollupActiveRecords = nil
+	}
+	chosenDisplay := chooseCheckDisplayObservation(previousDisplay, incomingDisplay)
 	if next == nil {
 		if chosenDisplay == nil {
 			return nil
@@ -207,22 +223,33 @@ func resolveTaskPRCheckSummary(previous *TaskPR, status *PRStatus, nextHeadSHA s
 
 // chooseCheckDisplayObservation keeps the newer sample for one head. Selected
 // counts can arrive on a populated sync without display metadata; that must not
-// discard or replace newer display evidence observed earlier. A rollup failure
-// covered by an equal-or-newer selected count is stale evidence, so the
-// previous sample stays even when its timestamp is older.
+// discard or replace newer display evidence observed earlier. A covered
+// rollup failure keeps the selected classification and can establish that
+// checks settled.
 func chooseCheckDisplayObservation(
 	previous, incoming *CheckDisplayObservation,
 ) *CheckDisplayObservation {
 	if incoming == nil {
 		return cloneCheckDisplayObservation(previous)
 	}
-	if coveredRollupFailure(previous, incoming) {
+	if previous != nil && incoming.ObservedAt.Before(previous.ObservedAt) {
 		return cloneCheckDisplayObservation(previous)
 	}
-	if previous == nil || !incoming.ObservedAt.Before(previous.ObservedAt) {
-		return cloneCheckDisplayObservation(incoming)
+	if coveredRollupFailure(previous, incoming) {
+		return preserveCoveredCheckDisplay(previous, incoming)
 	}
-	return cloneCheckDisplayObservation(previous)
+	return cloneCheckDisplayObservation(incoming)
+}
+
+func preserveCoveredCheckDisplay(previous, incoming *CheckDisplayObservation) *CheckDisplayObservation {
+	next := cloneCheckDisplayObservation(previous)
+	if previous.Source == checkDisplaySourceSelected && previous.State == checkConclusionFail &&
+		incoming.rollupActiveRecords != nil &&
+		*incoming.rollupActiveRecords == 0 && !incoming.ObservedAt.Before(previous.ObservedAt) {
+		next.HasActiveChecks = false
+		next.ObservedAt = incoming.ObservedAt
+	}
+	return next
 }
 
 func cloneCheckDisplayObservation(display *CheckDisplayObservation) *CheckDisplayObservation {

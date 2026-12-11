@@ -33,7 +33,12 @@ import {
   getTaskPRIconDisclosureProjection,
   isCompactCIAuthoritative,
 } from "./pr-task-workflow-projection";
-import { getDisplayChecksState, getPRCIState, hasDisplayChecksObservation } from "./pr-ci-state";
+import {
+  getDisplayChecksState,
+  getPRCIState,
+  getPRCIStateAccessibleLabel,
+  hasDisplayChecksObservation,
+} from "./pr-ci-state";
 
 export type { TaskPRInfo } from "./pr-task-automation";
 export { getTaskPRAutomationSummary } from "./pr-task-automation";
@@ -141,24 +146,6 @@ function getPRWorkflowAccessibleLabel(
   return t("github:workflowNeedsAttention");
 }
 
-function getPRCIBubbleAccessibleLabel(
-  pr: TaskPR,
-  t: ReturnType<typeof useTranslation>["t"],
-): string | null {
-  switch (getPRCIState(pr)) {
-    case "failed":
-      return t("github:checksFailed");
-    case "approval_required":
-      return t("github:workflowAwaitingApproval");
-    case "attention":
-      return t("github:workflowNeedsAttention");
-    case "in_progress":
-      return t("github:checksRunning");
-    default:
-      return null;
-  }
-}
-
 function getPRChecksAccessibleLabel(
   pr: TaskPR,
   t: ReturnType<typeof useTranslation>["t"],
@@ -206,12 +193,13 @@ export function getPRStatusAccessibleLabels(
 ): string[] {
   const lifecycleLabel = getPRLifecycleAccessibleLabel(pr, t);
   if (pr.state !== "open") return lifecycleLabel ? [lifecycleLabel] : [];
+  const ciState = getPRCIState(pr);
 
   const labels = [
     lifecycleLabel,
     getPRWorkflowAccessibleLabel(pr, t),
-    getPRChecksAccessibleLabel(pr, t),
-    getPRCIBubbleAccessibleLabel(pr, t),
+    ciState === "failed_in_progress" ? null : getPRChecksAccessibleLabel(pr, t),
+    getPRCIStateAccessibleLabel(ciState, t),
     getPRMergeabilityAccessibleLabel(pr, t),
     getPRReviewAccessibleLabel(pr, t),
   ].filter((label): label is string => label !== null);

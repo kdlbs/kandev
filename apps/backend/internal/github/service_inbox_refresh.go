@@ -3,6 +3,7 @@ package github
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/kandev/kandev/internal/events"
@@ -11,6 +12,8 @@ import (
 )
 
 var errInboxNoObservation = errors.New("PR refresh produced no observation")
+
+const inboxRefreshApplyReserve = 5 * time.Second
 
 // RequestInboxAttentionRefresh joins the service-owned workspace refresh lifetime.
 func (s *Service) RequestInboxAttentionRefresh(ctx context.Context, workspace string) (*time.Time, error) {
@@ -106,7 +109,7 @@ func (s *Service) refreshInboxAssociations(ctx context.Context, workspace string
 		return errInboxNoObservation
 	}
 	applying = true
-	live := s.fetchInboxStatuses(ctx, resolved, refs)
+	live := s.fetchInboxStatuses(ctx, resolved, refs, eligible)
 	return s.applyInboxRefreshStatuses(ctx, workspace, eligible, live)
 }
 
@@ -207,28 +210,90 @@ func (s *Service) inboxRefreshTargets(ctx context.Context, workspace string, row
 	return eligible, refs, nil
 }
 
-func (s *Service) fetchInboxStatuses(ctx context.Context, resolved *resolvedServiceClient, refs []graphQLPRRef) map[string]inboxRefreshResult {
+func (s *Service) fetchInboxStatuses(ctx context.Context, resolved *resolvedServiceClient, refs []graphQLPRRef, rows []*TaskPR) map[string]inboxRefreshResult {
+	ctx = withWorkflowAttentionCollector(ctx, func(collectorCtx context.Context, client Client, owner, repo string, pr *PR) (*workflowObservation, error) {
+		return s.collectWorkflowObservation(collectorCtx, client, resolved.CacheScope, owner, repo, pr)
+	})
 	results := make(map[string]inboxRefreshResult, len(refs))
 	if exec, err := graphQLExecutorFor(resolved.Client); err == nil {
 		live, fetchErr := s.batchedUnwatchedFetch(ctx, exec, resolved.Client, resolved.CacheScope, refs, true)
 		for _, ref := range refs {
 			key := prStatusCacheKey(ref.Owner, ref.Repo, ref.Number)
-			result := inboxRefreshResult{status: live[key]}
-			if result.status == nil {
-				result.err = fetchErr
+			if status := live[key]; status != nil {
+				copy := *status
+				results[key] = inboxRefreshResult{status: &copy}
+			} else {
+				results[key] = inboxRefreshResult{err: fetchErr}
 			}
-			results[key] = result
 		}
+		s.confirmInboxBatchChecks(ctx, resolved, refs, rows, results)
 		return results
 	}
-	ctx = withWorkflowAttentionCollector(ctx, func(collectorCtx context.Context, client Client, owner, repo string, pr *PR) (*workflowObservation, error) {
-		return s.collectWorkflowObservation(collectorCtx, client, resolved.CacheScope, owner, repo, pr)
-	})
 	for _, ref := range refs {
 		status, err := resolved.Client.GetPRStatus(ctx, ref.Owner, ref.Repo, ref.Number)
 		results[prStatusCacheKey(ref.Owner, ref.Repo, ref.Number)] = inboxRefreshResult{status: status, err: err}
 	}
 	return results
+}
+
+func (s *Service) confirmInboxBatchChecks(
+	ctx context.Context, resolved *resolvedServiceClient, refs []graphQLPRRef, rows []*TaskPR, results map[string]inboxRefreshResult,
+) {
+	if deadline, ok := ctx.Deadline(); ok {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithDeadline(ctx, deadline.Add(-inboxRefreshApplyReserve))
+		defer cancel()
+	}
+	now := s.now()
+	s.pruneBatchedFailureEscalations(now)
+	budget := newBatchedFailureEscalationBudget()
+	saved := make(map[string][]*TaskPR, len(rows))
+	for _, row := range rows {
+		key := prStatusCacheKey(row.Owner, row.Repo, row.PRNumber)
+		saved[key] = append(saved[key], row)
+	}
+	keyFor := func(ref graphQLPRRef) string {
+		return scopedCacheKey(resolved.CacheScope, "inbox:"+prStatusCacheKey(ref.Owner, ref.Repo, ref.Number))
+	}
+	keys := make([]string, len(refs))
+	for i, ref := range refs {
+		keys[i] = keyFor(ref)
+	}
+	attempts := s.batchedFailureAttemptTimes(keys)
+	ordered := slices.Clone(refs)
+	slices.SortStableFunc(ordered, func(a, b graphQLPRRef) int {
+		return attempts[keyFor(a)].Compare(attempts[keyFor(b)])
+	})
+	for _, ref := range ordered {
+		if ctx.Err() != nil {
+			budget.remaining = 0
+		}
+		key := prStatusCacheKey(ref.Owner, ref.Repo, ref.Number)
+		status := results[key].status
+		s.confirmBatchedFailureDisplay(batchedFailureRead{
+			key: keyFor(ref), status: status,
+			fetch: func() (*PRStatus, error) {
+				if err := requireGitHubOperationCurrent(ctx); err != nil {
+					return nil, err
+				}
+				return resolved.Client.GetPRStatus(ctx, ref.Owner, ref.Repo, ref.Number)
+			},
+			stored: func() *CheckDisplayObservation {
+				return newestInboxCheckDisplay(saved[key], status.PR.HeadSHA)
+			},
+		}, now, budget)
+	}
+}
+
+func newestInboxCheckDisplay(rows []*TaskPR, head string) *CheckDisplayObservation {
+	var newest *CheckDisplayObservation
+	for _, row := range rows {
+		if display := storedCheckDisplay(row.CheckSummary, head); display != nil &&
+			(newest == nil || display.ObservedAt.After(newest.ObservedAt)) {
+			newest = display
+		}
+	}
+	return newest
 }
 
 func (s *Service) markInboxAssociationsStale(ctx context.Context, rows []*TaskPR, attemptedAt time.Time) {
