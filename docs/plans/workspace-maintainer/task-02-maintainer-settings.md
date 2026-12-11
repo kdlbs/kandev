@@ -52,7 +52,7 @@ Desktop and phone share authority rules and existing forms. Phone retains its ac
 
 ## Verification and results
 
-From `apps/web`, run affected Vitest suites, `pnpm exec tsc --noEmit`, scoped Oxlint/Prettier and all-locale checks. The original unchanged combined source passed 175 component tests across 21 suites and authenticated browser journeys with:
+From `apps/web`, run affected Vitest suites, `pnpm run typecheck`, scoped Oxlint/Prettier and all-locale checks. The original unchanged combined source passed 175 component tests across 21 suites and authenticated browser journeys with:
 
 ```sh
 CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --no-build --shards 1 --project auth tests/auth/workspace-maintainer.spec.ts
