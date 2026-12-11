@@ -9,7 +9,7 @@ import (
 func unassociatedReviewCommentRun(id int64, created time.Time, conclusion string) WorkflowRun {
 	return WorkflowRun{
 		ID: id, RunAttempt: 1, WorkflowID: 77, Name: "Claude Code",
-		Event: workflowEventPullRequestReview, Status: workflowStatusCompleted,
+		Event: workflowEventPullRequestReviewComment, Status: workflowStatusCompleted,
 		Conclusion: conclusion, HeadSHA: "head-a", HeadBranch: "feature/approval",
 		HeadRepoOwner: "acme", HeadRepoName: "widget",
 		CreatedAt: created, UpdatedAt: created,
@@ -148,7 +148,7 @@ func TestWorkflowAttention_UnassociatedReviewCommentIsGenericAttention(t *testin
 	}
 }
 
-func TestWorkflowAttention_AssociatedReviewCommentKeepsPositiveEvidence(t *testing.T) {
+func TestWorkflowAttention_AssociatedReviewCommentIsApprovalHold(t *testing.T) {
 	run := unassociatedReviewCommentRun(7, time.Now().UTC(), workflowConclusionActionRequired)
 	run.HeadRepoOwner, run.HeadRepoName = "contributor", "widget-fork"
 	run.PullRequests = []WorkflowRunPullRequest{{
@@ -156,8 +156,9 @@ func TestWorkflowAttention_AssociatedReviewCommentKeepsPositiveEvidence(t *testi
 		HeadRepoOwner: "contributor", HeadRepoName: "widget-fork",
 	}}
 	attention := classifyAttentionForTest(t, openAttentionTestPR(), []WorkflowRun{run})
-	if attention.State != WorkflowAttentionActionRequired || len(attention.Runs) != 1 {
-		t.Fatalf("attention = %#v, want matched action_required evidence", attention)
+	if attention.State != WorkflowAttentionApprovalRequired || len(attention.Runs) != 1 ||
+		attention.Runs[0].Reason != workflowAttentionApprovalRequiredReason {
+		t.Fatalf("attention = %#v, want a jobless review-event approval hold", attention)
 	}
 }
 

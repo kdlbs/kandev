@@ -223,9 +223,7 @@ func (s *Service) ApproveForkCIForTaskPR(ctx context.Context, taskID, repository
 }
 
 func (s *Service) handleForkCIApprovalResult(ctx context.Context, pr *TaskPR, err error) error {
-	if err == nil || errors.Is(err, ErrForkCIApprovalDeferred) ||
-		errors.Is(err, errForkCIApprovalNotAuthorized) ||
-		errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+	if err == nil || forkCIApprovalPassthrough(err) {
 		return err
 	}
 	var approvalErr *ForkCIApprovalError
@@ -235,6 +233,16 @@ func (s *Service) handleForkCIApprovalResult(ctx context.Context, pr *TaskPR, er
 	return s.recordForkCIApprovalFailure(
 		ctx, pr, forkCIApprovalErrorCode(err), firstHeldRun(pr), err,
 	)
+}
+
+// forkCIApprovalPassthrough reports errors that must reach the caller without
+// durable provider feedback. A deferral, authorization change, or cancelled
+// context did not prove that the run is unapprovable.
+func forkCIApprovalPassthrough(err error) bool {
+	return errors.Is(err, ErrForkCIApprovalDeferred) ||
+		errors.Is(err, errForkCIApprovalNotAuthorized) ||
+		errors.Is(err, context.Canceled) ||
+		errors.Is(err, context.DeadlineExceeded)
 }
 
 func (s *Service) forkCIApprovalWorkflow(ctx context.Context, taskID string) (*taskmodels.Workflow, error) {
@@ -340,14 +348,23 @@ func (s *Service) approveForkCIRunsForPR(
 	if freshPR.HeadSHA != pr.HeadSHA {
 		return fmt.Errorf("%w: the pull request head changed", ErrForkCIApprovalIneligible)
 	}
-	candidates, err := s.forkCICandidatesForPR(ctx, resolved.Client, freshPR)
-	if err != nil {
-		return err
-	}
 	var firstErr error
-	for _, candidate := range candidates {
-		if err := s.approveOneForkCIRun(ctx, resolved, approver, pr, freshPR, candidate); err != nil && firstErr == nil {
+	for _, observed := range pr.WorkflowAttention.Runs {
+		if observed.Reason != workflowAttentionApprovalRequiredReason {
+			continue
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		err := s.approveObservedForkCIRun(ctx, resolved, approver, pr, freshPR, observed)
+		if err == nil {
+			continue
+		}
+		if firstErr == nil {
 			firstErr = err
+		}
+		if ctx.Err() != nil || forkCIApprovalPassthrough(err) {
+			return firstErr
 		}
 	}
 	return firstErr
@@ -358,53 +375,120 @@ type forkCICandidate struct {
 	attempt int
 }
 
-func (s *Service) forkCICandidatesForPR(
-	ctx context.Context, client Client, pr *PR,
-) ([]forkCICandidate, error) {
-	runs, err := client.ListWorkflowRuns(ctx, pr.RepoOwner, pr.RepoName, pr.HeadSHA)
+// approveObservedForkCIRun re-reads one observed hold by ID, verifies the
+// current provider evidence, and approves it. An unverifiable hold records a
+// per-run approval error instead of disappearing behind an empty candidate
+// list.
+func (s *Service) approveObservedForkCIRun(
+	ctx context.Context,
+	resolved *resolvedServiceClient,
+	approver ForkWorkflowRunApprover,
+	pr *TaskPR,
+	freshPR *PR,
+	observed WorkflowAttentionRun,
+) error {
+	candidate, err := s.forkCICandidateForObservedRun(ctx, resolved.Client, freshPR, observed)
 	if err != nil {
-		return nil, fmt.Errorf("read workflow runs: %w", err)
+		return s.handleObservedForkCIError(ctx, pr, observed, err)
 	}
-	jobReader := func(jobCtx context.Context, runID int64, attempt int) ([]WorkflowJob, error) {
-		return client.ListWorkflowRunJobs(jobCtx, pr.RepoOwner, pr.RepoName, runID, attempt)
+	if candidate == nil {
+		return nil
 	}
-	attention := classifyWorkflowAttentionWithJobs(ctx, pr.RepoOwner, pr.RepoName, pr, runs, jobReader)
-	if attention == nil || attention.State == WorkflowAttentionUnknown {
-		return nil, fmt.Errorf("%w: workflow job evidence is unavailable", ErrForkCIApprovalIneligible)
+	return s.handleObservedForkCIError(
+		ctx, pr, observed,
+		s.approveOneForkCIRun(ctx, resolved, approver, pr, freshPR, *candidate),
+	)
+}
+
+// handleObservedForkCIError records provider feedback only for errors that
+// prove the observed hold is unapprovable. Deferrals and cancellation reach
+// the caller unchanged so a later eligible attempt retries them.
+func (s *Service) handleObservedForkCIError(
+	ctx context.Context, pr *TaskPR, observed WorkflowAttentionRun, err error,
+) error {
+	var approvalErr *ForkCIApprovalError
+	if err == nil || errors.As(err, &approvalErr) || forkCIApprovalPassthrough(err) {
+		return err
 	}
-	rawRuns := make(map[[2]int64]WorkflowRun)
-	selected := selectCurrentWorkflowRuns(runs, pr)
-	for _, run := range selected {
-		rawRuns[[2]int64{run.ID, int64(run.RunAttempt)}] = run
+	return s.recordForkCIApprovalFailure(ctx, pr, forkCIApprovalErrorCode(err), observed, err)
+}
+
+// forkCICandidateForObservedRun re-reads a stored approval hold. A run that is
+// no longer action_required, or that now has jobs, needs no approval. Any
+// other mismatch is an unverifiable hold, never a silent success.
+func (s *Service) forkCICandidateForObservedRun(
+	ctx context.Context, client Client, pr *PR, observed WorkflowAttentionRun,
+) (*forkCICandidate, error) {
+	reader, ok := client.(WorkflowRunReader)
+	if !ok {
+		return nil, fmt.Errorf(
+			"%w: the GitHub client cannot read a workflow run by ID", ErrForkCIApprovalIneligible,
+		)
 	}
-	candidates := make([]forkCICandidate, 0, len(attention.Runs))
-	for _, observed := range attention.Runs {
-		if observed.Reason != workflowAttentionApprovalRequiredReason {
-			continue
-		}
-		run, ok := rawRuns[[2]int64{observed.RunID, int64(observed.RunAttempt)}]
-		if !ok {
-			continue
-		}
-		if err := s.verifyForkCIRunOwnership(ctx, client, pr, run); err != nil {
-			return nil, err
-		}
-		candidates = append(candidates, forkCICandidate{run: run, attempt: observed.RunAttempt})
+	run, err := reader.GetWorkflowRun(ctx, pr.RepoOwner, pr.RepoName, observed.RunID)
+	if err != nil {
+		return nil, fmt.Errorf("read workflow run %d: %w", observed.RunID, err)
 	}
-	return candidates, nil
+	if run == nil {
+		return nil, fmt.Errorf("%w: workflow run %d is missing", ErrForkCIApprovalIneligible, observed.RunID)
+	}
+	if !strings.EqualFold(run.Conclusion, workflowConclusionActionRequired) {
+		return nil, nil
+	}
+	if run.HeadSHA != pr.HeadSHA {
+		return nil, fmt.Errorf("%w: workflow run is not for the current fork head", ErrForkCIApprovalIneligible)
+	}
+	jobs, err := client.ListWorkflowRunJobs(ctx, pr.RepoOwner, pr.RepoName, run.ID, run.RunAttempt)
+	if err != nil {
+		return nil, fmt.Errorf("read workflow run jobs: %w", err)
+	}
+	if len(jobs) > 0 {
+		return nil, nil
+	}
+	if !isForkApprovalGate(*run) {
+		return nil, fmt.Errorf("%w: workflow run is not a fork approval hold", ErrForkCIApprovalIneligible)
+	}
+	if err := s.verifyForkCIRunOwnership(ctx, client, pr, *run); err != nil {
+		return nil, err
+	}
+	return &forkCICandidate{run: *run, attempt: run.RunAttempt}, nil
 }
 
 // verifyForkCIRunOwnership confirms the run belongs to this exact fork head.
 // GitHub can omit pull_requests from a fork run, so an empty association needs
 // a complete base-repository listing that maps the fork branch and SHA to
-// exactly this PR.
+// exactly this PR. Review-event runs can report the base repository as their
+// source, so they verify that source shape separately.
 func (s *Service) verifyForkCIRunOwnership(ctx context.Context, client Client, pr *PR, run WorkflowRun) error {
-	if run.HeadSHA != pr.HeadSHA || !isForkWorkflowRun(run, pr.RepoOwner, pr.RepoName) {
+	if run.HeadSHA != pr.HeadSHA {
+		return fmt.Errorf("%w: workflow run is not for the current fork head", ErrForkCIApprovalIneligible)
+	}
+	if isWorkflowRunReviewEvent(run.Event) {
+		return s.verifyReviewEventForkRunOwnership(ctx, client, pr, run)
+	}
+	if !isForkWorkflowRun(run, pr.RepoOwner, pr.RepoName) {
 		return fmt.Errorf("%w: workflow run is not for the current fork head", ErrForkCIApprovalIneligible)
 	}
 	identity := workflowRepositoryIdentityFromRun(run)
 	if !workflowRepositoryIdentityMatchesPR(identity, pr) {
 		return fmt.Errorf("%w: workflow run fork identity does not match the pull request", ErrForkCIApprovalIneligible)
+	}
+	if len(run.PullRequests) > 0 {
+		return verifyAssociatedForkRun(run, pr)
+	}
+	return verifyUnassociatedForkRun(ctx, client, pr)
+}
+
+// verifyReviewEventForkRunOwnership accepts the shape GitHub reports for
+// review-event runs on a fork pull request: the source is the base or fork
+// repository and the run can carry no association. A complete fork-branch
+// listing must still map the run to exactly this PR.
+func (s *Service) verifyReviewEventForkRunOwnership(
+	ctx context.Context, client Client, pr *PR, run WorkflowRun,
+) error {
+	if run.HeadBranch != pr.HeadBranch ||
+		!workflowRunSourceMatchesPRRepository(run, pr.RepoOwner, pr.RepoName, pr) {
+		return fmt.Errorf("%w: review workflow run source does not match the pull request", ErrForkCIApprovalIneligible)
 	}
 	if len(run.PullRequests) > 0 {
 		return verifyAssociatedForkRun(run, pr)

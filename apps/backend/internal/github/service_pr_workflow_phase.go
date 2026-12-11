@@ -390,8 +390,8 @@ func (s *Service) storeWorkflowPhaseAttention(
 }
 
 // workflowAttentionPublicationNeeded publishes prior-observation changes,
-// newly known Inbox coverage, first actionable state, and unchanged
-// approval-required holds that have no durable claim.
+// newly known Inbox coverage, first actionable state, and any unchanged
+// approval-required hold that has no durable claim.
 func (s *Service) workflowAttentionPublicationNeeded(
 	ctx context.Context,
 	previous, next *WorkflowAttention,
@@ -402,7 +402,7 @@ func (s *Service) workflowAttentionPublicationNeeded(
 	if changed && workflowAttentionPublicationNeeded(previous, next, stored) {
 		return true
 	}
-	if next == nil || next.State != WorkflowAttentionApprovalRequired {
+	if next == nil {
 		return false
 	}
 	return s.hasUnclaimedForkCIApprovalRun(ctx, next, workspaceID, owner, repo)
