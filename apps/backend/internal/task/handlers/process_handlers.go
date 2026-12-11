@@ -661,11 +661,6 @@ func (h *ProcessHandlers) sessionRuntimeConfigOwner(
 	}, nil
 }
 
-func isSessionRuntimeConfigConflict(err error) bool {
-	return errors.Is(err, service.ErrSessionRuntimeConfigRouteChanged) ||
-		errors.Is(err, service.ErrSessionRuntimeConfigChanged)
-}
-
 // httpSetSessionMode applies the session mode now or records it for the next launch.
 func (h *ProcessHandlers) httpSetSessionMode(c *gin.Context) {
 	sessionID := c.Param("id")
@@ -708,7 +703,7 @@ func (h *ProcessHandlers) httpSetSessionMode(c *gin.Context) {
 			zap.String("session_id", sessionID),
 			zap.String("mode_id", req.ModeID),
 			zap.Error(err))
-		if isSessionRuntimeConfigConflict(err) {
+		if errors.Is(err, service.ErrSessionRuntimeConfigRouteChanged) {
 			feedback.Status = sessionConfigurationStatusUnconfirmed
 			c.JSON(http.StatusConflict, gin.H{"error": "session changed while applying configuration; retry the update", "configuration_result": feedback})
 			return
@@ -762,7 +757,7 @@ func (h *ProcessHandlers) httpSetSessionModel(c *gin.Context) {
 			zap.String("session_id", sessionID),
 			zap.String("model_id", req.ModelID),
 			zap.Error(err))
-		if isSessionRuntimeConfigConflict(err) {
+		if errors.Is(err, service.ErrSessionRuntimeConfigRouteChanged) {
 			feedback.Status = sessionConfigurationStatusUnconfirmed
 			c.JSON(http.StatusConflict, gin.H{"error": "session changed while applying configuration; retry the update", "configuration_result": feedback})
 			return
@@ -868,7 +863,7 @@ func (h *ProcessHandlers) httpSetSessionConfigOption(c *gin.Context) {
 			zap.String("session_id", sessionID),
 			zap.String("config_id", req.ConfigID),
 			zap.Error(err))
-		if isSessionRuntimeConfigConflict(err) {
+		if errors.Is(err, service.ErrSessionRuntimeConfigRouteChanged) {
 			feedback.Status = sessionConfigurationStatusUnconfirmed
 			c.JSON(http.StatusConflict, gin.H{"error": "session changed while applying configuration; retry the update", "configuration_result": feedback})
 			return

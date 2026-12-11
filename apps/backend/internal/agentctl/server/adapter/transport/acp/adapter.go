@@ -144,6 +144,10 @@ type Adapter struct {
 	// Initialize while SDK notifications may already arrive, so it is atomic.
 	copilotNativeActive atomic.Bool
 
+	// pendingCopilotWarningEcho is the one paired assistant chunk expected
+	// after a native skill budget warning. Guarded by mu.
+	pendingCopilotWarningEcho *copilotSkillBudgetWarningEcho
+
 	// pendingCopilotNative buffers bounded vendor events that arrive while the
 	// native conversation is being created, loaded, or replaced. It is drained
 	// in FIFO order after the binding barrier and never re-pointed to another
@@ -782,7 +786,7 @@ func (a *Adapter) Initialize(ctx context.Context) error {
 
 	resp, err := a.acpConn.Initialize(ctx, acp.InitializeRequest{
 		ProtocolVersion:    acp.ProtocolVersionNumber,
-		ClientCapabilities: clientCapabilitiesForAgent(a.agentID, a.cfg.ProviderGatewayAuth != nil, a.copilotNativeSessionEvents),
+		ClientCapabilities: a.sessionClientCapabilities(),
 		ClientInfo:         clientInfoForAgent(a.agentID, a.cfg.AuthPolicy),
 	})
 	if err != nil {
@@ -1131,6 +1135,7 @@ func (a *Adapter) Close() error {
 	clear(a.cursorChildLaunches)
 	clear(a.retiredCursorChildren)
 	a.clearCopilotInterruptionLocked()
+	a.clearCopilotSkillBudgetWarningEchoLocked()
 	if a.closedCh != nil {
 		close(a.closedCh)
 	}

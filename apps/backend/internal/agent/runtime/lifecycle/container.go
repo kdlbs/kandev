@@ -46,6 +46,7 @@ const (
 type ContainerConfig struct {
 	// CopilotNativeSessionEvents is the manager-resolved native-event opt-in.
 	CopilotNativeSessionEvents bool
+	SessionNotices             bool
 	// ProviderGatewayAuth authenticates the ACP agent against an
 	// OpenAI-compatible gateway right after initialize.
 	ProviderGatewayAuth         *acpprovider.GatewayAuth
@@ -178,6 +179,7 @@ func buildContainerCreateInstanceRequest(
 		McpMode:                     config.McpMode,
 		PromptSuggestions:           config.PromptSuggestions,
 		CopilotNativeSessionEvents:  config.CopilotNativeSessionEvents,
+		SessionNotices:              config.SessionNotices,
 		McpProviders:                config.McpProviders,
 		McpProfile:                  config.McpProfile,
 		NamespacesMCPToolsByServer:  namespacesMCPToolsByServerFromAgent(config.AgentConfig),

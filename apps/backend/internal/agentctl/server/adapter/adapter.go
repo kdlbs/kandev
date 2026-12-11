@@ -451,6 +451,8 @@ type Config struct {
 	// CopilotNativeSessionEvents enables Copilot's opt-in native compaction and
 	// attributed usage notifications for this launch.
 	CopilotNativeSessionEvents bool
+
+	SessionNotices bool
 }
 
 // ToSharedConfig converts this Config to the shared.Config used by transport adapters.
@@ -492,6 +494,7 @@ func (c *Config) ToSharedConfig() *shared.Config {
 		AuthPolicy:                 c.AuthPolicy,
 		PromptSuggestions:          c.PromptSuggestions,
 		CopilotNativeSessionEvents: c.CopilotNativeSessionEvents,
+		SessionNotices:             c.SessionNotices,
 	}
 }
 

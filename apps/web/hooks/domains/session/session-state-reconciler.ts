@@ -5,6 +5,8 @@ import type { AppState } from "@/lib/state/store";
 import type { TaskSession } from "@/lib/types/http";
 import { captureTaskSessionHydrationEpoch } from "@/lib/state/slices/session/hydration-epochs";
 import { isStaleSessionStateEvent } from "@/lib/session-state";
+import { mergeCopilotManagedPluginsWarningAt } from "@/lib/copilot-managed-plugins-warning";
+import { mergeSessionNotices } from "@/lib/session-notices";
 
 const BUSY_SESSION_STATES = new Set(["STARTING", "RUNNING", "CREATED"]);
 const RECONCILE_POLL_INTERVAL_MS = 750;
@@ -156,18 +158,13 @@ function applySessionSnapshot(
 ): boolean {
   const current = store.getState().taskSessions.items[sessionId];
   if (isStaleSessionStateEvent(current, session.updated_at)) {
-    if (
-      current &&
-      !current.copilot_managed_plugins_warning_at &&
-      session.copilot_managed_plugins_warning_at
-    ) {
-      store.getState().setTaskSession(
-        {
-          ...current,
-          copilot_managed_plugins_warning_at: session.copilot_managed_plugins_warning_at,
-        },
-        hydrationEpochAtRequestStart,
-      );
+    if (current) {
+      const warningSnapshot = mergeStaleSessionWarnings(current, session);
+      if (warningSnapshot) {
+        store
+          .getState()
+          .setTaskSession({ ...current, ...warningSnapshot }, hydrationEpochAtRequestStart);
+      }
     }
     return false;
   }
@@ -177,6 +174,27 @@ function applySessionSnapshot(
     store.getState().hydrate(modelState);
   }
   return true;
+}
+
+function mergeStaleSessionWarnings(
+  current: TaskSession,
+  incoming: TaskSession,
+): Partial<TaskSession> | null {
+  const managedPluginsAt = mergeCopilotManagedPluginsWarningAt(
+    current.copilot_managed_plugins_warning_at,
+    incoming.copilot_managed_plugins_warning_at,
+  );
+  const notices = mergeSessionNotices(current.session_notices, incoming.session_notices);
+  if (
+    notices === current.session_notices &&
+    managedPluginsAt === current.copilot_managed_plugins_warning_at
+  ) {
+    return null;
+  }
+  return {
+    session_notices: notices,
+    copilot_managed_plugins_warning_at: managedPluginsAt,
+  };
 }
 
 /**

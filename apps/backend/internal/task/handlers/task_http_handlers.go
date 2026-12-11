@@ -766,6 +766,17 @@ func (h *TaskHandlers) httpGetTaskSession(c *gin.Context) {
 		return
 	}
 	sessionDTO := h.taskSessionDTOForFullRead(c.Request.Context(), session)
+	if reader, ok := h.repo.(interface {
+		ListTaskSessionNotices(context.Context, string) ([]models.SessionNotice, error)
+	}); ok {
+		notices, err := reader.ListTaskSessionNotices(c.Request.Context(), session.ID)
+		if err != nil {
+			h.logger.Error("get task session notices failed", zap.String("session_id", session.ID), zap.Error(err))
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get session notices"})
+			return
+		}
+		sessionDTO.SessionNotices = notices
+	}
 	dto.EnrichForegroundActivity(&sessionDTO, h.foregroundActivity)
 	writeConditionalTaskSessionResponse(c, dto.GetTaskSessionResponse{
 		Session: sessionDTO,
@@ -3072,6 +3083,7 @@ func (h *TaskHandlers) httpListQuickChatSessions(c *gin.Context) {
 			CreationID:     item.CreationID,
 		})
 		sessionDTO := dto.FromTaskSession(item.Session)
+		sessionDTO.SessionNotices = item.SessionNotices
 		if reader, ok := any(h.repo).(dto.SessionRecoveryBlockProjectionReader); ok {
 			if err := dto.EnrichSessionRecoveryBlocks(c.Request.Context(), &sessionDTO, item.Session, reader); err != nil {
 				h.logger.Warn("get quick chat session recovery blocks failed",

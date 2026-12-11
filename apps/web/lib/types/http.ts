@@ -752,6 +752,17 @@ export type RuntimeStorageHealth = {
   epoch: number;
 };
 
+export type SessionNotice = {
+  key: string;
+  first_at: string;
+  revision: number;
+  agent_type: string;
+  severity: "info" | "warning" | "error";
+  condition?: string;
+  title?: string;
+  description?: string;
+};
+
 export type TaskSession = ActiveSubagentCountFields & {
   id: SessionId;
   task_id: TaskId;
@@ -869,6 +880,7 @@ export type TaskSession = ActiveSubagentCountFields & {
   last_read_message_id?: string;
   /** First committed Copilot managed-plugin refresh warning. Omitted when absent. */
   copilot_managed_plugins_warning_at?: string;
+  session_notices?: SessionNotice[];
 };
 
 export type {

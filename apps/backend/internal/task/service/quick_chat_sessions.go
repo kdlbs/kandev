@@ -5,6 +5,8 @@ import (
 	"sort"
 	"time"
 
+	"go.uber.org/zap"
+
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/task/models"
 )
@@ -33,6 +35,7 @@ type QuickChatSession struct {
 	AgentProfileID string
 	CreationID     string
 	Session        *models.TaskSession
+	SessionNotices []models.SessionNotice
 
 	createdAt time.Time
 }
@@ -85,7 +88,29 @@ func (s *Service) ListQuickChatSessions(ctx context.Context, workspaceID string)
 		items = append(items, item)
 	}
 	sortQuickChatSessions(items)
+	s.loadQuickChatSessionNotices(ctx, items)
 	return items, nil
+}
+
+func (s *Service) loadQuickChatSessionNotices(ctx context.Context, items []QuickChatSession) {
+	reader, ok := s.sessions.(interface {
+		ListTaskSessionNoticesBySession(context.Context, []string) (map[string][]models.SessionNotice, error)
+	})
+	if !ok || len(items) == 0 {
+		return
+	}
+	ids := make([]string, len(items))
+	for i, item := range items {
+		ids[i] = item.SessionID
+	}
+	notices, err := reader.ListTaskSessionNoticesBySession(ctx, ids)
+	if err != nil {
+		s.logger.Warn("get quick chat session notices failed", zap.Error(err))
+		return
+	}
+	for i := range items {
+		items[i].SessionNotices = notices[items[i].SessionID]
+	}
 }
 
 func newQuickChatSession(task *models.Task, primary *models.TaskSession) QuickChatSession {

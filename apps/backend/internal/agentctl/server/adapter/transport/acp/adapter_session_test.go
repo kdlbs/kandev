@@ -2,6 +2,7 @@ package acp
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -29,6 +30,13 @@ type sessionRequestCaptureAgent struct {
 	releaseClose  chan struct{}
 	closeCalls    chan struct{}
 	loadStarted   chan struct{}
+	resumeStarted chan struct{}
+
+	conn               *acpsdk.AgentSideConnection
+	rawWriter          io.Writer
+	notifyBeforeLoad   func() error
+	notifyBeforeResume func() error
+	rawMu              sync.Mutex
 
 	mu                      sync.Mutex
 	closeStartedOnce        sync.Once
@@ -59,8 +67,8 @@ func (*sessionRequestCaptureAgent) Authenticate(context.Context, acpsdk.Authenti
 	return acpsdk.AuthenticateResponse{}, nil
 }
 
-func (*sessionRequestCaptureAgent) Initialize(context.Context, acpsdk.InitializeRequest) (acpsdk.InitializeResponse, error) {
-	return acpsdk.InitializeResponse{}, nil
+func (*sessionRequestCaptureAgent) Initialize(_ context.Context, req acpsdk.InitializeRequest) (acpsdk.InitializeResponse, error) {
+	return acpsdk.InitializeResponse{ProtocolVersion: req.ProtocolVersion}, nil
 }
 
 func (*sessionRequestCaptureAgent) Logout(context.Context, acpsdk.LogoutRequest) (acpsdk.LogoutResponse, error) {
@@ -264,6 +272,14 @@ func (*sessionRequestCaptureAgent) Prompt(context.Context, acpsdk.PromptRequest)
 
 func (a *sessionRequestCaptureAgent) ResumeSession(_ context.Context, request acpsdk.ResumeSessionRequest) (acpsdk.ResumeSessionResponse, error) {
 	a.resumeRequest = request
+	if a.resumeStarted != nil {
+		close(a.resumeStarted)
+	}
+	if a.notifyBeforeResume != nil {
+		if err := a.notifyBeforeResume(); err != nil {
+			return acpsdk.ResumeSessionResponse{}, err
+		}
+	}
 	return acpsdk.ResumeSessionResponse{}, a.resumeErr
 }
 
@@ -279,6 +295,11 @@ func (a *sessionRequestCaptureAgent) LoadSession(_ context.Context, request acps
 	a.loadRequest = request
 	if a.loadStarted != nil {
 		close(a.loadStarted)
+	}
+	if a.notifyBeforeLoad != nil {
+		if err := a.notifyBeforeLoad(); err != nil {
+			return acpsdk.LoadSessionResponse{}, err
+		}
 	}
 	if a.loadErr != nil {
 		return acpsdk.LoadSessionResponse{}, a.loadErr
@@ -768,9 +789,9 @@ func newSessionRequestCaptureAdapter(t *testing.T, capabilities acpsdk.McpCapabi
 	t.Helper()
 	clientToAgentReader, clientToAgentWriter := io.Pipe()
 	agentToClientReader, agentToClientWriter := io.Pipe()
-	capture := &sessionRequestCaptureAgent{}
+	capture := &sessionRequestCaptureAgent{rawWriter: agentToClientWriter}
 	clientConnection := acpsdk.NewClientSideConnection(acpclient.NewClient(), clientToAgentWriter, agentToClientReader)
-	_ = acpsdk.NewAgentSideConnection(capture, agentToClientWriter, clientToAgentReader)
+	capture.conn = acpsdk.NewAgentSideConnection(capture, agentToClientWriter, clientToAgentReader)
 
 	t.Cleanup(func() {
 		_ = clientToAgentWriter.Close()
@@ -806,4 +827,38 @@ func assertCapturedKandevTransport(t *testing.T, servers []acpsdk.McpServer, wan
 	default:
 		t.Fatalf("unknown transport %q", wantType)
 	}
+}
+
+// sendNativeWarning writes one vendor session.warning frame through the same
+// agent-side connection before the pending session RPC response.
+func (a *sessionRequestCaptureAgent) sendNativeWarning(sessionID, message string) error {
+	encoded, err := json.Marshal(map[string]any{
+		"jsonrpc": "2.0",
+		"method":  copilotSessionEventMethod,
+		"params": map[string]any{
+			"sessionId": sessionID,
+			"type":      copilotNativeTypeWarning,
+			"data": map[string]any{
+				"warningType": copilotWarningTypeSkillBudget,
+				"message":     message,
+			},
+		},
+	})
+	if err != nil {
+		return err
+	}
+	a.rawMu.Lock()
+	defer a.rawMu.Unlock()
+	_, err = a.rawWriter.Write(append(encoded, '\n'))
+	return err
+}
+
+func (a *sessionRequestCaptureAgent) sendWarningPair(sessionID, message string) error {
+	if err := a.sendNativeWarning(sessionID, message); err != nil {
+		return err
+	}
+	return a.conn.SessionUpdate(context.Background(), acpsdk.SessionNotification{
+		SessionId: acpsdk.SessionId(sessionID),
+		Update:    acpsdk.UpdateAgentMessageText("Warning: " + message),
+	})
 }

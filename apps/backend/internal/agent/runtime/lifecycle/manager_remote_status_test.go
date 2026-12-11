@@ -162,8 +162,15 @@ func TestPollOneRemoteStatusProjectsExecutionIntoInstance(t *testing.T) {
 		WorkspacePath: "/workspace",
 	}
 	execution.setMetadataValue(MetadataKeySpriteName, "kandev-abc")
+	require.NoError(t, mgr.executionStore.Add(execution))
 
-	mgr.pollOneRemoteStatus(context.Background(), execution)
+	pollDone := make(chan struct{})
+	go func() {
+		defer close(pollDone)
+		mgr.pollOneRemoteStatus(context.Background(), execution)
+	}()
+	mgr.executionStore.UpdateStatus(execution.ID, v1.AgentStatusStopped)
+	<-pollDone
 
 	require.Len(t, provider.observed, 1)
 	instance := provider.observed[0]

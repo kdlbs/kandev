@@ -54,7 +54,9 @@ type mockAgent struct {
 	rawOut                             *serializedACPWriter
 	model                              string
 	copilotNativeSubscribed            bool
+	copilotSkillBudgetSubscribed       bool
 	clientSupportsCompaction           bool
+	clientSupportsSessionNotices       bool
 	sessions                           map[acp.SessionId]bool
 	promptCancels                      map[acp.SessionId]context.CancelFunc
 	promptCancelHolds                  map[acp.SessionId]chan struct{}
@@ -147,7 +149,10 @@ func (a *mockAgent) Initialize(_ context.Context, req acp.InitializeRequest) (ac
 	a.mu.Lock()
 	a.clientSupportsCompaction = req.ClientCapabilities.Session != nil &&
 		req.ClientCapabilities.Session.Compaction != nil
+	a.clientSupportsSessionNotices = req.ClientCapabilities.Session != nil &&
+		req.ClientCapabilities.Session.Notices != nil
 	a.copilotNativeSubscribed = copilotNativeSubscriptionRequested(req.ClientCapabilities)
+	a.copilotSkillBudgetSubscribed = copilotSkillBudgetSubscriptionRequested(req.ClientCapabilities)
 	a.mu.Unlock()
 	traceACP("initialize", "", nil)
 	if strings.EqualFold(strings.TrimSpace(os.Getenv("E2E_MOCK_AGENT_FAIL_INITIALIZE")), "true") {
@@ -155,8 +160,8 @@ func (a *mockAgent) Initialize(_ context.Context, req acp.InitializeRequest) (ac
 	}
 	agentInfo := mockClaudeBridgeAgentInfo()
 	var meta map[string]any
-	if copilotNativeFixtureEnabled() {
-		agentInfo = &acp.Implementation{Name: "GitHub Copilot CLI", Version: "1.0.103"}
+	if copilotNativeFixtureEnabled() || copilotSkillBudgetFixtureEnabled() {
+		agentInfo = &acp.Implementation{Name: "GitHub Copilot CLI", Version: "1.0.123"}
 	} else {
 		meta = mockClaudeCodeMeta()
 	}
@@ -235,6 +240,12 @@ func (a *mockAgent) NewSession(ctx context.Context, req acp.NewSessionRequest) (
 	// flushes. Real ACP agents (OpenCode, Claude) emit available_commands_update
 	// here, which lets clients populate slash menus before the first prompt.
 	if a.conn != nil {
+		if err := a.emitCopilotSkillBudgetStartupPair(sid); err != nil {
+			return acp.NewSessionResponse{}, err
+		}
+		if err := a.emitSessionNoticeFixture(ctx, sid); err != nil {
+			return acp.NewSessionResponse{}, err
+		}
 		go a.emitAvailableCommandsAfterDelay(sid)
 		go a.emitCopilotManagedPluginsWarningsAfterDelay(sid)
 	}
@@ -549,6 +560,9 @@ func (a *mockAgent) Prompt(ctx context.Context, req acp.PromptRequest) (acp.Prom
 		return resp, err
 	}
 	if resp, err, handled := a.handleCopilotManagedPluginsFixture(promptCtx, req.SessionId, prompt); handled {
+		return resp, err
+	}
+	if resp, err, handled := a.handleCopilotSkillBudgetFixture(promptCtx, req.SessionId, prompt); handled {
 		return resp, err
 	}
 	if resp, err, handled := a.handleCopilotInterruptionFixture(promptCtx, req.SessionId, prompt); handled {
