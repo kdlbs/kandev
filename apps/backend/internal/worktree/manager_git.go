@@ -179,7 +179,7 @@ func (m *Manager) preferRefreshedRemoteRef(ctx context.Context, repoPath, branch
 }
 
 func (m *Manager) resolveRefreshedBaseRefWithFallback(
-	ctx context.Context, repoPath, baseBranch, fallbackBaseBranch string,
+	ctx context.Context, repoPath, baseBranch, fallbackBaseBranch string, preferRemoteOnDivergence bool,
 ) (string, string, string, string, error) {
 	resolved, err := m.preferRefreshedRemoteRef(ctx, repoPath, baseBranch)
 	if err == nil {
@@ -188,10 +188,18 @@ func (m *Manager) resolveRefreshedBaseRefWithFallback(
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return "", "", "", "", ctxErr
 	}
+	var diverged *baseRefsDivergedError
+	if preferRemoteOnDivergence && errors.As(err, &diverged) {
+		m.logDivergedPRBase(diverged)
+		warning, detail := divergedPRBaseWarning(diverged)
+		return diverged.remoteRef, warning, detail, "", nil
+	}
 	reason := classifyBaseRefSelectionFailure(err)
 	fallback := strings.TrimSpace(fallbackBaseBranch)
 	if reason == gitFallbackReasonMissingRemoteRef && fallback != "" && fallback != baseBranch {
-		resolvedFallback, _, _, _, fallbackErr := m.resolveRefreshedBaseRefWithFallback(ctx, repoPath, fallback, "")
+		resolvedFallback, _, _, _, fallbackErr := m.resolveRefreshedBaseRefWithFallback(
+			ctx, repoPath, fallback, "", preferRemoteOnDivergence,
+		)
 		if fallbackErr == nil {
 			return resolvedFallback, "", "", fallback, nil
 		}
@@ -539,7 +547,9 @@ func (m *Manager) pullBaseBranchWithPolicy(
 		return m.resolveFetchedRemoteBase(ctx, repoPath, stepName, baseBranch, localBranch, required, onProgress)
 	}
 
-	resolved, resolveErr := m.resolveLocalBaseRef(ctx, repoPath, baseBranch, localBranch, stepName, onProgress, localBaseExists && !required)
+	resolved, resolveErr := m.resolveLocalBaseRef(
+		ctx, repoPath, baseBranch, localBranch, stepName, onProgress, localBaseExists && !required, required,
+	)
 	return resolved, "", resolveErr
 }
 
@@ -715,14 +725,20 @@ func (m *Manager) failRequiredSync(
 
 func (m *Manager) resolveLocalBaseRef(
 	ctx context.Context, repoPath, baseBranch, localBranch, stepName string,
-	onProgress SyncProgressCallback, localBaseExists bool,
+	onProgress SyncProgressCallback, localBaseExists, preferRemoteOnDivergence bool,
 ) (string, error) {
 	remoteRef := "origin/" + localBranch
 	if m.currentBranch(ctx, repoPath) == baseBranch {
-		return m.pullCurrentBranchOrFallback(ctx, repoPath, baseBranch, remoteRef, stepName, onProgress, localBaseExists)
+		return m.pullCurrentBranchOrFallback(
+			ctx, repoPath, baseBranch, remoteRef, stepName, onProgress, localBaseExists, preferRemoteOnDivergence,
+		)
 	}
 	resolved, err := m.selectContainingRef(ctx, repoPath, baseBranch, remoteRef)
 	if err != nil {
+		var diverged *baseRefsDivergedError
+		if preferRemoteOnDivergence && errors.As(err, &diverged) {
+			return m.completeDivergedPRBaseSync(ctx, stepName, baseBranch, onProgress, diverged)
+		}
 		if localBaseExists {
 			return m.completeSyncWithWarning(
 				ctx, stepName, baseBranch, "Base ref selection", classifyBaseRefSelectionFailure(err),
@@ -737,7 +753,7 @@ func (m *Manager) resolveLocalBaseRef(
 
 func (m *Manager) pullCurrentBranchOrFallback(
 	ctx context.Context, repoPath, baseBranch, remoteRef, stepName string,
-	onProgress SyncProgressCallback, localBaseExists bool,
+	onProgress SyncProgressCallback, localBaseExists, preferRemoteOnDivergence bool,
 ) (string, error) {
 	// Same Acquire-then-build-execCtx ordering as the fetch path.
 	pullResult := m.runRefreshGitWithLockRetry(
@@ -750,6 +766,10 @@ func (m *Manager) pullCurrentBranchOrFallback(
 			pullResult.runErr, pullResult.execCtxErr, pullResult.attempts,
 		)
 		resolved, selectErr := m.selectContainingRef(ctx, repoPath, baseBranch, remoteRef)
+		var diverged *baseRefsDivergedError
+		if preferRemoteOnDivergence && errors.As(selectErr, &diverged) {
+			return m.completeDivergedPRBaseSync(ctx, stepName, baseBranch, onProgress, diverged)
+		}
 		if selectErr != nil {
 			failureCause := pullRefreshFailureCause(pullResult, selectErr)
 			if !localBaseExists {
@@ -839,7 +859,58 @@ func (m *Manager) selectContainingRef(
 	if localContainsRemote {
 		return localRef, nil
 	}
-	return "", fmt.Errorf("base refs %q and %q diverged", localRef, remoteRef)
+	return "", &baseRefsDivergedError{localRef: localRef, remoteRef: remoteRef}
+}
+
+// baseRefsDivergedError reports a verified remote ref and an existing local
+// ref where neither contains the other.
+type baseRefsDivergedError struct {
+	localRef  string
+	remoteRef string
+}
+
+func (e *baseRefsDivergedError) Error() string {
+	return fmt.Sprintf("base refs %q and %q diverged", e.localRef, e.remoteRef)
+}
+
+// completeDivergedPRBaseSync selects the refreshed remote base for a
+// pull-request task. The PR target lives on the remote, so a diverged local
+// copy of that branch is stale for comparison purposes. No ref is changed.
+func (m *Manager) completeDivergedPRBaseSync(
+	ctx context.Context, stepName, baseBranch string, onProgress SyncProgressCallback, diverged *baseRefsDivergedError,
+) (string, error) {
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return "", m.failRequiredSync(stepName, baseBranch, onProgress, syncContextFailureReason(ctxErr), ctxErr)
+	}
+	m.logDivergedPRBase(diverged)
+	warning, detail := divergedPRBaseWarning(diverged)
+	m.reportSyncProgress(onProgress, SyncProgressEvent{
+		StepName:      stepName,
+		Status:        SyncProgressCompleted,
+		Output:        fmt.Sprintf("Base ref selection diverged_refs; using %s", diverged.remoteRef),
+		Warning:       warning,
+		WarningDetail: detail,
+	})
+	return diverged.remoteRef, nil
+}
+
+func (m *Manager) logDivergedPRBase(diverged *baseRefsDivergedError) {
+	m.logger.Warn("pull request base diverged from local branch; using refreshed remote base",
+		zap.String("local_ref", diverged.localRef),
+		zap.String("remote_ref", diverged.remoteRef),
+		zap.String("reason", "diverged_refs"))
+}
+
+func divergedPRBaseWarning(diverged *baseRefsDivergedError) (string, string) {
+	warning := fmt.Sprintf(
+		"Local branch %q has diverged from %q; using the refreshed remote base for this pull request.",
+		diverged.localRef, diverged.remoteRef,
+	)
+	detail := fmt.Sprintf(
+		"Kandev did not change Git refs. Update or delete the local %q branch to clear this warning.",
+		diverged.localRef,
+	)
+	return warning, detail
 }
 
 // syncFailureCause intentionally suppresses cmdErr because Git output can

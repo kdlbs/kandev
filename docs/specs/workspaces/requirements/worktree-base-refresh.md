@@ -227,6 +227,12 @@ base-selection criteria remain active. Delivery belongs to the
   preserve lock files and local content. It shall not remove an unknown lock,
   reset the checkout, force-update a ref, or restart a task automatically.
   Persistent or uncertain failures shall remain visible for deliberate recovery.
+- **AC-WORKSPACES-WORKTREE-BASE-REFRESH-001.35:** When a pull-request task's
+  base refresh succeeds and the local base branch has diverged from the
+  refreshed remote base, Kandev shall use the refreshed remote base, leave both
+  refs unchanged, and show a warning that names both refs. This overrides .5
+  for pull-request bases only; the divergence exclusion in .13 applies to
+  refresh failures, not to a verified successful refresh.
 
 ## Compatibility
 

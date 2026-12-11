@@ -707,7 +707,7 @@ func (m *Manager) resolveBaseRefWithFallback(ctx context.Context, req *CreateReq
 			baseRef = baselineRef
 		case req.RemoteSyncHandled:
 			baseRef, warning, detail, resolvedFallback, err = m.resolveRefreshedBaseRefWithFallback(
-				ctx, req.RepositoryPath, req.BaseBranch, fallbackCandidate,
+				ctx, req.RepositoryPath, req.BaseBranch, fallbackCandidate, req.PRNumber > 0,
 			)
 		case req.PullBeforeWorktree:
 			if req.PRNumber > 0 {
@@ -720,7 +720,7 @@ func (m *Manager) resolveBaseRefWithFallback(ctx context.Context, req *CreateReq
 		}
 	case req.RemoteSyncHandled:
 		baseRef, warning, detail, resolvedFallback, err = m.resolveRefreshedBaseRefWithFallback(
-			ctx, req.RepositoryPath, req.BaseBranch, fallbackCandidate,
+			ctx, req.RepositoryPath, req.BaseBranch, fallbackCandidate, req.PRNumber > 0,
 		)
 	case req.PullBeforeWorktree:
 		if req.PRNumber > 0 {
@@ -851,7 +851,7 @@ func (m *Manager) materializeQualifiedPRHead(ctx context.Context, req CreateRequ
 
 func (m *Manager) resolveFallbackRef(ctx context.Context, req *CreateRequest, fallback string, requiredRefresh bool) (string, error) {
 	if req.RemoteSyncHandled {
-		resolved, _, _, _, err := m.resolveRefreshedBaseRefWithFallback(ctx, req.RepositoryPath, fallback, "")
+		resolved, _, _, _, err := m.resolveRefreshedBaseRefWithFallback(ctx, req.RepositoryPath, fallback, "", req.PRNumber > 0)
 		return resolved, err
 	}
 	if req.PullBeforeWorktree {

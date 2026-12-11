@@ -227,7 +227,7 @@ exit 0
 	mgr.pullTimeout = 2 * time.Second
 
 	_, err := mgr.pullCurrentBranchOrFallback(
-		context.Background(), t.TempDir(), "main", "origin/main", "Sync base branch", nil, false,
+		context.Background(), t.TempDir(), "main", "origin/main", "Sync base branch", nil, false, false,
 	)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("error = %v, want context.DeadlineExceeded", err)
@@ -256,7 +256,7 @@ exit 0
 	mgr := newRecreateTestManager(t)
 
 	_, err := mgr.pullCurrentBranchOrFallback(
-		context.Background(), t.TempDir(), "main", "origin/main", "Sync base branch", nil, false,
+		context.Background(), t.TempDir(), "main", "origin/main", "Sync base branch", nil, false, false,
 	)
 	if err == nil {
 		t.Fatal("pullCurrentBranchOrFallback() error = nil, want a required failure")
