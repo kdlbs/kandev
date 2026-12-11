@@ -768,7 +768,7 @@ func (s *Service) listWorkspaces(ctx context.Context, reportAccessErrors bool) (
 
 // CreateWorkflow creates a new workflow
 func (s *Service) CreateWorkflow(ctx context.Context, req *CreateWorkflowRequest) (*models.Workflow, error) {
-	if err := s.AuthorizeWorkspaceScope(ctx, req.WorkspaceID, authz.ScopeRepositoryManage); err != nil {
+	if err := s.AuthorizeWorkspaceScope(ctx, req.WorkspaceID, authz.ScopeWorkspaceConfigure); err != nil {
 		return nil, err
 	}
 	workflow := &models.Workflow{

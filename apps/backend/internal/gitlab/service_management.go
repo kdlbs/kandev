@@ -22,6 +22,19 @@ func (s *Service) authorizeConfigManagement(ctx context.Context, workspaceID str
 	return s.teamManagement.Authorize(ctx, workspaceID, authority, requested)
 }
 
+func (s *Service) authorizeExistingConfigManagement(ctx context.Context, workspaceID string) error {
+	existing, err := s.store.GetConfigForWorkspace(ctx, workspaceID)
+	if err != nil {
+		return err
+	}
+	var authority *bool
+	if existing != nil {
+		authority = &existing.TeamManaged
+	}
+	_, err = s.teamManagement.AuthorizeExisting(ctx, workspaceID, authority)
+	return err
+}
+
 func (s *Service) authorizeAmbientConfig(ctx context.Context, workspaceID, authMethod string) error {
 	if authMethod != AuthMethodEnvironment && authMethod != AuthMethodGLab {
 		return nil

@@ -280,7 +280,7 @@ func (s *Service) DeleteConfigForWorkspace(ctx context.Context, workspaceID stri
 	if err != nil {
 		return err
 	}
-	if _, err := s.authorizeConfigManagement(ctx, workspaceID, nil); err != nil {
+	if err := s.authorizeExistingConfigManagement(ctx, workspaceID); err != nil {
 		return err
 	}
 	if err := s.store.DeleteConfigForWorkspace(ctx, workspaceID); err != nil {

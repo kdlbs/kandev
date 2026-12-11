@@ -544,6 +544,20 @@ func (s *Store) UpdateAuthHealthForWorkspace(ctx context.Context, workspaceID st
 	return s.updateAuthHealthForWorkspace(ctx, s.db, workspaceID, ok, errMsg, checkedAt)
 }
 
+// UpdateAuthHealthForWorkspaceSince drops probe results that started before a newer credential write.
+func (s *Store) UpdateAuthHealthForWorkspaceSince(ctx context.Context, workspaceID string, ok bool, errMsg string, startedAt, checkedAt time.Time) error {
+	workspaceID, err := s.resolveWorkspaceID(workspaceID)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, s.db.Rebind(`
+		UPDATE jira_configs
+		SET last_checked_at = ?, last_ok = CASE WHEN ? THEN 1 ELSE 0 END, last_error = ?
+		WHERE workspace_id = ? AND (last_checked_at IS NULL OR last_checked_at <= ?)`),
+		checkedAt, ok, errMsg, workspaceID, startedAt)
+	return err
+}
+
 func (s *Store) updateAuthHealthForWorkspace(ctx context.Context, exec sqlx.ExtContext, workspaceID string, ok bool, errMsg string, checkedAt time.Time) error {
 	workspaceID, err := s.resolveWorkspaceID(workspaceID)
 	if err != nil {

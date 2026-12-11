@@ -26,6 +26,19 @@ func (s *Service) authorizeConfigManagement(ctx context.Context, workspaceID str
 	return s.teamManagement.Authorize(ctx, workspaceID, authority, requested)
 }
 
+func (s *Service) authorizeExistingConfigManagement(ctx context.Context, workspaceID string) error {
+	existing, err := s.store.GetConfigForWorkspace(ctx, workspaceID)
+	if err != nil {
+		return err
+	}
+	var authority *bool
+	if existing != nil {
+		authority = &existing.TeamManaged
+	}
+	_, err = s.teamManagement.AuthorizeExisting(ctx, workspaceID, authority)
+	return err
+}
+
 // rejectOrphanCredential prevents a new connection from adopting a retained token after failed cleanup.
 func (s *Service) rejectOrphanCredential(ctx context.Context, workspaceID string, req *SetConfigRequest) error {
 	if req.Secret != "" || s.secrets == nil {

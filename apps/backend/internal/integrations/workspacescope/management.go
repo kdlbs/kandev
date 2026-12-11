@@ -69,6 +69,25 @@ func (m *Management) Authorize(ctx context.Context, workspaceID string, existing
 	return team, nil
 }
 
+// AuthorizeExisting requires stored resource authority before a destructive operation.
+// When the row is absent, only an owner can clean up an orphaned credential.
+func (m *Management) AuthorizeExisting(ctx context.Context, workspaceID string, existing *bool) (bool, error) {
+	if existing != nil {
+		return m.Authorize(ctx, workspaceID, existing, nil)
+	}
+	decision, err := m.decision(ctx, workspaceID)
+	if err != nil {
+		return false, err
+	}
+	if !decision.CanRead() {
+		return false, repoerrors.ErrWorkspaceNotFound
+	}
+	if !decision.Has(authz.ScopeSecretManage) {
+		return false, ErrManagementForbidden
+	}
+	return false, nil
+}
+
 func (m *Management) CanManage(ctx context.Context, workspaceID string, team bool) bool {
 	decision, err := m.decision(ctx, workspaceID)
 	return err == nil && authz.CanManageTeamResource(decision, team)

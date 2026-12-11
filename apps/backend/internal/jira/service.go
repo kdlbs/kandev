@@ -328,7 +328,7 @@ func (s *Service) DeleteConfigForWorkspace(ctx context.Context, workspaceID stri
 	}
 	s.oauthCommitMu.Lock()
 	defer s.oauthCommitMu.Unlock()
-	if _, err := s.authorizeConfigManagement(ctx, workspaceID, nil); err != nil {
+	if err := s.authorizeExistingConfigManagement(ctx, workspaceID); err != nil {
 		return err
 	}
 	if err := s.store.DeleteConfigForWorkspace(ctx, workspaceID); err != nil {
@@ -479,6 +479,7 @@ func (s *Service) RecordAuthHealthForWorkspace(ctx context.Context, workspaceID 
 		s.log.Warn("jira: resolve workspace for auth health failed", zap.Error(normalizeErr))
 		return
 	}
+	probeStartedAt := time.Now().UTC()
 	probeCtx, cancel := context.WithTimeout(ctx, authProbeTimeout)
 	defer cancel()
 	res, err := s.ProbeAuthForWorkspace(probeCtx, workspaceID)
@@ -496,7 +497,7 @@ func (s *Service) RecordAuthHealthForWorkspace(ctx context.Context, workspaceID 
 	// failed" until the next poll).
 	writeCtx, writeCancel := context.WithTimeout(context.Background(), authHealthWriteTimeout)
 	defer writeCancel()
-	if updateErr := s.store.UpdateAuthHealthForWorkspace(writeCtx, workspaceID, ok, errMsg, time.Now().UTC()); updateErr != nil {
+	if updateErr := s.store.UpdateAuthHealthForWorkspaceSince(writeCtx, workspaceID, ok, errMsg, probeStartedAt, time.Now().UTC()); updateErr != nil {
 		s.log.Warn("jira: update auth health failed", zap.Error(updateErr))
 	}
 	s.fireProbeHook()

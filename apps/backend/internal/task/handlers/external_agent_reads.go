@@ -308,7 +308,7 @@ func (h *TaskHandlers) appendExternalWorkspaceOperations(
 ) error {
 	operations.Read = append(operations.Read,
 		"getWorkspace", "listWorkflows", "getWorkflow", "listWorkflowSteps", "getWorkflowStep")
-	canCreateWorkflow, err := h.externalScopeAvailable(c, workspaceID, authz.ScopeRepositoryManage)
+	canCreateWorkflow, err := h.externalScopeAvailable(c, workspaceID, authz.ScopeWorkspaceConfigure)
 	if err != nil {
 		return err
 	}

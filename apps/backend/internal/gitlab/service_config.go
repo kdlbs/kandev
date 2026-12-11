@@ -753,7 +753,7 @@ func (s *Service) DeleteConfigForWorkspace(ctx context.Context, workspaceID stri
 	if store == nil {
 		return errors.New("gitlab store not configured")
 	}
-	if _, err := s.authorizeConfigManagement(ctx, workspaceID, nil); err != nil {
+	if err := s.authorizeExistingConfigManagement(ctx, workspaceID); err != nil {
 		return err
 	}
 	snapshot, err := snapshotWorkspaceConnection(ctx, store, secrets, workspaceID)
