@@ -69,7 +69,7 @@ const agentDeliveryRetentionOutputTypesSQL = `'message_chunk', 'reasoning', 'too
 const agentDeliveryRetentionControlTypesSQL = `'agent_capabilities', 'session_status', 'available_commands',
  'session_mode', 'session_models', 'session_info', 'context_window',
  'mcp_attachment', 'turn_started', 'foreground_idle',
- 'copilot_managed_plugins_warning', 'copilot_skill_budget_warning', 'session_notice'`
+ 'copilot_managed_plugins_warning', 'session_notice'`
 
 const agentDeliveryRetentionNonterminalTypesSQL = agentDeliveryRetentionOutputTypesSQL + ", " + agentDeliveryRetentionControlTypesSQL
 
@@ -77,7 +77,7 @@ const agentDeliveryRetentionCandidateSQL = `
 		WITH source AS MATERIALIZED (
 			SELECT i.stream_id, i.sequence, i.session_id, i.incarnation_id,
 				i.harness_generation, i.submission_id, i.event_type,
-				i.session_notice_key, i.copilot_skill_budget_warning_skipped,
+				i.session_notice_key,
 				i.terminal, i.received_at, i.projected_at, i.content_hash, i.hash_version,
 				i.payload_pruned_at, i.payload_bytes, LENGTH(i.payload) AS payload_length,
 				c.session_id AS cursor_session_id, c.incarnation_id AS cursor_incarnation_id,

@@ -11,12 +11,6 @@ type ACPTrace = {
   attempt?: string;
 };
 
-type SessionWarning = {
-  copilot_skill_budget_warning_at?: string;
-  copilot_skill_budget_warning_text?: string;
-  copilot_skill_budget_warning_revision?: number;
-};
-
 export type CopilotSkillBudgetFixture = {
   taskId: string;
   sessionId: string;
@@ -29,6 +23,11 @@ export const COPILOT_SKILL_BUDGET_FIRST_TEXT =
   "4 of 4 skills exceeded the 100-character skill prompt budget and were partially or completely redacted.";
 export const COPILOT_SKILL_BUDGET_LATER_TEXT =
   "3 of 4 skills exceeded the 450-character skill prompt budget and were partially or completely redacted.";
+
+async function getSkillBudgetNotice(apiClient: ApiClient, sessionId: string) {
+  const { session } = await apiClient.getTaskSession(sessionId);
+  return session.session_notices?.find((notice) => notice.condition === "skill_budget");
+}
 
 export async function seedCopilotSkillBudgetTask(
   apiClient: ApiClient,
@@ -125,21 +124,13 @@ export async function waitForCopilotSkillBudgetStartup(
     )
     .toBe(1);
   await expect
-    .poll(
-      async () => {
-        const { session } = await apiClient.getTaskSession(fixture.sessionId);
-        const warning = session as SessionWarning;
-        return {
-          at: warning.copilot_skill_budget_warning_at ? true : false,
-          text: warning.copilot_skill_budget_warning_text ?? "",
-          revision: warning.copilot_skill_budget_warning_revision ?? 0,
-        };
-      },
-      { timeout: 45_000, message: "Waiting for the startup warning to commit" },
-    )
+    .poll(() => getSkillBudgetNotice(apiClient, fixture.sessionId), {
+      timeout: 45_000,
+      message: "Waiting for the startup warning to commit",
+    })
     .toMatchObject({
-      at: true,
-      text: expect.stringContaining("100-character"),
+      first_at: expect.any(String),
+      description: expect.stringContaining("100-character"),
       revision: 0,
     });
 }
@@ -167,21 +158,13 @@ export async function waitForCopilotSkillBudgetDelivery(
     )
     .toEqual({ startup: 1, idle: 2 });
   await expect
-    .poll(
-      async () => {
-        const { session } = await apiClient.getTaskSession(fixture.sessionId);
-        const warning = session as SessionWarning;
-        return {
-          at: warning.copilot_skill_budget_warning_at ? true : false,
-          text: warning.copilot_skill_budget_warning_text ?? "",
-          revision: warning.copilot_skill_budget_warning_revision ?? 0,
-        };
-      },
-      { timeout: 60_000, message: "Waiting for the committed Copilot skill budget snapshot" },
-    )
+    .poll(() => getSkillBudgetNotice(apiClient, fixture.sessionId), {
+      timeout: 60_000,
+      message: "Waiting for the committed Copilot skill budget snapshot",
+    })
     .toMatchObject({
-      at: true,
-      text: expect.stringContaining("450-character"),
+      first_at: expect.any(String),
+      description: expect.stringContaining("450-character"),
       revision: 1,
     });
 }

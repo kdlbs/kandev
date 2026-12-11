@@ -50,12 +50,6 @@ type copilotManagedPluginsWarningProjector interface {
 	ProjectCopilotManagedPluginsWarningEvent(ctx context.Context, event *models.AgentDeliveryEvent, effect *models.AgentDeliveryEffect) (models.CopilotManagedPluginsWarningProjection, error)
 }
 
-// copilotSkillBudgetWarningProjector is implemented by the backend repository
-// that can commit the versioned warning session value with its inbox cursor.
-type copilotSkillBudgetWarningProjector interface {
-	ProjectCopilotSkillBudgetWarningEvent(ctx context.Context, event *models.AgentDeliveryEvent, effect *models.AgentDeliveryEffect) (models.CopilotSkillBudgetWarningProjection, error)
-}
-
 type agentDeliveryAcknowledger interface {
 	AcknowledgeDelivery(ctx context.Context, streamID string, sequence uint64) error
 }
@@ -459,26 +453,6 @@ func (sm *StreamManager) projectCopilotManagedPluginsWarningEventWithEffect(
 	}
 	if projector, ok := repository.(copilotManagedPluginsWarningProjector); ok {
 		return projector.ProjectCopilotManagedPluginsWarningEvent(ctx, deliveryEvent, effect)
-	}
-	_, err := sm.projectDurableAgentDeliveryEventWithEffect(ctx, deliveryEvent, repository, effect)
-	return projection, err
-}
-
-// projectCopilotSkillBudgetWarningEventWithEffect keeps the committed session
-// snapshot when the repository supports it and otherwise falls back to the
-// generic projection without inventing a publication.
-func (sm *StreamManager) projectCopilotSkillBudgetWarningEventWithEffect(
-	ctx context.Context,
-	deliveryEvent *models.AgentDeliveryEvent,
-	repository AgentDeliveryRepository,
-	effect *models.AgentDeliveryEffect,
-) (models.CopilotSkillBudgetWarningProjection, error) {
-	var projection models.CopilotSkillBudgetWarningProjection
-	if deliveryEvent == nil || deliveryEvent.StreamID == "" || deliveryEvent.Sequence == 0 {
-		return projection, nil
-	}
-	if projector, ok := repository.(copilotSkillBudgetWarningProjector); ok {
-		return projector.ProjectCopilotSkillBudgetWarningEvent(ctx, deliveryEvent, effect)
 	}
 	_, err := sm.projectDurableAgentDeliveryEventWithEffect(ctx, deliveryEvent, repository, effect)
 	return projection, err

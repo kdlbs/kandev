@@ -26,7 +26,7 @@ func newCopilotSkillBudgetTestAdapter(t *testing.T, enabled bool) *Adapter {
 		AgentID:                    copilotAgentID,
 		WorkDir:                    t.TempDir(),
 		CopilotNativeSessionEvents: true,
-		CopilotSkillBudgetWarnings: enabled,
+		SessionNotices:             enabled,
 	}, log)
 	t.Cleanup(func() { _ = a.Close() })
 	a.mu.Lock()
@@ -75,7 +75,7 @@ func skillBudgetEcho(message string) acpsdk.SessionUpdate {
 func warningEvents(events []AgentEvent) []AgentEvent {
 	var warnings []AgentEvent
 	for _, event := range events {
-		if event.Type == streams.EventTypeCopilotSkillBudgetWarning {
+		if event.Type == streams.EventTypeSessionNotice && event.SessionNotice != nil && event.SessionNotice.Condition == streams.SessionNoticeSkillBudget {
 			warnings = append(warnings, event)
 		}
 	}
@@ -112,10 +112,10 @@ func TestCopilotSkillBudgetWarningBypassesAssistantOutput(t *testing.T) {
 		t.Fatal("binding barrier failed")
 	}
 	startup := drainEvents(a)
-	if len(startup) != 1 || startup[0].Type != streams.EventTypeCopilotSkillBudgetWarning {
+	if len(startup) != 1 || startup[0].Type != streams.EventTypeSessionNotice {
 		t.Fatalf("startup events = %+v, want one typed warning", startup)
 	}
-	if got := warningEvents(startup)[0].Data[streams.AgentEventDataCopilotSkillBudgetWarningText]; got != testSkillBudgetMessage {
+	if got := warningEvents(startup)[0].SessionNotice.Description; got != testSkillBudgetMessage {
 		t.Fatalf("startup warning text = %#v", got)
 	}
 
@@ -324,7 +324,7 @@ func TestCopilotSkillBudgetWarningPairBoundaries(t *testing.T) {
 	})
 }
 
-func TestCopilotSkillBudgetWarningPreservesProviderWhitespace(t *testing.T) {
+func TestCopilotSkillBudgetWarningMatchesEchoWithProviderWhitespace(t *testing.T) {
 	const spacedMessage = "  4 of 4 skills exceeded the 100-character budget.  "
 	t.Run("exact echo matches the original text", func(t *testing.T) {
 		a := newCopilotSkillBudgetTestAdapter(t, true)
@@ -341,7 +341,7 @@ func TestCopilotSkillBudgetWarningPreservesProviderWhitespace(t *testing.T) {
 		if len(warningEvents(events)) != 1 || len(messageChunkEvents(events)) != 0 {
 			t.Fatalf("exact echo events = %+v, want one warning and no chunk", events)
 		}
-		if got := warningEvents(events)[0].Data[streams.AgentEventDataCopilotSkillBudgetWarningText]; got != spacedMessage {
+		if got := warningEvents(events)[0].SessionNotice.Description; got != strings.TrimSpace(spacedMessage) {
 			t.Fatalf("warning text = %#v, want the original provider text", got)
 		}
 	})

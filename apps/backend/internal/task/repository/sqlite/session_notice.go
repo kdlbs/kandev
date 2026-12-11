@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/jmoiron/sqlx"
@@ -16,9 +15,9 @@ import (
 )
 
 const (
-	sessionNoticeColumns         = "notice_key, agent_type, condition, severity, title, description, first_at, revision"
-	sessionNoticeSkippedKey      = "skipped"
-	copilotNoticeConditionPrefix = "condition:" + streams.SessionNoticeCopilotAgent + ":"
+	sessionNoticeColumns           = "notice_key, agent_type, condition, severity, title, description, first_at, revision"
+	sessionNoticeSkippedKey        = "skipped"
+	copilotManagedPluginsNoticeKey = "condition:" + streams.SessionNoticeCopilotAgent + ":" + streams.SessionNoticeManagedPlugins
 )
 
 func (r *Repository) initSessionNoticeSchema() error {
@@ -42,19 +41,10 @@ func (r *Repository) initSessionNoticeSchema() error {
 	}
 	return r.migrate.Apply("task_session_notices.backfill_copilot", `
 		INSERT INTO task_session_notices(session_id, `+sessionNoticeColumns+`)
-		SELECT id, '`+copilotNoticeConditionPrefix+streams.SessionNoticeManagedPlugins+`',
+		SELECT id, '`+copilotManagedPluginsNoticeKey+`',
 		       '`+streams.SessionNoticeCopilotAgent+`', '`+streams.SessionNoticeManagedPlugins+`',
 		       'warning', '', '', copilot_managed_plugins_warning_at, 0
 		FROM task_sessions WHERE copilot_managed_plugins_warning_at IS NOT NULL
-		ON CONFLICT (session_id, notice_key) DO NOTHING;
-		INSERT INTO task_session_notices(session_id, `+sessionNoticeColumns+`)
-		SELECT id, '`+copilotNoticeConditionPrefix+streams.SessionNoticeSkillBudget+`',
-		       '`+streams.SessionNoticeCopilotAgent+`', '`+streams.SessionNoticeSkillBudget+`',
-		       'warning', '', copilot_skill_budget_warning_text, copilot_skill_budget_warning_at,
-		       copilot_skill_budget_warning_revision
-		FROM task_sessions
-		WHERE copilot_skill_budget_warning_at IS NOT NULL
-		  AND COALESCE(copilot_skill_budget_warning_text, '') <> ''
 		ON CONFLICT (session_id, notice_key) DO NOTHING
 	`)
 }
@@ -67,6 +57,29 @@ func (r *Repository) ListTaskSessionNotices(ctx context.Context, sessionID strin
 	return notices, err
 }
 
+func (r *Repository) ListTaskSessionNoticesBySession(ctx context.Context, sessionIDs []string) (map[string][]models.SessionNotice, error) {
+	if len(sessionIDs) == 0 {
+		return nil, nil
+	}
+	query, args, err := sqlx.In(`SELECT session_id, `+sessionNoticeColumns+` FROM task_session_notices
+		WHERE session_id IN (?) ORDER BY session_id, first_at, notice_key`, sessionIDs)
+	if err != nil {
+		return nil, err
+	}
+	var rows []struct {
+		SessionID string `db:"session_id"`
+		models.SessionNotice
+	}
+	if err := r.ro.SelectContext(ctx, &rows, r.ro.Rebind(query), args...); err != nil {
+		return nil, err
+	}
+	notices := make(map[string][]models.SessionNotice)
+	for _, row := range rows {
+		notices[row.SessionID] = append(notices[row.SessionID], row.SessionNotice)
+	}
+	return notices, nil
+}
+
 func readDeliverySessionNotice(stored models.AgentDeliveryEvent) (streams.SessionNotice, error) {
 	if stored.EventType == streams.EventTypeCopilotManagedPluginsWarning {
 		return streams.SessionNotice{
@@ -76,13 +89,6 @@ func readDeliverySessionNotice(stored models.AgentDeliveryEvent) (streams.Sessio
 	var event streams.AgentEvent
 	if err := json.Unmarshal(stored.Payload, &event); err != nil {
 		return streams.SessionNotice{}, fmt.Errorf("decode session notice: %w", err)
-	}
-	if stored.EventType == streams.EventTypeCopilotSkillBudgetWarning {
-		text, _ := event.Data[streams.AgentEventDataCopilotSkillBudgetWarningText].(string)
-		return streams.SessionNotice{
-			AgentType: streams.SessionNoticeCopilotAgent, Condition: streams.SessionNoticeSkillBudget,
-			Description: text,
-		}, nil
 	}
 	if event.SessionNotice == nil {
 		return streams.SessionNotice{}, nil
@@ -126,9 +132,9 @@ func (r *Repository) projectSessionNoticeTx(
 
 func sessionNoticeKey(notice streams.SessionNotice, streamID string, sequence int64) string {
 	if notice.Condition != "" {
-		return copilotNoticeConditionPrefix + notice.Condition
+		return "condition:" + notice.AgentType + ":" + notice.Condition
 	}
-	return "receipt:" + streamID + ":" + strconv.FormatInt(sequence, 10)
+	return fmt.Sprintf("receipt:%s:%019d", streamID, sequence)
 }
 
 func (r *Repository) putSessionNoticeTx(
@@ -160,48 +166,30 @@ func (r *Repository) putSessionNoticeTx(
 		return projection, err
 	}
 	projection.Changed = true
-	return projection, r.mirrorLegacyCopilotNoticeTx(ctx, tx, sessionID, projection.Notice)
-}
-
-// The legacy session fields remain readable during mixed-version upgrades.
-// Only the common projector writes new values.
-func (r *Repository) mirrorLegacyCopilotNoticeTx(
-	ctx context.Context,
-	tx *sqlx.Tx,
-	sessionID string,
-	notice models.SessionNotice,
-) error {
-	switch notice.Condition {
-	case streams.SessionNoticeManagedPlugins:
-		_, err := tx.ExecContext(ctx, r.db.Rebind(`
+	if notice.Condition == streams.SessionNoticeManagedPlugins {
+		_, err = tx.ExecContext(ctx, r.db.Rebind(`
 			UPDATE task_sessions SET copilot_managed_plugins_warning_at = ? WHERE id = ?`),
-			notice.FirstAt, sessionID)
-		return err
-	case streams.SessionNoticeSkillBudget:
-		_, err := tx.ExecContext(ctx, r.db.Rebind(`
-			UPDATE task_sessions SET copilot_skill_budget_warning_at = ?,
-			    copilot_skill_budget_warning_text = ?, copilot_skill_budget_warning_revision = ?
-			WHERE id = ?`), notice.FirstAt, notice.Description, notice.Revision, sessionID)
-		return err
-	default:
-		return nil
+			projection.Notice.FirstAt, sessionID)
 	}
+	return projection, err
 }
 
-func (r *Repository) recordLegacyCopilotNotice(
+func (r *Repository) recordLegacyManagedPluginsNotice(
 	ctx context.Context,
-	sessionID, condition, description string,
+	sessionID string,
 	at time.Time,
 ) (models.SessionNoticeProjection, error) {
 	var result models.SessionNoticeProjection
 	if sessionID == "" {
 		return result, fmt.Errorf("%w: empty session id", models.ErrTaskSessionNotFound)
 	}
-	notice, valid := streams.NormalizeSessionNotice(streams.SessionNotice{
-		AgentType: streams.SessionNoticeCopilotAgent, Condition: condition, Description: description,
-	})
-	if !valid || at.IsZero() {
-		return result, fmt.Errorf("invalid session notice or receipt time")
+	if at.IsZero() {
+		return result, fmt.Errorf("invalid session notice receipt time")
+	}
+	notice := streams.SessionNotice{
+		AgentType: streams.SessionNoticeCopilotAgent,
+		Condition: streams.SessionNoticeManagedPlugins,
+		Severity:  streams.SessionNoticeWarning,
 	}
 	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
@@ -218,7 +206,7 @@ func (r *Repository) recordLegacyCopilotNotice(
 		}
 		return result, err
 	}
-	result, err = r.putSessionNoticeTx(ctx, tx, sessionID, sessionNoticeKey(notice, "", 0), notice, at)
+	result, err = r.putSessionNoticeTx(ctx, tx, sessionID, copilotManagedPluginsNoticeKey, notice, at)
 	if err != nil {
 		return models.SessionNoticeProjection{}, err
 	}

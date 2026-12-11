@@ -33,7 +33,7 @@ func TestCopilotSkillBudgetWarningProjection(t *testing.T) {
 			if inserted, err := repo.ReceiveAgentDeliveryEvent(ctx, first, 1); err != nil || !inserted {
 				t.Fatalf("receive first warning = %t, %v", inserted, err)
 			}
-			projection, err := repo.ProjectCopilotSkillBudgetWarningEvent(
+			projection, err := repo.ProjectSessionNoticeEvent(
 				ctx, first, copilotManagedPluginsDeliveryEffect(first),
 			)
 			if err != nil {
@@ -47,7 +47,7 @@ func TestCopilotSkillBudgetWarningProjection(t *testing.T) {
 			if _, err := repo.ReceiveAgentDeliveryEvent(ctx, second, 2); err != nil {
 				t.Fatalf("receive repeat warning: %v", err)
 			}
-			projection, err = repo.ProjectCopilotSkillBudgetWarningEvent(
+			projection, err = repo.ProjectSessionNoticeEvent(
 				ctx, second, copilotManagedPluginsDeliveryEffect(second),
 			)
 			if err != nil {
@@ -71,7 +71,7 @@ func TestCopilotSkillBudgetWarningProjection(t *testing.T) {
 			if _, err := repo.ReceiveAgentDeliveryEvent(ctx, third, 3); err != nil {
 				t.Fatalf("receive changed warning: %v", err)
 			}
-			projection, err = repo.ProjectCopilotSkillBudgetWarningEvent(
+			projection, err = repo.ProjectSessionNoticeEvent(
 				ctx, third, copilotManagedPluginsDeliveryEffect(third),
 			)
 			if err != nil {
@@ -80,22 +80,11 @@ func TestCopilotSkillBudgetWarningProjection(t *testing.T) {
 			assertSkillBudgetProjection(t, projection, true, firstReceivedAt, copilotSkillBudgetLaterText, 1)
 			assertSkillBudgetSession(t, repo, firstReceivedAt, copilotSkillBudgetLaterText, 1)
 
-			// A legacy delivery of the same details is idempotent.
-			legacy, err := repo.RecordTaskSessionCopilotSkillBudgetWarning(
-				ctx, copilotSkillBudgetSessionID, firstReceivedAt.Add(-time.Hour), copilotSkillBudgetLaterText,
-			)
-			if err != nil {
-				t.Fatalf("record legacy warning: %v", err)
-			}
-			if legacy.Changed || legacy.Revision != 1 || !legacy.CommittedAt.Equal(firstReceivedAt) {
-				t.Fatalf("legacy warning = %+v, want retained value", legacy)
-			}
-
 			// Replaying the retained event keeps the committed snapshot.
 			if _, err := repo.ReceiveAgentDeliveryEvent(ctx, first, 1); err != nil {
 				t.Fatalf("replay first warning receipt: %v", err)
 			}
-			projection, err = repo.ProjectCopilotSkillBudgetWarningEvent(
+			projection, err = repo.ProjectSessionNoticeEvent(
 				ctx, first, copilotManagedPluginsDeliveryEffect(first),
 			)
 			if err != nil {
@@ -119,15 +108,15 @@ func TestCopilotSkillBudgetWarningProjection(t *testing.T) {
 
 func assertSkillBudgetProjection(
 	t *testing.T,
-	projection models.CopilotSkillBudgetWarningProjection,
+	projection models.SessionNoticeProjection,
 	changed bool,
 	at time.Time,
 	text string,
 	revision int64,
 ) {
 	t.Helper()
-	if projection.Changed != changed || !projection.CommittedAt.Equal(at) ||
-		projection.Text != text || projection.Revision != revision {
+	if projection.Changed != changed || !projection.Notice.FirstAt.Equal(at) ||
+		projection.Notice.Description != text || projection.Notice.Revision != revision {
 		t.Fatalf("projection = %+v, want changed=%t at=%v text=%q revision=%d",
 			projection, changed, at, text, revision)
 	}
@@ -141,17 +130,7 @@ func assertSkillBudgetSession(
 	revision int64,
 ) {
 	t.Helper()
-	session, err := repo.GetTaskSession(context.Background(), copilotSkillBudgetSessionID)
-	if err != nil {
-		t.Fatalf("read warning session: %v", err)
-	}
-	if session.CopilotSkillBudgetWarningAt == nil || !session.CopilotSkillBudgetWarningAt.Equal(at) ||
-		session.CopilotSkillBudgetWarningText != text ||
-		session.CopilotSkillBudgetWarningRevision != revision {
-		t.Fatalf("session warning = (%v, %q, %d), want (%v, %q, %d)",
-			session.CopilotSkillBudgetWarningAt, session.CopilotSkillBudgetWarningText,
-			session.CopilotSkillBudgetWarningRevision, at, text, revision)
-	}
+	assertOwnedSkillBudgetSession(t, repo, copilotSkillBudgetSessionID, at, text, revision)
 }
 
 func seedCopilotSkillBudgetSession(t *testing.T, repo *Repository) {
@@ -179,22 +158,14 @@ func copilotSkillBudgetDeliveryEvent(
 	text string,
 ) *models.AgentDeliveryEvent {
 	t.Helper()
-	payload, err := json.Marshal(streams.AgentEvent{
-		Type: streams.EventTypeCopilotSkillBudgetWarning,
-		Data: map[string]any{
-			streams.AgentEventDataCopilotSkillBudgetWarningText: text,
-		},
-	})
-	if err != nil {
-		t.Fatalf("encode warning delivery event: %v", err)
-	}
+	payload := skillBudgetNoticePayload(t, text)
 	return &models.AgentDeliveryEvent{
 		SessionID:         copilotSkillBudgetSessionID,
 		IncarnationID:     "copilot-skill-budget-incarnation",
 		HarnessGeneration: 1,
 		StreamID:          "copilot-skill-budget-stream",
 		Sequence:          sequence,
-		EventType:         streams.EventTypeCopilotSkillBudgetWarning,
+		EventType:         streams.EventTypeSessionNotice,
 		Payload:           payload,
 		ReceivedAt:        receivedAt,
 	}
@@ -216,17 +187,17 @@ func TestCopilotSkillBudgetWarningProjectionRollbackRetries(t *testing.T) {
 		}
 		return errors.New("injected warning projection failure")
 	}
-	if _, err := repo.ProjectCopilotSkillBudgetWarningEvent(
+	if _, err := repo.ProjectSessionNoticeEvent(
 		ctx, event, copilotManagedPluginsDeliveryEffect(event),
 	); err == nil {
 		t.Fatal("injected projection failure unexpectedly committed")
 	}
-	session, err := repo.GetTaskSession(ctx, copilotSkillBudgetSessionID)
+	notices, err := repo.ListTaskSessionNotices(ctx, copilotSkillBudgetSessionID)
 	if err != nil {
 		t.Fatalf("read session after rollback: %v", err)
 	}
-	if session.CopilotSkillBudgetWarningAt != nil || session.CopilotSkillBudgetWarningText != "" {
-		t.Fatalf("rollback retained warning value: %+v", session)
+	if len(notices) != 0 {
+		t.Fatalf("rollback retained warning value: %+v", notices)
 	}
 	cursor, err := repo.GetAgentDeliveryCursor(ctx, event.StreamID)
 	if err != nil {
@@ -237,7 +208,7 @@ func TestCopilotSkillBudgetWarningProjectionRollbackRetries(t *testing.T) {
 	}
 
 	repo.agentDeliveryWarningProjectionFailpoint = nil
-	projection, err := repo.ProjectCopilotSkillBudgetWarningEvent(
+	projection, err := repo.ProjectSessionNoticeEvent(
 		ctx, event, copilotManagedPluginsDeliveryEffect(event),
 	)
 	if err != nil {
@@ -252,4 +223,21 @@ func TestCopilotSkillBudgetWarningProjectionRollbackRetries(t *testing.T) {
 	if cursor.ProjectedSequence != 1 {
 		t.Fatalf("retry cursor projected sequence = %d, want 1", cursor.ProjectedSequence)
 	}
+}
+
+func skillBudgetNoticePayload(t *testing.T, text string) []byte {
+	t.Helper()
+	payload, err := json.Marshal(streams.AgentEvent{
+		Type: streams.EventTypeSessionNotice,
+		SessionNotice: &streams.SessionNotice{
+			AgentType:   streams.SessionNoticeCopilotAgent,
+			Condition:   streams.SessionNoticeSkillBudget,
+			Severity:    streams.SessionNoticeWarning,
+			Description: text,
+		},
+	})
+	if err != nil {
+		t.Fatalf("encode warning delivery event: %v", err)
+	}
+	return payload
 }

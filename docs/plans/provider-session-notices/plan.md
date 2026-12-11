@@ -33,7 +33,7 @@ cursor. This revision uses the atomic session projection established by the
 - One session notice event, projection, authorized detail view, and transcript renderer.
 - Structured advisory events from Copilot, Codex, Claude, and compatible ACP agents.
 - The verified Copilot managed-plugin fallback and exact skill-budget echo pair.
-- Upgrade and replay of previous Copilot warning data on SQLite and PostgreSQL.
+- Upgrade and replay of released Copilot managed-plugin data on SQLite and PostgreSQL.
 - Desktop and phone coverage for the same transcript outcomes.
 
 ### Out of scope
@@ -48,12 +48,11 @@ cursor. This revision uses the atomic session projection established by the
 
 1. Reuse the ACP FIFO, agentctl journal, and backend session projection locks.
    Introduce `streams.SessionNotice`, `task_session_notices`, and the committed
-   `session.notice_changed` snapshot. Map old and new Copilot event tags to
-   one key per recognized condition. Backfill existing timestamps and
-   skill-budget details.
-2. Read notices in the authorized session detail view. Use the existing
-   WebSocket subscription, conditional detail reconciliation, and
-   `StatusMessage` presentation. Reuse the transcript position and unread
+   `session.notice_changed` snapshot. Give each recognized condition its own
+   key. Backfill the existing managed-plugin timestamp and map its event tag.
+2. Read notices in authorized session detail, task boot, and quick-chat views.
+   Use the existing WebSocket subscription, conditional detail reconciliation,
+   and `StatusMessage` presentation. Reuse the transcript position and unread
    divider rules from the Copilot fix.
 3. Advertise the standard capability on journaled interactive ACP launches
    with the projector. Admit Codex app-server warnings with an explicit
@@ -76,9 +75,9 @@ replacement through its own writers.
 | Codex ACP and other ACP agents | [Codex ACP notice support](https://github.com/agentclientprotocol/codex-acp/blob/main/readme-dev.md) and the [ACP notice schema](https://agentclientprotocol.com/protocol/v1/prompt-turn#session-notices) | Same standard ACP conversion and receipt identity | Provider's existing capability fallback |
 | Codex app server | [Native `warning` notification](https://developers.openai.com/codex/app-server/#warning-events) with the bound root `threadId` | Same occurrence path | Process-scoped warnings stay with their provider |
 
-For version compatibility, a new helper uses the shared event when the backend
-offers the notice capability. A helper that only knows the previous Copilot
-opt-in uses its existing event tags. New backends project both versions.
+For version compatibility, the helper uses the shared event when the backend
+offers the notice capability. Older helpers can still emit the released
+managed-plugin event. The backend projects that event to the shared row.
 
 ## ASCII UI preview
 
@@ -125,10 +124,9 @@ serves both viewports.
   tests/chat/session-notice.spec.ts tests/chat/mobile-session-notice.spec.ts)
 ```
 
-After the final ACP edit, `make -C apps/backend build-dev
-build-e2e-delivery-fixture build-e2e-send-now-fixture` refreshed the backend
-artifacts. The managed command with `--no-build` reused the web build and
-plugin fixture. All six cases passed with retries disabled.
+All six cases passed with retries disabled on a fresh managed build. The
+standard notice cases also checked the committed notices in the initial boot
+payload on reload.
 
 ## Work orders
 

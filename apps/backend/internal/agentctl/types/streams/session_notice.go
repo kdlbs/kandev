@@ -28,7 +28,7 @@ type SessionNotice struct {
 
 func IsSessionNoticeEvent(eventType string) bool {
 	switch eventType {
-	case EventTypeSessionNotice, EventTypeCopilotSkillBudgetWarning, EventTypeCopilotManagedPluginsWarning:
+	case EventTypeSessionNotice, EventTypeCopilotManagedPluginsWarning:
 		return true
 	default:
 		return false

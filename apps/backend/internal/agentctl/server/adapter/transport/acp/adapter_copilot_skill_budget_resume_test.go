@@ -9,7 +9,6 @@ import (
 
 	acpsdk "github.com/coder/acp-go-sdk"
 	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/common/logger"
 )
 
@@ -23,7 +22,7 @@ func newCopilotRestoreTestAdapter(t *testing.T) (*Adapter, *sessionRequestCaptur
 		AgentID:                    copilotAgentID,
 		WorkDir:                    t.TempDir(),
 		CopilotNativeSessionEvents: true,
-		CopilotSkillBudgetWarnings: true,
+		SessionNotices:             true,
 	}, log)
 	t.Cleanup(func() { _ = adapter.Close() })
 	clientToAgentReader, clientToAgentWriter := io.Pipe()
@@ -67,7 +66,7 @@ func TestCopilotSkillBudgetWarningSurvivesResumeBeforeResponse(t *testing.T) {
 	if len(warnings) != 1 {
 		t.Fatalf("resume warning events = %+v, want one", events)
 	}
-	if got := warnings[0].Data[streams.AgentEventDataCopilotSkillBudgetWarningText]; got != testSkillBudgetMessage {
+	if got := warnings[0].SessionNotice.Description; got != testSkillBudgetMessage {
 		t.Fatalf("resume warning text = %#v", got)
 	}
 	if len(messageChunkEvents(events)) != 0 {
@@ -95,7 +94,7 @@ func TestCopilotSkillBudgetWarningSurvivesResumeFallbackToReplay(t *testing.T) {
 	if len(warnings) != 1 {
 		t.Fatalf("fallback warning events = %+v, want one live warning", events)
 	}
-	if got := warnings[0].Data[streams.AgentEventDataCopilotSkillBudgetWarningText]; got != testSkillBudgetMessage {
+	if got := warnings[0].SessionNotice.Description; got != testSkillBudgetMessage {
 		t.Fatalf("fallback warning text = %#v, want the live value", got)
 	}
 	if len(messageChunkEvents(events)) != 0 {
@@ -187,7 +186,7 @@ func TestCopilotSkillBudgetWarningDrainsResumeBeforeReplaySuppression(t *testing
 	if len(warnings) != 1 {
 		t.Fatalf("drained fallback warnings = %+v, want one live warning", events)
 	}
-	if got := warnings[0].Data[streams.AgentEventDataCopilotSkillBudgetWarningText]; got != testSkillBudgetMessage {
+	if got := warnings[0].SessionNotice.Description; got != testSkillBudgetMessage {
 		t.Fatalf("drained fallback text = %#v, want the live value", got)
 	}
 	if len(messageChunkEvents(events)) != 0 {

@@ -11,6 +11,7 @@ requirements:
   - REQ-AGENTS-ACP-SESSION-EVENTS-009
 acceptance_criteria:
   - AC-AGENTS-ACP-SESSION-EVENTS-003.1
+  - AC-AGENTS-ACP-SESSION-EVENTS-003.2
   - AC-AGENTS-ACP-SESSION-EVENTS-003.3
   - AC-AGENTS-ACP-SESSION-EVENTS-003.5
   - AC-AGENTS-ACP-SESSION-EVENTS-003.6
@@ -43,10 +44,11 @@ to verify it.
 - Normalize other eligible Copilot display warnings to receipt-keyed occurrences.
   Exercise a documented category such as `mcp`, and cover rejection of a
   request-linked or action-bearing event from the advisory path.
-- Commit session notice rows and receipts together. Backfill the existing
-  warning values, project legacy event tags, and prove retention and rollback
-  with both database engines.
-- Publish committed rows through session detail and its subscription. Render
+- Commit session notice rows and receipts together. Backfill and replay the
+  released managed-plugin warning. Prove retention and rollback with both
+  database engines.
+- Publish committed rows through session detail and its subscription. Load
+  the rows in task boot state and quick-chat snapshots. Render
   both conditions using one row type and merge higher revisions by row key.
 
 ## Out of scope
@@ -85,14 +87,17 @@ PostgreSQL database identified by `KANDEV_TEST_POSTGRES_DSN`.
 
 ```bash
 (cd apps/backend && go test -trimpath -tags fts5 -race -count=1 \
-  -run 'SessionNotice|Copilot(SkillBudget|ManagedPlugins)' \
+  -run 'SessionNotice|Copilot(SkillBudget|ManagedPlugins)|ClientCapabilities|HTTPListQuickChatSessions|ListQuickChatSessions|BootRouteDataTaskDetailIncludesTaskPageData' \
   ./internal/task/repository/sqlite ./internal/agent/runtime/lifecycle \
-  ./internal/agentctl/server/adapter/transport/acp ./internal/agentctl/server/process \
-  ./internal/task/handlers ./internal/orchestrator ./internal/gateway/websocket ./cmd/mock-agent)
+  ./internal/agentctl/server/adapter/transport/acp \
+  ./internal/agentctl/server/adapter/transport/codexappserver ./internal/agentctl/server/process \
+  ./internal/task/handlers ./internal/task/service ./internal/gateway/websocket \
+  ./internal/backendapp ./cmd/mock-agent)
 (cd apps/backend && go run -trimpath ./cmd/sqlguard ./internal)
 (cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/persistence/storeconformance)
 (cd apps/web && pnpm exec vitest run lib/ws/handlers/session-notice.test.ts \
   hooks/domains/session/session-state-reconciler.test.ts hooks/use-processed-messages.test.ts \
+  hooks/use-processed-messages-skill-budget.test.ts \
   lib/session-unread-divider.test.ts components/task/chat/messages/status-message.test.tsx \
   lib/ws/handlers/git-status-commits.test.ts)
 pnpm --dir apps/web run typecheck
@@ -128,11 +133,13 @@ Exercise startup and idle paths and check the same row after reload.
 
 - The new repository test first failed on the missing projection table.
   The structured Copilot `mcp` test first failed because the adapter dropped it.
-- The focused Go race command in Verification passed all eight packages with
-  `KANDEV_TEST_POSTGRES_DSN` set. SQL guard passed. The full `storeconformance`
-  package passed on SQLite and PostgreSQL.
-- The Vitest command passed 129 tests in six files. Type checking, i18n checks
-  and parity, changed-file Oxlint, and Prettier checks passed.
+- The review tests reproduced a notice trapped after a mismatched ACP resume,
+  a warning icon for unknown severity, and inconsistent order on hydration.
+- The focused Go race command passed ten packages with
+  `KANDEV_TEST_POSTGRES_DSN` set. SQL guard and the full SQLite and PostgreSQL
+  `storeconformance` suite passed.
+- The Vitest command passed 135 tests in seven files. Type checking, i18n
+  checks and parity, changed-file Oxlint, and Prettier checks passed.
 - The four Copilot cases in the [managed browser check](plan.md#browser-verification)
   passed. The cases cover skill budget and managed plugins on desktop and phone.
 - `bash scripts/lint-go-changed` on the changed Go files and `git diff --check`

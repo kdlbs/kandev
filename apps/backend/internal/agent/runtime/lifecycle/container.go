@@ -46,8 +46,6 @@ const (
 type ContainerConfig struct {
 	// CopilotNativeSessionEvents is the manager-resolved native-event opt-in.
 	CopilotNativeSessionEvents bool
-	// CopilotSkillBudgetWarnings adds the provider warning event to it.
-	CopilotSkillBudgetWarnings bool
 	SessionNotices             bool
 	// ProviderGatewayAuth authenticates the ACP agent against an
 	// OpenAI-compatible gateway right after initialize.
@@ -181,7 +179,6 @@ func buildContainerCreateInstanceRequest(
 		McpMode:                     config.McpMode,
 		PromptSuggestions:           config.PromptSuggestions,
 		CopilotNativeSessionEvents:  config.CopilotNativeSessionEvents,
-		CopilotSkillBudgetWarnings:  config.CopilotSkillBudgetWarnings,
 		SessionNotices:              config.SessionNotices,
 		McpProviders:                config.McpProviders,
 		McpProfile:                  config.McpProfile,

@@ -48,23 +48,3 @@ func (m *Manager) canonicalDeliveryProjectorAvailable() bool {
 	_, ok := m.streamManager.deliveryRepository().(canonicalAgentDeliveryProjector)
 	return ok
 }
-
-// copilotSkillBudgetWarningLaunchAllowed adds the warning opt-in only when the
-// native launch already qualifies and the backend can commit the session status
-// in the delivery transaction.
-func (m *Manager) copilotSkillBudgetWarningLaunchAllowed(rt ExecutorBackend, agentType, deliveryStreamID string) bool {
-	if !m.copilotNativeLaunchAllowed(rt, agentType, deliveryStreamID) {
-		return false
-	}
-	return m.copilotSkillBudgetWarningProjectorAvailable()
-}
-
-// copilotSkillBudgetWarningProjectorAvailable reports whether the delivery
-// repository can persist the warning value with its inbox cursor.
-func (m *Manager) copilotSkillBudgetWarningProjectorAvailable() bool {
-	if m == nil || m.streamManager == nil {
-		return false
-	}
-	_, ok := m.streamManager.deliveryRepository().(copilotSkillBudgetWarningProjector)
-	return ok
-}

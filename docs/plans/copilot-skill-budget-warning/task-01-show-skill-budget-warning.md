@@ -19,6 +19,9 @@ system_design:
 
 # Task 01. Show one Copilot skill prompt budget warning
 
+The [provider session notices work order](../provider-session-notices/task-01-project-copilot-session-notices.md)
+supersedes this implementation. The results here record its original verification.
+
 ## Summary
 
 Use the typed Copilot warning before assistant processing. Commit one session

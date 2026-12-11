@@ -118,7 +118,8 @@ or replay phase before attributing it to the current session.
 - The two standard notice cases in the
   [managed browser check](plan.md#browser-verification) passed on desktop and phone.
   They cover two equal-text occurrences, an advisory with error severity, plain
-  text details, one turn, and stable order after reload.
+  text details, one turn, and stable order in the boot payload and transcript
+  after reload.
 - `node --test scripts/validate-public-docs.test.mjs` passed 63 tests.
   `node scripts/validate-public-docs.mjs` validated 59 documents.
   `python3 scripts/list-docs.py validate`,

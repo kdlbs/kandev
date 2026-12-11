@@ -284,27 +284,6 @@ func TestFromTaskSession_CopiesRollupColumns(t *testing.T) {
 	}
 }
 
-func TestFromTaskSession_CopiesCopilotSkillBudgetWarning(t *testing.T) {
-	firstSeen := time.Date(2026, 12, 9, 10, 0, 5, 0, time.UTC)
-	session := &models.TaskSession{
-		ID:                                "session-1",
-		TaskID:                            "task-1",
-		CopilotSkillBudgetWarningAt:       &firstSeen,
-		CopilotSkillBudgetWarningText:     "3 of 4 skills exceeded the budget.",
-		CopilotSkillBudgetWarningRevision: 2,
-	}
-
-	got := FromTaskSession(session)
-	if got.CopilotSkillBudgetWarningAt == nil ||
-		!got.CopilotSkillBudgetWarningAt.Equal(firstSeen) ||
-		got.CopilotSkillBudgetWarningText != session.CopilotSkillBudgetWarningText ||
-		got.CopilotSkillBudgetWarningRevision != 2 {
-		t.Fatalf("warning snapshot = (%v, %q, %d), want (%v, %q, 2)",
-			got.CopilotSkillBudgetWarningAt, got.CopilotSkillBudgetWarningText,
-			got.CopilotSkillBudgetWarningRevision, firstSeen, session.CopilotSkillBudgetWarningText)
-	}
-}
-
 func TestFromTaskSession_CopiesCopilotManagedPluginsWarning(t *testing.T) {
 	firstSeen := time.Date(2026, 11, 30, 10, 0, 5, 0, time.UTC)
 	session := &models.TaskSession{

@@ -33,7 +33,7 @@ type copilotNativeWarningData struct {
 }
 
 func (a *Adapter) qualifyCopilotNativeWarning(event decodedCopilotNativeEvent) (*AgentEvent, string) {
-	if event.Type != copilotNativeTypeWarning || event.DataOmitted || event.Malformed || !event.Root {
+	if !a.cfg.SessionNotices || event.Type != copilotNativeTypeWarning || event.DataOmitted || event.Malformed || !event.Root {
 		return nil, ""
 	}
 	var data copilotNativeWarningData
@@ -41,17 +41,7 @@ func (a *Adapter) qualifyCopilotNativeWarning(event decodedCopilotNativeEvent) (
 		return nil, ""
 	}
 	if data.WarningType == copilotWarningTypeSkillBudget {
-		if !a.cfg.SessionNotices && !a.copilotSkillBudgetWarnings {
-			return nil, ""
-		}
-		if !a.cfg.SessionNotices {
-			legacy := copilotSkillBudgetWarningEvent(event.SessionID, data.Message)
-			return &legacy, data.Message
-		}
 		return copilotConditionNotice(event.SessionID, streams.SessionNoticeSkillBudget, data.Message), data.Message
-	}
-	if !a.cfg.SessionNotices {
-		return nil, ""
 	}
 	if data.WarningType == streams.SessionNoticeManagedPlugins {
 		return copilotConditionNotice(event.SessionID, streams.SessionNoticeManagedPlugins, ""), ""
@@ -78,19 +68,6 @@ func copilotConditionNotice(sessionID, condition, text string) *AgentEvent {
 		AgentType: copilotAgentID, Severity: streams.SessionNoticeWarning,
 		Condition: condition, Description: text,
 	})
-}
-
-// copilotSkillBudgetWarningEvent builds the typed session status event. The
-// provider message travels in event data so it can never be mistaken for
-// assistant text.
-func copilotSkillBudgetWarningEvent(sessionID, message string) AgentEvent {
-	return AgentEvent{
-		Type:      streams.EventTypeCopilotSkillBudgetWarning,
-		SessionID: sessionID,
-		Data: map[string]any{
-			streams.AgentEventDataCopilotSkillBudgetWarningText: message,
-		},
-	}
 }
 
 // armCopilotSkillBudgetWarningEcho records the expected paired text chunk for

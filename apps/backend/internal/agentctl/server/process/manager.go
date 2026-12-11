@@ -2931,7 +2931,6 @@ func (m *Manager) buildAdapterConfig() error {
 		AuthPolicy:                 m.cfg.AuthPolicy,
 		PromptSuggestions:          m.cfg.PromptSuggestions,
 		CopilotNativeSessionEvents: m.cfg.CopilotNativeSessionEvents,
-		CopilotSkillBudgetWarnings: m.cfg.CopilotSkillBudgetWarnings,
 		SessionNotices:             m.cfg.SessionNotices,
 	}
 

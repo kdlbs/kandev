@@ -398,16 +398,6 @@ export type SessionBackendMessageMap = {
       copilot_managed_plugins_warning_at: string;
     }
   >;
-  "session.copilot_skill_budget_warning": BackendMessage<
-    "session.copilot_skill_budget_warning",
-    {
-      task_id?: string;
-      session_id: string;
-      copilot_skill_budget_warning_at: string;
-      copilot_skill_budget_warning_text: string;
-      copilot_skill_budget_warning_revision: number;
-    }
-  >;
   "session.notice_changed": BackendMessage<
     "session.notice_changed",
     { task_id: string; session_id: string; notice: SessionNotice }

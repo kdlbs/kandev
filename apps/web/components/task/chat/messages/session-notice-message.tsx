@@ -60,7 +60,10 @@ export const SessionNoticeMessage = memo(function SessionNoticeMessage({
 });
 
 function noticePresentation(severity: SessionNotice["severity"], copilotCondition: boolean) {
-  if (copilotCondition || severity === "info") return { icon: IconInfoCircle };
+  if (copilotCondition) return { icon: IconInfoCircle };
   if (severity === "error") return { icon: IconAlertCircle, iconClass: "text-destructive" };
-  return { icon: IconAlertTriangle, iconClass: "text-amber-700 dark:text-amber-300" };
+  if (severity === "warning") {
+    return { icon: IconAlertTriangle, iconClass: "text-amber-700 dark:text-amber-300" };
+  }
+  return { icon: IconInfoCircle };
 }

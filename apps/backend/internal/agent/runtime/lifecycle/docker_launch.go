@@ -179,7 +179,6 @@ func buildDockerContainerConfig(req *ExecutorCreateRequest, executorType string)
 		McpProfile:                     req.McpProfile,
 		PromptSuggestions:              req.PromptSuggestions,
 		CopilotNativeSessionEvents:     req.CopilotNativeSessionEvents,
-		CopilotSkillBudgetWarnings:     req.CopilotSkillBudgetWarnings,
 		SessionNotices:                 req.SessionNotices,
 		PrepareScript:                  prepareScript,
 		StatePrepareScript:             statePrepareScript,

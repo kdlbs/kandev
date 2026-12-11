@@ -892,6 +892,10 @@ func (a *Adapter) ResumeSession(ctx context.Context, sessionID string, mcpServer
 	a.configChangeMu.Lock()
 	defer a.configChangeMu.Unlock()
 	a.mu.Lock()
+	if a.sessionID != "" && a.sessionID != sessionID {
+		a.mu.Unlock()
+		return fmt.Errorf("session was replaced during resume")
+	}
 	conn := a.acpConn
 	supportsResume := a.capabilities.SessionCapabilities.Resume != nil
 	a.clearCopilotInterruptionLocked()
@@ -952,11 +956,6 @@ func (a *Adapter) ResumeSession(ctx context.Context, sessionID string, mcpServer
 	}
 	a.emitProjectMCPSessionAccepted(ctx, projectAccepted)
 	a.mu.Lock()
-	currentSessionID := a.sessionID
-	if currentSessionID != "" && currentSessionID != sessionID {
-		a.mu.Unlock()
-		return fmt.Errorf("session was replaced during resume")
-	}
 	clear(a.contextSamples)
 	clear(a.nativeGaugeMaxSize)
 	retiredWatches := a.advanceNativeGenerationLocked(sessionID)

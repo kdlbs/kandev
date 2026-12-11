@@ -115,11 +115,6 @@ const (
 	// text. It never creates a turn or unread activity.
 	EventTypeCopilotManagedPluginsWarning = "copilot_managed_plugins_warning"
 
-	// EventTypeCopilotSkillBudgetWarning carries the Copilot skill prompt budget
-	// warning as session metadata rather than assistant text. It never creates a
-	// turn or unread activity.
-	EventTypeCopilotSkillBudgetWarning = "copilot_skill_budget_warning"
-
 	// EventTypeTurnStarted marks the single turn boundary this feature relies
 	// on: agentctl's own session/prompt dispatch, emitted on both a human
 	// prompt and a synthetic ScheduleWakeup self-resume. It carries only the
@@ -162,16 +157,6 @@ const (
 	AgentEventDataCopilotManagedPluginsWarningFirst   = "copilot_managed_plugins_warning_first"
 	AgentEventDataCopilotManagedPluginsWarningFirstAt = "copilot_managed_plugins_warning_first_at"
 	CopilotManagedPluginsWarningType                  = "managed_plugins"
-
-	// AgentEventDataCopilotSkillBudgetWarningText carries the provider message
-	// for a skill prompt budget warning. Projected marks a durable projection
-	// result; Changed reports a new session value; At and Revision describe the
-	// committed snapshot.
-	AgentEventDataCopilotSkillBudgetWarningText      = "copilot_skill_budget_warning_text"
-	AgentEventDataCopilotSkillBudgetWarningProjected = "copilot_skill_budget_warning_projected"
-	AgentEventDataCopilotSkillBudgetWarningChanged   = "copilot_skill_budget_warning_changed"
-	AgentEventDataCopilotSkillBudgetWarningAt        = "copilot_skill_budget_warning_at"
-	AgentEventDataCopilotSkillBudgetWarningRevision  = "copilot_skill_budget_warning_revision"
 )
 
 // IsSyntheticAsyncTurnIdle reports whether event data marks a native idle

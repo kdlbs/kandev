@@ -3083,6 +3083,7 @@ func (h *TaskHandlers) httpListQuickChatSessions(c *gin.Context) {
 			CreationID:     item.CreationID,
 		})
 		sessionDTO := dto.FromTaskSession(item.Session)
+		sessionDTO.SessionNotices = item.SessionNotices
 		if reader, ok := any(h.repo).(dto.SessionRecoveryBlockProjectionReader); ok {
 			if err := dto.EnrichSessionRecoveryBlocks(c.Request.Context(), &sessionDTO, item.Session, reader); err != nil {
 				h.logger.Warn("get quick chat session recovery blocks failed",

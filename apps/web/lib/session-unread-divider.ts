@@ -1,7 +1,6 @@
 import type { RenderItem } from "@/hooks/use-processed-messages";
 import { isFooterActionMessage } from "@/hooks/processed-message-filtering";
 import { isCopilotManagedPluginsWarningMessageId } from "@/lib/copilot-managed-plugins-warning";
-import { isCopilotSkillBudgetWarningMessageId } from "@/lib/copilot-skill-budget-warning";
 import { isSessionNoticeMessageId } from "@/lib/session-notices";
 import type { Message } from "@/lib/types/http";
 
@@ -18,7 +17,6 @@ function isSyntheticStatusMessageId(id: string): boolean {
   return (
     id === TASK_DESCRIPTION_PLACEHOLDER_ID ||
     isCopilotManagedPluginsWarningMessageId(id) ||
-    isCopilotSkillBudgetWarningMessageId(id) ||
     isSessionNoticeMessageId(id)
   );
 }

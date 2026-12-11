@@ -2,7 +2,6 @@ package sqlite
 
 import (
 	"database/sql"
-	"encoding/json"
 	"testing"
 	"time"
 
@@ -11,10 +10,10 @@ import (
 )
 
 func TestCopilotSkillBudgetWarningUsesMetadataRetention(t *testing.T) {
-	if !retentionEventPayloadSupported(streams.EventTypeCopilotSkillBudgetWarning, false) {
+	if !retentionEventPayloadSupported(streams.EventTypeSessionNotice, false) {
 		t.Fatal("Copilot skill budget warning is not retained as session metadata")
 	}
-	if retentionEventPayloadSupported(streams.EventTypeCopilotSkillBudgetWarning, true) {
+	if retentionEventPayloadSupported(streams.EventTypeSessionNotice, true) {
 		t.Fatal("Copilot skill budget warning was classified as a terminal delivery event")
 	}
 }
@@ -37,7 +36,7 @@ func TestCopilotSkillBudgetWarningRetentionRequiresSessionMarker(t *testing.T) {
 			if inserted, err := repo.ReceiveAgentDeliveryEvent(ctx, markerWarning, 1); err != nil || !inserted {
 				t.Fatalf("receive marker warning = %t, %v", inserted, err)
 			}
-			if projection, err := repo.ProjectCopilotSkillBudgetWarningEvent(
+			if projection, err := repo.ProjectSessionNoticeEvent(
 				ctx, markerWarning, copilotManagedPluginsDeliveryEffect(markerWarning),
 			); err != nil || !projection.Changed {
 				t.Fatalf("project marker warning = %+v, %v", projection, err)
@@ -60,7 +59,7 @@ func TestCopilotSkillBudgetWarningRetentionRequiresSessionMarker(t *testing.T) {
 			if inserted, err := repo.ReceiveAgentDeliveryEvent(ctx, missingWarning, 1); err != nil || !inserted {
 				t.Fatalf("receive missing-marker warning = %t, %v", inserted, err)
 			}
-			if projection, err := repo.ProjectCopilotSkillBudgetWarningEvent(
+			if projection, err := repo.ProjectSessionNoticeEvent(
 				ctx, missingWarning, copilotManagedPluginsDeliveryEffect(missingWarning),
 			); err != nil || !projection.Changed {
 				t.Fatalf("project missing-marker warning = %+v, %v", projection, err)
@@ -104,18 +103,10 @@ func copilotSkillBudgetRetentionEvent(
 	receivedAt time.Time,
 ) *models.AgentDeliveryEvent {
 	t.Helper()
-	payload, err := json.Marshal(streams.AgentEvent{
-		Type: streams.EventTypeCopilotSkillBudgetWarning,
-		Data: map[string]any{
-			streams.AgentEventDataCopilotSkillBudgetWarningText: copilotSkillBudgetFirstText,
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	payload := skillBudgetNoticePayload(t, copilotSkillBudgetFirstText)
 	return &models.AgentDeliveryEvent{
 		SessionID: sessionID, IncarnationID: incarnationID, HarnessGeneration: 1,
-		StreamID: streamID, Sequence: sequence, EventType: streams.EventTypeCopilotSkillBudgetWarning,
+		StreamID: streamID, Sequence: sequence, EventType: streams.EventTypeSessionNotice,
 		Payload: payload, ReceivedAt: receivedAt,
 	}
 }
@@ -148,7 +139,7 @@ func TestCopilotSkillBudgetSkippedWarningCanRetire(t *testing.T) {
 	}, 1); err != nil || !stored {
 		t.Fatalf("advance generation = %t, %v", stored, err)
 	}
-	projection, err := repo.ProjectCopilotSkillBudgetWarningEvent(
+	projection, err := repo.ProjectSessionNoticeEvent(
 		ctx, event, copilotManagedPluginsDeliveryEffect(event),
 	)
 	if err != nil {
@@ -157,11 +148,11 @@ func TestCopilotSkillBudgetSkippedWarningCanRetire(t *testing.T) {
 	if !projection.Skipped || projection.Changed {
 		t.Fatalf("skipped projection = %+v, want skipped without a session change", projection)
 	}
-	current, err := repo.GetTaskSession(ctx, session.ID)
+	notices, err := repo.ListTaskSessionNotices(ctx, session.ID)
 	if err != nil {
 		t.Fatalf("read skipped session: %v", err)
 	}
-	if current.CopilotSkillBudgetWarningAt != nil {
+	if len(notices) != 0 {
 		t.Fatal("skipped warning wrote a session marker")
 	}
 	var skipped string

@@ -2766,14 +2766,6 @@ type TaskSession struct {
 	// warning has not been observed. See REQ-AGENTS-ACP-SESSION-EVENTS-008.
 	CopilotManagedPluginsWarningAt *time.Time `json:"copilot_managed_plugins_warning_at,omitempty"`
 
-	// CopilotSkillBudgetWarningAt is the first committed Copilot skill prompt
-	// budget warning for this session. Text carries the latest provider message
-	// and Revision advances whenever that text changes. See
-	// REQ-AGENTS-ACP-SESSION-EVENTS-009.
-	CopilotSkillBudgetWarningAt       *time.Time `json:"copilot_skill_budget_warning_at,omitempty"`
-	CopilotSkillBudgetWarningText     string     `json:"copilot_skill_budget_warning_text,omitempty"`
-	CopilotSkillBudgetWarningRevision int64      `json:"copilot_skill_budget_warning_revision,omitempty"`
-
 	// Usage/cost rollup columns (docs/specs/task-cost-ledger/spec.md AC-28,
 	// AC-29). task_usage_events is the source of truth; these are the
 	// running totals internal/task/usage's writer maintains transactionally
@@ -2967,11 +2959,6 @@ func (s *TaskSession) ToAPI() map[string]interface{} {
 	}
 	if s.CopilotManagedPluginsWarningAt != nil {
 		result["copilot_managed_plugins_warning_at"] = s.CopilotManagedPluginsWarningAt
-	}
-	if s.CopilotSkillBudgetWarningAt != nil {
-		result["copilot_skill_budget_warning_at"] = s.CopilotSkillBudgetWarningAt
-		result["copilot_skill_budget_warning_text"] = s.CopilotSkillBudgetWarningText
-		result["copilot_skill_budget_warning_revision"] = s.CopilotSkillBudgetWarningRevision
 	}
 	return result
 }

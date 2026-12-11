@@ -1,4 +1,5 @@
 import type { SessionNotice, TaskSession } from "@/lib/types/http";
+import { parseStrictRfc3339Timestamp } from "@/lib/utils/strict-timestamp";
 
 const SESSION_NOTICE_MESSAGE_PREFIX = "session-notice:";
 const COPILOT = "copilot-acp";
@@ -24,7 +25,15 @@ export function mergeSessionNotices(
     byKey.set(notice.key, notice);
     changed = true;
   }
-  return changed ? Array.from(byKey.values()) : existing;
+  return changed ? Array.from(byKey.values()).sort(compareNoticeOrder) : existing;
+}
+
+function compareNoticeOrder(left: SessionNotice, right: SessionNotice): number {
+  const leftTime = parseStrictRfc3339Timestamp(left.first_at) ?? BigInt(0);
+  const rightTime = parseStrictRfc3339Timestamp(right.first_at) ?? BigInt(0);
+  if (leftTime !== rightTime) return leftTime < rightTime ? -1 : 1;
+  if (left.key === right.key) return 0;
+  return left.key < right.key ? -1 : 1;
 }
 
 /** Project earlier session detail and WebSocket payloads onto the same row keys. */
@@ -39,17 +48,6 @@ export function readSessionNotices(session: TaskSession | undefined): SessionNot
       condition: "managed_plugins",
       first_at: session.copilot_managed_plugins_warning_at,
       revision: 0,
-    });
-  }
-  if (session.copilot_skill_budget_warning_at && session.copilot_skill_budget_warning_text) {
-    legacy.push({
-      key: `condition:${COPILOT}:skill_budget`,
-      agent_type: COPILOT,
-      severity: "warning",
-      condition: "skill_budget",
-      first_at: session.copilot_skill_budget_warning_at,
-      description: session.copilot_skill_budget_warning_text,
-      revision: session.copilot_skill_budget_warning_revision ?? 0,
     });
   }
   return mergeSessionNotices(session.session_notices, legacy);

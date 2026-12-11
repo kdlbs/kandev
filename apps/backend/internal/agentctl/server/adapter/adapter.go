@@ -452,10 +452,7 @@ type Config struct {
 	// attributed usage notifications for this launch.
 	CopilotNativeSessionEvents bool
 
-	// CopilotSkillBudgetWarnings adds the provider skill prompt budget warning
-	// to the same native subscription.
-	CopilotSkillBudgetWarnings bool
-	SessionNotices             bool
+	SessionNotices bool
 }
 
 // ToSharedConfig converts this Config to the shared.Config used by transport adapters.
@@ -497,7 +494,6 @@ func (c *Config) ToSharedConfig() *shared.Config {
 		AuthPolicy:                 c.AuthPolicy,
 		PromptSuggestions:          c.PromptSuggestions,
 		CopilotNativeSessionEvents: c.CopilotNativeSessionEvents,
-		CopilotSkillBudgetWarnings: c.CopilotSkillBudgetWarnings,
 		SessionNotices:             c.SessionNotices,
 	}
 }

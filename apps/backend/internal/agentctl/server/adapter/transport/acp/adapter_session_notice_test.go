@@ -1,8 +1,10 @@
 package acp
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
+	"time"
 
 	acp "github.com/coder/acp-go-sdk"
 	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
@@ -10,6 +12,27 @@ import (
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/stretchr/testify/require"
 )
+
+func TestSessionNoticeAfterResumeOfDifferentSession(t *testing.T) {
+	a, _ := newCopilotRestoreTestAdapter(t)
+	a.capabilities.SessionCapabilities.Resume = &acp.SessionResumeCapabilities{}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	require.ErrorContains(t, a.ResumeSession(ctx, "obsolete-session", nil), "session was replaced")
+	a.handleACPUpdate(acp.SessionNotification{
+		SessionId: "session-1",
+		Update:    acp.UpdateNotice(acp.NoticeSeverityInfo, "Current session advisory"),
+	}, 0)
+
+	var notices []string
+	for _, event := range drainEvents(a) {
+		if event.Type == streams.EventTypeSessionNotice {
+			notices = append(notices, event.SessionNotice.Title)
+		}
+	}
+	require.Equal(t, []string{"Current session advisory"}, notices)
+}
 
 func TestSessionNoticeACPWireOwnership(t *testing.T) {
 	a := NewAdapter(&shared.Config{AgentID: "claude-acp", WorkDir: t.TempDir(), SessionNotices: true}, logger.Default())
@@ -62,8 +85,7 @@ func TestSessionNoticeACPWireOwnership(t *testing.T) {
 }
 
 func TestSessionNoticeCopilotStructuredAdvisories(t *testing.T) {
-	a := newCopilotSkillBudgetTestAdapter(t, false)
-	a.cfg.SessionNotices = true
+	a := newCopilotSkillBudgetTestAdapter(t, true)
 	a.mu.Lock()
 	a.sessionID = testNativeWarningID
 	a.mu.Unlock()

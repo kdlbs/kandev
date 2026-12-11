@@ -2,7 +2,6 @@ package sqlite
 
 import (
 	"context"
-	"encoding/json"
 	"testing"
 	"time"
 
@@ -50,7 +49,7 @@ func testCopilotSkillBudgetWarningProjectionRechecksOwner(t *testing.T, engine s
 	if inserted, err := repo.ReceiveAgentDeliveryEvent(ctx, replacement, 1); err != nil || !inserted {
 		t.Fatalf("receive replacement warning = %t, %v", inserted, err)
 	}
-	if projection, err := repo.ProjectCopilotSkillBudgetWarningEvent(
+	if projection, err := repo.ProjectSessionNoticeEvent(
 		ctx, replacement, copilotManagedPluginsDeliveryEffect(replacement),
 	); err != nil || !projection.Changed {
 		t.Fatalf("project replacement warning = %+v, %v", projection, err)
@@ -58,7 +57,7 @@ func testCopilotSkillBudgetWarningProjectionRechecksOwner(t *testing.T, engine s
 	assertOwnedSkillBudgetSession(t, repo, session.ID, now, copilotSkillBudgetLaterText, 0)
 
 	// The delayed old receipt must not overwrite the replacement value.
-	projection, err := repo.ProjectCopilotSkillBudgetWarningEvent(
+	projection, err := repo.ProjectSessionNoticeEvent(
 		ctx, old, copilotManagedPluginsDeliveryEffect(old),
 	)
 	if err != nil {
@@ -86,7 +85,7 @@ func testCopilotSkillBudgetWarningProjectionRechecksOwner(t *testing.T, engine s
 		DELETE FROM executors_running WHERE session_id = ?`), session.ID); err != nil {
 		t.Fatalf("drop runtime row: %v", err)
 	}
-	projection, err = repo.ProjectCopilotSkillBudgetWarningEvent(
+	projection, err = repo.ProjectSessionNoticeEvent(
 		ctx, recovered, copilotManagedPluginsDeliveryEffect(recovered),
 	)
 	if err != nil {
@@ -107,15 +106,7 @@ func ownedSkillBudgetEvent(
 	receivedAt time.Time,
 ) *models.AgentDeliveryEvent {
 	t.Helper()
-	payload, err := json.Marshal(streams.AgentEvent{
-		Type: streams.EventTypeCopilotSkillBudgetWarning,
-		Data: map[string]any{
-			streams.AgentEventDataCopilotSkillBudgetWarningText: text,
-		},
-	})
-	if err != nil {
-		t.Fatalf("encode warning delivery event: %v", err)
-	}
+	payload := skillBudgetNoticePayload(t, text)
 	return &models.AgentDeliveryEvent{
 		SessionID:         session.ID,
 		IncarnationID:     session.QueueIncarnationID,
@@ -126,7 +117,7 @@ func ownedSkillBudgetEvent(
 		ExpectedStreamID:  streamID,
 		StreamID:          streamID,
 		Sequence:          sequence,
-		EventType:         streams.EventTypeCopilotSkillBudgetWarning,
+		EventType:         streams.EventTypeSessionNotice,
 		Payload:           payload,
 		ReceivedAt:        receivedAt,
 	}
@@ -141,15 +132,12 @@ func assertOwnedSkillBudgetSession(
 	revision int64,
 ) {
 	t.Helper()
-	session, err := repo.GetTaskSession(context.Background(), sessionID)
+	notices, err := repo.ListTaskSessionNotices(t.Context(), sessionID)
 	if err != nil {
 		t.Fatalf("read warning session: %v", err)
 	}
-	if session.CopilotSkillBudgetWarningAt == nil || !session.CopilotSkillBudgetWarningAt.Equal(at) ||
-		session.CopilotSkillBudgetWarningText != text ||
-		session.CopilotSkillBudgetWarningRevision != revision {
-		t.Fatalf("session warning = (%v, %q, %d), want (%v, %q, %d)",
-			session.CopilotSkillBudgetWarningAt, session.CopilotSkillBudgetWarningText,
-			session.CopilotSkillBudgetWarningRevision, at, text, revision)
+	if len(notices) != 1 || !notices[0].FirstAt.Equal(at) ||
+		notices[0].Description != text || notices[0].Revision != revision {
+		t.Fatalf("session notices = %+v, want one with time %v, text %q, and revision %d", notices, at, text, revision)
 	}
 }

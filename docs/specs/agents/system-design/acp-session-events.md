@@ -131,10 +131,10 @@ key that follows session deletion. Store the agent type, condition if any,
 severity, bounded title and description, first receipt time, and revision.
 
 Build a recognized condition key from the verified agent type and condition.
-Build an occurrence key from the journal stream ID and sequence. Equal text has
-no identity authority. An unchanged condition advances its receipt without
-rewriting the row. Changed advisory details increment the revision and preserve
-the first receipt time. The managed-plugin condition keeps its first value.
+Build an occurrence key from the journal stream ID and a fixed-width sequence.
+An unchanged condition advances its receipt without rewriting the row. A new
+skill-budget description increments the revision and preserves the first
+receipt time. The managed-plugin condition keeps its first value.
 
 Update the notice, the projection effect, and the delivery cursor in one
 transaction. Recheck session incarnation, harness generation, and execution
@@ -142,24 +142,23 @@ ownership using the existing warning projection locks. A stale receipt records
 a skipped projection. Retention requires a projected effect and either its
 session notice key or a skipped marker. Journal release follows the existing
 [durability barrier](../../../decisions/2026-10-29-coalesced-delivery-durability-barrier.md).
-The repository backfills recognized legacy warning values and accepts old
-warning event tags from retained journals. Its compatibility inputs share the
-same condition keys.
+Backfill the released managed-plugin warning timestamp. Map its retained event
+tag to the same condition key during replay.
 
 Publish a changed, committed row on the task-authorized session-detail
 subscription as `session.notice_changed`. This publication carries only
 presentation data and may follow a valid recovery projection even when recovery
 suppresses lifecycle callbacks. Include the same rows in authorized session
-detail reads and their ETag. Reads supply the committed values after a dropped
-publication, reconnect, or restart.
+detail reads and their ETag. Include the active session in task boot state and
+the authorized sessions in the quick-chat boot and resync payloads. Reads
+supply the committed values after a dropped publication, reconnect, or restart.
 
 ### Render the session view
 
-Merge hydrated rows and live events by notice key and revision. An omitted
-collection from an older response carries no notice authority. When an older
-snapshot carries Copilot's previous warning fields, normalize them to the
-same condition keys before merging. Insert each row
-using the shared transcript status placement helper and its first receipt time.
+Merge hydrated rows and live events by notice key and revision. Retain the
+current collection when an older response omits it. Normalize a legacy managed
+plugin timestamp to its condition key. Order the merged rows by first receipt
+time and key. Use those rows in the shared transcript status placement helper.
 Keep its key outside message read cursors and unread-divider selection.
 
 Reuse the inline Copilot warnings and `StatusMessage` severity styles for one
@@ -273,9 +272,7 @@ replay, and backfill the condition from its existing session timestamp.
 Use the [Copilot vendor subscription](copilot-native-compaction.md#transport-prerequisite-and-negotiation).
 Add `session.warning` to that subscription for task-session launches that
 qualify for Copilot native events and negotiated session notice delivery.
-Forward the notice capability through the executor launch paths. Translate the
-old `copilot_skill_budget_warnings` opt-in into the legacy event shape when
-an older backend requests it.
+Forward the notice capability through the executor launch paths.
 
 Accept a root `github.com/copilot/sessionEvent` notification of type
 `session.warning` with `data.warningType` equal to `skill_budget`. Require a
@@ -305,9 +302,10 @@ session replacement, replay, and connection close. The buffer flush publishes
 the warning without rearming its echo.
 A session restore that uses `session/resume` has no history replay, so keep the
 live binding window through its response. Only `session/load`, including the
-method-not-found fallback, suppresses replay. Drain queued live notifications
-before switching a resume fallback to replay suppression, and clear a failed
-resume at the FIFO barrier.
+method-not-found fallback, suppresses replay. Check the bound session before an
+idle resume opens a binding window. Drain queued live notifications before
+switching a resume fallback to replay suppression. Clear a failed resume at the
+FIFO barrier.
 Reject unqualified warnings before they occupy binding slots. On warning buffer
 overflow, keep the ordinary chunk path. Reserve the compaction coverage marker
 for dropped compaction or usage evidence, including buffer truncation.
@@ -320,17 +318,14 @@ committed status available throughout restore.
 ### Session projection and presentation
 
 Use the [session notice path](#notices-as-status-messages) with replaceable
-details and a localized skill-budget label. Backfill the existing warning
-timestamp, text, and revision into the condition row. Translate former
-`copilot_skill_budget_warning` events into the same condition during replay.
+details and a localized skill-budget label.
 
 ## Capability advertisement
 
 `clientCapabilitiesForAgent` sets `Session.Compaction` for interactive ACP
 agents. It sets `Session.Notices` when the launch has a journal stream and the
 backend can project and read notices. The optional launch capability defaults
-to false on older backends and helpers. Send the previous Copilot opt-in
-alongside the new capability for helpers that support only the Copilot event.
+to false on older backends and helpers.
 Utility and probe capabilities omit both properties. Claude's fallback
 depends on advertisement, so enable the capability with the persistence and
 rendered view.
@@ -367,7 +362,7 @@ Summaries use the same markdown sanitization as agent messages.
 
 ## Observability
 
-Existing raw and normalized ACP event logging covers both flows. No new metrics.
+Live ACP inputs use the existing raw and normalized event logs and traces.
 
 ## Related decisions
 

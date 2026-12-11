@@ -56,7 +56,6 @@ func RegisterSessionStreamNotifications(ctx context.Context, eventBus bus.EventB
 	b.subscribe(eventBus, events.BuildSessionLaunchWarningWildcardSubject(), ws.ActionSessionLaunchWarning)
 	b.subscribe(eventBus, events.BuildSessionMCPStatusWildcardSubject(), ws.ActionSessionMCPStatusUpdated)
 	b.subscribe(eventBus, events.BuildSessionCopilotManagedPluginsWarningWildcardSubject(), ws.ActionSessionCopilotManagedPlugins)
-	b.subscribe(eventBus, events.BuildSessionCopilotSkillBudgetWarningWildcardSubject(), ws.ActionSessionCopilotSkillBudget)
 	b.subscribe(eventBus, events.BuildSessionNoticeWildcardSubject(), ws.ActionSessionNoticeChanged)
 	b.subscribe(eventBus, events.BuildSessionInfoWildcardSubject(), ws.ActionSessionInfoUpdated)
 	b.subscribe(eventBus, events.BuildSessionPromptSuggestionWildcardSubject(), ws.ActionSessionPromptSuggestion)

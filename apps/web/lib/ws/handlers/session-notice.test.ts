@@ -45,14 +45,27 @@ it("updates only the owning session and ignores an older notice revision", () =>
 });
 
 it("keeps hydrated, live, and legacy notices on the same row keys", () => {
+  const managedPlugins: SessionNotice = {
+    ...warning,
+    key: "condition:copilot-acp:managed_plugins",
+    condition: "managed_plugins",
+    description: undefined,
+  };
   const session = {
-    session_notices: [warning],
-    copilot_skill_budget_warning_at: warning.first_at,
-    copilot_skill_budget_warning_text: "Old backup",
+    session_notices: [managedPlugins],
+    copilot_managed_plugins_warning_at: managedPlugins.first_at,
   } as TaskSession;
-  expect(readSessionNotices(session)).toEqual([warning]);
+  expect(readSessionNotices(session)).toEqual([managedPlugins]);
   expect(mergeSessionNotices(session.session_notices, undefined)).toBe(session.session_notices);
   expect(
     mergeSessionNotices(session.session_notices, [{ ...warning, key: "receipt:stream-1:1" }]),
   ).toHaveLength(2);
+});
+
+it("keeps the same order when hydration joins an equal-time live receipt", () => {
+  const first = { ...warning, key: "receipt:stream-1:1" };
+  const second = { ...warning, key: "receipt:stream-1:2" };
+
+  expect(mergeSessionNotices([second], [first, second])).toEqual([first, second]);
+  expect(mergeSessionNotices([first], [second])).toEqual([first, second]);
 });

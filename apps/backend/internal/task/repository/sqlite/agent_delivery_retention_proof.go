@@ -76,8 +76,8 @@ func retentionCandidateProofQuery(query string) string {
 	return query
 }
 
-// Older projections can prove a Copilot warning with the legacy session
-// marker. New projections identify their exact notice row or skipped receipt.
+// Old managed-plugin projections use the legacy session timestamp. Current
+// projections identify their exact notice row or skipped receipt.
 const agentDeliveryRetainedSessionNoticeProofSQL = `(CASE
  WHEN session_notice_key <> '' THEN session_notice_key = '` + sessionNoticeSkippedKey + `' OR EXISTS (
   SELECT 1 FROM task_session_notices notice
@@ -87,11 +87,6 @@ const agentDeliveryRetainedSessionNoticeProofSQL = `(CASE
   SELECT 1 FROM task_sessions warning_session
   WHERE warning_session.id = source.session_id
    AND warning_session.copilot_managed_plugins_warning_at IS NOT NULL
- )
- WHEN event_type = 'copilot_skill_budget_warning' THEN copilot_skill_budget_warning_skipped = 1 OR EXISTS (
-  SELECT 1 FROM task_sessions warning_session
-  WHERE warning_session.id = source.session_id
-   AND warning_session.copilot_skill_budget_warning_at IS NOT NULL
  )
  ELSE event_type <> 'session_notice'
 END)`
@@ -108,7 +103,7 @@ func retentionEventPayloadSupported(eventType string, terminal bool) bool {
 		streams.EventTypeSessionMode, streams.EventTypeSessionModels, streams.EventTypeSessionInfo,
 		streams.EventTypeContextWindow, streams.EventTypeContextCompactionObservation, streams.EventTypeForegroundIdle,
 		streams.EventTypeMCPAttachment, streams.EventTypeMCPStartupWarning, streams.EventTypeTurnStarted,
-		streams.EventTypeCopilotManagedPluginsWarning, streams.EventTypeCopilotSkillBudgetWarning, streams.EventTypeSessionNotice:
+		streams.EventTypeCopilotManagedPluginsWarning, streams.EventTypeSessionNotice:
 		return true
 	default:
 		return false

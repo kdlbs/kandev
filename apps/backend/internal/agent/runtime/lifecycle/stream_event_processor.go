@@ -323,11 +323,6 @@ func (sm *StreamManager) processPreparedAgentEvent(
 			ctx, execution, client, delivery, prepared, event, notify, startupGeneration,
 		)
 	}
-	if event.Type == streams.EventTypeCopilotSkillBudgetWarning {
-		return sm.processCopilotSkillBudgetWarning(
-			ctx, execution, client, delivery, prepared, event, notify, startupGeneration,
-		)
-	}
 	// Ordinary events keep callback-before-projection ordering so recovery can
 	// replay a callback that was never persisted by its owner.
 	if notify && !prepared.skipCallback {
@@ -369,48 +364,6 @@ func (sm *StreamManager) processCopilotManagedPluginsWarning(
 			event.Data[streams.AgentEventDataCopilotManagedPluginsWarningFirstAt] =
 				projection.CommittedAt.UTC().Format(time.RFC3339Nano)
 		}
-	}
-	event.PromptGeneration = 0
-	event.DeliverySubmissionID = ""
-	if notify && !prepared.skipCallback {
-		sm.notifyAgentEvent(execution, event, startupGeneration)
-	}
-	if !prepared.skipAcknowledgement {
-		sm.scheduleDurableDeliveryAck(execution, client, event)
-	}
-	return nil
-}
-
-// processCopilotSkillBudgetWarning commits the versioned session warning with
-// the inbox cursor before publishing it. The event carries the committed
-// snapshot so the orchestrator never publishes an uncommitted value.
-func (sm *StreamManager) processCopilotSkillBudgetWarning(
-	ctx context.Context,
-	execution *AgentExecution,
-	client *agentctl.Client,
-	delivery AgentDeliveryRepository,
-	prepared preparedAgentEvent,
-	event agentctl.AgentEvent,
-	notify bool,
-	startupGeneration uint64,
-) error {
-	projection, err := sm.projectCopilotSkillBudgetWarningEventWithEffect(
-		ctx, prepared.durableEvent, delivery, prepared.deliveryEffect,
-	)
-	if err != nil {
-		return fmt.Errorf("project Copilot skill budget warning: %w", err)
-	}
-	if event.Data == nil {
-		event.Data = make(map[string]any)
-	}
-	_, durableProjection := delivery.(copilotSkillBudgetWarningProjector)
-	event.Data[streams.AgentEventDataCopilotSkillBudgetWarningProjected] = durableProjection
-	event.Data[streams.AgentEventDataCopilotSkillBudgetWarningChanged] = projection.Changed
-	if projection.Changed {
-		event.Data[streams.AgentEventDataCopilotSkillBudgetWarningAt] =
-			projection.CommittedAt.UTC().Format(time.RFC3339Nano)
-		event.Data[streams.AgentEventDataCopilotSkillBudgetWarningText] = projection.Text
-		event.Data[streams.AgentEventDataCopilotSkillBudgetWarningRevision] = projection.Revision
 	}
 	event.PromptGeneration = 0
 	event.DeliverySubmissionID = ""

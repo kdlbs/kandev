@@ -437,10 +437,7 @@ type InstanceConfig struct {
 	// attributed usage notifications for this launch.
 	CopilotNativeSessionEvents bool
 
-	// CopilotSkillBudgetWarnings adds the provider skill prompt budget warning
-	// to the same native subscription.
-	CopilotSkillBudgetWarnings bool
-	SessionNotices             bool
+	SessionNotices bool
 
 	// AssumeMcpSse overrides MCP capability filtering to assume the agent supports SSE.
 	AssumeMcpSse bool
@@ -908,9 +905,6 @@ func applyOverrides(cfg *InstanceConfig, overrides *InstanceOverrides) {
 	if overrides.CopilotNativeSessionEvents {
 		cfg.CopilotNativeSessionEvents = true
 	}
-	if overrides.CopilotSkillBudgetWarnings {
-		cfg.CopilotSkillBudgetWarnings = true
-	}
 	if overrides.SessionNotices {
 		cfg.SessionNotices = true
 	}
@@ -1029,7 +1023,6 @@ type InstanceOverrides struct {
 	DisableAskQuestion           bool
 	PromptSuggestions            bool
 	CopilotNativeSessionEvents   bool
-	CopilotSkillBudgetWarnings   bool
 	SessionNotices               bool
 	AssumeMcpSse                 bool
 	AssumeMcpHttp                bool

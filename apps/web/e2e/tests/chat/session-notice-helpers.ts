@@ -1,3 +1,5 @@
+import type { TaskSession } from "@/lib/types/http";
+import type { BootPayload } from "@/src/boot-payload";
 import { expect, test } from "../../fixtures/test-base";
 import { assertNoDescendantOverflowsRight } from "../../helpers/layout-assertions";
 import { SessionPage } from "../../pages/session-page";
@@ -60,6 +62,13 @@ export function registerSessionNoticeScenario() {
       );
 
       await testPage.reload();
+      const bootTitles = await testPage.evaluate((id) => {
+        const boot = (window as Window & { __KANDEV_BOOT_PAYLOAD__?: BootPayload })
+          .__KANDEV_BOOT_PAYLOAD__;
+        const session = boot?.entities?.sessions?.[id] as TaskSession | undefined;
+        return session?.session_notices?.map((notice) => notice.title);
+      }, sessionId);
+      expect(bootTitles).toEqual([FALLBACK, FALLBACK, ADVISORY]);
       await session.waitForLoad();
       await expect(notices.or(reply)).toHaveText([
         /Model fallback/,

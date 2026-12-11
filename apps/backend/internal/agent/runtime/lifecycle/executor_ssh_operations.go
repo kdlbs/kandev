@@ -947,7 +947,6 @@ func buildSSHCreateInstanceRequest(
 		McpMode:                    req.McpMode,
 		PromptSuggestions:          req.PromptSuggestions,
 		CopilotNativeSessionEvents: req.CopilotNativeSessionEvents,
-		CopilotSkillBudgetWarnings: req.CopilotSkillBudgetWarnings,
 		SessionNotices:             req.SessionNotices,
 		McpProviders:               req.McpProviders,
 		McpProfile:                 req.McpProfile,

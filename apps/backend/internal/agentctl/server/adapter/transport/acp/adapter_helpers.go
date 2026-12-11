@@ -18,8 +18,7 @@ import (
 // copilotNative adds the opt-in native session-event subscription. It is only
 // set for a Copilot launch whose durable consumer and agentctl peer support the
 // native transport; every other provider keeps the standard capability set.
-// copilotSkillBudgetWarnings adds the provider warning event to that same
-// subscription; it is never sent without the native opt-in.
+// sessionNotices adds the provider warning event to the native subscription.
 //
 // gateway advertises clientCapabilities.auth._meta.gateway=true, which is what
 // makes a gateway-capable agent (codex-acp >= 1.7) offer its OpenAI-compatible
@@ -29,7 +28,7 @@ func clientCapabilitiesForAgent(
 	agentID string,
 	gateway bool,
 	copilotNative bool,
-	copilotSkillBudgetWarnings bool,
+	sessionNotices bool,
 ) acp.ClientCapabilities {
 	meta := acpcompat.ClientCapabilityMeta(agentID, map[string]any{"terminal_output": true})
 	if agentID == cursorAgentID {
@@ -41,7 +40,7 @@ func clientCapabilitiesForAgent(
 			copilotNativeTypeCompactionComplete,
 			copilotNativeTypeUsage,
 		}
-		if copilotSkillBudgetWarnings {
+		if sessionNotices {
 			events = append(events, copilotNativeTypeWarning)
 		}
 		meta[copilotCapabilityMetaKey] = map[string]any{
@@ -53,6 +52,9 @@ func clientCapabilitiesForAgent(
 		Session: &acp.ClientSessionCapabilities{
 			Compaction: &acp.CompactionCapabilities{},
 		},
+	}
+	if sessionNotices {
+		caps.Session.Notices = &acp.NoticeCapabilities{}
 	}
 	if gateway {
 		caps.Auth = acp.AuthCapabilities{Meta: acpprovider.ClientAuthMeta()}

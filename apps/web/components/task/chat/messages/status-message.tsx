@@ -484,15 +484,6 @@ function renderSpecialStatusMessage(args: SpecialStatusArguments): ReactElement 
   if (args.metadata?.kind === "copilot_managed_plugins_warning") {
     return <SessionNoticeMessage condition="managed_plugins" severity="warning" />;
   }
-  if (args.metadata?.kind === "copilot_skill_budget_warning") {
-    return (
-      <SessionNoticeMessage
-        condition="skill_budget"
-        severity="warning"
-        description={args.message}
-      />
-    );
-  }
   return renderConfigurationCommandStatus(args) ?? renderBaseSpecialStatusMessage(args);
 }
 

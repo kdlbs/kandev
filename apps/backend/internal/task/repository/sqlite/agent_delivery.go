@@ -47,7 +47,6 @@ func (r *Repository) initAgentDeliverySchema() error {
 			harness_generation BIGINT NOT NULL,
 			task_id TEXT NOT NULL DEFAULT '',
 			execution_id TEXT NOT NULL DEFAULT '',
-			copilot_skill_budget_warning_skipped INTEGER NOT NULL DEFAULT 0,
 			session_notice_key TEXT NOT NULL DEFAULT '',
 			submission_id TEXT NOT NULL DEFAULT '',
 			event_type TEXT NOT NULL,
@@ -108,7 +107,6 @@ func (r *Repository) ensureAgentDeliveryInboxOwnerColumns() error {
 	}{
 		{name: "task_id", definition: "TEXT NOT NULL DEFAULT ''"},
 		{name: "execution_id", definition: "TEXT NOT NULL DEFAULT ''"},
-		{name: "copilot_skill_budget_warning_skipped", definition: "INTEGER NOT NULL DEFAULT 0"},
 		{name: "session_notice_key", definition: "TEXT NOT NULL DEFAULT ''"},
 	} {
 		exists, err := db.ColumnExistsContext(r.migrationContext(), r.db, "agent_delivery_inbox", column.name)
@@ -578,17 +576,6 @@ func (r *Repository) ProjectCopilotManagedPluginsWarningEvent(
 ) (models.CopilotManagedPluginsWarningProjection, error) {
 	projection, err := r.ProjectSessionNoticeEvent(ctx, event, effect)
 	return managedPluginsNoticeProjection(projection), err
-}
-
-// ProjectCopilotSkillBudgetWarningEvent projects one warning and reports the
-// committed session snapshot when this transaction changed it.
-func (r *Repository) ProjectCopilotSkillBudgetWarningEvent(
-	ctx context.Context,
-	event *models.AgentDeliveryEvent,
-	effect *models.AgentDeliveryEffect,
-) (models.CopilotSkillBudgetWarningProjection, error) {
-	projection, err := r.ProjectSessionNoticeEvent(ctx, event, effect)
-	return skillBudgetNoticeProjection(projection), err
 }
 
 func (r *Repository) ProjectSessionNoticeEvent(

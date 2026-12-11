@@ -138,9 +138,6 @@ type Adapter struct {
 	// copilotNativeSessionEvents enables the opt-in Copilot native session-event
 	// subscription and its normalization path for this launch.
 	copilotNativeSessionEvents bool
-	// copilotSkillBudgetWarnings adds session.warning to that subscription. It
-	// is only set by a backend that can persist the warning as session status.
-	copilotSkillBudgetWarnings bool
 	// copilotNativeActive requires both the launch opt-in and a qualified
 	// Copilot runtime contract. An unqualified runtime keeps the legacy gauge
 	// and reports native collection unavailable. It is written during
@@ -665,7 +662,6 @@ func NewAdapter(cfg *shared.Config, log *logger.Logger) *Adapter {
 		logger:                            l,
 		agentID:                           cfg.AgentID,
 		copilotNativeSessionEvents:        cfg.CopilotNativeSessionEvents && cfg.AgentID == copilotAgentID,
-		copilotSkillBudgetWarnings:        cfg.CopilotSkillBudgetWarnings && cfg.AgentID == copilotAgentID,
 		backgroundWorkEnabled:             cfg.AgentBackgroundWorkEnabled,
 		normalizer:                        NewNormalizerWithBackgroundWork(cfg.AgentID, cfg.AgentBackgroundWorkEnabled),
 		dialect:                           newACPDialect(cfg.AgentID),

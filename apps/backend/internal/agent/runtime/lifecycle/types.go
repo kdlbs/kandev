@@ -130,9 +130,6 @@ type AgentExecution struct {
 	// CopilotNativeSessionEvents reports whether this launch requested the
 	// Copilot native event stream from a capable agentctl peer.
 	CopilotNativeSessionEvents bool
-	// CopilotSkillBudgetWarnings requests the skill prompt budget warning event
-	// on the same native subscription.
-	CopilotSkillBudgetWarnings bool
 	// ManagedRuntimeInstallerEnvDigest fingerprints the authorized installer
 	// environment for reusable managed npm repairs. It is runtime-only and is
 	// never persisted with the execution.
