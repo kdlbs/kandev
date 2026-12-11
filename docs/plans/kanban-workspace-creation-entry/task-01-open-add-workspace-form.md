@@ -59,6 +59,8 @@ From the repository root, run the focused Vitest and browser checks in this orde
 pnpm --dir apps/web exec vitest run components/app-sidebar/app-sidebar-workspace-picker.test.tsx app/settings/workspace/workspaces-create.integration.test.tsx
 pnpm --dir apps/web e2e:run --host --shards 1 --project chromium tests/office/workspace-picker.spec.ts
 pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project mobile-chrome tests/office/mobile-workspace-picker.spec.ts
+python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.py --all
 git diff --check
 ```
 
@@ -107,4 +109,15 @@ Implemented the picker entry and the reactive form opening.
   shortcut, qualified for Office-enabled configurations.
 - Verification: focused Vitest passed 43 tests; desktop `chromium` passed 2
   tests; `mobile-chrome` passed 1 test. Web lint, typecheck, documentation
-  validation, the specification linter, and `git diff --check` passed.
+  validation (495 decisions and 2,265 specifications), the specification
+  linter (all files passed), and `git diff --check` passed.
+
+PR fixup for current-head review findings:
+
+- Back and Forward between already-consumed creation entries can keep the same
+  path and query. A `popstate` listener now closes the form for that traversal;
+  the mounted regression covers both path shapes.
+- The verification block above lists the documentation catalog and
+  specification linter commands with their recorded results.
+- The phone E2E reloads after creation and confirms the workspace persists and
+  the form stays closed.

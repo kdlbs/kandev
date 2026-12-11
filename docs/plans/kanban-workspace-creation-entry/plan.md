@@ -79,6 +79,12 @@ The phone picker opens in the existing bottom sheet, then dismisses to the same 
   Pixel 5 viewport, and the public shortcut note is limited to Office-enabled
   configurations. Re-verification passed 43 Vitest tests, 2 desktop tests, and
   1 phone test.
+- Current-head review fixup: a `popstate` listener closes the form when Back or
+  Forward returns to an already-consumed entry with an identical path and
+  query. The work order lists the documentation validation commands and their
+  results, and the phone E2E reloads after creation to confirm persistence and
+  a closed form. Re-verification passed 43 Vitest tests, 2 desktop tests, and 1
+  phone test.
 
 ## Risks
 

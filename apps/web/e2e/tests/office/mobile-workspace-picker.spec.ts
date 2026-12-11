@@ -44,10 +44,13 @@ test.describe("Office mobile workspace picker", () => {
     createdWorkspace = await response.json();
 
     await expect(nameField).toHaveCount(0);
-    await expect(
-      testPage
-        .getByTestId("workspace-list-item")
-        .filter({ has: testPage.getByRole("heading", { name: workspaceName, exact: true }) }),
-    ).toBeVisible();
+    const workspaceCard = testPage
+      .getByTestId("workspace-list-item")
+      .filter({ has: testPage.getByRole("heading", { name: workspaceName, exact: true }) });
+    await expect(workspaceCard).toBeVisible();
+
+    await testPage.reload();
+    await expect(nameField).toHaveCount(0);
+    await expect(workspaceCard).toBeVisible();
   });
 });

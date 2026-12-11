@@ -166,6 +166,15 @@ export function WorkspacesPageClient() {
     });
   }, [router, searchParams]);
 
+  // Back and Forward between consumed creation entries can have identical
+  // pathname and search, so the query effect above does not rerun. The history
+  // traversal still fires popstate; return to the closed list for it.
+  useEffect(() => {
+    const closeFormOnHistoryNavigation = () => setIsAdding(false);
+    window.addEventListener("popstate", closeFormOnHistoryNavigation);
+    return () => window.removeEventListener("popstate", closeFormOnHistoryNavigation);
+  }, []);
+
   const handleAddWorkspace = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newWorkspaceName.trim()) return;

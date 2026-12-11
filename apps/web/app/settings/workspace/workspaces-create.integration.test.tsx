@@ -300,6 +300,11 @@ describe("workspace picker creation entry", () => {
       await act(async () => softNavigate(creationHref));
       expect(await screen.findByLabelText(NAME_LABEL)).toBeDefined();
       await waitFor(() => expect(window.location.search).toBe("?keep=1"));
+
+      // Returning through history to the already-consumed entry closes the form
+      // even when the pathname and search match the current entry.
+      act(() => window.dispatchEvent(new PopStateEvent("popstate")));
+      expect(screen.queryByLabelText(NAME_LABEL)).toBeNull();
     },
   );
 });

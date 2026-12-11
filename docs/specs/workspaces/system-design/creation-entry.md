@@ -28,7 +28,9 @@ Replacing the entry keeps the prior page as the Back destination.
 
 The page's **Add Workspace** button also opens the form. Submitting the form
 passes the name to `createWorkspaceAction`. Cancel and successful submission
-close the form. A failed request leaves the form open with the entered name.
+close the form. Back and Forward between already-consumed entries also show the
+closed list, even when the path and query do not change. A failed request leaves
+the form open with the entered name.
 [Workspace creation publication](workspace-settings-updates.md#successful-creation-publication)
 
 ## Desktop and phone
