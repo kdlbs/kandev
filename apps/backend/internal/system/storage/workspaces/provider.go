@@ -423,11 +423,15 @@ func (p *Provider) permanentDelete(
 			return entry, fmt.Errorf("prune stale Git worktree registration: %w", err)
 		}
 	}
-	_, trashTasks, err := p.roots()
+	tasksRoot, trashTasks, err := p.roots()
 	if err != nil {
 		return entry, err
 	}
-	if err := removeQuarantinedTree(ctx, trashTasks, entry.QuarantinePath); err != nil {
+	anchor, err := storage.CommonPath(tasksRoot, trashTasks)
+	if err != nil {
+		return entry, err
+	}
+	if err := removeQuarantinedTree(ctx, anchor, trashTasks, entry.QuarantinePath); err != nil {
 		_, _ = p.config.Store.TransitionQuarantineEntry(ctx, id, storage.QuarantineStateFailed, err.Error())
 		return entry, fmt.Errorf("delete quarantined workspace: %w", err)
 	}

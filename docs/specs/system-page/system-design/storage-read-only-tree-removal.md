@@ -36,12 +36,11 @@ removal; the [archive contract](../../tasks/requirements/dirty-worktree-archive.
   parent of the tree root.
 - **Pinned directory handle** (`unixDirectoryHandle.RemoveDirectory`): reuses the same content
   remover, so archive task-directory cleanup and audited worktree removal gain the same behavior.
-- **Workspace quarantine purge** (`Provider.permanentDelete`): on Unix, `removeQuarantinedTree`
-  canonicalizes the already-validated task trash root once (preserving homes beneath a symlinked
-  ancestor) and deletes the quarantine entry through the descriptor remover with `O_NOFOLLOW` for
-  everything below that root, instead of `os.RemoveAll` or a separate pre-walk. An already absent
-  entry counts as deleted. Windows keeps `os.RemoveAll`, because the Windows handle remover skips
-  reparse points instead of unlinking them.
+- **Workspace quarantine purge** (`Provider.permanentDelete`). On Unix, `removeQuarantinedTree`
+  resolves symlinks above the common anchor of the tasks and trash roots. The descriptor remover
+  opens the anchor and each path component to the quarantine entry with `O_NOFOLLOW`. The remover
+  walks the tree once. An already absent entry counts as deleted. On Windows, `removeQuarantinedTree`
+  uses `os.RemoveAll` to handle entries with reparse points.
 
 ## Control flow
 

@@ -49,21 +49,26 @@ The regression tests below reproduce this: without the fix, each one fails with
 
 ## Technical approach
 
-Add `unlinkUnixTreeEntry` and `grantUnixOwnerDirectoryAccess` in `dependency_cleanup_unix.go`.
-Route file and subdirectory unlinks inside the removed tree through them. Add a build-tagged
-`removeQuarantinedTree` helper. Unix uses `removeDependencyDirectory` anchored at the validated
-trash root and treats a missing entry as deleted. Windows keeps `os.RemoveAll`.
+`fstatatUnixTreeEntry` and `unlinkUnixTreeEntry` use `grantUnixOwnerDirectoryAccess` to repair
+permissions on held directory descriptors. On Unix, `removeQuarantinedTree` resolves symlinks
+above the common anchor of the tasks and trash roots. `removeDependencyDirectory` opens the
+anchor and each path component to the quarantine entry with `O_NOFOLLOW`. A missing entry counts
+as deleted. On Windows, `removeQuarantinedTree` uses `os.RemoveAll`.
 
 ## Tests
 
-`readonly_removal_unix_test.go` (Unix only, skipped as root):
+The original tests in `readonly_removal_unix_test.go` run as an unprivileged user on Unix.
 
 - `TestRemoveDirectoryNoFollowRemovesOwnerReadOnlyTree` (001.2)
 - `TestDirectoryHandleRemovesOwnerReadOnlyTree` (001.2)
 - `TestReadOnlyTreeRemovalLeavesSymlinkTargetUnchanged` (001.3)
 - `TestPermanentDeleteRemovesOwnerReadOnlyQuarantine` (001.1)
 
-Existing symlink, retention, confirmation, and failure tests cover 001.4 and 001.5.
+Additional permission tests cover directories without owner search permission and a read-only
+parent outside the target. `TestPermanentDeleteSupportsSymlinkedHomeAncestor` covers a symlink
+above the common anchor. `TestRemoveQuarantinedTreeRejectsReplacementSymlink` covers replacements at
+the common anchor and the task trash path (001.5). Existing retention, confirmation, and failure
+tests cover 001.4 and 001.5.
 
 ## Work orders
 
@@ -77,10 +82,9 @@ Existing symlink, retention, confirmation, and failure tests cover 001.4 and 001
   macOS-only failure that also fails on the unmodified base.
 - Scoped lint, Windows cross-compilation, spec validation, and public-docs validation pass.
   Details are in the work order.
+- After the review fixes, all ten storage and worktree packages passed on Linux. All eleven
+  focused workspace tests passed as an unprivileged user.
 
 ## Risks
 
-- Root ignores permission bits, so the new tests skip under root.
-- Unix purge now walks from `/` without following links, the same constraint archive cleanup
-  already has. A Kandev home below a symlinked ancestor fails purge as it already fails archive
-  cleanup.
+- The permission tests require an unprivileged user. The symlink replacement test also runs as root.

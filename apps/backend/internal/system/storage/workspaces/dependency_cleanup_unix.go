@@ -75,30 +75,29 @@ func removeDependencyDirectoryWithHook(
 	return nil
 }
 
-// removeQuarantinedTree deletes a quarantined workspace below trashRoot without
-// following links. An already absent entry counts as deleted.
-//
-// Provider.roots validates symlinks from the common tasks/trash anchor downward,
-// so Kandev home itself may sit beneath a symlinked ancestor (such as macOS
-// /var -> /private/var). Canonicalize the validated trashRoot once before
-// descriptor traversal so everything below it still uses O_NOFOLLOW.
-func removeQuarantinedTree(ctx context.Context, trashRoot, target string) error {
-	relative, err := dependencyRelativePath(trashRoot, target)
+// removeQuarantinedTree resolves symlinks above the common workspace anchor.
+// It opens the anchor and each directory through the entry with O_NOFOLLOW.
+func removeQuarantinedTree(ctx context.Context, anchor, trashRoot, target string) error {
+	if _, err := dependencyRelativePath(trashRoot, target); err != nil {
+		return err
+	}
+	anchorParent := filepath.Dir(anchor)
+	relative, err := dependencyRelativePath(anchorParent, target)
 	if err != nil {
 		return err
 	}
-	canonicalRoot, err := filepath.EvalSymlinks(trashRoot)
+	canonicalParent, err := filepath.EvalSymlinks(anchorParent)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	canonicalTarget := filepath.Join(canonicalRoot, relative)
-	if err := removeDependencyDirectory(ctx, canonicalRoot, canonicalTarget); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+	err = removeDependencyDirectory(ctx, canonicalParent, filepath.Join(canonicalParent, relative))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
 	}
-	return nil
+	return err
 }
 
 func dependencyRelativePath(root, target string) (string, error) {
@@ -269,11 +268,11 @@ func grantUnixOwnerDirectoryAccess(dirFD int) (bool, error) {
 	if err := unix.Fstat(dirFD, &stat); err != nil {
 		return false, err
 	}
-	mode := uint32(stat.Mode)
+	mode := int(stat.Mode) & 0o7777
 	if stat.Uid != uint32(os.Geteuid()) || mode&unix.S_IRWXU == unix.S_IRWXU {
 		return false, nil
 	}
-	if err := unix.Fchmod(dirFD, (mode&0o7777)|unix.S_IRWXU); err != nil {
+	if err := unix.Fchmod(dirFD, uint32(mode|unix.S_IRWXU)); err != nil {
 		return false, err
 	}
 	return true, nil

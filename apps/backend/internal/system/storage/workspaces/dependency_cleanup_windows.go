@@ -84,7 +84,7 @@ func removeDependencyDirectoryWithHook(
 
 // removeQuarantinedTree keeps os.RemoveAll on Windows, where the handle-based
 // remover skips reparse points instead of unlinking them.
-func removeQuarantinedTree(_ context.Context, _, target string) error {
+func removeQuarantinedTree(_ context.Context, _, _, target string) error {
 	return os.RemoveAll(target)
 }
 
