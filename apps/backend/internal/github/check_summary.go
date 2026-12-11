@@ -223,9 +223,9 @@ func resolveTaskPRCheckSummary(previous *TaskPR, status *PRStatus, nextHeadSHA s
 
 // chooseCheckDisplayObservation keeps the newer sample for one head. Selected
 // counts can arrive on a populated sync without display metadata; that must not
-// discard or replace newer display evidence observed earlier. A rollup failure
-// covered by an equal-or-newer selected count is stale evidence, so the
-// previous sample stays even when its timestamp is older.
+// discard or replace newer display evidence observed earlier. A covered
+// rollup failure keeps the selected classification and can establish that
+// checks settled.
 func chooseCheckDisplayObservation(
 	previous, incoming *CheckDisplayObservation,
 ) *CheckDisplayObservation {
@@ -243,7 +243,8 @@ func chooseCheckDisplayObservation(
 
 func preserveCoveredCheckDisplay(previous, incoming *CheckDisplayObservation) *CheckDisplayObservation {
 	next := cloneCheckDisplayObservation(previous)
-	if previous.IsFailureWithActiveChecks() && incoming.rollupActiveRecords != nil &&
+	if previous.Source == checkDisplaySourceSelected && previous.State == checkConclusionFail &&
+		incoming.rollupActiveRecords != nil &&
 		*incoming.rollupActiveRecords == 0 && !incoming.ObservedAt.Before(previous.ObservedAt) {
 		next.HasActiveChecks = false
 		next.ObservedAt = incoming.ObservedAt

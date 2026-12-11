@@ -197,3 +197,9 @@ corner dimensions and automation placement on desktop and phone.
 The frozen dependency install, localization checks, 83 focused Vitest tests,
 and TypeScript check passed. The public documentation validator accepted all
 59 published pages and its own 63 tests passed.
+
+PR fixup reproduced the frontend shard failure in
+`components/github/pr-status-refresh-routes.test.tsx`. The route test now
+checks that the conflict marker sits inside the PR glyph. The Playwright
+checks measure its clearance. Running the route suite and the seven Vitest
+suites above with `--retry=0` passed all 92 tests.

@@ -258,8 +258,11 @@ the selected result only if its PR head matches the batch.
 A newer, complete zero-active count clears a retained mixed indicator even
 when the detailed read is deferred. The existing failure coverage rules
 still determine the single-state display in that case. Apply the clear in the
-same head and timestamp comparison that protects display writes. A later
-positive batch count cannot restore it. Missing or invalid counters use the
+same head and timestamp comparison that protects display writes. Each covered
+zero count advances the observation time for a selected failure, including when
+it is already inactive. This prevents a delayed selected sample from restoring
+activity that a later batch cleared. A later positive batch count cannot
+restore it. Missing or invalid counters use the
 normal rollup fallback if there is no eligible selected observation.
 GitHub Enterprise batches that omit counters depend on existing detailed reads
 for combined evidence.

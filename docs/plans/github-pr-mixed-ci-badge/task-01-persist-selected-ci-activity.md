@@ -70,9 +70,11 @@ baseline reproduction failed at the JSON assertion.
 Reuse the existing escalation and Inbox fixtures. Cover `0 → 1 → 0 → 1`
 active counts while the provider keeps the same failure count. Also exercise
 a selected replacement with equal raw counts. Verify budget exhaustion and
-recovery with call counts. Include wrong-head or incomplete counters, a
-zero-active batch after mixed feedback, and an older mixed sample after a
-clear. Reuse the zero-failure progress test from the earlier repair.
+recovery with call counts. Include wrong-head or incomplete counters and
+successive zero-active batches after mixed feedback. A mixed sample observed
+between the two batches must stay inactive when delivered after both. A
+newer mixed sample can restore activity. Reuse the zero-failure progress
+test from the earlier repair.
 
 Extend the adapter and projector fixtures with a same-head mixed sample,
 two distinct PR identities, and a clear event. Include a read after
@@ -132,3 +134,13 @@ failure-only compact projection. The focused Go command above passed for
 `github`, `statussummary`, and `backendapp` after implementation.
 The full `github` and `statussummary` package suites and changed-package Go
 lint also passed.
+
+PR fixup reproduced a stale display timestamp after the second zero-active
+batch in `TestTaskPRDisplayChecksClearsActivityWithCompleteBatch`. The test
+passed after the saved timestamp advanced through both clears. It verifies
+that only a newer selected observation can restore activity.
+
+```bash
+go test -C apps/backend -trimpath -tags fts5 -race ./internal/github \
+  -run 'TaskPRDisplayChecks|ChooseCheckDisplayObservation|UpdateTaskPRPreservesNewerStoredDisplay|BatchedFailureEscalation' -count=1
+```

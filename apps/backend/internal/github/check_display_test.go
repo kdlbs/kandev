@@ -410,25 +410,47 @@ func TestTaskPRDisplayChecksClearsActivityWithCompleteBatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	pr := &PR{Number: 64, State: prStateOpen, HeadSHA: taskPR.HeadSHA, RepoOwner: "owner", RepoName: "repo", ObservedAt: at}
-	mixed := newPRStatusWithCheckState(pr, nil, []CheckRun{
-		{Name: "failure", Status: checkStatusCompleted, Conclusion: checkConclusionFail},
-		{Name: "running", Status: checkStatusInProgress},
-	}, nil, nil, 1)
-	active := 0
-	settled := &PRStatus{
-		PR: pr, ChecksState: checkConclusionFail, ObservedAt: at.Add(time.Second),
-		CheckDisplay: &CheckDisplayObservation{
-			State: checkConclusionFail, Source: checkDisplaySourceRollup, ObservedAt: at.Add(time.Second),
-			FailureRecords: 1, rollupActiveRecords: &active,
-		},
+	mixed := func(observedAt time.Time) *PRStatus {
+		observedPR := *pr
+		observedPR.ObservedAt = observedAt
+		return newPRStatusWithCheckState(&observedPR, nil, []CheckRun{
+			{Name: "failure", Status: checkStatusCompleted, Conclusion: checkConclusionFail},
+			{Name: "running", Status: checkStatusInProgress},
+		}, nil, nil, 1)
 	}
-	for i, status := range []*PRStatus{mixed, settled, mixed} {
-		if err := svc.SyncTaskPR(ctx, taskPR.TaskID, status); err != nil {
+	active := 0
+	settled := func(observedAt time.Time) *PRStatus {
+		return &PRStatus{
+			PR: pr, ChecksState: checkConclusionFail, ObservedAt: observedAt,
+			CheckDisplay: &CheckDisplayObservation{
+				State: checkConclusionFail, Source: checkDisplaySourceRollup, ObservedAt: observedAt,
+				FailureRecords: 1, rollupActiveRecords: &active,
+			},
+		}
+	}
+	firstClear := at.Add(time.Second)
+	latestClear := at.Add(3 * time.Second)
+	newActivity := at.Add(4 * time.Second)
+	for i, refresh := range []struct {
+		status       *PRStatus
+		wantObserved time.Time
+		wantActive   bool
+	}{
+		{mixed(at), at, true},
+		{settled(firstClear), firstClear, false},
+		{mixed(at), firstClear, false},
+		{settled(latestClear), latestClear, false},
+		{mixed(at.Add(2 * time.Second)), latestClear, false},
+		{mixed(newActivity), newActivity, true},
+	} {
+		if err := svc.SyncTaskPR(ctx, taskPR.TaskID, refresh.status); err != nil {
 			t.Fatal(err)
 		}
 		stored := mustGetTaskPR(t, store, ctx, taskPR.ID)
-		if stored.CheckSummary.Display.IsFailureWithActiveChecks() != (i == 0) {
-			t.Fatalf("refresh %d stored display = %+v", i, stored.CheckSummary.Display)
+		display := storedCheckDisplay(stored.CheckSummary, pr.HeadSHA)
+		if display == nil || display.State != checkConclusionFail ||
+			display.IsFailureWithActiveChecks() != refresh.wantActive || !display.ObservedAt.Equal(refresh.wantObserved) {
+			t.Fatalf("refresh %d stored display = %+v, want failure with activity=%v at %s", i, display, refresh.wantActive, refresh.wantObserved)
 		}
 	}
 }
