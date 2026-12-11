@@ -314,6 +314,11 @@ func (s *PersonalAuthService) ResolvePersonalToken(
 		return "", nil, err
 	}
 	connection, tokens, err := s.loadPersonalConnection(ctx, workspaceID, userID)
+	if errors.Is(err, ErrPersonalConnectionStale) {
+		// A rotation can overlap both snapshot reads. Use the shared refresh
+		// to observe its committed connection before returning a token.
+		return s.coalescedPersonalTokenRefresh(ctx, workspaceID, userID, *workspace.InstallationID)
+	}
 	if err != nil {
 		return "", nil, err
 	}

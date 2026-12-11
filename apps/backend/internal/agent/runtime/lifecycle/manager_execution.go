@@ -1118,6 +1118,7 @@ func (m *Manager) createExecutionWithMode(
 	inputs.preparation.request.CopilotNativeSessionEvents = m.copilotNativeLaunchAllowed(
 		inputs.runtime, copilotAgentType, inputs.preparation.request.DeliveryStreamID,
 	)
+	inputs.preparation.request.SessionNotices = m.sessionNoticeLaunchAllowed(inputs.preparation.request.DeliveryStreamID)
 	activityLease, err := m.acquireActivity(operationCtx, activity.KindExecutionStarting)
 	if err != nil {
 		return nil, err

@@ -58,11 +58,15 @@ A successful initialize response or silence is not subscription acknowledgment.
 ## Transport prerequisite and negotiation
 
 `clientCapabilitiesForAgent` in `adapter_helpers.go` builds the live initialize request.
-For an enabled Copilot session, merge `_meta["github.com/copilot"].events` containing exactly:
+For an enabled Copilot session, merge these compaction and usage event types
+into `_meta["github.com/copilot"].events`:
 
 - `session.compaction_start`
 - `session.compaction_complete`
 - `session.usage_info`
+
+The [skill prompt budget warning](acp-session-events.md#copilot-skill-prompt-budget-warnings)
+adds `session.warning` through the same subscription when its projector is enabled.
 
 The diagnostic `subagent.*` subscriptions are unnecessary in production.
 Keep standard `session.compaction` advertisement for its existing independent renderer.
