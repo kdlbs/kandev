@@ -162,6 +162,37 @@ Run the affected transaction checks from the backend tree with a disposable Post
 ```sh
 export TMPDIR="$(cd "${TMPDIR:-/tmp}" && pwd -P)"
 (cd apps/backend && go test -trimpath -tags fts5 -race ./internal/jira ./internal/secrets ./internal/integrations/secretadapter -count=1)
+(cd apps/backend && go test -trimpath -tags fts5 -race ./internal/jira ./internal/backendapp -run 'TestFailedAuthMethodMetadataWriteRestoresPreviousCredential|TestMaintainerMCPBindingCannotRedirectOwnerOnlyCredential' -count=1)
 ```
 
+The second command passed: Jira 2.344s and native backend bootstrap authority 3.473s. This is the exact executed bootstrap regression; the shared-writer construction was also traced separately in native bootstrap. The bootstrap test checks maintainer credential authority, not real-provider connectivity.
+
 The local correctness, evidence, and simplicity passes traced native bootstrap's shared writer, encrypted storage ownership, config persistence, cancellation, and reader assembly. A single native transaction replaces the compensating-write failure state; no new remediation subagent was used. UI source is unchanged, so its 82 tests, typecheck, and seven desktop/phone captures remain applicable. The stale batch-results sentence now links to completed evidence. Fresh hosted checks and exact-head AI follow-up are tracked in the PRs; source integration and deployment remain outstanding.
+
+
+## Fifth review repair plan
+
+The completed fourth-repair reviews leave two minor findings: record the already-passing exact bootstrap command/result, and avoid resetting Jira copy-target health before an unsupported atomic credential store rejects the copy. Keep Task 03 as the repair owner. Put the copy's existing health reset inside the same native token/config transaction, rather than adding a capability-preflight protocol that adapters would need to forward. Rejected credential/config writes must leave config, token, and health unchanged; successful copies still return pending health before the asynchronous probe. Exercise direct and adapter-wrapped unsupported stores, native transaction failure, and successful copy controls. Run affected Jira/store/adapter checks, preserve normal hooks and additive history, then seek fresh review.
+
+CodeRabbit's UI Linked Issues pre-merge diagnostic still requires #5829 to land first. The requested sequential fork split deliberately keeps backend files out of #5830. Current combined source (backend `9687c095`, UI `138edeb9`) passes the API-backed desktop and phone journeys; this is local integration evidence, not upstream integration. Keep the dependency gate open until backend landing and rerun on fresh `main` before UI merge.
+
+
+### Fifth repair verification results
+
+The direct and adapter-wrapped unsupported-store regressions reproduced an attempted health write before credential rejection. Both now reject without touching config, token, or health. Copy-target pending health commits in the same existing native token/config transaction; the separate pre-write mutation and compensating re-probe are removed. Native SQLite/PostgreSQL metadata-failure and successful-copy controls pass, including a matching copied token/site and pending health in the returned snapshot. The complete Jira, secrets, and secret-adapter suites pass under `-race` in SQLite; the complete Jira suite also passes under `-race` with PostgreSQL 17 enabled. Fourth-repair full PostgreSQL secrets/adapter evidence remains valid for those unchanged owners. The exact fourth-repair bootstrap command/result is recorded above.
+
+No additional capability-preflight interface, adapter protocol, storage schema, mutex, or recovery owner was needed. Local correctness/evidence/simplicity review followed both copy callers through the shared writer transaction and the existing asynchronous probe. UI source remains unchanged; its 82 component tests and latest combined desktop/phone journeys remain applicable. Current hosted review and the declared backend-first integration gate belong to the PRs.
+
+
+Executed fifth-repair checks (all pass; PostgreSQL uses the isolated fixture through `KANDEV_TEST_POSTGRES_DSN`):
+
+```sh
+(cd apps/backend && go test -trimpath -tags fts5 -race ./internal/jira ./internal/secrets ./internal/integrations/secretadapter -count=1) # SQLite profile
+(cd apps/backend && go test -trimpath -tags fts5 -race ./internal/jira -count=1) # SQLite and PostgreSQL enabled
+(cd apps/backend && go run ./cmd/sqlguard ./internal)
+bash scripts/lint-go-changed apps/backend/internal/jira/copy.go apps/backend/internal/jira/service.go apps/backend/internal/jira/service_management.go apps/backend/internal/jira/service_credential_rollback_test.go apps/backend/internal/jira/store.go apps/backend/internal/jira/scope_test.go
+python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.py --all
+```
+
+SQL guard reports no findings; changed Go lint reports zero issues. Catalog/specification and delivery coverage validation pass in both owning branches. These are focused local results; the earlier macOS lifecycle baseline gap, unavailable Cubic review, upstream integration, and deployment remain separate limitations.
