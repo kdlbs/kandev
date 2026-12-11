@@ -196,3 +196,17 @@ python3 scripts/lint-spec-files.py --all
 ```
 
 SQL guard reports no findings; changed Go lint reports zero issues. Catalog/specification and delivery coverage validation pass in both owning branches. These are focused local results; the earlier macOS lifecycle baseline gap, unavailable Cubic review, upstream integration, and deployment remain separate limitations.
+
+## Backend CI follow-up
+
+The Backend Static Checks job found a stale settings catalog snapshot. Regeneration puts the backend authority values into the snapshot on #5829. The PostgreSQL 16 job also reproduced the MCP replay failure. The replay test now compares the creation timestamp read before replay with the timestamp read after replay.
+
+The settings contract checks and all 55 settings discovery tests pass. The agent settings store suite passes with the race detector and an isolated PostgreSQL 16 database. The suite also exercises SQLite.
+
+```sh
+node --test scripts/settings-contract-ci.test.mjs
+(cd apps && pnpm --filter @kandev/web exec vitest run --maxWorkers 2 lib/settings-discovery)
+(cd apps/backend && go test -trimpath -race -p=2 ./internal/agent/settings/store -count=1)
+```
+
+Set `KANDEV_TEST_POSTGRES_DSN` to the isolated database before the store suite. See #5829 for hosted check results.

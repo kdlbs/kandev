@@ -109,6 +109,10 @@ func verifyMCPTeamMigration(t *testing.T, repo *sqliteRepository) {
 	if err := repo.CreateMCPServerDefinition(ctx, team); err != nil {
 		t.Fatal(err)
 	}
+	persisted, err := repo.GetMCPServerDefinition(ctx, team.WorkspaceID, team.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	// Repository updates preserve immutable authority even for legacy full snapshots.
 	team.TeamManaged = false
 	team.Description = "edited"
@@ -120,7 +124,7 @@ func verifyMCPTeamMigration(t *testing.T, repo *sqliteRepository) {
 		t.Fatal(err)
 	}
 	got, err = repo.GetMCPServerDefinition(ctx, team.WorkspaceID, team.ID)
-	if err != nil || !got.TeamManaged || got.Description != "edited" || !got.CreatedAt.Equal(team.CreatedAt) {
+	if err != nil || !got.TeamManaged || got.Description != "edited" || !got.CreatedAt.Equal(persisted.CreatedAt) {
 		t.Fatalf("replay authority=%+v,%v", got, err)
 	}
 }
