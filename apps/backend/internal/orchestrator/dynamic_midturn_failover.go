@@ -35,14 +35,13 @@ const (
 var errMidTurnFailoverNotAdmissible = errors.New("mid-turn provider failover is no longer admissible")
 
 // midTurnProviderCapacityFailure reports whether a classified failure is a
-// provider-capacity condition another candidate can serve. The set matches
-// the codes the shared policy already treats as provider capacity
-// (routingerr.Decide long retry): rate limits, exhausted quota or usage, and
-// a temporarily unavailable, overloaded or capacity-limited provider or
-// model. Codes whose classification forbids fallback, local network and
-// agent-transport failures, account restrictions, credential or
-// configuration errors, user denials, task/runtime errors and every
-// unclassified failure are excluded.
+// provider-capacity condition another candidate can serve. It includes the
+// rate-limit, quota, unavailable, overloaded, and model-capacity codes that
+// permit cross-candidate fallback. CodeProviderResourceExhausted is excluded
+// because its Cursor classification forbids fallback. Local network and
+// agent-transport failures, account restrictions, credential or configuration
+// errors, user denials, task/runtime errors, and unclassified failures are
+// also excluded.
 func midTurnProviderCapacityFailure(classified *routingerr.Error) bool {
 	if classified == nil || !classified.FallbackAllowed {
 		return false
@@ -297,16 +296,27 @@ func (s *Service) applyAutomaticRouteAction(
 	if admit != nil && !admit(ctx) {
 		return nil, errMidTurnFailoverNotAdmissible
 	}
-	return s.routeActionHandler(withAutomaticRouteAction(ctx), request)
+	return s.routeActionHandler(withAutomaticRouteAction(ctx, request.ExpectedGeneration), request)
+}
+
+type automaticRouteActionContext struct {
+	failedGeneration int64
 }
 
 type automaticRouteActionKey struct{}
 
-func withAutomaticRouteAction(ctx context.Context) context.Context {
-	return context.WithValue(ctx, automaticRouteActionKey{}, true)
+func withAutomaticRouteAction(ctx context.Context, failedGeneration int64) context.Context {
+	return context.WithValue(ctx, automaticRouteActionKey{}, automaticRouteActionContext{
+		failedGeneration: failedGeneration,
+	})
 }
 
 func automaticRouteActionFromContext(ctx context.Context) bool {
-	automatic, _ := ctx.Value(automaticRouteActionKey{}).(bool)
+	_, automatic := automaticRouteActionGenerationFromContext(ctx)
 	return automatic
+}
+
+func automaticRouteActionGenerationFromContext(ctx context.Context) (int64, bool) {
+	automatic, ok := ctx.Value(automaticRouteActionKey{}).(automaticRouteActionContext)
+	return automatic.failedGeneration, ok
 }

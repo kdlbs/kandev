@@ -1,5 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { StateProvider } from "@/components/state-provider";
 import {
   normalizeAgentProfile,
   toAgentProfilePayload,
@@ -106,8 +107,9 @@ describe("dynamic profile mid-turn failover setting", () => {
       kind: "dynamic",
       dynamic: { version: 1, candidates: [] },
     });
-    const { result } = renderHook(() =>
-      useDynamicAgentProfileEditorDraft({ profile, onDraftChange }),
+    const { result } = renderHook(
+      () => useDynamicAgentProfileEditorDraft({ profile, onDraftChange }),
+      { wrapper: StateProvider },
     );
     expect(result.current.midTurnFailoverEnabled).toBe(false);
 

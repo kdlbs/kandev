@@ -50,7 +50,7 @@ repair.
   the bounded continuation package, never the failed prompt or replayed tools.
   Missing or stale evidence, every other code, and a repeated same-code failure
   on a candidate already tried in that chain still fail closed into manual
-  recovery. See `AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-001.1`.
+  recovery. See [the dynamic profile recovery requirement](dynamic-profile-route-recovery.md#req-agents-dynamic-profile-recovery-001-opt-in-provider-capacity-recovery), especially `AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-001.1`.
 - Before a cross-provider launch, the conductor builds and persists a bounded
   continuation package. The downstream adapter delivers that package in the
   replacement prompt and never reuses the predecessor ACP identity.

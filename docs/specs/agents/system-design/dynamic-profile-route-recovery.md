@@ -5,7 +5,7 @@ requirements:
   - REQ-AGENTS-DYNAMIC-PROFILE-RECOVERY-001
   - REQ-AGENTS-DYNAMIC-AGENT-ROUTING-001
 created: 2026-12-02
-updated: 2026-12-02
+updated: 2026-12-11
 owners:
   - kandev
 ---
@@ -49,7 +49,9 @@ never replays a prompt or a tool call.
   unreadable profile, or dynamic routing turned off, reads as off. A
   process-local claim admits one
   handoff per failed route generation and per failed execution, so a
-  redelivered failure never charges the successor's generation. A detached
+  redelivered failure never charges the successor's generation. The orchestrator
+  records the selected successor generation before it starts that candidate,
+  so a fast successor failure keeps the prior candidate history. A detached
   worker then takes the same per-session route-action lock and settled-turn
   check as a manual action, re-reads the session (same generation, no other
   execution, WAITING_FOR_INPUT, no completed turn since the claim), and
@@ -63,6 +65,11 @@ never replays a prompt or a tool call.
   surface in place. The chain is process-local: a restart forgets it, which can
   allow at most one further handoff per remaining candidate and never replays a
   turn.
+- If the session ceiling defers a selected successor, the session keeps its
+  current lifecycle state and the route remains `starting`. The durable deferred
+  launch record owns the selected generation until admission becomes available.
+  The launch replay starts that candidate or returns the route to manual
+  recovery if launch fails.
 
 ## Scenarios
 

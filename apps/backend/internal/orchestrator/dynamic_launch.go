@@ -1449,6 +1449,12 @@ func (s *Service) launchDynamicRouteAction(ctx context.Context, sessionID string
 		}
 		return errors.New("dynamic route action session not found")
 	}
+	if failedGeneration, automatic := automaticRouteActionGenerationFromContext(ctx); automatic {
+		// The route selection is durable before this launch path is called. Record
+		// its generation now so a fast successor failure cannot reset the chain
+		// before the route-action handler returns.
+		s.midTurnFailovers.recordSuccessor(sessionID, failedGeneration, session.RouteGeneration)
+	}
 	// The backend route-action handler has already claimed session.RouteGeneration
 	// as "starting" before calling this. Every error return below leaves that
 	// claim without an owner unless the deferred guard marks it action_required.
@@ -1503,7 +1509,14 @@ func (s *Service) launchDynamicRouteAction(ctx context.Context, sessionID string
 		ExecutionProfileID: session.ExecutionProfileID,
 		ErrorMessage:       reason,
 	}
-	if !s.relaunchDynamicTaskAfterFailure(ctx, data, session.ExecutionProfileID, origin) {
+	outcome := s.relaunchDynamicTaskAfterFailureOutcome(ctx, data, session.ExecutionProfileID, origin)
+	if outcome == dynamicRelaunchDeferred {
+		// The ceiling owns a durable deferred launch. Keep the claimed route
+		// generation instead of marking it as a failed launch.
+		succeeded = true
+		return nil
+	}
+	if outcome != dynamicRelaunchSucceeded {
 		return errors.New("dynamic route action successor launch failed")
 	}
 	succeeded = true

@@ -122,8 +122,9 @@ type midTurnFixture struct {
 	requests  []RouteActionRequest
 	auto      []bool
 	// launch, when set, runs the real successor launcher after selection.
-	launch    bool
-	launchErr error
+	launch      bool
+	launchErr   error
+	afterLaunch func(RouteActionRequest)
 }
 
 func newMidTurnFixture(t *testing.T, name string, enabled bool) *midTurnFixture {
@@ -216,6 +217,9 @@ func (f *midTurnFixture) handleRouteAction(ctx context.Context, request RouteAct
 	}
 	if f.launch {
 		f.launchErr = f.svc.LaunchDynamicRouteAction(ctx, request.SessionID)
+	}
+	if f.afterLaunch != nil {
+		f.afterLaunch(request)
 	}
 	return &RouteActionResult{SessionID: session.ID, RouteGeneration: decision.Generation, State: decision.Status}, nil
 }
@@ -379,6 +383,70 @@ func TestMidTurnFailover_CompletedTurnStartsNewChain(t *testing.T) {
 	}
 }
 
+func TestMidTurnFailover_TerminalSessionReleasesChain(t *testing.T) {
+	f := newMidTurnFixture(t, "midturn-terminal", true)
+	f.fail(rateLimited())
+	if !f.svc.midTurnFailovers.hasChain(f.session) {
+		t.Fatal("expected a failover chain before the session becomes terminal")
+	}
+	f.svc.updateTaskSessionState(
+		f.ctx, f.taskID, f.session, models.TaskSessionStateCancelled, "", false,
+	)
+	if f.svc.midTurnFailovers.hasChain(f.session) {
+		t.Fatal("a terminal session must release its failover chain")
+	}
+}
+
+func TestMidTurnFailover_DeferredRouteActionKeepsClaimedGeneration(t *testing.T) {
+	f := newMidTurnFixture(t, "midturn-deferred", true)
+	decision, err := f.engine.SelectContextWithReason(
+		f.ctx, f.session, midTurnProfile, 1, "candidate-1", agentruntime.RouteReasonAutoProviderFailover,
+	)
+	if err != nil {
+		f.t.Fatalf("SelectContextWithReason: %v", err)
+	}
+	session, err := f.repo.GetTaskSession(f.ctx, f.session)
+	if err != nil {
+		f.t.Fatalf("GetTaskSession: %v", err)
+	}
+	session.ExecutionProfileID = decision.ExecutionProfileID
+	session.RouteGeneration = decision.Generation
+	session.RouteState = decision.Status
+	if err := f.repo.UpdateTaskSession(f.ctx, session); err != nil {
+		f.t.Fatalf("UpdateTaskSession: %v", err)
+	}
+
+	f.svc.sessionCeiling = newSessionCeilingController(1, nil, nil)
+	occupier := f.svc.sessionCeiling.admit(f.ctx, admissionRequest{
+		taskID: "midturn-ceiling-occupier", sessionID: "midturn-ceiling-occupier",
+		origin: launchOriginAutomatic, seam: "test",
+	})
+	if !occupier.admitted {
+		f.t.Fatal("failed to occupy the only session slot")
+	}
+	if err := f.svc.LaunchDynamicRouteAction(withAutomaticRouteAction(f.ctx, 1), f.session); err != nil {
+		f.t.Fatalf("LaunchDynamicRouteAction: %v", err)
+	}
+
+	state, exists, err := f.engine.LoadState(f.ctx, f.session)
+	if err != nil || !exists {
+		f.t.Fatalf("LoadState: state=%#v exists=%v err=%v", state, exists, err)
+	}
+	if state.Status != "starting" {
+		f.t.Fatalf("route state = %q, want starting while the deferred launch owns the claim", state.Status)
+	}
+	session, err = f.repo.GetTaskSession(f.ctx, f.session)
+	if err != nil {
+		f.t.Fatalf("GetTaskSession after deferral: %v", err)
+	}
+	if session.State != models.TaskSessionStateWaitingForInput || session.RouteState != "starting" {
+		f.t.Fatalf("session = state %q route %q, want WAITING_FOR_INPUT / starting", session.State, session.RouteState)
+	}
+	if record := deferredLaunchOf(f.t, f.svc, f.taskID); record == nil {
+		f.t.Fatal("a ceiling deferral must retain a durable deferred-launch record")
+	}
+}
+
 // A normal successful turn ends with agent.ready, not agent.completed, so the
 // ready handler must also end the chain.
 func TestMidTurnFailover_ReadyTurnStartsNewChain(t *testing.T) {
@@ -452,9 +520,45 @@ func TestMidTurnFailover_StaleGenerationDoesNothing(t *testing.T) {
 
 func TestMidTurnFailover_FailureFromSupersededExecutionIsIgnored(t *testing.T) {
 	f := newMidTurnFixture(t, "midturn-superseded", true)
+	f.observeOutput()
 	f.deliver("execution-from-an-older-generation", rateLimited())
 	if got := f.requestCount(); got != 0 {
 		t.Fatalf("route actions = %d, want 0 for a superseded execution", got)
+	}
+}
+
+func TestMidTurnFailover_FastSuccessorKeepsFailureChain(t *testing.T) {
+	f := newMidTurnFixture(t, "midturn-fast-successor", true)
+	f.launch = true
+	f.afterLaunch = func(RouteActionRequest) {
+		f.afterLaunch = nil
+		state := f.routeState()
+		if state.Generation != 2 || state.ExecutionProfileID != "candidate-2" {
+			f.t.Fatalf("successor route = gen %d %s, want gen 2 candidate-2", state.Generation, state.ExecutionProfileID)
+		}
+		f.project(dynamicruntime.RouteDecision{
+			ExecutionProfileID: state.ExecutionProfileID,
+			Generation:         state.Generation,
+		}, "execution-fast-successor")
+		f.observeOutput()
+		if f.svc.routeDynamicAgentFailure(f.ctx, watcher.AgentEventData{
+			TaskID: f.taskID, SessionID: f.session, AgentExecutionID: f.execution, PromptGeneration: 1,
+		}, rateLimited()) {
+			f.t.Fatal("a successor mid-turn failure must keep the ordinary decline")
+		}
+		// The next worker waits for the current route-action lock. The successor
+		// failure has already claimed its generation before this handler returns.
+		f.launch = false
+	}
+	f.fail(rateLimited())
+
+	if got := f.requestCount(); got != 2 {
+		f.t.Fatalf("route actions = %d, want the original and fast-successor handoffs", got)
+	}
+	f.project(dynamicruntime.RouteDecision{ExecutionProfileID: "candidate-1", Generation: 3}, "execution-fast-successor-3")
+	f.fail(rateLimited())
+	if got := f.requestCount(); got != 2 {
+		f.t.Fatalf("route actions = %d, want the repeated candidate/code to stop the chain", got)
 	}
 }
 

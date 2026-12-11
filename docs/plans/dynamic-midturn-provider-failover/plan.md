@@ -1,5 +1,6 @@
 ---
 created: 2026-10-20
+updated: 2026-12-11
 status: done
 requirements:
   - REQ-AGENTS-DYNAMIC-PROFILE-RECOVERY-001
@@ -49,7 +50,10 @@ that repeats a code on a candidate it already tried. The detached worker reuses
 the route-action lock and settled-turn check of `ApplyRouteAction`, re-reads
 the session, and calls the same backend route-action handler with `Automatic`
 set, so selection, persistence, predecessor shutdown, continuation, and
-successor launch stay in one transaction.
+successor launch stay in one transaction. It records the selected generation
+before launch so a fast successor failure cannot erase the prior failure
+history. A ceiling deferral keeps the route in `starting` while the durable
+deferred-launch record owns the selected generation.
 
 ## Work orders
 
@@ -63,9 +67,8 @@ The work order owns the dynamic profile setting plumbing under
 `apps/backend/internal/orchestrator/`, the resolver action and profile read in
 `apps/backend/internal/agent/runtime/`, the dynamic profile editor and profile
 normalization under `apps/web/`, the `agents` locale catalogs, the new E2E spec,
-`docs/specs/agents/requirements/dynamic-agent-routing.md`,
-`docs/specs/agents/requirements/dynamic-agent-routing-rollout-blockers.md`, and
-`docs/specs/agents/system-design/dynamic-agent-routing-02.md`.
+the profile recovery requirement and design, and the dynamic-routing rollout
+safety requirement.
 
 ## Verification
 
@@ -75,8 +78,24 @@ completed turn, ineligible codes, unknown evidence, other prompt generations,
 stale generations, superseded executions, a profile turned off or deleted
 before the failure, the resolver action and profile read, the backend request
 mapping, the profile create/update round trip with omitted and stale updates,
-the editor draft, and the save payload. A Playwright spec covers the toggle in
-the profile editor.
+the editor draft, and the save payload. The fix-up adds coverage for a
+successor failure before the first route-action handler returns, and binds the
+superseded-execution test to a current attempt so it reaches the intended
+fence. A Playwright spec covers the toggle in the profile editor.
+
+Fix-up checks on 2026-12-11 passed on Linux:
+
+- `go test ./internal/orchestrator -run 'MidTurn|LaunchDynamicRouteAction|RelaunchDynamicTaskAfterFailure' -count=1`
+- `pnpm --filter @kandev/web exec vitest run components/settings/dynamic-agent-profile-editor-state.test.ts`
+- `python3 scripts/list-docs.py validate`
+- `python3 scripts/lint-spec-files.py --all`
+- `git diff --check`
+
+The prior PR head's completed Windows backend jobs passed, including native,
+persistence, process, and settings jobs. The prior frontend CI run failed in the
+profile editor state test because it rendered the feature hook without a
+`StateProvider`. The fix-up test passes with the provider. CI must confirm the
+new PR head after push.
 
 ## Risks
 
