@@ -21,6 +21,7 @@ acceptance_criteria:
   - AC-UI-BOUNDED-CHANGES-001.8
 system_design:
   - ../../specs/ui/system-design/changes-file-filter.md
+  - ../../specs/ui/system-design/bounded-changes-rendering.md
 ---
 
 # Task 02: Changes File Filter Desktop and Phone E2E
