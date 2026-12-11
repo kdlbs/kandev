@@ -2,12 +2,12 @@ package gitlab
 
 import (
 	"errors"
-	"github.com/kandev/kandev/internal/integrations/workspacescope"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/kandev/kandev/internal/integrations/workspacescope"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
 
 func (c *Controller) registerConfigRoutes(api *gin.RouterGroup) {
@@ -109,11 +109,11 @@ func (c *Controller) httpTestConfig(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadRequest, gin.H{responseErrorKey: "invalid payload"})
 		return
 	}
-	if _, err := c.service.authorizeConfigManagement(ctx.Request.Context(), c.workspaceID(ctx), nil); err != nil {
+	result, err := c.service.TestConfigForWorkspace(ctx.Request.Context(), c.workspaceID(ctx), &req)
+	if err != nil {
 		writeConfigMutationError(ctx, err)
 		return
 	}
-	result := c.service.TestConfigForWorkspace(ctx.Request.Context(), c.workspaceID(ctx), &req)
 	ctx.JSON(http.StatusOK, result)
 }
 

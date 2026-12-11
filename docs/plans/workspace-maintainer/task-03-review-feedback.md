@@ -210,3 +210,5 @@ node --test scripts/settings-contract-ci.test.mjs
 ```
 
 Set `KANDEV_TEST_POSTGRES_DSN` to the isolated database before the store suite. See #5829 for hosted check results.
+
+The GitLab connection test now returns a permission error from the service. The HTTP regression checks the response when a maintainer requests an ambient credential. It reproduced HTTP 200 before the fix and passes with HTTP 403. The full GitLab suite passes on SQLite and PostgreSQL 16 with `go test -trimpath -race -p=2 ./internal/gitlab -count=1` from `apps/backend`.

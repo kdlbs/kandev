@@ -2,11 +2,14 @@ package gitlab
 
 import (
 	"context"
+	"net/http"
+	"testing"
+
+	"github.com/gin-gonic/gin"
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/integrations/workspacescope"
 	"github.com/stretchr/testify/require"
-	"testing"
 )
 
 func TestMaintainerGitLabConfigAuthority(t *testing.T) {
@@ -75,11 +78,18 @@ func TestMaintainerGitLabAmbientCredentialsDeniedBeforeClient(t *testing.T) {
 	require.NoError(t, err)
 	beforeAmbient := clientCalls
 	require.Positive(t, beforeAmbient)
+
+	router := gin.New()
+	NewController(svc, newTestLogger(t)).RegisterHTTPRoutes(router)
+	response := watchScopeRequest(t, router, http.MethodPost, "/api/v1/gitlab/config/test?workspace_id=target",
+		map[string]string{"host": DefaultHost, "auth_method": AuthMethodEnvironment})
+	require.Equal(t, http.StatusForbidden, response.Code, response.Body.String())
+
 	for _, method := range []string{AuthMethodEnvironment, AuthMethodGLab, " environment ", " " + AuthMethodGLab + " "} {
 		_, err = svc.SetConfigForWorkspace(alice, "target", &SetConfigRequest{Host: DefaultHost, AuthMethod: method})
 		require.ErrorIs(t, err, workspacescope.ErrManagementForbidden)
-		result := svc.TestConfigForWorkspace(alice, "target", &SetConfigRequest{Host: DefaultHost, AuthMethod: method})
-		require.False(t, result.OK)
+		_, err = svc.TestConfigForWorkspace(alice, "target", &SetConfigRequest{Host: DefaultHost, AuthMethod: method})
+		require.ErrorIs(t, err, workspacescope.ErrManagementForbidden)
 	}
 	for _, method := range []string{AuthMethodEnvironment, AuthMethodGLab} {
 		require.NoError(t, store.UpsertConfigForWorkspace(t.Context(), "source", &GitLabConfig{TeamManaged: true, Host: DefaultHost, AuthMethod: method}))
@@ -88,8 +98,8 @@ func TestMaintainerGitLabAmbientCredentialsDeniedBeforeClient(t *testing.T) {
 		require.NoError(t, store.UpsertConfigForWorkspace(t.Context(), "target", &GitLabConfig{TeamManaged: true, Host: DefaultHost, AuthMethod: method}))
 		_, err = svc.SetConfigForWorkspace(alice, "target", &SetConfigRequest{})
 		require.ErrorIs(t, err, workspacescope.ErrManagementForbidden)
-		result := svc.TestConfigForWorkspace(alice, "target", &SetConfigRequest{})
-		require.False(t, result.OK)
+		_, err = svc.TestConfigForWorkspace(alice, "target", &SetConfigRequest{})
+		require.ErrorIs(t, err, workspacescope.ErrManagementForbidden)
 	}
 	require.Equal(t, beforeAmbient, clientCalls)
 	require.NoError(t, store.DeleteConfigForWorkspace(t.Context(), "target"))

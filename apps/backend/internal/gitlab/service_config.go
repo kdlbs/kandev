@@ -158,34 +158,6 @@ func sameConnectionRevision(previous, current *GitLabConfig) bool {
 	return previous.Revision == current.Revision && previous.CreatedAt.Equal(current.CreatedAt)
 }
 
-// TestConfigForWorkspace probes supplied or stored settings without persisting.
-func (s *Service) TestConfigForWorkspace(ctx context.Context, workspaceID string, req *SetConfigRequest) *TestConnectionResult {
-	cfg, token, err := s.resolveTestConfig(ctx, strings.TrimSpace(workspaceID), req)
-	if err != nil {
-		return &TestConnectionResult{Error: publicConfigError(err)}
-	}
-	client, err := s.buildWorkspaceClient(ctx, cfg, token)
-	if err != nil {
-		return &TestConnectionResult{Error: "GitLab connection test failed"}
-	}
-	username, err := client.GetAuthenticatedUser(ctx)
-	if err != nil {
-		return &TestConnectionResult{Error: "GitLab connection test failed"}
-	}
-	return &TestConnectionResult{OK: username != "", Username: username}
-}
-
-func publicConfigError(err error) string {
-	switch {
-	case errors.Is(err, ErrWorkspaceRequired):
-		return "workspace_id required"
-	case errors.Is(err, ErrInvalidConfig):
-		return err.Error()
-	default:
-		return "GitLab connection test failed"
-	}
-}
-
 func (s *Service) resolveConfigRequest(ctx context.Context, workspaceID string, req *SetConfigRequest) (*GitLabConfig, string, error) {
 	if workspaceID == "" {
 		return nil, "", ErrWorkspaceRequired
@@ -862,16 +834,4 @@ func (s *Service) updateConfigHealth(ctx context.Context, store *Store, workspac
 	defer s.configMutationMu.Unlock()
 	_, err := store.UpdateConfigHealthForRevision(ctx, workspaceID, username, ok, errMsg, checkedAt, revision)
 	return err
-}
-
-func (s *Service) resolveTestConfig(ctx context.Context, workspaceID string, req *SetConfigRequest) (*GitLabConfig, string, error) {
-	s.configMutationMu.Lock()
-	defer s.configMutationMu.Unlock()
-	if err := s.authorizeWorkspaceAccess(ctx, workspaceID); err != nil {
-		return nil, "", err
-	}
-	if _, err := s.authorizeConfigManagement(ctx, workspaceID, nil); err != nil {
-		return nil, "", err
-	}
-	return s.resolveConfigRequest(ctx, workspaceID, req)
 }

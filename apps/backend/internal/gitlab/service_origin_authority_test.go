@@ -38,9 +38,13 @@ func TestStoredPATCannotBeProbedAtChangedOrigin(t *testing.T) {
 	changed := &SetConfigRequest{Host: other.URL, AuthMethod: AuthMethodPAT}
 	_, err = svc.SetConfigForWorkspace(t.Context(), "workspace", changed)
 	require.ErrorIs(t, err, ErrInvalidConfig)
-	require.False(t, svc.TestConfigForWorkspace(t.Context(), "workspace", changed).OK)
+	rejected, err := svc.TestConfigForWorkspace(t.Context(), "workspace", changed)
+	require.NoError(t, err)
+	require.False(t, rejected.OK)
 	require.Zero(t, requests.Load(), "reject before any provider request")
-	require.True(t, svc.TestConfigForWorkspace(t.Context(), "workspace", &SetConfigRequest{Host: trusted.URL, AuthMethod: AuthMethodPAT}).OK)
+	accepted, err := svc.TestConfigForWorkspace(t.Context(), "workspace", &SetConfigRequest{Host: trusted.URL, AuthMethod: AuthMethodPAT})
+	require.NoError(t, err)
+	require.True(t, accepted.OK)
 	changed.Token = "replacement-token"
 	_, err = svc.SetConfigForWorkspace(t.Context(), "workspace", changed)
 	require.NoError(t, err)

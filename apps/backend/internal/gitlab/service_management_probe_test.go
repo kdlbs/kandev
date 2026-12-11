@@ -36,8 +36,15 @@ func TestProbeSnapshotsStoredCredentialWithinMutationGate(t *testing.T) {
 		client.SetUser("team")
 		return client, nil
 	}
-	probeDone := make(chan *TestConnectionResult, 1)
-	go func() { probeDone <- svc.TestConfigForWorkspace(t.Context(), "team", &SetConfigRequest{}) }()
+	type probeOutcome struct {
+		result *TestConnectionResult
+		err    error
+	}
+	probeDone := make(chan probeOutcome, 1)
+	go func() {
+		result, err := svc.TestConfigForWorkspace(t.Context(), "team", &SetConfigRequest{})
+		probeDone <- probeOutcome{result, err}
+	}()
 	<-barrier.entered
 	free := svc.configMutationMu.TryLock()
 	if free {
@@ -46,9 +53,10 @@ func TestProbeSnapshotsStoredCredentialWithinMutationGate(t *testing.T) {
 	deleteDone := make(chan error, 1)
 	go func() { deleteDone <- svc.DeleteConfigForWorkspace(t.Context(), "team") }()
 	close(barrier.release)
-	result := <-probeDone
+	probe := <-probeDone
 	require.NoError(t, <-deleteDone)
 	require.False(t, free, "stored token read must hold the same mutation gate as delete/replacement")
-	require.True(t, result.OK)
+	require.NoError(t, probe.err)
+	require.True(t, probe.result.OK)
 	require.Equal(t, "team-token", received)
 }
