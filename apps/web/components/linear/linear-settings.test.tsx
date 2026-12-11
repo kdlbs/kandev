@@ -15,6 +15,13 @@ const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
 }));
 
+let authority = true;
+vi.mock("@/hooks/domains/workspace/use-workspace-resource-management", () => ({
+  useWorkspaceResourceManagement: () => ({
+    canCreate: authority,
+    canManage: (resource?: { can_manage?: boolean }) => authority && resource?.can_manage !== false,
+  }),
+}));
 let finePointer = true;
 let isMobile = false;
 const DELETE_BUTTON_TEST_ID = "linear-delete-button";
@@ -65,6 +72,7 @@ function renderSection() {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.unstubAllGlobals();
+  authority = true;
   finePointer = true;
   isMobile = false;
   mocks.getConfig.mockResolvedValue(config);
@@ -166,4 +174,23 @@ describe("LinearConnectionSection removal", () => {
     expect(screen.queryByTestId(CONFIRM_POPOVER_TEST_ID)).toBeNull();
     expect(mocks.deleteConfig).not.toHaveBeenCalled();
   });
+});
+
+it("retains Linear Reset after draft authority is revoked", async () => {
+  const view = renderSection();
+  const token = await screen.findByTestId("linear-secret-input");
+  fireEvent.change(token, { target: { value: "retained-draft" } });
+  await screen.findByRole("button", { name: "Save changes" });
+  authority = false;
+  view.rerender(
+    <StateProvider>
+      <SettingsSaveProvider>
+        <LinearConnectionSection workspaceId="workspace-a" />
+      </SettingsSaveProvider>
+    </StateProvider>,
+  );
+  expect(screen.getByRole("button", { name: "Save changes" })).toHaveProperty("disabled", true);
+  fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+  await waitFor(() => expect(token).toHaveProperty("value", ""));
+  expect(mocks.setConfig).not.toHaveBeenCalled();
 });

@@ -126,7 +126,7 @@ On an org-visible workspace, `admin` and `member` both act as `collaborator` unl
 
 Assign **maintainer** directly on a workspace or through an organization unit. Multiple maintainers have equal access; the highest direct or inherited role applies: owner, maintainer, collaborator, then viewer. A maintainer can author workflows and automations, register repositories, change ordinary workspace defaults, and create team-managed Shared secrets, integrations, and MCP definitions.
 
-Existing configuration stays owner-managed after upgrade. Resources created by maintainers are team-managed, so another maintainer can edit them without the creator or owner. Their API metadata exposes `team_managed` and the caller's `can_manage`. Owners can set `team_managed: true` when creating a resource; the flag cannot be changed after creation. Owner-created resources default to protected. MCP marketplace installs follow the same rule.
+Existing configuration stays owner-managed after upgrade. Resources created by maintainers are team-managed, so another maintainer can edit them without the creator or owner. Their API metadata exposes `team_managed` and the caller's `can_manage`. Owners can set `team_managed: true` through the creation API; the Shared-secret creation UI does not offer this opt-in. See [Shared secret creation API](#shared-secret-creation-api). The flag cannot be changed after creation. Owner-created resources default to protected. MCP marketplace installs follow the same rule.
 
 Management authority and runtime use are separate. Maintainers can select permitted central profiles and tools, but cannot edit a protected MCP command, URL, or credential binding. Workspace profile and repository credential assignments remain owner-managed. Ordinary repository edits preserve existing assignments, including temporarily unavailable references; maintainers cannot remove a repository with credential assignments.
 
@@ -139,6 +139,24 @@ A viewer reads the board and the agent conversations and can do nothing else. Te
 ![The Team access card as seen by Carla Nunes, a viewer. The workspace Name field is greyed out, the members list shows no management buttons, there is no "Add a colleague" row, and the Delete Workspace card is absent.](../screenshots/team-access-viewer-card.png)
 
 The UI hides what you cannot do, and the API refuses it independently, so a viewer who calls the endpoint directly gets `403`.
+
+### Shared secret creation API
+
+With authentication enabled, a workspace owner can create a Shared team-managed secret with `POST /api/v1/secrets`. Use the normal authenticated client and settings-write admission. Include `team_managed: true` at creation; it cannot be added to an existing protected row.
+
+```json
+{
+  "name": "Team deployment credential",
+  "value": "replace-with-your-secret",
+  "scope": "workspace",
+  "workspace_id": "workspace-id",
+  "owner_kind": "workspace",
+  "use_policy": "owner",
+  "team_managed": true
+}
+```
+
+Team management grants maintainers settings management independently of runtime eligibility. This example's `owner` use policy still limits runtime use to accounts with owner authority. Owner UI creation defaults to protected resources.
 
 ### Transferring ownership
 

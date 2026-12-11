@@ -10,7 +10,10 @@ import { Separator } from "@kandev/ui/separator";
 import { Alert, AlertDescription } from "@kandev/ui/alert";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { useToast } from "@/components/toast-provider";
-import { useSettingsSaveContributor } from "@/components/settings/settings-save-provider";
+import {
+  SettingsSaveDeferredError,
+  useSettingsSaveContributor,
+} from "@/components/settings/settings-save-provider";
 import {
   createSentryInstance,
   SENTRY_ERROR_CODES,
@@ -298,16 +301,18 @@ function useCoordinatedInstanceSave({
   const revision = JSON.stringify(form);
   const latestRevision = useRef(revision);
   latestRevision.current = revision;
-  const isDirty = canManage && (instance === null || revision !== JSON.stringify(baseline));
+  const isDirty = instance === null || revision !== JSON.stringify(baseline);
 
+  const currentAuthority = useRef(canManage);
+  currentAuthority.current = canManage;
   useSettingsSaveContributor({
     id: `sentry-instance:${instance?.id ?? "new"}:${openingId}`,
     revision,
     isDirty,
     canSave,
-    invalidReason: canSave ? undefined : t("sentry:enterNameAndTokenBeforeSaving"),
+    invalidReason: canManage && !canSave ? t("sentry:enterNameAndTokenBeforeSaving") : undefined,
     save: async (submittedRevision) => {
-      if (!canManage) return;
+      if (!currentAuthority.current) throw new SettingsSaveDeferredError();
       const submitted = form;
       const saved = await handleSave();
       setBaseline(submitted);

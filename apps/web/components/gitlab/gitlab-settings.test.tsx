@@ -1,6 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { useSettingsSaveContributor } from "@/components/settings/settings-save-provider";
+import {
+  SettingsSaveDeferredError,
+  useSettingsSaveContributor,
+} from "@/components/settings/settings-save-provider";
 import { GitLabIntegrationPage } from "./gitlab-settings";
 import type { GitLabActionPresets, ReviewWatch } from "@/lib/types/gitlab";
 
@@ -17,6 +20,7 @@ const deleteReviewWatchMock = vi.fn();
 const workspaceId = "workspace-1";
 const defaultHost = "https://gitlab.com";
 const credentialsContributorId = "gitlab-credentials";
+const hostInputTestId = "gitlab-host-input";
 const appState = {
   auth: { mode: "disabled" },
   workspaces: { items: [] },
@@ -54,7 +58,8 @@ vi.mock("@/components/toast-provider", () => ({
   useToast: () => ({ toast: vi.fn() }),
 }));
 
-vi.mock("@/components/settings/settings-save-provider", () => ({
+vi.mock("@/components/settings/settings-save-provider", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/settings/settings-save-provider")>()),
   useSettingsSaveContributor: vi.fn(),
   SettingsSaveDirtyScope: ({ children }: { children: (isDirty: boolean) => React.ReactNode }) =>
     children(false),
@@ -401,11 +406,11 @@ it("allows a maintainer to create the first connection without a capability in t
     token_configured: false,
   });
   render(<GitLabIntegrationPage workspaceId={workspaceId} />);
-  const host = await screen.findByTestId("gitlab-host-input");
+  const host = await screen.findByTestId(hostInputTestId);
   await waitFor(() => expect(host.closest("fieldset")?.disabled).toBe(false));
 });
 
-it("removes a revoked GitLab draft from shared Save while preserving its contents", async () => {
+it("blocks a revoked GitLab draft from Save while preserving dirty state", async () => {
   fetchGitLabStatusMock.mockResolvedValue({
     auth_method: "pat",
     host: defaultHost,
@@ -420,9 +425,74 @@ it("removes a revoked GitLab draft from shared Save while preserving its content
   resourceManage = false;
   view.rerender(<GitLabIntegrationPage workspaceId={workspaceId} />);
   const contributor = latestCredentials();
-  expect(contributor.isDirty).toBe(false);
+  expect(contributor.isDirty).toBe(true);
   expect(contributor.canSave).toBe(false);
-  await contributor.save(contributor.revision);
+  await expect(contributor.save(contributor.revision)).rejects.toBeInstanceOf(
+    SettingsSaveDeferredError,
+  );
   expect(setGitLabConfigMock).not.toHaveBeenCalled();
   expect(token).toHaveProperty("value", "draft-token");
+});
+
+it("keeps a failed authority read separate from a confirmed absent GitLab connection", async () => {
+  resourceManage = false;
+  fetchGitLabStatusMock
+    .mockResolvedValueOnce({
+      auth_method: "pat",
+      host: defaultHost,
+      token_configured: true,
+      can_manage: false,
+    })
+    .mockRejectedValueOnce(new Error("unavailable"));
+  render(<GitLabIntegrationPage workspaceId={workspaceId} />);
+  const host = await screen.findByTestId(hostInputTestId);
+  await waitFor(() => expect(fetchGitLabStatusMock).toHaveBeenCalledTimes(1));
+  expect(host.closest("fieldset")).toHaveProperty("disabled", true);
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+  await waitFor(() => expect(fetchGitLabStatusMock).toHaveBeenCalledTimes(2));
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Refresh" })).toHaveProperty("disabled", false),
+  );
+  expect(host.closest("fieldset")).toHaveProperty("disabled", true);
+  expect(latestCredentials().canSave).toBe(false);
+});
+
+it("requires a fresh PAT before saving a different GitLab host", async () => {
+  fetchGitLabStatusMock.mockResolvedValue({
+    auth_method: "pat",
+    host: defaultHost,
+    token_configured: true,
+    can_manage: true,
+  });
+  render(<GitLabIntegrationPage workspaceId={workspaceId} />);
+  const host = await screen.findByTestId(hostInputTestId);
+  await waitFor(() => expect(host.closest("fieldset")).toHaveProperty("disabled", false));
+  fireEvent.change(host, { target: { value: "https://gitlab.new.example" } });
+  expect(latestCredentials().canSave).toBe(false);
+  expect(latestCredentials().invalidReason).toContain("new GitLab host");
+  fireEvent.change(screen.getByTestId("gitlab-token-input"), {
+    target: { value: "fresh-for-new-host" },
+  });
+  const contributor = latestCredentials();
+  expect(contributor.canSave).toBe(true);
+  await contributor.save(contributor.revision);
+  expect(setGitLabConfigMock).toHaveBeenCalledWith(
+    { host: "https://gitlab.new.example", auth_method: "pat", token: "fresh-for-new-host" },
+    { workspaceId },
+  );
+});
+
+it("honors a current creation denial in an unconfigured GitLab status", async () => {
+  fetchGitLabStatusMock.mockResolvedValue({
+    auth_method: "none",
+    host: defaultHost,
+    token_configured: false,
+    can_manage: false,
+  });
+  render(<GitLabIntegrationPage workspaceId={workspaceId} />);
+  const host = await screen.findByTestId(hostInputTestId);
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Refresh" })).toHaveProperty("disabled", false),
+  );
+  expect(host.closest("fieldset")).toHaveProperty("disabled", true);
 });

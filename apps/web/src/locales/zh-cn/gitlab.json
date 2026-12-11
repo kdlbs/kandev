@@ -385,5 +385,6 @@
   "presetAssigned": "指派给我",
   "presetAuthored": "我创建的",
   "presetCreated": "我创建的",
-  "presetReviewRequested": "请求我评审"
+  "presetReviewRequested": "请求我评审",
+  "replacementTokenRequiredForHost": "请输入新 GitLab 主机的个人访问令牌。"
 }

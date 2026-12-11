@@ -3,7 +3,14 @@ import { canManageOrCreateResource } from "@/lib/auth/workspace-resource-managem
 import { useWorkspaceResourceManagement } from "@/hooks/domains/workspace/use-workspace-resource-management";
 import { ConfigurationManagementNotice } from "@/components/settings/configuration-management-notice";
 
-import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from "react";
+import {
+  useRef,
+  useCallback,
+  useEffect,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 import { IconTicket } from "@tabler/icons-react";
 import { CardContent } from "@kandev/ui/card";
 import { Input } from "@kandev/ui/input";
@@ -14,7 +21,10 @@ import { Alert, AlertDescription } from "@kandev/ui/alert";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
 import { useToast } from "@/components/toast-provider";
 import { SettingsSection } from "@/components/settings/settings-section";
-import { useSettingsSaveContributor } from "@/components/settings/settings-save-provider";
+import {
+  SettingsSaveDeferredError,
+  useSettingsSaveContributor,
+} from "@/components/settings/settings-save-provider";
 import { SettingsCard } from "@/components/settings/settings-card";
 import { TaskPresetsSection } from "@/components/jira/task-presets-section";
 import { JiraIssueWatchersSection } from "@/components/jira/jira-issue-watchers-section";
@@ -486,6 +496,8 @@ export function JiraConnectionSection({ workspaceId }: { workspaceId: string }) 
   const s = useJiraSettings(workspaceId);
   const access = useWorkspaceResourceManagement(workspaceId);
   const canManage = !s.loading && canManageOrCreateResource(access, s.config);
+  const currentAuthority = useRef(canManage);
+  currentAuthority.current = canManage;
   const baseline = configToForm(s.config);
   const {
     isOAuth,
@@ -500,10 +512,13 @@ export function JiraConnectionSection({ workspaceId }: { workspaceId: string }) 
   useSettingsSaveContributor({
     id: `jira-config:${workspaceId}`,
     revision,
-    isDirty: canManage && dirty,
+    isDirty: dirty,
     canSave: canManage && !disableSave,
     invalidReason,
-    save: s.handleSave,
+    save: async () => {
+      if (!currentAuthority.current) throw new SettingsSaveDeferredError();
+      await s.handleSave();
+    },
     discard: s.discard,
   });
 
@@ -517,7 +532,7 @@ export function JiraConnectionSection({ workspaceId }: { workspaceId: string }) 
     >
       {s.config && <ConfigurationManagementNotice teamManaged={s.config.team_managed} />}
       <fieldset disabled={!canManage} className="min-w-0">
-        <SettingsCard isDirty={canManage && dirty}>
+        <SettingsCard isDirty={dirty}>
           <CardContent className="space-y-4 pt-6">
             <IntegrationAuthStatusBanner health={s.health} />
             <InstanceFields

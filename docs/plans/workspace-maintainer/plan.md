@@ -18,7 +18,9 @@ Baseline: upstream dcdb90ba. Execution authorized by the user on 2026-12-11 afte
 Multiple direct or unit-inherited maintainers can author workflows, automations,
 repositories and ordinary workspace defaults, manage team-owned credentials,
 integrations and MCP definitions, and run provided profiles without personal
-provider keys. One owner retains membership, transfer, deletion and relocation.
+provider keys. Accounts with owner authority retain membership, transfer, deletion
+and relocation. One `owner_id` records the accountable owner; unit inheritance can
+give additional accounts owner authority.
 Existing intended role permissions remain intact; documented owner-only integration
 configuration is now enforced through row-aware service guards. Separate workflow
 permission fixes may land independently. No organization-wide authority or transcript bypass.

@@ -27,7 +27,7 @@ Shared collaborator-use and selected-workspace Org policies include maintainers.
 
 ## Settings and API
 
-Role pickers expose maintainer directly and for units. Server scopes gate authoring and resource `can_manage` gates existing resource mutation; `team_managed` explains who manages it. Native services remain authoritative for HTTP, WebSocket, MCP, generic settings operations, OAuth completion, and copy paths. Desktop and phone reuse existing forms and confirmation surfaces, with protected controls unavailable in both compositions. No new navigation, overlay, or scroll owner is introduced.
+Role pickers expose maintainer directly and for units. Server scopes gate authoring and resource `can_manage` gates existing resource mutation; `team_managed` explains who manages it. Native services remain authoritative for HTTP, WebSocket, MCP, generic settings operations, OAuth completion, and copy paths. Desktop and phone reuse existing forms and confirmation surfaces, with protected controls unavailable in both compositions. Open drafts use current authority at dispatch, including queued saves; revocation blocks mutation while preserving draft tracking, Reset, navigation warnings, and Cancel. Failed authority reads are not confirmed resource absence. Revocation clears armed delete confirmations. No new navigation, overlay, or scroll owner is introduced.
 
 ## Verification
 

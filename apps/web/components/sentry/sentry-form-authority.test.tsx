@@ -1,12 +1,16 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@kandev/ui/tooltip";
-import { useSettingsSaveContributor } from "@/components/settings/settings-save-provider";
+import {
+  SettingsSaveDeferredError,
+  useSettingsSaveContributor,
+} from "@/components/settings/settings-save-provider";
 import { createSentryInstance, updateSentryInstance } from "@/lib/api/domains/sentry-api";
 import { SentryInstanceForm } from "./sentry-instance-form";
 import type { SentryConfig } from "@/lib/types/sentry";
 
-vi.mock("@/components/settings/settings-save-provider", () => ({
+vi.mock("@/components/settings/settings-save-provider", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/settings/settings-save-provider")>()),
   useSettingsSaveContributor: vi.fn(),
 }));
 vi.mock("@/components/toast-provider", () => ({ useToast: () => ({ toast: vi.fn() }) }));
@@ -52,9 +56,11 @@ for (const instance of [null, saved]) {
     expect(vi.mocked(useSettingsSaveContributor).mock.lastCall?.[0].canSave).toBe(true);
     view.rerender(form(false));
     const contributor = vi.mocked(useSettingsSaveContributor).mock.lastCall![0];
-    expect(contributor.isDirty).toBe(false);
+    expect(contributor.isDirty).toBe(true);
     expect(contributor.canSave).toBe(false);
-    await contributor.save(contributor.revision);
+    await expect(contributor.save(contributor.revision)).rejects.toBeInstanceOf(
+      SettingsSaveDeferredError,
+    );
     expect(createSentryInstance).not.toHaveBeenCalled();
     expect(updateSentryInstance).not.toHaveBeenCalled();
     expect(screen.getByTestId("authority-name-input")).toHaveProperty("value", "My draft");
@@ -64,3 +70,24 @@ for (const instance of [null, saved]) {
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 }
+
+it("rechecks current authority before an already queued Sentry save starts", async () => {
+  const tree = (canManage: boolean) => (
+    <TooltipProvider>
+      <SentryInstanceForm
+        canManage={canManage}
+        workspaceId="ws"
+        instance={saved}
+        idPrefix="queued"
+        onSaved={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    </TooltipProvider>
+  );
+  const view = render(tree(true));
+  fireEvent.change(screen.getByTestId("queued-name-input"), { target: { value: "Draft" } });
+  const queued = vi.mocked(useSettingsSaveContributor).mock.lastCall![0];
+  view.rerender(tree(false));
+  await expect(queued.save(queued.revision)).rejects.toBeInstanceOf(SettingsSaveDeferredError);
+  expect(updateSentryInstance).not.toHaveBeenCalled();
+});

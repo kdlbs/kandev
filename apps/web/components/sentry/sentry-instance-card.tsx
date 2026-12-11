@@ -2,7 +2,7 @@
 import { useWorkspaceResourceManagement } from "@/hooks/domains/workspace/use-workspace-resource-management";
 import { ConfigurationManagementNotice } from "@/components/settings/configuration-management-notice";
 
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { IconPencil, IconTrash } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import {
@@ -67,6 +67,9 @@ export function SentryInstanceCard({
   const { t } = useTranslation();
   const access = useWorkspaceResourceManagement(instance.workspaceId);
   const canManage = access.canManage(instance);
+  useEffect(() => {
+    if (!canManage && confirmingDelete) onDeleteCancel(instance.id);
+  }, [canManage, confirmingDelete, instance.id, onDeleteCancel]);
   const deleteAnchorRef = useRef<HTMLButtonElement>(null);
   const confirmationTitle = t("sentry:removeInstanceConfirm", { name: instance.name });
   const { isMobile } = useResponsiveBreakpoint();

@@ -1,9 +1,8 @@
 "use client";
-import { canManageOrCreateResource } from "@/lib/auth/workspace-resource-management";
 import { useWorkspaceResourceManagement } from "@/hooks/domains/workspace/use-workspace-resource-management";
 import { ConfigurationManagementNotice } from "@/components/settings/configuration-management-notice";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   IconAlertTriangle,
   IconBrandGitlab,
@@ -29,7 +28,10 @@ import { GitLabEnabledControl } from "@/components/gitlab/gitlab-enabled-control
 import { useToast } from "@/components/toast-provider";
 import { SettingsSection } from "@/components/settings/settings-section";
 import { SettingsCard } from "@/components/settings/settings-card";
-import { useSettingsSaveContributor } from "@/components/settings/settings-save-provider";
+import {
+  SettingsSaveDeferredError,
+  useSettingsSaveContributor,
+} from "@/components/settings/settings-save-provider";
 import { clearGitLabToken, fetchGitLabStatus, setGitLabConfig } from "@/lib/api/domains/gitlab-api";
 import type { GitLabConfig, GitLabStatus } from "@/lib/types/gitlab";
 import { GitLabWatchSettings } from "./watch-settings";
@@ -183,8 +185,14 @@ function isValidGitLabHost(host: string): boolean {
 
 // `t` is threaded in: this is a plain function, and the guard only inspects JSX,
 // so a literal returned from here would never be reported.
-function credentialInvalidReason(t: TFunction, validHost: boolean, patNeedsToken: boolean) {
+function credentialInvalidReason(
+  t: TFunction,
+  validHost: boolean,
+  patNeedsToken: boolean,
+  hostChanged: boolean,
+) {
   if (!validHost) return t("gitlab:enterAValidHttpOrHttpsGitlabHost");
+  if (patNeedsToken && hostChanged) return t("gitlab:replacementTokenRequiredForHost");
   if (patNeedsToken) return t("gitlab:enterAPersonalAccessTokenToSwitch");
   return undefined;
 }
@@ -208,8 +216,7 @@ function useGitLabCredentialDraft({
   const [hostBaseline, setHostBaseline] = useState(initialHost);
   const [token, setToken] = useState("");
   const { toast } = useToast();
-  const isDirty =
-    canManage && (method !== baseline || Boolean(token) || host.trim() !== hostBaseline);
+  const isDirty = method !== baseline || Boolean(token) || host.trim() !== hostBaseline;
   useEffect(() => onDirtyChange(isDirty), [isDirty, onDirtyChange]);
   if (initial !== syncedInitial && method === baseline) {
     setSyncedInitial(initial);
@@ -219,8 +226,10 @@ function useGitLabCredentialDraft({
   if (initialHost !== hostBaseline && !token && method === baseline) {
     setHostBaseline(initialHost);
   }
+  const currentAuthority = useRef(canManage);
+  currentAuthority.current = canManage;
   const save = useCallback(async () => {
-    if (!canManage) return;
+    if (!currentAuthority.current) throw new SettingsSaveDeferredError();
     try {
       const submittedToken = token.trim();
       await setGitLabConfig(
@@ -245,14 +254,15 @@ function useGitLabCredentialDraft({
       throw error;
     }
   }, [canManage, host, method, onSaved, t, toast, token, workspaceId]);
-  const patNeedsToken = method === "pat" && !hasToken && !token.trim();
+  const hostChanged = host.trim() !== hostBaseline;
+  const patNeedsToken = method === "pat" && (!hasToken || hostChanged) && !token.trim();
   const validHost = isValidGitLabHost(host);
   useSettingsSaveContributor({
     id: "gitlab-credentials",
     revision: JSON.stringify({ host: host.trim(), method, token }),
     isDirty,
     canSave: canManage && validHost && !patNeedsToken,
-    invalidReason: credentialInvalidReason(t, validHost, patNeedsToken),
+    invalidReason: credentialInvalidReason(t, validHost, patNeedsToken, hostChanged),
     save,
     discard: () => {
       setMethod(baseline);
@@ -425,6 +435,17 @@ function ConnectionStatusRow({ status }: { status: GitLabStatus | null }) {
   );
 }
 
+function canEditGitLabConnection(
+  access: ReturnType<typeof useWorkspaceResourceManagement>,
+  status: GitLabStatus | null,
+  loading: boolean,
+) {
+  if (loading || !status) return false;
+  if (status.auth_method === "none" && !status.token_configured)
+    return status.can_manage ?? access.canCreate;
+  return access.canManage(status);
+}
+
 function GitLabConnectionCard(props: ConnectionCardProps) {
   const { t } = useTranslation();
   const {
@@ -440,8 +461,7 @@ function GitLabConnectionCard(props: ConnectionCardProps) {
     reload,
   } = props;
   const access = useWorkspaceResourceManagement(workspaceId);
-  const unconfigured = !status || (status.auth_method === "none" && !status.token_configured);
-  const canManage = !loading && canManageOrCreateResource(access, unconfigured ? null : status);
+  const canManage = canEditGitLabConnection(access, status, loading);
   return (
     <SettingsSection
       discoveryTargetId={INTEGRATION_SETTINGS_TARGETS.gitlab}

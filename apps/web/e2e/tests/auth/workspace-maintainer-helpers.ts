@@ -19,13 +19,20 @@ async function secrets(context: BrowserContext, setup: SharedSetup): Promise<Sec
   return response.json();
 }
 
+async function setDirectRole(setup: SharedSetup, role: "maintainer" | "viewer") {
+  const result = await setup.owner.request.put(
+    `${setup.baseUrl}/api/v1/workspaces/${setup.workspaceId}/members/${setup.collaboratorId}`,
+    {
+      headers: { "X-Kandev-Interim-Settings-Interlock": setup.interlock },
+      data: { role },
+    },
+  );
+  expect(result.ok(), await result.text()).toBe(true);
+}
+
 async function assignMaintainers(setup: SharedSetup) {
   const headers = { "X-Kandev-Interim-Settings-Interlock": setup.interlock };
-  const direct = await setup.owner.request.put(
-    `${setup.baseUrl}/api/v1/workspaces/${setup.workspaceId}/members/${setup.collaboratorId}`,
-    { headers, data: { role: "maintainer" } },
-  );
-  expect(direct.ok(), await direct.text()).toBe(true);
+  await setDirectRole(setup, "maintainer");
   const me = await setup.viewer.request.get(`${setup.baseUrl}/api/v1/auth/me`);
   expect(me.ok()).toBe(true);
   const { user } = (await me.json()) as { user: { id: string } };
@@ -159,6 +166,7 @@ async function editAsInheritedMaintainer(setup: SharedSetup, team: Secret, mobil
 async function captureInitialGitLabSetup(setup: SharedSetup, mobile: boolean) {
   const page = await setup.collaborator.newPage();
   await page.addInitScript(() => localStorage.setItem("kandev.onboarding.completed", "true"));
+  watchWs(page);
   await page.goto(`/settings/workspaces/${setup.workspaceId}/integrations/gitlab`);
   const token = page.getByTestId("gitlab-token-input");
   await expect(token).toBeEnabled();
@@ -184,6 +192,25 @@ async function captureInitialGitLabSetup(setup: SharedSetup, mobile: boolean) {
     caption:
       "Maintainers can prepare the first GitLab workspace connection; no provider request is sent.",
   });
+  try {
+    await setDirectRole(setup, "viewer");
+    const refreshed = waitForHttp(page, "GET", /\/api\/v1\/gitlab\/status/);
+    await clickOrTap(page.getByRole("button", { name: "Refresh", exact: true }), mobile);
+    expect((await (await refreshed).json()).can_manage).toBe(false);
+    await expect(token).toBeDisabled();
+    await expect(token).toHaveValue("synthetic-preview-token");
+    await expect(save).toBeDisabled();
+    const reset = page.getByRole("button", { name: "Reset", exact: true });
+    await expect(reset).toBeEnabled();
+    await assertNoDocumentHorizontalOverflow(page);
+    await capture.screenshot("revoked-draft", {
+      caption: "Current server authority blocks the retained draft while Reset stays available.",
+    });
+    await clickOrTap(reset, mobile);
+    await expect(token).toHaveValue("");
+  } finally {
+    await setDirectRole(setup, "maintainer");
+  }
   await capture.flush();
   await page.close();
 }

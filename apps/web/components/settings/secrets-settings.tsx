@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, type RefObject } from "react";
+import { SettingsSaveDeferredError } from "@/components/settings/settings-save-provider";
+import { useEffect, useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { Button } from "@kandev/ui/button";
@@ -70,6 +71,7 @@ type SecretsSettingsBodyProps = {
   edit: ReturnType<typeof getSecretEditState>;
   shareTriggerRef: RefObject<HTMLButtonElement | null>;
   onFormChange: (patch: Partial<SecretFormState>) => void;
+  canManageDraft: boolean;
 };
 
 /** Renders loading/empty states and the secret rows for the current scope. */
@@ -150,6 +152,7 @@ function SecretsSettingsBody({
   edit,
   shareTriggerRef,
   onFormChange,
+  canManageDraft,
 }: SecretsSettingsBodyProps) {
   const { t } = useTranslation();
   const { editingId, showCreate, formState, items } = state;
@@ -169,6 +172,7 @@ function SecretsSettingsBody({
     <>
       {showCreate && (
         <SecretForm
+          canManage={canManageDraft}
           title={t("settings:newSecret")}
           formState={formState}
           onFormChange={onFormChange}
@@ -188,6 +192,7 @@ function SecretsSettingsBody({
       )}
       {editingId && (
         <SecretForm
+          canManage={canManageDraft}
           title={t("settings:editSecret")}
           formState={formState}
           onFormChange={onFormChange}
@@ -259,6 +264,22 @@ function SecretsSettingsContent({
   const shareTriggerRef = useRef<HTMLButtonElement>(null);
   const { edit, isDirty, revision } = getSecretDraftMeta(items, editingId, showCreate, formState);
   const invalidReason = secretDraftInvalidReason(t, showCreate, isDirty, isValid);
+  const access = useWorkspaceResourceManagement(workspaceId);
+  const editingSecret = items.find((secret) => secret.id === editingId);
+  let canManageDraft = canManageSecrets;
+  if (scope === "workspace" && !showCreate) canManageDraft = access.canManage(editingSecret);
+  if (scope === "workspace" && showCreate && formState.ownerKind === "user")
+    canManageDraft = access.canManage();
+  const currentAuthority = useRef(canManageDraft);
+  currentAuthority.current = canManageDraft;
+  useEffect(() => {
+    if (!canManageDraft && state.shareConfirmationOpen) actions.cancelShareConfirmation();
+  }, [canManageDraft, state.shareConfirmationOpen, actions.cancelShareConfirmation]);
+  const saveDraft = async () => {
+    if (!currentAuthority.current) throw new SettingsSaveDeferredError();
+    if (showCreate) await actions.handleCreate();
+    else await actions.handleUpdate();
+  };
 
   /** Applies a partial form patch to the draft state. */
   const onFormChange = (patch: Partial<SecretFormState>) =>
@@ -274,9 +295,9 @@ function SecretsSettingsContent({
       saveStatus="idle"
       saveId={`secrets-${scope}-item-draft`}
       saveRevision={revision}
-      canSave={!isDirty || isValid}
+      canSave={canManageDraft && (!isDirty || isValid)}
       invalidReason={invalidReason}
-      onSave={showCreate ? actions.handleCreate : actions.handleUpdate}
+      onSave={saveDraft}
       onDiscard={actions.resetForm}
     >
       <SecretsSettingsBody
@@ -285,6 +306,7 @@ function SecretsSettingsContent({
         canCreateShared={canCreateShared}
         canCreateOrg={canCreateOrg}
         canManageSecrets={canManageSecrets}
+        canManageDraft={canManageDraft}
         state={state}
         actions={actions}
         edit={edit}
@@ -297,7 +319,7 @@ function SecretsSettingsContent({
         onClose={actions.closeDelete}
       />
       <SecretsShareConfirmation
-        open={state.shareConfirmationOpen}
+        open={canManageDraft && state.shareConfirmationOpen}
         targetKey={editingId ?? workspaceId ?? ""}
         triggerRef={shareTriggerRef}
         onCancel={actions.cancelShareConfirmation}

@@ -63,6 +63,7 @@ type SecretFormProps = {
   onCancel: () => void;
   isValid: boolean;
   isBusy: boolean;
+  canManage?: boolean;
   submitLabel: string;
   showSubmit?: boolean;
   baselineState?: SecretFormState;
@@ -75,6 +76,77 @@ type SecretFormProps = {
   onUsePolicyChange?: (policy: SharedSecretUsePolicy) => void;
 };
 
+function SecretFormInputs({
+  formState,
+  onFormChange,
+  baselineState,
+  disabled,
+}: Pick<SecretFormProps, "formState" | "onFormChange" | "baselineState"> & { disabled: boolean }) {
+  const { t } = useTranslation();
+  const { nameIsDirty, valueIsDirty } = secretDirtyFields(formState, baselineState);
+  return (
+    <div className="space-y-2">
+      <SettingsRow
+        controlWrapperClassName="w-full md:w-1/2"
+        label={t("settings:name")}
+        control={
+          <Input
+            value={formState.name}
+            onChange={(e) => onFormChange({ name: e.target.value })}
+            aria-label={t("settings:name")}
+            placeholder={t("settings:nameEGOpenaiProductionKey")}
+            disabled={disabled}
+            data-settings-dirty={nameIsDirty}
+          />
+        }
+      />
+      <SettingsRow
+        controlWrapperClassName="w-full md:w-1/2"
+        label={t("settings:secretValue")}
+        control={
+          <Textarea
+            value={formState.value}
+            onChange={(e) => onFormChange({ value: e.target.value })}
+            aria-label={t("settings:secretValue")}
+            placeholder={t("settings:secretValue")}
+            rows={2}
+            className="resize-y font-mono text-sm"
+            disabled={disabled}
+            data-settings-dirty={valueIsDirty}
+          />
+        }
+      />
+    </div>
+  );
+}
+
+function SecretFormActions({
+  onSubmit,
+  onCancel,
+  isValid,
+  isBusy,
+  submitLabel,
+  showSubmit,
+  disabled,
+}: Pick<
+  SecretFormProps,
+  "onSubmit" | "onCancel" | "isValid" | "isBusy" | "submitLabel" | "showSubmit"
+> & { disabled: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex items-center gap-2">
+      {showSubmit && (
+        <Button onClick={onSubmit} disabled={!isValid || disabled} className="cursor-pointer">
+          {submitLabel}
+        </Button>
+      )}
+      <Button variant="ghost" onClick={onCancel} disabled={isBusy} className="cursor-pointer">
+        {t("settings:cancel")}
+      </Button>
+    </div>
+  );
+}
+
 /** Renders the secret name/value form with submit and cancel actions. */
 export function SecretForm({
   title,
@@ -84,6 +156,7 @@ export function SecretForm({
   onCancel,
   isValid,
   isBusy,
+  canManage = true,
   submitLabel,
   showSubmit = true,
   baselineState,
@@ -95,7 +168,7 @@ export function SecretForm({
   shareTriggerRef,
   onUsePolicyChange,
 }: SecretFormProps) {
-  const { t } = useTranslation();
+  const mutationDisabled = isBusy || !canManage;
   const { nameIsDirty, valueIsDirty } = secretDirtyFields(formState, baselineState);
   const ownerKindChange = (ownerKind: SecretOwnerKind) => onFormChange(ownershipPatch(ownerKind));
   return (
@@ -110,46 +183,20 @@ export function SecretForm({
         <OrgOwnershipChoice
           ownerKind={formState.ownerKind}
           onChange={onFormChange}
-          disabled={isBusy}
+          disabled={mutationDisabled}
         />
       )}
-      <div className="space-y-2">
-        <SettingsRow
-          controlWrapperClassName="w-full md:w-1/2"
-          label={t("settings:name")}
-          control={
-            <Input
-              value={formState.name}
-              onChange={(e) => onFormChange({ name: e.target.value })}
-              aria-label={t("settings:name")}
-              placeholder={t("settings:nameEGOpenaiProductionKey")}
-              disabled={isBusy}
-              data-settings-dirty={nameIsDirty}
-            />
-          }
-        />
-        <SettingsRow
-          controlWrapperClassName="w-full md:w-1/2"
-          label={t("settings:secretValue")}
-          control={
-            <Textarea
-              value={formState.value}
-              onChange={(e) => onFormChange({ value: e.target.value })}
-              aria-label={t("settings:secretValue")}
-              placeholder={t("settings:secretValue")}
-              rows={2}
-              className="resize-y font-mono text-sm"
-              disabled={isBusy}
-              data-settings-dirty={valueIsDirty}
-            />
-          }
-        />
-      </div>
+      <SecretFormInputs
+        formState={formState}
+        onFormChange={onFormChange}
+        baselineState={baselineState}
+        disabled={mutationDisabled}
+      />
       <OrgSecretFields
         formState={formState}
         onFormChange={onFormChange}
         canCreate={canCreateOrg}
-        disabled={isBusy}
+        disabled={mutationDisabled}
       />
       <SecretsOwnershipFields
         ownerKind={formState.ownerKind}
@@ -159,20 +206,19 @@ export function SecretForm({
         editing={editing}
         editingShared={editingShared}
         shareTriggerRef={shareTriggerRef}
-        disabled={isBusy}
+        disabled={mutationDisabled}
         onOwnerKindChange={ownerKindChange}
         onUsePolicyChange={onUsePolicyChange ?? ((policy) => onFormChange({ usePolicy: policy }))}
       />
-      <div className="flex items-center gap-2">
-        {showSubmit && (
-          <Button onClick={onSubmit} disabled={!isValid || isBusy} className="cursor-pointer">
-            {submitLabel}
-          </Button>
-        )}
-        <Button variant="ghost" onClick={onCancel} disabled={isBusy} className="cursor-pointer">
-          {t("settings:cancel")}
-        </Button>
-      </div>
+      <SecretFormActions
+        onSubmit={onSubmit}
+        onCancel={onCancel}
+        isValid={isValid}
+        isBusy={isBusy}
+        submitLabel={submitLabel}
+        showSubmit={showSubmit}
+        disabled={mutationDisabled}
+      />
     </div>
   );
 }
