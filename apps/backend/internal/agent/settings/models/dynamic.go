@@ -6,10 +6,48 @@ import "time"
 // routing document. The parent agent_profiles row remains the profile's
 // identity and display configuration.
 type DynamicAgentProfile struct {
-	ProfileID string    `json:"profile_id"`
-	Version   int64     `json:"version"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ProfileID string `json:"profile_id"`
+	Version   int64  `json:"version"`
+	// MidTurnFailoverEnabled lets a task route driven by this profile try the
+	// next candidate once after a classified provider-capacity failure that
+	// happens after output or effects. Off by default.
+	MidTurnFailoverEnabled bool `json:"midturn_failover_enabled"`
+	// FailedRouteAutoRetryEnabled lets a task route driven by this profile
+	// that a classified provider-capacity failure left in recovery retry
+	// itself after its candidates' circuits recover. Off by default.
+	// FailedRouteAutoRetryMax caps the automatic retries between successful
+	// turns (1-3, default 1).
+	FailedRouteAutoRetryEnabled bool      `json:"failed_route_auto_retry_enabled"`
+	FailedRouteAutoRetryMax     int       `json:"failed_route_auto_retry_max"`
+	CreatedAt                   time.Time `json:"created_at"`
+	UpdatedAt                   time.Time `json:"updated_at"`
+}
+
+// Bounds of DynamicAgentProfile.FailedRouteAutoRetryMax, the number of
+// automatic retries of a failed dynamic route between successful turns.
+const (
+	DefaultFailedRouteAutoRetryMax = 1
+	MinFailedRouteAutoRetryMax     = 1
+	MaxFailedRouteAutoRetryMax     = 3
+)
+
+// ValidFailedRouteAutoRetryMax reports whether limit is an accepted
+// automatic failed-route retry limit.
+func ValidFailedRouteAutoRetryMax(limit int) bool {
+	return limit >= MinFailedRouteAutoRetryMax && limit <= MaxFailedRouteAutoRetryMax
+}
+
+// FailedRouteAutoRetryLimit returns the profile's automatic failed-route
+// retry limit when the opt-in is enabled, or zero when it is off. A stored
+// value outside the accepted range falls back to the default.
+func (p *DynamicAgentProfile) FailedRouteAutoRetryLimit() int {
+	if p == nil || !p.FailedRouteAutoRetryEnabled {
+		return 0
+	}
+	if !ValidFailedRouteAutoRetryMax(p.FailedRouteAutoRetryMax) {
+		return DefaultFailedRouteAutoRetryMax
+	}
+	return p.FailedRouteAutoRetryMax
 }
 
 // DynamicAgentRoute is one ordered concrete candidate in a dynamic profile.

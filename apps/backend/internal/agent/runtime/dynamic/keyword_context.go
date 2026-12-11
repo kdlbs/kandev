@@ -7,13 +7,17 @@ import (
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
 )
 
-func (e *Engine) acquireCandidateProbes(candidate Candidate, sessionID string, generation int64, now time.Time) bool {
+func candidateCircuitKeys(candidate Candidate) []string {
 	keys := append([]string{candidate.BindingKey}, keywordCircuitKeys(candidate)...)
 	if candidate.KeywordContextEnabled && candidate.KeywordAccountID != "" {
 		keys = append(keys, keywordAccountCircuitKey(candidate.KeywordAccountID))
 	}
+	return keys
+}
+
+func (e *Engine) acquireCandidateProbes(candidate Candidate, sessionID string, generation int64, now time.Time) bool {
 	var leases []ProbeLease
-	for _, key := range keys {
+	for _, key := range candidateCircuitKeys(candidate) {
 		if key == "" || !e.circuits.IsOpen(key, now) {
 			continue
 		}
