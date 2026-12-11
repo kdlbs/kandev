@@ -117,6 +117,27 @@ describe("useWorkspaceRunningTaskCountsController", () => {
     act(() => result.current.getState().adjustWorkspacePickerSurfaceCount(1));
     await waitFor(() => expect(getWorkspaceRunningTaskCountsMock).toHaveBeenCalledTimes(2));
   });
+});
+
+describe("useWorkspaceRunningTaskCountsController refresh scheduling", () => {
+  it("retries an initial failed read when a picker opens", async () => {
+    getWorkspaceRunningTaskCountsMock.mockRejectedValueOnce(new Error("offline"));
+    const { result } = renderController();
+    await waitFor(() => expect(getWorkspaceRunningTaskCountsMock).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(result.current.getState().workspaceRunningTaskCounts.retryPending).toBe(true),
+    );
+
+    act(() => result.current.getState().adjustWorkspacePickerSurfaceCount(1));
+
+    await waitFor(() => expect(getWorkspaceRunningTaskCountsMock).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(
+        result.current.getState().workspaceRunningTaskCounts.byWorkspaceId[WORKSPACE_A],
+      ).toEqual({ status: "ready", runningTasks: 1 }),
+    );
+    expect(result.current.getState().workspaceRunningTaskCounts.retryPending).toBe(false);
+  });
 
   it("marks the selected row unavailable after a failed read that raced a background change", async () => {
     const { result } = renderController();

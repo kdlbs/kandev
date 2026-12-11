@@ -24,6 +24,8 @@ export type WorkspaceRunningTaskCountsState = {
   staleAll: boolean;
   /** Workspaces invalidated while their rows stayed hidden. */
   staleWorkspaceIds: Record<string, true>;
+  /** A failed read with no later successful snapshot still needs a retry. */
+  retryPending: boolean;
   /** Number of workspace picker surfaces currently open. */
   pickerSurfacesOpen: number;
 };
@@ -62,6 +64,7 @@ export const defaultWorkspaceRunningTaskCountsState: WorkspaceRunningTaskCountsS
   rowRevisionByWorkspaceId: {},
   staleAll: false,
   staleWorkspaceIds: {},
+  retryPending: false,
   pickerSurfacesOpen: 0,
 };
 
@@ -119,6 +122,7 @@ export function createWorkspaceRunningTaskCountActions(
         counts.byWorkspaceId = nextByWorkspaceId;
         counts.staleWorkspaceIds = nextStaleIds;
         counts.staleAll = false;
+        counts.retryPending = false;
         counts.loaded = true;
       });
       return true;
@@ -146,6 +150,7 @@ export function createWorkspaceRunningTaskCountActions(
           if (allRaced || rowRaced(current, expected, workspaceId)) continue;
           counts.byWorkspaceId[workspaceId] = { status: "unavailable", runningTasks: null };
         }
+        counts.retryPending = true;
         counts.loaded = true;
       });
       return true;

@@ -28,7 +28,7 @@ export function useWorkspaceRunningTaskCountDescription(
 
 function shouldRefreshNow(state: AppState): boolean {
   const counts = state.workspaceRunningTaskCounts;
-  if (counts.staleAll) return true;
+  if (counts.retryPending || counts.staleAll) return true;
   const activeWorkspaceId = state.workspaces.activeId;
   if (activeWorkspaceId && counts.staleWorkspaceIds[activeWorkspaceId]) return true;
   return counts.pickerSurfacesOpen > 0 && Object.keys(counts.staleWorkspaceIds).length > 0;
