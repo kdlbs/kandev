@@ -79,9 +79,9 @@ export function resolveDateLocale(locale: SupportedLocale): Promise<Locale> {
     })
     .catch(() => {
       // A failed chunk fetch (offline, stale deploy) must not break the
-      // surface — cache the English fallback so we stop retrying on every
-      // render and the timestamp still shows, just unlocalized.
-      loaded.set(locale, enUS);
+      // surface: return the English fallback for this render, but do not cache
+      // it. A later explicit activation retries the chunk instead of leaving
+      // dates English until reload.
       return enUS;
     })
     .finally(() => {

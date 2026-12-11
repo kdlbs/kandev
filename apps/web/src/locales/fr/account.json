@@ -98,7 +98,9 @@
   "workspaceSelectionEmpty": "Sélectionnez au moins un espace de travail.",
   "selectedWorkspaceCount_one": "{{count}} sélectionné",
   "selectedWorkspaceCount_other": "{{count}} sélectionnés",
+  "selectedWorkspaceCount_many": "{{count}} sélectionnés",
   "unavailableWorkspaceCount_one": "Espace de travail indisponible : {{count}}",
   "unavailableWorkspaceCount_other": "Espaces de travail indisponibles : {{count}}",
+  "unavailableWorkspaceCount_many": "Espaces de travail indisponibles : {{count}}",
   "workspaceUnavailable": "Espace de travail indisponible"
 }

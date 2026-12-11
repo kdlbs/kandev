@@ -101,6 +101,13 @@ func TestTf(t *testing.T) {
 			map[string]any{"count": 0}, "0 messages"},
 		{"count of many selects the plural", "en", "share.messageCount",
 			map[string]any{"count": 12}, "12 messages"},
+		// French CLDR routes an integer part of zero to _one, unlike English.
+		{"french zero selects the singular", "fr", "share.messageCount",
+			map[string]any{"count": 0}, "0 message"},
+		{"french one selects the singular", "fr", "share.messageCount",
+			map[string]any{"count": 1}, "1 message"},
+		{"french many falls back to the plural", "fr", "startup.unit.turns",
+			map[string]any{"count": 1000000}, "tours"},
 		// JSON-decoded numbers arrive as float64; they must still select a form.
 		{"float count selects a form", "en", "share.messageCount",
 			map[string]any{"count": float64(1)}, "1 message"},

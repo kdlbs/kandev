@@ -35,6 +35,7 @@
   "stale": "Obsolète",
   "staleFindingsForThisFile_one": "{{count}} constat obsolète pour ce fichier",
   "staleFindingsForThisFile_other": "{{count}} constats obsolètes pour ce fichier",
+  "staleFindingsForThisFile_many": "{{count}} constats obsolètes pour ce fichier",
   "stepProgress": "Étape {{current}} / {{total}} · {{lineLabel}}",
   "suggestedChangeNotAppliedAutomatically": "Modification suggérée ; non appliquée automatiquement",
   "switchToSplitView": "Passer en vue côte à côte",
@@ -61,8 +62,10 @@
   "walkthroughSubmitted": "Soumis",
   "walkthroughCommentCount_one": "{{count}} commentaire",
   "walkthroughCommentCount_other": "{{count}} commentaires",
+  "walkthroughCommentCount_many": "{{count}} commentaires",
   "walkthroughSelectStep": "Aller à l'étape",
   "walkthroughUntitledStep": "Étape {{number}}",
   "walkthroughStepOption_one": "{{number}}. {{title}} ({{count}} commentaire)",
-  "walkthroughStepOption_other": "{{number}}. {{title}} ({{count}} commentaires)"
+  "walkthroughStepOption_other": "{{number}}. {{title}} ({{count}} commentaires)",
+  "walkthroughStepOption_many": "{{number}}. {{title}} ({{count}} commentaires)"
 }

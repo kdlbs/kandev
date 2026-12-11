@@ -182,6 +182,19 @@ describe("activateLocale", () => {
   // guard, so English never selected `_one` and no gate could see it — but the
   // form is not dead for translators: Russian routes 21/31/101 through the
   // `one` category, so every locale generated from this source needs it right.
+  it("resolves French many plurals for whole millions", async () => {
+    await activateLocale(FR_LOCALE);
+    expect(
+      i18n.t("plugins:managedChatTokenTotal", {
+        count: 1_000_000,
+        formattedCount: "1 000 000",
+      }),
+    ).toBe("1 000 000 jetons");
+    expect(i18n.t("task:tokenCount", { count: 1_000_000, formatted: "1 000 000" })).toBe(
+      "1 000 000 jetons",
+    );
+  });
+
   it("inflects the singular of a count-driven label", async () => {
     await activateLocale("en");
     expect(i18n.t("task:deleteTasksCount", { count: 1 })).toBe("Delete 1 task");

@@ -260,18 +260,40 @@ func pluralKey(locale, key string, vars map[string]any) string {
 	if !ok {
 		return key
 	}
-	// Only an exact 1 is singular. Comparing the original value rather than a
-	// truncated integer is what stops 1.5 from rendering as "1.5 message".
-	suffixed := key + "_other"
-	if count == 1 {
-		suffixed = key + "_one"
-	}
+	category := pluralCategory(locale, count)
 	// T echoes the key back when it is missing — that is how we detect a catalog
-	// that never defined the plural forms.
-	if T(locale, suffixed) != suffixed {
-		return suffixed
+	// that never defined the plural forms. A locale-specific category falls back
+	// to the plural form before the unsuffixed key.
+	if T(locale, key+"_"+category) != key+"_"+category {
+		return key + "_" + category
+	}
+	if category != "other" && T(locale, key+"_other") != key+"_other" {
+		return key + "_other"
 	}
 	return key
+}
+
+// pluralCategory applies the CLDR category the shipped locales need. English,
+// Portuguese, and the CJK catalogs use the exact-one rule the backend has
+// always used. French also routes an integer part of 0 to _one (so "0 message"
+// is grammatical) and whole millions to _many, which falls back to _other when
+// the catalog does not define it.
+func pluralCategory(locale string, count float64) string {
+	if Normalize(locale) == "fr" {
+		integer := math.Trunc(count)
+		if integer == 0 || integer == 1 {
+			return "one"
+		}
+		if integer != 0 && math.Mod(integer, 1e6) == 0 {
+			return "many"
+		}
+	}
+	// Comparing the original value rather than a truncated integer is what stops
+	// 1.5 from rendering as "1.5 message".
+	if count == 1 {
+		return "one"
+	}
+	return "other"
 }
 
 // countVar reads the plural selector out of vars as a float64, which is wide

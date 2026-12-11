@@ -58,7 +58,7 @@ In Task 01, `Français` appears at the bottom of the human locales in `#language
 
 ```bash
 (cd apps && pnpm install --frozen-lockfile)
-(cd apps/backend && go test -p 2 ./internal/i18n/... ./internal/webapp/... ./internal/task/models/... ./internal/notifications/providers/... ./internal/startup/...)
+(cd apps/backend && go test -trimpath -p 2 ./internal/i18n/... ./internal/webapp/... ./internal/task/models/... ./internal/notifications/providers/... ./internal/startup/...)
 (cd apps/web && pnpm exec vitest run lib/i18n)
 (cd apps/web && pnpm run typecheck)
 (cd apps/web && pnpm run lint)

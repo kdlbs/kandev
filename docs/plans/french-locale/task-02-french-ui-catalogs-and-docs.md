@@ -25,7 +25,7 @@ Create the complete 37-namespace French web translation catalog (`apps/web/src/l
 
 ## In scope
 
-- Author all 37 `apps/web/src/locales/fr/*.json` files matching the exact namespaces, keys, key order, plural suffixes (`_one` / `_other`), `{{placeholders}}`, and `<Trans>` numeric tag indices of `apps/web/src/locales/en/*.json`:
+- Author all 37 `apps/web/src/locales/fr/*.json` files matching the exact namespaces, keys, key order, plural suffixes (`_one` / `_other`, plus French `_many`), `{{placeholders}}`, and `<Trans>` numeric tag indices of `apps/web/src/locales/en/*.json`:
   - `account`, `agents`, `auth`, `automations`, `canvases`, `chat`, `common`, `configChat`, `coordinator`, `diff`, `editors`, `executors`, `failedInbox`, `github`, `gitlab`, `inboxHistory`, `integrations`, `jira`, `kanban`, `linear`, `lsp`, `needsYouInbox`, `office`, `orgs`, `plugins`, `review`, `sentry`, `settings`, `sidebar`, `startup`, `stats`, `system`, `task`, `tasks`, `threads`, `workflows`, `workspaces`.
 - Translate values only: keep keys, placeholders, `<n>` tags, command tokens, keyboard shortcuts, filenames, URLs, comparison tokens, and brand names intact; use no Unicode em dashes (U+2014); keep `{{count}}` in `_one` forms because French CLDR maps `0` and `1` to `_one`.
 - Add `apps/web/src/locales/fr/_verbatim.json` only for genuine French-English prose cognates flagged by `looksLikeCopy`, each with a concise English reason, with zero stale entries.
@@ -68,7 +68,7 @@ With Task 02 complete, the Settings heading, label, helper copy, and the rest of
 
 ```bash
 (cd apps/web && pnpm run i18n:check)
-(cd apps/web && pnpm exec vitest run lib/i18n lib/agent-runtime-update.test.ts components/canvas/canvas-task-prompt.test.ts app/coordinator/queue/activity-locales.test.ts)
+(cd apps/web && pnpm exec vitest run lib/i18n lib/agent-runtime-update.test.ts components/canvas/canvas-task-prompt.test.ts app/coordinator/queue/activity-locales.test.ts components/kanban/mobile-menu-task-list-options.test.tsx)
 (cd apps/web && pnpm run typecheck)
 (cd apps/web && pnpm run lint)
 (cd . && node scripts/validate-public-docs.mjs)
@@ -114,8 +114,8 @@ With Task 02 complete, the Settings heading, label, helper copy, and the rest of
 
 Implemented on 2026-12-11.
 
-- Added all 37 `apps/web/src/locales/fr/*.json` catalogs with 15,044 keys matching `en` key-for-key, including placeholder and `<Trans>` fidelity, `_one`/`_other` parity, retained `{{count}}` in French `_one` forms, and no U+2014 em dashes.
-- Added `apps/web/src/locales/fr/_verbatim.json` with 251 French-specific declared identical terms (technical terms, cognates, and placeholder-only frames), reusing the 93 shared declarations where French matches the shared registry, verified free of stale entries.
+- Added all 37 `apps/web/src/locales/fr/*.json` catalogs with 15,044 base keys matching `en` key-for-key, including placeholder and `<Trans>` fidelity, `_one`/`_other` parity, retained displayed quantity placeholders in French `_one` forms, and 469 `_many` forms for French whole millions, with no U+2014 em dashes.
+- Added `apps/web/src/locales/fr/_verbatim.json` with 248 French-specific declared identical terms (technical terms, cognates, and placeholder-only frames), reusing the 93 shared declarations where French matches the shared registry, verified free of stale entries.
 - Updated French assertions in `lib/i18n/index.test.ts`, `formats.test.ts`, `lazy-catalogs.test.ts`, `lib/agent-runtime-update.test.ts`, `components/canvas/canvas-task-prompt.test.ts`, `app/coordinator/queue/activity-locales.test.ts`, and `components/kanban/mobile-menu-task-list-options.test.tsx`.
 - Updated `docs/i18n.md`, `docs/public/feature-status.md`, `docs/public/web-development.md`, and the `check-i18n-keys.mjs` header to list French among the seven shipped real locales.
 - `pnpm run i18n:check` reports `fr, ja, ko, pt-pt, zh-cn, zh-hk, zh-tw complete` with zero missing/extra keys, placeholder or tag mismatches, em dashes, or undeclared English values. Targeted Vitest, typecheck, lint, public-doc validation, spec validation, and spec lint pass.

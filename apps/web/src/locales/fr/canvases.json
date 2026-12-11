@@ -147,6 +147,7 @@
   "fileInventory": "Inventaire des fichiers",
   "fileCount_one": "{{count}} fichier",
   "fileCount_other": "{{count}} fichiers",
+  "fileCount_many": "{{count}} fichiers",
   "bundleSize": "Taille du paquet",
   "sourceSize": "Taille de la source",
   "downloadSize": "{{size}} octets",

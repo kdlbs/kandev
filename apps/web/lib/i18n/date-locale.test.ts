@@ -88,6 +88,21 @@ describe("resolveDateLocale", () => {
   it("maps pseudo to en-US rather than leaving it undefined", async () => {
     await expect(resolveDateLocale("pseudo")).resolves.toBe(enUS);
   });
+
+  it("retries a failed lazy load on a later activation", async () => {
+    vi.resetModules();
+    vi.doMock("date-fns/locale/fr", () => {
+      throw new Error("offline");
+    });
+    const fresh = await import("./date-locale");
+
+    const fallback = await fresh.resolveDateLocale("fr");
+    expect(fallback.code).toBe("en-US");
+
+    vi.doUnmock("date-fns/locale/fr");
+    const retried = await fresh.resolveDateLocale("fr");
+    expect(retried.code).toBe("fr");
+  });
 });
 
 describe("dateLocale", () => {
