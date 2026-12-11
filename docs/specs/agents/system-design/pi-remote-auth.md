@@ -33,6 +33,16 @@ The files method sets no label, so the card renders its translated
 `executors:copyAuthFiles`. The bundle label is mapped by ID in
 `portable-config-bundles.tsx` to `executors:portableConfigBundlePiConfig`.
 
+## Container session directory
+
+`PiACP.Runtime()` pairs `SessionDirTemplate` `{home}/.pi` with
+`SessionDirTarget` `/root/.pi`, like every other agent that declares a
+portable configuration bundle. Local Docker seeds `auth.json` and the selected
+`pi.config` files into the per-instance session root and delivers them only
+through the bind mount at that target. Remote Docker resolves the home from
+the same target, creates the directory, and seeds credentials in managed mode.
+Executor mode on both Docker executors delivers only the selected bundle.
+
 ## Credential precedence
 
 Pi uses a stored `auth.json` credential before a provider's environment

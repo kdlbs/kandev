@@ -147,12 +147,11 @@ func TestRemoteInputsMatchCodexContainerLayout(t *testing.T) {
 	require.False(t, nestedConfig, "Codex config was nested one directory below the mounted session path")
 }
 
-// TestRemoteInputsDeliverPiConfigWithoutSessionTarget is the regression guard
-// for the Pi launch defect: Pi declares a session-dir template but no container
-// target, and launch delivery used to return before reaching the selected
-// pi.config bundle. The bundle belongs at the default container home in either
-// authentication mode, without creating a session directory.
-func TestRemoteInputsDeliverPiConfigWithoutSessionTarget(t *testing.T) {
+// TestRemoteInputsDeliverPiConfig covers a fresh Pi container now that Pi
+// declares the /root/.pi session target. Managed mode creates the session
+// directory and seeds auth.json plus the selected pi.config bundle; executor
+// mode leaves authentication to the image and copies only the bundle.
+func TestRemoteInputsDeliverPiConfig(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	piDir := filepath.Join(home, ".pi", "agent")
@@ -190,6 +189,110 @@ func TestRemoteInputsDeliverPiConfigWithoutSessionTarget(t *testing.T) {
 			entries := writer.entries(t)
 			_, ok := entryByName(entries, "usr/local/bin/agentctl")
 			require.True(t, ok, "helper missing from %v", entries)
+
+			if mode.auth == authmode.Executor {
+				require.Len(t, entries, 3,
+					"executor mode must deliver only the helper and the two selected Pi files: %v", entries)
+				_, ok = entryByName(entries, "root/.pi/")
+				require.False(t, ok, "executor mode must not create a managed session directory")
+				_, ok = entryByName(entries, "root/.pi/agent/auth.json")
+				require.False(t, ok, "executor mode must leave authentication to the image")
+			} else {
+				require.Len(t, entries, 5,
+					"managed mode must deliver the helper, session dir, auth.json, and both bundle files: %v", entries)
+				_, ok = entryByName(entries, "root/.pi/")
+				require.True(t, ok, "managed mode must create the session directory: %v", entries)
+				auth, ok := entryByName(entries, "root/.pi/agent/auth.json")
+				require.True(t, ok, "managed mode must seed auth.json into the session directory: %v", entries)
+				require.Equal(t, files["auth.json"], auth.body)
+				require.Equal(t, int64(credentialFileMode), auth.mode)
+			}
+
+			for _, name := range []string{"settings.json", "models.json"} {
+				entry, ok := entryByName(entries, "root/.pi/agent/"+name)
+				require.True(t, ok, "%s missing from the agent directory; entries = %v", name, entries)
+				require.Equal(t, files[name], entry.body)
+				require.Equal(t, int64(portableConfigFileMode), entry.mode)
+			}
+		})
+	}
+
+	t.Run("empty selection", func(t *testing.T) {
+		writer := &recordingArchiveWriter{}
+		inputs := newRemoteInputsForTest(t, writer)
+
+		require.NoError(t, inputs.DeliverLaunchInputs(context.Background(), "cid-pi", ContainerConfig{
+			AgentConfig: agents.NewPiACP(),
+			InstanceID:  "0123456789abcdef",
+		}))
+
+		entries := writer.entries(t)
+		require.Len(t, entries, 3,
+			"no bundle selected: the helper, session dir, and auth.json only: %v", entries)
+		_, ok := entryByName(entries, "usr/local/bin/agentctl")
+		require.True(t, ok)
+		_, ok = entryByName(entries, "root/.pi/")
+		require.True(t, ok)
+		_, ok = entryByName(entries, "root/.pi/agent/auth.json")
+		require.True(t, ok)
+	})
+}
+
+// piWithoutSessionTarget keeps the empty-target bundle path covered now that
+// Pi declares a container session target. No shipped agent has an empty target.
+type piWithoutSessionTarget struct {
+	*agents.PiACP
+}
+
+func (a piWithoutSessionTarget) Runtime() *agents.RuntimeConfig {
+	runtime := a.PiACP.Runtime()
+	runtime.SessionConfig.SessionDirTarget = ""
+	return runtime
+}
+
+// TestRemoteInputsDeliverBundlesWithoutSessionTarget is the regression guard
+// for the empty-target case: launch delivery must still copy the selected
+// pi.config bundle under the default container home without creating a session
+// directory or copying authentication files.
+func TestRemoteInputsDeliverBundlesWithoutSessionTarget(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	piDir := filepath.Join(home, ".pi", "agent")
+	require.NoError(t, os.MkdirAll(piDir, 0o755))
+	files := map[string]string{
+		"settings.json": `{"theme":"dark"}`,
+		"models.json":   `{"providers":{"custom":{"apiKey":"env:CUSTOM_KEY"}}}`,
+		"auth.json":     `{"anthropic":{"type":"oauth"}}`,
+	}
+	for name, body := range files {
+		require.NoError(t, os.WriteFile(filepath.Join(piDir, name), []byte(body), 0o600))
+	}
+	agent := piWithoutSessionTarget{PiACP: agents.NewPiACP()}
+
+	for _, mode := range []struct {
+		name string
+		auth authmode.Mode
+	}{
+		{name: "managed", auth: authmode.Managed},
+		{name: "executor", auth: authmode.Executor},
+	} {
+		t.Run(mode.name, func(t *testing.T) {
+			writer := &recordingArchiveWriter{}
+			inputs := newRemoteInputsForTest(t, writer)
+
+			require.NoError(t, inputs.DeliverLaunchInputs(context.Background(), "cid-pi", ContainerConfig{
+				AgentConfig:             agent,
+				AgentAuthMode:           mode.auth,
+				ExecutorProfileResolved: true,
+				ExecutorProfileConfig: map[string]string{
+					MetadataKeyAgentConfigBundles: `["pi.config"]`,
+				},
+				InstanceID: "0123456789abcdef",
+			}))
+
+			entries := writer.entries(t)
+			_, ok := entryByName(entries, "usr/local/bin/agentctl")
+			require.True(t, ok, "helper missing from %v", entries)
 			require.Len(t, entries, 3,
 				"archive must carry only the helper and the two selected Pi files: %v", entries)
 
@@ -205,21 +308,6 @@ func TestRemoteInputsDeliverPiConfigWithoutSessionTarget(t *testing.T) {
 			require.False(t, ok, "an empty session target must not create a session directory")
 		})
 	}
-
-	t.Run("empty selection", func(t *testing.T) {
-		writer := &recordingArchiveWriter{}
-		inputs := newRemoteInputsForTest(t, writer)
-
-		require.NoError(t, inputs.DeliverLaunchInputs(context.Background(), "cid-pi", ContainerConfig{
-			AgentConfig: agents.NewPiACP(),
-			InstanceID:  "0123456789abcdef",
-		}))
-
-		entries := writer.entries(t)
-		require.Len(t, entries, 1, "no bundle selected; entries = %v", entries)
-		_, ok := entryByName(entries, "usr/local/bin/agentctl")
-		require.True(t, ok)
-	})
 }
 
 // TestRemoteInputsRequireAuthorizedProfileBundles keeps caller-writable task
