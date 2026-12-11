@@ -189,6 +189,7 @@ type Service struct {
 	agentProfiles          agentProfileDataSource
 	sessionCodeStats       sessionCodeStatsSource
 	usage                  sessionUsageSource
+	liveUsageSource        liveUsageSourceReader
 	messageData            messageDataSource
 	interactionData        interactionDataSource
 	pendingTaskTransitions pendingTaskTransitionSource

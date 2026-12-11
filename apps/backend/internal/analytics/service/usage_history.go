@@ -9,6 +9,14 @@ import (
 	"github.com/kdlbs/kandev/pluginsdk"
 )
 
+func (s *Service) ReadLiveUsageSource(ctx context.Context, workspace, task, session string) (models.LiveUsageSource, error) {
+	repo, ok := s.repo.(repository.LiveUsageSourceReader)
+	if !ok {
+		return models.LiveUsageSource{}, errors.New("live usage source is unavailable")
+	}
+	return repo.ReadLiveUsageSource(ctx, workspace, task, session)
+}
+
 func (s *Service) ListUsageCollectionTargets(ctx context.Context, collector string, query pluginsdk.UsageCollectionTargetQueryV1) (pluginsdk.UsageCollectionTargetPageV1, error) {
 	repo, ok := s.repo.(repository.UsageHistoryRepository)
 	if !ok {

@@ -210,6 +210,7 @@ type VerifiedActionContext struct {
 	HeadBranch               string
 	NotificationProviderID   string
 	NotificationFormatterKey string
+	LiveUsageSource          *LiveUsageSource
 }
 
 func (c VerifiedActionContext) toProto() *pluginv1.VerifiedActionContext {
@@ -222,6 +223,7 @@ func (c VerifiedActionContext) toProto() *pluginv1.VerifiedActionContext {
 		HeadBranch:               c.HeadBranch,
 		NotificationProviderId:   c.NotificationProviderID,
 		NotificationFormatterKey: c.NotificationFormatterKey,
+		LiveUsageSource:          c.LiveUsageSource.toProto(),
 	}
 }
 
@@ -238,6 +240,7 @@ func verifiedActionContextFromProto(p *pluginv1.VerifiedActionContext) VerifiedA
 		HeadBranch:               p.GetHeadBranch(),
 		NotificationProviderID:   p.GetNotificationProviderId(),
 		NotificationFormatterKey: p.GetNotificationFormatterKey(),
+		LiveUsageSource:          liveUsageSourceFromProto(p.GetLiveUsageSource()),
 	}
 }
 
