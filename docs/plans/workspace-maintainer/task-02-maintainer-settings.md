@@ -56,7 +56,7 @@ Run from the repository root:
 
 ```sh
 (cd apps && pnpm install --frozen-lockfile)
-(cd apps/web && pnpm exec vitest run --maxWorkers 2 components/gitlab/gitlab-settings.test.tsx components/gitlab/gitlab-credentials-save.test.tsx components/jira/jira-settings.test.tsx components/jira/jira-action-bar.test.tsx components/jira/integration-action-authority.test.tsx components/linear/linear-settings.test.tsx components/sentry/sentry-instance-card.test.tsx components/sentry/sentry-settings.test.tsx components/sentry/sentry-instance-form.test.tsx components/sentry/sentry-form-authority.test.tsx components/settings/secrets-settings.test.ts lib/types/team-access.test.ts lib/auth/workspace-resource-management.test.ts)
+(cd apps/web && pnpm exec vitest run --maxWorkers 2 components/gitlab/gitlab-settings.test.tsx components/gitlab/gitlab-credentials-save.test.tsx components/jira/jira-settings.test.tsx components/jira/jira-action-bar.test.tsx components/jira/integration-action-authority.test.tsx components/linear/linear-settings.test.tsx components/sentry/sentry-instance-card.test.tsx components/sentry/sentry-settings.test.tsx components/sentry/sentry-instance-form.test.tsx components/sentry/sentry-form-authority.test.tsx components/settings/secrets-settings.test.ts components/settings/workspaces/mcp-definition-form.test.tsx lib/types/team-access.test.ts lib/auth/workspace-resource-management.test.ts)
 (cd apps/web && pnpm run typecheck)
 (cd apps/web && pnpm run i18n:pseudo && pnpm run i18n:check)
 (cd apps/web && pnpm exec oxlint -c oxlint.config.mjs --deny-warnings components/gitlab/gitlab-settings.tsx components/jira/jira-action-bar.tsx components/jira/jira-settings.tsx components/linear/linear-action-bar.tsx components/linear/linear-settings.tsx components/sentry/sentry-settings.tsx components/sentry/sentry-instance-form.tsx)
@@ -68,8 +68,11 @@ node scripts/validate-public-docs.mjs
 The browser commands below run from `apps/web` on the combined backend/UI tree, after a fresh managed build. The original unchanged combined source passed 175 component tests across 21 suites and authenticated browser journeys with:
 
 ```sh
+maintainer_capture_dir="$(mktemp -d "${TMPDIR:-/tmp}/maintainer-captures.XXXXXX")"
 CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --shards 1 --project auth tests/auth/workspace-maintainer.spec.ts
+cp -R .pr-assets "$maintainer_capture_dir/desktop"
 CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --no-build --shards 1 --project mobile-chrome tests/auth/mobile-workspace-maintainer.spec.ts
+cp -R .pr-assets "$maintainer_capture_dir/phone"
 ```
 
 Those desktop/phone checks passed once each against the combined backend/UI source, not an old-backend UI-only checkout. The direct-role downgrade mutation failed at the missing Add secret control and was restored before final passes. Three screenshots show synthetic team/protected metadata and phone delete cancellation. Re-run the affected journeys on the combined tree after relevant review changes and after backend integration; recapture affected viewports when rendered behavior changes.
@@ -77,3 +80,5 @@ Those desktop/phone checks passed once each against the combined backend/UI sour
 Use `python3 scripts/list-docs.py validate`, `python3 scripts/lint-spec-files.py --all`, `node scripts/validate-public-docs.mjs`, and the native documentation/UI-evidence predicates. The full repository command sequence, full E2E suite, live-provider behavior, deployment, and hosted final-head checks remain unverified. The backend PR is an outstanding merge dependency.
 
 The full-review follow-up passes 78 tests across the 13 listed suites, native typecheck, locale/static checks, and public docs validation after merging upstream `4f2e0673`. Dirty tracking and Reset remain independent of save authority; queued callbacks use native deferred cancellation. Desktop/phone authority-loss and Reset journeys passed before the final queued-save correction; final-commit recapture is pending and will be linked in the PR. See [Task 03](task-03-review-feedback.md#follow-up-verification-results) for the latest verification and limits.
+
+The third review repair extends draft protection to MCP definitions and passes 82 tests across the 14 listed suites, native typecheck, and scoped lint. Its real coordinator test protects Reset/beforeunload and queued saves after revocation. Final browser/media and hosted-review evidence is recorded in the PR description; the backend-first dependency remains.

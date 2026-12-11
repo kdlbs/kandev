@@ -60,8 +60,11 @@ git diff --check -- docs/plans/workspace-maintainer
 Run Task 02's exact component/type/locale/lint block from the UI PR repository root. On the combined backend/UI tree, build and capture from `apps/web`:
 
 ```sh
+maintainer_capture_dir="$(mktemp -d "${TMPDIR:-/tmp}/maintainer-captures.XXXXXX")"
 CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --shards 1 --project auth tests/auth/workspace-maintainer.spec.ts
+cp -R .pr-assets "$maintainer_capture_dir/desktop"
 CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --no-build --shards 1 --project mobile-chrome tests/auth/mobile-workspace-maintainer.spec.ts
+cp -R .pr-assets "$maintainer_capture_dir/phone"
 ```
 
 ## Results
@@ -95,3 +98,45 @@ UI verification passes 78 tests across 13 suites, native type checking, scoped O
 The local correctness, evidence, and simplicity passes traced credential replacement before authority, native settings/bootstrap adapters, conditional delete errors, and queued-save cancellation. Copies reuse the existing PAT compensation owner; retained callbacks use the existing deferred-save signal. No new ACL, mutation gate, dependency, or save coordinator was added. These local passes are not independent reviews; fresh configured external review remains pending.
 
 Both branches now merge upstream `4f2e0673` additively. The backend upgrade manifest preserves all session-notice and maintainer required columns; it parses without duplicate keys. After integration, SQLite store conformance passes under `-race` and SQL guard passes. Focused maintainer/bootstrap, conditional delete, GitHub authority/copy, lifecycle credential-selection, and session-notice checks pass across six native packages. UI typecheck, all 78 tests across 13 suites, locales, public docs (59 pages), specification/catalog validation, and delivery coverage pass on the updated base. The full 18-package results above remain pre-integration evidence; the unrelated macOS baseline failure remains a limitation. Final-commit combined browser recapture and external head review remain pending.
+
+
+## Third review repair plan
+
+All available reviewers completed on the second repair heads. Greptile reported no findings. CodeRabbit reported one backend inline PostgreSQL replay assertion, seven backend aggregate findings, and two UI aggregate findings. Keep this work in Task 03 and the same two PRs.
+
+- Run the unchanged replay test on an isolated PostgreSQL database, record whether precision failure reproduces, and compare persisted timestamps before/after replay.
+- Map protected PAT token-route denials to the native GitHub 403 response. Preserve invalid-token responses.
+- Propagate a pre-commit coordinator archive failure before deleting a workflow; retain already-archived and post-commit behavior. This is the existing workflow-delete path newly offered to maintainers, not a change to the separately tracked role policy.
+- Capture retained repository bindings inside the existing update transaction and return that committed snapshot without binding writes. Regress a native owner replacement between service read and maintainer commit, including the published response/event.
+- Snapshot the previous workspace Jira token before a method-change replacement and compensate if metadata persistence fails, using the existing service gate and detached persistence context where required. Surface rollback failures; retain replacement-before-authority ordering. Cover previous/absent token, metadata failure, and a denied replacement write.
+- Keep MCP dirty tracking independent of read-only state and use the native deferred signal for a queued callback after revocation. Preserve Reset/discard and existing backend checks; exercise the real form/coordinator boundary.
+- Add Task 03 to the plan manifest, document `team_managed` schema additions separately from runtime delivery, preserve desktop capture manifests before the phone runner clears them, and record exact race/conformance commands.
+
+Validate findings against native owners, add focused failing regressions, then implement the smallest corrections. Apply local correctness/evidence/simplicity checks without remediation agents. Run affected checks, normal-hook additive commits, exact-head tests, refreshed combined browser evidence/media, and new-head external reviews. No merge/deployment is authorized. Results remain pending for this batch.
+
+
+### Reproducible race and replay checks
+
+Run from the backend PR root. Set `KANDEV_TEST_POSTGRES_DSN` to an isolated test database for PostgreSQL coverage; native PostgreSQL cases skip without it. The full five-package command selects SQLite explicitly; the subsequent race/replay commands use the supplied PostgreSQL DSN where supported. This batch uses a disposable PostgreSQL 17 fixture, with no shared/live database changes. The browser commands above preserve each manifest before the next invocation clears `.pr-assets`; publish both retained capture sets.
+
+```sh
+export TMPDIR="$(cd "${TMPDIR:-/tmp}" && pwd -P)"
+(cd apps/backend && env -u KANDEV_TEST_POSTGRES_DSN go test -trimpath -tags fts5 -p 2 ./internal/github ./internal/jira ./internal/secrets ./internal/task/service ./internal/task/repository/sqlite -count=1)
+(cd apps/backend && go test -trimpath -tags fts5 -race -p 2 ./internal/github ./internal/gitlab ./internal/jira ./internal/linear ./internal/backendapp ./internal/task/repository/sqlite ./internal/task/service -run '^Test(Maintainer|Failed|LegacyCleanup|StoredPAT|ConditionalRepository|UnboundRepository|InstallationActor|WorkspaceSettingsHTTP|DeleteWorkflowStops|CredentialAssembly|PostgresRepositoryRetainedBindingsSnapshot)' -count=1)
+(cd apps/backend && go test -trimpath -tags fts5 -race ./internal/persistence/storeconformance -count=1)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/secrets -run '^Test(SharedSecret|PostgresSharedSecret)TeamManagementSchemaReplay$' -count=1)
+```
+
+The pre-repair PostgreSQL replay test passed on this Mac, whose observed timestamp had microsecond precision; it did not reproduce a precision failure here. Comparing persisted snapshots before/after replay preserves the migration invariant without depending on the caller's clock precision. The focused native regressions reproduced Jira overwrite/rollback errors, token-route 500, stale binding response, ignored coordinator archive failure, and MCP dirty/queued-save loss before repair; the adjacent allowed cases remain in their suites.
+
+
+The Jira read-path review exposed another reachable state during the same replacement: a cache miss could build a client from the old site/auth method and the newly written token before metadata commit. A synchronized native regression observed `old.example api_token replacement-token` while the writer was paused after Set. Client assembly now uses the existing commit gate; network requests remain outside it. This is part of the same config/credential consistency boundary, with no new lock owner.
+
+
+### Third repair verification results
+
+All ten reported findings are addressed in their native owners or documentation. The complete GitHub, Jira, secrets, task service, and task SQLite packages pass (SQLite profile; no full lifecycle rerun). Focused race checks pass across the seven provider/bootstrap/repository packages, including the new PostgreSQL retained-binding snapshot case. The first PostgreSQL snapshot fixture supplied an unhydrated creation object to a binding-fenced update; reading the persisted binding set before the owner update corrected that fixture, and the affected race cases pass. SQLite/PostgreSQL store conformance passes under `-race`; both Shared-secret replay tests and SQL guard pass. The earlier upstream macOS checkout-recovery failure remains a separate limitation.
+
+The UI passes 82 tests across 14 suites, native typecheck, and scoped Oxlint/formatting. The real MCP coordinator cases cover revoked dirty Reset/beforeunload, revoked queued cancellation, and an allowed queued save. Catalog/specification/public-page validation and delivery coverage pass. Local correctness/evidence/simplicity review kept existing mutation/transaction/save owners, added no schema or dependency, and preserved opposite-outcome controls. Configured external review remains the independent coverage step.
+
+Final-commit combined browser captures, published media, and exact-head hosted evidence are maintained in the PR descriptions after publication. The plan remains in progress while source integration and external gates are outstanding.

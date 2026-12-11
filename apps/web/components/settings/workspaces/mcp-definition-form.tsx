@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "@/lib/api/client";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
@@ -10,7 +10,10 @@ import { Label } from "@kandev/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
 import { Textarea } from "@kandev/ui/textarea";
 import { IconArrowLeft, IconDeviceFloppy } from "@tabler/icons-react";
-import { useSettingsSaveContributor } from "@/components/settings/settings-save-provider";
+import {
+  SettingsSaveDeferredError,
+  useSettingsSaveContributor,
+} from "@/components/settings/settings-save-provider";
 import { MCPArgumentsField } from "./mcp-arguments-field";
 import { MCPSecretFields, MCPValueFields } from "./mcp-config-fields";
 import {
@@ -419,8 +422,10 @@ export function MCPDefinitionForm({
 
   useEffect(() => setDraftState(initial), [initial]);
 
+  const currentReadOnly = useRef(readOnly);
+  currentReadOnly.current = readOnly;
   const save = async () => {
-    if (readOnly) throw new Error(t("settings:mcpReadOnlyDescription"));
+    if (currentReadOnly.current) throw new SettingsSaveDeferredError();
     if (validationError) {
       setError(validationError);
       return;
@@ -445,7 +450,7 @@ export function MCPDefinitionForm({
   useSettingsSaveContributor({
     id: `workspace-mcp-definition:${workspaceId}:${server?.id ?? "new"}`,
     revision: JSON.stringify(draft),
-    isDirty: !readOnly && isDirty,
+    isDirty,
     canSave: !readOnly && !validationError && !saving,
     invalidReason: validationError ?? undefined,
     save,
