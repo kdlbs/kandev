@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"os"
 	"path"
-	"runtime"
 	"strings"
 
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/agent/agents"
+	"github.com/kandev/kandev/internal/agent/remoteauth"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/executors/authmode"
 	"github.com/kandev/kandev/internal/task/models"
@@ -191,9 +191,27 @@ func (r *remoteContainerInputs) addAgentSession(ctx context.Context, up *tarFile
 		))
 		return
 	}
+	skipAuth := config.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) ||
+		config.LLMProxy != nil
+	var authFileMethods []remoteauth.Method
+	if !skipAuth {
+		methods, err := managedAuthFileMethods(
+			config.AgentConfig,
+			config.AgentAuthMode,
+			config.AgentAuthModeExplicit,
+			config.ExecutorProfileResolved,
+			config.ExecutorProfileConfig,
+			config.Metadata,
+		)
+		if err != nil {
+			r.logger.Warn("remote docker: could not resolve selected agent credentials; continuing without credential files",
+				zap.String("instance_id", config.InstanceID), zap.Error(err))
+		} else {
+			authFileMethods = methods
+		}
+	}
 	if err := seedAgentSessionArchive(ctx, up, config.AgentConfig, home,
-		selectedBundles, config.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1),
-		r.logger, onWarnings); err != nil {
+		selectedBundles, authFileMethods, r.logger, onWarnings); err != nil {
 		r.logger.Warn("remote docker: failed to seed agent credentials (continuing)",
 			zap.String("instance_id", config.InstanceID), zap.Error(err))
 	}
@@ -253,7 +271,7 @@ func seedAgentSessionArchive(
 	ag agents.Agent,
 	targetHomeDir string,
 	selectedBundleIDs []string,
-	skipAuth bool,
+	authFileMethods []remoteauth.Method,
 	log *logger.Logger,
 	onWarnings func([]PortableConfigWarning),
 ) error {
@@ -265,13 +283,8 @@ func seedAgentSessionArchive(
 	}
 
 	var authErr error
-	if auth := ag.RemoteAuth(); auth != nil && !skipAuth {
-		// Source files are read from the backend host, so the host OS selects
-		// which of the agent's declared source lists applies.
-		methods := authMethodsForHost(auth.Methods, runtime.GOOS)
-		if len(methods) > 0 {
-			authErr = UploadCredentialFiles(ctx, up, methods, targetHomeDir, log)
-		}
+	if len(authFileMethods) > 0 {
+		authErr = UploadCredentialFiles(ctx, up, authFileMethods, targetHomeDir, log)
 	}
 
 	if len(selectedBundleIDs) > 0 {

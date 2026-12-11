@@ -41,7 +41,11 @@ portable configuration bundle. Local Docker seeds `auth.json` and the selected
 `pi.config` files into the per-instance session root and delivers them only
 through the bind mount at that target. Remote Docker resolves the home from
 the same target, creates the directory, and seeds credentials in managed mode.
-Executor mode on both Docker executors delivers only the selected bundle.
+In managed mode, both Docker executors copy credential files only when the
+authorized profile selects them: disabling **Copy auth files**, including an
+environment-secret-only selection, delivers only the selected bundle. A legacy
+implicit-managed profile keeps automatic seeding. Executor mode on both Docker
+executors delivers only the selected bundle.
 
 ## Credential precedence
 

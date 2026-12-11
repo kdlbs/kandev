@@ -97,6 +97,9 @@ target, so coverage does not depend on Pi.
   Destructive stops already remove that dir through `CleanupAgentSessionDir`.
 - Remote Docker managed mode now copies `auth.json` for Pi. The requirement
   already calls for this, but users will see a behavior change.
+- An explicit managed Docker profile now copies only its selected file methods.
+  A profile that stored no file selection keeps the legacy automatic seeding,
+  so existing profiles continue to authenticate.
 - The durable-state layout drops the session mount for every agent. Pi has no
   `StateSpec`, so this does not affect Pi, and the gap for other agents is out
   of scope.

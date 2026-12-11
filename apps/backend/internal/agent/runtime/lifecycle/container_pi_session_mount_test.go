@@ -32,7 +32,7 @@ func TestLocalDockerPiSessionMountCarriesSeededFiles(t *testing.T) {
 
 	require.NoError(t, seedAgentSessionDir(
 		context.Background(), agents.NewPiACP(), instanceRoot,
-		newSeederTestLogger(t), []string{"pi.config"}, false, nil,
+		newSeederTestLogger(t), []string{"pi.config"}, authFileMethodsForAgent(agents.NewPiACP()), nil,
 	))
 
 	source, target, err := localContainerHostFiles{

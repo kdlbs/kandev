@@ -146,3 +146,14 @@ copies Pi's `auth.json`, as `AC-AGENTS-PI-REMOTE-AUTH-001.1` requires.
   --all`, `node scripts/validate-public-docs.mjs`, and `git diff --check`
   passed.
 - The optional manual Local Docker check with a root-run Pi image was not run.
+- Review fixup: managed credential seeding now honors an explicit authorized
+  file-copy selection on both Docker executors. Disabling **Copy auth files**,
+  including an environment-secret-only selection, leaves host credential files
+  out while the selected bundle still arrives; legacy implicit-managed
+  profiles keep automatic seeding.
+  `TestManagedAuthFileMethodsHonorsExplicitSelection`,
+  `TestDockerSessionSeedHonorsExplicitManagedSelection`, and
+  `TestRemoteInputsHonorExplicitManagedFileSelection` cover file-copy disabled,
+  environment-secret-only, another-agent selection, and legacy implicit
+  seeding. The full lifecycle package, build, Go lint, and document validators
+  passed again.

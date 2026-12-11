@@ -162,7 +162,10 @@ rather than designed here.
 When the agent declares a session-directory target, `containerHomeForSession`
 resolves the home from that target and the session template. Session-directory
 setup and credential seeding use the declared target and the existing
-authentication policy.
+authentication policy. A managed launch with an explicit profile copies only
+the file methods that profile selected; disabling file copying, or selecting
+only environment secrets, delivers no credential files. An implicit legacy
+managed profile keeps automatic seeding.
 
 When the target is empty, Remote Docker delivers selected bundles under
 `defaultAgentHomePath` (`/root`). Both authentication modes read the selection
