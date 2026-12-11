@@ -4,6 +4,7 @@ import type { ApiClient } from "../../helpers/api-client";
 import { waitForFiniteAnimations } from "../../helpers/animations";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import {
+  expectCenteredPRCross,
   expectConflictCornerGeometry,
   expectPRCornerGeometry,
   expectPRProgressRing,
@@ -95,6 +96,7 @@ test.describe("Mobile PR CI bubble", () => {
     await expectPRCornerGeometry(icon, mixedBadge, 14);
     await expect(icon).toHaveAttribute("aria-label", /Checks failed\. CI is still in progress\./);
     await expectPRProgressRing(icon, "static");
+    await expectCenteredPRCross(icon.getByTestId(mixedBadge));
     const capture = new PrAssetCapture(testPage, testInfo.file, { captureKey: "mixed" });
     await capture.screenshot("phone-combined-ci-picker", {
       caption: "The phone task picker shows a red cross inside the complete amber CI ring.",
@@ -113,7 +115,9 @@ test.describe("Mobile PR CI bubble", () => {
     await testPage.goto(`/t/${targetTaskId}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
-    await expectPRProgressRing(session.prStatusChip().getByTestId(mixedBadge), "static");
+    const composerMark = session.prStatusChip().getByTestId(mixedBadge);
+    await expectPRProgressRing(composerMark, "static");
+    await expectCenteredPRCross(composerMark);
     await session.tapPRStatusChip();
     const drawer = session.prStatusChipDrawer();
     await expect(

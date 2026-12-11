@@ -70,7 +70,7 @@ export function PRCIMixedMark({ composer = false }: { composer?: boolean }) {
       <CIProgressRing className={cn("absolute inset-0", composer && "border-[1.5px]")} />
       <IconX
         stroke={composer ? 3.25 : 4}
-        className={cn("relative text-red-500", composer ? "size-2.5" : "size-[5px]")}
+        className={cn("relative text-red-500", composer ? "size-2.5" : "size-1")}
       />
     </span>
   );

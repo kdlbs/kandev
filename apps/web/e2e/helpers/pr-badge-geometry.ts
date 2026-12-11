@@ -61,6 +61,38 @@ export async function expectPRProgressRing(icon: Locator, motion: "static" | "an
   }
 }
 
+export async function expectCenteredPRCross(mark: Locator) {
+  await expect(mark).toBeVisible();
+  const { offsetX, offsetY, clearance } = await mark.evaluate((element) => {
+    const ring = element.querySelector('[data-testid="pr-ci-progress-ring"]');
+    const cross = element.querySelector("svg");
+    const transform = cross?.getScreenCTM();
+    if (!ring || !cross || !transform) throw new Error("Expected a progress ring and cross");
+
+    const circle = ring.getBoundingClientRect();
+    const ringStyle = getComputedStyle(ring);
+    const innerRadius =
+      Number.parseFloat(ringStyle.width) / 2 - Number.parseFloat(ringStyle.borderLeftWidth);
+    const crossBounds = cross.getBBox();
+    const center = new DOMPoint(
+      crossBounds.x + crossBounds.width / 2,
+      crossBounds.y + crossBounds.height / 2,
+    ).matrixTransform(transform);
+    const offsetX = center.x - (circle.x + circle.width / 2);
+    const offsetY = center.y - (circle.y + circle.height / 2);
+    const scale = Math.hypot(transform.a, transform.b);
+    const strokeRadius = (Number.parseFloat(getComputedStyle(cross).strokeWidth) * scale) / 2;
+    const armRadius = Math.hypot(
+      (crossBounds.width * scale) / 2 + Math.abs(offsetX),
+      (crossBounds.height * scale) / 2 + Math.abs(offsetY),
+    );
+    return { offsetX, offsetY, clearance: innerRadius - armRadius - strokeRadius };
+  });
+  expect(offsetX).toBeCloseTo(0, 1);
+  expect(offsetY).toBeCloseTo(0, 1);
+  expect(clearance).toBeGreaterThanOrEqual(0.2);
+}
+
 export async function expectPRAutomationDotGeometry(icon: Locator) {
   const [glyph, autoFix, autoMerge] = await Promise.all([
     icon.locator("svg.tabler-icon-git-pull-request").boundingBox(),

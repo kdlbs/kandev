@@ -197,7 +197,8 @@ Reuse existing red status tokens and approval amber `#D97706` in light mode, `#F
 Draw the full circumference of the progress ring in both themes. Under
 `motion-safe`, a contrasting amber segment rotates around the ring. Reduced
 motion uses one amber shade on all sides. A corner ring has a 1px stroke.
-The combined mark centers a stationary red cross in the ring.
+The combined mark centers a stationary red cross in the ring. Set the corner
+cross SVG to 4px square so its round stroke ends clear the inner edge.
 `PRStatusGlyph` owns one relative container and one upper-right badge slot.
 When `hasMergeConflicts` is true, render `IconAlertTriangleFilled` in that slot and omit `PRCIBubble`.
 Retain `pr-merge-conflict-warning` as the conflict test identifier.

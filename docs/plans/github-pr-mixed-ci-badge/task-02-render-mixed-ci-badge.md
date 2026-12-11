@@ -115,6 +115,8 @@ sentence in its drawer.
 Verify both check buckets in the composer drawer. Check focus return and
 the current touch target. Check the full ring in reduced motion and a
 rotating amber accent with motion. Include the dark phone picker.
+Check that the mixed badge centers the red cross and clears its stroke ends
+from the inner edge on desktop and phone.
 Record the observed results for UI-01 and UI-02.
 
 ```bash
@@ -229,3 +231,8 @@ A rendered check reproduced the missing top edge in reduced motion. The
 updated badge passed the same seven desktop and three phone tests. The
 matrix also showed complete rings in both themes at task row, topbar, and
 compact control sizes, including while the accent rotates.
+
+The cross clearance regression found that the stroke extended 0.18 CSS px
+into the corner ring. The 4px cross SVG leaves 0.25 CSS px of radial clearance
+in the rendered comparison. All seven desktop and three phone Playwright
+cases passed, including the center and clearance checks in the composer.

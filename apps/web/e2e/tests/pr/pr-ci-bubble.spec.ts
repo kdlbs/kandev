@@ -4,6 +4,7 @@ import { SessionPage } from "../../pages/session-page";
 import type { ApiClient } from "../../helpers/api-client";
 import type { Page } from "@playwright/test";
 import {
+  expectCenteredPRCross,
   expectConflictCornerGeometry,
   expectPRAutomationDotGeometry,
   expectPRProgressRing,
@@ -146,6 +147,7 @@ test.describe("PR CI bubble", () => {
     await expect(icon.getByTestId("pr-ci-bubble-failed")).toHaveCount(0);
     await expect(icon).toHaveAttribute("aria-label", /Checks failed\. CI is still in progress\./);
     await expectPRProgressRing(icon, "static");
+    await expectCenteredPRCross(icon.getByTestId(mixedBadge));
     await icon.focus();
     const tooltip = testPage.locator('[data-slot="tooltip-content"]:not([data-state="closed"])');
     const ciRow = tooltip.getByTestId(/^pr-task-status-ci(?:-ci-state)?$/);
@@ -163,7 +165,10 @@ test.describe("PR CI bubble", () => {
     const prLabel = `#${pr.pr_number}`;
     await expectTopbarPRCornerGeometry(topbar, mixedBadge, prLabel);
     await expectPRProgressRing(topbar, "static");
-    await expectPRProgressRing(composer.getByTestId(mixedBadge), "static");
+    await expectCenteredPRCross(topbar.getByTestId(mixedBadge));
+    const composerMark = composer.getByTestId(mixedBadge);
+    await expectPRProgressRing(composerMark, "static");
+    await expectCenteredPRCross(composerMark);
     await expect(composer).toHaveAttribute(
       "aria-label",
       /Checks failed\. CI is still in progress\./,
