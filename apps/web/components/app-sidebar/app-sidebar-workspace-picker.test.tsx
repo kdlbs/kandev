@@ -140,7 +140,7 @@ describe("AppSidebarWorkspacePicker — Add workspace routing", () => {
 
     fireEvent.click(screen.getByText("New kanban workspace"));
 
-    expect(navigationMock.push).toHaveBeenCalledWith("/settings/workspaces");
+    expect(navigationMock.push).toHaveBeenCalledWith("/settings/workspaces?new=1");
   });
 
   it("keeps the legacy add-workspace route when the office feature is disabled", () => {

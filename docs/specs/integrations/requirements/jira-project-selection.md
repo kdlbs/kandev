@@ -57,11 +57,40 @@ in My Jira so I can choose a project filter.
   A project-list failure can leave the selector empty while other search
   fields remain usable; it shall not block the whole Jira page.
 
+### REQ-INTEGRATIONS-JIRA-PROJECT-SELECTION-002: OAuth project inventory and search page size
+
+**Intent:** Jira connections authorized through OAuth (the Atlassian MCP
+client) shall list every visible project and run My Jira ticket searches
+without depending on the caller to supply a page size.
+
+**User story:** As a Jira Cloud OAuth user on a site with more than one page
+of projects, I want every visible project to be selectable and my ticket
+searches to succeed.
+
+#### Acceptance criteria
+
+- **AC-INTEGRATIONS-JIRA-PROJECT-SELECTION-002.1:** When an OAuth connection's
+  provider project inventory spans several pages, Kandev shall follow the
+  provider's pagination and expose every visible project, with ID, key, and
+  name, in provider order, through the existing project-list interface.
+- **AC-INTEGRATIONS-JIRA-PROJECT-SELECTION-002.2:** A single short page or an
+  empty inventory shall be returned after one provider request. A provider
+  that repeats a page instead of advancing shall not cause duplicates or an
+  unbounded number of requests.
+- **AC-INTEGRATIONS-JIRA-PROJECT-SELECTION-002.3:** A failure on any project
+  page shall remain an error with its upstream diagnostic; it shall not
+  become a partial or empty successful inventory.
+- **AC-INTEGRATIONS-JIRA-PROJECT-SELECTION-002.4:** An OAuth ticket search
+  that omits a page size, or requests a non-positive one, shall use the same
+  default page size as REST connections (25); a page size above 100 shall be
+  capped at 100. Explicit sizes within range shall be preserved.
+
 ## Out of scope
 
 - Complete inventory beyond the current Cloud page or transport response limit,
   and changes to user-ticket search pagination or project eligibility.
 - Saved views, default-project preferences, initial-load ordering, or freshness.
 - New authentication methods, OAuth policy, retries, endpoint fallback, or
-  version probing.
+  version probing. OAuth pagination and page-size normalization in
+  `REQ-INTEGRATIONS-JIRA-PROJECT-SELECTION-002` change no OAuth policy.
 - Search, status, transition, watcher, UI composition, copy, or interaction changes.

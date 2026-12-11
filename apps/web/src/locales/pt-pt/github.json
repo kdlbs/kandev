@@ -87,6 +87,7 @@
   "checkingGithubConnection": "A verificar a ligação ao GitHub...",
   "checkingGithubStatus": "A verificar o estado do GitHub…",
   "checksFailed": "Verificações falhadas",
+  "checksFailedWhileRunning": "Algumas verificações falharam. A CI continua em curso.",
   "checksFailedCount_one": "{{count}} falhada",
   "checksFailedCount_other": "{{count}} falhadas",
   "checksPassed": "Verificações passadas",

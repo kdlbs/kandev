@@ -115,6 +115,8 @@ func TestRenderShellSetsHTMLLangFromLocale(t *testing.T) {
 		{name: "supported traditional chinese hong kong", locale: "zh-hk", wantLang: `lang="zh-hk"`},
 		{name: "supported japanese", locale: "ja", wantLang: `lang="ja"`},
 		{name: "supported korean", locale: "ko", wantLang: `lang="ko"`},
+		{name: "supported french", locale: "fr", wantLang: `lang="fr"`},
+		{name: "region-suffixed french collapses", locale: "fr-FR", wantLang: `lang="fr"`},
 		{name: "supported european portuguese", locale: "pt-pt", wantLang: `lang="pt-pt"`},
 		{name: "supported pseudo", locale: "pseudo", wantLang: `lang="pseudo"`},
 		{name: "unknown coerces to en", locale: "klingon", wantLang: `lang="en"`},
@@ -246,11 +248,14 @@ func TestNormalizeLocale(t *testing.T) {
 		{"ja-JP", "ja"},
 		{"ko", "ko"},
 		{"ko-KR", "ko"},
+		{"fr", "fr"},
+		{"fr-FR", "fr"},
+		{"fr-CA", "fr"},
 		{"pt-pt", "pt-pt"},
 		{"pt-PT", "pt-pt"},
 		{"pseudo", "pseudo"},
 		{"", "en"},
-		{"fr", "en"},
+		{"de", "en"},
 	} {
 		if got := NormalizeLocale(tc.in); got != tc.want {
 			t.Fatalf("NormalizeLocale(%q) = %q, want %q", tc.in, got, tc.want)

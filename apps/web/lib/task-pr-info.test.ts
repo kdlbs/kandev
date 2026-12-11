@@ -34,6 +34,17 @@ describe("taskPRInfoFromSummary workflow approval", () => {
 });
 
 describe("taskPRInfoFromSummary CI state", () => {
+  it("maps activity on the same compact failure and clears it on a replacement", () => {
+    const mixed = JSON.parse(
+      '{"pull_request":{"number":42,"ci_state":"failed","ci_has_active_checks":true}}',
+    ) as TaskStatusSummary;
+    expect(taskPRInfoFromSummary(mixed)?.ciState).toBe("failed_in_progress");
+    const cleared = JSON.parse(
+      '{"pull_request":{"number":42,"ci_state":"failed"}}',
+    ) as TaskStatusSummary;
+    expect(taskPRInfoFromSummary(cleared)?.ciState).toBe("failed");
+  });
+
   it("maps explicit CI state with its representative identity", () => {
     const summary = JSON.parse(
       '{"updated_at":"2026-11-10T12:00:00Z","pull_request":{"number":42,"state":"open","ci_state":"failed","ci_pr_number":43,"ci_repository":"acme/widget","ci_stale":true}}',

@@ -873,7 +873,10 @@ func newProviderFixture(
 	inventoryErr error,
 ) (*Provider, string, *fakeQuarantineStore) {
 	t.Helper()
-	home := t.TempDir()
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatalf("EvalSymlinks: %v", err)
+	}
 	tasksRoot := filepath.Join(home, "tasks")
 	trashRoot := filepath.Join(home, "trash")
 	if err := os.MkdirAll(tasksRoot, 0o755); err != nil {

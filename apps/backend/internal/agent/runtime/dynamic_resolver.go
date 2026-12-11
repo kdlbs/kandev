@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
 	"strings"
 	"sync/atomic"
 
@@ -48,8 +47,11 @@ type ProfileExecutionResolver struct {
 	engine                 *dynamic.Engine
 	bindingResolver        *dynamic.CredentialBindingResolver
 	keywordBindingResolver func(context.Context, string, *agentsettingsmodels.AgentProfile, string) dynamic.CredentialBindingDescriptor
-	enabled                atomic.Bool
-	keywordContextEnabled  atomic.Bool
+	// modelProvider resolves the provider segment named by a harness model
+	// selector. A missing lookup leaves the credential binding unqualified.
+	modelProvider         func(agentName, model string) string
+	enabled               atomic.Bool
+	keywordContextEnabled atomic.Bool
 	// candidateUsage reads the last observed provider usage for one concrete
 	// profile. It never fetches; an absent observation leaves the candidate
 	// unknown, which the engine ranks below measured capacity but above a
@@ -98,6 +100,14 @@ func (r *ProfileExecutionResolver) NativeRouteOwnersEnabled() bool {
 // the concrete profile through the resolver's conservative fallback.
 func (r *ProfileExecutionResolver) SetCredentialBindingResolver(resolver *dynamic.CredentialBindingResolver) {
 	r.bindingResolver = resolver
+}
+
+// SetModelProviderResolver supplies the inference provider named by a harness
+// model selector such as "anthropic/claude-sonnet". Only harnesses that
+// declare ProviderQualifiedModelAgent return a non-empty provider; every other
+// harness keeps its existing credential binding.
+func (r *ProfileExecutionResolver) SetModelProviderResolver(resolve func(agentName, model string) string) {
+	r.modelProvider = resolve
 }
 
 // NewConductor creates the lifecycle-facing conductor with the same engine,
@@ -972,7 +982,7 @@ func (r *ProfileExecutionResolver) loadDynamicProfile(ctx context.Context, profi
 		case concrete == nil || concrete.DeletedAt != nil || !concrete.Enabled:
 			candidate.Enabled = false
 		case r.bindingResolver != nil:
-			binding := profileCredentialBindingDescriptor(concrete)
+			binding := r.profileCredentialBindingDescriptor(ctx, concrete)
 			candidate.BindingKey = dynamic.ResourceKey(
 				dynamic.ScopeCredential,
 				r.bindingResolver.Resolve(binding, route.ExecutionProfileID),
@@ -1053,37 +1063,4 @@ func legacyActionPolicy(action dynamic.Action) routingpolicy.Policy {
 		policy.OnExhausted = routingpolicy.OutcomeStop
 	}
 	return policy
-}
-
-func profileCredentialBindingDescriptor(profile *agentsettingsmodels.AgentProfile) dynamic.CredentialBindingDescriptor {
-	if profile == nil {
-		return dynamic.CredentialBindingDescriptor{}
-	}
-	descriptor := dynamic.CredentialBindingDescriptor{
-		Version:              1,
-		AgentFamilyID:        profile.AgentID,
-		AuthenticationMethod: strings.TrimSpace(profile.BillingType),
-		ExecutorNamespace:    "local",
-		AuthorizationScope:   "agent_runtime",
-	}
-	secretIDs := make([]string, 0, len(profile.EnvVars))
-	for _, envVar := range profile.EnvVars {
-		if strings.TrimSpace(envVar.SecretID) != "" {
-			secretIDs = append(secretIDs, strings.TrimSpace(envVar.SecretID))
-		}
-	}
-	if len(secretIDs) > 0 {
-		sort.Strings(secretIDs)
-		descriptor.CredentialSourceKind = "profile_secret"
-		descriptor.CredentialLocator = strings.Join(secretIDs, ",")
-		// BillingType is a controller-only projection, absent on store reads.
-		// An explicit secret binding already supplies its authentication scope.
-		if descriptor.AuthenticationMethod == "" {
-			descriptor.AuthenticationMethod = "profile_secret"
-		}
-	} else if descriptor.AuthenticationMethod != "" {
-		descriptor.CredentialSourceKind = "agent_credentials"
-		descriptor.CredentialLocator = profile.AgentID + ":" + descriptor.AuthenticationMethod
-	}
-	return descriptor
 }

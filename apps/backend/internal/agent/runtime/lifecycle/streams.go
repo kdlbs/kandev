@@ -20,6 +20,7 @@ import (
 type StreamCallbacks struct {
 	OnAgentEvent       func(execution *AgentExecution, event agentctl.AgentEvent)
 	OnStreamDisconnect func(execution *AgentExecution, err error, promptGeneration uint64)
+	OnSessionNotice    func(context.Context, *AgentExecution, models.SessionNotice)
 	// Generation-aware callbacks are used for startup replacement streams. The
 	// lifecycle manager owns the completion signal and callback lease for this
 	// path; the legacy callbacks remain available to isolated callers and tests.

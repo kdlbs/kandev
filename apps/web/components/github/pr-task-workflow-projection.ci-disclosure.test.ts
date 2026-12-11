@@ -4,6 +4,7 @@ import type { TaskPRInfo } from "./pr-task-automation";
 import { derivePRTaskStatusSummary } from "./pr-task-status-summary";
 import {
   applyCompactCIDisclosure,
+  compactCIIsNewerThanFullPRs,
   getCompactWorkflowStatusSummaries,
   getTaskPRIconDisclosureProjection,
 } from "./pr-task-workflow-projection";
@@ -106,6 +107,20 @@ describe("compact CI disclosure identity", () => {
 });
 
 describe("compact CI disclosure authority", () => {
+  it("keeps a later full check observation when feedback leaves sync time alone", () => {
+    const prs = [
+      makePR({
+        head_sha: "current",
+        check_summary: {
+          head_sha: "current",
+          observed: 2,
+          skipped: 0,
+          display: { state: "failure", observed_at: "2026-09-30T12:01:00Z" },
+        },
+      }),
+    ];
+    expect(compactCIIsNewerThanFullPRs(prs, makePRInfo({ ciState: "failed" }))).toBe(false);
+  });
   it("is a no-op without compact authority", () => {
     const prs = [makePR({ checks_state: "failure" })];
     const summaries = summariesFor(prs);

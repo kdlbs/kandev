@@ -572,8 +572,38 @@ func (m *Manager) setProfileCapabilityIfCurrent(agentType, scope, baseRevision s
 	if !m.profileDiscoveryFlightIsCurrentLocked(agentType, scope, baseRevision, runtimeGeneration, contextGeneration) {
 		return false
 	}
-	m.profileCache.setCapability(key, agentType, result, time.Now())
+	now := time.Now()
+	m.profileCache.setCapability(key, agentType, result, now)
+	m.seedProfileResolutionLocked(agentType, result, now)
 	return true
+}
+
+// seedProfileResolutionLocked seeds the default model's option snapshot from a
+// successful baseline capability probe. The caller holds modelGenerationMu and
+// profileFlightMu, so the entry shares the capability's currency checks.
+func (m *Manager) seedProfileResolutionLocked(agentType string, result ProfileCapabilityResult, now time.Time) {
+	caps := result.Capabilities
+	if caps.Status != StatusOK || caps.CurrentModelID == "" || result.ContextRevision == "" {
+		return
+	}
+	resolution := ModelConfigResolution{
+		AgentType:       agentType,
+		Model:           caps.CurrentModelID,
+		Status:          StatusOK,
+		ConfigOptions:   caps.ConfigOptions,
+		ContextRevision: result.ContextRevision,
+	}
+	request := ModelConfigResolutionRequest{Model: caps.CurrentModelID}
+	m.profileCache.setResolution(
+		profileModelConfigKey(m.profileKey, result.ContextRevision, request), agentType, resolution, now,
+	)
+	if caps.CurrentModeID == "" {
+		return
+	}
+	request.Mode = caps.CurrentModeID
+	m.profileCache.setResolution(
+		profileModelConfigKey(m.profileKey, result.ContextRevision, request), agentType, resolution, now,
+	)
 }
 
 func (m *Manager) setProfileResolutionIfCurrent(agentType, scope, baseRevision string, runtimeGeneration, contextGeneration uint64, key string, resolution ModelConfigResolution) bool {

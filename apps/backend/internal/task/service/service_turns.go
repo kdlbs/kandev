@@ -35,18 +35,14 @@ const (
 	turnEventMetadataKey = "metadata"
 )
 
-var (
-	ErrSessionRuntimeConfigRouteChanged = errors.New("session route changed while applying runtime configuration")
-	ErrSessionRuntimeConfigChanged      = errors.New("session runtime configuration changed while applying the update")
-)
+var ErrSessionRuntimeConfigRouteChanged = errors.New("session route changed while applying runtime configuration")
 
 type sessionRuntimeConfigRouteWriter interface {
 	UpdateTaskSessionRuntimeConfigIfCurrentRoute(
 		context.Context,
 		string,
 		models.SessionRuntimeConfigOwner,
-		time.Time,
-		map[string]interface{},
+		func(map[string]interface{}),
 	) (bool, error)
 }
 
@@ -1592,21 +1588,7 @@ func (s *Service) updateSessionRuntimeConfigOverrides(
 	s.runtimeOverridesMu.Lock()
 	defer s.runtimeOverridesMu.Unlock()
 
-	for attempt := 0; attempt < 3; attempt++ {
-		session, err := s.sessions.GetTaskSession(ctx, sessionID)
-		if err != nil {
-			return err
-		}
-		if session == nil {
-			return fmt.Errorf("agent session not found: %s", sessionID)
-		}
-		if session.ExecutionProfileID != owner.ExecutionProfileID || session.RouteGeneration != owner.RouteGeneration {
-			return ErrSessionRuntimeConfigRouteChanged
-		}
-		metadata := maps.Clone(session.Metadata)
-		if metadata == nil {
-			metadata = make(map[string]interface{})
-		}
+	changed, err := writer.UpdateTaskSessionRuntimeConfigIfCurrentRoute(ctx, sessionID, owner, func(metadata map[string]interface{}) {
 		cfg, _ := models.LoadSessionRuntimeConfigOverrides(metadata)
 		mutate(metadata, &cfg)
 		if cfg.IsZero() {
@@ -1614,17 +1596,14 @@ func (s *Service) updateSessionRuntimeConfigOverrides(
 		} else {
 			metadata[models.SessionMetaKeyRuntimeConfigOverrides] = cfg
 		}
-		changed, err := writer.UpdateTaskSessionRuntimeConfigIfCurrentRoute(
-			ctx, sessionID, owner, session.UpdatedAt, metadata,
-		)
-		if err != nil {
-			return err
-		}
-		if changed {
-			return nil
-		}
+	})
+	if err != nil {
+		return err
 	}
-	return ErrSessionRuntimeConfigChanged
+	if !changed {
+		return ErrSessionRuntimeConfigRouteChanged
+	}
+	return nil
 }
 
 func applyTaskEnvironmentToWorkspaceInfo(info *lifecycle.WorkspaceInfo, env *models.TaskEnvironment) {

@@ -22,6 +22,11 @@ func TestSidebarTaskViewQueryValidation(t *testing.T) {
 	if err := korean.Validate(); err != nil {
 		t.Fatalf("korean query rejected: %v", err)
 	}
+	french := valid
+	french.Locale = "fr"
+	if err := french.Validate(); err != nil {
+		t.Fatalf("french query rejected: %v", err)
+	}
 	for _, direction := range []string{"asc", "desc"} {
 		runningFirst := valid
 		runningFirst.Sort = SidebarTaskViewSort{Key: "runningFirstActivity", Direction: direction}

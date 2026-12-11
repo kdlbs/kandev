@@ -9,10 +9,15 @@ export const RECOVERY_RETRY = "task-create-recovery-retry";
 export const RECOVERY_CHECK = "task-create-recovery-check";
 export const RECOVERY_OPEN = "task-create-recovery-open";
 export const RECOVERY_CLOSE = "task-create-recovery-close";
+export const RECOVERY_DISCARD = "task-create-recovery-discard";
+export const RECOVERY_DISCARD_CANCEL = "task-create-recovery-discard-cancel";
+export const RECOVERY_DISCARD_CONFIRM = "task-create-recovery-discard-confirm";
 
 export type CapturedCreate = {
   id: string;
   external_id: string;
+  description?: string;
+  attachment_ids?: string[];
   status?: string;
 };
 
@@ -92,11 +97,22 @@ export async function installLostResponseRoute(page: Page, captured: CapturedCre
       await route.continue();
       return;
     }
-    const body = route.request().postDataJSON() as { external_id?: string };
+    const body = route.request().postDataJSON() as {
+      external_id?: string;
+      description?: string;
+      attachments?: Array<{ attachment_id?: string }>;
+    };
     const upstream = await route.fetch();
     const response = (await upstream.json()) as { id?: string };
     if (response.id && body.external_id) {
-      captured.push({ id: response.id, external_id: body.external_id });
+      captured.push({
+        id: response.id,
+        external_id: body.external_id,
+        description: body.description,
+        attachment_ids: (body.attachments ?? []).flatMap((attachment) =>
+          attachment.attachment_id ? [attachment.attachment_id] : [],
+        ),
+      });
     }
     if (hideNextResponse) {
       hideNextResponse = false;

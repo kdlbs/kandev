@@ -76,6 +76,8 @@ test.describe("Mobile agent page options", () => {
         drawerBox!.x + drawerBox!.width,
       );
 
+      await testPage.clock.install();
+      await testPage.clock.pauseAt(await testPage.evaluate(() => Date.now() + 250));
       await testPage.evaluate(() => {
         const store = (window as StoreWindow).__KANDEV_E2E_STORE__;
         if (!store) throw new Error("E2E app store is unavailable");
@@ -86,8 +88,10 @@ test.describe("Mobile agent page options", () => {
           body: "Kandev v99.0.3 is available.",
         });
       });
-      const toast = drawer.getByTestId("toast-message").filter({ hasText: "v99.0.3" });
+      const toast = testPage.getByTestId("toast-message").filter({ hasText: "v99.0.3" });
+      await expect(drawer.getByTestId("toast-message")).toHaveCount(0);
       await expect(toast).toBeVisible();
+      await expect(testPage.getByTestId("toast-container")).toHaveAttribute("inert", "");
       const scrollRegion = drawer.getByTestId("agent-options-mobile-scroll");
       await expect(scrollRegion).toBeVisible();
       expect(
@@ -100,8 +104,6 @@ test.describe("Mobile agent page options", () => {
             .map((element) => element.getAttribute("data-testid")),
         ),
       ).toEqual(["agent-options-mobile-scroll"]);
-      await toast.getByRole("button", { name: "Dismiss notification" }).tap();
-      await expect(toast).toBeHidden();
       const footer = drawer.getByTestId("agent-options-mobile-footer");
       const footerBottomPadding = Number.parseFloat(
         await footer.evaluate((element) => getComputedStyle(element).paddingBottom),
@@ -145,8 +147,11 @@ test.describe("Mobile agent page options", () => {
       });
       await testPage.screenshot({ path: test.info().outputPath("agent-options-mobile.png") });
       await done.tap();
+      await testPage.clock.resume();
       await expect(drawer).toBeHidden();
       await expect(options).toBeFocused();
+      await toast.getByRole("button", { name: "Dismiss notification" }).tap();
+      await expect(toast).toBeHidden();
 
       await options.tap();
       await expect(drawer.getByRole("switch", { name: SWITCH_LABEL })).toHaveAttribute(

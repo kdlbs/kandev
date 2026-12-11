@@ -454,3 +454,50 @@ describe("StatusMessage detached turn notices", () => {
     expect(screen.getByText(text)).toBeTruthy();
   });
 });
+
+describe("StatusMessage session notices", () => {
+  it.each([
+    [
+      "managed_plugins",
+      "copilot-managed-plugins-warning",
+      "Copilot could not refresh your organization's plugins.",
+    ],
+    ["skill_budget", "copilot-skill-budget-warning", "Copilot skill prompt budget warning"],
+  ])("localizes the %s condition", (condition, testId, label) => {
+    const comment = modelSelectionWarningMessage();
+    comment.metadata = {
+      kind: "session_notice",
+      session_notice: { agent_type: "copilot-acp", condition, severity: "warning" },
+    };
+
+    render(<StatusMessage comment={comment} />);
+
+    expect(screen.getByTestId(testId).textContent).toContain(label);
+  });
+
+  it.each([
+    ["info", "tabler-icon-info-circle"],
+    ["warning", "tabler-icon-alert-triangle"],
+    ["error", "tabler-icon-alert-circle"],
+    ["future", "tabler-icon-info-circle"],
+  ])("presents %s severity and renders provider text literally", (severity, icon) => {
+    const comment = modelSelectionWarningMessage();
+    comment.metadata = {
+      kind: "session_notice",
+      session_notice: {
+        agent_type: "claude-acp",
+        severity,
+        title: "Provider advisory",
+        description: "Continued with <strong>another model</strong>.",
+      },
+    };
+
+    render(<StatusMessage comment={comment} />);
+
+    const notice = screen.getByTestId("session-notice");
+    expect(notice.getAttribute("role")).toBe("status");
+    expect(notice.querySelector(`svg.${icon}`)).toBeTruthy();
+    expect(notice.querySelector("strong")).toBeNull();
+    expect(notice.textContent).toContain("Continued with <strong>another model</strong>.");
+  });
+});

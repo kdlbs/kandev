@@ -417,6 +417,7 @@ export type TaskFormInputsHandle = {
   setValue: (v: string) => void;
   getAttachments: () => FileAttachment[];
   clearAttachments?: () => void;
+  resetAttachmentClaims?: () => void;
 };
 
 export type DialogFormState = {
@@ -561,7 +562,10 @@ export type DialogFormState = {
   setInitialWorkspaceLayout?: (v: InitialWorkspaceLayout) => void;
 };
 
+export type TaskSubmitError = { title: string; description: string };
+
 export type SubmitHandlersDeps = {
+  onSubmitError?: (error: TaskSubmitError | null) => void;
   builtinMCPPreferences?: BuiltinMCPCreateDraft;
   isSessionMode: boolean;
   isEditMode: boolean;

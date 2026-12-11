@@ -91,6 +91,7 @@
   "checkingGithubConnection": "正在检查 GitHub 连接…",
   "checkingGithubStatus": "正在检查 GitHub 状态…",
   "checksFailed": "检查失败",
+  "checksFailedWhileRunning": "检查失败。CI 仍在运行。",
   "checksFailedCount_one": "{{count}} 个失败",
   "checksFailedCount_other": "{{count}} 个失败",
   "checksPassed": "检查通过",

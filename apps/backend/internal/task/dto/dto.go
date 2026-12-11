@@ -516,7 +516,8 @@ type TaskSessionDTO struct {
 	// CopilotManagedPluginsWarningAt is the first committed non-blocking
 	// Copilot managed-plugin refresh warning. Omitted when never observed so a
 	// partial session merge never clears a live value.
-	CopilotManagedPluginsWarningAt *time.Time `json:"copilot_managed_plugins_warning_at,omitempty"`
+	CopilotManagedPluginsWarningAt *time.Time             `json:"copilot_managed_plugins_warning_at,omitempty"`
+	SessionNotices                 []models.SessionNotice `json:"session_notices,omitempty"`
 	// Usage/cost rollup (docs/specs/task-cost-ledger/spec.md AC-28, AC-29).
 	// Deliberately not on TaskSessionSummaryDTO - the summary projection used
 	// by cross-task views is not widened by this card.

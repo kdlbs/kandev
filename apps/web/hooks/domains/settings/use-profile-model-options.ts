@@ -1,7 +1,6 @@
 import {
   useCallback,
   useEffect,
-  useMemo,
   useRef,
   useState,
   type Dispatch,
@@ -67,6 +66,7 @@ export function useProfileModelOptions({
     agentName,
     profile,
     launchKey,
+    profileIdentity,
     selectedModel,
     activeCapability,
     isStaticContext,
@@ -166,6 +166,7 @@ type ResolvedModelOptionsInput = {
   agentName: string;
   profile: ProfileModelSelection;
   launchKey: string;
+  profileIdentity: string;
   selectedModel: string;
   activeCapability: ProfileCapabilityState | null;
   isStaticContext: boolean | undefined;
@@ -174,10 +175,51 @@ type ResolvedModelOptionsInput = {
   markCapabilityFailed: (launchKey: string) => void;
 };
 
+type ModelOptionsCacheScope = {
+  capability: ProfileCapabilityState | null;
+  profileIdentity: string;
+  launchKey: string;
+  contextRevision: string;
+  entries: Map<string, ModelOptionsState>;
+};
+
+function useScopedModelOptionsCache({
+  activeCapability,
+  profileIdentity,
+  launchKey,
+}: {
+  activeCapability: ProfileCapabilityState | null;
+  profileIdentity: string;
+  launchKey: string;
+}): Map<string, ModelOptionsState> {
+  const contextRevision = activeCapability?.response.context_revision ?? "";
+  const cacheRef = useRef<ModelOptionsCacheScope | null>(null);
+  const current = cacheRef.current;
+  if (
+    current &&
+    current.capability === activeCapability &&
+    current.profileIdentity === profileIdentity &&
+    current.launchKey === launchKey &&
+    current.contextRevision === contextRevision
+  ) {
+    return current.entries;
+  }
+  const created: ModelOptionsCacheScope = {
+    capability: activeCapability,
+    profileIdentity,
+    launchKey,
+    contextRevision,
+    entries: new Map(),
+  };
+  cacheRef.current = created;
+  return created.entries;
+}
+
 function useResolvedModelOptions({
   agentName,
   profile,
   launchKey,
+  profileIdentity,
   selectedModel,
   activeCapability,
   isStaticContext,
@@ -189,16 +231,17 @@ function useResolvedModelOptions({
   const requestKeyRef = useRef<string | undefined>(undefined);
   const currentLaunchKeyRef = useRef(launchKey);
   currentLaunchKeyRef.current = launchKey;
-  const configOptionsKey = JSON.stringify(
-    Object.entries(profile.config_options ?? {}).sort(([left], [right]) =>
-      left.localeCompare(right),
-    ),
+  const optionCache = useScopedModelOptionsCache({
+    activeCapability,
+    profileIdentity,
+    launchKey,
+  });
+  const requestKey = buildOptionsRequestKey(
+    launchKey,
+    activeCapability,
+    selectedModel,
+    profile.mode,
   );
-  const stableConfigOptions = useMemo(() => {
-    const entries = JSON.parse(configOptionsKey) as [string, string][];
-    return entries.length > 0 ? Object.fromEntries(entries) : undefined;
-  }, [configOptionsKey]);
-  const requestKey = buildOptionsRequestKey(launchKey, activeCapability, selectedModel, profile);
   requestKeyRef.current = requestKey;
 
   const runModelOptions = useCallback(
@@ -206,7 +249,6 @@ function useResolvedModelOptions({
       storeResolvedModelOptions({
         agentName,
         mode: profile.mode,
-        configOptions: stableConfigOptions,
         selectedModel,
         context,
         key,
@@ -215,15 +257,9 @@ function useResolvedModelOptions({
         currentLaunchKeyRef,
         setOptionState,
         markCapabilityFailed,
+        cache: optionCache,
       }),
-    [
-      agentName,
-      markCapabilityFailed,
-      profile.mode,
-      selectedModel,
-      setOptionState,
-      stableConfigOptions,
-    ],
+    [agentName, markCapabilityFailed, profile.mode, selectedModel, setOptionState, optionCache],
   );
 
   useEffect(() => {
@@ -234,28 +270,43 @@ function useResolvedModelOptions({
       !requestKey
     )
       return;
+    const cached = optionCache.get(requestKey);
+    if (cached) {
+      setOptionState(cached);
+      return;
+    }
     void runModelOptions(activeCapability, requestKey);
     return () => {
       optionSequence.current += 1;
     };
-  }, [activeCapability, isStaticContext, requestKey, runModelOptions]);
+  }, [activeCapability, isStaticContext, optionCache, requestKey, runModelOptions, setOptionState]);
 
-  const matchingOptionState =
-    requestKey && optionState?.requestKey === requestKey ? optionState : null;
+  const matchingOptionState = findMatchingOptionState(requestKey, optionState, optionCache);
   const refreshModelConfig = useCallback(async () => {
     if (!isStaticContext && activeCapability && requestKey) {
+      optionCache.delete(requestKey);
       await runModelOptions(activeCapability, requestKey);
     }
-  }, [activeCapability, isStaticContext, requestKey, runModelOptions]);
+  }, [activeCapability, isStaticContext, optionCache, requestKey, runModelOptions]);
 
   return { requestKey, matchingOptionState, refreshModelConfig };
+}
+
+function findMatchingOptionState(
+  requestKey: string | undefined,
+  optionState: ModelOptionsState | null,
+  cache: Map<string, ModelOptionsState>,
+): ModelOptionsState | null {
+  if (!requestKey) return null;
+  if (optionState?.requestKey === requestKey) return optionState;
+  return cache.get(requestKey) ?? null;
 }
 
 function buildOptionsRequestKey(
   launchKey: string,
   activeCapability: ProfileCapabilityState | null,
   selectedModel: string,
-  profile: ProfileModelSelection,
+  mode: string,
 ): string | undefined {
   if (!activeCapability || activeCapability.status !== CAPABILITY_READY || !selectedModel)
     return undefined;
@@ -263,10 +314,7 @@ function buildOptionsRequestKey(
     launchKey,
     activeCapability.response.context_revision ?? "",
     selectedModel,
-    profile.mode,
-    Object.entries(profile.config_options ?? {}).sort(([left], [right]) =>
-      left.localeCompare(right),
-    ),
+    mode,
   ]);
 }
 
@@ -276,7 +324,6 @@ type CapabilityLaunchKeyRef = { current: string };
 type StoreResolvedModelOptionsInput = {
   agentName: string;
   mode: string;
-  configOptions: Record<string, string> | undefined;
   selectedModel: string;
   context: ProfileCapabilityState;
   key: string;
@@ -285,12 +332,12 @@ type StoreResolvedModelOptionsInput = {
   currentLaunchKeyRef: CapabilityLaunchKeyRef;
   setOptionState: ModelOptionStateSetter;
   markCapabilityFailed: (launchKey: string) => void;
+  cache: Map<string, ModelOptionsState>;
 };
 
 async function storeResolvedModelOptions({
   agentName,
   mode,
-  configOptions,
   selectedModel,
   context,
   key,
@@ -299,10 +346,11 @@ async function storeResolvedModelOptions({
   currentLaunchKeyRef,
   setOptionState,
   markCapabilityFailed,
+  cache,
 }: StoreResolvedModelOptionsInput): Promise<void> {
   if (!agentName || !selectedModel) return;
   const sequence = ++optionSequence.current;
-  const request = optionRequest(selectedModel, mode, configOptions, context.resolveContext);
+  const request = optionRequest(selectedModel, mode, context.resolveContext);
   setOptionState({ requestKey: key, status: "probing", options: [], error: null, isLoading: true });
   const result = await requestModelOptions(agentName, request);
   if (
@@ -338,26 +386,26 @@ async function storeResolvedModelOptions({
     return;
   }
   const response = result.response;
-  setOptionState({
+  const nextState: ModelOptionsState = {
     requestKey: key,
     status: response.status,
     reasonCode: response.reason_code,
     options: response.status === "ok" ? (response.config_options ?? []) : [],
     error: response.error ?? null,
     isLoading: false,
-  });
+  };
+  if (nextState.status === "ok") cache.set(key, nextState);
+  setOptionState(nextState);
 }
 
 function optionRequest(
   model: string,
   mode: string,
-  options: Record<string, string> | undefined,
   context: ProfileCapabilityState["resolveContext"],
 ): ResolveAgentModelConfigRequest {
   return {
     model,
     ...(mode ? { mode } : {}),
-    ...(options && Object.keys(options).length > 0 ? { config_options: options } : {}),
     ...context,
   };
 }

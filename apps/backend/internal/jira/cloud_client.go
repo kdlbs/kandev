@@ -616,10 +616,10 @@ func (c *CloudClient) SearchTicketsForWatch(ctx context.Context, jql, pageToken 
 
 func (c *CloudClient) searchTickets(ctx context.Context, jql, pageToken string, maxResults int, fields []string) (*SearchResult, error) {
 	if maxResults <= 0 {
-		maxResults = 25
+		maxResults = searchDefaultMaxResults
 	}
-	if maxResults > 100 {
-		maxResults = 100
+	if maxResults > searchMaxResults {
+		maxResults = searchMaxResults
 	}
 	if c.instanceType == InstanceTypeServer {
 		return c.searchTicketsServer(ctx, jql, pageToken, maxResults, fields)

@@ -42,6 +42,7 @@ const LAZY_LOCALES: Partial<Record<SupportedLocale, () => Promise<Locale>>> = {
   "zh-hk": () => import("date-fns/locale/zh-HK").then((m) => m.zhHK),
   ja: () => import("date-fns/locale/ja").then((m) => m.ja),
   ko: () => import("date-fns/locale/ko").then((m) => m.ko),
+  fr: () => import("date-fns/locale/fr").then((m) => m.fr),
 };
 
 const loaded = new Map<SupportedLocale, Locale>([
@@ -78,9 +79,9 @@ export function resolveDateLocale(locale: SupportedLocale): Promise<Locale> {
     })
     .catch(() => {
       // A failed chunk fetch (offline, stale deploy) must not break the
-      // surface — cache the English fallback so we stop retrying on every
-      // render and the timestamp still shows, just unlocalized.
-      loaded.set(locale, enUS);
+      // surface: return the English fallback for this render, but do not cache
+      // it. A later explicit activation retries the chunk instead of leaving
+      // dates English until reload.
       return enUS;
     })
     .finally(() => {

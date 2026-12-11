@@ -39,7 +39,7 @@ import type {
 import type { ActiveDocument } from "@/lib/state/slices/ui/types";
 import type { BuiltInPreset } from "@/lib/state/layout-manager/presets";
 import { readLastAgentError } from "@/lib/session-last-agent-error";
-import { copilotManagedPluginsWarningMessageId } from "@/lib/copilot-managed-plugins-warning";
+import { useSessionNoticeStatusMessages } from "./use-session-notice-status-messages";
 import { isPassthroughSession } from "@/lib/session/is-passthrough-session";
 import { clarificationTurnIdForSession } from "@/lib/utils/pending-clarification";
 import { usePlanCommentMigration } from "@/hooks/domains/comments/use-plan-comment-migration";
@@ -376,28 +376,6 @@ function useConfigurationFeedbackMessages(sessionId: string | null, taskId: stri
   }, [rows, sessionId, taskId]);
 }
 
-function useCopilotManagedPluginsWarningMessage(
-  sessionId: string | null,
-  taskId: string | null,
-  warningAt: string | undefined,
-) {
-  return useMemo(() => {
-    if (!sessionId || !taskId || !warningAt) return undefined;
-    return [
-      {
-        id: copilotManagedPluginsWarningMessageId(sessionId),
-        session_id: toSessionId(sessionId),
-        task_id: toTaskId(taskId),
-        author_type: "agent",
-        type: "status",
-        created_at: warningAt,
-        content: "",
-        metadata: { kind: "copilot_managed_plugins_warning" },
-      } satisfies Message,
-    ];
-  }, [sessionId, taskId, warningAt]);
-}
-
 function useSessionData(
   resolvedSessionId: string | null,
   session: ReturnType<typeof useSessionState>["session"],
@@ -438,18 +416,13 @@ function useSessionData(
     isPassthrough ? null : resolvedSessionId,
     taskId,
   );
-  const copilotManagedPluginsWarning = useCopilotManagedPluginsWarningMessage(
-    isPassthrough ? null : resolvedSessionId,
-    taskId,
-    isPassthrough ? undefined : session?.copilot_managed_plugins_warning_at,
+  const sessionNotices = useSessionNoticeStatusMessages(
+    isPassthrough ? undefined : (session ?? undefined),
   );
   const localStatusMessages = useMemo(() => {
-    const combined = [
-      ...(configurationStatusMessages ?? []),
-      ...(copilotManagedPluginsWarning ?? []),
-    ];
+    const combined = [...(configurationStatusMessages ?? []), ...(sessionNotices ?? [])];
     return combined.length > 0 ? combined : undefined;
-  }, [configurationStatusMessages, copilotManagedPluginsWarning]);
+  }, [configurationStatusMessages, sessionNotices]);
   const processed = useProcessedMessages(messages, taskId, resolvedSessionId, taskDescription, {
     initialPromptPreview: session?.metadata?.initial_prompt_preview,
     historyInitialized,

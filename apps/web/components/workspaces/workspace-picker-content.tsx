@@ -173,7 +173,7 @@ function WorkspaceCreateItems({
     <>
       <DropdownMenuItem
         className="cursor-pointer gap-2"
-        onSelect={() => onNavigate("/settings/workspaces")}
+        onSelect={() => onNavigate("/settings/workspaces?new=1")}
       >
         <IconLayoutKanban className="h-3.5 w-3.5" />
         <span>{t("sidebar:newKanbanWorkspace")}</span>

@@ -204,12 +204,9 @@ type Service struct {
 	cleanupFailureMu     sync.Mutex
 	cleanupFailureCounts map[string]int
 
-	// prFailureEscalationMu guards prFailureEscalations, the in-memory
-	// throttle for uncovered batched failure escalations. Keys combine the
-	// watch ID, head SHA, and rollup failure count so a new failure count may
-	// escalate again.
+	// prFailureEscalationMu guards the latest batch validation per scoped PR target.
 	prFailureEscalationMu sync.Mutex
-	prFailureEscalations  map[string]batchedFailureEscalation
+	prFailureEscalations  map[string]*batchedFailureEscalation
 
 	// inflightWorkspaceRefreshes tracks workspaces whose stale-PR background
 	// refresh is currently running, so overlapping ListWorkspaceTaskPRs polls
@@ -299,7 +296,7 @@ func NewService(client Client, authMethod string, secrets SecretProvider, store 
 		rateCoordinator:              rateCoordinator,
 		prDiscoveryHealth:            newPRDiscoveryHealth(eventBus, log),
 		prDiscoveryAttempts:          make(map[string]*prDiscoveryAttemptResult),
-		prFailureEscalations:         make(map[string]batchedFailureEscalation),
+		prFailureEscalations:         make(map[string]*batchedFailureEscalation),
 		prWatchLifecycleLocks:        make(map[string]*prWatchLifecycleLock),
 		tokenClientFactory:           func(token string) Client { return NewPATClient(token) },
 		ghAccountLister:              ListGHAccounts,

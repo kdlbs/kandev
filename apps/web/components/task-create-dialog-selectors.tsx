@@ -578,6 +578,7 @@ type DescriptionInputOptions = {
   onDescriptionValueChange?: (value: string) => void;
   attachments: FileAttachment[];
   clearAttachments: () => void;
+  resetAttachmentClaims?: () => void;
 };
 
 function useDescriptionInput({
@@ -588,6 +589,7 @@ function useDescriptionInput({
   onDescriptionValueChange,
   attachments,
   clearAttachments,
+  resetAttachmentClaims,
 }: DescriptionInputOptions) {
   const [description, setDescription] = useState(initialDescription);
   const descriptionRef = useRef(initialDescription);
@@ -617,9 +619,16 @@ function useDescriptionInput({
         setValue: setDescriptionValue,
         getAttachments: () => attachments,
         clearAttachments,
+        resetAttachmentClaims,
       };
     }
-  }, [attachments, clearAttachments, descriptionValueRef, setDescriptionValue]);
+  }, [
+    attachments,
+    clearAttachments,
+    descriptionValueRef,
+    resetAttachmentClaims,
+    setDescriptionValue,
+  ]);
 
   useEffect(() => {
     const textarea = textareaRef.current;
@@ -1039,12 +1048,14 @@ export const TaskFormInputs = memo(function TaskFormInputs({
   });
   const {
     attachments,
+    validationError,
     isDragging,
     setIsDragging,
     addFiles,
     handleRemoveAttachment,
     handleRetryAttachment,
     clearAttachments,
+    resetAttachmentClaims,
   } = attachmentController ?? internalAttachmentController;
   const { handlePaste, handleDragOver, handleDragLeave, handleDrop } = useAttachmentHandlers(
     disabled,
@@ -1071,6 +1082,7 @@ export const TaskFormInputs = memo(function TaskFormInputs({
       onDescriptionValueChange,
       attachments,
       clearAttachments,
+      resetAttachmentClaims,
     });
   useEffect(() => {
     onAttachmentsChange?.(attachments);
@@ -1160,6 +1172,15 @@ export const TaskFormInputs = memo(function TaskFormInputs({
           rowClassName={quickChatComposer ? "gap-2 px-3 py-2" : undefined}
           scrollable={!quickChatComposer}
         />
+        {validationError && (
+          <p
+            role="alert"
+            data-testid="task-attachment-error"
+            className="px-3 py-1 text-xs text-destructive"
+          >
+            <strong>{validationError.title}</strong> {validationError.description}
+          </p>
+        )}
         <TaskDescriptionInput
           isLaunchPromptPreview={isLaunchPromptPreview}
           launchPromptPreview={launchPromptPreview}

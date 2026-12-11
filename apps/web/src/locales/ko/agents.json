@@ -185,6 +185,7 @@
   "modelOptionsResolutionFailed": "모델 옵션을 불러오지 못했습니다.",
   "modelSettings": "모델 설정",
   "resolvingModelOptions": "모델 옵션 불러오는 중...",
+  "loadingModelOptionsShort": "옵션 불러오는 중...",
   "retryModelOptions": "다시 시도",
   "failedToLoadCommandPreview": "명령 미리 보기를 불러오지 못했습니다",
   "failedToLoadMcpConfig": "MCP 구성을 불러오지 못했습니다",

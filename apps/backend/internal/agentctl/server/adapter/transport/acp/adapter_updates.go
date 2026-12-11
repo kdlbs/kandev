@@ -179,6 +179,7 @@ func (a *Adapter) discardPendingSessionStartupWarnings() {
 	a.mu.Lock()
 	a.sessionCreationPending = false
 	a.pendingSessionStartupWarnings = nil
+	a.clearCopilotSkillBudgetWarningEchoLocked()
 	a.mu.Unlock()
 }
 
@@ -275,6 +276,15 @@ func (a *Adapter) handleACPUpdate(
 	promptGeneration uint64,
 ) {
 	sessionID := string(n.SessionId)
+	if a.consumeCopilotSkillBudgetWarningEcho(sessionID, n.Update) {
+		// The provider echoes the native skill budget warning as assistant text.
+		// The typed warning already owns this information.
+		return
+	}
+	if n.Update.Notice != nil {
+		a.handleACPNotice(n)
+		return
+	}
 	if a.agentID == openCodeAgentID && n.Update.SessionInfoUpdate != nil {
 		info := *n.Update.SessionInfoUpdate
 		info.Meta = openCodeSessionInfoMeta(info.Meta)
@@ -295,18 +305,14 @@ func (a *Adapter) handleACPUpdate(
 		((isLoading && a.loadingSessionID == sessionID) || (!isLoading && a.sessionID == sessionID))
 	liveSessionOwned := !a.closed && !isLoading && a.sessionID == sessionID
 	a.mu.Unlock()
-	if liveSessionOwned {
-		if warning, ok := copilotManagedPluginsWarningEvent(a.agentID, sessionID, n.Update); ok {
-			rawData, _ := json.Marshal(n)
-			if len(rawData) > 0 {
-				shared.LogRawEvent(shared.ProtocolACP, a.agentID, sessionID, "session_notification", rawData)
-			}
-			shared.LogNormalizedEvent(shared.ProtocolACP, a.agentID, sessionID, warning)
-			shared.TraceProtocolEvent(a.getPromptTraceCtx(), shared.ProtocolACP, a.agentID,
-				warning.Type, rawData, warning)
-			a.sendUpdate(*warning)
+	if warning, ok := copilotManagedPluginsWarningEvent(a.agentID, sessionID, n.Update); ok && (liveSessionOwned || a.cfg.SessionNotices) {
+		if a.cfg.SessionNotices {
+			a.routeACPNotice(n, copilotConditionNotice(sessionID, streams.SessionNoticeManagedPlugins, ""))
 			return
 		}
+		a.logACPNotice(n, warning)
+		a.sendUpdate(*warning)
+		return
 	}
 	suppressed := a.dialect.suppresses(n)
 	var copilotNotice string

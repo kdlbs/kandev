@@ -141,6 +141,7 @@ export type TaskStatusSummary = {
     merge_conflict_pr_number?: number;
     merge_conflict_repository?: string;
     ci_state?: string;
+    ci_has_active_checks?: boolean;
     ci_pr_number?: number;
     ci_repository?: string;
     ci_stale?: boolean;
