@@ -57,6 +57,34 @@ func TestNewerLiveSessionReplacesDeadPrimary(t *testing.T) {
 	}
 }
 
+// @covers AC-TASKS-PRIMARY-SESSION-OWNERSHIP-001.2
+func TestNewerLivePromotionPreservesUnacceptedPrimaryResumeOwnership(t *testing.T) {
+	cases := []struct {
+		name          string
+		acceptAttempt bool
+		wantPrimary   string
+	}{
+		{name: "unaccepted attempt keeps failed primary", wantPrimary: primaryStoppedID},
+		{name: "accepted attempt allows promotion", acceptAttempt: true, wantPrimary: newerLiveSessionID},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			svc, primary := newNewerLivePromotionFixture(t, models.TaskSessionStateFailed, "", liveNewerSession())
+			attempt, started := svc.resumeAttemptStore().begin(ctx, primaryTaskID, primaryStoppedID)
+			require.True(t, started)
+			t.Cleanup(func() { attempt.finish(svc.resumeAttemptStore()) })
+			if tc.acceptAttempt {
+				require.True(t, svc.resumeAttemptStore().accept(attempt, "accepted-resume-execution"))
+			}
+
+			svc.maybePromotePrimary(ctx, primaryTaskID, newerLiveSessionID, models.TaskSessionStateWaitingForInput)
+
+			require.Equal(t, tc.wantPrimary, primary())
+		})
+	}
+}
+
 // @covers AC-TASKS-PRIMARY-SESSION-OWNERSHIP-001.5
 func TestNewerLiveSessionReplacesActionRequiredPrimary(t *testing.T) {
 	svc, repo := newPrimaryPromotionFixture(t, "")
