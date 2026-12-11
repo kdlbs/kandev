@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
@@ -65,7 +66,12 @@ func TestWorkspaceProfileSlotsBackgroundNativeDispatch(t *testing.T) {
 		return err == nil && run != nil && run.SessionID != ""
 	}, 10*time.Second, 20*time.Millisecond)
 	require.NotEmpty(t, run.TaskID)
-	require.Eventually(t, func() bool { return f.backend.CreateCount() == 1 }, 5*time.Second, 20*time.Millisecond)
+	require.EventuallyWithT(t, func(collect *assert.CollectT) {
+		session, err := f.h.taskRepo.GetTaskSession(t.Context(), run.SessionID)
+		require.NoError(collect, err)
+		assert.Equal(collect, models.TaskSessionStateRunning, session.State)
+	}, 5*time.Second, 20*time.Millisecond, "initial startup must finish before restart")
+	require.Equal(t, 1, f.backend.CreateCount())
 	actor, err := f.h.taskRepo.GetTaskExecutorActor(t.Context(), run.TaskID)
 	require.NoError(t, err)
 	require.Equal(t, "collaborator", actor)
