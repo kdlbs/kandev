@@ -121,3 +121,10 @@ PR fixup for current-head review findings:
   specification linter commands with their recorded results.
 - The phone E2E reloads after creation and confirms the workspace persists and
   the form stays closed.
+
+CI fixup:
+
+- E2E shard 5 failed in the unrelated LSP capacity spec because an unscoped
+  toast text locator also matched the screen-reader announcer once it was
+  populated. The assertion now targets the visible toast message; the exact
+  spec passed locally.

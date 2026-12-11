@@ -85,6 +85,10 @@ The phone picker opens in the existing bottom sheet, then dismisses to the same 
   results, and the phone E2E reloads after creation to confirm persistence and
   a closed form. Re-verification passed 43 Vitest tests, 2 desktop tests, and 1
   phone test.
+- CI fixup: E2E shard 5 flaked in the unrelated LSP capacity spec because an
+  unscoped toast text locator also matched the screen-reader announcer. The
+  assertion now targets the visible toast message; the exact spec passed
+  locally.
 
 ## Risks
 

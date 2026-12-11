@@ -1476,7 +1476,11 @@ test.describe("LSP file intelligence", () => {
       await expect(secondStatus).toHaveAttribute("data-lsp-state", "unavailable", {
         timeout: 15_000,
       });
-      await expect(secondPage.getByText(/Too many language servers are active/)).toBeVisible();
+      await expect(
+        secondPage
+          .getByTestId("toast-message")
+          .filter({ hasText: /Too many language servers are active/ }),
+      ).toBeVisible();
       expect(isProcessAlive(firstProcess.pid)).toBe(true);
 
       await testPage.close();
