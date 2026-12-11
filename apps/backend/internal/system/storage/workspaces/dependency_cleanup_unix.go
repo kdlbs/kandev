@@ -75,6 +75,15 @@ func removeDependencyDirectoryWithHook(
 	return nil
 }
 
+// removeQuarantinedTree deletes a quarantined workspace below trashRoot without
+// following links. An already absent entry counts as deleted.
+func removeQuarantinedTree(ctx context.Context, trashRoot, target string) error {
+	if err := removeDependencyDirectory(ctx, trashRoot, target); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
 func dependencyRelativePath(root, target string) (string, error) {
 	root = filepath.Clean(root)
 	target = filepath.Clean(target)
@@ -199,10 +208,44 @@ func removeUnixDependencyEntry(ctx context.Context, dirFD int, name string) erro
 	if stat.Mode&unix.S_IFMT == unix.S_IFDIR {
 		return removeUnixDependencySubdirectory(ctx, dirFD, name)
 	}
-	if err := unix.Unlinkat(dirFD, name, 0); err != nil && !errors.Is(err, unix.ENOENT) {
+	return unlinkUnixTreeEntry(dirFD, name, 0)
+}
+
+// unlinkUnixTreeEntry removes name from dirFD, a directory inside the tree
+// being removed. Tools such as Bazel and the Go module cache leave owner
+// read-only directories, so a permission failure grants the owner access
+// through the held descriptor and retries once. Permissions never change
+// through a path, a symlink target, or a directory outside the removed tree.
+func unlinkUnixTreeEntry(dirFD int, name string, flags int) error {
+	err := unix.Unlinkat(dirFD, name, flags)
+	if errors.Is(err, unix.EACCES) || errors.Is(err, unix.EPERM) {
+		granted, grantErr := grantUnixOwnerDirectoryAccess(dirFD)
+		if grantErr != nil {
+			return errors.Join(err, grantErr)
+		}
+		if granted {
+			err = unix.Unlinkat(dirFD, name, flags)
+		}
+	}
+	if err != nil && !errors.Is(err, unix.ENOENT) {
 		return err
 	}
 	return nil
+}
+
+func grantUnixOwnerDirectoryAccess(dirFD int) (bool, error) {
+	var stat unix.Stat_t
+	if err := unix.Fstat(dirFD, &stat); err != nil {
+		return false, err
+	}
+	mode := uint32(stat.Mode)
+	if stat.Uid != uint32(os.Geteuid()) || mode&unix.S_IRWXU == unix.S_IRWXU {
+		return false, nil
+	}
+	if err := unix.Fchmod(dirFD, (mode&0o7777)|unix.S_IRWXU); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 func removeUnixDependencySubdirectory(ctx context.Context, parentFD int, name string) error {
@@ -215,8 +258,5 @@ func removeUnixDependencySubdirectory(ctx context.Context, parentFD int, name st
 	if err != nil {
 		return err
 	}
-	if err := unix.Unlinkat(parentFD, name, unix.AT_REMOVEDIR); err != nil && !errors.Is(err, unix.ENOENT) {
-		return err
-	}
-	return nil
+	return unlinkUnixTreeEntry(parentFD, name, unix.AT_REMOVEDIR)
 }
