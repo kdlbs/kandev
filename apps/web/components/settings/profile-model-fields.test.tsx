@@ -196,6 +196,8 @@ it("keeps CLI models selectable alongside ACP model config options", () => {
     </TooltipProvider>,
   );
   fireEvent.click(screen.getByRole("button", { name: startModelAria }));
-  fireEvent.click(screen.getByRole("option", { name: "New CLI model" }));
+  const cliRow = screen.getByRole("option", { name: "New CLI model" });
+  expect(cliRow.textContent).toContain("Host CLI");
+  fireEvent.click(cliRow);
   expect(onChange).toHaveBeenCalledWith({ model: "new-cli-model" });
 });

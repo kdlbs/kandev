@@ -370,8 +370,8 @@ describe("AgentRuntimeUpdateManager individual entry review", () => {
         onStartUpdate={startUpdate}
       />,
     );
-    await screen.findByTestId("runtime-update-claude-acp");
-    fireEvent.click(screen.getByTestId("runtime-update-claude-acp"));
+    await screen.findByTestId("runtime-preview-failure-claude-acp");
+    fireEvent.click(screen.getByTestId("runtime-manage-versions-claude-acp"));
     const confirm = await screen.findByTestId("agent-update-confirm-claude-acp");
     await waitFor(() => expect((confirm as HTMLButtonElement).disabled).toBe(true));
     expect(screen.getByText("preview failed")).toBeTruthy();
@@ -474,5 +474,32 @@ describe("AgentRuntimeUpdateManager native update check rows", () => {
     );
     expect(new Set(descriptions).size).toBe(NATIVE_REASONS.length);
     for (const description of descriptions) expect(description).not.toBe(fallback);
+  });
+});
+
+describe("AgentRuntimeUpdateManager single preview retry", () => {
+  // @covers AC-AGENTS-CODEX-SETTINGS-001.3
+  it("disables the row retry while a repeated check is pending", async () => {
+    const retry = Promise.withResolvers<AgentUpdatePreview>();
+    let calls = 0;
+    const onPreview = vi.fn(() => {
+      calls += 1;
+      if (calls === 1) return Promise.reject(new Error("offline"));
+      return retry.promise;
+    });
+    render(<Harness statuses={[status()]} onPreview={onPreview} />);
+    const button = await screen.findByTestId("runtime-preview-retry-claude-acp");
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+
+    fireEvent.click(button);
+    await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(true));
+
+    await act(async () => {
+      retry.reject(new Error("still offline"));
+    });
+    await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+    expect(screen.getByTestId("runtime-preview-failure-claude-acp").textContent).toContain(
+      "still offline",
+    );
   });
 });

@@ -1,12 +1,13 @@
 import { expect } from "@playwright/test";
 import { test } from "../../fixtures/test-base";
 import {
+  checkBulkPreviewGroupRecovery,
   checkBulkPreviewRecovery,
   expectBulkManager,
   installBulkRuntimeFixture,
 } from "./agent-runtime-bulk-update-helpers";
 
-// @covers AC-AGENTS-RUNTIME-MANAGER-001.6, AC-AGENTS-RUNTIME-MANAGER-002.4
+// @covers AC-AGENTS-RUNTIME-MANAGER-001.6, AC-AGENTS-RUNTIME-MANAGER-002.4, AC-AGENTS-CODEX-SETTINGS-001.3
 test("phone failed checks explain the cause and retry without installing updates", async ({
   testPage,
   prCapture,
@@ -14,6 +15,18 @@ test("phone failed checks explain the cause and retry without installing updates
   await checkBulkPreviewRecovery(testPage, true, () =>
     prCapture.screenshot("runtime-update-manager-mobile", {
       caption: "Phone runtime manager with a preview failure reason and one ready update",
+    }),
+  );
+});
+
+// @covers AC-AGENTS-RUNTIME-MANAGER-001.6, AC-AGENTS-RUNTIME-MANAGER-002.4, AC-AGENTS-CODEX-SETTINGS-001.3
+test("phone multiple failed checks share one touch-sized group retry", async ({
+  testPage,
+  prCapture,
+}) => {
+  await checkBulkPreviewGroupRecovery(testPage, true, () =>
+    prCapture.screenshot("runtime-update-manager-group-failures-mobile", {
+      caption: "Phone runtime manager with two preview failures and one group retry",
     }),
   );
 });

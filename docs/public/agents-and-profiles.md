@@ -213,6 +213,9 @@ portable credentials. No provider or account fallback is injected on failure.
 
 Agent cards show the **Session runtime** selected for new structured sessions. For a
 runtime managed by Kandev, the card names the npm package and selected version.
+For Codex, the card names the **ACP bridge** and effective bridge version and
+identifies Kandev as its owner. The exact Codex bridge package is inside **Diagnostics**,
+including when the host CLI cannot report a version.
 A native CLI or custom command is identified separately; unavailable identity or
 version information is shown as unknown. This label does not confirm authentication
 or a successful launch, and does not describe existing sessions or passthrough commands.
@@ -222,8 +225,9 @@ this also shows the installed vendor CLI version, or an unknown version with the
 reason discovery failed. This local installation may differ from the session runtime.
 The card's install action refreshes discovery without a backend restart.
 
-The profile editor's Start model dropdown includes suggestions from the host CLI. The Codex
-CLI publishes a model list (`codex app-server`), so its dropdown shows that
+The profile editor's Start model dropdown includes suggestions from the host CLI.
+Suggestions discovered from the host CLI are labeled **Host CLI** inside the picker.
+The Codex CLI publishes a model list (`codex app-server`), so its dropdown shows that
 list merged with the models the running session already advertises, and a
 note under the selector states the source and CLI version. The Claude Code
 CLI does not publish a model list, so the dropdown keeps the session's list
@@ -413,9 +417,10 @@ external guidance, unavailable runtimes, and active maintenance do not increase
 it. On a phone the same button appears below the page heading.
 
 The manager groups available updates first. Each row shows the agent, current and
-available versions, and the supported actions. Up-to-date, unknown, externally
-managed, and unavailable registrations stay available in separate groups. Source
-and ownership information remain inside each runtime's details.
+available versions, and the supported actions. A confirmed managed Codex app-server
+row also names Kandev as its owner. Up-to-date, unknown, externally
+managed, and unavailable registrations stay available in separate groups. For
+every other runtime, its details hold the source and ownership information.
 
 The update icon on a managed agent card, **Manage versions**, and the manager row
 all open that agent's details in the same desktop dialog or phone drawer. Closing
@@ -734,6 +739,11 @@ harness-owned updaters, managed fallbacks, OpenCode family migrations, rollback,
 repair, and unknown checks keep their individual actions. A runtime with unsaved
 automatic-update changes must Save or Reset that policy before it can join bulk
 approval.
+
+When a bulk preview check fails, that row cannot join approval. One failed check
+shows its reason in the row with **Retry check** and, when available, **Manage
+versions**. Multiple failed checks share one summary with a group retry. Both retry
+actions perform only a check; they do not install an update.
 
 Each approved target is attempted once through the normal per-runtime validation
 path. If the runtime identity, family, source, selection, or target changes after

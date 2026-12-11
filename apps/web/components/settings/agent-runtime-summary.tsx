@@ -29,10 +29,25 @@ export function AgentRuntimeSummary({
     custom: t("agents:sessionRuntimeCustom"),
     unknown: t("agents:sessionRuntimeUnknown"),
   };
+  const managedBridge = identity.kind === "managed" && agent.name === "codex-acp";
   return (
     <div className="min-w-0 space-y-1 text-xs text-muted-foreground">
       <div data-testid={`session-runtime-${agent.name}`}>
-        <p>{labels[identity.kind]}</p>
+        {managedBridge ? (
+          <ManagedBridgeIdentity version={identity.version} />
+        ) : (
+          <>
+            <p>{labels[identity.kind]}</p>
+            {identity.kind === "managed" && (
+              <p className="break-all" data-testid={`session-runtime-package-${agent.name}`}>
+                {t("agents:sessionRuntimePackage", {
+                  package: identity.package,
+                  version: identity.version || t("agents:sessionRuntimeVersionUnknown"),
+                })}
+              </p>
+            )}
+          </>
+        )}
         {agent.name === "antigravity-acp" && <AntigravityRuntimeLabel variant={runtimeVariant} />}
         {agent.name === "antigravity-acp" && runtimeVariant !== "cli" && (
           <a
@@ -45,37 +60,54 @@ export function AgentRuntimeSummary({
             {t("agents:antigravityCLISetupGuide")}
           </a>
         )}
-        {identity.kind === "managed" && (
-          <p className="break-all" data-testid={`session-runtime-package-${agent.name}`}>
-            {t("agents:sessionRuntimePackage", {
-              package: identity.package,
-              version: identity.version || t("agents:sessionRuntimeVersionUnknown"),
-            })}
-          </p>
-        )}
         <p>{t("agents:sessionRuntimeNewSessions")}</p>
       </div>
-      <AgentCLIDiagnostics agent={agent} displayName={displayName} />
+      <AgentCLIDiagnostics
+        agent={agent}
+        displayName={displayName}
+        packageName={managedBridge ? identity.package : undefined}
+      />
     </div>
+  );
+}
+
+function ManagedBridgeIdentity({ version }: { version?: string }) {
+  const { t } = useTranslation();
+  return (
+    <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+      <span>
+        {t("agents:sessionRuntimeAcpBridgeVersion", {
+          version: version || t("agents:sessionRuntimeVersionUnknown"),
+        })}
+      </span>
+      <span>{t("agents:runtimeManaged")}</span>
+    </p>
   );
 }
 
 function AgentCLIDiagnostics({
   agent,
   displayName,
+  packageName,
 }: {
   agent: AgentDiscovery;
   displayName: string;
+  packageName?: string;
 }) {
   const { t } = useTranslation();
   const version = presentHostCLIVersion(agent);
-  if (!agent.matched_path && !version) return null;
+  if (!agent.matched_path && !version && !packageName) return null;
   return (
     <details data-testid={`agent-diagnostics-${agent.name}`}>
       <summary className="min-h-11 cursor-pointer content-center md:min-h-7 [@media(pointer:coarse)]:min-h-11">
         {t("agents:runtimeDiagnostics")}
       </summary>
       <div className="space-y-1 break-all pb-1">
+        {packageName && (
+          <p data-testid={`session-runtime-package-${agent.name}`}>
+            {t("agents:sessionRuntimePackageValue", { package: packageName })}
+          </p>
+        )}
         {agent.matched_path && (
           <p>{t("agents:runtimeDetectedLocalCLI", { path: agent.matched_path })}</p>
         )}

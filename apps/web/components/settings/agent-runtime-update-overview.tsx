@@ -178,6 +178,15 @@ function RuntimeBatchOverview({
   );
 }
 
+function visiblePreviewFailureCount(
+  bulk: RuntimeUpdateBulkProps | undefined,
+  rows: RuntimeUpdateManagerModel["rows"],
+): number {
+  if (!bulk) return 0;
+  const visibleKeys = new Set(rows.map((row) => row.key));
+  return Object.keys(bulk.previewFailures).filter((key) => visibleKeys.has(key)).length;
+}
+
 function RuntimeReviewOverview({
   model,
   bulk,
@@ -204,6 +213,8 @@ function RuntimeReviewOverview({
   onGroupOpenChange: (group: RuntimeUpdateGroup, open: boolean) => void;
 }) {
   const { t } = useTranslation();
+  const previewFailureCount = visiblePreviewFailureCount(bulk, model.groups.available);
+  const previewCheckPending = statusLoading || refreshing;
   return (
     <>
       <RuntimeOverviewStatus
@@ -224,13 +235,22 @@ function RuntimeReviewOverview({
       )}
       {bulk?.batch.status === "review" && (
         <>
-          <RuntimeReviewHeader bulk={bulk} loading={statusLoading || refreshing} />
+          <RuntimeReviewHeader
+            bulk={bulk}
+            loading={previewCheckPending}
+            previewFailureCount={previewFailureCount}
+          />
           <RuntimeReviewNotices bulk={bulk} />
         </>
       )}
       {model.groups.available.length > 0 && (
         <div aria-labelledby="runtime-manager-available">
-          <RuntimeRowList rows={model.groups.available} {...listProps} />
+          <RuntimeRowList
+            rows={model.groups.available}
+            {...listProps}
+            previewFailureCount={previewFailureCount}
+            previewCheckPending={previewCheckPending}
+          />
         </div>
       )}
       {model.individualOnlyCount > 0 && (

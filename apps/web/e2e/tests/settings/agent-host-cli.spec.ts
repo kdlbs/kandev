@@ -1,4 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
+import { installRuntimeUpdateFixture } from "./agent-runtime-update-helpers";
 
 /**
  * Host CLI model discovery and version display (REQ-AGENTS-HOST-CLI-001,
@@ -10,6 +11,7 @@ import { test, expect } from "../../fixtures/test-base";
  * depending on either being installed on the runner.
  */
 test.describe("Agent host CLI version and model discovery", () => {
+  // @covers AC-AGENTS-CODEX-SETTINGS-001.2
   test("shows the CLI version, the discovery note, and persists a typed custom model", async ({
     testPage,
     apiClient,
@@ -43,6 +45,9 @@ test.describe("Agent host CLI version and model discovery", () => {
       await expect(note).toContainText("9.9.9");
 
       await trigger.click();
+      await expect(
+        testPage.getByRole("option").filter({ hasText: "Host CLI" }).first(),
+      ).toBeVisible();
       const customModelId = "claude-opus-5-5";
       await testPage.getByPlaceholder("Filter models...").fill(customModelId);
       const customRow = testPage.getByTestId("model-config-custom-row");
@@ -69,5 +74,37 @@ test.describe("Agent host CLI version and model discovery", () => {
     } finally {
       await apiClient.deleteAgentProfile(profile.id, true);
     }
+  });
+
+  // @covers AC-AGENTS-CODEX-SETTINGS-001.1
+  test("shows the managed Codex ACP bridge version and package diagnostics", async ({
+    testPage,
+    prCapture,
+  }) => {
+    await installRuntimeUpdateFixture(testPage, {
+      agentName: "codex-acp",
+      displayName: "Codex",
+      packageName: "@agentclientprotocol/codex-acp",
+      currentVersion: "2.14.0",
+      defaultVersion: "2.14.0",
+      latestVersion: "2.14.0",
+    });
+    await testPage.goto("/settings/agents");
+
+    const card = testPage.getByTestId("agent-group-codex-acp");
+    const summary = card.getByTestId("session-runtime-codex-acp");
+    await expect(summary).toContainText("ACP bridge · 2.14.0");
+    await expect(summary).toContainText("Managed by Kandev");
+    await expect(summary).not.toContainText("@agentclientprotocol/codex-acp");
+
+    const diagnostics = card.getByTestId("agent-diagnostics-codex-acp");
+    await expect(diagnostics).not.toHaveAttribute("open");
+    await expect(diagnostics).toContainText("Package: @agentclientprotocol/codex-acp");
+    await diagnostics.locator("summary").click();
+    await expect(diagnostics).toHaveAttribute("open");
+    await expect(diagnostics).toContainText("Package: @agentclientprotocol/codex-acp");
+    await prCapture.screenshot("desktop-codex-bridge-diagnostics", {
+      caption: "Managed Codex ACP bridge with its package in Diagnostics",
+    });
   });
 });
