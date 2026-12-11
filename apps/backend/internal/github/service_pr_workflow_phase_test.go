@@ -814,6 +814,39 @@ func TestWorkflowPhase_SharedEvidenceUpdatesEveryCallerTask(t *testing.T) {
 
 // @covers AC-INTEGRATIONS-GITHUB-WORKFLOW-ATTENTION-001.9
 // @covers AC-INTEGRATIONS-GITHUB-WORKFLOW-ATTENTION-001.10
+func TestWorkflowPhaseSiblingRowsCarryWorkspaceID(t *testing.T) {
+	_, service, _, store := setupPollerTest(t)
+	ctx := context.Background()
+	seedTask(t, store, "task-primary", false)
+	seedTask(t, store, "task-sibling", false)
+	now := time.Now().UTC()
+	primary := &TaskPR{
+		WorkspaceID: testWorkspaceID, TaskID: "task-primary", RepositoryID: "repo-1",
+		GitHubHost: defaultGitHubHost, Owner: "acme", Repo: "widget", PRNumber: 42,
+		PRURL: "https://github.com/acme/widget/pull/42", PRTitle: "workflow phase PR",
+		HeadBranch: "feature-42", BaseBranch: "main", State: "open", HeadSHA: "head-42",
+		CreatedAt: now,
+	}
+	require.NoError(t, store.CreateTaskPR(ctx, primary))
+	sibling := *primary
+	sibling.ID = ""
+	sibling.TaskID = "task-sibling"
+	require.NoError(t, store.CreateTaskPR(ctx, &sibling))
+
+	watch := &PRWatch{
+		WorkspaceID: testWorkspaceID, TaskID: "task-primary", SessionID: "session-primary",
+		RepositoryID: "repo-1", Owner: "acme", Repo: "widget", PRNumber: 42, Branch: "feature-42",
+	}
+	target := &workflowPhaseTarget{
+		owner: "acme", repo: "widget", number: 42, headSHA: "head-42", headBranch: "feature-42",
+	}
+	seen := map[string]struct{}{"task-primary\x00repo-1": {}}
+	service.appendWorkflowPhaseSiblingRows(ctx, watch, primary, target, seen)
+	require.Len(t, target.rows, 1)
+	require.Equal(t, testWorkspaceID, target.rows[0].WorkspaceID,
+		"sibling publication rows must keep the claim-lookup workspace")
+}
+
 func TestWorkflowPhase_RESTJobDeferralLeavesObservationUntilRetry(t *testing.T) {
 	_, service, mockClient, store := setupPollerTest(t)
 	client := &workflowPhaseCountingClient{MockClient: mockClient}

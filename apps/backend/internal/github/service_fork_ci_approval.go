@@ -364,7 +364,7 @@ func (s *Service) approveForkCIRunsForPR(
 			firstErr = err
 		}
 		if ctx.Err() != nil || forkCIApprovalPassthrough(err) {
-			return firstErr
+			return err
 		}
 	}
 	return firstErr
@@ -491,7 +491,9 @@ func (s *Service) verifyReviewEventForkRunOwnership(
 		return fmt.Errorf("%w: review workflow run source does not match the pull request", ErrForkCIApprovalIneligible)
 	}
 	if len(run.PullRequests) > 0 {
-		return verifyAssociatedForkRun(run, pr)
+		if err := verifyAssociatedForkRun(run, pr); err != nil {
+			return err
+		}
 	}
 	return verifyUnassociatedForkRun(ctx, client, pr)
 }
@@ -606,7 +608,7 @@ func (s *Service) approveOneForkCIRun(
 	}
 	cleared, clearErr := s.store.ClearTaskCIForkCIApprovalErrorForRun(
 		context.WithoutCancel(ctx), pr.TaskID, pr.RepositoryID, pr.PRNumber,
-		candidate.run.ID, candidate.attempt,
+		candidate.run.ID, candidate.attempt, freshPR.HeadSHA,
 	)
 	if clearErr != nil {
 		s.logger.Debug("clear approved fork CI error", zap.Error(clearErr))

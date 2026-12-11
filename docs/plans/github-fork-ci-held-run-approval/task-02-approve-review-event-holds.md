@@ -128,3 +128,20 @@ pnpm --dir apps/web e2e:run --host --shards 1 --project chromium tests/pr/pr-rev
 
 The E2E spec seeded a fork PR with a jobless held `pull_request_review_comment`
 run and asserted the desktop popover shows "Awaiting maintainer approval".
+
+### Review fixup
+
+- Review-event runs that carry a PR association still require the complete
+  fork-branch listing; a matching association alone is not ownership evidence.
+- Feedback recorded before the by-ID read named an attempt (attempt 0) is
+  cleared by the first successful approval for the same run and head, while
+  feedback for other runs or newer attempts is preserved.
+- A later cancellation or deferral is returned as the loop's stop reason instead
+  of an earlier hold failure.
+- Sibling workflow-phase rows carry the claim-lookup workspace ID.
+- The step-2 design text now lists the review-event gate suites, and the
+  requirement/design lifecycle statuses match the implemented plan.
+
+Post-fixup verification: targeted and full `./internal/github` tests pass,
+`lint-go-changed` reports 0 issues, spec validation/lint pass, and the Chromium
+E2E spec passes with a causal `github.task_pr.sync` wait.

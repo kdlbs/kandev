@@ -130,3 +130,7 @@ go test -C apps/backend -trimpath ./internal/github/ -run 'ForkCI|WorkflowAttent
 go test -C apps/backend -trimpath ./internal/orchestrator/ -run 'ForkCI|CIAutomation' -count=1
 bash scripts/lint-go-changed <changed go files>
 ```
+
+Review fixup added the attempt-0 cleanup regression, the later-stop-reason
+regression, and the sibling workspace-ID regression. Targeted and full
+`./internal/github` tests pass and `lint-go-changed` reports 0 issues.

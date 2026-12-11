@@ -1,6 +1,7 @@
 import { test, expect } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
 import type { ApiClient } from "../../helpers/api-client";
+import { watchWs } from "../../helpers/causal-waits";
 
 async function seedReviewEventTask(
   apiClient: ApiClient,
@@ -102,9 +103,12 @@ test.describe("PR review-event approval", () => {
       ],
     });
 
+    const gateway = watchWs(testPage);
+    const synced = gateway.waitForResponse("github.task_pr.sync");
     await testPage.goto(`/t/${task.id}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
+    await synced;
     await session.hoverPRTopbar();
     await expect(session.prTopbarPopover().getByTestId("pr-workflow-attention")).toContainText(
       "Awaiting maintainer approval",

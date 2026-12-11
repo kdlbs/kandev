@@ -64,8 +64,9 @@ func (c *incompleteForkHeadLister) ListPRsByHeadAllStates(
 
 func TestApproveForkCI_RecordsAmbiguousReviewEventRun(t *testing.T) {
 	tests := []struct {
-		name  string
-		build func(*MockClient, *TaskPR) Client
+		name      string
+		mutateRun func(*WorkflowRun)
+		build     func(*MockClient, *TaskPR) Client
 	}{
 		{
 			name: "two pull requests map",
@@ -84,6 +85,18 @@ func TestApproveForkCI_RecordsAmbiguousReviewEventRun(t *testing.T) {
 				return &incompleteForkHeadLister{MockClient: client}
 			},
 		},
+		{
+			name: "matching association still needs a complete listing",
+			mutateRun: func(run *WorkflowRun) {
+				run.PullRequests = []WorkflowRunPullRequest{{
+					Number: 7, HeadSHA: run.HeadSHA, HeadBranch: run.HeadBranch,
+					HeadRepoOwner: "contributor", HeadRepoName: "widget",
+				}}
+			},
+			build: func(client *MockClient, _ *TaskPR) Client {
+				return &incompleteForkHeadLister{MockClient: client}
+			},
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -91,9 +104,11 @@ func TestApproveForkCI_RecordsAmbiguousReviewEventRun(t *testing.T) {
 			store := newTestStore(t)
 			stored := seedForkCITestPR(t, store, reviewEventHoldPR())
 			base := newForkCITestMockClient(t, stored)
-			base.ReplaceWorkflowRuns(
-				stored.Owner, stored.Repo, stored.HeadSHA, []WorkflowRun{reviewEventHoldRun(stored)},
-			)
+			run := reviewEventHoldRun(stored)
+			if test.mutateRun != nil {
+				test.mutateRun(&run)
+			}
+			base.ReplaceWorkflowRuns(stored.Owner, stored.Repo, stored.HeadSHA, []WorkflowRun{run})
 			client := test.build(base, stored)
 			svc, _ := newForkCITestService(t, store)
 			resolved := &resolvedServiceClient{Client: client, CacheScope: "scope"}

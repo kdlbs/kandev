@@ -624,7 +624,8 @@ func (s *Service) appendWorkflowPhaseSiblingRows(
 		}
 		seen[sibKey] = struct{}{}
 		target.rows = append(target.rows, workflowPhaseRow{
-			TaskID: sibling.TaskID, RepositoryID: sibling.RepositoryID, Previous: cloneWorkflowAttention(sibling.WorkflowAttention),
+			TaskID: sibling.TaskID, WorkspaceID: workspaceID, RepositoryID: sibling.RepositoryID,
+			Previous: cloneWorkflowAttention(sibling.WorkflowAttention),
 		})
 	}
 }

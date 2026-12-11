@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 system: integrations
 created: 2026-12-03
 owners:
