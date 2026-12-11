@@ -271,8 +271,12 @@ The personal Workspace secret criterion predates a backend restriction requiring
 5. Update work-order results and live PR descriptions while preserving bot sections, commit additively through normal hooks, push, disposition every unresolved thread with fresh state, and refresh matching-head reviews/checks. Keep the backend-first merge order and both PRs ready for review. No merge or deployment is authorized.
 
 
-### Review repair results
+### First review repair results (historical)
 
 The planned security, persistence, callback, conflict/error, GitLab concurrency, and mounted UI repairs are implemented. All affected provider/MCP suites and targeted native callback/bootstrap/retention regressions pass. Focused race checks pass for GitHub, GitLab, Jira, Linear, repository retention, and MCP bootstrap; 67 component tests across 13 suites, native web typecheck, scoped lint/formatting, pseudo generation, all-locale validation, SQL guard, and deterministic delivery coverage pass. Fresh combined desktop and phone browser journeys each pass, producing five screenshots including initial GitLab setup. A stale-artifact rejection was corrected by rebuilding before the passing browser runs. Final hosted checks/reviews and thread disposition are externally pending; this record does not claim merge readiness or deployment.
 
 Primary-conversation correctness, conformance/evidence, and simplicity checks traced each finding through its native owner and adjacent positive case. Existing mutation gates, native account lookup, resource projections, and revision checks provide the repair; no new ACL, lock registry, schema, or provider abstraction was added. Repository fixup guidance prohibits remediation review subagents, so this local check is not independent. CodeRabbit/Greptile follow-up at the pushed heads remains the independent review step.
+
+### Full-review follow-up results
+
+The second batch repairs credential-origin/execution changes, method-switch/legacy fallback authority, native status contracts, and queued/draft authority handling. Its plan and exact local results are in [Task 03](task-03-review-feedback.md#full-review-follow-up-plan). Both branches incorporate upstream `4f2e0673` through ordinary merge commits. Updated-base focused native checks, SQLite race conformance, and 78 UI tests pass; the earlier full changed-package run retains one verified upstream macOS failure. Fresh browser publication and new-head configured reviews remain pending.
