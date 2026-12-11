@@ -448,6 +448,10 @@ func (s *Store) UpsertConfig(ctx context.Context, cfg *JiraConfig) error {
 
 // UpsertConfigForWorkspace inserts or updates a workspace config row.
 func (s *Store) UpsertConfigForWorkspace(ctx context.Context, workspaceID string, cfg *JiraConfig) error {
+	return s.upsertConfigForWorkspace(ctx, s.db, workspaceID, cfg)
+}
+
+func (s *Store) upsertConfigForWorkspace(ctx context.Context, exec sqlx.ExtContext, workspaceID string, cfg *JiraConfig) error {
 	workspaceID, err := s.resolveWorkspaceID(workspaceID)
 	if err != nil {
 		return err
@@ -463,7 +467,7 @@ func (s *Store) UpsertConfigForWorkspace(ctx context.Context, workspaceID string
 	if cfg.InstanceType == "" {
 		cfg.InstanceType = InstanceTypeCloud
 	}
-	_, err = s.db.ExecContext(ctx, s.db.Rebind(`
+	_, err = exec.ExecContext(ctx, s.db.Rebind(`
 		INSERT INTO jira_configs (team_managed, workspace_id, site_url, email, auth_method, instance_type, default_project_key,
 			client_id, cloud_id, token_expires_at, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)

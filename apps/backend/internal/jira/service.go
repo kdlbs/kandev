@@ -291,7 +291,7 @@ func (s *Service) setConfigForWorkspaceLocked(ctx context.Context, workspaceID s
 		cfg.CloudID = existing.CloudID
 		cfg.TokenExpiresAt = existing.TokenExpiresAt
 	}
-	if err := s.persistConfigWithSecret(ctx, workspaceID, existing, cfg, req.Secret); err != nil {
+	if err := s.persistConfigWithSecret(ctx, workspaceID, cfg, req.Secret); err != nil {
 		return nil, err
 	}
 	// OAuth: client_id is stored in the config row (UpsertConfigForWorkspace

@@ -2,8 +2,8 @@ package jira
 
 import (
 	"context"
-	"errors"
 	"fmt"
+	"github.com/jmoiron/sqlx"
 	"github.com/kandev/kandev/internal/authz"
 )
 
@@ -49,58 +49,26 @@ func (s *Service) rejectOrphanCredential(ctx context.Context, workspaceID string
 	return nil
 }
 
-func (s *Service) storeSuppliedSecret(ctx context.Context, workspaceID, value string) error {
-	if value == "" || s.secrets == nil {
-		return nil
-	}
-	if err := s.secrets.Set(ctx, SecretKeyForWorkspace(workspaceID), "Jira token", value); err != nil {
-		return fmt.Errorf("store jira secret: %w", err)
-	}
-	return nil
+// workspaceCredentialCommitter is the optional native co-located storage path.
+// A custom store without it cannot accept fresh credentials safely.
+type workspaceCredentialCommitter interface {
+	CommitWorkspaceIntegrationCredential(context.Context, *sqlx.DB, string, string, string, func(*sqlx.Tx) error) error
 }
 
-// persistConfigWithSecret keeps credential replacement ahead of new authority.
-// The caller holds oauthCommitMu through persistence and compensation.
-func (s *Service) persistConfigWithSecret(ctx context.Context, workspaceID string, existing, next *JiraConfig, value string) error {
-	replaceFirst := existing == nil || existing.AuthMethod != next.AuthMethod
-	if !replaceFirst || value == "" || s.secrets == nil {
-		if err := s.store.UpsertConfigForWorkspace(ctx, workspaceID, next); err != nil {
+// persistConfigWithSecret commits a supplied token and its configuration
+// together. The caller holds oauthCommitMu through persistence/cache changes.
+func (s *Service) persistConfigWithSecret(ctx context.Context, workspaceID string, next *JiraConfig, value string) error {
+	if value == "" || s.secrets == nil {
+		return s.store.UpsertConfigForWorkspace(ctx, workspaceID, next)
+	}
+	atomic, ok := s.secrets.(workspaceCredentialCommitter)
+	if !ok {
+		return fmt.Errorf("atomic workspace integration credential storage is unavailable")
+	}
+	return atomic.CommitWorkspaceIntegrationCredential(ctx, s.store.db, SecretKeyForWorkspace(workspaceID), "Jira token", value, func(tx *sqlx.Tx) error {
+		if err := s.store.upsertConfigForWorkspace(ctx, tx, workspaceID, next); err != nil {
 			return fmt.Errorf("upsert jira config: %w", err)
 		}
-		return s.storeSuppliedSecret(ctx, workspaceID, value)
-	}
-	key := SecretKeyForWorkspace(workspaceID)
-	existed, err := s.secrets.Exists(ctx, key)
-	if err != nil {
-		return fmt.Errorf("read previous jira secret: %w", err)
-	}
-	previous := ""
-	if existed {
-		previous, err = s.secrets.Reveal(ctx, key)
-		if err != nil {
-			return fmt.Errorf("read previous jira secret: %w", err)
-		}
-	}
-	if err := s.storeSuppliedSecret(ctx, workspaceID, value); err != nil {
-		return err
-	}
-	if err := s.store.UpsertConfigForWorkspace(ctx, workspaceID, next); err != nil {
-		return errors.Join(fmt.Errorf("upsert jira config: %w", err), s.restoreConfigSecret(ctx, key, previous, existed))
-	}
-	return nil
-}
-
-func (s *Service) restoreConfigSecret(ctx context.Context, key, previous string, existed bool) error {
-	writeCtx, cancel := oauthPersistenceContext(ctx)
-	defer cancel()
-	var err error
-	if existed {
-		err = s.secrets.Set(writeCtx, key, "Jira token", previous)
-	} else {
-		err = s.secrets.Delete(writeCtx, key)
-	}
-	if err != nil {
-		return fmt.Errorf("restore jira secret: %w", err)
-	}
-	return nil
+		return nil
+	})
 }
