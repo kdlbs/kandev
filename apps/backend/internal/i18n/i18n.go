@@ -52,6 +52,7 @@ var supportedLocales = map[string]bool{
 	"zh-hk":  true,
 	"ja":     true,
 	"ko":     true,
+	"fr":     true,
 	"pseudo": true,
 }
 

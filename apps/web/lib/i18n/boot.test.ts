@@ -36,6 +36,11 @@ describe("resolveInitialLocale", () => {
     expect(resolveInitialLocale(payloadWithLocale())).toBe("ko");
   });
 
+  it("restores fr from the locale cookie", () => {
+    document.cookie = `${LOCALE_COOKIE}=fr; path=/`;
+    expect(resolveInitialLocale(payloadWithLocale())).toBe("fr");
+  });
+
   it("defaults to en when neither payload nor cookie is present", () => {
     expect(resolveInitialLocale(undefined)).toBe("en");
   });
