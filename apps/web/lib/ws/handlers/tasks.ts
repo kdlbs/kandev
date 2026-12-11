@@ -29,6 +29,7 @@ import {
 } from "@/lib/ws/handlers/task-lifecycle-side-effects";
 import {
   removeArchivedTaskFromCache,
+  taskRunningFlagChanged,
   updateTaskStatusSummaryInBothKanbans,
 } from "@/lib/ws/handlers/task-status-summary";
 import { taskRemovalOwnsDepartureForTask } from "@/lib/state/task-removal";
@@ -501,15 +502,41 @@ function handleTaskDeleted(store: StoreApi<AppState>, message: TaskDeletedMessag
   }
 }
 
+function taskCountsVisible(payload: TaskEventPayload): boolean {
+  return (
+    !payload.is_ephemeral &&
+    payload.origin !== "automation_run" &&
+    payload.origin !== "office_agent_chat"
+  );
+}
+
+function taskArchiveChangesRunningCounts(state: AppState, payload: TaskEventPayload): boolean {
+  if (payload.archived_at) return true;
+  const taskId = payload.task_id ?? payload.id;
+  if (!taskId) return false;
+  return hasPayloadField(payload, "archived_at") && Boolean(findArchivedTaskInCache(state, taskId));
+}
+
+function invalidateRunningTaskCounts(store: StoreApi<AppState>, workspaceId?: string): void {
+  store.getState().invalidateWorkspaceRunningTaskCounts?.(workspaceId);
+}
+
 export function registerTasksHandlers(store: StoreApi<AppState>): WsHandlers {
   return {
     "task.created": (message) => {
       if (!admitTaskEvent(store, message.payload, applyCanonicalTask)) return;
       handleTaskUpsert("task.created", store, message);
+      if (taskCountsVisible(message.payload)) {
+        invalidateRunningTaskCounts(store, message.payload.workspace_id);
+      }
     },
     "task.updated": (message) => {
       if (!admitTaskEvent(store, message.payload, applyCanonicalTask)) return;
+      const archiveChanged = taskArchiveChangesRunningCounts(store.getState(), message.payload);
       handleTaskUpdated(store, message);
+      if (archiveChanged && taskCountsVisible(message.payload)) {
+        invalidateRunningTaskCounts(store, message.payload.workspace_id);
+      }
     },
     "task.deleted": (message) => {
       // A transfer moves the task, it does not delete it: only workspace
@@ -517,15 +544,20 @@ export function registerTasksHandlers(store: StoreApi<AppState>): WsHandlers {
       // marker is not part of the shared task payload type.
       if ("transfer_operation_id" in message.payload && message.payload.transfer_operation_id) {
         void reconcileTaskMembership(store, message.payload.task_id);
+        invalidateRunningTaskCounts(store);
         return;
       }
       handleTaskDeleted(store, message);
+      if (taskCountsVisible(message.payload)) {
+        invalidateRunningTaskCounts(store, message.payload.workspace_id);
+      }
     },
     "task.state_changed": (message) => {
       if (!admitTaskEvent(store, message.payload, applyCanonicalTask)) return;
       handleTaskUpsert("task.state_changed", store, message);
     },
     "task.status_summary.updated": (message) => {
+      const runningChanged = taskRunningFlagChanged(store.getState(), message);
       store.setState((state) =>
         updateTaskStatusSummaryInBothKanbans(
           applyTaskOverviewPatch(
@@ -540,6 +572,9 @@ export function registerTasksHandlers(store: StoreApi<AppState>): WsHandlers {
           message,
         ),
       );
+      if (runningChanged) {
+        invalidateRunningTaskCounts(store, message.payload.workspace_id);
+      }
     },
   };
 }

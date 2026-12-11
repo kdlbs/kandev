@@ -1854,6 +1854,9 @@ func configureExternalManagementRoutes(
 
 func registerWorkspaceAndWorkflowRoutes(p routeParams) {
 	taskhandlers.RegisterWorkspaceRoutes(p.router, p.gateway.Dispatcher, p.taskSvc, p.log)
+	taskhandlers.RegisterWorkspaceRunningTaskCountRoutes(
+		p.router, p.taskSvc, p.log, workspaceOverviewBrowserOnly(p.authSvc),
+	)
 	if p.features.IntegratedControl {
 		taskhandlers.RegisterWorkspaceOverviewRoutes(
 			p.router, p.taskSvc, p.log, workspaceOverviewBrowserOnly(p.authSvc),

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { registerTasksHandlers } from "./tasks";
+import { summaryRunningFlagChanged } from "./task-status-summary";
 import { makeStore } from "./tasks.test-helpers";
 
 const TASK_ID = "task-1";
@@ -327,5 +328,33 @@ describe("task.updated summary preservation", () => {
       revision: 4,
       pending_action: "clarification",
     });
+  });
+});
+
+describe("running count invalidation", () => {
+  const next = (hasRunning: boolean | undefined, revision = 1) =>
+    ({
+      revision,
+      updated_at: UPDATED_AT,
+      has_running_session: hasRunning,
+    }) as Parameters<typeof summaryRunningFlagChanged>[1];
+
+  it("invalidates a first observation with unknown prior evidence", () => {
+    expect(summaryRunningFlagChanged(null, next(false))).toBe(true);
+    expect(summaryRunningFlagChanged(null, next(true))).toBe(true);
+    expect(summaryRunningFlagChanged({ revision: 0, updated_at: UPDATED_AT }, next(true))).toBe(
+      true,
+    );
+  });
+
+  it("invalidates only a changed running flag", () => {
+    expect(summaryRunningFlagChanged(next(false), next(true, 2))).toBe(true);
+    expect(summaryRunningFlagChanged(next(true), next(false, 2))).toBe(true);
+    expect(summaryRunningFlagChanged(next(false), next(false, 2))).toBe(false);
+    expect(summaryRunningFlagChanged(next(true), next(true, 2))).toBe(false);
+  });
+
+  it("ignores a stale summary", () => {
+    expect(summaryRunningFlagChanged({ ...next(true), revision: 3 }, next(false, 2))).toBe(false);
   });
 });

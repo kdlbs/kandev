@@ -179,6 +179,25 @@ function updateTaskStatusSummaryInArchivedCache(
   };
 }
 
+/** True when this accepted summary changes the task-wide running evidence. */
+export function taskRunningFlagChanged(
+  state: AppState,
+  message: TaskStatusSummaryUpdatedMessage,
+): boolean {
+  const previous = freshestCachedTaskSummary(state, message.payload.task_id);
+  return summaryRunningFlagChanged(previous, message.payload.status_summary);
+}
+
+export function summaryRunningFlagChanged(
+  previous: TaskStatusSummary | null | undefined,
+  next: TaskStatusSummary,
+): boolean {
+  if (!isNewerStatusSummary(next, previous)) return false;
+  // A first observation cannot prove the running evidence stayed the same.
+  if (previous?.has_running_session === undefined) return true;
+  return previous.has_running_session !== next.has_running_session;
+}
+
 export function removeArchivedTaskFromCache(state: AppState, taskId: string): AppState {
   if (!state.sidebarArchivedTasks) return state;
   const revisions = state.sidebarArchivedTasks.revisionByWorkspaceId ?? {};

@@ -1,7 +1,10 @@
 import { test, expect } from "../../fixtures/test-base";
+import type { WebSocketRoute } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import type { ApiClient } from "../../helpers/api-client";
 import type { Workspace } from "../../../lib/types/http";
+import type { StoreApi } from "zustand";
+import type { AppState } from "../../../lib/state/store";
 
 // WORKSPACE_PICKER (Cmd/Ctrl+E by default) opens the sidebar-header
 // workspace switcher with focus already inside the menu, so a workspace can be
@@ -141,6 +144,104 @@ test.describe("Workspace picker shortcut (global)", () => {
 
       await expect(testPage.locator(WORKSPACE_ITEM_SELECTOR).first()).not.toBeVisible();
       await expect(testPage.locator("body")).not.toHaveAttribute("data-scroll-locked", /.+/);
+    });
+  });
+
+  test("shows live per-workspace running counts without putting one on the closed trigger", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    await withDisposableWorkspace(apiClient, "Running Counts Second", async (second) => {
+      const task = await apiClient.seedTask(second.id, "Second workspace running task");
+      const session = await apiClient.seedTaskSession(task.task_id, {
+        state: "RUNNING",
+        sessionId: "workspace-running-counts-second",
+      });
+      let socket: WebSocketRoute | undefined;
+      await testPage.routeWebSocket(/\/ws(?:\?.*)?$/, (route) => {
+        socket = route;
+        route.connectToServer();
+      });
+
+      await testPage.goto("/");
+      const trigger = testPage.getByTestId("sidebar-workspace-trigger");
+      await expect(trigger).toBeVisible({ timeout: 10_000 });
+
+      const tasksBadge = testPage.getByTestId("tasks-running-task-count");
+      const secondBadge = testPage.getByTestId(`workspace-running-task-count-${second.id}`);
+      const defaultBadge = testPage.getByTestId(
+        `workspace-running-task-count-${seedData.workspaceId}`,
+      );
+      await expect(tasksBadge).toHaveText("0");
+      await expect(trigger.getByTestId("workspace-running-task-count")).toHaveCount(0);
+
+      await trigger.click();
+      await expect(trigger).toHaveAttribute("data-state", "open");
+      await expect(defaultBadge).toHaveText("0");
+      await expect(secondBadge).toHaveText("1");
+      await testPage.getByTestId(`sidebar-workspace-item-${second.id}`).hover();
+      await expect(testPage.getByRole("tooltip")).toContainText(
+        "1 running task in Running Counts Second",
+      );
+
+      await testPage.getByTestId(`sidebar-workspace-item-${second.id}`).click();
+      await expect(testPage).toHaveURL((url) => url.searchParams.get("workspaceId") === second.id, {
+        timeout: 10_000,
+      });
+      await expect(tasksBadge).toHaveText("1");
+      await testPage.getByRole("button", { name: "Tasks", exact: true }).hover();
+      await expect(testPage.getByRole("tooltip")).toContainText(
+        "1 running task in Running Counts Second",
+      );
+
+      // Opening and closing the picker must not disturb the selected badge.
+      await trigger.click();
+      await expect(trigger).toHaveAttribute("data-state", "open");
+      await testPage.keyboard.press("Escape");
+      await expect(trigger).toHaveAttribute("data-state", "closed");
+      await expect(tasksBadge).toHaveText("1");
+
+      const countRefreshed = testPage.waitForResponse(
+        (response) =>
+          response.request().method() === "GET" &&
+          response.url().includes("/api/v1/workspaces/running-task-counts"),
+      );
+      await apiClient.seedTaskSession(task.task_id, {
+        state: "WAITING_FOR_INPUT",
+        sessionId: session.session_id,
+      });
+      await countRefreshed;
+      await expect(tasksBadge).toHaveText("0");
+
+      await pressWorkspacePickerShortcut(testPage);
+      await expect(trigger).toHaveAttribute("data-state", "open");
+      await expect(defaultBadge).toHaveText("0");
+      await expect(secondBadge).toHaveText("0");
+      await testPage.keyboard.press("Escape");
+      await expect(trigger).toHaveAttribute("data-state", "closed");
+
+      // A change missed while the socket was down is reconciled on reconnect.
+      await socket!.close({ code: 1012, reason: "Workspace count reconnect regression" });
+      await apiClient.seedTaskSession(task.task_id, {
+        state: "RUNNING",
+        sessionId: session.session_id,
+      });
+      await expect
+        .poll(
+          () =>
+            testPage.evaluate(
+              () =>
+                (
+                  window as Window & {
+                    __KANDEV_E2E_STORE__: StoreApi<AppState>;
+                  }
+                ).__KANDEV_E2E_STORE__.getState().connection.status,
+            ),
+          { timeout: 15_000 },
+        )
+        .toBe("connected");
+      await expect(tasksBadge).toHaveText("1");
     });
   });
 });
