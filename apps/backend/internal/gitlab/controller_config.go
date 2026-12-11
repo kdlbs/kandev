@@ -2,6 +2,8 @@ package gitlab
 
 import (
 	"errors"
+	"github.com/kandev/kandev/internal/integrations/workspacescope"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	"net/http"
 	"strings"
 
@@ -128,6 +130,10 @@ func writeConfigMutationError(ctx *gin.Context, err error) {
 	status := http.StatusInternalServerError
 	message := "GitLab connection operation failed"
 	switch {
+	case errors.Is(err, workspacescope.ErrManagementForbidden):
+		status, message = http.StatusForbidden, "integration management permission denied"
+	case errors.Is(err, repoerrors.ErrWorkspaceNotFound):
+		status, message = http.StatusNotFound, "workspace not found"
 	case errors.Is(err, ErrWorkspaceRequired):
 		status = http.StatusBadRequest
 		message = "workspace_id query parameter required"

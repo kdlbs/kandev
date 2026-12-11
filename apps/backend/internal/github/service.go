@@ -3,6 +3,7 @@ package github
 import (
 	"context"
 	"errors"
+	"github.com/kandev/kandev/internal/integrations/workspacescope"
 	"strings"
 	"sync"
 	"time"
@@ -124,6 +125,7 @@ type WorkspaceGroupOwnerSessionResolver interface {
 
 // Service coordinates GitHub integration operations.
 type Service struct {
+	teamManagement              workspacescope.Management
 	executorContext             func(context.Context, string, string) (context.Context, error)
 	mu                          sync.Mutex
 	connectionMutationLocks     [64]sync.Mutex

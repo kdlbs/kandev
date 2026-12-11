@@ -53,12 +53,13 @@ func (e *MCPRevisionConflictError) Unwrap() error { return ErrMCPRevisionConflic
 
 // CatalogService validates and persists MCP definitions without materializing them.
 type CatalogService struct {
-	automationUsage        func(context.Context, string) (map[string]int, error)
-	repo                   CatalogRepository
-	authorizer             WorkspaceAuthorizer
-	managementAuthorizer   WorkspaceAuthorizer
-	selectionRepo          SelectionRepository
-	secretBindingValidator func(context.Context, string, string) error
+	automationUsage          func(context.Context, string) (map[string]int, error)
+	repo                     CatalogRepository
+	authorizer               WorkspaceAuthorizer
+	managementAuthorizer     WorkspaceAuthorizer
+	teamManagementAuthorizer func(context.Context, string, bool) error
+	selectionRepo            SelectionRepository
+	secretBindingValidator   func(context.Context, string, string) error
 }
 
 func NewCatalogService(repo CatalogRepository) *CatalogService {
@@ -79,7 +80,19 @@ func (s *CatalogService) List(ctx context.Context, workspaceID string) ([]*MCPSe
 	if err := s.authorize(ctx, workspaceID); err != nil {
 		return nil, err
 	}
-	return s.repo.ListMCPServerDefinitions(ctx, workspaceID)
+	definitions, err := s.repo.ListMCPServerDefinitions(ctx, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	protected := s.authorizeManagement(ctx, workspaceID) == nil
+	team := protected || s.authorizeManagement(ctx, workspaceID, true) == nil
+	for i, definition := range definitions {
+		definitions[i] = cloneDefinition(definition)
+		if definitions[i] != nil {
+			definitions[i].CanManage = protected || (definitions[i].TeamManaged && team)
+		}
+	}
+	return definitions, nil
 }
 
 func (s *CatalogService) Get(ctx context.Context, workspaceID, id string) (*MCPServerDefinition, error) {
@@ -99,12 +112,17 @@ func (s *CatalogService) Get(ctx context.Context, workspaceID, id string) (*MCPS
 	if definition == nil {
 		return nil, ErrMCPServerDefinitionNotFound
 	}
-	return cloneDefinition(definition), nil
+	return s.managementProjection(ctx, definition), nil
 }
 
 func (s *CatalogService) Create(ctx context.Context, input CreateDefinitionInput) (*MCPServerDefinition, error) {
+	// Caller-created definitions always receive a new identity; only the trusted importer supplies IDs.
+	input.ID = ""
 	if err := s.authorizeManagement(ctx, input.WorkspaceID); err != nil {
-		return nil, err
+		if err := s.authorizeManagement(ctx, input.WorkspaceID, true); err != nil {
+			return nil, err
+		}
+		input.TeamManaged = true
 	}
 	return s.createDefinition(ctx, input, false)
 }
@@ -130,15 +148,15 @@ func (s *CatalogService) createDefinition(ctx context.Context, input CreateDefin
 	if err := s.repo.CreateMCPServerDefinition(ctx, definition); err != nil {
 		return nil, err
 	}
-	return cloneDefinition(definition), nil
+	return s.managementProjection(ctx, definition), nil
 }
 
 func (s *CatalogService) Update(ctx context.Context, input UpdateDefinitionInput) (*MCPServerDefinition, error) {
-	if err := s.authorizeManagement(ctx, input.WorkspaceID); err != nil {
-		return nil, err
-	}
 	current, err := s.Get(ctx, input.WorkspaceID, input.ID)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.authorizeManagement(ctx, current.WorkspaceID, current.TeamManaged); err != nil {
 		return nil, err
 	}
 	if current.Revision != input.ExpectedRevision {
@@ -157,17 +175,17 @@ func (s *CatalogService) Update(ctx context.Context, input UpdateDefinitionInput
 	if err := s.repo.UpdateMCPServerDefinition(ctx, candidate, input.ExpectedRevision); err != nil {
 		return nil, err
 	}
-	return cloneDefinition(candidate), nil
+	return s.managementProjection(ctx, candidate), nil
 }
 
 // Delete requires the current revision and explicit confirmation of all selection impacts.
 // Automation references remain stored so later resolutions can report missing definitions.
 func (s *CatalogService) Delete(ctx context.Context, workspaceID, id string, expectedRevision int64, confirm bool) error {
-	if err := s.authorizeManagement(ctx, workspaceID); err != nil {
-		return err
-	}
 	current, err := s.Get(ctx, workspaceID, id)
 	if err != nil {
+		return err
+	}
+	if err := s.authorizeManagement(ctx, current.WorkspaceID, current.TeamManaged); err != nil {
 		return err
 	}
 	if current.Revision != expectedRevision {
@@ -244,6 +262,7 @@ func newDefinition(input CreateDefinitionInput, preserveLegacyCollision bool) (*
 	now := time.Now().UTC()
 	definition := &MCPServerDefinition{
 		ID:                    strings.TrimSpace(input.ID),
+		TeamManaged:           input.TeamManaged && !preserveLegacyCollision,
 		WorkspaceID:           strings.TrimSpace(input.WorkspaceID),
 		RuntimeName:           runtimeName,
 		NormalizedRuntimeName: normalized,

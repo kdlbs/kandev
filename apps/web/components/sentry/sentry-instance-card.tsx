@@ -1,4 +1,6 @@
 "use client";
+import { useWorkspaceResourceManagement } from "@/hooks/domains/workspace/use-workspace-resource-management";
+import { ConfigurationManagementNotice } from "@/components/settings/configuration-management-notice";
 
 import { useRef } from "react";
 import { IconPencil, IconTrash } from "@tabler/icons-react";
@@ -36,6 +38,21 @@ type SentryInstanceCardProps = {
   onDeleteConfirm: () => void;
 };
 
+function useSentryDeleteActions(
+  confirmationTitle: string,
+  deleteLabel: string,
+  onDeleteConfirm: () => void,
+) {
+  const { t } = useTranslation();
+  return {
+    cancelLabel: t("common:cancel"),
+    confirmLabel: deleteLabel,
+    confirmAriaLabel: confirmationTitle,
+    confirmTestId: "sentry-remove-confirm",
+    onConfirm: onDeleteConfirm,
+  };
+}
+
 // SentryInstanceCard renders one saved instance: its name, URL, per-instance
 // auth-health banner, and edit/delete actions.
 export function SentryInstanceCard({
@@ -48,18 +65,14 @@ export function SentryInstanceCard({
   onDeleteConfirm,
 }: SentryInstanceCardProps) {
   const { t } = useTranslation();
+  const access = useWorkspaceResourceManagement(instance.workspaceId);
+  const canManage = access.canManage(instance);
   const deleteAnchorRef = useRef<HTMLButtonElement>(null);
   const confirmationTitle = t("sentry:removeInstanceConfirm", { name: instance.name });
   const { isMobile } = useResponsiveBreakpoint();
   const cancelDelete = () => onDeleteCancel(instance.id);
   const deleteLabel = t("sentry:delete");
-  const actions = {
-    cancelLabel: t("common:cancel"),
-    confirmLabel: deleteLabel,
-    confirmAriaLabel: confirmationTitle,
-    confirmTestId: "sentry-remove-confirm",
-    onConfirm: onDeleteConfirm,
-  };
+  const actions = useSentryDeleteActions(confirmationTitle, deleteLabel, onDeleteConfirm);
   return (
     <div className="space-y-3 rounded-md border p-4" data-testid="sentry-instance-card">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -69,36 +82,39 @@ export function SentryInstanceCard({
           </p>
           <p className="text-xs text-muted-foreground truncate">{instance.url}</p>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onEdit}
-            aria-label={t("sentry:editInstanceAria", { name: instance.name })}
-            className="cursor-pointer gap-1"
-            data-testid="sentry-instance-edit-button"
-          >
-            <IconPencil className="h-3.5 w-3.5" />
-            {t("sentry:edit")}
-          </Button>
-          {(isMobile || isFinePointer || !confirmingDelete) && (
+        {canManage && (
+          <div className="flex items-center gap-2 shrink-0">
             <Button
-              ref={deleteAnchorRef}
               type="button"
-              variant="destructive"
-              onClick={onDelete}
-              aria-label={t("sentry:deleteInstanceAria", { name: instance.name })}
+              variant="outline"
+              onClick={onEdit}
+              aria-label={t("sentry:editInstanceAria", { name: instance.name })}
               className="cursor-pointer gap-1"
-              data-testid="sentry-instance-delete-button"
+              data-testid="sentry-instance-edit-button"
             >
-              <IconTrash className="h-3.5 w-3.5" />
-              {deleteLabel}
+              <IconPencil className="h-3.5 w-3.5" />
+              {t("sentry:edit")}
             </Button>
-          )}
-        </div>
+            {(isMobile || isFinePointer || !confirmingDelete) && (
+              <Button
+                ref={deleteAnchorRef}
+                type="button"
+                variant="destructive"
+                onClick={onDelete}
+                aria-label={t("sentry:deleteInstanceAria", { name: instance.name })}
+                className="cursor-pointer gap-1"
+                data-testid="sentry-instance-delete-button"
+              >
+                <IconTrash className="h-3.5 w-3.5" />
+                {deleteLabel}
+              </Button>
+            )}
+          </div>
+        )}
       </div>
+      <ConfigurationManagementNotice teamManaged={instance.team_managed} />
       <MobileActionConfirmation
-        open={confirmingDelete}
+        open={canManage && confirmingDelete}
         targetKey={`${instance.workspaceId}:${instance.id}`}
         title={confirmationTitle}
         {...actions}

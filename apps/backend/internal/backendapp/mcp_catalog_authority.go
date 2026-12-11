@@ -10,8 +10,19 @@ import (
 )
 
 func configureMCPCatalogAuthority(p routeParams, catalog *mcpconfig.CatalogService) {
-	catalog.SetManagementAuthorizer(func(ctx context.Context, workspaceID string) error {
-		return p.taskSvc.AuthorizeWorkspaceScope(ctx, workspaceID, authz.ScopeSecretManage)
+	catalog.SetTeamManagementAuthorizer(func(ctx context.Context, workspaceID string, teamManaged bool) error {
+		decision, err := p.taskSvc.WorkspaceDecisionByID(ctx, workspaceID)
+		if err != nil {
+			return err
+		}
+		if !authz.CanManageTeamResource(decision, teamManaged) {
+			return mcpconfig.ErrMCPManagementAccess
+		}
+		scope := authz.ScopeSecretManage
+		if !decision.Has(scope) {
+			scope = authz.ScopeTeamConfigManage
+		}
+		return p.taskSvc.AuthorizeWorkspaceScope(ctx, workspaceID, scope)
 	})
 	catalog.SetSecretBindingValidator(func(ctx context.Context, workspaceID, secretID string) error {
 		if p.secretsSvc == nil {

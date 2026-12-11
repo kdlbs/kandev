@@ -73,6 +73,9 @@ type SecretStore interface {
 // ValidateGlobalReference verifies that a stored reference is usable by a
 // shared agent or executor profile without decrypting its value.
 func ValidateGlobalReference(ctx context.Context, store SecretStore, id string) error {
+	if IsInternalID(id) {
+		return internalSecretNotFound(id)
+	}
 	if store == nil || id == "" {
 		return fmt.Errorf("global secret reference is required")
 	}

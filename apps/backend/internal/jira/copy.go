@@ -22,6 +22,8 @@ var ErrOAuthConfigCopyUnsupported = errors.New("jira: OAuth connections cannot b
 // from sourceWorkspaceID to targetWorkspaceID. Watchers are intentionally out
 // of scope — only the connection settings and secret are duplicated.
 func (s *Service) CopyConfigToWorkspace(ctx context.Context, sourceWorkspaceID, targetWorkspaceID string) (*JiraConfig, error) {
+	s.oauthCommitMu.Lock()
+	defer s.oauthCommitMu.Unlock()
 	// Authorize BOTH workspaces up front. The integration middleware only
 	// authorizes the source (workspace_id query param); the target arrives in the
 	// request body and is otherwise unchecked, so a caller could copy their config
@@ -48,6 +50,12 @@ func (s *Service) CopyConfigToWorkspace(ctx context.Context, sourceWorkspaceID, 
 	if cfg.AuthMethod == AuthMethodOAuth {
 		return nil, ErrOAuthConfigCopyUnsupported
 	}
+	if _, err := s.teamManagement.Authorize(ctx, sourceWorkspaceID, &cfg.TeamManaged, nil); err != nil {
+		return nil, err
+	}
+	if _, err := s.authorizeConfigManagement(ctx, targetWorkspaceID, nil); err != nil {
+		return nil, err
+	}
 	secret, err := s.revealSecret(ctx, sourceWorkspaceID)
 	if err != nil {
 		return nil, fmt.Errorf("read source jira secret: %w", err)
@@ -72,7 +80,7 @@ func (s *Service) CopyConfigToWorkspace(ctx context.Context, sourceWorkspaceID, 
 	if err := s.store.UpdateAuthHealthForWorkspace(ctx, targetWorkspaceID, false, "", time.Now().UTC()); err != nil {
 		return nil, fmt.Errorf("reset target jira health: %w", err)
 	}
-	cfgOut, err := s.SetConfigForWorkspace(ctx, targetWorkspaceID, req)
+	cfgOut, err := s.setConfigForWorkspaceLocked(ctx, targetWorkspaceID, req)
 	if err != nil {
 		// The write failed, so the target's config is unchanged but we already
 		// flipped its health row. Re-probe asynchronously (best effort) so the row

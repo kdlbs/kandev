@@ -157,7 +157,7 @@ func (c *Controller) setMember(ctx *gin.Context) {
 	}
 	role := authz.NormalizeWorkspaceRole(req.Role)
 	if role == authz.WorkspaceRoleNone {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": "role must be owner, collaborator, or viewer"})
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "role must be owner, maintainer, collaborator, or viewer"})
 		return
 	}
 	actor, _ := authn.FromGin(ctx)

@@ -76,6 +76,9 @@ func (s *Service) GetConfigForWorkspace(ctx context.Context, workspaceID string)
 		return nil, errors.New("gitlab store not configured")
 	}
 	cfg, err := store.GetConfigForWorkspace(ctx, workspaceID)
+	if cfg != nil {
+		cfg.CanManage = s.teamManagement.CanManage(ctx, workspaceID, cfg.TeamManaged)
+	}
 	if err != nil || cfg == nil || secrets == nil {
 		return cfg, err
 	}
@@ -86,9 +89,21 @@ func (s *Service) GetConfigForWorkspace(ctx context.Context, workspaceID string)
 // SetConfigForWorkspace validates credentials before replacing the saved
 // connection, so a failed probe leaves the previous row and secret untouched.
 func (s *Service) SetConfigForWorkspace(ctx context.Context, workspaceID string, req *SetConfigRequest) (*GitLabConfig, error) {
+	if req == nil {
+		return nil, fmt.Errorf("%w: request required", ErrInvalidConfig)
+	}
 	workspaceID = strings.TrimSpace(workspaceID)
 	if workspaceID == "" {
 		return nil, ErrWorkspaceRequired
+	}
+	if err := s.authorizeWorkspaceAccess(ctx, workspaceID); err != nil {
+		return nil, err
+	}
+	s.configMutationMu.Lock()
+	defer s.configMutationMu.Unlock()
+	team, err := s.authorizeConfigManagement(ctx, workspaceID, req.TeamManaged)
+	if err != nil {
+		return nil, err
 	}
 	cfg, token, err := s.resolveConfigRequest(ctx, workspaceID, req)
 	if err != nil {
@@ -105,8 +120,9 @@ func (s *Service) SetConfigForWorkspace(ctx context.Context, workspaceID string,
 		}
 		return nil, fmt.Errorf("test GitLab connection: %w", err)
 	}
+	cfg.TeamManaged = team
 	cfg.Username = username
-	if err := s.persistWorkspaceConfig(ctx, workspaceID, cfg, token); err != nil {
+	if err := s.persistWorkspaceConfigLocked(ctx, s.store, s.workspaceSecrets, workspaceID, cfg, token); err != nil {
 		return nil, err
 	}
 	return s.GetConfigForWorkspace(ctx, workspaceID)
@@ -114,7 +130,7 @@ func (s *Service) SetConfigForWorkspace(ctx context.Context, workspaceID string,
 
 // TestConfigForWorkspace probes supplied or stored settings without persisting.
 func (s *Service) TestConfigForWorkspace(ctx context.Context, workspaceID string, req *SetConfigRequest) *TestConnectionResult {
-	cfg, token, err := s.resolveConfigRequest(ctx, strings.TrimSpace(workspaceID), req)
+	cfg, token, err := s.resolveTestConfig(ctx, strings.TrimSpace(workspaceID), req)
 	if err != nil {
 		return &TestConnectionResult{Error: publicConfigError(err)}
 	}
@@ -159,6 +175,9 @@ func (s *Service) resolveConfigRequest(ctx context.Context, workspaceID string, 
 	}
 	if !validWorkspaceAuthMethod(authMethod) {
 		return nil, "", fmt.Errorf("%w: unsupported auth_method %q", ErrInvalidConfig, authMethod)
+	}
+	if err := s.authorizeAmbientConfig(ctx, workspaceID, authMethod); err != nil {
+		return nil, "", err
 	}
 	if err := s.validateEnvironmentTokenHost(authMethod, normalizedHost); err != nil {
 		return nil, "", err
@@ -258,6 +277,13 @@ func (s *Service) resolveWorkspaceToken(ctx context.Context, workspaceID, authMe
 	if secrets == nil {
 		return "", fmt.Errorf("%w: token required", ErrInvalidConfig)
 	}
+	config, err := s.store.GetConfigForWorkspace(ctx, workspaceID)
+	if err != nil {
+		return "", err
+	}
+	if config == nil {
+		return "", fmt.Errorf("%w: token required for a new connection", ErrInvalidConfig)
+	}
 	token, err := secrets.Reveal(ctx, SecretKeyForWorkspace(workspaceID))
 	if err != nil || strings.TrimSpace(token) == "" {
 		return "", fmt.Errorf("%w: token required", ErrInvalidConfig)
@@ -277,6 +303,18 @@ func (s *Service) persistWorkspaceConfig(ctx context.Context, workspaceID string
 }
 
 func (s *Service) persistWorkspaceConfigLocked(ctx context.Context, store *Store, secrets WorkspaceSecretStore, workspaceID string, cfg *GitLabConfig, token string) error {
+	team, err := s.authorizeConfigManagement(ctx, workspaceID, nil)
+	if err != nil {
+		return err
+	}
+	if cfg.TeamManaged {
+		requested := true
+		team, err = s.authorizeConfigManagement(ctx, workspaceID, &requested)
+		if err != nil {
+			return err
+		}
+	}
+	cfg.TeamManaged = team
 	if store == nil {
 		return errors.New("gitlab store not configured")
 	}
@@ -578,9 +616,10 @@ func (s *Service) GetStatusForWorkspace(ctx context.Context, workspaceID string)
 		return nil, err
 	}
 	if cfg == nil {
-		return &Status{Host: DefaultHost, AuthMethod: AuthMethodNone, RequiredScopes: []string{"api", "read_user"}}, nil
+		return &Status{CanManage: s.teamManagement.CanManage(ctx, workspaceID, true), Host: DefaultHost, AuthMethod: AuthMethodNone, RequiredScopes: []string{"api", "read_user"}}, nil
 	}
 	status := &Status{
+		TeamManaged: cfg.TeamManaged, CanManage: cfg.CanManage,
 		Username:        cfg.Username,
 		AuthMethod:      cfg.AuthMethod,
 		Host:            cfg.Host,
@@ -663,6 +702,9 @@ func (s *Service) clientForTaskStrict(ctx context.Context, taskID string) (Clien
 
 // DeleteConfigForWorkspace deletes one workspace's metadata and PAT.
 func (s *Service) DeleteConfigForWorkspace(ctx context.Context, workspaceID string) error {
+	if err := s.authorizeWorkspaceAccess(ctx, workspaceID); err != nil {
+		return err
+	}
 	workspaceID = strings.TrimSpace(workspaceID)
 	if workspaceID == "" {
 		return ErrWorkspaceRequired
@@ -676,6 +718,9 @@ func (s *Service) DeleteConfigForWorkspace(ctx context.Context, workspaceID stri
 	s.mu.RUnlock()
 	if store == nil {
 		return errors.New("gitlab store not configured")
+	}
+	if _, err := s.authorizeConfigManagement(ctx, workspaceID, nil); err != nil {
+		return err
 	}
 	snapshot, err := snapshotWorkspaceConnection(ctx, store, secrets, workspaceID)
 	if err != nil {
@@ -783,4 +828,16 @@ func (s *Service) updateConfigHealth(ctx context.Context, store *Store, workspac
 	defer s.configMutationMu.Unlock()
 	_, err := store.UpdateConfigHealthForRevision(ctx, workspaceID, username, ok, errMsg, checkedAt, revision)
 	return err
+}
+
+func (s *Service) resolveTestConfig(ctx context.Context, workspaceID string, req *SetConfigRequest) (*GitLabConfig, string, error) {
+	s.configMutationMu.Lock()
+	defer s.configMutationMu.Unlock()
+	if err := s.authorizeWorkspaceAccess(ctx, workspaceID); err != nil {
+		return nil, "", err
+	}
+	if _, err := s.authorizeConfigManagement(ctx, workspaceID, nil); err != nil {
+		return nil, "", err
+	}
+	return s.resolveConfigRequest(ctx, workspaceID, req)
 }

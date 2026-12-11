@@ -67,6 +67,7 @@ type SecretFormProps = {
   showSubmit?: boolean;
   baselineState?: SecretFormState;
   canCreateShared?: boolean;
+  canCreatePersonal?: boolean;
   canCreateOrg?: boolean;
   editing?: boolean;
   editingShared?: boolean;
@@ -87,6 +88,7 @@ export function SecretForm({
   showSubmit = true,
   baselineState,
   canCreateShared = false,
+  canCreatePersonal = true,
   canCreateOrg = false,
   editing = false,
   editingShared = false,
@@ -153,6 +155,7 @@ export function SecretForm({
         ownerKind={formState.ownerKind}
         usePolicy={formState.usePolicy}
         canCreateShared={canCreateShared}
+        canCreatePersonal={canCreatePersonal}
         editing={editing}
         editingShared={editingShared}
         shareTriggerRef={shareTriggerRef}

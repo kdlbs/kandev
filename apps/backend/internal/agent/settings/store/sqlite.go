@@ -296,6 +296,7 @@ func (r *sqliteRepository) initSchema() error {
 		return err
 	}
 
+	_ = r.migrate.Apply("mcp_server_definitions.team_managed", `ALTER TABLE mcp_server_definitions ADD COLUMN team_managed INTEGER NOT NULL DEFAULT 0`)
 	r.migrate.Apply("agents.tui_config", `ALTER TABLE agents ADD COLUMN tui_config TEXT DEFAULT NULL`)
 	if err := r.migrate.Apply("mcp_task_session_apply_state.accepted_setup_json", `ALTER TABLE mcp_task_session_apply_state ADD COLUMN accepted_setup_json TEXT DEFAULT NULL`); err != nil {
 		return err

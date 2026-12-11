@@ -2,6 +2,7 @@ package sentry
 
 import (
 	"errors"
+	"github.com/kandev/kandev/internal/integrations/workspacescope"
 	"net/http"
 	"strings"
 
@@ -309,6 +310,10 @@ func writeCoded(ctx *gin.Context, status int, msg, code string) {
 // codes + wire codes, falling back to writeClientError for connection/API
 // errors (ErrNotConfigured, APIError, generic).
 func (c *Controller) writeInstanceError(ctx *gin.Context, err error) {
+	if errors.Is(err, workspacescope.ErrManagementForbidden) {
+		writeErr(ctx, http.StatusForbidden, err.Error())
+		return
+	}
 	switch {
 	case errors.Is(err, ErrInstanceRequired):
 		writeCoded(ctx, http.StatusBadRequest, err.Error(), errCodeSentryInstanceRequired)
@@ -336,6 +341,10 @@ func (c *Controller) writeInstanceError(ctx *gin.Context, err error) {
 }
 
 func (c *Controller) writeClientError(ctx *gin.Context, err error) {
+	if errors.Is(err, workspacescope.ErrManagementForbidden) {
+		writeErr(ctx, http.StatusForbidden, err.Error())
+		return
+	}
 	if errors.Is(err, ErrNotConfigured) {
 		writeCoded(ctx, http.StatusServiceUnavailable, "Sentry is not configured", errCodeSentryNotConfigured)
 		return

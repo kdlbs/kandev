@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/kandev/kandev/internal/integrations/workspacescope"
 	"strings"
 	"sync"
 	"time"
@@ -38,6 +39,7 @@ type RepositoryLookup interface {
 // Service orchestrates Jira config storage, the cached client, and the
 // fetch/transition operations used by the WebSocket + HTTP handlers.
 type Service struct {
+	teamManagement  workspacescope.Management
 	executorContext func(context.Context, string, string) (context.Context, error)
 	store           *Store
 	secrets         SecretStore
@@ -202,6 +204,7 @@ func (s *Service) GetConfigForWorkspace(ctx context.Context, workspaceID string)
 	if err != nil || cfg == nil {
 		return cfg, err
 	}
+	cfg.CanManage = s.teamManagement.CanManage(ctx, workspaceID, cfg.TeamManaged)
 	if s.secrets == nil {
 		return cfg, nil
 	}
@@ -246,6 +249,12 @@ func (s *Service) SetConfig(ctx context.Context, req *SetConfigRequest) (*JiraCo
 
 // SetConfigForWorkspace is upsert for one workspace.
 func (s *Service) SetConfigForWorkspace(ctx context.Context, workspaceID string, req *SetConfigRequest) (*JiraConfig, error) {
+	s.oauthCommitMu.Lock()
+	defer s.oauthCommitMu.Unlock()
+	return s.setConfigForWorkspaceLocked(ctx, workspaceID, req)
+}
+
+func (s *Service) setConfigForWorkspaceLocked(ctx context.Context, workspaceID string, req *SetConfigRequest) (*JiraConfig, error) {
 	workspaceID, err := s.resolveWorkspaceID(ctx, workspaceID)
 	if err != nil {
 		return nil, err
@@ -253,9 +262,15 @@ func (s *Service) SetConfigForWorkspace(ctx context.Context, workspaceID string,
 	if err := validateConfigRequest(req); err != nil {
 		return nil, fmt.Errorf("%w: %s", ErrInvalidConfig, err.Error())
 	}
-	s.oauthCommitMu.Lock()
-	defer s.oauthCommitMu.Unlock()
+	team, err := s.authorizeConfigManagement(ctx, workspaceID, req.TeamManaged)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.rejectOrphanCredential(ctx, workspaceID, req); err != nil {
+		return nil, err
+	}
 	cfg := &JiraConfig{
+		TeamManaged:       team,
 		SiteURL:           normalizeSiteURL(req.SiteURL),
 		Email:             req.Email,
 		AuthMethod:        req.AuthMethod,
@@ -270,10 +285,11 @@ func (s *Service) SetConfigForWorkspace(ctx context.Context, workspaceID string,
 		if err != nil {
 			return nil, fmt.Errorf("read existing config: %w", err)
 		}
-		if existing != nil {
-			cfg.CloudID = existing.CloudID
-			cfg.TokenExpiresAt = existing.TokenExpiresAt
+		if existing == nil || existing.AuthMethod != AuthMethodOAuth {
+			return nil, fmt.Errorf("%w: connect OAuth before saving OAuth settings", ErrInvalidConfig)
 		}
+		cfg.CloudID = existing.CloudID
+		cfg.TokenExpiresAt = existing.TokenExpiresAt
 	}
 	if err := s.store.UpsertConfigForWorkspace(ctx, workspaceID, cfg); err != nil {
 		return nil, fmt.Errorf("upsert jira config: %w", err)
@@ -317,6 +333,9 @@ func (s *Service) DeleteConfigForWorkspace(ctx context.Context, workspaceID stri
 	}
 	s.oauthCommitMu.Lock()
 	defer s.oauthCommitMu.Unlock()
+	if _, err := s.authorizeConfigManagement(ctx, workspaceID, nil); err != nil {
+		return err
+	}
 	if err := s.store.DeleteConfigForWorkspace(ctx, workspaceID); err != nil {
 		return err
 	}
@@ -363,7 +382,13 @@ func (s *Service) TestConnectionForWorkspace(ctx context.Context, workspaceID st
 	if err := s.authorizeWorkspaceAccess(ctx, workspaceID); err != nil {
 		return nil, err
 	}
+	s.oauthCommitMu.Lock()
+	if _, err := s.authorizeConfigManagement(ctx, workspaceID, nil); err != nil {
+		s.oauthCommitMu.Unlock()
+		return nil, err
+	}
 	cfg, secret, err := s.resolveCredentials(ctx, workspaceID, req)
+	s.oauthCommitMu.Unlock()
 	if err != nil {
 		return &TestConnectionResult{OK: false, Error: err.Error()}, nil
 	}

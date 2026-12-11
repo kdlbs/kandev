@@ -59,6 +59,7 @@ type mcpRegisterResponse struct {
 
 // mcpPendingState holds the CSRF state + PKCE verifier during the OAuth flow.
 type mcpPendingState struct {
+	TeamManaged   bool
 	State         string
 	WorkspaceID   string
 	SiteURL       string
@@ -201,11 +202,19 @@ func oauthPersistenceContext(ctx context.Context) (context.Context, context.Canc
 
 // StartOAuthFlow registers a client dynamically, generates PKCE, and builds the
 // authorization URL. The user never needs to create an Atlassian app.
-func (s *Service) StartOAuthFlow(ctx context.Context, workspaceID, siteURL, redirectURI string) (string, error) {
+func (s *Service) StartOAuthFlow(ctx context.Context, workspaceID, siteURL, redirectURI string, requestedTeam ...*bool) (string, error) {
 	if redirectURI == "" {
 		return "", errors.New("redirect URI is required")
 	}
 	resolvedWorkspaceID, err := s.resolveWorkspaceID(ctx, workspaceID)
+	if err != nil {
+		return "", err
+	}
+	var requested *bool
+	if len(requestedTeam) > 0 {
+		requested = requestedTeam[0]
+	}
+	team, err := s.authorizeConfigManagement(ctx, resolvedWorkspaceID, requested)
 	if err != nil {
 		return "", err
 	}
@@ -227,6 +236,7 @@ func (s *Service) StartOAuthFlow(ctx context.Context, workspaceID, siteURL, redi
 		return "", err
 	}
 	s.oauthStates.store(mcpPendingState{
+		TeamManaged:   team,
 		State:         state,
 		WorkspaceID:   resolvedWorkspaceID,
 		SiteURL:       siteURL,
@@ -261,6 +271,9 @@ func (s *Service) CompleteOAuthFlow(ctx context.Context, code, state string) (*J
 	if err := s.authorizeWorkspaceAccess(ctx, st.WorkspaceID); err != nil {
 		return nil, fmt.Errorf("authorize workspace: %w", err)
 	}
+	if _, err := s.authorizeConfigManagement(ctx, st.WorkspaceID, &st.TeamManaged); err != nil {
+		return nil, err
+	}
 	tok, err := exchangeMCPCode(ctx, newMCPOAuthHTTPClient(), st.TokenEndpoint, st.ClientID, code, st.RedirectURI, st.CodeVerifier)
 	if err != nil {
 		return nil, fmt.Errorf("token exchange: %w", err)
@@ -294,6 +307,12 @@ func (s *Service) CompleteOAuthFlow(ctx context.Context, code, state string) (*J
 	defer cancel()
 	s.oauthCommitMu.Lock()
 	defer s.oauthCommitMu.Unlock()
+	team, err := s.authorizeConfigManagement(ctx, st.WorkspaceID, &st.TeamManaged)
+	if err != nil {
+		return nil, err
+	}
+	cfg.TeamManaged = team
+	cfg.CanManage = s.teamManagement.CanManage(ctx, st.WorkspaceID, team)
 	// Persist the rotating refresh token first. A later failure then leaves a
 	// credential that can recover, instead of retaining an invalidated token.
 	if err := s.secrets.Set(persistCtx, OAuthRefreshTokenKeyForWorkspace(st.WorkspaceID), "oauth_refresh_token", tok.RefreshToken); err != nil {

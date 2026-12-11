@@ -315,14 +315,21 @@ func (h *TaskHandlers) appendExternalWorkspaceOperations(
 	if canCreateWorkflow {
 		operations.Write = append(operations.Write, "createWorkflow")
 	}
-	canManageWorkspace, err := h.externalScopeAvailable(c, workspaceID, authz.ScopeWorkspaceManage)
-	if err != nil || !canManageWorkspace {
+	canConfigureWorkspace, err := h.externalScopeAvailable(c, workspaceID, authz.ScopeWorkspaceConfigure)
+	if err != nil || !canConfigureWorkspace {
 		return err
 	}
 	operations.Write = append(operations.Write,
 		"updateWorkspace", "updateWorkflow", "createWorkflowStep", "updateWorkflowStep")
+	canManageWorkspace, err := h.externalScopeAvailable(c, workspaceID, authz.ScopeWorkspaceManage)
+	if err != nil {
+		return err
+	}
+	if canManageWorkspace && binding.AllowsManagement("workspaces", "delete") {
+		operations.Write = append(operations.Write, "deleteWorkspace")
+	}
 	if binding.AllowsManagement("workspaces", "delete") {
-		operations.Write = append(operations.Write, "deleteWorkspace", "deleteWorkflow", "deleteWorkflowStep")
+		operations.Write = append(operations.Write, "deleteWorkflow", "deleteWorkflowStep")
 	}
 	if binding.AllowsManagement("workspaces", "configure_execution") {
 		operations.Write = append(operations.Write, "reorderWorkflowSteps")

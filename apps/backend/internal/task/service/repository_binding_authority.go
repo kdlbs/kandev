@@ -1,0 +1,64 @@
+package service
+
+import (
+	"context"
+
+	"github.com/kandev/kandev/internal/authz"
+	"github.com/kandev/kandev/internal/task/models"
+)
+
+// Repository credential assignments retain owner authority independently of repository authorship.
+func (s *Service) authorizeRepositorySecretAssignment(ctx context.Context, workspaceID string, inputs []RepositorySecretBindingInput, previous [][]models.RepositorySecretBinding) error {
+	if len(previous) == 0 && len(inputs) == 0 {
+		return nil
+	}
+	if len(previous) > 0 && sameRepositorySecretAssignment(inputs, previous[0]) {
+		return nil
+	}
+	return s.AuthorizeWorkspaceScope(ctx, workspaceID, authz.ScopeSecretManage)
+}
+
+func sameRepositorySecretAssignment(inputs []RepositorySecretBindingInput, previous []models.RepositorySecretBinding) bool {
+	if len(inputs) != len(previous) {
+		return false
+	}
+	for i, input := range inputs {
+		if input.Key != previous[i].Key || input.SecretID != previous[i].SecretID {
+			return false
+		}
+	}
+	return true
+}
+
+type unboundRepositoryDeleter interface {
+	DeleteRepositoryIfUnbound(context.Context, string) (bool, error)
+}
+
+func (s *Service) deleteRepositoryWithCredentialAuthority(ctx context.Context, repository *models.Repository) error {
+	if err := s.AuthorizeWorkspaceScope(ctx, repository.WorkspaceID, authz.ScopeSecretManage); err == nil {
+		return s.repoEntities.DeleteRepository(ctx, repository.ID)
+	}
+	deleter, ok := s.repoEntities.(unboundRepositoryDeleter)
+	if !ok {
+		return ErrForbidden
+	}
+	deleted, err := deleter.DeleteRepositoryIfUnbound(ctx, repository.ID)
+	if err != nil {
+		return err
+	}
+	if !deleted {
+		return ErrForbidden
+	}
+	return nil
+}
+
+func (s *Service) pruneRepositoryWithCredentialAuthority(ctx context.Context, repository *models.Repository, pruner repositorySessionPruner) (bool, error) {
+	if err := s.AuthorizeWorkspaceScope(ctx, repository.WorkspaceID, authz.ScopeSecretManage); err == nil {
+		return pruner.DeleteRepositoryIfNoActiveTaskSessions(ctx, repository.ID)
+	}
+	deleter, ok := s.repoEntities.(unboundRepositoryDeleter)
+	if !ok {
+		return false, nil
+	}
+	return deleter.DeleteRepositoryIfUnbound(ctx, repository.ID)
+}

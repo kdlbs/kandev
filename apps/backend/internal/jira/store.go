@@ -130,7 +130,10 @@ func (s *Store) initSchema() error {
 	if err := s.addOAuthColumns(); err != nil {
 		return err
 	}
-	return s.migrateExecutorCreators()
+	if err := s.migrateExecutorCreators(); err != nil {
+		return err
+	}
+	return workspacescope.AddTeamManagedColumn(s.db, "jira_configs")
 }
 
 func (s *Store) addConfigHealthColumns() error {
@@ -398,7 +401,7 @@ func schemaSQLForDriver(schema, driver string) string {
 	return dialect.MustRenderSchema(driver, schema)
 }
 
-const selectConfigColumns = `workspace_id, site_url, email, auth_method, instance_type, default_project_key,
+const selectConfigColumns = `team_managed, workspace_id, site_url, email, auth_method, instance_type, default_project_key,
 		last_checked_at, last_ok, last_error, created_at, updated_at,
 		client_id, cloud_id, token_expires_at`
 
@@ -461,9 +464,9 @@ func (s *Store) UpsertConfigForWorkspace(ctx context.Context, workspaceID string
 		cfg.InstanceType = InstanceTypeCloud
 	}
 	_, err = s.db.ExecContext(ctx, s.db.Rebind(`
-		INSERT INTO jira_configs (workspace_id, site_url, email, auth_method, instance_type, default_project_key,
+		INSERT INTO jira_configs (team_managed, workspace_id, site_url, email, auth_method, instance_type, default_project_key,
 			client_id, cloud_id, token_expires_at, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(workspace_id) DO UPDATE SET
 			site_url = excluded.site_url,
 			email = excluded.email,
@@ -474,7 +477,7 @@ func (s *Store) UpsertConfigForWorkspace(ctx context.Context, workspaceID string
 			cloud_id = excluded.cloud_id,
 			token_expires_at = excluded.token_expires_at,
 			updated_at = excluded.updated_at`),
-		workspaceID, cfg.SiteURL, cfg.Email, cfg.AuthMethod, cfg.InstanceType, cfg.DefaultProjectKey,
+		cfg.TeamManaged, workspaceID, cfg.SiteURL, cfg.Email, cfg.AuthMethod, cfg.InstanceType, cfg.DefaultProjectKey,
 		cfg.ClientID, cfg.CloudID, cfg.TokenExpiresAt, cfg.CreatedAt, cfg.UpdatedAt)
 	return err
 }

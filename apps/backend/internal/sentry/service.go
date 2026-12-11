@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/kandev/kandev/internal/integrations/workspacescope"
 	"net/url"
 	"strings"
 	"sync"
@@ -60,12 +61,14 @@ func (e ErrInstanceInUse) Error() string {
 // Service orchestrates Sentry instance storage, the per-instance cached client,
 // and the browse operations used by the HTTP handlers.
 type Service struct {
-	executorContext func(context.Context, string, string) (context.Context, error)
-	store           *Store
-	secrets         SecretStore
-	log             *logger.Logger
-	mu              sync.Mutex
-	clientFn        ClientFactory
+	configMutationMu sync.Mutex
+	teamManagement   workspacescope.Management
+	executorContext  func(context.Context, string, string) (context.Context, error)
+	store            *Store
+	secrets          SecretStore
+	log              *logger.Logger
+	mu               sync.Mutex
+	clientFn         ClientFactory
 	// clients caches one Client per instance ID.
 	clients map[string]Client
 	// clientGen is incremented by invalidateClient each time a cached client
@@ -181,6 +184,7 @@ func (s *Service) ListInstances(ctx context.Context, workspaceID string) ([]*Sen
 		return nil, err
 	}
 	for _, cfg := range cfgs {
+		cfg.CanManage = s.teamManagement.CanManage(ctx, workspaceID, cfg.TeamManaged)
 		cfg.HasSecret = s.secretExists(ctx, cfg.ID)
 	}
 	return cfgs, nil
@@ -196,6 +200,7 @@ func (s *Service) GetInstance(ctx context.Context, workspaceID, id string) (*Sen
 	if cfg == nil || cfg.WorkspaceID != workspaceID {
 		return nil, ErrInstanceNotFound
 	}
+	cfg.CanManage = s.teamManagement.CanManage(ctx, workspaceID, cfg.TeamManaged)
 	cfg.HasSecret = s.secretExists(ctx, cfg.ID)
 	return cfg, nil
 }
@@ -203,11 +208,21 @@ func (s *Service) GetInstance(ctx context.Context, workspaceID, id string) (*Sen
 // CreateInstance validates the request, persists a new instance, stores the
 // secret, and kicks off an async auth-health probe.
 func (s *Service) CreateInstance(ctx context.Context, workspaceID string, req *CreateConfigRequest) (*SentryConfig, error) {
+	s.configMutationMu.Lock()
+	defer s.configMutationMu.Unlock()
+	if err := s.authorizeWorkspaceAccess(ctx, workspaceID); err != nil {
+		return nil, err
+	}
+	team, err := s.teamManagement.Authorize(ctx, workspaceID, nil, req.TeamManaged)
+	if err != nil {
+		return nil, err
+	}
 	authMethod, instanceURL := req.AuthMethod, req.URL
 	if err := validateInstanceWrite(req.Name, &authMethod, &instanceURL); err != nil {
 		return nil, err
 	}
 	cfg := &SentryConfig{
+		TeamManaged: team,
 		WorkspaceID: workspaceID,
 		Name:        strings.TrimSpace(req.Name),
 		AuthMethod:  authMethod,
@@ -235,12 +250,20 @@ func (s *Service) CreateInstance(ctx context.Context, workspaceID string, req *C
 // UpdateInstance validates and applies an update to an existing instance. An
 // empty Secret keeps the existing token; a non-empty Secret replaces it.
 func (s *Service) UpdateInstance(ctx context.Context, workspaceID, id string, req *UpdateConfigRequest) (*SentryConfig, error) {
+	s.configMutationMu.Lock()
+	defer s.configMutationMu.Unlock()
+	if err := s.authorizeWorkspaceAccess(ctx, workspaceID); err != nil {
+		return nil, err
+	}
 	existing, err := s.store.GetInstance(ctx, id)
 	if err != nil {
 		return nil, err
 	}
 	if existing == nil || existing.WorkspaceID != workspaceID {
 		return nil, ErrInstanceNotFound
+	}
+	if _, err := s.teamManagement.Authorize(ctx, workspaceID, &existing.TeamManaged, req.TeamManaged); err != nil {
+		return nil, err
 	}
 	authMethod, instanceURL := req.AuthMethod, req.URL
 	if err := validateInstanceWrite(req.Name, &authMethod, &instanceURL); err != nil {
@@ -305,12 +328,20 @@ func instanceMetadataMatches(current, written *SentryConfig) bool {
 // ErrInstanceInUse with the watch count; the DB ON DELETE RESTRICT foreign key
 // is the atomic net for a watch created between the count and the delete.
 func (s *Service) DeleteInstance(ctx context.Context, workspaceID, id string) error {
+	s.configMutationMu.Lock()
+	defer s.configMutationMu.Unlock()
+	if err := s.authorizeWorkspaceAccess(ctx, workspaceID); err != nil {
+		return err
+	}
 	existing, err := s.store.GetInstance(ctx, id)
 	if err != nil {
 		return err
 	}
 	if existing == nil || existing.WorkspaceID != workspaceID {
 		return ErrInstanceNotFound
+	}
+	if _, err := s.teamManagement.Authorize(ctx, workspaceID, &existing.TeamManaged, nil); err != nil {
+		return err
 	}
 	count, err := s.store.CountWatchesForInstance(ctx, id)
 	if err != nil {

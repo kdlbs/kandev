@@ -45,7 +45,12 @@ func (r *serviceAppConnectionStore) ReplaceWorkspaceConnection(ctx context.Conte
 }
 
 func (r *serviceAppConnectionStore) upsertWorkspaceConnectionLocked(ctx context.Context, existing, connection *WorkspaceConnection) error {
-	var err error
+	team, err := r.service.authorizeConnectionManagement(ctx, connection.WorkspaceID, existing, &connection.TeamManaged)
+	if err != nil {
+		return err
+	}
+	connection.TeamManaged = team
+	connection.CanManage = r.service.teamManagement.CanManage(ctx, connection.WorkspaceID, team)
 	if existing != nil && !existing.CreatedAt.IsZero() {
 		connection.CreatedAt = existing.CreatedAt
 	}

@@ -240,3 +240,7 @@ Reuse `useWorkspaceSecretOptions`, `MCPSecretSelect`, existing settings surfaces
 Successful existing personal references retain their identity and scope. Two intentional behavior changes apply: catalog mutation requires `secret.manage`, and an unresolved selected bound credential fails the whole operation instead of silently dropping one MCP. Public docs explain both compatibility changes. No automatic rebind, ownership migration, grant, new configuration, dependency, or schema is introduced. Older binaries do not enforce the new runtime boundary; downgrade is a loss of enforcement, not an accepted rollout strategy.
 
 The scenario matrix and exact commands in the plan distinguish static source evidence, new regression expectations, isolated rendered/E2E evidence, and conditional Kubernetes verification. Real shared-dev settings and schedules remain untouched by this package.
+
+## Maintainer management extension
+
+[Workspace maintainer authority](../../auth/system-design/workspace-maintainer.md) extends management with an immutable `team_managed` marker. Existing rows remain protected; new maintainer-created Shared secrets and MCP definitions are team-managed. All maintainers manage those rows, while owner-only `secret.manage` remains necessary for protected rows. Runtime `collaborators` use policy includes maintainers; `owner` remains owner-only. This management distinction does not grant new runtime credential eligibility.

@@ -136,6 +136,8 @@ const (
 // workspace. Long-lived secret material is stored separately under a
 // deterministic workspace-scoped secret key.
 type WorkspaceConnection struct {
+	TeamManaged              bool             `json:"team_managed" db:"team_managed"`
+	CanManage                bool             `json:"can_manage" db:"-"`
 	WorkspaceID              string           `json:"workspace_id" db:"workspace_id"`
 	Source                   ConnectionSource `json:"source" db:"source"`
 	GitHubHost               string           `json:"github_host" db:"github_host"`
@@ -186,6 +188,7 @@ const (
 )
 
 type AuthFlow struct {
+	TeamManaged                        bool             `json:"-" db:"team_managed"`
 	RedirectURI                        string           `json:"redirect_uri" db:"redirect_uri"`
 	ExpectedAppCredentialGeneration    int64            `json:"app_credential_generation" db:"app_credential_generation"`
 	GitHubHost                         string           `json:"github_host" db:"github_host"`

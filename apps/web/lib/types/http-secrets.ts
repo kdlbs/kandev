@@ -20,6 +20,7 @@ export interface SecretListItem {
   access_policy?: OrgSecretAccessPolicy;
   allowed_workspace_ids?: string[];
   can_manage?: boolean;
+  team_managed?: boolean;
   workspace_id?: string;
   created_at: string;
   updated_at: string;
@@ -55,6 +56,7 @@ export interface SecretReferencesResponse {
 
 /** Request payload for creating a secret. */
 export interface CreateSecretRequest {
+  team_managed?: boolean;
   name: string;
   value: string;
   scope?: SecretScope;

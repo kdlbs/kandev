@@ -139,7 +139,10 @@ func (s *Store) initSchema() error {
 	if err := s.addIssueWatchPollRevision(); err != nil {
 		return err
 	}
-	return s.migrateExecutorCreators()
+	if err := s.migrateExecutorCreators(); err != nil {
+		return err
+	}
+	return workspacescope.AddTeamManagedColumn(s.db, "linear_configs")
 }
 
 func (s *Store) addIssueWatchPollRevision() error {
@@ -415,7 +418,7 @@ func schemaSQLForDriver(schema, driver string) string {
 	return dialect.MustRenderSchema(driver, schema)
 }
 
-const selectConfigColumns = `workspace_id, auth_method, default_team_key, org_slug,
+const selectConfigColumns = `team_managed, workspace_id, auth_method, default_team_key, org_slug,
 		last_checked_at, last_ok, last_error, created_at, updated_at`
 
 // GetConfig returns the default workspace Linear config, or nil when no row
@@ -470,13 +473,13 @@ func (s *Store) UpsertConfigForWorkspace(ctx context.Context, workspaceID string
 	}
 	cfg.UpdatedAt = now
 	_, err = s.db.ExecContext(ctx, s.db.Rebind(`
-		INSERT INTO linear_configs (workspace_id, auth_method, default_team_key, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?)
+		INSERT INTO linear_configs (team_managed, workspace_id, auth_method, default_team_key, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?)
 		ON CONFLICT(workspace_id) DO UPDATE SET
 			auth_method = excluded.auth_method,
 			default_team_key = excluded.default_team_key,
 			updated_at = excluded.updated_at`),
-		workspaceID, cfg.AuthMethod, cfg.DefaultTeamKey, cfg.CreatedAt, cfg.UpdatedAt)
+		cfg.TeamManaged, workspaceID, cfg.AuthMethod, cfg.DefaultTeamKey, cfg.CreatedAt, cfg.UpdatedAt)
 	return err
 }
 

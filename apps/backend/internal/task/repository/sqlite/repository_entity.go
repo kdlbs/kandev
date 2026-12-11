@@ -403,12 +403,33 @@ func (r *Repository) DeleteRepositoryIfUnreferenced(ctx context.Context, id stri
 // predicate in the UPDATE prevents a session from becoming active between a
 // separate check and the delete.
 func (r *Repository) DeleteRepositoryIfNoActiveTaskSessions(ctx context.Context, id string) (bool, error) {
+	return r.deleteIdleRepository(ctx, id, false)
+}
+
+// DeleteRepositoryIfUnbound preserves credential assignments under the same lock as binding writers.
+func (r *Repository) DeleteRepositoryIfUnbound(ctx context.Context, id string) (bool, error) {
+	return r.deleteIdleRepository(ctx, id, true)
+}
+
+func (r *Repository) deleteIdleRepository(ctx context.Context, id string, requireUnbound bool) (bool, error) {
 	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return false, err
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	if requireUnbound {
+		if _, found, err := r.lockRepositoryUpdatedAt(ctx, tx, id); err != nil || !found {
+			return false, err
+		}
+		var count int
+		if err := tx.GetContext(ctx, &count, r.db.Rebind(`SELECT COUNT(*) FROM repository_secret_bindings WHERE repository_id = ?`), id); err != nil {
+			return false, err
+		}
+		if count != 0 {
+			return false, nil
+		}
+	}
 	now := time.Now().UTC()
 	result, err := tx.ExecContext(ctx, r.db.Rebind(`
 		UPDATE repositories

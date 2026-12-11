@@ -98,6 +98,7 @@ func NewAppInstallationService(
 func (s *AppInstallationService) Start(
 	ctx context.Context,
 	workspaceID, userID string,
+	requestedTeam ...*bool,
 ) (AppInstallationStart, error) {
 	if s == nil || s.flows == nil || s.store == nil {
 		return AppInstallationStart{}, errors.New("GitHub App installation service is not configured")
@@ -109,12 +110,21 @@ func (s *AppInstallationService) Start(
 	if err != nil {
 		return AppInstallationStart{}, fmt.Errorf("load GitHub workspace connection: %w", err)
 	}
+	var requested *bool
+	if len(requestedTeam) > 0 {
+		requested = requestedTeam[0]
+	}
+	team, err := s.authorizeManagement(ctx, workspaceID, requested)
+	if err != nil {
+		return AppInstallationStart{}, err
+	}
 	host, err := connectionHost(s.config.GitHubHost)
 	if err != nil {
 		return AppInstallationStart{}, err
 	}
 	expected := workspaceConnectionExpectation(existing)
 	flow, err := s.flows.Start(ctx, OAuthFlowRequest{
+		TeamManaged:       team,
 		WorkspaceID:       workspaceID,
 		UserID:            userID,
 		AppRegistrationID: s.config.RegistrationID,
@@ -155,6 +165,9 @@ func (s *AppInstallationService) Complete(
 		return AppInstallationResult{}, err
 	}
 	if err := validateAuthFlowRegistration(flow, s.config.GitHubHost, s.config.AppCredentialGeneration, s.config.CallbackURL); err != nil {
+		return AppInstallationResult{}, err
+	}
+	if _, err := s.authorizeManagement(ctx, flow.WorkspaceID, &flow.TeamManaged); err != nil {
 		return AppInstallationResult{}, err
 	}
 	installation, user, err := s.verifyInstallationCallback(ctx, callback)
@@ -244,6 +257,7 @@ func (s *AppInstallationService) newInstallationConnection(
 		status = ConnectionStatusSuspended
 	}
 	return &WorkspaceConnection{
+		TeamManaged:              flow.TeamManaged,
 		WorkspaceID:              flow.WorkspaceID,
 		Source:                   ConnectionSourceGitHubAppInstallation,
 		GitHubHost:               defaultAuthFlowHost(flow.GitHubHost),
@@ -302,4 +316,16 @@ func consumeCallbackFlow(
 		AppRegistrationID: registrationID,
 		Kind:              kind,
 	})
+}
+
+func (s *AppInstallationService) authorizeManagement(ctx context.Context, workspaceID string, requested *bool) (bool, error) {
+	if authorizer, ok := s.store.(interface {
+		AuthorizeConnectionManagement(context.Context, string, *bool) (bool, error)
+	}); ok {
+		return authorizer.AuthorizeConnectionManagement(ctx, workspaceID, requested)
+	}
+	if requested != nil {
+		return *requested, nil
+	}
+	return false, nil
 }

@@ -1593,5 +1593,7 @@
   "orgSecretReadOnly": "只讀",
   "orgSecretLoadFailed": "無法載入金鑰選項。現有引用將會保留。",
   "orgSecretConfirmationTitle": "擴大認證資訊存取權限？",
-  "orgSecretConfirmationConfirm": "確認存取權限"
+  "orgSecretConfirmationConfirm": "確認存取權限",
+  "protectedConfiguration": "由工作區所有者管理。",
+  "teamManagedConfiguration": "由工作區維護者管理。"
 }
