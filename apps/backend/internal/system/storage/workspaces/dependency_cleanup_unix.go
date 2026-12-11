@@ -77,8 +77,25 @@ func removeDependencyDirectoryWithHook(
 
 // removeQuarantinedTree deletes a quarantined workspace below trashRoot without
 // following links. An already absent entry counts as deleted.
+//
+// Provider.roots validates symlinks from the common tasks/trash anchor downward,
+// so Kandev home itself may sit beneath a symlinked ancestor (such as macOS
+// /var -> /private/var). Canonicalize the validated trashRoot once before
+// descriptor traversal so everything below it still uses O_NOFOLLOW.
 func removeQuarantinedTree(ctx context.Context, trashRoot, target string) error {
-	if err := removeDependencyDirectory(ctx, trashRoot, target); err != nil && !errors.Is(err, os.ErrNotExist) {
+	relative, err := dependencyRelativePath(trashRoot, target)
+	if err != nil {
+		return err
+	}
+	canonicalRoot, err := filepath.EvalSymlinks(trashRoot)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	canonicalTarget := filepath.Join(canonicalRoot, relative)
+	if err := removeDependencyDirectory(ctx, canonicalRoot, canonicalTarget); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	return nil
@@ -199,7 +216,7 @@ func removeUnixDependencyEntry(ctx context.Context, dirFD int, name string) erro
 		return err
 	}
 	var stat unix.Stat_t
-	if err := unix.Fstatat(dirFD, name, &stat, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+	if err := fstatatUnixTreeEntry(dirFD, name, &stat); err != nil {
 		if errors.Is(err, unix.ENOENT) {
 			return nil
 		}
@@ -209,6 +226,20 @@ func removeUnixDependencyEntry(ctx context.Context, dirFD int, name string) erro
 		return removeUnixDependencySubdirectory(ctx, dirFD, name)
 	}
 	return unlinkUnixTreeEntry(dirFD, name, 0)
+}
+
+func fstatatUnixTreeEntry(dirFD int, name string, stat *unix.Stat_t) error {
+	err := unix.Fstatat(dirFD, name, stat, unix.AT_SYMLINK_NOFOLLOW)
+	if errors.Is(err, unix.EACCES) || errors.Is(err, unix.EPERM) {
+		granted, grantErr := grantUnixOwnerDirectoryAccess(dirFD)
+		if grantErr != nil {
+			return errors.Join(err, grantErr)
+		}
+		if granted {
+			err = unix.Fstatat(dirFD, name, stat, unix.AT_SYMLINK_NOFOLLOW)
+		}
+	}
+	return err
 }
 
 // unlinkUnixTreeEntry removes name from dirFD, a directory inside the tree

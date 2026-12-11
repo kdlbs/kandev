@@ -53,6 +53,7 @@ go test -trimpath -tags fts5 -timeout 40m ./internal/system/storage/... ./intern
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go test -trimpath -c -o /tmp/kandev-ws-windows.test.exe ./internal/system/storage/workspaces
 GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go vet ./internal/system/storage/workspaces
 # from the repository root
+cd ../..
 bash scripts/lint-go-changed \
   apps/backend/internal/system/storage/workspaces/dependency_cleanup_unix.go \
   apps/backend/internal/system/storage/workspaces/dependency_cleanup_windows.go \

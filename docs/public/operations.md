@@ -401,9 +401,11 @@ override bypasses only the retention timestamp; path, ownership, state, and file
 checks still apply.
 
 Workspaces often contain owner read-only directories, such as Bazel outputs or a Go module cache.
-On macOS and Linux, permanent deletion and archive cleanup grant the owner write access to those
-directories inside the tree being removed, so they no longer stay in quarantine with a
-`permission denied` failure. Symlink targets and paths outside the removed tree keep their
+On macOS and Linux, permanent deletion and archive cleanup grant owner access (`rwx`) to
+service-user-owned directories inside the tree being removed when a permission error occurs, so
+they no longer stay in quarantine with a `permission denied` failure. Deletion can still fail for
+directories without owner read permission, entries owned by another user, or immutable flags, and
+those failures remain retryable. Symlink targets and paths outside the removed tree keep their
 permissions.
 
 ![Settings > System > Storage showing quarantined resources with restore, delete, and force-clear controls.](../screenshots/system-quarantine.png)

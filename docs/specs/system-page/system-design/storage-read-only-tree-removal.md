@@ -28,17 +28,20 @@ removal; the [archive contract](../../tasks/requirements/dirty-worktree-archive.
 ## Components and responsibilities
 
 - **Unix descriptor remover** (`dependency_cleanup_unix.go`): `removeUnixDependencyContents` walks
-  the tree through `O_NOFOLLOW` directory descriptors. `unlinkUnixTreeEntry` unlinks each entry.
-  If `unlinkat` returns `EACCES` or `EPERM`, it calls `fstat` on the held parent descriptor. When
-  the service user owns that directory and owner `rwx` is incomplete, it calls `fchmod` to add
-  owner `rwx` and retries once. The repair applies only to descriptors for directories inside the
-  removed tree, never to the parent of the tree root.
+  the tree through `O_NOFOLLOW` directory descriptors. `fstatatUnixTreeEntry` and
+  `unlinkUnixTreeEntry` inspect and unlink each entry. If `fstatat` or `unlinkat` returns `EACCES`
+  or `EPERM`, it calls `fstat` on the held parent descriptor. When the service user owns that
+  directory and owner `rwx` is incomplete, it calls `fchmod` to add owner `rwx` and retries once.
+  The repair applies only to descriptors for directories inside the removed tree, never to the
+  parent of the tree root.
 - **Pinned directory handle** (`unixDirectoryHandle.RemoveDirectory`): reuses the same content
   remover, so archive task-directory cleanup and audited worktree removal gain the same behavior.
-- **Workspace quarantine purge** (`Provider.permanentDelete`): on Unix, deletes the quarantine
-  entry through the descriptor remover, anchored at the validated task trash root, instead of
-  `os.RemoveAll`. An already absent entry counts as deleted. Windows keeps `os.RemoveAll`, because
-  the Windows handle remover skips reparse points instead of unlinking them.
+- **Workspace quarantine purge** (`Provider.permanentDelete`): on Unix, `removeQuarantinedTree`
+  canonicalizes the already-validated task trash root once (preserving homes beneath a symlinked
+  ancestor) and deletes the quarantine entry through the descriptor remover with `O_NOFOLLOW` for
+  everything below that root, instead of `os.RemoveAll` or a separate pre-walk. An already absent
+  entry counts as deleted. Windows keeps `os.RemoveAll`, because the Windows handle remover skips
+  reparse points instead of unlinking them.
 
 ## Control flow
 
