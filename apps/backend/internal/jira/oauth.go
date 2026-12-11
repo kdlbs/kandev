@@ -307,12 +307,12 @@ func (s *Service) CompleteOAuthFlow(ctx context.Context, code, state string) (*J
 	defer cancel()
 	s.oauthCommitMu.Lock()
 	defer s.oauthCommitMu.Unlock()
-	team, err := s.authorizeConfigManagement(ctx, st.WorkspaceID, &st.TeamManaged)
+	team, err := s.authorizeConfigManagement(persistCtx, st.WorkspaceID, &st.TeamManaged)
 	if err != nil {
 		return nil, err
 	}
 	cfg.TeamManaged = team
-	cfg.CanManage = s.teamManagement.CanManage(ctx, st.WorkspaceID, team)
+	cfg.CanManage = s.teamManagement.CanManage(persistCtx, st.WorkspaceID, team)
 	// Persist the rotating refresh token first. A later failure then leaves a
 	// credential that can recover, instead of retaining an invalidated token.
 	if err := s.secrets.Set(persistCtx, OAuthRefreshTokenKeyForWorkspace(st.WorkspaceID), "oauth_refresh_token", tok.RefreshToken); err != nil {

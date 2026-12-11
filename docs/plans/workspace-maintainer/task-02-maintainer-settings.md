@@ -52,7 +52,20 @@ Desktop and phone share authority rules and existing forms. Phone retains its ac
 
 ## Verification and results
 
-From `apps/web`, run affected Vitest suites, `pnpm run typecheck`, scoped Oxlint/Prettier and all-locale checks. The original unchanged combined source passed 175 component tests across 21 suites and authenticated browser journeys with:
+Run from the repository root:
+
+```sh
+(cd apps && pnpm install --frozen-lockfile)
+(cd apps/web && pnpm exec vitest run --maxWorkers 2 components/gitlab/gitlab-settings.test.tsx components/gitlab/gitlab-credentials-save.test.tsx components/jira/jira-settings.test.tsx components/jira/jira-action-bar.test.tsx components/jira/integration-action-authority.test.tsx components/linear/linear-settings.test.tsx components/sentry/sentry-instance-card.test.tsx components/sentry/sentry-settings.test.tsx components/sentry/sentry-instance-form.test.tsx components/sentry/sentry-form-authority.test.tsx components/settings/secrets-settings.test.ts lib/types/team-access.test.ts lib/auth/workspace-resource-management.test.ts)
+(cd apps/web && pnpm run typecheck)
+(cd apps/web && pnpm run i18n:pseudo && pnpm run i18n:check)
+(cd apps/web && pnpm exec oxlint -c oxlint.config.mjs --deny-warnings components/gitlab/gitlab-settings.tsx components/jira/jira-action-bar.tsx components/jira/jira-settings.tsx components/linear/linear-action-bar.tsx components/linear/linear-settings.tsx components/sentry/sentry-settings.tsx components/sentry/sentry-instance-form.tsx)
+python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.py --all
+node scripts/validate-public-docs.mjs
+```
+
+The browser commands below run from `apps/web` on the combined backend/UI tree, after a fresh managed build. The original unchanged combined source passed 175 component tests across 21 suites and authenticated browser journeys with:
 
 ```sh
 CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --no-build --shards 1 --project auth tests/auth/workspace-maintainer.spec.ts

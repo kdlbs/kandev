@@ -42,6 +42,11 @@ type appInstallationStore interface {
 	) error
 }
 
+type appInstallationActorStore interface {
+	InstallationActorContext(context.Context, string) (context.Context, error)
+	ReplaceWorkspaceConnectionForActor(context.Context, string, *WorkspaceConnection, WorkspaceConnectionExpectation) error
+}
+
 type AppInstallationConfig struct {
 	AppCredentialGeneration int64
 	GitHubHost              string
@@ -167,17 +172,28 @@ func (s *AppInstallationService) Complete(
 	if err := validateAuthFlowRegistration(flow, s.config.GitHubHost, s.config.AppCredentialGeneration, s.config.CallbackURL); err != nil {
 		return AppInstallationResult{}, err
 	}
-	if _, err := s.authorizeManagement(ctx, flow.WorkspaceID, &flow.TeamManaged); err != nil {
+	actorCtx := ctx
+	actorStore, attributed := s.store.(appInstallationActorStore)
+	if attributed {
+		actorCtx, err = actorStore.InstallationActorContext(ctx, flow.UserID)
+		if err != nil {
+			return AppInstallationResult{}, err
+		}
+	}
+	if _, err := s.authorizeManagement(actorCtx, flow.WorkspaceID, &flow.TeamManaged); err != nil {
 		return AppInstallationResult{}, err
 	}
-	installation, user, err := s.verifyInstallationCallback(ctx, callback)
+	installation, user, err := s.verifyInstallationCallback(actorCtx, callback)
 	if err != nil {
 		return AppInstallationResult{}, err
 	}
 	connection := s.newInstallationConnection(flow, installation)
-	if err := s.store.ReplaceWorkspaceConnection(
-		ctx, connection, authFlowWorkspaceExpectation(flow),
-	); err != nil {
+	if attributed {
+		err = actorStore.ReplaceWorkspaceConnectionForActor(ctx, flow.UserID, connection, authFlowWorkspaceExpectation(flow))
+	} else {
+		err = s.store.ReplaceWorkspaceConnection(actorCtx, connection, authFlowWorkspaceExpectation(flow))
+	}
+	if err != nil {
 		return AppInstallationResult{}, fmt.Errorf("save GitHub App installation: %w", err)
 	}
 	return AppInstallationResult{

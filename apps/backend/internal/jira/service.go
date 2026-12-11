@@ -269,6 +269,10 @@ func (s *Service) setConfigForWorkspaceLocked(ctx context.Context, workspaceID s
 	if err := s.rejectOrphanCredential(ctx, workspaceID, req); err != nil {
 		return nil, err
 	}
+	existing, err := s.store.GetConfigForWorkspace(ctx, workspaceID)
+	if err != nil {
+		return nil, err
+	}
 	cfg := &JiraConfig{
 		TeamManaged:       team,
 		SiteURL:           normalizeSiteURL(req.SiteURL),
@@ -291,12 +295,18 @@ func (s *Service) setConfigForWorkspaceLocked(ctx context.Context, workspaceID s
 		cfg.CloudID = existing.CloudID
 		cfg.TokenExpiresAt = existing.TokenExpiresAt
 	}
+	// A new row must not grant authority over a retained credential before replacement succeeds.
+	if existing == nil {
+		if err := s.storeSuppliedSecret(ctx, workspaceID, req.Secret); err != nil {
+			return nil, err
+		}
+	}
 	if err := s.store.UpsertConfigForWorkspace(ctx, workspaceID, cfg); err != nil {
 		return nil, fmt.Errorf("upsert jira config: %w", err)
 	}
-	if req.Secret != "" && s.secrets != nil {
-		if err := s.secrets.Set(ctx, SecretKeyForWorkspace(workspaceID), "Jira token", req.Secret); err != nil {
-			return nil, fmt.Errorf("store jira secret: %w", err)
+	if existing != nil {
+		if err := s.storeSuppliedSecret(ctx, workspaceID, req.Secret); err != nil {
+			return nil, err
 		}
 	}
 	// OAuth: client_id is stored in the config row (UpsertConfigForWorkspace

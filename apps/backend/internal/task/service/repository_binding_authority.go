@@ -22,10 +22,16 @@ func sameRepositorySecretAssignment(inputs []RepositorySecretBindingInput, previ
 	if len(inputs) != len(previous) {
 		return false
 	}
-	for i, input := range inputs {
-		if input.Key != previous[i].Key || input.SecretID != previous[i].SecretID {
+	retained := make(map[string]string, len(previous))
+	for _, binding := range previous {
+		retained[binding.Key] = binding.SecretID
+	}
+	for _, input := range inputs {
+		secretID, exists := retained[input.Key]
+		if !exists || input.SecretID != secretID {
 			return false
 		}
+		delete(retained, input.Key)
 	}
 	return true
 }

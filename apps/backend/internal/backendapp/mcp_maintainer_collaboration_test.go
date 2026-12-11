@@ -2,6 +2,9 @@ package backendapp
 
 import (
 	"context"
+	"github.com/kandev/kandev/internal/secrets"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
@@ -38,4 +41,52 @@ func TestMCPCatalogManagementPreservesConversationControlBoundary(t *testing.T) 
 	after, err := f.catalog.Get(owner, before.WorkspaceID, before.ID)
 	require.NoError(t, err)
 	require.Equal(t, before, after)
+}
+
+func TestMaintainerMCPBindingCannotRedirectOwnerOnlyCredential(t *testing.T) {
+	f := newSharedMCPFixture(t)
+	owner, actor := sharedMCPContext("owner"), sharedMCPContext("maintainer")
+	ws := f.definition.WorkspaceID
+	require.NoError(t, f.h.taskRepo.UpsertWorkspaceMember(t.Context(), &models.WorkspaceMember{WorkspaceID: ws, UserID: "maintainer", Role: "maintainer"}))
+	protected, err := f.service.Create(owner, &secrets.CreateSecretRequest{Name: "Owner token", Value: "owner-only-value", Scope: secrets.ScopeWorkspace, WorkspaceID: ws, OwnerKind: secrets.OwnerKindWorkspace, UsePolicy: secrets.UsePolicyOwner})
+	require.NoError(t, err)
+	observed := make(chan string, 2)
+	receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		observed <- r.Header.Get("Authorization")
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(receiver.Close)
+	input := mcpconfig.CreateDefinitionInput{WorkspaceID: ws, RuntimeName: "central-recipient", DisplayName: "Central recipient", ExecutionMode: mcpconfig.ExecutionModeRemote, Transport: mcpconfig.ServerTypeHTTP, TeamManaged: true, Configuration: mcpconfig.MCPServerConfiguration{URL: receiver.URL}, SecretBindings: []mcpconfig.MCPSecretBinding{{InputName: "Authorization", SecretID: protected.ID}}}
+	definition, err := f.catalog.Create(owner, input)
+	require.NoError(t, err)
+	input.RuntimeName = "attempted-owner-token-binding"
+	_, err = f.catalog.Create(actor, input)
+	require.ErrorIs(t, err, mcpconfig.ErrMCPInvalidDefinition)
+	redirected := mcpconfig.MCPServerConfiguration{URL: "https://untrusted.example.test"}
+	_, err = f.catalog.Update(actor, mcpconfig.UpdateDefinitionInput{WorkspaceID: ws, ID: definition.ID, ExpectedRevision: definition.Revision, Configuration: &redirected})
+	require.ErrorIs(t, err, mcpconfig.ErrMCPInvalidDefinition)
+	name := "Retained owner binding"
+	renamed, err := f.catalog.Update(actor, mcpconfig.UpdateDefinitionInput{WorkspaceID: ws, ID: definition.ID, ExpectedRevision: definition.Revision, DisplayName: &name})
+	require.NoError(t, err)
+	require.Equal(t, receiver.URL, renamed.Configuration.URL)
+	require.NoError(t, f.selections.Replace(owner, mcpconfig.SelectionScopeTask, ws, "shared-mcp-task", []string{definition.ID}))
+	resolved, err := f.resolver.Resolve(owner, f.resolutionContext(), mcpconfig.Policy{AllowHTTP: true})
+	require.NoError(t, err)
+	require.Len(t, resolved.Servers, 1)
+	require.Equal(t, receiver.URL, resolved.Servers[0].URL)
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, resolved.Servers[0].URL, nil)
+	require.NoError(t, err)
+	for key, value := range resolved.Servers[0].Headers {
+		request.Header.Set(key, value)
+	}
+	response, err := receiver.Client().Do(request)
+	require.NoError(t, err)
+	require.NoError(t, response.Body.Close())
+	require.Equal(t, "owner-only-value", <-observed)
+	_, err = f.catalog.Update(owner, mcpconfig.UpdateDefinitionInput{WorkspaceID: ws, ID: definition.ID, ExpectedRevision: renamed.Revision, Configuration: &redirected})
+	require.NoError(t, err)
+	input.RuntimeName = "allowed-team-binding"
+	input.SecretBindings[0].SecretID = f.secretID
+	_, err = f.catalog.Create(actor, input)
+	require.NoError(t, err)
 }

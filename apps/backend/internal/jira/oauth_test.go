@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
+	"github.com/kandev/kandev/internal/authz"
 	"io"
 	"net/http"
 	"strings"
@@ -296,5 +298,83 @@ func TestRotateOAuthTokenRetainsPairUntilCommitSucceeds(t *testing.T) {
 	}
 	if got, _ := f.secrets.Reveal(context.Background(), OAuthAccessTokenKeyForWorkspace("ws-1")); got != "new-access" {
 		t.Fatalf("access token = %q, want new-access", got)
+	}
+}
+
+func TestOAuthCompletionRetainsCurrentAuthorityAfterCallerCancellation(t *testing.T) {
+	for _, revoked := range []bool{false, true} {
+		name := "authorized"
+		if revoked {
+			name = "revoked"
+		}
+		t.Run(name, func(t *testing.T) {
+			f := newSvcFixture(t)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			f.svc.secrets = &contextAwareSecretStore{fakeSecretStore: f.secrets}
+			calls := 0
+			f.svc.SetWorkspaceDecisionAuthorizer(func(check context.Context, _ string) (authz.Decision, error) {
+				calls++
+				if calls == 2 {
+					cancel()
+				}
+				if err := check.Err(); err != nil {
+					return authz.Denied(), err
+				}
+				role := authz.WorkspaceRoleMaintainer
+				if revoked && calls >= 2 {
+					role = authz.WorkspaceRoleViewer
+				}
+				return authz.Decision{Role: role, Scopes: authz.WorkspaceScopes(role)}, nil
+			})
+			f.svc.oauthStates.store(mcpPendingState{State: "completed-state", WorkspaceID: "default", SiteURL: "https://jira.example", ClientID: "client", TokenEndpoint: "https://auth.example/token", CreatedAt: time.Now(), TeamManaged: true})
+			withDefaultOAuthTransport(t, oauthRoundTripFunc(func(request *http.Request) (*http.Response, error) {
+				if request.URL.Host == "auth.example" {
+					return oauthResponse(http.StatusOK, `{"access_token":"new-access","refresh_token":"new-refresh","expires_in":3600}`), nil
+				}
+				var rpc struct {
+					Method string          `json:"method"`
+					ID     json.RawMessage `json:"id"`
+				}
+				if err := json.NewDecoder(request.Body).Decode(&rpc); err != nil {
+					return nil, err
+				}
+				if rpc.Method == "notifications/initialized" {
+					return oauthResponse(http.StatusAccepted, ""), nil
+				}
+				var result any = map[string]any{"content": []map[string]string{{"type": "text", "text": `[{"id":"cloud","url":"https://jira.example"}]`}}}
+				if rpc.Method == "initialize" {
+					result = map[string]any{"protocolVersion": mcpProtocol, "capabilities": map[string]any{"tools": map[string]any{}}, "serverInfo": map[string]string{"name": "test", "version": "1"}}
+				}
+				response, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": rpc.ID, "result": result})
+				if err != nil {
+					return nil, err
+				}
+				return mcpHTTPResponse(http.StatusOK, "application/json", string(response)), nil
+			}))
+			cfg, err := f.svc.CompleteOAuthFlow(ctx, "code", "completed-state")
+			if revoked {
+				if err == nil || cfg != nil {
+					t.Fatalf("revoked completion cfg=%+v err=%v", cfg, err)
+				}
+				persisted, readErr := f.store.GetConfigForWorkspace(t.Context(), "default")
+				if readErr != nil || persisted != nil {
+					t.Fatalf("revoked persistence=%+v error=%v", persisted, readErr)
+				}
+				if exists, _ := f.secrets.Exists(t.Context(), OAuthRefreshTokenKeyForWorkspace("default")); exists {
+					t.Fatal("revoked flow stored credentials")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !cfg.CanManage || !cfg.TeamManaged || cfg.CloudID != "cloud" {
+				t.Fatalf("completion=%+v", cfg)
+			}
+			if value, _ := f.secrets.Reveal(t.Context(), OAuthRefreshTokenKeyForWorkspace("default")); value != "new-refresh" {
+				t.Fatalf("refresh=%q", value)
+			}
+		})
 	}
 }

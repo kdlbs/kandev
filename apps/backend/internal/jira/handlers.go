@@ -732,10 +732,13 @@ func (c *Controller) httpOAuthRefresh(ctx *gin.Context) {
 		return
 	}
 	if _, err := c.service.authorizeConfigManagement(ctx.Request.Context(), workspaceID, nil); err != nil {
-		if errors.Is(err, workspacescope.ErrManagementForbidden) {
+		switch {
+		case errors.Is(err, workspacescope.ErrManagementForbidden):
 			ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
-		} else {
+		case workspaceDenied(err):
 			ctx.JSON(http.StatusNotFound, gin.H{"error": "workspace not found"})
+		default:
+			ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		}
 		return
 	}

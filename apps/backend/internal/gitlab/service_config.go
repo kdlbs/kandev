@@ -99,13 +99,7 @@ func (s *Service) SetConfigForWorkspace(ctx context.Context, workspaceID string,
 	if err := s.authorizeWorkspaceAccess(ctx, workspaceID); err != nil {
 		return nil, err
 	}
-	s.configMutationMu.Lock()
-	defer s.configMutationMu.Unlock()
-	team, err := s.authorizeConfigManagement(ctx, workspaceID, req.TeamManaged)
-	if err != nil {
-		return nil, err
-	}
-	cfg, token, err := s.resolveConfigRequest(ctx, workspaceID, req)
+	cfg, token, previous, err := s.prepareConfigChange(ctx, workspaceID, req)
 	if err != nil {
 		return nil, err
 	}
@@ -120,12 +114,48 @@ func (s *Service) SetConfigForWorkspace(ctx context.Context, workspaceID string,
 		}
 		return nil, fmt.Errorf("test GitLab connection: %w", err)
 	}
-	cfg.TeamManaged = team
+	s.configMutationMu.Lock()
+	defer s.configMutationMu.Unlock()
+	current, err := s.store.GetConfigForWorkspace(ctx, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	if !sameConnectionRevision(previous, current) {
+		return nil, fmt.Errorf("%w: connection changed during probe; retry", ErrInvalidConfig)
+	}
 	cfg.Username = username
 	if err := s.persistWorkspaceConfigLocked(ctx, s.store, s.workspaceSecrets, workspaceID, cfg, token); err != nil {
 		return nil, err
 	}
 	return s.GetConfigForWorkspace(ctx, workspaceID)
+}
+
+// prepareConfigChange captures the authoritative revision and credentials together.
+// Provider work runs after the existing mutation gate is released.
+func (s *Service) prepareConfigChange(ctx context.Context, workspaceID string, req *SetConfigRequest) (*GitLabConfig, string, *GitLabConfig, error) {
+	s.configMutationMu.Lock()
+	defer s.configMutationMu.Unlock()
+	team, err := s.authorizeConfigManagement(ctx, workspaceID, req.TeamManaged)
+	if err != nil {
+		return nil, "", nil, err
+	}
+	previous, err := s.store.GetConfigForWorkspace(ctx, workspaceID)
+	if err != nil {
+		return nil, "", nil, err
+	}
+	cfg, token, err := s.resolveConfigRequest(ctx, workspaceID, req)
+	if err != nil {
+		return nil, "", nil, err
+	}
+	cfg.TeamManaged = team
+	return cfg, token, previous, nil
+}
+
+func sameConnectionRevision(previous, current *GitLabConfig) bool {
+	if previous == nil || current == nil {
+		return previous == nil && current == nil
+	}
+	return previous.Revision == current.Revision && previous.CreatedAt.Equal(current.CreatedAt)
 }
 
 // TestConfigForWorkspace probes supplied or stored settings without persisting.

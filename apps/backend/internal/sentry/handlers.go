@@ -10,6 +10,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	ws "github.com/kandev/kandev/pkg/websocket"
 )
 
@@ -174,6 +175,10 @@ func (c *Controller) httpCopyConfig(ctx *gin.Context) {
 	if err != nil {
 		status := http.StatusInternalServerError
 		switch {
+		case errors.Is(err, workspacescope.ErrManagementForbidden):
+			status = http.StatusForbidden
+		case errors.Is(err, repoerrors.ErrWorkspaceNotFound):
+			status = http.StatusNotFound
 		case errors.Is(err, ErrSameWorkspace), errors.Is(err, ErrNothingToCopy), errors.Is(err, ErrInvalidConfig):
 			status = http.StatusBadRequest
 		case errors.Is(err, ErrDuplicateInstanceName):

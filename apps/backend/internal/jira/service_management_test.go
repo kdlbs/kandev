@@ -2,10 +2,15 @@ package jira
 
 import (
 	"context"
+	"errors"
+	"github.com/gin-gonic/gin"
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/authz"
+	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/integrations/workspacescope"
 	"github.com/stretchr/testify/require"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 )
@@ -140,4 +145,97 @@ func TestOAuthConnectionCannotAdoptRetainedBasicKeyOnMethodChange(t *testing.T) 
 	token, err := f.secrets.Reveal(t.Context(), SecretKeyForWorkspace("default"))
 	require.NoError(t, err)
 	require.Equal(t, "own-basic", token)
+}
+
+// replacementFailureStore fails the selected credential write without changing its value.
+type replacementFailureStore struct {
+	SecretStore
+	failKey       string
+	failDeleteKey string
+}
+
+func (s *replacementFailureStore) Set(ctx context.Context, id, name, value string) error {
+	if id == s.failKey {
+		return errors.New("credential write rejected")
+	}
+	return s.SecretStore.Set(ctx, id, name, value)
+}
+
+func TestFailedCredentialReplacementDoesNotGrantTeamAuthority(t *testing.T) {
+	f := newSvcFixture(t)
+	ctx := t.Context()
+	key := SecretKeyForWorkspace("new")
+	require.NoError(t, f.secrets.Set(ctx, key, "retained", "central-token"))
+	f.svc.secrets = &replacementFailureStore{SecretStore: f.secrets, failKey: key}
+	f.svc.SetWorkspaceDecisionAuthorizer(func(context.Context, string) (authz.Decision, error) {
+		return authz.Decision{Scopes: authz.WorkspaceScopes(authz.WorkspaceRoleMaintainer)}, nil
+	})
+	req := &SetConfigRequest{SiteURL: "https://jira.example", Email: "user@example.com", AuthMethod: AuthMethodAPIToken, InstanceType: InstanceTypeCloud, Secret: "replacement"}
+	_, err := f.svc.SetConfigForWorkspace(ctx, "new", req)
+	require.ErrorContains(t, err, "credential write rejected")
+	row, err := f.store.GetConfigForWorkspace(ctx, "new")
+	require.NoError(t, err)
+	require.Nil(t, row, "failed credential replacement must not publish team authority")
+	token, err := f.secrets.Reveal(ctx, key)
+	require.NoError(t, err)
+	require.Equal(t, "central-token", token)
+	req.Secret = ""
+	_, err = f.svc.SetConfigForWorkspace(ctx, "new", req)
+	require.ErrorIs(t, err, ErrInvalidConfig)
+}
+
+func (s *replacementFailureStore) Delete(ctx context.Context, id string) error {
+	if id == s.failDeleteKey {
+		return errors.New("legacy cleanup rejected")
+	}
+	return s.SecretStore.Delete(ctx, id)
+}
+
+func TestLegacyCleanupFailureCannotGrantRecreatedTeamAuthority(t *testing.T) {
+	f := newSvcFixture(t)
+	_, err := f.store.db.Exec(`CREATE TABLE workspaces(id TEXT PRIMARY KEY, name TEXT, created_at DATETIME, updated_at DATETIME);
+ INSERT INTO workspaces VALUES ('default', 'Migrated workspace', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+ DROP TABLE jira_configs;
+ CREATE TABLE jira_configs(id TEXT PRIMARY KEY, site_url TEXT NOT NULL, email TEXT NOT NULL DEFAULT '', auth_method TEXT NOT NULL, instance_type TEXT NOT NULL DEFAULT 'cloud', default_project_key TEXT NOT NULL DEFAULT '', last_checked_at DATETIME, last_ok INTEGER NOT NULL DEFAULT 0, last_error TEXT NOT NULL DEFAULT '', created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL);
+ INSERT INTO jira_configs(id, site_url, email, auth_method, created_at, updated_at) VALUES ('singleton', 'https://jira.example', 'owner@example.com', 'api_token', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);`)
+	require.NoError(t, err)
+	migrated, err := NewStore(f.store.db, f.store.ro)
+	require.NoError(t, err)
+	require.Equal(t, "default", migrated.MigratedFromWorkspace())
+	require.NoError(t, f.secrets.Set(t.Context(), SecretKey, "legacy", "central-token"))
+	credentials := &replacementFailureStore{SecretStore: f.secrets, failDeleteKey: SecretKey}
+	migrateLegacySecret(migrated, credentials, logger.Default())
+	f.svc.store = migrated
+	f.svc.secrets = credentials
+	require.NoError(t, f.svc.DeleteConfigForWorkspace(t.Context(), "default"))
+	f.svc.SetWorkspaceDecisionAuthorizer(func(context.Context, string) (authz.Decision, error) {
+		return authz.Decision{Scopes: authz.WorkspaceScopes(authz.WorkspaceRoleMaintainer)}, nil
+	})
+	request := &SetConfigRequest{SiteURL: "https://jira.example", Email: "owner@example.com", AuthMethod: AuthMethodAPIToken, InstanceType: InstanceTypeCloud}
+	_, err = f.svc.SetConfigForWorkspace(t.Context(), "default", request)
+	require.ErrorIs(t, err, ErrInvalidConfig)
+	row, err := migrated.GetConfigForWorkspace(t.Context(), "default")
+	require.NoError(t, err)
+	require.Nil(t, row)
+	request.Secret = "own-replacement"
+	created, err := f.svc.SetConfigForWorkspace(t.Context(), "default", request)
+	require.NoError(t, err)
+	require.True(t, created.TeamManaged)
+	waitForAuthProbe(t, f)
+	value, err := f.secrets.Reveal(t.Context(), SecretKeyForWorkspace("default"))
+	require.NoError(t, err)
+	require.Equal(t, "own-replacement", value)
+}
+
+func TestOAuthRefreshConfigReadFailureIsServerError(t *testing.T) {
+	f := newSvcFixture(t)
+	_, err := f.store.db.Exec("DROP TABLE jira_configs")
+	require.NoError(t, err)
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	controller := &Controller{service: f.svc, logger: logger.Default()}
+	router.POST("/refresh", controller.httpOAuthRefresh)
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/refresh?workspace_id=default", nil))
+	require.Equal(t, http.StatusInternalServerError, response.Code, response.Body.String())
 }

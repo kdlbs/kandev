@@ -32,12 +32,24 @@ func configureMCPCatalogAuthority(p routeParams, catalog *mcpconfig.CatalogServi
 			_, err := p.secretsSvc.GetOrgReference(ctx, secretID, workspaceID)
 			return err
 		}
-		if _, err := p.secretsSvc.GetWorkspaceSecret(ctx, secretID, workspaceID); err == nil {
-			return nil
-		} else if !errors.Is(err, secrets.ErrNotFound) {
+		secret, err := p.secretsSvc.GetWorkspaceSecret(ctx, secretID, workspaceID)
+		if errors.Is(err, secrets.ErrNotFound) {
+			_, err = p.secretsSvc.GetForWorkspace(ctx, secretID, workspaceID)
 			return err
 		}
-		_, err := p.secretsSvc.GetForWorkspace(ctx, secretID, workspaceID)
-		return err
+		if err != nil {
+			return err
+		}
+		if secret.OwnerKind != secrets.OwnerKindWorkspace {
+			return nil
+		}
+		usable, err := p.secretsSvc.SharedSecretUsable(ctx, secret, "")
+		if err != nil {
+			return err
+		}
+		if !usable {
+			return secrets.ErrSharedSecretNotPermitted
+		}
+		return nil
 	})
 }

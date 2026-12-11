@@ -2,6 +2,7 @@ package jira
 
 import (
 	"context"
+	"fmt"
 	"github.com/kandev/kandev/internal/authz"
 )
 
@@ -37,12 +38,22 @@ func (s *Service) rejectOrphanCredential(ctx context.Context, workspaceID string
 		}
 		return nil
 	}
-	exists, err := s.secrets.Exists(ctx, SecretKeyForWorkspace(workspaceID))
+	exists, err := s.secretExists(ctx, workspaceID)
 	if err != nil {
 		return err
 	}
 	if exists {
 		return ErrInvalidConfig
+	}
+	return nil
+}
+
+func (s *Service) storeSuppliedSecret(ctx context.Context, workspaceID, value string) error {
+	if value == "" || s.secrets == nil {
+		return nil
+	}
+	if err := s.secrets.Set(ctx, SecretKeyForWorkspace(workspaceID), "Jira token", value); err != nil {
+		return fmt.Errorf("store jira secret: %w", err)
 	}
 	return nil
 }

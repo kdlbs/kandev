@@ -25,6 +25,13 @@ func (m *Management) SetAuthorizer(authorize func(context.Context, string) (auth
 	m.authorize = authorize
 }
 
+// Configured distinguishes native authorization from legacy single-user services.
+func (m *Management) Configured() bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.authorize != nil
+}
+
 func (m *Management) decision(ctx context.Context, workspaceID string) (authz.Decision, error) {
 	m.mu.RLock()
 	authorize := m.authorize

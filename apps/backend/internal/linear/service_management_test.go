@@ -2,8 +2,10 @@ package linear
 
 import (
 	"context"
+	"errors"
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/authz"
+	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/integrations/workspacescope"
 	"github.com/stretchr/testify/require"
 	"testing"
@@ -77,4 +79,84 @@ func TestNewConnectionCannotAdoptRetainedProtectedCredential(t *testing.T) {
 	require.True(t, result.OK)
 	require.EqualValues(t, 1, f.factoryHit.Load())
 
+}
+
+// replacementFailureStore fails the selected credential write without changing its value.
+type replacementFailureStore struct {
+	SecretStore
+	failKey       string
+	failDeleteKey string
+}
+
+func (s *replacementFailureStore) Set(ctx context.Context, id, name, value string) error {
+	if id == s.failKey {
+		return errors.New("credential write rejected")
+	}
+	return s.SecretStore.Set(ctx, id, name, value)
+}
+
+func TestFailedCredentialReplacementDoesNotGrantTeamAuthority(t *testing.T) {
+	f := newSvcFixture(t)
+	ctx := t.Context()
+	key := SecretKeyForWorkspace("new")
+	require.NoError(t, f.secrets.Set(ctx, key, "retained", "central-token"))
+	f.svc.secrets = &replacementFailureStore{SecretStore: f.secrets, failKey: key}
+	f.svc.SetWorkspaceDecisionAuthorizer(func(context.Context, string) (authz.Decision, error) {
+		return authz.Decision{Scopes: authz.WorkspaceScopes(authz.WorkspaceRoleMaintainer)}, nil
+	})
+	req := &SetConfigRequest{AuthMethod: AuthMethodAPIKey, Secret: "replacement"}
+	_, err := f.svc.SetConfigForWorkspace(ctx, "new", req)
+	require.ErrorContains(t, err, "credential write rejected")
+	row, err := f.store.GetConfigForWorkspace(ctx, "new")
+	require.NoError(t, err)
+	require.Nil(t, row, "failed credential replacement must not publish team authority")
+	token, err := f.secrets.Reveal(ctx, key)
+	require.NoError(t, err)
+	require.Equal(t, "central-token", token)
+	req.Secret = ""
+	_, err = f.svc.SetConfigForWorkspace(ctx, "new", req)
+	require.ErrorIs(t, err, ErrInvalidConfig)
+}
+
+func (s *replacementFailureStore) Delete(ctx context.Context, id string) error {
+	if id == s.failDeleteKey {
+		return errors.New("legacy cleanup rejected")
+	}
+	return s.SecretStore.Delete(ctx, id)
+}
+
+func TestLegacyCleanupFailureCannotGrantRecreatedTeamAuthority(t *testing.T) {
+	f := newSvcFixture(t)
+	_, err := f.store.db.Exec(`CREATE TABLE workspaces(id TEXT PRIMARY KEY, name TEXT, created_at DATETIME, updated_at DATETIME);
+ INSERT INTO workspaces VALUES ('default', 'Migrated workspace', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+ DROP TABLE linear_configs;
+ CREATE TABLE linear_configs(id TEXT PRIMARY KEY, auth_method TEXT NOT NULL, default_team_key TEXT NOT NULL DEFAULT '', org_slug TEXT NOT NULL DEFAULT '', last_checked_at DATETIME, last_ok INTEGER NOT NULL DEFAULT 0, last_error TEXT NOT NULL DEFAULT '', created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL);
+ INSERT INTO linear_configs(id, auth_method, created_at, updated_at) VALUES ('singleton', 'api_key', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);`)
+	require.NoError(t, err)
+	migrated, err := NewStore(f.store.db, f.store.ro)
+	require.NoError(t, err)
+	require.Equal(t, "default", migrated.MigratedFromWorkspace())
+	require.NoError(t, f.secrets.Set(t.Context(), SecretKey, "legacy", "central-token"))
+	credentials := &replacementFailureStore{SecretStore: f.secrets, failDeleteKey: SecretKey}
+	migrateLegacySecret(migrated, credentials, logger.Default())
+	f.svc.store = migrated
+	f.svc.secrets = credentials
+	require.NoError(t, f.svc.DeleteConfigForWorkspace(t.Context(), "default"))
+	f.svc.SetWorkspaceDecisionAuthorizer(func(context.Context, string) (authz.Decision, error) {
+		return authz.Decision{Scopes: authz.WorkspaceScopes(authz.WorkspaceRoleMaintainer)}, nil
+	})
+	request := &SetConfigRequest{AuthMethod: AuthMethodAPIKey}
+	_, err = f.svc.SetConfigForWorkspace(t.Context(), "default", request)
+	require.ErrorIs(t, err, ErrInvalidConfig)
+	row, err := migrated.GetConfigForWorkspace(t.Context(), "default")
+	require.NoError(t, err)
+	require.Nil(t, row)
+	request.Secret = "own-replacement"
+	created, err := f.svc.SetConfigForWorkspace(t.Context(), "default", request)
+	require.NoError(t, err)
+	require.True(t, created.TeamManaged)
+	waitForAuthProbe(t, f)
+	value, err := f.secrets.Reveal(t.Context(), SecretKeyForWorkspace("default"))
+	require.NoError(t, err)
+	require.Equal(t, "own-replacement", value)
 }

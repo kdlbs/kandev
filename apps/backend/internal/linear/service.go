@@ -232,17 +232,27 @@ func (s *Service) setConfigForWorkspaceLocked(ctx context.Context, workspaceID s
 	if err := s.rejectOrphanCredential(ctx, workspaceID, req.Secret); err != nil {
 		return nil, err
 	}
+	existing, err := s.store.GetConfigForWorkspace(ctx, workspaceID)
+	if err != nil {
+		return nil, err
+	}
 	cfg := &LinearConfig{
 		TeamManaged:    team,
 		AuthMethod:     req.AuthMethod,
 		DefaultTeamKey: req.DefaultTeamKey,
 	}
+	// A new row must not grant authority over a retained credential before replacement succeeds.
+	if existing == nil {
+		if err := s.storeSuppliedSecret(ctx, workspaceID, req.Secret); err != nil {
+			return nil, err
+		}
+	}
 	if err := s.store.UpsertConfigForWorkspace(ctx, workspaceID, cfg); err != nil {
 		return nil, fmt.Errorf("upsert linear config: %w", err)
 	}
-	if req.Secret != "" && s.secrets != nil {
-		if err := s.secrets.Set(ctx, SecretKeyForWorkspace(workspaceID), "Linear API key", req.Secret); err != nil {
-			return nil, fmt.Errorf("store linear secret: %w", err)
+	if existing != nil {
+		if err := s.storeSuppliedSecret(ctx, workspaceID, req.Secret); err != nil {
+			return nil, err
 		}
 	}
 	s.invalidateClient(workspaceID)

@@ -2,12 +2,37 @@ package github
 
 import (
 	"context"
+	"errors"
+	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/authz"
+	"github.com/kandev/kandev/internal/integrations/workspacescope"
 )
 
 // SetWorkspaceDecisionAuthorizer wires configuration authority without changing runtime access.
 func (s *Service) SetWorkspaceDecisionAuthorizer(authorize func(context.Context, string) (authz.Decision, error)) {
 	s.teamManagement.SetAuthorizer(authorize)
+}
+
+// SetInstallationActorContext restores the current initiating account for public installation callbacks.
+func (s *Service) SetInstallationActorContext(resolve func(context.Context, string) (context.Context, error)) {
+	s.installationActorContext = resolve
+}
+
+func (r *serviceAppConnectionStore) InstallationActorContext(ctx context.Context, userID string) (context.Context, error) {
+	if resolve := r.service.installationActorContext; resolve != nil {
+		actorCtx, err := resolve(ctx, userID)
+		if err != nil {
+			return nil, errors.Join(workspacescope.ErrManagementForbidden, err)
+		}
+		return actorCtx, nil
+	}
+	if identity, ok := authn.IdentityFromContext(ctx); ok && identity.UserID == userID && !identity.Synthetic {
+		return ctx, nil
+	}
+	if r.service.teamManagement.Configured() {
+		return nil, workspacescope.ErrManagementForbidden
+	}
+	return ctx, nil
 }
 
 func (s *Service) authorizeConnectionManagement(ctx context.Context, workspaceID string, existing *WorkspaceConnection, requested *bool) (bool, error) {

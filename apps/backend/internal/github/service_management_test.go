@@ -2,11 +2,18 @@ package github
 
 import (
 	"context"
+	"errors"
+	"github.com/gin-gonic/gin"
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/integrations/workspacescope"
 	"github.com/stretchr/testify/require"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestMaintainerGitHubConnectionAuthority(t *testing.T) {
@@ -79,4 +86,107 @@ func TestMaintainerCannotCopyTeamGitHubCLICredentials(t *testing.T) {
 	require.Nil(t, target)
 	admin := authn.WithIdentity(t.Context(), authn.Identity{UserID: "owner", Role: authn.RoleAdmin})
 	require.NoError(t, svc.CopyWorkspaceConnectionToWorkspace(admin, "ws-1", "target"))
+}
+
+func TestTaskGitCredentialModeUsesPersistedConnectionAuthority(t *testing.T) {
+	svc, _ := newWorkspaceConnectionService(t, "octocat")
+	seedConnectionWorkspaces(t, svc.store, "team")
+	for _, ws := range []string{"ws-1", "team"} {
+		team := ws == "team"
+		_, err := svc.SetWorkspaceConnection(t.Context(), ws, SetWorkspaceConnectionRequest{Source: ConnectionSourcePAT, Token: "token", TeamManaged: &team})
+		require.NoError(t, err)
+		mode := TaskGitCredentialsModeExecutor
+		_, err = svc.UpdateWorkspaceSettings(t.Context(), &UpdateWorkspaceSettingsRequest{WorkspaceID: ws, TaskGitCredentialsMode: &mode})
+		require.NoError(t, err)
+	}
+	svc.SetWorkspaceDecisionAuthorizer(func(context.Context, string) (authz.Decision, error) {
+		return authz.Decision{Scopes: authz.WorkspaceScopes(authz.WorkspaceRoleMaintainer)}, nil
+	})
+	mode := TaskGitCredentialsModeManaged
+	_, err := svc.UpdateWorkspaceSettings(t.Context(), &UpdateWorkspaceSettingsRequest{WorkspaceID: "ws-1", TaskGitCredentialsMode: &mode})
+	require.ErrorIs(t, err, workspacescope.ErrManagementForbidden)
+	stored, err := svc.store.GetWorkspaceSettings(t.Context(), "ws-1")
+	require.NoError(t, err)
+	require.Equal(t, TaskGitCredentialsModeExecutor, stored.TaskGitCredentialsMode)
+	unchanged := TaskGitCredentialsModeExecutor
+	_, err = svc.UpdateWorkspaceSettings(t.Context(), &UpdateWorkspaceSettingsRequest{WorkspaceID: "ws-1", TaskGitCredentialsMode: &unchanged})
+	require.NoError(t, err)
+	_, err = svc.UpdateWorkspaceSettings(t.Context(), &UpdateWorkspaceSettingsRequest{WorkspaceID: "team", TaskGitCredentialsMode: &mode})
+	require.NoError(t, err)
+}
+
+func TestPublicInstallationCallbackReauthorizesStoredInitiator(t *testing.T) {
+	for _, when := range []string{"before-exchange", "during-exchange", "account-before-exchange", "account-during-exchange", "allowed"} {
+		t.Run(when, func(t *testing.T) {
+			svc, _ := newWorkspaceConnectionService(t, "octocat")
+			var role atomic.Value
+			var active atomic.Bool
+			active.Store(true)
+			role.Store(authz.WorkspaceRoleMaintainer)
+			svc.SetWorkspaceDecisionAuthorizer(func(ctx context.Context, _ string) (authz.Decision, error) {
+				identity, ok := authn.IdentityFromContext(ctx)
+				current := authz.WorkspaceRoleOwner
+				if ok && identity.UserID == "alice" {
+					current = role.Load().(authz.WorkspaceRole)
+				}
+				return authz.Decision{Role: current, Scopes: authz.WorkspaceScopes(current)}, nil
+			})
+			svc.SetInstallationActorContext(func(ctx context.Context, userID string) (context.Context, error) {
+				if userID != "alice" || !active.Load() {
+					return nil, errors.New("unknown initiator")
+				}
+				return authn.WithIdentity(ctx, authn.Identity{UserID: userID, Role: authn.RoleMember}), nil
+			})
+			oauth := &fakeGitHubAppOAuth{tokens: GitHubOAuthTokens{AccessToken: "provider-token"}, user: GitHubOAuthUser{ID: 11, Login: "alice"}, canAccess: true}
+			if strings.HasSuffix(when, "during-exchange") {
+				oauth.exchangeStarted = make(chan struct{}, 1)
+				oauth.releaseExchange = make(chan struct{})
+			}
+			installation := NewAppInstallationService(AppInstallationConfig{RegistrationID: "registration-test", Slug: "test-app", CallbackURL: "https://callback.example"}, NewOAuthFlowManager(svc.store), &serviceAppConnectionStore{service: svc}, &fakeAppInstallationVerifier{installation: AppInstallation{ID: 42, AccountID: 7, AccountLogin: "team", AccountType: "Organization", Permissions: InstallationPermissions{"contents": PermissionWrite}}}, oauth)
+			svc.appRegistrationRuntimes = map[string]*githubAppRuntime{"registration-test": {appInstallationAuth: installation}}
+			require.NoError(t, svc.store.UpsertDeploymentAppRegistration(t.Context(), newAppRegistration("registration-test", 101, "Test App", time.Now().UTC())))
+			start, err := installation.Start(authn.WithIdentity(t.Context(), authn.Identity{UserID: "alice"}), "ws-1", "alice")
+			require.NoError(t, err)
+			if strings.HasSuffix(when, "before-exchange") {
+				role.Store(authz.WorkspaceRoleViewer)
+				if strings.HasPrefix(when, "account-") {
+					active.Store(false)
+				}
+			}
+			gin.SetMode(gin.TestMode)
+			router := gin.New()
+			controller := &Controller{service: svc, logger: testLogger(t)}
+			router.GET("/registrations/:registrationId/install/callback", controller.httpCompleteAppInstallation)
+			response := httptest.NewRecorder()
+			request := httptest.NewRequest(http.MethodGet, "/registrations/registration-test/install/callback?state="+start.State+"&code=code&installation_id=42", nil)
+			finished := make(chan struct{})
+			go func() { defer close(finished); router.ServeHTTP(response, request) }()
+			if strings.HasSuffix(when, "during-exchange") {
+				select {
+				case <-oauth.exchangeStarted:
+				case <-finished:
+					t.Fatalf("callback ended before exchange: %s", response.Header().Get("Location"))
+				}
+				role.Store(authz.WorkspaceRoleViewer)
+				if strings.HasPrefix(when, "account-") {
+					active.Store(false)
+				}
+				close(oauth.releaseExchange)
+			}
+			<-finished
+			stored, err := svc.store.GetWorkspaceConnection(t.Context(), "ws-1")
+			require.NoError(t, err)
+			if when == "allowed" {
+				require.NotNil(t, stored, response.Header().Get("Location"))
+				require.True(t, stored.TeamManaged)
+				require.Contains(t, response.Header().Get("Location"), "app_connected")
+			} else {
+				require.Nil(t, stored, "a public callback must not inherit anonymous owner authority")
+				require.False(t, strings.Contains(response.Header().Get("Location"), "app_connected"))
+				if strings.HasSuffix(when, "before-exchange") {
+					require.Empty(t, oauth.exchangeCode)
+				}
+			}
+		})
+	}
 }

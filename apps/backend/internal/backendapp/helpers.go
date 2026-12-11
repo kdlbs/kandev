@@ -1336,6 +1336,7 @@ func registerRoutes(p routeParams) {
 	repoLookup := &repositoryLookupAdapter{svc: p.taskSvc}
 	if p.services.GitHub != nil {
 		p.services.GitHub.SetWorkspaceDecisionAuthorizer(p.taskSvc.WorkspaceDecisionByID)
+		p.services.GitHub.SetInstallationActorContext(githubInstallationActorContextFor(p.authSvc))
 	}
 	if p.services.GitLab != nil {
 		p.services.GitLab.SetRepositoryLookup(repoLookup)

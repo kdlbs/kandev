@@ -173,7 +173,7 @@ func (s *CatalogService) Update(ctx context.Context, input UpdateDefinitionInput
 		return nil, err
 	}
 	if err := s.repo.UpdateMCPServerDefinition(ctx, candidate, input.ExpectedRevision); err != nil {
-		return nil, err
+		return nil, s.projectConflict(ctx, err)
 	}
 	return s.managementProjection(ctx, candidate), nil
 }
@@ -212,14 +212,14 @@ func (s *CatalogService) Delete(ctx context.Context, workspaceID, id string, exp
 		return ErrMCPDeleteConfirmation
 	}
 	if atomic, ok := s.repo.(AtomicMCPDefinitionDeletion); ok && s.selectionRepo != nil {
-		return atomic.DeleteMCPServerDefinitionWithSelections(ctx, workspaceID, id, expectedRevision)
+		return s.projectConflict(ctx, atomic.DeleteMCPServerDefinitionWithSelections(ctx, workspaceID, id, expectedRevision))
 	}
 	if s.selectionRepo != nil {
 		if err := s.selectionRepo.DeleteMCPSelectionsForDefinition(ctx, workspaceID, id); err != nil {
 			return err
 		}
 	}
-	return s.repo.DeleteMCPServerDefinition(ctx, workspaceID, id, expectedRevision)
+	return s.projectConflict(ctx, s.repo.DeleteMCPServerDefinition(ctx, workspaceID, id, expectedRevision))
 }
 
 func (s *CatalogService) authorize(ctx context.Context, workspaceID string) error {

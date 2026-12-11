@@ -1,6 +1,9 @@
 package mcpconfig
 
-import "context"
+import (
+	"context"
+	"errors"
+)
 
 // SetManagementAuthorizer installs the separate authority required for protected catalog writes.
 func (s *CatalogService) SetManagementAuthorizer(authorizer WorkspaceAuthorizer) {
@@ -36,4 +39,13 @@ func (s *CatalogService) managementProjection(ctx context.Context, definition *M
 		copy.CanManage = s.authorizeManagement(ctx, copy.WorkspaceID, copy.TeamManaged) == nil
 	}
 	return copy
+}
+
+// projectConflict keeps late repository conflicts consistent with Get responses.
+func (s *CatalogService) projectConflict(ctx context.Context, err error) error {
+	var conflict *MCPRevisionConflictError
+	if errors.As(err, &conflict) {
+		conflict.Current = s.managementProjection(ctx, conflict.Current)
+	}
+	return err
 }

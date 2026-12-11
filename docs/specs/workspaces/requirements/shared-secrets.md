@@ -37,7 +37,7 @@ The [decision record](../../../decisions/2026-11-30-workspace-shared-secrets.md)
 
 #### Acceptance criteria
 
-- **AC-WORKSPACES-SHARED-SECRETS-001.1:** When the owner creates a Workspace secret, Kandev shall offer **Personal** and **Shared** ownership, defaulting to Personal. Maintainers shall create Shared team-managed secrets; personal Workspace secret creation remains owner-managed.
+- **AC-WORKSPACES-SHARED-SECRETS-001.1:** When the owner creates a Workspace secret, Kandev shall offer **Personal** and **Shared** ownership, defaulting to Personal. Maintainers shall also be able to create Shared team-managed secrets. Other workspace members retain the intended ability to create personal Workspace secrets. The existing API still requires `secret.manage` for personal Workspace creation; that pre-existing permission gap is separate from this role change and remains unresolved.
 - **AC-WORKSPACES-SHARED-SECRETS-001.2:** When a manager creates a Shared secret, its use policy shall default to **Workspace owner only**.
 - **AC-WORKSPACES-SHARED-SECRETS-001.3:** Only a current manager shall be able to rename, change the value of, reveal, change the use policy of, or delete a Shared secret.
   Kandev shall reject other accounts' requests without changing the secret.
