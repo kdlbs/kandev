@@ -92,6 +92,7 @@
   "checkingGithubConnection": "Vérification de la connexion GitHub...",
   "checkingGithubStatus": "Vérification de l'état de GitHub…",
   "checksFailed": "Vérifications en échec",
+  "checksFailedWhileRunning": "Des vérifications ont échoué. La CI est toujours en cours.",
   "checksFailedCount_one": "{{count}} en échec",
   "checksFailedCount_other": "{{count}} en échec",
   "checksFailedCount_many": "{{count}} en échec",
