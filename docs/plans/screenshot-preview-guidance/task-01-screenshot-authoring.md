@@ -42,6 +42,7 @@ First extend the existing prompt and discovery assertions. Confirm that the
 current text lacks screenshot-specific instructions. After the change, run:
 
 ```bash
+(cd apps && pnpm install --frozen-lockfile)
 pnpm --dir apps/web rich-output:generate
 pnpm --dir apps/web rich-output:check
 pnpm --dir apps/web test lib/rich-output/guidance.test.ts lib/markdown/file-link-target.test.ts
@@ -99,13 +100,33 @@ Implemented the screenshot authoring guidance:
 
 Verification passed:
 
-- `pnpm --dir apps/web rich-output:generate` and `rich-output:check`.
-- Web rich-output, Markdown, and shared Markdown component suites: 333 tests.
-- `go test -trimpath ./internal/sysprompt ./internal/mcp/server -count=1`.
-- `bash scripts/lint-go-changed`, targeted oxlint, and
-  `pnpm --dir apps/web typecheck`.
-- `python3 scripts/list-docs.py validate`,
-  `python3 scripts/lint-spec-files.py --all`, the public-docs validators, and
-  `git diff --check`.
-- Chromium `tests/chat/image-inspection.spec.ts` (2 passed) and mobile-chrome
-  `tests/chat/mobile-image-inspection.spec.ts` (1 passed).
+```bash
+(cd apps && pnpm install --frozen-lockfile)
+pnpm --dir apps/web rich-output:generate
+pnpm --dir apps/web rich-output:check
+pnpm --dir apps/web test lib/rich-output lib/markdown components/shared/markdown-components.test.tsx
+pnpm --dir apps/web test components/shared/markdown-components.test.tsx lib/markdown/file-link-target.test.ts
+(cd apps/backend && go test -trimpath ./internal/sysprompt ./internal/mcp/server -count=1)
+bash scripts/lint-go-changed \
+  apps/backend/internal/mcp/server/rich_output_test.go \
+  apps/backend/internal/mcp/server/sysprompt_sync_test.go \
+  apps/backend/internal/sysprompt/builtin_packages.go \
+  apps/backend/internal/sysprompt/builtin_packages_test.go \
+  apps/backend/internal/sysprompt/mcp_discovery_test.go \
+  apps/backend/internal/sysprompt/sysprompt.go
+pnpm --dir apps/web exec oxlint --deny-warnings \
+  components/shared/markdown-components.test.tsx \
+  components/shared/markdown-image.tsx \
+  lib/markdown/file-link-target.test.ts
+pnpm --dir apps/web typecheck
+python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.py --all
+node scripts/validate-public-docs.mjs
+git diff --check
+pnpm --dir apps/web e2e:run --host --shards 1 --project chromium tests/chat/image-inspection.spec.ts
+pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project mobile-chrome tests/chat/mobile-image-inspection.spec.ts
+```
+
+Results: 333 web suite tests, 76 focused Markdown tests, changed-Go lint
+reported 0 issues, chromium image inspection passed 2 tests, and mobile-chrome
+image inspection passed 1 test.
