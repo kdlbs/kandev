@@ -422,6 +422,7 @@ type SessionRecoveryBlockDTO struct {
 }
 
 type TaskSessionDTO struct {
+	DefaultSessionID            string `json:"default_session_id,omitempty"`
 	AdmittedExecutionGrade      string `json:"admitted_execution_grade"`
 	AdmittedExecutionGradeKnown bool   `json:"admitted_execution_grade_known"`
 	ID                          string `json:"id"`
@@ -640,6 +641,7 @@ func WorkspaceRecoveryFromOperation(
 // TaskSessionSummaryDTO is a lightweight version of TaskSessionDTO without snapshot fields.
 // Used for list endpoints where snapshots are not needed, reducing response size by ~40-60%.
 type TaskSessionSummaryDTO struct {
+	DefaultSessionID            string `json:"default_session_id"`
 	AdmittedExecutionGrade      string `json:"admitted_execution_grade"`
 	AdmittedExecutionGradeKnown bool   `json:"admitted_execution_grade_known"`
 	ID                          string `json:"id"`
@@ -1287,6 +1289,7 @@ func observedExecutionRuntimePtr(runtime string) *string {
 // FromTaskSessionSummary converts a session model to a summary DTO (no snapshot fields).
 func FromTaskSessionSummary(session *models.TaskSession) TaskSessionSummaryDTO {
 	result := TaskSessionSummaryDTO{
+		DefaultSessionID:            session.DefaultSessionID,
 		ID:                          session.ID,
 		TaskID:                      session.TaskID,
 		QueueIncarnationID:          session.QueueIncarnationID,

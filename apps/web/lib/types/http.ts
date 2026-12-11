@@ -764,6 +764,7 @@ export type SessionNotice = {
 };
 
 export type TaskSession = ActiveSubagentCountFields & {
+  default_session_id?: string;
   id: SessionId;
   task_id: TaskId;
   /** Immutable queue ownership identity; changes when a textual session ID is recreated. */

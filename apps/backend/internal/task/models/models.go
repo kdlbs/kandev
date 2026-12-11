@@ -2682,6 +2682,8 @@ type TaskSessionStateLayoutPin struct {
 // TaskSession represents a persistent agent execution session for a task.
 // This replaces the in-memory TaskExecution tracking and survives backend restarts.
 type TaskSession struct {
+	// DefaultSessionID is populated only by the task navigation projection.
+	DefaultSessionID    string `json:"-" db:"-"`
 	ExecutorActorUserID string `json:"-"`
 	ID                  string `json:"id"`
 	TaskID              string `json:"task_id"`

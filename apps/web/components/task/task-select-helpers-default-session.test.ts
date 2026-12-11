@@ -8,6 +8,7 @@ const NEW = "sess-new";
 
 const deadPrimary = {
   id: OLD,
+  default_session_id: NEW,
   task_id: TASK_ID,
   state: "WAITING_FOR_INPUT",
   error_message: "the session is still being reconciled after a backend restart; try again shortly",
@@ -37,8 +38,11 @@ describe("default session selection over a dead primary", () => {
 
   it("resolves loaded sessions to the newer live session", () => {
     expect(resolveLoadedSessionId([deadPrimary, newerLive], OLD)).toBe(NEW);
-    expect(resolveLoadedSessionId([{ ...deadPrimary, error_message: "" }, newerLive], OLD)).toBe(
-      OLD,
-    );
+    expect(
+      resolveLoadedSessionId(
+        [{ ...deadPrimary, error_message: "", default_session_id: OLD }, newerLive],
+        OLD,
+      ),
+    ).toBe(OLD);
   });
 });

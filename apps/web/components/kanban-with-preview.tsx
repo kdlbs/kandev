@@ -352,10 +352,27 @@ function ownsExplicitPreviewSelection(
   );
 }
 
+function initialPreviewSession(
+  shared: string | null,
+  preferred: string | null,
+  explicit: boolean,
+  isMember: (id: string) => boolean,
+  sessions: Parameters<typeof resolveDefaultSessionId>[0],
+) {
+  if (!shared) return undefined;
+  if (explicit) return shared;
+  if (!isMember(shared) || (preferred && preferred !== shared && isMember(preferred)))
+    return undefined;
+  if (preferred === shared) return shared;
+  const destination = resolveDefaultSessionId(sessions, shared);
+  return isMember(destination) ? destination : undefined;
+}
+
 function useAdoptedPreviewSession(
   previewTaskId: string | null | undefined,
   isMember: (sessionId: string) => boolean,
   preferredSessionId: string | null,
+  sessions: Parameters<typeof resolveDefaultSessionId>[0],
 ) {
   const sharedTaskId = useAppStore((state) => state.tasks.activeTaskId);
   const sharedSessionId = useAppStore((state) => state.tasks.activeSessionId);
@@ -369,15 +386,25 @@ function useAdoptedPreviewSession(
     ownsExplicitPreviewSelection(state, previewTaskId, adoption),
   );
   const adopted = adoption.taskId === previewTaskId && adoption.adopted;
-  const preferredOwned =
-    !preferredSessionId || !isMember(preferredSessionId) || preferredSessionId === sharedSessionId;
-  const canAdopt = !!sharedSessionId && (explicit || (isMember(sharedSessionId) && preferredOwned));
+  const initial = initialPreviewSession(
+    sharedSessionId,
+    preferredSessionId,
+    explicit,
+    isMember,
+    sessions,
+  );
   if (adoption.taskId !== previewTaskId) {
     setAdoption({ taskId: previewTaskId, adopted: false, navigationRevision });
-  } else if (previewTaskId && sharedTaskId === previewTaskId && canAdopt && !adopted) {
+  } else if (
+    previewTaskId &&
+    sharedTaskId === previewTaskId &&
+    initial === sharedSessionId &&
+    !adopted
+  ) {
     setAdoption({ taskId: previewTaskId, adopted: true, navigationRevision });
   }
-  return sharedTaskId === previewTaskId && (adopted || canAdopt) ? sharedSessionId : undefined;
+  if (sharedTaskId !== previewTaskId) return undefined;
+  return adopted ? sharedSessionId : initial;
 }
 
 function usePreviewSessionDiscovery(
@@ -392,7 +419,7 @@ function usePreviewSessionDiscovery(
     isLoaded &&
     !isConfirmedSessionRemoved(sessionState, sessionId) &&
     sessions.some((session) => session.id === sessionId && session.task_id === taskId);
-  const adopted = useAdoptedPreviewSession(taskId, isMember, userSelectedSessionId);
+  const adopted = useAdoptedPreviewSession(taskId, isMember, userSelectedSessionId, sessions);
   if (adopted !== undefined) return adopted;
   const candidates = [
     userSelectedSessionId,

@@ -14,27 +14,6 @@ func isLiveSessionState(state models.TaskSessionState) bool {
 	return state == models.TaskSessionStateRunning || state == models.TaskSessionStateWaitingForInput
 }
 
-// sessionIsDeadPrimary reports whether a primary session can no longer serve
-// as the task's default conversation: it is terminal, it awaits a recovery
-// decision, or it is parked in WAITING_FOR_INPUT behind a recorded error.
-func (s *Service) sessionIsDeadPrimary(ctx context.Context, session *models.TaskSession) bool {
-	return isTerminalSessionState(session.State) ||
-		isErrorRecoveryState(session) ||
-		s.sessionAwaitsRecoveryAction(ctx, session)
-}
-
-// sessionIsHealthyLive reports whether a session is live, has no recorded
-// error, does not await recovery and is not parked by a workflow profile switch.
-func (s *Service) sessionIsHealthyLive(ctx context.Context, session *models.TaskSession) bool {
-	if !isLiveSessionState(session.State) || isErrorRecoveryState(session) {
-		return false
-	}
-	if _, parked := models.LoadWorkflowParking(session.Metadata); parked {
-		return false
-	}
-	return !s.sessionAwaitsRecoveryAction(ctx, session)
-}
-
 // findPrimaryAndSession returns the task's primary session and the session
 // with sessionID; either is nil when absent.
 func findPrimaryAndSession(sessions []*models.TaskSession, sessionID string) (primary, session *models.TaskSession) {
@@ -70,14 +49,14 @@ func (s *Service) maybePromoteNewerLiveSession(ctx context.Context, taskID, sess
 	if !candidate.StartedAt.After(primary.StartedAt) {
 		return
 	}
-	if !s.sessionIsDeadPrimary(ctx, primary) || !s.sessionIsHealthyLive(ctx, candidate) {
+	if primary.State == models.TaskSessionStateFailed && s.resumeAttemptInFlight(primary.ID) {
 		return
 	}
 	if err := s.authorizeSession(ctx, candidate.ID); err != nil {
 		s.logger.Warn("cannot promote newer live session", zap.String("task_id", taskID), zap.Error(err))
 		return
 	}
-	promoted, err := s.repo.SetSessionPrimaryIfAutomaticCandidate(ctx, taskID, candidate.ID, true, false, false)
+	promoted, err := s.repo.PromoteNewerLiveSession(ctx, taskID, primary.ID, candidate.ID)
 	if err != nil {
 		s.logger.Warn("failed to promote newer live session",
 			zap.String("task_id", taskID), zap.String("session_id", candidate.ID), zap.Error(err))
