@@ -112,7 +112,7 @@ All available reviewers completed on the second repair heads. Greptile reported 
 - Keep MCP dirty tracking independent of read-only state and use the native deferred signal for a queued callback after revocation. Preserve Reset/discard and existing backend checks; exercise the real form/coordinator boundary.
 - Add Task 03 to the plan manifest, document `team_managed` schema additions separately from runtime delivery, preserve desktop capture manifests before the phone runner clears them, and record exact race/conformance commands.
 
-Validate findings against native owners, add focused failing regressions, then implement the smallest corrections. Apply local correctness/evidence/simplicity checks without remediation agents. Run affected checks, normal-hook additive commits, exact-head tests, refreshed combined browser evidence/media, and new-head external reviews. No merge/deployment is authorized. Results remain pending for this batch.
+Validate findings against native owners, add focused failing regressions, then implement the smallest corrections. Apply local correctness/evidence/simplicity checks without remediation agents. Run affected checks, normal-hook additive commits, exact-head tests, refreshed combined browser evidence/media, and new-head external reviews. No merge/deployment is authorized. Local verification is complete and recorded under [Third repair verification results](#third-repair-verification-results). Follow the PRs for current hosted-review and integration status.
 
 
 ### Reproducible race and replay checks
@@ -140,3 +140,28 @@ All ten reported findings are addressed in their native owners or documentation.
 The UI passes 82 tests across 14 suites, native typecheck, and scoped Oxlint/formatting. The real MCP coordinator cases cover revoked dirty Reset/beforeunload, revoked queued cancellation, and an allowed queued save. Catalog/specification/public-page validation and delivery coverage pass. Local correctness/evidence/simplicity review kept existing mutation/transaction/save owners, added no schema or dependency, and preserved opposite-outcome controls. Configured external review remains the independent coverage step.
 
 Final-commit combined browser captures, published media, and exact-head hosted evidence are maintained in the PR descriptions after publication. The plan remains in progress while source integration and external gates are outstanding.
+
+
+## Fourth review repair plan
+
+Both reviewers completed the third repair heads. Greptile reported no findings. CodeRabbit's remaining findings are the stale batch-verification sentence and a Jira token/config mismatch after both metadata persistence and credential restoration fail. The latter is a valid failure state; returning two errors does not make later probes safe.
+
+Use the existing co-located SQL owners: the native encrypted secret store and Jira config store receive the same writer from backend bootstrap. Add a narrow transaction callback to the integration secret adapter, validate that writer identity, and commit encryption-backed token upsert plus the native config upsert in one database transaction. Keep client assembly under the existing gate. Remove compensating writes from this path; avoid a recovery map/journal, staged credential format, new schema, or a second configuration owner. Reject fresh-credential saves before mutation when a supplied custom store cannot provide the atomic capability; metadata-only saves retain their existing path.
+
+Reproduce the double-failure probe first, then replace rollback-mock coverage with native SQLite/PostgreSQL transaction-abort, credential-write failure, cancellation, and successful replacement controls. Retain a meaningful client-assembly interleaving check. Update the local fake fixture's atomic contract explicitly. Correct the stale sentence with a link to completed local results and live PR status. Run affected service/store/adapter/bootstrap checks and normal-hook additive commits; unchanged UI source retains its verified 82 tests and browser/media evidence. Seek exact-head review of the completed change. No merge or deployment is authorized.
+
+
+### Fourth repair verification results
+
+The original compensating-write double failure reproduced a later probe receiving the replacement token with the old site. Fresh Jira credentials now commit with their configuration in one native encrypted-store transaction. The complete Jira, secrets, and integration secret-adapter suites pass under `-race` using SQLite and an isolated PostgreSQL 17 fixture. Native failure controls reject metadata writes and credential writes; cancellation rolls back the pair; successful retries expose the matching replacement pair. The client-assembly interleaving retains the existing gate. Unsupported custom capabilities and different writers reject fresh saves before effects, while metadata-only updates retain their supported path.
+
+The first all-engine command used a URL DSN; six pre-existing PostgreSQL transfer tests append keyword options and rejected that mixed syntax. Repeating with a native keyword DSN passes all three complete packages. This was fixture invocation, not a product repair. SQL guard and changed Go lint pass. No schema, dependency, credential format, recovery state, or independent configuration owner was added.
+
+Run the affected transaction checks from the backend tree with a disposable PostgreSQL DSN (keyword form also supports the existing transfer fixtures):
+
+```sh
+export TMPDIR="$(cd "${TMPDIR:-/tmp}" && pwd -P)"
+(cd apps/backend && go test -trimpath -tags fts5 -race ./internal/jira ./internal/secrets ./internal/integrations/secretadapter -count=1)
+```
+
+The local correctness, evidence, and simplicity passes traced native bootstrap's shared writer, encrypted storage ownership, config persistence, cancellation, and reader assembly. A single native transaction replaces the compensating-write failure state; no new remediation subagent was used. UI source is unchanged, so its 82 tests, typecheck, and seven desktop/phone captures remain applicable. The stale batch-results sentence now links to completed evidence. Fresh hosted checks and exact-head AI follow-up are tracked in the PRs; source integration and deployment remain outstanding.
