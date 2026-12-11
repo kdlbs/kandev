@@ -69,6 +69,19 @@ fixture. Open the board card on desktop and the task route without a
 session ID on phone. Check that both show the newer transcript. The
 [PR](https://github.com/kdlbs/kandev/pull/5832) contains the captures.
 
+The removal tests start from a stopped primary. Their live siblings start
+earlier so the task initially opens the primary. Deleting the primary
+then exercises the existing handoff to a surviving session.
+
+After building the E2E runtime for the revision under test, run:
+
+```bash
+pnpm --dir apps/web e2e:run --host --no-build --project chromium \
+  e2e/tests/session/session-primary-removal.spec.ts -- --retries=0
+pnpm --dir apps/web e2e:run --host --no-build --project mobile-chrome \
+  e2e/tests/task/mobile-task-unread-dot.spec.ts -- --retries=0
+```
+
 ## Files and dependencies
 
 - Orchestrator promotion and resume attempt registry.
@@ -85,3 +98,6 @@ session ID on phone. Check that both show the newer transcript. The
 - The isolated Playwright check passed on desktop and phone. In both
   views the newer transcript opened while the older session still held
   the primary flag.
+- The complete removal specs passed with retries disabled on the CI merge
+  tree after the fixture update. The desktop spec passed all 36 tests.
+  The phone spec passed all 10 tests.

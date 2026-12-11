@@ -14,6 +14,7 @@ import {
   holdInitialMembership,
   holdInitialTaskIdentity,
   REMOVAL_PRIMARY_TEXT,
+  seedOlderRemovalSibling,
   seedRemovalChoiceTask,
 } from "../../helpers/session-removal";
 import { waitForActiveTaskSession, waitForTaskSessionsSettled } from "../../helpers/session-store";
@@ -54,11 +55,7 @@ test("follows a stopped primary deleted from another client without reloading", 
     completedAt: new Date().toISOString(),
     errorMessage: "Stored failure before removal",
   });
-  const next = await apiClient.seedTaskSession(task.task_id, {
-    sessionId: randomUUID(),
-    agentProfileId: seedData.agentProfileId,
-    state: "WAITING_FOR_INPUT",
-  });
+  const next = await seedOlderRemovalSibling(apiClient, seedData, task.task_id, old.session_id);
   await apiClient.seedSessionMessage(old.session_id, {
     type: "error",
     content: "Stored failure before removal",
@@ -937,11 +934,12 @@ test.describe("owned removal transcript visibility", () => {
         seedData,
         restore,
       );
-      const different = await apiClient.seedTaskSession(task.task_id, {
-        sessionId: randomUUID(),
-        agentProfileId: seedData.agentProfileId,
-        state: "WAITING_FOR_INPUT",
-      });
+      const different = await seedOlderRemovalSibling(
+        apiClient,
+        seedData,
+        task.task_id,
+        old.session_id,
+      );
       await apiClient.setPrimarySession(old.session_id);
       const proof = await holdRemovalMembership(testPage, task.task_id, old.session_id);
       const watcher = watchWs(testPage);
