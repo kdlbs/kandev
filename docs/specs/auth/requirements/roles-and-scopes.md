@@ -161,7 +161,7 @@ not. A `viewer` who can read a transcript must not thereby get a shell.
 | `collaborator` | `workspace.read`, `task.write`, `session.prompt`, `session.control`, `session.exec` |
 | `viewer` | `workspace.read` |
 
-`secret.manage`, `member.manage`, and `workspace.manage` remain owner-only. `repository.manage` also belongs to maintainers. Exactly one workspace owner retains lifecycle and membership authority. Resource management authority is distinct from runtime credential-use policy; maintainers manage only team-managed resources. Profile and repository credential assignments remain owner-managed, and unrelated edits retain their saved references.
+`secret.manage`, `member.manage`, and `workspace.manage` remain owner-only. `repository.manage` also belongs to maintainers. Each workspace retains one recorded `owner_id`. Other accounts may inherit owner authority through unit membership; every account with owner authority retains lifecycle and membership permissions. Resource management authority is distinct from runtime credential-use policy; maintainers manage only team-managed resources. Profile and repository credential assignments remain owner-managed, and unrelated edits retain their saved references.
 
 ## Resolution
 

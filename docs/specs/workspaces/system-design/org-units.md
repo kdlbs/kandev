@@ -115,7 +115,7 @@ effective `viewer_role` and `scopes`. They no longer carry `visibility`.
 
 Ancestors come from the workspace unit's `path`, so the membership lookup is a
 single query against `unit_members` filtered by the ids in that path. Roles rank
-`viewer < collaborator < owner` and the maximum wins, which is why no grant can
+`viewer < collaborator < maintainer < owner` and the maximum wins, which is why no grant can
 lower an inherited role.
 
 A personal unit contributes nothing to any subject except its owner, because it

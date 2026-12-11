@@ -13,6 +13,7 @@ describe("GitLabCredentialsForm coordinated save", () => {
     render(
       <SettingsSaveProvider>
         <GitLabCredentialsForm
+          canManage
           initial="glab_cli"
           initialHost="https://gitlab.example"
           host="https://gitlab.example"

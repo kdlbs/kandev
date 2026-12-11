@@ -35,6 +35,17 @@ Keep unrelated workflow permission fixes independent. Preserve existing assignme
 
 Affected paths: `apps/backend/internal/{authz,orgunit,task,secrets,agent,integrations,github,gitlab,jira,linear,sentry,backendapp,settingscatalog}`, and the linked contracts. The browser/UI portion is delivered by Task 02. There are no preceding work-order dependencies.
 
-Run native focused checks with `go test -trimpath -tags fts5` and relevant package/test arguments; use `-race` for persistence, encrypted credential ownership, dispatch, and lifecycle regressions. Full core verification uses `TMPDIR=/private/tmp go test -trimpath -tags fts5 -p 2 ./internal/task/service ./internal/task/handlers ./internal/task/repository/sqlite ./internal/backendapp` from `apps/backend`. Run changed-package lint through `bash scripts/lint-go-changed <changed-go-files>`, SQL guard with `go run ./cmd/sqlguard ./internal`, and documentation checks with `python3 scripts/list-docs.py validate`, `python3 scripts/lint-spec-files.py --all`, and `node scripts/validate-public-docs.mjs`. Frontend component, lint, typecheck, localization, and focused managed browser commands/results are recorded in the plan.
+Run from the repository root. The focused provider suites exercise the native changed service and HTTP boundaries; the core suite covers authorization, repository persistence, and bootstrap integration.
+
+```sh
+(cd apps/backend && TMPDIR=/private/tmp go test -trimpath -tags fts5 ./internal/github ./internal/gitlab ./internal/jira ./internal/linear ./internal/sentry ./internal/agent/mcpconfig)
+(cd apps/backend && TMPDIR=/private/tmp go test -trimpath -tags fts5 -p 2 ./internal/task/service ./internal/task/handlers ./internal/task/repository/sqlite ./internal/backendapp)
+(cd apps/backend && go run ./cmd/sqlguard ./internal)
+git diff --name-only origin/main...HEAD -- '*.go' | xargs bash scripts/lint-go-changed
+python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.py --all
+node scripts/validate-public-docs.mjs
+```
+
 
 Local implementation and independent correctness, evidence, and simplicity reviews completed. The plan records passing checks, baseline findings, and external verification limitations. The split preserves backend source from the tested original combined implementation. Authenticated desktop/phone evidence belongs to the combined pair and Task 02, not the unchanged old UI in this backend-only branch. The linked plan records checks and remaining external review limitations; ready-for-review publication is authorized. No deployment or live-provider behavior is established.

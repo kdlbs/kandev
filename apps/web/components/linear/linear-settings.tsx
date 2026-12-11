@@ -484,6 +484,7 @@ export function LinearConnectionSection({ workspaceId }: { workspaceId: string }
             <TestResultAlert result={s.testResult} />
             <Separator />
             <LinearActionBar
+              canManage={canManage}
               workspaceId={workspaceId}
               testing={s.testing}
               loading={s.loading}

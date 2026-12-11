@@ -103,6 +103,7 @@ function InstanceList({
   onCancel,
   onDirtyChange,
 }: InstanceListProps) {
+  const access = useWorkspaceResourceManagement(workspaceId);
   const { t } = useTranslation();
   if (instances.length === 0 && mode.kind !== "add") {
     return (
@@ -119,6 +120,7 @@ function InstanceList({
             key={instance.id}
             workspaceId={workspaceId}
             instance={instance}
+            canManage={access.canManage(instance)}
             idPrefix="sentry-edit"
             onSaved={onSaved}
             onPersisted={onPersisted}
@@ -292,6 +294,7 @@ export function SentryConnectionSection({ workspaceId }: { workspaceId: string }
             <SentryInstanceForm
               workspaceId={workspaceId}
               instance={null}
+              canManage={access.canCreate}
               idPrefix="sentry-add"
               onSaved={closeForm}
               onPersisted={reload}

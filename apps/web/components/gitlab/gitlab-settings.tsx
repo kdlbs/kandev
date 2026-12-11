@@ -163,6 +163,7 @@ type GitLabCredentialsFormProps = {
   host: string;
   workspaceId: string;
   hasToken: boolean;
+  canManage: boolean;
   onChange: (method: GitLabConfig["auth_method"]) => void;
   onSaved: () => void;
   onDirtyChange: (isDirty: boolean) => void;
@@ -194,6 +195,7 @@ function useGitLabCredentialDraft({
   host,
   workspaceId,
   hasToken,
+  canManage,
   onChange,
   onSaved,
   onDirtyChange,
@@ -206,7 +208,8 @@ function useGitLabCredentialDraft({
   const [hostBaseline, setHostBaseline] = useState(initialHost);
   const [token, setToken] = useState("");
   const { toast } = useToast();
-  const isDirty = method !== baseline || Boolean(token) || host.trim() !== hostBaseline;
+  const isDirty =
+    canManage && (method !== baseline || Boolean(token) || host.trim() !== hostBaseline);
   useEffect(() => onDirtyChange(isDirty), [isDirty, onDirtyChange]);
   if (initial !== syncedInitial && method === baseline) {
     setSyncedInitial(initial);
@@ -217,6 +220,7 @@ function useGitLabCredentialDraft({
     setHostBaseline(initialHost);
   }
   const save = useCallback(async () => {
+    if (!canManage) return;
     try {
       const submittedToken = token.trim();
       await setGitLabConfig(
@@ -240,14 +244,14 @@ function useGitLabCredentialDraft({
       });
       throw error;
     }
-  }, [host, method, onSaved, t, toast, token, workspaceId]);
+  }, [canManage, host, method, onSaved, t, toast, token, workspaceId]);
   const patNeedsToken = method === "pat" && !hasToken && !token.trim();
   const validHost = isValidGitLabHost(host);
   useSettingsSaveContributor({
     id: "gitlab-credentials",
     revision: JSON.stringify({ host: host.trim(), method, token }),
     isDirty,
-    canSave: validHost && !patNeedsToken,
+    canSave: canManage && validHost && !patNeedsToken,
     invalidReason: credentialInvalidReason(t, validHost, patNeedsToken),
     save,
     discard: () => {
@@ -436,7 +440,8 @@ function GitLabConnectionCard(props: ConnectionCardProps) {
     reload,
   } = props;
   const access = useWorkspaceResourceManagement(workspaceId);
-  const canManage = !loading && canManageOrCreateResource(access, status);
+  const unconfigured = !status || (status.auth_method === "none" && !status.token_configured);
+  const canManage = !loading && canManageOrCreateResource(access, unconfigured ? null : status);
   return (
     <SettingsSection
       discoveryTargetId={INTEGRATION_SETTINGS_TARGETS.gitlab}
@@ -479,6 +484,7 @@ function GitLabConnectionCard(props: ConnectionCardProps) {
             </div>
             <Separator />
             <GitLabCredentialsForm
+              canManage={canManage}
               initial={editableAuthMethod(status)}
               initialHost={status?.host ?? DEFAULT_HOST}
               host={hostDraft}

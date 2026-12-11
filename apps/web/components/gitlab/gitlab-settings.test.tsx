@@ -4,6 +4,11 @@ import { useSettingsSaveContributor } from "@/components/settings/settings-save-
 import { GitLabIntegrationPage } from "./gitlab-settings";
 import type { GitLabActionPresets, ReviewWatch } from "@/lib/types/gitlab";
 
+let resourceManage = true;
+vi.mock("@/hooks/domains/workspace/use-workspace-resource-management", () => ({
+  useWorkspaceResourceManagement: () => ({ canCreate: true, canManage: () => resourceManage }),
+}));
+
 const fetchGitLabStatusMock = vi.fn();
 const setGitLabConfigMock = vi.fn();
 const resetActionPresetsMock = vi.fn();
@@ -104,6 +109,7 @@ vi.mock("@/lib/api/domains/gitlab-api", () => ({
 
 afterEach(() => {
   cleanup();
+  resourceManage = true;
   fetchGitLabStatusMock.mockReset();
   setGitLabConfigMock.mockReset().mockResolvedValue({
     workspace_id: workspaceId,
@@ -377,4 +383,46 @@ describe("GitLabIntegrationPage quick actions", () => {
     expect(contributor?.canSave).toBe(false);
     expect(contributor?.invalidReason).toContain("label and prompt");
   });
+});
+
+function latestCredentials() {
+  return vi
+    .mocked(useSettingsSaveContributor)
+    .mock.calls.map(([value]) => value)
+    .reverse()
+    .find((value) => value.id === credentialsContributorId)!;
+}
+
+it("allows a maintainer to create the first connection without a capability in the old status payload", async () => {
+  resourceManage = false;
+  fetchGitLabStatusMock.mockResolvedValue({
+    auth_method: "none",
+    host: defaultHost,
+    token_configured: false,
+  });
+  render(<GitLabIntegrationPage workspaceId={workspaceId} />);
+  const host = await screen.findByTestId("gitlab-host-input");
+  await waitFor(() => expect(host.closest("fieldset")?.disabled).toBe(false));
+});
+
+it("removes a revoked GitLab draft from shared Save while preserving its contents", async () => {
+  fetchGitLabStatusMock.mockResolvedValue({
+    auth_method: "pat",
+    host: defaultHost,
+    token_configured: true,
+    can_manage: true,
+  });
+  const view = render(<GitLabIntegrationPage workspaceId={workspaceId} />);
+  const token = await screen.findByTestId("gitlab-token-input");
+  await waitFor(() => expect(token.closest("fieldset")?.disabled).toBe(false));
+  fireEvent.change(token, { target: { value: "draft-token" } });
+  expect(latestCredentials().isDirty).toBe(true);
+  resourceManage = false;
+  view.rerender(<GitLabIntegrationPage workspaceId={workspaceId} />);
+  const contributor = latestCredentials();
+  expect(contributor.isDirty).toBe(false);
+  expect(contributor.canSave).toBe(false);
+  await contributor.save(contributor.revision);
+  expect(setGitLabConfigMock).not.toHaveBeenCalled();
+  expect(token).toHaveProperty("value", "draft-token");
 });

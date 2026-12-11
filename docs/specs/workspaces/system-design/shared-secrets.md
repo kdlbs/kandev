@@ -71,7 +71,7 @@ New store methods filter on `owner_kind = 'workspace' AND workspace_id = ?` and 
 `secrets.Service` calls them only after an injected `SharedSecretAuthority` check.
 The backend app wires that check to `task.Service.WorkspaceDecisionByID`:
 
-- Management and reveal require `authz.ScopeSecretManage`.
+- Management and reveal of protected rows require `authz.ScopeSecretManage`. Team-managed rows also admit `team.config.manage`; management never bypasses runtime use policy.
 - Listing requires `authz.ScopeWorkspaceRead`.
 
 Ownership transfer through `task.Service.TransferWorkspaceOwnership` changes the decision. It needs no secret migration.
@@ -101,7 +101,7 @@ It resolves the account's current `authz.Decision` for `secret.WorkspaceID` thro
 | Policy | Eligible roles |
 | --- | --- |
 | `owner` | `authz.WorkspaceRoleOwner` |
-| `collaborators` | `authz.WorkspaceRoleOwner`, `authz.WorkspaceRoleCollaborator` |
+| `collaborators` | `authz.WorkspaceRoleOwner`, `authz.WorkspaceRoleMaintainer`, `authz.WorkspaceRoleCollaborator` |
 
 A viewer or a non-member is never eligible. A synthetic or unscoped identity is eligible only when authentication is off.
 A failed role lookup denies use. The caller reports the Shared secret as unavailable.
@@ -163,7 +163,7 @@ The structured log `shared secret used` records `secret_id`, `task_id`, `session
 
 `apps/web/components/settings/secrets-settings.tsx` and `secrets-list-item-row.tsx` own the Workspace secrets page at `app/settings/workspace/[id]/secrets/page.tsx`.
 
-- The create form shows **Ownership** (Personal or Shared) only when the workspace decision includes `secret.manage` and authentication is on.
+- The owner create form shows **Ownership** (Personal or Shared) when authentication is on. Maintainers create Shared team-managed rows. Owners can opt into `team_managed: true` through the API; the current owner UI defaults to protected rows.
   Shared reveals **Who can use it** with **Workspace owner only** (default) and **Owner and collaborators**.
 - Selecting **Owner and collaborators**, at create or edit, opens a confirmation that states the read implication.
   The confirmation opens in a bottom drawer on phones and for coarse pointers. A fine-pointer desktop opens a dialog.
@@ -203,7 +203,7 @@ Retain `MCPSecretBinding {input_name, secret_id}`. Extend the internal `MCPSecre
 
 `backendapp/agents.go` creates the MCP resolver before `backendapp/main.go` creates and wires the Shared-aware secrets service. Complete the callback wiring at that existing service-composition boundary, or delegate through the manager's existing `secretRuntimeResolver`. Do not retain the raw-store/unscoped fallback for catalog bindings, create another secrets service, or copy policy into mcpconfig. An unwired authenticated runtime path fails closed. Preserve the existing user-visible-secret restrictions.
 
-Catalog save validates new or changed reference visibility using metadata only, after management authorization. Same-workspace Shared metadata uses `GetWorkspaceSecret`; Global/personal references keep their existing visibility rules. Preserve an unchanged unavailable reference across unrelated edits so it can be diagnosed or removed. Saving never resolves a value or writes a use. Reject new duplicate destination names, including case-insensitive duplicate HTTP headers, and literal/secret ambiguity; do not invent cross-destination conflicts between an MCP header and a profile environment variable.
+Catalog save validates new or changed reference visibility and Shared use eligibility, after management authorization. Changed bindings and recipient changes must satisfy `SharedSecretUsable` for the acting account; a maintainer cannot add or retarget an owner-only binding. Validation reads metadata and policy without revealing values. Same-workspace Shared metadata uses `GetWorkspaceSecret`; Global/personal references keep their existing visibility rules. Preserve an unchanged unavailable reference across unrelated edits so it can be diagnosed or removed. Saving never resolves a value or writes a use. Reject new duplicate destination names, including case-insensitive duplicate HTTP headers, and literal/secret ambiguity; do not invent cross-destination conflicts between an MCP header and a profile environment variable.
 
 ### Selection, validation, and delivery
 
@@ -229,7 +229,7 @@ The delivery path rechecks authority and supplies a real run ID. Owner-only MCP 
 
 ### Management, references, and UI
 
-Apply separate catalog read and management authorizers at the service boundary. Read retains workspace reach; create/update/delete and marketplace installation require `secret.manage`, including edits that only change command, URL, transport, or plaintext configuration. Reuse native workspace decisions and authentication-disabled handling. Keep task/session selection authorization separate. Org administrator status does not supply private-workspace reach.
+Apply separate catalog read and management authorizers at the service boundary. Read retains workspace reach; create/update/delete and marketplace installation require authority over the persisted row: `secret.manage` for protected definitions, or `team.config.manage` for team-managed definitions. This includes edits that only change command, URL, transport, or plaintext configuration. Reuse native workspace decisions and authentication-disabled handling. Keep task/session selection authorization separate. Org administrator status does not supply private-workspace reach.
 
 Extend `backendapp.secretReferenceChecker` to enumerate catalog bindings, reuse workspace redaction for inaccessible targets, and include MCP references in normal delete conflicts. Keep usage rows on forced deletion. Update frontend reference presentation for the MCP reference kind.
 
@@ -237,7 +237,7 @@ Reuse `useWorkspaceSecretOptions`, `MCPSecretSelect`, existing settings surfaces
 
 ### Compatibility and verification boundary
 
-Successful existing personal references retain their identity and scope. Two intentional behavior changes apply: catalog mutation requires `secret.manage`, and an unresolved selected bound credential fails the whole operation instead of silently dropping one MCP. Public docs explain both compatibility changes. No automatic rebind, ownership migration, grant, new configuration, dependency, or schema is introduced. Older binaries do not enforce the new runtime boundary; downgrade is a loss of enforcement, not an accepted rollout strategy.
+Successful existing personal references retain their identity and scope. Two intentional behavior changes apply: catalog mutation requires the persisted definition’s management authority, and an unresolved selected bound credential fails the whole operation instead of silently dropping one MCP. Public docs explain both compatibility changes. No automatic rebind, ownership migration, grant, new configuration, dependency, or schema is introduced. Older binaries do not enforce the new runtime boundary; downgrade is a loss of enforcement, not an accepted rollout strategy.
 
 The scenario matrix and exact commands in the plan distinguish static source evidence, new regression expectations, isolated rendered/E2E evidence, and conditional Kubernetes verification. Real shared-dev settings and schedules remain untouched by this package.
 

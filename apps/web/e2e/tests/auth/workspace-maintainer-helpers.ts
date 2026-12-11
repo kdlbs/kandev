@@ -156,6 +156,38 @@ async function editAsInheritedMaintainer(setup: SharedSetup, team: Secret, mobil
   await page.close();
 }
 
+async function captureInitialGitLabSetup(setup: SharedSetup, mobile: boolean) {
+  const page = await setup.collaborator.newPage();
+  await page.addInitScript(() => localStorage.setItem("kandev.onboarding.completed", "true"));
+  await page.goto(`/settings/workspaces/${setup.workspaceId}/integrations/gitlab`);
+  const token = page.getByTestId("gitlab-token-input");
+  await expect(token).toBeEnabled();
+  await token.fill("synthetic-preview-token");
+  const save = page.getByRole("button", { name: "Save changes", exact: true });
+  await expect(save).toBeEnabled();
+  await save.scrollIntoViewIfNeeded();
+  const box = await save.boundingBox();
+  expect(box).not.toBeNull();
+  expect(
+    await save.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      return element.contains(
+        document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2),
+      );
+    }),
+  ).toBe(true);
+  await assertNoDocumentHorizontalOverflow(page);
+  const capture = new PrAssetCapture(page, test.info().file, {
+    captureKey: mobile ? "gitlab-phone" : "gitlab-desktop",
+  });
+  await capture.screenshot("initial-setup", {
+    caption:
+      "Maintainers can prepare the first GitLab workspace connection; no provider request is sent.",
+  });
+  await capture.flush();
+  await page.close();
+}
+
 export function registerWorkspaceMaintainerTests(mobile: boolean) {
   let setup: SharedSetup;
   test.describe.serial(`workspace maintainers ${mobile ? "phone" : "desktop"}`, () => {
@@ -174,6 +206,7 @@ export function registerWorkspaceMaintainerTests(mobile: boolean) {
       const team = await createTeamCredential(page, setup, mobile);
       await page.close();
       await editAsInheritedMaintainer(setup, team, mobile);
+      await captureInitialGitLabSetup(setup, mobile);
     });
   });
 }
