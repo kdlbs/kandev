@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useRouter, useSearchParams } from "@/lib/routing/client-router";
+import { normalizeSettingsPath } from "@/lib/routing/path";
 import { settingsActionClassName } from "@/components/settings/settings-control";
 import { IconChevronRight, IconPlus } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
@@ -144,6 +146,25 @@ export function WorkspacesPageClient() {
   const { t } = useTranslation();
   const orderedItems = orderWorkspacesForDisplay(items, activeWorkspaceId);
   const clone = useWorkspaceClone(t);
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
+  // The workspace picker opens this page with `?new=1`. Open the form and drop
+  // the flag from the live entry so reload and Back do not reopen it. Reading
+  // the live URL (not the render snapshot) keeps a concurrent navigation safe.
+  useEffect(() => {
+    if (searchParams.get("new") !== "1") return;
+    const livePathname = window.location.pathname;
+    const live = new URLSearchParams(window.location.search);
+    if (normalizeSettingsPath(livePathname) !== "/settings/workspaces" || live.get("new") !== "1")
+      return;
+    setIsAdding(true);
+    live.delete("new");
+    const query = live.toString();
+    router.replace(`${livePathname}${query ? `?${query}` : ""}${window.location.hash}`, {
+      scroll: false,
+    });
+  }, [router, searchParams]);
 
   const handleAddWorkspace = async (e: React.FormEvent) => {
     e.preventDefault();
