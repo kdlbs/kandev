@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/kandev/kandev/internal/authz"
+	"github.com/kandev/kandev/internal/integrations/workspacescope"
 	"io"
 	"net/http"
 	"strings"
@@ -354,7 +355,7 @@ func TestOAuthCompletionRetainsCurrentAuthorityAfterCallerCancellation(t *testin
 			}))
 			cfg, err := f.svc.CompleteOAuthFlow(ctx, "code", "completed-state")
 			if revoked {
-				if err == nil || cfg != nil {
+				if !errors.Is(err, workspacescope.ErrManagementForbidden) || cfg != nil {
 					t.Fatalf("revoked completion cfg=%+v err=%v", cfg, err)
 				}
 				persisted, readErr := f.store.GetConfigForWorkspace(t.Context(), "default")

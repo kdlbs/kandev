@@ -235,6 +235,12 @@ func (s *Service) commitWorkspacePAT(
 	if len(hosts) > 0 {
 		connection.GitHubHost = hosts[0]
 	}
+	return s.persistWorkspacePATConnection(ctx, existing, connection, token)
+}
+
+// persistWorkspacePATConnection publishes metadata only after its PAT is stored.
+// Callers hold the existing workspace mutation gate (or pair gate for copies).
+func (s *Service) persistWorkspacePATConnection(ctx context.Context, existing, connection *WorkspaceConnection, token string) (*WorkspaceConnection, error) {
 	secretKey := WorkspacePATSecretKeyForHost(connection.WorkspaceID, connection.GitHubHost)
 	previous, hadPrevious, err := revealOptionalSecret(ctx, s.connectionSecrets, secretKey)
 	if err != nil {
@@ -547,14 +553,10 @@ func (s *Service) CopyWorkspaceConnectionToWorkspace(ctx context.Context, srcWor
 	if src == nil {
 		return nil
 	}
-	if src.Source == ConnectionSourceGHCLI {
-		if err := requireGHCLIOperator(ctx); err != nil {
-			return err
-		}
-	}
-	if _, err := s.authorizeConnectionManagement(ctx, srcWorkspaceID, src, nil); err != nil {
+	if err := s.authorizeConnectionCopySource(ctx, srcWorkspaceID, src); err != nil {
 		return err
 	}
+
 	existing, err := s.store.GetWorkspaceConnection(ctx, dstWorkspaceID)
 	if err != nil {
 		return err
@@ -578,18 +580,18 @@ func (s *Service) CopyWorkspaceConnectionToWorkspace(ctx context.Context, srcWor
 		CreatedAt:                time.Now().UTC(),
 		UpdatedAt:                time.Now().UTC(),
 	}
-	if err := s.store.UpsertWorkspaceConnection(ctx, connection); err != nil {
-		return fmt.Errorf("store destination workspace connection: %w", err)
-	}
 	if src.Source == ConnectionSourcePAT {
 		token, err := s.connectionSecrets.Reveal(ctx, WorkspacePATSecretKeyForHost(srcWorkspaceID, src.GitHubHost))
 		if err != nil {
 			return fmt.Errorf("reveal source workspace PAT: %w", err)
 		}
-		if err := s.connectionSecrets.Set(ctx, WorkspacePATSecretKeyForHost(dstWorkspaceID, src.GitHubHost), workspacePATSecretName, token); err != nil {
-			return fmt.Errorf("store destination workspace PAT: %w", err)
-		}
+		_, err = s.persistWorkspacePATConnection(ctx, existing, connection, token)
+		return err
 	}
+	if err := s.store.UpsertWorkspaceConnection(ctx, connection); err != nil {
+		return fmt.Errorf("store destination workspace connection: %w", err)
+	}
+
 	s.invalidateWorkspaceCredential(dstWorkspaceID)
 	return nil
 }
@@ -623,4 +625,14 @@ func (s *Service) warnObsoletePATCleanup(connection *WorkspaceConnection) {
 	if s.logger != nil {
 		s.logger.Warn("failed to remove obsolete GitHub PAT", zap.String("workspace_id", connection.WorkspaceID), zap.String("github_host", defaultAuthFlowHost(connection.GitHubHost)))
 	}
+}
+
+func (s *Service) authorizeConnectionCopySource(ctx context.Context, workspaceID string, source *WorkspaceConnection) error {
+	if source.Source == ConnectionSourceGHCLI {
+		if err := requireGHCLIOperator(ctx); err != nil {
+			return err
+		}
+	}
+	_, err := s.authorizeConnectionManagement(ctx, workspaceID, source, nil)
+	return err
 }

@@ -678,6 +678,13 @@ func (s *Service) revealSecret(ctx context.Context, workspaceID string) (string,
 	if !s.legacySecretAppliesTo(workspaceID) {
 		return "", err
 	}
+	cfg, configErr := s.store.GetConfigForWorkspace(ctx, workspaceID)
+	if configErr != nil {
+		return "", configErr
+	}
+	if cfg == nil || cfg.TeamManaged {
+		return "", errors.Join(err, ErrNotConfigured)
+	}
 	legacy, legacyErr := s.secrets.Reveal(ctx, SecretKey)
 	if legacyErr == nil && legacy != "" {
 		return legacy, nil

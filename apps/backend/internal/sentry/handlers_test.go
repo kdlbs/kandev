@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/kandev/kandev/internal/authz"
+	"github.com/kandev/kandev/internal/integrations/workspacescope"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	"github.com/stretchr/testify/require"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -569,5 +571,18 @@ func TestHTTPPrivateCopyErrorsPreserveAuthorizationStatus(t *testing.T) {
 				t.Fatalf("copy effects=%v error=%v", copied, err)
 			}
 		})
+	}
+}
+
+func TestInstanceErrorDistinguishesWorkspaceLossFromStorageFailure(t *testing.T) {
+	for _, tc := range []struct {
+		err    error
+		status int
+	}{{repoerrors.ErrWorkspaceNotFound, http.StatusNotFound}, {workspacescope.ErrManagementForbidden, http.StatusForbidden}, {errors.New("storage unavailable"), http.StatusInternalServerError}} {
+		recorder := httptest.NewRecorder()
+		ctx, _ := gin.CreateTestContext(recorder)
+		controller, _, _ := newTestController(t)
+		controller.writeInstanceError(ctx, tc.err)
+		require.Equal(t, tc.status, recorder.Code)
 	}
 }

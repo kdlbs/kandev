@@ -320,6 +320,9 @@ func (c *Controller) writeInstanceError(ctx *gin.Context, err error) {
 		return
 	}
 	switch {
+	case errors.Is(err, repoerrors.ErrWorkspaceNotFound):
+		writeErr(ctx, http.StatusNotFound, err.Error())
+		return
 	case errors.Is(err, ErrInstanceRequired):
 		writeCoded(ctx, http.StatusBadRequest, err.Error(), errCodeSentryInstanceRequired)
 		return

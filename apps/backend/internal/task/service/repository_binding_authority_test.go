@@ -1,6 +1,9 @@
 package service
 
 import (
+	"context"
+	"github.com/kandev/kandev/internal/task/repository"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	"testing"
 
 	"github.com/kandev/kandev/internal/task/models"
@@ -44,4 +47,24 @@ func TestMaintainerRepositoryEditsPreserveOwnerCredentialAssignments(t *testing.
 	require.Equal(t, retained, stored.SecretBindings)
 	_, err = svc.CreateRepository(ctx, &CreateRepositoryRequest{WorkspaceID: "protected-bindings", Name: "Denied new binding", SourceType: "provider", SecretBindings: unchanged})
 	require.ErrorIs(t, err, ErrForbidden)
+}
+
+type sessionBlockedRepository struct {
+	repository.RepositoryEntityRepository
+}
+
+func (*sessionBlockedRepository) DeleteRepositoryIfUnbound(context.Context, string) (bool, error) {
+	return false, repoerrors.ErrRepositoryActiveTaskSessions
+}
+
+func TestConditionalRepositoryDeletionReportsActiveSession(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	require.NoError(t, repo.CreateWorkspace(t.Context(), &models.Workspace{ID: "workspace", OwnerID: "owner", Name: "Workspace"}))
+	require.NoError(t, repo.UpsertWorkspaceMember(t.Context(), &models.WorkspaceMember{WorkspaceID: "workspace", UserID: "maintainer", Role: "maintainer"}))
+	svc.repoEntities = &sessionBlockedRepository{RepositoryEntityRepository: repo}
+	row := &models.Repository{ID: "repository", WorkspaceID: "workspace"}
+	require.ErrorIs(t, svc.deleteRepositoryWithCredentialAuthority(ctxAs("maintainer"), row), ErrActiveTaskSessions)
+	pruned, err := svc.pruneRepositoryWithCredentialAuthority(ctxAs("maintainer"), row, repo)
+	require.NoError(t, err)
+	require.False(t, pruned)
 }

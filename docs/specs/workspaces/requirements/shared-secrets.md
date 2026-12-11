@@ -81,7 +81,7 @@ The [decision record](../../../decisions/2026-11-30-workspace-shared-secrets.md)
   A normal-task automation shall remain manually runnable in this state.
 - **AC-WORKSPACES-SHARED-SECRETS-003.2:** When an automation creator is not eligible, the checks shall report the affected repository and key as unavailable.
   A launch in this state shall record one failed run, under the existing [credential validation](automation-credentials.md) rules.
-- **AC-WORKSPACES-SHARED-SECRETS-003.3:** A current manager can grant a Shared secret with the **Workspace owner only** policy to one automation.
+- **AC-WORKSPACES-SHARED-SECRETS-003.3:** An account with owner-only `secret.manage` authority can grant a Shared secret with the **Workspace owner only** policy to one automation. Team-resource management alone does not grant this authority.
   The grant shall follow the existing Workspace grant contract, except that the secret's workspace owns it instead of the grantor.
 - **AC-WORKSPACES-SHARED-SECRETS-003.4:** When a repository field binds a Shared secret that the creator can already use, the automation editor shall show that it is available through the use policy.
   It shall not offer an approval action for that field.
@@ -105,7 +105,7 @@ The [decision record](../../../decisions/2026-11-30-workspace-shared-secrets.md)
 
 #### Acceptance criteria
 
-- **AC-WORKSPACES-SHARED-SECRETS-005.1:** A manager shall be able to bind a same-workspace Shared secret directly to a remote MCP header or a supported local MCP environment input. Another workspace's secret shall be rejected without revealing its metadata or value.
+- **AC-WORKSPACES-SHARED-SECRETS-005.1:** A manager who is eligible under the secret’s current use policy shall be able to bind a same-workspace Shared secret directly to a remote MCP header or a supported local MCP environment input. Another workspace's secret shall be rejected without revealing its metadata or value.
 - **AC-WORKSPACES-SHARED-SECRETS-005.2:** An eligible caller shall be able to start a task with that MCP, including a task with no attached repositories. MCP selection and executor permissions shall still apply independently of secret eligibility.
 - **AC-WORKSPACES-SHARED-SECRETS-005.3:** Each credential delivery shall use the admitted interactive actor or saved automation creator's current authority. Authenticated execution without an attributable actor shall fail without assuming the configuring manager's identity.
 - **AC-WORKSPACES-SHARED-SECRETS-005.4:** A disabled, excluded, unselected, or transport-disallowed MCP shall not cause its bound credentials to be delivered or recorded as used.

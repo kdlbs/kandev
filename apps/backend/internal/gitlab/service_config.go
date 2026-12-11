@@ -55,7 +55,7 @@ func (s *Service) ResolveGitLabExecutionCredentials(ctx context.Context, workspa
 		}
 		return cfg.Host, strings.TrimSpace(token), nil
 	}
-	token, err := s.resolveWorkspaceToken(ctx, workspaceID, cfg.AuthMethod, "")
+	token, err := s.resolveWorkspaceToken(ctx, workspaceID, cfg.AuthMethod, "", cfg.Host)
 	if err != nil {
 		return "", "", err
 	}
@@ -212,7 +212,7 @@ func (s *Service) resolveConfigRequest(ctx context.Context, workspaceID string, 
 	if err := s.validateEnvironmentTokenHost(authMethod, normalizedHost); err != nil {
 		return nil, "", err
 	}
-	token, err := s.resolveWorkspaceToken(ctx, workspaceID, authMethod, strings.TrimSpace(req.Token))
+	token, err := s.resolveWorkspaceToken(ctx, workspaceID, authMethod, strings.TrimSpace(req.Token), normalizedHost)
 	if err != nil {
 		return nil, "", err
 	}
@@ -287,7 +287,7 @@ func (s *Service) validateEnvironmentTokenHost(authMethod, host string) error {
 	return nil
 }
 
-func (s *Service) resolveWorkspaceToken(ctx context.Context, workspaceID, authMethod, supplied string) (string, error) {
+func (s *Service) resolveWorkspaceToken(ctx context.Context, workspaceID, authMethod, supplied, host string) (string, error) {
 	if authMethod == AuthMethodEnvironment {
 		token := strings.TrimSpace(os.Getenv(secretNameToken))
 		if token == "" {
@@ -313,6 +313,10 @@ func (s *Service) resolveWorkspaceToken(ctx context.Context, workspaceID, authMe
 	}
 	if config == nil {
 		return "", fmt.Errorf("%w: token required for a new connection", ErrInvalidConfig)
+	}
+	storedHost, err := normalizeHostOrigin(config.Host)
+	if err != nil || !strings.EqualFold(storedHost, host) {
+		return "", fmt.Errorf("%w: a replacement token is required when changing the GitLab origin", ErrInvalidConfig)
 	}
 	token, err := secrets.Reveal(ctx, SecretKeyForWorkspace(workspaceID))
 	if err != nil || strings.TrimSpace(token) == "" {

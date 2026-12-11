@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	"testing"
 
 	"github.com/kandev/kandev/internal/task/models"
@@ -28,4 +29,14 @@ func TestDeleteRepositoryIfUnboundChecksStoredAssignments(t *testing.T) {
 	deleted, err = repo.DeleteRepositoryIfUnbound(t.Context(), row.ID)
 	require.NoError(t, err)
 	require.True(t, deleted)
+}
+
+func TestUnboundRepositoryDeletePreservesActiveSessionReason(t *testing.T) {
+	repo := newRepoForEntityTests(t)
+	seedRepoLink(t, repo, "workspace", "repository", "task", "session", "IDLE")
+	deleted, err := repo.DeleteRepositoryIfUnbound(t.Context(), "repository")
+	require.False(t, deleted)
+	require.ErrorIs(t, err, repoerrors.ErrRepositoryActiveTaskSessions)
+	_, err = repo.GetRepository(t.Context(), "repository")
+	require.NoError(t, err)
 }

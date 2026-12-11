@@ -6,6 +6,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/authz"
+	"github.com/kandev/kandev/internal/common/githubhost"
 	"github.com/kandev/kandev/internal/integrations/workspacescope"
 	"github.com/stretchr/testify/require"
 	"net/http"
@@ -189,4 +190,61 @@ func TestPublicInstallationCallbackReauthorizesStoredInitiator(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestWorkspaceSettingsHTTPManagementDenial(t *testing.T) {
+	svc, _ := newWorkspaceConnectionService(t, "octocat")
+	_, err := svc.SetWorkspaceConnection(t.Context(), "ws-1", SetWorkspaceConnectionRequest{Source: ConnectionSourcePAT, Token: "protected"})
+	require.NoError(t, err)
+	mode := TaskGitCredentialsModeExecutor
+	_, err = svc.UpdateWorkspaceSettings(t.Context(), &UpdateWorkspaceSettingsRequest{WorkspaceID: "ws-1", TaskGitCredentialsMode: &mode})
+	require.NoError(t, err)
+	svc.SetWorkspaceDecisionAuthorizer(func(context.Context, string) (authz.Decision, error) {
+		return authz.Decision{Scopes: authz.WorkspaceScopes(authz.WorkspaceRoleMaintainer)}, nil
+	})
+	router := gin.New()
+	controller := &Controller{service: svc, logger: testLogger(t)}
+	router.PUT("/api/v1/github/workspace-settings", controller.httpUpdateWorkspaceSettings)
+	response := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodPut, "/api/v1/github/workspace-settings", strings.NewReader(`{"workspace_id":"ws-1","task_git_credentials_mode":"managed"}`))
+	request.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(response, request)
+	require.Equal(t, http.StatusForbidden, response.Code, response.Body.String())
+}
+
+func TestFailedPATCopyCannotAdoptObsoleteProtectedCredential(t *testing.T) {
+	svc, credentials := newWorkspaceConnectionService(t, "owner")
+	seedConnectionWorkspaces(t, svc.store, "source")
+	_, err := svc.SetWorkspaceConnection(t.Context(), "ws-1", SetWorkspaceConnectionRequest{Source: ConnectionSourcePAT, Token: "protected-public-token"})
+	require.NoError(t, err)
+	oldKey := WorkspacePATSecretKey("ws-1")
+	credentials.deleteErr = errors.New("obsolete cleanup rejected")
+	credentials.deleteErrKey = oldKey
+	svc.hostTokenClientFactory = func(string, githubhost.Host) Client {
+		client := NewMockClient()
+		client.SetUser("owner")
+		return client
+	}
+	_, err = svc.SetWorkspaceConnection(t.Context(), "ws-1", SetWorkspaceConnectionRequest{Source: ConnectionSourcePAT, Host: "git.example.com", Token: "enterprise-token"})
+	require.NoError(t, err)
+	require.NoError(t, svc.DeleteWorkspaceConnection(t.Context(), "ws-1"))
+	retained, err := credentials.Reveal(t.Context(), oldKey)
+	require.NoError(t, err)
+	require.Equal(t, "protected-public-token", retained)
+	team := true
+	_, err = svc.SetWorkspaceConnection(t.Context(), "source", SetWorkspaceConnectionRequest{Source: ConnectionSourcePAT, Token: "source-team-token", TeamManaged: &team})
+	require.NoError(t, err)
+	svc.SetWorkspaceDecisionAuthorizer(func(context.Context, string) (authz.Decision, error) {
+		return authz.Decision{Scopes: authz.WorkspaceScopes(authz.WorkspaceRoleMaintainer)}, nil
+	})
+	credentials.setErr = errors.New("copy write rejected")
+	credentials.setErrKey = oldKey
+	err = svc.CopyWorkspaceConnectionToWorkspace(t.Context(), "source", "ws-1")
+	require.ErrorContains(t, err, "copy write rejected")
+	stored, err := svc.store.GetWorkspaceConnection(t.Context(), "ws-1")
+	require.NoError(t, err)
+	require.Nil(t, stored, "failed copy must not publish authority over the obsolete protected token")
+	retained, err = credentials.Reveal(t.Context(), oldKey)
+	require.NoError(t, err)
+	require.Equal(t, "protected-public-token", retained)
 }

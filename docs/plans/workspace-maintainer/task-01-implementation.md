@@ -35,11 +35,11 @@ Keep unrelated workflow permission fixes independent. Preserve existing assignme
 
 Affected paths: `apps/backend/internal/{authz,orgunit,task,secrets,agent,integrations,github,gitlab,jira,linear,sentry,backendapp,settingscatalog}`, and the linked contracts. The browser/UI portion is delivered by Task 02. There are no preceding work-order dependencies.
 
-Run from the repository root. The focused provider suites exercise the native changed service and HTTP boundaries; the core suite covers authorization, repository persistence, and bootstrap integration.
+Run from the repository root. Canonicalizing the existing temporary directory avoids macOS path-alias failures and also works on Linux. The focused provider suites exercise the native changed service and HTTP boundaries; the core suite covers authorization, repository persistence, and bootstrap integration.
 
 ```sh
-(cd apps/backend && TMPDIR=/private/tmp go test -trimpath -tags fts5 ./internal/github ./internal/gitlab ./internal/jira ./internal/linear ./internal/sentry ./internal/agent/mcpconfig)
-(cd apps/backend && TMPDIR=/private/tmp go test -trimpath -tags fts5 -p 2 ./internal/task/service ./internal/task/handlers ./internal/task/repository/sqlite ./internal/backendapp)
+export TMPDIR="$(cd "${TMPDIR:-/tmp}" && pwd -P)"
+(cd apps/backend && go test -trimpath -tags fts5 -p 2 ./internal/agent/mcpconfig ./internal/agent/runtime/lifecycle ./internal/agent/settings/store ./internal/authz ./internal/backendapp ./internal/github ./internal/gitlab ./internal/integrations/secretadapter ./internal/integrations/workspacescope ./internal/jira ./internal/linear ./internal/orgunit ./internal/secrets ./internal/sentry ./internal/settingscatalog ./internal/task/handlers ./internal/task/repository/sqlite ./internal/task/service)
 (cd apps/backend && go run ./cmd/sqlguard ./internal)
 git diff --name-only origin/main...HEAD -- '*.go' | xargs bash scripts/lint-go-changed
 python3 scripts/list-docs.py validate

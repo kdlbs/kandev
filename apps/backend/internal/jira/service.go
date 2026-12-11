@@ -285,18 +285,15 @@ func (s *Service) setConfigForWorkspaceLocked(ctx context.Context, workspaceID s
 	// Preserve cloudId for OAuth — it's resolved during the OAuth flow and
 	// shouldn't be overwritten by a regular config save.
 	if req.AuthMethod == AuthMethodOAuth {
-		existing, err := s.store.GetConfigForWorkspace(ctx, workspaceID)
-		if err != nil {
-			return nil, fmt.Errorf("read existing config: %w", err)
-		}
 		if existing == nil || existing.AuthMethod != AuthMethodOAuth {
 			return nil, fmt.Errorf("%w: connect OAuth before saving OAuth settings", ErrInvalidConfig)
 		}
 		cfg.CloudID = existing.CloudID
 		cfg.TokenExpiresAt = existing.TokenExpiresAt
 	}
-	// A new row must not grant authority over a retained credential before replacement succeeds.
-	if existing == nil {
+	// A new row or method change must not adopt a retained credential after replacement fails.
+	replaceFirst := existing == nil || existing.AuthMethod != req.AuthMethod
+	if replaceFirst {
 		if err := s.storeSuppliedSecret(ctx, workspaceID, req.Secret); err != nil {
 			return nil, err
 		}
@@ -304,7 +301,7 @@ func (s *Service) setConfigForWorkspaceLocked(ctx context.Context, workspaceID s
 	if err := s.store.UpsertConfigForWorkspace(ctx, workspaceID, cfg); err != nil {
 		return nil, fmt.Errorf("upsert jira config: %w", err)
 	}
-	if existing != nil {
+	if !replaceFirst {
 		if err := s.storeSuppliedSecret(ctx, workspaceID, req.Secret); err != nil {
 			return nil, err
 		}
@@ -731,6 +728,13 @@ func (s *Service) revealSecret(ctx context.Context, workspaceID string) (string,
 	}
 	if !s.legacySecretAppliesTo(workspaceID) {
 		return "", err
+	}
+	cfg, configErr := s.store.GetConfigForWorkspace(ctx, workspaceID)
+	if configErr != nil {
+		return "", configErr
+	}
+	if cfg == nil || cfg.TeamManaged {
+		return "", errors.Join(err, ErrNotConfigured)
 	}
 	legacy, legacyErr := s.secrets.Reveal(ctx, SecretKey)
 	if legacyErr == nil && legacy != "" {

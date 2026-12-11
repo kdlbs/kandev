@@ -152,6 +152,7 @@ type replacementFailureStore struct {
 	SecretStore
 	failKey       string
 	failDeleteKey string
+	failRevealKey string
 }
 
 func (s *replacementFailureStore) Set(ctx context.Context, id, name, value string) error {
@@ -159,6 +160,13 @@ func (s *replacementFailureStore) Set(ctx context.Context, id, name, value strin
 		return errors.New("credential write rejected")
 	}
 	return s.SecretStore.Set(ctx, id, name, value)
+}
+
+func (s *replacementFailureStore) Reveal(ctx context.Context, id string) (string, error) {
+	if id == s.failRevealKey {
+		return "", errors.New("workspace key unavailable")
+	}
+	return s.SecretStore.Reveal(ctx, id)
 }
 
 func TestFailedCredentialReplacementDoesNotGrantTeamAuthority(t *testing.T) {
@@ -225,6 +233,13 @@ func TestLegacyCleanupFailureCannotGrantRecreatedTeamAuthority(t *testing.T) {
 	value, err := f.secrets.Reveal(t.Context(), SecretKeyForWorkspace("default"))
 	require.NoError(t, err)
 	require.Equal(t, "own-replacement", value)
+	credentials.failRevealKey = SecretKeyForWorkspace("default")
+	_, err = f.svc.CopyConfigToWorkspace(t.Context(), "default", "copy-target")
+	require.Error(t, err, "a recreated team connection must not copy the protected legacy token")
+	target, err := migrated.GetConfigForWorkspace(t.Context(), "copy-target")
+	require.NoError(t, err)
+	require.Nil(t, target)
+
 }
 
 func TestOAuthRefreshConfigReadFailureIsServerError(t *testing.T) {
@@ -238,4 +253,26 @@ func TestOAuthRefreshConfigReadFailureIsServerError(t *testing.T) {
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/refresh?workspace_id=default", nil))
 	require.Equal(t, http.StatusInternalServerError, response.Code, response.Body.String())
+}
+
+func TestFailedOAuthMethodReplacementRetainsOAuthAuthority(t *testing.T) {
+	f := newSvcFixture(t)
+	key := SecretKeyForWorkspace("default")
+	require.NoError(t, f.secrets.Set(t.Context(), key, "retained basic token", "central-token"))
+	require.NoError(t, f.store.UpsertConfigForWorkspace(t.Context(), "default", &JiraConfig{SiteURL: "https://jira.example", AuthMethod: AuthMethodOAuth, TeamManaged: true, CloudID: "cloud"}))
+	f.svc.secrets = &replacementFailureStore{SecretStore: f.secrets, failKey: key}
+	f.svc.SetWorkspaceDecisionAuthorizer(func(context.Context, string) (authz.Decision, error) {
+		return authz.Decision{Scopes: authz.WorkspaceScopes(authz.WorkspaceRoleMaintainer)}, nil
+	})
+	request := &SetConfigRequest{SiteURL: "https://jira.example", Email: "alice@example.com", AuthMethod: AuthMethodAPIToken, InstanceType: InstanceTypeCloud, Secret: "replacement"}
+	_, err := f.svc.SetConfigForWorkspace(t.Context(), "default", request)
+	require.ErrorContains(t, err, "credential write rejected")
+	row, err := f.store.GetConfigForWorkspace(t.Context(), "default")
+	require.NoError(t, err)
+	require.Equal(t, AuthMethodOAuth, row.AuthMethod)
+	request.Secret = ""
+	result, err := f.svc.TestConnectionForWorkspace(t.Context(), "default", request)
+	require.NoError(t, err)
+	require.False(t, result.OK)
+	require.Zero(t, f.factoryHit.Load())
 }

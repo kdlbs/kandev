@@ -68,7 +68,7 @@ node scripts/validate-public-docs.mjs
 The browser commands below run from `apps/web` on the combined backend/UI tree, after a fresh managed build. The original unchanged combined source passed 175 component tests across 21 suites and authenticated browser journeys with:
 
 ```sh
-CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --no-build --shards 1 --project auth tests/auth/workspace-maintainer.spec.ts
+CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --shards 1 --project auth tests/auth/workspace-maintainer.spec.ts
 CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --no-build --shards 1 --project mobile-chrome tests/auth/mobile-workspace-maintainer.spec.ts
 ```
 

@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"errors"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 
 	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/task/models"
@@ -49,6 +51,9 @@ func (s *Service) deleteRepositoryWithCredentialAuthority(ctx context.Context, r
 		return ErrForbidden
 	}
 	deleted, err := deleter.DeleteRepositoryIfUnbound(ctx, repository.ID)
+	if errors.Is(err, repoerrors.ErrRepositoryActiveTaskSessions) {
+		return ErrActiveTaskSessions
+	}
 	if err != nil {
 		return err
 	}
@@ -66,5 +71,9 @@ func (s *Service) pruneRepositoryWithCredentialAuthority(ctx context.Context, re
 	if !ok {
 		return false, nil
 	}
-	return deleter.DeleteRepositoryIfUnbound(ctx, repository.ID)
+	pruned, err := deleter.DeleteRepositoryIfUnbound(ctx, repository.ID)
+	if errors.Is(err, repoerrors.ErrRepositoryActiveTaskSessions) {
+		return false, nil
+	}
+	return pruned, err
 }

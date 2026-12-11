@@ -86,6 +86,7 @@ type replacementFailureStore struct {
 	SecretStore
 	failKey       string
 	failDeleteKey string
+	failRevealKey string
 }
 
 func (s *replacementFailureStore) Set(ctx context.Context, id, name, value string) error {
@@ -93,6 +94,13 @@ func (s *replacementFailureStore) Set(ctx context.Context, id, name, value strin
 		return errors.New("credential write rejected")
 	}
 	return s.SecretStore.Set(ctx, id, name, value)
+}
+
+func (s *replacementFailureStore) Reveal(ctx context.Context, id string) (string, error) {
+	if id == s.failRevealKey {
+		return "", errors.New("workspace key unavailable")
+	}
+	return s.SecretStore.Reveal(ctx, id)
 }
 
 func TestFailedCredentialReplacementDoesNotGrantTeamAuthority(t *testing.T) {
@@ -159,4 +167,11 @@ func TestLegacyCleanupFailureCannotGrantRecreatedTeamAuthority(t *testing.T) {
 	value, err := f.secrets.Reveal(t.Context(), SecretKeyForWorkspace("default"))
 	require.NoError(t, err)
 	require.Equal(t, "own-replacement", value)
+	credentials.failRevealKey = SecretKeyForWorkspace("default")
+	_, err = f.svc.CopyConfigToWorkspace(t.Context(), "default", "copy-target")
+	require.Error(t, err, "a recreated team connection must not copy the protected legacy token")
+	target, err := migrated.GetConfigForWorkspace(t.Context(), "copy-target")
+	require.NoError(t, err)
+	require.Nil(t, target)
+
 }

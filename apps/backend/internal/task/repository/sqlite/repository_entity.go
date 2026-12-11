@@ -453,6 +453,11 @@ func (r *Repository) deleteIdleRepository(ctx context.Context, id string, requir
 	if err != nil {
 		return false, err
 	}
+	// With the unbound row locked and assignments checked, the session predicate
+	// is the only remaining reason an existing row was not deleted.
+	if requireUnbound && rows == 0 {
+		return false, repoerrors.ErrRepositoryActiveTaskSessions
+	}
 	if rows > 0 {
 		if err := r.pruneRepositoryDependents(ctx, tx, id); err != nil {
 			return false, err

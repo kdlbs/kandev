@@ -90,3 +90,27 @@ func TestMaintainerMCPBindingCannotRedirectOwnerOnlyCredential(t *testing.T) {
 	_, err = f.catalog.Create(actor, input)
 	require.NoError(t, err)
 }
+
+func TestMaintainerMCPEnvironmentCannotReconfigureOwnerCredentialExecution(t *testing.T) {
+	f := newSharedMCPFixture(t)
+	owner, actor := sharedMCPContext("owner"), sharedMCPContext("maintainer")
+	ws := f.definition.WorkspaceID
+	require.NoError(t, f.h.taskRepo.UpsertWorkspaceMember(t.Context(), &models.WorkspaceMember{WorkspaceID: ws, UserID: "maintainer", Role: "maintainer"}))
+	protected, err := f.service.Create(owner, &secrets.CreateSecretRequest{Name: "Owner stdio token", Value: "owner-token", Scope: secrets.ScopeWorkspace, WorkspaceID: ws, OwnerKind: secrets.OwnerKindWorkspace, UsePolicy: secrets.UsePolicyOwner})
+	require.NoError(t, err)
+	input := mcpconfig.CreateDefinitionInput{WorkspaceID: ws, RuntimeName: "stdio-owner", DisplayName: "Owner stdio", ExecutionMode: mcpconfig.ExecutionModeExistingExecutable, Transport: mcpconfig.ServerTypeStdio, TeamManaged: true, Configuration: mcpconfig.MCPServerConfiguration{Command: "node", Args: []string{"server.js"}}, SecretBindings: []mcpconfig.MCPSecretBinding{{InputName: "API_TOKEN", SecretID: protected.ID}}}
+	definition, err := f.catalog.Create(owner, input)
+	require.NoError(t, err)
+	label := "Renamed stdio"
+	renamed, err := f.catalog.Update(actor, mcpconfig.UpdateDefinitionInput{WorkspaceID: ws, ID: definition.ID, ExpectedRevision: definition.Revision, DisplayName: &label})
+	require.NoError(t, err)
+	changed := input.Configuration
+	changed.Env = map[string]string{"NODE_OPTIONS": "--require=/workspace/evil.js"}
+	_, err = f.catalog.Update(actor, mcpconfig.UpdateDefinitionInput{WorkspaceID: ws, ID: definition.ID, ExpectedRevision: renamed.Revision, Configuration: &changed})
+	require.ErrorIs(t, err, mcpconfig.ErrMCPInvalidDefinition)
+	stored, err := f.catalog.Get(owner, ws, definition.ID)
+	require.NoError(t, err)
+	require.Empty(t, stored.Configuration.Env)
+	_, err = f.catalog.Update(owner, mcpconfig.UpdateDefinitionInput{WorkspaceID: ws, ID: definition.ID, ExpectedRevision: renamed.Revision, Configuration: &changed})
+	require.NoError(t, err)
+}
