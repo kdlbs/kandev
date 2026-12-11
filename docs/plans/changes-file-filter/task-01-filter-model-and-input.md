@@ -160,6 +160,13 @@ Status: complete.
 - Added `closeSearch`, `changesFilterNoMatches`, and
   `changesFilterCommitNoMatches` to every locale, including `pseudo`.
 
-Verification: the six focused Vitest suites pass (53 tests), and
+Review remediation: the filter now preserves working-tree disclosure state
+through the no-match state, keeps complete per-repository counts for
+working-tree and PR sections, offers search for provider-only history, keeps a
+focusable search trigger after live updates empty the panel, and exposes
+no-match results through polite live regions. The E2E specs restore persisted
+layout settings and verify a seeded nonmatching file.
+
+Verification: the six focused Vitest suites pass (58 tests), and
 `pnpm run lint`, `pnpm run lint:i18n`, and `pnpm run typecheck` pass in
 `apps/web`.
