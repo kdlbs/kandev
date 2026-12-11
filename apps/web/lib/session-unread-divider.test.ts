@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { sessionId as toSessionId, taskId as toTaskId, type Message } from "@/lib/types/http";
 import type { RenderItem } from "@/hooks/use-processed-messages";
 import { copilotManagedPluginsWarningMessageId } from "@/lib/copilot-managed-plugins-warning";
+import { sessionNoticeMessageId } from "@/lib/session-notices";
 import {
   dividerCursorForRenderedItems,
   findUnreadDividerItemId,
@@ -81,9 +82,12 @@ describe("findUnreadDividerItemId", () => {
     expect(findUnreadDividerItemId(items, "m1")).toBe("m2");
   });
 
-  it("ignores the local Copilot managed-plugin warning row and still marks the next reply", () => {
-    const warning = messageItem(makeMessage(copilotManagedPluginsWarningMessageId("s1")));
-    const items = [messageItem(makeMessage("m1")), warning, messageItem(makeMessage("m2"))];
+  it.each([
+    copilotManagedPluginsWarningMessageId("s1"),
+    sessionNoticeMessageId("s1", "receipt:stream:1"),
+  ])("skips notice %s when locating the next unread message", (noticeId) => {
+    const notice = messageItem(makeMessage(noticeId));
+    const items = [messageItem(makeMessage("m1")), notice, messageItem(makeMessage("m2"))];
     expect(findUnreadDividerItemId(items, "m1")).toBe("m2");
   });
 

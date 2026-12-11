@@ -3251,6 +3251,7 @@
   "copilotInterruptionTool": "工具呼叫已中斷。重試前請檢查其影響。",
   "copilotInterruptionDetails": "詳細資訊",
   "copilotManagedPluginsWarning": "Copilot 無法重新整理組織的外掛程式。將繼續使用目前設定。",
+  "copilotSkillBudgetWarningLabel": "Copilot 技能提示詞預算警告",
   "copilotInterruptionHideDetails": "隱藏詳細資訊",
   "contextCompactionActive": "正在壓縮上下文",
   "contextCompactionUnconfirmed": "壓縮狀態未確認",

@@ -66,7 +66,7 @@ func TestCopilotManagedPluginsWarningRetentionRequiresSessionMarker(t *testing.T
 				t.Fatalf("project missing-marker warning = %+v, %v", projection, err)
 			}
 			if _, err := repo.db.ExecContext(ctx, repo.db.Rebind(`
-				UPDATE task_sessions SET copilot_managed_plugins_warning_at = NULL WHERE id = ?`),
+				DELETE FROM task_session_notices WHERE session_id = ?`),
 				"warning-missing-session"); err != nil {
 				t.Fatalf("clear missing marker: %v", err)
 			}

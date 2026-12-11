@@ -1,7 +1,7 @@
 ---
 id: "04-provider-notices"
 title: "Show provider notices"
-status: blocked
+status: cancelled
 wave: 3
 depends_on:
   - "03-compaction-entries"
@@ -27,6 +27,11 @@ system_design:
 ## Summary
 
 Advertise `session.notices` and show each notice as a status row that never changes session state.
+
+The [provider session notice plan](../provider-session-notices/plan.md)
+supersedes this work order. Its first work order designs a session-owned
+projection that commits the notice and cursor together. The second enables
+the standard ACP capability.
 
 ## In scope
 

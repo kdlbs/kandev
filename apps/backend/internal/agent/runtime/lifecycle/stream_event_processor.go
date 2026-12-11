@@ -297,6 +297,14 @@ func (sm *StreamManager) processPreparedAgentEvent(
 		}
 		return nil
 	}
+	if streams.IsSessionNoticeEvent(prepared.event.Type) {
+		if projector, ok := delivery.(sessionNoticeProjector); ok && prepared.durableEvent != nil {
+			return sm.processSessionNotice(ctx, execution, client, projector, prepared)
+		}
+		if prepared.event.Type == streams.EventTypeSessionNotice {
+			return fmt.Errorf("session notice requires durable projection: %w", ErrDeliveryRecoveryBlocked)
+		}
+	}
 	event, canonicalProjected, notify, err := sm.projectCanonicalAgentEvent(
 		ctx, execution, prepared.event, prepared.durableEvent, delivery, client,
 		!prepared.skipAcknowledgement,

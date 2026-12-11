@@ -827,15 +827,17 @@ func (m *mockRepository) UpdateTaskSessionRuntimeConfigIfCurrentRoute(
 	_ context.Context,
 	sessionID string,
 	owner models.SessionRuntimeConfigOwner,
-	expectedUpdatedAt time.Time,
-	metadata map[string]interface{},
+	update func(map[string]interface{}),
 ) (bool, error) {
 	session := m.sessions[sessionID]
 	if session == nil || session.ExecutionProfileID != owner.ExecutionProfileID ||
-		session.RouteGeneration != owner.RouteGeneration || !session.UpdatedAt.Equal(expectedUpdatedAt) {
+		session.RouteGeneration != owner.RouteGeneration {
 		return false, nil
 	}
-	session.Metadata = metadata
+	if session.Metadata == nil {
+		session.Metadata = make(map[string]interface{})
+	}
+	update(session.Metadata)
 	session.UpdatedAt = time.Now().UTC()
 	return true, nil
 }

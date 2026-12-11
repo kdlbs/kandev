@@ -18,6 +18,9 @@ const (
 	copilotNativeTypeCompactionStart    = "session.compaction_start"
 	copilotNativeTypeCompactionComplete = "session.compaction_complete"
 	copilotNativeTypeUsage              = "session.usage_info"
+	copilotNativeTypeWarning            = "session.warning"
+
+	copilotWarningTypeSkillBudget = streams.SessionNoticeSkillBudget
 
 	// copilotNativeMaxPayloadBytes bounds one decoded vendor notification before
 	// normalization. Copilot itself caps event data at 32 KiB; the extra room
@@ -44,6 +47,7 @@ type decodedCopilotNativeEvent struct {
 	Malformed   bool
 	DataOmitted bool
 	Data        json.RawMessage
+	notice      *AgentEvent
 }
 
 // copilotCapabilityMetaKey is the vendor capability namespace Copilot reads to
@@ -94,7 +98,8 @@ func copilotEnvelopeString(raw json.RawMessage) string {
 
 func knownCopilotNativeType(eventType string) bool {
 	switch eventType {
-	case copilotNativeTypeCompactionStart, copilotNativeTypeCompactionComplete, copilotNativeTypeUsage:
+	case copilotNativeTypeCompactionStart, copilotNativeTypeCompactionComplete, copilotNativeTypeUsage,
+		copilotNativeTypeWarning:
 		return true
 	default:
 		return false
