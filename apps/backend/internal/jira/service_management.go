@@ -3,6 +3,8 @@ package jira
 import (
 	"context"
 	"fmt"
+	"time"
+
 	"github.com/jmoiron/sqlx"
 	"github.com/kandev/kandev/internal/authz"
 )
@@ -57,7 +59,7 @@ type workspaceCredentialCommitter interface {
 
 // persistConfigWithSecret commits a supplied token and its configuration
 // together. The caller holds oauthCommitMu through persistence/cache changes.
-func (s *Service) persistConfigWithSecret(ctx context.Context, workspaceID string, next *JiraConfig, value string) error {
+func (s *Service) persistConfigWithSecret(ctx context.Context, workspaceID string, next *JiraConfig, value string, resetHealth bool) error {
 	if value == "" || s.secrets == nil {
 		return s.store.UpsertConfigForWorkspace(ctx, workspaceID, next)
 	}
@@ -68,6 +70,9 @@ func (s *Service) persistConfigWithSecret(ctx context.Context, workspaceID strin
 	return atomic.CommitWorkspaceIntegrationCredential(ctx, s.store.db, SecretKeyForWorkspace(workspaceID), "Jira token", value, func(tx *sqlx.Tx) error {
 		if err := s.store.upsertConfigForWorkspace(ctx, tx, workspaceID, next); err != nil {
 			return fmt.Errorf("upsert jira config: %w", err)
+		}
+		if resetHealth {
+			return s.store.updateAuthHealthForWorkspace(ctx, tx, workspaceID, false, "", time.Now().UTC())
 		}
 		return nil
 	})

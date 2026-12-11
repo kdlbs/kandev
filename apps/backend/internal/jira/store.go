@@ -541,11 +541,15 @@ func (s *Store) UpdateAuthHealth(ctx context.Context, ok bool, errMsg string, ch
 // UpdateAuthHealthForWorkspace records the result of a credential probe for a
 // single workspace config row.
 func (s *Store) UpdateAuthHealthForWorkspace(ctx context.Context, workspaceID string, ok bool, errMsg string, checkedAt time.Time) error {
+	return s.updateAuthHealthForWorkspace(ctx, s.db, workspaceID, ok, errMsg, checkedAt)
+}
+
+func (s *Store) updateAuthHealthForWorkspace(ctx context.Context, exec sqlx.ExtContext, workspaceID string, ok bool, errMsg string, checkedAt time.Time) error {
 	workspaceID, err := s.resolveWorkspaceID(workspaceID)
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, s.db.Rebind(`
+	_, err = exec.ExecContext(ctx, s.db.Rebind(`
 		UPDATE jira_configs
 		SET last_checked_at = ?, last_ok = CASE WHEN ? THEN 1 ELSE 0 END, last_error = ?
 		WHERE workspace_id = ?`),

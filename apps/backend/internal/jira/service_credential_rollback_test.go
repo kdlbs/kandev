@@ -54,6 +54,7 @@ type nativeCredentialFixture struct {
 	service     *Service
 	store       *Store
 	credentials *secretadapter.Adapter
+	encrypted   secrets.SecretStore
 	probed      chan struct{}
 }
 
@@ -83,7 +84,7 @@ func newNativeCredentialFixture(t *testing.T, engine string) nativeCredentialFix
 	})
 	probed := make(chan struct{}, 4)
 	service.SetProbeHook(func() { probed <- struct{}{} })
-	return nativeCredentialFixture{service, store, credentials, probed}
+	return nativeCredentialFixture{service: service, store: store, credentials: credentials, encrypted: encrypted, probed: probed}
 }
 
 func rejectNativeCredentialMetadata(t *testing.T, database *sqlx.DB) {
@@ -307,6 +308,70 @@ func TestAtomicCredentialWriteFailurePreservesConfig(t *testing.T) {
 			token, err := f.credentials.Reveal(ctx, key)
 			require.NoError(t, err)
 			require.Equal(t, "previous-token", token)
+		})
+	}
+}
+
+type nonAtomicEncryptedStore struct{ secrets.SecretStore }
+
+func TestCopyRejectsUnsupportedCredentialsWithoutResettingHealth(t *testing.T) {
+	for _, wrapped := range []bool{false, true} {
+		t.Run(fmt.Sprintf("adapter=%t", wrapped), func(t *testing.T) {
+			f := newNativeCredentialFixture(t, "sqlite")
+			seedNativeCopyPair(t, f)
+			if wrapped {
+				f.service.secrets = secretadapter.New(&nonAtomicEncryptedStore{f.encrypted})
+			} else {
+				f.service.secrets = &nonAtomicCredentialStore{f.credentials}
+			}
+			_, err := f.store.db.Exec(`CREATE TRIGGER reject_early_health BEFORE UPDATE OF last_ok ON jira_configs BEGIN SELECT RAISE(ABORT,'health changed before credential rejection'); END`)
+			require.NoError(t, err)
+			_, err = f.service.CopyConfigToWorkspace(t.Context(), "source", "default")
+			require.ErrorContains(t, err, "atomic workspace integration credential storage is unavailable")
+			assertNativeCopyTargetUnchanged(t, f)
+		})
+	}
+}
+
+func seedNativeCopyPair(t *testing.T, f nativeCredentialFixture) {
+	t.Helper()
+	for _, pair := range []struct{ workspace, site, token string }{{"source", "https://new.example", "source-token"}, {"default", "https://old.example", "target-token"}} {
+		require.NoError(t, f.store.UpsertConfigForWorkspace(t.Context(), pair.workspace, &JiraConfig{TeamManaged: true, SiteURL: pair.site, AuthMethod: AuthMethodPAT, InstanceType: InstanceTypeServer}))
+		require.NoError(t, f.credentials.Set(t.Context(), SecretKeyForWorkspace(pair.workspace), "Jira token", pair.token))
+	}
+	require.NoError(t, f.store.UpdateAuthHealthForWorkspace(t.Context(), "default", true, "", time.Now().UTC()))
+}
+
+func assertNativeCopyTargetUnchanged(t *testing.T, f nativeCredentialFixture) {
+	t.Helper()
+	cfg, err := f.store.GetConfigForWorkspace(t.Context(), "default")
+	require.NoError(t, err)
+	require.Equal(t, "https://old.example", cfg.SiteURL)
+	require.True(t, cfg.LastOk)
+	token, err := f.credentials.Reveal(t.Context(), SecretKeyForWorkspace("default"))
+	require.NoError(t, err)
+	require.Equal(t, "target-token", token)
+}
+
+func TestAtomicCopyKeepsTargetHealthUntilCommit(t *testing.T) {
+	for _, engine := range []string{"sqlite", "postgres"} {
+		t.Run(engine, func(t *testing.T) {
+			f := newNativeCredentialFixture(t, engine)
+			seedNativeCopyPair(t, f)
+			rejectNativeCredentialMetadata(t, f.store.db)
+			_, err := f.service.CopyConfigToWorkspace(t.Context(), "source", "default")
+			require.ErrorContains(t, err, "config write rejected")
+			assertNativeCopyTargetUnchanged(t, f)
+			_, err = f.store.db.Exec(`DROP TRIGGER reject_config_change` + map[bool]string{true: " ON jira_configs", false: ""}[engine == "postgres"])
+			require.NoError(t, err)
+			cfg, err := f.service.CopyConfigToWorkspace(t.Context(), "source", "default")
+			require.NoError(t, err)
+			require.Equal(t, "https://new.example", cfg.SiteURL)
+			require.False(t, cfg.LastOk, "successful copy returns pending health before its probe")
+			token, err := f.credentials.Reveal(t.Context(), SecretKeyForWorkspace("default"))
+			require.NoError(t, err)
+			require.Equal(t, "source-token", token)
+			waitForNativeCredentialProbe(t, f)
 		})
 	}
 }

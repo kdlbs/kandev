@@ -251,10 +251,10 @@ func (s *Service) SetConfig(ctx context.Context, req *SetConfigRequest) (*JiraCo
 func (s *Service) SetConfigForWorkspace(ctx context.Context, workspaceID string, req *SetConfigRequest) (*JiraConfig, error) {
 	s.oauthCommitMu.Lock()
 	defer s.oauthCommitMu.Unlock()
-	return s.setConfigForWorkspaceLocked(ctx, workspaceID, req)
+	return s.setConfigForWorkspaceLocked(ctx, workspaceID, req, false)
 }
 
-func (s *Service) setConfigForWorkspaceLocked(ctx context.Context, workspaceID string, req *SetConfigRequest) (*JiraConfig, error) {
+func (s *Service) setConfigForWorkspaceLocked(ctx context.Context, workspaceID string, req *SetConfigRequest, resetHealth bool) (*JiraConfig, error) {
 	workspaceID, err := s.resolveWorkspaceID(ctx, workspaceID)
 	if err != nil {
 		return nil, err
@@ -291,7 +291,7 @@ func (s *Service) setConfigForWorkspaceLocked(ctx context.Context, workspaceID s
 		cfg.CloudID = existing.CloudID
 		cfg.TokenExpiresAt = existing.TokenExpiresAt
 	}
-	if err := s.persistConfigWithSecret(ctx, workspaceID, cfg, req.Secret); err != nil {
+	if err := s.persistConfigWithSecret(ctx, workspaceID, cfg, req.Secret, resetHealth); err != nil {
 		return nil, err
 	}
 	// OAuth: client_id is stored in the config row (UpsertConfigForWorkspace
