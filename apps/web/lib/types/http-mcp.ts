@@ -38,15 +38,12 @@ export type MCPServerDefinition = {
   source: MCPDefinitionSource;
   source_identity?: string;
   revision: number;
-  team_managed?: boolean;
-  can_manage?: boolean;
   selection_impact?: MCPSelectionImpact;
   created_at: string;
   updated_at: string;
 };
 
 export type MCPDefinitionInput = {
-  team_managed?: boolean;
   runtime_name: string;
   display_name: string;
   description?: string;

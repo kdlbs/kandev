@@ -1,7 +1,4 @@
 "use client";
-import { canManageOrCreateResource } from "@/lib/auth/workspace-resource-management";
-import { useWorkspaceResourceManagement } from "@/hooks/domains/workspace/use-workspace-resource-management";
-import { ConfigurationManagementNotice } from "@/components/settings/configuration-management-notice";
 
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -435,8 +432,6 @@ function GitLabConnectionCard(props: ConnectionCardProps) {
     setAuthMethodDirty,
     reload,
   } = props;
-  const access = useWorkspaceResourceManagement(workspaceId);
-  const canManage = !loading && canManageOrCreateResource(access, status);
   return (
     <SettingsSection
       discoveryTargetId={INTEGRATION_SETTINGS_TARGETS.gitlab}
@@ -458,45 +453,40 @@ function GitLabConnectionCard(props: ConnectionCardProps) {
         </div>
       }
     >
-      {status && status.auth_method !== "none" && (
-        <ConfigurationManagementNotice teamManaged={status.team_managed} />
-      )}
-      <fieldset disabled={!canManage} className="min-w-0">
-        <SettingsCard isDirty={authMethodDirty}>
-          <CardContent className="space-y-4 py-4">
-            <ConnectionErrorAlert status={status} />
-            <ConnectionStatusRow status={status} />
-            <Separator />
-            <div className="space-y-2">
-              <p className="text-xs text-muted-foreground">
-                {t("gitlab:gitlabHostUrlOverrideForSelf", { host: DEFAULT_HOST_NAME })}
-              </p>
-              <HostForm
-                host={hostDraft}
-                baseline={status?.host ?? DEFAULT_HOST}
-                onHostChange={setHostDraft}
-              />
-            </div>
-            <Separator />
-            <GitLabCredentialsForm
-              initial={editableAuthMethod(status)}
-              initialHost={status?.host ?? DEFAULT_HOST}
+      <SettingsCard isDirty={authMethodDirty}>
+        <CardContent className="space-y-4 py-4">
+          <ConnectionErrorAlert status={status} />
+          <ConnectionStatusRow status={status} />
+          <Separator />
+          <div className="space-y-2">
+            <p className="text-xs text-muted-foreground">
+              {t("gitlab:gitlabHostUrlOverrideForSelf", { host: DEFAULT_HOST_NAME })}
+            </p>
+            <HostForm
               host={hostDraft}
-              workspaceId={workspaceId}
-              hasToken={Boolean(status?.token_configured)}
-              onChange={setAuthMethodDraft}
-              onSaved={() => void reload()}
-              onDirtyChange={setAuthMethodDirty}
+              baseline={status?.host ?? DEFAULT_HOST}
               onHostChange={setHostDraft}
             />
-            {authMethodDraft === "pat" && status?.token_configured ? (
-              <div className="flex justify-end">
-                <ClearTokenButton workspaceId={workspaceId} onCleared={() => void reload()} />
-              </div>
-            ) : null}
-          </CardContent>
-        </SettingsCard>
-      </fieldset>
+          </div>
+          <Separator />
+          <GitLabCredentialsForm
+            initial={editableAuthMethod(status)}
+            initialHost={status?.host ?? DEFAULT_HOST}
+            host={hostDraft}
+            workspaceId={workspaceId}
+            hasToken={Boolean(status?.token_configured)}
+            onChange={setAuthMethodDraft}
+            onSaved={() => void reload()}
+            onDirtyChange={setAuthMethodDirty}
+            onHostChange={setHostDraft}
+          />
+          {authMethodDraft === "pat" && status?.token_configured ? (
+            <div className="flex justify-end">
+              <ClearTokenButton workspaceId={workspaceId} onCleared={() => void reload()} />
+            </div>
+          ) : null}
+        </CardContent>
+      </SettingsCard>
     </SettingsSection>
   );
 }

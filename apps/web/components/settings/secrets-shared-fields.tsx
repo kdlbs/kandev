@@ -10,7 +10,6 @@ type SecretsOwnershipFieldsProps = {
   ownerKind: SecretOwnerKind;
   usePolicy: SharedSecretUsePolicy;
   canCreateShared: boolean;
-  canCreatePersonal?: boolean;
   editing: boolean;
   editingShared: boolean;
   disabled?: boolean;
@@ -46,7 +45,6 @@ export function SecretsOwnershipFields({
   ownerKind,
   usePolicy,
   canCreateShared,
-  canCreatePersonal = true,
   editing,
   editingShared,
   disabled,
@@ -69,13 +67,11 @@ export function SecretsOwnershipFields({
             orientation="horizontal"
             data-testid="secret-ownership"
           >
-            {canCreatePersonal && (
-              <SecretChoice
-                id="secret-owner-user"
-                value="user"
-                label={t("settings:secretOwnerPersonal")}
-              />
-            )}
+            <SecretChoice
+              id="secret-owner-user"
+              value="user"
+              label={t("settings:secretOwnerPersonal")}
+            />
             <SecretChoice
               id="secret-owner-workspace"
               value="workspace"

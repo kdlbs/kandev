@@ -1,4 +1,3 @@
-import { StateProvider } from "@/components/state-provider";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LinearConfig } from "@/lib/types/linear";
@@ -54,11 +53,9 @@ const config: LinearConfig = {
 
 function renderSection() {
   return render(
-    <StateProvider>
-      <SettingsSaveProvider>
-        <LinearConnectionSection workspaceId="workspace-a" />
-      </SettingsSaveProvider>
-    </StateProvider>,
+    <SettingsSaveProvider>
+      <LinearConnectionSection workspaceId="workspace-a" />
+    </SettingsSaveProvider>,
   );
 }
 

@@ -1593,7 +1593,5 @@
   "orgSecretReadOnly": "Ŕēàď ōńĺŷ",
   "orgSecretLoadFailed": "Ćōũĺď ńōţ ĺōàď śēćŕēţ ōƥţĩōńś. Ēxĩśţĩńĝ ŕēƒēŕēńćēś àŕē ƥŕēśēŕvēď.",
   "orgSecretConfirmationTitle": "Ēxƥàńď ćŕēďēńţĩàĺ àććēśś?",
-  "orgSecretConfirmationConfirm": "Ćōńƒĩŕḿ àććēśś",
-  "protectedConfiguration": "[!! Managed by the workspace owner. !!]",
-  "teamManagedConfiguration": "[!! Managed by workspace maintainers. !!]"
+  "orgSecretConfirmationConfirm": "Ćōńƒĩŕḿ àććēśś"
 }

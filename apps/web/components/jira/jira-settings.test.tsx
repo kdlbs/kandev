@@ -1,4 +1,3 @@
-import { StateProvider } from "@/components/state-provider";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { JiraConfig } from "@/lib/types/jira";
@@ -50,31 +49,11 @@ const config: JiraConfig = {
   updatedAt: "2026-07-18T00:00:00Z",
 };
 
-function renderSection(authenticated = false) {
+function renderSection() {
   return render(
-    <StateProvider
-      initialState={
-        authenticated
-          ? {
-              auth: {
-                mode: "enabled",
-                authenticated: true,
-                user: {
-                  id: "maintainer",
-                  email: "maintainer@example.test",
-                  display_name: "Maintainer",
-                  role: "member",
-                  status: "active",
-                },
-              },
-            }
-          : undefined
-      }
-    >
-      <SettingsSaveProvider>
-        <JiraConnectionSection workspaceId="workspace-a" />
-      </SettingsSaveProvider>
-    </StateProvider>,
+    <SettingsSaveProvider>
+      <JiraConnectionSection workspaceId="workspace-a" />
+    </SettingsSaveProvider>,
   );
 }
 
@@ -162,28 +141,4 @@ describe("JiraConnectionSection removal", () => {
     expect(screen.queryByTestId(CONFIRM_POPOVER_TEST_ID)).toBeNull();
     expect(mocks.deleteConfig).not.toHaveBeenCalled();
   });
-});
-
-describe("maintainer connection controls", () => {
-  it.each([false, true])(
-    "uses server can_manage=%s for authenticated configuration edits",
-    async (canManage) => {
-      mocks.getConfig.mockResolvedValue({
-        ...config,
-        team_managed: canManage,
-        can_manage: canManage,
-      });
-      renderSection(true);
-      const remove = await screen.findByTestId(DELETE_BUTTON_TEST_ID);
-      await waitFor(() =>
-        expect((remove.closest("fieldset") as HTMLFieldSetElement).disabled).toBe(!canManage),
-      );
-      expect(
-        screen.getByText(
-          canManage ? "Managed by workspace maintainers." : "Managed by the workspace owner.",
-        ),
-      ).toBeTruthy();
-      expect(mocks.deleteConfig).not.toHaveBeenCalled();
-    },
-  );
 });

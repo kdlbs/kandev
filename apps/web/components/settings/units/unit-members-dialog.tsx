@@ -40,7 +40,7 @@ export function UnitMembersDialog({ unit, busy, onClose, onAdd, onRemove }: Prop
   const { people, nameFor } = useAssignablePeople(undefined, { enabled: Boolean(unit) });
   const [members, setMembers] = useState<UnitMember[]>([]);
   const [userId, setUserId] = useState("");
-  const [role, setRole] = useState<string>("collaborator");
+  const [role, setRole] = useState<string>(ASSIGNABLE_WORKSPACE_ROLES[0]);
 
   useEffect(() => {
     if (!unit) return;
@@ -111,14 +111,7 @@ export function UnitMembersDialog({ unit, busy, onClose, onAdd, onRemove }: Prop
             testId="unit-member-picker"
           />
           <Combobox
-            options={ASSIGNABLE_WORKSPACE_ROLES.map((r) => ({
-              value: r,
-              label: {
-                maintainer: t("workspaces:teamAccess.roleMaintainer"),
-                collaborator: t("workspaces:teamAccess.roleCollaborator"),
-                viewer: t("workspaces:teamAccess.roleViewer"),
-              }[r],
-            }))}
+            options={ASSIGNABLE_WORKSPACE_ROLES.map((r) => ({ value: r, label: r }))}
             value={role}
             onValueChange={setRole}
             showSearch={false}

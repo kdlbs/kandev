@@ -1,6 +1,6 @@
 ---
 created: 2026-12-11
-status: complete
+status: in_progress
 requirements:
   - REQ-AUTH-ROLES-AND-SCOPES-002
 system_design:
@@ -11,7 +11,7 @@ legacy_specs: []
 # Workspace maintainer implementation
 
 Source: https://github.com/kdlbs/kandev/issues/5807
-Baseline: upstream dcdb90ba. Execution authorized by the user on 2026-12-11 after planning; subsequent user authorization includes commit, push, and draft PR publication. Deployment is outside this work package.
+Baseline: upstream dcdb90ba. Execution authorized by the user on 2026-12-11 after planning; subsequent user authorization includes commit, push, and publication of both split PRs as ready for review. Deployment is outside this work package.
 
 ## Outcome and invariants
 
@@ -55,7 +55,7 @@ without a current requirement. Delete/recreate never reuses protected identity.
    OAuth/callback, replacement, disable and delete paths.
 4. UI capabilities and localized controls, docs and authoritative contract updates.
 5. Integrated focused checks, independent correctness/evidence/simplicity review,
-   repairs, then stable-input required checks and authorized draft PR publication.
+   repairs, then stable-input required checks and authorized ready-for-review PR publication.
 
 ## Verification
 
@@ -77,7 +77,7 @@ SQLite fresh/replay and env-gated PostgreSQL, public-doc validators. Record actu
 commands/results and unavailable profiles here. Local checks do not establish
 hosted checks, deployment or live multi-user behavior.
 
-## Execution evidence (2026-12-11)
+## Original combined implementation evidence (2026-12-11)
 
 Implementation and all three independent review assignments are complete. Targeted
 follow-ups closed the reported correctness, evidence, and simplicity findings.
@@ -164,7 +164,8 @@ verification are complete; publication preparation now includes the contribution
 
 ## Work orders
 
-- [Task 01: implement and verify workspace maintainer](task-01-implementation.md) owns the role, native authority boundaries, UI, persistence, and verification for this vertical slice.
+- [Task 01: backend/API authority](task-01-implementation.md) owns roles, native authority boundaries, persistence, integrations, and backend verification in PR #5829.
+- [Task 02: maintainer settings UI](task-02-maintainer-settings.md) owns settings controls, types, localization, browser tests, and public guidance in a dependent PR.
 
 ## ASCII UI preview
 
@@ -210,3 +211,17 @@ CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --no-build --shards 1 --project mobile-c
 Desktop: 1 passed (11.5s). Pixel 5 phone: 1 passed (11.8s). The initial desktop run built native backend/helpers, web, and plugin fixtures; final runs reused those current artifacts without a freshness bypass. Direct maintainer creation, inherited maintainer editing over a lower direct viewer role, persisted authority, protected control/API denial and unchanged state, and phone delete-cancellation behavior pass. Temporarily assigning the direct account collaborator caused the expected missing Add secret control failure; the fixture was restored before both final passes. Scoped E2E Oxlint, Prettier, and full web typecheck pass.
 
 Three fresh captures cover desktop team/protected resources, phone team/protected resources, and phone deletion confirmation. The combined ignored `.pr-assets/manifest.json` resolves all three files. Images were visually inspected for synthetic-only data and compressed with the prescribed PNG tool; screenshot binaries stay off the feature branch and publish on a dedicated public-fork media branch. The repository-native runner and actual authenticated UI/backend request path supply the verification for the dev-04 deviation above.
+
+## Sequential PR plan and execution boundary
+
+CodeRabbit declined the original 181-file diff because its current limit is 150 files. The user authorized splitting the work and requested both PRs ready for review. Native GitHub stacks do not support this cross-fork contribution, so the two PRs target upstream `main` independently and declare their merge order explicitly.
+
+1. Backend/API first: retain `apps/backend/**` plus shared requirement, design, decision, and delivery records in #5829. Restore all UI/public-guide changes to the original base on this branch with an additive commit; retain the original full implementation in Git history. Existing clients remain compatible with additive authority metadata. Backend native authorization, persistence, and delivery regressions remain the acceptance evidence for this layer.
+2. UI second: create a separate branch from upstream `main`, carrying only `apps/web/**`, `docs/public/team-access.md`, and the shared contracts/delivery records its deterministic documentation check requires. This keeps its review diff under 150 files without including backend code. Its role selectors and resource controls depend on the backend/API PR and must merge after it.
+3. Publish both as ready for review, remove issue-closing text from the backend PR, and close #5807 only through the final UI PR. Review the backend API fields and frontend consumers against the same contract. Request CodeRabbit on both smaller diffs and wait for every available AI reviewer before consolidating feedback and planning repairs.
+4. Validate frontend component/static behavior on its branch and backend behavior on its branch. Browser authorization journeys require the combined pair: the UI-only branch still has the old backend until the first PR lands, so its standalone maintainer E2E cannot pass before that dependency is integrated. Preserve this limitation in the UI PR; do not skip assertions or introduce a custom CI runner to hide it. Reconcile the UI branch onto fresh upstream `main` and rerun affected browser checks after the backend lands.
+5. Retain previous passing evidence only for unchanged source. Re-run affected checks after review repairs and use an integration tree containing both branches for browser/API consumer evidence. No merging or deployment is part of this authorization.
+
+This split adds no product behavior, new runtime, dependency, or test framework. A native upstream stack would require repository branch-write access that the current contributor does not have; two explicit dependent PRs preserve reviewability and the accepted permission boundary. Shared contracts appear in both branch diffs so the standalone documentation validators can resolve their references; keep their contents identical while both are open. The UI-independent API layer can land and be validated first; existing UI controls remain unchanged until its follow-up lands.
+
+The backend split leaves all `apps/backend/**` source byte-for-byte equal to the original tested combined commit. Shared contract and delivery metadata validate after the split. Source-only partitioning retains that backend test evidence; later review repairs invalidate only their affected checks.

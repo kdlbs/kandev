@@ -1593,7 +1593,5 @@
   "orgSecretReadOnly": "只读",
   "orgSecretLoadFailed": "无法加载密钥选项。现有引用将会保留。",
   "orgSecretConfirmationTitle": "扩大凭据访问权限？",
-  "orgSecretConfirmationConfirm": "确认访问权限",
-  "protectedConfiguration": "由工作区所有者管理。",
-  "teamManagedConfiguration": "由工作区维护者管理。"
+  "orgSecretConfirmationConfirm": "确认访问权限"
 }

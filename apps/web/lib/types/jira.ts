@@ -14,8 +14,6 @@ export type JiraAuthMethod = "api_token" | "pat" | "session_cookie" | "oauth";
 export type JiraInstanceType = "cloud" | "server";
 
 export interface JiraConfig {
-  team_managed?: boolean;
-  can_manage?: boolean;
   workspaceId?: string;
   siteUrl: string;
   email: string;

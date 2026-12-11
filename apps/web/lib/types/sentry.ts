@@ -8,8 +8,6 @@ export const SENTRY_AUTH_METHOD: SentryAuthMethod = "auth_token";
 export const SENTRY_DEFAULT_URL = "https://sentry.io";
 
 export interface SentryConfig {
-  team_managed?: boolean;
-  can_manage?: boolean;
   // ID is the instance UUID: stable for the life of the instance, used as the
   // secret key, client-cache key, and issue-watch foreign key.
   id: string;

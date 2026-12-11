@@ -1,6 +1,5 @@
 // GitHub integration types
 
-import type { WorkspaceResourceAuthority } from "./workspace-resource-authority";
 import type { GitHubAppRegistration } from "./github-app";
 import type { GitHubPRDiscoveryHealth } from "./github-pr-discovery";
 import type { CheckRun, CheckSummary, WorkflowAttention } from "./github-checks";
@@ -32,7 +31,7 @@ export type GitHubAuthPrincipal = {
   user_id?: string;
 };
 
-export type GitHubAutomationConnection = WorkspaceResourceAuthority & {
+export type GitHubAutomationConnection = {
   workspace_id: string;
   source: GitHubConnectionSource;
   github_host: string;
@@ -78,7 +77,7 @@ export type AuthDiagnostics = {
   exit_code: number;
 };
 
-export type GitHubStatus = WorkspaceResourceAuthority & {
+export type GitHubStatus = {
   workspace_id?: string;
   automation?: GitHubAutomationConnection | null;
   personal?: GitHubPersonalConnection | null;

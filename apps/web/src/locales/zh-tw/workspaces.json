@@ -327,6 +327,5 @@
   "profileSlotUnavailable": "認證資訊不可用",
   "profileSlotUnbound": "未設定",
   "profileSlotChangeLimit": "一次最多儲存 200 項認證資訊更改。請先撤銷部分更改再儲存。",
-  "profileSlotRefreshFailed": "認證資訊已儲存，但無法載入最新檢視。請重新載入以重新整理。",
-  "teamAccess.roleMaintainer": "維護者"
+  "profileSlotRefreshFailed": "認證資訊已儲存，但無法載入最新檢視。請重新載入以重新整理。"
 }

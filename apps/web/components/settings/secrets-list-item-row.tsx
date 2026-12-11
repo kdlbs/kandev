@@ -1,5 +1,4 @@
 "use client";
-import { ConfigurationManagementNotice } from "./configuration-management-notice";
 
 import { useRef, useState, type RefObject } from "react";
 import { Trans, useTranslation } from "react-i18next";
@@ -211,9 +210,6 @@ export function SecretListItemRow({
           deleteAnchorRef={deleteAnchorRef}
         />
       </div>
-      {secret.owner_kind === "workspace" && (
-        <ConfigurationManagementNotice teamManaged={secret.team_managed} />
-      )}
       {revealed && revealedValue !== null && (
         <div className="text-xs font-mono bg-muted/50 rounded px-2 py-1 break-all">
           {revealedValue}

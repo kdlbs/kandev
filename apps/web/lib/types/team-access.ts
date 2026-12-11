@@ -7,10 +7,10 @@
  */
 
 /** The caller's role in one workspace. Empty means unreachable. */
-export type WorkspaceRole = "owner" | "maintainer" | "collaborator" | "viewer" | "";
+export type WorkspaceRole = "owner" | "collaborator" | "viewer" | "";
 
 /** Roles that can be assigned through the member API. Owner comes from transfer. */
-export const ASSIGNABLE_WORKSPACE_ROLES = ["maintainer", "collaborator", "viewer"] as const;
+export const ASSIGNABLE_WORKSPACE_ROLES = ["collaborator", "viewer"] as const;
 export type AssignableWorkspaceRole = (typeof ASSIGNABLE_WORKSPACE_ROLES)[number];
 
 /**
@@ -20,8 +20,6 @@ export type AssignableWorkspaceRole = (typeof ASSIGNABLE_WORKSPACE_ROLES)[number
 export const SCOPE = {
   workspaceRead: "workspace.read",
   workspaceManage: "workspace.manage",
-  workspaceConfigure: "workspace.configure",
-  teamConfigManage: "team.config.manage",
   taskWrite: "task.write",
   sessionPrompt: "session.prompt",
   sessionControl: "session.control",
@@ -65,9 +63,4 @@ export type ListDirectoryUsersResponse = {
  */
 export function hasScope(scopes: readonly string[] | undefined, scope: Scope): boolean {
   return Boolean(scopes?.includes(scope));
-}
-
-/** Authoring remains available to legacy owner payloads as well as maintainers. */
-export function canConfigureWorkspace(scopes: readonly string[] | undefined): boolean {
-  return hasScope(scopes, SCOPE.workspaceConfigure) || hasScope(scopes, SCOPE.workspaceManage);
 }

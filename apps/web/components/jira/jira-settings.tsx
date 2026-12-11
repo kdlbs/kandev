@@ -1,7 +1,4 @@
 "use client";
-import { canManageOrCreateResource } from "@/lib/auth/workspace-resource-management";
-import { useWorkspaceResourceManagement } from "@/hooks/domains/workspace/use-workspace-resource-management";
-import { ConfigurationManagementNotice } from "@/components/settings/configuration-management-notice";
 
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { IconTicket } from "@tabler/icons-react";
@@ -484,8 +481,6 @@ function useJiraSettings(workspaceId: string) {
 export function JiraConnectionSection({ workspaceId }: { workspaceId: string }) {
   const { t } = useTranslation();
   const s = useJiraSettings(workspaceId);
-  const access = useWorkspaceResourceManagement(workspaceId);
-  const canManage = !s.loading && canManageOrCreateResource(access, s.config);
   const baseline = configToForm(s.config);
   const {
     isOAuth,
@@ -500,8 +495,8 @@ export function JiraConnectionSection({ workspaceId }: { workspaceId: string }) 
   useSettingsSaveContributor({
     id: `jira-config:${workspaceId}`,
     revision,
-    isDirty: canManage && dirty,
-    canSave: canManage && !disableSave,
+    isDirty: dirty,
+    canSave: !disableSave,
     invalidReason,
     save: s.handleSave,
     discard: s.discard,
@@ -515,53 +510,50 @@ export function JiraConnectionSection({ workspaceId }: { workspaceId: string }) 
       description={t("jira:connectThisWorkspaceToAtlassianCloud")}
       action={<JiraEnabledControl workspaceId={workspaceId} />}
     >
-      {s.config && <ConfigurationManagementNotice teamManaged={s.config.team_managed} />}
-      <fieldset disabled={!canManage} className="min-w-0">
-        <SettingsCard isDirty={canManage && dirty}>
-          <CardContent className="space-y-4 pt-6">
-            <IntegrationAuthStatusBanner health={s.health} />
-            <InstanceFields
+      <SettingsCard isDirty={dirty}>
+        <CardContent className="space-y-4 pt-6">
+          <IntegrationAuthStatusBanner health={s.health} />
+          <InstanceFields
+            form={s.form}
+            baseline={baseline}
+            loading={s.loading}
+            update={s.update}
+            setForm={s.setForm}
+          />
+          <SiteFields form={s.form} baseline={baseline} loading={s.loading} update={s.update} />
+          <AuthFields form={s.form} baseline={baseline} loading={s.loading} update={s.update} />
+          {isOAuth ? (
+            <OAuthFields
+              form={s.form}
+              loading={s.loading}
+              workspaceId={workspaceId}
+              connected={savedSecretMatchesMode}
+              tokenExpiresAt={s.config?.tokenExpiresAt ?? null}
+              onConnected={() => void s.load()}
+            />
+          ) : (
+            <SecretField
               form={s.form}
               baseline={baseline}
               loading={s.loading}
               update={s.update}
-              setForm={s.setForm}
+              hasSavedSecret={savedSecretMatchesMode}
+              secretExpiresAt={s.config?.secretExpiresAt ?? null}
             />
-            <SiteFields form={s.form} baseline={baseline} loading={s.loading} update={s.update} />
-            <AuthFields form={s.form} baseline={baseline} loading={s.loading} update={s.update} />
-            {isOAuth ? (
-              <OAuthFields
-                form={s.form}
-                loading={s.loading}
-                workspaceId={workspaceId}
-                connected={savedSecretMatchesMode}
-                tokenExpiresAt={s.config?.tokenExpiresAt ?? null}
-                onConnected={() => void s.load()}
-              />
-            ) : (
-              <SecretField
-                form={s.form}
-                baseline={baseline}
-                loading={s.loading}
-                update={s.update}
-                hasSavedSecret={savedSecretMatchesMode}
-                secretExpiresAt={s.config?.secretExpiresAt ?? null}
-              />
-            )}
-            <TestResultAlert result={s.testResult} />
-            <Separator />
-            <JiraActionBar
-              workspaceId={workspaceId}
-              testing={s.testing}
-              loading={s.loading}
-              hasConfig={!!s.config}
-              disableTest={disableTest}
-              onTest={s.handleTest}
-              onDelete={s.handleDelete}
-            />
-          </CardContent>
-        </SettingsCard>
-      </fieldset>
+          )}
+          <TestResultAlert result={s.testResult} />
+          <Separator />
+          <JiraActionBar
+            workspaceId={workspaceId}
+            testing={s.testing}
+            loading={s.loading}
+            hasConfig={!!s.config}
+            disableTest={disableTest}
+            onTest={s.handleTest}
+            onDelete={s.handleDelete}
+          />
+        </CardContent>
+      </SettingsCard>
     </SettingsSection>
   );
 }

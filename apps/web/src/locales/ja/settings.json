@@ -1593,7 +1593,5 @@
   "orgSecretReadOnly": "読み取り専用",
   "orgSecretLoadFailed": "シークレットの候補を読み込めませんでした。既存の参照は保持されます。",
   "orgSecretConfirmationTitle": "認証情報へのアクセスを拡大しますか？",
-  "orgSecretConfirmationConfirm": "アクセスを確認",
-  "protectedConfiguration": "ワークスペースの所有者が管理します。",
-  "teamManagedConfiguration": "ワークスペースのメンテナーが管理します。"
+  "orgSecretConfirmationConfirm": "アクセスを確認"
 }

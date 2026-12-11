@@ -1,8 +1,6 @@
 export type LinearAuthMethod = "api_key";
 
 export interface LinearConfig {
-  team_managed?: boolean;
-  can_manage?: boolean;
   workspaceId?: string;
   authMethod: LinearAuthMethod;
   defaultTeamKey: string;

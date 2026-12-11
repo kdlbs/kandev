@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useWorkspaceResourceManagement } from "./use-workspace-resource-management";
+import { useAppStore } from "@/components/state-provider";
+import { SCOPE, hasScope } from "@/lib/types/team-access";
 import { useToast } from "@/components/toast-provider";
 import { SettingsSaveCancelledError } from "@/components/settings/settings-save-provider";
 import type { MCPDefinitionInput, MCPServerDefinition } from "@/lib/types/http-mcp";
@@ -13,8 +14,11 @@ export function useMCPDefinitionEditor(
   data: ReturnType<typeof useMCPWorkspaceSettings>,
   setView: (view: "configured" | "marketplace") => void,
 ) {
-  const access = useWorkspaceResourceManagement(workspaceId);
-  const canManage = access.canCreate;
+  const authMode = useAppStore((state) => state.auth.mode);
+  const workspace = useAppStore((state) =>
+    state.workspaces.items.find((item) => item.id === workspaceId),
+  );
+  const canManage = authMode === "disabled" || hasScope(workspace?.scopes, SCOPE.secretManage);
   const addDisabled = !canManage || data.registration.uncertain || data.registration.pending;
   const { t } = useTranslation();
   const { toast } = useToast();
@@ -31,8 +35,7 @@ export function useMCPDefinitionEditor(
     setView("configured");
   };
   const saveDefinition = async (payload: MCPDefinitionInput, server?: MCPServerDefinition) => {
-    if (server ? !access.canManage(server) : !canManage)
-      throw new Error(t("settings:mcpReadOnlyDescription"));
+    if (!canManage) throw new Error(t("settings:mcpReadOnlyDescription"));
     if (server) {
       await data.update(server.id, { ...payload, expected_revision: server.revision });
       closeEditor();
@@ -45,7 +48,6 @@ export function useMCPDefinitionEditor(
   };
   return {
     canManage,
-    canManageDefinition: access.canManage,
     addDisabled,
     editor,
     openEditor,

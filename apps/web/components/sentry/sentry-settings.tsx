@@ -1,5 +1,4 @@
 "use client";
-import { useWorkspaceResourceManagement } from "@/hooks/domains/workspace/use-workspace-resource-management";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { IconBrandSentry, IconPlus } from "@tabler/icons-react";
@@ -235,7 +234,6 @@ function useInstanceFormOpening() {
 /** Sentry connection card: title/enable toggle plus the list of configured Sentry instances. */
 export function SentryConnectionSection({ workspaceId }: { workspaceId: string }) {
   const { t } = useTranslation();
-  const access = useWorkspaceResourceManagement(workspaceId);
   const { isFinePointer } = useResponsiveBreakpoint();
   const { instances, loading, reload } = useInstanceList(workspaceId);
   const { mode, formDirty, openForm, closeForm, onDirtyChange } = useInstanceFormOpening();
@@ -299,7 +297,7 @@ export function SentryConnectionSection({ workspaceId }: { workspaceId: string }
               onDirtyChange={onDirtyChange}
             />
           )}
-          {access.canCreate && canAddInstance && (
+          {canAddInstance && (
             <Button
               type="button"
               variant="outline"

@@ -13,8 +13,6 @@ const workspaceId = "workspace-1";
 const defaultHost = "https://gitlab.com";
 const credentialsContributorId = "gitlab-credentials";
 const appState = {
-  auth: { mode: "disabled" },
-  workspaces: { items: [] },
   prompts: { items: [], loaded: true, loading: false },
   gitlabReviewWatches: { items: [] as ReviewWatch[], loaded: false, loading: false },
   gitlabIssueWatches: { items: [], loaded: false, loading: false },

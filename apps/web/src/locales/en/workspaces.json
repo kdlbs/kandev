@@ -266,7 +266,6 @@
   "teamAccess.nowPrivate": "This workspace is now private.",
   "teamAccess.ownershipTransferred": "{{name}} is now the owner.",
   "teamAccess.removeMember": "Remove member",
-  "teamAccess.roleMaintainer": "Maintainer",
   "teamAccess.roleCollaborator": "Collaborator",
   "teamAccess.roleLabel": "Role",
   "teamAccess.roleOwner": "Owner",

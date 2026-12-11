@@ -266,7 +266,6 @@
   "teamAccess.nowPrivate": "此工作区现在为私有。",
   "teamAccess.ownershipTransferred": "{{name}} 现在是所有者。",
   "teamAccess.removeMember": "移除成员",
-  "teamAccess.roleMaintainer": "维护者",
   "teamAccess.roleCollaborator": "协作者",
   "teamAccess.roleLabel": "角色",
   "teamAccess.roleOwner": "所有者",

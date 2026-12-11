@@ -1,7 +1,4 @@
 "use client";
-import { canManageOrCreateResource } from "@/lib/auth/workspace-resource-management";
-import { useWorkspaceResourceManagement } from "@/hooks/domains/workspace/use-workspace-resource-management";
-import { ConfigurationManagementNotice } from "@/components/settings/configuration-management-notice";
 
 import {
   useCallback,
@@ -431,8 +428,6 @@ function useLinearSettings(workspaceId: string) {
 export function LinearConnectionSection({ workspaceId }: { workspaceId: string }) {
   const { t } = useTranslation();
   const s = useLinearSettings(workspaceId);
-  const access = useWorkspaceResourceManagement(workspaceId);
-  const canManage = !s.loading && canManageOrCreateResource(access, s.config);
   const coordinator = useSettingsSaveCoordinator();
   const mutationPending = coordinator.exclusiveBusy || coordinator.status === "saving";
   const baseline = configToForm(s.baselineConfig);
@@ -445,8 +440,8 @@ export function LinearConnectionSection({ workspaceId }: { workspaceId: string }
   useSettingsSaveContributor({
     id: `linear-config:${workspaceId}`,
     revision,
-    isDirty: canManage && dirty,
-    canSave: canManage && !disableSave,
+    isDirty: dirty,
+    canSave: !disableSave,
     invalidReason: missingSecret ? t("linear:anApiKeyIsRequired") : undefined,
     save: s.handleSave,
     discard: s.discard,
@@ -460,42 +455,39 @@ export function LinearConnectionSection({ workspaceId }: { workspaceId: string }
       description={t("linear:linearIntegrationDescription")}
       action={<LinearEnabledControl workspaceId={workspaceId} />}
     >
-      {s.config && <ConfigurationManagementNotice teamManaged={s.config.team_managed} />}
-      <fieldset disabled={!canManage} className="min-w-0">
-        <SettingsCard isDirty={canManage && dirty}>
-          <CardContent className="space-y-4 pt-6">
-            <IntegrationAuthStatusBanner health={s.health} />
-            <SecretField
-              form={s.form}
-              baseline={baseline}
-              loading={s.loading}
-              update={s.update}
-              hasSavedSecret={!!s.config?.hasSecret}
-            />
-            <TeamSelector
-              form={s.form}
-              baseline={baseline}
-              loading={s.loading}
-              update={s.update}
-              hasSavedSecret={!!s.config?.hasSecret}
-              teams={s.teams}
-              loadingTeams={s.loadingTeams}
-            />
-            <TestResultAlert result={s.testResult} />
-            <Separator />
-            <LinearActionBar
-              workspaceId={workspaceId}
-              testing={s.testing}
-              loading={s.loading}
-              mutationPending={mutationPending}
-              hasConfig={!!s.config}
-              disableTest={disableTest}
-              onTest={s.handleTest}
-              onDelete={s.handleDelete}
-            />
-          </CardContent>
-        </SettingsCard>
-      </fieldset>
+      <SettingsCard isDirty={dirty}>
+        <CardContent className="space-y-4 pt-6">
+          <IntegrationAuthStatusBanner health={s.health} />
+          <SecretField
+            form={s.form}
+            baseline={baseline}
+            loading={s.loading}
+            update={s.update}
+            hasSavedSecret={!!s.config?.hasSecret}
+          />
+          <TeamSelector
+            form={s.form}
+            baseline={baseline}
+            loading={s.loading}
+            update={s.update}
+            hasSavedSecret={!!s.config?.hasSecret}
+            teams={s.teams}
+            loadingTeams={s.loadingTeams}
+          />
+          <TestResultAlert result={s.testResult} />
+          <Separator />
+          <LinearActionBar
+            workspaceId={workspaceId}
+            testing={s.testing}
+            loading={s.loading}
+            mutationPending={mutationPending}
+            hasConfig={!!s.config}
+            disableTest={disableTest}
+            onTest={s.handleTest}
+            onDelete={s.handleDelete}
+          />
+        </CardContent>
+      </SettingsCard>
     </SettingsSection>
   );
 }

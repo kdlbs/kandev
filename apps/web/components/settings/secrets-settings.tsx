@@ -9,7 +9,7 @@ import { SettingsGroup } from "@/components/settings/settings-group";
 import { WorkspaceSectionHeader } from "@/components/settings/workspaces/workspace-section-header";
 import { useAppStore } from "@/components/state-provider";
 import type { SecretListItem, SecretScope } from "@/lib/types/http-secrets";
-import { useWorkspaceResourceManagement } from "@/hooks/domains/workspace/use-workspace-resource-management";
+import { SCOPE, hasScope } from "@/lib/types/team-access";
 import { SecretForm, defaultFormState, type SecretFormState } from "./secret-form";
 import { LLMProxyHandlesGroup } from "./llm-proxy-handles-group";
 import { SecretListItemRow } from "./secrets-list-item-row";
@@ -129,15 +129,6 @@ function SecretsListSection({
   );
 }
 
-function startSecretCreation(
-  actions: SecretsSettingsActions,
-  state: SecretsSettingsState,
-  canCreatePersonal: boolean,
-) {
-  actions.startCreate();
-  if (!canCreatePersonal) state.setFormState({ ...defaultFormState, ownerKind: "workspace" });
-}
-
 /** Renders the secrets list, create/edit forms, and delete dialog for the current scope. */
 function SecretsSettingsBody({
   scope,
@@ -155,13 +146,8 @@ function SecretsSettingsBody({
   const { editingId, showCreate, formState, items } = state;
   const { isValid, isBusy } = actions;
   const editingSecret = items.find((secret) => secret.id === editingId);
-  const access = useWorkspaceResourceManagement(workspaceId);
-  const canCreatePersonal = scope !== "workspace" || access.canManage();
   const addAction = canManageSecrets && (
-    <Button
-      onClick={() => startSecretCreation(actions, state, canCreatePersonal)}
-      disabled={isBusy || Boolean(editingId) || showCreate}
-    >
+    <Button onClick={actions.startCreate} disabled={isBusy || Boolean(editingId) || showCreate}>
       {t("settings:addSecret")}
     </Button>
   );
@@ -180,7 +166,6 @@ function SecretsSettingsBody({
           showSubmit={false}
           baselineState={defaultFormState}
           canCreateShared={canCreateShared}
-          canCreatePersonal={canCreatePersonal}
           canCreateOrg={canCreateOrg}
           shareTriggerRef={shareTriggerRef}
           onUsePolicyChange={actions.requestUsePolicyChange}
@@ -333,9 +318,12 @@ export function SecretsSettings({
     auth.user?.status === "active" &&
     auth.user.role === "admin";
   const authMode = useAppStore((s) => s.auth?.mode ?? "disabled");
-  const access = useWorkspaceResourceManagement(workspaceId);
-  const canManageSecrets = scope !== "workspace" || access.canCreate;
-  const canCreateShared = scope === "workspace" && authMode !== "disabled" && access.canCreate;
+  const workspace = workspaceNames.find((item) => item.id === workspaceId);
+  const canManageSecrets = scope !== "workspace" || hasScope(workspace?.scopes, SCOPE.secretManage);
+  const canCreateShared =
+    scope === "workspace" &&
+    authMode !== "disabled" &&
+    hasScope(workspace?.scopes, SCOPE.secretManage);
 
   /** Resolves the display origin token for a secret's source scope. */
   const originTokenFor = (secret: SecretListItem) =>

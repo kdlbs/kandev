@@ -266,7 +266,6 @@
   "teamAccess.nowPrivate": "このワークスペースは非公開になりました。",
   "teamAccess.ownershipTransferred": "{{name}} が所有者になりました。",
   "teamAccess.removeMember": "メンバーを削除",
-  "teamAccess.roleMaintainer": "メンテナー",
   "teamAccess.roleCollaborator": "コラボレーター",
   "teamAccess.roleLabel": "役割",
   "teamAccess.roleOwner": "所有者",

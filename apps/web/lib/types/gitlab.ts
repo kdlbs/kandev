@@ -3,8 +3,6 @@
  * `GET /api/v1/gitlab/status` and shaped by `internal/gitlab.Status`.
  */
 export type GitLabStatus = {
-  team_managed?: boolean;
-  can_manage?: boolean;
   authenticated: boolean;
   username: string;
   auth_method: "glab_cli" | "pat" | "environment" | "none" | "mock";
@@ -27,8 +25,6 @@ export type GitLabStatus = {
 };
 
 export type GitLabConfig = {
-  team_managed?: boolean;
-  can_manage?: boolean;
   workspace_id: string;
   host: string;
   auth_method: "glab_cli" | "pat" | "environment";

@@ -41,7 +41,7 @@ vi.mock("@/hooks/domains/settings/use-secrets", () => ({
 }));
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (state: unknown) => unknown) =>
-    selector({ auth: { mode: "disabled" }, addSecret: mocks.addSecret, workspaces: { items: [] } }),
+    selector({ addSecret: mocks.addSecret, workspaces: { items: [] } }),
 }));
 vi.mock("@/components/toast-provider", () => ({ useToast: () => ({ toast: mocks.toast }) }));
 vi.mock("@/hooks/use-responsive-breakpoint", () => ({

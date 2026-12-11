@@ -1,6 +1,4 @@
 "use client";
-import { useWorkspaceResourceManagement } from "@/hooks/domains/workspace/use-workspace-resource-management";
-import { ConfigurationManagementNotice } from "@/components/settings/configuration-management-notice";
 
 import { useCallback, useState } from "react";
 import {
@@ -237,22 +235,15 @@ function AutomationActions({
   taskAccess: TaskGitCredentialsState;
 }) {
   const { t } = useTranslation();
-  const access = useWorkspaceResourceManagement(workspaceId);
-  const canManage = status.automation ? access.canManage(status.automation) : access.canCreate;
   return (
     <div className="flex flex-wrap gap-2">
       <GitHubPermissionsDialog status={status} />
-      {status.automation && (
-        <ConfigurationManagementNotice teamManaged={status.automation.team_managed} />
-      )}
-      {canManage && (
-        <GitHubConnectionDialog
-          status={status}
-          workspaceId={workspaceId}
-          onSaved={onRefresh}
-          taskAccess={taskAccess}
-        />
-      )}
+      <GitHubConnectionDialog
+        status={status}
+        workspaceId={workspaceId}
+        onSaved={onRefresh}
+        taskAccess={taskAccess}
+      />
       <Button
         variant="outline"
         size="icon"
@@ -264,7 +255,7 @@ function AutomationActions({
       >
         <IconRefresh className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
       </Button>
-      {status.automation && canManage && (
+      {status.automation && (
         <Button
           variant="outline"
           onClick={onDisconnect}
