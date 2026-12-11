@@ -73,8 +73,9 @@ a selected replacement with equal raw counts. Verify budget exhaustion and
 recovery with call counts. Include wrong-head or incomplete counters and
 successive zero-active batches after mixed feedback. A mixed sample observed
 between the two batches must stay inactive when delivered after both. A
-newer mixed sample can restore activity. Reuse the zero-failure progress
-test from the earlier repair.
+newer mixed sample can restore activity. Verify that a timed-out confirmation
+leaves time to apply the batch for the slow PR and its siblings. Reuse the
+zero-failure progress test from the earlier repair.
 
 Extend the adapter and projector fixtures with a same-head mixed sample,
 two distinct PR identities, and a clear event. Include a read after
@@ -143,4 +144,14 @@ that only a newer selected observation can restore activity.
 ```bash
 go test -C apps/backend -trimpath -tags fts5 -race ./internal/github \
   -run 'TaskPRDisplayChecks|ChooseCheckDisplayObservation|UpdateTaskPRPreservesNewerStoredDisplay|BatchedFailureEscalation' -count=1
+```
+
+The Inbox timeout regression first reproduced a failed refresh for both PRs.
+It passed with a separate confirmation deadline and persisted both batch
+observations without reporting unconfirmed activity.
+
+```bash
+go test -C apps/backend -trimpath -tags fts5 -race ./internal/github \
+  -run 'InboxAttention.*(Refresh|Monitor)|TaskPRDisplayChecks|ChooseCheckDisplayObservation|UpdateTaskPRPreservesNewerStoredDisplay|BatchedFailureEscalation' \
+  -count=1 -timeout 90s
 ```

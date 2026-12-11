@@ -255,6 +255,10 @@ added for the badge copies display evidence alone. Normal failing-rollup
 escalation continues to apply its existing check fields. Both paths accept
 the selected result only if its PR head matches the batch.
 
+Inbox confirmation leaves time on the refresh deadline to apply the batch.
+When confirmation times out, apply the returned observations using the
+parent context. Later targets in the batch can still reuse eligible evidence.
+
 A newer, complete zero-active count clears a retained mixed indicator even
 when the detailed read is deferred. The existing failure coverage rules
 still determine the single-state display in that case. Apply the clear in the

@@ -203,3 +203,23 @@ PR fixup reproduced the frontend shard failure in
 checks that the conflict marker sits inside the PR glyph. The Playwright
 checks measure its clearance. Running the route suite and the seven Vitest
 suites above with `--retry=0` passed all 92 tests.
+
+```bash
+pnpm --dir apps/web exec vitest run --retry=0 \
+  components/github/pr-status-refresh-routes.test.tsx \
+  components/github/pr-ci-state.test.ts components/github/pr-task-status-summary.test.ts \
+  components/github/pr-task-workflow-projection.ci-disclosure.test.ts \
+  components/github/pr-task-icon.compact-ci.test.tsx components/github/pr-status-chip.ci-state.test.tsx \
+  components/github/pr-status-glyph.test.tsx lib/task-pr-info.test.ts
+```
+
+The disclosure tests now require one primary CI row for the mixed state,
+including when the desktop conflict marker takes the corner. All seven
+desktop cases and three phone cases passed with retries disabled.
+
+```bash
+pnpm --dir apps/web e2e:run --host --project chromium \
+  tests/pr/pr-ci-bubble.spec.ts -- --retries=0
+pnpm --dir apps/web e2e:run --host --no-build --project mobile-chrome \
+  tests/pr/mobile-pr-ci-bubble.spec.ts -- --retries=0
+```

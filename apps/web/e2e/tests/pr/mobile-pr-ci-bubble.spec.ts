@@ -99,9 +99,9 @@ test.describe("Mobile PR CI bubble", () => {
     const originalURL = testPage.url();
     await icon.tap();
     const summary = testPage.getByTestId(`pr-task-automation-drawer-${targetTaskId}`);
-    await expect(summary.getByTestId(/^pr-task-status-ci(?:-ci-state)?$/).first()).toContainText(
-      "Checks failed. CI is still in progress.",
-    );
+    const ciRow = summary.getByTestId(/^pr-task-status-ci(?:-ci-state)?$/);
+    await expect(ciRow).toHaveCount(1);
+    await expect(ciRow).toContainText("Checks failed. CI is still in progress.");
     expect(testPage.url()).toBe(originalURL);
     await testPage.keyboard.press("Escape");
     await expect(summary).toBeHidden();

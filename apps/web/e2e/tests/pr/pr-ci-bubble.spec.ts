@@ -149,7 +149,8 @@ test.describe("PR CI bubble", () => {
     await expect(ring).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
     await icon.focus();
     const tooltip = testPage.locator('[data-slot="tooltip-content"]:not([data-state="closed"])');
-    const ciRow = tooltip.getByTestId(/^pr-task-status-ci(?:-ci-state)?$/).first();
+    const ciRow = tooltip.getByTestId(/^pr-task-status-ci(?:-ci-state)?$/);
+    await expect(ciRow).toHaveCount(1);
     await expect(ciRow).toContainText("Checks failed. CI is still in progress.");
     await testPage.keyboard.press("Escape");
     await icon.hover();
@@ -313,9 +314,9 @@ test.describe("PR CI bubble", () => {
       .getByTestId("pr-task-status-summary")
       .filter({ hasText: "PR #602" })
       .first();
-    await expect(summary.getByTestId(/^pr-task-status-ci(?:-ci-state)?$/).first()).toContainText(
-      "Checks failed. CI is still in progress.",
-    );
+    const ciRow = summary.getByTestId(/^pr-task-status-ci(?:-ci-state)?$/);
+    await expect(ciRow).toHaveCount(1);
+    await expect(ciRow).toContainText("Checks failed. CI is still in progress.");
     await expect(summary.getByTestId("pr-task-status-merge")).toContainText("Conflicts");
   });
 

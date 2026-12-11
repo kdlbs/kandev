@@ -3,7 +3,7 @@ package github
 import (
 	"context"
 	"errors"
-	"sort"
+	"slices"
 	"time"
 
 	"github.com/kandev/kandev/internal/events"
@@ -12,6 +12,8 @@ import (
 )
 
 var errInboxNoObservation = errors.New("PR refresh produced no observation")
+
+const inboxRefreshApplyReserve = 5 * time.Second
 
 // RequestInboxAttentionRefresh joins the service-owned workspace refresh lifetime.
 func (s *Service) RequestInboxAttentionRefresh(ctx context.Context, workspace string) (*time.Time, error) {
@@ -237,6 +239,11 @@ func (s *Service) fetchInboxStatuses(ctx context.Context, resolved *resolvedServ
 func (s *Service) confirmInboxBatchChecks(
 	ctx context.Context, resolved *resolvedServiceClient, refs []graphQLPRRef, rows []*TaskPR, results map[string]inboxRefreshResult,
 ) {
+	if deadline, ok := ctx.Deadline(); ok {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithDeadline(ctx, deadline.Add(-inboxRefreshApplyReserve))
+		defer cancel()
+	}
 	now := s.now()
 	s.pruneBatchedFailureEscalations(now)
 	budget := newBatchedFailureEscalationBudget()
@@ -253,8 +260,14 @@ func (s *Service) confirmInboxBatchChecks(
 		keys[i] = keyFor(ref)
 	}
 	attempts := s.batchedFailureAttemptTimes(keys)
-	sort.SliceStable(refs, func(i, j int) bool { return attempts[keyFor(refs[i])].Before(attempts[keyFor(refs[j])]) })
-	for _, ref := range refs {
+	ordered := slices.Clone(refs)
+	slices.SortStableFunc(ordered, func(a, b graphQLPRRef) int {
+		return attempts[keyFor(a)].Compare(attempts[keyFor(b)])
+	})
+	for _, ref := range ordered {
+		if ctx.Err() != nil {
+			budget.remaining = 0
+		}
 		key := prStatusCacheKey(ref.Owner, ref.Repo, ref.Number)
 		status := results[key].status
 		s.confirmBatchedFailureDisplay(batchedFailureRead{
