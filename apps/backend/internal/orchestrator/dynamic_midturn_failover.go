@@ -78,17 +78,20 @@ type midTurnFailoverFailure struct {
 	code               routingerr.Code
 }
 
+const midTurnFailoverExecutionHistoryLimit = 64
+
 // midTurnFailoverChain records the consecutive automatic handoffs of one
 // session since its last completed turn. failedGeneration is the generation
 // whose failure owns the pending or finished handoff; successorGeneration is
 // the generation that handoff claimed (zero until it is claimed).
-// failedExecutions keeps every execution that already handed off, so a
-// redelivered failure is never charged to the successor's generation.
+// failedExecutions keeps a bounded recent history so a redelivered failure
+// is not charged to the successor's generation.
 type midTurnFailoverChain struct {
-	failedGeneration    int64
-	successorGeneration int64
-	failures            []midTurnFailoverFailure
-	failedExecutions    map[string]struct{}
+	failedGeneration     int64
+	successorGeneration  int64
+	failures             []midTurnFailoverFailure
+	failedExecutions     map[string]struct{}
+	failedExecutionOrder []string
 }
 
 type midTurnFailoverState struct {
@@ -120,15 +123,15 @@ func (st *midTurnFailoverState) claim(
 		if chain.successorGeneration != generation {
 			// The route changed by other means since the last automatic
 			// handoff, so this failure starts a new chain.
-			chain = &midTurnFailoverChain{failedExecutions: chain.failedExecutions}
+			chain = &midTurnFailoverChain{
+				failedExecutions:     chain.failedExecutions,
+				failedExecutionOrder: chain.failedExecutionOrder,
+			}
 		}
 	} else {
 		chain = &midTurnFailoverChain{}
 	}
-	if chain.failedExecutions == nil {
-		chain.failedExecutions = make(map[string]struct{})
-	}
-	chain.failedExecutions[executionID] = struct{}{}
+	chain.recordFailedExecution(executionID)
 	for _, failure := range chain.failures {
 		if failure.executionProfileID == executionProfileID && failure.code == code {
 			// Keep the record so redeliveries of this failure stay declined.
@@ -143,6 +146,25 @@ func (st *midTurnFailoverState) claim(
 	chain.successorGeneration = 0
 	st.chains[sessionID] = chain
 	return true
+}
+
+func (chain *midTurnFailoverChain) recordFailedExecution(executionID string) {
+	if chain.failedExecutions == nil {
+		chain.failedExecutions = make(map[string]struct{})
+	}
+	if _, exists := chain.failedExecutions[executionID]; exists {
+		return
+	}
+	if len(chain.failedExecutionOrder) == midTurnFailoverExecutionHistoryLimit {
+		oldest := chain.failedExecutionOrder[0]
+		delete(chain.failedExecutions, oldest)
+		copy(chain.failedExecutionOrder, chain.failedExecutionOrder[1:])
+		last := len(chain.failedExecutionOrder) - 1
+		chain.failedExecutionOrder[last] = ""
+		chain.failedExecutionOrder = chain.failedExecutionOrder[:last]
+	}
+	chain.failedExecutions[executionID] = struct{}{}
+	chain.failedExecutionOrder = append(chain.failedExecutionOrder, executionID)
 }
 
 // pending reports whether the handoff claimed for generation still owns the

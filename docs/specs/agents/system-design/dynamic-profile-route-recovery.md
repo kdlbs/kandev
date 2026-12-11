@@ -48,8 +48,9 @@ never replays a prompt or a tool call.
   profile when materialized) when the failure arrives; a deleted, disabled, or
   unreadable profile, or dynamic routing turned off, reads as off. A
   process-local claim admits one
-  handoff per failed route generation and per failed execution, so a
-  redelivered failure never charges the successor's generation. The orchestrator
+  handoff per failed route generation and per failed execution. It retains at
+  most 64 recent execution IDs per session; the live prompt-attempt fence rejects
+  stale executions outside that history. The orchestrator
   records the selected successor generation before it starts that candidate,
   so a fast successor failure keeps the prior candidate history. A detached
   worker then takes the same per-session route-action lock and settled-turn
@@ -62,9 +63,11 @@ never replays a prompt or a tool call.
   tool output. The claim chain records each failed candidate and code since the
   last completed turn; a repeated code on a candidate already in the chain, an
   exhausted candidate list, or a stale generation leaves the existing recovery
-  surface in place. The chain is process-local: a restart forgets it, which can
-  allow at most one further handoff per remaining candidate and never replays a
-  turn.
+  surface in place. A completed turn resets the chain. Terminal sessions and
+  deleted sessions release it. Recoverable sessions retain it to prevent repeat
+  handoffs until the next successful turn. The chain is process-local: a
+  restart forgets it, which can allow at most one further handoff per remaining
+  candidate and never replays a turn.
 - If the session ceiling defers a selected successor, the session keeps its
   current lifecycle state and the route remains `starting`. The durable deferred
   launch record owns the selected generation until admission becomes available.

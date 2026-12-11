@@ -79,9 +79,10 @@ stale generations, superseded executions, a profile turned off or deleted
 before the failure, the resolver action and profile read, the backend request
 mapping, the profile create/update round trip with omitted and stale updates,
 the editor draft, and the save payload. The fix-up adds coverage for a
-successor failure before the first route-action handler returns, and binds the
-superseded-execution test to a current attempt so it reaches the intended
-fence. A Playwright spec covers the toggle in the profile editor.
+successor failure before the first route-action handler returns, bounds the
+retained execution-ID history, and binds the superseded-execution test to a
+current attempt so it reaches the intended fence. A Playwright spec covers the
+toggle in the profile editor.
 
 Fix-up checks on 2026-12-11 passed on Linux:
 

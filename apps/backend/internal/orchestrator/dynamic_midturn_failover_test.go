@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"errors"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -524,6 +525,39 @@ func TestMidTurnFailover_FailureFromSupersededExecutionIsIgnored(t *testing.T) {
 	f.deliver("execution-from-an-older-generation", rateLimited())
 	if got := f.requestCount(); got != 0 {
 		t.Fatalf("route actions = %d, want 0 for a superseded execution", got)
+	}
+}
+
+func TestMidTurnFailover_FailedExecutionHistoryIsBoundedAcrossManualRouteChanges(t *testing.T) {
+	state := &midTurnFailoverState{}
+	lastGeneration := int64(midTurnFailoverExecutionHistoryLimit + 1)
+	lastExecutionID := "execution-" + strconv.FormatInt(lastGeneration, 10)
+	for generation := int64(1); generation <= lastGeneration; generation++ {
+		executionID := "execution-" + strconv.FormatInt(generation, 10)
+		profileID := "candidate-" + strconv.FormatInt(generation, 10)
+		if !state.claim("session", generation, executionID, profileID, routingerr.CodeRateLimited) {
+			t.Fatalf("generation %d should be admitted", generation)
+		}
+		// A manual route change can advance beyond the automatic successor.
+		state.recordSuccessor("session", generation, generation+2)
+	}
+
+	state.mu.Lock()
+	chain := state.chains["session"]
+	trackedExecutionCount := len(chain.failedExecutions)
+	trackedOrderCount := len(chain.failedExecutionOrder)
+	_, firstExecutionTracked := chain.failedExecutions["execution-1"]
+	_, lastExecutionTracked := chain.failedExecutions[lastExecutionID]
+	state.mu.Unlock()
+
+	if trackedExecutionCount != midTurnFailoverExecutionHistoryLimit || trackedOrderCount != midTurnFailoverExecutionHistoryLimit {
+		t.Fatalf("tracked execution history = map:%d order:%d, want %d", trackedExecutionCount, trackedOrderCount, midTurnFailoverExecutionHistoryLimit)
+	}
+	if firstExecutionTracked || !lastExecutionTracked {
+		t.Fatalf("history retained first execution=%v and last execution=%v", firstExecutionTracked, lastExecutionTracked)
+	}
+	if state.claim("session", lastGeneration, lastExecutionID, "candidate-last", routingerr.CodeRateLimited) {
+		t.Fatal("redelivered current failure should remain declined")
 	}
 }
 
