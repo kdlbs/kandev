@@ -1,6 +1,5 @@
 "use client";
 
-import { SettingsSaveDeferredError } from "@/components/settings/settings-save-provider";
 import { useEffect, useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -159,7 +158,7 @@ function SecretsSettingsBody({
   const { isValid, isBusy } = actions;
   const editingSecret = items.find((secret) => secret.id === editingId);
   const access = useWorkspaceResourceManagement(workspaceId);
-  const canCreatePersonal = scope !== "workspace" || access.canManage();
+  const canCreatePersonal = scope !== "workspace" || access.canManageProtected();
   const addAction = canManageSecrets && (
     <Button
       onClick={() => startSecretCreation(actions, state, canCreatePersonal)}
@@ -269,17 +268,10 @@ function SecretsSettingsContent({
   let canManageDraft = canManageSecrets;
   if (scope === "workspace" && !showCreate) canManageDraft = access.canManage(editingSecret);
   if (scope === "workspace" && showCreate && formState.ownerKind === "user")
-    canManageDraft = access.canManage();
-  const currentAuthority = useRef(canManageDraft);
-  currentAuthority.current = canManageDraft;
+    canManageDraft = access.canManageProtected();
   useEffect(() => {
     if (!canManageDraft && state.shareConfirmationOpen) actions.cancelShareConfirmation();
   }, [canManageDraft, state.shareConfirmationOpen, actions.cancelShareConfirmation]);
-  const saveDraft = async () => {
-    if (!currentAuthority.current) throw new SettingsSaveDeferredError();
-    if (showCreate) await actions.handleCreate();
-    else await actions.handleUpdate();
-  };
 
   /** Applies a partial form patch to the draft state. */
   const onFormChange = (patch: Partial<SecretFormState>) =>
@@ -297,7 +289,7 @@ function SecretsSettingsContent({
       saveRevision={revision}
       canSave={canManageDraft && (!isDirty || isValid)}
       invalidReason={invalidReason}
-      onSave={saveDraft}
+      onSave={showCreate ? actions.handleCreate : actions.handleUpdate}
       onDiscard={actions.resetForm}
     >
       <SecretsSettingsBody

@@ -476,6 +476,12 @@ function useSaveCoordinator(
     const failedIds = new Set<string>();
     let hasNewerChanges = false;
     for (const { contributor } of submitted) {
+      // Authority can be revoked after the snapshot. Keep the draft dirty and
+      // never run a save whose contributor no longer accepts saves.
+      if (contributors.get(contributor.id)?.contributor.canSave === false) {
+        hasNewerChanges = true;
+        continue;
+      }
       try {
         await contributor.save(contributor.revision);
         hasNewerChanges ||= hasNewerRevision(contributors, contributor);

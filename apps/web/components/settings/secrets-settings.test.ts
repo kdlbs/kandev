@@ -11,7 +11,6 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement, type ReactNode } from "react";
 import type { SecretListItem } from "@/lib/types/http-secrets";
-import { SettingsSaveDeferredError } from "@/components/settings/settings-save-provider";
 import { ApiError } from "@/lib/api/client";
 
 const mocks = vi.hoisted(() => ({
@@ -51,12 +50,16 @@ vi.mock("@/components/state-provider", () => ({
       workspaces: { items: [] },
     }),
 }));
-vi.mock("@/hooks/domains/workspace/use-workspace-resource-management", () => ({
-  useWorkspaceResourceManagement: () => ({
-    canCreate: mocks.authority,
-    canManage: () => mocks.authority && mocks.authMode === "disabled",
-  }),
-}));
+vi.mock("@/hooks/domains/workspace/use-workspace-resource-management", () => {
+  const canManageProtected = () => mocks.authority && mocks.authMode === "disabled";
+  return {
+    useWorkspaceResourceManagement: () => ({
+      canCreate: mocks.authority,
+      canManage: canManageProtected,
+      canManageProtected,
+    }),
+  };
+});
 vi.mock("@/components/toast-provider", () => ({ useToast: () => ({ toast: mocks.toast }) }));
 vi.mock("@/hooks/use-responsive-breakpoint", () => ({
   useResponsiveBreakpoint: () => mocks.responsive,
@@ -508,13 +511,11 @@ it("blocks an open Shared secret draft after revocation and retains Cancel", asy
   fireEvent.change(name, { target: { value: "Shared draft" } });
   fireEvent.change(value, { target: { value: "private-draft" } });
   expect(mocks.page?.canSave).toBe(true);
-  const queued = mocks.page!.onSave;
   mocks.authority = false;
   view.rerender(createElement(SecretsSettings, props));
   expect(name).toHaveProperty("disabled", true);
   expect(value).toHaveProperty("value", "private-draft");
   expect(mocks.page?.canSave).toBe(false);
-  await expect(queued()).rejects.toBeInstanceOf(SettingsSaveDeferredError);
   expect(createSecret).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(screen.queryByPlaceholderText("Secret value")).toBeNull();

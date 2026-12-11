@@ -10,10 +10,7 @@ import { Separator } from "@kandev/ui/separator";
 import { Alert, AlertDescription } from "@kandev/ui/alert";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { useToast } from "@/components/toast-provider";
-import {
-  SettingsSaveDeferredError,
-  useSettingsSaveContributor,
-} from "@/components/settings/settings-save-provider";
+import { useSettingsSaveContributor } from "@/components/settings/settings-save-provider";
 import {
   createSentryInstance,
   SENTRY_ERROR_CODES,
@@ -303,8 +300,6 @@ function useCoordinatedInstanceSave({
   latestRevision.current = revision;
   const isDirty = instance === null || revision !== JSON.stringify(baseline);
 
-  const currentAuthority = useRef(canManage);
-  currentAuthority.current = canManage;
   useSettingsSaveContributor({
     id: `sentry-instance:${instance?.id ?? "new"}:${openingId}`,
     revision,
@@ -312,7 +307,6 @@ function useCoordinatedInstanceSave({
     canSave,
     invalidReason: canManage && !canSave ? t("sentry:enterNameAndTokenBeforeSaving") : undefined,
     save: async (submittedRevision) => {
-      if (!currentAuthority.current) throw new SettingsSaveDeferredError();
       const submitted = form;
       const saved = await handleSave();
       setBaseline(submitted);

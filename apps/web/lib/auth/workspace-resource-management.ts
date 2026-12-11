@@ -1,5 +1,13 @@
 import { hasScope, SCOPE } from "@/lib/types/team-access";
 
+/** Owner-protected configuration requires the owner-only secret.manage scope. */
+export function canManageProtectedResource(
+  authDisabled: boolean,
+  scopes: readonly string[] | undefined,
+): boolean {
+  return authDisabled || hasScope(scopes, SCOPE.secretManage);
+}
+
 /** Server capabilities take precedence; older payloads retain owner-only management. */
 export function canManageWorkspaceResource(
   authDisabled: boolean,
@@ -8,7 +16,7 @@ export function canManageWorkspaceResource(
 ): boolean {
   if (authDisabled) return true;
   if (resource?.can_manage !== undefined) return resource.can_manage;
-  return hasScope(scopes, SCOPE.secretManage);
+  return canManageProtectedResource(authDisabled, scopes);
 }
 
 export function canCreateTeamResource(

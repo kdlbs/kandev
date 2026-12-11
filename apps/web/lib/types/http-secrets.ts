@@ -1,3 +1,5 @@
+import type { WorkspaceResourceAuthority } from "./workspace-resource-authority";
+
 /** Scope of a secret: either global or bound to a workspace. */
 export type SecretScope = "global" | "workspace";
 
@@ -10,7 +12,7 @@ export type OrgSecretAccessPolicy = "admins_only" | "org" | "selected_workspaces
 export type SharedSecretUsePolicy = "owner" | "collaborators";
 
 /** A secret as returned by the secrets API. */
-export interface SecretListItem {
+export interface SecretListItem extends WorkspaceResourceAuthority {
   id: string;
   name: string;
   has_value: boolean;
@@ -19,8 +21,6 @@ export interface SecretListItem {
   use_policy?: SharedSecretUsePolicy;
   access_policy?: OrgSecretAccessPolicy;
   allowed_workspace_ids?: string[];
-  can_manage?: boolean;
-  team_managed?: boolean;
   workspace_id?: string;
   created_at: string;
   updated_at: string;

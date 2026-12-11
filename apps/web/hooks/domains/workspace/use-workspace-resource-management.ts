@@ -1,6 +1,7 @@
 import { useAppStore } from "@/components/state-provider";
 import {
   canCreateTeamResource,
+  canManageProtectedResource,
   canManageWorkspaceResource,
 } from "@/lib/auth/workspace-resource-management";
 
@@ -12,5 +13,7 @@ export function useWorkspaceResourceManagement(workspaceId?: string) {
     canCreate: canCreateTeamResource(authDisabled, scopes),
     canManage: (resource?: { can_manage?: boolean } | null) =>
       canManageWorkspaceResource(authDisabled, scopes, resource),
+    /** Owner-protected authority, for configuration that is never team-managed. */
+    canManageProtected: () => canManageProtectedResource(authDisabled, scopes),
   };
 }

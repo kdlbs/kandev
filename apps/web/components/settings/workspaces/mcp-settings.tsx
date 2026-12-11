@@ -136,7 +136,7 @@ function ServerCard({
 }) {
   const { t } = useTranslation();
   const access = useWorkspaceResourceManagement(server.workspace_id);
-  canManage = canManage && access.canManage(server);
+  const canEdit = canManage && access.canManage(server);
   return (
     <Card data-testid={`mcp-server-card-${server.id}`} className="min-w-0">
       <CardHeader className="space-y-2">
@@ -154,7 +154,7 @@ function ServerCard({
         </p>
         <DefinitionBadges server={server} />
         <ConfigurationManagementNotice teamManaged={server.team_managed} />
-        {!canManage && <p className="text-xs text-muted-foreground">{t("settings:mcpReadOnly")}</p>}
+        {!canEdit && <p className="text-xs text-muted-foreground">{t("settings:mcpReadOnly")}</p>}
         <SelectionImpact impact={server.selection_impact} />
         {!server.enabled && (
           <p className="text-xs text-muted-foreground">{t("settings:mcpAssignmentDisabled")}</p>
@@ -186,9 +186,9 @@ function ServerCard({
             className={STANDARD_ACTION_CLASS}
             onClick={onEdit}
           >
-            {canManage ? t("common:edit") : t("settings:mcpViewDefinition")}
+            {canEdit ? t("common:edit") : t("settings:mcpViewDefinition")}
           </Button>
-          {canManage && (
+          {canEdit && (
             <>
               <Button
                 type="button"

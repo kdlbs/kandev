@@ -2,7 +2,7 @@
 import { useWorkspaceResourceManagement } from "@/hooks/domains/workspace/use-workspace-resource-management";
 import { ConfigurationManagementNotice } from "@/components/settings/configuration-management-notice";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   IconAlertTriangle,
   IconBrandGitlab,
@@ -28,10 +28,7 @@ import { GitLabEnabledControl } from "@/components/gitlab/gitlab-enabled-control
 import { useToast } from "@/components/toast-provider";
 import { SettingsSection } from "@/components/settings/settings-section";
 import { SettingsCard } from "@/components/settings/settings-card";
-import {
-  SettingsSaveDeferredError,
-  useSettingsSaveContributor,
-} from "@/components/settings/settings-save-provider";
+import { useSettingsSaveContributor } from "@/components/settings/settings-save-provider";
 import { clearGitLabToken, fetchGitLabStatus, setGitLabConfig } from "@/lib/api/domains/gitlab-api";
 import type { GitLabConfig, GitLabStatus } from "@/lib/types/gitlab";
 import { GitLabWatchSettings } from "./watch-settings";
@@ -226,10 +223,7 @@ function useGitLabCredentialDraft({
   if (initialHost !== hostBaseline && !token && method === baseline) {
     setHostBaseline(initialHost);
   }
-  const currentAuthority = useRef(canManage);
-  currentAuthority.current = canManage;
   const save = useCallback(async () => {
-    if (!currentAuthority.current) throw new SettingsSaveDeferredError();
     try {
       const submittedToken = token.trim();
       await setGitLabConfig(
@@ -253,7 +247,7 @@ function useGitLabCredentialDraft({
       });
       throw error;
     }
-  }, [canManage, host, method, onSaved, t, toast, token, workspaceId]);
+  }, [host, method, onSaved, t, toast, token, workspaceId]);
   const hostChanged = host.trim() !== hostBaseline;
   const patNeedsToken = method === "pat" && (!hasToken || hostChanged) && !token.trim();
   const validHost = isValidGitLabHost(host);

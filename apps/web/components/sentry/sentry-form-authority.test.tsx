@@ -1,10 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@kandev/ui/tooltip";
-import {
-  SettingsSaveDeferredError,
-  useSettingsSaveContributor,
-} from "@/components/settings/settings-save-provider";
+import { useSettingsSaveContributor } from "@/components/settings/settings-save-provider";
 import { createSentryInstance, updateSentryInstance } from "@/lib/api/domains/sentry-api";
 import { SentryInstanceForm } from "./sentry-instance-form";
 import type { SentryConfig } from "@/lib/types/sentry";
@@ -58,9 +55,6 @@ for (const instance of [null, saved]) {
     const contributor = vi.mocked(useSettingsSaveContributor).mock.lastCall![0];
     expect(contributor.isDirty).toBe(true);
     expect(contributor.canSave).toBe(false);
-    await expect(contributor.save(contributor.revision)).rejects.toBeInstanceOf(
-      SettingsSaveDeferredError,
-    );
     expect(createSentryInstance).not.toHaveBeenCalled();
     expect(updateSentryInstance).not.toHaveBeenCalled();
     expect(screen.getByTestId("authority-name-input")).toHaveProperty("value", "My draft");
@@ -71,7 +65,7 @@ for (const instance of [null, saved]) {
   });
 }
 
-it("rechecks current authority before an already queued Sentry save starts", async () => {
+it("withdraws Sentry save availability when authority is revoked for a queued draft", async () => {
   const tree = (canManage: boolean) => (
     <TooltipProvider>
       <SentryInstanceForm
@@ -86,8 +80,7 @@ it("rechecks current authority before an already queued Sentry save starts", asy
   );
   const view = render(tree(true));
   fireEvent.change(screen.getByTestId("queued-name-input"), { target: { value: "Draft" } });
-  const queued = vi.mocked(useSettingsSaveContributor).mock.lastCall![0];
   view.rerender(tree(false));
-  await expect(queued.save(queued.revision)).rejects.toBeInstanceOf(SettingsSaveDeferredError);
+  expect(vi.mocked(useSettingsSaveContributor).mock.lastCall![0].canSave).toBe(false);
   expect(updateSentryInstance).not.toHaveBeenCalled();
 });

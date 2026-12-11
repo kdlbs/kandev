@@ -1,9 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  SettingsSaveDeferredError,
-  useSettingsSaveContributor,
-} from "@/components/settings/settings-save-provider";
+import { useSettingsSaveContributor } from "@/components/settings/settings-save-provider";
 import { GitLabIntegrationPage } from "./gitlab-settings";
 import type { GitLabActionPresets, ReviewWatch } from "@/lib/types/gitlab";
 
@@ -427,9 +424,6 @@ it("blocks a revoked GitLab draft from Save while preserving dirty state", async
   const contributor = latestCredentials();
   expect(contributor.isDirty).toBe(true);
   expect(contributor.canSave).toBe(false);
-  await expect(contributor.save(contributor.revision)).rejects.toBeInstanceOf(
-    SettingsSaveDeferredError,
-  );
   expect(setGitLabConfigMock).not.toHaveBeenCalled();
   expect(token).toHaveProperty("value", "draft-token");
 });

@@ -1,8 +1,8 @@
+import type { WorkspaceResourceAuthority } from "./workspace-resource-authority";
+
 export type LinearAuthMethod = "api_key";
 
-export interface LinearConfig {
-  team_managed?: boolean;
-  can_manage?: boolean;
+export interface LinearConfig extends WorkspaceResourceAuthority {
   workspaceId?: string;
   authMethod: LinearAuthMethod;
   defaultTeamKey: string;

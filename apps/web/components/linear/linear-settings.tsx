@@ -4,7 +4,6 @@ import { useWorkspaceResourceManagement } from "@/hooks/domains/workspace/use-wo
 import { ConfigurationManagementNotice } from "@/components/settings/configuration-management-notice";
 
 import {
-  useRef,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -22,7 +21,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useToast } from "@/components/toast-provider";
 import { SettingsSection } from "@/components/settings/settings-section";
 import {
-  SettingsSaveDeferredError,
   useSettingsSaveContributor,
   useSettingsSaveCoordinator,
 } from "@/components/settings/settings-save-provider";
@@ -435,8 +433,6 @@ export function LinearConnectionSection({ workspaceId }: { workspaceId: string }
   const s = useLinearSettings(workspaceId);
   const access = useWorkspaceResourceManagement(workspaceId);
   const canManage = !s.loading && canManageOrCreateResource(access, s.config);
-  const currentAuthority = useRef(canManage);
-  currentAuthority.current = canManage;
   const coordinator = useSettingsSaveCoordinator();
   const mutationPending = coordinator.exclusiveBusy || coordinator.status === "saving";
   const baseline = configToForm(s.baselineConfig);
@@ -452,10 +448,7 @@ export function LinearConnectionSection({ workspaceId }: { workspaceId: string }
     isDirty: dirty,
     canSave: canManage && !disableSave,
     invalidReason: missingSecret ? t("linear:anApiKeyIsRequired") : undefined,
-    save: async () => {
-      if (!currentAuthority.current) throw new SettingsSaveDeferredError();
-      await s.handleSave();
-    },
+    save: s.handleSave,
     discard: s.discard,
   });
 
