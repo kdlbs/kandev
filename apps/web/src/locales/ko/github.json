@@ -91,6 +91,7 @@
   "checkingGithubConnection": "GitHub 연결 확인 중...",
   "checkingGithubStatus": "GitHub 상태 확인 중...",
   "checksFailed": "검사 실패",
+  "checksFailedWhileRunning": "검사에 실패했습니다. CI가 아직 진행 중입니다.",
   "checksFailedCount_one": "{{count}}개 실패",
   "checksFailedCount_other": "{{count}}개 실패",
   "checksPassed": "검사 통과",

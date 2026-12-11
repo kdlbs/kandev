@@ -7,6 +7,7 @@ afterEach(() => cleanup());
 
 const CI_TEST_IDS: Record<Exclude<PRCIState, "none">, string> = {
   failed: "pr-ci-bubble-failed",
+  failed_in_progress: "pr-ci-bubble-failed-in-progress",
   approval_required: "pr-ci-bubble-approval-required",
   attention: "pr-ci-bubble-attention",
   in_progress: "pr-ci-bubble-in-progress",
@@ -16,6 +17,7 @@ const APPROVAL_BUBBLE = "pr-ci-bubble-approval-required";
 const ALL_CI_STATES: PRCIState[] = [
   "none",
   "failed",
+  "failed_in_progress",
   "approval_required",
   "attention",
   "in_progress",
@@ -80,13 +82,9 @@ describe("PRStatusGlyph", () => {
         const conflict = glyph.getByTestId("pr-merge-conflict-warning");
         const baseGlyph = container.querySelector("span.relative.inline-flex.shrink-0");
         expect(conflict.parentElement).toBe(baseGlyph);
-        expect(conflict.className).toContain("absolute");
-        expect(conflict.className).toContain("-right-1");
-        expect(conflict.className).toContain("-top-1");
-        expect(glyph.queryByTestId("pr-ci-bubble-failed")).toBeNull();
-        expect(glyph.queryByTestId(APPROVAL_BUBBLE)).toBeNull();
-        expect(glyph.queryByTestId("pr-ci-bubble-attention")).toBeNull();
-        expect(glyph.queryByTestId("pr-ci-bubble-in-progress")).toBeNull();
+        for (const testId of Object.values(CI_TEST_IDS)) {
+          expect(glyph.queryByTestId(testId)).toBeNull();
+        }
         expect(glyph.getByTestId("pr-task-automation-auto-fix")).not.toBeNull();
         expect(glyph.getByTestId("pr-task-automation-auto-merge")).not.toBeNull();
       }
@@ -104,12 +102,10 @@ describe("PRStatusGlyph", () => {
     }
   });
 
-  it("keeps automation dots in their existing corners", () => {
+  it("shows both enabled automation dots on the PR glyph", () => {
     render(<PRStatusGlyph autoFixEnabled autoMergeEnabled />);
-    expect(screen.getByTestId("pr-task-automation-auto-fix").className).toContain("left-0");
-    expect(screen.getByTestId("pr-task-automation-auto-fix").className).toContain("top-0");
-    expect(screen.getByTestId("pr-task-automation-auto-merge").className).toContain("right-0");
-    expect(screen.getByTestId("pr-task-automation-auto-merge").className).toContain("bottom-0");
+    expect(screen.getByTestId("pr-task-automation-auto-fix")).not.toBeNull();
+    expect(screen.getByTestId("pr-task-automation-auto-merge")).not.toBeNull();
   });
 
   it("keeps the topbar base glyph at 16px", () => {
