@@ -355,10 +355,11 @@ func TestCreateWorktree_RefreshLockPolicy(t *testing.T) {
 // @covers AC-WORKSPACES-WORKTREE-BASE-REFRESH-001.35
 func TestPullCurrentBranch_PRBaseDivergenceDoesNotMaskPullFailures(t *testing.T) {
 	for _, tc := range []struct {
-		name      string
-		pullBody  string
-		timeout   time.Duration
-		wantError error
+		name         string
+		pullBody     string
+		timeout      time.Duration
+		wantError    error
+		wantExitCode int
 	}{
 		{
 			name:      "deadline",
@@ -371,6 +372,18 @@ func TestPullCurrentBranch_PRBaseDivergenceDoesNotMaskPullFailures(t *testing.T)
 			pullBody:  `echo "` + refreshLockFixtureOutput + `" >&2` + "\nexit 128",
 			timeout:   2 * time.Second,
 			wantError: ErrGitCommandFailed,
+		},
+		{
+			name:         "auth failure mentioning fast-forward",
+			pullBody:     "echo 'fatal: Authentication failed for https://example.com/fast-forward.git' >&2\nexit 128",
+			timeout:      2 * time.Second,
+			wantExitCode: 128,
+		},
+		{
+			name:         "dirty worktree mentioning fast-forward",
+			pullBody:     "echo 'error: Your local changes to the following files would be overwritten by merge:\n\tfast-forward.go' >&2\nexit 1",
+			timeout:      2 * time.Second,
+			wantExitCode: 1,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -393,9 +406,49 @@ exit 0
 				context.Background(), t.TempDir(), "feature/parent", "origin/feature/parent",
 				"Sync base branch", nil, true, true,
 			)
-			if !errors.Is(err, tc.wantError) {
+			if tc.wantError != nil && !errors.Is(err, tc.wantError) {
 				t.Fatalf("pullCurrentBranchOrFallback() = (%q, %v), want %v", ref, err, tc.wantError)
 			}
+			if tc.wantExitCode != 0 {
+				var exitErr *exec.ExitError
+				if !errors.As(err, &exitErr) || exitErr.ExitCode() != tc.wantExitCode {
+					t.Fatalf("pullCurrentBranchOrFallback() = (%q, %v), want exit code %d", ref, err, tc.wantExitCode)
+				}
+			}
 		})
+	}
+}
+
+// @covers AC-WORKSPACES-WORKTREE-BASE-REFRESH-001.35
+func TestPullCurrentBranch_SetsEnglishLocaleForFastForwardClassification(t *testing.T) {
+	t.Setenv("LC_ALL", "de_DE.UTF-8")
+	writeRefreshLockFakeGitForCommand(t, "pull", `
+if [ "${1:-}" = "rev-parse" ]; then
+  exit 0
+fi
+if [ "${1:-}" = "merge-base" ]; then
+  exit 1
+fi
+if [ "${1:-}" = "pull" ]; then
+  if [ "${LC_ALL:-}" != "C" ]; then
+    echo "fatal: Vorspulen nicht moeglich, breche ab." >&2
+    exit 128
+  fi
+  echo "fatal: Not possible to fast-forward, aborting." >&2
+  exit 128
+fi
+exit 0
+`)
+	mgr := newRecreateTestManager(t)
+
+	ref, err := mgr.pullCurrentBranchOrFallback(
+		context.Background(), t.TempDir(), "feature/parent", "origin/feature/parent",
+		"Sync base branch", nil, true, true,
+	)
+	if err != nil {
+		t.Fatalf("pullCurrentBranchOrFallback() error = %v, want origin/feature/parent", err)
+	}
+	if ref != "origin/feature/parent" {
+		t.Fatalf("pullCurrentBranchOrFallback() ref = %q, want origin/feature/parent", ref)
 	}
 }

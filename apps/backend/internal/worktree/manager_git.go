@@ -446,12 +446,24 @@ func (m *Manager) newNonInteractiveGitCmd(ctx context.Context, repoPath string, 
 	if env == nil {
 		env = os.Environ()
 	}
-	cmd.Env = subproc.PrepareGitEnvironment(env)
+	cmd.Env = withEnvOverride(subproc.PrepareGitEnvironment(env), "LC_ALL", "C")
 	// After the context cancels and the process is killed, child processes
 	// (e.g. credential helpers) may still hold stdout/stderr pipes open.
 	// WaitDelay bounds how long CombinedOutput waits for those pipes to close.
 	cmd.WaitDelay = 500 * time.Millisecond
 	return cmd
+}
+
+func withEnvOverride(env []string, key, value string) []string {
+	prefix := key + "="
+	result := make([]string, 0, len(env)+1)
+	for _, entry := range env {
+		if strings.HasPrefix(entry, prefix) {
+			continue
+		}
+		result = append(result, entry)
+	}
+	return append(result, prefix+value)
 }
 
 const gitFallbackReasonMissingRemoteRef = "missing_remote_ref"
@@ -482,23 +494,45 @@ func classifyGitFallbackReason(cmdErr error, cmdOutput string, ctxErr error) str
 //
 // A local base makes refresh best effort. Remote-only refs still require a
 // successful fetch and an independently verified remote ref.
+type baseSyncOutcome struct {
+	ref      string
+	warning  string
+	detail   string
+	fallback string
+}
+
 func (m *Manager) pullBaseBranch(
 	ctx context.Context, repoPath, baseBranch string, onProgress SyncProgressCallback,
 ) (string, error) {
-	ref, _, err := m.pullBaseBranchWithPolicy(ctx, repoPath, baseBranch, "", false, onProgress)
-	return ref, err
+	out, err := m.pullBaseBranchWithOptions(ctx, repoPath, baseBranch, "", false, false, onProgress)
+	return out.ref, err
 }
 
 func (m *Manager) pullBaseBranchWithFallback(
 	ctx context.Context, repoPath, baseBranch, fallbackBaseBranch string, onProgress SyncProgressCallback,
 ) (string, string, error) {
-	return m.pullBaseBranchWithPolicy(ctx, repoPath, baseBranch, fallbackBaseBranch, true, onProgress)
+	out, err := m.pullBaseBranchWithOptions(ctx, repoPath, baseBranch, fallbackBaseBranch, true, true, onProgress)
+	return out.ref, out.fallback, err
+}
+
+func (m *Manager) pullPRBaseBranchWithFallback(
+	ctx context.Context, repoPath, baseBranch, fallbackBaseBranch string, onProgress SyncProgressCallback,
+) (baseSyncOutcome, error) {
+	return m.pullBaseBranchWithOptions(ctx, repoPath, baseBranch, fallbackBaseBranch, true, true, onProgress)
 }
 
 func (m *Manager) pullBaseBranchWithPolicy(
 	ctx context.Context, repoPath, baseBranch, fallbackBaseBranch string, required bool,
 	onProgress SyncProgressCallback,
 ) (string, string, error) {
+	out, err := m.pullBaseBranchWithOptions(ctx, repoPath, baseBranch, fallbackBaseBranch, required, false, onProgress)
+	return out.ref, out.fallback, err
+}
+
+func (m *Manager) pullBaseBranchWithOptions(
+	ctx context.Context, repoPath, baseBranch, fallbackBaseBranch string, required, preferRemoteOnDivergence bool,
+	onProgress SyncProgressCallback,
+) (baseSyncOutcome, error) {
 	localBranch := strings.TrimPrefix(baseBranch, "origin/")
 	isRemoteRef := localBranch != baseBranch
 	stepName := "Sync base branch"
@@ -514,7 +548,7 @@ func (m *Manager) pullBaseBranchWithPolicy(
 		var err error
 		localBaseExists, err = m.branchExists(ctx, repoPath, baseBranch)
 		if err != nil {
-			return "", "", m.failBaseBranchProbe(ctx, stepName, baseBranch, onProgress, err)
+			return baseSyncOutcome{}, m.failBaseBranchProbe(ctx, stepName, baseBranch, onProgress, err)
 		}
 	}
 
@@ -538,19 +572,19 @@ func (m *Manager) pullBaseBranchWithPolicy(
 	)
 	if fetchResult.runErr != nil {
 		return m.handleBaseFetchFailure(
-			ctx, repoPath, stepName, baseBranch, fallbackBaseBranch, required,
+			ctx, repoPath, stepName, baseBranch, fallbackBaseBranch, required, preferRemoteOnDivergence,
 			localBaseExists, fetchResult, onProgress,
 		)
 	}
 
 	if isRemoteRef {
-		return m.resolveFetchedRemoteBase(ctx, repoPath, stepName, baseBranch, localBranch, required, onProgress)
+		resolved, _, resolveErr := m.resolveFetchedRemoteBase(ctx, repoPath, stepName, baseBranch, localBranch, required, onProgress)
+		return baseSyncOutcome{ref: resolved}, resolveErr
 	}
 
-	resolved, resolveErr := m.resolveLocalBaseRef(
-		ctx, repoPath, baseBranch, localBranch, stepName, onProgress, localBaseExists && !required, required,
+	return m.resolveLocalBaseRefWithOutcome(
+		ctx, repoPath, baseBranch, localBranch, stepName, onProgress, localBaseExists && !required, preferRemoteOnDivergence,
 	)
-	return resolved, "", resolveErr
 }
 
 func (m *Manager) failBaseBranchProbe(
@@ -567,10 +601,10 @@ func (m *Manager) failBaseBranchProbe(
 func (m *Manager) handleBaseFetchFailure(
 	ctx context.Context,
 	repoPath, stepName, baseBranch, fallbackBaseBranch string,
-	required, localBaseExists bool,
+	required, preferRemoteOnDivergence, localBaseExists bool,
 	result refreshLockRetryResult,
 	onProgress SyncProgressCallback,
-) (string, string, error) {
+) (baseSyncOutcome, error) {
 	reason := classifyGitFallbackReason(result.runErr, string(result.output), result.execCtxErr)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		reason = syncContextFailureReason(ctxErr)
@@ -582,11 +616,14 @@ func (m *Manager) handleBaseFetchFailure(
 	if required {
 		fallback := strings.TrimSpace(fallbackBaseBranch)
 		if reason == gitFallbackReasonMissingRemoteRef && fallback != "" && fallback != baseBranch {
-			resolved, _, fallbackErr := m.pullBaseBranchWithPolicy(ctx, repoPath, fallback, "", true, onProgress)
+			fallbackOut, fallbackErr := m.pullBaseBranchWithOptions(
+				ctx, repoPath, fallback, "", true, preferRemoteOnDivergence, onProgress,
+			)
 			if fallbackErr == nil {
-				return resolved, fallback, nil
+				fallbackOut.fallback = fallback
+				return fallbackOut, nil
 			}
-			return "", "", fallbackErr
+			return baseSyncOutcome{}, fallbackErr
 		}
 		failureCause := syncFailureCause(reason, result.runErr, result.execCtxErr)
 		if ctxErr := ctx.Err(); ctxErr != nil {
@@ -595,7 +632,7 @@ func (m *Manager) handleBaseFetchFailure(
 		} else if reason == gitFallbackReasonMissingRemoteRef && result.execCtxErr == nil {
 			failureCause = fmt.Errorf("%w: %w", failureCause, ErrRemoteRefMissing)
 		}
-		return "", "", m.failRequiredSync(
+		return baseSyncOutcome{}, m.failRequiredSync(
 			stepName, baseBranch, onProgress, reason,
 			fmt.Errorf("required refresh of %q failed (%s): %w", baseBranch, reason, failureCause),
 		)
@@ -605,7 +642,7 @@ func (m *Manager) handleBaseFetchFailure(
 			ctx, stepName, baseBranch, "Fetch", reason, baseBranch, onProgress,
 			syncFailureCause(reason, result.runErr, result.execCtxErr),
 		)
-		return resolved, "", warningErr
+		return baseSyncOutcome{ref: resolved}, warningErr
 	}
 	failureCause := syncFailureCause(reason, result.runErr, result.execCtxErr)
 	if ctxErr := ctx.Err(); ctxErr != nil {
@@ -614,7 +651,7 @@ func (m *Manager) handleBaseFetchFailure(
 	} else if reason == gitFallbackReasonMissingRemoteRef && result.execCtxErr == nil {
 		failureCause = fmt.Errorf("%w: %w", failureCause, ErrRemoteRefMissing)
 	}
-	return "", "", m.failRequiredSync(
+	return baseSyncOutcome{}, m.failRequiredSync(
 		stepName, baseBranch, onProgress, reason,
 		fmt.Errorf("required refresh of %q failed (%s): %w", baseBranch, reason, failureCause),
 	)
@@ -723,13 +760,13 @@ func (m *Manager) failRequiredSync(
 	return err
 }
 
-func (m *Manager) resolveLocalBaseRef(
+func (m *Manager) resolveLocalBaseRefWithOutcome(
 	ctx context.Context, repoPath, baseBranch, localBranch, stepName string,
 	onProgress SyncProgressCallback, localBaseExists, preferRemoteOnDivergence bool,
-) (string, error) {
+) (baseSyncOutcome, error) {
 	remoteRef := "origin/" + localBranch
 	if m.currentBranch(ctx, repoPath) == baseBranch {
-		return m.pullCurrentBranchOrFallback(
+		return m.pullCurrentBranchWithOutcome(
 			ctx, repoPath, baseBranch, remoteRef, stepName, onProgress, localBaseExists, preferRemoteOnDivergence,
 		)
 	}
@@ -740,21 +777,32 @@ func (m *Manager) resolveLocalBaseRef(
 			return m.completeDivergedPRBaseSync(ctx, stepName, baseBranch, onProgress, diverged)
 		}
 		if localBaseExists {
-			return m.completeSyncWithWarning(
+			ref, warnErr := m.completeSyncWithWarning(
 				ctx, stepName, baseBranch, "Base ref selection", classifyBaseRefSelectionFailure(err),
 				baseBranch, onProgress, err,
 			)
+			return baseSyncOutcome{ref: ref}, warnErr
 		}
-		return "", m.failRequiredSync(stepName, baseBranch, onProgress, "base_ref_unverified", err)
+		return baseSyncOutcome{}, m.failRequiredSync(stepName, baseBranch, onProgress, "base_ref_unverified", err)
 	}
 	m.reportSyncCompleted(stepName, onProgress, fmt.Sprintf("Synced and using %s", resolved), "")
-	return resolved, nil
+	return baseSyncOutcome{ref: resolved}, nil
 }
 
 func (m *Manager) pullCurrentBranchOrFallback(
 	ctx context.Context, repoPath, baseBranch, remoteRef, stepName string,
 	onProgress SyncProgressCallback, localBaseExists, preferRemoteOnDivergence bool,
 ) (string, error) {
+	out, err := m.pullCurrentBranchWithOutcome(
+		ctx, repoPath, baseBranch, remoteRef, stepName, onProgress, localBaseExists, preferRemoteOnDivergence,
+	)
+	return out.ref, err
+}
+
+func (m *Manager) pullCurrentBranchWithOutcome(
+	ctx context.Context, repoPath, baseBranch, remoteRef, stepName string,
+	onProgress SyncProgressCallback, localBaseExists, preferRemoteOnDivergence bool,
+) (baseSyncOutcome, error) {
 	// Same Acquire-then-build-execCtx ordering as the fetch path.
 	pullResult := m.runRefreshGitWithLockRetry(
 		ctx, "pull", repoPath, baseBranch, m.pullTimeout, "pull", "--ff-only", "origin", baseBranch,
@@ -769,47 +817,49 @@ func (m *Manager) pullCurrentBranchOrFallback(
 		var diverged *baseRefsDivergedError
 		if preferRemoteOnDivergence && errors.As(selectErr, &diverged) {
 			if !isFastForwardRefusal(pullResult) {
-				return "", m.failRequiredSync(stepName, baseBranch, onProgress, reason, pullRefreshFailureCause(pullResult, nil))
+				return baseSyncOutcome{}, m.failRequiredSync(stepName, baseBranch, onProgress, reason, pullRefreshFailureCause(pullResult, nil))
 			}
 			return m.completeDivergedPRBaseSync(ctx, stepName, baseBranch, onProgress, diverged)
 		}
 		if selectErr != nil {
 			failureCause := pullRefreshFailureCause(pullResult, selectErr)
 			if !localBaseExists {
-				return "", m.failRequiredSync(stepName, baseBranch, onProgress, reason, failureCause)
+				return baseSyncOutcome{}, m.failRequiredSync(stepName, baseBranch, onProgress, reason, failureCause)
 			}
-			return m.completeSyncWithWarning(
+			ref, warnErr := m.completeSyncWithWarning(
 				ctx, stepName, baseBranch, "Pull", classifyBaseRefSelectionFailure(selectErr),
 				baseBranch, onProgress, failureCause,
 			)
+			return baseSyncOutcome{ref: ref}, warnErr
 		}
 		failureCause := pullRefreshFailureCause(pullResult, nil)
 		if localBaseExists {
-			return m.completeSyncWithWarning(
+			ref, warnErr := m.completeSyncWithWarning(
 				ctx, stepName, baseBranch, "Pull", reason, resolved, onProgress, failureCause,
 			)
+			return baseSyncOutcome{ref: ref}, warnErr
 		}
-		return "", m.failRequiredSync(stepName, baseBranch, onProgress, reason, failureCause)
+		return baseSyncOutcome{}, m.failRequiredSync(stepName, baseBranch, onProgress, reason, failureCause)
 	}
 	m.reportSyncCompleted(stepName, onProgress, fmt.Sprintf("Synced and using %s", baseBranch), "")
-	return baseBranch, nil
+	return baseSyncOutcome{ref: baseBranch}, nil
 }
 
 // isFastForwardRefusal reports whether a pull failed only because Git could
-// not fast-forward. Deadline, cancellation, and exhausted-lock failures are
-// excluded so they stay fatal for required refreshes.
+// not fast-forward. Deadline, cancellation, exhausted-lock, and auth failures
+// are excluded so they stay fatal for required refreshes.
 func isFastForwardRefusal(result refreshLockRetryResult) bool {
 	if result.runErr == nil || result.execCtxErr != nil {
-		return false
-	}
-	if errors.Is(result.runErr, context.DeadlineExceeded) || errors.Is(result.runErr, context.Canceled) {
 		return false
 	}
 	var lockErr *refreshLockExhaustedError
 	if errors.As(result.runErr, &lockErr) {
 		return false
 	}
-	return strings.Contains(strings.ToLower(string(result.output)), "fast-forward")
+	if containsAuthFailure(strings.ToLower(string(result.output))) {
+		return false
+	}
+	return classifyRefreshDiagnostic(string(result.output), result.runErr, result.execCtxErr).code == refreshDiagnosticNonFastForward
 }
 
 // pullRefreshFailureCause preserves execution-context and exhausted-lock
@@ -898,9 +948,9 @@ func (e *baseRefsDivergedError) Error() string {
 // copy of that branch is stale for comparison purposes. No ref is changed.
 func (m *Manager) completeDivergedPRBaseSync(
 	ctx context.Context, stepName, baseBranch string, onProgress SyncProgressCallback, diverged *baseRefsDivergedError,
-) (string, error) {
+) (baseSyncOutcome, error) {
 	if ctxErr := ctx.Err(); ctxErr != nil {
-		return "", m.failRequiredSync(stepName, baseBranch, onProgress, syncContextFailureReason(ctxErr), ctxErr)
+		return baseSyncOutcome{}, m.failRequiredSync(stepName, baseBranch, onProgress, syncContextFailureReason(ctxErr), ctxErr)
 	}
 	m.logDivergedPRBase(diverged)
 	warning, detail := divergedPRBaseWarning(diverged)
@@ -911,7 +961,7 @@ func (m *Manager) completeDivergedPRBaseSync(
 		Warning:       warning,
 		WarningDetail: detail,
 	})
-	return diverged.remoteRef, nil
+	return baseSyncOutcome{ref: diverged.remoteRef, warning: warning, detail: detail}, nil
 }
 
 func (m *Manager) logDivergedPRBase(diverged *baseRefsDivergedError) {

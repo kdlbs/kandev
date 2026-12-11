@@ -267,8 +267,55 @@ func TestCreateWorktree_PRBaseDivergedFromOriginUsesRefreshedRemoteBase(t *testi
 
 // @covers AC-WORKSPACES-WORKTREE-BASE-REFRESH-001.35
 func TestCreateWorktree_MissingPRBaseKeepsDivergedFallbackWarning(t *testing.T) {
-	const fallback = "feature/parent"
-	repoPath, _, _, _ := initPRRepoWithRewrittenBase(t, 42, fallback)
+	for _, tc := range []struct {
+		name              string
+		remoteSyncHandled bool
+	}{
+		{name: "provider refresh", remoteSyncHandled: true},
+		{name: "git pull before worktree", remoteSyncHandled: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const fallback = "feature/parent"
+			repoPath, _, _, _ := initPRRepoWithRewrittenBase(t, 42, fallback)
+			if tc.remoteSyncHandled {
+				runGit(t, repoPath, "fetch", "origin", "+refs/heads/*:refs/remotes/origin/*", "+refs/pull/42/head:refs/kandev/pull/42/head")
+			}
+			mgr, err := NewManager(newTestConfig(t), newMockStore(), newTestLogger())
+			if err != nil {
+				t.Fatalf("NewManager failed: %v", err)
+			}
+
+			wt, err := mgr.Create(context.Background(), CreateRequest{
+				TaskID:                   "task-stacked-pr",
+				SessionID:                "session-stacked-pr",
+				RepositoryID:             "repo-1",
+				RepositoryPath:           repoPath,
+				BaseBranch:               "feature/deleted-parent",
+				FallbackBaseBranch:       fallback,
+				BaseBranchFallbackPolicy: models.BaseBranchFallbackPolicyRepositoryDefault,
+				CheckoutBranch:           "feature/pr-branch",
+				PRNumber:                 42,
+				PullBeforeWorktree:       true,
+				RemoteSyncHandled:        tc.remoteSyncHandled,
+				TaskDirName:              "task-stacked-pr",
+				RepoName:                 "repo-1",
+			})
+			if err != nil {
+				t.Fatalf("Create() error = %v, want refreshed fallback base", err)
+			}
+			for _, want := range []string{"feature/deleted-parent", "no longer exists on origin", "origin/" + fallback, "diverged"} {
+				if !strings.Contains(wt.BaseBranchFallbackWarning, want) {
+					t.Fatalf("fallback warning = %q, want %q", wt.BaseBranchFallbackWarning, want)
+				}
+			}
+		})
+	}
+}
+
+// @covers AC-WORKSPACES-WORKTREE-BASE-REFRESH-001.35
+func TestCreateWorktree_PRBaseDivergedFromOriginRemoteSyncHandled(t *testing.T) {
+	const baseBranch = "feature/parent"
+	repoPath, prHead, localBase, remoteBase := initPRRepoWithRewrittenBase(t, 42, baseBranch)
 	runGit(t, repoPath, "fetch", "origin", "+refs/heads/*:refs/remotes/origin/*", "+refs/pull/42/head:refs/kandev/pull/42/head")
 	mgr, err := NewManager(newTestConfig(t), newMockStore(), newTestLogger())
 	if err != nil {
@@ -276,26 +323,31 @@ func TestCreateWorktree_MissingPRBaseKeepsDivergedFallbackWarning(t *testing.T) 
 	}
 
 	wt, err := mgr.Create(context.Background(), CreateRequest{
-		TaskID:                   "task-stacked-pr",
-		SessionID:                "session-stacked-pr",
-		RepositoryID:             "repo-1",
-		RepositoryPath:           repoPath,
-		BaseBranch:               "feature/deleted-parent",
-		FallbackBaseBranch:       fallback,
-		BaseBranchFallbackPolicy: models.BaseBranchFallbackPolicyRepositoryDefault,
-		CheckoutBranch:           "feature/pr-branch",
-		PRNumber:                 42,
-		PullBeforeWorktree:       true,
-		RemoteSyncHandled:        true,
-		TaskDirName:              "task-stacked-pr",
-		RepoName:                 "repo-1",
+		TaskID:             "task-stacked-pr-synced",
+		SessionID:          "session-stacked-pr-synced",
+		RepositoryID:       "repo-1",
+		RepositoryPath:     repoPath,
+		BaseBranch:         baseBranch,
+		CheckoutBranch:     "feature/pr-branch",
+		PRNumber:           42,
+		PullBeforeWorktree: true,
+		RemoteSyncHandled:  true,
+		TaskDirName:        "task-stacked-pr-synced",
+		RepoName:           "repo-1",
 	})
 	if err != nil {
-		t.Fatalf("Create() error = %v, want refreshed fallback base", err)
+		t.Fatalf("Create() error = %v, want refreshed remote base", err)
 	}
-	for _, want := range []string{"feature/deleted-parent", "no longer exists on origin", "origin/" + fallback, "diverged"} {
-		if !strings.Contains(wt.BaseBranchFallbackWarning, want) {
-			t.Fatalf("fallback warning = %q, want %q", wt.BaseBranchFallbackWarning, want)
-		}
+	if got := strings.TrimSpace(runGit(t, wt.Path, "rev-parse", "HEAD")); got != prHead {
+		t.Fatalf("worktree HEAD = %s, want PR head %s", got, prHead)
+	}
+	if got := strings.TrimSpace(runGit(t, repoPath, "rev-parse", baseBranch)); got != localBase {
+		t.Fatalf("local %s moved to %s, want untouched %s", baseBranch, got, localBase)
+	}
+	if got := strings.TrimSpace(runGit(t, repoPath, "rev-parse", "origin/"+baseBranch)); got != remoteBase {
+		t.Fatalf("origin/%s = %s, want refreshed %s", baseBranch, got, remoteBase)
+	}
+	if !strings.Contains(wt.BaseBranchFallbackWarning, baseBranch) || !strings.Contains(wt.BaseBranchFallbackWarning, "origin/"+baseBranch) {
+		t.Fatalf("worktree warning = %q, want both diverged refs", wt.BaseBranchFallbackWarning)
 	}
 }

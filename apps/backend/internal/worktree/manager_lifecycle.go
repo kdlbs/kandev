@@ -711,9 +711,11 @@ func (m *Manager) resolveBaseRefWithFallback(ctx context.Context, req *CreateReq
 			)
 		case req.PullBeforeWorktree:
 			if req.PRNumber > 0 {
-				baseRef, resolvedFallback, err = m.pullBaseBranchWithFallback(
+				var out baseSyncOutcome
+				out, err = m.pullPRBaseBranchWithFallback(
 					ctx, req.RepositoryPath, req.BaseBranch, fallbackCandidate, req.OnSyncProgress,
 				)
+				baseRef, warning, detail, resolvedFallback = out.ref, out.warning, out.detail, out.fallback
 			} else {
 				baseRef, err = m.pullBaseBranch(ctx, req.RepositoryPath, req.BaseBranch, req.OnSyncProgress)
 			}
@@ -724,9 +726,11 @@ func (m *Manager) resolveBaseRefWithFallback(ctx context.Context, req *CreateReq
 		)
 	case req.PullBeforeWorktree:
 		if req.PRNumber > 0 {
-			baseRef, resolvedFallback, err = m.pullBaseBranchWithFallback(
+			var out baseSyncOutcome
+			out, err = m.pullPRBaseBranchWithFallback(
 				ctx, req.RepositoryPath, req.BaseBranch, fallbackCandidate, req.OnSyncProgress,
 			)
+			baseRef, warning, detail, resolvedFallback = out.ref, out.warning, out.detail, out.fallback
 		} else {
 			baseRef, err = m.pullBaseBranch(ctx, req.RepositoryPath, req.BaseBranch, req.OnSyncProgress)
 		}
