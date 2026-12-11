@@ -168,6 +168,7 @@ verification are complete; publication preparation now includes the contribution
 
 - [Task 01: backend/API authority](task-01-implementation.md) owns roles, native authority boundaries, persistence, integrations, and backend verification in PR #5829.
 - [Task 02: maintainer settings UI](task-02-maintainer-settings.md) owns settings controls, types, localization, browser tests, and public guidance in a dependent PR.
+- [Task 03: review repairs](task-03-review-feedback.md) owns the in-progress AI review fixes, affected verification, and refreshed external review evidence across both PRs.
 
 ## ASCII UI preview
 
@@ -280,3 +281,7 @@ Primary-conversation correctness, conformance/evidence, and simplicity checks tr
 ### Full-review follow-up results
 
 The second batch repairs credential-origin/execution changes, method-switch/legacy fallback authority, native status contracts, and queued/draft authority handling. Its plan and exact local results are in [Task 03](task-03-review-feedback.md#full-review-follow-up-plan). Both branches incorporate upstream `4f2e0673` through ordinary merge commits. Updated-base focused native checks, SQLite race conformance, and 78 UI tests pass; the earlier full changed-package run retains one verified upstream macOS failure. Fresh browser publication and new-head configured reviews remain pending.
+
+### Third review repair results
+
+The next full review found eight backend and two UI findings, including aggregates. [Task 03](task-03-review-feedback.md#third-review-repair-plan) records their fixes and results: five complete native packages, seven focused race scopes, SQLite/PostgreSQL conformance/replay, and 82 UI tests pass. Jira replacement and client assembly share the existing gate; retained binding responses use the existing transaction; MCP drafts use the existing deferred-save contract. Final-commit browser/media and external exact-head evidence live in the PR descriptions. No source integration or deployment is claimed.

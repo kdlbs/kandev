@@ -199,7 +199,7 @@ This extension adds MCP delivery to the existing workspace contract for [issue #
 
 ### Resolution request and wiring
 
-Retain `MCPSecretBinding {input_name, secret_id}`. Extend the internal `MCPSecretResolver` request with trusted workspace/task/session/run identity, definition/input identity, and validation-only intent. Derive the actor from authenticated or restored execution authority, not request JSON or catalog authorship. Reuse `WorkspaceSecretUse`, with a namespaced `EnvKey` such as `mcp.<definition-id>.<input-name>`; no schema change is planned.
+Retain `MCPSecretBinding {input_name, secret_id}`. Extend the internal `MCPSecretResolver` request with trusted workspace/task/session/run identity, definition/input identity, and validation-only intent. Derive the actor from authenticated or restored execution authority, not request JSON or catalog authorship. Reuse `WorkspaceSecretUse`, with a namespaced `EnvKey` such as `mcp.<definition-id>.<input-name>`; this runtime delivery reuses the existing binding/use tables.
 
 `backendapp/agents.go` creates the MCP resolver before `backendapp/main.go` creates and wires the Shared-aware secrets service. Complete the callback wiring at that existing service-composition boundary, or delegate through the manager's existing `secretRuntimeResolver`. Do not retain the raw-store/unscoped fallback for catalog bindings, create another secrets service, or copy policy into mcpconfig. An unwired authenticated runtime path fails closed. Preserve the existing user-visible-secret restrictions.
 
@@ -237,7 +237,7 @@ Reuse `useWorkspaceSecretOptions`, `MCPSecretSelect`, existing settings surfaces
 
 ### Compatibility and verification boundary
 
-Successful existing personal references retain their identity and scope. Two intentional behavior changes apply: catalog mutation requires the persisted definition’s management authority, and an unresolved selected bound credential fails the whole operation instead of silently dropping one MCP. Public docs explain both compatibility changes. No automatic rebind, ownership migration, grant, new configuration, dependency, or schema is introduced. Older binaries do not enforce the new runtime boundary; downgrade is a loss of enforcement, not an accepted rollout strategy.
+Successful existing personal references retain their identity and scope. Two intentional behavior changes apply: catalog mutation requires the persisted definition’s management authority, and an unresolved selected bound credential fails the whole operation instead of silently dropping one MCP. Public docs explain both compatibility changes. The maintainer role adds `team_managed` columns to Shared secrets and MCP definitions; legacy rows default to protected. Runtime delivery adds no further schema, automatic rebind, ownership migration, grant, configuration, or dependency. Older binaries do not enforce the new runtime boundary; downgrade is a loss of enforcement, not an accepted rollout strategy.
 
 The scenario matrix and exact commands in the plan distinguish static source evidence, new regression expectations, isolated rendered/E2E evidence, and conditional Kubernetes verification. Real shared-dev settings and schedules remain untouched by this package.
 

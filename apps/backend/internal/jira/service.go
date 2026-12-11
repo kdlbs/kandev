@@ -291,20 +291,8 @@ func (s *Service) setConfigForWorkspaceLocked(ctx context.Context, workspaceID s
 		cfg.CloudID = existing.CloudID
 		cfg.TokenExpiresAt = existing.TokenExpiresAt
 	}
-	// A new row or method change must not adopt a retained credential after replacement fails.
-	replaceFirst := existing == nil || existing.AuthMethod != req.AuthMethod
-	if replaceFirst {
-		if err := s.storeSuppliedSecret(ctx, workspaceID, req.Secret); err != nil {
-			return nil, err
-		}
-	}
-	if err := s.store.UpsertConfigForWorkspace(ctx, workspaceID, cfg); err != nil {
-		return nil, fmt.Errorf("upsert jira config: %w", err)
-	}
-	if !replaceFirst {
-		if err := s.storeSuppliedSecret(ctx, workspaceID, req.Secret); err != nil {
-			return nil, err
-		}
+	if err := s.persistConfigWithSecret(ctx, workspaceID, existing, cfg, req.Secret); err != nil {
+		return nil, err
 	}
 	// OAuth: client_id is stored in the config row (UpsertConfigForWorkspace
 	// above). No client_secret — the flow uses PKCE with
@@ -619,6 +607,11 @@ func (s *Service) clientFor(ctx context.Context, workspaceID string) (Client, er
 	if err != nil {
 		return nil, err
 	}
+	// Read config and its token under the same gate as replacement/rollback.
+	// Network operations happen after this method returns.
+	s.oauthCommitMu.Lock()
+	defer s.oauthCommitMu.Unlock()
+
 	s.mu.Lock()
 	if s.clients == nil {
 		s.clients = make(map[string]Client)

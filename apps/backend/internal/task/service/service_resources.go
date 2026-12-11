@@ -1024,6 +1024,7 @@ func (s *Service) DeleteWorkflow(ctx context.Context, id string) error {
 				postCommitErr = errors.Join(postCommitErr, err)
 				continue
 			}
+			archiveErr = err
 		} else {
 			archiveErr = s.ArchiveTask(ctx, task.ID)
 			if errors.Is(archiveErr, ErrTaskAlreadyArchived) {

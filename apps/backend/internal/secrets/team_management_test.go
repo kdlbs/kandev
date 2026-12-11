@@ -117,11 +117,15 @@ func verifySharedTeamMigration(t *testing.T, store *sqliteStore) {
 	if err := store.CreateShared(ctx, team); err != nil {
 		t.Fatal(err)
 	}
+	persisted, err := store.GetShared(ctx, team.ID, "ws")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := store.initSchema(); err != nil {
 		t.Fatal(err)
 	}
 	snapshot, value, err := store.RevealSharedSnapshot(ctx, team.ID, "ws")
-	if err != nil || !snapshot.TeamManaged || value != "team-value" || !snapshot.CreatedAt.Equal(team.CreatedAt) {
+	if err != nil || !snapshot.TeamManaged || value != "team-value" || !snapshot.CreatedAt.Equal(persisted.CreatedAt) {
 		t.Fatalf("replay snapshot=%+v,%q,%v", snapshot, value, err)
 	}
 	items, err := store.ListShared(ctx, "ws")

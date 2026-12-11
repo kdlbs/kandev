@@ -210,6 +210,13 @@ func TestWorkspaceSettingsHTTPManagementDenial(t *testing.T) {
 	request.Header.Set("Content-Type", "application/json")
 	router.ServeHTTP(response, request)
 	require.Equal(t, http.StatusForbidden, response.Code, response.Body.String())
+	router.POST("/api/v1/github/token", controller.httpConfigureToken)
+	response = httptest.NewRecorder()
+	request = httptest.NewRequest(http.MethodPost, "/api/v1/github/token?workspace_id=ws-1", strings.NewReader(`{"token":"replacement"}`))
+	request.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(response, request)
+	require.Equal(t, http.StatusForbidden, response.Code, response.Body.String())
+	require.Contains(t, response.Body.String(), "github_management_forbidden")
 }
 
 func TestFailedPATCopyCannotAdoptObsoleteProtectedCredential(t *testing.T) {

@@ -68,3 +68,51 @@ func TestConditionalRepositoryDeletionReportsActiveSession(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, pruned)
 }
+
+type repositoryReadInterleaving struct {
+	repository.RepositoryEntityRepository
+	afterRead func(*models.Repository)
+}
+
+func (r *repositoryReadInterleaving) GetRepository(ctx context.Context, id string) (*models.Repository, error) {
+	row, err := r.RepositoryEntityRepository.GetRepository(ctx, id)
+	if err == nil && r.afterRead != nil {
+		next := r.afterRead
+		r.afterRead = nil
+		next(row)
+	}
+	return row, err
+}
+
+func TestMaintainerRepositoryEchoReturnsCommittedBindings(t *testing.T) {
+	svc, eventBus, repo := createTestService(t)
+	ctx := t.Context()
+	require.NoError(t, repo.CreateWorkspace(ctx, &models.Workspace{ID: "echo-workspace", OwnerID: "owner", Name: "Workspace"}))
+	require.NoError(t, repo.UpsertWorkspaceMember(ctx, &models.WorkspaceMember{WorkspaceID: "echo-workspace", UserID: "maintainer", Role: "maintainer"}))
+	row := &models.Repository{ID: "echo-repository", WorkspaceID: "echo-workspace", Name: "Before", SourceType: "provider"}
+	require.NoError(t, repo.CreateRepositoryWithSecretBindings(ctx, row, []models.RepositorySecretBinding{{Key: "TOKEN", SecretID: "before"}}))
+	var ownerVersion *models.Repository
+	svc.repoEntities = &repositoryReadInterleaving{RepositoryEntityRepository: repo, afterRead: func(stale *models.Repository) {
+		replacement := []models.RepositorySecretBinding{{Key: "TOKEN", SecretID: "owner-replacement"}}
+		ownerRow := *stale
+		require.NoError(t, repo.UpdateRepositoryWithSecretBindingsAndCheckoutIntent(ctx, &ownerRow, replacement, models.RepositoryCheckoutIntent{}))
+		var err error
+		ownerVersion, err = repo.GetRepository(ctx, row.ID)
+		require.NoError(t, err)
+		_, err = repo.DB().ExecContext(ctx, `CREATE TRIGGER reject_echo_write BEFORE INSERT ON repository_secret_bindings BEGIN SELECT RAISE(ABORT,'binding echo wrote'); END`)
+		require.NoError(t, err)
+	}}
+	eventBus.ClearEvents()
+	name := "Maintainer rename"
+	echo := []RepositorySecretBindingInput{{Key: "TOKEN", SecretID: "before"}}
+	updated, err := svc.UpdateRepository(ctxAs("maintainer"), row.ID, &UpdateRepositoryRequest{Name: &name, SecretBindings: &echo})
+	require.NoError(t, err)
+	require.Equal(t, ownerVersion.SecretBindings, updated.SecretBindings)
+	require.True(t, updated.UpdatedAt.After(ownerVersion.UpdatedAt))
+	stored, err := repo.GetRepository(ctx, row.ID)
+	require.NoError(t, err)
+	require.Equal(t, stored.SecretBindings, updated.SecretBindings)
+	published := eventBus.GetPublishedEvents()
+	require.Len(t, published, 1)
+	require.Equal(t, []map[string]string{{"key": "TOKEN", "secret_id": "owner-replacement"}}, published[0].Data.(map[string]interface{})["secret_bindings"])
+}
