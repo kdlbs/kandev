@@ -35,6 +35,23 @@ func (s *Service) sessionIsHealthyLive(ctx context.Context, session *models.Task
 	return !s.sessionAwaitsRecoveryAction(ctx, session)
 }
 
+// findPrimaryAndSession returns the task's primary session and the session
+// with sessionID; either is nil when absent.
+func findPrimaryAndSession(sessions []*models.TaskSession, sessionID string) (primary, session *models.TaskSession) {
+	for _, sess := range sessions {
+		if sess == nil {
+			continue
+		}
+		if sess.IsPrimary {
+			primary = sess
+		}
+		if sess.ID == sessionID {
+			session = sess
+		}
+	}
+	return primary, session
+}
+
 // maybePromoteNewerLiveSession makes sessionID primary when it has just become
 // live, started after the current primary, and the current primary is dead.
 // A healthy primary keeps the role regardless of age.
@@ -46,18 +63,7 @@ func (s *Service) maybePromoteNewerLiveSession(ctx context.Context, taskID, sess
 	if err != nil {
 		return
 	}
-	var primary, candidate *models.TaskSession
-	for _, sess := range sessions {
-		if sess == nil {
-			continue
-		}
-		if sess.IsPrimary {
-			primary = sess
-		}
-		if sess.ID == sessionID {
-			candidate = sess
-		}
-	}
+	primary, candidate := findPrimaryAndSession(sessions, sessionID)
 	if primary == nil || candidate == nil || candidate.IsPrimary {
 		return
 	}
