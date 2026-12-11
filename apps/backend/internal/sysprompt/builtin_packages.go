@@ -7,7 +7,7 @@ import (
 	p "github.com/kandev/kandev/internal/mcp/profile"
 )
 
-const officeRichOutputSection = `- show_rich_output_kandev: For structured comparisons, recorded checks, charts/graphs/plots, file previews or KPI/metrics with data, call now. Compose version=2,catalog_version=1,spec.root/spec.elements from the discovered catalog (Stack,Group,Text,Chart,Table,StatusList,Callout,Metrics,FilePreview). Inline and workspace CSV charts and tables are supported. Get exact properties through tool discovery. No ASCII/SVG/HTML/separate app. Otherwise prose or small Markdown tables. Kandev owns axes, legends, tooltips, layout, and styling. Label series with units. Use Table for structured comparisons, StatusList for recorded checks, and Callout for key findings.`
+const officeRichOutputSection = `- show_rich_output_kandev: For structured comparisons, recorded checks, charts/graphs/plots, file previews or KPI/metrics with data, call now. Compose version=2,catalog_version=1,spec.root/spec.elements from the discovered catalog (Stack,Group,Text,Chart,Table,StatusList,Callout,Metrics,FilePreview). Inline and workspace CSV sources are supported. Save screenshots in the workspace and pass the workspace-relative path to FilePreview. Get exact properties through tool discovery. No ASCII/SVG/HTML/separate app. Otherwise prose or small Markdown tables. Kandev owns axes, legends, tooltips, layout, and styling. Label series with units. Use Table for structured comparisons, StatusList for recorded checks, and Callout for key findings.`
 const richOutputInstruction = "For charts, previews, or metrics with data, call show_rich_output_kandev with its discovered schema."
 
 // officePostMessageTool lists post_message_kandev for Office sessions whose
@@ -31,7 +31,7 @@ func resolveBuiltinPrompt(name string, values map[string]string, manifest *p.Bui
 		values["office_discovery_instruction"] = "This Office session uses the selected built-in servers listed below. Tool names below are canonical MCP names. Discover and use the client-specific callable names and schemas within those servers."
 		values["builtin_package_section"] = builtinPackageGuidance(manifest)
 		if manifest.Validate() != nil || !slices.Contains(manifest.Packages, p.PackageRichOutput) {
-			values["rich_output_instruction"] = "Use normal text or Markdown for structured output. Rich Output is unavailable in this execution."
+			values["rich_output_instruction"] = "Use normal text or Markdown for structured output. Rich Output is unavailable in this execution. For images, save the file in the workspace and use Markdown such as ![Screenshot](previews/view.png)."
 			values["rich_output_section"], values["office_rich_output_section"] = "", ""
 		}
 		if manifest.Validate() != nil || !slices.Contains(manifest.Packages, p.PackageWalkthroughs) {

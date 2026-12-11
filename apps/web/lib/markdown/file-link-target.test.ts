@@ -9,6 +9,7 @@ import {
 const workspaceRoot = "/root/.kandev/tasks/example";
 const PLUGIN_BUNDLE_PATH = "plugin/ui/bundle.js";
 const GUIDE_PATH = "docs/guide.md";
+const SCREENSHOT_PATH = "previews/view.png";
 const primaryWorktreeRoot = `${workspaceRoot}/kandev`;
 const siblingWorktreeRoot = `${workspaceRoot}/plugin`;
 const primaryRepositoryId = "repo-primary";
@@ -253,6 +254,17 @@ describe("resolveMarkdownFileTarget native workspace base", () => {
       }),
     ).toEqual({ kind: "file", path: PLUGIN_BUNDLE_PATH });
   });
+
+  it("resolves a screenshot from the confirmed nested checkout", () => {
+    expect(
+      resolveMarkdownFileTarget(SCREENSHOT_PATH, {
+        workspaceRoot,
+        relativeBasePath: primaryWorktreeRoot,
+        sourcePrefixes: ["kandev", "plugin"],
+        fileRootAliases: aliases,
+      }),
+    ).toEqual({ kind: "file", path: `kandev/${SCREENSHOT_PATH}` });
+  });
 });
 
 describe("resolveMarkdownFileTarget native workspace boundaries", () => {
@@ -418,6 +430,7 @@ describe("resolveMarkdownFileTarget safety boundaries", () => {
     expect(isBlockedMarkdownImageSource("%2e%2e/chart.png")).toBe(true);
     expect(isBlockedMarkdownImageSource("https://example.com/chart.png")).toBe(false);
     expect(isBlockedMarkdownImageSource("/assets/chart.png")).toBe(false);
+    expect(isBlockedMarkdownImageSource(SCREENSHOT_PATH)).toBe(false);
   });
 
   it("preserves relative and workspace-root file links", () => {
@@ -428,6 +441,10 @@ describe("resolveMarkdownFileTarget safety boundaries", () => {
     expect(resolveMarkdownFileTarget("/docs/README.md", { workspaceRoot })).toEqual({
       kind: "file",
       path: "docs/README.md",
+    });
+    expect(resolveMarkdownFileTarget(SCREENSHOT_PATH, { workspaceRoot })).toEqual({
+      kind: "file",
+      path: SCREENSHOT_PATH,
     });
   });
 });

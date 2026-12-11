@@ -29,6 +29,8 @@ export function MarkdownImage({
   const context = useContext(MarkdownFileLinkContext);
   const target = resolveMarkdownFileTarget(src, {
     workspaceRoot: context.worktreePath,
+    relativeBasePath: context.relativeBasePath,
+    sourcePrefixes: context.sourcePrefixes,
     fileRootAliases: context.fileRootAliases,
   });
   const image = useMarkdownImage(context.sessionId, target?.kind === "file" ? target.path : null);

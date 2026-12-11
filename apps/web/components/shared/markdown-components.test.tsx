@@ -7,6 +7,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { MarkdownPreviewRenderer } from "@/components/task/markdown-preview-content";
 
 const openFile = vi.hoisted(() => vi.fn());
+const markdownImage = vi.hoisted(() =>
+  vi.fn((sessionId: string | null | undefined, path: string | null) => ({
+    key: JSON.stringify([sessionId, path]),
+    src: path ? "data:image/png;base64,aW1hZ2U=" : undefined,
+  })),
+);
 const appState = vi.hoisted(() => ({
   value: {
     tasks: { activeSessionId: "session-1" },
@@ -45,6 +51,10 @@ vi.mock("@/components/task/chat/messages/inline-code", () => ({
 
 vi.mock("@/hooks/use-panel-actions", () => ({
   usePanelActions: () => ({ openFile }),
+}));
+
+vi.mock("@/hooks/use-markdown-image", () => ({
+  useMarkdownImage: markdownImage,
 }));
 
 vi.mock("@/components/state-provider", () => ({
@@ -399,6 +409,38 @@ describe("shared Markdown image rendering", () => {
     expect(screen.getByRole("img", { name: "Same origin" }).getAttribute("src")).toBe(
       "/assets/chart.svg",
     );
+  });
+
+  // @covers AC-AGENTS-AGENT-RICH-OUTPUT-002.12
+  it("reads a relative screenshot from the confirmed nested checkout", () => {
+    markdownImage.mockClear();
+    render(
+      <MarkdownFileLinkContext.Provider
+        value={{
+          sessionId: "session-1",
+          worktreePath: "/root/.kandev/tasks/example",
+          relativeBasePath: "/root/.kandev/tasks/example/kandev",
+          sourcePrefixes: ["kandev", "plugin"],
+          fileRootAliases: [
+            {
+              repositoryId: "repo-1",
+              sourceRoot: "/home/jcfs/projects/kandev",
+              workspaceRelativeRoot: "kandev",
+            },
+            {
+              repositoryId: "repo-2",
+              sourceRoot: "/home/jcfs/projects/plugin",
+              workspaceRelativeRoot: "plugin",
+            },
+          ],
+        }}
+      >
+        <Markdown>{"![Screenshot](previews/view.png)"}</Markdown>
+      </MarkdownFileLinkContext.Provider>,
+    );
+
+    expect(markdownImage).toHaveBeenCalledWith("session-1", "kandev/previews/view.png");
+    expect(screen.getByRole("button", { name: "Open Screenshot" })).toBeTruthy();
   });
 });
 

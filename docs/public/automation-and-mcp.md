@@ -803,6 +803,31 @@ finding.
 For inline tables, replace `csv` with `rows`, for example
 `[["API", "00420"], ["Payments", "680"]]` for the two columns above.
 
+A generated image uses `FilePreview` with its workspace-relative path. Save the
+image in the current workspace before calling the tool.
+
+```json
+{
+  "version": 2,
+  "catalog_version": 1,
+  "title": "Rendered check",
+  "spec": {
+    "root": "view",
+    "elements": {
+      "view": {
+        "type": "FilePreview",
+        "props": {
+          "path": "previews/view.png",
+          "title": "Rendered check",
+          "caption": "Screenshot from the latest run."
+        },
+        "children": []
+      }
+    }
+  }
+}
+```
+
 Charts accept inline `labels` and one to four `series`, each with a label and
 one finite numeric or `null` value per x label. Up to 100 labels are accepted.
 For example, use `"labels": ["API", "Payments"]` with
