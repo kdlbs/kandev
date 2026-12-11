@@ -14,6 +14,7 @@ import {
   type CommitInlineFile,
 } from "./changes-inline-commit-state";
 import type { FileInfo } from "@/lib/state/store";
+import { filterChangesFiles } from "./changes-panel-file-filter";
 
 const HISTORY_REPOSITORY_ROW_KIND = "history-repository" as const;
 
@@ -83,7 +84,7 @@ export type ChangesHistoryTimelineRow =
   | (ChangesHistoryRowBase & {
       kind: "commit-status";
       target: CommitDetailTarget;
-      status: "error" | "empty";
+      status: "error" | "empty" | "no-match";
       error?: string;
     });
 
@@ -112,6 +113,8 @@ export type ChangesHistorySectionInput =
       testId: string;
       collapsed: boolean;
       files: ChangesHistoryPRFileInput[];
+      /** Complete PR file count; defaults to the filtered file count when absent. */
+      count?: number;
       collapsedRepositories: ReadonlySet<string>;
     }
   | {
@@ -125,6 +128,7 @@ export type ChangesHistorySectionInput =
       collapsedDirectories: ReadonlySet<string>;
       layout: ChangesLayout;
       showActions?: boolean;
+      fileQuery?: string;
     };
 
 const CHANGES_KEY_PREFIX = "changes";
@@ -191,7 +195,8 @@ function appendChangesHistorySectionRows(
     key: `history-section:${section.sectionKey}`,
     testId: section.testId,
   };
-  const count = section.kind === "pr" ? section.files.length : section.commits.length;
+  const count =
+    section.kind === "pr" ? (section.count ?? section.files.length) : section.commits.length;
   rows.push({
     kind: "history-section",
     key: changesHistorySectionRowKey(section.sectionKey),
@@ -473,7 +478,12 @@ function appendCommitRows(
   } else if (detail.status === "loaded" && detail.files.length === 0) {
     appendCommitStatusRow({ rows, section, commit, targetKey, status: "empty", groups });
   } else if (detail.status === "loaded") {
-    appendCommitFileRows(rows, section, item, groups, targetKey);
+    const files = filterChangesFiles(detail.files, section.fileQuery ?? "");
+    if (files.length === 0) {
+      appendCommitStatusRow({ rows, section, commit, targetKey, status: "no-match", groups });
+    } else {
+      appendCommitFileRows(rows, section, commit, files, groups);
+    }
   }
 
   const lastCommitRowIndex = rows.length - 1;
@@ -494,7 +504,7 @@ function appendCommitStatusRow(options: {
   section: Extract<ChangesHistorySectionInput, { kind: "commits" }>;
   commit: CommitItem;
   targetKey: string;
-  status: "error" | "empty";
+  status: "error" | "empty" | "no-match";
   groups: ChangesTimelineGroupDescriptor[];
   error?: string;
 }): void {
@@ -513,13 +523,13 @@ function appendCommitStatusRow(options: {
 function appendCommitFileRows(
   rows: ChangesHistoryTimelineRow[],
   section: Extract<ChangesHistorySectionInput, { kind: "commits" }>,
-  item: ChangesHistoryCommitInput,
+  commit: CommitItem,
+  files: CommitInlineFile[],
   groups: ChangesTimelineGroupDescriptor[],
-  targetKey: string,
 ): void {
-  const { commit, detail } = item;
+  const targetKey = commitDetailTargetKey(commit.detailTarget);
   if (section.layout !== "tree") {
-    detail.files.forEach((file, index) => {
+    files.forEach((file, index) => {
       rows.push({
         kind: COMMIT_FILE_ROW_KIND,
         key: rowKey(COMMIT_FILE_ROW_KIND, section.sectionKey, targetKey, file.path),
@@ -528,13 +538,13 @@ function appendCommitFileRows(
         file,
         treeMode: false,
         indentPx: 0,
-        ...(index < detail.files.length - 1 ? { paddingBlockEndPx: HISTORY_LIST_GAP_PX } : {}),
+        ...(index < files.length - 1 ? { paddingBlockEndPx: HISTORY_LIST_GAP_PX } : {}),
         groups,
       });
     });
     return;
   }
-  const changedFiles: ChangedFile[] = detail.files.map((file) => ({
+  const changedFiles: ChangedFile[] = files.map((file) => ({
     path: file.path,
     status: file.status,
     staged: false,
@@ -549,7 +559,7 @@ function appendCommitFileRows(
       changesInlineDirectoryExpansionKey(section.sectionKey, targetKey, path),
     ),
   );
-  const filesByPath = new Map(detail.files.map((file) => [file.path, file]));
+  const filesByPath = new Map(files.map((file) => [file.path, file]));
   visibleRows.forEach((row, index) => {
     if (row.isDir) {
       rows.push({
@@ -585,7 +595,7 @@ function historyCommitStatusRow(options: {
   sectionKey: string;
   targetKey: string;
   target: CommitDetailTarget;
-  status: "error" | "empty";
+  status: "error" | "empty" | "no-match";
   groups: ChangesTimelineGroupDescriptor[];
   error?: string;
 }): ChangesHistoryTimelineRow {

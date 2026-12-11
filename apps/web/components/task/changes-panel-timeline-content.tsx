@@ -75,6 +75,8 @@ function WorkingTreeSections({
       hasStaged={props.hasStaged}
       unstagedFiles={props.unstagedFiles}
       stagedFiles={props.stagedFiles}
+      unstagedCount={props.unstagedCount}
+      stagedCount={props.stagedCount}
       pendingStageFiles={props.pendingStageFiles}
       onOpenDiff={props.onOpenDiffFile}
       onEditFile={props.onEditFile}

@@ -830,6 +830,10 @@ Focus a Changes row control. Press Arrow Up or Arrow Down to move between rows.
 Press Home to move to the first row. Press End to move to the last row.
 On an inline commit file row, press Enter or Space to open its diff.
 
+Select the search icon in the Changes header to filter Unstaged, Staged, PR
+Changes, and loaded commit files by path. Section counts keep their complete
+totals, and closing the search restores the full tree.
+
 From this panel you can stage or unstage files, discard working-tree changes, commit, amend, reset or revert commits, pull, rebase, merge, push, force-push, rename the task branch, choose a base branch, and create or open a pull request or merge request. Operations apply to the selected repository. Discarding a file is permanent, and history-changing operations can lose work or invalidate review; read [Git operations](git-operations.md) before using them.
 
 Kandev lists changed files before it finishes loading their diffs. Select a listed file to open its diff while it loads; the panel fills in the details automatically, without another file edit. If the diff cannot be loaded, Kandev shows **Diff is unavailable**.

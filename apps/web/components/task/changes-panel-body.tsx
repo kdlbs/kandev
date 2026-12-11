@@ -14,6 +14,7 @@ import type { ChangesPanelTimelineContentProps } from "./changes-panel-timeline-
 import { WorkspaceUnavailable } from "./workspace-unavailable";
 import { ROOT_FOCUS_EVENT } from "./root-context-menu";
 import { ChangesPanelRootFiles } from "./changes-panel-root-files";
+import { useFilteredTimelineProps } from "./changes-panel-file-filter";
 
 function ComparisonTargetNotice({
   comparisonTargets,
@@ -89,12 +90,36 @@ function EmptyChangesPanel({ loading = false }: { loading?: boolean }) {
   );
 }
 
+function NoMatchingFiles({ query }: { query: string }) {
+  const { t } = useTranslation();
+  return (
+    <div
+      className="flex h-full items-center justify-center px-4 text-center text-xs text-muted-foreground"
+      data-testid="changes-filter-no-matches"
+    >
+      {t("task:changesFilterNoMatches", { query })}
+    </div>
+  );
+}
+
 function ChangesPanelTimeline(
   props: ChangesPanelTimelineContentProps &
     Pick<ChangesPanelBodyProps, "gitStatus" | "commitsInitialLoading"> & {
       hasWorkspaceRootFiles: boolean;
     },
 ) {
+  const query = props.fileQuery?.trim() ?? "";
+  if (
+    query &&
+    !props.hasUnstaged &&
+    !props.hasStaged &&
+    !props.hasPRFiles &&
+    !props.hasCommits &&
+    !props.hasPRCommits &&
+    !props.commitsInitialLoading
+  ) {
+    return <NoMatchingFiles query={query} />;
+  }
   if (!props.hasAnything) {
     if (props.hasWorkspaceRootFiles) return null;
     // Only the first commits result controls loading; diff retries keep their prior data.
@@ -106,6 +131,7 @@ function ChangesPanelTimeline(
 
 export function ChangesPanelBody(props: ChangesPanelBodyProps) {
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
+  const filteredTimelineProps = useFilteredTimelineProps(props, props.fileQuery ?? "");
   const activeSessionId = useAppStore((state) => state.tasks.activeSessionId);
   const workspaceRootFiles = useWorkspaceRootFiles(activeSessionId);
   const hasWorkspaceRootFiles =
@@ -167,6 +193,7 @@ export function ChangesPanelBody(props: ChangesPanelBodyProps) {
             )}
             <ChangesPanelTimeline
               {...props}
+              {...filteredTimelineProps}
               hasWorkspaceRootFiles={hasWorkspaceRootFiles}
               isLoading={workspaceBlocked ? false : props.isLoading}
               scrollElement={scrollElement}

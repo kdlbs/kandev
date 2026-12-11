@@ -8,6 +8,7 @@ import {
   buildChangesPanelBodyProps,
 } from "../changes-panel";
 import { ChangesPanelHeader } from "../changes-panel-header";
+import { useChangesFileFilter } from "../changes-panel-file-filter";
 import { MobileDiffSheet } from "./mobile-diff-sheet";
 import { useReviewSources } from "@/hooks/domains/session/use-review-sources";
 import { useAppStore } from "@/components/state-provider";
@@ -41,6 +42,45 @@ function buildContributionHeaderProps(data: ReturnType<typeof useChangesPanelDat
     resolutionTarget: data.resolutionTarget,
     remoteContributionUrl: data.selectedPR?.pr_url ?? data.existingPrUrl,
     remoteContributionNumber: data.selectedPR?.pr_number,
+  };
+}
+
+function buildMobileHeaderProps(
+  data: ReturnType<typeof useChangesPanelData>,
+  requestWalkthrough: ReturnType<typeof useRequestChangesWalkthrough>,
+  handlers: { onOpenDiffAll: () => void; onOpenReview: () => void },
+  fileFilter: ReturnType<typeof useChangesFileFilter>,
+) {
+  return {
+    refreshStatus: data.refreshStatus,
+    hasPriorData: data.gitStatusPresentation.hasPriorData,
+    failedRepositories: data.gitStatusPresentation.failedRepositories,
+    hasChanges: data.git.hasChanges,
+    hasCommits: data.git.hasCommits,
+    hasPRFiles: data.hasPRFiles,
+    displayBranch: data.git.branch,
+    baseBranchDisplay: data.baseBranchDisplay,
+    baseBranchByRepo: data.baseBranchByRepo,
+    behindCount: data.git.pullBehind,
+    pullDisabled: data.pullDisabled,
+    pullDisabledReason: data.pullDisabledReason,
+    isLoading: data.git.isLoading,
+    loadingOperation: data.git.loadingOperation,
+    onOpenDiffAll: handlers.onOpenDiffAll,
+    onOpenReview: handlers.onOpenReview,
+    onRequestWalkthrough: requestWalkthrough,
+    requestWalkthroughDisabled: !data.walkthroughRequestReady,
+    repoNames: data.git.repoNames,
+    perRepoStatus: data.git.perRepoStatus,
+    onRepoPull: data.repoCallbacks.onRepoPull,
+    onRepoRebase: data.repoCallbacks.onRepoRebase,
+    onRepoMerge: data.repoCallbacks.onRepoMerge,
+    onRenameBranch: data.git.renameBranch,
+    repoDisplayName: data.repoDisplayName,
+    taskId: data.activeTaskId,
+    credentialDisplay: data.gitCredentialDisplay,
+    comparisonTargets: data.git.comparisonTargets,
+    fileFilter,
   };
 }
 
@@ -130,6 +170,7 @@ export const MobileChangesPanel = memo(function MobileChangesPanel({
   const comparisonRequestToken = useContributionComparisonRequestToken(
     data.contributionHistoryTarget,
   );
+  const fileFilter = useChangesFileFilter(data.contextKey);
   useOpenSelectedDiff(selectedDiff, onClearSelected, setDiffSheet);
 
   const handleOpenDiffAll = useCallback(() => {
@@ -166,41 +207,22 @@ export const MobileChangesPanel = memo(function MobileChangesPanel({
     onOpenReview: handleOpenReview,
   });
 
+  const headerProps = buildMobileHeaderProps(
+    data,
+    requestWalkthrough,
+    { onOpenDiffAll: handleOpenDiffAll, onOpenReview: handleOpenReview },
+    fileFilter,
+  );
+
   return (
     <>
       <PanelRoot className="@container/changes-panel" data-testid="mobile-changes-panel">
-        <ChangesPanelHeader
-          refreshStatus={data.refreshStatus}
-          hasPriorData={data.gitStatusPresentation.hasPriorData}
-          failedRepositories={data.gitStatusPresentation.failedRepositories}
-          hasChanges={data.git.hasChanges}
-          hasCommits={data.git.hasCommits}
-          hasPRFiles={data.hasPRFiles}
-          displayBranch={data.git.branch}
-          baseBranchDisplay={data.baseBranchDisplay}
-          baseBranchByRepo={data.baseBranchByRepo}
-          behindCount={data.git.pullBehind}
-          pullDisabled={data.pullDisabled}
-          pullDisabledReason={data.pullDisabledReason}
-          isLoading={data.git.isLoading}
-          loadingOperation={data.git.loadingOperation}
-          onOpenDiffAll={handleOpenDiffAll}
-          onOpenReview={handleOpenReview}
-          onRequestWalkthrough={requestWalkthrough}
-          requestWalkthroughDisabled={!data.walkthroughRequestReady}
-          repoNames={data.git.repoNames}
-          perRepoStatus={data.git.perRepoStatus}
-          onRepoPull={data.repoCallbacks.onRepoPull}
-          onRepoRebase={data.repoCallbacks.onRepoRebase}
-          onRepoMerge={data.repoCallbacks.onRepoMerge}
-          onRenameBranch={data.git.renameBranch}
-          repoDisplayName={data.repoDisplayName}
-          taskId={data.activeTaskId}
-          credentialDisplay={data.gitCredentialDisplay}
-          comparisonTargets={data.git.comparisonTargets}
-          {...buildContributionHeaderProps(data)}
+        <ChangesPanelHeader {...headerProps} {...buildContributionHeaderProps(data)} />
+        <ChangesPanelBody
+          {...bodyProps}
+          fileQuery={fileFilter.deferredQuery}
+          comparisonRequestToken={comparisonRequestToken}
         />
-        <ChangesPanelBody {...bodyProps} comparisonRequestToken={comparisonRequestToken} />
       </PanelRoot>
 
       <MobileDiffSheet

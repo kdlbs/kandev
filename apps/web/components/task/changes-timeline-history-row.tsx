@@ -335,6 +335,13 @@ function CommitStatusHistoryRow({
       <div className="px-3 py-3 text-xs text-muted-foreground">{t("task:noFilesInThisCommit")}</div>
     );
   }
+  if (row.status === "no-match") {
+    return (
+      <div className="px-3 py-3 text-xs text-muted-foreground">
+        {t("task:changesFilterCommitNoMatches")}
+      </div>
+    );
+  }
   return (
     <div role="alert" className="flex items-center gap-2 px-3 py-3 text-xs text-destructive">
       <IconAlertCircle className="size-3.5 shrink-0" />

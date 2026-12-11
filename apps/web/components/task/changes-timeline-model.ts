@@ -75,6 +75,8 @@ export type ChangesTimelineRow =
 export type ChangesTimelineSectionInput = {
   variant: ChangesFileSection;
   files: ChangedFile[];
+  /** Complete section size; defaults to the filtered file count when absent. */
+  count?: number;
   collapsed: boolean;
   selectedKeys: string[];
 };
@@ -125,7 +127,7 @@ function appendWorkingTreeSectionRows(
     kind: "section",
     key: rowKey("section", section.variant),
     variant: section.variant,
-    count: section.files.length,
+    count: section.count ?? section.files.length,
     collapsed: section.collapsed,
     singleRepository,
   });
