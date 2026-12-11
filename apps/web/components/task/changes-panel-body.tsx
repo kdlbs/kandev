@@ -94,6 +94,8 @@ function NoMatchingFiles({ query }: { query: string }) {
   const { t } = useTranslation();
   return (
     <div
+      role="status"
+      aria-live="polite"
       className="flex h-full items-center justify-center px-4 text-center text-xs text-muted-foreground"
       data-testid="changes-filter-no-matches"
     >
@@ -109,24 +111,28 @@ function ChangesPanelTimeline(
     },
 ) {
   const query = props.fileQuery?.trim() ?? "";
-  if (
-    query &&
+  const noMatches =
+    Boolean(query) &&
     !props.hasUnstaged &&
     !props.hasStaged &&
     !props.hasPRFiles &&
     !props.hasCommits &&
     !props.hasPRCommits &&
-    !props.commitsInitialLoading
-  ) {
-    return <NoMatchingFiles query={query} />;
-  }
-  if (!props.hasAnything) {
+    !props.commitsInitialLoading;
+  if (!props.hasAnything && !noMatches) {
     if (props.hasWorkspaceRootFiles) return null;
     // Only the first commits result controls loading; diff retries keep their prior data.
     if (props.commitsInitialLoading) return <EmptyChangesPanel loading />;
     return props.gitStatus.membershipReady ? <EmptyChangesPanel /> : null;
   }
-  return <ChangesPanelTimelineContent {...props} />;
+  // Keep the disclosure owner mounted while the no-match status is shown so
+  // closing search restores the user's collapsed sections and directories.
+  return (
+    <>
+      <ChangesPanelTimelineContent {...props} />
+      {noMatches ? <NoMatchingFiles query={query} /> : null}
+    </>
+  );
 }
 
 export function ChangesPanelBody(props: ChangesPanelBodyProps) {

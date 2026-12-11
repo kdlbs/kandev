@@ -109,3 +109,7 @@ Verification on the host runner after the E2E build:
   12 passed.
 - `mobile-chrome tests/mobile-panel-toolbars.spec.ts`: 5 passed.
 - `pnpm run lint:e2e-sleeps`: passed.
+- `python3 scripts/list-docs.py validate`: passed (495 decisions, 2266
+  specifications).
+- `python3 scripts/lint-spec-files.py --all`: passed for every specification
+  file.

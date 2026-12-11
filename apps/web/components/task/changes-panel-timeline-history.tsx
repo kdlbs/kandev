@@ -273,6 +273,7 @@ export function useHistorySections({
       props.hasPRFiles,
       props.prFiles,
       props.prFileCount,
+      props.prRepositoryCounts,
       props.fileQuery,
       t,
     ],
@@ -320,6 +321,7 @@ function createPRHistorySection(
       true,
     files: props.prFiles,
     count: props.prFileCount,
+    repositoryCounts: props.prRepositoryCounts,
     collapsedRepositories: expansion.collapsedRepositories,
   };
 }

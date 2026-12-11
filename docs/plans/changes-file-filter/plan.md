@@ -1,6 +1,6 @@
 ---
 created: 2026-12-11
-status: complete
+status: implemented
 requirements:
   - REQ-UI-CHANGES-FILE-FILTER-001
   - REQ-UI-BOUNDED-CHANGES-001
@@ -185,6 +185,10 @@ are behavioral and have no view.
 (cd apps/web && pnpm e2e:run --project mobile-chrome tests/mobile-panel-toolbars.spec.ts)
 python3 scripts/list-docs.py validate && python3 scripts/lint-spec-files.py --all
 ```
+
+Validation results: `python3 scripts/list-docs.py validate` passed (495
+decisions, 2266 specifications), and `python3 scripts/lint-spec-files.py --all`
+passed for every specification file.
 
 Public docs: check with `/docs-maintainer` whether `docs/public/**` describes
 the Changes panel. If it does, add one sentence about the filter in task 02.

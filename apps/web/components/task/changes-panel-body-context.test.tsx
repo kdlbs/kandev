@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import type { StoreApi } from "zustand";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   requestCommitDetail: vi.fn(),
   toast: vi.fn(),
   workingTreeProps: null as Record<string, unknown> | null,
+  workingTreeMounts: 0,
 }));
 
 vi.mock("@/components/toast-provider", () => ({
@@ -49,6 +50,9 @@ vi.mock("./changes-timeline-working-tree", () => ({
     renderHistoryRow?: (row: ChangesHistoryTimelineRow) => ReactNode;
   }) => {
     mocks.workingTreeProps = props;
+    useEffect(() => {
+      mocks.workingTreeMounts += 1;
+    }, []);
     return (
       <div data-testid="history-owner">
         {[...(props.historyRowsBefore ?? []), ...(props.historyRowsAfter ?? [])].map((row) =>
@@ -71,6 +75,10 @@ const TASK_B_NEW_ENVIRONMENT_CONTEXT = ["task-b", "session-b", "environment-c"] 
 const ARIA_EXPANDED = "aria-expanded";
 const EXPANDED = "true";
 const COLLAPSED = "false";
+const NO_MATCH_ZZZ = 'No files match "zzz"';
+const WEB_BUTTON = "apps/web/button.tsx";
+const WEB_CARD = "apps/web/card.tsx";
+const DOCS_BUTTON = "docs/button.md";
 const PR_COMMIT: BodyTestProps["prCommits"][number] = {
   sha: "abcdef1234567890",
   message: "PR commit message",
@@ -136,6 +144,7 @@ beforeEach(() => {
   mocks.toast.mockReset();
   mocks.requestCommitDetail.mockReset();
   mocks.workingTreeProps = null;
+  mocks.workingTreeMounts = 0;
   mocks.requestCommitDetail.mockResolvedValue({
     source: "local",
     success: true,
@@ -483,8 +492,8 @@ describe("ChangesPanelBody file query", () => {
             {...panelProps()}
             hasUnstaged
             hasStaged
-            unstagedFiles={[changedFile("apps/web/button.tsx"), changedFile("apps/web/card.tsx")]}
-            stagedFiles={[changedFile("docs/button.md")]}
+            unstagedFiles={[changedFile(WEB_BUTTON), changedFile(WEB_CARD)]}
+            stagedFiles={[changedFile(DOCS_BUTTON)]}
             fileQuery="BUTTON"
           />
           <StoreCapture />
@@ -492,8 +501,8 @@ describe("ChangesPanelBody file query", () => {
       </TooltipProvider>,
     );
 
-    expect(mocks.workingTreeProps?.unstagedFiles).toEqual([changedFile("apps/web/button.tsx")]);
-    expect(mocks.workingTreeProps?.stagedFiles).toEqual([changedFile("docs/button.md")]);
+    expect(mocks.workingTreeProps?.unstagedFiles).toEqual([changedFile(WEB_BUTTON)]);
+    expect(mocks.workingTreeProps?.stagedFiles).toEqual([changedFile(DOCS_BUTTON)]);
     expect(mocks.workingTreeProps?.unstagedCount).toBe(2);
     expect(mocks.workingTreeProps?.stagedCount).toBe(1);
     expect(mocks.workingTreeProps?.hasUnstaged).toBe(true);
@@ -540,7 +549,7 @@ describe("ChangesPanelBody file query", () => {
             hasCommits={false}
             commits={[]}
             hasUnstaged
-            unstagedFiles={[changedFile("apps/web/card.tsx")]}
+            unstagedFiles={[changedFile(WEB_CARD)]}
             fileQuery="zzz"
           />
           <StoreCapture />
@@ -548,8 +557,69 @@ describe("ChangesPanelBody file query", () => {
       </TooltipProvider>,
     );
 
-    expect(screen.getByText('No files match "zzz"')).toBeTruthy();
-    expect(screen.queryByTestId("history-owner")).toBeNull();
+    expect(screen.getByText(NO_MATCH_ZZZ)).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toContain(NO_MATCH_ZZZ);
+    expect(mocks.workingTreeMounts).toBe(1);
+  });
+});
+
+describe("ChangesPanelBody no-match disclosure and provider history", () => {
+  it("keeps the working-tree disclosure owner mounted through the no-match state", () => {
+    const view = render(
+      <TooltipProvider>
+        <StateProvider>
+          <OwnedChangesPanelBody
+            {...panelProps()}
+            hasAnything
+            hasCommits={false}
+            commits={[]}
+            hasUnstaged
+            unstagedFiles={[changedFile(WEB_BUTTON)]}
+            fileQuery=""
+          />
+          <StoreCapture />
+        </StateProvider>
+      </TooltipProvider>,
+    );
+    expect(mocks.workingTreeMounts).toBe(1);
+
+    view.rerender(
+      <TooltipProvider>
+        <StateProvider>
+          <OwnedChangesPanelBody
+            {...panelProps()}
+            hasAnything
+            hasCommits={false}
+            commits={[]}
+            hasUnstaged
+            unstagedFiles={[changedFile(WEB_BUTTON)]}
+            fileQuery="zzz"
+          />
+          <StoreCapture />
+        </StateProvider>
+      </TooltipProvider>,
+    );
+    expect(screen.getByText(NO_MATCH_ZZZ)).toBeTruthy();
+    expect(mocks.workingTreeMounts).toBe(1);
+
+    view.rerender(
+      <TooltipProvider>
+        <StateProvider>
+          <OwnedChangesPanelBody
+            {...panelProps()}
+            hasAnything
+            hasCommits={false}
+            commits={[]}
+            hasUnstaged
+            unstagedFiles={[changedFile(WEB_BUTTON)]}
+            fileQuery=""
+          />
+          <StoreCapture />
+        </StateProvider>
+      </TooltipProvider>,
+    );
+    expect(screen.queryByText(NO_MATCH_ZZZ)).toBeNull();
+    expect(mocks.workingTreeMounts).toBe(1);
   });
 
   it("keeps PR commit rows visible when a query matches no PR file", () => {
@@ -572,7 +642,7 @@ describe("ChangesPanelBody file query", () => {
       </TooltipProvider>,
     );
 
-    expect(screen.queryByText('No files match "zzz"')).toBeNull();
+    expect(screen.queryByText(NO_MATCH_ZZZ)).toBeNull();
     const toggle = screen.getByTestId("commits-section-collapse-toggle");
     if (toggle.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
     expect(screen.getByText("PR commit message")).toBeTruthy();

@@ -37,8 +37,17 @@ async function openChangesSearch(session: Parameters<typeof openDesktopChangesPa
 }
 
 test.describe("Changes file filter", () => {
-  test.beforeEach(({ backend, seedData }) => {
+  let initialLayout: string | undefined;
+
+  test.beforeEach(async ({ backend, seedData, apiClient }) => {
+    initialLayout = (await apiClient.getUserSettings()).settings.changes_panel_layout as
+      | string
+      | undefined;
     resetSeedRepositoryCheckout(seedData, backend.tmpDir);
+  });
+
+  test.afterEach(async ({ apiClient }) => {
+    if (initialLayout) await apiClient.saveUserSettings({ changes_panel_layout: initialLayout });
   });
 
   test("filters working tree, staged, and commit files and restores the header", async ({

@@ -114,6 +114,9 @@ describe("useFilteredTimelineProps", () => {
     expect(hook.result.current.unstagedCount).toBe(2);
     expect(hook.result.current.stagedCount).toBe(1);
     expect(hook.result.current.prFileCount).toBe(1);
+    expect(hook.result.current.unstagedRepositoryCounts).toEqual({ "": 2 });
+    expect(hook.result.current.stagedRepositoryCounts).toEqual({ "": 1 });
+    expect(hook.result.current.prRepositoryCounts).toEqual({ "": 1 });
   });
 });
 
@@ -138,6 +141,7 @@ describe("useChangesFileFilter", () => {
     expect(hook.result.current.active).toBe(false);
     expect(hook.result.current.query).toBe("");
     expect(hook.result.current.deferredQuery).toBe("");
+    expect(hook.result.current.hasOpened).toBe(true);
     await waitFor(() => expect(document.activeElement).toBe(searchButton));
     searchButton.remove();
   });
@@ -156,12 +160,14 @@ describe("useChangesFileFilter", () => {
     expect(hook.result.current.active).toBe(false);
     expect(hook.result.current.query).toBe("");
     expect(hook.result.current.deferredQuery).toBe("");
+    expect(hook.result.current.hasOpened).toBe(false);
 
     hook.rerender({ contextKey: "task-a" });
 
     expect(hook.result.current.active).toBe(false);
     expect(hook.result.current.query).toBe("");
     expect(hook.result.current.deferredQuery).toBe("");
+    expect(hook.result.current.hasOpened).toBe(false);
   });
 
   it("selects only matching file keys through the filtered list", () => {

@@ -44,6 +44,7 @@ type ChangesPanelHeaderProps = {
   hasChanges: boolean;
   hasCommits: boolean;
   hasPRFiles?: boolean;
+  hasPRCommits?: boolean;
   displayBranch: string | null;
   baseBranchDisplay: string;
   /** Per-repo merge target, keyed by repository_name. Undefined entries fall
@@ -80,6 +81,13 @@ type ChangesPanelHeaderProps = {
   remoteContributionNumber?: number;
   fileFilter?: ChangesFileFilter;
 };
+
+function isSearchAvailable(
+  showSearch: boolean,
+  fileFilter: ChangesFileFilter | undefined,
+): boolean {
+  return Boolean(fileFilter) && (showSearch || Boolean(fileFilter?.hasOpened));
+}
 
 function ChangesPanelHeaderRight({
   props,
@@ -151,7 +159,7 @@ function ChangesPanelHeaderRight({
         onRepoMerge={onRepoMerge}
         repoDisplayName={repoDisplayName}
       />
-      {showSearch && props.fileFilter ? (
+      {props.fileFilter && isSearchAvailable(showSearch, props.fileFilter) ? (
         <PanelToolbarIconButton
           ref={props.fileFilter.searchButtonRef}
           onClick={props.fileFilter.open}
@@ -169,6 +177,7 @@ export function ChangesPanelHeader(props: ChangesPanelHeaderProps) {
     hasChanges,
     hasCommits,
     hasPRFiles,
+    hasPRCommits,
     onOpenDiffAll,
     onOpenReview,
     onRequestWalkthrough,
@@ -188,7 +197,7 @@ export function ChangesPanelHeader(props: ChangesPanelHeaderProps) {
     );
   }
   const branchRows = buildHeaderBranchRows(props);
-  const showDiffReview = hasChanges || hasCommits || !!hasPRFiles;
+  const showDiffReview = hasChanges || hasCommits || !!hasPRFiles || !!hasPRCommits;
   return (
     <PanelHeaderBarSplit
       leftClassName="shrink-0"

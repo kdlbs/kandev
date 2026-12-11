@@ -16,10 +16,10 @@ WebSocket subscription, backend request, or Git mutation. Desktop
 passes it to both, so one implementation covers both surfaces.
 
 The interaction reuses the Files panel search pattern. A toolbar icon button
-(`ToolbarButton` in `file-browser-toolbar.tsx`) opens a search bar that
-replaces the header (`FileBrowserSearchHeader` in
-`file-browser-search-header.tsx`). The Files panel keeps its server-side
-search. Changes reuses only the presentation.
+(`PanelToolbarIconButton` in `panel-toolbar-icon-button.tsx`) opens a search bar
+that replaces the header (`PanelSearchHeader` in `panel-search-header.tsx`).
+The Files panel keeps its server-side search. Changes reuses only the
+presentation.
 
 The design reuses the virtualized timeline from
 [bounded Changes rendering](bounded-changes-rendering.md). It filters inputs
@@ -31,14 +31,14 @@ before the existing row models run and adds no second row pipeline.
 | --- | --- |
 | `PanelToolbarIconButton` (moved from `ToolbarButton`, new `panel-toolbar-icon-button.tsx`) | A shared tooltip icon button with 24px desktop and 44px `max-md`/`pointer:coarse` geometry. The Files toolbar and the Changes header both use it. |
 | `PanelSearchHeader` (renamed from `FileBrowserSearchHeader`, `panel-search-header.tsx`) | The shared search bar: search or loading icon, focused `Input`, Escape handling, and a close button. Callers pass `placeholder` and `closeLabel`. The close button gains the `aria-label` it currently lacks. The Files panel passes its existing copy. |
-| `useChangesFileFilter(contextKey)` (new, `changes-panel-file-filter.ts`) | Owns `{ active, query }`, `open`, `close` (clears the query and restores focus to the search button), `onQueryChange`, and `deferredQuery` through `useDeferredValue`. It resets to closed and empty when `contextKey` changes. |
-| Filter helpers (same module) | `normalizeChangesFileQuery`, `matchesChangesFileQuery(file, query)`, and `filterChangesFiles(files, query)`. Matching is a case-insensitive substring test on `path`, then `oldPath`. An empty query returns the input array by identity. `useFilteredTimelineProps` memoizes the filtered `unstagedFiles`, `stagedFiles`, and `prFiles`, and recomputes `hasUnstaged`, `hasStaged`, and `hasPRFiles`. |
-| `ChangesPanelHeader` | It accepts an optional `fileFilter` prop. When `fileFilter.active` is true, it returns `PanelSearchHeader` instead of `PanelHeaderBarSplit`, as `FileBrowserHeader` does. Otherwise it appends a search `PanelToolbarIconButton` to the end of `ChangesPanelHeaderRight`, after `PullDropdown`. The button is outside the overflow menu and renders only when `showDiffReview` is true. |
+| `useChangesFileFilter(contextKey)` (new, `changes-panel-file-filter.ts`) | Owns `{ active, query, hasOpened }`, `open`, `close` (clears the query and restores focus to the search button), `onQueryChange`, and `deferredQuery` through `useDeferredValue`. It resets to closed, empty, and not-yet-opened when `contextKey` changes. |
+| Filter helpers (same module) | `normalizeChangesFileQuery`, `matchesChangesFileQuery(file, query)`, and `filterChangesFiles(files, query)`. Matching is a case-insensitive substring test on `path`, then `oldPath`. An empty query returns the input array by identity. `useFilteredTimelineProps` memoizes the filtered `unstagedFiles`, `stagedFiles`, and `prFiles`, recomputes `hasUnstaged`, `hasStaged`, and `hasPRFiles`, and preserves complete section and per-repository counts. |
+| `ChangesPanelHeader` | It accepts an optional `fileFilter` prop. When `fileFilter.active` is true, it returns `PanelSearchHeader` instead of `PanelHeaderBarSplit`, as `FileBrowserHeader` does. Otherwise it appends a search `PanelToolbarIconButton` to the end of `ChangesPanelHeaderRight`, after `PullDropdown`. The button is outside the overflow menu. It renders when any content source exists or after search has been opened, so focus can return after a live update empties the panel. |
 | `ChangesPanel` / `MobileChangesPanel` | Call `useChangesFileFilter(data.contextKey)`. Pass the filter to the header and `fileQuery={filter.deferredQuery}` to the body. |
 | `ChangesPanelBody` | Applies `useFilteredTimelineProps(props, props.fileQuery)` before `ChangesPanelTimeline`. Leaves counts, actions, and review progress unfiltered. |
-| History model (`changes-timeline-history-model.ts`) | Commit sections receive `fileQuery`. `appendCommitFileRows` filters `detail.files` before it builds list or tree rows. If a loaded detail has files but none match, the model emits the existing commit status row with a new `"no-match"` status. |
-| `CommitStatusHistoryRow` (`changes-timeline-history-row.tsx`) | Renders the localized `"no-match"` status. |
-| `ChangesPanelTimeline` (in `changes-panel-body.tsx`) | When the query is active and no filtered section or commit remains, it renders the no-match empty state instead of the normal empty state. |
+| History model (`changes-timeline-history-model.ts`) | Commit sections receive `fileQuery`. The caller filters `detail.files` before it calls `appendCommitFileRows`; that helper builds rows only from the files it receives. If a loaded detail has files but none match, the model emits the existing commit status row with a new `"no-match"` status. |
+| `CommitStatusHistoryRow` (`changes-timeline-history-row.tsx`) | Renders the localized `"no-match"` status in a polite live region. |
+| `ChangesPanelTimeline` (in `changes-panel-body.tsx`) | When the query is active and no filtered section, local commit, or provider commit remains, it shows the no-match empty state while keeping the disclosure owner mounted. The message is exposed through a polite status region. |
 
 ## Data flow
 

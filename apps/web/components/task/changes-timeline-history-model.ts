@@ -115,6 +115,8 @@ export type ChangesHistorySectionInput =
       files: ChangesHistoryPRFileInput[];
       /** Complete PR file count; defaults to the filtered file count when absent. */
       count?: number;
+      /** Complete per-repository sizes; filtered counts are used when absent. */
+      repositoryCounts?: Record<string, number>;
       collapsedRepositories: ReadonlySet<string>;
     }
   | {
@@ -281,7 +283,7 @@ function appendPRHistoryRows(
         sectionKey: section.sectionKey,
         historyKind: "pr",
         repositoryName: group.repositoryName,
-        count: group.items.length,
+        count: section.repositoryCounts?.[group.repositoryName] ?? group.items.length,
         collapsed,
         showActions: false,
         groups: [sectionGroup, fileListGroup, repositoryGroup],

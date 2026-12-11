@@ -337,7 +337,7 @@ function CommitStatusHistoryRow({
   }
   if (row.status === "no-match") {
     return (
-      <div className="px-3 py-3 text-xs text-muted-foreground">
+      <div role="status" aria-live="polite" className="px-3 py-3 text-xs text-muted-foreground">
         {t("task:changesFilterCommitNoMatches")}
       </div>
     );

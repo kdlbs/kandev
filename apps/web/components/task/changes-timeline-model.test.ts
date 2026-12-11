@@ -17,6 +17,7 @@ const HISTORY_SECTION_ROW_KIND = "history-section";
 const HISTORY_REPOSITORY_ROW_KIND = "history-repository";
 const COMMIT_FILE_ROW_KIND = "commit-file";
 const PR_FILES_LABEL = "Pull request files";
+const BUTTON_FILE = "button.tsx";
 const PROVIDER_SECTION_KEY = "current-pr";
 const PROVIDER_SECTION_TEST_ID = "pr-files-section";
 
@@ -116,7 +117,7 @@ describe("buildChangesTimelineRows", () => {
       sections: [
         {
           variant: "unstaged",
-          files: [file("button.tsx")],
+          files: [file(BUTTON_FILE)],
           count: 12,
           collapsed: false,
           selectedKeys: [],
@@ -426,7 +427,7 @@ describe("buildChangesHistoryTimelineRows: file query", () => {
           label: PR_FILES_LABEL,
           testId: PROVIDER_SECTION_TEST_ID,
           collapsed: false,
-          files: [{ path: "button.tsx", status: MODIFIED_STATUS }],
+          files: [{ path: BUTTON_FILE, status: MODIFIED_STATUS }],
           count: 10,
           collapsedRepositories: new Set(),
         },
@@ -517,6 +518,58 @@ describe("buildChangesHistoryTimelineRows: repository identity", () => {
     expect(commitRows.map((row) => row.targetKey)).toHaveLength(2);
     expect(new Set(commitRows.map((row) => row.key)).size).toBe(2);
     expect(commitRows[0]?.groups.map((group) => group.testId)).toContain("commits-list");
+  });
+});
+
+describe("buildChangesTimelineRows: complete repository counts", () => {
+  it("keeps working-tree repository counts when files are filtered", () => {
+    const rows = buildChangesTimelineRows({
+      layout: "flat",
+      sections: [
+        {
+          variant: "unstaged",
+          files: [file(BUTTON_FILE, "frontend"), file("button.ts", "backend")],
+          count: 25,
+          repositoryCounts: { frontend: 20, backend: 5 },
+          collapsed: false,
+          selectedKeys: [],
+        },
+      ],
+      collapsedRepositories: new Set(),
+      collapsedDirectories: new Set(),
+    });
+
+    expect(rows.filter((row) => row.kind === "repository")).toMatchObject([
+      { repositoryName: "frontend", count: 20 },
+      { repositoryName: "backend", count: 5 },
+    ]);
+  });
+
+  it("keeps provider repository counts when files are filtered", () => {
+    const rows = buildChangesHistoryTimelineRows(
+      [
+        {
+          kind: "pr",
+          sectionKey: PROVIDER_SECTION_KEY,
+          label: PR_FILES_LABEL,
+          testId: PROVIDER_SECTION_TEST_ID,
+          collapsed: false,
+          files: [
+            { path: BUTTON_FILE, status: MODIFIED_STATUS, repository_name: "frontend" },
+            { path: "button.ts", status: MODIFIED_STATUS, repository_name: "backend" },
+          ],
+          count: 25,
+          repositoryCounts: { frontend: 20, backend: 5 },
+          collapsedRepositories: new Set(),
+        },
+      ],
+      new Set(),
+    );
+
+    expect(rows.filter((row) => row.kind === HISTORY_REPOSITORY_ROW_KIND)).toMatchObject([
+      { repositoryName: "frontend", count: 20 },
+      { repositoryName: "backend", count: 5 },
+    ]);
   });
 });
 

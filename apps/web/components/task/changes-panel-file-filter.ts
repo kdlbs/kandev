@@ -15,7 +15,10 @@ type ChangesFileFilterSnapshot = {
   contextKey: string;
   active: boolean;
   query: string;
+  hasOpened: boolean;
 };
+
+export type RepositoryFileCounts = Record<string, number>;
 
 export type FilteredChangesTimelineProps = {
   unstagedFiles: ChangedFile[];
@@ -24,10 +27,13 @@ export type FilteredChangesTimelineProps = {
   hasUnstaged: boolean;
   hasStaged: boolean;
   hasPRFiles: boolean;
-  /** Section counts keep reporting the complete collection (AC .8). */
+  /** Section counts keep reporting the complete collection. */
   unstagedCount: number;
   stagedCount: number;
   prFileCount: number;
+  unstagedRepositoryCounts: RepositoryFileCounts;
+  stagedRepositoryCounts: RepositoryFileCounts;
+  prRepositoryCounts: RepositoryFileCounts;
 };
 
 type FilterableChangesTimelineProps = Pick<
@@ -38,6 +44,7 @@ type FilterableChangesTimelineProps = Pick<
 const CLOSED_FILTER: Omit<ChangesFileFilterSnapshot, "contextKey"> = {
   active: false,
   query: "",
+  hasOpened: false,
 };
 
 export function normalizeChangesFileQuery(query: string): string {
@@ -71,6 +78,18 @@ export function filterChangesFiles<T extends ChangesFileFilterItem>(
  * The filtered projection and its section flags. Counts, actions, and review
  * progress stay on the unfiltered data.
  */
+function countFilesByRepository<T>(
+  files: T[],
+  repositoryName: (file: T) => string | undefined,
+): RepositoryFileCounts {
+  const counts: RepositoryFileCounts = {};
+  for (const file of files) {
+    const name = repositoryName(file) ?? "";
+    counts[name] = (counts[name] ?? 0) + 1;
+  }
+  return counts;
+}
+
 export function useFilteredTimelineProps(
   props: FilterableChangesTimelineProps,
   fileQuery: string,
@@ -89,6 +108,15 @@ export function useFilteredTimelineProps(
       unstagedCount: props.unstagedFiles.length,
       stagedCount: props.stagedFiles.length,
       prFileCount: props.prFiles.length,
+      unstagedRepositoryCounts: countFilesByRepository(
+        props.unstagedFiles,
+        (file) => file.repositoryName,
+      ),
+      stagedRepositoryCounts: countFilesByRepository(
+        props.stagedFiles,
+        (file) => file.repositoryName,
+      ),
+      prRepositoryCounts: countFilesByRepository(props.prFiles, (file) => file.repository_name),
     };
   }, [fileQuery, props.prFiles, props.stagedFiles, props.unstagedFiles]);
 }
@@ -115,14 +143,14 @@ export function useChangesFileFilter(contextKey: string) {
   const searchButtonRef = useRef<HTMLButtonElement>(null);
   const deferredQuery = useDeferredValue(current.active ? current.query : "");
   const update = useCallback(
-    (active: boolean, query: string) => {
-      setSnapshot({ contextKey, active, query });
+    (active: boolean, query: string, hasOpened: boolean) => {
+      setSnapshot({ contextKey, active, query, hasOpened });
     },
     [contextKey],
   );
-  const open = useCallback(() => update(true, ""), [update]);
+  const open = useCallback(() => update(true, "", true), [update]);
   const close = useCallback(() => {
-    update(false, "");
+    update(false, "", true);
     const focusSearchButton = () => searchButtonRef.current?.focus();
     if (typeof requestAnimationFrame === "function") {
       requestAnimationFrame(focusSearchButton);
@@ -131,13 +159,14 @@ export function useChangesFileFilter(contextKey: string) {
     }
   }, [update]);
   const onQueryChange = useCallback(
-    (event: ChangeEvent<HTMLInputElement>) => update(true, event.target.value),
+    (event: ChangeEvent<HTMLInputElement>) => update(true, event.target.value, true),
     [update],
   );
 
   return {
     active: current.active,
     query: current.query,
+    hasOpened: current.hasOpened,
     deferredQuery: current.active ? deferredQuery : "",
     searchInputRef,
     searchButtonRef,

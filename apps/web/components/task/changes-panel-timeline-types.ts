@@ -59,6 +59,9 @@ export type ChangesPanelTimelineContentProps = Pick<
   unstagedCount?: number;
   stagedCount?: number;
   prFileCount?: number;
+  unstagedRepositoryCounts?: Record<string, number>;
+  stagedRepositoryCounts?: Record<string, number>;
+  prRepositoryCounts?: Record<string, number>;
 };
 
 export type WorkingTreeProps = Pick<
@@ -69,6 +72,8 @@ export type WorkingTreeProps = Pick<
   | "stagedFiles"
   | "unstagedCount"
   | "stagedCount"
+  | "unstagedRepositoryCounts"
+  | "stagedRepositoryCounts"
   | "pendingStageFiles"
   | "isLoading"
   | "loadingOperation"

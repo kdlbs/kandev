@@ -159,6 +159,7 @@ function headerProps(overrides: Partial<HeaderProps> = {}): HeaderProps {
     hasChanges: true,
     hasCommits: true,
     hasPRFiles: false,
+    hasPRCommits: false,
     displayBranch: "feature/x",
     baseBranchDisplay: "main",
     behindCount: 0,
@@ -176,9 +177,29 @@ function headerProps(overrides: Partial<HeaderProps> = {}): HeaderProps {
   };
 }
 
-function ChangesHeaderWithFilter() {
+function ChangesHeaderWithFilter({
+  hasChanges = true,
+  hasCommits = true,
+  hasPRFiles = false,
+  hasPRCommits = false,
+}: {
+  hasChanges?: boolean;
+  hasCommits?: boolean;
+  hasPRFiles?: boolean;
+  hasPRCommits?: boolean;
+} = {}) {
   const fileFilter = useChangesFileFilter("task/session/environment");
-  return <ChangesPanelHeader {...headerProps({ fileFilter })} />;
+  return (
+    <ChangesPanelHeader
+      {...headerProps({
+        fileFilter,
+        hasChanges,
+        hasCommits,
+        hasPRFiles,
+        hasPRCommits,
+      })}
+    />
+  );
 }
 
 const SEARCH_FILES = "Search files";
@@ -201,6 +222,28 @@ describe("ChangesPanelHeader file search", () => {
         name: SEARCH_FILES,
       }),
     ).toBeNull();
+  });
+
+  it("offers search when only provider commits are present", () => {
+    render(<ChangesHeaderWithFilter hasChanges={false} hasCommits={false} hasPRCommits />);
+
+    expect(screen.getByRole("button", { name: SEARCH_FILES })).toBeTruthy();
+  });
+
+  it("keeps the search button available when live changes disappear while open", async () => {
+    const view = render(<ChangesHeaderWithFilter />);
+
+    fireEvent.click(screen.getByRole("button", { name: SEARCH_FILES }));
+    const input = screen.getByPlaceholderText(SEARCH_FILES_PLACEHOLDER);
+    await waitFor(() => expect(document.activeElement).toBe(input));
+
+    view.rerender(<ChangesHeaderWithFilter hasChanges={false} hasCommits={false} />);
+    fireEvent.keyDown(input, { key: "Escape" });
+
+    await waitFor(() => expect(screen.queryByPlaceholderText(SEARCH_FILES_PLACEHOLDER)).toBeNull());
+    const searchButton = screen.getByRole("button", { name: SEARCH_FILES });
+    expect(searchButton).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(searchButton));
   });
 
   it("hides the search button when the panel has no reviewable content", () => {

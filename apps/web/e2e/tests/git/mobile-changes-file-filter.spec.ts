@@ -1,9 +1,5 @@
 import { expect, test, resetSeedRepositoryCheckout } from "../../fixtures/test-base";
-import {
-  LARGE_CHANGES_FILE_COUNT,
-  largeChangesFileTestId,
-  seedLargeWorkingTree,
-} from "./large-changes-helpers";
+import { largeChangesFileTestId, seedLargeWorkingTree } from "./large-changes-helpers";
 import {
   openMobileChangesPanel,
   seedChangesFileFilterFixture,
@@ -22,8 +18,17 @@ async function expectTouchTarget(locator: import("@playwright/test").Locator, la
 }
 
 test.describe("Mobile Changes file filter", () => {
-  test.beforeEach(({ backend, seedData }) => {
+  let initialLayout: string | undefined;
+
+  test.beforeEach(async ({ backend, seedData, apiClient }) => {
+    initialLayout = (await apiClient.getUserSettings()).settings.changes_panel_layout as
+      | string
+      | undefined;
     resetSeedRepositoryCheckout(seedData, backend.tmpDir);
+  });
+
+  test.afterEach(async ({ apiClient }) => {
+    if (initialLayout) await apiClient.saveUserSettings({ changes_panel_layout: initialLayout });
   });
 
   test("filters with touch targets and a fixed bar over one content scroller", async ({
@@ -43,9 +48,23 @@ test.describe("Mobile Changes file filter", () => {
     );
     await openMobileChangesPanel(testPage);
     const mobileChanges = testPage.getByTestId("mobile-changes-panel");
-    await seedLargeWorkingTree(testPage, "tree", 200);
+    await seedLargeWorkingTree(testPage, "flat", 200);
     const firstFile = testPage.getByTestId(largeChangesFileTestId(0));
     await expect(firstFile).toBeVisible({ timeout: 30_000 });
+    const nonMatchingFile = testPage.getByTestId(
+      "file-row-generated-bucket-0199-large-change-49999-with-a-long-mobile-friendly-filename.ts",
+    );
+    const scrollOwner = mobileChanges.getByTestId("changes-panel-scroll-owner");
+    await scrollOwner.evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+      element.dispatchEvent(new Event("scroll"));
+    });
+    await expect(nonMatchingFile).toBeVisible();
+    await scrollOwner.evaluate((element) => {
+      element.scrollTop = 0;
+      element.dispatchEvent(new Event("scroll"));
+    });
+    await expect(firstFile).toBeVisible();
 
     const searchButton = mobileChanges.getByRole("button", {
       name: SEARCH_FILES,
@@ -69,9 +88,7 @@ test.describe("Mobile Changes file filter", () => {
     const headerBefore = await header.boundingBox();
     await input.fill("LARGE-CHANGE-000");
     await expect(firstFile).toBeVisible({ timeout: 30_000 });
-    await expect(
-      testPage.getByTestId(largeChangesFileTestId(LARGE_CHANGES_FILE_COUNT - 1)),
-    ).toHaveCount(0);
+    await expect(nonMatchingFile).toHaveCount(0);
     await prCapture.screenshot("changes-file-filter-mobile", {
       caption: "Phone Changes keeps the search bar fixed while filtering a large change set.",
     });

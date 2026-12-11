@@ -85,6 +85,7 @@ const ChangesPanel = memo(function ChangesPanel(props: ChangesPanelProps) {
         hasChanges={data.git.hasChanges}
         hasCommits={data.git.hasCommits}
         hasPRFiles={data.hasPRFiles}
+        hasPRCommits={data.hasPRCommits}
         displayBranch={data.git.branch}
         baseBranchDisplay={data.baseBranchDisplay}
         baseBranchByRepo={data.baseBranchByRepo}

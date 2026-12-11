@@ -1,8 +1,10 @@
 import { expect, type Page } from "@playwright/test";
 import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
+import { watchWs } from "../../helpers/causal-waits";
 import { createStandardProfile, GitHelper, makeGitEnv } from "../../helpers/git-helper";
 import { resetSeedRepositoryCheckout } from "../../helpers/seed-repository-checkout";
+import { waitForSessionGitHydration } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
 
 export const BASE_FILE = "apps/web/button.tsx";
@@ -53,10 +55,14 @@ export async function createFixtureTask(
       message: `Waiting for ${title} workspace preparation`,
     })
     .toBe("ready");
+  const watcher = watchWs(page);
+  const initialGitHydration = watcher.waitForResponse("session.git.commits");
   await page.goto(`/t/${task.id}`);
   const session = new SessionPage(page);
   await session.waitForLoad();
   await session.waitForChatIdle({ timeout: 45_000 });
+  await initialGitHydration;
+  await waitForSessionGitHydration(page, task.session_id!);
   return session;
 }
 
