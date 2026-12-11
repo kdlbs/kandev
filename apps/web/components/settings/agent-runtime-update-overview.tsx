@@ -178,13 +178,19 @@ function RuntimeBatchOverview({
   );
 }
 
-function visiblePreviewFailureCount(
+function previewFailureCoverage(
   bulk: RuntimeUpdateBulkProps | undefined,
   rows: RuntimeUpdateManagerModel["rows"],
-): number {
-  if (!bulk) return 0;
-  const visibleKeys = new Set(rows.map((row) => row.key));
-  return Object.keys(bulk.previewFailures).filter((key) => visibleKeys.has(key)).length;
+): { rowCount: number; groupCount: number; uncovered: boolean } {
+  if (!bulk) return { rowCount: 0, groupCount: 0, uncovered: false };
+  const availableKeys = new Set(rows.map((row) => row.key));
+  const failures = Object.keys(bulk.previewFailures);
+  const rowCount = failures.filter((key) => availableKeys.has(key)).length;
+  const uncovered = failures.length > rowCount;
+  let groupCount = 0;
+  if (uncovered) groupCount = failures.length;
+  else if (rowCount > 1) groupCount = rowCount;
+  return { rowCount, groupCount, uncovered };
 }
 
 function RuntimeReviewOverview({
@@ -213,7 +219,8 @@ function RuntimeReviewOverview({
   onGroupOpenChange: (group: RuntimeUpdateGroup, open: boolean) => void;
 }) {
   const { t } = useTranslation();
-  const previewFailureCount = visiblePreviewFailureCount(bulk, model.groups.available);
+  const failures = previewFailureCoverage(bulk, model.groups.available);
+  const singleRowFailure = failures.rowCount === 1 && !failures.uncovered;
   const previewCheckPending = statusLoading || refreshing;
   return (
     <>
@@ -238,7 +245,8 @@ function RuntimeReviewOverview({
           <RuntimeReviewHeader
             bulk={bulk}
             loading={previewCheckPending}
-            previewFailureCount={previewFailureCount}
+            previewFailureCount={failures.groupCount}
+            showPreviewWarning={failures.uncovered || failures.groupCount > 1}
           />
           <RuntimeReviewNotices bulk={bulk} />
         </>
@@ -248,7 +256,7 @@ function RuntimeReviewOverview({
           <RuntimeRowList
             rows={model.groups.available}
             {...listProps}
-            previewFailureCount={previewFailureCount}
+            previewFailureCount={singleRowFailure ? 1 : 0}
             previewCheckPending={previewCheckPending}
           />
         </div>

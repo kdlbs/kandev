@@ -113,6 +113,7 @@ type OverviewState = {
   statusLoading?: boolean;
   refreshing?: boolean;
   reviewLoading?: boolean;
+  individualErrors?: Record<string, string | undefined>;
 };
 
 function overviewElement(
@@ -130,7 +131,7 @@ function overviewElement(
       refreshing={state.refreshing ?? false}
       onRefresh={() => undefined}
       onOpenRuntime={() => undefined}
-      individualErrors={{}}
+      individualErrors={state.individualErrors ?? {}}
       bulk={bulk}
       onClose={() => undefined}
       onReviewAgain={() => undefined}
@@ -223,6 +224,31 @@ describe("single bulk preview failure", () => {
     );
     expect(retry().disabled).toBe(false);
     expect(screen.getByTestId(CLAUDE_FAILURE_ROW).textContent).toContain("still offline");
+  });
+
+  it("keeps an individual start error visible beside the row warning", () => {
+    const key = runtimePolicyKey(CLAUDE);
+    renderOverview(
+      [CLAUDE],
+      { [key]: { code: "request_failed", message: "offline" } },
+      { individualErrors: { [key]: "registry timeout" } },
+    );
+    expect(screen.getByText("Unable to start update: registry timeout")).toBeTruthy();
+  });
+});
+
+describe("preview failures without a row-level surface", () => {
+  it("keeps a group warning and retry when the affected runtime leaves available", () => {
+    const unknown = status({ check_state: "unknown", latest_version: undefined });
+    const key = runtimePolicyKey(unknown);
+    const view = renderOverview([unknown], { [key]: { code: "runtime_changed" } });
+
+    const warning = screen.getByTestId("runtime-bulk-preview-warning");
+    expect(warning.textContent).toContain("Couldn't prepare 1 update for bulk updating.");
+    expect(warning.textContent).toContain("Retry checks");
+    expect(screen.queryByTestId(CLAUDE_FAILURE_ROW)).toBeNull();
+    fireEvent.click(screen.getByTestId("runtime-bulk-retry-preview"));
+    expect(view.bulk.onRetryPreviews).toHaveBeenCalledOnce();
   });
 });
 

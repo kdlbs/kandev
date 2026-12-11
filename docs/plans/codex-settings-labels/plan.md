@@ -28,3 +28,7 @@ system_design:
     Retry check    Manage versions
 
 The main regression risks are mislabelling external runtimes and suppressing an unrelated refresh error. Verify managed, unknown, single-failure, multiple-failure and recovery states on desktop and phone using the work order. Runtime selection, model probing, version upgrades and a new profile metadata row are outside scope.
+
+## Verification
+
+Local verification is recorded in the work order: typecheck passed, focused Vitest suites passed, desktop and phone Playwright suites passed, i18n and documentation validation passed, and the diff is whitespace-clean. PR CI checks remain pending in GitHub and are tracked by the pull request workflow.

@@ -1,9 +1,9 @@
 import { expectRuntimeVersions } from "./agent-runtime-settings-helpers";
 import { test, expect } from "../../fixtures/test-base";
 import { waitForFiniteAnimations } from "../../helpers/animations";
+import { waitForHttp } from "../../helpers/causal-waits";
 import { settledBoundingBox } from "../../helpers/settled-box";
 import { expectTouchDimension } from "../../helpers/touch-targets";
-import { waitForHttp } from "../../helpers/causal-waits";
 import { installRuntimeUpdateFixture, updateJob } from "./agent-runtime-update-helpers";
 
 test.describe("managed agent runtime updates on mobile", () => {
@@ -17,7 +17,9 @@ test.describe("managed agent runtime updates on mobile", () => {
       defaultVersion: "0.177.1",
       latestVersion: "0.177.1",
     });
+    const statusLoaded = waitForHttp(testPage, "GET", /\/api\/v1\/agent-update\/status$/);
     await testPage.goto("/settings/agents");
+    await statusLoaded;
     await testPage.getByTestId("runtime-updates-button").tap();
     await expect(
       testPage

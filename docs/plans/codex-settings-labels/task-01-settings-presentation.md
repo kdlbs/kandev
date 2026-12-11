@@ -43,7 +43,23 @@ Run from repository root:
 
 ```bash
 (cd apps/web && pnpm run typecheck)
-(cd apps/web && pnpm exec vitest run components/settings/agent-runtime-update-manager.test.tsx components/settings/agent-runtime-update-manager-review.test.tsx)
-(cd apps/web && pnpm e2e:run tests/settings/agent-runtime-update.spec.ts tests/settings/mobile-agent-runtime-update.spec.ts tests/settings/agent-host-cli.spec.ts tests/settings/mobile-agent-host-cli.spec.ts)
+(cd apps/web && pnpm exec vitest run components/settings/agent-runtime-summary.test.tsx components/settings/agent-runtime-update-preview-failure.test.tsx components/settings/agent-runtime-update-manager.test.tsx components/settings/agent-runtime-update-manager-review.test.tsx components/settings/profile-model-fields.test.tsx)
+(cd apps/web && pnpm e2e:run --host --shards 1 --project chromium tests/settings/agent-runtime-update.spec.ts tests/settings/agent-runtime-bulk-update.spec.ts tests/settings/agent-host-cli.spec.ts)
+(cd apps/web && pnpm e2e:run --host --shards 1 --project mobile-chrome tests/settings/mobile-agent-runtime-update.spec.ts tests/settings/mobile-agent-runtime-bulk-update.spec.ts tests/settings/mobile-agent-host-cli.spec.ts)
 git diff --check
 ```
+
+### Verification results
+
+Completed on 2026-12-11:
+
+- Typecheck: passed.
+- Focused Vitest suites: 48 tests passed.
+- Desktop Playwright runtime-update and bulk-update suites: 22 tests passed.
+- Phone Playwright runtime-update and bulk-update suites: 12 tests passed.
+- Desktop and phone host-CLI settings suites: 2 tests each passed.
+- i18n catalog check and pseudo-locale sync: passed.
+- Documentation catalog validation and specification lint: passed.
+- `git diff --check`: passed.
+
+PR CI checks remain pending in GitHub and are tracked by the pull request workflow.

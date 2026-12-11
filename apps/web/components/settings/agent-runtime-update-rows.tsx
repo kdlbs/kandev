@@ -95,6 +95,16 @@ function ManageVersionsButton({
   );
 }
 
+function RuntimeRowStartError({ error }: { error?: string }) {
+  const { t } = useTranslation();
+  if (!error) return null;
+  return (
+    <p className="w-full text-xs text-destructive" role="alert">
+      {t("agents:unableToStartUpdate", { error })}
+    </p>
+  );
+}
+
 function RuntimeRowActions({
   row,
   error,
@@ -128,11 +138,7 @@ function RuntimeRowActions({
         </Button>
       )}
       {manage}
-      {error && (
-        <p className="w-full text-xs text-destructive" role="alert">
-          {t("agents:unableToStartUpdate", { error })}
-        </p>
-      )}
+      <RuntimeRowStartError error={error} />
     </div>
   );
 }
@@ -385,7 +391,7 @@ function RuntimeOverviewRow({
         )}
       </div>
       {showFailure && previewFailure && (
-        <div className="mt-2">
+        <div className="mt-2 space-y-1">
           <PreviewFailureWarning
             row={row}
             failure={previewFailure}
@@ -393,6 +399,7 @@ function RuntimeOverviewRow({
             onOpenRuntime={onOpenRuntime}
             onRetry={onRetryPreviews}
           />
+          <RuntimeRowStartError error={error} />
         </div>
       )}
     </li>

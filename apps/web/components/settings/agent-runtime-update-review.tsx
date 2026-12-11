@@ -11,10 +11,12 @@ export function RuntimeReviewHeader({
   bulk,
   loading,
   previewFailureCount,
+  showPreviewWarning,
 }: {
   bulk: RuntimeUpdateBulkProps;
   loading: boolean;
   previewFailureCount: number;
+  showPreviewWarning: boolean;
 }) {
   const { t } = useTranslation();
   return (
@@ -36,7 +38,7 @@ export function RuntimeReviewHeader({
           </span>
         )}
       </div>
-      {previewFailureCount > 1 && (
+      {showPreviewWarning && (
         <div
           className="space-y-2 rounded-md border border-amber-500/30 bg-amber-500/5 p-2"
           role="alert"

@@ -3,6 +3,7 @@ import {
   expectRuntimeVersions,
 } from "./agent-runtime-settings-helpers";
 import { test, expect } from "../../fixtures/test-base";
+import { waitForHttp } from "../../helpers/causal-waits";
 import { expectControlHeight } from "../../helpers/control-sizing";
 import { settledBoundingBox } from "../../helpers/settled-box";
 import { installRuntimeUpdateFixture, updateJob } from "./agent-runtime-update-helpers";
@@ -18,7 +19,9 @@ test.describe("managed agent runtime updates", () => {
       defaultVersion: "0.177.1",
       latestVersion: "0.177.1",
     });
+    const statusLoaded = waitForHttp(testPage, "GET", /\/api\/v1\/agent-update\/status$/);
     await testPage.goto("/settings/agents");
+    await statusLoaded;
     await testPage.getByTestId("runtime-updates-button").click();
     await expect(
       testPage

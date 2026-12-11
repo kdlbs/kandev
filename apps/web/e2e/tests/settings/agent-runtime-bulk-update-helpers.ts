@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { waitForFiniteAnimations } from "../../helpers/animations";
+import { waitForHttp } from "../../helpers/causal-waits";
 import { installRuntimeUpdateFixture } from "./agent-runtime-update-helpers";
 
 const CLAUDE_PACKAGE = "@agentclientprotocol/claude-agent-acp";
@@ -12,6 +13,13 @@ function interactWith(page: Page, mobile: boolean) {
     if (mobile) await control.tap();
     else await control.click();
   };
+}
+
+function previewWaits(page: Page) {
+  return Promise.all([
+    waitForHttp(page, "GET", /\/api\/v1\/agent-update\/claude-acp\/preview$/),
+    waitForHttp(page, "GET", /\/api\/v1\/agent-update\/codex-app-server\/preview$/),
+  ]);
 }
 
 export async function installBulkRuntimeFixture(
@@ -330,7 +338,9 @@ export async function checkBulkPreviewRecovery(
   const runtime = await installBulkRuntimeFixture(page, { failCodexPreviewOnce: true });
   await page.goto("/settings/agents");
   const interact = interactWith(page, mobile);
+  const initialPreviews = previewWaits(page);
   await interact("runtime-updates-button");
+  await initialPreviews;
   const surface = await expectBulkManager(page, mobile);
   await expect(surface.getByTestId("runtime-bulk-preview-warning")).toHaveCount(0);
   const warning = surface.getByTestId("runtime-preview-failure-codex-app-server");
@@ -352,7 +362,9 @@ export async function checkBulkPreviewRecovery(
     await captureOverview();
   }
 
+  const retriedPreviews = previewWaits(page);
   await interact("runtime-preview-retry-codex-app-server");
+  await retriedPreviews;
   await expect(warning).toHaveCount(0);
   await expect(page.getByTestId("runtime-bulk-select-codex-app-server")).toBeEnabled();
   await expect(page.getByTestId("runtime-bulk-approve")).toHaveText("Update all (2)");
@@ -374,7 +386,9 @@ export async function checkBulkPreviewGroupRecovery(
   });
   await page.goto("/settings/agents");
   const interact = interactWith(page, mobile);
+  const initialPreviews = previewWaits(page);
   await interact("runtime-updates-button");
+  await initialPreviews;
   const surface = await expectBulkManager(page, mobile, false);
   const warning = surface.getByTestId("runtime-bulk-preview-warning");
   await expect(warning).toContainText("Couldn't prepare 2 updates for bulk updating.");
@@ -401,7 +415,9 @@ export async function checkBulkPreviewGroupRecovery(
     await captureOverview();
   }
 
+  const retriedPreviews = previewWaits(page);
   await interact("runtime-bulk-retry-preview");
+  await retriedPreviews;
   await expect(warning).toHaveCount(0);
   await expect(page.getByTestId("runtime-bulk-select-codex-app-server")).toBeEnabled();
   await expect(page.getByTestId("runtime-bulk-select-claude-acp")).toBeEnabled();
