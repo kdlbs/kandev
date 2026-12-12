@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Dialog, DialogContent, DialogTrigger } from "@kandev/ui/dialog";
 import { Drawer, DrawerContent, DrawerTrigger } from "@kandev/ui/drawer";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
@@ -22,6 +22,8 @@ import { mcpSelectionInitialView } from "./mcp-selection-presentation";
 import { useBuiltinMCPManagement } from "@/hooks/domains/workspace/use-builtin-mcp-management";
 import { useBuiltinMCPSession } from "@/hooks/domains/session/use-builtin-mcp-session";
 import type { BuiltinMCPPackage } from "@/lib/types/builtin-mcp";
+
+import { providerAwareServers } from "./builtin-provider-binding";
 
 type Navigation = ReturnType<typeof useMcpExplorerNavigation>;
 
@@ -85,6 +87,7 @@ function ExplorerBody({
 }
 
 function DesktopExplorer({
+  onTooltipOpenChange,
   trigger,
   servers,
   open,
@@ -92,6 +95,7 @@ function DesktopExplorer({
   navigation,
   views,
 }: {
+  onTooltipOpenChange: (open: boolean) => void;
   trigger: ReactNode;
   servers: MCPAttachmentServer[];
   open: boolean;
@@ -101,7 +105,7 @@ function DesktopExplorer({
 }) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <Tooltip>
+      <Tooltip onOpenChange={onTooltipOpenChange}>
         <TooltipTrigger asChild>
           <DialogTrigger asChild>{trigger}</DialogTrigger>
         </TooltipTrigger>
@@ -128,7 +132,7 @@ function DesktopExplorer({
 
 export function McpServerExplorer({
   trigger,
-  servers,
+  servers: observedServers,
   selection,
 }: {
   trigger: ReactNode;
@@ -138,9 +142,18 @@ export function McpServerExplorer({
   const { isMobile, isFinePointer } = useResponsiveBreakpoint();
   const touch = isMobile || !isFinePointer;
   const [open, setOpen] = useState(false);
+  const [tooltipOpen, setTooltipOpen] = useState(false);
   const [view, setView] = useState<"connections" | "customize">("connections");
   const [query, setQuery] = useState("");
-  const { builtin, builtinSession, setBuiltinSelected } = useBuiltinExplorer(selection, open);
+  const { builtin, builtinSession, setBuiltinSelected } = useBuiltinExplorer(
+    selection,
+    open,
+    !touch && tooltipOpen,
+  );
+  const servers = useMemo(
+    () => providerAwareServers(observedServers, builtinSession.view),
+    [observedServers, builtinSession.view],
+  );
   const handled = isHandledApiError(selection?.error);
   useEffect(() => {
     setOpen(false);
@@ -169,6 +182,7 @@ export function McpServerExplorer({
   if (!touch) {
     return (
       <DesktopExplorer
+        onTooltipOpenChange={setTooltipOpen}
         trigger={trigger}
         servers={servers}
         open={open}
@@ -199,7 +213,11 @@ export function McpServerExplorer({
   );
 }
 
-function useBuiltinExplorer(selection: TaskSessionMCPSelection | null | undefined, open: boolean) {
+function useBuiltinExplorer(
+  selection: TaskSessionMCPSelection | null | undefined,
+  open: boolean,
+  tooltipOpen: boolean,
+) {
   const builtinEditor = useBuiltinMCPManagement(
     "tasks",
     selection?.taskId ?? null,
@@ -210,7 +228,7 @@ function useBuiltinExplorer(selection: TaskSessionMCPSelection | null | undefine
     selection?.taskId ?? null,
     selection?.sessionId ?? null,
     selection?.workspaceId ?? "",
-    open,
+    open || tooltipOpen,
   );
   const [builtinSelected, setBuiltinSelected] = useState<BuiltinMCPPackage | null>(null);
   const builtin = selection?.taskId

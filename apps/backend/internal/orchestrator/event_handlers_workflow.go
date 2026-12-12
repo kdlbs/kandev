@@ -6134,6 +6134,10 @@ func (s *Service) drainQueuedMessageForPromptableSessionLockedWithTaskAdmissionI
 	completionEffect *models.AgentDeliveryEffect,
 	requiredExecutionID string,
 ) queueDrainOutcome {
+	if s.builtinApplicationBlocksQueue(ctx, sessionID) {
+		return queueDrainPaused
+	}
+
 	if s.messageQueue == nil || s.isCancelInFlight(sessionID) ||
 		s.isQueuedDispatchInFlight(sessionID) || s.isSteerInFlight(sessionID) {
 		return queueDrainSkipped

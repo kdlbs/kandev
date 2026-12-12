@@ -2106,7 +2106,7 @@ func (h *MessageHandlers) forwardMessageAsPrompt(
 			trustedPromptContext, promptReferencesPrepared, references, initialTaskBriefDispatchOwner, deliverySubmissionID, err,
 		)
 	}
-	if err != nil && h.queuePromptIfCapacityRefused(
+	if err != nil && h.queuePromptIfAdmissionDeferred(
 		ctx, taskID, sessionID, content, model, planMode, attachments, deliverySubmissionID, err,
 	) {
 		return
@@ -2198,11 +2198,11 @@ func (h *MessageHandlers) queuePromptIfRuntimeUnavailable(
 	return true
 }
 
-// queuePromptIfCapacityRefused turns an accepted direct message into durable
+// queuePromptIfAdmissionDeferred turns an accepted direct message into durable
 // pending input when its fallback dispatch (for example a steer that is no
 // longer eligible) loses the capacity race. The transcript already exists, so
 // the queue receipt carries its identity and records no second row.
-func (h *MessageHandlers) queuePromptIfCapacityRefused(
+func (h *MessageHandlers) queuePromptIfAdmissionDeferred(
 	ctx context.Context,
 	taskID, sessionID, content, model string,
 	planMode bool,
@@ -2210,8 +2210,10 @@ func (h *MessageHandlers) queuePromptIfCapacityRefused(
 	deliverySubmissionID string,
 	promptErr error,
 ) bool {
-	if !orchestrator.IsMessageTurnCapacityRefusal(promptErr) || h.orchestrator == nil ||
-		deliverySubmissionID == "" {
+	capacityDeferred := orchestrator.IsMessageTurnCapacityRefusal(promptErr)
+	providerDeferred := errors.Is(promptErr, lifecycle.ErrProviderMCPApplicationPending)
+	if (!capacityDeferred && !providerDeferred) || errors.Is(promptErr, orchestrator.ErrSessionRecoveryRequired) ||
+		h.orchestrator == nil || deliverySubmissionID == "" {
 		return false
 	}
 	session, err := h.service.GetTaskSession(ctx, sessionID)
@@ -2232,7 +2234,7 @@ func (h *MessageHandlers) queuePromptIfCapacityRefused(
 	if queueErr := h.orchestrator.QueueUserPrompt(
 		ctx, taskID, sessionID, content, model, planMode, attachments, queueMetadata, true,
 	); queueErr != nil {
-		h.logger.Warn("failed to queue prompt after capacity refusal",
+		h.logger.Warn("failed to queue prompt after admission deferral",
 			zap.String("task_id", taskID),
 			zap.String("session_id", sessionID),
 			zap.Error(queueErr))
@@ -2241,7 +2243,7 @@ func (h *MessageHandlers) queuePromptIfCapacityRefused(
 	if registrar, ok := h.orchestrator.(messageCapacityWaitRegistrar); ok {
 		registrar.RegisterMessageCapacityWait(ctx, taskID, sessionID, "")
 	}
-	h.logger.Info("queued accepted prompt until session ceiling capacity is available",
+	h.logger.Info("queued accepted prompt after admission deferral",
 		zap.String("task_id", taskID),
 		zap.String("session_id", sessionID))
 	return true

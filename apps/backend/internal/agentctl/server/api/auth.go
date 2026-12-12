@@ -94,13 +94,17 @@ func bearerTokenAuth(expectedToken string, exemptPaths ...string) gin.HandlerFun
 // disables auth" -- every existing test constructing a Server directly is
 // unaffected.
 func (s *Server) instanceAuth(staticToken string, exemptPaths ...string) gin.HandlerFunc {
+	providerRoute := "/mcp/generations/:bindingID"
+	if s.cfg != nil {
+		providerRoute = s.cfg.NativeMCPRoutePrefix + providerRoute
+	}
 	exempt := make(map[string]bool, len(exemptPaths))
 	for _, p := range exemptPaths {
 		exempt[p] = true
 	}
 
 	return func(c *gin.Context) {
-		if exempt[c.Request.URL.Path] {
+		if exempt[c.Request.URL.Path] || c.FullPath() == providerRoute || c.FullPath() == providerRoute+"/*packagePath" {
 			c.Next()
 			return
 		}
