@@ -121,14 +121,36 @@ consumed snapshot and the original block binding in the block update.
 The recovery tests include a committed snapshot with incomplete settlement,
 a retained terminal result, and an independent block.
 
-The focused orchestrator, SQLite, lifecycle, and backend adapter tests passed.
-The new orchestrator and lifecycle regressions passed with the race detector.
-Store conformance passed with the race detector and the local SQLite store.
-Changed-code lint passed for the production files in all four packages. The
-SQL guard, specification validation, and whitespace checks passed. The full orchestrator
-test build exceeded the 5 GB memory limit. A temporary Go overlay kept the
-selected tests and their dependencies. The production files and selected test
-bodies ran as written.
+The full orchestrator test build exceeded the 5 GB memory limit. A temporary
+Go overlay kept the selected tests and their dependencies. The production
+files and selected test bodies ran as written. From `apps/backend`, these
+focused and race checks passed with `overlay` set to the temporary JSON file.
+
+```bash
+go test -p 1 -overlay="$overlay" -gcflags='github.com/kandev/kandev/internal/orchestrator=-N -l -c=1 -dwarf=false' -trimpath -tags fts5 ./internal/orchestrator ./internal/agent/runtime/lifecycle ./internal/task/repository/sqlite ./internal/backendapp -run 'Test.*(HistoryContinuation|ContextContinuation|OfficeResolvesBlock|ContinuationCheckpoint|SessionRecoveryBlock|LifecycleAdapter.*Delivery)' -count=1
+go test -p 1 -overlay="$overlay" -gcflags='github.com/kandev/kandev/internal/orchestrator=-N -l -c=1 -dwarf=false' -race -trimpath -tags fts5 ./internal/orchestrator ./internal/agent/runtime/lifecycle -run '^Test(RecoverSession_HistoryContinuation|HistoryContinuationDelivery)' -count=1
+go test -race -p 1 -trimpath -tags fts5 ./internal/persistence/storeconformance -count=1
+```
+
+The following command passed with `KANDEV_TEST_POSTGRES_DSN` set to an isolated
+PostgreSQL 16 instance. It checked the exact block and checkpoint binding and
+replayed the upgrade fixture. The instance was stopped after the run.
+
+```bash
+go test -race -p 1 -trimpath -tags fts5 ./internal/task/repository/sqlite ./internal/persistence/storeconformance -run 'TestHistoryContinuationGenerationCommit|TestPreviousStableUpgrade' -count=1
+```
+
+These commands passed from the repository root.
+
+```bash
+make -C apps/backend sqlguard
+python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.py --all
+git diff --check
+```
+
+The commit hook ran `bash scripts/lint-go-changed` with the staged Go paths.
+The hook overlay excluded unrelated tests to stay within the same memory limit.
 
 No live executor, production deployment, or direct database edits took part
 in verification.
@@ -136,4 +158,6 @@ in verification.
 Review regression tests reproduced two additional restart gaps. The retry
 now recognizes authenticated journal acceptance without sending the saved
 prompt again. It also retries queue and notice settlement after the carried
-block has resolved. The focused service tests passed for both cases.
+block has resolved. Further regressions cover a failed snapshot write, a late
+block, an abandoned attempt, and an authorized block-free recovery. The focused
+service tests passed for those cases.

@@ -161,6 +161,12 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 	if err := r.migrate.Apply("session_continuation_snapshots.submission_id", `ALTER TABLE session_continuation_snapshots ADD COLUMN submission_id TEXT NOT NULL DEFAULT ''`); err != nil {
 		return err
 	}
+	if err := r.migrate.Apply("session_continuation_snapshots.authorized_blocks_json", `ALTER TABLE session_continuation_snapshots ADD COLUMN authorized_blocks_json TEXT NOT NULL DEFAULT 'null'`); err != nil {
+		return err
+	}
+	if err := r.migrate.Apply("harness_session_generations.history_continuation_snapshot_id", `ALTER TABLE harness_session_generations ADD COLUMN history_continuation_snapshot_id TEXT NOT NULL DEFAULT ''`); err != nil {
+		return err
+	}
 	r.migrate.Apply("dynamic_route_states.continuation_json", `ALTER TABLE dynamic_route_states ADD COLUMN continuation_json TEXT NOT NULL DEFAULT ''`)
 	r.migrate.Apply("dynamic_route_states.policy_state_json", `ALTER TABLE dynamic_route_states ADD COLUMN policy_state_json TEXT NOT NULL DEFAULT ''`)
 	if err := r.migrate.Apply("dynamic_resource_circuits.failure_count", `ALTER TABLE dynamic_resource_circuits ADD COLUMN failure_count INTEGER NOT NULL DEFAULT 0`); err != nil {

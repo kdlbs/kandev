@@ -156,6 +156,10 @@ A carried block still refers to its original delivery submission. Only the
 explicit history prompt may cross that fence. The admission check binds the
 exception to the authorized attempt, snapshot submission, committed generation,
 and current replacement execution. An independent recovery block still applies.
+The saved snapshot records the exact block set the operator authorized, which
+can be empty. The generation commit binds that snapshot and stores the native
+resume token in the same transaction. An unfinished attempt for the same
+target generation cannot take ownership of the committed replacement.
 
 Check the current attempt under session recovery ownership before allocating a
 replacement. Concurrent requests for the same attempt share that ownership
@@ -178,6 +182,8 @@ replacement's durable delivery proves acceptance or a terminal effect. The
 previous submission retains its historical outcome. Do not treat native
 initialization, WAITING_FOR_INPUT, or an SQL dispatching reservation as
 acceptance. Keep any unrelated recovery block open.
+If the replacement lacks durable delivery, keep the block open. Settlement
+retries preserve the time when the snapshot first recorded delivery.
 
 ## Continuation snapshot
 

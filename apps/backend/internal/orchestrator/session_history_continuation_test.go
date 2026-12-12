@@ -31,9 +31,13 @@ type historyRecoveryManager struct {
 	submissionID string
 	peer         *journal.Submission
 	evidenceErr  error
+	legacy       bool
 }
 
 func (m *historyRecoveryManager) DurableDeliveryCapabilityForExecution(context.Context, string) (agentruntime.DurableDeliveryCapability, bool) {
+	if m.legacy {
+		return agentruntime.DurableDeliveryCapability{}, false
+	}
 	return agentruntime.DurableDeliveryCapability{Version: journal.CurrentProtocolVersion, Durable: true}, true
 }
 
@@ -272,12 +276,16 @@ func TestRecoverSession_HistoryContinuationPartialReplacement(t *testing.T) {
 	t.Run("persisted receipt", func(t *testing.T) {
 		f := newHistoryRecoveryFixture(t)
 		snapshot := f.seedPartial(t)
-		require.NoError(t, f.repo.CompleteContinuationSnapshot(t.Context(), snapshot.ID, models.ContinuitySnapshotConsumed, time.Now().UTC()))
+		acceptedAt := time.Now().UTC().Truncate(time.Microsecond)
+		require.NoError(t, f.repo.CompleteContinuationSnapshot(t.Context(), snapshot.ID, models.ContinuitySnapshotConsumed, acceptedAt))
 		_, err := recoverHistory(t, f.service())
 		require.NoError(t, err)
 		require.Zero(t, f.manager.launches)
 		require.Empty(t, f.manager.capturedPrompts)
 		f.assertBlock(t, models.RecoveryBlockResolved)
+		settled, err := f.repo.GetContinuationSnapshot(t.Context(), snapshot.ID)
+		require.NoError(t, err)
+		require.Equal(t, acceptedAt, *settled.ResolvedAt)
 	})
 	for _, peer := range []struct {
 		name             string
@@ -337,6 +345,116 @@ func TestRecoverSession_HistoryContinuationPartialReplacement(t *testing.T) {
 		require.Empty(t, f.manager.capturedPrompts)
 		f.assertBlock(t, models.RecoveryBlockOpen)
 	})
+}
+
+type lateHistoryBlockStore struct {
+	*sqliterepo.Repository
+	block *models.SessionRecoveryBlock
+}
+
+func (s *lateHistoryBlockStore) CommitHarnessSessionGenerationForExecution(
+	ctx context.Context, generation *models.HarnessSessionGeneration, predecessor int64, taskID, executionID string,
+) (bool, error) {
+	if err := s.UpsertSessionRecoveryBlock(ctx, s.block); err != nil {
+		return false, err
+	}
+	return s.Repository.CommitHarnessSessionGenerationForExecution(ctx, generation, predecessor, taskID, executionID)
+}
+
+func TestRecoverSession_HistoryContinuationRejectsLateBlock(t *testing.T) {
+	f := newHistoryRecoveryFixture(t)
+	lateBlock := &models.SessionRecoveryBlock{
+		ID: "late-block", SessionID: historySession, IncarnationID: f.session.QueueIncarnationID,
+		ExpectedGeneration: 1, Reason: "native_state_missing", State: models.RecoveryBlockOpen,
+	}
+	svc := f.service()
+	svc.repo = &lateHistoryBlockStore{Repository: f.repo, block: lateBlock}
+	_, err := recoverHistory(t, svc)
+	require.ErrorIs(t, err, ErrSessionRecoveryRequired)
+	_, err = recoverHistory(t, f.service())
+	var refusal *sessionRecoveryRequiredError
+	require.ErrorAs(t, err, &refusal)
+	require.Equal(t, lateBlock.ID, refusal.Block.ID)
+	f.assertBlock(t, models.RecoveryBlockOpen)
+	late, err := f.repo.GetSessionRecoveryBlock(t.Context(), lateBlock.ID)
+	require.NoError(t, err)
+	require.Equal(t, models.RecoveryBlockOpen, late.State)
+	require.Equal(t, int64(2), late.ExpectedGeneration)
+	require.Equal(t, 1, f.manager.launches)
+	require.Empty(t, f.manager.capturedPrompts)
+}
+
+func (f historyRecoveryFixture) clearOldBlock(t *testing.T) {
+	t.Helper()
+	resolved, err := f.repo.ResolveSessionRecoveryBlock(t.Context(), historyBlock, sessionRecoveryActionContinueFromHistory, time.Now().UTC())
+	require.NoError(t, err)
+	require.True(t, resolved)
+}
+
+func TestRecoverSession_HistoryContinuationLegacyBlockStaysOpen(t *testing.T) {
+	f := newHistoryRecoveryFixture(t)
+	f.clearOldBlock(t)
+	f.manager.legacy = true
+	block := &models.SessionRecoveryBlock{
+		ID: "native-block", SessionID: historySession, IncarnationID: f.session.QueueIncarnationID,
+		ExpectedGeneration: 1, Reason: "native_state_missing", State: models.RecoveryBlockOpen,
+	}
+	require.NoError(t, f.repo.UpsertSessionRecoveryBlock(t.Context(), block))
+	_, err := recoverHistory(t, f.service())
+	require.ErrorIs(t, err, ErrSessionRecoveryRequired)
+	block, err = f.repo.GetSessionRecoveryBlock(t.Context(), block.ID)
+	require.NoError(t, err)
+	require.Equal(t, models.RecoveryBlockOpen, block.State)
+	require.Empty(t, f.manager.capturedPrompts)
+}
+
+type failOnceHistoryAttemptStore struct {
+	*sqliterepo.Repository
+	fail bool
+}
+
+func (s *failOnceHistoryAttemptStore) CompleteRestoreAttempt(ctx context.Context, id, outcome string, at time.Time) error {
+	if s.fail && outcome == historyContinuationOutcome {
+		s.fail = false
+		return errors.New("attempt store unavailable")
+	}
+	return s.Repository.CompleteRestoreAttempt(ctx, id, outcome, at)
+}
+
+func TestRecoverSession_HistoryContinuationBlockFreeCheckpoint(t *testing.T) {
+	f := newHistoryRecoveryFixture(t)
+	f.clearOldBlock(t)
+	ctx := t.Context()
+	svc := f.service()
+	prompt := executor.ContextContinuation{Prompt: historySavedPrompt, ContentHash: journal.SubmissionHash([]byte(historySavedPrompt))}
+	_, err := svc.persistContinuationCheckpoint(ctx, historyTask, historySession, prompt, nil)
+	require.NoError(t, err)
+	checkpoint, err := svc.persistContinuationCheckpoint(ctx, historyTask, historySession, prompt, nil)
+	require.NoError(t, err)
+	f.manager.nativeID = "retained-native"
+	checkpoint.candidateExecutionID = "retained-execution"
+	require.NoError(t, f.manager.StartAgentProcess(ctx, checkpoint.candidateExecutionID))
+	require.NoError(t, svc.commitContinuationGeneration(ctx, checkpoint))
+	running, err := f.repo.GetExecutorRunningBySessionID(ctx, historySession)
+	require.NoError(t, err)
+	require.Equal(t, f.manager.nativeID, running.ResumeToken)
+
+	pending := models.RecoveryNoticeSourceIdentity(models.AgentDeliveryRecovery{
+		SessionID: historySession, IncarnationID: f.session.QueueIncarnationID, HarnessGeneration: 1,
+	})
+	require.NoError(t, f.repo.SetSessionMetadataKey(ctx, historySession, models.SessionMetaKeyRecoveryNoticePending, pending))
+	svc.repo = &failOnceHistoryAttemptStore{Repository: f.repo, fail: true}
+	svc.messageCreator = newServiceBackedMessageCreator(f.repo)
+	_, err = recoverHistory(t, svc)
+	require.ErrorContains(t, err, "attempt store unavailable")
+	_, err = recoverHistory(t, svc)
+	require.NoError(t, err)
+	require.Zero(t, f.manager.launches)
+	require.Equal(t, []string{historySavedPrompt}, f.manager.capturedPrompts)
+	require.Equal(t, checkpoint.submissionID, f.manager.submissionID)
+	session, err := f.repo.GetTaskSession(ctx, historySession)
+	require.NoError(t, err)
+	require.NotContains(t, session.Metadata, models.SessionMetaKeyRecoveryNoticePending)
 }
 
 type failOnceHistorySnapshotStore struct {

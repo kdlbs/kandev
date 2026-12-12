@@ -15,6 +15,7 @@ import (
 
 type historyContinuationStore interface {
 	sessionContinuityStore
+	harnessGenerationExecutionStore
 	FindHistoryContinuationSnapshot(context.Context, *models.HarnessSessionGeneration) (*models.ContinuationSnapshot, error)
 	GetRestoreAttempt(context.Context, string) (*models.RestoreAttempt, error)
 	GetAgentDeliverySubmissionMetadata(context.Context, string) (*models.AgentDeliverySubmission, error)
@@ -134,26 +135,54 @@ func (s *Service) carriedHistoryContinuationBlocks(
 		if block.DeliverySubmissionID == snapshot.SubmissionID {
 			return nil, historyContinuationRefusal(blocks, errors.New("the history prompt has its own recovery block"))
 		}
-		if block.CreatedAt.After(generation.CommittedAt) {
-			if snapshot.Status == models.ContinuitySnapshotConsumed &&
-				snapshot.ResolvedAt != nil && block.CreatedAt.After(*snapshot.ResolvedAt) {
-				continue
-			}
+		if snapshot.Status == models.ContinuitySnapshotConsumed && snapshot.ResolvedAt != nil &&
+			block.CreatedAt.After(*snapshot.ResolvedAt) && block.CreatedAt.After(generation.CommittedAt) {
+			continue
+		}
+		if block.CreatedAt.After(generation.CommittedAt) || !authorizedHistoryContinuationBlock(snapshot, generation, block) {
 			return nil, &sessionRecoveryRequiredError{Block: block}
 		}
-		if block.DeliverySubmissionID != "" {
-			source, err := store.GetAgentDeliverySubmissionMetadata(ctx, block.DeliverySubmissionID)
-			if err != nil {
-				return nil, historyContinuationRefusal(blocks, err)
-			}
-			if source.SessionID != block.SessionID || source.IncarnationID != block.IncarnationID ||
-				source.HarnessGeneration != generation.PredecessorGeneration {
-				return nil, &sessionRecoveryRequiredError{Block: block}
-			}
+		if err := validateHistoryContinuationSource(ctx, store, generation.PredecessorGeneration, block); err != nil {
+			return nil, err
 		}
 		carried = append(carried, block)
 	}
+	if snapshot.AuthorizedBlocks != nil && snapshot.Status != models.ContinuitySnapshotConsumed &&
+		len(carried) != len(snapshot.AuthorizedBlocks) {
+		return nil, historyContinuationRefusal(blocks, errors.New("an authorized recovery block is missing"))
+	}
 	return carried, nil
+}
+
+func validateHistoryContinuationSource(ctx context.Context, store historyContinuationStore, predecessor int64, block *models.SessionRecoveryBlock) error {
+	if block.DeliverySubmissionID == "" {
+		return nil
+	}
+	source, err := store.GetAgentDeliverySubmissionMetadata(ctx, block.DeliverySubmissionID)
+	if err != nil {
+		return &sessionRecoveryRequiredError{Block: block, internalCause: err}
+	}
+	if source.SessionID != block.SessionID || source.IncarnationID != block.IncarnationID || source.HarnessGeneration != predecessor {
+		return &sessionRecoveryRequiredError{Block: block}
+	}
+	return nil
+}
+
+func authorizedHistoryContinuationBlock(snapshot *models.ContinuationSnapshot, generation *models.HarnessSessionGeneration, block *models.SessionRecoveryBlock) bool {
+	if snapshot.AuthorizedBlocks == nil {
+		return block.DeliverySubmissionID != "" && !block.CreatedAt.After(snapshot.CreatedAt)
+	}
+	for _, prior := range snapshot.AuthorizedBlocks {
+		if prior == nil || prior.ExpectedGeneration != generation.PredecessorGeneration {
+			continue
+		}
+		expected := *prior
+		expected.ExpectedGeneration = generation.Generation
+		if sameHistoryContinuationBlock(&expected, block) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Service) finishCommittedHistoryContinuation(
@@ -163,7 +192,8 @@ func (s *Service) finishCommittedHistoryContinuation(
 	if snapshot.Status == models.ContinuitySnapshotConsumed {
 		return s.completeHistoryContinuation(ctx, checkpoint, blocks)
 	}
-	if len(blocks) == 0 || (snapshot.Status != models.ContinuitySnapshotPrepared && snapshot.Status != models.ContinuitySnapshotUncertain) {
+	if (len(blocks) == 0 && snapshot.AuthorizedBlocks == nil) ||
+		(snapshot.Status != models.ContinuitySnapshotPrepared && snapshot.Status != models.ContinuitySnapshotUncertain) {
 		return historyContinuationRefusal(blocks, errors.New("no carried recovery incident matches the saved attempt"))
 	}
 	if err := s.bindSavedContinuationExecution(ctx, checkpoint); err != nil {
@@ -237,10 +267,8 @@ func (s *Service) dispatchHistoryContinuation(
 		},
 		beforeProviderAdmission: func() error { return s.validateHistoryContinuationAdmission(ctx, checkpoint, blocks) },
 	}
-	for _, block := range blocks {
-		if block.Reason == unknownPromptOutcome || block.ConsumerReference == agentDeliveryConsumer {
-			options.deliveryProtocol = messagequeue.DeliveryProtocolV1
-		}
+	if len(blocks) > 0 {
+		options.deliveryProtocol = messagequeue.DeliveryProtocolV1
 	}
 	_, err := s.promptTask(ctx, checkpoint.taskID, checkpoint.sessionID, prompt, "", false, nil, true, launchOriginManual, options)
 	if err == nil && !accepted.Load() {
@@ -267,8 +295,7 @@ func (s *Service) validateHistoryContinuationAdmission(
 	if err != nil {
 		return err
 	}
-	if current.Generation != checkpoint.expectedGen+1 || current.NativeSessionID != checkpoint.nativeID ||
-		current.CurrentWorkspace != checkpoint.workspace {
+	if !checkpoint.matchesGeneration(current) {
 		return historyContinuationRefusal(expected, errors.New("history continuation generation changed"))
 	}
 	blocks, err := s.listHistoryContinuationBlocks(ctx, session.ID)
@@ -286,16 +313,26 @@ func (s *Service) validateHistoryContinuationAdmission(
 	return nil
 }
 
+func (c *continuationCheckpoint) matchesGeneration(current *models.HarnessSessionGeneration) bool {
+	return current != nil && current.Generation == c.expectedGen+1 && current.NativeSessionID == c.nativeID &&
+		current.CurrentWorkspace == c.workspace &&
+		(current.HistoryContinuationSnapshotID == "" || current.HistoryContinuationSnapshotID == c.snapshotID)
+}
+
 func matchesHistoryContinuationBlock(block *models.SessionRecoveryBlock, expected []*models.SessionRecoveryBlock) bool {
 	for _, prior := range expected {
-		if sameSessionRecoveryBlockIncident(prior, block) &&
-			prior.ConsumerReference == block.ConsumerReference && prior.DeliverySubmissionID == block.DeliverySubmissionID &&
-			prior.DeliveryStreamID == block.DeliveryStreamID && prior.DeliverySequence == block.DeliverySequence &&
-			prior.DeliveryTurnID == block.DeliveryTurnID && prior.DeliveryOutcome == block.DeliveryOutcome {
+		if sameHistoryContinuationBlock(prior, block) {
 			return true
 		}
 	}
 	return false
+}
+
+func sameHistoryContinuationBlock(prior, block *models.SessionRecoveryBlock) bool {
+	return sameSessionRecoveryBlockIncident(prior, block) && prior.CreatedAt.Equal(block.CreatedAt) &&
+		prior.ConsumerReference == block.ConsumerReference && prior.DeliverySubmissionID == block.DeliverySubmissionID &&
+		prior.DeliveryStreamID == block.DeliveryStreamID && prior.DeliverySequence == block.DeliverySequence &&
+		prior.DeliveryTurnID == block.DeliveryTurnID && prior.DeliveryOutcome == block.DeliveryOutcome
 }
 
 func (s *Service) completeHistoryContinuation(
@@ -304,9 +341,6 @@ func (s *Service) completeHistoryContinuation(
 	ctx = context.WithoutCancel(ctx)
 	if err := s.finishContinuationCheckpoint(ctx, checkpoint, models.ContinuitySnapshotConsumed); err != nil {
 		return err
-	}
-	if len(blocks) == 0 {
-		return nil
 	}
 	for _, block := range blocks {
 		resolved, err := checkpoint.store.ResolveHistoryContinuationBlock(ctx, block, checkpoint.nativeID, checkpoint.snapshotID, time.Now().UTC())

@@ -1846,7 +1846,7 @@ func (s *Service) RecoverSessionWithOptions(
 		if err != nil {
 			return nil, fmt.Errorf("failed to build context continuation: %w", err)
 		}
-		checkpoint, err = s.persistContinuationCheckpoint(ctx, taskID, sessionID, continuation)
+		checkpoint, err = s.persistContinuationCheckpoint(ctx, taskID, sessionID, continuation, continuationBlocks)
 		if err != nil {
 			return nil, fmt.Errorf("failed to persist context continuation: %w", err)
 		}
@@ -2557,6 +2557,7 @@ func (s *Service) persistContinuationCheckpoint(
 	ctx context.Context,
 	taskID, sessionID string,
 	continuation executor.ContextContinuation,
+	blocks []*models.SessionRecoveryBlock,
 ) (*continuationCheckpoint, error) {
 	store, ok := s.repo.(historyContinuationStore)
 	if !ok {
@@ -2614,6 +2615,7 @@ func (s *Service) persistContinuationCheckpoint(
 		ContentHash:      continuation.ContentHash,
 		Status:           models.ContinuitySnapshotPrepared,
 		CreatedAt:        now,
+		AuthorizedBlocks: append([]*models.SessionRecoveryBlock{}, blocks...),
 	}); err != nil {
 		return nil, err
 	}
@@ -2736,32 +2738,19 @@ func (s *Service) commitContinuationGeneration(ctx context.Context, checkpoint *
 		(running.ResumeToken != "" && running.ResumeToken != acpSessionID) {
 		return errors.New("continuation candidate execution changed")
 	}
-	committed, err := checkpoint.store.CommitHarnessSessionGeneration(ctx, &models.HarnessSessionGeneration{
-		SessionID:             checkpoint.sessionID,
-		IncarnationID:         checkpoint.incarnationID,
-		Generation:            checkpoint.expectedGen + 1,
-		PredecessorGeneration: checkpoint.expectedGen,
-		NativeSessionID:       acpSessionID,
-		OriginalWorkspace:     checkpoint.workspace,
-		CurrentWorkspace:      checkpoint.workspace,
-		CreationReason:        historyContinuationOutcome,
-		CreatedAt:             now,
-		CommittedAt:           now,
-	}, checkpoint.expectedGen)
-	if err == nil && !committed {
-		// The ACP session-created event may have filled the absent initial row
-		// before this continuation checkpoint reaches its CAS. Treat that exact
-		// native identity as success, but never accept an unrelated generation.
-		current, currentErr := checkpoint.store.GetCurrentHarnessSessionGeneration(
-			ctx, checkpoint.sessionID, checkpoint.incarnationID,
-		)
-		if currentErr == nil && current != nil &&
-			current.Generation == checkpoint.expectedGen+1 && current.NativeSessionID == acpSessionID &&
-			current.PredecessorGeneration == checkpoint.expectedGen &&
-			(checkpoint.expectedGen == 0 || current.CreationReason == historyContinuationOutcome) {
-			committed = true
-		}
-	}
+	committed, err := checkpoint.store.CommitHarnessSessionGenerationForExecution(ctx, &models.HarnessSessionGeneration{
+		SessionID:                     checkpoint.sessionID,
+		IncarnationID:                 checkpoint.incarnationID,
+		Generation:                    checkpoint.expectedGen + 1,
+		PredecessorGeneration:         checkpoint.expectedGen,
+		NativeSessionID:               acpSessionID,
+		OriginalWorkspace:             checkpoint.workspace,
+		CurrentWorkspace:              checkpoint.workspace,
+		HistoryContinuationSnapshotID: checkpoint.snapshotID,
+		CreationReason:                historyContinuationOutcome,
+		CreatedAt:                     now,
+		CommittedAt:                   now,
+	}, checkpoint.expectedGen, checkpoint.taskID, checkpoint.candidateExecutionID)
 	if err != nil || !committed {
 		if err != nil {
 			return fmt.Errorf("commit continuation generation: %w", err)

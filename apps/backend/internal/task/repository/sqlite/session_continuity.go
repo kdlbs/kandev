@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -28,6 +29,7 @@ const sessionContinuitySchema = `
 			original_workspace TEXT NOT NULL DEFAULT '',
 			current_workspace TEXT NOT NULL DEFAULT '',
 			native_state_reference TEXT NOT NULL DEFAULT '',
+			history_continuation_snapshot_id TEXT NOT NULL DEFAULT '',
 			creation_reason TEXT NOT NULL DEFAULT '',
 			created_at TIMESTAMP NOT NULL,
 			committed_at TIMESTAMP NOT NULL,
@@ -75,6 +77,7 @@ const sessionContinuitySchema = `
 			session_id TEXT NOT NULL,
 			target_generation BIGINT NOT NULL DEFAULT 0,
 			submission_id TEXT NOT NULL DEFAULT '',
+			authorized_blocks_json TEXT NOT NULL DEFAULT 'null',
 			source_message_id TEXT NOT NULL DEFAULT '',
 			content TEXT NOT NULL,
 			byte_count INTEGER NOT NULL,
@@ -163,7 +166,7 @@ func (r *Repository) GetCurrentHarnessSessionGeneration(ctx context.Context, ses
 	row := r.ro.QueryRowContext(ctx, r.ro.Rebind(`
 		SELECT session_id, incarnation_id, generation, predecessor_generation, native_session_id,
 		       agent_type, adapter_version, original_workspace, current_workspace,
-		       native_state_reference, creation_reason, created_at, committed_at
+		       native_state_reference, creation_reason, created_at, committed_at, history_continuation_snapshot_id
 		FROM harness_session_generations
 		WHERE session_id = ? AND incarnation_id = ?
 		ORDER BY generation DESC LIMIT 1`), sessionID, incarnationID)
@@ -173,7 +176,7 @@ func (r *Repository) GetCurrentHarnessSessionGeneration(ctx context.Context, ses
 		&generation.PredecessorGeneration, &generation.NativeSessionID, &generation.AgentType,
 		&generation.AdapterVersion, &generation.OriginalWorkspace, &generation.CurrentWorkspace,
 		&generation.NativeStateReference, &generation.CreationReason, &generation.CreatedAt,
-		&generation.CommittedAt); err != nil {
+		&generation.CommittedAt, &generation.HistoryContinuationSnapshotID); err != nil {
 		if err == sql.ErrNoRows {
 			return nil, models.ErrTaskSessionNotFound
 		}
@@ -218,24 +221,21 @@ func (r *Repository) commitHarnessSessionGeneration(
 	if err := lockAgentDeliveryWrites(ctx, tx, r.db.DriverName(), []string{generation.SessionID}, nil); err != nil {
 		return false, err
 	}
-	if executionID != "" {
-		owns, err := r.harnessGenerationExecutionOwnsTx(ctx, tx, generation, taskID, executionID)
-		if err != nil || !owns {
-			return false, err
-		}
-	}
 	var current int64
-	err = tx.QueryRowContext(ctx, r.db.Rebind(`
-		SELECT generation FROM harness_session_generations
-		WHERE session_id = ? AND incarnation_id = ?
-		ORDER BY generation DESC LIMIT 1`), generation.SessionID, generation.IncarnationID).Scan(&current)
-	if err == sql.ErrNoRows {
-		current = 0
-	} else if err != nil {
+	if err := tx.QueryRowContext(ctx, r.db.Rebind(`
+		SELECT COALESCE(MAX(generation), 0) FROM harness_session_generations
+		WHERE session_id = ? AND incarnation_id = ?`), generation.SessionID, generation.IncarnationID).Scan(&current); err != nil {
 		return false, err
 	}
-	if current != expectedGeneration {
+	bindInitial := generation.HistoryContinuationSnapshotID != "" && expectedGeneration == 0 && current == 1
+	if current != expectedGeneration && !bindInitial {
 		return false, nil
+	}
+	if owns, err := r.authorizeGenerationExecutionTx(ctx, tx, generation, taskID, executionID); err != nil || !owns {
+		return false, err
+	}
+	if bindInitial {
+		return r.bindInitialHistoryContinuationTx(ctx, tx, generation)
 	}
 	if err := insertGenerationTx(ctx, tx, r.db.Rebind, generation); err != nil {
 		return false, err
@@ -250,6 +250,18 @@ func (r *Repository) commitHarnessSessionGeneration(
 		return false, err
 	}
 	return true, nil
+}
+
+func (r *Repository) authorizeGenerationExecutionTx(
+	ctx context.Context, tx *sql.Tx, generation *models.HarnessSessionGeneration, taskID, executionID string,
+) (bool, error) {
+	if generation.HistoryContinuationSnapshotID != "" {
+		return r.persistHistoryContinuationTokenTx(ctx, tx, generation, taskID, executionID)
+	}
+	if executionID == "" {
+		return true, nil
+	}
+	return r.harnessGenerationExecutionOwnsTx(ctx, tx, generation, taskID, executionID)
 }
 
 func (r *Repository) moveOpenRecoveryBlocksWithGenerationTx(
@@ -300,13 +312,13 @@ func insertGenerationTx(ctx context.Context, tx *sql.Tx, rebind func(string) str
 		INSERT INTO harness_session_generations
 		(session_id, incarnation_id, generation, predecessor_generation, native_session_id,
 		 agent_type, adapter_version, original_workspace, current_workspace,
-		 native_state_reference, creation_reason, created_at, committed_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+		 native_state_reference, creation_reason, created_at, committed_at, history_continuation_snapshot_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
 		generation.SessionID, generation.IncarnationID, generation.Generation,
 		generation.PredecessorGeneration, generation.NativeSessionID, generation.AgentType,
 		generation.AdapterVersion, generation.OriginalWorkspace, generation.CurrentWorkspace,
 		generation.NativeStateReference, generation.CreationReason, generation.CreatedAt,
-		generation.CommittedAt)
+		generation.CommittedAt, generation.HistoryContinuationSnapshotID)
 	return err
 }
 
@@ -365,28 +377,36 @@ func (r *Repository) CreateContinuationSnapshot(ctx context.Context, snapshot *m
 	if snapshot.ByteCount == 0 {
 		snapshot.ByteCount = len([]byte(snapshot.Content))
 	}
-	_, err := r.db.ExecContext(ctx, r.db.Rebind(`
+	authorizedBlocks, err := json.Marshal(snapshot.AuthorizedBlocks)
+	if err != nil {
+		return err
+	}
+	_, err = r.db.ExecContext(ctx, r.db.Rebind(`
 		INSERT INTO session_continuation_snapshots
 		(id, attempt_id, session_id, target_generation, submission_id, source_message_id, content, byte_count,
-		 omitted_messages, truncated, content_hash, status, created_at, resolved_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+		 omitted_messages, truncated, content_hash, status, created_at, resolved_at, authorized_blocks_json)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
 		snapshot.ID, snapshot.AttemptID, snapshot.SessionID, snapshot.TargetGeneration, snapshot.SubmissionID, snapshot.SourceMessageID,
 		snapshot.Content, snapshot.ByteCount, snapshot.OmittedMessages, boolToInt(snapshot.Truncated),
-		snapshot.ContentHash, snapshot.Status, snapshot.CreatedAt, snapshot.ResolvedAt)
+		snapshot.ContentHash, snapshot.Status, snapshot.CreatedAt, snapshot.ResolvedAt, string(authorizedBlocks))
 	return err
 }
 
 func (r *Repository) GetContinuationSnapshot(ctx context.Context, id string) (*models.ContinuationSnapshot, error) {
 	row := r.ro.QueryRowContext(ctx, r.ro.Rebind(`
 		SELECT id, attempt_id, session_id, target_generation, submission_id, source_message_id, content, byte_count,
-		       omitted_messages, truncated, content_hash, status, created_at, resolved_at
+		       omitted_messages, truncated, content_hash, status, created_at, resolved_at, authorized_blocks_json
 		FROM session_continuation_snapshots WHERE id = ?`), id)
 	var snapshot models.ContinuationSnapshot
 	var truncated int
+	var authorizedBlocks string
 	if err := row.Scan(&snapshot.ID, &snapshot.AttemptID, &snapshot.SessionID,
 		&snapshot.TargetGeneration, &snapshot.SubmissionID, &snapshot.SourceMessageID, &snapshot.Content, &snapshot.ByteCount,
 		&snapshot.OmittedMessages, &truncated, &snapshot.ContentHash, &snapshot.Status,
-		&snapshot.CreatedAt, &snapshot.ResolvedAt); err != nil {
+		&snapshot.CreatedAt, &snapshot.ResolvedAt, &authorizedBlocks); err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal([]byte(authorizedBlocks), &snapshot.AuthorizedBlocks); err != nil {
 		return nil, err
 	}
 	snapshot.Truncated = truncated != 0
@@ -396,7 +416,8 @@ func (r *Repository) GetContinuationSnapshot(ctx context.Context, id string) (*m
 func (r *Repository) CompleteContinuationSnapshot(ctx context.Context, id, status string, resolvedAt time.Time) error {
 	result, err := r.db.ExecContext(ctx, r.db.Rebind(`
 		UPDATE session_continuation_snapshots
-		SET status = ?, resolved_at = ?
+		SET status = CASE WHEN status = 'consumed' THEN status ELSE ? END,
+		    resolved_at = CASE WHEN status = 'consumed' THEN resolved_at ELSE ? END
 		WHERE id = ?`), status, resolvedAt, id)
 	if err != nil {
 		return err
