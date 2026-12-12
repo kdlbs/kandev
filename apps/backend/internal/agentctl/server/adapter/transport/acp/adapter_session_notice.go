@@ -19,10 +19,20 @@ func (a *Adapter) handleACPNotice(n acp.SessionNotification) {
 		return
 	}
 	notice := n.Update.Notice
-	a.routeACPNotice(n, newACPNoticeEvent(string(n.SessionId), streams.SessionNotice{
+	normalized := streams.SessionNotice{
 		AgentType: a.agentID, Severity: string(notice.Severity),
 		Title: notice.Title, Description: derefStr(notice.Description),
-	}))
+	}
+	normalized.StartupModel = a.startupModelEvidence(*notice)
+	a.routeACPNotice(n, newACPNoticeEvent(string(n.SessionId), normalized))
+}
+
+func (a *Adapter) startupModelEvidence(notice acp.SessionUpdateNotice) *streams.SessionNoticeStartupModel {
+	evidence, ok := a.dialect.noticeStartupModelEvidence(notice)
+	if !ok {
+		return nil
+	}
+	return &evidence
 }
 
 func newACPNoticeEvent(sessionID string, notice streams.SessionNotice) *AgentEvent {

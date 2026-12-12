@@ -1996,6 +1996,12 @@ func (m *Manager) handleAgentEventState(execution *AgentExecution, event agentct
 				event.Data = make(map[string]any)
 			}
 			event.Data["config_options_settled"] = true
+			if execution.startupModelNoticeAttemptCurrent(
+				event.AttemptID, event.SessionSettingsSourceGeneration,
+			) {
+				m.settleStartupModelNotices(execution,
+					startupModelProofFromState(execution.GetModelState(), 0))
+			}
 		}
 	case streams.EventTypeForegroundIdle:
 		m.handlePromptHandoffEvent(execution, event)

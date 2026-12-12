@@ -488,6 +488,7 @@ func (m *Manager) Start(ctx context.Context) error {
 						zap.String("instance_id", execution.ID),
 						zap.String("session_id", execution.SessionID),
 						zap.Error(err))
+					m.releaseStartupModelNotices(execution)
 					m.executionStore.Remove(execution.ID)
 					m.setRuntimeInterest(execution.SessionID, false)
 					m.dispatchUnreconstructableStop(&stopWG, ri)
@@ -1397,6 +1398,7 @@ func (m *Manager) RemoveExecution(executionID string) {
 		m.closeStreamCoalescer(execution)
 		m.cleanupPassthroughMCPConfig(execution)
 		m.setRuntimeInterest(execution.SessionID, false)
+		m.releaseStartupModelNotices(execution)
 	}
 	m.executionStore.Remove(executionID)
 	m.logger.Debug("removed execution from tracking",

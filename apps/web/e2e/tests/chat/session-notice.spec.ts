@@ -1,3 +1,7 @@
-import { registerSessionNoticeScenario } from "./session-notice-helpers";
+import {
+  registerSessionNoticeScenario,
+  registerStartupModelNoticeScenario,
+} from "./session-notice-helpers";
 
 registerSessionNoticeScenario();
+registerStartupModelNoticeScenario();
