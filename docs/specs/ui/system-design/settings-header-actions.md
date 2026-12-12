@@ -13,6 +13,8 @@ requirements:
 
 Place the phone trigger in the `PageShell` action row in `SettingsShell`, beside Close settings. Follow the shipped Settings Close button for touch sizing and the header's breadcrumb truncation. Use `useResponsiveBreakpoint` for the phone boundary at 768px. A narrow fine-pointer viewport receives the same phone placement and target size.
 
+When the fixed actions and the current page title need more room, move the remaining parent breadcrumb into the existing breadcrumb menu. Keep the workspace reachable from that menu.
+
 Mount one `ConfigChatPanel`. Use its existing trigger and controller. Within `ConfigChatProvider`, give the panel access to the Settings header action position on phones. Keep the trigger with the existing corner presentation at desktop widths. Keep the panel owner stable across viewport changes and settings subroutes. Reuse the existing workspace and route availability check.
 
 ## Overlay and save actions

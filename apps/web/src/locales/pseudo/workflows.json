@@ -1,6 +1,7 @@
 {
   "aConfiguredRepository": "à ćōńƒĩĝũŕēď ŕēƥōśĩţōŕŷ",
   "addCondition": "Àďď ćōńďĩţĩōń",
+  "addStep": "Àďď śţēƥ",
   "adding": "Àďďĩńĝ...",
   "addWorkflow": "Àďď Ŵōŕķƒĺōŵ",
   "agentProfile": "Àĝēńţ Ƥŕōƒĩĺē",
@@ -141,6 +142,9 @@
   "noneUseTaskDefault": "Ńōńē (ũśē ţàśķ ďēƒàũĺţ)",
   "noProfileOverride": "Ńō ƥŕōƒĩĺē ōvēŕŕĩďē",
   "agentProfiles": "Àĝēńţ ƥŕōƒĩĺēś",
+  "viewTasks": "Vĩēŵ ţàśķś",
+  "viewTasksForWorkflow": "Vĩēŵ ţàśķś ĩń {{workflowName}}",
+  "workflowActions": "Ŵōŕķƒĺōŵ àćţĩōńś",
   "workflowSessions": "Ŵōŕķƒĺōŵ śēśśĩōńś",
   "initialAgentSession": "Ĩńĩţĩàĺ àĝēńţ śēśśĩōń",
   "initialAgentSessionDescription": "Ũśē ţĥē ţàśķ'ś ōŕĩĝĩńàĺ ćōńvēŕśàţĩōń.",

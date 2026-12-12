@@ -22,7 +22,8 @@ import { test, expect } from "../../fixtures/office-fixture";
 
 const RETIRED_LABEL = /enqueue.?missed.?with.?cap/i;
 
-function catchUpPolicyCombobox(page: Page) {
+function catchUpPolicyCombobox(page: Page, detailView = false) {
+  if (detailView) return page.getByTestId("routine-catch-up-policy");
   return page.getByText("Catch-up policy", { exact: true }).locator("..").getByRole("combobox");
 }
 
@@ -31,16 +32,21 @@ function catchUpPolicyCombobox(page: Page) {
 // (which states the bound is on ticks counted, not runs created).
 const SUMMARIZE_MISSED_LABEL = /Summarize missed.*(once|single)/i;
 
-async function assertCatchUpPolicyToggles(page: Page, catchUpMaxInput: () => Promise<void> | void) {
+async function assertCatchUpPolicyToggles(
+  page: Page,
+  catchUpMaxInput: () => Promise<void> | void,
+  detailView = false,
+) {
+  const policy = () => catchUpPolicyCombobox(page, detailView);
   // Default: summarize_missed, catch-up max visible.
-  await expect(catchUpPolicyCombobox(page)).toHaveText(SUMMARIZE_MISSED_LABEL);
+  await expect(policy()).toHaveText(SUMMARIZE_MISSED_LABEL);
   await catchUpMaxInput();
 
-  await catchUpPolicyCombobox(page).click();
+  await policy().click();
   await page.getByRole("option", { name: "Skip missed", exact: true }).click();
   await expect(page.getByText("Catch-up max", { exact: true })).toHaveCount(0);
 
-  await catchUpPolicyCombobox(page).click();
+  await policy().click();
   await page.getByRole("option", { name: SUMMARIZE_MISSED_LABEL, exact: true }).click();
   await catchUpMaxInput();
 
@@ -101,10 +107,21 @@ test.describe("Routine catch-up policy UI", () => {
     await expect(testPage.getByText("E2E Catch-up Detail Toggle").last()).toBeVisible({
       timeout: 10_000,
     });
+    await expect(testPage.getByTestId("routine-saved-overview")).toContainText(
+      "Saved · Unassigned · Enabled · No schedule",
+    );
+    await expect(testPage.getByTestId("routine-run-behavior")).toContainText("Run behavior");
+    await expect(testPage.getByText("If a run is already active", { exact: true })).toBeVisible();
+    await expect(testPage.getByText("If a run was missed", { exact: true })).toBeVisible();
+    await expect(testPage.getByText("When it runs", { exact: true })).toBeVisible();
 
-    await assertCatchUpPolicyToggles(testPage, async () => {
-      await expect(testPage.getByText("Catch-up max", { exact: true })).toBeVisible();
-    });
+    await assertCatchUpPolicyToggles(
+      testPage,
+      async () => {
+        await expect(testPage.getByText("Catch-up max", { exact: true })).toBeVisible();
+      },
+      true,
+    );
     await prCapture.screenshot("detail-view-catch-up-policy", {
       caption:
         "Routine detail view with the summarize_missed catch-up policy and its catch-up max field",
@@ -153,12 +170,12 @@ test.describe("Routine catch-up policy UI", () => {
     await expect(testPage.getByText("E2E Catch-up Wire Round Trip")).toBeVisible({
       timeout: 10_000,
     });
-    await expect(catchUpPolicyCombobox(testPage)).toHaveText("Skip missed");
+    await expect(catchUpPolicyCombobox(testPage, true)).toHaveText("Skip missed");
     await expect(testPage.getByText("Catch-up max", { exact: true })).toHaveCount(0);
 
     // AC-OFFICE-ROUTINE-WIRE-001.4: Save round-trips the change back to the
     // server under the wire's snake_case key.
-    await catchUpPolicyCombobox(testPage).click();
+    await catchUpPolicyCombobox(testPage, true).click();
     await testPage.getByRole("option", { name: SUMMARIZE_MISSED_LABEL }).click();
     // Observe the save and its new document load before clicking. The current
     // document is already loaded and the form already contains the draft.
@@ -175,7 +192,7 @@ test.describe("Routine catch-up policy UI", () => {
     await expect(testPage.getByText("E2E Catch-up Wire Round Trip")).toBeVisible({
       timeout: 10_000,
     });
-    await expect(catchUpPolicyCombobox(testPage)).toHaveText(SUMMARIZE_MISSED_LABEL);
+    await expect(catchUpPolicyCombobox(testPage, true)).toHaveText(SUMMARIZE_MISSED_LABEL);
 
     const stored = await officeApi.getRoutine(routine.id);
     expect(stored["catch_up_policy"]).toBe("summarize_missed");

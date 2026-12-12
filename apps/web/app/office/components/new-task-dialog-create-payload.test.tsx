@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { TooltipProvider } from "@kandev/ui/tooltip";
 
 import { NewTaskDialog } from "./new-task-dialog";
+import type { TaskPriority } from "@/lib/types/http";
+import type { OfficeTaskStatus } from "@/lib/state/slices/office/types";
 import { StateProvider, useAppStoreApi } from "@/components/state-provider";
 import { ToastProvider } from "@/components/toast-provider";
 
@@ -14,7 +16,13 @@ vi.mock("@/lib/api/domains/kanban-api", () => ({ createTask }));
 
 const WORKSPACE_ID = "workspace-assignee-contract";
 
-function Harness() {
+function Harness({
+  defaultStatus,
+  defaultPriority,
+}: {
+  defaultStatus?: OfficeTaskStatus;
+  defaultPriority?: TaskPriority;
+}) {
   const store = useAppStoreApi();
   store.getState().setActiveWorkspace(WORKSPACE_ID);
   return (
@@ -23,6 +31,8 @@ function Harness() {
       onOpenChange={vi.fn()}
       defaultProjectId="proj-1"
       defaultAssigneeId="agent-office-1"
+      defaultStatus={defaultStatus}
+      defaultPriority={defaultPriority}
     />
   );
 }
@@ -64,5 +74,27 @@ describe("NewTaskDialog create payload", () => {
     expect(payload.assignee_agent_profile_id).toBe("agent-office-1");
     expect(payload.metadata?.assignee_agent_profile_id).toBeUndefined();
     expect(payload.metadata?.execution_policy).toBeUndefined();
+  });
+
+  it("uses valid status and priority defaults in the create payload", async () => {
+    render(
+      <StateProvider>
+        <ToastProvider>
+          <TooltipProvider>
+            <Harness defaultStatus="in_progress" defaultPriority="high" />
+          </TooltipProvider>
+        </ToastProvider>
+      </StateProvider>,
+    );
+
+    fireEvent.change(screen.getByPlaceholderText("Task title"), {
+      target: { value: "Start the grouped task" },
+    });
+    fireEvent.click(screen.getByTestId("new-task-create-button"));
+
+    await waitFor(() => expect(createTask).toHaveBeenCalledTimes(1));
+    const payload = createTask.mock.calls[0][0];
+    expect(payload.priority).toBe("high");
+    expect(payload.state).toBe("IN_PROGRESS");
   });
 });

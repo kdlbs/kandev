@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { IconTrash } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
@@ -9,7 +8,6 @@ import { Checkbox } from "@kandev/ui/checkbox";
 import { Label } from "@kandev/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
 import type { WorkflowStep } from "@/lib/types/http";
-import { useDebouncedCallback } from "@/hooks/use-debounce";
 import { cn } from "@/lib/utils";
 import {
   HelpTip,
@@ -20,16 +18,13 @@ import {
   type TransitionEventKey,
 } from "./workflow-pipeline-editor-helpers";
 import {
-  useStepActions,
   CompleteTaskOnEnterToggle,
   TurnStartSelect,
   TurnCompleteSelect,
   EventTransitionSelect,
 } from "./workflow-pipeline-editor-step-actions";
 import { StepWipControls } from "./workflow-pipeline-editor-wip-controls";
-import { SessionConfigEditor, SessionConfigToggle } from "./workflow-session-config-editor";
-import { StepPromptSection } from "./workflow-step-prompt-section";
-import { isWorkflowStepDirty, isWorkflowStepValueDirty } from "./workflow-dirty-state";
+import { isWorkflowStepValueDirty } from "./workflow-dirty-state";
 import { WorkflowStepAgentProfileSelector } from "./workflow-step-agent-profile-selector";
 import { settingsActionClassName, settingsControlClassName } from "./settings-control";
 
@@ -45,10 +40,10 @@ type StepConfigHeaderProps = {
   onRestoreSource?: () => void;
   onRemove: () => void;
   readOnly: boolean;
-  debouncedUpdateName: (name: string) => void;
+  onUpdateName: (name: string) => void;
 };
 
-function StepConfigHeader({
+export function StepConfigHeader({
   step,
   savedStep,
   steps,
@@ -58,25 +53,41 @@ function StepConfigHeader({
   onRestoreSource,
   onRemove,
   readOnly,
-  debouncedUpdateName,
+  onUpdateName,
 }: StepConfigHeaderProps) {
   const { t } = useTranslation();
   return (
-    <div className="flex flex-col gap-3 border-b border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+    <div className="space-y-3 border-b border-border px-4 py-3">
+      <div className="space-y-1.5">
+        <Label htmlFor={`${step.id}-name`} className="text-xs text-muted-foreground">
+          {t("workflows:stepNamePlaceholder")}
+        </Label>
         <Input
           id={`${step.id}-name`}
           value={localName}
           onChange={(e) => {
             if (readOnly) return;
             onLocalNameChange(e.target.value);
-            debouncedUpdateName(e.target.value);
+            onUpdateName(e.target.value);
           }}
           placeholder={t("workflows:stepNamePlaceholder")}
           disabled={readOnly}
-          className={settingsControlClassName("w-full sm:max-w-[240px]")}
+          className={settingsControlClassName("w-full")}
           data-settings-dirty={!savedStep || localName !== savedStep.name}
         />
+      </div>
+      <div className="space-y-1.5">
+        <Label className="text-xs text-muted-foreground">{t("workflows:agentProfile")}</Label>
+        <WorkflowStepAgentProfileSelector
+          step={step}
+          savedStep={savedStep}
+          steps={steps}
+          onUpdate={onUpdate}
+          onRestoreSource={onRestoreSource}
+          readOnly={readOnly}
+        />
+      </div>
+      <div className="flex items-center justify-between gap-3">
         <Select
           value={step.color}
           onValueChange={(value) => {
@@ -86,7 +97,7 @@ function StepConfigHeader({
           disabled={readOnly}
         >
           <SelectTrigger
-            className={settingsControlClassName("w-full sm:w-[120px]")}
+            className={settingsControlClassName("w-[120px]")}
             data-settings-dirty={isWorkflowStepValueDirty(step, savedStep, (item) => item.color)}
           >
             <SelectValue placeholder={t("workflows:color")} />
@@ -102,33 +113,19 @@ function StepConfigHeader({
             ))}
           </SelectContent>
         </Select>
-        <WorkflowStepAgentProfileSelector
-          step={step}
-          savedStep={savedStep}
-          steps={steps}
-          onUpdate={onUpdate}
-          onRestoreSource={onRestoreSource}
-          readOnly={readOnly}
-        />
-        <SessionConfigToggle
-          step={step}
-          savedStep={savedStep}
-          onUpdate={onUpdate}
-          readOnly={readOnly}
-        />
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={onRemove}
+          disabled={readOnly}
+          className={settingsActionClassName(
+            "cursor-pointer text-destructive hover:text-destructive",
+          )}
+        >
+          <IconTrash className="mr-1 h-3.5 w-3.5" />
+          {t("workflows:delete")}
+        </Button>
       </div>
-      <Button
-        type="button"
-        variant="ghost"
-        onClick={onRemove}
-        disabled={readOnly}
-        className={settingsActionClassName(
-          "self-end cursor-pointer text-destructive hover:text-destructive sm:self-auto",
-        )}
-      >
-        <IconTrash className="h-3.5 w-3.5 mr-1" />
-        {t("workflows:delete")}
-      </Button>
     </div>
   );
 }
@@ -360,7 +357,7 @@ function StepHoldRow({ step, savedStep, onUpdate, readOnly }: StepHoldRowProps) 
   );
 }
 
-function StepBehaviorSection({
+export function StepBehaviorSection({
   step,
   savedStep,
   steps,
@@ -457,7 +454,7 @@ type StepTransitionsSectionProps = {
   readOnly: boolean;
 };
 
-function StepTransitionsSection({
+export function StepTransitionsSection({
   step,
   savedStep,
   steps,
@@ -474,13 +471,13 @@ function StepTransitionsSection({
   const planModeEnabled = hasOnEnterAction(step, "enable_plan_mode");
 
   return (
-    <div className="space-y-3">
+    <div className="@container/transitions space-y-3" data-testid="workflow-step-transitions">
       <div className="flex items-center gap-1.5">
         <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
           {t("workflows:transitions")}
         </Label>
       </div>
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 gap-4 @min-[24rem]/transitions:grid-cols-2">
         <TurnStartSelect
           step={step}
           savedStep={savedStep}
@@ -534,104 +531,6 @@ function StepTransitionsSection({
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-type StepConfigPanelProps = {
-  step: WorkflowStep;
-  savedStep?: WorkflowStep;
-  steps: WorkflowStep[];
-  onUpdate: (updates: Partial<WorkflowStep>) => void;
-  onRemove: () => void;
-  onRestoreSourceStep?: (sourceStepId: string) => void;
-  readOnly?: boolean;
-  onSessionConfigResolutionPendingChange?: (pending: boolean) => void;
-};
-
-export function StepConfigPanel({
-  step,
-  savedStep,
-  steps,
-  onUpdate,
-  onRemove,
-  onRestoreSourceStep,
-  readOnly = false,
-  onSessionConfigResolutionPendingChange,
-}: StepConfigPanelProps) {
-  const [localName, setLocalName] = useState(step.name);
-  const [localPrompt, setLocalPrompt] = useState(step.prompt ?? "");
-
-  const debouncedUpdateName = useDebouncedCallback((name: string) => {
-    onUpdate({ name });
-  }, 500);
-  const debouncedUpdatePrompt = useDebouncedCallback((prompt: string) => {
-    onUpdate({ prompt });
-  }, 500);
-
-  const actions = useStepActions({ step, onUpdate });
-  const sourceTarget = step.session_target?.kind === "step" ? step.session_target : undefined;
-  const isFinalStep = steps[steps.length - 1]?.id === step.id;
-
-  return (
-    <div
-      key={step.id}
-      className="rounded-lg border bg-card animate-in fade-in-0 slide-in-from-top-2 duration-200"
-      data-settings-dirty={isWorkflowStepDirty(step, savedStep)}
-      data-settings-dirty-level="container"
-      data-testid={`workflow-step-panel-${step.id}`}
-    >
-      <StepConfigHeader
-        step={step}
-        savedStep={savedStep}
-        steps={steps}
-        onRestoreSource={
-          sourceTarget && onRestoreSourceStep
-            ? () => onRestoreSourceStep(sourceTarget.step_id)
-            : undefined
-        }
-        localName={localName}
-        onLocalNameChange={setLocalName}
-        onUpdate={onUpdate}
-        onRemove={onRemove}
-        readOnly={readOnly}
-        debouncedUpdateName={debouncedUpdateName}
-      />
-      <div className="p-4 space-y-5">
-        <StepBehaviorSection
-          step={step}
-          savedStep={savedStep}
-          steps={steps}
-          onUpdate={onUpdate}
-          toggleOnEnterAction={actions.toggleOnEnterAction}
-          isFinalStep={isFinalStep}
-          readOnly={readOnly}
-        />
-        <SessionConfigEditor
-          {...{ step, savedStep, steps, onUpdate, readOnly }}
-          onResolutionPendingChange={onSessionConfigResolutionPendingChange}
-        />
-        <StepTransitionsSection
-          step={step}
-          savedStep={savedStep}
-          steps={steps}
-          onUpdate={onUpdate}
-          setTransition={actions.setTransition}
-          setOnTurnStartTransition={actions.setOnTurnStartTransition}
-          setEventTransition={actions.setEventTransition}
-          toggleDisablePlanMode={actions.toggleDisablePlanMode}
-          toggleOnExitAction={actions.toggleOnExitAction}
-          readOnly={readOnly}
-        />
-        <StepPromptSection
-          step={step}
-          savedStep={savedStep}
-          localPrompt={localPrompt}
-          onLocalPromptChange={setLocalPrompt}
-          debouncedUpdatePrompt={debouncedUpdatePrompt}
-          readOnly={readOnly}
-        />
-      </div>
     </div>
   );
 }

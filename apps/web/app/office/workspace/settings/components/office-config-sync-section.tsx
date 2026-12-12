@@ -214,7 +214,6 @@ export function OfficeConfigSyncSection() {
 
   return (
     <section className="space-y-4">
-      <p className="text-xs text-muted-foreground">{t("office:configSyncDescription")}</p>
       {sync.config ? (
         <div className="space-y-3">
           <OfficeConfigSyncStatusCard

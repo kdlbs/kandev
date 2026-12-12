@@ -9,6 +9,7 @@ import type {
   AuthorExclusionStepChange,
   AuthorExclusionWarning,
 } from "@/lib/types/author-exclusion";
+import { ApiError } from "@/lib/api/client";
 import { useRoutingSave, type RoutingSaveArgs } from "./use-routing-save";
 
 vi.mock("@/lib/toast/sonner", () => ({
@@ -110,6 +111,29 @@ describe("useRoutingSave", () => {
     expect(outcome?.failedIds.has("office-routing")).toBe(true);
     expect(result.current.coordinator.status).toBe("error");
     expect(result.current.save.saving).toBe(false);
+  });
+
+  it("retains the override group on backend field errors", async () => {
+    const a = args({
+      draft: { ...SAVED, role_tiers: { ceo: "frontier" } },
+      updateRouting: vi.fn(async () => {
+        throw new ApiError("Invalid routing", 400, {
+          field: "routing.role_tiers",
+          error: "role tiers are invalid",
+          details: [{ field: "ceo", message: "unknown role" }],
+        });
+      }),
+    });
+    const { result } = renderSave(a);
+
+    await act(async () => {
+      await result.current.coordinator.saveAll();
+    });
+
+    expect(result.current.save.fieldErrors).toEqual([
+      { message: "routing.role_tiers: role tiers are invalid", group: "role_tiers" },
+      { message: "unknown role", group: "role_tiers" },
+    ]);
   });
 
   it("discard restores the saved routing and clears the switch changes", async () => {

@@ -103,7 +103,7 @@ function SessionTargetRepair({
   const { t } = useTranslation();
   return (
     <div
-      className="w-full space-y-2 rounded-md border border-destructive/40 bg-destructive/5 p-3"
+      className="col-span-full w-full space-y-2 rounded-md border border-destructive/40 bg-destructive/5 p-3"
       data-testid="workflow-session-target-repair"
     >
       <p className="flex items-start gap-2 text-xs text-destructive">
@@ -196,7 +196,7 @@ const SelectorTrigger = forwardRef<HTMLButtonElement, SelectorTriggerProps>(
         }}
         {...triggerProps}
         className={settingsControlClassName(
-          "h-auto w-full min-w-0 cursor-pointer justify-between px-2 text-left sm:w-[280px]",
+          "h-auto w-full min-w-0 cursor-pointer justify-between px-2 text-left",
         )}
       >
         <span className="flex min-w-0 items-center gap-2">
@@ -429,7 +429,7 @@ function SelectorContent({
   const summary = lifecycleSummary(step, t);
 
   return (
-    <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
+    <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
       <SelectorChoicePopup
         step={step}
         steps={steps}
@@ -450,6 +450,15 @@ function SelectorContent({
         handleOpenChange={handleOpenChange}
         triggerRef={triggerRef}
       />
+      <HelpTip
+        mobileTouchTarget
+        testId={step.id + "-agent-profile-help"}
+        text={
+          hasConditionalSessionConfig
+            ? t("workflows:removeConditionalSessionConfigBeforeProfile")
+            : t("workflows:overrideAgentProfileHelp")
+        }
+      />
       {targetIssue && (
         <SessionTargetRepair
           issue={targetIssue}
@@ -460,14 +469,6 @@ function SelectorContent({
           onRestoreSource={onRestoreSource}
         />
       )}
-      <HelpTip
-        testId={step.id + "-agent-profile-help"}
-        text={
-          hasConditionalSessionConfig
-            ? t("workflows:removeConditionalSessionConfigBeforeProfile")
-            : t("workflows:overrideAgentProfileHelp")
-        }
-      />
     </div>
   );
 }

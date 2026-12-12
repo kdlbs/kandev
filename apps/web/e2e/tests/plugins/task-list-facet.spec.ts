@@ -3,6 +3,7 @@ import { expect, test } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import { installFixturePlugin, PLUGIN_ID } from "../../helpers/plugin-fixture";
 import { waitForHttp } from "../../helpers/causal-waits";
+import { openTaskListingPanel } from "../../helpers/task-listing-toolbar";
 
 const FACET = `facet:${PLUGIN_ID}:fixture-tags`;
 const PREFIX = "Facet proof";
@@ -70,7 +71,8 @@ test.describe("Plugin task-list facet", () => {
     await testPage.goto("/tasks?group=none");
     await showOnlyFixtureTasks(testPage);
 
-    await testPage.getByTestId("tasks-list-sort").click();
+    const display = await openTaskListingPanel(testPage, "display");
+    await display.getByTestId("tasks-list-sort").click();
     const sortLabels = await testPage.getByRole("listbox").getByRole("option").allTextContents();
     expect(sortLabels.at(-1)).toBe("Fixture tag");
     expect(sortLabels.indexOf("Title A-Z")).toBeLessThan(sortLabels.length - 1);
@@ -81,7 +83,7 @@ test.describe("Plugin task-list facet", () => {
       `${PREFIX} empty`,
     ]);
 
-    await testPage.getByTestId("tasks-list-group").click();
+    await display.getByTestId("tasks-list-group").click();
     const groupLabels = await testPage.getByRole("listbox").getByRole("option").allTextContents();
     expect(groupLabels.at(-1)).toBe("Fixture tag");
     expect(groupLabels.indexOf("Workflow step")).toBeLessThan(groupLabels.length - 1);
@@ -147,8 +149,9 @@ test.describe("Plugin task-list facet", () => {
       [ids.solo]: [{ value: "beta", label: "Beta" }],
     });
     await testPage.goto(`/tasks?sort=${FACET}&group=${FACET}`);
-    await expect(testPage.getByTestId("tasks-list-sort")).toContainText("Fixture tag");
-    await expect(testPage.getByTestId("tasks-list-group")).toContainText("Fixture tag");
+    let display = await openTaskListingPanel(testPage, "display");
+    await expect(display.getByTestId("tasks-list-sort")).toContainText("Fixture tag");
+    await expect(display.getByTestId("tasks-list-group")).toContainText("Fixture tag");
     await expect(testPage.getByTestId("tasks-list-section").first()).toContainText("Alpha");
     await expect
       .poll(async () => {
@@ -174,8 +177,9 @@ test.describe("Plugin task-list facet", () => {
     const disabled = await apiClient.rawRequest("POST", `/api/plugins/${PLUGIN_ID}/disable`);
     expect(disabled.ok, await disabled.text()).toBe(true);
     await testPage.reload();
-    await expect(testPage.getByTestId("tasks-list-sort")).toContainText("Updated newest");
-    await expect(testPage.getByTestId("tasks-list-group")).toContainText("Workflow step");
+    display = await openTaskListingPanel(testPage, "display");
+    await expect(display.getByTestId("tasks-list-sort")).toContainText("Updated newest");
+    await expect(display.getByTestId("tasks-list-group")).toContainText("Workflow step");
     await expect(testPage.getByTestId("tasks-list-section")).toHaveCount(1);
     await expect(testPage).toHaveURL(
       (url) => url.searchParams.get("sort") === FACET && url.searchParams.get("group") === FACET,
@@ -189,8 +193,9 @@ test.describe("Plugin task-list facet", () => {
     const enabled = await apiClient.rawRequest("POST", `/api/plugins/${PLUGIN_ID}/enable`);
     expect(enabled.ok, await enabled.text()).toBe(true);
     await testPage.reload();
-    await expect(testPage.getByTestId("tasks-list-sort")).toContainText("Fixture tag");
-    await expect(testPage.getByTestId("tasks-list-group")).toContainText("Fixture tag");
+    display = await openTaskListingPanel(testPage, "display");
+    await expect(display.getByTestId("tasks-list-sort")).toContainText("Fixture tag");
+    await expect(display.getByTestId("tasks-list-group")).toContainText("Fixture tag");
     await expect(testPage.getByTestId("tasks-list-section").first()).toContainText("Alpha");
     settings = (await apiClient.getUserSettings()).settings;
     expect([settings.tasks_list_sort, settings.tasks_list_group]).toEqual([FACET, FACET]);
@@ -226,7 +231,8 @@ test.describe("Plugin task-list facet", () => {
     await expect(row.getByText("Active", { exact: true })).toBeVisible({ timeout: 10_000 });
 
     await navigate(`/tasks?group=${FACET}`);
-    await expect(testPage.getByTestId("tasks-list-group")).toContainText("Fixture tag");
+    const display = await openTaskListingPanel(testPage, "display");
+    await expect(display.getByTestId("tasks-list-group")).toContainText("Fixture tag");
     await expect(sections.first()).toContainText("Alpha");
 
     // Only an enabled plugin accepts user-state writes; the re-enabled bundle must have

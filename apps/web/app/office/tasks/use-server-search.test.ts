@@ -51,4 +51,22 @@ describe("useServerSearch", () => {
       expect.objectContaining({ id: "task-1", status: "in_progress" }),
     ]);
   });
+
+  it("retains a searched result for rollback after it moves out of the active filter", async () => {
+    mockSearchTasks.mockResolvedValue({ tasks: [searchedTask] });
+    const { result } = renderHook(() => useServerSearch("workspace-1"), {
+      wrapper: ({ children }: { children: ReactNode }) =>
+        createElement(StateProvider, null, children),
+    });
+
+    act(() => result.current.triggerSearch("searched"));
+    await waitFor(() => expect(result.current.searchResults).toEqual([searchedTask]));
+
+    act(() => result.current.patchSearchResult("task-1", { priority: "high" }));
+
+    expect(result.current.searchResults).toEqual([{ ...searchedTask, priority: "high" }]);
+
+    act(() => result.current.patchSearchResult("task-1", { priority: searchedTask.priority }));
+    expect(result.current.searchResults).toEqual([searchedTask]);
+  });
 });

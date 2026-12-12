@@ -9,7 +9,14 @@ import {
   TASKS_LIST_SORT_OPTIONS,
 } from "@/lib/tasks/tasks-list-options";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
-import { TasksListFilters, type TasksListFilterProps } from "./tasks-list-filters";
+import { KanbanDisplayDropdown } from "@/components/kanban-display-dropdown";
+import { TaskListingToolbarControls } from "@/components/task-listing-toolbar-controls";
+import { usePluginTaskFilters } from "@/hooks/use-plugin-task-filters";
+import {
+  TasksListFilters,
+  TasksListScopeFields,
+  type TasksListFilterProps,
+} from "./tasks-list-filters";
 import { TasksListArchiveModes } from "./tasks-list-archive-modes";
 import type { TasksListArchiveMode } from "@/lib/tasks/tasks-list-query";
 
@@ -24,6 +31,7 @@ export function TasksListControls({
   tasksListGroup,
   onTasksListGroupChange,
   facetOptions,
+  toolbarInHeader = false,
 }: {
   archiveMode: TasksListArchiveMode;
   onArchiveModeChange: (mode: TasksListArchiveMode) => void;
@@ -35,6 +43,7 @@ export function TasksListControls({
   tasksListGroup: string;
   onTasksListGroupChange: (group: string) => void;
   facetOptions?: ReadonlyArray<{ value: string; label: string }>;
+  toolbarInHeader?: boolean;
 }) {
   const { t } = useTranslation();
   const sortOptions = [
@@ -77,12 +86,93 @@ export function TasksListControls({
       displayOptions={displayOptions}
       total={total}
       isLoading={isLoading}
+      toolbarInHeader={toolbarInHeader}
     />
   ) : (
     <div className="flex flex-wrap justify-between gap-3">
       <TasksListArchiveModes value={archiveMode} onChange={onArchiveModeChange} />
       {displayOptions}
     </div>
+  );
+}
+
+export function TasksListHeaderToolbar({
+  archiveMode,
+  onArchiveModeChange,
+  filters,
+  tasksListSort,
+  onTasksListSortChange,
+  tasksListGroup,
+  onTasksListGroupChange,
+  facetOptions,
+  onViewChange,
+}: {
+  archiveMode: TasksListArchiveMode;
+  onArchiveModeChange: (mode: TasksListArchiveMode) => void;
+  filters: TasksListFilterProps;
+  tasksListSort: string;
+  onTasksListSortChange: (sort: string) => void;
+  tasksListGroup: string;
+  onTasksListGroupChange: (group: string) => void;
+  facetOptions?: ReadonlyArray<{ value: string; label: string }>;
+  onViewChange: (view: "board" | "list") => void;
+}) {
+  const { t } = useTranslation();
+  const pluginTaskFilters = usePluginTaskFilters();
+  const sortOptions = [
+    ...TASKS_LIST_SORT_OPTIONS.map((option) => ({
+      value: option.value,
+      label: t(SORT_OPTION_LABEL_KEYS[option.value]),
+    })),
+    ...(facetOptions ?? []),
+  ];
+  const groupOptions = [
+    ...TASKS_LIST_GROUP_OPTIONS.map((option) => ({
+      value: option.value,
+      label: t(GROUP_OPTION_LABEL_KEYS[option.value]),
+    })),
+    ...(facetOptions ?? []),
+  ];
+
+  return (
+    <TaskListingToolbarControls
+      view="list"
+      onViewChange={onViewChange}
+      filterContent={
+        <div className="space-y-4" data-testid="tasks-list-toolbar-filters">
+          <TasksListArchiveModes value={archiveMode} onChange={onArchiveModeChange} />
+          <TasksListScopeFields {...filters} />
+          {pluginTaskFilters.filters.length > 0 && (
+            <KanbanDisplayDropdown
+              currentPage="tasks"
+              section="filters"
+              pluginFilters={pluginTaskFilters.filters}
+              pluginFilterSelections={pluginTaskFilters.selections}
+              onPluginFilterChange={pluginTaskFilters.setFilterSelection}
+            />
+          )}
+        </div>
+      }
+      displayContent={
+        <div className="space-y-4" data-testid="tasks-list-toolbar-display">
+          <ListOptionSelect
+            label={t("tasks:sort")}
+            value={tasksListSort}
+            options={sortOptions}
+            onChange={onTasksListSortChange}
+            testId="tasks-list-sort"
+          />
+          <ListOptionSelect
+            label={t("tasks:group")}
+            value={tasksListGroup}
+            options={groupOptions}
+            onChange={onTasksListGroupChange}
+            testId="tasks-list-group"
+          />
+          <KanbanDisplayDropdown currentPage="tasks" section="display" />
+        </div>
+      }
+    />
   );
 }
 

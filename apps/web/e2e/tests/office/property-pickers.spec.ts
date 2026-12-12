@@ -250,7 +250,7 @@ test.describe("property pickers", () => {
     }
   });
 
-  test("sub-issues row opens NewTaskDialog with parent prefilled", async ({
+  test("task detail opens NewTaskDialog with the parent prefilled", async ({
     testPage,
     apiClient,
     officeSeed,
@@ -260,14 +260,14 @@ test.describe("property pickers", () => {
     });
     await gotoTaskPage(testPage, task.id, "Picker Sub Parent Task");
 
-    // The Sub-issues "Add sub-issue" button lives in the right-side
-    // properties panel. The page also renders an action row "New sub-issue"
-    // button — scope to the panel.
-    await testPage.getByTestId("sub-issues-add-button").click();
+    await testPage
+      .locator("main[data-office-route]")
+      .getByRole("button", { name: "New Sub-Task", exact: true })
+      .click();
 
     // The NewTaskDialog displays a "Sub-issue of <id>" affordance when
     // parentTaskId is set.
-    await expect(testPage.getByText(/Sub-issue of/i)).toBeVisible({ timeout: 5_000 });
+    await expect(testPage.getByRole("dialog").getByText(/Sub-issue of/i)).toBeVisible();
   });
 
   test("reviewers picker adds + removes a reviewer agent", async ({

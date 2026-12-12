@@ -37,7 +37,7 @@ async function dragCardToColumn(page: Page, taskId: string, status: string) {
 async function openBoard(page: Page) {
   await page.setViewportSize({ width: 2200, height: 900 });
   await page.goto("/office/tasks");
-  await page.getByTestId("task-view-board").click();
+  await page.getByTestId("task-listing-view-board").click();
 }
 
 async function persistedTask(apiClient: ApiClient, taskId: string) {

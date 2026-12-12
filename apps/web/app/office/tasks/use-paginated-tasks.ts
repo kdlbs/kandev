@@ -50,8 +50,12 @@ function buildParams(
   // already loaded — so multi-value selections can miss matches beyond the
   // first page until the backend grows repeated `assignee[]` / `project[]`
   // params.
-  if (filters.assigneeIds.length === 1) params.assignee = filters.assigneeIds[0];
-  if (filters.projectIds.length === 1) params.project = filters.projectIds[0];
+  if (filters.assigneeIds.length === 1 && filters.assigneeIds[0] !== "__unassigned__") {
+    params.assignee = filters.assigneeIds[0];
+  }
+  if (filters.projectIds.length === 1 && filters.projectIds[0] !== "__unassigned__") {
+    params.project = filters.projectIds[0];
+  }
   const sort = mapSortField(sortField);
   if (sort) {
     params.sort = sort;

@@ -1,30 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
 import { useRouter } from "@/lib/routing/client-router";
-import { Button } from "@kandev/ui/button";
-import { ToggleGroup, ToggleGroupItem } from "@kandev/ui/toggle-group";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@kandev/ui/tooltip";
-import {
-  IconColumns,
-  IconList,
-  IconLayoutKanban,
-  IconMenu2,
-  IconMessageCircle,
-  IconTerminal2,
-  IconHierarchy3,
-  IconTimeline,
-} from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { PageTopbar } from "@/components/page-topbar";
-import { KanbanDisplayDropdown } from "../kanban-display-dropdown";
-import { usePluginTaskFilters } from "@/hooks/use-plugin-task-filters";
 import { ReleaseNotesDialog } from "../release-notes/release-notes-dialog";
-import { HealthIndicatorButton, HealthIssuesDialog } from "../system-health/health-indicator";
-import { TaskSearchInput } from "./task-search-input";
+import { HealthIssuesDialog } from "../system-health/health-indicator";
 import { KanbanHeaderMobile } from "./kanban-header-mobile";
-import { MainTopBarPluginActions } from "./main-top-bar-plugin-actions";
 import { MobileMenuSheet } from "./mobile-menu-sheet";
 import type { TasksListDisplayOptions } from "./mobile-menu-task-list-options";
 import {
@@ -33,44 +14,26 @@ import {
 } from "@/lib/task-listing/view-navigation";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useAppStore } from "@/components/state-provider";
-import { QuickChatActivityIndicator } from "@/components/quick-chat/quick-chat-activity-indicator";
-import { useQuickChatActivity } from "@/components/quick-chat/use-quick-chat-activity";
+import { DesktopHeader, TabletHeader } from "./kanban-header-topbars";
 import { useKanbanDisplaySettings } from "@/hooks/use-kanban-display-settings";
 import { useReleaseNotes } from "@/hooks/use-release-notes";
 import { useSystemHealthIndicator } from "@/hooks/use-system-health-indicator";
-import { useQuickChatLauncher } from "@/hooks/use-quick-chat-launcher";
-import { useQuickTerminalLauncher } from "@/hooks/use-quick-terminal-launcher";
-import { TopbarMetrics } from "@/components/system-metrics/topbar-metrics";
-import { SurfaceAction } from "@/components/actions/surface-action";
-import type { ComponentProps, ReactNode, RefObject } from "react";
+import type { ReactNode } from "react";
 
 type KanbanHeaderProps = {
   workspaceId?: string;
   currentPage?: TaskListingPage;
   searchQuery?: string;
   onSearchChange?: (query: string) => void;
+  workflowScope?: string | null;
+  repositoryScope?: string | null;
   isSearchLoading?: boolean;
   tasksListOptions?: TasksListDisplayOptions;
   taskListingControls?: ReactNode;
+  taskListFilterContent?: ReactNode;
   mobileListingStatus?: ReactNode;
+  mobileActions?: ReactNode;
 };
-
-type ViewToggleItem = {
-  value: string;
-  icon: typeof IconLayoutKanban;
-  /** Resolved at render — a `t()` here would freeze at the boot locale. */
-  labelKey: string;
-};
-
-const VIEW_TOGGLE_ITEMS: ViewToggleItem[] = [
-  { value: "kanban", icon: IconLayoutKanban, labelKey: "kanban:kanban" },
-  { value: "pipeline", icon: IconTimeline, labelKey: "kanban:pipeline" },
-  { value: "graph", icon: IconHierarchy3, labelKey: "kanban:graph" },
-  { value: "threads", icon: IconColumns, labelKey: "kanban:threads" },
-  { value: "list", icon: IconList, labelKey: "kanban:list" },
-];
-
-const DESKTOP_HEADER_NARROW_PX = 800;
 
 function getWorkspaceLabel(
   workspaces: Array<{ id: string; name: string }>,
@@ -120,289 +83,202 @@ function toHeaderHealthProps(health: ReturnType<typeof useSystemHealthIndicator>
 // have all moved to the unified AppSidebar (Fix 6). The kanban top bar now
 // focuses on task-creation, view-toggle, kanban display, and search.
 
-function ViewToggleGroup({
-  toggleValue,
-  onValueChange,
-  size,
-  className,
-  itemClassName,
-}: {
-  toggleValue: string;
-  onValueChange: (value: string) => void;
-  size?: ComponentProps<typeof ToggleGroup>["size"];
-  className?: string;
-  itemClassName?: string;
-}) {
-  const { t } = useTranslation();
-  return (
-    <ToggleGroup
-      type="single"
-      value={toggleValue}
-      onValueChange={onValueChange}
-      variant="outline"
-      size={size}
-      className={className}
-    >
-      {VIEW_TOGGLE_ITEMS.map(({ value, icon: Icon, labelKey }) => (
-        <ToggleGroupItem
-          key={value}
-          value={value}
-          data-testid={`view-toggle-${value}`}
-          className={`cursor-pointer data-[state=on]:bg-muted data-[state=on]:text-foreground ${itemClassName ?? ""}`}
-        >
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span className="flex items-center justify-center">
-                <Icon className="h-4 w-4" />
-              </span>
-            </TooltipTrigger>
-            <TooltipContent>{t(labelKey)}</TooltipContent>
-          </Tooltip>
-        </ToggleGroupItem>
-      ))}
-    </ToggleGroup>
-  );
-}
-
-function useIsHeaderNarrow(ref: RefObject<HTMLElement | null>): boolean {
-  const [isNarrow, setIsNarrow] = useState(false);
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const update = () => setIsNarrow(el.clientWidth < DESKTOP_HEADER_NARROW_PX);
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [ref]);
-
-  return isNarrow;
-}
-
-function TabletQuickActions({ workspaceId }: { workspaceId?: string }) {
-  const { t } = useTranslation();
-  const handleOpenQuickChat = useQuickChatLauncher(workspaceId);
-  const { activity: quickChatActivity, label: quickChatLabel } = useQuickChatActivity(workspaceId);
-  const handleOpenQuickTerminal = useQuickTerminalLauncher(workspaceId);
-  if (!workspaceId) return null;
-
-  return (
-    <>
-      <SurfaceAction
-        surface="topbar"
-        presentation="mobile"
-        label={t("sidebar:quickTerminal")}
-        icon={<IconTerminal2 className="h-4 w-4" />}
-        onClick={handleOpenQuickTerminal}
-        data-testid="tablet-quick-terminal-button"
-      />
-      <SurfaceAction
-        surface="topbar"
-        presentation="mobile"
-        label={quickChatLabel}
-        icon={
-          <span className="relative flex">
-            <IconMessageCircle className="h-4 w-4" />
-            <QuickChatActivityIndicator activity={quickChatActivity} />
-          </span>
-        }
-        onClick={handleOpenQuickChat}
-        data-testid="tablet-quick-chat-button"
-      />
-    </>
-  );
-}
-
-function TabletHeader({
-  title,
-  workspaceLabel,
-  workspaceId,
-  currentPage,
-  searchQuery,
-  onSearchChange,
-  isSearchLoading,
-  toggleValue,
-  handleViewChange,
-  setMenuOpen,
-  showHealthIndicator,
-  onOpenHealthDialog,
-  taskListingControls,
-}: {
-  title: string;
-  workspaceLabel: string;
-  workspaceId?: string;
+type HeaderViewInput = {
   currentPage: TaskListingPage;
-  searchQuery: string;
-  onSearchChange?: (query: string) => void;
-  isSearchLoading: boolean;
-  toggleValue: string;
-  handleViewChange: (value: string) => void;
-  setMenuOpen: (open: boolean) => void;
-  showHealthIndicator: boolean;
-  onOpenHealthDialog: () => void;
-  taskListingControls?: ReactNode;
-}) {
-  const { t } = useTranslation();
-  const pluginTaskFilters = usePluginTaskFilters();
-
-  return (
-    <PageTopbar
-      title={title}
-      // 44px floor: this bar keeps its icon-lg touch controls above the
-      // token's 40px. The md: variant is required — tablets render at md+
-      // where the token's md:min-h-10 would beat an unprefixed floor.
-      className="md:min-h-11"
-      actionsClassName="gap-2"
-      actions={
-        <>
-          {onSearchChange && (
-            <TaskSearchInput
-              value={searchQuery}
-              onChange={onSearchChange}
-              placeholder={t("kanban:searchPlaceholder")}
-              isLoading={isSearchLoading}
-              className="hidden md:flex w-48 lg:w-56 [&_input]:h-8"
-            />
-          )}
-          <MainTopBarPluginActions
-            workspaceId={workspaceId}
-            workspaceLabel={workspaceLabel}
-            currentPage={currentPage}
-          />
-          <TopbarMetrics size="lg" />
-          <TabletQuickActions workspaceId={workspaceId} />
-          {taskListingControls}
-          <TooltipProvider>
-            <ViewToggleGroup toggleValue={toggleValue} onValueChange={handleViewChange} size="lg" />
-          </TooltipProvider>
-          {currentPage !== "threads" && (
-            <KanbanDisplayDropdown
-              triggerSize="icon-lg"
-              currentPage={currentPage}
-              pluginFilters={pluginTaskFilters.filters}
-              pluginFilterSelections={pluginTaskFilters.selections}
-              onPluginFilterChange={pluginTaskFilters.setFilterSelection}
-            />
-          )}
-          <HealthIndicatorButton
-            hasIssues={showHealthIndicator}
-            onClick={onOpenHealthDialog}
-            size="icon-lg"
-          />
-          <Button
-            variant="outline"
-            size="icon-lg"
-            onClick={() => setMenuOpen(true)}
-            className="cursor-pointer"
-          >
-            <IconMenu2 className="h-4 w-4" />
-            <span className="sr-only">{t("kanban:openMenu")}</span>
-          </Button>
-        </>
-      }
-    />
-  );
-}
-
-function DesktopHeader({
-  title,
-  workspaceLabel,
-  workspaceId,
-  currentPage,
-  searchQuery,
-  onSearchChange,
-  isSearchLoading,
-  toggleValue,
-  handleViewChange,
-  showHealthIndicator,
-  onOpenHealthDialog,
-  taskListingControls,
-}: {
-  title: string;
-  workspaceLabel: string;
   workspaceId?: string;
-  currentPage: TaskListingPage;
+  workflowId: string | null;
+  workflowScope?: string | null;
+  repositoryScope?: string | null;
+  repositoryIds: readonly string[];
+  workflows: Array<{ id: string; workspaceId: string }>;
+  repositories: Array<{ id: string }>;
   searchQuery: string;
-  onSearchChange?: (query: string) => void;
-  isSearchLoading: boolean;
-  toggleValue: string;
-  handleViewChange: (value: string) => void;
-  showHealthIndicator: boolean;
-  onOpenHealthDialog: () => void;
-  taskListingControls?: ReactNode;
-}) {
-  const { t } = useTranslation();
-  const headerRef = useRef<HTMLElement>(null);
-  const isNarrow = useIsHeaderNarrow(headerRef);
-  const pluginTaskFilters = usePluginTaskFilters();
-  const searchInput = onSearchChange ? (
-    <TaskSearchInput
-      value={searchQuery}
-      onChange={onSearchChange}
-      placeholder={t("kanban:searchTasksPlaceholder")}
-      isLoading={isSearchLoading}
-      className={`${isNarrow ? "w-44" : "w-72 xl:w-80"} [&_input]:h-8`}
-    />
-  ) : null;
-  const centerSearch =
-    searchInput && !isNarrow ? <div data-testid="kanban-header-search">{searchInput}</div> : null;
-  const actionsSearch = isNarrow ? searchInput : null;
+  onViewModeChange: (mode: string) => void;
+};
 
-  return (
-    <PageTopbar
-      ref={headerRef}
-      title={title}
-      center={centerSearch}
-      actions={
-        <>
-          {actionsSearch}
-          <MainTopBarPluginActions
-            workspaceId={workspaceId}
-            workspaceLabel={workspaceLabel}
-            currentPage={currentPage}
-          />
-          <TopbarMetrics size="lg" />
-          {taskListingControls}
-          <TooltipProvider>
-            <ViewToggleGroup toggleValue={toggleValue} onValueChange={handleViewChange} size="lg" />
-          </TooltipProvider>
-          <KanbanDisplayDropdown
-            triggerSize="icon-lg"
-            currentPage={currentPage}
-            pluginFilters={pluginTaskFilters.filters}
-            pluginFilterSelections={pluginTaskFilters.selections}
-            onPluginFilterChange={pluginTaskFilters.setFilterSelection}
-          />
-          <HealthIndicatorButton
-            hasIssues={showHealthIndicator}
-            onClick={onOpenHealthDialog}
-            size="icon-lg"
-          />
-        </>
-      }
-    />
-  );
-}
-
-function useHeaderView(
-  currentPage: TaskListingPage,
-  workspaceId: string | undefined,
-  workflowId: string | null,
-  onViewModeChange: (mode: string) => void,
-) {
+function useHeaderView({
+  currentPage,
+  workspaceId,
+  workflowId,
+  workflowScope,
+  repositoryScope,
+  repositoryIds,
+  workflows,
+  repositories,
+  searchQuery,
+  onViewModeChange,
+}: HeaderViewInput) {
   const router = useRouter();
   return (value: string) => {
+    const activeWorkflowId = currentPage === "tasks" ? (workflowScope ?? workflowId) : workflowId;
     const next = resolveTaskListingNavigation({
       view: value,
       currentPage,
       workspaceId,
-      workflowId,
+      workflowId: activeWorkflowId,
+      repositoryIds,
+      repositoryId: currentPage === "tasks" ? (repositoryScope ?? null) : null,
+      searchQuery,
+      validWorkflowIds: workflows
+        .filter((workflow) => !workspaceId || workflow.workspaceId === workspaceId)
+        .map((workflow) => workflow.id),
+      validRepositoryIds: repositories.map((repository) => repository.id),
     });
     if (!next) return;
     onViewModeChange(next.view);
     if (next.href) router.push(next.href);
   };
+}
+
+type ResponsiveKanbanHeaderProps = Pick<
+  KanbanHeaderProps,
+  | "workspaceId"
+  | "onSearchChange"
+  | "workflowScope"
+  | "repositoryScope"
+  | "tasksListOptions"
+  | "taskListingControls"
+  | "taskListFilterContent"
+  | "mobileListingStatus"
+  | "mobileActions"
+> & {
+  isMobile: boolean;
+  isTablet: boolean;
+  isMenuOpen: boolean;
+  setMenuOpen: (open: boolean) => void;
+  currentPage: TaskListingPage;
+  searchQuery: string;
+  isSearchLoading: boolean;
+  toggleValue: string;
+  handleViewChange: (value: string) => void;
+  title: string;
+  workspaceLabel: string;
+  healthProps: ReturnType<typeof toHeaderHealthProps>;
+};
+
+function renderMobileHeader({
+  workspaceId,
+  currentPage,
+  workflowScope,
+  repositoryScope,
+  title,
+  workspaceLabel,
+  mobileListingStatus,
+  mobileActions,
+  taskListingControls,
+  taskListFilterContent,
+  searchQuery,
+  onSearchChange,
+  isSearchLoading,
+  tasksListOptions,
+}: ResponsiveKanbanHeaderProps) {
+  return (
+    <KanbanHeaderMobile
+      workspaceId={workspaceId}
+      currentPage={currentPage}
+      workflowScope={workflowScope}
+      repositoryScope={repositoryScope}
+      title={title}
+      workspaceLabel={workspaceLabel}
+      mobileListingStatus={mobileListingStatus}
+      mobileActions={mobileActions}
+      taskListingControls={taskListingControls}
+      taskListFilterContent={taskListFilterContent}
+      searchQuery={searchQuery}
+      onSearchChange={onSearchChange}
+      isSearchLoading={isSearchLoading}
+      tasksListOptions={tasksListOptions}
+    />
+  );
+}
+
+function renderTabletHeader(props: ResponsiveKanbanHeaderProps) {
+  const {
+    isMenuOpen,
+    workspaceId,
+    currentPage,
+    workflowScope,
+    repositoryScope,
+    searchQuery,
+    onSearchChange,
+    isSearchLoading,
+    toggleValue,
+    handleViewChange,
+    setMenuOpen,
+    taskListingControls,
+    taskListFilterContent,
+    tasksListOptions,
+    title,
+    workspaceLabel,
+    healthProps,
+  } = props;
+  return (
+    <>
+      <TabletHeader
+        title={title}
+        workspaceLabel={workspaceLabel}
+        workspaceId={workspaceId}
+        currentPage={currentPage}
+        searchQuery={searchQuery}
+        onSearchChange={onSearchChange}
+        isSearchLoading={isSearchLoading}
+        toggleValue={toggleValue}
+        handleViewChange={handleViewChange}
+        setMenuOpen={setMenuOpen}
+        taskListingControls={taskListingControls}
+        {...healthProps}
+      />
+      <MobileMenuSheet
+        open={isMenuOpen}
+        onOpenChange={setMenuOpen}
+        workspaceId={workspaceId}
+        currentPage={currentPage}
+        workflowScope={workflowScope}
+        repositoryScope={repositoryScope}
+        searchQuery={searchQuery}
+        onSearchChange={onSearchChange}
+        isSearchLoading={isSearchLoading}
+        tasksListOptions={tasksListOptions}
+        taskListFilterContent={taskListFilterContent}
+      />
+    </>
+  );
+}
+
+function renderDesktopHeader({
+  title,
+  workspaceLabel,
+  workspaceId,
+  currentPage,
+  searchQuery,
+  onSearchChange,
+  isSearchLoading,
+  taskListingControls,
+  toggleValue,
+  handleViewChange,
+  healthProps,
+}: ResponsiveKanbanHeaderProps) {
+  return (
+    <DesktopHeader
+      title={title}
+      workspaceLabel={workspaceLabel}
+      workspaceId={workspaceId}
+      currentPage={currentPage}
+      searchQuery={searchQuery}
+      onSearchChange={onSearchChange}
+      isSearchLoading={isSearchLoading}
+      taskListingControls={taskListingControls}
+      toggleValue={toggleValue}
+      handleViewChange={handleViewChange}
+      {...healthProps}
+    />
+  );
+}
+
+function ResponsiveKanbanHeader(props: ResponsiveKanbanHeaderProps) {
+  if (props.isMobile) return renderMobileHeader(props);
+  if (props.isTablet) return renderTabletHeader(props);
+  return renderDesktopHeader(props);
 }
 
 export function KanbanHeader({
@@ -412,8 +288,12 @@ export function KanbanHeader({
   onSearchChange,
   isSearchLoading = false,
   tasksListOptions,
+  workflowScope,
+  repositoryScope,
   taskListingControls,
+  taskListFilterContent,
   mobileListingStatus,
+  mobileActions,
 }: KanbanHeaderProps) {
   const { t } = useTranslation();
   const { isMobile, isTablet } = useResponsiveBreakpoint();
@@ -425,72 +305,47 @@ export function KanbanHeader({
   const releaseNotes = useReleaseNotes();
   const healthIndicator = useSystemHealthIndicator();
   const toggleValue = resolveToggleValue(currentPage, effectiveTaskListingView);
-  const handleViewChange = useHeaderView(currentPage, workspaceId, workflowId, onViewModeChange);
+  const handleViewChange = useHeaderView({
+    currentPage,
+    workspaceId,
+    workflowId,
+    workflowScope,
+    repositoryScope,
+    repositoryIds: display.selectedRepositoryIds,
+    workflows: display.workflows,
+    repositories: display.repositories,
+    searchQuery,
+    onViewModeChange,
+  });
   const title = getHeaderTitle(currentPage, t);
   const workspaceLabel = getWorkspaceLabel(workspaces, activeWorkspaceId, t);
 
   const healthProps = toHeaderHealthProps(healthIndicator);
-  const sharedSearch = { searchQuery, onSearchChange, isSearchLoading };
-
-  const renderHeader = () => {
-    if (isMobile) {
-      return (
-        <KanbanHeaderMobile
-          workspaceId={workspaceId}
-          currentPage={currentPage}
-          title={title}
-          workspaceLabel={workspaceLabel}
-          mobileListingStatus={mobileListingStatus}
-          taskListingControls={taskListingControls}
-          {...sharedSearch}
-          tasksListOptions={tasksListOptions}
-        />
-      );
-    }
-    if (isTablet) {
-      return (
-        <>
-          <TabletHeader
-            title={title}
-            workspaceLabel={workspaceLabel}
-            workspaceId={workspaceId}
-            currentPage={currentPage}
-            {...sharedSearch}
-            toggleValue={toggleValue}
-            handleViewChange={handleViewChange}
-            setMenuOpen={setMenuOpen}
-            taskListingControls={taskListingControls}
-            {...healthProps}
-          />
-          <MobileMenuSheet
-            open={isMenuOpen}
-            onOpenChange={setMenuOpen}
-            workspaceId={workspaceId}
-            currentPage={currentPage}
-            {...sharedSearch}
-            tasksListOptions={tasksListOptions}
-          />
-        </>
-      );
-    }
-    return (
-      <DesktopHeader
-        title={title}
-        workspaceLabel={workspaceLabel}
-        workspaceId={workspaceId}
-        currentPage={currentPage}
-        {...sharedSearch}
-        taskListingControls={taskListingControls}
-        toggleValue={toggleValue}
-        handleViewChange={handleViewChange}
-        {...healthProps}
-      />
-    );
-  };
-
   return (
     <>
-      {renderHeader()}
+      <ResponsiveKanbanHeader
+        isMobile={isMobile}
+        isTablet={isTablet}
+        isMenuOpen={isMenuOpen}
+        setMenuOpen={setMenuOpen}
+        workspaceId={workspaceId}
+        currentPage={currentPage}
+        workflowScope={workflowScope}
+        repositoryScope={repositoryScope}
+        searchQuery={searchQuery}
+        onSearchChange={onSearchChange}
+        isSearchLoading={isSearchLoading}
+        tasksListOptions={tasksListOptions}
+        taskListingControls={taskListingControls}
+        taskListFilterContent={taskListFilterContent}
+        mobileListingStatus={mobileListingStatus}
+        mobileActions={mobileActions}
+        toggleValue={toggleValue}
+        handleViewChange={handleViewChange}
+        title={title}
+        workspaceLabel={workspaceLabel}
+        healthProps={healthProps}
+      />
       {releaseNotes.dialogOpen && (
         <ReleaseNotesDialog
           open={releaseNotes.dialogOpen}

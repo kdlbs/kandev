@@ -43,23 +43,23 @@ test.describe("Mobile plugin task-list facet", () => {
     await testPage.getByTestId("mobile-topbar-page-context").tap();
     const menu = testPage.getByRole("dialog", { name: "View options" });
     const listbox = testPage.getByRole("listbox");
+    const facetOption = listbox.getByRole("option", { name: "Fixture tag", exact: true });
     const sortSelect = menu.getByTestId("mobile-tasks-list-sort");
     await sortSelect.evaluate((element) => element.scrollIntoView({ block: "center" }));
     await sortSelect.tap();
-    const sortFacet = listbox.getByRole("option", { name: "Fixture tag" });
-    await sortFacet.scrollIntoViewIfNeeded();
-    await expect(sortFacet).toBeInViewport();
-    await sortFacet.click();
+    await facetOption.scrollIntoViewIfNeeded();
+    await expect(facetOption).toBeInViewport();
+    await facetOption.tap();
     await expect(sortSelect).toContainText("Fixture tag");
+
     const groupSelect = menu.getByTestId("mobile-tasks-list-group");
     await groupSelect.evaluate((element) => element.scrollIntoView({ block: "center" }));
-    await expect(async () => {
-      if (!(await listbox.isVisible())) await groupSelect.tap();
-      const facet = listbox.getByRole("option", { name: "Fixture tag" });
-      await expect(facet).toBeInViewport({ timeout: 1_000 });
-      await facet.click();
-      await expect(groupSelect).toContainText("Fixture tag", { timeout: 1_000 });
-    }).toPass({ timeout: 10_000 });
+    await groupSelect.tap();
+    await facetOption.scrollIntoViewIfNeeded();
+    await expect(facetOption).toBeInViewport();
+    await facetOption.tap();
+    await expect(groupSelect).toContainText("Fixture tag");
+
     const sections = testPage.getByTestId("tasks-list-section");
     await expect(sections).toHaveCount(3);
     await expect(sections.nth(0)).toContainText("Alpha");

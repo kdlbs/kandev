@@ -23,6 +23,42 @@ function rowForRoutine(page: Page, name: string) {
 }
 
 test.describe("Routine schedule state rendering", () => {
+  test("detail view keeps saved schedule and next run separate from status draft", async ({
+    testPage,
+    officeApi,
+    officeSeed,
+    apiClient,
+  }) => {
+    const routine = await officeApi.createRoutine(officeSeed.workspaceId, {
+      name: "E2E Saved Routine Overview",
+      assignee_agent_profile_id: officeSeed.agentId,
+    });
+    const agent = await officeApi.getAgent(officeSeed.agentId);
+    await apiClient.seedRoutineTrigger({
+      routineId: routine.id as string,
+      kind: "cron",
+      cronExpression: "0 9 * * 1-5",
+      timezone: "UTC",
+      enabled: true,
+      nextRunAt: futureCronRun(),
+    });
+
+    await testPage.goto(`/office/routines/${routine.id}`);
+    const overview = testPage.getByTestId("routine-saved-overview");
+    await expect(overview).toContainText(
+      `Saved · ${String(agent.name)} · Enabled · 0 9 * * 1-5 (UTC)`,
+    );
+    await expect(overview).toContainText("Next run:");
+    await expect(overview).not.toContainText("Next run: -");
+
+    await testPage.getByText("Status", { exact: true }).locator("..").getByRole("combobox").click();
+    await testPage.getByRole("option", { name: "Paused", exact: true }).click();
+
+    await expect(overview).toContainText("Enabled");
+    await expect(overview).toContainText("Next run:");
+    await expect(overview).not.toContainText("Next run: -");
+  });
+
   test("routines list renders a distinct label per schedule-state group", async ({
     testPage,
     officeApi,

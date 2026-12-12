@@ -61,17 +61,31 @@ async function checkNarrowBindingPicker(page: Page, selector: Locator) {
   await expect(page.getByRole("listbox")).toBeHidden();
   expect((await selector.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   const textFits = await selector.evaluate((trigger) => {
-    const label = trigger.querySelector("[data-slot=select-value]")!;
+    const value = trigger.querySelector("[data-slot=select-value]");
+    const label = value?.querySelector<HTMLElement>("span");
+    if (!value || !label) return false;
     const text = document.createRange();
     text.selectNodeContents(label);
     const lines = [...text.getClientRects()];
     const bounds = trigger.getBoundingClientRect();
+    const valueStyle = getComputedStyle(value);
+    const labelStyle = getComputedStyle(label);
     return (
       lines.length > 0 &&
-      lines.every((line) => line.top >= bounds.top - 1 && line.bottom <= bounds.bottom + 1)
+      valueStyle.textAlign === "start" &&
+      labelStyle.whiteSpace === "normal" &&
+      label.scrollWidth <= label.clientWidth + 1 &&
+      lines.every(
+        (line) =>
+          line.left >= bounds.left - 1 &&
+          line.right <= bounds.right + 1 &&
+          line.top >= bounds.top - 1 &&
+          line.bottom <= bounds.bottom + 1,
+      ) &&
+      lines.every((line) => Math.abs(line.left - lines[0].left) <= 1)
     );
   });
-  expect(textFits, "The selected credential name fits within the 320px picker").toBe(true);
+  expect(textFits, "The full selected credential name wraps within the 320px picker").toBe(true);
   await assertNoDocumentHorizontalOverflow(page, "320px Shared MCP binding picker");
   const bindings = page
     .getByTestId("mcp-definition-form")
@@ -234,6 +248,7 @@ export function registerMCPSharedSecretTests(mobile: boolean) {
       if (mobile) {
         await checkNarrowBindingPicker(page, selector);
       } else {
+        expect((await selector.boundingBox())!.height).toBeCloseTo(28, 0);
         const remove = form.getByRole("button", { name: "Remove input 1" });
         await assertVerticalCentersAligned(input, selector, "Input name and picker");
         await assertVerticalCentersAligned(remove, selector, "Remove and picker");

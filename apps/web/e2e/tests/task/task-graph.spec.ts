@@ -238,7 +238,7 @@ test.describe("Task graph", () => {
     });
     const kanban = new KanbanPage(testPage);
     await kanban.goto(seedData.workflowId);
-    await testPage.getByTestId("view-toggle-kanban").click();
+    await kanban.viewToggleKanban.click();
     await kanban.taskCard(g.d.id).click({ button: "right" });
     await testPage.getByTestId("task-context-show-in-graph").click();
     await expect(testPage).toHaveURL(new RegExp(`graphFocus=${g.d.id}`));

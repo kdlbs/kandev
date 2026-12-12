@@ -26,8 +26,8 @@ test("Office task badges follow exact-task activity on load and over WebSocket",
   await apiClient.seedTaskSession(task.id, { agentProfileId, state: "RUNNING" });
   const ws = watchWs(testPage);
   await testPage.goto("/office/tasks");
-  const parentRow = testPage.getByRole("button", { name: /Idle milestone/ });
-  const taskRow = testPage.getByRole("button", { name: /Review the package/ });
+  const parentRow = testPage.getByTestId(`office-task-row-${parent.id}`);
+  const taskRow = testPage.getByTestId(`office-task-row-${task.id}`);
 
   await expect(parentRow).toBeVisible();
   await expect(parentRow.getByText("Live", { exact: true })).toHaveCount(0);

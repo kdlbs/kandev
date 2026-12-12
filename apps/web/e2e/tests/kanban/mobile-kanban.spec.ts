@@ -378,7 +378,7 @@ test.describe("Mobile kanban view", () => {
     await expect(menuCard).toBeVisible();
     await expect(menuCard.getByText("Pipeline", { exact: true })).toHaveCount(0);
     await expect(menuCard.getByText("Workflow", { exact: true })).toHaveCount(0);
-    await expect(menuCard.getByText("Kanban", { exact: true })).toBeVisible();
+    await expect(menuCard.getByRole("radio", { name: "Board", exact: true })).toBeVisible();
     await expect
       .poll(async () => (await apiClient.getUserSettings()).settings.kanban_view_mode)
       .toBe("graph2");
@@ -412,7 +412,7 @@ test.describe("Mobile kanban view", () => {
     await testPage.getByTestId("mobile-topbar-page-context").click();
 
     const menuCard = testPage.getByTestId("mobile-home-menu-card");
-    await menuCard.getByText("Kanban", { exact: true }).click();
+    await menuCard.getByRole("radio", { name: "Board", exact: true }).click();
 
     await expect(testPage).toHaveURL(
       (url) =>

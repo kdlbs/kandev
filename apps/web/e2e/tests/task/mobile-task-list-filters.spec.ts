@@ -1,6 +1,7 @@
 import { test, expect } from "../../fixtures/test-base";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { waitForFiniteAnimations } from "../../helpers/animations";
+import { openTaskListingPanel } from "../../helpers/task-listing-toolbar";
 import { selectTaskListFilter, waitForTaskList } from "./task-list-archive-helpers";
 
 // @covers AC-TASKS-LIST-ARCHIVE-FILTERS-003.2 AC-TASKS-LIST-ARCHIVE-FILTERS-003.3 AC-TASKS-LIST-ARCHIVE-FILTERS-003.5
@@ -84,8 +85,10 @@ test("filters the phone archive in an inset drawer and clears without losing arc
     );
     await assertNoDocumentHorizontalOverflow(testPage);
     await testPage.setViewportSize({ width: 900, height: 1000 });
+    const tabletFilters = await openTaskListingPanel(testPage, "filter");
+    await waitForFiniteAnimations(tabletFilters);
     expect(
-      (await testPage.getByTestId("tasks-list-workflow-filter").boundingBox())!.height,
+      (await tabletFilters.getByTestId("tasks-list-workflow-filter").boundingBox())!.height,
     ).toBeGreaterThanOrEqual(44);
     await assertNoDocumentHorizontalOverflow(testPage);
   } finally {

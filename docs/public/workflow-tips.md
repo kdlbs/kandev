@@ -135,7 +135,7 @@ reviews must wait for approval instead of advancing automatically.
 
 ## Build a custom workflow
 
-Choose **Add Workflow**, give it a name, select **Custom**, and save it. Expand each step to edit its behavior. Reorder steps by dragging them; transition actions that say “next” or “previous” follow the saved position order.
+Choose **Add Workflow**, give it a name, select **Custom**, and save it. Select a step to edit its behavior. On a phone, choose **Back** to return to the step list. Reorder steps by dragging them. Transition actions that say “next” or “previous” follow the saved position order.
 
 Workflow-level settings include the name and default agent profile. Each step can override that profile and configure two independent session settings when the effective profile changes: whether the step reuses an available session or starts a new conversation, and whether the session from the step being left is completed or parked. Steps with the same effective profile keep the current session. A step also has these controls:
 

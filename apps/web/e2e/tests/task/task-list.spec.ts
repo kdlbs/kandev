@@ -1,9 +1,16 @@
 import type { Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import { waitForHttp } from "../../helpers/causal-waits";
+import { closeTaskListingPanel, openTaskListingPanel } from "../../helpers/task-listing-toolbar";
 
-async function selectListOption(page: Page, testId: string, optionLabel: string) {
-  await page.getByTestId(testId).click();
+async function selectListOption(
+  page: Page,
+  testId: string,
+  optionLabel: string,
+  panel: "display" | "filter" = "display",
+) {
+  const controls = await openTaskListingPanel(page, panel);
+  await controls.getByTestId(testId).click();
   await page.getByRole("listbox").getByRole("option", { name: optionLabel, exact: true }).click();
 }
 
@@ -27,7 +34,8 @@ test.describe("Task List", () => {
       .addCookies([{ name: "kandev_locale", value: "pt-pt", url: backend.frontendUrl }]);
     await testPage.goto("/tasks");
     await expect(testPage.locator("html")).toHaveAttribute("lang", "pt-pt");
-    const group = testPage.getByTestId("tasks-list-group");
+    const display = await openTaskListingPanel(testPage, "display");
+    const group = display.getByTestId("tasks-list-group");
     await expect(group).toContainText("Etapa do fluxo de trabalho");
     const size = await group.locator('[data-slot="select-value"]').evaluate((element) => ({
       content: element.scrollWidth,
@@ -159,8 +167,9 @@ test.describe("Task List", () => {
     await testPage.waitForLoadState("networkidle");
     await testPage.getByTestId("tasks-list-search").fill("sort task");
 
-    await expect(testPage.getByTestId("tasks-list-sort")).toContainText("Title Z-A");
-    await expect(testPage.getByTestId("tasks-list-group")).toContainText("None");
+    const display = await openTaskListingPanel(testPage, "display");
+    await expect(display.getByTestId("tasks-list-sort")).toContainText("Title Z-A");
+    await expect(display.getByTestId("tasks-list-group")).toContainText("None");
     await expect.poll(() => taskRowTitles(testPage)).toEqual(["Zulu sort task", "Alpha sort task"]);
 
     await selectListOption(testPage, "tasks-list-sort", "Title A-Z");
@@ -181,7 +190,8 @@ test.describe("Task List", () => {
       .poll(async () => (await apiClient.getUserSettings()).settings.tasks_list_group)
       .toBe("workflow_step");
     await testPage.reload();
-    await expect(testPage.getByTestId("tasks-list-group")).toContainText("Workflow step");
+    const reloadedDisplay = await openTaskListingPanel(testPage, "display");
+    await expect(reloadedDisplay.getByTestId("tasks-list-group")).toContainText("Workflow step");
   });
 
   test("workflow grouping keeps duplicate workflow names separate", async ({
@@ -221,6 +231,20 @@ test.describe("Task List", () => {
     await expect
       .poll(() => taskRowTitles(testPage))
       .toEqual(["Duplicate group Alpha", "Duplicate group Beta"]);
+
+    const firstGroup = sections
+      .nth(0)
+      .getByRole("button", { name: "Duplicate Group", exact: true });
+    await expect(firstGroup).toHaveAttribute("aria-expanded", "true");
+    await firstGroup.press("Enter");
+    await expect(firstGroup).toHaveAttribute("aria-expanded", "false");
+    await expect(firstGroup).toBeFocused();
+    await expect(testPage.getByTestId("tasks-list-row-title")).toHaveText(["Duplicate group Beta"]);
+    await firstGroup.press("Space");
+    await expect(testPage.getByTestId("tasks-list-row-title")).toHaveText([
+      "Duplicate group Alpha",
+      "Duplicate group Beta",
+    ]);
   });
 
   test("cold list groups by configured steps across workflows", async ({
@@ -266,7 +290,8 @@ test.describe("Task List", () => {
     });
 
     await testPage.goto("/tasks?sort=title_asc&group=state");
-    await expect(testPage.getByTestId("tasks-list-group")).toContainText("Workflow step");
+    const display = await openTaskListingPanel(testPage, "display");
+    await expect(display.getByTestId("tasks-list-group")).toContainText("Workflow step");
     const sections = testPage.getByTestId("tasks-list-section");
     await expect(sections).toHaveCount(3);
     await expect(sections.nth(0)).toContainText("Delivery / Planning");
@@ -296,6 +321,7 @@ test.describe("Task List", () => {
     await expect(sections.nth(1)).toContainText("Delivery / Implementation");
     await expect(testPage.getByTestId("sidebar-task-item").first()).toBeVisible();
     await expect(testPage.getByText("Updating tasks...", { exact: true })).not.toBeVisible();
+    await closeTaskListingPanel(testPage, "display");
     await prCapture.screenshot("desktop-workflow-step-groups", {
       caption: "Desktop task list groups by configured steps and distinguishes workflows.",
     });
@@ -317,7 +343,8 @@ test.describe("Task List", () => {
       .addCookies([{ name: "kandev_locale", value: "pt-pt", url: new URL(testPage.url()).origin }]);
     await testPage.reload();
     await expect(testPage.locator("html")).toHaveAttribute("lang", "pt-pt");
-    await expect(testPage.getByTestId("tasks-list-group")).toContainText(
+    const portugueseDisplay = await openTaskListingPanel(testPage, "display");
+    await expect(portugueseDisplay.getByTestId("tasks-list-group")).toContainText(
       "Etapa do fluxo de trabalho",
     );
     await expect(newSection).toContainText("Operations / Documentation");
@@ -404,9 +431,11 @@ test.describe("Task List", () => {
       const workflowName = (await apiClient.listWorkflows(seedData.workspaceId)).workflows.find(
         (workflow) => workflow.id === seedData.workflowId,
       )!.name;
-      await selectListOption(testPage, "tasks-list-workflow-filter", workflowName);
-      await selectListOption(testPage, "tasks-list-repository-filter", "E2E Repo");
-      await testPage.getByTestId("tasks-list-archive-all").click();
+      await selectListOption(testPage, "tasks-list-workflow-filter", workflowName, "filter");
+      await selectListOption(testPage, "tasks-list-repository-filter", "E2E Repo", "filter");
+      const filters = await openTaskListingPanel(testPage, "filter");
+      await filters.getByTestId("tasks-list-archive-all").click();
+      await closeTaskListingPanel(testPage, "filter");
       const input = testPage.getByTestId("tasks-list-search");
       const listPath = /\/api\/v1\/workspaces\/[^/]+\/tasks$/;
       const loaded = waitForHttp(testPage, "GET", listPath, {

@@ -102,7 +102,7 @@ export async function createTask(
       confirm_discard?: boolean;
       consented_dirty_files?: string[];
     }>;
-    state?: Task["state"];
+    state?: Task["state"] | "BACKLOG";
     start_agent?: boolean;
     prepare_session?: boolean;
     agent_profile_id?: string;

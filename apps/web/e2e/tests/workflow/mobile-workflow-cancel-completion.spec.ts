@@ -71,13 +71,13 @@ test.describe("mobile: cancelled turn completion", () => {
 
     const card = await settings.findWorkflowCard("Mobile Cancel Completion");
     await settings.setCancelCompletionPolicy(card, "Working", true, true);
-    const tappableLabel = card.getByTestId(`${workflow.workingStepId}-cancel-completion-label`);
+    const tappableLabel = testPage.getByTestId(`${workflow.workingStepId}-cancel-completion-label`);
     const labelBox = await tappableLabel.boundingBox();
     expect(labelBox).not.toBeNull();
     expect(labelBox!.height).toBeGreaterThanOrEqual(44);
-    const signalRow = card.getByTestId(`${workflow.workingStepId}-require-signal-row`);
-    const cancelRow = card.getByTestId(`${workflow.workingStepId}-cancel-completion-row`);
-    const helpTip = card.getByTestId(`${workflow.workingStepId}-cancel-completion-help`);
+    const signalRow = testPage.getByTestId(`${workflow.workingStepId}-require-signal-row`);
+    const cancelRow = testPage.getByTestId(`${workflow.workingStepId}-cancel-completion-row`);
+    const helpTip = testPage.getByTestId(`${workflow.workingStepId}-cancel-completion-help`);
     const [signalRowBox, cancelRowBox, helpBox] = await Promise.all([
       signalRow.boundingBox(),
       cancelRow.boundingBox(),

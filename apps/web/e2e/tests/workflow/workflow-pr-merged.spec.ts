@@ -96,7 +96,7 @@ test.describe("Workflow PR lifecycle events", () => {
 
     const card = await page.findWorkflowCard("PR Event Settings");
     await expect(card).toBeVisible();
-    await page.stepNodeByName(card, "Acceptance").click();
+    await page.selectStep(card, "Acceptance");
 
     await card.getByTestId(`${acceptStep.id}-pr-merged-help`).hover();
     await expect(

@@ -67,7 +67,9 @@ for (const route of ["/", "/tasks", "/threads"]) {
     await trigger.tap();
     const options = testPage.getByRole("dialog", { name: "View options", exact: true });
     await expect(options).toBeVisible();
-    await expect(options.getByRole("radio", { name: "Kanban", exact: true })).toBeVisible();
+    await expect(
+      options.getByRole("radio", { name: route === "/threads" ? "Kanban" : "Board", exact: true }),
+    ).toBeVisible();
     await expect(options.getByRole("radio", { name: "Threads", exact: true })).toBeVisible();
     await expect(options.getByRole("radio", { name: "List", exact: true })).toBeVisible();
     if (route === "/threads")

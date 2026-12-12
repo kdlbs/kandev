@@ -41,7 +41,7 @@ chevron treatment, with these mode-specific contents:
 
 | Mode | Context line | Primary line | Tap destination |
 | --- | --- | --- | --- |
-| Kanban | Existing workspace label | Localized Kanban label | Existing listing menu |
+| Kanban | Existing workspace label | Localized Board label | Existing listing menu |
 | List | Existing workspace label | Localized List label | Existing listing menu |
 | Threads | Localized Threads label | Existing active saved-view name | Existing saved-view drawer |
 
@@ -76,12 +76,11 @@ owns these capabilities:
   Rows close the drawer before opening the destination on the next frame,
   following the existing `useAppNavDialogs` pattern. Their dialog ownership
   remains outside the unmounted menu content.
-- The existing phone search toggle moves into the menu. On Kanban/List it
-  closes the menu before revealing/focusing `MobileSearchBar`, which retains
-  the existing `mobileKanban.isSearchOpen` state and query callbacks. Closing
-  search clears the query and returns focus to the persistent menu opener.
-  Do not leave an independently editable duplicate phone search input in the
-  drawer; the tablet menu search remains unchanged.
+- The phone Board menu closes before it opens and focuses `MobileSearchBar`.
+  The search bar uses `mobileKanban.isSearchOpen` and the existing query callbacks.
+  Closing it clears the query and returns focus to the menu opener. The phone
+  List keeps its search field above the task rows. The tablet menu uses its
+  existing search field.
 - `MainTopBarPluginActions` retains the `main-top-bar` slot, workspace label,
   `presentation="mobile"`, and actual page identity. Contributions remain
   mounted only in their intended presentation, not hidden in a second header.

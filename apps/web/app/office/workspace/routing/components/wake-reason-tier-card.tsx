@@ -15,6 +15,8 @@ import { providerLabel } from "./provider-order-editor";
 import { TIER_NAME_KEYS } from "../../../lib/label-keys";
 import { USE_AGENT_TIER, WAKE_REASONS, type WakeReasonCopy } from "./wake-reason-info";
 import { useTranslation } from "react-i18next";
+import { controlSizingClassName } from "@kandev/ui/control-sizing";
+import { useId } from "react";
 
 type Props = {
   config: WorkspaceRouting;
@@ -47,13 +49,14 @@ export function WakeReasonTierCard({ config, value, onChange, disabled }: Props)
         </p>
       </CardHeader>
       <CardContent className="divide-y divide-border">
-        {WAKE_REASONS.map((row) => (
+        {WAKE_REASONS.map((row, index) => (
           <WakeReasonRow
             key={row.id}
             row={row}
             tier={value[row.id]}
             config={config}
             disabled={disabled}
+            focusTarget={index === 0}
             onChange={(tier) => handleRowChange(row.id, tier)}
           />
         ))}
@@ -67,16 +70,24 @@ type RowProps = {
   tier: Tier | undefined;
   config: WorkspaceRouting;
   disabled?: boolean;
+  focusTarget: boolean;
   onChange: (tier: Tier | typeof USE_AGENT_TIER) => void;
 };
 
-function WakeReasonRow({ row, tier, config, disabled, onChange }: RowProps) {
+function WakeReasonRow({ row, tier, config, disabled, focusTarget, onChange }: RowProps) {
   const { t } = useTranslation();
+  const labelId = useId();
   return (
     <div className="py-3 space-y-2 first:pt-0 last:pb-0">
-      <div className="flex items-center justify-between gap-3">
-        <RowLabel row={row} />
-        <TierSelect tier={tier} onChange={onChange} disabled={disabled} />
+      <div className="flex min-w-0 flex-col gap-2 md:flex-row md:items-center md:justify-between">
+        <RowLabel row={row} labelId={labelId} />
+        <TierSelect
+          tier={tier}
+          onChange={onChange}
+          disabled={disabled}
+          ariaLabelledBy={labelId}
+          focusTarget={focusTarget}
+        />
       </div>
       <p className="text-xs text-muted-foreground leading-relaxed pl-1">{t(row.shortKey)}</p>
       <p className="text-[11px] text-muted-foreground/80 leading-relaxed pl-1">
@@ -87,17 +98,19 @@ function WakeReasonRow({ row, tier, config, disabled, onChange }: RowProps) {
   );
 }
 
-function RowLabel({ row }: { row: WakeReasonCopy }) {
+function RowLabel({ row, labelId }: { row: WakeReasonCopy; labelId: string }) {
   const { t } = useTranslation();
   return (
     <div className="flex items-center gap-1.5">
-      <span className="text-sm font-medium uppercase tracking-wide">{t(row.labelKey)}</span>
+      <span id={labelId} className="text-sm font-medium uppercase tracking-wide">
+        {t(row.labelKey)}
+      </span>
       <Tooltip>
         <TooltipTrigger asChild>
           <button
             type="button"
             aria-label={t("office:moreInfoAbout", { label: t(row.labelKey) })}
-            className="cursor-pointer text-muted-foreground hover:text-foreground"
+            className={`${controlSizingClassName("icon")} shrink-0 cursor-pointer text-muted-foreground hover:text-foreground`}
           >
             <IconInfoCircle className="h-3.5 w-3.5" />
           </button>
@@ -121,10 +134,14 @@ function TierSelect({
   tier,
   onChange,
   disabled,
+  ariaLabelledBy,
+  focusTarget,
 }: {
   tier: Tier | undefined;
   onChange: (tier: Tier | typeof USE_AGENT_TIER) => void;
   disabled?: boolean;
+  ariaLabelledBy: string;
+  focusTarget: boolean;
 }) {
   const { t } = useTranslation();
   const selected = tier ?? USE_AGENT_TIER;
@@ -134,7 +151,11 @@ function TierSelect({
       onValueChange={(v) => onChange(v as Tier | typeof USE_AGENT_TIER)}
       disabled={disabled}
     >
-      <SelectTrigger className="w-[220px] cursor-pointer">
+      <SelectTrigger
+        aria-labelledby={ariaLabelledBy}
+        data-routing-override-focus={focusTarget ? "tier_per_reason" : undefined}
+        className={controlSizingClassName("standard", "w-full cursor-pointer md:w-[220px]")}
+      >
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

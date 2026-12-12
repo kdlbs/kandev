@@ -1,5 +1,6 @@
 {
   "postMessageTool": "Kandev：已发布的消息",
+  "properties": "属性",
   "workspaceSourcePlacementUnchanged": "工作目录、代理会话和正在运行的进程保持不变。",
   "repositorySetsSaveDuplicateRows_one": "不包含另外 {{count}} 行。每个仓库只保存第一行及其基准分支选择。",
   "repositorySetsSaveDuplicateRows_other": "不包含另外 {{count}} 行。每个仓库只保存第一行及其基准分支选择。",
@@ -1478,7 +1479,7 @@
   "waitingReasonQuotaHelp": "当前等待时间结束后，任务会再次尝试。",
   "waitingReasonQuotaNextRetry": "下次重试时间：{{time}}。",
   "turnFinishedAwaitingInstruction": "本轮结束，等待指示",
-  "quorumAwaiting": "正在等待 {{role}} 的 {{received}}/{{required}} 项决定",
+  "quorumAwaiting": "已收到 {{role}} 的 {{received}}/{{required}} 项决定",
   "quorumStuck": "受阻",
   "quorumStuckPendingReevaluation": "受阻：没有活动会话可重新评估此步骤",
   "ranCommands_one": "· 运行了 {{count}} 条命令",

@@ -48,4 +48,30 @@ test.describe("Mobile settings navigation", () => {
     expect(automationsIndex).toBeGreaterThanOrEqual(0);
     expect(secretsIndex).toBeGreaterThan(automationsIndex);
   });
+
+  test("keeps the settings title and actions visible beside a long workspace name", async ({
+    testPage,
+    apiClient,
+  }) => {
+    const workspace = await apiClient.createWorkspace(
+      "Platform infrastructure and product engineering",
+    );
+    await testPage.setViewportSize({ width: 320, height: 660 });
+    await testPage.goto(`/settings/workspaces/${workspace.id}/secrets`);
+
+    const breadcrumb = testPage.getByRole("navigation", { name: "Breadcrumb" });
+    const title = breadcrumb.locator('[data-slot="breadcrumb-page"] span').first();
+    const chat = testPage.getByTestId("config-chat-header-action").getByRole("button");
+    await expect(title).toHaveText("Secrets");
+    await expect(chat).toBeVisible();
+    await expect(testPage.getByTestId("settings-close-button")).toBeInViewport({ ratio: 1 });
+    await expect
+      .poll(() => title.evaluate((element) => element.scrollWidth - element.clientWidth))
+      .toBeLessThanOrEqual(1);
+    const [titleBox, chatBox] = await Promise.all([title.boundingBox(), chat.boundingBox()]);
+    expect(titleBox!.x + titleBox!.width).toBeLessThan(chatBox!.x);
+
+    await breadcrumb.getByRole("button", { name: "Show more breadcrumbs" }).tap();
+    await expect(testPage.getByRole("menuitem", { name: workspace.name })).toBeVisible();
+  });
 });

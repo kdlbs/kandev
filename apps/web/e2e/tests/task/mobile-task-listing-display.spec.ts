@@ -1,143 +1,88 @@
-import { test, expect } from "../../fixtures/test-base";
-import { MobileKanbanPage } from "../../pages/mobile-kanban-page";
-import { waitForHttp, watchWs } from "../../helpers/causal-waits";
-import { expandDisplaySettingsGroup } from "../../helpers/display-settings";
+import { expect, test } from "../../fixtures/test-base";
+import { assertNoDocumentHorizontalOverflow, requireBox } from "../../helpers/layout-assertions";
+import { KanbanPage } from "../../pages/kanban-page";
 
-const VIEW_STORAGE_KEY = "kandev.taskListing.view.v1";
-const TASK_TITLE = "Mobile rich task";
-const TASK_DESCRIPTION = "Mobile details must stay readable without page overflow.";
-const SEEDED_REPOSITORY_LABEL = "E2E Repo";
-
-test.describe("Mobile task listing display preferences", () => {
-  test("selects List from the drawer, restores Home, and navigates a rich row without overflow", async ({
+test.describe("Mobile task listing controls", () => {
+  test("keeps search usable and exposes List, Filter, and Display in View options", async ({
     testPage,
     apiClient,
     seedData,
   }) => {
-    const task = await apiClient.createTask(seedData.workspaceId, TASK_TITLE, {
-      description: TASK_DESCRIPTION,
+    const title = "Phone listing search stays usable";
+    await apiClient.createTask(seedData.workspaceId, title, {
       workflow_id: seedData.workflowId,
       workflow_step_id: seedData.startStepId,
       repository_ids: [seedData.repositoryId],
-      priority: "critical",
     });
-    await expect
-      .poll(
-        async () => {
-          const persistedTask = await apiClient.getTask(task.id);
-          return persistedTask.repositories?.some(
-            (repository) => repository.repository_id === seedData.repositoryId,
-          );
-        },
-        {
-          message: "task repository association was not persisted before listing",
-          timeout: 15_000,
-        },
-      )
-      .toBe(true);
-    await apiClient.mockGitHubAssociateTaskPR({
-      task_id: task.id,
-      owner: "kandev",
-      repo: "e2e-repo",
-      pr_number: 43,
-      pr_url: "https://github.com/kandev/e2e-repo/pull/43",
-      pr_title: "Mobile details",
-      head_branch: "mobile-details",
-      base_branch: "main",
-      author_login: "e2e",
-      state: "open",
-      checks_state: "success",
-      mergeable_state: "clean",
-    });
-    await apiClient.saveUserSettings({
-      workspace_id: seedData.workspaceId,
-      tasks_list_show_details: false,
-    });
-    await expect
-      .poll(async () => (await apiClient.getUserSettings()).settings.tasks_list_show_details)
-      .toBe(false);
 
-    const mobile = new MobileKanbanPage(testPage);
-    const ws = watchWs(testPage);
-    await mobile.goto();
-    await mobile.viewOptionsButton.click();
-    const menu = testPage.getByRole("dialog", { name: "View options" });
-    await menu.getByRole("radio", { name: "List", exact: true }).click();
-    await expect(testPage).toHaveURL(/\/tasks/);
-    await expect(testPage.getByTestId("tasks-list")).toBeVisible();
+    await testPage.goto("/tasks?group=workflow_step");
+    const search = testPage.getByTestId("tasks-list-search");
+    await expect(search).toBeVisible();
+    await search.fill("Phone listing search");
+    await expect(testPage.getByTestId("tasks-list-row-title")).toContainText(title);
 
-    const taskListLoaded = waitForHttp(testPage, "GET", /\/api\/v1\/workspaces\/[^/]+\/tasks$/, {
-      predicate: async (response) => {
-        if (response.status() !== 200) return false;
-        const body = (await response.json()) as {
-          tasks?: Array<{
-            id?: string;
-            repositories?: Array<{ repository_id?: string }>;
-          }>;
-        };
-        return (
-          body.tasks?.some(
-            (candidate) =>
-              candidate.id === task.id &&
-              candidate.repositories?.some(
-                (repository) => repository.repository_id === seedData.repositoryId,
-              ),
-          ) ?? false
-        );
-      },
-    });
-    await testPage.goto("/");
-    await taskListLoaded;
-    await expect(testPage).toHaveURL(/\/tasks/);
     await testPage.getByTestId("mobile-topbar-page-context").tap();
-    const tasksMenu = testPage.getByRole("dialog", { name: "View options" });
-    await expandDisplaySettingsGroup(testPage, "list-rows", "mobile");
-    const taskDetailsToggle = tasksMenu.getByTestId("mobile-display-task-details-toggle");
-    const settingsSaved = ws.waitForResponse("user.settings.update", { timeout: 15_000 });
-    await taskDetailsToggle.tap();
-    const savedSettings = await settingsSaved;
-    expect(savedSettings.payload).toMatchObject({
-      settings: { tasks_list_show_details: true },
-    });
-    await expect(taskDetailsToggle).toHaveAttribute("aria-checked", "true");
-    await expect
-      .poll(async () => (await apiClient.getUserSettings()).settings.tasks_list_show_details, {
-        message: "task detail preference was not persisted",
-        timeout: 15_000,
-      })
-      .toBe(true);
+    const sheet = testPage.getByRole("dialog", { name: "View options" });
+    await expect(sheet).toBeVisible();
+    const controls = sheet.getByTestId("task-listing-menu-controls");
+    await expect(controls).toBeVisible();
+    await expect(controls.getByTestId("task-listing-view-board")).toBeVisible();
+    await expect(controls.getByTestId("task-listing-view-list")).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+
+    await expect(controls.getByRole("heading", { name: "Filter" })).toBeVisible();
+    await expect(controls.getByTestId("tasks-list-mobile-toolbar-filters")).toBeVisible();
+    await expect(controls.getByTestId("tasks-list-workflow-filter")).toBeVisible();
+    await expect(controls.getByTestId("tasks-list-repository-filter")).toBeVisible();
+    await expect(controls.getByRole("heading", { name: "Display" })).toBeVisible();
+    await expect(controls.getByTestId("mobile-tasks-list-sort")).toBeVisible();
+    await expect(controls.getByTestId("mobile-tasks-list-group")).toBeVisible();
+
     await testPage.keyboard.press("Escape");
-    await expect(tasksMenu).toHaveCount(0);
-
-    await testPage.reload();
-    await expect(testPage.getByTestId("tasks-list")).toBeVisible({ timeout: 15_000 });
-    await expect(testPage).toHaveURL(/\/tasks/);
-
-    const row = testPage.getByTestId("tasks-list-row").filter({ hasText: TASK_TITLE });
-    await expect(row).toContainText(SEEDED_REPOSITORY_LABEL);
-    await expect(row).toContainText(TASK_DESCRIPTION);
-    await expect(row.getByTestId(`pr-task-icon-${task.id}`)).toBeVisible();
-    await expect(row.getByTestId("tasks-list-row-priority")).toBeVisible();
-    await expect(
-      testPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-    ).resolves.toBe(true);
-
-    await row.getByTestId("tasks-list-row-content").click();
-    await expect(testPage).toHaveURL(new RegExp(`/t/${task.id}`));
+    await testPage.setViewportSize({ width: 320, height: 851 });
+    const section = testPage.getByTestId("tasks-list-section").filter({ hasText: title });
+    const titleGroup = await section
+      .getByTestId("tasks-list-group-toggle")
+      .getAttribute("aria-label");
+    const toggle = testPage.getByRole("button", { name: titleGroup!, exact: true });
+    expect((await requireBox(toggle, "phone group toggle")).height).toBeGreaterThanOrEqual(44);
+    const rowTitle = testPage.getByTestId("tasks-list-row-title");
+    await toggle.tap();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(rowTitle).toBeHidden();
+    await toggle.tap();
+    await expect(rowTitle).toHaveText(title);
+    await assertNoDocumentHorizontalOverflow(
+      testPage,
+      "mobile task listing controls and grouped rows",
+    );
   });
 
-  test("uses Kanban on a phone without overwriting a saved Pipeline preference", async ({
+  test("opens Board with the repository from a direct List link", async ({
     testPage,
+    apiClient,
+    seedData,
   }) => {
-    await testPage.addInitScript(
-      ([key, value]) => window.localStorage.setItem(key, value),
-      [VIEW_STORAGE_KEY, JSON.stringify("pipeline")],
+    const title = "Phone task in the linked repository";
+    await apiClient.createTask(seedData.workspaceId, title, {
+      workflow_id: seedData.workflowId,
+      workflow_step_id: seedData.startStepId,
+      repository_ids: [seedData.repositoryId],
+    });
+    await apiClient.saveUserSettings({ workspace_id: seedData.workspaceId, repository_ids: [] });
+
+    await testPage.goto(
+      `/tasks?workspace=${seedData.workspaceId}&workflow=${seedData.workflowId}&repository=${seedData.repositoryId}`,
     );
-    await testPage.goto("/");
-    await expect(testPage.getByTestId("mobile-kanban-layout")).toBeVisible();
-    await expect(testPage.getByTestId("app-sidebar-layout")).toBeHidden();
-    await expect(
-      testPage.evaluate((key) => window.localStorage.getItem(key), VIEW_STORAGE_KEY),
-    ).resolves.toBe(JSON.stringify("pipeline"));
+    await expect(testPage.getByTestId("tasks-list-row-title")).toHaveText([title]);
+    await testPage.getByTestId("mobile-topbar-page-context").tap();
+    await testPage.getByTestId("task-listing-view-board").tap();
+
+    await expect(new KanbanPage(testPage).taskCardByTitle(title)).toBeVisible();
+    await expect
+      .poll(async () => (await apiClient.getUserSettings()).settings.repository_ids)
+      .toEqual([seedData.repositoryId]);
   });
 });

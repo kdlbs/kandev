@@ -67,16 +67,14 @@ initiating picker; it does not globally lock unrelated settings controls.
 
 ### Phone composition and accessibility
 
-Add a phone-visible Select tasks button in `kanban-board.tsx`, immediately
-above `KanbanSwimlanes`, independently of the hidden `SwimlaneHeader`. Wire it
-to the existing `multiSelect.toggleMultiSelect` action. It remains reachable
-with zero selected tasks and changes to Cancel selection while selection mode
-is active. Cancel exits through the existing selection reset; tapping task
-cards in selection mode uses the existing toggle behavior, without navigating.
-The button has a localized label, an accessible pressed state, and a 44px touch
-target. Cover entering, cancelling, and re-entering with zero selected tasks in
-phone E2E before testing any color action. No modifier key or long press is
-required. The board toolbar below
+Place the Select tasks icon beside the navigation menu in the phone Board
+topbar. Its 44px touch target fits in the header without adding a row. The
+button remains available with zero selected tasks and uses a stable localized
+name and pressed state. When active, it shows a close icon with a Cancel
+selection tooltip. Both states use `multiSelect.toggleMultiSelect`. Tapping a
+task card in selection mode toggles selection in place. Cover entering,
+cancelling, and re-entering with zero selected tasks in phone E2E before
+testing any color action. The board toolbar below
 768px becomes a safe-area-aware compact row with selected count, Color, Actions,
 and Clear. Existing move/archive/delete actions remain reachable inside Actions;
 desktop keeps its inline actions. This prevents the added control widening the

@@ -27,6 +27,13 @@ export type RoutingSaveArgs = {
   onSaved: () => void;
 };
 
+export type RoutingOverrideGroup = "role_tiers" | "tier_per_reason";
+
+export type RoutingFieldError = {
+  message: string;
+  group?: RoutingOverrideGroup;
+};
+
 /**
  * Registers the routing page with the shared settings save bar. One save
  * writes the routing draft first, then the Review on a different provider
@@ -36,7 +43,7 @@ export type RoutingSaveArgs = {
 export function useRoutingSave(args: RoutingSaveArgs) {
   const { t } = useTranslation();
   const [saving, setSaving] = useState(false);
-  const [fieldErrors, setFieldErrors] = useState<string[]>([]);
+  const [fieldErrors, setFieldErrors] = useState<RoutingFieldError[]>([]);
   const { draft, saved, exclusionChanges, setDraft, resetExclusion } = args;
 
   const routingDirty = useMemo(
@@ -90,24 +97,37 @@ export function useRoutingSave(args: RoutingSaveArgs) {
  * Composes the BACKEND's own field names and error messages. Protocol, not copy
  * — the strings here are echoed from the API response, never authored in the UI.
  */
-function extractValidationDetails(err: unknown): string[] {
+function extractValidationDetails(err: unknown): RoutingFieldError[] {
   if (!(err instanceof ApiError)) return [];
   const body = err.body;
   if (!body || typeof body !== "object") return [];
-  const out: string[] = [];
+  const out: RoutingFieldError[] = [];
   const obj = body as {
     error?: string;
     field?: string;
     details?: Array<{ provider_id?: string; field?: string; message?: string }>;
   };
-  if (obj.error && obj.field) out.push(`${obj.field}: ${obj.error}`);
+  if (obj.error && obj.field) {
+    out.push({ message: `${obj.field}: ${obj.error}`, group: overrideGroup(obj.field) });
+  }
   if (Array.isArray(obj.details)) {
     for (const d of obj.details) {
       if (d?.message) {
         const prefix = d.provider_id ? `${d.provider_id}: ` : "";
-        out.push(`${prefix}${d.message}`);
+        out.push({
+          message: `${prefix}${d.message}`,
+          group: d.provider_id ? undefined : (overrideGroup(obj.field) ?? overrideGroup(d.field)),
+        });
       }
     }
   }
   return out;
+}
+
+function overrideGroup(field?: string): RoutingOverrideGroup | undefined {
+  if (!field) return undefined;
+  const segments = field.split(".");
+  if (segments.includes("role_tiers")) return "role_tiers";
+  if (segments.includes("tier_per_reason")) return "tier_per_reason";
+  return undefined;
 }

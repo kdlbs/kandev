@@ -71,6 +71,14 @@ test.describe("Office agent execution profile on mobile", () => {
 
       const agent = await officeApi.getAgent(officeSeed.agentId);
       expect(agent.execution_agent_profile_id).toBe(dynamicProfileId);
+
+      const permissions = testPage.getByTestId("agent-configuration-permissions");
+      await expect(permissions).toBeVisible();
+      expect((await permissions.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await permissions.tap();
+      await expect(testPage).toHaveURL(
+        new RegExp(`/office/agents/${officeSeed.agentId}/permissions`),
+      );
     } finally {
       try {
         await officeApi.updateAgent(officeSeed.agentId, {

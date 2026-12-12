@@ -198,10 +198,10 @@ describe("shared phone listing header", () => {
   });
   // @covers AC-UI-MOBILE-QUICK-CHAT-TOPBAR-001.5 AC-UI-MOBILE-QUICK-CHAT-TOPBAR-001.7
   it.each([
-    ["kanban", "Kanban"],
+    ["kanban", "Board"],
     ["tasks", "List"],
   ] as const)("uses route-derived context and opens the menu on %s", (currentPage, label) => {
-    renderHeader({ currentPage });
+    renderHeader({ currentPage, onSearchChange: vi.fn() });
     const context = screen.getByTestId(CONTEXT);
     expect(context.textContent).toContain("Harbor");
     expect(context.textContent).toContain(label);
@@ -210,6 +210,7 @@ describe("shared phone listing header", () => {
     expect(context.closest("header")?.getAttribute("data-free-width")).toBe("lead");
     fireEvent.click(context);
     expect(screen.getByRole("dialog")).toBeTruthy();
+    if (currentPage === "tasks") expect(screen.queryByTestId(SEARCH)).toBeNull();
   });
 
   it("opens Threads options from the mode title and includes its saved views", () => {
@@ -250,7 +251,7 @@ describe("shared phone listing header", () => {
   // @covers AC-UI-MOBILE-QUICK-CHAT-TOPBAR-001.10
   it("reveals search from the menu and clears its query on collapse", () => {
     const onSearchChange = vi.fn();
-    renderHeader({ currentPage: "tasks", searchQuery: "Alpha", onSearchChange });
+    renderHeader({ currentPage: "kanban", searchQuery: "Alpha", onSearchChange });
     fireEvent.click(screen.getByTestId("mobile-topbar-page-context"));
     expect(screen.getByTestId(SEARCH).getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(screen.getByTestId(SEARCH));

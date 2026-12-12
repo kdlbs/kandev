@@ -22,7 +22,7 @@ type LLMProxyAgentRowProps = {
   authMode: "managed" | "executor" | null;
   referenceStatus?: "available" | "unavailable" | "unknown";
   disabled?: boolean;
-  onConfigure: () => void;
+  onConfigure: (trigger: HTMLButtonElement) => void;
   onRemove: () => void;
   onRetryCatalog: () => void;
 };
@@ -190,7 +190,7 @@ function AgentRowActions({
   catalogState: LLMProxyCatalogLoadState;
   canConfigure: boolean;
   disabled: boolean;
-  onConfigure: () => void;
+  onConfigure: (trigger: HTMLButtonElement) => void;
   onRemove: () => void;
   onRetryCatalog: () => void;
 }) {
@@ -215,7 +215,7 @@ function AgentRowActions({
           variant="outline"
           size="sm"
           className="max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
-          onClick={onConfigure}
+          onClick={(event) => onConfigure(event.currentTarget)}
         >
           {binding ? t("executors:llmProxyEdit") : t("executors:llmProxyConfigure")}
         </Button>

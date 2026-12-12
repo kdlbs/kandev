@@ -2,114 +2,390 @@
 
 import { useRouter } from "@/lib/routing/client-router";
 import { IconChevronRight, IconLoader2 } from "@tabler/icons-react";
-import { cn } from "@/lib/utils";
+import { cn, formatRelativeTime } from "@/lib/utils";
 import { CompositorSpin } from "@kandev/ui/compositor-spin";
-import { formatRelativeTime } from "@/lib/utils";
 import { useAppStore } from "@/components/state-provider";
+import { TaskListChip, TaskListRow, TaskListRowTitle } from "@/components/task-list-layout";
 import { selectOfficeTaskIsRunning } from "@/lib/state/slices/office/selectors";
 import type { OfficeTask } from "@/lib/state/slices/office/types";
 import { StatusIcon } from "./status-icon";
 import { ExecutionIndicator } from "../components/execution-indicator";
 import { useTranslation } from "react-i18next";
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { TaskRowProperties } from "./task-row-properties";
+import { STATUS_LABEL_KEYS } from "../lib/label-keys";
+import {
+  TASK_ROW_WIDE_GRID,
+  TASK_ROW_WIDE_GRID_COLUMNS,
+  TASK_ROW_WIDE_HIDDEN,
+  TASK_ROW_WIDE_VISIBLE,
+} from "./task-row-layout";
 
-type TaskRowProps = {
-  task: OfficeTask;
-  level: number;
+type TaskLabel = { name: string; color?: string } | string;
+
+function TaskLabelChip({
+  label,
+  compact = false,
+  testId,
+}: {
+  label: TaskLabel;
+  compact?: boolean;
+  testId?: string;
+}) {
+  const name = typeof label === "string" ? label : label.name;
+  const color = typeof label === "string" ? undefined : label.color;
+  return (
+    <TaskListChip
+      data-testid={testId}
+      className={compact ? "max-w-24 shrink gap-1 px-1 py-0 text-[10px]" : "max-w-28 shrink-0"}
+    >
+      <span
+        className={cn("size-1.5 shrink-0 rounded-full", !color && "bg-muted-foreground/60")}
+        style={color ? { backgroundColor: color } : undefined}
+        data-label-color={color ?? "muted"}
+        aria-hidden="true"
+      />
+      <span className="min-w-0 truncate">{name}</span>
+    </TaskListChip>
+  );
+}
+
+function TaskLabels({ labels, taskId }: { labels: unknown; taskId?: string }) {
+  if (!Array.isArray(labels) || labels.length === 0) return null;
+  return (
+    <span className="flex min-w-0 shrink-0 items-center gap-1 overflow-hidden">
+      {labels.map((label: TaskLabel, index: number) => (
+        <TaskLabelChip
+          key={`${typeof label === "string" ? label : label.name}-${index}`}
+          label={label}
+          testId={taskId ? `office-task-label-chip-${taskId}-${index}` : undefined}
+        />
+      ))}
+    </span>
+  );
+}
+
+function TaskLabelPreview({ task }: { task: OfficeTask }) {
+  const firstLabel = Array.isArray(task.labels) ? task.labels[0] : undefined;
+  if (!firstLabel) return null;
+  return (
+    <TaskLabelChip
+      label={firstLabel as TaskLabel}
+      compact
+      testId={`office-task-label-preview-${task.id}`}
+    />
+  );
+}
+
+function TaskDisclosure({
+  hasChildren,
+  expanded,
+  touchSized,
+  onToggle,
+}: {
   hasChildren: boolean;
   expanded: boolean;
-  onToggleExpand: (id: string) => void;
+  touchSized: boolean;
+  onToggle: (event: React.MouseEvent) => void;
+}) {
+  const { t } = useTranslation();
+  const slot = touchSized ? "size-11" : "size-4";
+  if (!hasChildren) return <span aria-hidden="true" className={cn("shrink-0", slot)} />;
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      className={cn(
+        "inline-flex shrink-0 cursor-pointer items-center justify-center border-0 bg-transparent p-0",
+        slot,
+        touchSized && "items-start pt-2",
+      )}
+      aria-label={expanded ? t("office:collapse") : t("office:expand")}
+      aria-expanded={expanded}
+    >
+      <IconChevronRight
+        className={cn(
+          "size-3.5 text-muted-foreground transition-transform",
+          expanded && "rotate-90",
+        )}
+      />
+    </button>
+  );
+}
+
+function RunningStatus({ task, isRunning }: { task: OfficeTask; isRunning: boolean }) {
+  if (!isRunning) return <StatusIcon status={task.status} className="size-4 shrink-0" />;
+  return (
+    <CompositorSpin
+      className="size-4 shrink-0 text-yellow-500"
+      data-testid="task-row-running-spinner"
+    >
+      <IconLoader2 className="size-full" />
+    </CompositorSpin>
+  );
+}
+
+function TaskRowStatus({ task, compact = false }: { task: OfficeTask; compact?: boolean }) {
+  const { t } = useTranslation();
+  const statuses = useAppStore((state) => state.office.meta?.statuses);
+  const label =
+    statuses?.find((status) => status.id === task.status)?.label ??
+    t(STATUS_LABEL_KEYS[task.status]);
+  return (
+    <span
+      className={cn(
+        "min-w-0 truncate text-[11px] leading-4 text-muted-foreground",
+        compact && "max-w-20 shrink-0",
+      )}
+    >
+      {label}
+    </span>
+  );
+}
+
+function TaskOpenButton({
+  task,
+  selected,
+  compact,
+  isRunning,
+  onTaskOpen,
+}: {
+  task: OfficeTask;
+  selected: boolean;
+  compact: boolean;
+  isRunning: boolean;
+  onTaskOpen: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <button
+      type="button"
+      data-office-task-open={task.id}
+      className={cn(
+        "flex min-h-6 min-w-0 flex-1 cursor-pointer items-center gap-2 bg-transparent p-0 text-left max-md:min-h-11",
+        compact && "flex-col items-stretch justify-center gap-0",
+      )}
+      aria-pressed={selected}
+      onClick={(event) => {
+        event.stopPropagation();
+        onTaskOpen();
+      }}
+    >
+      {compact ? (
+        <span className="flex min-h-0 min-w-0 flex-1 flex-col justify-center leading-tight">
+          <TaskListRowTitle title={task.title} className="flex-none">
+            {task.title}
+          </TaskListRowTitle>
+          <span className="flex min-w-0 items-center gap-1">
+            <TaskRowStatus task={task} compact />
+            {isRunning && <ExecutionIndicator status={task.status} isRunning />}
+            {task.identifier && (
+              <span className="max-w-20 min-w-0 shrink truncate font-mono text-[10px] text-muted-foreground">
+                {task.identifier}
+              </span>
+            )}
+            <TaskLabelPreview task={task} />
+          </span>
+        </span>
+      ) : (
+        <TaskListRowTitle title={task.title}>{task.title}</TaskListRowTitle>
+      )}
+      {!compact && (
+        <>
+          <span className="shrink-0 font-mono text-xs font-normal text-muted-foreground">
+            {task.identifier}
+          </span>
+          {task.isSystem && (
+            <span className="shrink-0 rounded-md border border-border px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+              {t("common:system")}
+            </span>
+          )}
+        </>
+      )}
+    </button>
+  );
+}
+
+function TaskRowContent({
+  task,
+  compact,
+  grouped,
+  isRunning,
+  selected,
+  touchSized,
+  agentName,
+  onTaskOpen,
+  onTaskPatch,
+}: {
+  task: OfficeTask;
+  compact: boolean;
+  grouped: boolean;
+  isRunning: boolean;
+  selected: boolean;
+  touchSized: boolean;
   agentName?: string;
-};
+  onTaskOpen: () => void;
+  onTaskPatch?: (taskId: string, patch: Partial<OfficeTask>) => void;
+}) {
+  if (compact) {
+    return (
+      <div className="flex min-w-0 flex-1 items-center gap-1">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <div className="flex w-4 shrink-0 items-start justify-center self-start pt-0.5 max-md:pt-2">
+            <RunningStatus task={task} isRunning={isRunning} />
+          </div>
+          <TaskOpenButton
+            task={task}
+            selected={selected}
+            compact
+            isRunning={isRunning}
+            onTaskOpen={onTaskOpen}
+          />
+        </div>
+        <TaskRowProperties task={task} onTaskPatch={onTaskPatch} touchSized={touchSized} compact />
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={cn(
+        "flex min-w-0 flex-1 flex-wrap items-center gap-2",
+        grouped && TASK_ROW_WIDE_GRID,
+        grouped && TASK_ROW_WIDE_GRID_COLUMNS,
+      )}
+    >
+      <div
+        data-testid={`office-task-row-column-title-${task.id}`}
+        className={cn(
+          "flex min-w-0 flex-[1_1_12rem] items-center gap-2",
+          grouped && "@min-[64rem]:pl-[var(--office-task-row-indent)]",
+        )}
+      >
+        <RunningStatus task={task} isRunning={isRunning} />
+        <TaskOpenButton
+          task={task}
+          selected={selected}
+          compact={false}
+          isRunning={isRunning}
+          onTaskOpen={onTaskOpen}
+        />
+      </div>
+      <div
+        className={cn(
+          "max-w-[140px] min-w-0 shrink-0 overflow-hidden",
+          grouped && TASK_ROW_WIDE_HIDDEN,
+        )}
+      >
+        <TaskLabels labels={task.labels} />
+      </div>
+      <TaskRowProperties
+        task={task}
+        onTaskPatch={onTaskPatch}
+        touchSized={touchSized}
+        wideColumns={grouped}
+      />
+      <div
+        className={cn("hidden min-w-0 overflow-hidden", grouped && TASK_ROW_WIDE_VISIBLE)}
+        data-testid={`office-task-row-column-labels-${task.id}`}
+      >
+        <TaskLabels labels={task.labels} taskId={task.id} />
+      </div>
+      <div className="flex shrink-0 items-center gap-2 @min-[46rem]:w-44 @min-[64rem]:w-44">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+          <ExecutionIndicator status={task.status} isRunning={isRunning} />
+          {agentName && (
+            <span className="max-w-24 truncate text-xs text-muted-foreground" title={agentName}>
+              {agentName}
+            </span>
+          )}
+        </div>
+        <span className="shrink-0 text-right text-xs text-muted-foreground @min-[46rem]:w-16">
+          {formatRelativeTime(task.updatedAt)}
+        </span>
+      </div>
+    </div>
+  );
+}
 
 export function TaskRow({
   task,
   level,
   hasChildren,
   expanded,
+  grouped = false,
   onToggleExpand,
   agentName,
-}: TaskRowProps) {
-  const { t } = useTranslation();
+  selectedTaskId,
+  onOpenTask,
+  onTaskPatch,
+}: {
+  task: OfficeTask;
+  level: number;
+  hasChildren: boolean;
+  expanded: boolean;
+  grouped?: boolean;
+  onToggleExpand: (id: string) => void;
+  agentName?: string;
+  selectedTaskId?: string | null;
+  onOpenTask?: (taskId: string) => void;
+  onTaskPatch?: (taskId: string, patch: Partial<OfficeTask>) => void;
+}) {
   const router = useRouter();
-  const isRunning = useAppStore((s) => selectOfficeTaskIsRunning(s, task));
-
+  const { isMobile, isFinePointer, isFullDesktop } = useResponsiveBreakpoint();
+  const touchSized = isMobile || !isFinePointer;
+  const compact = !isFullDesktop || Boolean(selectedTaskId);
+  const indent = compact ? Math.min(level, 2) * 16 : level * 24;
+  const isRunning = useAppStore((state) => selectOfficeTaskIsRunning(state, task));
+  const selected = selectedTaskId === task.id;
   const handleClick = () => {
-    router.push(`/office/tasks/${task.id}`);
-  };
-
-  const handleToggle = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    onToggleExpand(task.id);
+    if (onOpenTask) onOpenTask(task.id);
+    else router.push(`/office/tasks/${encodeURIComponent(task.id)}`);
   };
 
   return (
-    <div
-      className="flex items-center gap-2 px-4 py-2.5 text-sm rounded-md hover:bg-muted/60 transition-colors cursor-pointer"
-      style={{ paddingLeft: `${16 + level * 24}px` }}
+    <TaskListRow
+      data-office-task-id={task.id}
+      data-testid={`office-task-row-${task.id}`}
+      className={cn(
+        grouped && "@min-[64rem]:!pl-4",
+        selected && "bg-muted ring-1 ring-inset ring-primary/40",
+      )}
+      style={
+        {
+          paddingLeft: `${(isMobile ? 12 : 16) + indent}px`,
+          "--office-task-row-indent": `${indent}px`,
+        } as React.CSSProperties
+      }
+      data-selected={selected || undefined}
       onClick={handleClick}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => e.key === "Enter" && handleClick()}
+      tabIndex={-1}
+      onKeyDown={(event) => {
+        if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
+          handleClick();
+        }
+      }}
     >
-      {hasChildren ? (
-        <button
-          onClick={handleToggle}
-          className="shrink-0 cursor-pointer p-0 border-0 bg-transparent"
-          aria-label={expanded ? t("office:collapse") : t("office:expand")}
-        >
-          <IconChevronRight
-            className={cn(
-              "h-3.5 w-3.5 text-muted-foreground transition-transform",
-              expanded && "rotate-90",
-            )}
-          />
-        </button>
-      ) : (
-        <span className="w-3.5 shrink-0" />
-      )}
-      {isRunning ? (
-        <CompositorSpin
-          className="h-4 w-4 shrink-0 text-yellow-500"
-          data-testid="task-row-running-spinner"
-        >
-          <IconLoader2 className="size-full" />
-        </CompositorSpin>
-      ) : (
-        <StatusIcon status={task.status} className="h-4 w-4 shrink-0" />
-      )}
-      <span className="text-xs text-muted-foreground font-mono shrink-0">{task.identifier}</span>
-      <span className="flex-1 truncate">{task.title}</span>
-      {task.isSystem && (
-        <span className="shrink-0 inline-flex items-center rounded-md border border-border px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-          {t("common:system")}
-        </span>
-      )}
-      {Array.isArray(task.labels) && task.labels.length > 0 && (
-        <span className="flex items-center gap-1 shrink-0">
-          {(task.labels as Array<{ name: string; color: string } | string>).map((label) => {
-            const name = typeof label === "string" ? label : label.name;
-            const color = typeof label === "string" ? undefined : label.color;
-            return (
-              <span
-                key={name}
-                className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium"
-                style={color ? { backgroundColor: `${color}20`, color } : undefined}
-              >
-                {name}
-              </span>
-            );
-          })}
-        </span>
-      )}
-      <ExecutionIndicator status={task.status} isRunning={isRunning} />
-      {agentName && (
-        <span className="text-xs text-muted-foreground shrink-0 truncate max-w-[100px]">
-          {agentName}
-        </span>
-      )}
-      <span className="text-xs text-muted-foreground shrink-0">
-        {formatRelativeTime(task.updatedAt)}
-      </span>
-    </div>
+      <TaskDisclosure
+        hasChildren={hasChildren}
+        expanded={expanded}
+        touchSized={touchSized}
+        onToggle={(event) => {
+          event.stopPropagation();
+          onToggleExpand(task.id);
+        }}
+      />
+      <TaskRowContent
+        task={task}
+        compact={compact}
+        grouped={grouped}
+        isRunning={isRunning}
+        selected={selected}
+        touchSized={touchSized}
+        agentName={agentName}
+        onTaskOpen={handleClick}
+        onTaskPatch={onTaskPatch}
+      />
+    </TaskListRow>
   );
 }

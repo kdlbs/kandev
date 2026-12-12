@@ -48,7 +48,7 @@ workflows:
           config_options: { reasoning_effort: low }`;
       const page = new WorkflowSettingsPage(testPage);
       await page.goto(seedData.workspaceId);
-      await testPage.getByRole("button", { name: "Import", exact: true }).click();
+      await page.openImportAction();
       const dialog = testPage.getByRole("dialog");
       await dialog.locator("textarea").fill(yaml);
       const imported = waitForHttp(
@@ -114,7 +114,7 @@ workflows:
       await page.goto(seedData.workspaceId);
       const matchedName = `Named import ${suffix}`;
       const matchedYaml = exported.replace(`name: ${sourceName}`, `name: ${matchedName}`);
-      await testPage.getByRole("button", { name: "Import", exact: true }).click();
+      await page.openImportAction();
       const matchedDialog = testPage.getByRole("dialog");
       await matchedDialog.locator("textarea").fill(matchedYaml);
       await matchedDialog.getByRole("button", { name: "Import", exact: true }).click();
@@ -136,7 +136,7 @@ workflows:
       const pickerYaml = matchedYaml
         .replace(`name: ${matchedName}`, `name: ${pickerName}`)
         .replace(/profile_name: .*/g, "profile_name: Missing Dynamic Route");
-      await testPage.getByRole("button", { name: "Import", exact: true }).click();
+      await page.openImportAction();
       const pickerDialog = testPage.getByRole("dialog");
       await pickerDialog.locator("textarea").fill(pickerYaml);
       await pickerDialog.getByRole("button", { name: "Import", exact: true }).click();
@@ -184,7 +184,7 @@ workflows:
     await page.goto(seedData.workspaceId);
 
     // Click "Export All" button
-    await testPage.getByRole("button", { name: "Export All" }).click();
+    await page.openExportAllAction();
 
     // Export dialog should appear with YAML content
     const dialog = testPage.getByRole("dialog");
@@ -221,7 +221,7 @@ workflows:
     // The office workflow must not even appear in the kanban settings list.
     await expect(testPage.getByText("Office Only Workflow")).toHaveCount(0);
 
-    await testPage.getByRole("button", { name: "Export All" }).click();
+    await page.openExportAllAction();
 
     const dialog = testPage.getByRole("dialog");
     await expect(dialog).toBeVisible();
@@ -258,7 +258,7 @@ workflows:
     await page.goto(seedData.workspaceId);
 
     // Click Import button
-    await testPage.getByRole("button", { name: "Import" }).click();
+    await page.openImportAction();
     const dialog = testPage.getByRole("dialog");
     await expect(dialog).toBeVisible();
     await expect(dialog.getByText("Import Workflows")).toBeVisible();
@@ -305,7 +305,7 @@ workflows:
     const page = new WorkflowSettingsPage(testPage);
     await page.goto(seedData.workspaceId);
 
-    await testPage.getByRole("button", { name: "Import" }).click();
+    await page.openImportAction();
     const dialog = testPage.getByRole("dialog");
 
     // Try to import a workflow with the same name as the existing one
@@ -380,7 +380,7 @@ workflows:
     try {
       const page = new WorkflowSettingsPage(testPage);
       await page.goto(seedData.workspaceId);
-      await testPage.getByRole("button", { name: "Import", exact: true }).click();
+      await page.openImportAction();
       const dialog = testPage.getByRole("dialog");
       const inputGeometry = await dialog.evaluate((surface) => {
         const upload = surface.querySelector('input[type="file"]')!;
@@ -481,7 +481,7 @@ workflows:
 
     // Re-import via UI
     await page.goto(seedData.workspaceId);
-    await testPage.getByRole("button", { name: "Import" }).click();
+    await page.openImportAction();
     const importDialog = testPage.getByRole("dialog");
     await importDialog.locator("textarea").fill(exportedYaml);
     await importDialog.getByRole("button", { name: "Import" }).click();
@@ -490,9 +490,9 @@ workflows:
     // Verify the workflow is back with its structure
     const reimportedCard = await page.findWorkflowCard("Roundtrip WF", { waitForName: true });
     await expect(reimportedCard).toBeVisible();
-    await expect(reimportedCard.getByText("Plan")).toBeVisible();
-    await expect(reimportedCard.getByText("Implementation")).toBeVisible();
-    await expect(reimportedCard.getByText("Done")).toBeVisible();
+    for (const stepName of ["Plan", "Implementation", "Done"]) {
+      await expect(page.stepNodeByName(reimportedCard, stepName)).toBeVisible();
+    }
 
     // Verify custom prompt survived via API
     const { workflows } = await apiClient.listWorkflows(seedData.workspaceId);
@@ -506,7 +506,7 @@ workflows:
     const page = new WorkflowSettingsPage(testPage);
     await page.goto(seedData.workspaceId);
 
-    await testPage.getByRole("button", { name: "Import" }).click();
+    await page.openImportAction();
     const dialog = testPage.getByRole("dialog");
 
     await dialog.locator("textarea").fill("this: is: not: [valid yaml");

@@ -14,7 +14,6 @@ import { HumanAssigneePicker } from "./components/human-assignee-picker";
 import { ProjectPicker } from "./components/project-picker";
 import { ParentPicker } from "./components/parent-picker";
 import { BlockersPicker } from "./components/blockers-picker";
-import { SubIssuesRow } from "./components/sub-issues-row";
 import { ReviewersPicker } from "./components/reviewers-picker";
 import { ApproversPicker } from "./components/approvers-picker";
 import { PendingApprovalBadge } from "./components/pending-approval-badge";
@@ -22,9 +21,11 @@ import { QuorumStatusBadge } from "./components/quorum-status-badge";
 import { useTranslation } from "react-i18next";
 import { useAppStore } from "@/components/state-provider";
 import { canShowHumanAssignee } from "@/lib/auth/human-assignee";
+import { cn } from "@/lib/utils";
 
 type TaskPropertiesProps = {
   task: Task;
+  touchSized?: boolean;
 };
 
 function formatDate(dateStr: string): string {
@@ -74,12 +75,12 @@ function IdentitySection({ task }: { task: Task }) {
   const { t } = useTranslation();
   return (
     <>
-      <PropertyRow label={t("common:status")} valueClassName="ml-auto">
-        <span className="flex items-center gap-2 ml-auto">
+      <PropertyRow label={t("common:status")} alignStart>
+        <div className="flex min-w-0 flex-col items-end gap-1">
+          <StatusPicker task={task} />
           <QuorumStatusBadge task={task} />
           <PendingApprovalBadge task={task} />
-          <StatusPicker task={task} />
-        </span>
+        </div>
       </PropertyRow>
       <PropertyRow label={t("task:priority")} valueClassName="ml-auto">
         <PriorityPicker task={task} />
@@ -110,9 +111,6 @@ function DependenciesSection({ task }: { task: Task }) {
       </PropertyRow>
       <PropertyRow label={t("task:blocking")}>
         {task.blocking.length > 0 ? task.blocking.join(", ") : <NoneLabel />}
-      </PropertyRow>
-      <PropertyRow label={t("task:subIssues")} alignStart>
-        <SubIssuesRow task={task} />
       </PropertyRow>
     </>
   );
@@ -191,9 +189,16 @@ function TreeCostSection({ task }: { task: Task }) {
   );
 }
 
-export function TaskProperties({ task }: TaskPropertiesProps) {
+export function TaskProperties({ task, touchSized = false }: TaskPropertiesProps) {
   return (
-    <div className="space-y-0">
+    <div
+      className={cn(
+        "space-y-0",
+        touchSized &&
+          "[&_button[data-testid$='picker-trigger']]:min-h-[44px] [&_button[role='option']]:min-h-[44px] [&_button[data-testid$='add-button']]:min-h-[44px]",
+      )}
+      data-office-task-properties=""
+    >
       <IdentitySection task={task} />
       <Separator className="my-2" />
       <DependenciesSection task={task} />

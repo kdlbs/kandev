@@ -51,8 +51,12 @@ import { isTaskIdentifierParam, TaskIdentifierRedirect } from "./task-identifier
 import { mapOfficeTaskToTask } from "./map-office-task";
 import { captureTaskSessionHydrationEpochs } from "@/lib/state/slices/session/hydration-epochs";
 
-type IssueDetailPageProps = {
-  params: Promise<{ id: string }>;
+type IssueDetailPageProps = { params: Promise<{ id: string }> };
+
+export type OfficeTaskDetailProps = {
+  id: string;
+  surface?: "page" | "peek";
+  onClose?: () => void;
 };
 
 // Sentinel for the live-session metadata key: distinguishes "no store entry"
@@ -677,10 +681,10 @@ export default function IssueDetailPage({ params }: IssueDetailPageProps) {
 function IssueDetailContent({ params }: IssueDetailPageProps) {
   const { id } = use(params);
   if (isTaskIdentifierParam(id)) return <TaskIdentifierRedirect identifier={id} />;
-  return <IssueDetailBody id={id} />;
+  return <OfficeTaskDetail id={id} />;
 }
 
-function IssueDetailBody({ id }: { id: string }) {
+export function OfficeTaskDetail({ id, surface = "page", onClose }: OfficeTaskDetailProps) {
   const { t } = useTranslation();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -728,7 +732,10 @@ function IssueDetailBody({ id }: { id: string }) {
           <p className="text-sm text-muted-foreground">{t(errorKey)}</p>
           <button
             className="mt-2 text-sm text-primary underline cursor-pointer"
-            onClick={() => router.push("/office/tasks")}
+            onClick={() => {
+              if (onClose) onClose();
+              else router.push("/office/tasks");
+            }}
           >
             {t("office:backToTasks")}
           </button>
@@ -759,6 +766,8 @@ function IssueDetailBody({ id }: { id: string }) {
       activity={activity}
       sessions={sessions}
       onCommentsChanged={fetchComments}
+      surface={surface}
+      onClose={onClose}
     />
   );
 
@@ -771,6 +780,8 @@ function IssueDetailBody({ id }: { id: string }) {
       sessions={sessions}
       onToggleAdvanced={hasSession ? () => setMode("advanced") : undefined}
       onCommentsChanged={fetchComments}
+      surface={surface}
+      onClose={onClose}
     />
   );
 

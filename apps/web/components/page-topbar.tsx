@@ -149,6 +149,7 @@ function TopbarBreadcrumb({
   homeAffordance,
   homeHref,
   crumbsCollapsed,
+  collapseAllParents,
 }: {
   backHref: string;
   backLabel: string;
@@ -160,6 +161,7 @@ function TopbarBreadcrumb({
   homeAffordance: "none" | "phone" | "always";
   homeHref: string;
   crumbsCollapsed: boolean;
+  collapseAllParents: boolean;
 }) {
   const { t } = useTranslation();
   // The Home prefix is redundant on desktop, where the AppSidebar always shows
@@ -196,7 +198,11 @@ function TopbarBreadcrumb({
             <BreadcrumbSeparator className={homeCrumbClass} />
           </>
         )}
-        <ParentCrumbs parents={parents} forceCollapsed={crumbsCollapsed} />
+        <ParentCrumbs
+          parents={parents}
+          forceCollapsed={crumbsCollapsed}
+          collapseAll={collapseAllParents}
+        />
         <BreadcrumbItem className="min-w-0">
           <TitleCrumb title={title} titleSlot={titleSlot} subtitle={subtitle} icon={icon} />
         </BreadcrumbItem>
@@ -264,14 +270,16 @@ function TitleCrumb({
 function ParentCrumbs({
   parents,
   forceCollapsed,
+  collapseAll,
 }: {
   parents: ParentCrumb[] | undefined;
   forceCollapsed: boolean;
+  collapseAll: boolean;
 }) {
   const { t } = useTranslation();
   if (!parents || parents.length === 0) return null;
-  const collapsed = parents.slice(0, -1);
-  const lastParent = parents[parents.length - 1];
+  const collapsed = collapseAll ? parents : parents.slice(0, -1);
+  const lastParent = collapseAll ? undefined : parents.at(-1);
   const expandedClass = forceCollapsed ? "hidden shrink-0" : "max-md:hidden shrink-0";
   const collapsedClass = forceCollapsed ? "shrink-0" : "shrink-0 md:hidden";
   return (
@@ -313,10 +321,14 @@ function ParentCrumbs({
           <BreadcrumbSeparator className={collapsedClass} />
         </>
       )}
-      <BreadcrumbItem key={`${lastParent.href ?? lastParent.label}-item`} className="shrink-0">
-        <ParentCrumbLabel crumb={lastParent} />
-      </BreadcrumbItem>
-      <BreadcrumbSeparator className="shrink-0" />
+      {lastParent && (
+        <>
+          <BreadcrumbItem className="shrink-0">
+            <ParentCrumbLabel crumb={lastParent} />
+          </BreadcrumbItem>
+          <BreadcrumbSeparator className="shrink-0" />
+        </>
+      )}
     </>
   );
 }
@@ -613,12 +625,7 @@ export const PageTopbar = forwardRef<HTMLElement, PageTopbarProps>(function Page
       )}
       <div
         ref={leadZoneRef}
-        className={cn(
-          "flex min-w-0 items-center gap-3",
-          // Only one zone can own the slack. When the actions take it, this one
-          // sizes to its content instead of spreading across the empty middle.
-          actionsClaimFreeWidth ? "shrink" : "grow",
-        )}
+        className={cn("flex min-w-0 items-center gap-3", actionsClaimFreeWidth ? "shrink" : "grow")}
       >
         {leading}
         <TopbarBreadcrumb
@@ -632,6 +639,9 @@ export const PageTopbar = forwardRef<HTMLElement, PageTopbarProps>(function Page
           homeAffordance={homeAffordance}
           homeHref={homeHref ?? linkToTaskOverview()}
           crumbsCollapsed={pressure.crumbsCollapsed}
+          collapseAllParents={
+            pressure.actionsOverflowed && overflowActions == null && overflowMenuItems == null
+          }
         />
         {leftActions && (
           <div className="relative z-10 flex shrink-0 items-center gap-1 [&:empty]:hidden">
