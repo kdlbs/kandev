@@ -132,3 +132,8 @@ bodies ran as written.
 
 No live executor, production deployment, or direct database edits took part
 in verification.
+
+Review regression tests reproduced two additional restart gaps. The retry
+now recognizes authenticated journal acceptance without sending the saved
+prompt again. It also retries queue and notice settlement after the carried
+block has resolved. The focused service tests passed for both cases.

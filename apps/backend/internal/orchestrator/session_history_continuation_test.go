@@ -279,29 +279,38 @@ func TestRecoverSession_HistoryContinuationPartialReplacement(t *testing.T) {
 		require.Empty(t, f.manager.capturedPrompts)
 		f.assertBlock(t, models.RecoveryBlockResolved)
 	})
-	t.Run("proven terminal delivery", func(t *testing.T) {
-		f := newHistoryRecoveryFixture(t)
-		snapshot := f.seedPartial(t)
-		payload, err := marshalAgentDeliveryPromptPayload(snapshot.Content, nil)
-		require.NoError(t, err)
-		hash := journal.SubmissionHash(payload)
-		_, err = f.repo.PrepareAgentDeliverySubmission(t.Context(), &models.AgentDeliverySubmission{
-			ID: snapshot.SubmissionID, SessionID: historySession, IncarnationID: f.session.QueueIncarnationID,
-			HarnessGeneration: 2, OwnerGeneration: 2, Payload: payload, PayloadHash: hash,
-			State: models.DeliverySubmissionDispatching,
+	for _, peer := range []struct {
+		name             string
+		state            journal.SubmissionState
+		terminalSequence uint64
+	}{
+		{name: "durably accepted", state: journal.SubmissionAccepted},
+		{name: "proven terminal delivery", state: journal.SubmissionCompleted, terminalSequence: 4},
+	} {
+		t.Run(peer.name, func(t *testing.T) {
+			f := newHistoryRecoveryFixture(t)
+			snapshot := f.seedPartial(t)
+			payload, err := marshalAgentDeliveryPromptPayload(snapshot.Content, nil)
+			require.NoError(t, err)
+			hash := journal.SubmissionHash(payload)
+			_, err = f.repo.PrepareAgentDeliverySubmission(t.Context(), &models.AgentDeliverySubmission{
+				ID: snapshot.SubmissionID, SessionID: historySession, IncarnationID: f.session.QueueIncarnationID,
+				HarnessGeneration: 2, OwnerGeneration: 2, Payload: payload, PayloadHash: hash,
+				State: models.DeliverySubmissionDispatching,
+			})
+			require.NoError(t, err)
+			f.manager.peer = &journal.Submission{
+				ID: snapshot.SubmissionID, SessionID: historySession, IncarnationID: f.session.QueueIncarnationID,
+				HarnessGeneration: 2, Hash: hash, StreamID: "replacement-stream",
+				State: peer.state, TerminalSequence: peer.terminalSequence,
+			}
+			_, err = recoverHistory(t, f.service())
+			require.NoError(t, err)
+			require.Zero(t, f.manager.launches)
+			require.Empty(t, f.manager.capturedPrompts)
+			f.assertBlock(t, models.RecoveryBlockResolved)
 		})
-		require.NoError(t, err)
-		f.manager.peer = &journal.Submission{
-			ID: snapshot.SubmissionID, SessionID: historySession, IncarnationID: f.session.QueueIncarnationID,
-			HarnessGeneration: 2, Hash: hash, StreamID: "replacement-stream",
-			State: journal.SubmissionCompleted, TerminalSequence: 4,
-		}
-		_, err = recoverHistory(t, f.service())
-		require.NoError(t, err)
-		require.Zero(t, f.manager.launches)
-		require.Empty(t, f.manager.capturedPrompts)
-		f.assertBlock(t, models.RecoveryBlockResolved)
-	})
+	}
 	t.Run("independent block", func(t *testing.T) {
 		f := newHistoryRecoveryFixture(t)
 		f.seedPartial(t)
@@ -328,4 +337,30 @@ func TestRecoverSession_HistoryContinuationPartialReplacement(t *testing.T) {
 		require.Empty(t, f.manager.capturedPrompts)
 		f.assertBlock(t, models.RecoveryBlockOpen)
 	})
+}
+
+func TestRecoverSession_HistoryContinuationFinalizesOnRetry(t *testing.T) {
+	f := newHistoryRecoveryFixture(t)
+	svc := f.service()
+	svc.messageCreator = &failOnceRecoveryNoticeCreator{MessageCreator: newServiceBackedMessageCreator(f.repo), fail: true}
+	ctx := t.Context()
+	pending := models.RecoveryNoticeSourceIdentity(models.AgentDeliveryRecovery{
+		SessionID: historySession, IncarnationID: f.session.QueueIncarnationID, HarnessGeneration: 1,
+	})
+	require.NoError(t, f.repo.SetSessionMetadataKey(ctx, historySession, models.SessionMetaKeyRecoveryNoticePending, pending))
+
+	_, err := recoverHistory(t, svc)
+	require.ErrorContains(t, err, "message store unavailable")
+	f.assertBlock(t, models.RecoveryBlockResolved)
+	_, err = recoverHistory(t, svc)
+	require.NoError(t, err)
+	session, err := f.repo.GetTaskSession(ctx, historySession)
+	require.NoError(t, err)
+	require.NotContains(t, session.Metadata, models.SessionMetaKeyRecoveryNoticePending)
+	messages, err := f.repo.ListMessages(ctx, historySession)
+	require.NoError(t, err)
+	require.Len(t, messages, 1)
+	require.Equal(t, sessionRecoveryNoticeContent, messages[0].Content)
+	require.Equal(t, 1, f.manager.launches)
+	require.Len(t, f.manager.capturedPrompts, 1)
 }

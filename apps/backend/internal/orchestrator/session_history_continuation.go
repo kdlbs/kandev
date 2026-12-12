@@ -97,6 +97,8 @@ func (s *Service) recoverHistoryContinuationSnapshot(
 		if err := s.finishCommittedHistoryContinuation(ctx, store, generation, snapshot, checkpoint, carried); err != nil {
 			return nil, err
 		}
+	} else if err := s.finishSessionRecovery(context.WithoutCancel(ctx), session.ID); err != nil {
+		return nil, err
 	}
 	if checkpoint.candidateExecutionID == "" {
 		checkpoint.candidateExecutionID, _ = s.agentManager.GetExecutionIDForSession(ctx, session.ID)
@@ -178,7 +180,7 @@ func (s *Service) finishCommittedHistoryContinuation(
 	if err != nil {
 		return historyContinuationRefusal(blocks, err)
 	}
-	if historyContinuationTerminal(checkpoint, row, peer) {
+	if historyContinuationDeliveryProven(checkpoint, row, peer) {
 		return s.completeHistoryContinuation(ctx, checkpoint, blocks)
 	}
 	if row != nil || peer != nil {
@@ -199,15 +201,24 @@ func (s *Service) bindSavedContinuationExecution(ctx context.Context, checkpoint
 	return nil
 }
 
-func historyContinuationTerminal(
+func historyContinuationDeliveryProven(
+	checkpoint *continuationCheckpoint, row *models.AgentDeliverySubmission, peer *journal.Submission,
+) bool {
+	if !matchesHistoryContinuationDelivery(checkpoint, row, peer) {
+		return false
+	}
+	return peer.State == journal.SubmissionAccepted ||
+		(peer.TerminalSequence > 0 && terminalDeliverySubmission(models.DeliverySubmissionState(peer.State)))
+}
+
+func matchesHistoryContinuationDelivery(
 	checkpoint *continuationCheckpoint, row *models.AgentDeliverySubmission, peer *journal.Submission,
 ) bool {
 	return row != nil && peer != nil && row.ID == checkpoint.submissionID && row.SessionID == checkpoint.sessionID &&
 		row.IncarnationID == checkpoint.incarnationID && row.HarnessGeneration == checkpoint.expectedGen+1 &&
 		peer.ID == row.ID && peer.SessionID == row.SessionID && peer.IncarnationID == row.IncarnationID &&
 		peer.HarnessGeneration == uint64(row.HarnessGeneration) && peer.Hash == row.PayloadHash &&
-		!peer.Retired && peer.TerminalSequence > 0 && peer.StreamID != "" &&
-		terminalDeliverySubmission(models.DeliverySubmissionState(peer.State))
+		!peer.Retired && peer.StreamID != ""
 }
 
 func (s *Service) dispatchHistoryContinuation(
