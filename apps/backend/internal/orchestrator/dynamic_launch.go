@@ -913,6 +913,11 @@ func (s *Service) routeDynamicAgentFailureWithEvidence(
 	evidence, eligible := s.prepareDynamicFailureEvidence(ctx, data, session, classified, startupEvidence, unclassified)
 	if !eligible {
 		s.recordIneligibleFailureCircuit(ctx, session, classified)
+		if !unclassified {
+			// The decline stands; an opted-in dynamic profile only queues one
+			// automatic Try next for after this turn settles.
+			s.scheduleMidTurnProviderFailover(ctx, data, session, classified)
+		}
 		return dynamicFailureRouteResult{}
 	}
 	data.ExecutionProfileID = session.ExecutionProfileID
@@ -1417,6 +1422,9 @@ func (s *Service) stopDynamicSuccessorWorkers() {
 // request. An unresolved recovery fence retains the selected generation for
 // explicit session recovery instead of replaying the predecessor prompt.
 func (s *Service) LaunchDynamicRouteAction(ctx context.Context, sessionID string) error {
+	if automaticRouteActionFromContext(ctx) {
+		return s.launchDynamicRouteAction(ctx, sessionID, launchOriginAutomatic)
+	}
 	return s.launchDynamicRouteAction(ctx, sessionID, launchOriginManual)
 }
 
@@ -1440,6 +1448,12 @@ func (s *Service) launchDynamicRouteAction(ctx context.Context, sessionID string
 			return err
 		}
 		return errors.New("dynamic route action session not found")
+	}
+	if failedGeneration, automatic := automaticRouteActionGenerationFromContext(ctx); automatic {
+		// The route selection is durable before this launch path is called. Record
+		// its generation now so a fast successor failure cannot reset the chain
+		// before the route-action handler returns.
+		s.midTurnFailovers.recordSuccessor(sessionID, failedGeneration, session.RouteGeneration)
 	}
 	// The backend route-action handler has already claimed session.RouteGeneration
 	// as "starting" before calling this. Every error return below leaves that
@@ -1495,7 +1509,14 @@ func (s *Service) launchDynamicRouteAction(ctx context.Context, sessionID string
 		ExecutionProfileID: session.ExecutionProfileID,
 		ErrorMessage:       reason,
 	}
-	if !s.relaunchDynamicTaskAfterFailure(ctx, data, session.ExecutionProfileID, origin) {
+	outcome := s.relaunchDynamicTaskAfterFailureOutcome(ctx, data, session.ExecutionProfileID, origin)
+	if outcome == dynamicRelaunchDeferred {
+		// The ceiling owns a durable deferred launch. Keep the claimed route
+		// generation instead of marking it as a failed launch.
+		succeeded = true
+		return nil
+	}
+	if outcome != dynamicRelaunchSucceeded {
 		return errors.New("dynamic route action successor launch failed")
 	}
 	succeeded = true

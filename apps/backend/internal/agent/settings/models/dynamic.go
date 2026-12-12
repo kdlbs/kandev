@@ -6,10 +6,14 @@ import "time"
 // routing document. The parent agent_profiles row remains the profile's
 // identity and display configuration.
 type DynamicAgentProfile struct {
-	ProfileID string    `json:"profile_id"`
-	Version   int64     `json:"version"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ProfileID string `json:"profile_id"`
+	Version   int64  `json:"version"`
+	// MidTurnFailoverEnabled lets a task route driven by this profile try the
+	// next candidate once after a classified provider-capacity failure that
+	// happens after output or effects. Off by default.
+	MidTurnFailoverEnabled bool      `json:"midturn_failover_enabled"`
+	CreatedAt              time.Time `json:"created_at"`
+	UpdatedAt              time.Time `json:"updated_at"`
 }
 
 // DynamicAgentRoute is one ordered concrete candidate in a dynamic profile.

@@ -684,5 +684,7 @@
   "tierModeRoundRobin": "輪流選擇",
   "tierModePace": "至重設的節奏",
   "tierUsageUnknownHint": "僅按已觀測的提供者使用量排序。在觀測到使用量快照之前，容量未知。",
-  "tierRoundRobinDescription": "任務和工作階段、工具以及無任務的 Office 選擇從該組最後一次已提交選擇的下一項開始輪換。審查呼叫不會推進此歷史。"
+  "tierRoundRobinDescription": "任務和工作階段、工具以及無任務的 Office 選擇從該組最後一次已提交選擇的下一項開始輪換。審查呼叫不會推進此歷史。",
+  "dynamicMidTurnFailoverEnabled": "達到提供方限制後嘗試下一個候選",
+  "dynamicMidTurnFailoverDescription": "當已產生輸出的輪次因速率限制、配額耗盡或提供方過載而停止時，切換到下一個候選一次，並從已儲存的任務上下文繼續。失敗的請求不會重新傳送。預設關閉；關閉時，工作階段將等待你的操作。"
 }
