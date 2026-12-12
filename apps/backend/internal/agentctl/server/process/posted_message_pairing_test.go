@@ -152,6 +152,7 @@ func TestPublishPostedMessageRejectedPostConsumesItsLateCall(t *testing.T) {
 func TestPublishPostedMessageRejectedPostInABatchKeepsTheNextPairing(t *testing.T) {
 	h := newPostedMessageHarness(t, deliverylimits.MaxEventBytes)
 	h.send(postToolCall("rejected"), postToolCall("valid"), textEvent("sync"))
+	h.waitForBarrierEvent(textEvent("sync"))
 
 	_, err := h.manager.PublishPostedMessage(context.Background(), "")
 	require.Error(t, err)
