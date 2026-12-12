@@ -211,6 +211,9 @@ type HarnessSessionGeneration struct {
 
 // HarnessNativeRebind moves the current generation and its resume token from
 // one native conversation to the next after an in-place context reset.
+// ExpectedResumeToken is the independently verified executor token from before
+// the reset. It defaults to PreviousNativeSessionID when a caller only has the
+// committed generation identity.
 type HarnessNativeRebind struct {
 	SessionID               string
 	IncarnationID           string
@@ -218,6 +221,7 @@ type HarnessNativeRebind struct {
 	TaskID                  string
 	ExecutionID             string
 	PreviousNativeSessionID string
+	ExpectedResumeToken     string
 	NativeSessionID         string
 }
 

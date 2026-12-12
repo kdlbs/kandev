@@ -1518,6 +1518,11 @@ type Service struct {
 	// Session reset flags: sessionID -> true while resetAgentContext is restarting process.
 	// Used to suppress stale ready events and avoid draining queued prompts mid-reset.
 	resetInProgressSessions sync.Map
+	// pendingResetReconciliations holds a provider-replaced native identity whose
+	// durable rebind failed after the provider call succeeded. The next explicit
+	// reset retries only that verified commit before replacing the provider
+	// conversation again.
+	pendingResetReconciliations sync.Map
 	// sessionLifecycleLocks serializes context resets with every path that can
 	// resume a session from executors_running. The lock is intentionally shared
 	// by resetAgentContext and ensureSessionRunning so a lazy resume cannot read

@@ -7675,6 +7675,21 @@ func (s *Service) resetAgentContextWithError(
 		return "", nil
 	}
 
+	if reconciled, pendingErr := s.reconcilePendingResetReconciliation(
+		ctx, taskID, session, executionID,
+	); pendingErr != nil {
+		s.logger.Error("failed to reconcile pending context reset",
+			zap.String("task_id", taskID),
+			zap.String("session_id", sessionID),
+			zap.String("step_name", stepName),
+			zap.Error(pendingErr))
+		return settleFailure(executionID, pendingErr)
+	} else if reconciled {
+		keepResetBlocked = false
+		s.clearPersistedResetState(ctx, sessionID, session)
+		return executionID, nil
+	}
+
 	s.logger.Info("resetting agent context for workflow step",
 		zap.String("task_id", taskID),
 		zap.String("session_id", sessionID),
@@ -7682,6 +7697,20 @@ func (s *Service) resetAgentContextWithError(
 		zap.String("agent_execution_id", executionID))
 
 	previousACPSessionID := s.currentACPSessionID(sessionID)
+	// Pin both durable identities while the reset guard still fences event
+	// writes. A resumed session can have a live and stored token that differs
+	// from the committed generation; the provider call must not erase either.
+	resetIdentity, identityErr := s.captureResetNativeIdentity(
+		ctx, taskID, session, executionID, previousACPSessionID,
+	)
+	if identityErr != nil {
+		s.logger.Error("refusing context reset with unverified native identity",
+			zap.String("task_id", taskID),
+			zap.String("session_id", sessionID),
+			zap.String("step_name", stepName),
+			zap.Error(identityErr))
+		return settleFailure(executionID, fmt.Errorf("verify native identity before context reset: %w", identityErr))
+	}
 	// The lifecycle manager synchronously republishes setup events that arrived
 	// during session replacement. Those publications enter the orchestrator's
 	// stream handler, which acquires this same guard. Keep reset admission fenced
@@ -7697,7 +7726,9 @@ func (s *Service) resetAgentContextWithError(
 			zap.String("session_id", sessionID),
 			zap.String("step_name", stepName),
 			zap.Error(resetErr))
-		reconciled, reconcileErr := s.reconcileFailedContextReset(ctx, taskID, session, executionID, previousACPSessionID)
+		reconciled, reconcileErr := s.reconcileFailedContextReset(
+			ctx, taskID, session, executionID, previousACPSessionID, resetIdentity,
+		)
 		if reconcileErr != nil {
 			s.logger.Error("failed to reconcile partial context reset",
 				zap.String("task_id", taskID),
@@ -7714,7 +7745,7 @@ func (s *Service) resetAgentContextWithError(
 		return settleFailure(executionID, fmt.Errorf("provider context reset: %w", resetErr))
 	}
 
-	if err := s.replaceResetResumeToken(ctx, taskID, session, executionID, previousACPSessionID); err != nil {
+	if err := s.replaceResetResumeToken(ctx, taskID, session, executionID, resetIdentity); err != nil {
 		s.logger.Error("failed to replace resume token after context reset",
 			zap.String("task_id", taskID),
 			zap.String("session_id", sessionID),
@@ -7854,6 +7885,7 @@ func (s *Service) reconcileFailedContextReset(
 	session *models.TaskSession,
 	executionID string,
 	previousACPSessionID string,
+	identity *resetNativeIdentity,
 ) (bool, error) {
 	liveACPSessionID := s.currentACPSessionID(session.ID)
 	if liveACPSessionID == "" || liveACPSessionID == previousACPSessionID {
@@ -7868,14 +7900,10 @@ func (s *Service) reconcileFailedContextReset(
 		return false, fmt.Errorf("execution changed during partial context reset")
 	}
 
-	rebound, err := s.rebindResetNativeSession(
-		ctx, taskID, session, executionID, previousACPSessionID, liveACPSessionID,
-	)
-	if err != nil {
+	if err := s.commitResetNativeIdentity(
+		ctx, taskID, session, executionID, liveACPSessionID, identity,
+	); err != nil {
 		return false, fmt.Errorf("rebind resume identity after partial context reset: %w", err)
-	}
-	if !rebound && !s.storeResumeToken(ctx, taskID, session.ID, executionID, liveACPSessionID, "") {
-		return false, errResetNativeRebindRefused
 	}
 	s.clearPersistedResetState(ctx, session.ID, session)
 	return true, nil

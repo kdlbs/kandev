@@ -17,9 +17,11 @@ import (
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
+	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
 	"github.com/kandev/kandev/internal/task/models"
 	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 	wfmodels "github.com/kandev/kandev/internal/workflow/models"
+	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
 type workflowResetFailureBarrierRepo struct {
@@ -251,6 +253,91 @@ func TestProcessOnEnter_SuccessfulResetDispatchesAutoStartPrompt(t *testing.T) {
 	if len(messages.userMessages) != 1 {
 		t.Fatalf("successful workflow entry persisted %d user messages, want 1", len(messages.userMessages))
 	}
+}
+
+// TestProcessOnEnter_ResumedResetDispatchesAutoStartPromptAndQueue covers the
+// reported sequence: resume reports a changed native identifier, the workflow
+// resets to a third identifier, and both the step prompt and a later queued
+// message reach the new conversation exactly once.
+func TestProcessOnEnter_ResumedResetDispatchesAutoStartPromptAndQueue(t *testing.T) {
+	ctx := context.Background()
+	svc, repo, session := newNativeRebindResetService(t)
+	manager := svc.agentManager.(*nativeSwitchingResetManager)
+	manager.isAgentRunning = true
+	svc.executor = withTestCapabilities(executor.NewExecutor(manager, repo, testLogger(), executor.ExecutorConfig{}))
+	messages := &mockMessageCreator{}
+	svc.messageCreator = messages
+
+	type promptDispatch struct {
+		executionID string
+		nativeID    string
+		prompt      string
+	}
+	var dispatchMu sync.Mutex
+	var dispatches []promptDispatch
+	snapshotDispatches := func() []promptDispatch {
+		dispatchMu.Lock()
+		defer dispatchMu.Unlock()
+		return append([]promptDispatch(nil), dispatches...)
+	}
+	manager.promptAgentFunc = func(
+		_ context.Context, executionID, prompt string, _ []v1.MessageAttachment, _ bool,
+	) (*executor.PromptResult, error) {
+		nativeID, _ := manager.GetACPSessionIDForSession(session.ID)
+		dispatchMu.Lock()
+		dispatches = append(dispatches, promptDispatch{
+			executionID: executionID, nativeID: nativeID, prompt: prompt,
+		})
+		dispatchMu.Unlock()
+		return &executor.PromptResult{}, nil
+	}
+
+	manager.resumed.Store(true)
+	svc.handleSessionStatusEvent(ctx, &lifecycle.AgentStreamEventPayload{
+		TaskID: "t1", SessionID: session.ID, ExecutionID: rebindExecutionID,
+		Data: &lifecycle.AgentStreamEventData{
+			ACPSessionID: rebindResumedNative, SessionStatus: "resumed",
+		},
+	})
+
+	svc.processOnEnter(
+		ctx, "t1", session, workflowResetFailureTestStep(), "review task", 0, nil,
+	)
+
+	requireResetNativeIdentity(t, repo, session, rebindFreshNative, 1)
+	require.Len(t, snapshotDispatches(), 1, "workflow entry must prompt once")
+	stepDispatch := snapshotDispatches()[0]
+	require.Equal(t, rebindExecutionID, stepDispatch.executionID)
+	require.Equal(t, rebindFreshNative, stepDispatch.nativeID,
+		"the workflow step prompt must reach the reset conversation")
+	require.Equal(t, 1, strings.Count(stepDispatch.prompt, "distinct reset failure workflow prompt"))
+
+	// The step prompt completed its turn; the queued successor must drain to
+	// the same reset conversation.
+	require.NoError(t, repo.UpdateTaskSessionState(
+		ctx, session.ID, models.TaskSessionStateWaitingForInput, "",
+	))
+	workerDone := make(chan struct{}, 1)
+	svc.onQueuedMessageExecutionComplete = func() { workerDone <- struct{}{} }
+	_, err := svc.messageQueue.QueueMessage(
+		ctx, session.ID, "t1", "queued follow-up after resumed reset", "",
+		messagequeue.QueuedByUser, false, nil,
+	)
+	require.NoError(t, err)
+	require.True(t, svc.drainQueuedMessageForPromptableSession(ctx, session.ID),
+		"the released reset marker must allow the queued message to drain")
+	select {
+	case <-workerDone:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the queued follow-up worker did not finish")
+	}
+	queuedDispatches := snapshotDispatches()
+	require.Len(t, queuedDispatches, 2, "the follow-up must reach the reset conversation once")
+	followUp := queuedDispatches[1]
+	require.Equal(t, rebindExecutionID, followUp.executionID)
+	require.Equal(t, rebindFreshNative, followUp.nativeID,
+		"the queued follow-up must reach the reset conversation")
+	require.Equal(t, 1, strings.Count(followUp.prompt, "queued follow-up after resumed reset"))
 }
 
 func TestProcessOnEnter_ResetFailureSettlementOwnsSuccessorAdmission(t *testing.T) {
