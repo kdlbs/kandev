@@ -1686,6 +1686,8 @@ message VerifiedActionContext {
   // Host-authorized provider identity; never taken from the action body.
   string notification_provider_id = 7;
   string notification_formatter_key = 8;
+  // Present for a verified task/session action that opts into live cost with retained usage off.
+  LiveUsageSource live_usage_source = 9;
 }
 message PluginActionResponse {
   bytes body = 1;
@@ -3315,4 +3317,11 @@ message ListSessionTurnsExactRequest {
 message ListSessionTurnsExactResponse {
   repeated SessionTurnObservation items = 1;
   ExactReadPageInfo page_info = 2;
+}
+
+message LiveUsageSource {
+  // One of eligible, no_transcript, or ineligible.
+  string status = 1;
+  // Supplied only for an eligible source.
+  string transcript_id = 2;
 }
