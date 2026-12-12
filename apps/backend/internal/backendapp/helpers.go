@@ -1334,22 +1334,29 @@ func registerRoutes(p routeParams) {
 	// repo-less watchers; one concrete adapter satisfies each package's
 	// structurally-identical RepositoryLookup interface.
 	repoLookup := &repositoryLookupAdapter{svc: p.taskSvc}
+	if p.services.GitHub != nil {
+		p.services.GitHub.SetWorkspaceDecisionAuthorizer(p.taskSvc.WorkspaceDecisionByID)
+		p.services.GitHub.SetInstallationActorContext(githubInstallationActorContextFor(p.authSvc))
+	}
 	if p.services.GitLab != nil {
 		p.services.GitLab.SetRepositoryLookup(repoLookup)
 		p.services.GitLab.SetWatchDependencyValidator(&gitLabWatchDependencyValidator{
 			tasks: p.taskSvc, workflows: p.services.Workflow, agents: p.agentSettingsRepo,
 		})
 		p.services.GitLab.SetWorkspaceAuthorizer(p.taskSvc.AuthorizeWorkspaceAccess)
+		p.services.GitLab.SetWorkspaceDecisionAuthorizer(p.taskSvc.WorkspaceDecisionByID)
 	}
 	if p.services.Jira != nil {
 		p.services.Jira.SetTaskDeleter(handoffSvc)
 		p.services.Jira.SetRepositoryLookup(repoLookup)
 		p.services.Jira.SetWorkspaceAuthorizer(p.taskSvc.AuthorizeWorkspaceAccess)
+		p.services.Jira.SetWorkspaceDecisionAuthorizer(p.taskSvc.WorkspaceDecisionByID)
 	}
 	if p.services.Linear != nil {
 		p.services.Linear.SetTaskDeleter(handoffSvc)
 		p.services.Linear.SetRepositoryLookup(repoLookup)
 		p.services.Linear.SetWorkspaceAuthorizer(p.taskSvc.AuthorizeWorkspaceAccess)
+		p.services.Linear.SetWorkspaceDecisionAuthorizer(p.taskSvc.WorkspaceDecisionByID)
 		p.services.Linear.SetWorkspaceWriteAuthorizer(func(ctx context.Context, workspaceID string) error {
 			err := p.taskSvc.AuthorizeWorkspaceScope(ctx, workspaceID, authz.ScopeTaskWrite)
 			if taskservice.IsForbidden(err) {
@@ -1362,6 +1369,7 @@ func registerRoutes(p routeParams) {
 		p.services.Sentry.SetTaskDeleter(handoffSvc)
 		p.services.Sentry.SetRepositoryLookup(repoLookup)
 		p.services.Sentry.SetWorkspaceAuthorizer(p.taskSvc.AuthorizeWorkspaceAccess)
+		p.services.Sentry.SetWorkspaceDecisionAuthorizer(p.taskSvc.WorkspaceDecisionByID)
 	}
 	if p.services.Automation != nil {
 		p.services.Automation.Service.SetRepositoryLookup(repoLookup)

@@ -142,11 +142,8 @@ capture and a subsequent queue drain. Assert each prompt reaches C once.
 The backend fixture controls all three identities and the provider callback
 order. Browser move controls cannot force the provider to rotate IDs on resume.
 
-CI exposed two independent E2E readiness races. The coordinator queue test now
-waits for both seeded PR aggregate states to reach the task summaries before it
-navigates. The mobile navigation test closes the drawer through its close
-control and waits for it to hide instead of relying on Escape and an animation
-window.
+CI exposed a coordinator queue readiness race. The spec now waits for both
+seeded PR aggregate states to reach the task summaries before it navigates.
 
 ## Work orders
 

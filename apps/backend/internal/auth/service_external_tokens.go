@@ -407,7 +407,7 @@ func (s *Service) managementFamilyAvailable(
 		if grant.WorkspaceScope.Mode == store.ExternalAgentWorkspaceModeAllAccessible {
 			return true, nil
 		}
-		allowed, err := s.anyWorkspaceWithOneScope(ctx, workspaces, []authz.Scope{authz.ScopeWorkspaceManage, authz.ScopeRepositoryManage})
+		allowed, err := s.anyWorkspaceWithOneScope(ctx, workspaces, []authz.Scope{authz.ScopeWorkspaceManage, authz.ScopeWorkspaceConfigure, authz.ScopeRepositoryManage})
 		return allowed, err
 	case store.ExternalAgentGrantAgentProfiles:
 		allowed, err := s.organizationHasScope(ctx, authz.ScopeOrgConfigManage)

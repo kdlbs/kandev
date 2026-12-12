@@ -175,8 +175,12 @@ If Restart's Resume returns a history-continuation action, the selected
 session's recovery card keeps that action available after the menu closes.
 Select **Continue from saved history** to start a new native conversation
 from Kandev history. The interrupted prompt's outcome remains unknown, and
-Restart never starts this continuation automatically. A failed continuation
-keeps the action available for the same recovery incident.
+Restart never starts this continuation automatically. If recovery stops
+after creating the replacement, select the same action to check its saved
+attempt. Kandev sends the saved history only when it can confirm that the
+replacement never received it. If Kandev confirms delivery, it finishes
+recovery without sending it again. If the evidence is incomplete, the
+session remains blocked.
 
 Restart keeps the selected conversation open throughout the attempt. If you select another conversation
 while restart is pending, Kandev keeps your later selection.

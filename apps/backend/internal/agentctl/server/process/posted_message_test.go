@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/kandev/kandev/internal/agentctl/server/adapter"
@@ -178,35 +179,41 @@ func TestPublishPostedMessageReturnsCommitFailure(t *testing.T) {
 }
 
 func TestSettlePostedMessagesWaitsForObservedPostToPublish(t *testing.T) {
-	h := newPostedMessageHarness(t, deliverylimits.MaxEventBytes)
-	h.send(postToolCall("parallel"), questionToolCall("question"), textEvent("sync"))
+	synctest.Test(t, func(t *testing.T) {
+		h := newPostedMessageHarness(t, deliverylimits.MaxEventBytes)
+		defer h.close()
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		h.send(postToolCall("parallel"), questionToolCall("question"), textEvent("sync"))
 
-	settled := make(chan struct{})
-	go func() {
-		h.manager.SettlePostedMessages(context.Background())
-		close(settled)
-	}()
-	select {
-	case <-settled:
-		t.Fatal("settle returned while an observed post was still unpublished")
-	case <-time.After(50 * time.Millisecond):
-	}
-	_, err := h.manager.PublishPostedMessage(context.Background(), "explanation")
-	require.NoError(t, err)
-	select {
-	case <-settled:
-		t.Fatal("settle returned before the backend acknowledged the post")
-	case <-time.After(50 * time.Millisecond):
-	}
-	stream, err := h.manager.deliveryJournal.GetStream(context.Background(), "stream")
-	require.NoError(t, err)
-	require.NoError(t, h.manager.deliveryJournal.Acknowledge(context.Background(), "stream", stream.HighWater))
-	select {
-	case <-settled:
-	case <-time.After(time.Second):
-		t.Fatal("settle did not return after the post was acknowledged")
-	}
-	h.close()
+		settled := make(chan struct{})
+		go func() {
+			h.manager.SettlePostedMessages(ctx)
+			close(settled)
+		}()
+		synctest.Wait()
+		select {
+		case <-settled:
+			t.Fatal("settle returned while an observed post was still unpublished")
+		default:
+		}
+		_, err := h.manager.PublishPostedMessage(ctx, "explanation")
+		require.NoError(t, err)
+		synctest.Wait()
+		select {
+		case <-settled:
+			t.Fatal("settle returned before the backend acknowledged the post")
+		default:
+		}
+		stream, err := h.manager.deliveryJournal.GetStream(ctx, "stream")
+		require.NoError(t, err)
+		require.NoError(t, h.manager.deliveryJournal.Acknowledge(ctx, "stream", stream.HighWater))
+		select {
+		case <-settled:
+		case <-time.After(time.Second):
+			t.Fatal("settle did not return after the post was acknowledged")
+		}
+	})
 }
 
 func TestSettlePostedMessagesIsBoundedWithoutAPublish(t *testing.T) {
