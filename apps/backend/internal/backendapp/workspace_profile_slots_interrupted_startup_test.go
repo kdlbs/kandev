@@ -222,9 +222,8 @@ func TestResumeAfterInterruptedBackgroundStartup(t *testing.T) {
 		if getErr != nil {
 			return false
 		}
-		return current.State == models.TaskSessionStateRunning ||
-			current.State == models.TaskSessionStateWaitingForInput
-	}, 10*time.Second, 20*time.Millisecond, "replacement must reach an active state on the same session")
+		return current.State == models.TaskSessionStateWaitingForInput
+	}, 10*time.Second, 20*time.Millisecond, "replacement must reach WAITING_FOR_INPUT on the same session")
 	require.Equal(t, 2, f.backend.CreateCount(), "replacement registered the same session once")
 	session, err = f.h.taskRepo.GetTaskSession(t.Context(), run.SessionID)
 	require.NoError(t, err)

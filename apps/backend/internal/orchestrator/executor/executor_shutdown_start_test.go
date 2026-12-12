@@ -260,6 +260,7 @@ func TestInterruptedStartupProjection(t *testing.T) {
 			getExecutionIDForSessionFunc: func(context.Context, string) (string, error) {
 				return "exec-claimed", nil
 			},
+			stopAgentWithReasonFunc: recorder.recordStop,
 		}
 		exec := newTestExecutor(t, manager, repo)
 		exec.SetOnExecutionCleanupClaim(recorder.recordClaim)
