@@ -18,7 +18,12 @@ import (
 // context reset. Both writes and the history row commit together, or nothing
 // changes. The token may already hold the new ID when the fresh session event
 // won the race; a generation already bound to the new ID is accepted unchanged.
+// A reset that returns to the committed native ID is token-only and adds no
+// history.
 func (r *Repository) RebindHarnessGenerationNativeSession(ctx context.Context, req models.HarnessNativeRebind) (bool, error) {
+	if req.ExpectedResumeToken == "" {
+		req.ExpectedResumeToken = req.PreviousNativeSessionID
+	}
 	if !completeNativeRebind(req) {
 		return false, fmt.Errorf("complete native rebind identity is required")
 	}
@@ -37,7 +42,7 @@ func (r *Repository) RebindHarnessGenerationNativeSession(ctx context.Context, r
 	if moved, err := r.nativeRebindMovesTokenTx(ctx, tx, req); err != nil || !moved {
 		return false, err
 	}
-	if native == req.PreviousNativeSessionID {
+	if req.PreviousNativeSessionID != req.NativeSessionID && native == req.PreviousNativeSessionID {
 		if moved, err := r.rebindGenerationNativeTx(ctx, tx, req); err != nil || !moved {
 			return false, err
 		}
@@ -47,7 +52,7 @@ func (r *Repository) RebindHarnessGenerationNativeSession(ctx context.Context, r
 
 func completeNativeRebind(req models.HarnessNativeRebind) bool {
 	return req.SessionID != "" && req.IncarnationID != "" && req.Generation > 0 && req.TaskID != "" && req.ExecutionID != "" &&
-		req.PreviousNativeSessionID != "" && req.NativeSessionID != "" && req.PreviousNativeSessionID != req.NativeSessionID
+		req.PreviousNativeSessionID != "" && req.NativeSessionID != "" && req.ExpectedResumeToken != ""
 }
 
 func (r *Repository) lockNativeRebindTx(ctx context.Context, tx *sqlx.Tx, sessionID string) error {
@@ -67,12 +72,27 @@ func (r *Repository) lockNativeRebindTx(ctx context.Context, tx *sqlx.Tx, sessio
 }
 
 // nativeRebindTargetTx returns the current generation's native ID when the
+// session and task still own the requested incarnation and execution, the
 // requested generation is current, no restore attempt is incomplete, and the
 // generation is bound to the previous or the new native conversation.
 func (r *Repository) nativeRebindTargetTx(ctx context.Context, tx *sqlx.Tx, req models.HarnessNativeRebind) (string, bool, error) {
+	var incarnationID, taskID string
+	err := tx.QueryRowxContext(ctx, r.db.Rebind(`
+		SELECT COALESCE(NULLIF(queue_incarnation_id, ''), id), task_id
+		FROM task_sessions
+		WHERE id = ?`), req.SessionID).Scan(&incarnationID, &taskID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	if incarnationID != req.IncarnationID || taskID != req.TaskID {
+		return "", false, nil
+	}
 	var generation int64
 	var native string
-	err := tx.QueryRowxContext(ctx, r.db.Rebind(`
+	err = tx.QueryRowxContext(ctx, r.db.Rebind(`
 		SELECT generation, native_session_id FROM harness_session_generations
 		WHERE session_id = ? AND incarnation_id = ?
 		ORDER BY generation DESC LIMIT 1`), req.SessionID, req.IncarnationID).Scan(&generation, &native)
@@ -95,14 +115,16 @@ func (r *Repository) nativeRebindTargetTx(ctx context.Context, tx *sqlx.Tx, req 
 }
 
 // nativeRebindMovesTokenTx stores the new token on the owning execution's row
-// when that row still names the previous or the new native conversation.
+// when that row still names the verified pre-reset token or the new native
+// conversation. The expected token is captured before the provider call, so a
+// token discovered after the reset cannot stand in for prior ownership.
 func (r *Repository) nativeRebindMovesTokenTx(ctx context.Context, tx *sqlx.Tx, req models.HarnessNativeRebind) (bool, error) {
 	result, err := tx.ExecContext(ctx, r.db.Rebind(`
 		UPDATE executors_running
 		   SET resume_token = ?, last_message_uuid = '', updated_at = ?
 		 WHERE session_id = ? AND task_id = ? AND agent_execution_id = ? AND resume_token IN (?, ?)`),
 		req.NativeSessionID, time.Now().UTC(), req.SessionID, req.TaskID, req.ExecutionID,
-		req.PreviousNativeSessionID, req.NativeSessionID)
+		req.ExpectedResumeToken, req.NativeSessionID)
 	if err != nil {
 		return false, err
 	}

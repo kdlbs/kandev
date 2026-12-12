@@ -14,14 +14,14 @@ import { keepMoveOpenForPromptSuggestions } from "../workflow-move-surface";
 export function InlineTaskHeader({
   expanded,
   onExpandedChange,
-  onEscape,
   onNewTask,
+  onEscape,
   showNewTask = true,
 }: {
   expanded: boolean;
   onExpandedChange: (expanded: boolean) => void;
-  onEscape: () => void;
   onNewTask: () => void;
+  onEscape?: () => void;
   showNewTask?: boolean;
 }) {
   const { t } = useTranslation();
