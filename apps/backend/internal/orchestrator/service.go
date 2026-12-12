@@ -39,6 +39,7 @@ import (
 	"github.com/kandev/kandev/internal/orchestrator/watcher"
 	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/startup"
+	"github.com/kandev/kandev/internal/system/hostmemory"
 	"github.com/kandev/kandev/internal/task/models"
 	taskservice "github.com/kandev/kandev/internal/task/service"
 	"github.com/kandev/kandev/internal/workflow/engine"
@@ -82,6 +83,10 @@ type ServiceConfig struct {
 	// turn for an agent that advertised prompt queueing. Independent of
 	// ClaudeBackgroundPromptHandoff, which covers the foreground-idle handoff.
 	ClaudeMidTurnSteering bool
+
+	// SessionMemoryGuardEnabled holds launches that would add an agent process
+	// while the host is low on available memory or above its commit ceiling.
+	SessionMemoryGuardEnabled bool
 }
 
 // AttachmentReader is the narrow attachment-store seam needed when the
@@ -1975,6 +1980,13 @@ func NewService(
 		backgroundWorkSettleCtx:      backgroundWorkSettleCtx,
 		backgroundWorkSettleCancel:   backgroundWorkSettleCancel,
 		backgroundWorkSettleWorkers:  &sync.WaitGroup{},
+	}
+	if cfg.SessionMemoryGuardEnabled {
+		gate := hostmemory.ReadConfig(true)
+		s.sessionCeiling.configureMemoryGate(gate, hostmemory.NewReader(), s.coordinatorTaskMemoryExemption)
+		s.logger.Info("session memory guard enabled",
+			zap.Uint64("min_available_bytes", gate.MinAvailableBytes),
+			zap.Float64("max_commit_percent", gate.MaxCommitPercent))
 	}
 	if registrar, ok := repo.(interface {
 		SetTaskQueuePurgePreparer(func(context.Context, string))

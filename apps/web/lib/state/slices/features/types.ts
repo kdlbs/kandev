@@ -28,6 +28,7 @@ export const defaultFeatureFlags = {
   codexAppServer: false,
   acpV2: false,
   agentBackgroundWork: false,
+  sessionMemoryGuard: false,
   opencodePlugin: false,
   usageHistory: false,
   officeAgentErrorSessionVerdict: false,
