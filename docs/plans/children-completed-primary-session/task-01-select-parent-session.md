@@ -167,6 +167,11 @@ and `TestWorkflowSessionTargetUsesTaskEffectiveSourceProfile` passed.
 - `python3 scripts/lint-spec-files.py --all` passed.
 - `git diff --check` passed.
 
+Review fixup:
+
+- `go test -trimpath -race ./internal/agentctl/server/process -run '^TestPublishPostedMessageRejectedPostInABatchKeepsTheNextPairing$' -count=100` passed after synchronizing harness event observation. The wait prevents a sent message chunk from being overtaken by the posted event.
+- The public guide now states that starting a session does not retry a skipped child completion and documents the manual step-move recovery. Public documentation tests and validator, specification validation and lint, and `git diff --check` passed again.
+
 New regression cases live in
 `event_handlers_children_completed_primary_test.go`; the existing test files
 stayed within their file-size limits. Pause, restart and stale admission after
