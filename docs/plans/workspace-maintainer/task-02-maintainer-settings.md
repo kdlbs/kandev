@@ -114,3 +114,19 @@ CI=true pnpm --dir apps/web e2e:run --host --no-build --project mobile-chrome \
   tests/layout/mobile-navigation-tasks.spec.ts tests/layout/mobile-workspace-running-counts.spec.ts \
   tests/task/mobile-remote-repository-options.spec.ts -- --retries=0
 ```
+
+## Browser QA of workspace access
+
+On a 320-pixel phone, Team access displays the member name above the role and management actions. The role picker and both actions have at least 44 pixels of touch height. The desktop uses a single row when the controls fit.
+
+The workspace and organization unit pickers assign maintainer access through the live API. The unit list uses the same translated role labels as its picker. Viewers can read workspace defaults. A maintainer can change them. If configuration access is withdrawn with an open draft, Save leaves the draft pending and Reset remains available.
+
+The authenticated Playwright journeys cover role assignment, the narrow phone layout, viewer controls, and protected and team credentials. The workspace save integration test pauses a group save and revokes configuration access before the workspace callback starts.
+
+```sh
+make build-web-e2e
+CI=true pnpm --dir apps/web e2e:run --host --no-build --project auth \
+  tests/auth/workspace-maintainer.spec.ts -- --retries=0
+CI=true pnpm --dir apps/web e2e:run --host --no-build --project mobile-chrome \
+  tests/auth/mobile-workspace-maintainer.spec.ts -- --retries=0
+```

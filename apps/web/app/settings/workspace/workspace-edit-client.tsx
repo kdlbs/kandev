@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import Link from "@/components/routing/app-link";
 import { useRouter } from "@/lib/routing/client-router";
@@ -82,6 +82,7 @@ type SelectFieldProps = {
   placeholder: string;
   value: string;
   isDirty: boolean;
+  disabled: boolean;
   onChange: (v: string) => void;
   options: { id: string; name: string }[];
   emptyLabel: string;
@@ -94,6 +95,7 @@ function SelectField({
   placeholder,
   value,
   isDirty,
+  disabled,
   onChange,
   options,
   emptyLabel,
@@ -101,11 +103,16 @@ function SelectField({
   discoveryTargetId,
 }: SelectFieldProps) {
   const { t } = useTranslation();
+  const controlId = useId();
   return (
     <SettingsTarget targetId={discoveryTargetId} className="space-y-2">
-      <Label>{label}</Label>
-      <Select value={value || "none"} onValueChange={(v) => onChange(v === "none" ? "" : v)}>
-        <SelectTrigger className="w-full" data-settings-dirty={isDirty}>
+      <Label htmlFor={controlId}>{label}</Label>
+      <Select
+        value={value || "none"}
+        onValueChange={(v) => onChange(v === "none" ? "" : v)}
+        disabled={disabled}
+      >
+        <SelectTrigger id={controlId} className="w-full" data-settings-dirty={isDirty}>
           <SelectValue placeholder={placeholder} />
         </SelectTrigger>
         <SelectContent>
@@ -193,6 +200,7 @@ function WorkspaceSettingsCard({
           placeholder={t("workspaces:selectDefaultExecutor")}
           value={defaultExecutorId}
           isDirty={executorIsDirty}
+          disabled={!canManage}
           onChange={onExecutorChange}
           options={executorsEmpty ? [] : executorOptions}
           emptyLabel={t("workspaces:noExecutorsAvailable")}
@@ -204,6 +212,7 @@ function WorkspaceSettingsCard({
           placeholder={t("workspaces:selectDefaultAgentProfile")}
           value={defaultAgentProfileId}
           isDirty={agentProfileIsDirty}
+          disabled={!canManage}
           onChange={onAgentProfileChange}
           options={profileOptions}
           emptyLabel={t("workspaces:noAgentProfilesAvailable")}
@@ -457,6 +466,7 @@ type WorkspaceFormSaveOptions = {
   idleTimeoutMinutes: string;
   idleTimeoutValid: boolean;
   isDirty: boolean;
+  canConfigure: boolean;
   save: () => Promise<void>;
   discard: () => void;
 };
@@ -464,7 +474,6 @@ type WorkspaceFormSaveOptions = {
 function useWorkspaceFormSaveContributor(options: WorkspaceFormSaveOptions) {
   const { t } = useTranslation();
   const hasWorkspaceName = Boolean(options.workspaceNameDraft.trim());
-  const invalidReason = workspaceDraftInvalidReason(hasWorkspaceName, options.idleTimeoutValid, t);
   useSettingsSaveContributor({
     id: `workspace:${options.workspaceId}`,
     revision: JSON.stringify({
@@ -475,8 +484,10 @@ function useWorkspaceFormSaveContributor(options: WorkspaceFormSaveOptions) {
       idleTimeoutMinutes: options.idleTimeoutMinutes,
     }),
     isDirty: options.isDirty,
-    canSave: hasWorkspaceName && options.idleTimeoutValid,
-    invalidReason,
+    canSave: options.canConfigure && hasWorkspaceName && options.idleTimeoutValid,
+    invalidReason: options.canConfigure
+      ? workspaceDraftInvalidReason(hasWorkspaceName, options.idleTimeoutValid, t)
+      : undefined,
     save: options.save,
     discard: options.discard,
   });
@@ -535,6 +546,7 @@ function WorkspaceEditForm({ workspace }: WorkspaceEditFormProps) {
     idleTimeoutMinutes,
     idleTimeoutValid,
     isDirty,
+    canConfigure,
     save: handleSave,
     discard: handleDiscard,
   });

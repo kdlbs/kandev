@@ -8,6 +8,7 @@ import { clickOrTap, setupSharedSecretUsers, type SharedSetup } from "./shared-s
 const PROTECTED = "Owner protected credential";
 const TEAM = "Team deployment credential";
 const RENAMED = "Team credential updated by inherited maintainer";
+const UNIT = "Platform maintainers";
 
 type Secret = { id: string; name: string; team_managed: boolean; can_manage: boolean };
 
@@ -30,19 +31,94 @@ async function setDirectRole(setup: SharedSetup, role: "maintainer" | "viewer") 
   expect(result.ok(), await result.text()).toBe(true);
 }
 
-async function assignMaintainers(setup: SharedSetup) {
+async function openSettingsPage(context: BrowserContext, path: string) {
+  const page = await context.newPage();
+  await page.addInitScript(() => localStorage.setItem("kandev.onboarding.completed", "true"));
+  watchWs(page);
+  await page.goto(path);
+  return page;
+}
+
+async function assignDirectMaintainer(setup: SharedSetup, mobile: boolean) {
+  const page = await openSettingsPage(setup.owner, `/settings/workspaces/${setup.workspaceId}`);
+  try {
+    if (mobile) await page.setViewportSize({ width: 320, height: 851 });
+    const name = "Shared Collaborator";
+    const row = page.getByTestId("workspace-member-row").filter({ hasText: name });
+    const role = row.getByRole("combobox", { name: "Role", exact: true });
+    await expect(role).toHaveText("Collaborator");
+    if (mobile) {
+      const memberName = row.getByText(name, { exact: true });
+      await expect.poll(() => memberName.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+      for (const action of [
+        role,
+        row.getByRole("button", { name: "Make owner", exact: true }),
+        row.getByRole("button", { name: "Remove member", exact: true }),
+      ]) {
+        expect((await action.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      }
+      await assertNoDocumentHorizontalOverflow(page, "workspace team access");
+    }
+    await clickOrTap(role, mobile);
+    const updated = waitForHttp(page, "PUT", /\/api\/v1\/workspaces\/[^/]+\/members\/[^/]+$/);
+    await clickOrTap(page.getByRole("option", { name: "Maintainer", exact: true }), mobile);
+    const response = await updated;
+    expect(response.ok(), await response.text()).toBe(true);
+    await page.reload();
+    await expect(role).toHaveText("Maintainer");
+  } finally {
+    await page.close();
+  }
+}
+
+async function verifyViewerDefaultsAreReadOnly(setup: SharedSetup) {
+  const page = await openSettingsPage(setup.viewer, `/settings/workspaces/${setup.workspaceId}`);
+  try {
+    await expect(page.getByRole("textbox", { name: "Name", exact: true })).toBeDisabled();
+    for (const label of ["Default Executor", "Default Agent Profile"]) {
+      await expect(page.getByRole("combobox", { name: label, exact: true })).toBeDisabled();
+    }
+  } finally {
+    await page.close();
+  }
+}
+
+async function assignInheritedMaintainer(setup: SharedSetup, mobile: boolean) {
+  const page = await openSettingsPage(setup.owner, "/settings/units");
+  try {
+    const unit = page.getByTestId("unit-row").filter({ hasText: UNIT });
+    await clickOrTap(unit.getByTestId("unit-members"), mobile);
+    const dialog = page.getByTestId("unit-members-dialog");
+    const role = dialog.getByTestId("unit-role-picker");
+    await expect(role).toHaveText("Collaborator");
+    await clickOrTap(dialog.getByTestId("unit-member-picker"), mobile);
+    await clickOrTap(page.getByRole("option", { name: "Shared Viewer", exact: true }), mobile);
+    await clickOrTap(role, mobile);
+    await clickOrTap(page.getByRole("option", { name: "Maintainer", exact: true }), mobile);
+    const add = dialog.getByRole("button", { name: "Add", exact: true });
+    await expect(add).toBeEnabled();
+    const updated = waitForHttp(page, "PUT", /\/api\/v1\/units\/[^/]+\/members\/[^/]+$/);
+    await clickOrTap(add, mobile);
+    const response = await updated;
+    expect(response.ok(), await response.text()).toBe(true);
+    const member = dialog.getByTestId("unit-member-row").filter({ hasText: "Shared Viewer" });
+    await expect(member.getByText("Maintainer", { exact: true })).toBeVisible();
+  } finally {
+    await page.close();
+  }
+}
+
+async function assignMaintainers(setup: SharedSetup, mobile: boolean) {
   const headers = { "X-Kandev-Interim-Settings-Interlock": setup.interlock };
-  await setDirectRole(setup, "maintainer");
-  const me = await setup.viewer.request.get(`${setup.baseUrl}/api/v1/auth/me`);
-  expect(me.ok()).toBe(true);
-  const { user } = (await me.json()) as { user: { id: string } };
+  await assignDirectMaintainer(setup, mobile);
+  await verifyViewerDefaultsAreReadOnly(setup);
   const tree = await setup.owner.request.get(`${setup.baseUrl}/api/v1/units`);
   expect(tree.ok()).toBe(true);
   const { units } = (await tree.json()) as { units: { id: string; kind: string }[] };
   const root = units.find((unit) => unit.kind === "root")!;
   expect(root).toBeDefined();
   const unit = await setup.owner.request.post(`${setup.baseUrl}/api/v1/units`, {
-    data: { parent_id: root.id, name: "Platform maintainers" },
+    data: { parent_id: root.id, name: UNIT },
   });
   expect(unit.status(), await unit.text()).toBe(201);
   const { id } = (await unit.json()) as { id: string };
@@ -52,11 +128,7 @@ async function assignMaintainers(setup: SharedSetup) {
   );
   expect(moved.ok(), await moved.text()).toBe(true);
   // The direct viewer assignment remains: the inherited maintainer must win.
-  const inherited = await setup.owner.request.put(
-    `${setup.baseUrl}/api/v1/units/${id}/members/${user.id}`,
-    { data: { role: "maintainer" } },
-  );
-  expect(inherited.ok(), await inherited.text()).toBe(true);
+  await assignInheritedMaintainer(setup, mobile);
   const protectedSecret = await setup.owner.request.post(`${setup.baseUrl}/api/v1/secrets`, {
     headers,
     data: {
@@ -71,12 +143,8 @@ async function assignMaintainers(setup: SharedSetup) {
   expect(protectedSecret.status(), await protectedSecret.text()).toBe(201);
 }
 
-async function openSecrets(context: BrowserContext, setup: SharedSetup) {
-  const page = await context.newPage();
-  await page.addInitScript(() => localStorage.setItem("kandev.onboarding.completed", "true"));
-  watchWs(page);
-  await page.goto(`/settings/workspaces/${setup.workspaceId}/secrets`);
-  return page;
+function openSecrets(context: BrowserContext, setup: SharedSetup) {
+  return openSettingsPage(context, `/settings/workspaces/${setup.workspaceId}/secrets`);
 }
 
 async function secretAction(page: Page, name: string, action: string, mobile: boolean) {
@@ -164,10 +232,10 @@ async function editAsInheritedMaintainer(setup: SharedSetup, team: Secret, mobil
 }
 
 async function captureInitialGitLabSetup(setup: SharedSetup, mobile: boolean) {
-  const page = await setup.collaborator.newPage();
-  await page.addInitScript(() => localStorage.setItem("kandev.onboarding.completed", "true"));
-  watchWs(page);
-  await page.goto(`/settings/workspaces/${setup.workspaceId}/integrations/gitlab`);
+  const page = await openSettingsPage(
+    setup.collaborator,
+    `/settings/workspaces/${setup.workspaceId}/integrations/gitlab`,
+  );
   const token = page.getByTestId("gitlab-token-input");
   await expect(token).toBeEnabled();
   await token.fill("synthetic-preview-token");
@@ -220,7 +288,7 @@ export function registerWorkspaceMaintainerTests(mobile: boolean) {
   test.describe.serial(`workspace maintainers ${mobile ? "phone" : "desktop"}`, () => {
     test.beforeAll(async ({ backend, browser }) => {
       setup = await setupSharedSecretUsers(backend, browser, mobile, "workspace-maintainers");
-      await assignMaintainers(setup);
+      await assignMaintainers(setup, mobile);
     });
     test.afterAll(async ({ backend }) => {
       await Promise.all([setup?.owner.close(), setup?.collaborator.close(), setup?.viewer.close()]);

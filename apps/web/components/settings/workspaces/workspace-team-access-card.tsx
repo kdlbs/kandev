@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { CardContent, CardDescription, CardHeader, CardTitle } from "@kandev/ui/card";
 import { SettingsCard } from "@/components/settings/settings-card";
 import { useWorkspaceTeamAccess } from "@/hooks/domains/workspace/use-workspace-team-access";
+import { cn } from "@/lib/utils";
 import {
   ASSIGNABLE_WORKSPACE_ROLES,
   type AssignableWorkspaceRole,
@@ -66,8 +67,18 @@ function MemberRow({
   const { t } = useTranslation();
   const isOwner = member.role === "owner";
   return (
-    <li className="flex flex-wrap items-center gap-3 p-3" data-testid="workspace-member-row">
-      <span className="min-w-0 flex-1 truncate text-sm">
+    <li
+      className="flex flex-wrap items-center gap-2 p-3 @lg/team-access:gap-3"
+      data-testid="workspace-member-row"
+    >
+      <span
+        className={cn(
+          "min-w-0 text-sm",
+          isOwner
+            ? "flex-1 truncate"
+            : "w-full wrap-anywhere @lg/team-access:w-auto @lg/team-access:min-w-28 @lg/team-access:flex-1 @lg/team-access:truncate",
+        )}
+      >
         {member.display_name || member.user_id}
       </span>
       {isOwner ? (
@@ -76,45 +87,40 @@ function MemberRow({
           {t("workspaces:teamAccess.roleOwner")}
         </Badge>
       ) : (
-        <Select
-          value={member.role}
-          disabled={!canManageMembers || busy}
-          onValueChange={(role) => onChangeRole(member.user_id, role as AssignableWorkspaceRole)}
-        >
-          <SelectTrigger
-            className="w-40 cursor-pointer"
-            aria-label={t("workspaces:teamAccess.roleLabel")}
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-2 @lg/team-access:w-auto @lg/team-access:flex-nowrap">
+          <Select
+            value={member.role}
+            disabled={!canManageMembers || busy}
+            onValueChange={(role) => onChangeRole(member.user_id, role as AssignableWorkspaceRole)}
           >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <RoleOptions />
-          </SelectContent>
-        </Select>
+            <SelectTrigger
+              className="min-w-28 grow basis-28 cursor-pointer @lg/team-access:w-40 @lg/team-access:flex-none"
+              aria-label={t("workspaces:teamAccess.roleLabel")}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <RoleOptions />
+            </SelectContent>
+          </Select>
+          {canManageMembers && (
+            <div className="ml-auto flex shrink-0 items-center gap-2">
+              <Button variant="ghost" disabled={busy} onClick={() => onMakeOwner(member.user_id)}>
+                {t("workspaces:teamAccess.makeOwner")}
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                disabled={busy}
+                aria-label={t("workspaces:teamAccess.removeMember")}
+                onClick={() => onRemove(member.user_id)}
+              >
+                <IconTrash className="size-4" aria-hidden />
+              </Button>
+            </div>
+          )}
+        </div>
       )}
-      {canManageMembers && !isOwner ? (
-        <>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="cursor-pointer"
-            disabled={busy}
-            onClick={() => onMakeOwner(member.user_id)}
-          >
-            {t("workspaces:teamAccess.makeOwner")}
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="cursor-pointer"
-            disabled={busy}
-            aria-label={t("workspaces:teamAccess.removeMember")}
-            onClick={() => onRemove(member.user_id)}
-          >
-            <IconTrash className="size-4" aria-hidden />
-          </Button>
-        </>
-      ) : null}
     </li>
   );
 }
@@ -131,11 +137,11 @@ function AddMemberRow({ users, busy, onAdd }: AddMemberRowProps) {
   const [role, setRole] = useState<AssignableWorkspaceRole>("collaborator");
 
   return (
-    <div className="flex flex-wrap items-end gap-2">
-      <div className="min-w-48 flex-1 space-y-1">
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2 @lg/team-access:grid-cols-[minmax(0,1fr)_10rem_auto]">
+      <div className="col-span-2 min-w-0 space-y-1 @lg/team-access:col-span-1">
         <Label htmlFor="add-member-user">{t("workspaces:teamAccess.addMemberLabel")}</Label>
         <Select value={userId} onValueChange={setUserId} disabled={busy || users.length === 0}>
-          <SelectTrigger id="add-member-user" className="cursor-pointer">
+          <SelectTrigger id="add-member-user" className="w-full cursor-pointer">
             <SelectValue placeholder={t("workspaces:teamAccess.addMemberPlaceholder")} />
           </SelectTrigger>
           <SelectContent>
@@ -147,14 +153,14 @@ function AddMemberRow({ users, busy, onAdd }: AddMemberRowProps) {
           </SelectContent>
         </Select>
       </div>
-      <div className="w-40 space-y-1">
+      <div className="min-w-0 space-y-1">
         <Label htmlFor="add-member-role">{t("workspaces:teamAccess.roleLabel")}</Label>
         <Select
           value={role}
           onValueChange={(next) => setRole(next as AssignableWorkspaceRole)}
           disabled={busy}
         >
-          <SelectTrigger id="add-member-role" className="cursor-pointer">
+          <SelectTrigger id="add-member-role" className="w-full cursor-pointer">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -170,7 +176,7 @@ function AddMemberRow({ users, busy, onAdd }: AddMemberRowProps) {
         {t("workspaces:teamAccess.addMember")}
       </Button>
       {users.length === 0 ? (
-        <p className="text-muted-foreground w-full text-sm">
+        <p className="text-muted-foreground col-span-full text-sm">
           {t("workspaces:teamAccess.noUsersToAdd")}
         </p>
       ) : null}
@@ -189,7 +195,7 @@ export function WorkspaceTeamAccessCard(props: WorkspaceTeamAccessCardProps) {
         <CardTitle>{t("workspaces:teamAccess.title")}</CardTitle>
         <CardDescription>{t("workspaces:teamAccess.description")}</CardDescription>
       </CardHeader>
-      <CardContent className="space-y-6">
+      <CardContent className="@container/team-access space-y-6">
         <div className="space-y-3">
           <div className="flex items-center gap-2">
             <IconUsers className="text-muted-foreground size-4" aria-hidden />
