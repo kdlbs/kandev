@@ -31,6 +31,7 @@ const (
 	recoveryActionFreshStart               = executor.RecoveryActionFreshStart
 	recoveryActionRuntimeRetry             = "runtime_retry"
 	recoveryActionContinueHistory          = "continue_from_history"
+	historyContinuationOutcome             = "context_continued"
 )
 
 // sessionTerminalErrText mirrors lifecycle.ErrSessionTerminal's message. It is
@@ -181,15 +182,17 @@ func (e *sessionRecoveryRequiredError) DispatchDeferred() string {
 }
 
 type continuationCheckpoint struct {
-	store         sessionContinuityStore
-	attemptID     string
-	snapshotID    string
-	submissionID  string
-	sessionID     string
-	incarnationID string
-	expectedGen   int64
-	workspace     string
-	nativeID      string
+	store               sessionContinuityStore
+	taskID              string
+	attemptID           string
+	snapshotID          string
+	submissionID        string
+	sessionID           string
+	incarnationID       string
+	expectedGen         int64
+	workspace           string
+	nativeID            string
+	predecessorNativeID string
 	// The candidate execution is deliberately tracked separately from the
 	// committed harness generation. A candidate must be torn down, and the
 	// pre-recovery session state restored, if the generation CAS loses after
@@ -1819,7 +1822,26 @@ func (s *Service) RecoverSessionWithOptions(
 	}
 	var checkpoint *continuationCheckpoint
 	var continuation executor.ContextContinuation
+	var continuationBlocks []*models.SessionRecoveryBlock
 	if action == recoveryActionContinueHistory {
+		if _, active := s.historyContinuationInFlight.LoadOrStore(sessionID, struct{}{}); active {
+			return nil, fmt.Errorf("%w: history continuation already in progress", ErrSessionRecoveryRequired)
+		}
+		defer s.historyContinuationInFlight.Delete(sessionID)
+		session, err = s.loadSessionForRecovery(ctx, taskID, sessionID, options.SettingsPolicy)
+		if err != nil {
+			return nil, err
+		}
+		if response, err := s.recoverCommittedHistoryContinuation(ctx, session); err != nil || response != nil {
+			return response, err
+		}
+		continuationBlocks, err = s.listHistoryContinuationBlocks(ctx, sessionID)
+		if err != nil {
+			return nil, err
+		}
+		if err := validateHistoryContinuationBlocks(continuationBlocks); err != nil {
+			return nil, err
+		}
 		continuation, err = s.buildContextContinuationPrompt(ctx, taskID, sessionID)
 		if err != nil {
 			return nil, fmt.Errorf("failed to build context continuation: %w", err)
@@ -1958,10 +1980,13 @@ func (s *Service) RecoverSessionWithOptions(
 		}
 		return resp, nil
 	}
+	if resp == nil || !resp.Success || resp.AgentExecutionID == "" {
+		return s.handleContinuationLaunchError(context.WithoutCancel(ctx), checkpoint, errors.New("history continuation has no replacement execution"))
+	}
 	checkpoint.candidateExecutionID = resp.AgentExecutionID
 	if err := s.commitContinuationGeneration(ctx, checkpoint); err != nil {
 		rollbackErr := s.rollbackContinuationCandidate(ctx, checkpoint)
-		settleErr := s.settleContinuationCheckpoint(ctx, checkpoint, models.ContinuitySnapshotUncertain)
+		settleErr := s.finishContinuationCheckpoint(context.WithoutCancel(ctx), checkpoint, models.ContinuitySnapshotUncertain)
 		if rollbackErr != nil {
 			err = errors.Join(err, rollbackErr)
 		}
@@ -1970,33 +1995,10 @@ func (s *Service) RecoverSessionWithOptions(
 		}
 		return nil, normalizeRecoverSessionError(err)
 	}
-	continuationRecoveryBlocks, err := s.listHistoryContinuationBlocks(context.WithoutCancel(ctx), sessionID)
-	if err != nil {
-		settleErr := s.settleContinuationCheckpoint(context.WithoutCancel(ctx), checkpoint, models.ContinuitySnapshotUncertain)
-		if settleErr != nil {
-			err = errors.Join(err, settleErr)
-		}
-		return nil, normalizeRecoverSessionError(err)
+	for _, block := range continuationBlocks {
+		block.ExpectedGeneration = checkpoint.expectedGen + 1
 	}
-	if _, err := s.promptTask(
-		context.WithoutCancel(ctx), taskID, sessionID, continuation.Prompt, "", false, nil, true, launchOriginManual,
-		promptTaskOptions{
-			recoveryAction:             action,
-			preservePromptContext:      true,
-			deliverySubmissionID:       checkpoint.submissionID,
-			expectedDeliveryGeneration: checkpoint.expectedGen + 1,
-		},
-	); err != nil {
-		settleErr := s.settleContinuationCheckpoint(ctx, checkpoint, models.ContinuitySnapshotUncertain)
-		if settleErr != nil {
-			err = errors.Join(err, settleErr)
-		}
-		return nil, normalizeRecoverSessionError(err)
-	}
-	if err := s.settleContinuationCheckpoint(ctx, checkpoint, models.ContinuitySnapshotConsumed); err != nil {
-		return nil, normalizeRecoverSessionError(err)
-	}
-	if err := s.resolveHistoryContinuationBlocks(ctx, sessionID, continuationRecoveryBlocks); err != nil {
+	if err := s.dispatchHistoryContinuation(ctx, checkpoint, continuation.Prompt, continuationBlocks); err != nil {
 		return nil, normalizeRecoverSessionError(err)
 	}
 	continuationSucceeded = true
@@ -2572,9 +2574,11 @@ func (s *Service) persistContinuationCheckpoint(
 		incarnationID = session.ID
 	}
 	var expectedGeneration int64
+	var predecessorNativeID string
 	current, err := store.GetCurrentHarnessSessionGeneration(ctx, session.ID, incarnationID)
 	if err == nil && current != nil {
 		expectedGeneration = current.Generation
+		predecessorNativeID = current.NativeSessionID
 	} else if err != nil && !errors.Is(err, models.ErrTaskSessionNotFound) {
 		return nil, fmt.Errorf("load current harness generation: %w", err)
 	}
@@ -2618,12 +2622,14 @@ func (s *Service) persistContinuationCheckpoint(
 	}
 	return &continuationCheckpoint{
 		store:                store,
+		taskID:               taskID,
 		attemptID:            attemptID,
 		snapshotID:           snapshotID,
 		submissionID:         submissionID,
 		sessionID:            session.ID,
 		incarnationID:        incarnationID,
 		expectedGen:          expectedGeneration,
+		predecessorNativeID:  predecessorNativeID,
 		workspace:            session.WorkspacePath,
 		previousState:        session.State,
 		previousErrorMessage: session.ErrorMessage,
@@ -2719,8 +2725,16 @@ func (s *Service) commitContinuationGeneration(ctx context.Context, checkpoint *
 	}
 	now := time.Now().UTC()
 	acpSessionID := s.currentACPSessionID(checkpoint.sessionID)
-	if acpSessionID == "" {
-		return errors.New("continuation candidate has no native session identity")
+	if acpSessionID == "" || acpSessionID == checkpoint.predecessorNativeID {
+		return errors.New("continuation candidate has no replacement native session identity")
+	}
+	running, err := s.repo.GetExecutorRunningBySessionID(ctx, checkpoint.sessionID)
+	if err != nil {
+		return err
+	}
+	if running == nil || running.TaskID != checkpoint.taskID || running.AgentExecutionID != checkpoint.candidateExecutionID ||
+		(running.ResumeToken != "" && running.ResumeToken != acpSessionID) {
+		return errors.New("continuation candidate execution changed")
 	}
 	committed, err := checkpoint.store.CommitHarnessSessionGeneration(ctx, &models.HarnessSessionGeneration{
 		SessionID:             checkpoint.sessionID,
@@ -2730,7 +2744,7 @@ func (s *Service) commitContinuationGeneration(ctx context.Context, checkpoint *
 		NativeSessionID:       acpSessionID,
 		OriginalWorkspace:     checkpoint.workspace,
 		CurrentWorkspace:      checkpoint.workspace,
-		CreationReason:        "context_continued",
+		CreationReason:        historyContinuationOutcome,
 		CreatedAt:             now,
 		CommittedAt:           now,
 	}, checkpoint.expectedGen)
@@ -2742,7 +2756,9 @@ func (s *Service) commitContinuationGeneration(ctx context.Context, checkpoint *
 			ctx, checkpoint.sessionID, checkpoint.incarnationID,
 		)
 		if currentErr == nil && current != nil &&
-			current.Generation == checkpoint.expectedGen+1 && current.NativeSessionID == acpSessionID {
+			current.Generation == checkpoint.expectedGen+1 && current.NativeSessionID == acpSessionID &&
+			current.PredecessorGeneration == checkpoint.expectedGen &&
+			(checkpoint.expectedGen == 0 || current.CreationReason == historyContinuationOutcome) {
 			committed = true
 		}
 	}
@@ -2768,8 +2784,8 @@ func (s *Service) finishContinuationCheckpoint(ctx context.Context, checkpoint *
 	attemptOutcome := "blocked"
 	metricOutcome := "blocked"
 	if status == models.ContinuitySnapshotConsumed {
-		attemptOutcome = "context_continued"
-		metricOutcome = "context_continued"
+		attemptOutcome = historyContinuationOutcome
+		metricOutcome = historyContinuationOutcome
 	}
 	if err := checkpoint.store.CompleteRestoreAttempt(ctx, checkpoint.attemptID, attemptOutcome, now); err != nil {
 		resultErr = errors.Join(resultErr, fmt.Errorf("settle restore attempt: %w", err))
@@ -2778,26 +2794,6 @@ func (s *Service) finishContinuationCheckpoint(ctx context.Context, checkpoint *
 		agentruntime.RecordRestoreAttempt(metricOutcome, "native_state_missing", "")
 	}
 	return resultErr
-}
-
-// settleContinuationCheckpoint never reports a consumed snapshot after a
-// persistence failure. If the success settlement is ambiguous, the
-// conservative outcome is uncertain, which keeps the recovery block closed
-// and prevents a retry from replaying the same context automatically.
-func (s *Service) settleContinuationCheckpoint(
-	ctx context.Context,
-	checkpoint *continuationCheckpoint,
-	status string,
-) error {
-	err := s.finishContinuationCheckpoint(ctx, checkpoint, status)
-	if err == nil || status != models.ContinuitySnapshotConsumed {
-		return err
-	}
-	uncertainErr := s.finishContinuationCheckpoint(ctx, checkpoint, models.ContinuitySnapshotUncertain)
-	if uncertainErr != nil {
-		return errors.Join(err, uncertainErr)
-	}
-	return err
 }
 
 // normalizeRecoverSessionError maps a missing-profile resume failure to a

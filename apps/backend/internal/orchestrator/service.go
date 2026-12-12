@@ -1525,6 +1525,9 @@ type Service struct {
 	// Entries are not deleted: deleting a lock can let a new caller create a
 	// second mutex while an existing waiter still owns the old one.
 	sessionLifecycleLocks sync.Map // map[sessionID]*sync.Mutex
+
+	// historyContinuationInFlight also covers the generation commit after the launch lock releases.
+	historyContinuationInFlight sync.Map
 	// turnCompletionLocks serializes processOnTurnCompleteViaEngineWithCause
 	// per session. Several independent event sources (normal agent turn
 	// completion, agent-exit, step_complete_kandev's out-of-band signal,
