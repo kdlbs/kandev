@@ -52,6 +52,7 @@ type TooltipProps = {
   workspaceId: string | null;
   workspaceName: string;
   children: ReactElement;
+  onEscape?: () => void;
 };
 
 /**
@@ -63,6 +64,7 @@ export function WorkspaceRunningTaskCountTooltip({
   workspaceId,
   workspaceName,
   children,
+  onEscape,
 }: TooltipProps) {
   const description = useWorkspaceRunningTaskCountDescription(workspaceId, workspaceName);
   if (!workspaceId) return children;
@@ -70,7 +72,16 @@ export function WorkspaceRunningTaskCountTooltip({
     <TooltipProvider>
       <Tooltip>
         <TooltipTrigger asChild>{children}</TooltipTrigger>
-        <TooltipContent>{description}</TooltipContent>
+        <TooltipContent
+          onEscapeKeyDown={(event) => {
+            // The tooltip's dismissable layer sits above the menu layer. Close
+            // the owning menu directly so one Escape dismisses both.
+            event.preventDefault();
+            onEscape?.();
+          }}
+        >
+          {description}
+        </TooltipContent>
       </Tooltip>
     </TooltipProvider>
   );

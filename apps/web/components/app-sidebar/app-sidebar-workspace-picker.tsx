@@ -211,6 +211,7 @@ export function AppSidebarWorkspacePicker({
           officeEnabled={officeEnabled}
           onWorkspaceSelect={handleSelect}
           onNavigate={handleNavigate}
+          onRequestClose={() => setOpen(false)}
         />
       </DropdownMenuContent>
     </DropdownMenu>

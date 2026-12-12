@@ -96,6 +96,8 @@ export type WorkspacePickerContentProps = {
   officeEnabled: boolean;
   onWorkspaceSelect: (workspace: WorkspaceItem) => void;
   onNavigate: (href: string) => void;
+  /** Closes the owning menu when a nested tooltip dismisses on Escape. */
+  onRequestClose?: () => void;
 };
 
 /**
@@ -118,6 +120,7 @@ export function WorkspacePickerContent({
   officeEnabled,
   onWorkspaceSelect,
   onNavigate,
+  onRequestClose,
 }: WorkspacePickerContentProps) {
   useWorkspacePickerSurfacePresence();
   return (
@@ -127,6 +130,7 @@ export function WorkspacePickerContent({
         activeId={activeId}
         itemTestIdPrefix={itemTestIdPrefix}
         onWorkspaceSelect={onWorkspaceSelect}
+        onRequestClose={onRequestClose}
       />
       <DropdownMenuSeparator />
       <WorkspaceCreateItems officeEnabled={officeEnabled} onNavigate={onNavigate} />
@@ -139,9 +143,10 @@ function WorkspaceList({
   activeId,
   itemTestIdPrefix,
   onWorkspaceSelect,
+  onRequestClose,
 }: Pick<
   WorkspacePickerContentProps,
-  "workspaces" | "activeId" | "itemTestIdPrefix" | "onWorkspaceSelect"
+  "workspaces" | "activeId" | "itemTestIdPrefix" | "onWorkspaceSelect" | "onRequestClose"
 >) {
   const { t } = useTranslation();
   if (workspaces.length === 0) {
@@ -151,7 +156,12 @@ function WorkspaceList({
   return workspaces.map((ws) => {
     const type = workspaceType(ws);
     return (
-      <WorkspaceRunningTaskCountTooltip key={ws.id} workspaceId={ws.id} workspaceName={ws.name}>
+      <WorkspaceRunningTaskCountTooltip
+        key={ws.id}
+        workspaceId={ws.id}
+        workspaceName={ws.name}
+        onEscape={onRequestClose}
+      >
         <DropdownMenuItem
           data-testid={`${itemTestIdPrefix}-${ws.id}`}
           onSelect={() => onWorkspaceSelect(ws)}
