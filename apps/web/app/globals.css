@@ -2299,6 +2299,25 @@ html[data-rendering-engine="webkit"] .quick-chat-dialog[data-state="closed"] {
   animation: app-sidebar-fade-in 200ms ease-out;
 }
 
+/* Tasks heading running count: only the decorative halo moves. The 6px core
+ * dot stays stationary, and the halo expands inside the old activity-icon slot. */
+@keyframes workspace-running-task-count-halo {
+  0% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(2.2);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-running-task-count-halo {
+    animation: workspace-running-task-count-halo 2s ease-out infinite;
+  }
+}
+
 /* AppSidebar section expand/collapse — a quick height animation that pushes
  * sibling sections, replacing the old opacity fade. Driven by the Radix
  * Collapsible `data-state` + content-height CSS var. */

@@ -172,7 +172,13 @@ test.describe("Workspace picker shortcut (global)", () => {
         }
       });
 
+      const initialCounts = testPage.waitForResponse(
+        (response) =>
+          response.request().method() === "GET" &&
+          response.url().includes("/api/v1/workspaces/running-task-counts"),
+      );
       await testPage.goto("/");
+      await initialCounts;
       const trigger = testPage.getByTestId("sidebar-workspace-trigger");
       await expect(trigger).toBeVisible({ timeout: 10_000 });
 
@@ -181,7 +187,7 @@ test.describe("Workspace picker shortcut (global)", () => {
       const defaultBadge = testPage.getByTestId(
         `workspace-running-task-count-${seedData.workspaceId}`,
       );
-      await expect(tasksBadge).toHaveText("0");
+      await expect(tasksBadge).toHaveCount(0);
       await expect(trigger.getByTestId("workspace-running-task-count")).toHaveCount(0);
 
       await trigger.click();
@@ -198,6 +204,23 @@ test.describe("Workspace picker shortcut (global)", () => {
         timeout: 10_000,
       });
       await expect(tasksBadge).toHaveText("1");
+      const dot = tasksBadge.getByTestId("tasks-running-task-count-dot");
+      const dotBox = await dot.boundingBox();
+      expect(dotBox?.width).toBeCloseTo(6, 0);
+      expect(dotBox?.height).toBeCloseTo(6, 0);
+      const halo = tasksBadge.getByTestId("tasks-running-task-count-halo");
+      await expect(halo).toBeAttached();
+      expect(await halo.evaluate((element) => getComputedStyle(element).animationName)).toBe(
+        "workspace-running-task-count-halo",
+      );
+      expect(await halo.evaluate((element) => getComputedStyle(element).animationDuration)).toBe(
+        "2s",
+      );
+      await testPage.emulateMedia({ reducedMotion: "reduce" });
+      await expect
+        .poll(() => halo.evaluate((element) => getComputedStyle(element).animationName))
+        .toBe("none");
+      await testPage.emulateMedia({ reducedMotion: "no-preference" });
       await testPage.getByRole("button", { name: "Tasks", exact: true }).hover();
       await expect(testPage.getByRole("tooltip")).toContainText(
         "1 running task in Running Counts Second",
@@ -220,7 +243,7 @@ test.describe("Workspace picker shortcut (global)", () => {
         sessionId: session.session_id,
       });
       await countRefreshed;
-      await expect(tasksBadge).toHaveText("0");
+      await expect(tasksBadge).toHaveCount(0);
 
       await pressWorkspacePickerShortcut(testPage);
       await expect(trigger).toHaveAttribute("data-state", "open");

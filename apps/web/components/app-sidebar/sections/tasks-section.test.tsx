@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { TooltipProvider } from "@kandev/ui/tooltip";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,7 +16,7 @@ const state = {
   workspaceRunningTaskCounts: {
     byWorkspaceId: {
       "ws-1": { status: "ready" as const, runningTasks: 1 },
-    },
+    } as Record<string, { status: "ready" | "unavailable"; runningTasks: number | null }>,
   },
   kanban: { workflowId: "wf-1" as string | null },
   sidebarViews: {
@@ -65,6 +65,10 @@ describe("TasksSection", () => {
   beforeEach(() => {
     state.appSidebar.sectionExpanded.tasks = true;
     state.workspaces.activeId = "ws-1";
+    state.workspaceRunningTaskCounts.byWorkspaceId["ws-1"] = {
+      status: "ready",
+      runningTasks: 1,
+    };
     state.kanban.workflowId = "wf-1";
     state.sidebarViews.views = [{ id: "all", name: "All tasks", filters: [] }];
     state.sidebarViews.activeViewId = "all";
@@ -87,12 +91,45 @@ describe("TasksSection", () => {
   });
 
   it("shows the selected workspace running count beside the Tasks heading", () => {
-    renderSection();
+    state.workspaceRunningTaskCounts.byWorkspaceId["ws-1"] = { status: "ready", runningTasks: 12 };
+    const { container } = renderSection();
 
     const badge = screen.getByTestId("tasks-running-task-count");
     const headerButton = screen.getByRole("button", { name: "Tasks" });
     expect(headerButton.contains(badge)).toBe(true);
-    expect(badge.textContent).toContain("1");
+    expect(badge.textContent).toBe("12");
+    expect(screen.getByTestId("tasks-running-task-count-dot")).not.toBeNull();
+    expect(container.querySelector(".tabler-icon-activity")).toBeNull();
+  });
+
+  it("hides the Tasks heading badge when the selected workspace has no running tasks", () => {
+    state.workspaceRunningTaskCounts.byWorkspaceId["ws-1"] = { status: "ready", runningTasks: 0 };
+    renderSection();
+
+    expect(screen.queryByTestId("tasks-running-task-count")).toBeNull();
+  });
+
+  it("shows a stationary placeholder for an unknown Tasks heading count", () => {
+    state.workspaceRunningTaskCounts.byWorkspaceId["ws-1"] = {
+      status: "unavailable",
+      runningTasks: null,
+    };
+    renderSection();
+
+    const badge = screen.getByTestId("tasks-running-task-count");
+    expect(badge.textContent).toBe("\u2013");
+    expect(screen.queryByTestId("tasks-running-task-count-dot")).toBeNull();
+  });
+
+  it("describes the Tasks heading running count on its owning control", async () => {
+    renderSection();
+
+    const headerButton = screen.getByRole("button", { name: "Tasks" });
+    fireEvent.focus(headerButton);
+
+    const tooltip = await screen.findByRole("tooltip");
+    expect(tooltip.textContent).toBe("1 running task in Default");
+    expect(headerButton.getAttribute("aria-describedby")).toBe(tooltip.id);
   });
 
   it("keeps the picker name stable and announces a pending selection", () => {
