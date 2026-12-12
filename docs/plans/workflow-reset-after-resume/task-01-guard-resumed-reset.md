@@ -121,6 +121,7 @@ captured pre-reset token and independent generation identity.
 | Replacement or concurrent writer | 001.3, 002.4 | Repository cases refuse an unverified token, a different task or incarnation, a rotated execution, a newer generation, and an incomplete restore. Reset cases advance the generation or rotate the execution during the provider call. A verified B-to-A return stays token-only; a competing token or pending restore refuses and keeps admission blocked. Legacy resets accept only a generation already aligned with the live execution under the same locked guards. |
 | Partial failure and refusal | 002.4, 002.9 | `TestWorkflowContextResetAfterResumeReconcilesPartialProviderFailure`, `TestWorkflowContextResetRefusedRebindFailsReset`, and `TestProcessOnEnter_ResetFailurePersistsNotice` pass. |
 | Entry points | 002.3 | Move overrides and configured resets share `processOnEnter`; no client contract or worker scheduling changed. |
+| E2E readiness | 002.3 | The coordinator queue spec waits for both PR aggregate states in task summaries. The mobile navigation spec closes the drawer through its close control and waits for hidden. Both focused specs pass with `--repeat-each=3`. |
 
 Commands:
 

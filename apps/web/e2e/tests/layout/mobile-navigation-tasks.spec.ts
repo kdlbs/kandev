@@ -36,7 +36,8 @@ test("shared navigation embeds the complete collapsible task sidebar", async ({
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await expect(menu.getByText("Embedded navigation task", { exact: true })).toBeHidden();
   await expect(menu.getByRole("link", { name: "Settings", exact: true })).toBeVisible();
-  await testPage.keyboard.press("Escape");
+  await menu.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(menu).toBeHidden();
   await testPage.getByTestId("app-nav-trigger").tap();
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await toggle.tap();
