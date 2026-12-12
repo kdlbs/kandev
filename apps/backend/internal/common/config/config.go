@@ -661,6 +661,11 @@ type FeaturesConfig struct {
 	// session records its verdict. A successor launched in the same session
 	// keeps the run instead. Off in every embedded profile.
 	OfficeAgentErrorSessionVerdict bool `mapstructure:"office_agent_error_session_verdict" json:"officeAgentErrorSessionVerdict"`
+
+	// ReviewWriterExclusion makes a workflow-step code review skip a reviewer
+	// whose profile, or agent and model, wrote the changes. Off in every
+	// embedded profile and restart-required.
+	ReviewWriterExclusion bool `mapstructure:"review_writer_exclusion" json:"reviewWriterExclusion"`
 }
 
 // LoggingConfig holds logging configuration.

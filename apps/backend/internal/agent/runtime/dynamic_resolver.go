@@ -207,6 +207,9 @@ func (r *ProfileExecutionResolver) ResolveExecutionDetails(ctx context.Context, 
 		return ProfileExecution{}, fmt.Errorf("resolve profile family %s: %w", profileID, err)
 	}
 	if agent.Name != agents.DynamicAgentID {
+		if !executionCandidateAllowed(ctx, profile, agent.Name) {
+			return ProfileExecution{}, ErrExecutionCandidateExcluded
+		}
 		return ProfileExecution{LogicalProfileID: profileID, ExecutionProfileID: profile.ID, AgentName: agent.Name, Profile: profile}, nil
 	}
 	if !r.enabled.Load() {
@@ -990,6 +993,9 @@ func (r *ProfileExecutionResolver) loadDynamicProfile(ctx context.Context, profi
 		}
 		r.populateKeywordCandidate(ctx, sessionID, concrete, &candidate)
 		profile.Candidates = append(profile.Candidates, candidate)
+	}
+	if err := r.filterExecutionCandidates(ctx, &profile); err != nil {
+		return dynamic.Profile{}, err
 	}
 	// Only enabled candidates in a pace-ranked tier read usage, so order and
 	// round-robin tiers never make the usage refresher poll their candidates.
