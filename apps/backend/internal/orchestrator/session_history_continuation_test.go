@@ -339,6 +339,48 @@ func TestRecoverSession_HistoryContinuationPartialReplacement(t *testing.T) {
 	})
 }
 
+type failOnceHistorySnapshotStore struct {
+	*sqliterepo.Repository
+	fail bool
+}
+
+func (s *failOnceHistorySnapshotStore) CompleteContinuationSnapshot(ctx context.Context, id, status string, at time.Time) error {
+	if s.fail && status == models.ContinuitySnapshotConsumed {
+		s.fail = false
+		return errors.New("snapshot store unavailable")
+	}
+	return s.Repository.CompleteContinuationSnapshot(ctx, id, status, at)
+}
+
+func TestRecoverSession_HistoryContinuationSnapshotSettlementRetry(t *testing.T) {
+	f := newHistoryRecoveryFixture(t)
+	svc := f.service()
+	svc.repo = &failOnceHistorySnapshotStore{Repository: f.repo, fail: true}
+
+	_, err := recoverHistory(t, svc)
+	require.ErrorContains(t, err, "snapshot store unavailable")
+	f.assertBlock(t, models.RecoveryBlockOpen)
+	ctx := t.Context()
+	generation, err := f.repo.GetCurrentHarnessSessionGeneration(ctx, historySession, f.session.QueueIncarnationID)
+	require.NoError(t, err)
+	snapshot, err := f.repo.FindHistoryContinuationSnapshot(ctx, generation)
+	require.NoError(t, err)
+	require.NotNil(t, snapshot)
+	require.Equal(t, models.ContinuitySnapshotPrepared, snapshot.Status)
+	row, err := f.repo.GetAgentDeliverySubmissionMetadata(ctx, snapshot.SubmissionID)
+	require.NoError(t, err)
+	f.manager.peer = &journal.Submission{
+		ID: row.ID, SessionID: row.SessionID, IncarnationID: row.IncarnationID,
+		HarnessGeneration: 2, Hash: row.PayloadHash, StreamID: "replacement-stream", State: journal.SubmissionAccepted,
+	}
+
+	_, err = recoverHistory(t, f.service())
+	require.NoError(t, err)
+	f.assertBlock(t, models.RecoveryBlockResolved)
+	require.Equal(t, 1, f.manager.launches)
+	require.Len(t, f.manager.capturedPrompts, 1)
+}
+
 func TestRecoverSession_HistoryContinuationFinalizesOnRetry(t *testing.T) {
 	f := newHistoryRecoveryFixture(t)
 	svc := f.service()

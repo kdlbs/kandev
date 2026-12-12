@@ -1526,7 +1526,8 @@ type Service struct {
 	// second mutex while an existing waiter still owns the old one.
 	sessionLifecycleLocks sync.Map // map[sessionID]*sync.Mutex
 
-	// historyContinuationInFlight also covers the generation commit after the launch lock releases.
+	// This local guard spans launch and dispatch. The generation CAS and
+	// durable delivery records arbitrate ownership across processes.
 	historyContinuationInFlight sync.Map
 	// turnCompletionLocks serializes processOnTurnCompleteViaEngineWithCause
 	// per session. Several independent event sources (normal agent turn

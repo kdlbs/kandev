@@ -101,6 +101,7 @@ func (s *Service) recoverHistoryContinuationSnapshot(
 		return nil, err
 	}
 	if checkpoint.candidateExecutionID == "" {
+		// Settlement is durable even if the replacement runtime has exited.
 		checkpoint.candidateExecutionID, _ = s.agentManager.GetExecutionIDForSession(ctx, session.ID)
 	}
 	return &LaunchSessionResponse{
