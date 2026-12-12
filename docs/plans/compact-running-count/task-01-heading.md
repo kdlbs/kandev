@@ -57,6 +57,8 @@ The o represents an amber dot centered on the digits. Spacing and case are illus
 (cd apps/web && pnpm exec vitest run components/app-sidebar/sections/tasks-section.test.tsx components/app-sidebar/app-sidebar-workspace-picker.test.tsx)
 (cd apps/web && pnpm e2e:run --host --project chromium tests/layout/workspace-picker-shortcut.spec.ts)
 (cd apps/web && pnpm e2e:run --host --project mobile-chrome tests/layout/mobile-workspace-running-counts.spec.ts)
+python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.py --all
 git diff --check
 ```
 
@@ -119,9 +121,13 @@ pnpm run typecheck
 pnpm run build
 pnpm e2e:run --host --project chromium tests/layout/workspace-picker-shortcut.spec.ts
 pnpm e2e:run --host --no-build --project mobile-chrome tests/layout/mobile-workspace-running-counts.spec.ts
+(cd ../.. && python3 scripts/list-docs.py validate)
+(cd ../.. && python3 scripts/lint-spec-files.py --all)
 ```
 
-All pass. The full `pnpm test` suite also passes (3,679 files, 33,866 tests, 4
-skipped). Rendered captures for 6 and 12 show matching vertical centers with no
-optical offset in Figtree; the 1px preview offset was not carried into the
-implementation because the app font already aligns.
+All pass. The docs gates validated 497 decisions and 2,272 specifications, and
+reported every specification file passed. The full `pnpm test` suite also
+passes (3,679 files, 33,866 tests, 4 skipped). Rendered captures for 6 and 12
+show matching vertical centers with no optical offset in Figtree; the 1px
+preview offset was not carried into the implementation because the app font
+already aligns.
