@@ -707,26 +707,30 @@ func (m *Manager) resolveBaseRefWithFallback(ctx context.Context, req *CreateReq
 			baseRef = baselineRef
 		case req.RemoteSyncHandled:
 			baseRef, warning, detail, resolvedFallback, err = m.resolveRefreshedBaseRefWithFallback(
-				ctx, req.RepositoryPath, req.BaseBranch, fallbackCandidate,
+				ctx, req.RepositoryPath, req.BaseBranch, fallbackCandidate, req.PRNumber > 0,
 			)
 		case req.PullBeforeWorktree:
 			if req.PRNumber > 0 {
-				baseRef, resolvedFallback, err = m.pullBaseBranchWithFallback(
+				var out baseSyncOutcome
+				out, err = m.pullPRBaseBranchWithFallback(
 					ctx, req.RepositoryPath, req.BaseBranch, fallbackCandidate, req.OnSyncProgress,
 				)
+				baseRef, warning, detail, resolvedFallback = out.ref, out.warning, out.detail, out.fallback
 			} else {
 				baseRef, err = m.pullBaseBranch(ctx, req.RepositoryPath, req.BaseBranch, req.OnSyncProgress)
 			}
 		}
 	case req.RemoteSyncHandled:
 		baseRef, warning, detail, resolvedFallback, err = m.resolveRefreshedBaseRefWithFallback(
-			ctx, req.RepositoryPath, req.BaseBranch, fallbackCandidate,
+			ctx, req.RepositoryPath, req.BaseBranch, fallbackCandidate, req.PRNumber > 0,
 		)
 	case req.PullBeforeWorktree:
 		if req.PRNumber > 0 {
-			baseRef, resolvedFallback, err = m.pullBaseBranchWithFallback(
+			var out baseSyncOutcome
+			out, err = m.pullPRBaseBranchWithFallback(
 				ctx, req.RepositoryPath, req.BaseBranch, fallbackCandidate, req.OnSyncProgress,
 			)
+			baseRef, warning, detail, resolvedFallback = out.ref, out.warning, out.detail, out.fallback
 		} else {
 			baseRef, err = m.pullBaseBranch(ctx, req.RepositoryPath, req.BaseBranch, req.OnSyncProgress)
 		}
@@ -743,7 +747,7 @@ func (m *Manager) resolveBaseRefWithFallback(ctx context.Context, req *CreateReq
 		}
 	}
 	if resolvedFallback != "" {
-		return m.finishMissingRemoteBaseFallback(req, resolvedFallback, baseRef)
+		return m.finishMissingRemoteBaseFallback(req, resolvedFallback, baseRef, warning, detail)
 	}
 
 	baseExists, baseErr := m.branchExists(ctx, req.RepositoryPath, baseRef)
@@ -851,7 +855,7 @@ func (m *Manager) materializeQualifiedPRHead(ctx context.Context, req CreateRequ
 
 func (m *Manager) resolveFallbackRef(ctx context.Context, req *CreateRequest, fallback string, requiredRefresh bool) (string, error) {
 	if req.RemoteSyncHandled {
-		resolved, _, _, _, err := m.resolveRefreshedBaseRefWithFallback(ctx, req.RepositoryPath, fallback, "")
+		resolved, _, _, _, err := m.resolveRefreshedBaseRefWithFallback(ctx, req.RepositoryPath, fallback, "", req.PRNumber > 0)
 		return resolved, err
 	}
 	if req.PullBeforeWorktree {
@@ -883,7 +887,7 @@ func (m *Manager) finishBaseFallback(req *CreateRequest, baseRef, fallback, reso
 }
 
 func (m *Manager) finishMissingRemoteBaseFallback(
-	req *CreateRequest, fallback, resolvedFallback string,
+	req *CreateRequest, fallback, resolvedFallback, priorWarning, priorDetail string,
 ) (string, string, string, error) {
 	m.logger.Warn("requested base branch no longer exists on origin, falling back",
 		zap.String("repository_path", req.RepositoryPath),
@@ -891,6 +895,12 @@ func (m *Manager) finishMissingRemoteBaseFallback(
 		zap.String("fallback_branch", fallback))
 	warning := fmt.Sprintf("Base branch %q no longer exists on origin; using %q instead.", req.BaseBranch, fallback)
 	detail := fmt.Sprintf("Required refresh could not find remote ref %q; fallback branch %q refreshed successfully", req.BaseBranch, fallback)
+	if priorWarning != "" {
+		warning += " " + priorWarning
+	}
+	if priorDetail != "" {
+		detail += "; " + priorDetail
+	}
 	req.BaseBranch = fallback
 	return resolvedFallback, warning, detail, nil
 }
