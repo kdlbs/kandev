@@ -139,6 +139,23 @@ describe("useWorkspaceRunningTaskCountsController refresh scheduling", () => {
     expect(result.current.getState().workspaceRunningTaskCounts.retryPending).toBe(false);
   });
 
+  it("aborts a stalled count request on unmount", async () => {
+    let signal: AbortSignal | undefined;
+    getWorkspaceRunningTaskCountsMock.mockImplementationOnce(
+      (options: { init?: { signal?: AbortSignal } }) => {
+        signal = options.init?.signal;
+        return new Promise(() => undefined);
+      },
+    );
+    const { unmount } = renderController();
+    await waitFor(() => expect(getWorkspaceRunningTaskCountsMock).toHaveBeenCalledTimes(1));
+    expect(signal?.aborted).toBe(false);
+
+    unmount();
+
+    expect(signal?.aborted).toBe(true);
+  });
+
   it("marks the selected row unavailable after a failed read that raced a background change", async () => {
     const { result } = renderController();
     await waitFor(() => expect(getWorkspaceRunningTaskCountsMock).toHaveBeenCalledTimes(1));

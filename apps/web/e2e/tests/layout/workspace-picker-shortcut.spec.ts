@@ -1,10 +1,8 @@
 import { test, expect } from "../../fixtures/test-base";
 import type { WebSocketRoute } from "@playwright/test";
-import type { Page } from "@playwright/test";
+import type { Page, Response } from "@playwright/test";
 import type { ApiClient } from "../../helpers/api-client";
 import type { Workspace } from "../../../lib/types/http";
-import type { StoreApi } from "zustand";
-import type { AppState } from "../../../lib/state/store";
 
 // WORKSPACE_PICKER (Cmd/Ctrl+E by default) opens the sidebar-header
 // workspace switcher with focus already inside the menu, so a workspace can be
@@ -159,9 +157,19 @@ test.describe("Workspace picker shortcut (global)", () => {
         sessionId: "workspace-running-counts-second",
       });
       let socket: WebSocketRoute | undefined;
+      let connectionCount = 0;
+      const heldReplacementMessages: unknown[] = [];
       await testPage.routeWebSocket(/\/ws(?:\?.*)?$/, (route) => {
         socket = route;
-        route.connectToServer();
+        connectionCount += 1;
+        const server = route.connectToServer();
+        if (connectionCount > 1) {
+          // Hold the replacement stream so a replayed summary cannot be the
+          // reason the badge updates; only the reconnect read can prove it.
+          server.onMessage((message) => {
+            heldReplacementMessages.push(message);
+          });
+        }
       });
 
       await testPage.goto("/");
@@ -221,26 +229,28 @@ test.describe("Workspace picker shortcut (global)", () => {
       await testPage.keyboard.press("Escape");
       await expect(trigger).toHaveAttribute("data-state", "closed");
 
-      // A change missed while the socket was down is reconciled on reconnect.
+      // A change persisted while the socket is down must be recovered by the
+      // reconnect read. Hold the replacement stream so no replayed summary can
+      // make the badge pass for the wrong reason.
       await socket!.close({ code: 1012, reason: "Workspace count reconnect regression" });
       await apiClient.seedTaskSession(task.task_id, {
         state: "RUNNING",
         sessionId: session.session_id,
       });
-      await expect
-        .poll(
-          () =>
-            testPage.evaluate(
-              () =>
-                (
-                  window as Window & {
-                    __KANDEV_E2E_STORE__: StoreApi<AppState>;
-                  }
-                ).__KANDEV_E2E_STORE__.getState().connection.status,
-            ),
-          { timeout: 15_000 },
-        )
-        .toBe("connected");
+      const reconnectResponse = new Promise<void>((resolve) => {
+        const onResponse = (response: Response) => {
+          if (
+            response.request().method() === "GET" &&
+            response.url().includes("/api/v1/workspaces/running-task-counts")
+          ) {
+            testPage.off("response", onResponse);
+            resolve();
+          }
+        };
+        testPage.on("response", onResponse);
+      });
+      await expect.poll(() => connectionCount > 1, { timeout: 15_000 }).toBe(true);
+      await reconnectResponse;
       await expect(tasksBadge).toHaveText("1");
     });
   });

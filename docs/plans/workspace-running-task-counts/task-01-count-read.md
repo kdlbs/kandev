@@ -1,3 +1,20 @@
+---
+id: "01-count-read"
+title: "Read running counts for accessible workspaces"
+status: "done"
+wave: 1
+depends_on: []
+plan: "plan.md"
+requirements:
+  - REQ-TASKS-WORKSPACE-RUNNING-COUNTS-001
+acceptance_criteria:
+  - AC-TASKS-WORKSPACE-RUNNING-COUNTS-001.1
+  - AC-TASKS-WORKSPACE-RUNNING-COUNTS-001.2
+  - AC-TASKS-WORKSPACE-RUNNING-COUNTS-001.4
+system_design:
+  - ../../specs/tasks/system-design/workspace-overview-counts.md
+---
+
 # Read running counts for accessible workspaces
 
 Status: done. Dependencies: none. [Requirements](../../specs/tasks/requirements/workspace-overview-counts.md) and [system design](../../specs/tasks/system-design/workspace-overview-counts.md). Covers AC-TASKS-WORKSPACE-RUNNING-COUNTS-001.1, .2 and .4.

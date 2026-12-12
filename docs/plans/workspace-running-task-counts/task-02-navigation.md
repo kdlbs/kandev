@@ -1,3 +1,22 @@
+---
+id: "02-navigation"
+title: "Show live counts in desktop and phone navigation"
+status: "done"
+wave: 2
+depends_on:
+  - "01-count-read"
+plan: "plan.md"
+requirements:
+  - REQ-TASKS-WORKSPACE-RUNNING-COUNTS-001
+acceptance_criteria:
+  - AC-TASKS-WORKSPACE-RUNNING-COUNTS-001.1
+  - AC-TASKS-WORKSPACE-RUNNING-COUNTS-001.2
+  - AC-TASKS-WORKSPACE-RUNNING-COUNTS-001.3
+  - AC-TASKS-WORKSPACE-RUNNING-COUNTS-001.4
+system_design:
+  - ../../specs/tasks/system-design/workspace-overview-counts.md
+---
+
 # Show live counts in desktop and phone navigation
 
 Status: done. Depends on [the count read](task-01-count-read.md). [Requirements](../../specs/tasks/requirements/workspace-overview-counts.md) and [system design](../../specs/tasks/system-design/workspace-overview-counts.md). Covers AC-TASKS-WORKSPACE-RUNNING-COUNTS-001.1 through .4.

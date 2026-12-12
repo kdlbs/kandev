@@ -1,3 +1,12 @@
+---
+created: 2026-12-11
+status: done
+requirements:
+  - REQ-TASKS-WORKSPACE-RUNNING-COUNTS-001
+system_design:
+  - ../../specs/tasks/system-design/workspace-overview-counts.md
+---
+
 # Running tasks in workspace navigation
 
 Status: done. [Issue 5825](https://github.com/kdlbs/kandev/issues/5825). [Requirements](../../specs/tasks/requirements/workspace-overview-counts.md) and [system design](../../specs/tasks/system-design/workspace-overview-counts.md).

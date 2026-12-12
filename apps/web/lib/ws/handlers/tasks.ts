@@ -28,6 +28,7 @@ import {
   removedTaskRedirectHref,
 } from "@/lib/ws/handlers/task-lifecycle-side-effects";
 import {
+  forgetTaskRunningFlag,
   removeArchivedTaskFromCache,
   taskRunningFlagChanged,
   updateTaskStatusSummaryInBothKanbans,
@@ -413,6 +414,7 @@ type TaskDeletedMessage = Parameters<NonNullable<WsHandlers["task.deleted"]>>[0]
 function handleTaskDeleted(store: StoreApi<AppState>, message: TaskDeletedMessage): void {
   const deletedId = message.payload.task_id;
   retireTaskMembership(store, deletedId);
+  forgetTaskRunningFlag(store, deletedId);
   const currentState = store.getState();
   currentState.cancelWorkflowSessionFocus?.({ taskId: deletedId });
   removeRecentTask(deletedId);
@@ -557,12 +559,12 @@ export function registerTasksHandlers(store: StoreApi<AppState>): WsHandlers {
       // source-only task.deleted marker. Invalidate both sides before
       // admission can turn the event into a deferred canonical read.
       invalidateTaskTransferCounts(store, message.payload);
-      if (!admitTaskEvent(store, message.payload, applyCanonicalTask)) return;
       const archiveChanged = taskArchiveChangesRunningCounts(store.getState(), message.payload);
-      handleTaskUpdated(store, message);
       if (archiveChanged && taskCountsVisible(message.payload)) {
         invalidateRunningTaskCounts(store, message.payload.workspace_id);
       }
+      if (!admitTaskEvent(store, message.payload, applyCanonicalTask)) return;
+      handleTaskUpdated(store, message);
     },
     "task.deleted": (message) => {
       // A transfer moves the task, it does not delete it: only workspace
@@ -585,7 +587,7 @@ export function registerTasksHandlers(store: StoreApi<AppState>): WsHandlers {
       handleTaskUpsert("task.state_changed", store, message);
     },
     "task.status_summary.updated": (message) => {
-      const runningChanged = taskRunningFlagChanged(store.getState(), message);
+      const runningChanged = taskRunningFlagChanged(store, message);
       store.setState((state) =>
         updateTaskStatusSummaryInBothKanbans(
           applyTaskOverviewPatch(

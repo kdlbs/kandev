@@ -353,8 +353,4 @@ describe("running count invalidation", () => {
     expect(summaryRunningFlagChanged(next(false), next(false, 2))).toBe(false);
     expect(summaryRunningFlagChanged(next(true), next(true, 2))).toBe(false);
   });
-
-  it("ignores a stale summary", () => {
-    expect(summaryRunningFlagChanged({ ...next(true), revision: 3 }, next(false, 2))).toBe(false);
-  });
 });

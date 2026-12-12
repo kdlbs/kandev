@@ -7,6 +7,8 @@ import type { AppState } from "@/lib/state/store";
 import type { WorkspaceRunningTaskCount } from "@/lib/state/slices/workspace/workspace-running-counts";
 import { workspaceRunningTaskCountDescription } from "@/lib/workspace-running-task-count-description";
 
+const RUNNING_TASK_COUNT_REQUEST_TIMEOUT_MS = 15_000;
+
 /** One workspace row from the shared shell snapshot, or undefined while unknown. */
 export function useWorkspaceRunningTaskCount(
   workspaceId: string | null,
@@ -34,6 +36,17 @@ function shouldRefreshNow(state: AppState): boolean {
   return counts.pickerSurfacesOpen > 0 && Object.keys(counts.staleWorkspaceIds).length > 0;
 }
 
+function useWorkspaceIdsKey(workspaceItems: AppState["workspaces"]["items"]): string {
+  return useMemo(
+    () =>
+      workspaceItems
+        .map((workspace) => workspace.id)
+        .sort()
+        .join("|"),
+    [workspaceItems],
+  );
+}
+
 /**
  * The one shell-level reader for running-task counts. It fetches the
  * authorized snapshot for every visible workspace, defers background-only
@@ -44,14 +57,7 @@ export function useWorkspaceRunningTaskCountsController(): void {
   const store = useAppStoreApi();
   const authUserId = useAppStore((state) => state.auth.user?.id ?? null);
   const workspaceItems = useAppStore((state) => state.workspaces.items);
-  const workspaceIdsKey = useMemo(
-    () =>
-      workspaceItems
-        .map((workspace) => workspace.id)
-        .sort()
-        .join("|"),
-    [workspaceItems],
-  );
+  const workspaceIdsKey = useWorkspaceIdsKey(workspaceItems);
   const connectionStatus = useAppStore((state) => state.connection.status);
   const revision = useAppStore((state) => state.workspaceRunningTaskCounts.revision);
   const activeWorkspaceId = useAppStore((state) => state.workspaces.activeId);
@@ -62,6 +68,8 @@ export function useWorkspaceRunningTaskCountsController(): void {
   const mounted = useRef(true);
   const inFlight = useRef(false);
   const trailing = useRef(false);
+  const requestAbort = useRef<AbortController | null>(null);
+  const requestTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const refreshRef = useRef<(force?: boolean) => void>(() => undefined);
   const previousScope = useRef<{ userId: string | null; workspaceIdsKey: string } | null>(null);
   const previousConnection = useRef(connectionStatus);
@@ -78,7 +86,11 @@ export function useWorkspaceRunningTaskCountsController(): void {
       const { scopeRevision, allRevision, rowRevisionByWorkspaceId } =
         store.getState().workspaceRunningTaskCounts;
       const request = { scopeRevision, allRevision, rowRevisionByWorkspaceId };
-      getWorkspaceRunningTaskCounts()
+      const controller = new AbortController();
+      requestAbort.current = controller;
+      const timeout = setTimeout(() => controller.abort(), RUNNING_TASK_COUNT_REQUEST_TIMEOUT_MS);
+      requestTimer.current = timeout;
+      getWorkspaceRunningTaskCounts({ init: { signal: controller.signal } })
         .then((response) => {
           if (!mounted.current) return;
           const applied = store
@@ -91,6 +103,9 @@ export function useWorkspaceRunningTaskCountsController(): void {
           store.getState().markWorkspaceRunningTaskCountsUnavailable(request);
         })
         .finally(() => {
+          clearTimeout(timeout);
+          if (requestAbort.current === controller) requestAbort.current = null;
+          if (requestTimer.current === timeout) requestTimer.current = null;
           inFlight.current = false;
           if (trailing.current && mounted.current) {
             trailing.current = false;
@@ -109,6 +124,8 @@ export function useWorkspaceRunningTaskCountsController(): void {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      requestAbort.current?.abort();
+      if (requestTimer.current) clearTimeout(requestTimer.current);
     };
   }, []);
 
