@@ -178,10 +178,12 @@ func (s *Service) promotePrimaryFromRemainingSessions(
 		if err := s.authorizeSession(ctx, candidate.sessionID); err != nil {
 			return "", err
 		}
+		s.primarySwitchMu.Lock()
 		promoted, err := s.repo.SetSessionPrimaryIfAutomaticCandidate(
 			ctx, taskID, candidate.sessionID, activeOnly,
 			!excludeAwaitingRecovery, candidate.awaitingRecoveryAction,
 		)
+		s.primarySwitchMu.Unlock()
 		if err != nil {
 			return "", err
 		}
