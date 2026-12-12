@@ -1,12 +1,17 @@
 "use client";
 
-import { forwardRef, type ComponentPropsWithoutRef } from "react";
+import { useEffect, forwardRef, type ComponentPropsWithoutRef } from "react";
 import { useTranslation } from "react-i18next";
 import { IconBriefcase, IconChevronDown, IconLayoutKanban, IconPlus } from "@tabler/icons-react";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@kandev/ui/dropdown-menu";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
+import { useAppStore } from "@/components/state-provider";
 import { ActiveWorkspaceBadge } from "@/components/settings/record-badges";
 import { cn } from "@/lib/utils";
+import {
+  WorkspaceRunningTaskCountBadge,
+  WorkspaceRunningTaskCountTooltip,
+} from "./workspace-running-task-count-badge";
 
 /**
  * The one workspace switcher design, shared by the sidebar header picker and
@@ -91,7 +96,22 @@ export type WorkspacePickerContentProps = {
   officeEnabled: boolean;
   onWorkspaceSelect: (workspace: WorkspaceItem) => void;
   onNavigate: (href: string) => void;
+  /** Closes the owning menu when a nested tooltip dismisses on Escape. */
+  onRequestClose?: () => void;
 };
+
+/**
+ * The content only mounts while a picker surface is open, so its lifetime is
+ * the shared definition of a visible picker for every caller (sidebar, phone,
+ * Office, and settings).
+ */
+function useWorkspacePickerSurfacePresence() {
+  const adjustPickerSurfaces = useAppStore((state) => state.adjustWorkspacePickerSurfaceCount);
+  useEffect(() => {
+    adjustPickerSurfaces?.(1);
+    return () => adjustPickerSurfaces?.(-1);
+  }, [adjustPickerSurfaces]);
+}
 
 export function WorkspacePickerContent({
   workspaces,
@@ -100,7 +120,9 @@ export function WorkspacePickerContent({
   officeEnabled,
   onWorkspaceSelect,
   onNavigate,
+  onRequestClose,
 }: WorkspacePickerContentProps) {
+  useWorkspacePickerSurfacePresence();
   return (
     <>
       <WorkspaceList
@@ -108,6 +130,7 @@ export function WorkspacePickerContent({
         activeId={activeId}
         itemTestIdPrefix={itemTestIdPrefix}
         onWorkspaceSelect={onWorkspaceSelect}
+        onRequestClose={onRequestClose}
       />
       <DropdownMenuSeparator />
       <WorkspaceCreateItems officeEnabled={officeEnabled} onNavigate={onNavigate} />
@@ -120,9 +143,10 @@ function WorkspaceList({
   activeId,
   itemTestIdPrefix,
   onWorkspaceSelect,
+  onRequestClose,
 }: Pick<
   WorkspacePickerContentProps,
-  "workspaces" | "activeId" | "itemTestIdPrefix" | "onWorkspaceSelect"
+  "workspaces" | "activeId" | "itemTestIdPrefix" | "onWorkspaceSelect" | "onRequestClose"
 >) {
   const { t } = useTranslation();
   if (workspaces.length === 0) {
@@ -132,22 +156,32 @@ function WorkspaceList({
   return workspaces.map((ws) => {
     const type = workspaceType(ws);
     return (
-      <DropdownMenuItem
+      <WorkspaceRunningTaskCountTooltip
         key={ws.id}
-        data-testid={`${itemTestIdPrefix}-${ws.id}`}
-        onSelect={() => onWorkspaceSelect(ws)}
-        className="cursor-pointer gap-2"
+        workspaceId={ws.id}
+        workspaceName={ws.name}
+        onEscape={onRequestClose}
       >
-        <WorkspaceTypeIcon type={type} className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 flex-1 truncate">{ws.name}</span>
-        {/* The same "Active" pill the settings menu and the workspace list
-            draw, sitting with the type badge in the row's qualifier column
-            rather than splitting the icon from the name. */}
-        {ws.id === activeId && <ActiveWorkspaceBadge />}
-        <span className="shrink-0 rounded border border-border/60 px-1.5 py-0.5 text-[10px] font-medium leading-none text-muted-foreground">
-          {t(workspaceTypeLabelKey(type))}
-        </span>
-      </DropdownMenuItem>
+        <DropdownMenuItem
+          data-testid={`${itemTestIdPrefix}-${ws.id}`}
+          onSelect={() => onWorkspaceSelect(ws)}
+          className="min-h-9 cursor-pointer gap-2 [@media(pointer:coarse)]:min-h-11"
+        >
+          <WorkspaceTypeIcon type={type} className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1 truncate">{ws.name}</span>
+          {/* The same "Active" pill the settings menu and the workspace list
+              draw, sitting with the type badge in the row's qualifier column
+              rather than splitting the icon from the name. */}
+          {ws.id === activeId && <ActiveWorkspaceBadge />}
+          <span className="shrink-0 rounded border border-border/60 px-1.5 py-0.5 text-[10px] font-medium leading-none text-muted-foreground">
+            {t(workspaceTypeLabelKey(type))}
+          </span>
+          <WorkspaceRunningTaskCountBadge
+            workspaceId={ws.id}
+            testId={`workspace-running-task-count-${ws.id}`}
+          />
+        </DropdownMenuItem>
+      </WorkspaceRunningTaskCountTooltip>
     );
   });
 }

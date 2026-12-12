@@ -19,6 +19,10 @@ type workspaceOverviewWaitingCounter interface {
 	CountWorkspaceWaitingTasks(ctx context.Context, workspaceIDs []string) (map[string]models.WorkspaceWaitingCounts, error)
 }
 
+type workspaceRunningTaskCounter interface {
+	CountWorkspaceRunningTasks(ctx context.Context, workspaceIDs []string) (map[string]int, error)
+}
+
 // WorkspaceOverviewCounts contains task-owned workspace counts for one refresh.
 type WorkspaceOverviewCounts struct {
 	Workspaces []WorkspaceOverviewCount `json:"workspaces"`
@@ -32,6 +36,19 @@ type WorkspaceOverviewCount struct {
 	Status            string `json:"status"`
 	WaitingInputTasks *int   `json:"waiting_input_tasks,omitempty"`
 	WIPWaitingTasks   *int   `json:"wip_waiting_tasks,omitempty"`
+}
+
+// WorkspaceRunningTaskCounts contains task-owned running counts for one refresh.
+type WorkspaceRunningTaskCounts struct {
+	Workspaces []WorkspaceRunningTaskCount `json:"workspaces"`
+	Partial    bool                        `json:"partial"`
+}
+
+// WorkspaceRunningTaskCount is one workspace's recorded running-task count.
+type WorkspaceRunningTaskCount struct {
+	WorkspaceID  string `json:"workspace_id"`
+	Status       string `json:"status"`
+	RunningTasks *int   `json:"running_tasks,omitempty"`
 }
 
 // GetWorkspaceOverviewCounts returns task waiting counts for every workspace
@@ -57,27 +74,43 @@ func (s *Service) GetWorkspaceOverviewCounts(ctx context.Context) (WorkspaceOver
 		return overview, nil
 	}
 
-	for start := 0; start < len(workspaceIDs); start += workspaceOverviewCountBatchSize {
-		if stop, err := workspaceOverviewReadStopped(ctx, readCtx, &overview); stop {
-			return overview, err
-		}
+	err = readWorkspaceCountBatches(ctx, readCtx, workspaceIDs, &overview.Partial,
+		counter.CountWorkspaceWaitingTasks,
+		func(start, end int, counts map[string]models.WorkspaceWaitingCounts) {
+			fillWorkspaceOverviewBatch(&overview, workspaceIDs, start, end, counts)
+		})
+	return overview, err
+}
 
-		end := start + workspaceOverviewCountBatchSize
-		if end > len(workspaceIDs) {
-			end = len(workspaceIDs)
-		}
-		counts, countErr := counter.CountWorkspaceWaitingTasks(readCtx, workspaceIDs[start:end])
-		if stop, err := workspaceOverviewReadStopped(ctx, readCtx, &overview); stop {
-			return overview, err
-		}
-		if countErr != nil {
-			overview.Partial = true
-			continue
-		}
+// GetWorkspaceRunningTaskCounts returns the number of visible tasks with a
+// running session in every workspace visible to the caller. Failed groups stay
+// unavailable while successful groups keep their counts.
+func (s *Service) GetWorkspaceRunningTaskCounts(ctx context.Context) (WorkspaceRunningTaskCounts, error) {
+	readCtx, cancel := context.WithTimeout(ctx, workspaceOverviewReadTimeout)
+	defer cancel()
 
-		fillWorkspaceOverviewBatch(&overview, workspaceIDs, start, end, counts)
+	workspaces, err := s.workspaceOverviewWorkspaces(readCtx)
+	if err != nil {
+		return WorkspaceRunningTaskCounts{}, err
 	}
-	return overview, nil
+	overview, workspaceIDs := workspaceRunningTaskRows(workspaces)
+	if len(workspaceIDs) == 0 {
+		return overview, nil
+	}
+
+	counter, ok := s.tasks.(workspaceRunningTaskCounter)
+	if !ok {
+		s.logger.Warn("workspace running task counter is unavailable")
+		overview.Partial = true
+		return overview, nil
+	}
+
+	err = readWorkspaceCountBatches(ctx, readCtx, workspaceIDs, &overview.Partial,
+		counter.CountWorkspaceRunningTasks,
+		func(start, end int, counts map[string]int) {
+			fillWorkspaceRunningTaskBatch(&overview, workspaceIDs, start, end, counts)
+		})
+	return overview, err
 }
 
 func (s *Service) workspaceOverviewWorkspaces(ctx context.Context) ([]*models.Workspace, error) {
@@ -118,12 +151,57 @@ func workspaceOverviewRows(workspaces []*models.Workspace) (WorkspaceOverviewCou
 	return WorkspaceOverviewCounts{Workspaces: rows}, workspaceIDs
 }
 
-func workspaceOverviewReadStopped(ctx, readCtx context.Context, overview *WorkspaceOverviewCounts) (bool, error) {
+func workspaceRunningTaskRows(workspaces []*models.Workspace) (WorkspaceRunningTaskCounts, []string) {
+	rows := make([]WorkspaceRunningTaskCount, 0, len(workspaces))
+	workspaceIDs := make([]string, 0, len(workspaces))
+	for _, workspace := range workspaces {
+		rows = append(rows, WorkspaceRunningTaskCount{
+			WorkspaceID: workspace.ID,
+			Status:      workspaceOverviewStatusUnavailable,
+		})
+		workspaceIDs = append(workspaceIDs, workspace.ID)
+	}
+	return WorkspaceRunningTaskCounts{Workspaces: rows}, workspaceIDs
+}
+
+// readWorkspaceCountBatches reads workspace counts in bounded sequential
+// batches under one whole-read deadline. A failed batch marks the snapshot
+// partial and keeps its rows unavailable without discarding successful groups.
+func readWorkspaceCountBatches[T any](
+	ctx, readCtx context.Context,
+	workspaceIDs []string,
+	partial *bool,
+	read func(context.Context, []string) (map[string]T, error),
+	onBatch func(start, end int, counts map[string]T),
+) error {
+	for start := 0; start < len(workspaceIDs); start += workspaceOverviewCountBatchSize {
+		if stop, err := workspaceCountsReadStopped(ctx, readCtx, partial); stop {
+			return err
+		}
+
+		end := start + workspaceOverviewCountBatchSize
+		if end > len(workspaceIDs) {
+			end = len(workspaceIDs)
+		}
+		counts, countErr := read(readCtx, workspaceIDs[start:end])
+		if stop, err := workspaceCountsReadStopped(ctx, readCtx, partial); stop {
+			return err
+		}
+		if countErr != nil {
+			*partial = true
+			continue
+		}
+		onBatch(start, end, counts)
+	}
+	return nil
+}
+
+func workspaceCountsReadStopped(ctx, readCtx context.Context, partial *bool) (bool, error) {
 	if err := ctx.Err(); err != nil {
 		return true, err
 	}
 	if readCtx.Err() != nil {
-		overview.Partial = true
+		*partial = true
 		return true, nil
 	}
 	return false, nil
@@ -140,5 +218,18 @@ func fillWorkspaceOverviewBatch(
 		overview.Workspaces[i].Status = workspaceOverviewStatusReady
 		overview.Workspaces[i].WaitingInputTasks = &count.Input
 		overview.Workspaces[i].WIPWaitingTasks = &count.WIP
+	}
+}
+
+func fillWorkspaceRunningTaskBatch(
+	overview *WorkspaceRunningTaskCounts,
+	workspaceIDs []string,
+	start, end int,
+	counts map[string]int,
+) {
+	for i := start; i < end; i++ {
+		count := counts[workspaceIDs[i]]
+		overview.Workspaces[i].Status = workspaceOverviewStatusReady
+		overview.Workspaces[i].RunningTasks = &count
 	}
 }

@@ -47,6 +47,7 @@ const storeState = {
     activeId: "w1",
   },
   setActiveWorkspace: vi.fn(),
+  adjustWorkspacePickerSurfaceCount: vi.fn(),
 };
 
 vi.mock("@/components/state-provider", () => ({
@@ -65,6 +66,7 @@ describe("WorkspaceSettingsShell — workspace switcher", () => {
     storeState.features.canvases = false;
     storeState.workspaces.activeId = "w1";
     storeState.setActiveWorkspace = vi.fn();
+    storeState.adjustWorkspacePickerSurfaceCount.mockClear();
   });
 
   afterEach(cleanup);
@@ -175,6 +177,23 @@ describe("WorkspaceSettingsShell — workspace switcher", () => {
     fireEvent.click(screen.getByText("New office workspace"));
 
     expect(navigationMock.push).toHaveBeenCalledWith("/office/setup?mode=new");
+  });
+});
+
+describe("WorkspaceSettingsShell — picker surface presence", () => {
+  afterEach(cleanup);
+
+  it("registers the settings switcher content as a visible picker surface", () => {
+    storeState.adjustWorkspacePickerSurfaceCount.mockClear();
+    const { unmount } = render(
+      <WorkspaceSettingsShell workspaceId="w1" activeTab="overview">
+        <div />
+      </WorkspaceSettingsShell>,
+    );
+
+    expect(storeState.adjustWorkspacePickerSurfaceCount).toHaveBeenCalledWith(1);
+    unmount();
+    expect(storeState.adjustWorkspacePickerSurfaceCount).toHaveBeenCalledWith(-1);
   });
 });
 

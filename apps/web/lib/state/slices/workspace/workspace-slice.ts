@@ -2,9 +2,14 @@ import type { SliceCreator } from "@/lib/state/slice-creator";
 
 import type { WorkspaceSlice, WorkspaceSliceState } from "./types";
 import type { RepositoryBranchPolicy, RepositorySet } from "@/lib/types/http";
+import {
+  createWorkspaceRunningTaskCountActions,
+  defaultWorkspaceRunningTaskCountsState,
+} from "./workspace-running-counts";
 
 export const defaultWorkspaceState: WorkspaceSliceState = {
   workspaces: { items: [], activeId: null, activeIdRevision: 0 },
+  workspaceRunningTaskCounts: defaultWorkspaceRunningTaskCountsState,
   repositories: { itemsByWorkspaceId: {}, loadingByWorkspaceId: {}, loadedByWorkspaceId: {} },
   repositorySets: {
     itemsByWorkspaceId: {},
@@ -121,6 +126,7 @@ export const createWorkspaceSlice: SliceCreator<WorkspaceSlice> = (set, get) => 
     set((draft) => {
       draft.repositories.loadedByWorkspaceId[workspaceId] = false;
     }),
+  ...createWorkspaceRunningTaskCountActions(set, get),
   ...createRepositorySetActions(set),
   ...createRepositoryBranchPolicyActions(set),
 });
