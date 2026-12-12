@@ -26,7 +26,7 @@ test.describe("Workflow children completed trigger", () => {
       enable_preview_on_click: false,
     });
 
-    const createParent = async (title: string) => {
+    const createParent = async (title: string, withWaitingHelper = false) => {
       const parent = await apiClient.createTask(seedData.workspaceId, title, {
         workflow_id: workflow.id,
         workflow_step_id: waitStep.id,
@@ -37,7 +37,17 @@ test.describe("Workflow children completed trigger", () => {
         state: "WAITING_FOR_INPUT",
         sessionId: `children-completed-parent-${parent.id}`,
         agentProfileId: seedData.agentProfileId,
+        startedAt: new Date(Date.now() - 60_000).toISOString(),
       });
+      if (withWaitingHelper) {
+        await apiClient.seedTaskSession(parent.id, {
+          state: "WAITING_FOR_INPUT",
+          sessionId: `children-completed-helper-${parent.id}`,
+          agentProfileId: seedData.agentProfileId,
+          startedAt: new Date().toISOString(),
+        });
+        await apiClient.setPrimarySession(parentSessionId);
+      }
       const parentSessions = await apiClient.listTaskSessions(parent.id);
       expect(parentSessions.sessions).toContainEqual(
         expect.objectContaining({ id: parentSessionId, task_id: parent.id }),
@@ -69,11 +79,25 @@ test.describe("Workflow children completed trigger", () => {
       "Successful child before cancellation",
       "Cancelled child",
     ]);
-    const successfulParent = await createParent("Parent moves after successful children");
+    const successfulParent = await createParent("Parent moves after successful children", true);
     const successfulChildren = await createChildren(successfulParent.id, [
       "Successful child one",
       "Successful child two",
     ]);
+    const successfulPrimarySession = `children-completed-parent-${successfulParent.id}`;
+    const successfulHelperSession = `children-completed-helper-${successfulParent.id}`;
+    const seededParentSessions = await apiClient.listTaskSessions(successfulParent.id);
+    const seededPrimary = seededParentSessions.sessions.find(
+      (session) => session.id === successfulPrimarySession,
+    );
+    const seededHelper = seededParentSessions.sessions.find(
+      (session) => session.id === successfulHelperSession,
+    );
+    expect(seededPrimary?.is_primary).toBe(true);
+    expect(seededHelper?.is_primary).toBe(false);
+    expect(Date.parse(seededHelper?.started_at ?? "")).toBeGreaterThan(
+      Date.parse(seededPrimary?.started_at ?? ""),
+    );
 
     const kanban = new KanbanPage(testPage);
     await kanban.goto();
@@ -125,6 +149,22 @@ test.describe("Workflow children completed trigger", () => {
       .toBe(waitStep.id);
     await apiClient.updateTaskState(successfulChildren[1].id, "COMPLETED");
     await assertParentMoved(successfulParent.id, "Parent moves after successful children");
+
+    await expect
+      .poll(async () => {
+        const { history } = await apiClient.listWorkflowHistory(successfulPrimarySession);
+        return (history ?? []).map((row) => [row.from_step_id, row.to_step_id, row.trigger]);
+      })
+      .toContainEqual([waitStep.id, doneStep.id, "on_children_completed"]);
+    const helperHistory = await apiClient.listWorkflowHistory(successfulHelperSession);
+    expect((helperHistory.history ?? []).map((row) => row.to_step_id)).not.toContain(doneStep.id);
+    await expect
+      .poll(async () =>
+        (await apiClient.listTaskSessions(successfulParent.id)).sessions
+          .filter((session) => session.is_primary)
+          .map((session) => session.id),
+      )
+      .toEqual([successfulPrimarySession]);
 
     async function assertParentWaiting(parentId: string, title: string) {
       const parent = await apiClient.getTask(parentId);
