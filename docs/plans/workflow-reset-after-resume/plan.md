@@ -56,13 +56,17 @@ requires no stuck provider call. The entry prompt may never have had a queue row
 - Apply the same ownership checks when the provider switches conversations
   and then fails to restore configuration. Preserve the visible error.
 - Keep one transaction for generation, token, message cursor and rebind history.
+- Retain the verified replacement when the provider succeeded but that
+  transaction failed transiently, and retry only that commit on the next
+  explicit reset.
 
 ### Out of scope
 
 - Rewriting all resume event writers, changing provider protocols, adding a
   schema migration, rotating generations or changing UI and queue policies.
 - Guessing ownership for an already blocked session where A, B and live C
-  disagree. No automatic replay, unconditional marker release or bulk repair.
+  disagree. No replay without a snapshot verified by the failed reset,
+  unconditional marker release or bulk repair.
 
 ## Technical approach
 
@@ -93,6 +97,11 @@ Paths below are relative to `apps/backend/internal/`.
    but skip the step. On a refused commit after a live change, preserve the
    block and `workflow_context_reset_failed`. Distinguish preflight mismatch,
    changed live ID and transaction refusal in error context without raw tokens.
+5. When the provider succeeded but the commit failed transiently, retain the
+   verified snapshot and replacement C in process. The next explicit reset
+   retries that commit before any provider call, and skips the provider reset
+   when it succeeds. A changed execution, generation, live ID or competing
+   token discards the evidence and returns to the normal guarded preflight.
 
 The two prior values protect different records. Replacing A with B everywhere
 would fail the generation check. Keeping the correction at reset covers
@@ -111,7 +120,13 @@ pre-existing drift without giving ordinary stream events generation authority.
   `orchestrator/event_handlers_workflow_reset_rebind_test.go`. Extend
   `TestRebindHarnessGenerationNativeSession` and its PostgreSQL counterpart
   in `task/repository/sqlite/harness_native_rebind_test.go` for independent
-  comparisons, races, rollback and replay.
+  comparisons, races and replay. A SQLite-only forced history failure covers
+  rollback of the token, cursor, generation and history.
+- Add pending-replacement retry coverage in
+  `orchestrator/event_handlers_workflow_reset_rebind_test.go`: a transient
+  commit failure finishes on the next explicit reset without a second provider
+  call, while a moved live identity discards the evidence and keeps admission
+  blocked.
 - AC-TASKS-WORKFLOW-STEP-AGENT-START-OWNERSHIP-002.4 and 002.9 — extend
   `TestWorkflowContextResetRebindsAfterPartialProviderFailure` and retain
   `TestWorkflowContextResetRefusedRebindFailsReset` plus

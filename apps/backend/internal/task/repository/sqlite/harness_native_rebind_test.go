@@ -262,3 +262,28 @@ func testRebindHarnessGenerationNativeSession(t *testing.T, open func(*testing.T
 		})
 	}
 }
+
+// TestRebindHarnessGenerationNativeSessionRollsBackPartialWrite forces the
+// history insert to fail after the token and generation updates have run. The
+// whole transaction must roll back, including the cleared cursor.
+func TestRebindHarnessGenerationNativeSessionRollsBackPartialWrite(t *testing.T) {
+	ctx := context.Background()
+	repo := newRepoForSessionTests(t)
+	fixture := newNativeRebindFixture(t, repo, "rollback")
+	require.NoError(t, repo.UpdateResumeToken(
+		ctx, fixture.session.ID, fixture.request.ExecutionID, fixture.request.PreviousNativeSessionID, "cursor-before-rollback",
+	))
+	_, err := repo.DB().ExecContext(ctx, `CREATE TRIGGER fail_rebind_history
+		BEFORE INSERT ON harness_native_session_rebinds
+		BEGIN SELECT RAISE(ABORT, 'forced rebind history failure'); END`)
+	require.NoError(t, err)
+
+	rebound, err := repo.RebindHarnessGenerationNativeSession(ctx, fixture.request)
+	require.Error(t, err)
+	require.False(t, rebound)
+	requireNativeRebindState(t, repo, fixture, fixture.request.PreviousNativeSessionID, fixture.request.PreviousNativeSessionID, 0)
+	running, err := repo.GetExecutorRunningBySessionID(ctx, fixture.session.ID)
+	require.NoError(t, err)
+	require.Equal(t, "cursor-before-rollback", running.LastMessageUUID,
+		"a rolled-back rebind must restore the previous conversation cursor")
+}

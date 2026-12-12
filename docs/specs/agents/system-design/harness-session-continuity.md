@@ -98,7 +98,10 @@ against its own expected value. Each comparison also accepts the new ID for
 idempotence. A token read after replacement cannot establish prior ownership.
 Record one history row from the committed ID to the new ID only when the
 generation changes its native ID. A failed commit after the provider moves
-keeps prompt admission blocked until reconciliation. The
+keeps prompt admission blocked until reconciliation. The next explicit reset
+retries that verified commit before replacing the provider conversation again;
+a moved execution, generation, live identifier or competing token discards the
+evidence and returns to the normal guarded preflight. The
 [workflow reset owner](../../tasks/system-design/workflow-step-agent-start-ownership.md#reset-failure-containment)
 reports failure and skips automatic dispatch.
 

@@ -209,6 +209,24 @@ test.describe("Coordinator Needs you and Queue", () => {
       "waiting for both seeded PR associations to read back",
     );
 
+    // The Queue classifies from task.status_summary.pull_request.aggregate_state,
+    // which the PR projector updates asynchronously. Navigating before both
+    // summaries project the expected states makes the count strip race the
+    // update and can leave the In review count at 0.
+    await pollUntil(
+      async () => (await apiClient.listTasks(seedData.workspaceId)).tasks,
+      (tasks) => {
+        const readySummary = tasks.find((task) => task.id === readyTask.id)?.status_summary;
+        const inReviewSummary = tasks.find((task) => task.id === inReviewTask.id)?.status_summary;
+        return (
+          readySummary?.pull_request?.aggregate_state === "ready" &&
+          inReviewSummary?.pull_request?.aggregate_state === "awaiting_review"
+        );
+      },
+      15_000,
+      "waiting for both seeded PR aggregate states to reach task summaries",
+    );
+
     const prsPromise = waitForHttp(testPage, "GET", /\/api\/v1\/github\/task-prs$/);
     await testPage.goto(linkToCoordinatorQueue(seedData.workspaceId, coordinator.id));
     await prsPromise;

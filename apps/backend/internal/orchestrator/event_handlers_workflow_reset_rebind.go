@@ -29,6 +29,67 @@ type resetNativeIdentity struct {
 	ExpectedResumeToken     string
 }
 
+// pendingResetReconciliation keeps the provider replacement verified by one
+// reset whose durable commit failed. A later explicit reset can retry only
+// that verified commit before replacing the provider conversation again.
+type pendingResetReconciliation struct {
+	identity        *resetNativeIdentity
+	taskID          string
+	executionID     string
+	nativeSessionID string
+}
+
+func (s *Service) rememberPendingResetReconciliation(
+	sessionID, taskID, executionID, nativeSessionID string, identity *resetNativeIdentity,
+) {
+	if sessionID == "" || identity == nil || nativeSessionID == "" {
+		return
+	}
+	s.pendingResetReconciliations.Store(sessionID, pendingResetReconciliation{
+		identity: identity, taskID: taskID, executionID: executionID, nativeSessionID: nativeSessionID,
+	})
+}
+
+func (s *Service) clearPendingResetReconciliation(sessionID string) {
+	if sessionID != "" {
+		s.pendingResetReconciliations.Delete(sessionID)
+	}
+}
+
+// reconcilePendingResetReconciliation retries one verified replacement commit.
+// A transient persistence error keeps the evidence for another explicit reset;
+// guarded refusals discard it and let the normal preflight decide.
+func (s *Service) reconcilePendingResetReconciliation(
+	ctx context.Context, taskID string, session *models.TaskSession, executionID string,
+) (bool, error) {
+	value, ok := s.pendingResetReconciliations.Load(session.ID)
+	if !ok {
+		return false, nil
+	}
+	pending, ok := value.(pendingResetReconciliation)
+	if !ok || pending.identity == nil {
+		s.clearPendingResetReconciliation(session.ID)
+		return false, nil
+	}
+	liveACPSessionID := s.currentACPSessionID(session.ID)
+	if liveACPSessionID == "" || liveACPSessionID != pending.nativeSessionID ||
+		pending.taskID != taskID || pending.executionID != executionID {
+		s.clearPendingResetReconciliation(session.ID)
+		return false, nil
+	}
+	err := s.commitResetNativeIdentity(ctx, taskID, session, executionID, liveACPSessionID, pending.identity)
+	switch {
+	case err == nil:
+		s.clearPendingResetReconciliation(session.ID)
+		return true, nil
+	case errors.Is(err, errResetNativeRebindRefused), errors.Is(err, errResetNativeIdentityChanged):
+		s.clearPendingResetReconciliation(session.ID)
+		return false, nil
+	default:
+		return false, fmt.Errorf("retry pending context reset commit: %w", err)
+	}
+}
+
 func resetSessionIncarnationID(session *models.TaskSession) string {
 	if session.QueueIncarnationID != "" {
 		return session.QueueIncarnationID
@@ -108,7 +169,24 @@ func (s *Service) replaceResetResumeToken(
 		}
 		return nil
 	}
-	return s.commitResetNativeIdentity(ctx, taskID, session, executionID, currentACPSessionID, identity)
+	if err := s.commitResetNativeIdentity(
+		ctx, taskID, session, executionID, currentACPSessionID, identity,
+	); err != nil {
+		s.commitResetResumeTokenFailure(taskID, session, executionID, currentACPSessionID, identity)
+		return err
+	}
+	return nil
+}
+
+// commitResetResumeTokenFailure retains the verified replacement for a later
+// explicit reset retry when the provider already moved but the commit did not.
+func (s *Service) commitResetResumeTokenFailure(
+	taskID string, session *models.TaskSession, executionID, currentACPSessionID string, identity *resetNativeIdentity,
+) {
+	if identity == nil || currentACPSessionID == "" {
+		return
+	}
+	s.rememberPendingResetReconciliation(session.ID, taskID, executionID, currentACPSessionID, identity)
 }
 
 // commitResetNativeIdentity commits one verified live conversation. It is used

@@ -7675,6 +7675,21 @@ func (s *Service) resetAgentContextWithError(
 		return "", nil
 	}
 
+	if reconciled, pendingErr := s.reconcilePendingResetReconciliation(
+		ctx, taskID, session, executionID,
+	); pendingErr != nil {
+		s.logger.Error("failed to reconcile pending context reset",
+			zap.String("task_id", taskID),
+			zap.String("session_id", sessionID),
+			zap.String("step_name", stepName),
+			zap.Error(pendingErr))
+		return settleFailure(executionID, pendingErr)
+	} else if reconciled {
+		keepResetBlocked = false
+		s.clearPersistedResetState(ctx, sessionID, session)
+		return executionID, nil
+	}
+
 	s.logger.Info("resetting agent context for workflow step",
 		zap.String("task_id", taskID),
 		zap.String("session_id", sessionID),

@@ -25,6 +25,7 @@ const (
 type nativeSwitchingResetManager struct {
 	*mockAgentManager
 	reset               atomic.Bool
+	resetCount          atomic.Int32
 	resumed             atomic.Bool
 	resetNative         string
 	previousUnavailable bool
@@ -33,6 +34,7 @@ type nativeSwitchingResetManager struct {
 }
 
 func (m *nativeSwitchingResetManager) ResetAgentContext(context.Context, string) error {
+	m.resetCount.Add(1)
 	m.reset.Store(true)
 	if m.onReset != nil {
 		m.onReset()
@@ -118,6 +120,20 @@ func newLegacyResetTestService(t *testing.T) (*Service, *sqliterepo.Repository, 
 	steps.steps["step1"] = &wfmodels.WorkflowStep{ID: "step1", WorkflowID: "wf1", Name: "Step 1"}
 	session.AgentExecutionID = rebindExecutionID
 	return createTestServiceWithAgent(repo, steps, newMockTaskRepo(), manager), repo, session
+}
+
+type failOnceRebindRepository struct {
+	*sqliterepo.Repository
+	failures atomic.Int32
+}
+
+func (r *failOnceRebindRepository) RebindHarnessGenerationNativeSession(
+	ctx context.Context, req models.HarnessNativeRebind,
+) (bool, error) {
+	if r.failures.Add(-1) >= 0 {
+		return false, errors.New("transient rebind failure")
+	}
+	return r.Repository.RebindHarnessGenerationNativeSession(ctx, req)
 }
 
 func requireResetNativeIdentity(t *testing.T, repo *sqliterepo.Repository, session *models.TaskSession, native string, history int) {
@@ -385,6 +401,44 @@ func TestWorkflowContextResetRefusesUnownedGenerationFromLegacyReset(t *testing.
 	requireResetNativeRebindState(t, repo, session, "native-unowned-legacy", rebindOldNative, 0)
 	require.ErrorIs(t, svc.validatePromptTaskStart(session.ID), ErrSessionResetInProgress,
 		"an unproven generation that appeared during a legacy reset must keep admission blocked")
+}
+
+func TestWorkflowContextResetRetriesPendingReplacementAfterTransientFailure(t *testing.T) {
+	ctx := context.Background()
+	svc, repo, session, manager := newResumedNativeRebindResetService(t)
+	failing := &failOnceRebindRepository{Repository: repo}
+	failing.failures.Store(1)
+	svc.repo = failing
+
+	require.False(t, svc.resetAgentContext(ctx, "t1", session, "review"))
+	require.Equal(t, int32(1), manager.resetCount.Load())
+	requireResetNativeRebindState(t, repo, session, rebindOldNative, rebindResumedNative, 0)
+	require.ErrorIs(t, svc.validatePromptTaskStart(session.ID), ErrSessionResetInProgress)
+
+	require.True(t, svc.resetAgentContext(ctx, "t1", session, "review"),
+		"the next explicit reset must finish the verified replacement commit")
+	require.Equal(t, int32(1), manager.resetCount.Load(),
+		"retrying the durable commit must not replace the provider conversation again")
+	requireResetNativeIdentity(t, repo, session, rebindFreshNative, 1)
+	require.NoError(t, svc.validatePromptTaskStart(session.ID))
+}
+
+func TestWorkflowContextResetDiscardsPendingReplacementWhenLiveMoves(t *testing.T) {
+	ctx := context.Background()
+	svc, repo, session, manager := newResumedNativeRebindResetService(t)
+	failing := &failOnceRebindRepository{Repository: repo}
+	failing.failures.Store(1)
+	svc.repo = failing
+
+	require.False(t, svc.resetAgentContext(ctx, "t1", session, "review"))
+	manager.resetNative = "native-after-other-reset"
+
+	require.False(t, svc.resetAgentContext(ctx, "t1", session, "review"))
+	require.Equal(t, int32(1), manager.resetCount.Load(),
+		"stale evidence must not authorize another provider replacement")
+	require.Equal(t, "native-after-other-reset", svc.currentACPSessionID(session.ID))
+	requireResetNativeRebindState(t, repo, session, rebindOldNative, rebindResumedNative, 0)
+	require.ErrorIs(t, svc.validatePromptTaskStart(session.ID), ErrSessionResetInProgress)
 }
 
 func TestWorkflowContextResetRefusedRebindFailsReset(t *testing.T) {
