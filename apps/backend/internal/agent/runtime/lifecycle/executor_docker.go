@@ -15,6 +15,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/docker"
 	"github.com/kandev/kandev/internal/agent/executor"
+	"github.com/kandev/kandev/internal/agent/remoteauth"
 	"github.com/kandev/kandev/internal/agent/runtime/activity"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/server/process"
@@ -350,13 +351,30 @@ func (r *DockerExecutor) seedSessionDir(ctx context.Context, req *ExecutorCreate
 	}
 	instanceRoot := InstanceSessionRoot(r.kandevHomeDir, req.InstanceID)
 	selectedBundles := selectedPortableConfigBundleIDs(req.Metadata)
+	skipAuth := req.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) ||
+		suppressDirectProviderCredentials(req)
+	var authFileMethods []remoteauth.Method
+	if !skipAuth {
+		methods, err := managedAuthFileMethods(
+			req.AgentConfig,
+			executorAgentAuthMode(req),
+			executorAgentAuthModeExplicit(req),
+			req.ExecutorProfileResolved,
+			req.ExecutorProfileConfig,
+			req.Metadata,
+		)
+		if err != nil {
+			return fmt.Errorf("resolve selected agent credentials: %w", err)
+		}
+		authFileMethods = methods
+	}
 	if err := seedAgentSessionDir(
 		ctx,
 		req.AgentConfig,
 		instanceRoot,
 		r.logger,
 		selectedBundles,
-		req.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) || suppressDirectProviderCredentials(req),
+		authFileMethods,
 		func(warnings []PortableConfigWarning) {
 			reportPortableConfigWarnings(req.OnProgress, warnings)
 		},
