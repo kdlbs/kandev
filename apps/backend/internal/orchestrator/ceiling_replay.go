@@ -938,7 +938,12 @@ func (s *Service) replayCeilingLaunchPromptEnsure(ctx context.Context, task *mod
 		stringField(payload, sessionModelConfigKey),
 		boolField(payload, metaKeyPlanMode),
 		attachments,
-		boolField(payload, "dispatch_only"),
+		// Always dispatch-only: the single ceiling sweep goroutine runs this
+		// replay, and waiting for the whole agent turn would stall admission,
+		// queue drain, and deferral expiry for every other task. The stored
+		// dispatch_only value reflects the original caller, which no longer
+		// waits on this result; turn failures settle through the session path.
+		true,
 		ceilingAdmissionOrigin(origins...),
 		options,
 	)
