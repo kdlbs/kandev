@@ -1,5 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
-import { installRuntimeUpdateFixture } from "./agent-runtime-update-helpers";
+import { installCodexIdentityFixture } from "./agent-runtime-identity-helpers";
 
 /**
  * Phone variant of `agent-host-cli.spec.ts`: same discovery note and custom
@@ -67,34 +67,35 @@ test.describe("Agent host CLI model discovery on mobile", () => {
   });
 
   // @covers AC-AGENTS-CODEX-SETTINGS-001.1
-  test("shows a touch-safe Codex ACP bridge identity and package diagnostics", async ({
+  test("shows the Codex ACP bridge and package in a touch-safe drawer", async ({
     testPage,
     prCapture,
   }) => {
-    await installRuntimeUpdateFixture(testPage, {
-      agentName: "codex-acp",
-      displayName: "Codex",
-      packageName: "@agentclientprotocol/codex-acp",
-      currentVersion: "2.14.0",
-      defaultVersion: "2.14.0",
-      latestVersion: "2.14.0",
-    });
+    await installCodexIdentityFixture(testPage);
+    await testPage.emulateMedia({ colorScheme: "dark" });
     await testPage.goto("/settings/agents");
 
     const card = testPage.getByTestId("agent-group-codex-acp");
-    const summary = card.getByTestId("session-runtime-codex-acp");
-    await expect(summary).toContainText("ACP bridge · 2.14.0");
-    await expect(summary).toContainText("Managed by Kandev");
-    const diagnostics = card.getByTestId("agent-diagnostics-codex-acp");
-    await expect(diagnostics).not.toHaveAttribute("open");
-    expect((await diagnostics.locator("summary").boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    await diagnostics.locator("summary").tap();
-    await expect(diagnostics).toContainText("Package: @agentclientprotocol/codex-acp");
+    const info = card.getByRole("button", { name: "Codex runtime details" });
+    await expect(info).toBeVisible();
+    await expect(card.getByTestId("session-runtime-codex-acp")).toHaveCount(0);
+    await prCapture.screenshot("mobile-codex-compact-card", {
+      caption: "Compact Codex card with runtime details closed on phone",
+    });
+    await info.tap();
+
+    const details = testPage.getByRole("dialog", { name: "Codex runtime details" });
+    await expect(details).toContainText("ACP bridge · 2.14.0");
+    await expect(details).toContainText("Managed by Kandev");
+    await expect(details.getByTestId("session-runtime-package-codex-acp")).toHaveText(
+      "@agentclientprotocol/codex-acp",
+    );
+    await expect(details.getByTestId("cli-version-codex-acp")).toHaveText("0.177.1");
     expect(await testPage.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(
       false,
     );
-    await prCapture.screenshot("mobile-codex-bridge-diagnostics", {
-      caption: "Phone Codex ACP bridge identity with its package in Diagnostics",
+    await prCapture.screenshot("mobile-codex-runtime-details", {
+      caption: "Managed Codex ACP bridge in the phone runtime details drawer",
     });
   });
 });

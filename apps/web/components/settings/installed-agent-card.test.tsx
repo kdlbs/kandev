@@ -217,12 +217,13 @@ describe("InstalledAgentCard collapse", () => {
   });
 });
 
-describe("InstalledAgentCard host CLI version", () => {
+// @covers AC-AGENTS-RUNTIME-IDENTITY-001.3, AC-AGENTS-RUNTIME-IDENTITY-001.7
+describe("InstalledAgentCard runtime details", () => {
   afterEach(() => {
     cleanup();
   });
 
-  it("keeps the detected version inside initially closed diagnostics", () => {
+  it("reveals the detected version from the header while profiles are collapsed", () => {
     render(
       <InstalledAgentCard
         agent={{ ...makeDiscovery("claude"), cli_version: "2.1.220" }}
@@ -233,10 +234,16 @@ describe("InstalledAgentCard host CLI version", () => {
       </InstalledAgentCard>,
     );
 
-    expect(screen.getByTestId("cli-version-claude").textContent).toBe(
-      "Local CLI: Claude Code 2.1.220",
-    );
-    expect(screen.getByTestId("agent-diagnostics-claude").hasAttribute("open")).toBe(false);
+    fireEvent.click(toggle());
+    expect(screen.queryByTestId("cli-version-claude")).toBeNull();
+    const info = screen.getByRole("button", { name: "Claude Code runtime details" });
+    expect(info.getAttribute("aria-expanded")).toBe("false");
+
+    fireEvent.click(info);
+
+    expect(screen.getByRole("dialog", { name: "Claude Code runtime details" })).toBeTruthy();
+    expect(screen.getByTestId("cli-version-claude").textContent).toBe("2.1.220");
+    expect(toggleAriaExpanded()).toBe("false");
   });
 
   it("shows an unknown-version reason when detection failed", () => {
@@ -250,8 +257,9 @@ describe("InstalledAgentCard host CLI version", () => {
       </InstalledAgentCard>,
     );
 
+    fireEvent.click(screen.getByRole("button", { name: "Claude Code runtime details" }));
     expect(screen.getByTestId("cli-version-claude").textContent).toBe(
-      "Local CLI: Claude Code, version unknown (command timed out after 5s)",
+      "Unknown version (command timed out after 5s)",
     );
   });
 
@@ -266,6 +274,8 @@ describe("InstalledAgentCard host CLI version", () => {
       </InstalledAgentCard>,
     );
 
+    fireEvent.click(screen.getByRole("button", { name: "Gemini runtime details" }));
+    expect(screen.getByTestId("session-runtime-gemini").textContent).toContain("Unknown runtime");
     expect(screen.queryByTestId("cli-version-gemini")).toBeNull();
     expect(screen.queryByTestId("agent-diagnostics-gemini")).toBeNull();
   });

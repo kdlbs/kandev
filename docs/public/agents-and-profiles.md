@@ -211,19 +211,17 @@ portable credentials. No provider or account fallback is injected on failure.
 
 ### Claude Code and Codex CLI version and model discovery
 
-Agent cards show the **Session runtime** selected for new structured sessions. For a
-runtime managed by Kandev, the card names the npm package and selected version.
-For Codex, the card names the **ACP bridge** and effective bridge version and
-identifies Kandev as its owner. The exact Codex bridge package is inside **Diagnostics**,
-including when the host CLI cannot report a version.
-A native CLI or custom command is identified separately; unavailable identity or
-version information is shown as unknown. This label does not confirm authentication
-or a successful launch, and does not describe existing sessions or passthrough commands.
+Select the info icon on an agent card in **Settings > Agents** to open
+**Runtime details**. Under **For new sessions**, you can see which runtime
+Kandev selects. Managed runtimes show the npm package and effective version.
+The Codex ACP entry names the bridge and its package. Unavailable runtime or
+version information appears as unknown.
 
-Expand **Diagnostics** to see the detected local CLI path. For Claude and Codex,
-this also shows the installed vendor CLI version, or an unknown version with the
-reason discovery failed. This local installation may differ from the session runtime.
-The card's install action refreshes discovery without a backend restart.
+In the same view, **Diagnostics** shows the detected local CLI path when
+available. For Claude and Codex, it also shows the local CLI version or the
+reason the version check failed. The local CLI can have a different version
+from the selected session runtime. Installing an agent refreshes discovery
+without a backend restart.
 
 The profile editor's Start model dropdown includes suggestions from the host CLI.
 Suggestions discovered from the host CLI are labeled **Host CLI** inside the picker.

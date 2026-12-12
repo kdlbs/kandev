@@ -7,7 +7,7 @@ requirements:
 
 # Codex settings presentation
 
-For AC-AGENTS-CODEX-SETTINGS-001.1, use the existing managed identity projection and Codex ACP agent identity in AgentRuntimeSummary. Keep the Codex card title and configured state. Replace stacked runtime captions with a wrapping bridge/version and ownership line. Put the selectable package text in keyboard-accessible Diagnostics, preserving the existing local CLI evidence and unknown-version handling. Render the ownership label for a confirmed managed native Codex update row. This specializes the package placement in the runtime identity display design.
+For AC-AGENTS-CODEX-SETTINGS-001.1, specialize the [runtime identity display](runtime-identity-display.md) for a managed Codex ACP selection. Identify it as an ACP bridge with its effective version, Kandev ownership, and exact package. Host CLI observations belong to local discovery. Render the ownership label for a confirmed managed native Codex update row.
 
 For AC-AGENTS-CODEX-SETTINGS-001.2, localize the existing modelSourceCli label for options tagged cli. Keep all source tokens, other labels and model filtering intact.
 

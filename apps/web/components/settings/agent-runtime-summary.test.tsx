@@ -1,9 +1,10 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { TooltipProvider } from "@kandev/ui/tooltip";
 
 import type { AgentUpdateStatus } from "@/lib/api";
 import type { AgentDiscovery } from "@/lib/types/http";
-import { AgentRuntimeSummary } from "./agent-runtime-summary";
+import { AgentRuntimeInfo } from "./agent-runtime-summary";
 
 afterEach(cleanup);
 
@@ -39,30 +40,38 @@ const CODEX_STATUS: AgentUpdateStatus = {
   check_state: "up_to_date",
 };
 
-function renderSummary(agent: AgentDiscovery, status?: AgentUpdateStatus) {
-  return render(<AgentRuntimeSummary agent={agent} displayName="Codex" status={status} />);
+function openRuntimeDetails(
+  agent: AgentDiscovery,
+  status: AgentUpdateStatus,
+  displayName = "Codex",
+) {
+  render(
+    <TooltipProvider>
+      <AgentRuntimeInfo agent={agent} displayName={displayName} status={status} />
+    </TooltipProvider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: `${displayName} runtime details` }));
 }
 
 // @covers AC-AGENTS-CODEX-SETTINGS-001.1
 describe("Codex ACP bridge identity", () => {
-  it("names the effective bridge version and ownership, with the package in Diagnostics", () => {
-    renderSummary(CODEX_AGENT, CODEX_STATUS);
+  it("shows effective bridge details alongside local CLI diagnostics", () => {
+    openRuntimeDetails(CODEX_AGENT, CODEX_STATUS);
     const summary = screen.getByTestId("session-runtime-codex-acp");
     expect(summary.textContent).toContain("ACP bridge · 2.14.0");
     expect(summary.textContent).toContain("Managed by Kandev");
-    expect(summary.textContent).not.toContain(CODEX_PACKAGE);
+    expect(summary.textContent).toContain(CODEX_PACKAGE);
 
     const diagnostics = screen.getByTestId("agent-diagnostics-codex-acp");
-    expect(diagnostics.hasAttribute("open")).toBe(false);
-    expect(diagnostics.textContent).toContain(`Package: ${CODEX_PACKAGE}`);
-    expect(diagnostics.textContent).toContain("Detected local CLI: /usr/local/bin/codex");
+    expect(diagnostics.textContent).not.toContain(CODEX_PACKAGE);
+    expect(diagnostics.textContent).toContain("/usr/local/bin/codex");
     expect(screen.getByTestId("cli-version-codex-acp").textContent).toContain(
       "version command timed out",
     );
   });
 
-  it("keeps the package in Diagnostics when no host CLI evidence exists", () => {
-    renderSummary(
+  it("shows the bridge package when no host CLI evidence exists", () => {
+    openRuntimeDetails(
       {
         name: "codex-acp",
         supports_mcp: true,
@@ -72,21 +81,19 @@ describe("Codex ACP bridge identity", () => {
       },
       CODEX_STATUS,
     );
-    const diagnostics = screen.getByTestId("agent-diagnostics-codex-acp");
-    expect(diagnostics.textContent).toContain(`Package: ${CODEX_PACKAGE}`);
-    expect(diagnostics.textContent).not.toContain("Detected local CLI");
-    expect(screen.queryByTestId("cli-version-codex-acp")).toBeNull();
+    expect(screen.getByTestId("session-runtime-package-codex-acp").textContent).toBe(CODEX_PACKAGE);
+    expect(screen.queryByTestId("agent-diagnostics-codex-acp")).toBeNull();
   });
 
   it("keeps a missing effective version unknown", () => {
-    renderSummary(CODEX_AGENT, { ...CODEX_STATUS, effective_version: "" });
+    openRuntimeDetails(CODEX_AGENT, { ...CODEX_STATUS, effective_version: "" });
     expect(screen.getByTestId("session-runtime-codex-acp").textContent).toContain(
       "ACP bridge · Unknown version",
     );
   });
 
   it("never labels an external Codex run as the managed ACP bridge", () => {
-    renderSummary(
+    openRuntimeDetails(
       { ...CODEX_AGENT, matched_path: null },
       {
         ...CODEX_STATUS,
@@ -98,20 +105,16 @@ describe("Codex ACP bridge identity", () => {
       },
     );
     const summary = screen.getByTestId("session-runtime-codex-acp");
-    expect(summary.textContent).toContain("Session runtime: Native CLI");
+    expect(summary.textContent).toContain("Native CLI");
     expect(summary.textContent).not.toContain("ACP bridge");
-    expect(screen.getByTestId("agent-diagnostics-codex-acp").textContent).not.toContain(
-      CODEX_PACKAGE,
-    );
+    expect(screen.queryByTestId("session-runtime-package-codex-acp")).toBeNull();
   });
 
   it("keeps the package line for other managed runtimes", () => {
-    render(
-      <AgentRuntimeSummary
-        agent={{ ...CODEX_AGENT, name: "claude-acp" }}
-        displayName="Claude"
-        status={{ ...CODEX_STATUS, agent_name: "claude-acp", package: "@example/claude" }}
-      />,
+    openRuntimeDetails(
+      { ...CODEX_AGENT, name: "claude-acp" },
+      { ...CODEX_STATUS, agent_name: "claude-acp", package: "@example/claude" },
+      "Claude",
     );
     const summary = screen.getByTestId("session-runtime-claude-acp");
     expect(summary.textContent).toContain("@example/claude · 2.14.0");
