@@ -254,9 +254,11 @@ match, record the notice at debug level and emit no message event.
 
 Copilot reports this condition natively as `session.warning` with
 `warningType: managed_plugins`. Its ACP fallback is a single text chunk with
-an omitted `messageId`. Match the fixed continuation wording and marketplace
-failure form from a sanitized frame in the Copilot dialect. Anchor the match to
-the full warning shape. Treat the remote-specific details as opaque input.
+an omitted `messageId`. Match the exact prefix
+`Warning: Some plugins required by your organization admin could not be prepared`
+at the start of the trimmed chunk. The prefix qualifies the entire chunk.
+For earlier warning forms, match the fixed continuation wording and the
+known marketplace failure shape.
 
 The native event and the verified fallback normalize to the same
 `managed_plugins` condition on the [session notice path](#notices-as-status-messages).
