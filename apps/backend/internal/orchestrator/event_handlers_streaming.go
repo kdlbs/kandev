@@ -2400,9 +2400,11 @@ func (s *Service) publishTaskSessionStateChanged(
 }
 
 // maybePromotePrimary promotes the next best active session to primary when the
-// current primary session enters a terminal state (COMPLETED, FAILED, CANCELLED).
+// current primary session enters a terminal state (COMPLETED, FAILED, CANCELLED),
+// and promotes a newer session that becomes live over a dead primary.
 func (s *Service) maybePromotePrimary(ctx context.Context, taskID, sessionID string, newState models.TaskSessionState) {
 	if !isTerminalSessionState(newState) {
+		s.maybePromoteNewerLiveSession(ctx, taskID, sessionID, newState)
 		return
 	}
 	if newState == models.TaskSessionStateFailed && s.resumeAttemptInFlight(sessionID) {

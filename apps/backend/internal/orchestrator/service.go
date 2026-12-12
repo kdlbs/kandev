@@ -499,6 +499,7 @@ type sessionExecutorStore interface {
 	ListActiveTaskSessionsByTaskID(ctx context.Context, taskID string) ([]*models.TaskSession, error)
 	SetSessionPrimary(ctx context.Context, sessionID string) error
 	SetSessionPrimaryIfNonterminal(ctx context.Context, sessionID string) (bool, error)
+	PromoteNewerLiveSession(ctx context.Context, taskID, expectedPrimary, candidate string) (bool, error)
 	SetSessionPrimaryIfAutomaticCandidate(
 		ctx context.Context, taskID, sessionID string,
 		activeOnly, allowRecoveryFallback, awaitingRecoveryAction bool,
