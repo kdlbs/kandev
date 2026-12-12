@@ -37,6 +37,7 @@ function DropdownMenuTrigger({
 type DropdownMenuContentProps = React.ComponentPropsWithoutRef<
   typeof DropdownMenuPrimitive.Content
 > & {
+  portalContainer?: HTMLElement | null;
   // Radix forwards this Menu.Content focus event at runtime, but its dropdown
   // facade omits the prop from the public declaration.
   onEntryFocus?: (event: Event) => void;
@@ -44,9 +45,12 @@ type DropdownMenuContentProps = React.ComponentPropsWithoutRef<
 };
 
 const DropdownMenuContent = React.forwardRef<HTMLDivElement, DropdownMenuContentProps>(
-  function DropdownMenuContent({ className, align = "start", sideOffset = 4, ...props }, ref) {
+  function DropdownMenuContent(
+    { className, align = "start", sideOffset = 4, portalContainer, ...props },
+    ref,
+  ) {
     return (
-      <DropdownMenuPrimitive.Portal>
+      <DropdownMenuPrimitive.Portal container={portalContainer ?? undefined}>
         <DropdownMenuPrimitive.Content
           ref={ref}
           data-slot="dropdown-menu-content"

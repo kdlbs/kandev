@@ -14,11 +14,13 @@ import { keepMoveOpenForPromptSuggestions } from "../workflow-move-surface";
 export function InlineTaskHeader({
   expanded,
   onExpandedChange,
+  onEscape,
   onNewTask,
   showNewTask = true,
 }: {
   expanded: boolean;
   onExpandedChange: (expanded: boolean) => void;
+  onEscape: () => void;
   onNewTask: () => void;
   showNewTask?: boolean;
 }) {
@@ -50,6 +52,7 @@ export function InlineTaskHeader({
       <WorkspaceRunningTaskCountTooltip
         workspaceId={workspaceId}
         workspaceName={workspace?.name ?? ""}
+        onEscape={onEscape}
       >
         {toggle}
       </WorkspaceRunningTaskCountTooltip>

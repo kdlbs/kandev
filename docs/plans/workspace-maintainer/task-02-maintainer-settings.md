@@ -99,3 +99,18 @@ pnpm --dir apps/web run typecheck
 ```
 
 The locale, TypeScript, catalog, specification, and public documentation checks passed. The documentation coverage validator accepts this work order for all 32 applicable paths.
+
+## Browser checks after integration
+
+The first hosted run with the backend found two interaction failures. The task creation dialog now owns outside pointer blocking while its split menu is open. The phone Tasks count tooltip uses the navigation drawer's close action so one Escape closes the drawer and returns focus to its opener. These changes restore the task creation and [phone navigation](../../specs/ui/system-design/unified-mobile-navigation.md) contracts.
+
+The desktop regression passed three runs. All nine phone tests passed, including reopening Tasks after Escape, the workspace count, and remote repository options. Both commands ran with retries disabled against a fresh browser build.
+
+```sh
+make build-web-e2e
+CI=true pnpm --dir apps/web e2e:run --host --no-build --project chromium \
+  tests/task/remote-repository-options.spec.ts -- --retries=0 --repeat-each=3
+CI=true pnpm --dir apps/web e2e:run --host --no-build --project mobile-chrome \
+  tests/layout/mobile-navigation-tasks.spec.ts tests/layout/mobile-workspace-running-counts.spec.ts \
+  tests/task/mobile-remote-repository-options.spec.ts -- --retries=0
+```
