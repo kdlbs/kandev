@@ -37,9 +37,16 @@ The existing public guide covers managed runtime updates and rollback.
 
 ## Verification
 
-- The focused Codex agent tests and managed-runtime tests passed with the
-  `fts5` tag.
-- The managed runtime catalogue updater tests passed.
+The focused Go tests passed. Run these commands from `apps/backend`.
+
+```bash
+go test -trimpath -tags fts5 ./internal/agent/agents -run 'Test(Codex|ManagedNPM|ManagedAgents)' -count=1
+go test -trimpath -tags fts5 ./internal/agent/managedruntime -count=1
+```
+
+Run the catalogue and qualification checks from the repository root.
+
+- `node --test scripts/update-agent-runtime-pins.test.mjs` passed.
 - An isolated `acpdbg` session reported bridge `2.14.1`, listed
   `gpt-6.3-astra`, and completed a prompt with the selected model.
 - `node scripts/qualify-codex-acp-auth.mjs` passed. The installed bridge ran
