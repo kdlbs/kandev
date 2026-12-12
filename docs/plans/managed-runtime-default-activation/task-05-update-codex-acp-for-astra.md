@@ -45,5 +45,7 @@ The existing public guide covers managed runtime updates and rollback.
 - `node scripts/qualify-codex-acp-auth.mjs` passed. The installed bridge ran
   Codex CLI `0.177.3`. Gateway and ephemeral API-key authentication did not
   write `auth.json`. The API-key control wrote it as expected.
-- The proxy qualification suite requires a Linux network namespace. The local
-  host could not create one.
+- `KANDEV_PROXY_QUALIFY=1 node scripts/qualify-proxy-agents.mjs --case harness,codex-acp`
+  passed with loopback isolation. It covered the harness controls, `/openai`,
+  and `/gateway/qualification`. The local preflight used a writable directory
+  for its temporary mount source.
