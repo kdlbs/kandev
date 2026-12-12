@@ -1213,6 +1213,12 @@ func (a *lifecycleAdapter) GetExecutionIDForSession(ctx context.Context, session
 	return a.mgr.GetExecutionIDForSession(ctx, sessionID)
 }
 
+func (a *lifecycleAdapter) ReadHistoryContinuationDelivery(
+	ctx context.Context, executionID, nativeID, submissionID string, generation *models.HarnessSessionGeneration,
+) (*runtimeapi.DeliveryRecordSubmission, error) {
+	return a.mgr.ReadHistoryContinuationDelivery(ctx, executionID, nativeID, submissionID, generation)
+}
+
 func (a *lifecycleAdapter) DurableDeliveryCapabilityForExecution(
 	ctx context.Context,
 	executionID string,

@@ -194,19 +194,20 @@ func LoadAgentDeliveryPromptTurnBinding(metadata map[string]interface{}) (AgentD
 // HarnessSessionGeneration identifies one native conversation within a
 // durable Kandev session incarnation.
 type HarnessSessionGeneration struct {
-	SessionID             string    `json:"session_id"`
-	IncarnationID         string    `json:"incarnation_id"`
-	Generation            int64     `json:"generation"`
-	PredecessorGeneration int64     `json:"predecessor_generation,omitempty"`
-	NativeSessionID       string    `json:"native_session_id"`
-	AgentType             string    `json:"agent_type"`
-	AdapterVersion        string    `json:"adapter_version,omitempty"`
-	OriginalWorkspace     string    `json:"original_workspace,omitempty"`
-	CurrentWorkspace      string    `json:"current_workspace,omitempty"`
-	NativeStateReference  string    `json:"native_state_reference,omitempty"`
-	CreationReason        string    `json:"creation_reason"`
-	CreatedAt             time.Time `json:"created_at"`
-	CommittedAt           time.Time `json:"committed_at"`
+	SessionID                     string    `json:"session_id"`
+	IncarnationID                 string    `json:"incarnation_id"`
+	Generation                    int64     `json:"generation"`
+	PredecessorGeneration         int64     `json:"predecessor_generation,omitempty"`
+	NativeSessionID               string    `json:"native_session_id"`
+	AgentType                     string    `json:"agent_type"`
+	AdapterVersion                string    `json:"adapter_version,omitempty"`
+	OriginalWorkspace             string    `json:"original_workspace,omitempty"`
+	CurrentWorkspace              string    `json:"current_workspace,omitempty"`
+	NativeStateReference          string    `json:"native_state_reference,omitempty"`
+	HistoryContinuationSnapshotID string    `json:"history_continuation_snapshot_id,omitempty"`
+	CreationReason                string    `json:"creation_reason"`
+	CreatedAt                     time.Time `json:"created_at"`
+	CommittedAt                   time.Time `json:"committed_at"`
 }
 
 // HarnessNativeRebind moves the current generation and its resume token from
@@ -289,6 +290,8 @@ type ContinuationSnapshot struct {
 	Status           string     `json:"status"`
 	CreatedAt        time.Time  `json:"created_at"`
 	ResolvedAt       *time.Time `json:"resolved_at,omitempty"`
+	// Nil denotes a snapshot created before block authorization was recorded.
+	AuthorizedBlocks []*SessionRecoveryBlock `json:"authorized_blocks,omitempty"`
 }
 
 // SessionRecoveryBlock prevents automatic work admission while a session
