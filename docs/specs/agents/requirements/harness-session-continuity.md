@@ -33,6 +33,7 @@ This draft defines proposed behavior. It does not claim that the current impleme
 
 - **AC-AGENTS-HARNESS-SESSION-CONTINUITY-001.1:** When native state exists, Kandev must prefer native resume and preserve its identifier after transport, authentication, configuration, or unknown errors.
 - **AC-AGENTS-HARNESS-SESSION-CONTINUITY-001.2:** When native restore is unavailable, Kandev must return a typed reason and an explicit context-continuation action. Opening a session must not authorize replacement.
+- **AC-AGENTS-HARNESS-SESSION-CONTINUITY-001.3:** When resume changes the native identifier and the running session and its saved resume token agree, an authorized in-place workflow reset shall accept that identity. After a successful reset, subsequent prompts and native resume shall use the new conversation in the same Kandev session.
 
 ### REQ-AGENTS-HARNESS-SESSION-CONTINUITY-002: Durable continuation context
 
