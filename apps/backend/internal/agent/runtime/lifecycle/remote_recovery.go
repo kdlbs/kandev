@@ -872,6 +872,7 @@ func (m *Manager) removeFailedRemoteReplay(entry *remoteRecoveryRetry, execution
 	if m.streamManager != nil {
 		m.streamManager.cancelDeliveryReconciliation(execution.ID)
 	}
+	m.releaseStartupModelNotices(execution)
 	m.executionStore.Remove(execution.ID)
 	m.remoteRecoveryMu.Unlock()
 	m.releaseActivity(executionActivityKey(execution.ID))

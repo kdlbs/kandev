@@ -128,7 +128,7 @@ func TestInitialAdmissionPersistenceFailureUsesFailureHandler(t *testing.T) {
 			}, nil, cleanup)
 			agentConfig, ok := newTestRegistry().Get("claude-acp")
 			require.True(t, ok)
-			sm.dispatchInitialPrompt(t.Context(), execution, agentConfig, "initial instruction", nil, func(string) error { return nil })
+			sm.dispatchInitialPrompt(t.Context(), execution, agentConfig, "initial instruction", nil, func(string) error { return nil }, 0)
 			select {
 			case failure := <-failures:
 				require.ErrorIs(t, failure.Err, want)

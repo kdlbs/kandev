@@ -45,6 +45,7 @@ type acpDialect struct {
 	subagentControl      func(string, map[string]any, any) streams.SubagentControl
 	subagentResult       func(any) (SubagentTaskResult, bool)
 	configurationCommand func(string, []modelInfo, []streams.ConfigOption, []streams.AvailableCommand) *configurationCommandSpec
+	noticeStartupModel   func(acp.SessionUpdateNotice) (streams.SessionNoticeStartupModel, bool)
 }
 
 type mcpToolCallFrame struct {
@@ -209,4 +210,14 @@ func (d acpDialect) parseSubagentResult(rawOutput any) (SubagentTaskResult, bool
 		return SubagentTaskResult{}, false
 	}
 	return d.subagentResult(rawOutput)
+}
+
+// noticeStartupModelEvidence returns provider evidence for a notice that is a
+// startup model warning in this dialect. Unknown dialects keep ordinary notice
+// delivery.
+func (d acpDialect) noticeStartupModelEvidence(notice acp.SessionUpdateNotice) (streams.SessionNoticeStartupModel, bool) {
+	if d.noticeStartupModel == nil {
+		return streams.SessionNoticeStartupModel{}, false
+	}
+	return d.noticeStartupModel(notice)
 }
