@@ -8,7 +8,8 @@ import (
 )
 
 const (
-	copilotManagedPluginsPreparedWarning = "Some plugins required by your organization admin could not be prepared. Continuing with the current setup."
+	copilotManagedPluginsPreparedPrefix  = "Some plugins required by your organization admin could not be prepared"
+	copilotManagedPluginsPreparedWarning = copilotManagedPluginsPreparedPrefix + ". Continuing with the current setup."
 	copilotManagedPluginsCheckedWarning  = "Plugins required by your organization admin could not be checked. Continuing with the current setup."
 
 	copilotMarketplaceRemoteFailure = "Could not reach the marketplace remote"
@@ -16,8 +17,7 @@ const (
 
 // copilotManagedPluginsWarningEvent recognizes the non-blocking managed-plugin
 // warning Copilot writes as an assistant text chunk when it cannot refresh the
-// marketplace. The warning has no message ID and carries remote-specific detail
-// after the fixed continuation text.
+// marketplace. The uncorrelated warning carries provider-specific details.
 func copilotManagedPluginsWarningEvent(
 	agentID, sessionID string,
 	update acp.SessionUpdate,
@@ -43,6 +43,9 @@ func copilotManagedPluginsWarningEvent(
 
 func isCopilotManagedPluginsWarningText(raw string) bool {
 	text := strings.TrimSpace(raw)
+	if strings.HasPrefix(text, "Warning: "+copilotManagedPluginsPreparedPrefix) {
+		return true
+	}
 	text = strings.TrimPrefix(text, "Warning: ")
 	text = strings.TrimPrefix(text, "Managed plugin policy could not be applied. ")
 	for _, fixed := range []string{
