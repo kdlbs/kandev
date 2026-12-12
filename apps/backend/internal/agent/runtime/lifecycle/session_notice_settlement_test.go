@@ -304,6 +304,21 @@ func TestStartupModelWarningSettlementRetriesResolutionFailure(t *testing.T) {
 	require.GreaterOrEqual(t, repo.resolveCallCount(), 2)
 }
 
+func TestStartupModelWarningRetriesContinueAfterScheduledAttempts(t *testing.T) {
+	execution, manager, repo, published, token := newStartupNoticeHarness(t, "model-a")
+	repo.exposed = []models.SessionNotice{{Key: "receipt:stream:1"}}
+	require.NoError(t, manager.streamManager.processSessionNotice(context.Background(), execution, nil,
+		repo, startupNoticePrepared(t, "model-a")))
+	repo.resolveFailures = 4
+	manager.streamManager.startupNoticeRetryDelays = []time.Duration{time.Millisecond}
+	manager.streamManager.startupNoticeRetryInterval = time.Millisecond
+	manager.closeStartupModelNotices(context.Background(), execution, token)
+	require.Eventually(t, func() bool {
+		return repo.resolvedCount() == 1 && published.count() == 1
+	}, 2*time.Second, 5*time.Millisecond)
+	require.GreaterOrEqual(t, repo.resolveCallCount(), 5)
+}
+
 func TestStartupModelWarningFinalProjectionFailureReleasesEarlierRows(t *testing.T) {
 	execution, manager, repo, published, token := newStartupNoticeHarness(t, "model-a")
 	repo.exposed = []models.SessionNotice{{Key: "receipt:stream:1"}}

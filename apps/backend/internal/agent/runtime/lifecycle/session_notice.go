@@ -329,14 +329,36 @@ func (sm *StreamManager) scheduleStartupNoticeRetry(
 			if !sm.waitStartupNoticeRetry(delay) {
 				return
 			}
-			retryCtx, cancel := startupNoticeOperationContext(context.Background())
-			err := sm.resolveStartupModelNoticeAttempt(retryCtx, execution, settlement)
-			cancel()
-			if err == nil {
+			if sm.retryStartupModelNoticeResolution(execution, settlement) {
+				return
+			}
+		}
+		interval := sm.startupNoticeRetryInterval
+		if interval <= 0 {
+			interval = 30 * time.Second
+		}
+		sm.logger.Warn("startup model notice retries exhausted; continuing periodic recovery",
+			zap.String("session_id", execution.SessionID),
+			zap.Duration("interval", interval))
+		for {
+			if !sm.waitStartupNoticeRetry(interval) {
+				return
+			}
+			if sm.retryStartupModelNoticeResolution(execution, settlement) {
 				return
 			}
 		}
 	}()
+}
+
+func (sm *StreamManager) retryStartupModelNoticeResolution(
+	execution *AgentExecution,
+	settlement startupModelNoticeSettlement,
+) bool {
+	retryCtx, cancel := startupNoticeOperationContext(context.Background())
+	err := sm.resolveStartupModelNoticeAttempt(retryCtx, execution, settlement)
+	cancel()
+	return err == nil
 }
 
 var defaultStartupNoticeRetryDelays = []time.Duration{

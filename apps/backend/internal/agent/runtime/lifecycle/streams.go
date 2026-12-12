@@ -72,6 +72,7 @@ type StreamManager struct {
 	startupNoticeRetryMu           sync.Mutex
 	startupNoticeRetries           map[string]struct{}
 	startupNoticeRetryDelays       []time.Duration
+	startupNoticeRetryInterval     time.Duration
 	ackMu                          sync.Mutex
 	ackWorkers                     map[string]*durableDeliveryAckWorker
 	ackStopped                     bool
@@ -197,6 +198,7 @@ func NewStreamManager(log *logger.Logger, callbacks StreamCallbacks, mcpHandler 
 		waitCh:                         make(chan struct{}),
 		ackWorkers:                     make(map[string]*durableDeliveryAckWorker),
 		startupNoticeRetries:           make(map[string]struct{}),
+		startupNoticeRetryInterval:     30 * time.Second,
 		deliveryReconciliations:        make(map[string]*deliveryReconciliationCycle),
 		stoppedReconciliations:         make(map[string]struct{}),
 		reconciliationContext:          reconciliationContext,
