@@ -319,36 +319,50 @@ func (sm *StreamManager) scheduleStartupNoticeRetry(
 	sm.startupNoticeRetryMu.Unlock()
 	sm.logger.Warn("failed to resolve startup model notice; retrying",
 		zap.String("session_id", execution.SessionID))
-	go func() {
-		defer func() {
-			sm.startupNoticeRetryMu.Lock()
-			delete(sm.startupNoticeRetries, key)
-			sm.startupNoticeRetryMu.Unlock()
-		}()
-		for _, delay := range delays {
-			if !sm.waitStartupNoticeRetry(delay) {
-				return
-			}
-			if sm.retryStartupModelNoticeResolution(execution, settlement) {
-				return
-			}
-		}
-		interval := sm.startupNoticeRetryInterval
-		if interval <= 0 {
-			interval = 30 * time.Second
-		}
-		sm.logger.Warn("startup model notice retries exhausted; continuing periodic recovery",
-			zap.String("session_id", execution.SessionID),
-			zap.Duration("interval", interval))
-		for {
-			if !sm.waitStartupNoticeRetry(interval) {
-				return
-			}
-			if sm.retryStartupModelNoticeResolution(execution, settlement) {
-				return
-			}
-		}
+	started := sm.start(func() {
+		sm.runStartupNoticeRetry(execution, settlement, key, delays)
+	})
+	if !started {
+		sm.startupNoticeRetryMu.Lock()
+		delete(sm.startupNoticeRetries, key)
+		sm.startupNoticeRetryMu.Unlock()
+	}
+}
+
+func (sm *StreamManager) runStartupNoticeRetry(
+	execution *AgentExecution,
+	settlement startupModelNoticeSettlement,
+	key string,
+	delays []time.Duration,
+) {
+	defer func() {
+		sm.startupNoticeRetryMu.Lock()
+		delete(sm.startupNoticeRetries, key)
+		sm.startupNoticeRetryMu.Unlock()
 	}()
+	for _, delay := range delays {
+		if !sm.sleepOrStop(delay) {
+			return
+		}
+		if sm.retryStartupModelNoticeResolution(execution, settlement) {
+			return
+		}
+	}
+	interval := sm.startupNoticeRetryInterval
+	if interval <= 0 {
+		interval = 30 * time.Second
+	}
+	sm.logger.Warn("startup model notice retries exhausted; continuing periodic recovery",
+		zap.String("session_id", execution.SessionID),
+		zap.Duration("interval", interval))
+	for {
+		if !sm.sleepOrStop(interval) {
+			return
+		}
+		if sm.retryStartupModelNoticeResolution(execution, settlement) {
+			return
+		}
+	}
 }
 
 func (sm *StreamManager) retryStartupModelNoticeResolution(
@@ -367,24 +381,6 @@ var defaultStartupNoticeRetryDelays = []time.Duration{
 	500 * time.Millisecond,
 	time.Second,
 	2 * time.Second,
-}
-
-func (sm *StreamManager) waitStartupNoticeRetry(delay time.Duration) bool {
-	if delay <= 0 {
-		return true
-	}
-	timer := time.NewTimer(delay)
-	defer timer.Stop()
-	if sm.stopCh == nil {
-		<-timer.C
-		return true
-	}
-	select {
-	case <-sm.stopCh:
-		return false
-	case <-timer.C:
-		return true
-	}
 }
 
 // resolveStartupModelNoticeAttempt resolves every pending row for one attempt
