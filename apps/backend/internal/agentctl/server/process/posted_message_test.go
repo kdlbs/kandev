@@ -37,6 +37,19 @@ func (h *postedMessageHarness) send(events ...adapter.AgentEvent) {
 	}
 }
 
+// waitForBarrierEvent waits until forwardUpdates has observed event. Sending on
+// updates only hands the event to the consumer, so a following publish can
+// otherwise overtake a chunk that was sent first.
+func (h *postedMessageHarness) waitForBarrierEvent(event adapter.AgentEvent) {
+	h.t.Helper()
+	barrier := &h.manager.postedMessages
+	require.Eventually(h.t, func() bool {
+		barrier.mu.Lock()
+		defer barrier.mu.Unlock()
+		return barrier.last.Type == event.Type && barrier.last.Text == event.Text
+	}, 10*time.Second, time.Millisecond)
+}
+
 // close ends the adapter stream and waits for forwardUpdates to return.
 func (h *postedMessageHarness) close() {
 	close(h.updates)
