@@ -56,27 +56,28 @@ Git credential extensions do. Old plugins remain source compatible and return `U
 A declared executor provider must implement every required lifecycle RPC before becoming available.
 Frontend registrations cannot create executor authority.
 
-Introduce **new** executor type and runtime `plugin_remote`, with one core backend adapter.
-An `Executor` row contains immutable host-written config keys `plugin_id`, `provider_key`, and
-`provider_contract_version`. Each provider owns one executor entry; operators create its profiles.
-Caller-supplied executor JSON cannot override these fields or change provider ownership.
-The stable executor ID survives disable and compatible upgrades.
+One core adapter serves executor type and runtime `plugin_remote` across vendors.
+Each provider owns one stable executor across disable and compatible upgrades.
+Operators create profiles. Only the host sets immutable `Executor` keys
+`plugin_id`, `provider_key`, and `provider_contract_version`. Caller JSON cannot change ownership.
 
-Keep `ExecutorProfile.Config` as `map[string]string`. The initial schema accepts scalar fields,
-enums, and secret references. Boolean and number values have canonical string encodings.
-Nested provider objects and custom form JavaScript are excluded from this first contract.
-Use existing plugin secret storage for secret fields. Persist references, never secret values.
-A profile may also carry Kandev-owned keys shared with the other remote executors:
+`ExecutorProfile.Config` stays `map[string]string` with scalars, enums and secret references,
+canonical boolean and number strings, no nested objects or custom form JavaScript.
+Plugin secret storage binds references to plugin and profile. Never persist values or
+allow arbitrary global lookups. Reads expose presence only. Updates preserve, replace or clear.
+Kandev validates these reserved keys, rejects provider declarations, removes empty values
+and excludes them from provider requests:
 `remote_credentials`, `remote_auth_secrets`, `agent_config_bundles`, `remote_auth_target_home`,
-`git_user_name`, and `git_user_email`. Kandev validates them, never sends them to the provider, and
-treats an empty value as removal. A provider schema that declares one of these names is invalid.
-Redacted reads return presence, not vault IDs or values; updates distinguish unchanged, replace, and clear.
-References are bound to the owning plugin and profile; arbitrary global secret lookup is not allowed.
+`git_user_name`, and `git_user_email`.
 
-Extend existing executor/profile HTTP and WebSocket projections with a sanitized provider descriptor,
-effective availability, configuration schema, and capabilities. Use one backend catalog for boot hydration,
-settings, task creation, workflow selection, and agent-profile compatibility.
-Do not add an executor union member for each vendor.
+Executor/profile HTTP and WebSocket projections expose sanitized provider descriptors,
+availability, schema and capabilities from one backend catalog for boot, settings,
+task creation, workflows and agent compatibility.
+
+For AC-EXECUTORS-PLUGIN-001.9, `agent-executor-compat.ts` keeps catalog and method checks.
+Before `no-creds`, allow `plugin_remote` as `plugin-owned` only with zero selected methods
+and no non-empty secret across all keys. Absent or cleared fields and null or empty
+bindings count as empty. Malformed data cannot qualify. Runtime admission is unchanged.
 
 Audit both `executor.ExecutorTypeToBackend` and `models.ExecutorType.Runtime`, remote/container
 predicates, resumability, and embedded-editor policy. Recognized `plugin_remote` routes only through
