@@ -32,44 +32,54 @@ var checkDisplayStatusStates = map[string]string{
 	"expected": checkStatusPending,
 }
 
+func selectedChecksHaveActivity(checks []CheckRun) bool {
+	for _, check := range checks {
+		if checkDisplayRunStates[strings.ToLower(strings.TrimSpace(check.Status))] == checkStatusPending {
+			return true
+		}
+	}
+	return false
+}
+
 // displayCheckStateFromRollupCounts derives the display-only state from the
 // bounded GraphQL counters on one PR head. The failure count covers failing
 // check runs and status contexts so a selection can later prove how many of
 // them were superseded. The boolean reports whether the counters are complete
 // and consistent; an incomplete observation must not replace the provider
 // rollup for display.
-func displayCheckStateFromRollupCounts(counts *batchedStatusCheckContexts) (string, int, bool) {
+func displayCheckStateFromRollupCounts(counts *batchedStatusCheckContexts) (state string, failures, active int, ok bool) {
 	if counts == nil {
-		return "", 0, false
+		return "", 0, 0, false
 	}
 	if counts.TotalCount < 0 || counts.CheckRunCount < 0 || counts.StatusContextCount < 0 {
-		return "", 0, false
+		return "", 0, 0, false
 	}
 	if counts.CheckRunCount+counts.StatusContextCount != counts.TotalCount {
-		return "", 0, false
+		return "", 0, 0, false
 	}
 	runFailure, runPending, runPassing, ok := sumDisplayCheckStateCounts(
 		counts.CheckRunCountsByState, counts.CheckRunCount, checkDisplayRunStates,
 	)
 	if !ok {
-		return "", 0, false
+		return "", 0, 0, false
 	}
 	statusFailure, statusPending, statusPassing, ok := sumDisplayCheckStateCounts(
 		counts.StatusContextCountsByState, counts.StatusContextCount, checkDisplayStatusStates,
 	)
 	if !ok {
-		return "", 0, false
+		return "", 0, 0, false
 	}
-	failureRecords := runFailure + statusFailure
+	failures = runFailure + statusFailure
+	active = runPending + statusPending
 	switch {
-	case failureRecords > 0:
-		return checkConclusionFail, failureRecords, true
-	case runPending+statusPending > 0:
-		return checkStatusPending, 0, true
+	case failures > 0:
+		return checkConclusionFail, failures, active, true
+	case active > 0:
+		return checkStatusPending, 0, active, true
 	case runPassing+statusPassing > 0:
-		return checkStatusSuccess, 0, true
+		return checkStatusSuccess, 0, 0, true
 	default:
-		return "", 0, true
+		return "", 0, 0, true
 	}
 }
 

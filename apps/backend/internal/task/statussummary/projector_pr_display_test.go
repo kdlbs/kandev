@@ -1,6 +1,10 @@
 package statussummary
 
-import "testing"
+import (
+	"bytes"
+	"encoding/json"
+	"testing"
+)
 
 type displayCIFixture struct {
 	head          string
@@ -181,5 +185,45 @@ func TestPullRequestDisplayChecksExplicitEmptyKeepsProviderReadiness(t *testing.
 	}
 	if !rebuilt.Attention || !event.Attention {
 		t.Fatalf("provider failure lost attention: rebuilt=%+v event=%+v", rebuilt, event)
+	}
+}
+
+func TestPullRequestDisplayChecksProjectsSelectedActivity(t *testing.T) {
+	fixture := displayCIFixture{
+		head: "head-a", checksState: "failure", displayState: "failure", display: true,
+	}
+	event := displayCIEvent(fixture)
+	event["pr_number"] = 43
+	display := event["check_summary"].(map[string]interface{})["display"].(map[string]interface{})
+	display["source"] = "selected"
+	display["has_active_checks"] = true
+	failure := displayCIEvent(fixture)
+	running := displayCIEvent(displayCIFixture{
+		head: "head-b", checksState: "pending", displayState: "pending", display: true,
+	})
+	running["pr_number"] = 44
+	summary := summarizeCIEvent(t, failure, event, running)
+	encoded, err := json.Marshal(summary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.CIState != prCIStateFailed || summary.CIPRNumber != 43 || !bytes.Contains(encoded, []byte(`"ci_has_active_checks":true`)) {
+		t.Fatalf("want compact failure with selected activity, got %s", encoded)
+	}
+	input := displayPullRequestInput(fixture)
+	input.CheckDisplayActive = true
+	rebuilt := BuildFromAuthoritative(RebuildInput{PRObserved: true, PullRequests: []PullRequestInput{input}}).PullRequest
+	if !rebuilt.CIHasActiveChecks {
+		t.Fatal("rebuild lost selected activity")
+	}
+	clear := displayCIEvent(fixture)
+	clear["pr_number"] = 43
+	cleared := summarizeCIEvent(t, failure, running, event, clear)
+	if cleared.CIHasActiveChecks || cleared.CIPRNumber != 42 || cleared.CIState != prCIStateFailed {
+		t.Fatalf("activity clear combined sibling PRs: %+v", cleared)
+	}
+	event["head_sha"] = "head-b"
+	if wrongHead := summarizeCIEvent(t, event); wrongHead.CIHasActiveChecks {
+		t.Fatalf("wrong-head event supplied activity: %+v", wrongHead)
 	}
 }

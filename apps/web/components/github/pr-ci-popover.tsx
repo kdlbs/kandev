@@ -34,6 +34,7 @@ import { PRMergeabilityRow } from "./pr-mergeability-row";
 import { PRWorkflowAttentionNotice } from "./pr-workflow-attention-notice";
 import {
   getDisplayChecksState,
+  getPRCIState,
   hasDisplayChecksObservation,
   isAllSkippedCheckSummary,
 } from "./pr-ci-state";
@@ -226,6 +227,7 @@ function emptyChecksLabel({
   checks,
   displayState,
   hasDisplayObservation,
+  hasMixedCI,
   t,
 }: {
   loadedAllSkipped: boolean;
@@ -233,13 +235,14 @@ function emptyChecksLabel({
   checks: CheckRun[] | undefined;
   displayState: string;
   hasDisplayObservation: boolean;
+  hasMixedCI: boolean;
   t: TFunction;
 }): string {
   if (loadedAllSkipped) return t("github:allChecksSkipped");
   if (!checks && hasDisplayObservation) {
     switch (displayState) {
       case "failure":
-        return t("github:checksFailed");
+        return hasMixedCI ? t("github:checksFailedWhileRunning") : t("github:checksFailed");
       case "pending":
         return t("github:checksRunning");
       case "success":
@@ -351,6 +354,7 @@ function PRChecksSection({
         checks: feedback?.checks,
         displayState: getDisplayChecksState(pr),
         hasDisplayObservation: hasDisplayChecksObservation(pr),
+        hasMixedCI: getPRCIState(pr) === "failed_in_progress",
         t,
       })}
       skippedCount={skippedCount}

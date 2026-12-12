@@ -2,30 +2,32 @@ package github
 
 import (
 	"context"
-	"fmt"
 	"time"
 )
 
-// maxBatchedFailureEscalations bounds full status reads caused by uncovered
-// rollup failures in one workspace cycle. Covered failures never escalate, so
-// this only limits evidence that has no settled selected sample yet.
 const maxBatchedFailureEscalations = 5
 
-// batchedFailureEscalationSuccessTTL keeps a completed escalation's throttle
-// entry for one head and failure count. A selection can count fewer records
-// than the rollup after provider-level deduplication, so the same count must
-// not repeat a full read every freshness window.
+// Stable failure counts without active work use the longer settlement window.
 const batchedFailureEscalationSuccessTTL = time.Hour
 
-// batchedFailureEscalation records the last attempt for one watch, head, and
-// rollup failure count. Failed attempts retry after the freshness window;
-// successful ones wait for the long TTL.
-type batchedFailureEscalation struct {
-	observedAt time.Time
-	succeeded  bool
+type batchedFailureSignature struct {
+	head     string
+	failures int
+	active   int
 }
 
-// batchedFailureEscalationBudget is shared by one numbered batch phase.
+// Keep only the latest signature per target so an earlier settlement cannot
+// cover a later recurrence of the same counters.
+type batchedFailureEscalation struct {
+	signature     batchedFailureSignature
+	batchAt       time.Time
+	attemptedAt   time.Time
+	lastFullRead  time.Time
+	includeCounts bool
+	inFlight      bool
+	succeeded     bool
+}
+
 type batchedFailureEscalationBudget struct {
 	remaining int
 }
@@ -42,155 +44,188 @@ func (budget *batchedFailureEscalationBudget) consume() bool {
 	return true
 }
 
-// pruneBatchedFailureEscalations drops throttle entries older than the success
-// TTL at the start of a cycle so watch/head churn stays bounded.
 func (s *Service) pruneBatchedFailureEscalations(now time.Time) {
-	if s == nil {
-		return
-	}
 	s.prFailureEscalationMu.Lock()
 	defer s.prFailureEscalationMu.Unlock()
 	for key, record := range s.prFailureEscalations {
-		if now.Sub(record.observedAt) >= batchedFailureEscalationSuccessTTL {
+		if !record.inFlight && now.Sub(record.batchAt) >= batchedFailureEscalationSuccessTTL {
 			delete(s.prFailureEscalations, key)
 		}
 	}
 }
 
-// claimBatchedFailureEscalation reserves one escalation for a watch, head, and
-// failure count. A failed attempt is retryable after the freshness window; a
-// successful one only after the long TTL.
-func (s *Service) claimBatchedFailureEscalation(key string, now time.Time) bool {
-	if s == nil || key == "" {
+type batchedFailureRead struct {
+	key           string
+	status        *PRStatus
+	includeCounts bool
+	fetch         func() (*PRStatus, error)
+	stored        func() *CheckDisplayObservation
+}
+
+func (s *Service) claimBatchedFailureEscalation(
+	read batchedFailureRead, signature batchedFailureSignature, observedAt, now time.Time, budget *batchedFailureEscalationBudget,
+) (*batchedFailureEscalation, bool) {
+	s.prFailureEscalationMu.Lock()
+	defer s.prFailureEscalationMu.Unlock()
+	record := s.prFailureEscalations[read.key]
+	if record != nil && observedAt.Before(record.batchAt) {
+		return nil, false
+	}
+	if record == nil || record.signature != signature {
+		record = nextBatchedFailureEscalation(record, signature)
+		s.prFailureEscalations[read.key] = record
+	}
+	record.batchAt = observedAt
+	includeCounts := read.includeCounts && now.Sub(record.lastFullRead) >= batchedFailureEscalationSuccessTTL
+	if record.inFlight || record.withinRetryWindow(now, includeCounts) || !budget.consume() {
+		return nil, record.succeeded
+	}
+	attempt := *record
+	attempt.attemptedAt = now
+	attempt.includeCounts = includeCounts
+	attempt.inFlight = true
+	attempt.succeeded = false
+	s.prFailureEscalations[read.key] = &attempt
+	return &attempt, false
+}
+
+func (r *batchedFailureEscalation) withinRetryWindow(now time.Time, includeCounts bool) bool {
+	if r.attemptedAt.IsZero() {
 		return false
 	}
+	if !r.succeeded || r.signature.active > 0 {
+		return now.Sub(r.attemptedAt) < PRSyncFreshnessWindow
+	}
+	return !includeCounts && now.Sub(r.attemptedAt) < batchedFailureEscalationSuccessTTL
+}
+
+func nextBatchedFailureEscalation(previous *batchedFailureEscalation, signature batchedFailureSignature) *batchedFailureEscalation {
+	next := &batchedFailureEscalation{signature: signature}
+	if previous != nil && previous.signature.head == signature.head && previous.signature.failures == signature.failures {
+		next.lastFullRead = previous.lastFullRead
+	}
+	return next
+}
+
+func (s *Service) finishBatchedFailureEscalation(key string, attempt *batchedFailureEscalation, succeeded bool) bool {
 	s.prFailureEscalationMu.Lock()
 	defer s.prFailureEscalationMu.Unlock()
-	if record, ok := s.prFailureEscalations[key]; ok {
-		ttl := PRSyncFreshnessWindow
-		if record.succeeded {
-			ttl = batchedFailureEscalationSuccessTTL
-		}
-		if now.Sub(record.observedAt) < ttl {
-			return false
-		}
-	}
-	if s.prFailureEscalations == nil {
-		s.prFailureEscalations = make(map[string]batchedFailureEscalation)
-	}
-	s.prFailureEscalations[key] = batchedFailureEscalation{observedAt: now}
-	return true
-}
-
-// markBatchedFailureEscalationSucceeded holds the completed key for the long
-// TTL so a settled count is not re-read every freshness window.
-func (s *Service) markBatchedFailureEscalationSucceeded(key string, now time.Time) {
-	if s == nil || key == "" {
-		return
-	}
-	s.prFailureEscalationMu.Lock()
-	defer s.prFailureEscalationMu.Unlock()
-	if s.prFailureEscalations == nil {
-		s.prFailureEscalations = make(map[string]batchedFailureEscalation)
-	}
-	record := s.prFailureEscalations[key]
-	record.observedAt = now
-	record.succeeded = true
-	s.prFailureEscalations[key] = record
-}
-
-func batchedFailureEscalationKey(watchID, headSHA string, failureRecords int) string {
-	return fmt.Sprintf("%s|%s|%d", watchID, headSHA, failureRecords)
-}
-
-// batchedFailureEscalationSettled reports whether this watch, head, and rollup
-// failure count already completed a full status read inside the success TTL.
-func (s *Service) batchedFailureEscalationSettled(key string, now time.Time) bool {
-	if s == nil || key == "" {
+	if s.prFailureEscalations[key] != attempt {
 		return false
 	}
+	attempt.inFlight = false
+	attempt.succeeded = succeeded
+	if succeeded && attempt.includeCounts {
+		attempt.lastFullRead = attempt.attemptedAt
+	}
+	return succeeded
+}
+
+func (s *Service) clearBatchedFailureEscalation(key string, observedAt time.Time) {
 	s.prFailureEscalationMu.Lock()
 	defer s.prFailureEscalationMu.Unlock()
-	record, ok := s.prFailureEscalations[key]
-	return ok && record.succeeded && now.Sub(record.observedAt) < batchedFailureEscalationSuccessTTL
+	if record := s.prFailureEscalations[key]; record != nil && !observedAt.Before(record.batchAt) {
+		delete(s.prFailureEscalations, key)
+	}
 }
 
-// preserveSettledBatchedFailureDisplay keeps the evidence from a completed
-// escalation. A later identical rollup count must not overwrite it just because
-// the selected read legitimately counted fewer records after provider-level
-// deduplication.
-func preserveSettledBatchedFailureDisplay(status *PRStatus, previous *CheckDisplayObservation) {
-	if status == nil || previous == nil {
-		return
-	}
-	status.CheckDisplay = cloneCheckDisplayObservation(previous)
+func batchedWatchFailureKey(cacheScope string, watch *PRWatch) string {
+	return scopedCacheKey(cacheScope, "watch:"+watch.ID)
 }
 
-// escalatableBatchedFailure resolves the watch and batch status an escalation
-// would replace. A nil status means there is nothing to escalate. Budget is
-// checked on the read path so a settled display is preserved even when the
-// cycle has no reads left.
-func escalatableBatchedFailure(
-	group *prWatchBatchGroup, statuses *batchedWatchStatuses,
-) (*PRWatch, *PRStatus) {
-	if group == nil || group.representative == nil || statuses == nil {
-		return nil, nil
+func (s *Service) batchedFailureAttemptTimes(keys []string) map[string]time.Time {
+	out := make(map[string]time.Time, len(keys))
+	s.prFailureEscalationMu.Lock()
+	defer s.prFailureEscalationMu.Unlock()
+	for _, key := range keys {
+		if record := s.prFailureEscalations[key]; record != nil {
+			out[key] = record.attemptedAt
+		}
 	}
-	statusKey := prStatusCacheKey(group.target.Owner, group.target.Repo, group.target.PRNumber)
-	status := statuses.byKey[statusKey]
-	if status == nil || status.PR == nil || group.representative.ID == "" ||
-		status.PR.HeadSHA == "" {
-		return nil, nil
-	}
-	return group.representative, status
+	return out
 }
 
-// escalateBatchedFailure replaces a rollup failure with the selected check
-// evidence of the same watch. A skipped, deferred, or failed read leaves the
-// rollup status in place, which keeps the previous behavior for that cycle.
-// A rollup failure without counters carries no usable evidence, so it is only
-// persisted and never escalates. A completed read settles the watch, head, and
-// rollup count for the success TTL, so identical rollups reuse that evidence.
+func rollupFailureSignature(status *PRStatus, display *CheckDisplayObservation) batchedFailureSignature {
+	active := -1
+	if display.rollupActiveRecords != nil {
+		active = *display.rollupActiveRecords
+	}
+	return batchedFailureSignature{head: status.PR.HeadSHA, failures: display.FailureRecords, active: active}
+}
+
+func (sig batchedFailureSignature) canValidate(state string, includeCounts bool) bool {
+	return state == prStateOpen && sig.head != "" && sig.failures > 0 && (includeCounts || sig.active > 0)
+}
+
 func (s *Service) escalateBatchedFailure(
 	req batchedPRWatchSync, group *prWatchBatchGroup, statuses *batchedWatchStatuses,
 	now time.Time, budget *batchedFailureEscalationBudget,
 ) {
-	watch, status := escalatableBatchedFailure(group, statuses)
-	if status == nil {
+	watch := group.representative
+	if watch == nil || watch.ID == "" {
 		return
 	}
-	display := statusCheckDisplayObservation(status)
-	if display == nil || display.State != checkConclusionFail || display.FailureRecords <= 0 {
-		return
-	}
-	headSHA := status.PR.HeadSHA
-	key := batchedFailureEscalationKey(watch.ID, headSHA, display.FailureRecords)
-	if s.batchedFailureEscalationSettled(key, now) {
-		preserveSettledBatchedFailureDisplay(status, s.storedEscalationDisplay(req.ctx, watch, headSHA))
-		return
-	}
-	if budget == nil || budget.remaining <= 0 {
-		return
-	}
-	if !s.claimBatchedFailureEscalation(key, now) || !budget.consume() {
-		return
-	}
-	selected, _, err := s.checkPRWatchWithClient(req.ctx, req.client, req.cacheScope, watch)
-	if err != nil || selected == nil || selected.PR == nil || selected.PR.HeadSHA != headSHA {
-		return
-	}
-	s.markBatchedFailureEscalationSucceeded(key, now)
-	applySelectedBatchedCheckEvidence(status, selected)
+	statusKey := prStatusCacheKey(group.target.Owner, group.target.Repo, group.target.PRNumber)
+	status := statuses.byKey[statusKey]
+	s.confirmBatchedFailureDisplay(batchedFailureRead{
+		key: batchedWatchFailureKey(req.cacheScope, watch), status: status, includeCounts: true,
+		fetch: func() (*PRStatus, error) {
+			selected, _, err := s.checkPRWatchWithClient(req.ctx, req.client, req.cacheScope, watch)
+			return selected, err
+		},
+		stored: func() *CheckDisplayObservation {
+			return s.storedEscalationDisplay(req.ctx, watch, status.PR.HeadSHA)
+		},
+	}, now, budget)
 }
 
-// applySelectedBatchedCheckEvidence copies the selected check result onto the
-// batch status. The selected read does not observe merge-queue entries or
-// review-thread state, so replacing the whole status would erase fields the
-// batch just observed.
-func applySelectedBatchedCheckEvidence(target, selected *PRStatus) {
-	if target == nil || selected == nil {
+func (s *Service) confirmBatchedFailureDisplay(read batchedFailureRead, now time.Time, budget *batchedFailureEscalationBudget) {
+	status := read.status
+	display := statusCheckDisplayObservation(status)
+	if display == nil || display.Source != checkDisplaySourceRollup || status.PR == nil {
 		return
 	}
+	signature := rollupFailureSignature(status, display)
+	read.includeCounts = read.includeCounts && display.State == checkConclusionFail
+	if !signature.canValidate(status.PR.State, read.includeCounts) {
+		s.clearBatchedFailureEscalation(read.key, display.ObservedAt)
+		return
+	}
+	attempt, reuse := s.claimBatchedFailureEscalation(read, signature, display.ObservedAt, now, budget)
+	if attempt == nil {
+		if reuse {
+			if previous := read.stored(); previous != nil {
+				status.CheckDisplay = preserveCoveredCheckDisplay(previous, display)
+			}
+		}
+		return
+	}
+	selected, observed := read.confirmSelection(signature.head, attempt.includeCounts)
+	if !s.finishBatchedFailureEscalation(read.key, attempt, observed != nil) {
+		return
+	}
+	if attempt.includeCounts {
+		applySelectedBatchedCheckEvidence(status, selected)
+	} else {
+		status.CheckDisplay = observed
+	}
+}
+
+func (read batchedFailureRead) confirmSelection(head string, includeCounts bool) (*PRStatus, *CheckDisplayObservation) {
+	selected, err := read.fetch()
+	if err != nil || selected == nil || selected.PR == nil || selected.PR.HeadSHA != head {
+		return nil, nil
+	}
+	observed := statusCheckDisplayObservation(selected)
+	if observed == nil || !includeCounts && observed.Source != checkDisplaySourceSelected {
+		return nil, nil
+	}
+	return selected, observed
+}
+
+// A full check read updates check fields while the batch still owns the
+// current merge queue and review-thread observations.
+func applySelectedBatchedCheckEvidence(target, selected *PRStatus) {
 	target.ChecksState = selected.ChecksState
 	target.ChecksObservedNone = selected.ChecksObservedNone
 	target.ChecksTotal = selected.ChecksTotal
@@ -200,14 +235,9 @@ func applySelectedBatchedCheckEvidence(target, selected *PRStatus) {
 	target.ChecksPopulated = selected.ChecksPopulated
 }
 
-// storedEscalationDisplay reads the persisted same-head display sample for one
-// watch. A missing row or a different head never covers rollup evidence.
 func (s *Service) storedEscalationDisplay(
 	ctx context.Context, watch *PRWatch, headSHA string,
 ) *CheckDisplayObservation {
-	if s == nil || s.store == nil || watch == nil || headSHA == "" {
-		return nil
-	}
 	taskID := s.resolveEffectiveAssociationTaskIDForSession(
 		ctx, watch.SessionID, watch.TaskID, watch.RepositoryID,
 	)

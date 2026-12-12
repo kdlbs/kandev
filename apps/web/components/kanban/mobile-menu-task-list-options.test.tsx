@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { TASKS_LIST_GROUP_OPTIONS, TASKS_LIST_SORT_OPTIONS } from "@/lib/tasks/tasks-list-options";
 import { transform } from "@/scripts/lib/pseudo-locale.mjs";
 import en from "@/src/locales/en/kanban.json";
+import fr from "@/src/locales/fr/kanban.json";
 import pt from "@/src/locales/pt-pt/kanban.json";
 import zhcn from "@/src/locales/zh-cn/kanban.json";
 import zhhk from "@/src/locales/zh-hk/kanban.json";
@@ -64,6 +65,7 @@ describe("phone task-list options", () => {
       [zhtw, "外掛"],
       [ja, "プラグイン"],
       [ko, "플러그인"],
+      [fr, "valeurs fournies par les plugins"],
     ] as const;
     for (const [catalog, phrase] of expected) {
       expect(catalog[CATALOG_KEY]).toContain(phrase);

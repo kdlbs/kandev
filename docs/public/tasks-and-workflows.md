@@ -283,7 +283,8 @@ leaves your new draft open, and failures still appear as notifications.
 A new workspace created from **Settings → Workspaces** automatically receives a **Kanban** workflow
 with the built-in Kanban steps, so it can accept tasks immediately.
 
-1. Open **Settings → Workspaces** and select **Add Workspace**.
+1. Open **Settings → Workspaces** and select **Add Workspace**. When Office is enabled,
+   **New kanban workspace** in the workspace picker opens the same form directly.
 2. Enter the required workspace name.
 3. Open the workspace's **Repositories** page and add its local repositories.
    - Create an empty local repository from **New Task** when needed.

@@ -969,7 +969,7 @@ func (p *Projector) applyPREventLocked(state *projectionState, data map[string]i
 	}
 	attention, _ := data["workflow_attention"].(map[string]interface{})
 	attentionStale, _ := attention["stale"].(bool)
-	checkDisplayState, checkDisplayAuthoritative := prEventCheckDisplay(data)
+	checkDisplayState, checkDisplayAuthoritative, checkDisplayActive := prEventCheckDisplay(data)
 	observation := pullRequestObservation{
 		state:                     stringField(data, "state"),
 		owner:                     stringField(data, "owner"),
@@ -980,6 +980,7 @@ func (p *Projector) applyPREventLocked(state *projectionState, data map[string]i
 		checksState:               stringField(data, "checks_state"),
 		checkDisplayState:         checkDisplayState,
 		checkDisplayAuthoritative: checkDisplayAuthoritative,
+		checkDisplayActive:        checkDisplayActive,
 		mergeableState:            stringField(data, "mergeable_state"),
 		hasMergeConflicts:         boolPointerField(data, "has_merge_conflicts"),
 		mergeQueueState:           stringField(data, "merge_queue_state"),
@@ -1024,25 +1025,32 @@ func pullRequestObservationsEqual(left, right pullRequestObservation) bool {
 // prEventCheckDisplay selects the display state carried by the event's
 // head-scoped check summary. A missing or wrong-head display keeps the
 // provider aggregate.
-func prEventCheckDisplay(data map[string]interface{}) (string, bool) {
+func prEventCheckDisplay(data map[string]interface{}) (string, bool, bool) {
 	summary, _ := data["check_summary"].(map[string]interface{})
 	if summary == nil {
-		return "", false
+		return "", false, false
 	}
 	headSHA := stringField(data, "head_sha")
 	if headSHA == "" || stringField(summary, "head_sha") != headSHA {
-		return "", false
+		return "", false, false
 	}
 	display, _ := summary["display"].(map[string]interface{})
 	if display == nil {
-		return "", false
+		return "", false, false
 	}
 	state := strings.ToLower(strings.TrimSpace(stringField(display, "state")))
 	switch state {
-	case "", prStateSuccess, prStateFailure, prStatePending, prStateUnstable:
-		return state, true
+	case prStateFailure:
+		active, _ := display["has_active_checks"].(bool)
+		if !active || stringField(display, "source") != "selected" {
+			return state, true, false
+		}
+		at, err := time.Parse(time.RFC3339Nano, stringField(display, "observed_at"))
+		return state, true, err == nil && !at.IsZero()
+	case "", prStateSuccess, prStatePending, prStateUnstable:
+		return state, true, false
 	default:
-		return "", false
+		return "", false, false
 	}
 }
 

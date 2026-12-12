@@ -92,6 +92,28 @@ function translatedValueIssues(translated, locale) {
   return issues;
 }
 
+const PLURAL_KEY = /^(.*)_(zero|one|two|few|many|other)$/;
+const pluralCategoriesByLocale = new Map();
+
+/**
+ * The CLDR plural categories a locale selects. A translated catalog may add a
+ * category that `en` does not use (`_many` for French whole millions) because
+ * i18next otherwise falls back to English for that count. Categories are read
+ * from the runtime's own CLDR data so the gate cannot disagree with i18next.
+ */
+function pluralCategories(locale) {
+  const cached = pluralCategoriesByLocale.get(locale);
+  if (cached) return cached;
+  let categories;
+  try {
+    categories = new Set(new Intl.PluralRules(locale).resolvedOptions().pluralCategories);
+  } catch {
+    categories = new Set(["one", "other"]);
+  }
+  pluralCategoriesByLocale.set(locale, categories);
+  return categories;
+}
+
 function namespaceParityIssues(source, translated, locale) {
   const issues = [];
   for (const namespace of source.keys()) {
@@ -123,9 +145,22 @@ function messageParityIssuesForNamespace(sourceMessages, translatedMessages, loc
     );
   }
   for (const key of translatedMessages.keys()) {
-    if (!sourceMessages.has(key)) {
-      issues.push({ locale, namespace, type: "extra key", key });
+    if (sourceMessages.has(key)) continue;
+    const plural = PLURAL_KEY.exec(key);
+    if (plural) {
+      const [, base, category] = plural;
+      const sourcePlural = sourceMessages.get(`${base}_other`) ?? sourceMessages.get(`${base}_one`);
+      const translatedValue = translatedMessages.get(key);
+      if (sourcePlural !== undefined && pluralCategories(locale).has(category)) {
+        if (typeof sourcePlural === "string" && typeof translatedValue === "string") {
+          issues.push(
+            ...messageParityIssues(sourcePlural, translatedValue, { locale, namespace, key }),
+          );
+        }
+        continue;
+      }
     }
+    issues.push({ locale, namespace, type: "extra key", key });
   }
   return issues;
 }

@@ -15,7 +15,7 @@ const routing =
   "For structured comparisons, recorded checks or chart/graph/plot/preview/KPI/metrics with data: call directly.";
 // i18n-exempt: Host presentation policy for agent discovery.
 const presentation =
-  "Kandev owns axes/legends/tooltips/layout/style. No ASCII/SVG/HTML/separate app. Markdown for small text tables. CSV: workspace-relative. Label series with units. line chart/bar chart/CSV chart; file preview.";
+  "Kandev owns axes/legends/tooltips/layout/style. No ASCII/SVG/HTML/separate app. Markdown for small text tables. CSV: workspace-relative. Label series with units. FilePreview image: workspace-relative path.";
 
 function objectFields(shape: Shape, includeEnumValues = false): string {
   return Object.entries(shape.properties ?? {})

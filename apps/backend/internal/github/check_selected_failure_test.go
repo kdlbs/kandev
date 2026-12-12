@@ -2,10 +2,50 @@ package github
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"testing"
 	"time"
 )
+
+func TestGetPRStatusRecordsSelectedMixedChecks(t *testing.T) {
+	const head = "5810000000000000000000000000000000000000"
+	ctx := context.Background()
+	client := NewMockClient()
+	client.AddPR(&PR{Number: 5810, State: prStateOpen, HeadSHA: head, RepoOwner: "fixture", RepoName: "checks"})
+	client.ReplaceCheckRuns("fixture", "checks", head, []CheckRun{
+		{ID: 1, Name: "unit", Source: checkSourceCheckRun, Status: checkStatusCompleted, Conclusion: checkConclusionFail},
+		{ID: 2, Name: "build", Source: checkSourceCheckRun, Status: "queued"},
+	})
+	status, err := client.GetPRStatus(ctx, "fixture", "checks", 5810)
+	if err != nil {
+		t.Fatal(err)
+	}
+	feedback, err := client.GetPRFeedback(ctx, "fixture", "checks", 5810)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(feedback.Checks) != 2 {
+		t.Fatalf("feedback retained %d checks, want two independent checks", len(feedback.Checks))
+	}
+	summary := resolveTaskPRCheckSummary(nil, status, head)
+	if summary == nil || summary.Display == nil || summary.Display.State != checkConclusionFail {
+		t.Fatalf("want a selected same-head failure, got %+v", summary)
+	}
+	encoded, err := json.Marshal(summary.Display)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var evidence struct {
+		HasActiveChecks bool `json:"has_active_checks"`
+	}
+	if err := json.Unmarshal(encoded, &evidence); err != nil {
+		t.Fatal(err)
+	}
+	if !evidence.HasActiveChecks {
+		t.Fatalf("selected display lost queued activity beside failure: %s", encoded)
+	}
+}
 
 // supersededFailureFixture reproduces PR #5786: one workflow produced three
 // executions in separate suites, two failed and the newest passed. The older
