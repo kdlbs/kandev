@@ -307,9 +307,8 @@ func (s *Service) completeHistoryContinuation(
 	if len(blocks) == 0 {
 		return nil
 	}
-	store := checkpoint.store.(historyContinuationStore)
 	for _, block := range blocks {
-		resolved, err := store.ResolveHistoryContinuationBlock(ctx, block, checkpoint.nativeID, checkpoint.snapshotID, time.Now().UTC())
+		resolved, err := checkpoint.store.ResolveHistoryContinuationBlock(ctx, block, checkpoint.nativeID, checkpoint.snapshotID, time.Now().UTC())
 		if err != nil || !resolved {
 			return historyContinuationRefusal(blocks, errors.Join(err, incompleteSessionRecoveryResolution()))
 		}

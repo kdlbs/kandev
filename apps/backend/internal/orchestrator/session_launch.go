@@ -182,7 +182,7 @@ func (e *sessionRecoveryRequiredError) DispatchDeferred() string {
 }
 
 type continuationCheckpoint struct {
-	store               sessionContinuityStore
+	store               historyContinuationStore
 	taskID              string
 	attemptID           string
 	snapshotID          string
@@ -2558,7 +2558,7 @@ func (s *Service) persistContinuationCheckpoint(
 	taskID, sessionID string,
 	continuation executor.ContextContinuation,
 ) (*continuationCheckpoint, error) {
-	store, ok := s.repo.(sessionContinuityStore)
+	store, ok := s.repo.(historyContinuationStore)
 	if !ok {
 		return nil, errors.New("continuation checkpoint store is unavailable")
 	}
