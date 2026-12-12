@@ -590,6 +590,7 @@ const (
 	ActionMCPSendTaskMessage             = "mcp.send_task_message"
 	ActionMCPGetTaskMessageStatus        = "mcp.get_task_message_status"
 	ActionMCPStopTaskSession             = "mcp.stop_task_session"
+	ActionMCPReorderChildTasks           = "mcp.reorder_child_tasks"
 	ActionMCPSpawnSession                = "mcp.spawn_session"
 	ActionMCPGetTaskConversation         = "mcp.get_task_conversation"
 	ActionMCPGetTaskMessageOperation     = "mcp.get_task_message_operation"
