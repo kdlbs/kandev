@@ -950,6 +950,17 @@ func (m *Manager) IsShuttingDown() bool {
 	return m.shuttingDown.Load()
 }
 
+// managerStopped reports whether this manager's stop channel is closed. A
+// direct Stop closes it without setting the graceful-shutdown flag.
+func (m *Manager) managerStopped() bool {
+	select {
+	case <-m.stopCh:
+		return true
+	default:
+		return false
+	}
+}
+
 // closeStopCh closes the manager shutdown channel at most once.
 func (m *Manager) closeStopCh() {
 	m.turnChangeRetryMu.Lock()

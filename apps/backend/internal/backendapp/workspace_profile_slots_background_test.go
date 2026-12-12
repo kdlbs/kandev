@@ -13,12 +13,17 @@ import (
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/automation"
 	"github.com/kandev/kandev/internal/orchestrator"
+	orchestratorexecutor "github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/task/models"
 	taskservice "github.com/kandev/kandev/internal/task/service"
 )
 
-func backgroundSlotServices(t *testing.T, f *workspaceSlotRuntimeFixture) (*automation.Service, *orchestrator.Service) {
+func backgroundSlotServices(
+	t *testing.T,
+	f *workspaceSlotRuntimeFixture,
+	managerClients ...orchestratorexecutor.AgentManagerClient,
+) (*automation.Service, *orchestrator.Service) {
 	t.Helper()
 	events := f.events
 	store, err := automation.NewStore(f.h.db, f.h.db)
@@ -30,7 +35,11 @@ func backgroundSlotServices(t *testing.T, f *workspaceSlotRuntimeFixture) (*auto
 	automated.SetCredentialValidator(validator)
 	automated.SetPersonalCredentialBindingValidator(validator)
 	f.manager.SetAutomationCredentialBindingReader(lifecycleAutomationCredentialBindingReader{service: automated})
-	service := orchestrator.NewService(orchestrator.DefaultServiceConfig(), events, f.adapter, &taskRepositoryAdapter{repo: f.h.taskRepo, svc: f.h.taskSvc}, f.h.taskRepo, nil, nil, nil, f.log)
+	managerClient := orchestratorexecutor.AgentManagerClient(f.adapter)
+	if len(managerClients) > 0 && managerClients[0] != nil {
+		managerClient = managerClients[0]
+	}
+	service := orchestrator.NewService(orchestrator.DefaultServiceConfig(), events, managerClient, &taskRepositoryAdapter{repo: f.h.taskRepo, svc: f.h.taskSvc}, f.h.taskRepo, nil, nil, nil, f.log)
 	service.SetTurnService(newTurnServiceAdapter(f.h.taskSvc))
 	service.SetTaskEventPublisher(f.h.taskSvc)
 	service.SetMessageCreator(&messageCreatorAdapter{svc: f.h.taskSvc, logger: f.log})
