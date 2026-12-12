@@ -218,5 +218,21 @@
   "controlCircuits.lastRecorded": "Ĺàśţ ŕēćōŕďēď: {{time}}",
   "integratedControl.readDenied": "Ŷōũ ďō ńōţ ĥàvē ƥēŕḿĩśśĩōń ţō ŕēàď ţĥĩś ćōĺĺēćţĩōń.",
   "controlRestore.contractUnavailable": "Ţĥĩś ƀũĩĺď ďōēś ńōţ ƥŕōvĩďē ţĥĩś ōvēŕvĩēŵ. Ţĥēśē vàĺũēś àŕē ũńćōńƒĩŕḿēď.",
-  "controlRefresh.retainedAt": "Ŕēƒŕēśĥ ƒàĩĺēď · śĥōŵĩńĝ vàĺũēś ƒŕōḿ {{time}}"
+  "controlRefresh.retainedAt": "Ŕēƒŕēśĥ ƒàĩĺēď · śĥōŵĩńĝ vàĺũēś ƒŕōḿ {{time}}",
+  "workspaceOverview.title": "Ŵōŕķśƥàćē ōvēŕvĩēŵ",
+  "workspaceOverview.partial": "Ƥàŕţĩàĺ",
+  "workspaceOverview.minimum": "Ŵōŕķśƥàćē ōvēŕvĩēŵ ńēēďś àććēśś ţō àţ ĺēàśţ ţŵō ŵōŕķśƥàćēś.",
+  "workspaceOverview.waitingInput": "Ţàśķś ŵàĩţĩńĝ ƒōŕ ĩńƥũţ",
+  "workspaceOverview.wipQueue_one": "{{count}} ţàśķ ŵàĩţĩńĝ ƒōŕ à ŴĨƤ śĺōţ",
+  "workspaceOverview.wipQueue_other": "{{count}} ţàśķś ŵàĩţĩńĝ ƒōŕ à ŴĨƤ śĺōţ",
+  "workspaceOverview.tasksUnavailable": "Ŵàĩţĩńĝ ţàśķś ćōũĺď ńōţ ƀē ĺōàďēď.",
+  "workspaceOverview.more_one": "{{count}} ḿōŕē",
+  "workspaceOverview.more_other": "{{count}} ḿōŕē",
+  "workspaceOverview.reason.failed": "Ĺàśţ śēśśĩōń ƒàĩĺēď",
+  "workspaceOverview.reason.hold": "Ōń ĥōĺď",
+  "workspaceOverview.reason.approval": "Ŵàĩţĩńĝ ƒōŕ àƥƥŕōvàĺ",
+  "workspaceOverview.reason.blocked": "Ɓĺōćķēď",
+  "workspaceOverview.reason.wip_queue": "Ŵàĩţĩńĝ ƒōŕ à ŴĨƤ śĺōţ",
+  "workspaceOverview.reason.waiting_input": "Ŵàĩţĩńĝ ƒōŕ ĩńƥũţ",
+  "workspaceOverview.reason.queued_messages": "Ḿēśśàĝēś qũēũēď"
 }

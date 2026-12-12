@@ -218,5 +218,21 @@
   "controlCircuits.lastRecorded": "Last recorded: {{time}}",
   "integratedControl.readDenied": "You do not have permission to read this collection.",
   "controlRestore.contractUnavailable": "This build does not provide this overview. These values are unconfirmed.",
-  "controlRefresh.retainedAt": "Refresh failed · showing values from {{time}}"
+  "controlRefresh.retainedAt": "Refresh failed · showing values from {{time}}",
+  "workspaceOverview.title": "Workspace overview",
+  "workspaceOverview.partial": "Partial",
+  "workspaceOverview.minimum": "Workspace overview needs access to at least two workspaces.",
+  "workspaceOverview.waitingInput": "Tasks waiting for input",
+  "workspaceOverview.wipQueue_one": "{{count}} task waiting for a WIP slot",
+  "workspaceOverview.wipQueue_other": "{{count}} tasks waiting for a WIP slot",
+  "workspaceOverview.tasksUnavailable": "Waiting tasks could not be loaded.",
+  "workspaceOverview.more_one": "{{count}} more",
+  "workspaceOverview.more_other": "{{count}} more",
+  "workspaceOverview.reason.failed": "Last session failed",
+  "workspaceOverview.reason.hold": "On hold",
+  "workspaceOverview.reason.approval": "Waiting for approval",
+  "workspaceOverview.reason.blocked": "Blocked",
+  "workspaceOverview.reason.wip_queue": "Waiting for a WIP slot",
+  "workspaceOverview.reason.waiting_input": "Waiting for input",
+  "workspaceOverview.reason.queued_messages": "Messages queued"
 }

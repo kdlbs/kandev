@@ -218,5 +218,21 @@
   "controlCircuits.lastRecorded": "Último registo: {{time}}",
   "integratedControl.readDenied": "Não tem permissão para ler esta coleção.",
   "controlRestore.contractUnavailable": "Esta versão não fornece esta visão geral. Estes valores não estão confirmados.",
-  "controlRefresh.retainedAt": "Falha na atualização · a mostrar valores de {{time}}"
+  "controlRefresh.retainedAt": "Falha na atualização · a mostrar valores de {{time}}",
+  "workspaceOverview.title": "Visão geral dos espaços de trabalho",
+  "workspaceOverview.partial": "Parcial",
+  "workspaceOverview.minimum": "A visão geral precisa de acesso a pelo menos dois espaços de trabalho.",
+  "workspaceOverview.waitingInput": "Tarefas à espera de resposta",
+  "workspaceOverview.wipQueue_one": "{{count}} tarefa à espera de vaga WIP",
+  "workspaceOverview.wipQueue_other": "{{count}} tarefas à espera de vaga WIP",
+  "workspaceOverview.tasksUnavailable": "Não foi possível carregar as tarefas em espera.",
+  "workspaceOverview.more_one": "Mais {{count}}",
+  "workspaceOverview.more_other": "Mais {{count}}",
+  "workspaceOverview.reason.failed": "A última sessão falhou",
+  "workspaceOverview.reason.hold": "Em espera",
+  "workspaceOverview.reason.approval": "À espera de aprovação",
+  "workspaceOverview.reason.blocked": "Bloqueada",
+  "workspaceOverview.reason.wip_queue": "À espera de vaga WIP",
+  "workspaceOverview.reason.waiting_input": "À espera de resposta",
+  "workspaceOverview.reason.queued_messages": "Mensagens em fila"
 }

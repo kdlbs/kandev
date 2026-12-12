@@ -218,5 +218,21 @@
   "controlCircuits.lastRecorded": "마지막 기록: {{time}}",
   "integratedControl.readDenied": "이 목록을 읽을 권한이 없습니다.",
   "controlRestore.contractUnavailable": "이 빌드는 이 종합 현황을 제공하지 않습니다. 해당 값은 미확인입니다.",
-  "controlRefresh.retainedAt": "갱신 실패 · {{time}} 값 표시"
+  "controlRefresh.retainedAt": "갱신 실패 · {{time}} 값 표시",
+  "workspaceOverview.title": "작업공간 개요",
+  "workspaceOverview.partial": "일부만 집계됨",
+  "workspaceOverview.minimum": "작업공간 두 곳 이상에 접근할 수 있어야 개요를 볼 수 있습니다.",
+  "workspaceOverview.waitingInput": "입력을 기다리는 작업",
+  "workspaceOverview.wipQueue_one": "WIP 자리를 기다리는 작업 {{count}}개",
+  "workspaceOverview.wipQueue_other": "WIP 자리를 기다리는 작업 {{count}}개",
+  "workspaceOverview.tasksUnavailable": "대기 중인 작업을 불러오지 못했습니다.",
+  "workspaceOverview.more_one": "{{count}}개 더 보기",
+  "workspaceOverview.more_other": "{{count}}개 더 보기",
+  "workspaceOverview.reason.failed": "마지막 세션 실패",
+  "workspaceOverview.reason.hold": "보류 중",
+  "workspaceOverview.reason.approval": "승인 대기",
+  "workspaceOverview.reason.blocked": "차단됨",
+  "workspaceOverview.reason.wip_queue": "WIP 자리 대기",
+  "workspaceOverview.reason.waiting_input": "입력 대기",
+  "workspaceOverview.reason.queued_messages": "메시지 대기"
 }
