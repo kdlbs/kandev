@@ -12,10 +12,11 @@ import (
 )
 
 const (
-	workflowConclusionActionRequired = "action_required"
-	workflowEventPullRequest         = "pull_request"
-	workflowEventPullRequestReview   = "pull_request_review_comment"
-	workflowStatusCompleted          = "completed"
+	workflowConclusionActionRequired      = "action_required"
+	workflowEventPullRequest              = "pull_request"
+	workflowEventPullRequestReview        = "pull_request_review"
+	workflowEventPullRequestReviewComment = "pull_request_review_comment"
+	workflowStatusCompleted               = "completed"
 )
 
 type workflowRunKey struct {
@@ -279,12 +280,10 @@ func classifyWorkflowAttentionWithJobs(
 			jobAttempt = 1
 		}
 		reason := workflowAttentionActionRequiredReason
-		// Only a completed fork pull_request suite can be the jobless approval
+		// Only a completed fork approval-gate suite can be the jobless approval
 		// gate. Every other action_required suite keeps the generic reason
 		// without needing job evidence.
-		if isForkWorkflowRun(run, owner, repo) &&
-			strings.EqualFold(run.Event, workflowEventPullRequest) &&
-			strings.EqualFold(run.Status, workflowStatusCompleted) {
+		if isForkWorkflowRun(run, owner, repo) && isForkApprovalGate(run) {
 			jobs, jobsErr := readJobs(ctx, run.ID, jobAttempt)
 			if jobsErr != nil {
 				// Missing job evidence cannot distinguish the jobless approval
@@ -372,7 +371,7 @@ func currentAmbiguousUnassociatedAttentionRuns(
 func isAmbiguousUnassociatedAttentionRun(run WorkflowRun, pr *PR, owner, repo string) bool {
 	return len(run.PullRequests) == 0 &&
 		strings.EqualFold(run.Conclusion, workflowConclusionActionRequired) &&
-		strings.EqualFold(run.Event, workflowEventPullRequestReview) &&
+		isWorkflowRunReviewEvent(run.Event) &&
 		workflowRunSourceMatchesPRRepository(run, owner, repo, pr)
 }
 
@@ -638,6 +637,26 @@ func workflowRepoIdentityMatches(ownerA, repoA, ownerB, repoB string) bool {
 func isForkWorkflowRun(run WorkflowRun, owner, repo string) bool {
 	return !workflowRepoIdentityMatches(run.HeadRepoOwner, run.HeadRepoName, owner, repo) &&
 		run.HeadRepoOwner != "" && run.HeadRepoName != ""
+}
+
+// isForkApprovalGate reports the event, status, and conclusion shared by the
+// jobless fork approval gate. Callers supply fork-source evidence because it
+// differs between check-suite conversions and by-ID run reads.
+func isForkApprovalGate(run WorkflowRun) bool {
+	return strings.EqualFold(run.Conclusion, workflowConclusionActionRequired) &&
+		isForkApprovalGateEvent(run.Event) &&
+		strings.EqualFold(run.Status, workflowStatusCompleted)
+}
+
+// isForkApprovalGateEvent covers pull request runs and the review activity
+// runs that GitHub holds behind the same maintainer approval gate.
+func isForkApprovalGateEvent(event string) bool {
+	return strings.EqualFold(event, workflowEventPullRequest) || isWorkflowRunReviewEvent(event)
+}
+
+func isWorkflowRunReviewEvent(event string) bool {
+	return strings.EqualFold(event, workflowEventPullRequestReview) ||
+		strings.EqualFold(event, workflowEventPullRequestReviewComment)
 }
 
 func workflowRunGroupKey(run WorkflowRun) string {

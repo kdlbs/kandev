@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 system: integrations
 created: 2026-12-03
 owners:
@@ -51,6 +51,11 @@ approval, the credential boundary, and the approval status that Kandev shows.
   approval, the PR status shows the reason and the Actions run link even while
   Automation is collapsed. A rejected automatic approval shows a brief reason
   there. The next GitHub observation determines the CI status.
+- **AC-INTEGRATIONS-GITHUB-FORK-CI-APPROVAL-002.5:** A held run that GitHub
+  starts for review or review-comment activity on a linked fork PR counts as a
+  fork CI approval hold when Kandev can map that run to the PR's current head.
+  Kandev shows it as awaiting maintainer approval and approves it like a pull
+  request run. A run Kandev cannot map stays generic workflow attention.
 
 ### REQ-INTEGRATIONS-GITHUB-FORK-CI-APPROVAL-003: Keep PR status easy to scan
 
@@ -83,3 +88,4 @@ approval, the credential boundary, and the approval status that Kandev shows.
 
 - [System design](../system-design/github-fork-ci-auto-approval.md)
 - [Implementation plan](../../../plans/github-fork-ci-auto-approval/plan.md)
+- [Held-run approval fix plan](../../../plans/github-fork-ci-held-run-approval/plan.md)

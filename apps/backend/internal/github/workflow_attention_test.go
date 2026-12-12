@@ -82,6 +82,86 @@ func TestWorkflowAttention_JoblessForkApproval(t *testing.T) {
 	}
 }
 
+func TestWorkflowAttention_ForkReviewEventRunIsApprovalHold(t *testing.T) {
+	client := &workflowAttentionTestClient{MockClient: NewMockClient()}
+	pr := &PR{
+		Number:        143,
+		State:         "open",
+		HeadSHA:       "head-sha",
+		HeadBranch:    "feature/approval",
+		HeadRepoOwner: "contributor",
+		HeadRepoName:  "widget-fork",
+		RepoOwner:     "acme",
+		RepoName:      "widget",
+	}
+	client.AddPR(pr)
+	created := time.Date(2026, 10, 29, 12, 0, 0, 0, time.UTC)
+	client.ReplaceWorkflowRuns("acme", "widget", pr.HeadSHA, []WorkflowRun{{
+		ID: 901, RunAttempt: 1, WorkflowID: 77, Name: "Claude Code",
+		Event: workflowEventPullRequestReviewComment, Status: workflowStatusCompleted,
+		Conclusion: workflowConclusionActionRequired,
+		HeadSHA:    pr.HeadSHA, HeadBranch: pr.HeadBranch,
+		HeadRepoOwner: "contributor", HeadRepoName: "widget-fork",
+		PullRequests: []WorkflowRunPullRequest{{
+			Number: pr.Number, HeadSHA: pr.HeadSHA, HeadBranch: pr.HeadBranch,
+			HeadRepoOwner: "contributor", HeadRepoName: "widget-fork",
+		}},
+		CreatedAt: created, UpdatedAt: created,
+	}})
+
+	status, err := client.GetPRStatus(context.Background(), "acme", "widget", 143)
+	if err != nil {
+		t.Fatalf("GetPRStatus() error = %v", err)
+	}
+	if status.WorkflowAttention == nil ||
+		status.WorkflowAttention.State != WorkflowAttentionApprovalRequired {
+		t.Fatalf("attention = %#v, want approval_required", status.WorkflowAttention)
+	}
+	if len(status.WorkflowAttention.Runs) != 1 ||
+		status.WorkflowAttention.Runs[0].Reason != workflowAttentionApprovalRequiredReason {
+		t.Fatalf("attention runs = %#v, want one approval reason", status.WorkflowAttention.Runs)
+	}
+}
+
+func TestWorkflowAttention_BaseSourcedReviewEventRunStaysActionRequired(t *testing.T) {
+	client := &workflowAttentionTestClient{MockClient: NewMockClient()}
+	pr := &PR{
+		Number:        143,
+		State:         "open",
+		HeadSHA:       "head-sha",
+		HeadBranch:    "feature/approval",
+		HeadRepoOwner: "contributor",
+		HeadRepoName:  "widget-fork",
+		RepoOwner:     "acme",
+		RepoName:      "widget",
+	}
+	client.AddPR(pr)
+	created := time.Date(2026, 10, 29, 12, 0, 0, 0, time.UTC)
+	client.ReplaceWorkflowRuns("acme", "widget", pr.HeadSHA, []WorkflowRun{{
+		ID: 900, RunAttempt: 1, WorkflowID: 77, Name: "Claude Code",
+		Event: workflowEventPullRequestReview, Status: workflowStatusCompleted,
+		Conclusion: workflowConclusionActionRequired,
+		HeadSHA:    pr.HeadSHA, HeadBranch: pr.HeadBranch,
+		// REST reports the base repository as the source and omits the
+		// association for review-event runs.
+		HeadRepoOwner: "acme", HeadRepoName: "widget",
+		CreatedAt: created, UpdatedAt: created,
+	}})
+
+	status, err := client.GetPRStatus(context.Background(), "acme", "widget", 143)
+	if err != nil {
+		t.Fatalf("GetPRStatus() error = %v", err)
+	}
+	if status.WorkflowAttention == nil ||
+		status.WorkflowAttention.State != WorkflowAttentionActionRequired {
+		t.Fatalf("attention = %#v, want generic action_required", status.WorkflowAttention)
+	}
+	if len(status.WorkflowAttention.Runs) != 1 ||
+		status.WorkflowAttention.Runs[0].Reason != workflowAttentionActionRequiredReason {
+		t.Fatalf("attention runs = %#v, want one generic reason", status.WorkflowAttention.Runs)
+	}
+}
+
 func TestWorkflowAttention_LatestRunAndAssociationFiltering(t *testing.T) {
 	client := &workflowAttentionTestClient{MockClient: NewMockClient()}
 	pr := &PR{
