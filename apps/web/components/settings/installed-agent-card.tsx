@@ -38,7 +38,7 @@ import type {
   AntigravityRuntimeVariant,
   RuntimeUpdate,
 } from "@/lib/types/http";
-import { AgentRuntimeSummary } from "./agent-runtime-summary";
+import { AgentRuntimeInfo } from "./agent-runtime-summary";
 
 type Props = {
   agent: AgentDiscovery;
@@ -110,8 +110,6 @@ function InstalledAgentIdentity({
   loginAvailable,
   antigravityLogin,
   onAuthClick,
-  runtime,
-  status,
   runtimeVariant,
 }: {
   agent: AgentDiscovery;
@@ -122,8 +120,6 @@ function InstalledAgentIdentity({
   loginAvailable: boolean;
   antigravityLogin: boolean;
   onAuthClick: () => void;
-  runtime?: RuntimeUpdate;
-  status?: AgentUpdateStatus;
   runtimeVariant?: AntigravityRuntimeVariant;
 }) {
   const { t } = useTranslation();
@@ -170,13 +166,17 @@ function InstalledAgentIdentity({
           )}
         </div>
       </div>
-      <AgentRuntimeSummary
-        agent={agent}
-        displayName={displayName}
-        runtime={runtime}
-        status={status}
-        runtimeVariant={runtimeVariant}
-      />
+      {agent.name === "antigravity-acp" && runtimeVariant !== "cli" && (
+        <a
+          href="https://antigravity.google/docs/cli"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex h-7 cursor-pointer items-center text-xs text-primary underline underline-offset-4 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+          data-testid="antigravity-cli-setup-guide"
+        >
+          {t("agents:antigravityCLISetupGuide")}
+        </a>
+      )}
     </div>
   );
 }
@@ -302,6 +302,49 @@ function AgentProfileActionButton({
   );
 }
 
+function InstalledAgentActions({
+  card,
+  isCollapsed,
+  onToggle,
+}: {
+  card: Props;
+  isCollapsed: boolean;
+  onToggle: () => void;
+}) {
+  const { agent, displayName, savedAgent, runtimeUpdate, runtimeUpdateStatus, runtimeVariant } =
+    card;
+  const profileCount = savedAgent?.profiles.length ?? 0;
+  return (
+    <div className="flex min-w-0 w-full flex-wrap items-center justify-end gap-2 md:w-auto">
+      {isCollapsed && <CollapsedCountLabel agentName={agent.name} count={profileCount} />}
+      {card.reinstallHref && (
+        <OpenCodeReinstallAction agentName={agent.name} href={card.reinstallHref} />
+      )}
+      <AgentRuntimeInfo
+        agent={agent}
+        displayName={displayName}
+        runtime={runtimeUpdate}
+        status={runtimeUpdateStatus}
+        runtimeVariant={runtimeVariant}
+      />
+      <RuntimeVersionControl {...card} />
+      <AgentCollapseControl
+        agentName={agent.name}
+        displayName={displayName}
+        isCollapsed={isCollapsed}
+        onToggle={onToggle}
+      />
+      <AgentProfileActionButton
+        agentName={agent.name}
+        configured={profileCount > 0}
+        hasAgentRecord={Boolean(savedAgent)}
+        agentHref={`/settings/agents/${encodeURIComponent(agent.name)}`}
+        disabled={card.profileCreationDisabled ?? false}
+      />
+    </div>
+  );
+}
+
 /**
  * Card rendered under "Installed Agents" - links to the agent's page (its
  * profile list) once configured, or straight into profile creation otherwise.
@@ -314,7 +357,6 @@ export function InstalledAgentCard(props: Props) {
     agent,
     savedAgent,
     displayName,
-    profileCreationDisabled = false,
     capabilityStatus,
     runtimeVariant,
     loginCommand: resolvedLoginCommand,
@@ -324,8 +366,6 @@ export function InstalledAgentCard(props: Props) {
   const { collapsed, setCollapsed } = useCollapsedAgentBlocks();
   const isCollapsed = collapsed(agent.name);
   const configured = Boolean(savedAgent && savedAgent.profiles.length > 0);
-  const hasAgentRecord = Boolean(savedAgent);
-  const agentHref = `/settings/agents/${encodeURIComponent(agent.name)}`;
   const [loginOpen, setLoginOpen] = useState(false);
   const [shellOpen, setShellOpen] = useState(false);
   const [antigravityLoginOpen, setAntigravityLoginOpen] = useState(false);
@@ -335,7 +375,6 @@ export function InstalledAgentCard(props: Props) {
   const loginAvailable = Boolean(loginCommand);
   const antigravityAgent = agent.name === "antigravity-acp";
   const antigravityStandaloneLogin = antigravityAgent && runtimeVariant === "standalone";
-  const profileCount = savedAgent?.profiles.length ?? 0;
 
   // Either we have a registered login command (open the dedicated login PTY)
   // or we don't (open a plain host shell so the user can explore via
@@ -354,7 +393,7 @@ export function InstalledAgentCard(props: Props) {
     >
       {/* Header section: identity + agent-level actions. */}
       <div
-        className="flex min-w-0 flex-col items-start justify-between gap-3 px-3 py-2.5 md:flex-row md:flex-wrap"
+        className="flex min-w-0 flex-col items-start justify-between gap-2 px-3 py-2.5 md:flex-row md:flex-wrap md:items-center"
         data-testid={`agent-card-header-${agent.name}`}
       >
         <div className="min-w-0 w-full md:w-auto md:flex-1">
@@ -367,31 +406,14 @@ export function InstalledAgentCard(props: Props) {
             loginAvailable={loginAvailable}
             antigravityLogin={antigravityStandaloneLogin}
             onAuthClick={handleAuthClick}
-            runtime={props.runtimeUpdate}
-            status={props.runtimeUpdateStatus}
             runtimeVariant={runtimeVariant}
           />
         </div>
-        <div className="flex min-w-0 w-full flex-wrap items-center justify-end gap-2 md:w-auto">
-          {isCollapsed && <CollapsedCountLabel agentName={agent.name} count={profileCount} />}
-          {props.reinstallHref && (
-            <OpenCodeReinstallAction agentName={agent.name} href={props.reinstallHref} />
-          )}
-          <RuntimeVersionControl {...props} />
-          <AgentCollapseControl
-            agentName={agent.name}
-            displayName={displayName}
-            isCollapsed={isCollapsed}
-            onToggle={() => safelyToggleCollapsedAgent(setCollapsed, agent.name, isCollapsed)}
-          />
-          <AgentProfileActionButton
-            agentName={agent.name}
-            configured={configured}
-            hasAgentRecord={hasAgentRecord}
-            agentHref={agentHref}
-            disabled={profileCreationDisabled}
-          />
-        </div>
+        <InstalledAgentActions
+          card={props}
+          isCollapsed={isCollapsed}
+          onToggle={() => safelyToggleCollapsedAgent(setCollapsed, agent.name, isCollapsed)}
+        />
       </div>
       {/* Profiles area: full-bleed below the header, split off by a 1px border.
           Hidden while the card is collapsed. */}

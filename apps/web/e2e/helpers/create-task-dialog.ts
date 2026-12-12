@@ -1,7 +1,8 @@
 import { expect, type Page } from "@playwright/test";
 
 export async function openCreateTaskDialog(page: Page) {
-  const button = page.getByTestId("create-task-button").first();
+  // The sidebar keeps a hidden new-task copy when its visible slot is unavailable.
+  const button = page.getByTestId("create-task-button").filter({ visible: true }).first();
   const expand = page.getByTestId("sidebar-navigation-expand");
   await expect
     .poll(

@@ -1,4 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
+import { installCodexIdentityFixture } from "./agent-runtime-identity-helpers";
 
 /**
  * Phone variant of `agent-host-cli.spec.ts`: same discovery note and custom
@@ -6,6 +7,7 @@ import { test, expect } from "../../fixtures/test-base";
  * already uses on narrow viewports.
  */
 test.describe("Agent host CLI model discovery on mobile", () => {
+  // @covers AC-AGENTS-CODEX-SETTINGS-001.2
   test("shows the discovery note and accepts a typed custom model ID", async ({
     testPage,
     apiClient,
@@ -28,6 +30,9 @@ test.describe("Agent host CLI model discovery on mobile", () => {
       await expect(testPage.getByTestId("model-discovery-note")).toBeVisible({ timeout: 15_000 });
 
       await trigger.click();
+      await expect(
+        testPage.getByRole("option").filter({ hasText: "Host CLI" }).first(),
+      ).toBeVisible();
       const customModelId = "claude-opus-5-5";
       await testPage.getByPlaceholder("Filter models...").fill(customModelId);
       const customRow = testPage.getByTestId("model-config-custom-row");
@@ -59,5 +64,38 @@ test.describe("Agent host CLI model discovery on mobile", () => {
     } finally {
       await apiClient.deleteAgentProfile(profile.id, true);
     }
+  });
+
+  // @covers AC-AGENTS-CODEX-SETTINGS-001.1
+  test("shows the Codex ACP bridge and package in a touch-safe drawer", async ({
+    testPage,
+    prCapture,
+  }) => {
+    await installCodexIdentityFixture(testPage);
+    await testPage.emulateMedia({ colorScheme: "dark" });
+    await testPage.goto("/settings/agents");
+
+    const card = testPage.getByTestId("agent-group-codex-acp");
+    const info = card.getByRole("button", { name: "Codex runtime details" });
+    await expect(info).toBeVisible();
+    await expect(card.getByTestId("session-runtime-codex-acp")).toHaveCount(0);
+    await prCapture.screenshot("mobile-codex-compact-card", {
+      caption: "Compact Codex card with runtime details closed on phone",
+    });
+    await info.tap();
+
+    const details = testPage.getByRole("dialog", { name: "Codex runtime details" });
+    await expect(details).toContainText("ACP bridge · 2.14.0");
+    await expect(details).toContainText("Managed by Kandev");
+    await expect(details.getByTestId("session-runtime-package-codex-acp")).toHaveText(
+      "@agentclientprotocol/codex-acp",
+    );
+    await expect(details.getByTestId("cli-version-codex-acp")).toHaveText("0.177.1");
+    expect(await testPage.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(
+      false,
+    );
+    await prCapture.screenshot("mobile-codex-runtime-details", {
+      caption: "Managed Codex ACP bridge in the phone runtime details drawer",
+    });
   });
 });

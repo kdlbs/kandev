@@ -3,11 +3,33 @@ import {
   expectRuntimeVersions,
 } from "./agent-runtime-settings-helpers";
 import { test, expect } from "../../fixtures/test-base";
+import { waitForHttp } from "../../helpers/causal-waits";
 import { expectControlHeight } from "../../helpers/control-sizing";
 import { settledBoundingBox } from "../../helpers/settled-box";
 import { installRuntimeUpdateFixture, updateJob } from "./agent-runtime-update-helpers";
 
 test.describe("managed agent runtime updates", () => {
+  // @covers AC-AGENTS-CODEX-SETTINGS-001.1
+  test("identifies a managed Codex app-server row as owned by Kandev", async ({ testPage }) => {
+    await installRuntimeUpdateFixture(testPage, {
+      agentName: "codex-app-server",
+      displayName: "Codex app server",
+      packageName: "@openai/codex",
+      currentVersion: "0.172.0",
+      defaultVersion: "0.177.1",
+      latestVersion: "0.177.1",
+    });
+    const statusLoaded = waitForHttp(testPage, "GET", /\/api\/v1\/agent-update\/status$/);
+    await testPage.goto("/settings/agents");
+    await statusLoaded;
+    await testPage.getByTestId("runtime-updates-button").click();
+    await expect(
+      testPage
+        .getByTestId("runtime-manager-row-codex-app-server")
+        .getByTestId("runtime-owner-codex-app-server"),
+    ).toHaveText("Managed by Kandev");
+  });
+
   test("previews, approves, and streams an update without putting details on the card", async ({
     testPage,
     prCapture,

@@ -10,16 +10,16 @@ owners:
 
 ## Overview
 
-Settings agent cards should explain which runtime new structured sessions use.
-A detected local executable is troubleshooting evidence and can differ from that runtime.
-Agents owns runtime identity; Platform owns shared settings discovery.
-This capability complements runtime update management without changing its ownership rules.
+Users scan the Agents page to find a profile or act on an agent. A single
+Runtime details action gives them the selected runtime for new sessions and
+the local CLI evidence they need for troubleshooting. The agent system owns
+runtime identity and its interpretation.
 
 ## Terminology
 
 - **Session runtime:** The runtime selected for subsequent structured agent sessions.
 - **Detected CLI:** A local executable discovered on the Kandev host.
-- **Diagnostics:** An expandable, initially closed region containing discovery evidence.
+- **Diagnostics:** Local discovery evidence shown inside Runtime details.
 
 ## Requirements
 
@@ -29,12 +29,13 @@ This capability complements runtime update management without changing its owner
 
 #### Acceptance criteria
 
-- **AC-AGENTS-RUNTIME-IDENTITY-001.1:** When Kandev selects a managed npm runtime, the card shall identify the session runtime as managed by Kandev and show its package and effective selected version. A detected native CLI shall not replace this identity.
-- **AC-AGENTS-RUNTIME-IDENTITY-001.2:** When a native or harness-owned runtime is selected, the card shall identify that source without claiming that a managed fallback is the selected host runtime. Custom or unsupported runtimes shall not be described as managed npm runtimes.
-- **AC-AGENTS-RUNTIME-IDENTITY-001.3:** A detected CLI path shall appear only inside initially closed diagnostics. Expanding diagnostics shall show the path and any existing CLI version observation explicitly as local discovery evidence. The disclosure shall be omitted when no such evidence exists.
-- **AC-AGENTS-RUNTIME-IDENTITY-001.4:** Missing or unrecognized runtime identity shall show an explicit unknown session runtime. Missing versions shall remain unknown; local CLI observations shall not supply a managed runtime version. A selected runtime shall not imply a successful launch or authentication.
-- **AC-AGENTS-RUNTIME-IDENTITY-001.5:** Desktop and phone users shall see the same identity and access diagnostics without hover. Phone disclosure controls shall provide at least 44px touch targets; long package names and paths shall remain readable without horizontal document overflow. Copy shall be localized in all shipped locales.
-- **AC-AGENTS-RUNTIME-IDENTITY-001.6:** Viewing identity and diagnostics shall not initiate installation, updates, authentication, or runtime selection changes. Labels describe subsequent structured sessions, not existing processes, passthrough commands, or executor-owned remote installations.
+- **AC-AGENTS-RUNTIME-IDENTITY-001.1:** For a managed npm selection, Runtime details shall show Kandev ownership, the exact selected package, and its effective version together under the runtime for new sessions.
+- **AC-AGENTS-RUNTIME-IDENTITY-001.2:** When the selection is native, harness-owned, or custom, Runtime details shall identify that source even if the agent has a managed fallback.
+- **AC-AGENTS-RUNTIME-IDENTITY-001.3:** Opening Runtime details shall also reveal any detected local CLI path, observed CLI version, or existing version failure reason in a Diagnostics section. The section shall appear only when local discovery evidence exists.
+- **AC-AGENTS-RUNTIME-IDENTITY-001.4:** Missing or unrecognized runtime identities or versions shall display as unknown. Observed local CLI versions shall remain identified as discovery evidence. The runtime information shall describe new structured sessions.
+- **AC-AGENTS-RUNTIME-IDENTITY-001.5:** Desktop and phone users shall reach and dismiss the same details by explicit activation. The button shall have a localized accessible name identifying the agent and a target of at least 44 by 44 pixels on phones and coarse pointers. Long values shall wrap within the surface. The surface shall return focus to the button on keyboard dismissal or explicit close. Copy shall be localized in all shipped locales.
+- **AC-AGENTS-RUNTIME-IDENTITY-001.6:** Opening and closing Runtime details shall read from existing settings data. It shall be independent of installation, updates, authentication, runtime selection, and profile collapse.
+- **AC-AGENTS-RUNTIME-IDENTITY-001.7:** Each installed agent card shall start with a compact header containing its name, applicable status, and actions, including a Runtime details info button. Runtime labels, package and version lines, and Diagnostics shall appear only after activating that button. Runtime details shall be reachable even while profiles are collapsed. Applicable login, setup, profile, and update actions shall be directly reachable from the card.
 
 ## Out of scope
 

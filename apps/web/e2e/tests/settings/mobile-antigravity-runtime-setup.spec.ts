@@ -79,7 +79,15 @@ test.describe("Antigravity runtime setup on phone", () => {
     await testPage.goto("/settings/agents");
 
     const card = testPage.getByTestId("agent-group-antigravity-acp");
-    await expect(card).toContainText("Standalone ACP server");
+    const info = card.getByRole("button", { name: "Antigravity runtime details" });
+    const details = testPage.getByRole("dialog", { name: "Antigravity runtime details" });
+    const closeDetails = details.getByRole("button", { name: "Close", exact: true });
+    await info.tap();
+    await expect(details.getByTestId("antigravity-runtime-label")).toContainText(
+      "Standalone ACP server",
+    );
+    await closeDetails.tap();
+    await expect(details).toBeHidden();
     const authAction = card.getByTestId("auth-icon-antigravity-acp");
     const actionBox = await authAction.boundingBox();
     expect(actionBox).not.toBeNull();
@@ -119,7 +127,6 @@ test.describe("Antigravity runtime setup on phone", () => {
     await Promise.all([consentStart, consentPoll, readinessRefresh]);
 
     await expect(card.getByTestId("auth-icon-antigravity-acp")).toHaveCount(0);
-    await expect(card).toContainText("Standalone ACP server");
     expect(fixture.consentPolls()).toBeGreaterThan(0);
     expect(
       await testPage.evaluate(
@@ -127,6 +134,12 @@ test.describe("Antigravity runtime setup on phone", () => {
       ),
     ).toBe(true);
     await expectInViewport(sheet, viewport);
+    await close.tap();
+    await expect(sheet).toBeHidden();
+    await info.tap();
+    await expect(details.getByTestId("antigravity-runtime-label")).toContainText(
+      "Standalone ACP server",
+    );
   });
 
   test("keeps the CLI guide and standalone install action touch-sized", async ({ testPage }) => {
