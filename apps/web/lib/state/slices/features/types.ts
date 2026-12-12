@@ -21,6 +21,7 @@ export const defaultFeatureFlags = {
   claudeMidTurnSteering: false,
   needsYouInbox: false,
   agentSurvival: false,
+  resumeQueueAfterSilentRestore: false,
   coordinator: false,
   coordinatorPhase2: false,
   coordinatorPhase3: false,

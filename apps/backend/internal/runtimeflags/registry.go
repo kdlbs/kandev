@@ -43,6 +43,8 @@ const (
 	envCodexAppServer                             = "KANDEV_FEATURES_CODEX_APP_SERVER"
 	retiredAppStatusBarKey                        = "features.appStatusBar"
 	retiredAppStatusBarEnvVar                     = "KANDEV_FEATURES_APP_STATUS_BAR"
+	keyResumeQueueAfterSilentRestore              = "features.resumeQueueAfterSilentRestore"
+	envResumeQueueAfterSilentRestore              = "KANDEV_FEATURES_RESUME_QUEUE_AFTER_SILENT_RESTORE"
 	retiredOfficeSessionIdentityKey               = "features.officeSessionIdentity"
 	retiredOfficeSessionIdentityEnvVar            = "KANDEV_FEATURES_OFFICE_SESSION_IDENTITY"
 	retiredProviderInterruptionContinuationKey    = "features.providerInterruptionContinuation"
@@ -322,6 +324,22 @@ var registrations = []runtimeFlagRegistration{
 		},
 		read:  func(cfg *config.Config) bool { return cfg.Features.OpenCodePlugin },
 		apply: func(cfg *config.Config, value bool) { cfg.Features.OpenCodePlugin = value },
+	},
+	{
+		definition: RuntimeFlagDefinition{
+			Key:             keyResumeQueueAfterSilentRestore,
+			EnvVar:          envResumeQueueAfterSilentRestore,
+			Kind:            KindFeature,
+			Label:           "Resume queues after silent restart restore",
+			Description:     "After a backend restart restores an interrupted session, turns Auto-run back on if the restore paused it, so queued messages keep flowing.",
+			Stability:       StabilityExperimental,
+			RiskLevel:       RiskLow,
+			RiskDescription: "Queued messages can start a new turn on a restored session without a person re-enabling Auto-run. A failed restore still keeps the queue paused.",
+			RestartRequired: true,
+			Mutable:         true,
+		},
+		read:  func(cfg *config.Config) bool { return cfg.Features.ResumeQueueAfterSilentRestore },
+		apply: func(cfg *config.Config, value bool) { cfg.Features.ResumeQueueAfterSilentRestore = value },
 	},
 	{
 		definition: RuntimeFlagDefinition{
