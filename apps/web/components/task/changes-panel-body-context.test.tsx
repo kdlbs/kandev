@@ -1,20 +1,23 @@
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import type { StoreApi } from "zustand";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@kandev/ui/tooltip";
 import { StateProvider, useAppStoreApi } from "@/components/state-provider";
 import type { AppState } from "@/lib/state/store";
-import type { ChangesPanelBodyProps } from "./changes-panel-data";
 import type { ChangesHistoryTimelineRow } from "./changes-timeline-model";
 import {
-  useChangesInlineCommitDetails,
-  useChangesPanelContextIdentity,
-} from "./use-changes-inline-commit-details";
+  changedFile,
+  OwnedChangesPanelBody,
+  panelProps,
+  type BodyTestProps,
+} from "./changes-panel-body-test-helpers";
 
 const mocks = vi.hoisted(() => ({
   requestCommitDetail: vi.fn(),
   toast: vi.fn(),
+  workingTreeProps: null as Record<string, unknown> | null,
+  workingTreeMounts: 0,
 }));
 
 vi.mock("@/components/toast-provider", () => ({
@@ -41,30 +44,29 @@ vi.mock("./changes-panel-timeline", () => ({
 }));
 
 vi.mock("./changes-timeline-working-tree", () => ({
-  ChangesWorkingTree: ({
-    historyRowsBefore,
-    historyRowsAfter,
-    renderHistoryRow,
-  }: {
+  ChangesWorkingTree: (props: {
     historyRowsBefore?: ChangesHistoryTimelineRow[];
     historyRowsAfter?: ChangesHistoryTimelineRow[];
     renderHistoryRow?: (row: ChangesHistoryTimelineRow) => ReactNode;
-  }) => (
-    <div data-testid="history-owner">
-      {[...(historyRowsBefore ?? []), ...(historyRowsAfter ?? [])].map((row) =>
-        renderHistoryRow?.(row),
-      )}
-    </div>
-  ),
+  }) => {
+    mocks.workingTreeProps = props;
+    useEffect(() => {
+      mocks.workingTreeMounts += 1;
+    }, []);
+    return (
+      <div data-testid="history-owner">
+        {[...(props.historyRowsBefore ?? []), ...(props.historyRowsAfter ?? [])].map((row) =>
+          props.renderHistoryRow?.(row),
+        )}
+      </div>
+    );
+  },
 }));
-
-import { ChangesPanelBody } from "./changes-panel-body";
 
 const COMMIT_SECTION_TOGGLE = "commits-section-collapse-toggle";
 const INLINE_DIRECTORY = "commit-file-tree-dir-src";
 const INLINE_FILE = "commit-file-src-file.ts";
 const FRONTEND_REPOSITORY = "frontend";
-const BACKEND_REPOSITORY = "backend";
 const FRONTEND_COMMIT = "frontend-commit";
 const TASK_A_CONTEXT = ["task-a", "session-a", "environment-a"] as const;
 const TASK_A_SIBLING_CONTEXT = ["task-a", "session-a-sibling", "environment-a"] as const;
@@ -73,6 +75,26 @@ const TASK_B_NEW_ENVIRONMENT_CONTEXT = ["task-b", "session-b", "environment-c"] 
 const ARIA_EXPANDED = "aria-expanded";
 const EXPANDED = "true";
 const COLLAPSED = "false";
+const NO_MATCH_ZZZ = 'No files match "zzz"';
+const WEB_BUTTON = "apps/web/button.tsx";
+const WEB_CARD = "apps/web/card.tsx";
+const DOCS_BUTTON = "docs/button.md";
+const PR_COMMIT: BodyTestProps["prCommits"][number] = {
+  sha: "abcdef1234567890",
+  message: "PR commit message",
+  additions: 1,
+  deletions: 0,
+  workspace_id: "workspace-1",
+  owner: "acme",
+  repo: "widgets",
+};
+const PR_FILE: BodyTestProps["prFiles"][number] = {
+  path: "docs/readme.md",
+  status: "modified",
+  plus: 1,
+  minus: 0,
+  oldPath: undefined,
+};
 
 let appStore: StoreApi<AppState>;
 
@@ -104,98 +126,6 @@ function setContext(taskId: string, sessionId: string, environmentId: string) {
   });
 }
 
-type BodyTestProps = Omit<
-  ChangesPanelBodyProps,
-  "inlineCommitDetails" | "inlineCommitDetailVersion" | "contextKey"
->;
-
-function panelProps(): BodyTestProps {
-  const noop = () => {};
-  const commit = (sha: string, repository_name: string) => ({
-    commit_sha: sha,
-    commit_message: `Commit ${sha}`,
-    insertions: 1,
-    deletions: 0,
-    repository_name,
-  });
-  return {
-    hasAnything: true,
-    hasUnstaged: false,
-    hasStaged: false,
-    hasCommits: true,
-    commitsInitialLoading: false,
-    hasPRFiles: false,
-    hasPRCommits: false,
-    relation: { presentation: "combined" } as unknown as ChangesPanelBodyProps["relation"],
-    resolution: {} as ChangesPanelBodyProps["resolution"],
-    resolutionTarget: null,
-    providerPRNumber: undefined,
-    pushDisabled: false,
-    pullDisabled: false,
-    canPush: false,
-    canCreatePR: false,
-    existingPrUrl: undefined,
-    unstagedFiles: [],
-    stagedFiles: [],
-    prFiles: [],
-    prCommits: [],
-    commits: [
-      commit(FRONTEND_COMMIT, FRONTEND_REPOSITORY),
-      commit("backend-commit", BACKEND_REPOSITORY),
-    ],
-    pendingStageFiles: new Set(),
-    reviewedCount: 0,
-    totalFileCount: 0,
-    aheadCount: 0,
-    comparisonTargets: [],
-    comparisonUnavailable: false,
-    comparisonErrorCode: null,
-    gitStatus: {
-      hasPriorData: false,
-      membershipReady: false,
-      refreshPending: false,
-      loading: false,
-      unavailable: false,
-      detailsPending: false,
-      failedRepositories: [],
-      showEmpty: false,
-    },
-    isLoading: false,
-    loadingOperation: null,
-    dialogs: {} as ChangesPanelBodyProps["dialogs"],
-    onOpenDiffFile: noop,
-    onEditFile: noop,
-    onOpenCommitDetail: noop,
-    onRevertCommit: noop,
-    onStageAll: noop,
-    onUnstageAll: noop,
-    onStage: async () => {},
-    onUnstage: async () => {},
-    onBulkStage: noop,
-    onBulkUnstage: noop,
-    onBulkDiscard: noop,
-    onPush: noop,
-    onForcePush: noop,
-    stagedFileCount: 0,
-    stagedAdditions: 0,
-    stagedDeletions: 0,
-    repoDisplayName: (repositoryName) => repositoryName,
-  };
-}
-
-function OwnedChangesPanelBody(props: BodyTestProps) {
-  const context = useChangesPanelContextIdentity();
-  const details = useChangesInlineCommitDetails(context);
-  return (
-    <ChangesPanelBody
-      {...props}
-      inlineCommitDetails={details.state}
-      inlineCommitDetailVersion={details.version}
-      contextKey={context.contextKey}
-    />
-  );
-}
-
 function expandedRepository(name: string): HTMLElement {
   const row = screen
     .getAllByTestId("commits-repo-header")
@@ -213,6 +143,8 @@ function expandedCommit(sha: string): HTMLElement {
 beforeEach(() => {
   mocks.toast.mockReset();
   mocks.requestCommitDetail.mockReset();
+  mocks.workingTreeProps = null;
+  mocks.workingTreeMounts = 0;
   mocks.requestCommitDetail.mockResolvedValue({
     source: "local",
     success: true,
@@ -548,5 +480,171 @@ describe("ChangesPanelBody inline request retirement", () => {
     });
 
     expect(mocks.toast).not.toHaveBeenCalled();
+  });
+});
+
+describe("ChangesPanelBody file query", () => {
+  it("filters working-tree sections before they reach the row model", () => {
+    render(
+      <TooltipProvider>
+        <StateProvider>
+          <OwnedChangesPanelBody
+            {...panelProps()}
+            hasUnstaged
+            hasStaged
+            unstagedFiles={[changedFile(WEB_BUTTON), changedFile(WEB_CARD)]}
+            stagedFiles={[changedFile(DOCS_BUTTON)]}
+            fileQuery="BUTTON"
+          />
+          <StoreCapture />
+        </StateProvider>
+      </TooltipProvider>,
+    );
+
+    expect(mocks.workingTreeProps?.unstagedFiles).toEqual([changedFile(WEB_BUTTON)]);
+    expect(mocks.workingTreeProps?.stagedFiles).toEqual([changedFile(DOCS_BUTTON)]);
+    expect(mocks.workingTreeProps?.unstagedCount).toBe(2);
+    expect(mocks.workingTreeProps?.stagedCount).toBe(1);
+    expect(mocks.workingTreeProps?.hasUnstaged).toBe(true);
+    expect(mocks.workingTreeProps?.hasStaged).toBe(true);
+    expect(screen.getByTestId("commits-section-collapse-toggle")).toBeTruthy();
+  });
+
+  it("shows a no-match commit status without requesting the detail again", async () => {
+    const view = render(
+      <TooltipProvider>
+        <StateProvider>
+          <OwnedChangesPanelBody {...panelProps()} fileQuery="zzz" />
+          <StoreCapture />
+        </StateProvider>
+      </TooltipProvider>,
+    );
+    setContext(...TASK_A_CONTEXT);
+
+    fireEvent.click(expandedCommit(FRONTEND_COMMIT));
+
+    expect(await screen.findByText("No files match the search")).toBeTruthy();
+    expect(mocks.requestCommitDetail).toHaveBeenCalledOnce();
+
+    view.rerender(
+      <TooltipProvider>
+        <StateProvider>
+          <OwnedChangesPanelBody {...panelProps()} fileQuery="still-zzz" />
+          <StoreCapture />
+        </StateProvider>
+      </TooltipProvider>,
+    );
+
+    expect(await screen.findByText("No files match the search")).toBeTruthy();
+    expect(mocks.requestCommitDetail).toHaveBeenCalledOnce();
+  });
+
+  it("shows the panel empty state with the query when nothing matches and no commit exists", () => {
+    render(
+      <TooltipProvider>
+        <StateProvider>
+          <OwnedChangesPanelBody
+            {...panelProps()}
+            hasAnything
+            hasCommits={false}
+            commits={[]}
+            hasUnstaged
+            unstagedFiles={[changedFile(WEB_CARD)]}
+            fileQuery="zzz"
+          />
+          <StoreCapture />
+        </StateProvider>
+      </TooltipProvider>,
+    );
+
+    expect(screen.getByText(NO_MATCH_ZZZ)).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toContain(NO_MATCH_ZZZ);
+    expect(mocks.workingTreeMounts).toBe(1);
+  });
+});
+
+describe("ChangesPanelBody no-match disclosure and provider history", () => {
+  it("keeps the working-tree disclosure owner mounted through the no-match state", () => {
+    const view = render(
+      <TooltipProvider>
+        <StateProvider>
+          <OwnedChangesPanelBody
+            {...panelProps()}
+            hasAnything
+            hasCommits={false}
+            commits={[]}
+            hasUnstaged
+            unstagedFiles={[changedFile(WEB_BUTTON)]}
+            fileQuery=""
+          />
+          <StoreCapture />
+        </StateProvider>
+      </TooltipProvider>,
+    );
+    expect(mocks.workingTreeMounts).toBe(1);
+
+    view.rerender(
+      <TooltipProvider>
+        <StateProvider>
+          <OwnedChangesPanelBody
+            {...panelProps()}
+            hasAnything
+            hasCommits={false}
+            commits={[]}
+            hasUnstaged
+            unstagedFiles={[changedFile(WEB_BUTTON)]}
+            fileQuery="zzz"
+          />
+          <StoreCapture />
+        </StateProvider>
+      </TooltipProvider>,
+    );
+    expect(screen.getByText(NO_MATCH_ZZZ)).toBeTruthy();
+    expect(mocks.workingTreeMounts).toBe(1);
+
+    view.rerender(
+      <TooltipProvider>
+        <StateProvider>
+          <OwnedChangesPanelBody
+            {...panelProps()}
+            hasAnything
+            hasCommits={false}
+            commits={[]}
+            hasUnstaged
+            unstagedFiles={[changedFile(WEB_BUTTON)]}
+            fileQuery=""
+          />
+          <StoreCapture />
+        </StateProvider>
+      </TooltipProvider>,
+    );
+    expect(screen.queryByText(NO_MATCH_ZZZ)).toBeNull();
+    expect(mocks.workingTreeMounts).toBe(1);
+  });
+
+  it("keeps PR commit rows visible when a query matches no PR file", () => {
+    render(
+      <TooltipProvider>
+        <StateProvider>
+          <OwnedChangesPanelBody
+            {...panelProps()}
+            hasAnything
+            hasCommits={false}
+            commits={[]}
+            hasPRCommits
+            prCommits={[PR_COMMIT]}
+            hasPRFiles
+            prFiles={[PR_FILE]}
+            fileQuery="zzz"
+          />
+          <StoreCapture />
+        </StateProvider>
+      </TooltipProvider>,
+    );
+
+    expect(screen.queryByText(NO_MATCH_ZZZ)).toBeNull();
+    const toggle = screen.getByTestId("commits-section-collapse-toggle");
+    if (toggle.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
+    expect(screen.getByText("PR commit message")).toBeTruthy();
   });
 });

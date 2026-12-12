@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, type ReactNode, type Ref, type RefObject } from "react";
+import { useCallback, useEffect, useRef, type Ref, type RefObject } from "react";
 import {
   IconSearch,
   IconListTree,
@@ -26,32 +26,8 @@ import { Skeleton } from "@kandev/ui/skeleton";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { cn } from "@/lib/utils";
 import { PanelHeaderBarSplit } from "./panel-primitives";
+import { PanelToolbarIconButton } from "./panel-toolbar-icon-button";
 import { useTranslation } from "react-i18next";
-
-function ToolbarButton({
-  onClick,
-  label,
-  icon,
-}: {
-  onClick: () => void;
-  label: string;
-  icon: ReactNode;
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer max-md:h-11 [@media(pointer:coarse)]:h-11 max-md:w-11 [@media(pointer:coarse)]:w-11"
-          aria-label={label}
-          onClick={onClick}
-        >
-          {icon}
-        </button>
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
-  );
-}
 
 type FileBrowserToolbarProps = {
   displayPath: string;
@@ -265,7 +241,7 @@ function CreateMenu({
   // original one-click button rather than burying New File behind a menu.
   if (!hasMenuActions) {
     return (
-      <ToolbarButton
+      <PanelToolbarIconButton
         onClick={() => onStartCreate?.()}
         label={t("task:newFile")}
         icon={<IconPlus className="h-3.5 w-3.5" />}
@@ -442,13 +418,13 @@ export function FileBrowserToolbar({
             isOpeningFolder={isOpeningFolder}
             isFolderDisabled={isFolderDisabled}
           />
-          <ToolbarButton
+          <PanelToolbarIconButton
             onClick={onStartSearch}
             label={t("task:searchFiles")}
             icon={<IconSearch className="h-3.5 w-3.5" />}
           />
           {expandedPathsSize > 0 && (
-            <ToolbarButton
+            <PanelToolbarIconButton
               onClick={onCollapseAll}
               label={t("task:collapseAll")}
               icon={<IconListTree className="h-3.5 w-3.5" />}

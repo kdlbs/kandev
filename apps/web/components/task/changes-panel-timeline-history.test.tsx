@@ -5,6 +5,7 @@ import { ChangesInlineCommitState } from "./changes-inline-commit-state";
 import {
   useCommitSections,
   useHistoryRowRenderer,
+  useHistorySections,
   type CommitSection,
   type HistoryExpansionState,
 } from "./changes-panel-timeline-history";
@@ -63,6 +64,38 @@ function historyExpansion(): HistoryExpansionState {
     setCollapsedInlineDirectories: vi.fn(),
   };
 }
+
+describe("Changes panel history file query", () => {
+  it("passes the active file query into commit sections", () => {
+    const props = { ...timelineProps(), fileQuery: "button" };
+    const detailState = new ChangesInlineCommitState({
+      contextKey: "task/session/environment",
+      request: async () => ({}),
+    });
+    const commitSection: CommitSection = {
+      sectionKey: "commits",
+      label: "Commits",
+      testId: "commits-section",
+      commits: [],
+      defaultCollapsed: false,
+      showActions: true,
+    };
+    const hook = renderHook(() =>
+      useHistorySections({
+        props,
+        commitSections: [commitSection],
+        expansion: historyExpansion(),
+        detailState,
+        detailStateVersion: 0,
+        layout: "flat",
+      }),
+    );
+
+    expect(hook.result.current.find((section) => section.kind === "commits")).toMatchObject({
+      fileQuery: "button",
+    });
+  });
+});
 
 describe("Changes panel history model memoization", () => {
   it("reuses commit sections when a parent rerenders with unchanged history inputs", () => {

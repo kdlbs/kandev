@@ -16,6 +16,10 @@ const COMMITS_SECTION_TEST_ID = "commits-section";
 const HISTORY_SECTION_ROW_KIND = "history-section";
 const HISTORY_REPOSITORY_ROW_KIND = "history-repository";
 const COMMIT_FILE_ROW_KIND = "commit-file";
+const PR_FILES_LABEL = "Pull request files";
+const BUTTON_FILE = "button.tsx";
+const PROVIDER_SECTION_KEY = "current-pr";
+const PROVIDER_SECTION_TEST_ID = "pr-files-section";
 
 function file(path: string, repositoryName?: string): ChangedFile {
   return {
@@ -106,6 +110,26 @@ describe("buildChangesTimelineRows", () => {
 
     expect(rows.filter((row) => row.kind === "file").map((row) => row.file.path)).toEqual(["b.ts"]);
   });
+
+  it("keeps the complete section count when the file list is a filtered projection", () => {
+    const rows = buildChangesTimelineRows({
+      layout: "flat",
+      sections: [
+        {
+          variant: "unstaged",
+          files: [file(BUTTON_FILE)],
+          count: 12,
+          collapsed: false,
+          selectedKeys: [],
+        },
+      ],
+      collapsedRepositories: new Set(),
+      collapsedDirectories: new Set(),
+    });
+
+    expect(rows[0]).toMatchObject({ kind: "section", count: 12 });
+    expect(rows.filter((row) => row.kind === "file")).toHaveLength(1);
+  });
 });
 
 describe("buildChangesHistoryTimelineRows", () => {
@@ -154,9 +178,9 @@ describe("buildChangesHistoryTimelineRows: provider files", () => {
       [
         {
           kind: "pr",
-          sectionKey: "current-pr",
-          label: "Pull request files",
-          testId: "pr-files-section",
+          sectionKey: PROVIDER_SECTION_KEY,
+          label: PR_FILES_LABEL,
+          testId: PROVIDER_SECTION_TEST_ID,
           collapsed: false,
           files,
           collapsedRepositories: new Set(),
@@ -176,9 +200,9 @@ describe("buildChangesHistoryTimelineRows: provider files", () => {
       [
         {
           kind: "pr",
-          sectionKey: "current-pr",
-          label: "Pull request files",
-          testId: "pr-files-section",
+          sectionKey: PROVIDER_SECTION_KEY,
+          label: PR_FILES_LABEL,
+          testId: PROVIDER_SECTION_TEST_ID,
           collapsed: true,
           files,
           collapsedRepositories: new Set(),
@@ -202,9 +226,9 @@ describe("buildChangesHistoryTimelineRows: provider files", () => {
       [
         {
           kind: "pr",
-          sectionKey: "current-pr",
-          label: "Pull request files",
-          testId: "pr-files-section",
+          sectionKey: PROVIDER_SECTION_KEY,
+          label: PR_FILES_LABEL,
+          testId: PROVIDER_SECTION_TEST_ID,
           collapsed: false,
           files,
           collapsedRepositories: new Set(),
@@ -334,6 +358,88 @@ describe("buildChangesHistoryTimelineRows: commit headers", () => {
   });
 });
 
+describe("buildChangesHistoryTimelineRows: file query", () => {
+  type QueryFile = { path: string; status: typeof MODIFIED_STATUS; plus: number; minus: number };
+  const queryFiles = (rows: string[]): QueryFile[] =>
+    rows.map((path) => ({ path, status: MODIFIED_STATUS, plus: 1, minus: 0 }));
+
+  function queryRows(files: QueryFile[], layout: "flat" | "tree", fileQuery: string) {
+    return buildChangesHistoryTimelineRows(
+      [
+        {
+          kind: "commits",
+          sectionKey: "local",
+          label: "Commits",
+          testId: COMMITS_SECTION_TEST_ID,
+          collapsed: false,
+          commits: [
+            {
+              commit: historyCommit("query-commit", ""),
+              detail: { expanded: true, status: "loaded", files },
+            },
+          ],
+          collapsedRepositories: new Set(),
+          collapsedDirectories: new Set(),
+          layout,
+          fileQuery,
+        },
+      ],
+      new Set(),
+    );
+  }
+
+  it("keeps matching commit files and their ancestor directories in tree layout", () => {
+    const rows = queryRows(
+      queryFiles(["apps/web/button.tsx", "apps/web/button/button-group.tsx", "docs/button.md"]),
+      "tree",
+      "WEB/BUTTON",
+    );
+
+    expect(
+      rows.filter((row) => row.kind === COMMIT_FILE_ROW_KIND).map((row) => row.file.path),
+    ).toEqual(["apps/web/button/button-group.tsx", "apps/web/button.tsx"]);
+    expect(
+      rows.filter((row) => row.kind === "commit-directory").map((row) => row.row.path),
+    ).toEqual(["apps/web", "apps/web/button"]);
+  });
+
+  it("shows a no-match status when a loaded commit has files but none match", () => {
+    const rows = queryRows(queryFiles(["src/a.ts"]), "flat", "zzz");
+
+    expect(rows.filter((row) => row.kind === "commit-status")).toMatchObject([
+      { status: "no-match" },
+    ]);
+    expect(rows.filter((row) => row.kind === COMMIT_FILE_ROW_KIND)).toHaveLength(0);
+  });
+
+  it("keeps the empty status for a commit with no files while a query is active", () => {
+    const rows = queryRows([], "flat", "zzz");
+
+    expect(rows.filter((row) => row.kind === "commit-status")).toMatchObject([{ status: "empty" }]);
+  });
+
+  it("keeps the complete provider section count for a filtered file list", () => {
+    const rows = buildChangesHistoryTimelineRows(
+      [
+        {
+          kind: "pr",
+          sectionKey: PROVIDER_SECTION_KEY,
+          label: PR_FILES_LABEL,
+          testId: PROVIDER_SECTION_TEST_ID,
+          collapsed: false,
+          files: [{ path: BUTTON_FILE, status: MODIFIED_STATUS }],
+          count: 10,
+          collapsedRepositories: new Set(),
+        },
+      ],
+      new Set(),
+    );
+
+    expect(rows[0]).toMatchObject({ kind: HISTORY_SECTION_ROW_KIND, count: 10 });
+    expect(rows.filter((row) => row.kind === "pr-file")).toHaveLength(1);
+  });
+});
+
 describe("buildChangesHistoryTimelineRows: collapsed scopes", () => {
   it("omits descendants for collapsed sections, repositories, and commits", () => {
     const commit = historyCommit("same-sha", BACKEND_REPOSITORY);
@@ -412,6 +518,58 @@ describe("buildChangesHistoryTimelineRows: repository identity", () => {
     expect(commitRows.map((row) => row.targetKey)).toHaveLength(2);
     expect(new Set(commitRows.map((row) => row.key)).size).toBe(2);
     expect(commitRows[0]?.groups.map((group) => group.testId)).toContain("commits-list");
+  });
+});
+
+describe("buildChangesTimelineRows: complete repository counts", () => {
+  it("keeps working-tree repository counts when files are filtered", () => {
+    const rows = buildChangesTimelineRows({
+      layout: "flat",
+      sections: [
+        {
+          variant: "unstaged",
+          files: [file(BUTTON_FILE, "frontend"), file("button.ts", "backend")],
+          count: 25,
+          repositoryCounts: { frontend: 20, backend: 5 },
+          collapsed: false,
+          selectedKeys: [],
+        },
+      ],
+      collapsedRepositories: new Set(),
+      collapsedDirectories: new Set(),
+    });
+
+    expect(rows.filter((row) => row.kind === "repository")).toMatchObject([
+      { repositoryName: "frontend", count: 20 },
+      { repositoryName: "backend", count: 5 },
+    ]);
+  });
+
+  it("keeps provider repository counts when files are filtered", () => {
+    const rows = buildChangesHistoryTimelineRows(
+      [
+        {
+          kind: "pr",
+          sectionKey: PROVIDER_SECTION_KEY,
+          label: PR_FILES_LABEL,
+          testId: PROVIDER_SECTION_TEST_ID,
+          collapsed: false,
+          files: [
+            { path: BUTTON_FILE, status: MODIFIED_STATUS, repository_name: "frontend" },
+            { path: "button.ts", status: MODIFIED_STATUS, repository_name: "backend" },
+          ],
+          count: 25,
+          repositoryCounts: { frontend: 20, backend: 5 },
+          collapsedRepositories: new Set(),
+        },
+      ],
+      new Set(),
+    );
+
+    expect(rows.filter((row) => row.kind === HISTORY_REPOSITORY_ROW_KIND)).toMatchObject([
+      { repositoryName: "frontend", count: 20 },
+      { repositoryName: "backend", count: 5 },
+    ]);
   });
 });
 

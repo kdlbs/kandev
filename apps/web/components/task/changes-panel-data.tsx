@@ -180,6 +180,8 @@ export type ChangesPanelBodyProps = {
   inlineCommitDetails: ChangesInlineCommitState;
   inlineCommitDetailVersion: number;
   contextKey: string;
+  /** Deferred path query from the shared Changes search bar. */
+  fileQuery?: string;
 };
 
 function usePerRepoCallbacks(
