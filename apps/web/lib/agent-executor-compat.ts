@@ -32,13 +32,44 @@ export function executorRequiresAgentCredentials(executorType?: string | null): 
   return REMOTE_EXECUTOR_TYPES.has(executorType);
 }
 
-function parseJSON<T>(raw: string | undefined, fallback: T): T {
-  if (!raw) return fallback;
+type DecodedSelection<T> = {
+  /** False only for malformed JSON or an unexpected shape, never for an empty value. */
+  valid: boolean;
+  /** Decoded value, or the empty fallback when absent, blank, or invalid. */
+  value: T;
+};
+
+function decodeSelection<T>(
+  raw: string | undefined,
+  empty: T,
+  hasShape: (value: unknown) => value is T,
+): DecodedSelection<T> {
+  if (raw === undefined || raw.trim() === "") return { valid: true, value: empty };
   try {
-    return JSON.parse(raw) as T;
+    const parsed: unknown = JSON.parse(raw);
+    return hasShape(parsed) ? { valid: true, value: parsed } : { valid: false, value: empty };
   } catch {
-    return fallback;
+    return { valid: false, value: empty };
   }
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((entry) => typeof entry === "string");
+}
+
+function isSecretBindingRecord(value: unknown): value is Record<string, string | null> {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  return Object.values(value).every((entry) => entry === null || typeof entry === "string");
+}
+
+function decodeCredentialMethods(config?: Record<string, string>): DecodedSelection<string[]> {
+  return decodeSelection(config?.remote_credentials, [], isStringArray);
+}
+
+function decodeSecretBindings(
+  config?: Record<string, string>,
+): DecodedSelection<Record<string, string | null>> {
+  return decodeSelection(config?.remote_auth_secrets, {}, isSecretBindingRecord);
 }
 
 /**
@@ -50,6 +81,7 @@ function parseJSON<T>(raw: string | undefined, fallback: T): T {
  *   no-methods:     spec exists but declares no methods (e.g. mock) → allowed
  *   files-match:    a non-env method id is listed in remote_credentials → allowed
  *   env-secret:     an env method's secret id is set in remote_auth_secrets → allowed
+ *   plugin-owned:   plugin profile selects no credentials at all → allowed
  *   no-creds:       spec methods exist but neither files nor env are wired → blocked
  */
 type CompatReason =
@@ -58,7 +90,25 @@ type CompatReason =
   | "no-methods"
   | "files-match"
   | "env-secret"
+  | "plugin-owned"
   | "no-creds";
+
+/**
+ * A plugin profile with no selected credential method and no non-empty agent
+ * secret binding across the entire profile lets the provider own authentication.
+ * Absent or cleared fields count as empty; malformed selections never qualify.
+ */
+function isPluginOwnedProfile(
+  executorProfile: Pick<ExecutorProfile, "executor_type">,
+  credentials: DecodedSelection<string[]>,
+  secrets: DecodedSelection<Record<string, string | null>>,
+): boolean {
+  if (executorProfile.executor_type !== "plugin_remote") return false;
+  const hasSecret = Object.values(secrets.value).some(
+    (secretId) => typeof secretId === "string" && secretId.trim() !== "",
+  );
+  return credentials.valid && credentials.value.length === 0 && secrets.valid && !hasSecret;
+}
 
 function evalAgentCompat(
   agent: { agent_name: string },
@@ -73,17 +123,17 @@ function evalAgentCompat(
   const methods = spec.methods ?? [];
   if (methods.length === 0) return { ok: true, reason: "no-methods" };
 
-  const credentials = new Set(parseJSON<string[]>(executorProfile.config?.remote_credentials, []));
-  if (methods.some((m) => m.type !== "env" && credentials.has(m.method_id))) {
+  const credentials = decodeCredentialMethods(executorProfile.config);
+  if (methods.some((m) => m.type !== "env" && credentials.value.includes(m.method_id))) {
     return { ok: true, reason: "files-match" };
   }
 
-  const secrets = parseJSON<Record<string, string | null>>(
-    executorProfile.config?.remote_auth_secrets,
-    {},
-  );
-  if (methods.some((m) => m.type === "env" && secrets[m.method_id])) {
+  const secrets = decodeSecretBindings(executorProfile.config);
+  if (methods.some((m) => m.type === "env" && Boolean(secrets.value[m.method_id]))) {
     return { ok: true, reason: "env-secret" };
+  }
+  if (isPluginOwnedProfile(executorProfile, credentials, secrets)) {
+    return { ok: true, reason: "plugin-owned" };
   }
   return { ok: false, reason: "no-creds" };
 }
@@ -96,6 +146,8 @@ function evalAgentCompat(
  * Agents without a remote-auth spec (Copilot/Amp/TUI) cannot
  * carry credentials on remote executors → blocked. A spec with zero methods
  * means "no credentials needed" (mock-agent for tests) → allowed.
+ * A `plugin_remote` profile with no selected methods and no non-empty secret
+ * bindings lets the provider own authentication → allowed.
  *
  * Spec IDs are registry-type strings ("claude-acp", "codex-acp", …) which the
  * frontend exposes as `AgentProfileOption.agent_name`. `agent_id` is a DB UUID

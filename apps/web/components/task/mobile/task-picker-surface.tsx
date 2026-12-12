@@ -15,11 +15,13 @@ export function InlineTaskHeader({
   expanded,
   onExpandedChange,
   onNewTask,
+  onEscape,
   showNewTask = true,
 }: {
   expanded: boolean;
   onExpandedChange: (expanded: boolean) => void;
   onNewTask: () => void;
+  onEscape?: () => void;
   showNewTask?: boolean;
 }) {
   const { t } = useTranslation();
@@ -50,6 +52,7 @@ export function InlineTaskHeader({
       <WorkspaceRunningTaskCountTooltip
         workspaceId={workspaceId}
         workspaceName={workspace?.name ?? ""}
+        onEscape={onEscape}
       >
         {toggle}
       </WorkspaceRunningTaskCountTooltip>
