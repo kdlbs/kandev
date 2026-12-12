@@ -69,7 +69,7 @@ an explicit, auditable set of permissions rather than a single admin bit.
   every registered scope has at least one call site. There is no second
   permission map and no per-flag switch anywhere else.
 - **Roles are fixed in v1; scopes are the extension point.** Kandev ships four
-  org roles and three workspace roles with a static mapping. There is no custom
+  org roles and four workspace roles with a static mapping. There is no custom
   role builder, no per-user grant table, and no UI for editing a role's scopes.
   Adding a capability means adding a scope and mapping it, which is a code
   change and a review.
@@ -97,7 +97,7 @@ Roles are values, not rows.
 
 ```
 users.role            org role:       owner | admin | member | guest
-workspace_members.role workspace role: owner | collaborator | viewer
+workspace_members.role workspace role: owner | maintainer | collaborator | viewer
 ```
 
 - `users.role` replaces today's `admin` / `member` values. The migration maps
@@ -124,7 +124,9 @@ workspace_members.role workspace role: owner | collaborator | viewer
 | Scope | Grants |
 |---|---|
 | `workspace.read` | see the workspace, its board, tasks, workflows, transcripts, diffs |
-| `workspace.manage` | rename, defaults, placement, delete the workspace |
+| `workspace.manage` | owner-only administration, visibility, placement, and workspace deletion |
+| `workspace.configure` | ordinary workspace defaults and workflow authoring |
+| `team.config.manage` | create and manage team-managed workspace credentials, integrations, and MCP definitions |
 | `task.write` | create, edit, move, assign, archive, delete tasks |
 | `session.prompt` | start or resume a session and message an agent |
 | `session.control` | stop or cancel a running agent |
@@ -137,8 +139,7 @@ workspace_members.role workspace role: owner | collaborator | viewer
 agent is bounded by the agent's own permissions; a shell in the worktree is
 not. A `viewer` who can read a transcript must not thereby get a shell.
 
-`secret.manage` is write-only in the sense that already holds today: secret
-values are never returned by any API to any role.
+`secret.manage` grants settings management, including supported reveal operations. Runtime use eligibility is independent; permission to use a credential delivered to an agent or shell implies access to its delivered value.
 
 ## Role mappings
 
@@ -155,15 +156,12 @@ values are never returned by any API to any role.
 
 | Workspace role | Scopes |
 |---|---|
-| `owner` | all nine |
+| `owner` | all workspace scopes |
+| `maintainer` | `workspace.read`, `workspace.configure`, `team.config.manage`, `repository.manage`, `task.write`, `session.prompt`, `session.control`, `session.exec` |
 | `collaborator` | `workspace.read`, `task.write`, `session.prompt`, `session.control`, `session.exec` |
 | `viewer` | `workspace.read` |
 
-`repository.manage`, `secret.manage`, `member.manage`, and `workspace.manage`
-belong to the workspace owner alone. A team that wants a second person able to
-do those transfers ownership or adds them as a workspace `owner` — a workspace
-may have more than one `owner` role row even though `workspaces.owner_id` names
-a single accountable one.
+`secret.manage`, `member.manage`, and `workspace.manage` remain owner-only. `repository.manage` also belongs to maintainers. Each workspace retains one recorded `owner_id`. Other accounts may inherit owner authority through unit membership; every account with owner authority retains lifecycle and membership permissions. Resource management authority is distinct from runtime credential-use policy; maintainers manage only team-managed resources. Profile and repository credential assignments remain owner-managed, and unrelated edits retain their saved references.
 
 ## Resolution
 
@@ -275,3 +273,13 @@ regardless of scope:
 - **Task-level or step-level human permissions.** Existing workflow
   participants name agent profiles, not people.
 - **Time-bound or conditional grants.**
+
+## Delegated workspace authoring
+
+### REQ-AUTH-ROLES-AND-SCOPES-002: Workspace maintainers
+
+- **AC-AUTH-ROLES-AND-SCOPES-002.1:** Multiple direct and unit-inherited maintainers have equal workflow, automation, repository, and ordinary workspace-default authoring access. Owner remains the strongest role.
+- **AC-AUTH-ROLES-AND-SCOPES-002.2:** Maintainers can create and jointly manage team-owned workspace credentials, integrations, and MCP definitions, while pre-existing and owner-managed configuration remains protected in UI and every API entry point.
+- **AC-AUTH-ROLES-AND-SCOPES-002.3:** Owner-only membership, ownership transfer, workspace relocation, visibility, deletion, and protected credential assignment remain denied to maintainers. Mixed unauthorized requests have no effects.
+- **AC-AUTH-ROLES-AND-SCOPES-002.4:** Two maintainers can author independent workflows and automations and use centrally provisioned eligible profiles without personal provider keys. Existing credential eligibility, exposure, compute, and protected-transcript restrictions remain enforced.
+- **AC-AUTH-ROLES-AND-SCOPES-002.5:** Upgrades preserve existing assignments and protected resource authority. Team management is fixed at creation and is independent of creator identity and runtime use policy.

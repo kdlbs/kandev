@@ -46,8 +46,7 @@ type accessLookupDenial struct{ notFound error }
 func (e accessLookupDenial) Error() string   { return e.notFound.Error() }
 func (e accessLookupDenial) Unwrap() []error { return []error{e.notFound, errAccessLookupFailed} }
 
-// requireWorkspaceManage gates the owner-only workspace actions: rename,
-// defaults, visibility, and delete. It applies the 404-vs-403 rule so a caller
+// requireWorkspaceManage gates owner-only workspace access and lifecycle actions. It applies the 404-vs-403 rule so a caller
 // who cannot see the workspace never learns it exists.
 func (s *Service) requireWorkspaceManage(ctx context.Context, workspace *models.Workspace) error {
 	if !s.needsWorkspaceAuthorization(ctx) {
@@ -61,4 +60,26 @@ func (s *Service) requireWorkspaceManage(ctx context.Context, workspace *models.
 		return ErrForbidden
 	}
 	return s.authorizeWorkspaceCollaboration(ctx, workspace.ID, models.CollaborationControl)
+}
+
+// requireWorkspaceConfigure permits authoring without granting access or lifecycle control.
+func (s *Service) requireWorkspaceConfigure(ctx context.Context, workspace *models.Workspace) error {
+	if !s.needsWorkspaceAuthorization(ctx) {
+		return nil
+	}
+	decision := s.workspaceDecision(ctx, workspace)
+	if !decision.CanRead() {
+		return repoerrors.ErrWorkspaceNotFound
+	}
+	if !decision.Has(authz.ScopeWorkspaceConfigure) && !decision.Has(authz.ScopeWorkspaceManage) {
+		return ErrForbidden
+	}
+	return s.authorizeWorkspaceCollaboration(ctx, workspace.ID, models.CollaborationControl)
+}
+
+func (s *Service) authorizeWorkspaceUpdate(ctx context.Context, workspace *models.Workspace, req *UpdateWorkspaceRequest) error {
+	if req.UnitID != nil || req.Visibility != nil {
+		return s.requireWorkspaceManage(ctx, workspace)
+	}
+	return s.requireWorkspaceConfigure(ctx, workspace)
 }

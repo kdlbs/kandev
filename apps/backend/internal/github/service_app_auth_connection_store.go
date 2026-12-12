@@ -31,9 +31,24 @@ func (r *serviceAppConnectionStore) UpsertWorkspaceConnection(ctx context.Contex
 }
 
 func (r *serviceAppConnectionStore) ReplaceWorkspaceConnection(ctx context.Context, connection *WorkspaceConnection, expected WorkspaceConnectionExpectation) error {
+	return r.replaceWorkspaceConnection(ctx, "", connection, expected)
+}
+
+func (r *serviceAppConnectionStore) ReplaceWorkspaceConnectionForActor(ctx context.Context, userID string, connection *WorkspaceConnection, expected WorkspaceConnectionExpectation) error {
+	return r.replaceWorkspaceConnection(ctx, userID, connection, expected)
+}
+
+func (r *serviceAppConnectionStore) replaceWorkspaceConnection(ctx context.Context, userID string, connection *WorkspaceConnection, expected WorkspaceConnectionExpectation) error {
 	lock := r.service.workspaceConnectionMutationLock(connection.WorkspaceID)
 	lock.Lock()
 	defer lock.Unlock()
+	if userID != "" {
+		var err error
+		ctx, err = r.InstallationActorContext(ctx, userID)
+		if err != nil {
+			return err
+		}
+	}
 	existing, err := r.service.store.GetWorkspaceConnection(ctx, connection.WorkspaceID)
 	if err != nil {
 		return err
@@ -45,7 +60,12 @@ func (r *serviceAppConnectionStore) ReplaceWorkspaceConnection(ctx context.Conte
 }
 
 func (r *serviceAppConnectionStore) upsertWorkspaceConnectionLocked(ctx context.Context, existing, connection *WorkspaceConnection) error {
-	var err error
+	team, err := r.service.authorizeConnectionManagement(ctx, connection.WorkspaceID, existing, &connection.TeamManaged)
+	if err != nil {
+		return err
+	}
+	connection.TeamManaged = team
+	connection.CanManage = r.service.teamManagement.CanManage(ctx, connection.WorkspaceID, team)
 	if existing != nil && !existing.CreatedAt.IsZero() {
 		connection.CreatedAt = existing.CreatedAt
 	}

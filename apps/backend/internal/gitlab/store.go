@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/kandev/kandev/internal/integrations/workspacescope"
 	"strings"
 	"time"
 
@@ -254,7 +255,10 @@ func (s *Store) createTables() error {
 	if err := s.ensureMRWatchIndexes(); err != nil {
 		return err
 	}
-	return s.healTaskOwnedOrphans()
+	if err := s.healTaskOwnedOrphans(); err != nil {
+		return err
+	}
+	return workspacescope.AddTeamManagedColumn(s.db, "gitlab_configs")
 }
 
 // migrateTaskMRAutomationFields adds the reviewer/merge-readiness columns

@@ -78,3 +78,39 @@ func TestPostgresStoreSchemaReplay(t *testing.T) {
 		t.Fatalf("list Jira seen issues: seen=%d err=%v", len(seen), err)
 	}
 }
+
+func TestPostgresTeamManagedSchemaUpgradeAndReplay(t *testing.T) {
+	database := testutil.OpenIsolatedPostgres(t, testutil.PostgresDSNFromEnv(t))
+
+	store, err := NewStore(database, database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+
+	if err := store.UpsertConfigForWorkspace(ctx, "legacy", &JiraConfig{SiteURL: "https://jira.example", AuthMethod: AuthMethodAPIToken}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Exec("ALTER TABLE jira_configs DROP COLUMN team_managed"); err != nil {
+		t.Fatal(err)
+	}
+	store, err = NewStore(database, database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	protected, err := store.GetConfigForWorkspace(ctx, "legacy")
+	if err != nil || protected == nil || protected.TeamManaged {
+		t.Fatalf("legacy authority: %+v, %v", protected, err)
+	}
+	if _, err := database.Exec("UPDATE jira_configs SET team_managed = TRUE"); err != nil {
+		t.Fatal(err)
+	}
+	store, err = NewStore(database, database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	team, err := store.GetConfigForWorkspace(ctx, "legacy")
+	if err != nil || team == nil || !team.TeamManaged {
+		t.Fatalf("replayed authority: %+v, %v", team, err)
+	}
+}

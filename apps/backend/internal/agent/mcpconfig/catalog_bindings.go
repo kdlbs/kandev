@@ -3,6 +3,7 @@ package mcpconfig
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -48,7 +49,7 @@ func sameSecretBindingDestination(current, candidate *MCPServerDefinition) bool 
 	if err != nil {
 		return false
 	}
-	return currentServer.Command == candidateServer.Command && slices.Equal(currentServer.Args, candidateServer.Args)
+	return currentServer.Command == candidateServer.Command && slices.Equal(currentServer.Args, candidateServer.Args) && maps.Equal(currentServer.Env, candidateServer.Env)
 }
 
 func validateDefinitionBindings(definition *MCPServerDefinition) error {

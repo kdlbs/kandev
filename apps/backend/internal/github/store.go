@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	executoridentity "github.com/kandev/kandev/internal/executors/identity"
+	"github.com/kandev/kandev/internal/integrations/workspacescope"
 	"os"
 	"strings"
 	"sync"
@@ -675,6 +676,12 @@ func (s *Store) applyIdempotentSchemaColumns() error {
 }
 
 func (s *Store) initSchemaUpgrades() error {
+	if err := workspacescope.AddTeamManagedColumn(s.db, "github_auth_flows"); err != nil {
+		return err
+	}
+	if err := workspacescope.AddTeamManagedColumn(s.db, "github_workspace_connections"); err != nil {
+		return err
+	}
 	if err := s.addEnterpriseResourceColumns(); err != nil {
 		return err
 	}

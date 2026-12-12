@@ -1,0 +1,84 @@
+---
+id: "02-maintainer-settings"
+title: "Expose maintainer settings and team resource controls"
+status: in_progress
+wave: 2
+depends_on:
+  - "01-implementation"
+plan: "plan.md"
+requirements:
+  - REQ-AUTH-ROLES-AND-SCOPES-002
+acceptance_criteria:
+  - AC-AUTH-ROLES-AND-SCOPES-002.1
+  - AC-AUTH-ROLES-AND-SCOPES-002.2
+  - AC-AUTH-ROLES-AND-SCOPES-002.3
+  - AC-AUTH-ROLES-AND-SCOPES-002.4
+  - AC-AUTH-ROLES-AND-SCOPES-002.5
+system_design:
+  - ../../specs/auth/system-design/workspace-maintainer.md
+---
+
+# Expose maintainer settings and team resource controls
+
+## Outcome and scope
+
+Deliver the frontend half of [the plan](plan.md) after [the backend/API work order](task-01-implementation.md). Own `apps/web` role/types, settings controls, localization, component tests, authenticated desktop/phone tests, and the public team-access guide. Consume the backend role, scopes, `team_managed`, and `can_manage` contract; do not implement a second permission owner in the browser.
+
+The PR targets upstream `main` with an explicit dependency on backend PR #5829. The user authorized both PRs ready for review. Backend code is excluded from this branch; shared contracts/delivery records are included so documentation checks resolve the acceptance criteria. Merge backend first, then reconcile onto fresh `main` before merging this UI PR.
+
+## Acceptance conditions
+
+1. Direct and unit role selectors offer maintainer; all user-facing copy remains localized across supported catalogs.
+2. Team/protected resource controls reflect server authority on desktop and phone, retain existing forms and confirmations, and preserve native API denials.
+3. Component/static checks pass and authenticated browser journeys pass on the combined backend/UI tree. Standalone maintainer E2E on the UI-only branch requires backend integration; do not weaken or skip the tests to hide that dependency.
+
+## ASCII UI preview
+
+UI-01 and UI-02 follow [the combined preview](plan.md#ascii-ui-preview). Production copy comes from locale catalogs.
+
+```text
+Workspace team access
+  Team member                   [Maintainer v]
+
+Team resource
+  Team-managed configuration
+  [Edit] [Delete]
+
+Protected resource
+  Managed by the workspace owner
+```
+
+Desktop and phone share authority rules and existing forms. Phone retains its action and deletion-confirmation controls. The preview maps to AC-AUTH-ROLES-AND-SCOPES-002.1 through .3 and the component/browser regressions.
+
+## Verification and results
+
+Run from the repository root:
+
+```sh
+(cd apps && pnpm install --frozen-lockfile)
+(cd apps/web && pnpm exec vitest run --maxWorkers 2 components/gitlab/gitlab-settings.test.tsx components/gitlab/gitlab-credentials-save.test.tsx components/jira/jira-settings.test.tsx components/jira/jira-action-bar.test.tsx components/jira/integration-action-authority.test.tsx components/linear/linear-settings.test.tsx components/sentry/sentry-instance-card.test.tsx components/sentry/sentry-settings.test.tsx components/sentry/sentry-instance-form.test.tsx components/sentry/sentry-form-authority.test.tsx components/settings/secrets-settings.test.ts components/settings/workspaces/mcp-definition-form.test.tsx lib/types/team-access.test.ts lib/auth/workspace-resource-management.test.ts)
+(cd apps/web && pnpm run typecheck)
+(cd apps/web && pnpm run i18n:pseudo && pnpm run i18n:check)
+(cd apps/web && pnpm exec oxlint -c oxlint.config.mjs --deny-warnings components/gitlab/gitlab-settings.tsx components/jira/jira-action-bar.tsx components/jira/jira-settings.tsx components/linear/linear-action-bar.tsx components/linear/linear-settings.tsx components/sentry/sentry-settings.tsx components/sentry/sentry-instance-form.tsx)
+python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.py --all
+node scripts/validate-public-docs.mjs
+```
+
+The browser commands below run from `apps/web` on the combined backend/UI tree, after a fresh managed build. The original unchanged combined source passed 175 component tests across 21 suites and authenticated browser journeys with:
+
+```sh
+maintainer_capture_dir="$(mktemp -d "${TMPDIR:-/tmp}/maintainer-captures.XXXXXX")"
+CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --shards 1 --project auth tests/auth/workspace-maintainer.spec.ts
+cp -R .pr-assets "$maintainer_capture_dir/desktop"
+CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --no-build --shards 1 --project mobile-chrome tests/auth/mobile-workspace-maintainer.spec.ts
+cp -R .pr-assets "$maintainer_capture_dir/phone"
+```
+
+Those desktop/phone checks passed once each against the combined backend/UI source, not an old-backend UI-only checkout. The direct-role downgrade mutation failed at the missing Add secret control and was restored before final passes. Three screenshots show synthetic team/protected metadata and phone delete cancellation. Re-run the affected journeys on the combined tree after relevant review changes and after backend integration; recapture affected viewports when rendered behavior changes.
+
+Use `python3 scripts/list-docs.py validate`, `python3 scripts/lint-spec-files.py --all`, `node scripts/validate-public-docs.mjs`, and the native documentation/UI-evidence predicates. The full repository command sequence, full E2E suite, live-provider behavior, deployment, and hosted final-head checks remain unverified. The backend PR is an outstanding merge dependency.
+
+The full-review follow-up passes 78 tests across the 13 listed suites, native typecheck, locale/static checks, and public docs validation after merging upstream `4f2e0673`. Dirty tracking and Reset remain independent of save authority; queued callbacks use native deferred cancellation. Desktop/phone authority-loss and Reset journeys passed before the final queued-save correction; final-commit recapture is pending and will be linked in the PR. See [Task 03](task-03-review-feedback.md#follow-up-verification-results) for the latest verification and limits.
+
+The third review repair extends draft protection to MCP definitions and passes 82 tests across the 14 listed suites, native typecheck, and scoped lint. Its real coordinator test protects Reset/beforeunload and queued saves after revocation. Final browser/media and hosted-review evidence is recorded in the PR description; the backend-first dependency remains.

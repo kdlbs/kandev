@@ -350,3 +350,20 @@ func wireExecutorAdmission(authSvc *auth.Service, taskSvc *taskservice.Service, 
 	})
 	manager.SetExecutorAdmission(taskSvc.PrepareExecutorAdmission)
 }
+
+// githubInstallationActorContextFor resolves the durable initiator at each callback admission.
+func githubInstallationActorContextFor(authSvc *auth.Service) func(context.Context, string) (context.Context, error) {
+	return func(ctx context.Context, userID string) (context.Context, error) {
+		if authSvc == nil {
+			return nil, taskservice.ErrForbidden
+		}
+		if authSvc.Mode() == auth.ModeDisabled {
+			return authn.WithIdentity(ctx, authhttpmw.SyntheticIdentity()), nil
+		}
+		identity, ok := authSvc.IdentityForUser(ctx, userID)
+		if !ok {
+			return nil, taskservice.ErrForbidden
+		}
+		return authn.WithIdentity(ctx, identity), nil
+	}
+}
