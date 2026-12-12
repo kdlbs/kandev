@@ -283,6 +283,7 @@ function TaskSwitcherSurfaceContent({
           expanded={expanded}
           onExpandedChange={onExpandedChange}
           onNewTask={onNewTask}
+          onEscape={() => onOpenChange(false)}
         />
       ) : (
         <TaskSwitcherSurfaceHeader
