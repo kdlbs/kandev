@@ -396,5 +396,6 @@
   "presetAssigned": "Assignée",
   "presetAuthored": "Dont je suis l'auteur",
   "presetCreated": "Créée",
-  "presetReviewRequested": "Revue demandée"
+  "presetReviewRequested": "Revue demandée",
+  "replacementTokenRequiredForHost": "Saisissez un jeton d'accès personnel pour le nouvel hôte GitLab."
 }

@@ -1615,5 +1615,7 @@
   "orgSecretReadOnly": "Lecture seule",
   "orgSecretLoadFailed": "Impossible de charger les options de secrets. Les références existantes sont conservées.",
   "orgSecretConfirmationTitle": "Étendre l'accès aux identifiants ?",
-  "orgSecretConfirmationConfirm": "Confirmer l'accès"
+  "orgSecretConfirmationConfirm": "Confirmer l'accès",
+  "protectedConfiguration": "Configuration gérée par le propriétaire de l'espace de travail.",
+  "teamManagedConfiguration": "Configuration gérée par les mainteneurs de l'espace de travail."
 }
