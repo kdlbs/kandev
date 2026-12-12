@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from itertools import zip_longest
 import re
 from urllib.parse import quote
 
@@ -12,6 +13,9 @@ CATEGORIES = {
 }
 LOGIN = r'[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})(?:\[bot\])?'
 CREDIT = re.compile(r'\s+by @(' + LOGIN + r')\s*$')
+COMPOSED_MARKER = '<!-- kandev-stable-notes:v1 -->'
+NOTES_TITLE = '📝 User-facing notes'
+SINGULAR_CATEGORY = {'Features': 'feature', 'Fixes': 'fix', 'Other changes': 'other change'}
 
 
 @dataclass(frozen=True)
@@ -58,18 +62,23 @@ def parse_notes(notes: str, repository: str) -> dict[str, list[Entry]]:
             raw[category].append((line[2:], []))
         elif category and raw[category] and line.startswith(('  ', '\t')) and line.strip():
             raw[category][-1][1].append(line.strip().removeprefix('- ').strip())
-    composed = '<!-- kandev-stable-notes:v1 -->' in notes.splitlines()
-    return {name: [_with_details(_entry(title, repository), details, composed) if composed
+    composed = COMPOSED_MARKER in notes.splitlines()
+    return {name: [_with_details(_authored_entry(title, repository), details) if composed
                    else _entry(' '.join([title, *details]), repository)
                    for title, details in entries]
             for name, entries in raw.items() if entries}
 
 
-def _with_details(entry: Entry, details: list[str], composed: bool) -> Entry:
-    text = ' '.join([entry.text, *details]).strip()
-    if composed:
-        text = re.sub(r'\\([!-/:-@\[-`{-~])', r'\1', text)
-    return Entry(text, entry.prs, entry.logins)
+def _authored_entry(title: str, repository: str) -> Entry:
+    url = r'https://github\.com/' + re.escape(repository) + r'/releases/tag/v\d+\.\d+\.\d+'
+    title = re.sub(r' \[Release\]\(' + url + r'\)(?= \(\[#)', '', title)
+    title = re.sub(r'^\*\*(Warning|Breaking change)\*\* · ', r'\1 · ', title)
+    return _entry(title, repository)
+
+
+def _with_details(entry: Entry, details: list[str]) -> Entry:
+    text = ' '.join([entry.text, *(line for line in details if not line.startswith('!['))]).strip()
+    return Entry(re.sub(r'\\([!-/:-@\[-`{-~])', r'\1', text), entry.prs, entry.logins)
 
 
 def highlight_candidates(groups: dict[str, list[Entry]]) -> dict[str, list[Entry]]:
@@ -77,6 +86,17 @@ def highlight_candidates(groups: dict[str, list[Entry]]) -> dict[str, list[Entry
     if not names:
         names = list(groups)[:1]
     return {name: groups[name][:3] for name in names}
+
+
+def announcement_candidates(groups, authored) -> dict[str, list[Entry]]:
+    candidates = {}
+    if authored:
+        notes = [entry for entries in authored.values() for entry in entries]
+        candidates[f'{NOTES_TITLE} ({len(notes)})'] = notes[:3]
+    for name, entries in highlight_candidates(groups).items():
+        prefix = 'Commits · ' if authored is not None else ''
+        candidates[f'{prefix}{CATEGORIES[name]} {name} ({len(groups[name])})'] = entries
+    return candidates
 
 
 def escape(text: str) -> str:
@@ -103,12 +123,13 @@ def payload_units(payload: dict) -> int:
     )
 
 
-def _payload(header: str, selected: dict[str, list[str]], groups: dict[str, list[Entry]], total: int) -> dict:
-    embeds = [{'title': f'{CATEGORIES[name]} {name} ({len(groups[name])})',
+def _payload(header: str, selected: dict[str, list[str]], total: int, composed: bool) -> dict:
+    embeds = [{'title': name,
                'description': '\n'.join(lines), 'color': 0x5865F2}
               for name, lines in selected.items() if lines]
-    shown = sum(len(lines) for lines in selected.values())
-    footer = f'{shown} highlights shown · {total} changes in the full release'
+    shown = sum(len(lines) for name, lines in selected.items() if not name.startswith(NOTES_TITLE))
+    kind = 'commit highlight' if composed else 'highlight'
+    footer = f'{shown} {kind}{"s" if shown != 1 else ""} shown · {total} change{"s" if total != 1 else ""} in the full release'
     if embeds:
         embeds[-1]['footer'] = {'text': footer}
     else:
@@ -117,22 +138,31 @@ def _payload(header: str, selected: dict[str, list[str]], groups: dict[str, list
             'allowed_mentions': {'parse': []}, 'attachments': []}
 
 
-def render_payload(release: dict, groups: dict[str, list[Entry]], credits: dict[Entry, tuple[str, ...]], repository: str) -> dict:
+def render_payload(release: dict, groups: dict[str, list[Entry]], credits: dict[Entry, tuple[str, ...]], repository: str,
+                   *, authored: dict[str, list[Entry]] | None = None) -> dict:
     total = sum(len(entries) for entries in groups.values())
-    summary = ' · '.join(f'{CATEGORIES[name]} {len(entries)} {name.lower()}' for name, entries in groups.items())
+    counts = [(name, len(entries)) for name, entries in groups.items()]
+    summary = ' · '.join(
+        f'{CATEGORIES[name]} {count} {SINGULAR_CATEGORY.get(name, name.lower()) if count == 1 else name.lower()}'
+        for name, count in counts
+    )
     label = 'change' if total == 1 else 'changes'
     header = (f'🎉 **Kandev {release["tag_name"]} is available!**\n📅 {release["published_at"][:10]}\n\n'
               f'**{total} {label} in this release**\n{summary}\n\n'
               f'[View the full release on GitHub]({release["html_url"]})')
-    selected: dict[str, list[str]] = {}
-    for name, entries in highlight_candidates(groups).items():
-        selected[name] = []
-        for entry in entries:
+    if authored == {}:
+        header += '\n\nNo user-facing notes were included.'
+    candidates = announcement_candidates(groups, authored)
+    selected: dict[str, list[str]] = {name: [] for name in candidates}
+    for row in zip_longest(*candidates.values()):
+        for name, entry in zip(candidates, row):
+            if entry is None:
+                continue
             selected[name].append(render_entry(entry, repository, credits))
-            candidate = _payload(header, selected, groups, total)
+            candidate = _payload(header, selected, total, authored is not None)
             if payload_units(candidate) > 2500:
                 selected[name].pop()
-    payload = _payload(header, selected, groups, total)
+    payload = _payload(header, selected, total, authored is not None)
     if payload_units(payload) > 2500 or units(payload['content']) > 2000:
         raise ValueError('The release summary exceeds the Discord message budget.')
     return payload

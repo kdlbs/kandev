@@ -39,8 +39,7 @@ Use focused shared code only where it reduces duplication without changing contr
 
 Resolve an exact `vX.Y.Z` tag through the GitHub release API. Reject unpublished, draft, or prerelease results.
 Bind release ID, tag, publication date, body, and URL once per run. Never fall back to latest.
-Read all bullet entries within the selected release's complete published changelog sections before selecting highlights.
-Use the complete release body, not a previous Discord message, an excerpt, or the last page of an API response.
+Read all bullet entries before selecting highlights. For a composed Stable release, resolve the exact tag to a commit and read both the authored notes and the encoded commit list from its `CHANGELOG.md` section. This keeps edits to the GitHub release description from changing the source or counts. A missing or invalid commit list for a composed release stops delivery. For a legacy release, use its complete GitHub body as the commit list.
 If a metadata API paginates, consume its complete result before using it. Count changelog entries independently of PR metadata availability.
 Preserve entry wording and section order. Treat HTML and arbitrary Markdown as data.
 
@@ -65,7 +64,7 @@ Format entry-group headings as `<emoji> <category name> (<total entry count>)`, 
 Count each entry once regardless of its PR links or contributors. Compute category counts and their sum before selecting or trimming highlights.
 Counts do not change when fewer entries fit. Show the displayed highlight count separately from the whole-release total.
 
-Use one compact message with a celebratory heading, up to three Features entries, and up to three Fixes entries.
+Use one compact message with a celebratory heading, up to three user-facing notes, up to three Features commits, and up to three Fixes commits. Label notes and commits separately for composed releases. Count commits independently from notes. For a composed release without notes, include an explicit empty-state sentence. Consider one entry from each displayed group per pass to give both notes and commits space in the message.
 If both categories are absent, show up to three entries from the first populated category.
 Retain source order within each category. Other categories remain visible through their counts.
 Keep embeds single-column. Every displayed entry retains its PR links and linked contributor credits.

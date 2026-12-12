@@ -2,6 +2,7 @@
 """Preview, create, or update one compact Discord release announcement."""
 from __future__ import annotations
 
+import base64
 from datetime import datetime
 from http.client import HTTPException
 import importlib
@@ -28,6 +29,15 @@ class AnnouncementError(Exception):
 
 
 class ReleaseGit(github.GitRepository):
+    def read_changelog(self, commit: str) -> str:
+        result = self._run(['git', 'show', f'{commit}:CHANGELOG.md'])
+        if result.returncode:
+            path = self._run(['git', 'ls-tree', commit, '--', 'CHANGELOG.md'])
+            if not path.returncode and not path.stdout:
+                return ''
+            raise AnnouncementError('Could not read the changelog from the selected release tag.')
+        return result.stdout
+
     def find_commit(self, text: str, tag: str) -> str | None:
         result = self._run(['git', 'log', f'refs/tags/{tag}', '--format=%H%x00%s', '--fixed-strings', f'--grep={text}'])
         if result.returncode:
@@ -60,9 +70,9 @@ def _login(value) -> tuple[str, ...]:
     return (login,) if isinstance(login, str) and re.fullmatch(content.LOGIN, login) else ()
 
 
-def resolve_credits(groups, api, git, repository: str, tag: str) -> dict:
+def resolve_credits(candidates, api, git, repository: str, tag: str) -> dict:
     credits, cache = {}, {}
-    for entries in content.highlight_candidates(groups).values():
+    for entries in candidates.values():
         for entry in entries:
             authors = []
             for number in entry.prs:
@@ -92,6 +102,22 @@ def resolve_credits(groups, api, git, repository: str, tag: str) -> dict:
                     authors.extend(_login(commit.get('author')))
             credits[entry] = tuple(dict.fromkeys(authors))
     return credits
+
+
+def tagged_notes(changelog: str, tag: str) -> tuple[str, str] | None:
+    headings = list(re.finditer(r'^## (\S+)(?:[ \t]+-[ \t]+\S+)?[ \t]*$', changelog, re.M))
+    for index, heading in enumerate(headings):
+        if heading.group(1) != tag[1:]:
+            continue
+        end = headings[index + 1].start() if index + 1 < len(headings) else len(changelog)
+        section = changelog[heading.end():end].strip()
+        if section.partition('\n')[0] != content.COMPOSED_MARKER:
+            return None
+        markers = re.findall(r'^<!-- kandev-commits:([A-Za-z0-9+/=]*) -->$', section, re.M)
+        if len(markers) != 1:
+            raise AnnouncementError('The selected release tag has no valid commit notes.')
+        return section, base64.b64decode(markers[0], validate=True).decode('utf-8')
+    return None
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -204,10 +230,19 @@ def execute(env, api, git, discord_factory=DiscordClient) -> dict | None:
     tag = env.get('RELEASE_TAG', '').strip()
     try:
         release = resolve_release(api, repository, tag)
-        git.resolve_tag(tag)
-        groups = content.parse_notes(release['body'], repository)
-        credits = resolve_credits(groups, api, git, repository, tag)
-        payload = content.render_payload(release, groups, credits, repository)
+        commit = git.resolve_tag(tag)
+        body = release['body']
+        authored = None
+        tagged = tagged_notes(git.read_changelog(commit), tag)
+        if tagged:
+            notes, body = tagged
+            authored = content.parse_notes(notes, repository)
+        elif content.COMPOSED_MARKER in body.splitlines():
+            raise AnnouncementError('The selected release tag has no valid commit notes.')
+        groups = content.parse_notes(body, repository)
+        candidates = content.announcement_candidates(groups, authored)
+        credits = resolve_credits(candidates, api, git, repository, tag)
+        payload = content.render_payload(release, groups, credits, repository, authored=authored)
     except (github.ApiError, github.GitCommandError, github.ReleaseNotificationError, ValueError) as error:
         raise AnnouncementError(str(error)) from None
     warnings = ['A selected entry has no resolvable contributor.' for entry, authors in credits.items() if not authors]
