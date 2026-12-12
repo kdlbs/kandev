@@ -166,3 +166,18 @@ Sequential.
 - Inspected dark-theme captures of the compact card, desktop popover and
   phone drawer. Public documentation, specification validation and lint,
   and whitespace checks passed.
+
+### Pull request fixup
+
+The desktop info trigger now supplies the tooltip provider used by the
+shared settings info control. This keeps standalone card renders and the
+Agents index test fixtures usable. The dialog layout and runtime identity
+contract carry through the fixup.
+
+The two CI test files reproduced all seven failures locally. The two
+files and their neighboring card tests passed together after the fix,
+with 28 passed and retries disabled.
+
+```bash
+(cd apps/web && pnpm exec vitest run --retry 0 app/settings/agents/custom-tui-mcp-mount.test.tsx app/settings/agents/page.agent-list-snapshot.test.tsx components/settings/installed-agent-card.test.tsx components/settings/agent-runtime-summary.test.tsx)
+```

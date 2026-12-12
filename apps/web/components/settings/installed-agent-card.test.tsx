@@ -31,11 +31,6 @@ vi.mock("@/components/settings/host-shell-dialog", () => ({
 vi.mock("@/components/routing/app-link", () => ({
   default: ({ children, ...props }: { children?: ReactNode }) => <a {...props}>{children}</a>,
 }));
-vi.mock("@kandev/ui/tooltip", () => ({
-  Tooltip: ({ children }: { children?: ReactNode }) => <>{children}</>,
-  TooltipTrigger: ({ children }: { children?: ReactNode }) => <>{children}</>,
-  TooltipContent: () => null,
-}));
 
 const DISPLAY_NAME = "Claude Code";
 

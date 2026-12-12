@@ -1,6 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { TooltipProvider } from "@kandev/ui/tooltip";
 
 import type { AgentUpdateStatus } from "@/lib/api";
 import type { AgentDiscovery } from "@/lib/types/http";
@@ -45,11 +44,7 @@ function openRuntimeDetails(
   status: AgentUpdateStatus,
   displayName = "Codex",
 ) {
-  render(
-    <TooltipProvider>
-      <AgentRuntimeInfo agent={agent} displayName={displayName} status={status} />
-    </TooltipProvider>,
-  );
+  render(<AgentRuntimeInfo agent={agent} displayName={displayName} status={status} />);
   fireEvent.click(screen.getByRole("button", { name: `${displayName} runtime details` }));
 }
 
