@@ -1,6 +1,6 @@
 ---
 created: 2026-12-12
-status: completed
+status: in_progress
 requirements:
   - REQ-EXECUTORS-PLUGIN-001
 system_design:
@@ -66,15 +66,17 @@ No new browser scenario is required for the pure predicate.
 
 ## Work orders
 
-- [x] [Task 01: Correct plugin eligibility](task-01-plugin-eligibility.md)
+- [ ] [Task 01: Correct plugin eligibility](task-01-plugin-eligibility.md)
 
 ## Verification results
 
-Task 01 completed. `lib/agent-executor-compat.test.ts` passes 31 cases, the
-task-create and handoff caller suites pass 43 cases, and both changed files pass
-oxlint with warnings denied. `pnpm run typecheck` and `pnpm run build` pass.
-Manual UI inspection remains unavailable because this environment has no real
-provider plugin or credentials; the work order records that limitation.
+Task 01 implementation and targeted verification are complete.
+`lib/agent-executor-compat.test.ts` passes 31 cases, the task-create and handoff
+caller suites pass 43 cases, and both changed files pass oxlint with warnings
+denied. `pnpm run typecheck` and `pnpm run build` pass. Delivery remains in
+progress pending the manual creation and handoff check required by the E2E tests
+section with a real provider and a methods-bearing agent; this environment has
+no provider plugin or credentials.
 
 ## Risks
 

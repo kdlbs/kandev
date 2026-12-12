@@ -1,7 +1,7 @@
 ---
 id: "01-plugin-eligibility"
 title: "Correct plugin eligibility"
-status: completed
+status: in_progress
 wave: 1
 depends_on: []
 plan: "plan.md"
@@ -56,6 +56,7 @@ UI-02  Session > Handoff              Claude (selectable)
 Run the first test command before and after the change, then run the caller suites.
 
 ```bash
+(cd apps && pnpm install --frozen-lockfile)
 cd apps/web
 pnpm exec vitest run lib/agent-executor-compat.test.ts
 pnpm exec vitest run components/task-create-dialog-computed.test.ts components/task/handoff-profile-menu-items.test.ts
@@ -108,6 +109,7 @@ specs, and the other remote executor types are unchanged.
 Verification:
 
 ```bash
+(cd apps && pnpm install --frozen-lockfile)
 cd apps/web
 pnpm exec vitest run lib/agent-executor-compat.test.ts
 # 1 file, 31 tests passed
@@ -121,8 +123,9 @@ pnpm run build
 # passed (Vite production build)
 ```
 
-Manual UI-01 and UI-02 inspection was not run: this task environment has no
+Manual UI-01 and UI-02 inspection remains pending: this task environment has no
 installed provider plugin, provider credentials, or running app instance. The
 handoff suite mocks compatibility, so the predicate suite is the correction
-evidence for AC-EXECUTORS-PLUGIN-001.9. The plan's E2E section requires no new
-browser scenario for the pure predicate.
+evidence for AC-EXECUTORS-PLUGIN-001.9. Delivery remains in progress until the
+manual creation and handoff check required by the plan's E2E section is recorded
+with a real provider and a methods-bearing agent.
