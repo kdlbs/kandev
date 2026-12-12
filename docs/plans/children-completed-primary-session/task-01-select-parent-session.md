@@ -170,6 +170,7 @@ and `TestWorkflowSessionTargetUsesTaskEffectiveSourceProfile` passed.
 Review fixup:
 
 - `go test -trimpath -race ./internal/agentctl/server/process -run '^TestPublishPostedMessageRejectedPostInABatchKeepsTheNextPairing$' -count=100` passed after synchronizing harness event observation. The wait prevents a sent message chunk from being overtaken by the posted event.
+- `transient-retry.spec.ts` now asserts the first recovery row because cancelling a retry can leave a cancellation notice beside the retained turn failure. The full Chromium spec passed 6 tests.
 - The public guide now states that starting a session does not retry a skipped child completion and documents the manual step-move recovery. Public documentation tests and validator, specification validation and lint, and `git diff --check` passed again.
 
 New regression cases live in

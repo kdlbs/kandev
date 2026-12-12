@@ -91,10 +91,10 @@ fallback and retry cases passed. Go lint reported zero issues. The Chromium
 `workflow-children-completed.spec.ts` case passed and observed the parent move
 in the primary session's history with the helper session unchanged and not
 primary. Public documentation tests and validation, the specification catalog
-and lint, and `git diff --check` passed. A review fixup stabilized a
-pre-existing posted-message test race and clarified the no-session recovery
-path in the public guide; focused race and documentation checks passed. Exact
-commands and outcomes are in the
+and lint, and `git diff --check` passed. A review fixup stabilized pre-existing
+posted-message and transient-retry test races and clarified the no-session
+recovery path in the public guide; focused race and Chromium checks passed.
+Exact commands and outcomes are in the
 [work order](task-01-select-parent-session.md#results).
 
 ## Risks
