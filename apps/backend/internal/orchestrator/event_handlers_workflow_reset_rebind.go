@@ -8,11 +8,86 @@ import (
 	"github.com/kandev/kandev/internal/task/models"
 )
 
-var errResetNativeRebindRefused = errors.New("context reset native rebind was refused")
+var (
+	errResetNativeRebindRefused      = errors.New("context reset native rebind was refused")
+	errResetNativeIdentityUnverified = errors.New("context reset native identity was not verified")
+	errResetNativeIdentityChanged    = errors.New("context reset native identity changed")
+)
 
 type harnessNativeRebindStore interface {
 	GetCurrentHarnessSessionGeneration(context.Context, string, string) (*models.HarnessSessionGeneration, error)
 	RebindHarnessGenerationNativeSession(context.Context, models.HarnessNativeRebind) (bool, error)
+}
+
+// resetNativeIdentity pins the committed generation and the executor token
+// that owned the session before the provider replaced its conversation. The
+// two values can differ after a native resume reports a new identifier.
+type resetNativeIdentity struct {
+	Generation              int64
+	IncarnationID           string
+	PreviousNativeSessionID string
+	ExpectedResumeToken     string
+}
+
+func resetSessionIncarnationID(session *models.TaskSession) string {
+	if session.QueueIncarnationID != "" {
+		return session.QueueIncarnationID
+	}
+	return session.ID
+}
+
+// captureResetNativeIdentity reads both identities while the reset guard still
+// owns event admission and before the provider call is allowed to run.
+func (s *Service) captureResetNativeIdentity(
+	ctx context.Context, taskID string, session *models.TaskSession, executionID, liveACPSessionID string,
+) (*resetNativeIdentity, error) {
+	store, ok := s.repo.(harnessNativeRebindStore)
+	if !ok || executionID == "" {
+		return nil, nil
+	}
+	incarnationID := resetSessionIncarnationID(session)
+	current, err := s.currentResetGeneration(ctx, store, session.ID, incarnationID)
+	if err != nil {
+		return nil, err
+	}
+	if current == nil {
+		return nil, nil
+	}
+	running, err := s.repo.GetExecutorRunningBySessionID(ctx, session.ID)
+	if err != nil {
+		return nil, fmt.Errorf("read executor identity before context reset: %w", err)
+	}
+	if running == nil || running.TaskID != taskID || running.AgentExecutionID != executionID {
+		return nil, fmt.Errorf("%w: the execution does not own the session before reset", errResetNativeIdentityUnverified)
+	}
+	expectedResumeToken, err := verifiedResetResumeToken(
+		current.NativeSessionID, liveACPSessionID, running.ResumeToken,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return &resetNativeIdentity{
+		Generation:              current.Generation,
+		IncarnationID:           incarnationID,
+		PreviousNativeSessionID: current.NativeSessionID,
+		ExpectedResumeToken:     expectedResumeToken,
+	}, nil
+}
+
+// verifiedResetResumeToken accepts the committed generation identity or the
+// nonempty live identity that a resume already reported. Any other token is
+// stale evidence that cannot authorize a replacement.
+func verifiedResetResumeToken(committed, live, stored string) (string, error) {
+	switch {
+	case stored == "":
+		return "", fmt.Errorf("%w: the executor resume token is missing", errResetNativeIdentityUnverified)
+	case stored == committed:
+		return stored, nil
+	case live != "" && stored == live:
+		return stored, nil
+	default:
+		return "", fmt.Errorf("%w: the executor resume token matches neither identity", errResetNativeIdentityUnverified)
+	}
 }
 
 // replaceResetResumeToken moves the session to the native conversation that a
@@ -20,84 +95,102 @@ type harnessNativeRebindStore interface {
 // generation move together or not at all. The legacy path uses the guarded
 // token write and does not clear the old identity if a newer session takes over.
 func (s *Service) replaceResetResumeToken(
-	ctx context.Context, taskID string, session *models.TaskSession, executionID, previousACPSessionID string,
+	ctx context.Context, taskID string, session *models.TaskSession, executionID string,
+	identity *resetNativeIdentity,
 ) error {
 	currentACPSessionID := s.currentACPSessionID(session.ID)
 	if currentACPSessionID == "" {
 		if s.currentACPSessionID(session.ID) != "" {
-			return errResetNativeRebindRefused
+			return fmt.Errorf("%w: the live native identity changed while reading it", errResetNativeIdentityChanged)
 		}
 		if err := s.clearResumeToken(ctx, session.ID); err != nil {
 			return fmt.Errorf("clear resume token after context reset: %w", err)
 		}
 		return nil
 	}
-	rebound, err := s.rebindResetNativeSession(
-		ctx, taskID, session, executionID, previousACPSessionID, currentACPSessionID,
-	)
-	if err != nil || rebound {
-		return err
+	return s.commitResetNativeIdentity(ctx, taskID, session, executionID, currentACPSessionID, identity)
+}
+
+// commitResetNativeIdentity commits one verified live conversation. It is used
+// by the success path and by partial provider failure reconciliation.
+func (s *Service) commitResetNativeIdentity(
+	ctx context.Context, taskID string, session *models.TaskSession,
+	executionID, currentACPSessionID string, identity *resetNativeIdentity,
+) error {
+	if !s.resetNativeSessionMatchesLive(session.ID, currentACPSessionID) {
+		return fmt.Errorf("%w: the live native identity changed before commit", errResetNativeIdentityChanged)
+	}
+	if identity == nil {
+		return s.commitLegacyResetResumeToken(ctx, taskID, session, executionID, currentACPSessionID)
+	}
+	return s.rebindResetNativeIdentity(ctx, taskID, session, executionID, currentACPSessionID, identity)
+}
+
+func (s *Service) rebindResetNativeIdentity(
+	ctx context.Context, taskID string, session *models.TaskSession,
+	executionID, currentACPSessionID string, identity *resetNativeIdentity,
+) error {
+	store, ok := s.repo.(harnessNativeRebindStore)
+	if !ok {
+		return fmt.Errorf("%w: the native rebind store is unavailable", errResetNativeRebindRefused)
+	}
+	rebound, err := store.RebindHarnessGenerationNativeSession(ctx, models.HarnessNativeRebind{
+		SessionID:               session.ID,
+		IncarnationID:           identity.IncarnationID,
+		Generation:              identity.Generation,
+		TaskID:                  taskID,
+		ExecutionID:             executionID,
+		PreviousNativeSessionID: identity.PreviousNativeSessionID,
+		ExpectedResumeToken:     identity.ExpectedResumeToken,
+		NativeSessionID:         currentACPSessionID,
+	})
+	if err != nil {
+		return fmt.Errorf("rebind harness generation after context reset: %w", err)
+	}
+	if !rebound {
+		return fmt.Errorf("%w: the committed generation or execution no longer owns the identity", errResetNativeRebindRefused)
+	}
+	s.persistACPSessionID(ctx, session.ID, currentACPSessionID)
+	return nil
+}
+
+// commitLegacyResetResumeToken keeps the guarded token path for sessions that
+// had no committed generation before the provider call.
+func (s *Service) commitLegacyResetResumeToken(
+	ctx context.Context, taskID string, session *models.TaskSession, executionID, currentACPSessionID string,
+) error {
+	if store, ok := s.repo.(harnessNativeRebindStore); ok {
+		current, err := s.currentResetGeneration(ctx, store, session.ID, resetSessionIncarnationID(session))
+		if err != nil {
+			return err
+		}
+		if current != nil {
+			return s.acceptAlignedResetGeneration(ctx, taskID, session, executionID, currentACPSessionID, current)
+		}
 	}
 	if !s.storeResumeToken(ctx, taskID, session.ID, executionID, currentACPSessionID, "") {
-		return errResetNativeRebindRefused
+		return fmt.Errorf("%w: the legacy resume token could not be stored", errResetNativeRebindRefused)
 	}
 	return nil
 }
 
-// rebindResetNativeSession reports whether it owned the token replacement.
-// It declines sessions without a committed generation or without a changed
-// native conversation, and returns an error when the guarded rebind refuses.
-func (s *Service) rebindResetNativeSession(
-	ctx context.Context,
-	taskID string,
-	session *models.TaskSession,
-	executionID, previousACPSessionID, currentACPSessionID string,
-) (bool, error) {
-	store, ok := s.repo.(harnessNativeRebindStore)
-	if !ok {
-		return false, nil
+// acceptAlignedResetGeneration handles a generation that first appears during
+// a legacy reset. Without a pre-reset snapshot, only a generation and executor
+// already aligned with the live conversation can be accepted, and the locked
+// rebind must verify that alignment in the same transaction.
+func (s *Service) acceptAlignedResetGeneration(
+	ctx context.Context, taskID string, session *models.TaskSession,
+	executionID, currentACPSessionID string, current *models.HarnessSessionGeneration,
+) error {
+	if current.NativeSessionID != currentACPSessionID {
+		return fmt.Errorf("%w: a harness generation appeared during a legacy context reset", errResetNativeRebindRefused)
 	}
-	if executionID == "" {
-		return false, nil
-	}
-	if currentACPSessionID == "" {
-		return false, nil
-	}
-	if !s.resetNativeSessionMatchesLive(session.ID, currentACPSessionID) {
-		return false, errResetNativeRebindRefused
-	}
-	incarnationID := session.QueueIncarnationID
-	if incarnationID == "" {
-		incarnationID = session.ID
-	}
-	current, err := s.currentResetGeneration(ctx, store, session.ID, incarnationID)
-	if err != nil {
-		return false, err
-	}
-	if current == nil {
-		return false, nil
-	}
-	previousNativeSessionID, err := s.previousResetNativeSessionID(
-		ctx, session.ID, current, previousACPSessionID, currentACPSessionID,
-	)
-	if err != nil {
-		return false, err
-	}
-	if previousNativeSessionID == "" || previousNativeSessionID == currentACPSessionID {
-		return false, nil
-	}
-	rebound, err := store.RebindHarnessGenerationNativeSession(ctx, models.HarnessNativeRebind{
-		SessionID: session.ID, IncarnationID: incarnationID, Generation: current.Generation, TaskID: taskID,
-		ExecutionID: executionID, PreviousNativeSessionID: previousNativeSessionID, NativeSessionID: currentACPSessionID,
+	return s.rebindResetNativeIdentity(ctx, taskID, session, executionID, currentACPSessionID, &resetNativeIdentity{
+		Generation:              current.Generation,
+		IncarnationID:           current.IncarnationID,
+		PreviousNativeSessionID: current.NativeSessionID,
+		ExpectedResumeToken:     current.NativeSessionID,
 	})
-	if err != nil {
-		return false, fmt.Errorf("rebind harness generation after context reset: %w", err)
-	}
-	if !rebound {
-		return false, errResetNativeRebindRefused
-	}
-	s.persistACPSessionID(ctx, session.ID, currentACPSessionID)
-	return true, nil
 }
 
 func (s *Service) resetNativeSessionMatchesLive(sessionID, expectedACPSessionID string) bool {
@@ -120,28 +213,4 @@ func (s *Service) currentResetGeneration(
 		return nil, fmt.Errorf("current harness generation has incomplete native identity")
 	}
 	return current, nil
-}
-
-func (s *Service) previousResetNativeSessionID(
-	ctx context.Context,
-	sessionID string,
-	generation *models.HarnessSessionGeneration,
-	previousACPSessionID, currentACPSessionID string,
-) (string, error) {
-	if generation.NativeSessionID != currentACPSessionID {
-		// The committed generation owns the durable prior identity. It can differ
-		// from the live ID after an earlier reset failed to commit.
-		return generation.NativeSessionID, nil
-	}
-	if previousACPSessionID != "" && previousACPSessionID != currentACPSessionID {
-		return previousACPSessionID, nil
-	}
-	running, err := s.repo.GetExecutorRunningBySessionID(ctx, sessionID)
-	if err != nil {
-		return "", fmt.Errorf("read executor identity for context reset: %w", err)
-	}
-	if running == nil {
-		return "", nil
-	}
-	return running.ResumeToken, nil
 }

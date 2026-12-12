@@ -29,7 +29,7 @@ The continuity behavior ships without a feature flag after the complete continui
 
 | Requirement | Design section |
 | --- | --- |
-| REQ-AGENTS-HARNESS-SESSION-CONTINUITY-001 | Restore policy |
+| REQ-AGENTS-HARNESS-SESSION-CONTINUITY-001 | Restore policy, In-place context reset |
 | REQ-AGENTS-HARNESS-SESSION-CONTINUITY-002 | Continuation snapshot |
 | REQ-AGENTS-HARNESS-SESSION-CONTINUITY-003 | Restore coordinator |
 | REQ-AGENTS-HARNESS-SESSION-CONTINUITY-004 | Workspace identity |
@@ -80,6 +80,29 @@ the new native ID, the execution, and the time. If the rebind is refused, the re
 the previous token and generation stay authoritative. Explicit context continuation and Start
 fresh still create a new generation.
 Delivery: [Context reset native rebind](../../../plans/context-reset-native-rebind/plan.md).
+
+For AC-AGENTS-HARNESS-SESSION-CONTINUITY-001.3, the generation and the executor
+can have different prior identifiers after resume. Under the session lifecycle
+lock and cancellation guard, capture the committed generation and its native ID
+before calling the provider. The expected token defaults to that committed ID.
+Use a different token only when it equals the nonempty live pre-reset ID and
+belongs to the same task, session and execution. If neither identity accounts
+for the token, fail before replacing the conversation. Preserve any existing
+admission block. A missing prior live ID alone cannot authorize a different token.
+
+After replacement, verify the live result and use the same snapshot for success
+and partial provider failure. Within the locked rebind transaction, compare
+the current incarnation and generation against the snapshot. Compare the
+generation's native ID against its committed predecessor and the executor token
+against its own expected value. Each comparison also accepts the new ID for
+idempotence. A token read after replacement cannot establish prior ownership.
+Record one history row from the committed ID to the new ID only when the
+generation changes its native ID. A failed commit after the provider moves
+keeps prompt admission blocked until reconciliation. The
+[workflow reset owner](../../tasks/system-design/workflow-step-agent-start-ownership.md#reset-failure-containment)
+reports failure and skips automatic dispatch.
+
+Delivery: [Workflow reset after resume](../../../plans/workflow-reset-after-resume/plan.md).
 
 Outcomes are `native_resumed`, `reattached`, `context_continued`, and `blocked`.
 Context delivery status remains separate from the restore outcome.
