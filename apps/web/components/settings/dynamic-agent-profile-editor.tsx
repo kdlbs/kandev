@@ -157,6 +157,8 @@ export function DynamicAgentProfileEditor({
         toggleJoin={state.toggleJoin}
         updateCandidate={state.updateCandidate}
         updateCandidatePolicy={state.updateCandidatePolicy}
+        updateCandidateUnclassified={state.updateCandidateUnclassified}
+        applyUnclassifiedToAllCandidates={state.applyUnclassifiedToAllCandidates}
       />
       <DynamicMidTurnFailoverSetting
         enabled={state.midTurnFailoverEnabled}
