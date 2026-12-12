@@ -110,6 +110,7 @@ func (a *PiACP) Runtime() *RuntimeConfig {
 			// PI_CODING_AGENT_DIR or a sessionDir in ~/.pi/agent/settings.json).
 			// Both halves of session/load live under ~/.pi.
 			SessionDirTemplate:  "{home}/.pi",
+			SessionDirTarget:    "/root/.pi",
 			NativeSessionResume: true,
 			CanRecover:          &canRecover,
 		},

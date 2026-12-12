@@ -11,6 +11,7 @@ import {
 } from "./changes-panel-helpers";
 import { useChangesPanelData, buildChangesPanelBodyProps } from "./changes-panel-data";
 import { ChangesPanelBody } from "./changes-panel-body";
+import { useChangesFileFilter } from "./changes-panel-file-filter";
 import type {
   CommitDetailTarget,
   CommitFileNavigationRequest,
@@ -50,6 +51,7 @@ const ChangesPanel = memo(function ChangesPanel(props: ChangesPanelProps) {
     ready: data.walkthroughRequestReady,
   });
   const comparisonRequest = useContributionComparisonRequest();
+  const fileFilter = useChangesFileFilter(data.contextKey);
   const contributionKey = useMemo(
     () => contributionHistoryExplanationKey(data.contributionHistoryTarget),
     [data.contributionHistoryTarget],
@@ -83,6 +85,7 @@ const ChangesPanel = memo(function ChangesPanel(props: ChangesPanelProps) {
         hasChanges={data.git.hasChanges}
         hasCommits={data.git.hasCommits}
         hasPRFiles={data.hasPRFiles}
+        hasPRCommits={data.hasPRCommits}
         displayBranch={data.git.branch}
         baseBranchDisplay={data.baseBranchDisplay}
         baseBranchByRepo={data.baseBranchByRepo}
@@ -111,9 +114,11 @@ const ChangesPanel = memo(function ChangesPanel(props: ChangesPanelProps) {
         resolutionTarget={data.resolutionTarget}
         remoteContributionUrl={data.selectedPR?.pr_url ?? data.existingPrUrl}
         remoteContributionNumber={data.selectedPR?.pr_number}
+        fileFilter={fileFilter}
       />
       <ChangesPanelBody
         {...buildChangesPanelBodyProps(data, props)}
+        fileQuery={fileFilter.deferredQuery}
         comparisonRequestToken={comparisonRequestToken}
       />
     </PanelRoot>

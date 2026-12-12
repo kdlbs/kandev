@@ -38,6 +38,7 @@ export type ChangeRequestTaskSummaryStatus =
   | "all_skipped"
   | "passed"
   | "failed"
+  | "failed_in_progress"
   | "in_progress"
   | "draft"
   | "ready"
@@ -117,6 +118,7 @@ const STATUS_LABEL_KEYS: Record<Exclude<ChangeRequestTaskSummaryStatus, "raw">, 
   all_skipped: "github:allChecksSkipped",
   passed: "github:checkBucketPassed",
   failed: "github:checkBucketFailed",
+  failed_in_progress: "github:checksFailedWhileRunning",
   in_progress: "github:checkBucketInProgress",
   draft: "github:draft",
   ready: "github:readyToMerge",
@@ -145,6 +147,7 @@ const STATUS_ICONS: Record<ChangeRequestTaskSummaryStatus, TablerIcon> = {
   all_skipped: IconCircleMinus,
   passed: IconCheck,
   failed: IconX,
+  failed_in_progress: IconX,
   in_progress: IconClockHour4,
   draft: IconGitPullRequestDraft,
   ready: IconGitMerge,

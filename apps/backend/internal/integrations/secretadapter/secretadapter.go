@@ -11,6 +11,8 @@ package secretadapter
 import (
 	"context"
 	"errors"
+	"fmt"
+	"github.com/jmoiron/sqlx"
 
 	"github.com/kandev/kandev/internal/secrets"
 )
@@ -85,4 +87,16 @@ func (a *Adapter) Exists(ctx context.Context, id string) (bool, error) {
 		return false, err
 	}
 	return true, nil
+}
+
+// CommitWorkspaceIntegrationCredential forwards the native shared-writer
+// transaction capability; unsupported stores fail before configuration writes.
+func (a *Adapter) CommitWorkspaceIntegrationCredential(ctx context.Context, writer *sqlx.DB, id, name, value string, apply func(*sqlx.Tx) error) error {
+	atomic, ok := a.store.(interface {
+		CommitWorkspaceIntegrationCredential(context.Context, *sqlx.DB, string, string, string, func(*sqlx.Tx) error) error
+	})
+	if !ok {
+		return fmt.Errorf("atomic workspace integration credential storage is unavailable")
+	}
+	return atomic.CommitWorkspaceIntegrationCredential(ctx, writer, id, name, value, apply)
 }

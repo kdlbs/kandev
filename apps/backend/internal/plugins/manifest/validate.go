@@ -775,8 +775,18 @@ func (m *Manifest) validateActions() []error {
 		if action.MaxBodyBytes <= 0 || action.MaxBodyBytes > MaxActionBodyBytes {
 			errs = append(errs, fmt.Errorf("action %q max_body_bytes must be between 1 and %d", action.Key, MaxActionBodyBytes))
 		}
+		if action.LiveUsageSource {
+			errs = append(errs, m.validateLiveUsageAction(action)...)
+		}
 	}
 	return errs
+}
+
+func (m *Manifest) validateLiveUsageAction(action Action) []error {
+	if action.ResourceScope == ActionScopeTask && m.CanRead("session_usage") {
+		return nil
+	}
+	return []error{fmt.Errorf("action %q live_usage_source requires task scope and api_read: session_usage", action.Key)}
 }
 
 func (m *Manifest) validateRepositoryProviders() []error {

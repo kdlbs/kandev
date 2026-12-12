@@ -40,6 +40,8 @@ func secretKeyForInstance(instanceID string) string {
 // is stored separately in the encrypted secret store under
 // secretKeyForInstance(ID).
 type SentryConfig struct {
+	TeamManaged bool `json:"team_managed" db:"team_managed"`
+	CanManage   bool `json:"can_manage" db:"-"`
 	// ID is the instance UUID, stable for the life of the instance and used as
 	// the secret key, the client-cache key, and the watch foreign key.
 	ID          string `json:"id" db:"id"`
@@ -65,6 +67,7 @@ type SentryConfig struct {
 // CreateConfigRequest is the payload sent by the UI to create a new Sentry
 // instance in a workspace.
 type CreateConfigRequest struct {
+	TeamManaged *bool  `json:"team_managed,omitempty"`
 	WorkspaceID string `json:"workspaceId"`
 	Name        string `json:"name"`
 	AuthMethod  string `json:"authMethod"`
@@ -78,10 +81,11 @@ type CreateConfigRequest struct {
 // Secret is empty the existing secret is retained; when non-empty it replaces
 // the stored value. Name/URL/AuthMethod replace the stored values.
 type UpdateConfigRequest struct {
-	Name       string `json:"name"`
-	AuthMethod string `json:"authMethod"`
-	URL        string `json:"url"`
-	Secret     string `json:"secret"`
+	TeamManaged *bool  `json:"team_managed,omitempty"`
+	Name        string `json:"name"`
+	AuthMethod  string `json:"authMethod"`
+	URL         string `json:"url"`
+	Secret      string `json:"secret"`
 }
 
 // CopyConfigRequest copies every instance from SourceWorkspaceID into

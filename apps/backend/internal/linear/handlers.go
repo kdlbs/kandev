@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/kandev/kandev/internal/integrations/workspacescope"
 	"math"
 	"net/http"
 	"strconv"
@@ -68,6 +69,10 @@ func (c *Controller) RegisterHTTPRoutes(router *gin.Engine) {
 func (c *Controller) httpGetConfig(ctx *gin.Context) {
 	cfg, err := c.service.GetConfigForWorkspace(ctx.Request.Context(), c.workspaceID(ctx))
 	if err != nil {
+		if errors.Is(err, workspacescope.ErrManagementForbidden) {
+			ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+			return
+		}
 		if workspaceDenied(err) {
 			ctx.JSON(http.StatusNotFound, gin.H{"error": "workspace not found"})
 			return
@@ -94,6 +99,8 @@ func (c *Controller) httpSetConfig(ctx *gin.Context) {
 		switch {
 		case errors.Is(err, ErrInvalidConfig):
 			status = http.StatusBadRequest
+		case errors.Is(err, workspacescope.ErrManagementForbidden):
+			status = http.StatusForbidden
 		case workspaceDenied(err):
 			status = http.StatusNotFound
 		}
@@ -105,6 +112,10 @@ func (c *Controller) httpSetConfig(ctx *gin.Context) {
 
 func (c *Controller) httpDeleteConfig(ctx *gin.Context) {
 	if err := c.service.DeleteConfigForWorkspace(ctx.Request.Context(), c.workspaceID(ctx)); err != nil {
+		if errors.Is(err, workspacescope.ErrManagementForbidden) {
+			ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+			return
+		}
 		if workspaceDenied(err) {
 			ctx.JSON(http.StatusNotFound, gin.H{"error": "workspace not found"})
 			return
@@ -123,6 +134,10 @@ func (c *Controller) httpTestConfig(ctx *gin.Context) {
 	}
 	result, err := c.service.TestConnectionForWorkspace(ctx.Request.Context(), c.workspaceID(ctx), &req)
 	if err != nil {
+		if errors.Is(err, workspacescope.ErrManagementForbidden) {
+			ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+			return
+		}
 		if workspaceDenied(err) {
 			ctx.JSON(http.StatusNotFound, gin.H{"error": "workspace not found"})
 			return
@@ -283,6 +298,8 @@ func (c *Controller) httpCopyConfig(ctx *gin.Context) {
 		switch {
 		case errors.Is(err, ErrSameWorkspace), errors.Is(err, ErrNothingToCopy), errors.Is(err, ErrInvalidConfig):
 			status = http.StatusBadRequest
+		case errors.Is(err, workspacescope.ErrManagementForbidden):
+			status = http.StatusForbidden
 		case workspaceDenied(err):
 			status = http.StatusNotFound
 		}
@@ -383,6 +400,10 @@ const (
 
 // writeClientError maps service-level errors to HTTP responses.
 func (c *Controller) writeClientError(ctx *gin.Context, err error) {
+	if errors.Is(err, workspacescope.ErrManagementForbidden) {
+		ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+		return
+	}
 	if workspaceDenied(err) {
 		// A workspace the caller may not access is indistinguishable from a
 		// missing one — 404, not 403/500. Covers data-plane reads (via clientFor)
@@ -450,6 +471,9 @@ func wsReply(msg *ws.Message, payload interface{}) (*ws.Message, error) {
 func wsFail(msg *ws.Message, err error) (*ws.Message, error) {
 	if errors.Is(err, ErrNotConfigured) {
 		return ws.NewError(msg.ID, msg.Action, errCodeLinearNotConfigured, err.Error(), nil)
+	}
+	if errors.Is(err, workspacescope.ErrManagementForbidden) {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeForbidden, err.Error(), nil)
 	}
 	if workspaceDenied(err) {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "workspace not found", nil)

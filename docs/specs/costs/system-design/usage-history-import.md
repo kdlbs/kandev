@@ -15,7 +15,7 @@ requirements:
 
 This design extends [Retained Usage History](usage-history.md).
 Core owns which existing sessions become eligible. Session Cost owns tokscale reads, the import worker, and the settings card.
-No SDK addition is required: the plugin uses the existing `ListTargets`, `CurrentTarget`, `Report`, and plugin state APIs.
+Import uses the existing `ListTargets`, `CurrentTarget`, `Report`, and plugin state APIs.
 The [source adoption decision](../../../decisions/2026-11-01-usage-source-adoption.md) records why adoption exists and what it may trust.
 
 | Requirement | Section |
@@ -24,7 +24,7 @@ The [source adoption decision](../../../decisions/2026-11-01-usage-source-adopti
 | REQ-COSTS-USAGE-IMPORT-002 | Import worker |
 | REQ-COSTS-USAGE-IMPORT-003 | Status contract, Settings card |
 | REQ-COSTS-USAGE-IMPORT-004 | Worker lifecycle |
-| REQ-COSTS-USAGE-IMPORT-005 | Per-session isolation, Plugin messaging when retained usage is unavailable |
+| REQ-COSTS-USAGE-IMPORT-005 | Per-session isolation, Live cost with Usage History off |
 
 ## Core source adoption
 
@@ -141,9 +141,17 @@ A successful native retention deletes that event's `usage_history_migration_gaps
 
 Deletion of an event that stays ineligible is allowed only when the `source-adoption` cursor is complete and a native gap row exists for the event. `preserveNativeUsageRowTx` and `requireNativeUsagePreservedTx` share that check. Before adoption completes, they keep failing with `unpreservedNativeUsageError`, so deletion stays retryable. See AC-COSTS-USAGE-HISTORY-007.11 and 007.12.
 
-## Plugin messaging when retained usage is unavailable
+## Live cost with Usage History off
 
-`usageUpgrade` and `importUnsupported` name both remedies, because a current Host with `features.usageHistory` off returns the same `Unimplemented` result as an older Host. Live cost is not offered in this state, because `authorizeSessionUsageActionScope` needs the retained API. Plugin 0.5.0 must therefore not be published until the toggle is on in `prod`.
+When `features.usageHistory` is off, the authenticated action relay can attach an optional `LiveUsageSource` to `VerifiedActionContext`. The plugin opts in on a task-scoped action through `live_usage_source: true` and needs `api_read: session_usage`. The relay derives the workspace, task, and session from the authenticated action context. The composer supplies only its Kandev IDs and refresh intent.
+
+The Host resolves one extant session in a read transaction. It checks transcript and fork evidence, committed transfers, indexed live and running transcript lookups, and existing source guard and erasure evidence. Only a transfer audit entry that records a completed transfer changes live eligibility. The lookup reads retained ownership and guard metadata to reject unsafe sources and creates no subject, grant, guard, or adoption evidence. A previously unseen but eligible local session can return live usage before any retained migration has run.
+
+The context carries an eligible transcript ID, a no-transcript state, or an ineligible state. The relay uses the existing action deadline and rechecks caller access, session incarnation, and source before releasing the plugin response. A changed scope or transcript invalidates the response. Lookup failures use the action error path. The field is absent with Usage History on or on a Host that predates the field.
+
+When the field is present and eligible, `session-usage` reuses the bounded toolbar report coordinator and the normal cost response. Each composer request, including polls and refresh, uses its current Host proof before it can read the in-memory report. The live path checks Tokscale report membership without reserving or quarantining retained membership. It neither requests saved measurements nor publishes observations. A no-transcript or ineligible reply uses the existing composer state without running Tokscale.
+
+When the field is absent, the composer uses its existing retained path. A Host that returns `Unimplemented` on that path shows the existing compatibility message. The retained API continues to gate background collection and import. Its compatibility guidance still names the required Host version and feature toggle.
 
 ## Failure and security
 
@@ -160,3 +168,4 @@ The plugin logs phase changes and counts, without session or transcript identifi
 
 - [Usage source adoption](../../../decisions/2026-11-01-usage-source-adoption.md)
 - [Retained usage history](../../../decisions/2026-10-28-retained-usage-history.md)
+- [Live Session Cost and Usage History](../../../decisions/2026-12-11-live-session-cost-without-history.md)

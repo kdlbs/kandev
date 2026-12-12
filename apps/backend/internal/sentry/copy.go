@@ -28,6 +28,14 @@ type copyInput struct {
 // Issue watches are intentionally out of scope — only the connection settings
 // and secrets are duplicated. Returns the newly created instances.
 func (s *Service) CopyConfigToWorkspace(ctx context.Context, sourceWorkspaceID, targetWorkspaceID string) ([]*SentryConfig, error) {
+	s.configMutationMu.Lock()
+	defer s.configMutationMu.Unlock()
+	if err := s.authorizeWorkspaceAccess(ctx, sourceWorkspaceID); err != nil {
+		return nil, err
+	}
+	if err := s.authorizeWorkspaceAccess(ctx, targetWorkspaceID); err != nil {
+		return nil, err
+	}
 	if err := validateCopyWorkspaces(sourceWorkspaceID, targetWorkspaceID); err != nil {
 		return nil, err
 	}
@@ -66,6 +74,14 @@ func (s *Service) prepareCopyInputs(ctx context.Context, sourceWorkspaceID, targ
 	}
 	if len(sources) == 0 {
 		return nil, nil, ErrNothingToCopy
+	}
+	if _, err := s.teamManagement.Authorize(ctx, targetWorkspaceID, nil, nil); err != nil {
+		return nil, nil, err
+	}
+	for _, src := range sources {
+		if _, err := s.teamManagement.Authorize(ctx, sourceWorkspaceID, &src.TeamManaged, nil); err != nil {
+			return nil, nil, err
+		}
 	}
 	existing, err := s.store.ListInstances(ctx, targetWorkspaceID)
 	if err != nil {
@@ -126,7 +142,13 @@ func (s *Service) finalizeCopiedInstances(copied []*SentryConfig) {
 // Health probing is left to the bounded background poller (see
 // finalizeCopiedInstances).
 func (s *Service) copyInstance(ctx context.Context, targetWorkspaceID string, input copyInput, used map[string]struct{}) (*SentryConfig, error) {
+	team, err := s.teamManagement.Authorize(ctx, targetWorkspaceID, nil, nil)
+	if err != nil {
+		return nil, err
+	}
 	cfg := &SentryConfig{
+		TeamManaged: team,
+		CanManage:   s.teamManagement.CanManage(ctx, targetWorkspaceID, team),
 		WorkspaceID: targetWorkspaceID,
 		Name:        uniqueInstanceName(used, input.config.Name),
 		AuthMethod:  input.config.AuthMethod,

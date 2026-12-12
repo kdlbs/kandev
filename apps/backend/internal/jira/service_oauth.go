@@ -33,9 +33,22 @@ func (s *Service) resolveSecret(ctx context.Context, workspaceID string, req *Se
 	if s.secrets == nil {
 		return "", errors.New("no secret store configured")
 	}
+	stored, err := s.store.GetConfigForWorkspace(ctx, workspaceID)
+	if err != nil {
+		return "", err
+	}
+	if stored == nil {
+		return "", ErrInvalidConfig
+	}
+	authMethod := req.AuthMethod
+	if authMethod == "" {
+		authMethod = stored.AuthMethod
+	}
+	if (authMethod == AuthMethodOAuth) != (stored.AuthMethod == AuthMethodOAuth) {
+		return "", ErrInvalidConfig
+	}
 	var secret string
-	var err error
-	if req.AuthMethod == AuthMethodOAuth {
+	if authMethod == AuthMethodOAuth {
 		secret, err = s.secrets.Reveal(ctx, OAuthAccessTokenKeyForWorkspace(workspaceID))
 	} else {
 		secret, err = s.revealSecret(ctx, workspaceID)

@@ -15,6 +15,7 @@ import { createDebugLogger, isDebug } from "@/lib/debug/log";
 import { isInputCapableSessionState } from "@/lib/utils/task-pending-input";
 import { isAbortError } from "@/lib/utils/abort-error";
 import { findTaskInSnapshots } from "@/lib/kanban/find-task";
+import { resolveDefaultSessionId } from "@/lib/session/default-session";
 
 const debug = createDebugLogger("dockview:task-select");
 let taskSelectionSequence = 0;
@@ -114,12 +115,9 @@ export function resolveLoadedSessionId(
   sessions: TaskSession[],
   preferredSessionId: string,
 ): string {
-  return (
-    sessions.find((s) => s.id === preferredSessionId)?.id ??
-    sessions.find((s) => s.is_primary)?.id ??
-    sessions[0]?.id ??
-    preferredSessionId
-  );
+  const preferred =
+    sessions.find((s) => s.id === preferredSessionId)?.id ?? sessions.find((s) => s.is_primary)?.id;
+  return resolveDefaultSessionId(sessions, preferred) ?? sessions[0]?.id ?? preferredSessionId;
 }
 
 export function resolveTaskSessionId(args: {
@@ -148,7 +146,8 @@ export function resolveTaskSessionId(args: {
  * session is unknown / missing an env mapping (e.g. it was deleted), OR
  * when it belongs to a different task — the latter guards against a poisoned
  * `lastSessionByTaskId` entry written by a stale dockview panel-activation
- * during a task switch (see `setupSessionTabSync`).
+ * during a task switch (see `setupSessionTabSync`). Either choice yields to
+ * the newest healthy live session when it is dead (`resolveDefaultSessionId`).
  */
 export function resolvePreferredSessionId(args: {
   taskId: string;
@@ -164,11 +163,14 @@ export function resolvePreferredSessionId(args: {
     environmentIdBySessionId,
     taskSessionsById,
   } = args;
+  const taskSessions = Object.values(taskSessionsById).filter(
+    (session) => session.task_id === taskId,
+  );
   const last = lastSessionByTaskId[taskId];
-  if (!last || !environmentIdBySessionId[last]) return primarySessionId;
-  const lastTaskId = taskSessionsById[last]?.task_id;
-  if (lastTaskId && lastTaskId !== taskId) return primarySessionId;
-  return last;
+  const lastTaskId = last ? taskSessionsById[last]?.task_id : undefined;
+  const remembered =
+    last && environmentIdBySessionId[last] && (!lastTaskId || lastTaskId === taskId) ? last : null;
+  return resolveDefaultSessionId(taskSessions, remembered ?? primarySessionId);
 }
 
 export function buildSwitchToSession(

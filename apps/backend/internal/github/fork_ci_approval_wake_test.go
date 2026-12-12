@@ -43,6 +43,31 @@ func TestForkCIApprovalWakesUnchangedUnclaimedHold(t *testing.T) {
 	}
 }
 
+func TestForkCIApprovalWakesMixedStateUnclaimedHold(t *testing.T) {
+	store := newTestStore(t)
+	svc := &Service{store: store, logger: testLogger(t)}
+	ctx := context.Background()
+	attention := &WorkflowAttention{
+		State: WorkflowAttentionActionRequired, HeadSHA: "head-1", ObservedAt: time.Now().UTC(),
+		Runs: []WorkflowAttentionRun{
+			{
+				RunID: 76, RunAttempt: 1, Name: "Other",
+				Reason: workflowAttentionActionRequiredReason,
+			},
+			{
+				RunID: 77, RunAttempt: 1, Name: "CI",
+				Reason: workflowAttentionApprovalRequiredReason,
+			},
+		},
+	}
+
+	if !svc.workflowAttentionPublicationNeeded(
+		ctx, attention, attention, &TaskPR{}, false, "workspace-1", "acme", "widget",
+	) {
+		t.Fatal("an unclaimed approval hold must wake the worker even when another run makes the state action_required")
+	}
+}
+
 func TestForkCIPolicyChangePublishesLinkedTaskOptions(t *testing.T) {
 	store := newTestStore(t)
 	ctx := context.Background()

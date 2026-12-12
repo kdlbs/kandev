@@ -305,7 +305,10 @@ func (c *Controller) createDynamicProfile(
 	if err := c.repo.CreateAgentProfile(ctx, profile); err != nil {
 		return nil, err
 	}
-	dynamic := &models.DynamicAgentProfile{ProfileID: profile.ID, Version: 1}
+	dynamic := &models.DynamicAgentProfile{
+		ProfileID: profile.ID, Version: 1,
+		MidTurnFailoverEnabled: boolValue(req.Dynamic.MidTurnFailoverEnabled),
+	}
 	if err := dynamicRepo.CreateDynamicAgentProfile(ctx, dynamic, routes); err != nil {
 		if cleanupErr := c.repo.DeleteAgentProfile(ctx, profile.ID); cleanupErr != nil {
 			return nil, fmt.Errorf("%w; cleanup dynamic profile parent: %v", err, cleanupErr)
@@ -470,9 +473,11 @@ func dynamicProfileDTO(profile *models.DynamicAgentProfile, routes []models.Dyna
 	if profile == nil {
 		return nil, nil
 	}
+	midTurnFailoverEnabled := profile.MidTurnFailoverEnabled
 	result := &dto.DynamicAgentProfileDTO{
-		Version:    profile.Version,
-		Candidates: make([]dto.DynamicAgentCandidateDTO, 0, len(routes)),
+		Version:                profile.Version,
+		Candidates:             make([]dto.DynamicAgentCandidateDTO, 0, len(routes)),
+		MidTurnFailoverEnabled: &midTurnFailoverEnabled,
 	}
 	for _, route := range routes {
 		policy, err := decodeDynamicPolicyDocument(route.RulesJSON, route.Position)
@@ -487,6 +492,37 @@ func dynamicProfileDTO(profile *models.DynamicAgentProfile, routes []models.Dyna
 		})
 	}
 	return result, nil
+}
+
+// applyDynamicProfileSettings fills the profile-level routing settings of an
+// update. An omitted setting keeps the value stored at the expected version;
+// when the stored version has moved on, the versioned write rejects the update
+// anyway, so a stale editor never overwrites a newer value.
+func applyDynamicProfileSettings(
+	ctx context.Context,
+	repo store.DynamicProfileRepository,
+	dynamic *models.DynamicAgentProfile,
+	request *dto.DynamicAgentProfileDTO,
+) error {
+	if request.MidTurnFailoverEnabled != nil {
+		dynamic.MidTurnFailoverEnabled = *request.MidTurnFailoverEnabled
+		return nil
+	}
+	stored, _, err := repo.GetDynamicAgentProfile(ctx, dynamic.ProfileID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if stored != nil && stored.Version == request.Version {
+		dynamic.MidTurnFailoverEnabled = stored.MidTurnFailoverEnabled
+	}
+	return nil
+}
+
+func boolValue(value *bool) bool {
+	return value != nil && *value
 }
 
 type UpdateProfileRequest struct {
@@ -622,6 +658,9 @@ func (c *Controller) UpdateProfile(ctx context.Context, req UpdateProfileRequest
 			return nil, err
 		}
 		dynamic = &models.DynamicAgentProfile{ProfileID: profile.ID}
+		if err := applyDynamicProfileSettings(ctx, dynamicRepo, dynamic, req.Dynamic); err != nil {
+			return nil, err
+		}
 	}
 	if req.Name != nil {
 		profile.Name = *req.Name

@@ -7,6 +7,7 @@ export type ChangesPanelTimelineContentProps = Pick<
   | "hasStaged"
   | "hasCommits"
   | "hasPRFiles"
+  | "hasPRCommits"
   | "relation"
   | "resolution"
   | "resolutionTarget"
@@ -51,9 +52,16 @@ export type ChangesPanelTimelineContentProps = Pick<
   | "inlineCommitDetails"
   | "inlineCommitDetailVersion"
   | "contextKey"
+  | "fileQuery"
 > & {
   scrollElement: HTMLDivElement | null;
   beforeLayoutKey: string;
+  unstagedCount?: number;
+  stagedCount?: number;
+  prFileCount?: number;
+  unstagedRepositoryCounts?: Record<string, number>;
+  stagedRepositoryCounts?: Record<string, number>;
+  prRepositoryCounts?: Record<string, number>;
 };
 
 export type WorkingTreeProps = Pick<
@@ -62,6 +70,10 @@ export type WorkingTreeProps = Pick<
   | "hasStaged"
   | "unstagedFiles"
   | "stagedFiles"
+  | "unstagedCount"
+  | "stagedCount"
+  | "unstagedRepositoryCounts"
+  | "stagedRepositoryCounts"
   | "pendingStageFiles"
   | "isLoading"
   | "loadingOperation"

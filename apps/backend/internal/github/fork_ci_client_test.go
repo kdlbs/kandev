@@ -78,6 +78,67 @@ func TestGHClientListPRsByHeadAllStatesFiltersForkAndBranch(t *testing.T) {
 	})
 }
 
+func TestGHClientGetWorkflowRun(t *testing.T) {
+	calls := newFakeGH(t, ghResponse{
+		Prefix: "api repos/acme/widget/actions/runs/100",
+		Stdout: `{"id":100,"run_attempt":2,"workflow_id":9,"name":"CI","event":"pull_request",` +
+			`"status":"completed","conclusion":"action_required","head_sha":"sha","head_branch":"feature",` +
+			`"html_url":"https://github.com/acme/widget/actions/runs/100",` +
+			`"head_repository":{"full_name":"contributor/widget-fork","name":"widget-fork","owner":{"login":"contributor"}}}`,
+	})
+	run, err := NewGHClient().GetWorkflowRun(context.Background(), "acme", "widget", 100)
+	if err != nil {
+		t.Fatalf("get workflow run: %v", err)
+	}
+	if run == nil || run.ID != 100 || run.RunAttempt != 2 ||
+		run.HeadRepoOwner != "contributor" || run.HeadRepoName != "widget-fork" {
+		t.Fatalf("workflow run = %#v, want run 100 attempt 2 with fork identity", run)
+	}
+	assertGHArgv(t, calls(t), 0, []string{"api", "repos/acme/widget/actions/runs/100"})
+}
+
+func TestGHClientGetWorkflowRunCarriesNotFoundStatus(t *testing.T) {
+	newFakeGH(t, ghResponse{
+		Prefix: "api repos/acme/widget/actions/runs/100",
+		Stderr: "gh: Not Found (HTTP 404)\n",
+		Exit:   1,
+	})
+	_, err := NewGHClient().GetWorkflowRun(context.Background(), "acme", "widget", 100)
+	var apiErr *GitHubAPIError
+	if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusNotFound {
+		t.Fatalf("get workflow run error = %v, want GitHubAPIError 404", err)
+	}
+}
+
+func TestPATClientGetWorkflowRun(t *testing.T) {
+	var method, path string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		method, path = r.Method, r.URL.Path
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":100,"run_attempt":2,"workflow_id":9,"name":"CI",` +
+			`"event":"pull_request","status":"completed","conclusion":"action_required",` +
+			`"head_sha":"sha","head_branch":"feature",` +
+			`"html_url":"https://github.com/acme/widget/actions/runs/100",` +
+			`"head_repository":{"full_name":"contributor/widget-fork","name":"widget-fork","owner":{"login":"contributor"}},` +
+			`"pull_requests":[]}`))
+	}))
+	t.Cleanup(server.Close)
+	client := newPATClientPointingAt(t, server.URL)
+
+	run, err := client.GetWorkflowRun(context.Background(), "acme", "widget", 100)
+	if err != nil {
+		t.Fatalf("get workflow run: %v", err)
+	}
+	if method != http.MethodGet || path != "/repos/acme/widget/actions/runs/100" {
+		t.Fatalf("request = %s %s, want GET run endpoint", method, path)
+	}
+	if run == nil || run.ID != 100 || run.RunAttempt != 2 ||
+		run.Conclusion != workflowConclusionActionRequired ||
+		run.HeadRepoOwner != "contributor" || run.HeadRepoName != "widget-fork" {
+		t.Fatalf("workflow run = %#v, want decoded run 100", run)
+	}
+}
+
 func TestPATClientApproveForkWorkflowRun(t *testing.T) {
 	var method, path string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

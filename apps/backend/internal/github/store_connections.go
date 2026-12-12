@@ -13,7 +13,7 @@ import (
 var ErrAuthFlowUnavailable = errors.New("github auth flow is expired, consumed, or missing")
 
 const workspaceConnectionSelect = `
-	SELECT workspace_id, source, github_host, COALESCE(login, '') AS login,
+	SELECT team_managed, workspace_id, source, github_host, COALESCE(login, '') AS login,
 		installation_id, COALESCE(installation_account_login, '') AS installation_account_login,
 		COALESCE(installation_account_type, '') AS installation_account_type,
 		COALESCE(app_registration_id, '') AS app_registration_id,
@@ -122,10 +122,10 @@ func (s *Store) upsertWorkspaceConnection(ctx context.Context, executor connecti
 	connection.UpdatedAt = now
 	_, err := executor.ExecContext(ctx, s.db.Rebind(`
 		INSERT INTO github_workspace_connections (
-			workspace_id, source, github_host, login, installation_id,
+			team_managed, workspace_id, source, github_host, login, installation_id,
 			installation_account_login, installation_account_type, app_registration_id, status,
 			credential_generation, last_error, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(workspace_id) DO UPDATE SET
 			source = excluded.source,
 			github_host = excluded.github_host,
@@ -138,7 +138,7 @@ func (s *Store) upsertWorkspaceConnection(ctx context.Context, executor connecti
 			credential_generation = excluded.credential_generation,
 			last_error = excluded.last_error,
 			updated_at = excluded.updated_at`),
-		connection.WorkspaceID, connection.Source, connection.GitHubHost, nullString(connection.Login),
+		connection.TeamManaged, connection.WorkspaceID, connection.Source, connection.GitHubHost, nullString(connection.Login),
 		connection.InstallationID, nullString(connection.InstallationAccountLogin),
 		nullString(connection.InstallationAccountType), nullString(connection.AppRegistrationID), connection.Status,
 		connection.CredentialGeneration, nullString(connection.LastError), connection.CreatedAt, connection.UpdatedAt)
@@ -412,11 +412,11 @@ func (s *Store) CreateAuthFlow(ctx context.Context, flow *AuthFlow) error {
 	}
 	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
 		INSERT INTO github_auth_flows (
-			state_hash, workspace_id, user_id, app_registration_id, kind, pkce_verifier, github_host, oauth_policy, redirect_uri, app_credential_generation,
+			team_managed, state_hash, workspace_id, user_id, app_registration_id, kind, pkce_verifier, github_host, oauth_policy, redirect_uri, app_credential_generation,
 			expected_workspace_source, expected_workspace_generation, expected_installation_id,
 			expected_workspace_app_registration_id, expected_personal_generation, expires_at, consumed_at, created_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-		flow.StateHash, flow.WorkspaceID, flow.UserID, flow.AppRegistrationID, flow.Kind, flow.PKCEVerifier,
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+		flow.TeamManaged, flow.StateHash, flow.WorkspaceID, flow.UserID, flow.AppRegistrationID, flow.Kind, flow.PKCEVerifier,
 		defaultAuthFlowHost(flow.GitHubHost), defaultOAuthPolicy(flow.OAuthPolicy), flow.RedirectURI, flow.ExpectedAppCredentialGeneration,
 		flow.ExpectedWorkspaceSource, flow.ExpectedWorkspaceGeneration, flow.ExpectedInstallationID,
 		nullString(flow.ExpectedWorkspaceAppRegistrationID),
@@ -429,7 +429,7 @@ func (s *Store) CreateAuthFlow(ctx context.Context, flow *AuthFlow) error {
 func (s *Store) GetAuthFlow(ctx context.Context, stateHash string) (*AuthFlow, error) {
 	var flow AuthFlow
 	err := s.ro.GetContext(ctx, &flow, s.ro.Rebind(`
-		SELECT state_hash, workspace_id, user_id, app_registration_id, kind, pkce_verifier, github_host, oauth_policy, redirect_uri, app_credential_generation,
+		SELECT team_managed, state_hash, workspace_id, user_id, app_registration_id, kind, pkce_verifier, github_host, oauth_policy, redirect_uri, app_credential_generation,
 			expected_workspace_source, expected_workspace_generation, expected_installation_id,
 			COALESCE(expected_workspace_app_registration_id, '') AS expected_workspace_app_registration_id,
 			expected_personal_generation, expires_at, consumed_at, created_at

@@ -93,6 +93,7 @@
   "checksFailed": "Ćĥēćķś ƒàĩĺēď",
   "checksFailedCount_one": "{{count}} ƒàĩĺēď",
   "checksFailedCount_other": "{{count}} ƒàĩĺēď",
+  "checksFailedWhileRunning": "Ćĥēćķś ƒàĩĺēď. ĆĨ ĩś śţĩĺĺ ĩń ƥŕōĝŕēśś.",
   "checksPassed": "Ćĥēćķś ƥàśśēď",
   "checksPassedCount_one": "{{count}} ƥàśśēď",
   "checksPassedCount_other": "{{count}} ƥàśśēď",

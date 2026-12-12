@@ -1,6 +1,11 @@
 "use client";
 
+import { IconSearch } from "@tabler/icons-react";
+import { useTranslation } from "react-i18next";
 import { PanelHeaderBarSplit } from "./panel-primitives";
+import { PanelSearchHeader } from "./panel-search-header";
+import { PanelToolbarIconButton } from "./panel-toolbar-icon-button";
+import type { ChangesFileFilter } from "./changes-panel-file-filter";
 import type { GitCredentialDisplay } from "./changes-git-credential-display";
 import type { RemoteContributionRelation } from "@/hooks/domains/session/remote-contribution-relation";
 import type { ContributionHistoryExplanationTarget } from "@/hooks/domains/session/use-contribution-history-explanation";
@@ -39,6 +44,7 @@ type ChangesPanelHeaderProps = {
   hasChanges: boolean;
   hasCommits: boolean;
   hasPRFiles?: boolean;
+  hasPRCommits?: boolean;
   displayBranch: string | null;
   baseBranchDisplay: string;
   /** Per-repo merge target, keyed by repository_name. Undefined entries fall
@@ -73,15 +79,26 @@ type ChangesPanelHeaderProps = {
   resolutionTarget?: RemoteContributionResolutionTarget | null;
   remoteContributionUrl?: string;
   remoteContributionNumber?: number;
+  fileFilter?: ChangesFileFilter;
 };
+
+function isSearchAvailable(
+  showSearch: boolean,
+  fileFilter: ChangesFileFilter | undefined,
+): boolean {
+  return Boolean(fileFilter) && (showSearch || Boolean(fileFilter?.hasOpened));
+}
 
 function ChangesPanelHeaderRight({
   props,
   branchRows,
+  showSearch,
 }: {
   props: ChangesPanelHeaderProps;
   branchRows: ReturnType<typeof buildHeaderBranchRows>;
+  showSearch: boolean;
 }) {
+  const { t } = useTranslation();
   const {
     displayBranch,
     baseBranchDisplay,
@@ -142,22 +159,45 @@ function ChangesPanelHeaderRight({
         onRepoMerge={onRepoMerge}
         repoDisplayName={repoDisplayName}
       />
+      {props.fileFilter && isSearchAvailable(showSearch, props.fileFilter) ? (
+        <PanelToolbarIconButton
+          ref={props.fileFilter.searchButtonRef}
+          onClick={props.fileFilter.open}
+          label={t("task:searchFiles")}
+          icon={<IconSearch className="h-3.5 w-3.5" />}
+        />
+      ) : null}
     </>
   );
 }
 
 export function ChangesPanelHeader(props: ChangesPanelHeaderProps) {
+  const { t } = useTranslation();
   const {
     hasChanges,
     hasCommits,
     hasPRFiles,
+    hasPRCommits,
     onOpenDiffAll,
     onOpenReview,
     onRequestWalkthrough,
     requestWalkthroughDisabled,
+    fileFilter,
   } = props;
+  if (fileFilter?.active) {
+    return (
+      <PanelSearchHeader
+        query={fileFilter.query}
+        searchInputRef={fileFilter.searchInputRef}
+        onQueryChange={fileFilter.onQueryChange}
+        onClose={fileFilter.close}
+        placeholder={t("task:searchFiles2")}
+        closeLabel={t("task:closeSearch")}
+      />
+    );
+  }
   const branchRows = buildHeaderBranchRows(props);
-  const showDiffReview = hasChanges || hasCommits || !!hasPRFiles;
+  const showDiffReview = hasChanges || hasCommits || !!hasPRFiles || !!hasPRCommits;
   return (
     <PanelHeaderBarSplit
       leftClassName="shrink-0"
@@ -174,7 +214,13 @@ export function ChangesPanelHeader(props: ChangesPanelHeaderProps) {
           requestWalkthroughDisabled={requestWalkthroughDisabled}
         />
       }
-      right={<ChangesPanelHeaderRight props={props} branchRows={branchRows} />}
+      right={
+        <ChangesPanelHeaderRight
+          props={props}
+          branchRows={branchRows}
+          showSearch={showDiffReview}
+        />
+      }
       overflow={
         showDiffReview ? (
           <ChangesPanelHeaderOverflowActions

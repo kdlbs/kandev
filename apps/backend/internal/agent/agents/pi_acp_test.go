@@ -43,6 +43,16 @@ func TestPiACPRemoteAuthCopiesAuthFileAndOffersAPIKeys(t *testing.T) {
 	}
 }
 
+func TestPiACPSessionDirTargetMountsConfiguration(t *testing.T) {
+	sc := NewPiACP().Runtime().SessionConfig
+	if sc.SessionDirTemplate != "{home}/.pi" {
+		t.Errorf("SessionDirTemplate = %q, want {home}/.pi", sc.SessionDirTemplate)
+	}
+	if sc.SessionDirTarget != "/root/.pi" {
+		t.Errorf("SessionDirTarget = %q, want /root/.pi", sc.SessionDirTarget)
+	}
+}
+
 func TestPiACPPortableConfigExcludesCredentials(t *testing.T) {
 	bundles := NewPiACP().PortableConfig().Bundles
 	if len(bundles) != 1 || bundles[0].ID != "pi.config" {

@@ -33,6 +33,36 @@ test.describe("mobile i18n language switcher", () => {
     await expect(testPage.getByLabel("Display language")).toBeVisible({ timeout: 10_000 });
   });
 
+  test("switches to French, persists through reload, and restores English", async ({
+    testPage,
+  }) => {
+    await testPage.goto(APPEARANCE_URL);
+
+    const select = testPage.getByLabel("Display language");
+    await expect(select).toBeVisible({ timeout: 10_000 });
+    await select.tap();
+    await testPage.getByRole("listbox").getByRole("option", { name: "Français" }).tap();
+
+    await expect(testPage.locator("html")).toHaveAttribute("lang", "fr", { timeout: 10_000 });
+    await expect(testPage.getByLabel("Langue d'affichage")).toBeVisible({ timeout: 10_000 });
+    await expect
+      .poll(async () => {
+        const cookies = await testPage.context().cookies();
+        return cookies.find((cookie) => cookie.name === "kandev_locale")?.value;
+      })
+      .toBe("fr");
+
+    await testPage.reload();
+    await expect(testPage.locator("html")).toHaveAttribute("lang", "fr", { timeout: 10_000 });
+    await expect(testPage.getByLabel("Langue d'affichage")).toBeVisible({ timeout: 10_000 });
+
+    const selectAfter = testPage.getByLabel("Langue d'affichage");
+    await selectAfter.tap();
+    await testPage.getByRole("listbox").getByRole("option", { name: "English" }).tap();
+    await expect(testPage.locator("html")).toHaveAttribute("lang", "en", { timeout: 10_000 });
+    await expect(testPage.getByLabel("Display language")).toBeVisible({ timeout: 10_000 });
+  });
+
   test("switches to Japanese, persists through reload, and restores English", async ({
     testPage,
   }) => {

@@ -197,8 +197,9 @@ describe("TaskPR refresh routes", () => {
     expect(button.querySelectorAll(":scope > svg")).toHaveLength(0);
     const conflict = button.querySelector<HTMLElement>('[data-testid="pr-merge-conflict-warning"]');
     expect(conflict).not.toBeNull();
-    expect(conflict?.className).toContain("-right-1");
-    expect(conflict?.className).toContain("-top-1");
+    expect(conflict?.parentElement).toBe(
+      button.querySelector("svg.tabler-icon-git-pull-request")?.parentElement,
+    );
     expect(button.querySelector('[data-testid="pr-ci-bubble-failed"]')).toBeNull();
     expect(ariaLabel(button)).toContain(CHECKS_FAILED);
     expect(ariaLabel(button)).toContain(CONFLICTS);

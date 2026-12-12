@@ -18,7 +18,7 @@ type CredentialCopier interface {
 func (s *sqliteStore) CopyCredentialTx(ctx context.Context, tx *sqlx.Tx, sourceID, targetID string) error {
 	var name string
 	var ciphertext, nonce []byte
-	err := tx.QueryRowContext(ctx, tx.Rebind(`SELECT name, encrypted_value, nonce FROM secrets WHERE id = ? AND owner_kind = 'user' AND (user_id = '' OR ? = '' OR user_id = ?)`), sourceID, scopeOwner(ctx), scopeOwner(ctx)).Scan(&name, &ciphertext, &nonce)
+	err := tx.QueryRowContext(ctx, tx.Rebind(`SELECT name, encrypted_value, nonce FROM secrets WHERE id = ? AND owner_kind = 'user' AND (user_id = '' OR ? = '' OR user_id = ?)`), sourceID, scopeOwnerForSecret(ctx, sourceID), scopeOwnerForSecret(ctx, sourceID)).Scan(&name, &ciphertext, &nonce)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}
@@ -35,6 +35,6 @@ func (s *sqliteStore) CopyCredentialTx(ctx context.Context, tx *sqlx.Tx, sourceI
 		return err
 	}
 	now := time.Now().UTC()
-	_, err = tx.ExecContext(ctx, tx.Rebind(`INSERT INTO secrets (id,name,user_id,scope,workspace_id,encrypted_value,nonce,created_at,updated_at) VALUES (?,?,?,'global','',?,?,?,?)`), targetID, name, scopeOwner(ctx), encrypted, newNonce, now, now)
+	_, err = tx.ExecContext(ctx, tx.Rebind(`INSERT INTO secrets (id,name,user_id,scope,workspace_id,encrypted_value,nonce,created_at,updated_at) VALUES (?,?,?,'global','',?,?,?,?)`), targetID, name, scopeOwnerForSecret(ctx, targetID), encrypted, newNonce, now, now)
 	return err
 }

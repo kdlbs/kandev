@@ -118,7 +118,10 @@ Handoff uses the same controls.
 If simultaneous starts are still preparing the shared workspace, the later
 start waits for that preparation and tries to attach once. Failed or unfinished
 preparation leaves the start retryable without creating another workspace.
-Later sessions preserve the existing primary session and its initial settings.
+Later sessions preserve a healthy primary session and its settings. If the primary
+has stopped or needs recovery, a newer session can become primary when it starts
+running or can accept input. Opening the task then takes you to the live
+conversation. A link to a specific session still opens that session.
 
 The profile picker shows only profiles compatible with the task executor. If none are available, use the link in the dialog to configure an executor or agent profile. See [Agents and profiles](agents-and-profiles.md).
 
@@ -829,6 +832,12 @@ Changes are grouped by repository and then by state:
 Focus a Changes row control. Press Arrow Up or Arrow Down to move between rows.
 Press Home to move to the first row. Press End to move to the last row.
 On an inline commit file row, press Enter or Space to open its diff.
+
+Select the search icon in the Changes header to filter Unstaged, Staged, PR
+Changes, and loaded commit files by path. Section counts keep their complete
+totals, and closing the search restores the full tree. Section-level actions
+still use the complete collection: **Stage all** stages hidden files too, and
+committing with stage-all enabled includes them.
 
 From this panel you can stage or unstage files, discard working-tree changes, commit, amend, reset or revert commits, pull, rebase, merge, push, force-push, rename the task branch, choose a base branch, and create or open a pull request or merge request. Operations apply to the selected repository. Discarding a file is permanent, and history-changing operations can lose work or invalidate review; read [Git operations](git-operations.md) before using them.
 

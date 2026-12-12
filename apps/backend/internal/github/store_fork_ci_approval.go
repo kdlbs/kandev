@@ -72,9 +72,11 @@ func (s *Store) ClearTaskCIForkCIApprovalError(
 }
 
 // ClearTaskCIForkCIApprovalErrorForRun removes feedback only when it still
-// belongs to the named run attempt.
+// belongs to the named run at the same head. Feedback recorded before the
+// provider named a run attempt (attempt 0) is cleared by the first successful
+// approval, while feedback for other runs or newer attempts is preserved.
 func (s *Store) ClearTaskCIForkCIApprovalErrorForRun(
-	ctx context.Context, taskID, repositoryID string, prNumber int, runID int64, runAttempt int,
+	ctx context.Context, taskID, repositoryID string, prNumber int, runID int64, runAttempt int, headSHA string,
 ) (bool, error) {
 	var changed bool
 	err := s.mutateTaskCIPRState(ctx, taskID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
@@ -86,8 +88,9 @@ func (s *Store) ClearTaskCIForkCIApprovalErrorForRun(
 				fork_ci_approval_error_code = '',
 				updated_at = ?
 			WHERE task_id = ? AND repository_id = ? AND pr_number = ?
-			  AND fork_ci_approval_run_id = ? AND fork_ci_approval_run_attempt = ?`),
-			now, taskID, repositoryID, prNumber, runID, runAttempt)
+			  AND fork_ci_approval_run_id = ? AND fork_ci_approval_head_sha = ?
+			  AND (fork_ci_approval_run_attempt = ? OR fork_ci_approval_run_attempt = 0)`),
+			now, taskID, repositoryID, prNumber, runID, headSHA, runAttempt)
 		if err != nil {
 			return err
 		}

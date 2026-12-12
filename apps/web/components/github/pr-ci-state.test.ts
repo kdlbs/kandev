@@ -184,6 +184,32 @@ describe("display check reconciliation", () => {
     display: { state, observed_at: TIMESTAMP },
   });
 
+  it("uses both signals only from one selected current-head observation", () => {
+    const mixed = {
+      ...display("failure"),
+      display: {
+        state: "failure" as const,
+        observed_at: TIMESTAMP,
+        source: "selected" as const,
+        has_active_checks: true,
+      },
+    };
+    const pr = taskPR({ checks_state: "failure", check_summary: mixed });
+    expect(getPRCIState(pr)).toBe("failed_in_progress");
+    expect(getPRCIState({ ...pr, head_sha: "head-b" })).toBe("failed");
+    expect(
+      getPRCIState({
+        ...pr,
+        check_summary: { ...mixed, display: { ...mixed.display, source: "rollup" } },
+      }),
+    ).toBe("failed");
+    const running = taskPR({ pr_number: pr.pr_number + 1, check_summary: display("pending") });
+    expect(aggregatePRCIState([running, pr]).identity?.number).toBe(pr.pr_number);
+    expect(aggregatePRCIState([running, { ...pr, check_summary: display("failure") }]).state).toBe(
+      "failed",
+    );
+  });
+
   it("uses the current-head display state over the provider aggregate", () => {
     expect(
       getPRCIState(taskPR({ checks_state: "failure", check_summary: display("pending") })),

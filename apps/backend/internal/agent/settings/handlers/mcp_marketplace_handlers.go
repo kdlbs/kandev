@@ -13,6 +13,7 @@ import (
 )
 
 type marketplaceInstallRequest struct {
+	TeamManaged      bool                         `json:"team_managed"`
 	Identity         string                       `json:"identity"`
 	ExpectedRevision int64                        `json:"expected_revision"`
 	ChoiceID         string                       `json:"choice_id"`
@@ -77,7 +78,7 @@ func (h *Handlers) httpInstallMCPMarketplace(c *gin.Context) {
 		bindings = append(bindings, registry.SecretBindingInput{InputName: binding.InputName, SecretID: binding.SecretID})
 	}
 	definition, err := h.marketplace.Install(c.Request.Context(), registry.InstallRequest{
-		WorkspaceID: c.Param("id"), Identity: body.Identity,
+		WorkspaceID: c.Param("id"), Identity: body.Identity, TeamManaged: body.TeamManaged,
 		ExpectedRevision: body.ExpectedRevision, ChoiceID: body.ChoiceID,
 		RuntimeName: body.RuntimeName, DisplayName: body.DisplayName,
 		SecretBindings: bindings, InputValues: body.InputValues,

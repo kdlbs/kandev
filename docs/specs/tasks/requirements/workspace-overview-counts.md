@@ -37,3 +37,12 @@ workspaces. The task system owns the count because it owns task and session stat
 
 - [Office Workspace Overview](../../office/requirements/workspace-overview.md) owns Office agent, approval, and activity data.
 - [Workspace overview discussion](https://github.com/kdlbs/kandev/issues/5683#issuecomment-7390165726) assigns task-level reasons to [#5636](https://github.com/kdlbs/kandev/pull/5636) and picker delivery to [#5682](https://github.com/kdlbs/kandev/pull/5682).
+
+## Running tasks in workspace navigation
+
+### REQ-TASKS-WORKSPACE-RUNNING-COUNTS-001: Live running task counts
+
+- **AC-TASKS-WORKSPACE-RUNNING-COUNTS-001.1:** The Tasks group heading shows the selected workspace’s running-task count on desktop and phone. The closed workspace selector reserves its available text width for the workspace name. Opening the picker shows each workspace's count, including zero, independently of Integrated Control and Office.
+- **AC-TASKS-WORKSPACE-RUNNING-COUNTS-001.2:** Count each visible task once while at least one of its sessions is RUNNING, including a secondary session. A workflow column, a waiting session, or a queued start alone contributes zero. Sidebar filters and pagination do not affect counts.
+- **AC-TASKS-WORKSPACE-RUNNING-COUNTS-001.3:** A start or final running session stop updates the affected workspace row and, when selected, the Tasks badge automatically after the change, including changes in an unopened workspace. Reconnection restores accurate counts.
+- **AC-TASKS-WORKSPACE-RUNNING-COUNTS-001.4:** A ready workspace with no running tasks shows zero. An unavailable workspace shows an unknown count. Other ready rows remain usable. Hide the Tasks badge when no workspace is selected. Permission changes remove inaccessible data. Digits have reserved space and a localized accessible description. The compact badge shows an activity icon and the count. Hover and keyboard focus reveal a localized description of what the count measures and its scope.

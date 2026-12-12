@@ -111,6 +111,7 @@ import type {
 export type AppState = KanbanSlice & {
   // Workspace slice
   workspaces: (typeof defaultWorkspaceState)["workspaces"];
+  workspaceRunningTaskCounts: (typeof defaultWorkspaceState)["workspaceRunningTaskCounts"];
   repositories: (typeof defaultWorkspaceState)["repositories"];
   repositorySets: (typeof defaultWorkspaceState)["repositorySets"];
   repositoryBranchPolicies: (typeof defaultWorkspaceState)["repositoryBranchPolicies"];
@@ -292,6 +293,16 @@ export type AppState = KanbanSlice & {
   hydrate: (state: HydrationState, options?: HydrationOptions) => void;
   setActiveWorkspace: (workspaceId: string | null) => void;
   setWorkspaces: (workspaces: WorkspaceState["items"]) => void;
+  applyWorkspaceRunningTaskCounts: (
+    rows: import("@/lib/types/workspace-running-counts").WorkspaceRunningTaskCountRow[],
+    expected: import("@/lib/state/slices/workspace/workspace-running-counts").WorkspaceRunningTaskCountsRequest,
+  ) => boolean;
+  invalidateWorkspaceRunningTaskCounts: (workspaceId?: string) => void;
+  markWorkspaceRunningTaskCountsUnavailable: (
+    expected: import("@/lib/state/slices/workspace/workspace-running-counts").WorkspaceRunningTaskCountsRequest,
+  ) => boolean;
+  resetWorkspaceRunningTaskCounts: () => void;
+  adjustWorkspacePickerSurfaceCount: (delta: 1 | -1) => void;
   setExecutors: (executors: ExecutorsState["items"]) => void;
   setSettingsAgents: (agents: SettingsAgentsState["items"]) => void;
   setAgentDiscovery: (agents: AgentDiscoveryState["items"]) => void;

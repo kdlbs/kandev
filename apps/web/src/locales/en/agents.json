@@ -684,5 +684,7 @@
   "tierModeRoundRobin": "Round-robin",
   "tierModePace": "Pace to reset",
   "tierUsageUnknownHint": "Ranks with observed provider usage only. Until a usage snapshot is observed, capacity stays unknown.",
-  "tierRoundRobinDescription": "Task/session, utility and taskless Office selections rotate within this tier after the last committed choice. Review calls do not advance this history."
+  "tierRoundRobinDescription": "Task/session, utility and taskless Office selections rotate within this tier after the last committed choice. Review calls do not advance this history.",
+  "dynamicMidTurnFailoverEnabled": "Try the next candidate after a provider limit",
+  "dynamicMidTurnFailoverDescription": "When a rate limit, exhausted quota, overloaded or unavailable provider, or model capacity error stops a turn that already produced output or edited files, switch to the next candidate once and continue from the saved task context. The failed request is not sent again. Off by default; when off, the session waits for you."
 }

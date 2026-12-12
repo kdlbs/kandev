@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/kandev/kandev/internal/integrations/workspacescope"
 	"net/http"
 	"strings"
 	"sync"
@@ -92,6 +93,7 @@ type WatchDependencyValidator interface {
 
 // Service coordinates GitLab integration operations.
 type Service struct {
+	teamManagement           workspacescope.Management
 	executorContext          func(context.Context, string, string) (context.Context, error)
 	mu                       sync.RWMutex
 	configMutationMu         sync.Mutex

@@ -305,7 +305,7 @@ func (s *Service) InheritedRolesByUnit(ctx context.Context, userID string, unitI
 // a person holds anywhere in the ancestry can take away what another grant
 // gives them.
 func strongest(roles []string) string {
-	rank := map[string]int{"viewer": 1, "collaborator": 2, "owner": 3}
+	rank := map[string]int{"viewer": 1, "collaborator": 2, "maintainer": 3, "owner": 4}
 	best, bestRank := "", 0
 	for _, role := range roles {
 		if r := rank[role]; r > bestRank {

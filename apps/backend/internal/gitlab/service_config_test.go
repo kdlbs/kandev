@@ -669,17 +669,17 @@ func TestEnvironmentTokenTrustsSelfHostedOriginOverStartupHost(t *testing.T) {
 		return NewMockClient(cfg.Host), nil
 	}
 
-	accepted := service.TestConfigForWorkspace(t.Context(), "workspace-a", &SetConfigRequest{
+	accepted, err := service.TestConfigForWorkspace(t.Context(), "workspace-a", &SetConfigRequest{
 		Host: "https://gitlab.selfhosted.example", AuthMethod: AuthMethodEnvironment,
 	})
-	if !accepted.OK {
-		t.Fatalf("self-hosted origin rejected: %#v", accepted)
+	if err != nil || !accepted.OK {
+		t.Fatalf("self-hosted origin rejected: %#v, %v", accepted, err)
 	}
 
-	rejected := service.TestConfigForWorkspace(t.Context(), "workspace-a", &SetConfigRequest{
+	rejected, err := service.TestConfigForWorkspace(t.Context(), "workspace-a", &SetConfigRequest{
 		Host: "https://gitlab.startup.example", AuthMethod: AuthMethodEnvironment,
 	})
-	if rejected.OK || !strings.Contains(rejected.Error, "environment credential host") {
-		t.Fatalf("startup host unexpectedly accepted: %#v", rejected)
+	if err != nil || rejected.OK || !strings.Contains(rejected.Error, "environment credential host") {
+		t.Fatalf("startup host probe = %#v, %v, want host rejection", rejected, err)
 	}
 }

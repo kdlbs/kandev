@@ -93,6 +93,7 @@
   "checksFailed": "Checks failed",
   "checksFailedCount_one": "{{count}} failed",
   "checksFailedCount_other": "{{count}} failed",
+  "checksFailedWhileRunning": "Checks failed. CI is still in progress.",
   "checksPassed": "Checks passed",
   "checksPassedCount_one": "{{count}} passed",
   "checksPassedCount_other": "{{count}} passed",

@@ -7,6 +7,7 @@ import { dwell, watchWs } from "../../helpers/causal-waits";
 import {
   expectLastStoppedSessionRemoval,
   expectLatePromotionAfterRemoval,
+  seedOlderRemovalSibling,
   seedStoppedRemovalTask,
   holdRemovalMembership,
   observeRemovalSelection,
@@ -548,11 +549,7 @@ test("deletes the displayed session through the phone picker and follows its pro
   seedData,
 }) => {
   const { task, old } = await seedStoppedRemovalTask(apiClient, seedData);
-  const survivor = await apiClient.seedTaskSession(task.task_id, {
-    sessionId: randomUUID(),
-    agentProfileId: seedData.agentProfileId,
-    state: "WAITING_FOR_INPUT",
-  });
+  const survivor = await seedOlderRemovalSibling(apiClient, seedData, task.task_id, old.session_id);
   await apiClient.setPrimarySession(old.session_id);
   const watcher = watchWs(testPage);
   await testPage.goto(`/t/${task.task_id}`);

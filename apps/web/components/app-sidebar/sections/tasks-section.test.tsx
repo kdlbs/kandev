@@ -9,7 +9,15 @@ const state = {
       tasks: true,
     },
   },
-  workspaces: { activeId: "ws-1" as string | null },
+  workspaces: {
+    activeId: "ws-1" as string | null,
+    items: [{ id: "ws-1", name: "Default" }],
+  },
+  workspaceRunningTaskCounts: {
+    byWorkspaceId: {
+      "ws-1": { status: "ready" as const, runningTasks: 1 },
+    },
+  },
   kanban: { workflowId: "wf-1" as string | null },
   sidebarViews: {
     views: [{ id: "all", name: "All tasks", filters: [] }],
@@ -76,6 +84,15 @@ describe("TasksSection", () => {
     const header = screen.getByRole("button", { name: "Tasks" }).parentElement;
 
     expect(header?.contains(picker)).toBe(true);
+  });
+
+  it("shows the selected workspace running count beside the Tasks heading", () => {
+    renderSection();
+
+    const badge = screen.getByTestId("tasks-running-task-count");
+    const headerButton = screen.getByRole("button", { name: "Tasks" });
+    expect(headerButton.contains(badge)).toBe(true);
+    expect(badge.textContent).toContain("1");
   });
 
   it("keeps the picker name stable and announces a pending selection", () => {

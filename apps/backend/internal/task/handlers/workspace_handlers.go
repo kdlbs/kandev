@@ -46,6 +46,19 @@ func RegisterWorkspaceOverviewRoutes(
 	api.GET("/workspaces/:id/overview/tasks", authorize, handlers.httpWorkspaceOverviewTasks)
 }
 
+// RegisterWorkspaceRunningTaskCountRoutes registers the navigation count read
+// outside the Integrated Control gate. It stays browser-session authorized.
+func RegisterWorkspaceRunningTaskCountRoutes(
+	router *gin.Engine,
+	svc *service.Service,
+	log *logger.Logger,
+	authorize gin.HandlerFunc,
+) {
+	handlers := NewWorkspaceHandlers(svc, log)
+	api := router.Group("/api/v1")
+	api.GET("/workspaces/running-task-counts", authorize, handlers.httpWorkspaceRunningTaskCounts)
+}
+
 func (h *WorkspaceHandlers) registerHTTP(router *gin.Engine) {
 	api := router.Group("/api/v1")
 	api.GET("/workspaces", h.httpListWorkspaces)

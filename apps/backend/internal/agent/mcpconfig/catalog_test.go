@@ -8,10 +8,12 @@ import (
 )
 
 type catalogRepositoryFake struct {
-	definitions map[string]*MCPServerDefinition
-	created     int
-	updated     int
-	deleted     int
+	definitions  map[string]*MCPServerDefinition
+	created      int
+	updated      int
+	deleted      int
+	beforeUpdate func()
+	beforeDelete func()
 }
 
 func newCatalogRepositoryFake() *catalogRepositoryFake {
@@ -43,6 +45,11 @@ func (f *catalogRepositoryFake) CreateMCPServerDefinition(_ context.Context, def
 }
 
 func (f *catalogRepositoryFake) UpdateMCPServerDefinition(_ context.Context, definition *MCPServerDefinition, expectedRevision int64) error {
+	if f.beforeUpdate != nil {
+		hook := f.beforeUpdate
+		f.beforeUpdate = nil
+		hook()
+	}
 	current, ok := f.definitions[definition.ID]
 	if !ok || current.WorkspaceID != definition.WorkspaceID {
 		return ErrMCPServerDefinitionNotFound
@@ -56,6 +63,11 @@ func (f *catalogRepositoryFake) UpdateMCPServerDefinition(_ context.Context, def
 }
 
 func (f *catalogRepositoryFake) DeleteMCPServerDefinition(_ context.Context, workspaceID, id string, expectedRevision int64) error {
+	if f.beforeDelete != nil {
+		hook := f.beforeDelete
+		f.beforeDelete = nil
+		hook()
+	}
 	definition, ok := f.definitions[id]
 	if !ok || definition.WorkspaceID != workspaceID {
 		return ErrMCPServerDefinitionNotFound
@@ -284,3 +296,34 @@ func stringPointer(value string) *string { return &value }
 func boolPointer(value bool) *bool { return &value }
 
 var _ = time.Time{}
+
+func TestCatalogLateConflictPreservesManagementProjection(t *testing.T) {
+	for _, operation := range []string{"update", "delete"} {
+		t.Run(operation, func(t *testing.T) {
+			repo := newCatalogRepositoryFake()
+			svc := NewCatalogService(repo)
+			definition, err := svc.Create(t.Context(), CreateDefinitionInput{WorkspaceID: "workspace", RuntimeName: "tools", DisplayName: "Tools", ExecutionMode: ExecutionModeRemote, Transport: ServerTypeHTTP, Configuration: MCPServerConfiguration{URL: "https://tools.example"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			concurrentWrite := func() { repo.definitions[definition.ID].Revision++; repo.definitions[definition.ID].CanManage = false }
+			if operation == "update" {
+				repo.beforeUpdate = concurrentWrite
+				_, err = svc.Update(t.Context(), UpdateDefinitionInput{WorkspaceID: "workspace", ID: definition.ID, ExpectedRevision: definition.Revision})
+			} else {
+				repo.beforeDelete = concurrentWrite
+				err = svc.Delete(t.Context(), "workspace", definition.ID, definition.Revision, true)
+			}
+			var conflict *MCPRevisionConflictError
+			if !errors.As(err, &conflict) || conflict.Current == nil {
+				t.Fatalf("conflict=%v", err)
+			}
+			if !conflict.Current.CanManage || conflict.Current.Revision != definition.Revision+1 {
+				t.Fatalf("missing management projection: %+v", conflict.Current)
+			}
+			if repo.updated != 0 || repo.deleted != 0 {
+				t.Fatalf("stale write effects: updates=%d deletes=%d", repo.updated, repo.deleted)
+			}
+		})
+	}
+}

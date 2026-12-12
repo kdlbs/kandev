@@ -134,3 +134,8 @@ func crossOrg(subject Subject, ref WorkspaceRef) bool {
 	}
 	return subject.OrgID != ref.OrgID
 }
+
+// CanManageTeamResource preserves owner authority and restricts maintainers to team resources.
+func CanManageTeamResource(decision Decision, teamManaged bool) bool {
+	return decision.CanRead() && (decision.Has(ScopeSecretManage) || (teamManaged && decision.Has(ScopeTeamConfigManage)))
+}

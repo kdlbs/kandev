@@ -183,6 +183,7 @@ func newPRStatusWithCheckState(
 		CheckDisplay: &CheckDisplayObservation{
 			State: derivedChecksState, ObservedAt: observedAt,
 			Source: checkDisplaySourceSelected, FailureRecords: failureRecords,
+			HasActiveChecks: derivedChecksState == checkConclusionFail && selectedChecksHaveActivity(checks),
 		},
 		ReviewState:                           reviewState,
 		ChecksState:                           derivedChecksState,

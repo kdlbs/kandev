@@ -108,6 +108,7 @@ export function createAppStore(initialState?: HydrationState) {
       previousAuth = state.auth;
       store.getState().setExecutors([]);
       store.getState().setSettingsData({ executorsLoaded: false });
+      store.getState().resetWorkspaceRunningTaskCounts();
     }
     previousAuth = state.auth;
     syncQuickChatSelectionIdentity(state.auth);

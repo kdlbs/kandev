@@ -91,6 +91,7 @@
   "checkingGithubConnection": "GitHub 接続を確認しています...",
   "checkingGithubStatus": "GitHub の状態を確認しています…",
   "checksFailed": "チェックに失敗しました",
+  "checksFailedWhileRunning": "チェックに失敗しました。CI は引き続き実行中です。",
   "checksFailedCount_one": "{{count}} 件失敗",
   "checksFailedCount_other": "{{count}} 件失敗",
   "checksPassed": "チェックに合格しました",

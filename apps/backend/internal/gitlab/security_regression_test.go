@@ -128,11 +128,11 @@ func TestEnvironmentTokenRejectsUntrustedWorkspaceHostBeforeClientConstruction(t
 		return NewMockClient(cfg.Host), nil
 	}
 
-	result := service.TestConfigForWorkspace(t.Context(), "workspace-a", &SetConfigRequest{
+	result, err := service.TestConfigForWorkspace(t.Context(), "workspace-a", &SetConfigRequest{
 		Host: "https://attacker.invalid", AuthMethod: AuthMethodEnvironment,
 	})
-	if result.OK || !strings.Contains(result.Error, "environment credential host") {
-		t.Fatalf("test result = %#v, want trusted-origin rejection", result)
+	if err != nil || result.OK || !strings.Contains(result.Error, "environment credential host") {
+		t.Fatalf("probe = %#v, %v, want trusted-origin rejection", result, err)
 	}
 	if got := constructions.Load(); got != 0 {
 		t.Fatalf("client constructions = %d, want zero", got)
@@ -155,11 +155,11 @@ func TestEnvironmentTokenAllowsImmutableStartupHost(t *testing.T) {
 		return NewMockClient(cfg.Host), nil
 	}
 
-	result := service.TestConfigForWorkspace(t.Context(), "workspace-a", &SetConfigRequest{
+	result, err := service.TestConfigForWorkspace(t.Context(), "workspace-a", &SetConfigRequest{
 		Host: "https://gitlab.internal/", AuthMethod: AuthMethodEnvironment,
 	})
-	if !result.OK || result.Error != "" {
-		t.Fatalf("test result = %#v, want success", result)
+	if err != nil || !result.OK || result.Error != "" {
+		t.Fatalf("probe = %#v, %v, want success", result, err)
 	}
 	if got := constructions.Load(); got != 1 {
 		t.Fatalf("client constructions = %d, want one", got)
