@@ -155,7 +155,7 @@ function WorkspaceList({
         <DropdownMenuItem
           data-testid={`${itemTestIdPrefix}-${ws.id}`}
           onSelect={() => onWorkspaceSelect(ws)}
-          className="cursor-pointer gap-2"
+          className="min-h-9 cursor-pointer gap-2 [@media(pointer:coarse)]:min-h-11"
         >
           <WorkspaceTypeIcon type={type} className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           <span className="min-w-0 flex-1 truncate">{ws.name}</span>
