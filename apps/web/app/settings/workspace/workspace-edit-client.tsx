@@ -38,7 +38,7 @@ import { SettingsTarget } from "@/components/settings/settings-target";
 import { workspaceDiscoveryTarget } from "@/lib/settings-discovery/dynamic-targets";
 import { WorkspaceSectionHeader } from "@/components/settings/workspaces/workspace-section-header";
 import { WorkspaceAccessSettings } from "./workspace-access-settings";
-import { hasScope, SCOPE } from "@/lib/types/team-access";
+import { canConfigureWorkspace, hasScope, SCOPE } from "@/lib/types/team-access";
 import { WorkspaceIdlePolicyFormSection } from "./workspace-idle-policy-form-section";
 
 type WorkspaceEditClientProps = {
@@ -523,6 +523,7 @@ function WorkspaceEditForm({ workspace }: WorkspaceEditFormProps) {
   // Owner-only controls are gated on the server-issued scope, never on an
   // owner-id comparison, so the UI and the API agree on one answer.
   const canManage = hasScope(workspace.scopes, SCOPE.workspaceManage);
+  const canConfigure = canConfigureWorkspace(workspace.scopes);
   const { t } = useTranslation();
 
   useWorkspaceFormSaveContributor({
@@ -543,7 +544,7 @@ function WorkspaceEditForm({ workspace }: WorkspaceEditFormProps) {
       <WorkspaceSectionHeader tab="overview" description={t("workspaces:manageWorkspaceDetails")} />
       <Separator />
       <WorkspaceSettingsCard
-        canManage={canManage}
+        canManage={canConfigure}
         workspaceId={currentWorkspace.id}
         workspaceNameDraft={workspaceNameDraft}
         nameIsDirty={workspaceNameDraft.trim() !== savedState.name}
@@ -559,7 +560,7 @@ function WorkspaceEditForm({ workspace }: WorkspaceEditFormProps) {
         agentProfiles={agentProfiles}
       />
       <WorkspaceIdlePolicyFormSection
-        canManage={canManage}
+        canManage={canConfigure}
         enabled={idleSuspensionEnabled}
         timeoutMinutes={idleTimeoutMinutes}
         timeoutValid={idleTimeoutValid}

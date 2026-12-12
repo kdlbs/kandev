@@ -1,3 +1,4 @@
+import { StateProvider } from "@/components/state-provider";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { JiraConfig } from "@/lib/types/jira";
@@ -11,6 +12,13 @@ const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
 }));
 
+let authority = true;
+vi.mock("@/hooks/domains/workspace/use-workspace-resource-management", () => ({
+  useWorkspaceResourceManagement: () => ({
+    canCreate: authority,
+    canManage: (resource?: { can_manage?: boolean }) => authority && resource?.can_manage !== false,
+  }),
+}));
 let finePointer = true;
 const DELETE_BUTTON_TEST_ID = "jira-delete-button";
 const CONFIRM_POPOVER_TEST_ID = "jira-remove-confirm-popover";
@@ -49,17 +57,38 @@ const config: JiraConfig = {
   updatedAt: "2026-07-18T00:00:00Z",
 };
 
-function renderSection() {
+function renderSection(authenticated = false) {
   return render(
-    <SettingsSaveProvider>
-      <JiraConnectionSection workspaceId="workspace-a" />
-    </SettingsSaveProvider>,
+    <StateProvider
+      initialState={
+        authenticated
+          ? {
+              auth: {
+                mode: "enabled",
+                authenticated: true,
+                user: {
+                  id: "maintainer",
+                  email: "maintainer@example.test",
+                  display_name: "Maintainer",
+                  role: "member",
+                  status: "active",
+                },
+              },
+            }
+          : undefined
+      }
+    >
+      <SettingsSaveProvider>
+        <JiraConnectionSection workspaceId="workspace-a" />
+      </SettingsSaveProvider>
+    </StateProvider>,
   );
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
   vi.unstubAllGlobals();
+  authority = true;
   finePointer = true;
   mocks.getConfig.mockResolvedValue(config);
   mocks.deleteConfig.mockResolvedValue(undefined);
@@ -141,4 +170,47 @@ describe("JiraConnectionSection removal", () => {
     expect(screen.queryByTestId(CONFIRM_POPOVER_TEST_ID)).toBeNull();
     expect(mocks.deleteConfig).not.toHaveBeenCalled();
   });
+});
+
+describe("maintainer connection controls", () => {
+  it.each([false, true])(
+    "uses server can_manage=%s for authenticated configuration edits",
+    async (canManage) => {
+      mocks.getConfig.mockResolvedValue({
+        ...config,
+        team_managed: canManage,
+        can_manage: canManage,
+      });
+      renderSection(true);
+      const remove = await screen.findByTestId(DELETE_BUTTON_TEST_ID);
+      await waitFor(() =>
+        expect((remove.closest("fieldset") as HTMLFieldSetElement).disabled).toBe(!canManage),
+      );
+      expect(
+        screen.getByText(
+          canManage ? "Managed by workspace maintainers." : "Managed by the workspace owner.",
+        ),
+      ).toBeTruthy();
+      expect(mocks.deleteConfig).not.toHaveBeenCalled();
+    },
+  );
+});
+
+it("retains Jira Reset after draft authority is revoked", async () => {
+  const view = renderSection();
+  const token = await screen.findByTestId("jira-secret-input");
+  fireEvent.change(token, { target: { value: "retained-draft" } });
+  await screen.findByRole("button", { name: "Save changes" });
+  authority = false;
+  view.rerender(
+    <StateProvider>
+      <SettingsSaveProvider>
+        <JiraConnectionSection workspaceId="workspace-a" />
+      </SettingsSaveProvider>
+    </StateProvider>,
+  );
+  expect(screen.getByRole("button", { name: "Save changes" })).toHaveProperty("disabled", true);
+  fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+  await waitFor(() => expect(token).toHaveProperty("value", ""));
+  expect(mocks.setConfig).not.toHaveBeenCalled();
 });

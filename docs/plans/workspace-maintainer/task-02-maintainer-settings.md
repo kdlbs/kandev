@@ -24,13 +24,13 @@ system_design:
 
 Deliver the frontend half of [the plan](plan.md) after [the backend/API work order](task-01-implementation.md). Own `apps/web` role/types, settings controls, localization, component tests, authenticated desktop/phone tests, and the public team-access guide. Consume the backend role, scopes, `team_managed`, and `can_manage` contract; do not implement a second permission owner in the browser.
 
-The PR targets upstream `main` with an explicit dependency on backend PR #5829. The user authorized both PRs ready for review. Backend code is excluded from this branch; shared contracts/delivery records are included so documentation checks resolve the acceptance criteria. Merge backend first, then reconcile onto fresh `main` before merging this UI PR.
+Backend PR #5829 landed on `main`. The frontend PR uses the API from that merge.
 
 ## Acceptance conditions
 
 1. Direct and unit role selectors offer maintainer; all user-facing copy remains localized across supported catalogs.
 2. Team/protected resource controls reflect server authority on desktop and phone, retain existing forms and confirmations, and preserve native API denials.
-3. Component/static checks pass and authenticated browser journeys pass on the combined backend/UI tree. Standalone maintainer E2E on the UI-only branch requires backend integration; do not weaken or skip the tests to hide that dependency.
+3. Component and static checks pass. The authenticated desktop and phone journeys pass with the backend API from `main`.
 
 ## ASCII UI preview
 
@@ -77,8 +77,40 @@ cp -R .pr-assets "$maintainer_capture_dir/phone"
 
 Those desktop/phone checks passed once each against the combined backend/UI source, not an old-backend UI-only checkout. The direct-role downgrade mutation failed at the missing Add secret control and was restored before final passes. Three screenshots show synthetic team/protected metadata and phone delete cancellation. Re-run the affected journeys on the combined tree after relevant review changes and after backend integration; recapture affected viewports when rendered behavior changes.
 
-Use `python3 scripts/list-docs.py validate`, `python3 scripts/lint-spec-files.py --all`, `node scripts/validate-public-docs.mjs`, and the native documentation/UI-evidence predicates. The full repository command sequence, full E2E suite, live-provider behavior, deployment, and hosted final-head checks remain unverified. The backend PR is an outstanding merge dependency.
+Use `python3 scripts/list-docs.py validate`, `python3 scripts/lint-spec-files.py --all`, `node scripts/validate-public-docs.mjs`, and the native documentation/UI-evidence predicates. The earlier local checks cover the work order's affected settings and role paths.
 
 The full-review follow-up passes 78 tests across the 13 listed suites, native typecheck, locale/static checks, and public docs validation after merging upstream `4f2e0673`. Dirty tracking and Reset remain independent of save authority; queued callbacks use native deferred cancellation. Desktop/phone authority-loss and Reset journeys passed before the final queued-save correction; final-commit recapture is pending and will be linked in the PR. See [Task 03](task-03-review-feedback.md#follow-up-verification-results) for the latest verification and limits.
 
-The third review repair extends draft protection to MCP definitions and passes 82 tests across the 14 listed suites, native typecheck, and scoped lint. Its real coordinator test protects Reset/beforeunload and queued saves after revocation. Final browser/media and hosted-review evidence is recorded in the PR description; the backend-first dependency remains.
+The third review repair extends draft protection to MCP definitions and passes 82 tests across the 14 listed suites, native typecheck, and scoped lint. Its real coordinator test protects Reset/beforeunload and queued saves after revocation. See the PR description for browser captures and hosted review evidence.
+
+## Verification after backend integration
+
+The desktop and Pixel 5 maintainer journeys passed after PR #5829 landed. Each Playwright project passed one test with retries disabled. The French catalog includes the role label, both management notices, and the GitLab token prompt.
+
+Run these commands from the repository root:
+
+```sh
+CI=true GOMAXPROCS=4 pnpm --dir apps/web e2e:run --host --project auth \
+  tests/auth/workspace-maintainer.spec.ts -- --retries=0
+CI=true pnpm --dir apps/web e2e:run --host --no-build --project mobile-chrome \
+  tests/auth/mobile-workspace-maintainer.spec.ts -- --retries=0
+pnpm --dir apps/web run i18n:check
+pnpm --dir apps/web run typecheck
+```
+
+The locale, TypeScript, catalog, specification, and public documentation checks passed. The documentation coverage validator accepts this work order for all 32 applicable paths.
+
+## Browser checks after integration
+
+The first hosted run with the backend found two interaction failures. The task creation dialog now owns outside pointer blocking while its split menu is open. The phone Tasks count tooltip uses the navigation drawer's close action so one Escape closes the drawer and returns focus to its opener. These changes restore the task creation and [phone navigation](../../specs/ui/system-design/unified-mobile-navigation.md) contracts.
+
+The desktop regression passed three runs. All nine phone tests passed, including reopening Tasks after Escape, the workspace count, and remote repository options. Both commands ran with retries disabled against a fresh browser build.
+
+```sh
+make build-web-e2e
+CI=true pnpm --dir apps/web e2e:run --host --no-build --project chromium \
+  tests/task/remote-repository-options.spec.ts -- --retries=0 --repeat-each=3
+CI=true pnpm --dir apps/web e2e:run --host --no-build --project mobile-chrome \
+  tests/layout/mobile-navigation-tasks.spec.ts tests/layout/mobile-workspace-running-counts.spec.ts \
+  tests/task/mobile-remote-repository-options.spec.ts -- --retries=0
+```

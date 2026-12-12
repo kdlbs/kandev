@@ -1,4 +1,6 @@
 "use client";
+import { useWorkspaceResourceManagement } from "@/hooks/domains/workspace/use-workspace-resource-management";
+import { ConfigurationManagementNotice } from "@/components/settings/configuration-management-notice";
 
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -160,6 +162,7 @@ type GitLabCredentialsFormProps = {
   host: string;
   workspaceId: string;
   hasToken: boolean;
+  canManage: boolean;
   onChange: (method: GitLabConfig["auth_method"]) => void;
   onSaved: () => void;
   onDirtyChange: (isDirty: boolean) => void;
@@ -179,8 +182,14 @@ function isValidGitLabHost(host: string): boolean {
 
 // `t` is threaded in: this is a plain function, and the guard only inspects JSX,
 // so a literal returned from here would never be reported.
-function credentialInvalidReason(t: TFunction, validHost: boolean, patNeedsToken: boolean) {
+function credentialInvalidReason(
+  t: TFunction,
+  validHost: boolean,
+  patNeedsToken: boolean,
+  hostChanged: boolean,
+) {
   if (!validHost) return t("gitlab:enterAValidHttpOrHttpsGitlabHost");
+  if (patNeedsToken && hostChanged) return t("gitlab:replacementTokenRequiredForHost");
   if (patNeedsToken) return t("gitlab:enterAPersonalAccessTokenToSwitch");
   return undefined;
 }
@@ -191,6 +200,7 @@ function useGitLabCredentialDraft({
   host,
   workspaceId,
   hasToken,
+  canManage,
   onChange,
   onSaved,
   onDirtyChange,
@@ -238,14 +248,15 @@ function useGitLabCredentialDraft({
       throw error;
     }
   }, [host, method, onSaved, t, toast, token, workspaceId]);
-  const patNeedsToken = method === "pat" && !hasToken && !token.trim();
+  const hostChanged = host.trim() !== hostBaseline;
+  const patNeedsToken = method === "pat" && (!hasToken || hostChanged) && !token.trim();
   const validHost = isValidGitLabHost(host);
   useSettingsSaveContributor({
     id: "gitlab-credentials",
     revision: JSON.stringify({ host: host.trim(), method, token }),
     isDirty,
-    canSave: validHost && !patNeedsToken,
-    invalidReason: credentialInvalidReason(t, validHost, patNeedsToken),
+    canSave: canManage && validHost && !patNeedsToken,
+    invalidReason: credentialInvalidReason(t, validHost, patNeedsToken, hostChanged),
     save,
     discard: () => {
       setMethod(baseline);
@@ -418,6 +429,17 @@ function ConnectionStatusRow({ status }: { status: GitLabStatus | null }) {
   );
 }
 
+function canEditGitLabConnection(
+  access: ReturnType<typeof useWorkspaceResourceManagement>,
+  status: GitLabStatus | null,
+  loading: boolean,
+) {
+  if (loading || !status) return false;
+  if (status.auth_method === "none" && !status.token_configured)
+    return status.can_manage ?? access.canCreate;
+  return access.canManage(status);
+}
+
 function GitLabConnectionCard(props: ConnectionCardProps) {
   const { t } = useTranslation();
   const {
@@ -432,6 +454,8 @@ function GitLabConnectionCard(props: ConnectionCardProps) {
     setAuthMethodDirty,
     reload,
   } = props;
+  const access = useWorkspaceResourceManagement(workspaceId);
+  const canManage = canEditGitLabConnection(access, status, loading);
   return (
     <SettingsSection
       discoveryTargetId={INTEGRATION_SETTINGS_TARGETS.gitlab}
@@ -453,40 +477,46 @@ function GitLabConnectionCard(props: ConnectionCardProps) {
         </div>
       }
     >
-      <SettingsCard isDirty={authMethodDirty}>
-        <CardContent className="space-y-4 py-4">
-          <ConnectionErrorAlert status={status} />
-          <ConnectionStatusRow status={status} />
-          <Separator />
-          <div className="space-y-2">
-            <p className="text-xs text-muted-foreground">
-              {t("gitlab:gitlabHostUrlOverrideForSelf", { host: DEFAULT_HOST_NAME })}
-            </p>
-            <HostForm
+      {status && status.auth_method !== "none" && (
+        <ConfigurationManagementNotice teamManaged={status.team_managed} />
+      )}
+      <fieldset disabled={!canManage} className="min-w-0">
+        <SettingsCard isDirty={authMethodDirty}>
+          <CardContent className="space-y-4 py-4">
+            <ConnectionErrorAlert status={status} />
+            <ConnectionStatusRow status={status} />
+            <Separator />
+            <div className="space-y-2">
+              <p className="text-xs text-muted-foreground">
+                {t("gitlab:gitlabHostUrlOverrideForSelf", { host: DEFAULT_HOST_NAME })}
+              </p>
+              <HostForm
+                host={hostDraft}
+                baseline={status?.host ?? DEFAULT_HOST}
+                onHostChange={setHostDraft}
+              />
+            </div>
+            <Separator />
+            <GitLabCredentialsForm
+              canManage={canManage}
+              initial={editableAuthMethod(status)}
+              initialHost={status?.host ?? DEFAULT_HOST}
               host={hostDraft}
-              baseline={status?.host ?? DEFAULT_HOST}
+              workspaceId={workspaceId}
+              hasToken={Boolean(status?.token_configured)}
+              onChange={setAuthMethodDraft}
+              onSaved={() => void reload()}
+              onDirtyChange={setAuthMethodDirty}
               onHostChange={setHostDraft}
             />
-          </div>
-          <Separator />
-          <GitLabCredentialsForm
-            initial={editableAuthMethod(status)}
-            initialHost={status?.host ?? DEFAULT_HOST}
-            host={hostDraft}
-            workspaceId={workspaceId}
-            hasToken={Boolean(status?.token_configured)}
-            onChange={setAuthMethodDraft}
-            onSaved={() => void reload()}
-            onDirtyChange={setAuthMethodDirty}
-            onHostChange={setHostDraft}
-          />
-          {authMethodDraft === "pat" && status?.token_configured ? (
-            <div className="flex justify-end">
-              <ClearTokenButton workspaceId={workspaceId} onCleared={() => void reload()} />
-            </div>
-          ) : null}
-        </CardContent>
-      </SettingsCard>
+            {authMethodDraft === "pat" && status?.token_configured ? (
+              <div className="flex justify-end">
+                <ClearTokenButton workspaceId={workspaceId} onCleared={() => void reload()} />
+              </div>
+            ) : null}
+          </CardContent>
+        </SettingsCard>
+      </fieldset>
     </SettingsSection>
   );
 }

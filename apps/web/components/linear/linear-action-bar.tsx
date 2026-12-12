@@ -14,10 +14,15 @@ type ActionBarProps = {
   loading: boolean;
   mutationPending: boolean;
   hasConfig: boolean;
+  canManage?: boolean;
   disableTest: boolean;
   onTest: () => void;
   onDelete: () => void;
 };
+
+function actionDisabled(canManage: boolean, loading: boolean, pending: boolean) {
+  return !canManage || loading || pending;
+}
 
 export function LinearActionBar({
   workspaceId,
@@ -25,6 +30,7 @@ export function LinearActionBar({
   loading,
   mutationPending,
   hasConfig,
+  canManage = true,
   disableTest,
   onTest,
   onDelete,
@@ -37,8 +43,12 @@ export function LinearActionBar({
   const removeLabel = t("linear:removeConfiguration");
 
   useEffect(() => {
-    if (!hasConfig && confirmingDelete) setConfirmingDelete(false);
-  }, [confirmingDelete, hasConfig]);
+    if ((!hasConfig || !canManage) && confirmingDelete) setConfirmingDelete(false);
+  }, [canManage, confirmingDelete, hasConfig]);
+
+  const confirmDelete = () => {
+    if (canManage) onDelete();
+  };
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -46,7 +56,7 @@ export function LinearActionBar({
         type="button"
         variant="outline"
         onClick={onTest}
-        disabled={testing || loading || disableTest || mutationPending}
+        disabled={actionDisabled(canManage, loading, mutationPending) || testing || disableTest}
         className="cursor-pointer"
         title={disableTest ? t("linear:pasteAnApiKeyToTest") : undefined}
         data-testid="linear-test-button"
@@ -58,8 +68,10 @@ export function LinearActionBar({
           ref={deleteAnchorRef}
           type="button"
           variant="destructive"
-          onClick={() => setConfirmingDelete(true)}
-          disabled={loading || mutationPending}
+          onClick={() => {
+            if (canManage) setConfirmingDelete(true);
+          }}
+          disabled={actionDisabled(canManage, loading, mutationPending)}
           className="ml-auto cursor-pointer"
           data-testid="linear-delete-button"
         >
@@ -67,7 +79,7 @@ export function LinearActionBar({
         </Button>
       )}
       <MobileActionConfirmation
-        open={hasConfig && confirmingDelete}
+        open={canManage && hasConfig && confirmingDelete}
         targetKey={workspaceId}
         title={removeConfirmation}
         cancelLabel={t("common:cancel")}
@@ -77,7 +89,7 @@ export function LinearActionBar({
         confirmTestId="linear-remove-confirm"
         onOpenChange={setConfirmingDelete}
         focusReturnRef={deleteAnchorRef}
-        onConfirm={onDelete}
+        onConfirm={confirmDelete}
         fallback={
           !isFinePointer ? (
             <InlineConfirmActions
@@ -92,11 +104,11 @@ export function LinearActionBar({
               confirmTestId="linear-remove-confirm"
               onCancel={() => setConfirmingDelete(false)}
               onClose={() => setConfirmingDelete(false)}
-              onConfirm={onDelete}
+              onConfirm={confirmDelete}
             />
           ) : (
             <ActionConfirmPopover
-              open={confirmingDelete}
+              open={canManage && confirmingDelete}
               anchorRef={deleteAnchorRef}
               title={removeConfirmation}
               cancelLabel={t("common:cancel")}
@@ -107,7 +119,7 @@ export function LinearActionBar({
               testId="linear-remove-confirm-popover"
               onOpenChange={setConfirmingDelete}
               onCancel={() => setConfirmingDelete(false)}
-              onConfirm={onDelete}
+              onConfirm={confirmDelete}
             />
           )
         }

@@ -385,5 +385,6 @@
   "presetAssigned": "指派給我",
   "presetAuthored": "我建立的",
   "presetCreated": "我建立的",
-  "presetReviewRequested": "請求我審查"
+  "presetReviewRequested": "請求我審查",
+  "replacementTokenRequiredForHost": "請輸入新 GitLab 主機的個人存取權杖。"
 }

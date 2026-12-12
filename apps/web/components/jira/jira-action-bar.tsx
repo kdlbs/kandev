@@ -14,6 +14,7 @@ type JiraActionBarProps = {
   testing: boolean;
   loading: boolean;
   hasConfig: boolean;
+  canManage?: boolean;
   disableTest: boolean;
   onTest: () => void;
   onDelete: () => void;
@@ -24,6 +25,7 @@ export function JiraActionBar({
   testing,
   loading,
   hasConfig,
+  canManage = true,
   disableTest,
   onTest,
   onDelete,
@@ -36,8 +38,12 @@ export function JiraActionBar({
   const removeLabel = t("jira:removeConfiguration");
 
   useEffect(() => {
-    if (!hasConfig && confirmingDelete) setConfirmingDelete(false);
-  }, [confirmingDelete, hasConfig]);
+    if ((!hasConfig || !canManage) && confirmingDelete) setConfirmingDelete(false);
+  }, [canManage, confirmingDelete, hasConfig]);
+
+  const confirmDelete = () => {
+    if (canManage) onDelete();
+  };
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -45,7 +51,7 @@ export function JiraActionBar({
         type="button"
         variant="outline"
         onClick={onTest}
-        disabled={testing || loading || disableTest}
+        disabled={!canManage || testing || loading || disableTest}
         className="cursor-pointer"
         title={disableTest ? t("jira:pasteATokenToTestTheConnection") : undefined}
         data-testid="jira-test-button"
@@ -57,15 +63,18 @@ export function JiraActionBar({
           ref={deleteAnchorRef}
           type="button"
           variant="destructive"
-          onClick={() => setConfirmingDelete(true)}
+          onClick={() => {
+            if (canManage) setConfirmingDelete(true);
+          }}
           className="ml-auto cursor-pointer"
+          disabled={!canManage}
           data-testid="jira-delete-button"
         >
           {removeLabel}
         </Button>
       )}
       <MobileActionConfirmation
-        open={hasConfig && confirmingDelete}
+        open={canManage && hasConfig && confirmingDelete}
         targetKey={workspaceId}
         title={removeConfirmation}
         cancelLabel={t("common:cancel")}
@@ -74,7 +83,7 @@ export function JiraActionBar({
         confirmTestId="jira-remove-confirm"
         onOpenChange={setConfirmingDelete}
         focusReturnRef={deleteAnchorRef}
-        onConfirm={onDelete}
+        onConfirm={confirmDelete}
         fallback={
           !isFinePointer ? (
             <InlineConfirmActions
@@ -88,11 +97,11 @@ export function JiraActionBar({
               confirmTestId="jira-remove-confirm"
               onCancel={() => setConfirmingDelete(false)}
               onClose={() => setConfirmingDelete(false)}
-              onConfirm={onDelete}
+              onConfirm={confirmDelete}
             />
           ) : (
             <ActionConfirmPopover
-              open={confirmingDelete}
+              open={canManage && confirmingDelete}
               anchorRef={deleteAnchorRef}
               title={removeConfirmation}
               cancelLabel={t("common:cancel")}
@@ -102,7 +111,7 @@ export function JiraActionBar({
               testId="jira-remove-confirm-popover"
               onOpenChange={setConfirmingDelete}
               onCancel={() => setConfirmingDelete(false)}
-              onConfirm={onDelete}
+              onConfirm={confirmDelete}
             />
           )
         }

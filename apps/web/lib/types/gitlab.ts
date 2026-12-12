@@ -1,8 +1,10 @@
+import type { WorkspaceResourceAuthority } from "./workspace-resource-authority";
+
 /**
  * Connection status for the GitLab integration. Returned by
  * `GET /api/v1/gitlab/status` and shaped by `internal/gitlab.Status`.
  */
-export type GitLabStatus = {
+export type GitLabStatus = WorkspaceResourceAuthority & {
   authenticated: boolean;
   username: string;
   auth_method: "glab_cli" | "pat" | "environment" | "none" | "mock";
@@ -24,7 +26,7 @@ export type GitLabStatus = {
   connection_error?: string;
 };
 
-export type GitLabConfig = {
+export type GitLabConfig = WorkspaceResourceAuthority & {
   workspace_id: string;
   host: string;
   auth_method: "glab_cli" | "pat" | "environment";

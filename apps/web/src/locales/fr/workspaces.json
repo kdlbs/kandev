@@ -269,6 +269,7 @@
   "teamAccess.nowPrivate": "Cet espace de travail est désormais privé.",
   "teamAccess.ownershipTransferred": "{{name}} est désormais propriétaire.",
   "teamAccess.removeMember": "Retirer le membre",
+  "teamAccess.roleMaintainer": "Mainteneur",
   "teamAccess.roleCollaborator": "Collaborateur",
   "teamAccess.roleLabel": "Rôle",
   "teamAccess.roleOwner": "Propriétaire",

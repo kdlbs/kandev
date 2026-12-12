@@ -266,6 +266,7 @@
   "teamAccess.nowPrivate": "이 워크스페이스가 이제 비공개입니다.",
   "teamAccess.ownershipTransferred": "이제 {{name}}이 소유자입니다.",
   "teamAccess.removeMember": "멤버 제거",
+  "teamAccess.roleMaintainer": "유지 관리자",
   "teamAccess.roleCollaborator": "협업자",
   "teamAccess.roleLabel": "역할",
   "teamAccess.roleOwner": "소유자",

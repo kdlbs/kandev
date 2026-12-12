@@ -251,6 +251,7 @@ function useInstanceForm({ workspaceId, instance, form }: UseInstanceFormArgs) {
 }
 
 type SentryInstanceFormProps = {
+  canManage?: boolean;
   workspaceId: string;
   // instance === null creates a new instance; otherwise the form edits it.
   instance: SentryConfig | null;
@@ -271,6 +272,7 @@ type CoordinatedSaveOptions = {
   onSaved: (cfg: SentryConfig) => void;
   onPersisted?: () => Promise<void>;
   canSave: boolean;
+  canManage: boolean;
 };
 
 function useCoordinatedInstanceSave({
@@ -281,6 +283,7 @@ function useCoordinatedInstanceSave({
   onSaved,
   onPersisted,
   canSave,
+  canManage,
 }: CoordinatedSaveOptions) {
   const { t } = useTranslation();
   const openingId = useId();
@@ -302,7 +305,7 @@ function useCoordinatedInstanceSave({
     revision,
     isDirty,
     canSave,
-    invalidReason: canSave ? undefined : t("sentry:enterNameAndTokenBeforeSaving"),
+    invalidReason: canManage && !canSave ? t("sentry:enterNameAndTokenBeforeSaving") : undefined,
     save: async (submittedRevision) => {
       const submitted = form;
       const saved = await handleSave();
@@ -363,6 +366,7 @@ function FormActions({
 }
 
 export function SentryInstanceForm({
+  canManage = true,
   workspaceId,
   instance,
   idPrefix,
@@ -387,8 +391,8 @@ export function SentryInstanceForm({
   const hasSavedSecret = !!instance?.hasSecret;
   const missingSecret = !hasSavedSecret && !form.secret;
   const requiresTestSecret = !form.secret && (candidateTest || missingSecret);
-  const disableTest = testing || requiresTestSecret;
-  const canSave = Boolean(form.name.trim()) && !missingSecret;
+  const disableTest = !canManage || testing || requiresTestSecret;
+  const canSave = canManage && Boolean(form.name.trim()) && !missingSecret;
   const coordinated = useCoordinatedInstanceSave({
     instance,
     form,
@@ -397,6 +401,7 @@ export function SentryInstanceForm({
     onSaved,
     onPersisted,
     canSave,
+    canManage,
   });
   useEffect(() => onDirtyChange?.(coordinated.isDirty), [coordinated.isDirty, onDirtyChange]);
   useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
@@ -417,21 +422,21 @@ export function SentryInstanceForm({
         form={form}
         baseline={coordinated.baseline}
         idPrefix={idPrefix}
-        loading={saving}
+        loading={saving || !canManage}
         update={update}
       />
       <UrlField
         form={form}
         baseline={coordinated.baseline}
         idPrefix={idPrefix}
-        loading={saving}
+        loading={saving || !canManage}
         update={update}
       />
       <SecretField
         form={form}
         baseline={coordinated.baseline}
         idPrefix={idPrefix}
-        loading={saving}
+        loading={saving || !canManage}
         update={update}
         hasSavedSecret={hasSavedSecret}
       />

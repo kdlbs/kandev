@@ -26,10 +26,11 @@ type WorkspaceTeamAccessCardProps = {
 
 function useRoleLabel() {
   const { t } = useTranslation();
-  return (role: AssignableWorkspaceRole) =>
-    role === "collaborator"
-      ? t("workspaces:teamAccess.roleCollaborator")
-      : t("workspaces:teamAccess.roleViewer");
+  return (role: AssignableWorkspaceRole) => {
+    if (role === "maintainer") return t("workspaces:teamAccess.roleMaintainer");
+    if (role === "collaborator") return t("workspaces:teamAccess.roleCollaborator");
+    return t("workspaces:teamAccess.roleViewer");
+  };
 }
 
 function RoleOptions() {

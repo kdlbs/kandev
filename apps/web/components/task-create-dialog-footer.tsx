@@ -17,6 +17,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@kandev/ui/dropdown-menu";
+import { useTaskCreateDialogPopoverContainer } from "@/hooks/use-task-create-dialog-popover-container";
 import { SHORTCUTS } from "@/lib/keyboard/constants";
 import { KeyboardShortcutTooltip } from "@/components/keyboard-shortcut-tooltip";
 import { useTranslation } from "react-i18next";
@@ -80,6 +81,7 @@ function StartTaskSplitButton({
   onPlanModeAction,
 }: StartTaskSplitButtonProps) {
   const { t } = useTranslation();
+  const portalContainer = useTaskCreateDialogPopoverContainer();
   const altLabel = isEditMode ? t("task:updateTask") : t("task:createOnly");
 
   return (
@@ -99,7 +101,7 @@ function StartTaskSplitButton({
           )}
           {isCreatingTask ? t("task:starting") : t("task:startTask")}
         </Button>
-        <DropdownMenu>
+        <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
             <Button
               type="button"
@@ -111,7 +113,11 @@ function StartTaskSplitButton({
               <IconChevronDown className="h-3.5 w-3.5" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-auto min-w-max">
+          <DropdownMenuContent
+            align="end"
+            className="w-auto min-w-max"
+            portalContainer={portalContainer}
+          >
             {onPlanModeAction && (
               <DropdownMenuItem
                 onClick={onPlanModeAction}

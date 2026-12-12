@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { Button } from "@kandev/ui/button";
@@ -9,7 +9,7 @@ import { SettingsGroup } from "@/components/settings/settings-group";
 import { WorkspaceSectionHeader } from "@/components/settings/workspaces/workspace-section-header";
 import { useAppStore } from "@/components/state-provider";
 import type { SecretListItem, SecretScope } from "@/lib/types/http-secrets";
-import { SCOPE, hasScope } from "@/lib/types/team-access";
+import { useWorkspaceResourceManagement } from "@/hooks/domains/workspace/use-workspace-resource-management";
 import { SecretForm, defaultFormState, type SecretFormState } from "./secret-form";
 import { LLMProxyHandlesGroup } from "./llm-proxy-handles-group";
 import { SecretListItemRow } from "./secrets-list-item-row";
@@ -70,6 +70,7 @@ type SecretsSettingsBodyProps = {
   edit: ReturnType<typeof getSecretEditState>;
   shareTriggerRef: RefObject<HTMLButtonElement | null>;
   onFormChange: (patch: Partial<SecretFormState>) => void;
+  canManageDraft: boolean;
 };
 
 /** Renders loading/empty states and the secret rows for the current scope. */
@@ -129,6 +130,15 @@ function SecretsListSection({
   );
 }
 
+function startSecretCreation(
+  actions: SecretsSettingsActions,
+  state: SecretsSettingsState,
+  canCreatePersonal: boolean,
+) {
+  actions.startCreate();
+  if (!canCreatePersonal) state.setFormState({ ...defaultFormState, ownerKind: "workspace" });
+}
+
 /** Renders the secrets list, create/edit forms, and delete dialog for the current scope. */
 function SecretsSettingsBody({
   scope,
@@ -141,13 +151,19 @@ function SecretsSettingsBody({
   edit,
   shareTriggerRef,
   onFormChange,
+  canManageDraft,
 }: SecretsSettingsBodyProps) {
   const { t } = useTranslation();
   const { editingId, showCreate, formState, items } = state;
   const { isValid, isBusy } = actions;
   const editingSecret = items.find((secret) => secret.id === editingId);
+  const access = useWorkspaceResourceManagement(workspaceId);
+  const canCreatePersonal = scope !== "workspace" || access.canManageProtected();
   const addAction = canManageSecrets && (
-    <Button onClick={actions.startCreate} disabled={isBusy || Boolean(editingId) || showCreate}>
+    <Button
+      onClick={() => startSecretCreation(actions, state, canCreatePersonal)}
+      disabled={isBusy || Boolean(editingId) || showCreate}
+    >
       {t("settings:addSecret")}
     </Button>
   );
@@ -155,6 +171,7 @@ function SecretsSettingsBody({
     <>
       {showCreate && (
         <SecretForm
+          canManage={canManageDraft}
           title={t("settings:newSecret")}
           formState={formState}
           onFormChange={onFormChange}
@@ -166,6 +183,7 @@ function SecretsSettingsBody({
           showSubmit={false}
           baselineState={defaultFormState}
           canCreateShared={canCreateShared}
+          canCreatePersonal={canCreatePersonal}
           canCreateOrg={canCreateOrg}
           shareTriggerRef={shareTriggerRef}
           onUsePolicyChange={actions.requestUsePolicyChange}
@@ -173,6 +191,7 @@ function SecretsSettingsBody({
       )}
       {editingId && (
         <SecretForm
+          canManage={canManageDraft}
           title={t("settings:editSecret")}
           formState={formState}
           onFormChange={onFormChange}
@@ -244,6 +263,15 @@ function SecretsSettingsContent({
   const shareTriggerRef = useRef<HTMLButtonElement>(null);
   const { edit, isDirty, revision } = getSecretDraftMeta(items, editingId, showCreate, formState);
   const invalidReason = secretDraftInvalidReason(t, showCreate, isDirty, isValid);
+  const access = useWorkspaceResourceManagement(workspaceId);
+  const editingSecret = items.find((secret) => secret.id === editingId);
+  let canManageDraft = canManageSecrets;
+  if (scope === "workspace" && !showCreate) canManageDraft = access.canManage(editingSecret);
+  if (scope === "workspace" && showCreate && formState.ownerKind === "user")
+    canManageDraft = access.canManageProtected();
+  useEffect(() => {
+    if (!canManageDraft && state.shareConfirmationOpen) actions.cancelShareConfirmation();
+  }, [canManageDraft, state.shareConfirmationOpen, actions.cancelShareConfirmation]);
 
   /** Applies a partial form patch to the draft state. */
   const onFormChange = (patch: Partial<SecretFormState>) =>
@@ -259,7 +287,7 @@ function SecretsSettingsContent({
       saveStatus="idle"
       saveId={`secrets-${scope}-item-draft`}
       saveRevision={revision}
-      canSave={!isDirty || isValid}
+      canSave={canManageDraft && (!isDirty || isValid)}
       invalidReason={invalidReason}
       onSave={showCreate ? actions.handleCreate : actions.handleUpdate}
       onDiscard={actions.resetForm}
@@ -270,6 +298,7 @@ function SecretsSettingsContent({
         canCreateShared={canCreateShared}
         canCreateOrg={canCreateOrg}
         canManageSecrets={canManageSecrets}
+        canManageDraft={canManageDraft}
         state={state}
         actions={actions}
         edit={edit}
@@ -282,7 +311,7 @@ function SecretsSettingsContent({
         onClose={actions.closeDelete}
       />
       <SecretsShareConfirmation
-        open={state.shareConfirmationOpen}
+        open={canManageDraft && state.shareConfirmationOpen}
         targetKey={editingId ?? workspaceId ?? ""}
         triggerRef={shareTriggerRef}
         onCancel={actions.cancelShareConfirmation}
@@ -318,12 +347,9 @@ export function SecretsSettings({
     auth.user?.status === "active" &&
     auth.user.role === "admin";
   const authMode = useAppStore((s) => s.auth?.mode ?? "disabled");
-  const workspace = workspaceNames.find((item) => item.id === workspaceId);
-  const canManageSecrets = scope !== "workspace" || hasScope(workspace?.scopes, SCOPE.secretManage);
-  const canCreateShared =
-    scope === "workspace" &&
-    authMode !== "disabled" &&
-    hasScope(workspace?.scopes, SCOPE.secretManage);
+  const access = useWorkspaceResourceManagement(workspaceId);
+  const canManageSecrets = scope !== "workspace" || access.canCreate;
+  const canCreateShared = scope === "workspace" && authMode !== "disabled" && access.canCreate;
 
   /** Resolves the display origin token for a secret's source scope. */
   const originTokenFor = (secret: SecretListItem) =>
