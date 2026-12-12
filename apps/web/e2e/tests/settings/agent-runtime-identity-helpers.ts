@@ -4,6 +4,34 @@ import { installRuntimeUpdateFixture } from "./agent-runtime-update-helpers";
 
 export const LOCAL_PATH = `/opt/homebrew/${"long-installation-directory/".repeat(10)}bin/copilot`;
 
+export async function installCodexIdentityFixture(page: Page) {
+  await installRuntimeUpdateFixture(page, {
+    agentName: "codex-acp",
+    displayName: "Codex",
+    packageName: "@agentclientprotocol/codex-acp",
+    currentVersion: "2.14.0",
+    defaultVersion: "2.14.0",
+    latestVersion: "2.14.0",
+  });
+  await page.route("**/api/v1/agents/discovery", (route) =>
+    route.fulfill({
+      json: {
+        agents: [
+          {
+            name: "codex-acp",
+            supports_mcp: true,
+            installation_paths: ["codex"],
+            available: true,
+            matched_path: "/opt/homebrew/bin/codex",
+            cli_version: "0.177.1",
+          },
+        ],
+        total: 1,
+      },
+    }),
+  );
+}
+
 export async function installIdentityFixture(page: Page, native = false) {
   const status: AgentUpdateStatus = {
     update_mode: "pinned",
@@ -70,31 +98,35 @@ export async function installIdentityFixture(page: Page, native = false) {
   return runtime;
 }
 
-export async function expectIdentity(page: Page, native = false) {
+export async function expectCompactCard(page: Page) {
   const card = page.getByTestId("agent-group-copilot-acp");
-  const summary = card.getByTestId("session-runtime-copilot-acp");
-  await expect(summary).toContainText(
-    native ? "Session runtime: Native CLI" : "Session runtime: Managed by Kandev",
-  );
+  const trigger = card.getByRole("button", { name: "Copilot runtime details" });
+  await expect(trigger).toBeVisible();
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await expect(card.getByTestId("session-runtime-copilot-acp")).toHaveCount(0);
+  await expect(card.getByTestId("agent-diagnostics-copilot-acp")).toHaveCount(0);
+  return trigger;
+}
+
+export async function expectRuntimeDetails(page: Page, native: boolean) {
+  const surface = page.getByRole("dialog", { name: "Copilot runtime details" });
+  await expect(surface).toBeVisible();
+  const summary = surface.getByTestId("session-runtime-copilot-acp");
+  await expect(summary).toContainText(native ? "Native CLI" : "Managed by Kandev");
   if (!native) await expect(summary).toContainText("@github/copilot · 1.0.89");
   await expect(summary).not.toContainText("1.0.70");
   await expect(summary).toContainText("For new sessions");
-  const diagnostics = card.getByTestId("agent-diagnostics-copilot-acp");
-  await expect(diagnostics).not.toHaveAttribute("open");
-  await expect(card.getByText(`Detected local CLI: ${LOCAL_PATH}`, { exact: true })).toBeHidden();
-  return { card, diagnostics };
-}
 
-export async function expectExpandedDiagnostics(page: Page) {
-  const diagnostics = page.getByTestId("agent-diagnostics-copilot-acp");
-  await expect(diagnostics).toHaveAttribute("open");
+  const diagnostics = surface.getByTestId("agent-diagnostics-copilot-acp");
   await expect(diagnostics).toContainText(LOCAL_PATH);
-  await expect(diagnostics.getByTestId("cli-version-copilot-acp")).toHaveText(
-    "Local CLI: Copilot 1.0.70",
+  await expect(diagnostics.getByTestId("cli-version-copilot-acp")).toHaveText("1.0.70");
+  expect(await diagnostics.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+    true,
   );
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
     ),
   ).toBe(true);
+  return surface;
 }
