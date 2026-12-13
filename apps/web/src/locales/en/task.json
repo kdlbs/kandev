@@ -567,6 +567,7 @@
   "workflowStepProgressCompleted": "Completed",
   "workflowStepProgressFailed": "Agent failed",
   "workflowStepProgressCancelled": "Agent stopped",
+  "workflowReplacementAttachFailed": "The next step couldn't start. Workspace attachment failed.",
   "customPrompt": "Custom prompt",
   "customPromptNamed": "Custom prompt: {{name}}",
   "cwd": "cwd:",

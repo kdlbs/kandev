@@ -182,6 +182,10 @@ function isWorkflowReviewNoChangesNotice(metadata: ErrorMetadata | undefined): b
   return metadata?.kind === "workflow_review_skipped" && metadata.reason === "review_no_changes";
 }
 
+function isWorkflowReplacementAttachFailedNotice(metadata: ErrorMetadata | undefined): boolean {
+  return metadata?.kind === "workflow_replacement_attach_failed";
+}
+
 function getStatusNoticeMessage(metadata: ErrorMetadata | undefined): string | null {
   if (metadata?.kind === "model_selection_warning") return t("task:modelSelectionWarning");
   return detachedEpisodeNotice(metadata?.kind);
@@ -194,6 +198,9 @@ function getStatusMessage(
 ): string {
   if (isWorkflowReviewNoChangesNotice(metadata)) {
     return t("review:noChangesToReviewYet");
+  }
+  if (isWorkflowReplacementAttachFailedNotice(metadata)) {
+    return t("task:workflowReplacementAttachFailed");
   }
   if (metadata?.variant === "resume_settings_provider_restored") {
     const confirmedModelId =

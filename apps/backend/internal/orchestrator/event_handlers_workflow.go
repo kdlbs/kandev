@@ -4087,12 +4087,13 @@ func (s *Service) prepareWorkflowReplacementSession(
 		WorkflowStepID: dbTask.WorkflowStepID,
 		StartAgent:     false,
 	}); err != nil {
-		// resolveDynamicLaunchExecution above may have claimed newSession's
-		// route generation as "starting"; nothing else transitions it if this
-		// workspace-only attach then fails. Safe to call unconditionally: it
-		// only fires while that generation is still "starting" or "retrying".
-		s.markDynamicRouteActionRequired(ctx, sessionID, newSession.RouteGeneration, "workflow_replacement_launch_failed")
-		return nil, fmt.Errorf("failed to attach workflow replacement workspace: %w", err)
+		settleErr := s.settleWorkflowReplacementAttachFailure(
+			ctx, taskID, currentSession.ID, newSession, err,
+		)
+		return nil, errors.Join(
+			fmt.Errorf("failed to attach workflow replacement workspace: %w", err),
+			settleErr,
+		)
 	}
 
 	newSession, err = s.repo.GetTaskSession(ctx, sessionID)

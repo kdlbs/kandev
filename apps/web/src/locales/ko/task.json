@@ -547,6 +547,7 @@
   "workflowStepProgressCompleted": "완료됨",
   "workflowStepProgressFailed": "에이전트 실패",
   "workflowStepProgressCancelled": "에이전트 중지됨",
+  "workflowReplacementAttachFailed": "다음 단계를 시작하지 못했습니다. 워크스페이스 연결에 실패했습니다.",
   "customPrompt": "사용자 지정 프롬프트",
   "customPromptNamed": "사용자 지정 프롬프트: {{name}}",
   "cwd": "cwd:",

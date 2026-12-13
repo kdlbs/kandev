@@ -567,6 +567,7 @@
   "workflowStepProgressCompleted": "完了",
   "workflowStepProgressFailed": "エージェントが失敗しました",
   "workflowStepProgressCancelled": "エージェントが停止しました",
+  "workflowReplacementAttachFailed": "次のステップを開始できませんでした。ワークスペースの接続に失敗しました。",
   "customPrompt": "カスタムプロンプト",
   "customPromptNamed": "カスタムプロンプト: {{name}}",
   "cwd": "cwd:",
