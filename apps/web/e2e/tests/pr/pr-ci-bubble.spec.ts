@@ -225,7 +225,7 @@ test.describe("PR CI bubble", () => {
     testPage,
     apiClient,
     seedData,
-  }) => {
+  }, testInfo) => {
     test.setTimeout(120_000);
     await testPage.emulateMedia({ reducedMotion: "reduce" });
     await testPage.addInitScript(() => localStorage.setItem("theme", "dark"));
@@ -341,6 +341,12 @@ test.describe("PR CI bubble", () => {
     await expectPRProgressRing(topbar, "static");
     await expect(topbar).toHaveAttribute("aria-label", /Checks running/);
     await expect(topbar).toHaveAttribute("aria-label", /Awaiting maintainer approval/);
+    const capture = new PrAssetCapture(testPage, testInfo.file, { captureKey: "approval" });
+    await capture.screenshot("desktop-combined-approval", {
+      caption:
+        "The desktop task row and top bar show one amber arc around the approval lock with both conditions named.",
+    });
+    capture.flush();
   });
 
   test("shows a draft CI failure before hover and clears on success", async ({

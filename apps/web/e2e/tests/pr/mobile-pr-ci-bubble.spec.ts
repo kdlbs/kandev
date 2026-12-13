@@ -137,6 +137,7 @@ test.describe("Mobile PR CI bubble", () => {
     testPage,
     apiClient,
     seedData,
+    prCapture,
   }) => {
     test.setTimeout(120_000);
     await testPage.emulateMedia({ reducedMotion: "reduce" });
@@ -276,6 +277,10 @@ test.describe("Mobile PR CI bubble", () => {
     const drawerCIRow = drawer.getByTestId(/^pr-task-status-ci(?:-ci-state)?$/);
     await expect(drawerCIRow).toHaveCount(1);
     await expect(drawerCIRow).toContainText("In progress");
+    await prCapture.screenshot("phone-combined-approval", {
+      caption:
+        "The phone PR drawer explains the approval hold while showing running checks in the same combined badge.",
+    });
     await assertNoDocumentHorizontalOverflow(testPage);
   });
 
