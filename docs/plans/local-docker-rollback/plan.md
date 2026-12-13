@@ -1,6 +1,6 @@
 ---
 created: 2026-12-13
-status: done
+status: implemented
 requirements:
   - REQ-EXECUTORS-LOCAL-DOCKER-001
   - REQ-EXECUTORS-LOCAL-DOCKER-002
@@ -115,13 +115,12 @@ python3 scripts/lint-spec-files.py --all
 git diff --check
 ```
 
-The managed runner built the backend and every runtime helper. The lifecycle
-package passed in an isolated run in 322.7s; a concurrent run during the
-container suite hit a resource-contention failure that did not reproduce in
-isolation. The MCP handler checks passed; lint reported 0 issues. The new
-Docker spec passed both cases in 1.5m, and the full Docker pair reported 14
-passed and 1 pre-existing skip in 5.6m. Both specification validation suites
-and `git diff --check` passed.
+The managed runner built the backend and every runtime helper. After review
+remediation, the lifecycle package passed in an isolated run in 349.3s; lint
+reported 0 issues. The new Docker spec passed both cases in 1.3m. Both
+specification validation suites and `git diff --check` passed. The focused Go
+tests also cover the shared-container stale-cleanup guard, helper ownership for
+created versus adopted helpers, and canonical container references.
 
 The new Docker spec held the parent in an active `await_file` turn across the
 failing sibling launch, proved the same turn completed after rollback, then

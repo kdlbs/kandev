@@ -187,6 +187,28 @@ func TestDockerStaleProjectMCPCleanup(t *testing.T) {
 	})
 }
 
+// @covers AC-EXECUTORS-LOCAL-DOCKER-002.1
+func TestDockerStaleCleanupKeepsContainerSharedWithLiveSibling(t *testing.T) {
+	engine, server := newRecordingDockerEngine(t)
+	dockerExec := newLocalDockerTestExecutor(t, server)
+	mgr := newDockerLaunchRollbackManager(t, dockerExec)
+	stale := newAttachedDockerExecution(t, "stale-execution", "stale-session")
+	stale.Status = v1.AgentStatusFailed
+	sibling := newAttachedDockerExecution(t, "live-sibling", "live-sibling-session")
+	sibling.Status = v1.AgentStatusRunning
+	require.NoError(t, mgr.executionStore.Add(stale))
+	require.NoError(t, mgr.executionStore.Add(sibling))
+
+	err := mgr.CleanupStaleExecutionBySessionID(t.Context(), stale.SessionID)
+	require.ErrorIs(t, err, errSharedLocalDockerContainer,
+		"stale cleanup must not stop a container another execution still uses")
+	_, staleTracked := mgr.executionStore.Get(stale.ID)
+	require.True(t, staleTracked, "a shared-container block stays retryable")
+	_, siblingTracked := mgr.executionStore.Get(sibling.ID)
+	require.True(t, siblingTracked, "the live sibling keeps its execution and container")
+	require.Empty(t, engine.snapshot(), "the shared container must receive no Docker request")
+}
+
 // @covers AC-EXECUTORS-LOCAL-DOCKER-002.2
 func TestDockerStaleCleanupRejectsNonCanonicalContainerReferences(t *testing.T) {
 	for _, tc := range []struct {

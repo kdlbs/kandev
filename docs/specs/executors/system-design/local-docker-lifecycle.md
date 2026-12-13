@@ -64,7 +64,10 @@ existing checkpoint, client detach, store removal and execution-specific
 Do not delete the task environment, release volumes, or bypass subsequent
 workspace validation. Otherwise return the original cleanup failure with
 the execution still tracked. Successful helper cleanup keeps its normal stop
-path. Terminal reclaim and other backends keep their existing behavior.
+path. If another tracked Local Docker execution still uses the same container,
+return a retryable failure before the provider stop and keep both executions
+tracked with the container running. Terminal reclaim and other backends keep
+their existing behavior.
 
 No schema, protocol, UI, or authorization change. Retain the existing
 execution and session identifiers in diagnostics and exclude credentials.

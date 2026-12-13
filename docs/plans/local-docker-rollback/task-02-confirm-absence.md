@@ -102,12 +102,15 @@ See `manager_executor_policy.go`, `silent_restore_cleanup_test.go`,
 
 Implemented. `TestDockerStaleProjectMCPCleanup` covers confirmed absence,
 checkpoint failure and successful retry, repeated cleanup, a live sibling and
-rotated successor inventory. `TestDockerStaleCleanupUncertaintyRetainsFailure`
-covers running and stopped containers, 403, 500, a timed-out inspection, an
-unavailable daemon and a non-Docker control. All uncertainty cases return the
-original helper failure with the execution still tracked and no Docker
-mutation. `TestDockerStaleCleanupRejectsNonCanonicalContainerReferences` proves
-that empty, name, short, truncated, oversized, non-hex and uppercase references
+rotated successor inventory. `TestDockerStaleCleanupKeepsContainerSharedWithLiveSibling`
+proves stale cleanup returns a retryable failure before any Docker stop when
+another tracked execution still uses the container, preserving both executions.
+`TestDockerStaleCleanupUncertaintyRetainsFailure` covers running and stopped
+containers, 403, 500, a timed-out inspection, an unavailable daemon and a
+non-Docker control. All uncertainty cases return the original helper failure
+with the execution still tracked and no Docker mutation.
+`TestDockerStaleCleanupRejectsNonCanonicalContainerReferences` proves that
+empty, name, short, truncated, oversized, non-hex and uppercase references
 never reach Docker inspect. Only a canonical 64-character lowercase hex ID can
 establish absence.
 

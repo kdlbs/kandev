@@ -23,6 +23,7 @@ import (
 
 var errRecoveredTaskEnvironmentAbsent = errors.New("task environment identity: durable store answered with no value")
 var errRecoveredAgentIdentityAbsent = errors.New("recovered agent identity is authoritatively absent")
+var errSharedLocalDockerContainer = errors.New("local Docker container is shared by another tracked execution")
 
 const (
 	containerStateCreated = "created"
@@ -1352,6 +1353,9 @@ func (m *Manager) cleanupTrackedExecution(
 	// execution is created for the same session, causing git polling on deleted worktrees.
 	// This is idempotent — returns success if the instance is already gone.
 	if !retired && !containerAbsent {
+		if reason == stopReasonStaleExecutionCleanup && m.dockerContainerSharedByOtherExecution(execution) {
+			return fmt.Errorf("stop stale runtime %s: %w", execution.ID, errSharedLocalDockerContainer)
+		}
 		if err := m.stopAgentViaBackend(ctx, execution.ID, execution, reason, false, false); err != nil {
 			return fmt.Errorf("stop stale runtime %s: %w", execution.ID, err)
 		}
@@ -1405,6 +1409,24 @@ func (m *Manager) dockerContainerConfirmedAbsent(ctx context.Context, execution 
 	defer cancel()
 	_, err = client.GetContainerInfo(inspectCtx, execution.ContainerID)
 	return err != nil && errdefs.IsNotFound(err)
+}
+
+// dockerContainerSharedByOtherExecution reports whether another tracked Local
+// Docker execution still owns the same container. Stopping it would terminate
+// that execution's agentctl process and any active turn.
+func (m *Manager) dockerContainerSharedByOtherExecution(execution *AgentExecution) bool {
+	if execution == nil || execution.RuntimeName != executor.NameDocker || execution.ContainerID == "" {
+		return false
+	}
+	for _, other := range m.executionStore.List() {
+		if other == nil || other.ID == execution.ID {
+			continue
+		}
+		if other.RuntimeName == executor.NameDocker && other.ContainerID == execution.ContainerID {
+			return true
+		}
+	}
+	return false
 }
 
 // isCanonicalDockerContainerID accepts only a full 64-character lowercase hex

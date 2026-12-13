@@ -215,6 +215,128 @@ async function completeParentTurnAndResume(
   expect(dockerFileContent(parent.containerID, parent.sentinelPath)).toBe(parent.sentinelValue);
 }
 
+async function runFailedSiblingBootstrapScenario(
+  apiClient: ApiClient,
+  backend: { logPath: string },
+  seedData: DockerSeedData,
+): Promise<void> {
+  const gatePath = `/workspace/uncommitted-gate-${randomUUID()}`;
+  const sentinelPath = `/workspace/uncommitted-sentinel-${randomUUID()}`;
+  const sentinelValue = `preserve-${randomUUID()}`;
+  const parent = await createActiveDockerParent(
+    apiClient,
+    seedData,
+    gatePath,
+    sentinelPath,
+    sentinelValue,
+  );
+
+  const { agents } = await apiClient.listAgents();
+  const mock = agents.find((agent) => agent.name === "mock-agent");
+  if (!mock) throw new Error("mock-agent is required");
+  const badProfile = await apiClient.createAgentProfile(mock.id, "E2E missing wrapper", {
+    model: "mock-fast",
+    auto_approve: true,
+    command_prefix: `/usr/local/bin/kandev-e2e-missing-${randomUUID()}`,
+  });
+
+  try {
+    const beforeReconnects = dockerReconnectEvidence(backend.logPath, parent.containerID).length;
+    const beforeSessions = new Set(
+      (await apiClient.listTaskSessions(parent.taskID)).sessions.map((session) => session.id),
+    );
+    try {
+      await apiClient.launchSession({
+        task_id: parent.taskID,
+        agent_profile_id: badProfile.id,
+        executor_profile_id: seedData.dockerExecutorProfileId,
+        workflow_step_id: seedData.startStepId,
+        prompt: "/e2e:simple-message",
+      });
+    } catch {
+      // The bootstrap failure can surface the launch error after the session
+      // row and attached execution were created.
+    }
+
+    await verifyFailedSiblingPreservedContainer({
+      apiClient,
+      logPath: backend.logPath,
+      parent,
+      beforeReconnects,
+      beforeSessions,
+    });
+    await completeParentTurnAndResume(apiClient, seedData, parent);
+  } finally {
+    await apiClient.deleteAgentProfile(badProfile.id, true).catch(() => {});
+  }
+}
+
+async function runOmittedModeSubtaskScenario(
+  apiClient: ApiClient,
+  seedData: DockerSeedData,
+): Promise<void> {
+  const subtaskTitle = `Docker Rollback Subtask ${Date.now()}`;
+
+  const parent = await apiClient.createTaskWithAgent(
+    seedData.workspaceId,
+    "Docker Rollback Parent With Subtask",
+    seedData.agentProfileId,
+    {
+      description: [
+        'e2e:thinking("Creating subtask...")',
+        "e2e:delay(100)",
+        `e2e:mcp:kandev:create_task_kandev({"parent_id":"self","title":"${subtaskTitle}","description":"/e2e:simple-message"})`,
+        "e2e:delay(100)",
+        'e2e:message("Done.")',
+      ].join("\n"),
+      workflow_id: seedData.workflowId,
+      workflow_step_id: seedData.startStepId,
+      repository_ids: [seedData.repositoryId],
+      executor_profile_id: seedData.dockerExecutorProfileId,
+    },
+  );
+  await waitForLatestSessionDone(
+    apiClient,
+    parent.id,
+    1,
+    "Waiting for the MCP subtask parent session",
+  );
+  const parentEnvironment = await apiClient.getTaskEnvironment(parent.id);
+  expect(parentEnvironment?.container_id).toBeTruthy();
+
+  let childTaskID = "";
+  await expect
+    .poll(
+      async () => {
+        const { tasks } = await apiClient.listTasks(seedData.workspaceId);
+        const child = tasks.find((task) => task.title === subtaskTitle);
+        if (!child) return false;
+        childTaskID = child.id;
+        return (await apiClient.getTask(child.id)).parent_id === parent.id;
+      },
+      { timeout: 90_000, message: "Waiting for the MCP subtask to persist under its parent" },
+    )
+    .toBe(true);
+
+  let childContainerID = "";
+  await expect
+    .poll(
+      async () => {
+        const environment = await apiClient.getTaskEnvironment(childTaskID);
+        childContainerID = environment?.container_id ?? "";
+        return childContainerID;
+      },
+      { timeout: 120_000, message: "Waiting for the MCP subtask's own Docker environment" },
+    )
+    .not.toBe("");
+
+  const childEnvironment = await apiClient.getTaskEnvironment(childTaskID);
+  expect(childEnvironment).not.toBeNull();
+  expect(childEnvironment!.id).not.toBe(parentEnvironment!.id);
+  expect(childContainerID).not.toBe(parentEnvironment!.container_id);
+  expect(await dockerState(parentEnvironment!.container_id!)).toBe("running");
+}
+
 test.describe("Docker executor — launch rollback protection", () => {
   test("failed sibling bootstrap preserves the attached container and its work", async ({
     apiClient,
@@ -222,55 +344,7 @@ test.describe("Docker executor — launch rollback protection", () => {
     seedData,
   }) => {
     test.setTimeout(240_000);
-    const gatePath = `/workspace/uncommitted-gate-${randomUUID()}`;
-    const sentinelPath = `/workspace/uncommitted-sentinel-${randomUUID()}`;
-    const sentinelValue = `preserve-${randomUUID()}`;
-    const parent = await createActiveDockerParent(
-      apiClient,
-      seedData,
-      gatePath,
-      sentinelPath,
-      sentinelValue,
-    );
-
-    const { agents } = await apiClient.listAgents();
-    const mock = agents.find((agent) => agent.name === "mock-agent");
-    if (!mock) throw new Error("mock-agent is required");
-    const badProfile = await apiClient.createAgentProfile(mock.id, "E2E missing wrapper", {
-      model: "mock-fast",
-      auto_approve: true,
-      command_prefix: `/usr/local/bin/kandev-e2e-missing-${randomUUID()}`,
-    });
-
-    try {
-      const beforeReconnects = dockerReconnectEvidence(backend.logPath, parent.containerID).length;
-      const beforeSessions = new Set(
-        (await apiClient.listTaskSessions(parent.taskID)).sessions.map((session) => session.id),
-      );
-      try {
-        await apiClient.launchSession({
-          task_id: parent.taskID,
-          agent_profile_id: badProfile.id,
-          executor_profile_id: seedData.dockerExecutorProfileId,
-          workflow_step_id: seedData.startStepId,
-          prompt: "/e2e:simple-message",
-        });
-      } catch {
-        // The bootstrap failure can surface the launch error after the session
-        // row and attached execution were created.
-      }
-
-      await verifyFailedSiblingPreservedContainer({
-        apiClient,
-        logPath: backend.logPath,
-        parent,
-        beforeReconnects,
-        beforeSessions,
-      });
-      await completeParentTurnAndResume(apiClient, seedData, parent);
-    } finally {
-      await apiClient.deleteAgentProfile(badProfile.id, true).catch(() => {});
-    }
+    await runFailedSiblingBootstrapScenario(apiClient, backend, seedData);
   });
 
   test("MCP-created subtask with omitted mode uses its own environment", async ({
@@ -278,65 +352,6 @@ test.describe("Docker executor — launch rollback protection", () => {
     seedData,
   }) => {
     test.setTimeout(180_000);
-    const subtaskTitle = `Docker Rollback Subtask ${Date.now()}`;
-
-    const parent = await apiClient.createTaskWithAgent(
-      seedData.workspaceId,
-      "Docker Rollback Parent With Subtask",
-      seedData.agentProfileId,
-      {
-        description: [
-          'e2e:thinking("Creating subtask...")',
-          "e2e:delay(100)",
-          `e2e:mcp:kandev:create_task_kandev({"parent_id":"self","title":"${subtaskTitle}","description":"/e2e:simple-message"})`,
-          "e2e:delay(100)",
-          'e2e:message("Done.")',
-        ].join("\n"),
-        workflow_id: seedData.workflowId,
-        workflow_step_id: seedData.startStepId,
-        repository_ids: [seedData.repositoryId],
-        executor_profile_id: seedData.dockerExecutorProfileId,
-      },
-    );
-    await waitForLatestSessionDone(
-      apiClient,
-      parent.id,
-      1,
-      "Waiting for the MCP subtask parent session",
-    );
-    const parentEnvironment = await apiClient.getTaskEnvironment(parent.id);
-    expect(parentEnvironment?.container_id).toBeTruthy();
-
-    let childTaskID = "";
-    await expect
-      .poll(
-        async () => {
-          const { tasks } = await apiClient.listTasks(seedData.workspaceId);
-          const child = tasks.find((task) => task.title === subtaskTitle);
-          if (!child) return false;
-          childTaskID = child.id;
-          return (await apiClient.getTask(child.id)).parent_id === parent.id;
-        },
-        { timeout: 90_000, message: "Waiting for the MCP subtask to persist under its parent" },
-      )
-      .toBe(true);
-
-    let childContainerID = "";
-    await expect
-      .poll(
-        async () => {
-          const environment = await apiClient.getTaskEnvironment(childTaskID);
-          childContainerID = environment?.container_id ?? "";
-          return childContainerID;
-        },
-        { timeout: 120_000, message: "Waiting for the MCP subtask's own Docker environment" },
-      )
-      .not.toBe("");
-
-    const childEnvironment = await apiClient.getTaskEnvironment(childTaskID);
-    expect(childEnvironment).not.toBeNull();
-    expect(childEnvironment!.id).not.toBe(parentEnvironment!.id);
-    expect(childContainerID).not.toBe(parentEnvironment!.container_id);
-    expect(await dockerState(parentEnvironment!.container_id!)).toBe("running");
+    await runOmittedModeSubtaskScenario(apiClient, seedData);
   });
 });

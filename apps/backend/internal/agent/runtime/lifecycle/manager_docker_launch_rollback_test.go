@@ -52,62 +52,64 @@ func newAttachedDockerExecution(t *testing.T, id, sessionID string) *AgentExecut
 
 // @covers AC-EXECUTORS-LOCAL-DOCKER-001.1
 // @covers AC-EXECUTORS-LOCAL-DOCKER-001.2
-func TestDockerAttachedLaunchRollback(t *testing.T) {
-	t.Run("project MCP preparation failure keeps the shared container", func(t *testing.T) {
-		engine, server := newRecordingDockerEngine(t)
-		dockerExec := newLocalDockerTestExecutor(t, server)
-		mgr := newDockerLaunchRollbackManager(t, dockerExec)
-		helper := newRemoteProjectMCPHelper(t, true)
-		helper.mu.Lock()
-		helper.prepareCode = http.StatusConflict
-		helper.instanceID = "failed-child"
-		helper.sessionID = "failed-child-session"
-		helper.mu.Unlock()
-		execution := newRemoteProjectMCPExecution(t, helper.client(t))
-		execution.ID = "failed-child"
-		execution.SessionID = "failed-child-session"
-		execution.RuntimeName = executor.NameDocker
-		execution.ExecutorType = string(models.ExecutorTypeLocalDocker)
-		execution.ContainerID = dockerLaunchedContainerID
-		execution.attachedExistingCompute = true
-		parent := newAttachedDockerExecution(t, "live-parent", "live-parent-session")
-		require.NoError(t, mgr.executionStore.Add(parent))
+func TestDockerAttachedLaunchMCPPreparationFailureKeepsContainer(t *testing.T) {
+	engine, server := newRecordingDockerEngine(t)
+	dockerExec := newLocalDockerTestExecutor(t, server)
+	mgr := newDockerLaunchRollbackManager(t, dockerExec)
+	helper := newRemoteProjectMCPHelper(t, true)
+	helper.mu.Lock()
+	helper.prepareCode = http.StatusConflict
+	helper.instanceID = "failed-child"
+	helper.sessionID = "failed-child-session"
+	helper.mu.Unlock()
+	execution := newRemoteProjectMCPExecution(t, helper.client(t))
+	execution.ID = "failed-child"
+	execution.SessionID = "failed-child-session"
+	execution.RuntimeName = executor.NameDocker
+	execution.ExecutorType = string(models.ExecutorTypeLocalDocker)
+	execution.ContainerID = dockerLaunchedContainerID
+	execution.attachedExistingCompute = true
+	parent := newAttachedDockerExecution(t, "live-parent", "live-parent-session")
+	require.NoError(t, mgr.executionStore.Add(parent))
 
-		agentConfig, ok := mgr.registry.Get("pi-acp")
-		require.True(t, ok)
-		prepareErr := mgr.materializeRuntimeProjectMCPWithPreparation(
-			context.Background(), execution, agentConfig, nil, string(models.ExecutorTypeLocalDocker), nil,
-		)
-		require.ErrorIs(t, prepareErr, agentctl.ErrProjectMCPConflict,
-			"the injected prepare failure must reach launch rollback")
+	agentConfig, ok := mgr.registry.Get("pi-acp")
+	require.True(t, ok)
+	prepareErr := mgr.materializeRuntimeProjectMCPWithPreparation(
+		context.Background(), execution, agentConfig, nil, string(models.ExecutorTypeLocalDocker), nil,
+	)
+	require.ErrorIs(t, prepareErr, agentctl.ErrProjectMCPConflict,
+		"the injected prepare failure must reach launch rollback")
 
-		instance := &ExecutorInstance{
-			InstanceID:      "failed-child",
-			TaskID:          execution.TaskID,
-			SessionID:       execution.SessionID,
-			ContainerID:     dockerLaunchedContainerID,
-			RuntimeName:     agentruntime.RuntimeDocker,
-			ReusedWorkspace: true,
-		}
-		mgr.rollbackLaunchExecution(context.Background(), dockerExec, instance, execution, "project MCP materialization failed")
+	instance := &ExecutorInstance{
+		InstanceID:      "failed-child",
+		TaskID:          execution.TaskID,
+		SessionID:       execution.SessionID,
+		ContainerID:     dockerLaunchedContainerID,
+		RuntimeName:     agentruntime.RuntimeDocker,
+		ReusedWorkspace: true,
+	}
+	mgr.rollbackLaunchExecution(context.Background(), dockerExec, instance, execution, "project MCP materialization failed")
 
-		require.Empty(t, engine.snapshot(), "an attached Local Docker container must receive no destroy request")
-		require.Equal(t, StopReasonAgentBootstrapFailed, instance.StopReason)
-		current, tracked := mgr.executionStore.Get(parent.ID)
-		require.True(t, tracked, "the live parent execution remains tracked")
-		require.Same(t, parent, current)
-		require.Equal(t, dockerLaunchedContainerID, current.ContainerID)
-	})
+	require.Empty(t, engine.snapshot(), "an attached Local Docker container must receive no destroy request")
+	require.Equal(t, StopReasonAgentBootstrapFailed, instance.StopReason)
+	current, tracked := mgr.executionStore.Get(parent.ID)
+	require.True(t, tracked, "the live parent execution remains tracked")
+	require.Same(t, parent, current)
+	require.Equal(t, dockerLaunchedContainerID, current.ContainerID)
+}
 
-	for _, tc := range []struct {
-		name           string
-		instanceReason string
-		execution      func(*testing.T) *AgentExecution
-		run            func(*Manager, ExecutorBackend, *ExecutorInstance, *AgentExecution)
-	}{
+type dockerLaunchRollbackCase struct {
+	name           string
+	instanceReason string
+	execution      func(*testing.T) *AgentExecution
+	run            func(*testing.T, *Manager, ExecutorBackend, *ExecutorInstance, *AgentExecution)
+}
+
+func dockerLaunchRollbackCases() []dockerLaunchRollbackCase {
+	return []dockerLaunchRollbackCase{
 		{
 			name: "pre-build failure uses reused instance provenance",
-			run: func(m *Manager, backend ExecutorBackend, instance *ExecutorInstance, _ *AgentExecution) {
+			run: func(t *testing.T, m *Manager, backend ExecutorBackend, instance *ExecutorInstance, _ *AgentExecution) {
 				require.NoError(t, m.stopLaunchRuntimeOnRollback(context.Background(), backend, instance, nil))
 			},
 		},
@@ -116,7 +118,7 @@ func TestDockerAttachedLaunchRollback(t *testing.T) {
 			execution: func(t *testing.T) *AgentExecution {
 				return newAttachedDockerExecution(t, "raced-child", "raced-child-session")
 			},
-			run: func(m *Manager, backend ExecutorBackend, instance *ExecutorInstance, execution *AgentExecution) {
+			run: func(t *testing.T, m *Manager, backend ExecutorBackend, instance *ExecutorInstance, execution *AgentExecution) {
 				m.rollbackRacedExecution(context.Background(), backend, instance, execution)
 			},
 		},
@@ -126,7 +128,7 @@ func TestDockerAttachedLaunchRollback(t *testing.T) {
 			execution: func(t *testing.T) *AgentExecution {
 				return newAttachedDockerExecution(t, "registered-child", "registered-child-session")
 			},
-			run: func(m *Manager, backend ExecutorBackend, instance *ExecutorInstance, execution *AgentExecution) {
+			run: func(t *testing.T, m *Manager, backend ExecutorBackend, instance *ExecutorInstance, execution *AgentExecution) {
 				require.NoError(t, m.executionStore.Add(execution))
 				m.rollbackRegisteredLaunchWithRetryMode(backend, instance, execution, false, true, "registered retry")
 				_, tracked := m.executionStore.Get(execution.ID)
@@ -140,12 +142,18 @@ func TestDockerAttachedLaunchRollback(t *testing.T) {
 				execution.isResumedSession = true
 				return execution
 			},
-			run: func(m *Manager, backend ExecutorBackend, instance *ExecutorInstance, execution *AgentExecution) {
+			run: func(t *testing.T, m *Manager, backend ExecutorBackend, instance *ExecutorInstance, execution *AgentExecution) {
 				require.NoError(t, m.executionStore.Add(execution))
 				require.NoError(t, m.stopRegisteredLaunchRuntime(backend, instance, execution))
 			},
 		},
-	} {
+	}
+}
+
+// @covers AC-EXECUTORS-LOCAL-DOCKER-001.1
+// @covers AC-EXECUTORS-LOCAL-DOCKER-001.2
+func TestDockerAttachedLaunchRollback(t *testing.T) {
+	for _, tc := range dockerLaunchRollbackCases() {
 		t.Run(tc.name, func(t *testing.T) {
 			engine, server := newRecordingDockerEngine(t)
 			dockerExec := newLocalDockerTestExecutor(t, server)
@@ -163,7 +171,7 @@ func TestDockerAttachedLaunchRollback(t *testing.T) {
 			if tc.execution != nil {
 				execution = tc.execution(t)
 			}
-			tc.run(mgr, dockerExec, instance, execution)
+			tc.run(t, mgr, dockerExec, instance, execution)
 			require.Empty(t, engine.snapshot(), "a retained Local Docker container must receive no destroy request")
 			require.Equal(t, StopReasonAgentBootstrapFailed, instance.StopReason,
 				"a retained rollback must overwrite a destructive stop reason")
