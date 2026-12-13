@@ -70,13 +70,14 @@ to the moving task do not block it.
   registration, slot, root ownership and survivability if the source
   registration is removed. Keep physical proof stable against Kandev writers
   until commit using existing admission; if that cannot be done, refuse.
-  Apply the backing check to every slot that retains a worktree branch or
-  recovery head, even if deleted or merged and no checkout directory remains.
-  Require its recorded or verified common directory to be the destination's
-  physical Git backing. A source-only managed clone is unsupported context;
-  provider identity alone does not preserve local refs or objects. Slots
-  without checkout or retained branch state need only the ordinary mapping
-  and ownership checks.
+  Apply the backing check to every slot with a nonempty `worktree_path`,
+  `worktree_branch`, `worktree_recovery_head_sha`, `worktree_source_clone_path`
+  or `worktree_source_common_dir`, regardless of status or which refs and paths
+  still exist. Verify that retained storage metadata identifies the same
+  physical Git backing the destination uses. A source-only managed clone is
+  unsupported context; provider identity alone does not preserve local refs
+  or objects. Only slots with none of those fields qualify for mapping without
+  a backing check.
   A source-scoped `.kandev-workspace.json` marker or source-owned path that
   must change makes a materialized root unsupported. Absent markers are not
   ownership proof. Do not rewrite markers, relabel legacy roots, relocate

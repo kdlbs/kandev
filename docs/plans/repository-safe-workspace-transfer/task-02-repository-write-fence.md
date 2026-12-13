@@ -59,6 +59,8 @@ session changes. Do not invent a writer lifecycle to make a case transferable.
    uncompacted slot retaining branch state in a source-only managed clone:
    terminal `repository_context_unsupported`, a `failed` audit row, and no
    placement or binding change.
+   Repeat with the branch ref removed and no recovery head, but retained
+   source clone/common-directory metadata. The same terminal refusal applies.
 2. Race each covered writer in both orders with deterministic barriers:
    attach, worktree upsert against a previously unused source key,
    launch/reconstruction before first effect, and delivery/watch refresh.

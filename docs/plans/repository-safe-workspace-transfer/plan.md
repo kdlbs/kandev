@@ -118,6 +118,9 @@ Focused round 2 reviewed `3e052db566`: one medium finding and one low.
 Verify retained branch backing even for deleted slots, and prove that an
 admission invalidating preflight leaves the original move retryable.
 
+Focused round 3 reviewed `af5603e14b`: one medium finding. Verify recorded
+slot backing even when there is no remaining branch ref or recovery head.
+
 ## Verification results
 
 Draft. The historical SQLite probe established the defect; implementation,
