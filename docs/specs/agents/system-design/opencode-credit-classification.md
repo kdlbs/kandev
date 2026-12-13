@@ -47,7 +47,9 @@ rule, so a stderr notice with a reset time keeps that rule and its hint.
 The `opencode.stderr.credit.v1` rule recognizes `credit limit reached`, `out of
 credit(s)`, `insufficient credit(s)`, and `insufficient balance`. The bounded
 phrases do not match an unrelated mention of credits. A match yields
-high-confidence `quota_limited` with fallback allowed.
+high-confidence `quota_limited` with fallback allowed. The rule also recognizes
+the line-leading ACP diagnostic `Internal error: Dev Plan credit limit reached`
+outside fenced examples.
 
 The `opencode.stderr.subscription.v1` rule recognizes `payment required`. It
 runs after the credit rule, so a message that states both payment requirement

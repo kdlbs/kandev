@@ -114,6 +114,7 @@ func (r *sqliteRepository) initSchema() error {
 		provider_kind TEXT NOT NULL DEFAULT '',
 		provider_base_url TEXT NOT NULL DEFAULT '',
 		provider_api_key_secret_id TEXT NOT NULL DEFAULT '',
+		provider_api_key_workspace_slot_id TEXT NOT NULL DEFAULT '',
 		cursor_mcp_auth_enabled INTEGER NOT NULL DEFAULT 1,
 		cursor_plugins_mcp_enabled INTEGER NOT NULL DEFAULT 1,
 		mcp_selection_mode TEXT NOT NULL DEFAULT 'inherit',
@@ -252,6 +253,7 @@ func (r *sqliteRepository) initSchema() error {
 	CREATE TABLE IF NOT EXISTS dynamic_agent_profiles (
 		profile_id TEXT PRIMARY KEY,
 		version INTEGER NOT NULL DEFAULT 1,
+		midturn_failover_enabled INTEGER NOT NULL DEFAULT 0,
 		created_at TIMESTAMP NOT NULL,
 		updated_at TIMESTAMP NOT NULL,
 		FOREIGN KEY (profile_id) REFERENCES agent_profiles(id) ON DELETE CASCADE
@@ -295,8 +297,12 @@ func (r *sqliteRepository) initSchema() error {
 		return err
 	}
 
+	_ = r.migrate.Apply("mcp_server_definitions.team_managed", `ALTER TABLE mcp_server_definitions ADD COLUMN team_managed INTEGER NOT NULL DEFAULT 0`)
 	r.migrate.Apply("agents.tui_config", `ALTER TABLE agents ADD COLUMN tui_config TEXT DEFAULT NULL`)
 	if err := r.migrate.Apply("mcp_task_session_apply_state.accepted_setup_json", `ALTER TABLE mcp_task_session_apply_state ADD COLUMN accepted_setup_json TEXT DEFAULT NULL`); err != nil {
+		return err
+	}
+	if err := r.migrate.Apply("dynamic_agent_profiles.midturn_failover_enabled", `ALTER TABLE dynamic_agent_profiles ADD COLUMN midturn_failover_enabled INTEGER NOT NULL DEFAULT 0`); err != nil {
 		return err
 	}
 	r.migrate.Apply("agent_profiles.mode", `ALTER TABLE agent_profiles ADD COLUMN mode TEXT DEFAULT NULL`)
@@ -347,6 +353,9 @@ func (r *sqliteRepository) initSchema() error {
 	_ = r.migrate.Apply("agent_profiles.provider_kind", `ALTER TABLE agent_profiles ADD COLUMN provider_kind TEXT NOT NULL DEFAULT ''`)
 	_ = r.migrate.Apply("agent_profiles.provider_base_url", `ALTER TABLE agent_profiles ADD COLUMN provider_base_url TEXT NOT NULL DEFAULT ''`)
 	_ = r.migrate.Apply("agent_profiles.provider_api_key_secret_id", `ALTER TABLE agent_profiles ADD COLUMN provider_api_key_secret_id TEXT NOT NULL DEFAULT ''`)
+	if err := r.migrate.Apply("agent_profiles.provider_api_key_workspace_slot_id", `ALTER TABLE agent_profiles ADD COLUMN provider_api_key_workspace_slot_id TEXT NOT NULL DEFAULT ''`); err != nil {
+		return err
+	}
 	_ = r.migrate.Apply("agent_profiles.require_exact_model", `ALTER TABLE agent_profiles ADD COLUMN require_exact_model INTEGER NOT NULL DEFAULT 0`)
 	_ = r.migrate.Apply("agent_profiles.cursor_mcp_auth_enabled", `ALTER TABLE agent_profiles ADD COLUMN cursor_mcp_auth_enabled INTEGER NOT NULL DEFAULT 1`)
 	_ = r.migrate.Apply("agent_profiles.cursor_plugins_mcp_enabled", `ALTER TABLE agent_profiles ADD COLUMN cursor_plugins_mcp_enabled INTEGER NOT NULL DEFAULT 1`)
@@ -560,6 +569,12 @@ func (r *sqliteRepository) recreateAgentProfilesWithoutModelCheck() error {
 		dstCols += ", sort_order"
 	}
 
+	for _, column := range []string{"provider_kind", "provider_base_url", "provider_api_key_secret_id", "provider_api_key_workspace_slot_id"} {
+		if columnExists(tx, "agent_profiles", column) {
+			srcCols += ", " + column
+			dstCols += ", " + column
+		}
+	}
 	if _, err := tx.Exec(`CREATE TABLE agent_profiles_new (
 		id TEXT PRIMARY KEY,
 		agent_id TEXT NOT NULL,
@@ -591,6 +606,10 @@ func (r *sqliteRepository) recreateAgentProfilesWithoutModelCheck() error {
 		copilot_selected_plugins TEXT NOT NULL DEFAULT '[]',
 		sort_order INTEGER NOT NULL DEFAULT 0,
 		execution_grade TEXT NOT NULL DEFAULT '',
+		provider_kind TEXT NOT NULL DEFAULT '',
+		provider_base_url TEXT NOT NULL DEFAULT '',
+		provider_api_key_secret_id TEXT NOT NULL DEFAULT '',
+		provider_api_key_workspace_slot_id TEXT NOT NULL DEFAULT '',
 
 		FOREIGN KEY (agent_id) REFERENCES agents(id) ON DELETE CASCADE
 	)`); err != nil {
@@ -905,7 +924,11 @@ func (r *sqliteRepository) CreateAgentProfile(ctx context.Context, profile *mode
 	if err := r.insertAgentProfile(ctx, tx, profile); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	profile.CaptureCredentialSources()
+	return nil
 }
 
 var _ DynamicProfileRepository = (*sqliteRepository)(nil)
@@ -936,9 +959,10 @@ func (r *sqliteRepository) CreateDynamicAgentProfile(
 	}
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(ctx, tx.Rebind(`
-		INSERT INTO dynamic_agent_profiles (profile_id, version, created_at, updated_at)
-		VALUES (?, ?, ?, ?)
-	`), profile.ProfileID, profile.Version, profile.CreatedAt, profile.UpdatedAt); err != nil {
+		INSERT INTO dynamic_agent_profiles (profile_id, version, midturn_failover_enabled, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?)
+	`), profile.ProfileID, profile.Version, dialect.BoolToInt(profile.MidTurnFailoverEnabled),
+		profile.CreatedAt, profile.UpdatedAt); err != nil {
 		return err
 	}
 	if err := insertDynamicRoutes(ctx, tx, profile.ProfileID, routes); err != nil {
@@ -966,12 +990,14 @@ func (r *sqliteRepository) GetDynamicAgentProfile(
 	profileID string,
 ) (*models.DynamicAgentProfile, []models.DynamicAgentRoute, error) {
 	profile := &models.DynamicAgentProfile{}
+	var midTurnFailover int
 	if err := r.ro.QueryRowContext(ctx, r.ro.Rebind(`
-		SELECT profile_id, version, created_at, updated_at
+		SELECT profile_id, version, midturn_failover_enabled, created_at, updated_at
 		FROM dynamic_agent_profiles WHERE profile_id = ?
-	`), profileID).Scan(&profile.ProfileID, &profile.Version, &profile.CreatedAt, &profile.UpdatedAt); err != nil {
+	`), profileID).Scan(&profile.ProfileID, &profile.Version, &midTurnFailover, &profile.CreatedAt, &profile.UpdatedAt); err != nil {
 		return nil, nil, err
 	}
+	profile.MidTurnFailoverEnabled = midTurnFailover != 0
 	rows, err := r.ro.QueryxContext(ctx, r.ro.Rebind(`
 		SELECT dynamic_profile_id, position, execution_profile_id, enabled, rules_json
 		FROM dynamic_agent_routes WHERE dynamic_profile_id = ? ORDER BY position ASC
@@ -1029,9 +1055,9 @@ func (r *sqliteRepository) updateDynamicAgentProfileTx(
 	now := time.Now().UTC()
 	result, err := execer.ExecContext(ctx, execer.Rebind(`
 		UPDATE dynamic_agent_profiles
-		SET version = version + 1, updated_at = ?
+		SET version = version + 1, midturn_failover_enabled = ?, updated_at = ?
 		WHERE profile_id = ? AND version = ?
-	`), now, profile.ProfileID, expectedVersion)
+	`), dialect.BoolToInt(profile.MidTurnFailoverEnabled), now, profile.ProfileID, expectedVersion)
 	if err != nil {
 		return err
 	}
@@ -1179,7 +1205,11 @@ func (r *sqliteRepository) DuplicateAgentProfile(ctx context.Context, input Dupl
 			return err
 		}
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	input.Profile.CaptureCredentialSources()
+	return nil
 }
 
 // verifySourceSnapshot checks, inside the duplicate transaction, that the
@@ -1277,7 +1307,7 @@ func (r *sqliteRepository) insertAgentProfile(ctx context.Context, execer profil
 			consecutive_failures, failure_threshold,
 			executor_preference, budget_monthly_cents, settings, permissions,
 			command_prefix, fallback_model, auto_fallback,
-			provider_kind, provider_base_url, provider_api_key_secret_id, require_exact_model,
+			provider_kind, provider_base_url, provider_api_key_secret_id, provider_api_key_workspace_slot_id, require_exact_model,
 			cursor_mcp_auth_enabled, cursor_plugins_mcp_enabled,
 			mcp_selection_mode, mcp_selected_servers,
 			copilot_selected_plugins,
@@ -1293,7 +1323,7 @@ func (r *sqliteRepository) insertAgentProfile(ctx context.Context, execer profil
 			?, ?,
 			?, ?, ?, ?,
 			?, ?, ?,
-			?, ?, ?, ?,
+			?, ?, ?, ?, ?,
 			?, ?,
 			?, ?,
 			?, ?, ?
@@ -1313,7 +1343,7 @@ func (r *sqliteRepository) insertAgentProfile(ctx context.Context, execer profil
 		profile.CommandPrefix,
 		profile.FallbackModel,
 		dialect.BoolToInt(profile.AutoFallback),
-		profile.ProviderKind, profile.ProviderBaseURL, profile.ProviderAPIKeySecretID,
+		profile.ProviderKind, profile.ProviderBaseURL, profile.ProviderAPIKeySecretID, profile.ProviderAPIKeyWorkspaceSlotID,
 		dialect.BoolToInt(profile.RequireExactModel),
 		dialect.BoolToInt(profile.CursorMCPAuthEnabled),
 		dialect.BoolToInt(profile.CursorPluginsMCPEnabled),
@@ -1650,7 +1680,7 @@ func (r *sqliteRepository) updateAgentProfile(
 		profile.CommandPrefix,
 		profile.FallbackModel,
 		dialect.BoolToInt(profile.AutoFallback),
-		profile.ProviderKind, profile.ProviderBaseURL, profile.ProviderAPIKeySecretID,
+		profile.ProviderKind, profile.ProviderBaseURL, profile.ProviderAPIKeySecretID, profile.ProviderAPIKeyWorkspaceSlotID,
 		dialect.BoolToInt(profile.RequireExactModel),
 		dialect.BoolToInt(profile.CursorMCPAuthEnabled),
 		dialect.BoolToInt(profile.CursorPluginsMCPEnabled),
@@ -1708,7 +1738,7 @@ const updateAgentProfileQuery = `
 			executor_preference = ?,
 			budget_monthly_cents = ?, settings = ?, permissions = ?,
 			command_prefix = ?, fallback_model = ?, auto_fallback = ?,
-			provider_kind = ?, provider_base_url = ?, provider_api_key_secret_id = ?, require_exact_model = ?,
+			provider_kind = ?, provider_base_url = ?, provider_api_key_secret_id = ?, provider_api_key_workspace_slot_id = ?, require_exact_model = ?,
 			cursor_mcp_auth_enabled = ?, cursor_plugins_mcp_enabled = ?,
 			mcp_selection_mode = ?, mcp_selected_servers = ?,
 			copilot_selected_plugins = CASE WHEN ? = 1 THEN ? ELSE copilot_selected_plugins END,
@@ -1834,7 +1864,7 @@ const agentProfileSelectColumns = `
 		COALESCE(command_prefix, ''),
 		COALESCE(fallback_model, ''), COALESCE(auto_fallback, 0),
 		COALESCE(provider_kind, ''), COALESCE(provider_base_url, ''),
-		COALESCE(provider_api_key_secret_id, ''), COALESCE(require_exact_model, 0),
+		COALESCE(provider_api_key_secret_id, ''), COALESCE(provider_api_key_workspace_slot_id, ''), COALESCE(require_exact_model, 0),
 		COALESCE(cursor_mcp_auth_enabled, 1),
 		COALESCE(cursor_plugins_mcp_enabled, 1),
 		COALESCE(mcp_selection_mode, 'inherit'),
@@ -2071,6 +2101,7 @@ func scanAgentProfile(scanner interface {
 		&profile.ProviderKind,
 		&profile.ProviderBaseURL,
 		&profile.ProviderAPIKeySecretID,
+		&profile.ProviderAPIKeyWorkspaceSlotID,
 		&requireExactModel,
 		&cursorMCPAuthEnabled,
 		&cursorPluginsMCPEnabled,
@@ -2133,5 +2164,6 @@ func scanAgentProfile(scanner interface {
 	// Leaving CLIFlags as nil here is deliberate: non-nil vs nil discriminates
 	// "stored empty list" from "never written". applyLegacyBackfill rewrites
 	// nil → []CLIFlag{} so downstream code never sees a nil slice.
+	profile.CaptureCredentialSources()
 	return profile, nil
 }

@@ -308,10 +308,17 @@ and reads under its bucket lock. The payload retains the captured generation
 and expected identity. Mismatch publishes nothing, so mutation commit followed
 by recreation cannot expose replacement state.
 
-The payload receives `status_epoch` from the random process-start identity and
-`status_generation` from the repository snapshot's per-session counter. The
-counter is captured under the same identity/lock boundary as entries and
-overrides, before any external global-settings read.
+The payload receives `status_epoch` (random per-process identity) and
+`status_generation` captured under the session lock before global-settings
+reads. On PostgreSQL (multi-instance MVCC), `Snapshot` keeps
+`nextStatusGenerationTx` on `r.db` so replicas share ordering. On SQLite
+(single-process, single-writer), `Snapshot` is the sole writer of
+`queue_session_state.status_generation` and instead reads on `r.ro` under
+`withSessionLock`, advancing a repository-owned `statusGenerations` map
+(floored by persisted `status_generation`, evicted on `PurgeSession`/`PurgeTask`)
+without touching `r.db`. Persisted `status_generation` stops advancing on
+SQLite; restart ordering relies on the new `status_epoch` (`isStaleQueueSnapshot`
+in `session-slice.ts` rejects `generation <= previous` only when epochs match).
 
 If override resolution fails, the payload carries the same status ordering
 fields plus `"auto_merge_available": false` and omits `auto_merge`,

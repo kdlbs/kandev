@@ -391,14 +391,19 @@ export function useRecoveryPresentation(
     ...(bootstrap?.detailFields ?? []),
     ...storageRecoveryDetailFields(storageCauseFromError(model.error), t),
   ];
-  const failure = sessionRecoveryFailureCopy(
-    {
-      operation: actions.manualRecoveryFailure?.operation,
-      branchUnavailable: Boolean(actions.branchDetails),
-      guardedError: actions.guardDetails ? actions.recoveryError?.message : null,
-    },
-    t,
-  );
+  const operation = actions.manualRecoveryFailure?.operation;
+  const showRelocationGuidance =
+    managedCloneRelocation && operation === "resume" && !actions.guardDetails;
+  const failure = showRelocationGuidance
+    ? copy.summary
+    : sessionRecoveryFailureCopy(
+        {
+          operation,
+          branchUnavailable: Boolean(actions.branchDetails),
+          guardedError: actions.guardDetails ? actions.recoveryError?.message : null,
+        },
+        t,
+      );
   return {
     copy: withAutomaticNotice(workspaceCopy, automatic, actions),
     agentDisplayName,

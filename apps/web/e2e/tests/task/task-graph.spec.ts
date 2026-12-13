@@ -56,7 +56,9 @@ test.describe("Task graph", () => {
     const g = await seedGraph(apiClient, seedData);
     await testPage.goto(`/t/${g.b.id}`);
 
-    const bar = testPage.getByTestId("chat-status-bar");
+    const session = new SessionPage(testPage);
+    await session.waitForLoad();
+    const bar = session.chatStatusBar();
     const controls = bar.getByTestId("chat-status-bar-right-controls");
     const graphButton = bar.getByTestId("task-graph-button");
     await expect(graphButton).toHaveCount(1);

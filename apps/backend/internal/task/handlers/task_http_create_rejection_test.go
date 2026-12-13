@@ -129,3 +129,33 @@ func TestHandleTaskCreateFailure_RepositoryProviderUnavailableCarriesRejection(t
 	assert.Equal(t, true, resp["creation_rejected"])
 	assert.Equal(t, string(service.RepositorySelectionErrorUnavailable), resp["error_code"])
 }
+
+// TestHandleTaskCreateFailure_BrowserProjectNotFoundKeepsLegacyShape pins the
+// browser create route against the external surface's project mapping: it must
+// keep its generic 404 and must not gain the external-only error shape.
+func TestHandleTaskCreateFailure_BrowserProjectNotFoundKeepsLegacyShape(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	handleTaskCreateFailure(c, newTestLogger(t), service.ErrProjectNotFound)
+
+	require.Equal(t, http.StatusNotFound, rec.Code, "body: %s", rec.Body.String())
+	var resp map[string]interface{}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+	assert.Equal(t, "task not created", resp["error"])
+	assert.NotContains(t, resp, "creation_rejected")
+}
+
+// TestWriteCreateRejectionExternalShape verifies that the external surface
+// never receives the REST-only creation_rejected marker and that it keeps the
+// documented {"error": ...} body.
+func TestWriteCreateRejectionExternalShape(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Set(externalCreateKey, true)
+	writeCreateRejection(c, http.StatusBadRequest, "invalid input")
+
+	require.Equal(t, http.StatusBadRequest, rec.Code)
+	require.JSONEq(t, `{"error":"invalid input"}`, rec.Body.String())
+}

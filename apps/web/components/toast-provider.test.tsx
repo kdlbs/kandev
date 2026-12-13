@@ -193,43 +193,55 @@ describe("ToastProvider action", () => {
 });
 
 describe("ToastProvider modal outlets", () => {
-  // @covers AC-UI-TOAST-INTERACTION-001.4, AC-UI-TOAST-INTERACTION-001.5
-  it("moves a timed toast through nested modal outlets without restarting its timer", () => {
+  // @covers AC-UI-TOAST-INTERACTION-001.4, AC-UI-TOAST-INTERACTION-001.5, AC-UI-TOAST-INTERACTION-001.6, AC-UI-TOAST-INTERACTION-001.7
+  it("keeps new and existing toasts in the page across nested modals", () => {
     vi.useFakeTimers();
     const api = renderProviderWithModalOutlets();
+    let timedId!: string;
     act(() => {
-      api.toast({ title: "Timed notice", duration: 5000 });
+      timedId = api.toast({ title: "Timed notice", duration: 5000 });
     });
+    const updatedTitle = "Updated timed notice";
+    const modalTitle = "Modal notice";
+    const timedNotice = screen.getByTestId(TOAST_MESSAGE_TEST_ID);
+    const viewport = screen.getByTestId("toast-container");
     act(() => vi.advanceTimersByTime(1000));
 
     fireEvent.click(screen.getByRole("button", { name: "Open parent modal" }));
     const parent = screen.getByTestId("parent-modal");
-    expect(parent.contains(screen.getByTestId(TOAST_MESSAGE_TEST_ID))).toBe(true);
-    expect(screen.getAllByTestId(TOAST_MESSAGE_TEST_ID)).toHaveLength(1);
+    expect(viewport.contains(screen.getByTestId(TOAST_MESSAGE_TEST_ID))).toBe(true);
+    expect(viewport.hasAttribute("inert")).toBe(true);
+
+    act(() => {
+      api.updateToast(timedId, { title: updatedTitle });
+      api.toast({ title: modalTitle, variant: "loading" });
+    });
+    expect(timedNotice.textContent).toContain(updatedTitle);
+    const newNotice = within(viewport).getByText(modalTitle);
+    expect(within(parent).queryByText(modalTitle)).toBeNull();
+    expect(parent.contains(screen.getByTestId(TOAST_ANNOUNCER_TEST_ID))).toBe(true);
     act(() => vi.advanceTimersByTime(1000));
 
     fireEvent.click(screen.getByRole("button", { name: "Open nested modal" }));
     const nested = screen.getByTestId("nested-modal");
-    expect(nested.contains(screen.getByTestId(TOAST_MESSAGE_TEST_ID))).toBe(true);
-    expect(parent.contains(screen.getByTestId(TOAST_MESSAGE_TEST_ID))).toBe(false);
-    expect(screen.getAllByTestId(TOAST_MESSAGE_TEST_ID)).toHaveLength(1);
+    expect(within(nested).queryByText(modalTitle)).toBeNull();
+    expect(nested.contains(screen.getByTestId(TOAST_ANNOUNCER_TEST_ID))).toBe(true);
+    expect(viewport.contains(timedNotice)).toBe(true);
+    expect(within(viewport).getByText(modalTitle)).toBe(newNotice);
     act(() => vi.advanceTimersByTime(1000));
 
     fireEvent.click(screen.getByRole("button", { name: "Close nested modal" }));
-    expect(parent.contains(screen.getByTestId(TOAST_MESSAGE_TEST_ID))).toBe(true);
-    expect(screen.getAllByTestId(TOAST_MESSAGE_TEST_ID)).toHaveLength(1);
+    expect(parent.contains(screen.getByTestId(TOAST_ANNOUNCER_TEST_ID))).toBe(true);
+    expect(viewport.hasAttribute("inert")).toBe(true);
     act(() => vi.advanceTimersByTime(1500));
 
     fireEvent.click(screen.getByRole("button", { name: "Close parent modal" }));
-    expect(screen.getAllByTestId(TOAST_MESSAGE_TEST_ID)).toHaveLength(1);
-    const message = screen.getByTestId(TOAST_MESSAGE_TEST_ID);
-    const viewport = screen
-      .getAllByTestId("toast-container")
-      .find((container) => container.contains(message));
-    expect(parent.contains(message)).toBe(false);
-    expect(viewport).toBeDefined();
+    expect(screen.getAllByTestId(TOAST_MESSAGE_TEST_ID)).toHaveLength(2);
+    expect(within(viewport).getByText(modalTitle)).toBe(newNotice);
+    expect(viewport.contains(timedNotice)).toBe(true);
+    expect(viewport.hasAttribute("inert")).toBe(false);
     act(() => vi.advanceTimersByTime(500));
-    expect(screen.queryByText("Timed notice")).toBeNull();
+    expect(screen.queryByText(updatedTitle)).toBeNull();
   });
 
   // @covers AC-UI-TOAST-INTERACTION-001.5
@@ -240,7 +252,9 @@ describe("ToastProvider modal outlets", () => {
     });
 
     expect(screen.getByTestId("non-modal-dialog")).toBeTruthy();
-    expect(screen.queryByTestId("modal-toast-outlet")).toBeNull();
+    expect(
+      screen.getByTestId("non-modal-dialog").contains(screen.getByTestId(TOAST_ANNOUNCER_TEST_ID)),
+    ).toBe(false);
     const message = screen.getByTestId(TOAST_MESSAGE_TEST_ID);
     expect(
       screen.getAllByTestId("toast-container").some((container) => container.contains(message)),
@@ -257,10 +271,10 @@ describe("ToastProvider modal outlets", () => {
     );
 
     expect(screen.getByTestId("dialog-without-toast-provider")).toBeTruthy();
-    expect(screen.queryByTestId("modal-toast-outlet")).toBeNull();
+    expect(screen.queryByTestId(TOAST_ANNOUNCER_TEST_ID)).toBeNull();
   });
 
-  it("keeps AlertDialogContent asChild slotted around its modal toast outlet", () => {
+  it("keeps AlertDialogContent asChild slotted around its announcement region", () => {
     let api!: ReturnType<typeof useToast>;
     function Harness() {
       api = useToast();
@@ -287,7 +301,8 @@ describe("ToastProvider modal outlets", () => {
     act(() => {
       api.toast({ title: "Alert dialog toast", duration: 10_000 });
     });
-    expect(section.contains(screen.getByTestId(TOAST_MESSAGE_TEST_ID))).toBe(true);
+    expect(section.contains(screen.getByTestId(TOAST_MESSAGE_TEST_ID))).toBe(false);
+    expect(section.contains(screen.getByTestId(TOAST_ANNOUNCER_TEST_ID))).toBe(true);
   });
 });
 

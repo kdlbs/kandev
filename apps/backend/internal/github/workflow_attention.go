@@ -12,9 +12,11 @@ import (
 )
 
 const (
-	workflowConclusionActionRequired = "action_required"
-	workflowEventPullRequest         = "pull_request"
-	workflowStatusCompleted          = "completed"
+	workflowConclusionActionRequired      = "action_required"
+	workflowEventPullRequest              = "pull_request"
+	workflowEventPullRequestReview        = "pull_request_review"
+	workflowEventPullRequestReviewComment = "pull_request_review_comment"
+	workflowStatusCompleted               = "completed"
 )
 
 type workflowRunKey struct {
@@ -278,12 +280,10 @@ func classifyWorkflowAttentionWithJobs(
 			jobAttempt = 1
 		}
 		reason := workflowAttentionActionRequiredReason
-		// Only a completed fork pull_request suite can be the jobless approval
+		// Only a completed fork approval-gate suite can be the jobless approval
 		// gate. Every other action_required suite keeps the generic reason
 		// without needing job evidence.
-		if isForkWorkflowRun(run, owner, repo) &&
-			strings.EqualFold(run.Event, workflowEventPullRequest) &&
-			strings.EqualFold(run.Status, workflowStatusCompleted) {
+		if isForkWorkflowRun(run, owner, repo) && isForkApprovalGate(run) {
 			jobs, jobsErr := readJobs(ctx, run.ID, jobAttempt)
 			if jobsErr != nil {
 				// Missing job evidence cannot distinguish the jobless approval
@@ -312,7 +312,74 @@ func classifyWorkflowAttentionWithJobs(
 	sort.SliceStable(attention.Runs, func(i, j int) bool {
 		return workflowAttentionRunLess(attention.Runs[i], attention.Runs[j])
 	})
+	ambiguousRuns := currentAmbiguousUnassociatedAttentionRuns(runs, pr, owner, repo)
+	for _, run := range ambiguousRuns {
+		attention.Runs = append(attention.Runs, WorkflowAttentionRun{
+			RunID:      run.ID,
+			RunAttempt: run.RunAttempt,
+			WorkflowID: run.WorkflowID,
+			Name:       run.Name,
+			URL:        run.HTMLURL,
+			Reason:     workflowAttentionActionRequiredReason,
+		})
+		attention.ambiguousRunIDs = append(attention.ambiguousRunIDs, run.ID)
+		attention.State = WorkflowAttentionActionRequired
+	}
+	sort.SliceStable(attention.Runs, func(i, j int) bool {
+		return workflowAttentionRunLess(attention.Runs[i], attention.Runs[j])
+	})
 	return attention
+}
+
+// currentAmbiguousUnassociatedAttentionRuns detects the incomplete REST shape
+// where GitHub omits the PR association from an action-required review-comment
+// run and reports the base repository as its source. The candidate is current
+// only when no newer execution of the same workflow, event, branch, and source
+// exists. A run explicitly associated with another PR cannot supersede it.
+func currentAmbiguousUnassociatedAttentionRuns(
+	runs []WorkflowRun, pr *PR, owner, repo string,
+) []WorkflowRun {
+	if pr == nil || pr.HeadSHA == "" || pr.HeadBranch == "" {
+		return nil
+	}
+	latest := make(map[string]WorkflowRun)
+	for _, run := range runs {
+		if run.HeadSHA != pr.HeadSHA || run.HeadBranch != pr.HeadBranch {
+			continue
+		}
+		if len(run.PullRequests) > 0 && !workflowRunHasPRAssociation(run, pr) {
+			continue
+		}
+		key := workflowRunGroupKey(run)
+		current, ok := latest[key]
+		if !ok || workflowRunNewer(run, current) {
+			latest[key] = run
+		}
+	}
+	out := make([]WorkflowRun, 0, len(latest))
+	for _, run := range latest {
+		if isAmbiguousUnassociatedAttentionRun(run, pr, owner, repo) {
+			out = append(out, run)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return workflowRunLess(out[i], out[j])
+	})
+	return out
+}
+
+func isAmbiguousUnassociatedAttentionRun(run WorkflowRun, pr *PR, owner, repo string) bool {
+	return len(run.PullRequests) == 0 &&
+		strings.EqualFold(run.Conclusion, workflowConclusionActionRequired) &&
+		isWorkflowRunReviewEvent(run.Event) &&
+		workflowRunSourceMatchesPRRepository(run, owner, repo, pr)
+}
+
+func workflowRunSourceMatchesPRRepository(run WorkflowRun, owner, repo string, pr *PR) bool {
+	if workflowRepoIdentityMatches(run.HeadRepoOwner, run.HeadRepoName, owner, repo) {
+		return true
+	}
+	return workflowRepositoryIdentityMatchesPR(workflowRepositoryIdentityFromRun(run), pr)
 }
 
 const (
@@ -572,6 +639,26 @@ func isForkWorkflowRun(run WorkflowRun, owner, repo string) bool {
 		run.HeadRepoOwner != "" && run.HeadRepoName != ""
 }
 
+// isForkApprovalGate reports the event, status, and conclusion shared by the
+// jobless fork approval gate. Callers supply fork-source evidence because it
+// differs between check-suite conversions and by-ID run reads.
+func isForkApprovalGate(run WorkflowRun) bool {
+	return strings.EqualFold(run.Conclusion, workflowConclusionActionRequired) &&
+		isForkApprovalGateEvent(run.Event) &&
+		strings.EqualFold(run.Status, workflowStatusCompleted)
+}
+
+// isForkApprovalGateEvent covers pull request runs and the review activity
+// runs that GitHub holds behind the same maintainer approval gate.
+func isForkApprovalGateEvent(event string) bool {
+	return strings.EqualFold(event, workflowEventPullRequest) || isWorkflowRunReviewEvent(event)
+}
+
+func isWorkflowRunReviewEvent(event string) bool {
+	return strings.EqualFold(event, workflowEventPullRequestReview) ||
+		strings.EqualFold(event, workflowEventPullRequestReviewComment)
+}
+
 func workflowRunGroupKey(run WorkflowRun) string {
 	workflow := fmt.Sprintf("id:%d", run.WorkflowID)
 	if run.WorkflowID == 0 {
@@ -651,6 +738,7 @@ func cloneWorkflowAttention(attention *WorkflowAttention) *WorkflowAttention {
 	}
 	clone := *attention
 	clone.Runs = append([]WorkflowAttentionRun{}, attention.Runs...)
+	clone.ambiguousRunIDs = append([]int64(nil), attention.ambiguousRunIDs...)
 	return &clone
 }
 
@@ -706,5 +794,64 @@ func resolveTaskPRWorkflowAttention(previous *TaskPR, status *PRStatus, nextHead
 		return incoming
 	}
 	incoming.Stale = false
+	return mergeAmbiguousWorkflowAttention(incoming, previousAttention)
+}
+
+// mergeAmbiguousWorkflowAttention upgrades an ambiguous run with the reason
+// already verified for that run on the same head. Independently matched runs
+// stay current, so clearing or changing a different workflow still takes
+// effect.
+func mergeAmbiguousWorkflowAttention(
+	incoming, previous *WorkflowAttention,
+) *WorkflowAttention {
+	if incoming == nil || len(incoming.ambiguousRunIDs) == 0 {
+		return incoming
+	}
+	previousByRun := make(map[int64]WorkflowAttentionRun, len(previousRuns(previous)))
+	for _, run := range previousRuns(previous) {
+		previousByRun[run.RunID] = run
+	}
+	for index, run := range incoming.Runs {
+		if !workflowAttentionRunAmbiguous(incoming, run.RunID) {
+			continue
+		}
+		if prior, ok := previousByRun[run.RunID]; ok && prior.RunAttempt == run.RunAttempt {
+			incoming.Runs[index].Reason = prior.Reason
+		}
+	}
+	incoming.State = workflowAttentionStateFromRuns(incoming.Runs)
+	incoming.ambiguousRunIDs = nil
+	sort.SliceStable(incoming.Runs, func(i, j int) bool {
+		return workflowAttentionRunLess(incoming.Runs[i], incoming.Runs[j])
+	})
 	return incoming
+}
+
+func previousRuns(attention *WorkflowAttention) []WorkflowAttentionRun {
+	if attention == nil {
+		return nil
+	}
+	return attention.Runs
+}
+
+func workflowAttentionRunAmbiguous(attention *WorkflowAttention, runID int64) bool {
+	for _, candidate := range attention.ambiguousRunIDs {
+		if candidate == runID {
+			return true
+		}
+	}
+	return false
+}
+
+func workflowAttentionStateFromRuns(runs []WorkflowAttentionRun) WorkflowAttentionState {
+	state := WorkflowAttentionNone
+	for _, run := range runs {
+		if run.Reason == workflowAttentionActionRequiredReason {
+			return WorkflowAttentionActionRequired
+		}
+		if run.Reason == workflowAttentionApprovalRequiredReason {
+			state = WorkflowAttentionApprovalRequired
+		}
+	}
+	return state
 }

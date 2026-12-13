@@ -95,6 +95,7 @@ export function buildDialogFormBodyProps(
     isEditMode: setup.isEditMode,
     autoTitle: setup.autoTitle,
     isTaskStarted: setup.isTaskStarted,
+    editCanonicalReady: setup.isEditMode ? setup.editCanonicalReady : undefined,
     onTaskNameChange: handlers.handleTaskNameChange,
     onRowRepositoryChange: handlers.handleRowRepositoryChange,
     onRowBranchChange: handlers.handleRowBranchChange,
@@ -240,5 +241,6 @@ export function buildDialogFooterProps(
       setup.executorOwnershipBlockedReason ??
       (computed.executorSourcePolicy?.incompatible ? computed.sourcePolicyReason : null),
     editDependenciesReady: setup.isEditMode ? setup.editDependencies.ready : undefined,
+    editCanonicalReady: setup.isEditMode ? setup.editCanonicalReady : undefined,
   };
 }

@@ -23,6 +23,7 @@ import {
 } from "./use-processed-messages";
 
 const PROVISIONAL_ERROR_MESSAGE = "peer disconnected before response";
+const COPILOT_WARNING_ID = "copilot-warning";
 const ERROR_OCCURRED_AT = "2026-06-14T10:05:00Z";
 
 function makeMessage(
@@ -158,6 +159,66 @@ it("places a local status row between turns without including it in persisted me
   ).toEqual(["reply", "settings", "prompt"]);
   expect(result.current.allMessages.map((message) => message.id)).toEqual(["reply", "prompt"]);
   expect(result.current.agentMessageCount).toBe(1);
+});
+
+it("keeps a local status row between same-turn activity on both sides", () => {
+  const firstTool = {
+    ...makeMessage("tool-1", "tool_read"),
+    turn_id: "turn-1",
+    created_at: "2026-11-21T10:00:00Z",
+  };
+  const warning = {
+    ...makeMessage(COPILOT_WARNING_ID, "status"),
+    metadata: { kind: "copilot_managed_plugins_warning" },
+    created_at: "2026-11-21T10:02:00Z",
+  };
+  const secondTool = {
+    ...makeMessage("tool-2", "tool_read"),
+    turn_id: "turn-1",
+    created_at: "2026-11-21T10:04:00Z",
+  };
+  const { result } = renderHook(() =>
+    useProcessedMessages([firstTool, secondTool], "t1", "s1", null, {
+      localStatusMessages: [warning],
+    }),
+  );
+
+  const renderedIds = result.current.groupedItems.flatMap((item) => {
+    if (item.type === "message") return [item.message.id];
+    if (item.type === "turn_group") return item.messages.map((message) => message.id);
+    return [];
+  });
+  expect(renderedIds).toEqual(["tool-1", "copilot-warning", "tool-2"]);
+  expect(result.current.allMessages.map((message) => message.id)).toEqual(["tool-1", "tool-2"]);
+});
+
+it("keeps preparation progress after the task-description anchor when the warning is earlier", () => {
+  const tool = {
+    ...makeMessage("tool-1", "tool_read"),
+    turn_id: "turn-1",
+    created_at: "2026-11-21T10:04:00Z",
+  };
+  const warning = {
+    ...makeMessage(COPILOT_WARNING_ID, "status"),
+    metadata: { kind: "copilot_managed_plugins_warning" },
+    created_at: "2026-11-21T10:02:00Z",
+  };
+  const { result } = renderHook(() =>
+    useProcessedMessages([tool], "t1", "s1", "Initial task description", {
+      historyInitialized: true,
+      hasOlderMessages: false,
+      localStatusMessages: [warning],
+    }),
+  );
+
+  const types = result.current.groupedItems.map((item) => item.type);
+  const prepareIndex = types.indexOf("prepare_progress");
+  const warningIndex = result.current.groupedItems.findIndex(
+    (item) => item.type === "message" && item.message.id === COPILOT_WARNING_ID,
+  );
+  const taskDescriptionIndex = types.indexOf("message");
+  expect(taskDescriptionIndex).toBeLessThan(prepareIndex);
+  expect(prepareIndex).toBeLessThan(warningIndex);
 });
 
 describe("isSetupScriptMessage", () => {

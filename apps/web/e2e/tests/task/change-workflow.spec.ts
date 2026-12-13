@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import { waitForFiniteAnimations } from "../../helpers/pr-capture";
 import { waitForHttp, watchWs } from "../../helpers/causal-waits";
@@ -11,6 +12,32 @@ import {
   waitForWorkflowMoveLifecycle,
   waitForWorkflowStep,
 } from "./task-workflow-agent-overrides-helpers";
+
+async function isolateSelectorGeometryFromReleaseNotices(page: Page) {
+  // A release notice adds height to the modal while it is visible.
+  await page.routeWebSocket(/\/ws$/, (browser) => {
+    const server = browser.connectToServer();
+    server.onMessage((message) => {
+      if (typeof message !== "string") {
+        browser.send(message);
+        return;
+      }
+      const frames = message.split("\n").filter((frame) => !isKandevReleaseNotice(frame));
+      if (frames.length > 0) browser.send(frames.join("\n"));
+    });
+  });
+}
+
+function isKandevReleaseNotice(frame: string): boolean {
+  try {
+    const { action, payload } = JSON.parse(frame);
+    return (
+      action === "system.update_available" && !payload?.agent_name && !payload?.notification_kind
+    );
+  } catch {
+    return false;
+  }
+}
 
 test.describe("Change workflow", () => {
   // @covers AC-TASKS-CHANGE-WORKFLOW-001.9
@@ -381,6 +408,7 @@ test.describe("Change workflow", () => {
       });
       await testPage.addInitScript((value) => localStorage.setItem("theme", value), theme);
       await testPage.setViewportSize({ width: 1440, height: 1000 });
+      await isolateSelectorGeometryFromReleaseNotices(testPage);
 
       const kanban = new KanbanPage(testPage);
       await kanban.goto(seedData.workflowId);

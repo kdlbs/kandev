@@ -26,7 +26,19 @@ type workspaceEnvironmentRepository interface {
 }
 
 type workspaceScopedTaskReparenter interface {
-	ReparentDirectChildrenInWorkspace(ctx context.Context, oldParentID, newParentID, workspaceID string) error
+	ReparentDirectChildrenInWorkspaceReturningIDs(
+		ctx context.Context,
+		oldParentID, newParentID, workspaceID string,
+		childIDs []string,
+	) ([]string, error)
+}
+
+type expectedWorkspaceTaskReparenter interface {
+	ReparentDirectChildrenInWorkspaceReturningIDsWithExpectedRoot(
+		ctx context.Context,
+		rootID, newParentID, expectedWorkspaceID string,
+		childIDs []string,
+	) ([]string, error)
 }
 
 type structuralChildLister interface {
@@ -36,10 +48,15 @@ type taskDependencySnapshotter interface {
 	ListTaskBlockers(context.Context, string) ([]*orchmodels.TaskBlocker, error)
 	ListTasksBlockedBy(context.Context, string) ([]string, error)
 }
-type taskParentCompensationRestorer interface {
-	RestoreTaskParentIfUnchanged(
-		context.Context, string, string, string, string,
-	) error
+type taskNoCascadeChildCompensationRestorer interface {
+	RestoreNoCascadeChildIfUnchanged(context.Context, *models.Task, *models.Task, bool) error
+}
+
+type noCascadeChildState struct {
+	snapshot            *models.Task
+	expected            *models.Task
+	workspaceNormalized bool
+	parentReparented    bool
 }
 
 type taskDependencySnapshot struct {
@@ -249,7 +266,21 @@ func cascadePostCommitError(out *CascadeOutcome, err error) error {
 //     archived, stamping the cascade ID on the released row.
 //  6. Evaluate cleanup once per affected group.
 func (s *HandoffService) ArchiveTaskTree(ctx context.Context, rootID string, cascade bool) (*CascadeOutcome, error) {
-	return s.archiveTaskTree(ctx, rootID, cascade, nil)
+	return s.archiveTaskTree(ctx, rootID, cascade, nil, nil)
+}
+
+// ArchiveTaskTreeForExternalManagement admits each resolved target at its
+// current workspace and fences each final archive write to that workspace.
+func (s *HandoffService) ArchiveTaskTreeForExternalManagement(
+	ctx context.Context,
+	rootID string,
+	cascade bool,
+	authorize ExternalTaskLifecycleAuthorizer,
+) (*CascadeOutcome, error) {
+	if authorize == nil {
+		return nil, ErrExternalTaskLifecycleAdmissionRequired
+	}
+	return s.archiveTaskTree(ctx, rootID, cascade, nil, authorize)
 }
 
 // ArchiveAutoTask archives a candidate only if the task row and its current
@@ -258,7 +289,7 @@ func (s *HandoffService) ArchiveAutoTask(ctx context.Context, candidate *models.
 	if candidate == nil {
 		return nil, errors.New("auto-archive candidate is required")
 	}
-	return s.archiveTaskTree(ctx, candidate.ID, false, candidate)
+	return s.archiveTaskTree(ctx, candidate.ID, false, candidate, nil)
 }
 
 func (s *HandoffService) validateArchiveRoot(ctx context.Context, rootID string) error {
@@ -277,6 +308,7 @@ func (s *HandoffService) archiveTaskTree(
 	rootID string,
 	cascade bool,
 	autoArchiveCandidate *models.Task,
+	authorize ExternalTaskLifecycleAuthorizer,
 ) (*CascadeOutcome, error) {
 	archiveDeadline := archivecascade.ArchiveDeadline(ctx)
 	archiveCtx, cancelArchive := context.WithDeadline(ctx, archiveDeadline)
@@ -300,6 +332,10 @@ func (s *HandoffService) archiveTaskTree(
 	}
 	defer unlockCascade()
 	cascadeID, all, err := s.resolveArchiveCascade(archiveCtx, rootID, cascade)
+	if err != nil {
+		return nil, err
+	}
+	expectedWorkspaces, err := s.authorizeExternalLifecycleTargets(archiveCtx, all, authorize)
 	if err != nil {
 		return nil, err
 	}
@@ -344,7 +380,7 @@ func (s *HandoffService) archiveTaskTree(
 	}()
 	cleanupErrors, mutationErr := s.applyArchiveTaskMutations(
 		postArchiveCtx, archiveDeadline, all, cascadeID, autoArchiveCandidate,
-		cleanupOps, out, vacatedStepIDs,
+		cleanupOps, out, vacatedStepIDs, expectedWorkspaces,
 	)
 	if mutationErr != nil {
 		return out, mutationErr
@@ -404,11 +440,12 @@ func (s *HandoffService) applyArchiveTaskMutations(
 	cleanupOps map[string]string,
 	out *CascadeOutcome,
 	vacatedStepIDs map[string]struct{},
+	expectedWorkspaces map[string]string,
 ) ([]error, error) {
 	var cleanupErrors []error
 	for i := len(all) - 1; i >= 0; i-- {
 		vacatedStepID, ok, err := s.archiveTaskWithVacatedStep(
-			ctx, all[i], cascadeID, autoArchiveCandidate,
+			ctx, all[i], cascadeID, autoArchiveCandidate, expectedWorkspaces,
 		)
 		if err != nil {
 			cancelErr := s.cancelCascadeResourceCleanupRange(ctx, all[:i+1], cleanupOps)
@@ -546,7 +583,7 @@ func (s *HandoffService) DeleteTaskTree(ctx context.Context, rootID string, casc
 func (s *HandoffService) DeleteTaskTreeWithReason(
 	ctx context.Context, rootID string, cascade bool, reason string,
 ) (*CascadeOutcome, error) {
-	return s.deleteTaskTreeWithReasonAndOptions(ctx, rootID, cascade, reason, DeleteTaskOptions{})
+	return s.deleteTaskTreeWithReasonAndOptions(ctx, rootID, cascade, reason, DeleteTaskOptions{}, nil)
 }
 
 // DeleteTaskTreeWithOptions deletes a task tree after all owned worktrees have
@@ -555,11 +592,28 @@ func (s *HandoffService) DeleteTaskTreeWithReason(
 func (s *HandoffService) DeleteTaskTreeWithOptions(
 	ctx context.Context, rootID string, cascade bool, options DeleteTaskOptions,
 ) (*CascadeOutcome, error) {
-	return s.deleteTaskTreeWithReasonAndOptions(ctx, rootID, cascade, "", options)
+	return s.deleteTaskTreeWithReasonAndOptions(ctx, rootID, cascade, "", options, nil)
+}
+
+// DeleteTaskTreeWithOptionsForExternalManagement admits every row the delete
+// or non-cascade reparent can affect before preparing cleanup and fences each
+// destructive task-row write to its admitted workspace.
+func (s *HandoffService) DeleteTaskTreeWithOptionsForExternalManagement(
+	ctx context.Context,
+	rootID string,
+	cascade bool,
+	options DeleteTaskOptions,
+	authorize ExternalTaskLifecycleAuthorizer,
+) (*CascadeOutcome, error) {
+	if authorize == nil {
+		return nil, ErrExternalTaskLifecycleAdmissionRequired
+	}
+	return s.deleteTaskTreeWithReasonAndOptions(ctx, rootID, cascade, "", options, authorize)
 }
 
 func (s *HandoffService) deleteTaskTreeWithReasonAndOptions(
 	ctx context.Context, rootID string, cascade bool, reason string, options DeleteTaskOptions,
+	authorize ExternalTaskLifecycleAuthorizer,
 ) (*CascadeOutcome, error) {
 	if err := options.validate(); err != nil {
 		return nil, err
@@ -587,8 +641,26 @@ func (s *HandoffService) deleteTaskTreeWithReasonAndOptions(
 	if err != nil {
 		return nil, err
 	}
+	targetIDs, err := s.externalDeleteTargetIDs(deleteCtx, rootID, all, cascade, authorize)
+	if err != nil {
+		return nil, err
+	}
+	expectedWorkspaces, err := s.authorizeExternalLifecycleTargets(deleteCtx, targetIDs, authorize)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.refuseOfficeAgentChatDeletion(deleteCtx, all); err != nil {
+		return nil, err
+	}
 	if err := s.validateDeleteCascadeAdmission(deleteCtx, all, options); err != nil {
 		return nil, err
+	}
+	if authorize != nil {
+		if err := s.revalidateExternalDeleteTargets(
+			deleteCtx, rootID, cascade, targetIDs, expectedWorkspaces, authorize,
+		); err != nil {
+			return nil, err
+		}
 	}
 
 	transferCompensationCtx, cancelTransferCompensation :=
@@ -609,14 +681,16 @@ func (s *HandoffService) deleteTaskTreeWithReasonAndOptions(
 		rollbackErr := s.rollbackWorkspaceEnvironmentOwnershipAfterFailure(deleteCompensationCtx, ownershipTransfers, nil)
 		return out, errors.Join(err, cancelErr, rollbackErr)
 	}
-	var noCascadeSnapshots []*models.Task
+	var noCascadeChanges []*noCascadeChildState
 	if !cascade {
-		noCascadeSnapshots, err = s.reparentNoCascadeChildren(postDeleteCtx, rootID)
+		noCascadeChanges, err = s.reparentNoCascadeChildren(postDeleteCtx, rootID, expectedWorkspaces)
 		if err != nil {
 			cancelErr := s.cancelCascadeResourceCleanupRange(deleteCompensationCtx, all, cleanupOps)
-			rollbackErr := s.rollbackWorkspaceEnvironmentOwnershipAfterFailure(
+			// The rollback helper returns err itself (joined with any rollback
+			// failure), so it replaces err rather than being joined to it.
+			err = s.rollbackWorkspaceEnvironmentOwnershipAfterFailure(
 				deleteCompensationCtx, ownershipTransfers, err)
-			return out, errors.Join(err, rollbackErr, cancelErr)
+			return out, errors.Join(err, cancelErr)
 		}
 	}
 	// Release memberships BEFORE deleting the task rows so the
@@ -626,11 +700,11 @@ func (s *HandoffService) deleteTaskTreeWithReasonAndOptions(
 	groupIDs, err := s.releaseMembershipsForCascade(postDeleteCtx, all, orchmodels.WorkspaceReleaseReasonDeleted, cascadeID)
 	if err != nil {
 		cancelErr := s.cancelCascadeResourceCleanupRange(deleteCompensationCtx, all, cleanupOps)
-		rollbackErr := s.rollbackWorkspaceEnvironmentOwnershipAfterFailure(
+		err = s.rollbackWorkspaceEnvironmentOwnershipAfterFailure(
 			deleteCompensationCtx, ownershipTransfers, err)
 		restoreErr := s.restoreReleasedMemberships(deleteCompensationCtx, all, cascadeID, nil)
-		childRestoreErr := s.restoreNoCascadeChildren(deleteCompensationCtx, noCascadeSnapshots)
-		return out, errors.Join(err, rollbackErr, cancelErr, restoreErr, childRestoreErr)
+		childRestoreErr := s.restoreNoCascadeChildren(deleteCompensationCtx, noCascadeChanges)
+		return out, errors.Join(err, cancelErr, restoreErr, childRestoreErr)
 	}
 	out.ReleasedGroupIDs = groupIDs
 
@@ -644,17 +718,31 @@ func (s *HandoffService) deleteTaskTreeWithReasonAndOptions(
 	}()
 	cleanupErrors, err := s.deleteTaskTreeRows(
 		postDeleteCtx, deleteCompensationCtx, deleteDeadline, all, cleanupOps,
-		out, ownershipTransfers, vacatedStepIDs, reason,
+		out, ownershipTransfers, vacatedStepIDs, reason, expectedWorkspaces,
 	)
 	if err != nil {
 		return out, errors.Join(err, s.compensateDeleteFailure(
-			deleteCompensationCtx, all, cascadeID, out.ArchivedTaskIDs, noCascadeSnapshots,
+			deleteCompensationCtx, all, cascadeID, out.ArchivedTaskIDs, noCascadeChanges,
 		))
 	}
 
 	cleanupErrors = append(cleanupErrors, s.evaluateWorkspaceGroups(postDeleteCtx, groupIDs)...)
 	return out, cascadePostCommitError(out, errors.Join(cleanupErrors...))
 }
+
+func (s *HandoffService) refuseOfficeAgentChatDeletion(ctx context.Context, taskIDs []string) error {
+	tasks, err := s.tasks.GetTasksByIDs(ctx, taskIDs)
+	if err != nil {
+		return err
+	}
+	for _, task := range tasks {
+		if task != nil && task.Origin == models.TaskOriginOfficeAgentChat {
+			return ErrForbidden
+		}
+	}
+	return nil
+}
+
 func (s *HandoffService) prepareDeleteCascade(
 	deleteCtx, compensationCtx context.Context,
 	deadline time.Time,
@@ -710,11 +798,11 @@ func (s *HandoffService) compensateDeleteFailure(
 	taskIDs []string,
 	cascadeID string,
 	deletedTaskIDs []string,
-	noCascadeSnapshots []*models.Task,
+	noCascadeChanges []*noCascadeChildState,
 ) error {
 	restoreErr := s.restoreReleasedMemberships(ctx, taskIDs, cascadeID, deletedTaskIDs)
 	if len(deletedTaskIDs) == 0 {
-		restoreErr = errors.Join(restoreErr, s.restoreNoCascadeChildren(ctx, noCascadeSnapshots))
+		restoreErr = errors.Join(restoreErr, s.restoreNoCascadeChildren(ctx, noCascadeChanges))
 	}
 	return restoreErr
 }
@@ -728,6 +816,7 @@ func (s *HandoffService) deleteTaskTreeRows(
 	ownershipTransfers []workspaceEnvironmentOwnershipTransfer,
 	vacatedStepIDs map[string]struct{},
 	reason string,
+	expectedWorkspaces map[string]string,
 ) ([]error, error) {
 	var cleanupErrors []error
 	for i := len(all) - 1; i >= 0; i-- {
@@ -735,10 +824,10 @@ func (s *HandoffService) deleteTaskTreeRows(
 		// carries workflow_id / workspace_id. A reload failure is fatal:
 		// deleting without the snapshot would silently lose the lifecycle event.
 		var snapshot *models.Task
-		if s.eventPublisher != nil {
+		if s.eventPublisher != nil || expectedWorkspaces != nil {
 			var snapshotErr error
 			snapshot, snapshotErr = s.tasks.GetTask(postDeleteCtx, all[i])
-			if snapshotErr != nil || snapshot == nil {
+			if snapshotErr != nil || snapshot == nil || requireExternalLifecycleWorkspace(expectedWorkspaces, snapshot) != nil {
 				cancelErr := s.cancelCascadeResourceCleanupRange(deleteCompensationCtx, all[:i+1], cleanupOps)
 				if len(out.ArchivedTaskIDs) == 0 {
 					snapshotErr = s.rollbackWorkspaceEnvironmentOwnershipAfterFailure(
@@ -767,7 +856,9 @@ func (s *HandoffService) deleteTaskTreeRows(
 		// Tear down runtime resources BEFORE the DB delete so the env / worktree
 		// rows are still queryable for the gather step. The actual destroy work
 		// runs async after this returns. Delete cascade removes the env row.
-		vacatedStepID, err := s.deleteTaskWithVacatedStep(postDeleteCtx, all[i])
+		vacatedStepID, err := s.deleteTaskWithVacatedStep(
+			postDeleteCtx, all[i], expectedWorkspaces[all[i]],
+		)
 		if err != nil {
 			restoreErr := s.restoreTaskDependencyEdgesLocked(deleteCompensationCtx, dependencySnapshot)
 			dependencyUnlock()
@@ -839,6 +930,7 @@ func (s *HandoffService) archiveTaskWithVacatedStep(
 	taskID string,
 	cascadeID string,
 	autoArchiveCandidate *models.Task,
+	expectedWorkspaces map[string]string,
 ) (string, bool, error) {
 	if autoArchiveCandidate != nil {
 		repo, ok := s.tasks.(autoArchiveTaskRepository)
@@ -852,6 +944,15 @@ func (s *HandoffService) archiveTaskWithVacatedStep(
 			return "", changed, err
 		}
 		return autoArchiveCandidate.WorkflowStepID, true, nil
+	}
+	if expectedWorkspaceID := expectedWorkspaces[taskID]; expectedWorkspaceID != "" {
+		repo, ok := s.tasks.(workspaceCascadeArchiveTaskRepository)
+		if !ok {
+			return "", false, errors.New("task repo cannot fence external archive workspace")
+		}
+		return repo.ArchiveTaskIfActiveWithVacatedStepInWorkspace(
+			ctx, taskID, cascadeID, expectedWorkspaceID,
+		)
 	}
 	repo, ok := s.tasks.(cascadeArchiveTaskRepository)
 	if !ok {
@@ -915,7 +1016,18 @@ func (s *HandoffService) restoreTaskDependencyEdgesLocked(
 	return errors.Join(errs...)
 }
 
-func (s *HandoffService) deleteTaskWithVacatedStep(ctx context.Context, taskID string) (string, error) {
+func (s *HandoffService) deleteTaskWithVacatedStep(
+	ctx context.Context,
+	taskID string,
+	expectedWorkspaceID string,
+) (string, error) {
+	if expectedWorkspaceID != "" {
+		repo, ok := s.tasks.(workspaceCascadeDeleteTaskRepository)
+		if !ok {
+			return "", errors.New("task repo cannot fence external delete workspace")
+		}
+		return repo.DeleteTaskWithVacatedStepInWorkspace(ctx, taskID, expectedWorkspaceID)
+	}
 	repo, ok := s.tasks.(cascadeDeleteTaskRepository)
 	if !ok {
 		return "", errors.New("task repo cannot capture delete vacancy atomically")
@@ -1395,6 +1507,27 @@ func (s *HandoffService) finalizeActiveSessions(
 // Manual archives and members of earlier cascades remain archived.
 // The cascade ID scope prevents resurrection of unrelated archive rows.
 func (s *HandoffService) UnarchiveTaskTree(ctx context.Context, rootID string) (*CascadeOutcome, error) {
+	return s.unarchiveTaskTree(ctx, rootID, nil)
+}
+
+// UnarchiveTaskTreeForExternalManagement admits the root and every archived
+// cascade member before cleanup cancellation, then fences each restore write.
+func (s *HandoffService) UnarchiveTaskTreeForExternalManagement(
+	ctx context.Context,
+	rootID string,
+	authorize ExternalTaskLifecycleAuthorizer,
+) (*CascadeOutcome, error) {
+	if authorize == nil {
+		return nil, ErrExternalTaskLifecycleAdmissionRequired
+	}
+	return s.unarchiveTaskTree(ctx, rootID, authorize)
+}
+
+func (s *HandoffService) unarchiveTaskTree(
+	ctx context.Context,
+	rootID string,
+	authorize ExternalTaskLifecycleAuthorizer,
+) (*CascadeOutcome, error) {
 	deadline := archivecascade.ArchiveDeadline(ctx)
 	unarchiveCtx, cancelUnarchive := context.WithDeadline(ctx, deadline)
 	defer cancelUnarchive()
@@ -1419,138 +1552,52 @@ func (s *HandoffService) UnarchiveTaskTree(ctx context.Context, rootID string) (
 	operationCtx, cancelOperation := archivecascade.ContinuationContextUntil(ctx, deadline)
 	defer cancelOperation()
 	if root.ArchivedByCascadeID == "" {
-		return s.unarchiveManualRoot(operationCtx, root)
+		expectedWorkspaces, err := s.authorizeExternalLifecycleTargets(
+			operationCtx, []string{rootID}, authorize,
+		)
+		if err != nil {
+			return nil, err
+		}
+		return s.unarchiveManualRoot(operationCtx, root, expectedWorkspaces[rootID])
 	}
-	cascadeID := root.ArchivedByCascadeID
+	return s.unarchiveCascadeTree(ctx, operationCtx, rootID, root.ArchivedByCascadeID, authorize)
+}
+
+func (s *HandoffService) unarchiveCascadeTree(
+	recoveryCtx context.Context,
+	operationCtx context.Context,
+	rootID, cascadeID string,
+	authorize ExternalTaskLifecycleAuthorizer,
+) (*CascadeOutcome, error) {
 	out := &CascadeOutcome{CascadeID: cascadeID}
-	// The descendant walk filters archived rows by this cascade ID, so
-	// manually archived descendants remain untouched during restoration.
 	all, err := s.collectArchivedTreeByCascade(operationCtx, rootID, cascadeID)
 	if err != nil {
 		return nil, err
 	}
-	// Fence every cleanup before restoring any task. A later cancellation
-	// failure must not leave a partially restored tree that cannot be retried
-	// from its archived root.
-	cancelledCleanupOperations := make([]string, 0, len(all))
-	cancelledCleanupOperationSet := make(map[string]struct{}, len(all))
-	rememberCancelledCleanupOperations := func(operationIDs []string) {
-		for _, operationID := range operationIDs {
-			if operationID == "" {
-				continue
-			}
-			if _, found := cancelledCleanupOperationSet[operationID]; found {
-				continue
-			}
-			cancelledCleanupOperationSet[operationID] = struct{}{}
-			cancelledCleanupOperations = append(cancelledCleanupOperations, operationID)
-		}
+	expectedWorkspaces, err := s.authorizeExternalLifecycleTargets(operationCtx, all, authorize)
+	if err != nil {
+		return nil, err
+	}
+	cancelledCleanupOperations, err := s.cancelCascadeArchiveCleanup(
+		operationCtx, recoveryCtx, all, cascadeID,
+	)
+	if err != nil {
+		return out, err
 	}
 	restoreCancelledCleanup := func() error {
-		return s.restoreCancelledCleanupOperations(ctx, cancelledCleanupOperations)
+		return s.restoreCancelledCleanupOperations(recoveryCtx, cancelledCleanupOperations)
 	}
-	var restorationErrors []error
-	for _, id := range all {
-		operationID := string(models.TaskResourceCleanupTriggerCascadeArchive) + ":" + cascadeID + ":" + id
-		cancelled, cancelErr := s.cancelArchiveResourceCleanup(operationCtx, id, operationID)
-		rememberCancelledCleanupOperations(cancelled)
-		if cancelErr != nil {
-			return out, errors.Join(fmt.Errorf("cancel archive cleanup %s: %w", id, cancelErr), restoreCancelledCleanup())
-		}
-	}
-	// Unarchive deep→shallow so a partial failure leaves the root archived
-	// with its cascade ID, allowing a retry to discover remaining members.
-	var mutationErr error
-	for i := len(all) - 1; i >= 0; i-- {
-		id := all[i]
-		ok, err := s.tasks.UnarchiveTaskByCascade(operationCtx, id, cascadeID)
-		if err != nil {
-			if errors.Is(err, taskrepo.ErrArchiveCleanupInProgress) {
-				err = fmt.Errorf("%w: %w", ErrCleanupCancellationRace, err)
-			}
-			mutationErr = fmt.Errorf("unarchive %s: %w", id, err)
-			break
-		}
-		if ok {
-			out.ArchivedTaskIDs = append(out.ArchivedTaskIDs, id)
-			// Publish per restored task. The WS handler keys off
-			// archived_at=null to put the card back on the kanban.
-			if err := s.publishUpdatedTask(operationCtx, id); err != nil {
-				restorationErrors = append(restorationErrors,
-					fmt.Errorf("publish restored task %s: %w", id, err))
-			}
-			// This task may itself be a parent whose inherit_parent
-			// children were marked orphaned by this same archive; the
-			// marker's "parent_archived" claim is no longer true.
-			s.clearOrphanedInheritParentChildren(operationCtx, id)
-		} else {
-			out.SkippedTaskIDs = append(out.SkippedTaskIDs, id)
-		}
-	}
-	if mutationErr != nil {
-		restorationErrors = append(restorationErrors, mutationErr, restoreCancelledCleanup())
-	}
-	groupRestoreCtx := operationCtx
-	var cancelGroupRestore context.CancelFunc
-	if mutationErr != nil {
-		groupRestoreCtx, cancelGroupRestore = archivecascade.ContinuationContext(context.WithoutCancel(ctx))
-		defer cancelGroupRestore()
-	}
-	// Restore group memberships scoped to the same cascade. Track the
-	// set of affected groups so we can also re-evaluate cleanup state
-	// (cleanup_status=cleaned → active + restored / restorable).
-	membershipRestoreFailed := false
-	groupIDs := map[string]bool{}
-	if s.wsGroups != nil {
-		for _, id := range out.ArchivedTaskIDs {
-			g, err := s.wsGroups.GetWorkspaceGroupForTask(groupRestoreCtx, id)
-			if err != nil {
-				membershipRestoreFailed = true
-				restorationErrors = append(restorationErrors,
-					fmt.Errorf("lookup workspace group for task %s: %w", id, err))
-				continue
-			}
-			restored := false
-			if g == nil {
-				mu := s.workspaceGroupLock.lockFor(id)
-				mu.Lock()
-				err := s.wsGroups.RestoreWorkspaceGroupMemberByCascade(groupRestoreCtx, id, cascadeID)
-				mu.Unlock()
-				if err != nil {
-					membershipRestoreFailed = true
-					restorationErrors = append(restorationErrors,
-						fmt.Errorf("restore membership for task %s: %w", id, err))
-					continue
-				}
-				restored = true
-				g, err = s.wsGroups.GetWorkspaceGroupForTask(groupRestoreCtx, id)
-				if err != nil {
-					membershipRestoreFailed = true
-					restorationErrors = append(restorationErrors,
-						fmt.Errorf("lookup restored workspace group for task %s: %w", id, err))
-					continue
-				}
-				if g == nil {
-					// A task without historical group membership is a
-					// valid no-op for the restore repository.
-					continue
-				}
-			}
-			if !restored {
-				mu := s.workspaceGroupLock.lockFor(g.ID)
-				mu.Lock()
-				err = s.wsGroups.RestoreWorkspaceGroupMemberByCascade(groupRestoreCtx, id, cascadeID)
-				mu.Unlock()
-				if err != nil {
-					membershipRestoreFailed = true
-					restorationErrors = append(restorationErrors,
-						fmt.Errorf("restore membership for task %s: %w", id, err))
-					continue
-				}
-			}
-			groupIDs[g.ID] = true
-		}
-	}
+	out, restorationErrors, mutationErr := s.restoreCascadeArchivedTasks(
+		operationCtx, all, cascadeID, expectedWorkspaces, restoreCancelledCleanup,
+	)
+	groupRestoreCtx, cancelGroupRestore := cascadeRestoreGroupContext(
+		recoveryCtx, operationCtx, mutationErr,
+	)
+	defer cancelGroupRestore()
+	groupIDs, membershipRestoreFailed, membershipErrors := s.restoreCascadeWorkspaceMemberships(
+		groupRestoreCtx, out.ArchivedTaskIDs, cascadeID,
+	)
+	restorationErrors = append(restorationErrors, membershipErrors...)
 	if membershipRestoreFailed {
 		restorationErrors = append(restorationErrors, s.preserveCascadeAfterMembershipFailure(
 			groupRestoreCtx, rootID, cascadeID, out.ArchivedTaskIDs, restoreCancelledCleanup,
@@ -1565,6 +1612,141 @@ func (s *HandoffService) UnarchiveTaskTree(ctx context.Context, rootID string) (
 		restorationErrors = append(restorationErrors, s.restoreCleanedGroups(groupRestoreCtx, ids))
 	}
 	return out, cascadePostCommitError(out, errors.Join(restorationErrors...))
+}
+
+func (s *HandoffService) cancelCascadeArchiveCleanup(
+	ctx context.Context,
+	recoveryCtx context.Context,
+	all []string,
+	cascadeID string,
+) ([]string, error) {
+	operations := make([]string, 0, len(all))
+	seen := make(map[string]struct{}, len(all))
+	for _, id := range all {
+		operationID := string(models.TaskResourceCleanupTriggerCascadeArchive) + ":" + cascadeID + ":" + id
+		cancelled, err := s.cancelArchiveResourceCleanup(ctx, id, operationID)
+		for _, cancelledID := range cancelled {
+			if cancelledID == "" {
+				continue
+			}
+			if _, found := seen[cancelledID]; found {
+				continue
+			}
+			seen[cancelledID] = struct{}{}
+			operations = append(operations, cancelledID)
+		}
+		if err != nil {
+			return operations, errors.Join(
+				fmt.Errorf("cancel archive cleanup %s: %w", id, err),
+				s.restoreCancelledCleanupOperations(recoveryCtx, operations),
+			)
+		}
+	}
+	return operations, nil
+}
+
+func (s *HandoffService) restoreCascadeArchivedTasks(
+	ctx context.Context,
+	all []string,
+	cascadeID string,
+	expectedWorkspaces map[string]string,
+	restoreCleanup func() error,
+) (*CascadeOutcome, []error, error) {
+	out := &CascadeOutcome{CascadeID: cascadeID}
+	var restorationErrors []error
+	var mutationErr error
+	for i := len(all) - 1; i >= 0; i-- {
+		id := all[i]
+		ok, err := s.unarchiveCascadeTask(ctx, id, cascadeID, expectedWorkspaces[id])
+		if err != nil {
+			if errors.Is(err, taskrepo.ErrArchiveCleanupInProgress) {
+				err = fmt.Errorf("%w: %w", ErrCleanupCancellationRace, err)
+			}
+			mutationErr = fmt.Errorf("unarchive %s: %w", id, err)
+			break
+		}
+		if !ok {
+			out.SkippedTaskIDs = append(out.SkippedTaskIDs, id)
+			continue
+		}
+		out.ArchivedTaskIDs = append(out.ArchivedTaskIDs, id)
+		if err := s.publishUpdatedTask(ctx, id); err != nil {
+			restorationErrors = append(restorationErrors,
+				fmt.Errorf("publish restored task %s: %w", id, err))
+		}
+		s.clearOrphanedInheritParentChildren(ctx, id)
+	}
+	if mutationErr != nil {
+		restorationErrors = append(restorationErrors, mutationErr, restoreCleanup())
+	}
+	return out, restorationErrors, mutationErr
+}
+
+func cascadeRestoreGroupContext(
+	recoveryCtx, operationCtx context.Context,
+	mutationErr error,
+) (context.Context, context.CancelFunc) {
+	if mutationErr == nil {
+		return operationCtx, func() {}
+	}
+	return archivecascade.ContinuationContext(context.WithoutCancel(recoveryCtx))
+}
+
+func (s *HandoffService) restoreCascadeWorkspaceMemberships(
+	ctx context.Context,
+	taskIDs []string,
+	cascadeID string,
+) (map[string]bool, bool, []error) {
+	groupIDs := make(map[string]bool)
+	var restorationErrors []error
+	membershipRestoreFailed := false
+	if s.wsGroups == nil {
+		return groupIDs, false, nil
+	}
+	for _, taskID := range taskIDs {
+		group, err := s.restoreCascadeWorkspaceMembership(ctx, taskID, cascadeID)
+		if err != nil {
+			membershipRestoreFailed = true
+			restorationErrors = append(restorationErrors, err)
+			continue
+		}
+		if group != nil {
+			groupIDs[group.ID] = true
+		}
+	}
+	return groupIDs, membershipRestoreFailed, restorationErrors
+}
+
+func (s *HandoffService) restoreCascadeWorkspaceMembership(
+	ctx context.Context,
+	taskID, cascadeID string,
+) (*orchmodels.WorkspaceGroup, error) {
+	group, err := s.wsGroups.GetWorkspaceGroupForTask(ctx, taskID)
+	if err != nil {
+		return nil, fmt.Errorf("lookup workspace group for task %s: %w", taskID, err)
+	}
+	if group == nil {
+		mu := s.workspaceGroupLock.lockFor(taskID)
+		mu.Lock()
+		err := s.wsGroups.RestoreWorkspaceGroupMemberByCascade(ctx, taskID, cascadeID)
+		mu.Unlock()
+		if err != nil {
+			return nil, fmt.Errorf("restore membership for task %s: %w", taskID, err)
+		}
+		group, err = s.wsGroups.GetWorkspaceGroupForTask(ctx, taskID)
+		if err != nil {
+			return nil, fmt.Errorf("lookup restored workspace group for task %s: %w", taskID, err)
+		}
+		return group, nil
+	}
+	mu := s.workspaceGroupLock.lockFor(group.ID)
+	mu.Lock()
+	err = s.wsGroups.RestoreWorkspaceGroupMemberByCascade(ctx, taskID, cascadeID)
+	mu.Unlock()
+	if err != nil {
+		return nil, fmt.Errorf("restore membership for task %s: %w", taskID, err)
+	}
+	return group, nil
 }
 
 func (s *HandoffService) preserveCascadeAfterMembershipFailure(
@@ -1608,7 +1790,11 @@ func (s *HandoffService) preserveCascadeAfterMembershipFailure(
 // cascade infrastructure). Only the root is restored — its descendants
 // were archived independently, so resurrecting them here would reintroduce
 // the resurrection bug the cascade scoping fixed.
-func (s *HandoffService) unarchiveManualRoot(ctx context.Context, root *models.Task) (*CascadeOutcome, error) {
+func (s *HandoffService) unarchiveManualRoot(
+	ctx context.Context,
+	root *models.Task,
+	expectedWorkspaceID string,
+) (*CascadeOutcome, error) {
 	if root.ArchivedAt == nil {
 		return nil, errors.New("task is not archived")
 	}
@@ -1619,7 +1805,7 @@ func (s *HandoffService) unarchiveManualRoot(ctx context.Context, root *models.T
 		return out, errors.Join(fmt.Errorf("cancel archive cleanup %s: %w", root.ID, err),
 			s.restoreCancelledCleanupOperations(ctx, cancelledCleanupOperations))
 	}
-	ok, err := s.tasks.UnarchiveTask(ctx, root.ID)
+	ok, err := s.unarchiveManualTask(ctx, root.ID, expectedWorkspaceID)
 	if err != nil {
 		if errors.Is(err, taskrepo.ErrArchiveCleanupInProgress) {
 			err = fmt.Errorf("%w: %w", ErrCleanupCancellationRace, err)
@@ -1655,6 +1841,34 @@ func (s *HandoffService) unarchiveManualRoot(ctx context.Context, root *models.T
 		}
 	}
 	return out, cascadePostCommitError(out, errors.Join(restorationErrors...))
+}
+
+func (s *HandoffService) unarchiveCascadeTask(
+	ctx context.Context,
+	taskID, cascadeID, expectedWorkspaceID string,
+) (bool, error) {
+	if expectedWorkspaceID == "" {
+		return s.tasks.UnarchiveTaskByCascade(ctx, taskID, cascadeID)
+	}
+	repo, ok := s.tasks.(workspaceCascadeUnarchiveTaskRepository)
+	if !ok {
+		return false, errors.New("task repo cannot fence external cascade restore workspace")
+	}
+	return repo.UnarchiveTaskByCascadeInWorkspace(ctx, taskID, cascadeID, expectedWorkspaceID)
+}
+
+func (s *HandoffService) unarchiveManualTask(
+	ctx context.Context,
+	taskID, expectedWorkspaceID string,
+) (bool, error) {
+	if expectedWorkspaceID == "" {
+		return s.tasks.UnarchiveTask(ctx, taskID)
+	}
+	repo, ok := s.tasks.(workspaceManualUnarchiveTaskRepository)
+	if !ok {
+		return false, errors.New("task repo cannot fence external restore workspace")
+	}
+	return repo.UnarchiveTaskInWorkspace(ctx, taskID, expectedWorkspaceID)
 }
 
 func (s *HandoffService) restoreCancelledCleanupOperations(ctx context.Context, operationIDs []string) error {
@@ -1703,7 +1917,11 @@ func (s *HandoffService) resolveDeleteSet(ctx context.Context, rootID string, ca
 	return []string{rootID}, nil
 }
 
-func (s *HandoffService) reparentNoCascadeChildren(ctx context.Context, rootID string) ([]*models.Task, error) {
+func (s *HandoffService) reparentNoCascadeChildren(
+	ctx context.Context,
+	rootID string,
+	expectedWorkspaces map[string]string,
+) ([]*noCascadeChildState, error) {
 	root, children, err := s.loadNoCascadeChildren(ctx, rootID)
 	if err != nil {
 		return nil, err
@@ -1711,26 +1929,82 @@ func (s *HandoffService) reparentNoCascadeChildren(ctx context.Context, rootID s
 	if err := validateNoCascadeChildWorkspaces(root, children); err != nil {
 		return nil, err
 	}
-	snapshots := snapshotNoCascadeChildren(children)
-	restore := func(operationErr error) ([]*models.Task, error) {
-		return nil, errors.Join(operationErr, s.restoreNoCascadeChildren(ctx, snapshots))
+	if err := requireNoCascadeExpectedWorkspaces(expectedWorkspaces, root, children); err != nil {
+		return nil, err
 	}
-	if err := s.normalizeNoCascadeChildren(ctx, children); err != nil {
+	states := snapshotNoCascadeChildren(children)
+	restore := func(operationErr error) ([]*noCascadeChildState, error) {
+		return nil, errors.Join(operationErr, s.restoreNoCascadeChildren(ctx, states))
+	}
+	if err := s.normalizeNoCascadeChildren(ctx, states, expectedWorkspaces); err != nil {
 		return restore(err)
 	}
-	if err := s.reparentChildrenInWorkspace(ctx, root, rootID); err != nil {
+	reparentedChildIDs, err := s.reparentChildrenInWorkspace(
+		ctx, root, rootID, noCascadeChildIDs(states), expectedWorkspaces[rootID],
+	)
+	if err != nil {
 		return restore(err)
 	}
-	for _, child := range children {
-		if err := s.publishUpdatedTask(ctx, child.ID); err != nil {
+	if err := s.applyNoCascadeReparentResults(ctx, rootID, states, reparentedChildIDs); err != nil {
+		return restore(err)
+	}
+	if err := s.verifyNoCascadeChildrenDetached(ctx, rootID); err != nil {
+		return restore(err)
+	}
+	for _, state := range states {
+		if err := s.publishDetachedTask(ctx, state.snapshot.ID); err != nil {
 			return restore(err)
 		}
 	}
-	return snapshots, nil
+	return states, nil
 }
 
-func snapshotNoCascadeChildren(children []*models.Task) []*models.Task {
-	snapshots := make([]*models.Task, 0, len(children))
+func noCascadeChildIDs(states []*noCascadeChildState) []string {
+	childIDs := make([]string, 0, len(states))
+	for _, state := range states {
+		childIDs = append(childIDs, state.snapshot.ID)
+	}
+	return childIDs
+}
+
+func (s *HandoffService) applyNoCascadeReparentResults(
+	ctx context.Context,
+	rootID string,
+	states []*noCascadeChildState,
+	reparentedChildIDs map[string]struct{},
+) error {
+	for _, state := range states {
+		if _, ok := reparentedChildIDs[state.snapshot.ID]; ok {
+			state.expected.ParentID = ""
+			state.parentReparented = true
+		}
+		current, err := s.tasks.GetTask(ctx, state.snapshot.ID)
+		if err != nil {
+			return fmt.Errorf("reload child task %s after reparent: %w", state.snapshot.ID, err)
+		}
+		if current == nil {
+			return fmt.Errorf("child task %s disappeared after reparent", state.snapshot.ID)
+		}
+		if current.ParentID == rootID {
+			return fmt.Errorf("child task %s remains attached after reparent", state.snapshot.ID)
+		}
+	}
+	return nil
+}
+
+func (s *HandoffService) verifyNoCascadeChildrenDetached(ctx context.Context, rootID string) error {
+	_, remainingChildren, err := s.loadNoCascadeChildren(ctx, rootID)
+	if err != nil {
+		return fmt.Errorf("check direct children after reparent for %s: %w", rootID, err)
+	}
+	if len(remainingChildren) > 0 {
+		return fmt.Errorf("task %s still has direct children after reparent", rootID)
+	}
+	return nil
+}
+
+func snapshotNoCascadeChildren(children []*models.Task) []*noCascadeChildState {
+	states := make([]*noCascadeChildState, 0, len(children))
 	for _, child := range children {
 		if child == nil {
 			continue
@@ -1740,47 +2014,49 @@ func snapshotNoCascadeChildren(children []*models.Task) []*models.Task {
 		if workspace, ok := snapshot.Metadata["workspace"].(map[string]interface{}); ok {
 			snapshot.Metadata["workspace"] = cloneTaskMetadata(workspace)
 		}
-		snapshots = append(snapshots, &snapshot)
+		expected := snapshot
+		expected.Metadata = cloneTaskMetadata(snapshot.Metadata)
+		if workspace, ok := expected.Metadata["workspace"].(map[string]interface{}); ok {
+			expected.Metadata["workspace"] = cloneTaskMetadata(workspace)
+		}
+		states = append(states, &noCascadeChildState{snapshot: &snapshot, expected: &expected})
 	}
-	return snapshots
+	return states
 }
 
-func (s *HandoffService) restoreNoCascadeChildren(ctx context.Context, snapshots []*models.Task) error {
+func (s *HandoffService) restoreNoCascadeChildren(ctx context.Context, states []*noCascadeChildState) error {
 	var errs []error
-	for _, snapshot := range snapshots {
-		if snapshot == nil {
+	for _, state := range states {
+		if state == nil || state.snapshot == nil {
 			continue
 		}
-		if err := s.restoreNoCascadeChild(ctx, snapshot); err != nil {
+		if err := s.restoreNoCascadeChild(ctx, state); err != nil {
 			errs = append(errs, err)
 		}
 	}
 	return errors.Join(errs...)
 }
 
-func (s *HandoffService) restoreNoCascadeChild(ctx context.Context, snapshot *models.Task) error {
-	restorer, ok := s.tasks.(taskParentCompensationRestorer)
+func (s *HandoffService) restoreNoCascadeChild(ctx context.Context, state *noCascadeChildState) error {
+	if !state.workspaceNormalized && !state.parentReparented {
+		return nil
+	}
+	snapshot := state.snapshot
+	restorer, ok := s.tasks.(taskNoCascadeChildCompensationRestorer)
 	if !ok {
-		return fmt.Errorf("task repo cannot restore child %s conditionally", snapshot.ID)
+		return wrapTaskDeleteCompensationError(
+			fmt.Errorf("task repo cannot restore child %s conditionally", snapshot.ID),
+		)
 	}
-	current, err := s.tasks.GetTask(ctx, snapshot.ID)
-	if err != nil {
-		return fmt.Errorf("load child task %s for compensation: %w", snapshot.ID, err)
-	}
-	if current == nil {
-		return fmt.Errorf("child task %s disappeared during compensation", snapshot.ID)
-	}
-	if current.ParentID != "" && current.ParentID != snapshot.ParentID {
-		return fmt.Errorf("child task %s changed parent during compensation", snapshot.ID)
-	}
-	if err := restorer.RestoreTaskParentIfUnchanged(
-		ctx, snapshot.ID, current.ParentID, snapshot.ParentID,
-		taskWorkspaceMode(snapshot.Metadata),
+	if err := restorer.RestoreNoCascadeChildIfUnchanged(
+		ctx, state.expected, snapshot, state.workspaceNormalized,
 	); err != nil {
-		return fmt.Errorf("restore child task %s: %w", snapshot.ID, err)
+		return wrapTaskDeleteCompensationError(fmt.Errorf("restore child task %s: %w", snapshot.ID, err))
 	}
-	if err := s.publishUpdatedTask(ctx, snapshot.ID); err != nil {
-		return fmt.Errorf("publish restored child %s: %w", snapshot.ID, err)
+	if err := s.publishDetachedTask(ctx, snapshot.ID); err != nil {
+		return wrapTaskDeleteCompensationError(
+			fmt.Errorf("publish restored child %s: %w", snapshot.ID, err),
+		)
 	}
 	return nil
 }
@@ -1825,9 +2101,11 @@ func validateNoCascadeChildWorkspaces(root *models.Task, children []*models.Task
 
 func (s *HandoffService) normalizeNoCascadeChildren(
 	ctx context.Context,
-	children []*models.Task,
+	states []*noCascadeChildState,
+	expectedWorkspaces map[string]string,
 ) error {
-	for _, child := range children {
+	for _, state := range states {
+		child := state.snapshot
 		if taskWorkspaceMode(child.Metadata) != workspaceModeInheritParent {
 			continue
 		}
@@ -1835,9 +2113,10 @@ func (s *HandoffService) normalizeNoCascadeChildren(
 		if workspace == nil {
 			continue
 		}
+		// Archived inherited children must also be normalized before promotion.
 		guard := models.ObservedWorkspaceGuard(workspace)
 		guard.RequireParentID = child.ParentID
-		guard.RequireTaskNotArchived = true
+		guard.RequireWorkspaceID = expectedWorkspaces[child.ID]
 		updatedWorkspace := cloneTaskMetadata(workspace)
 		updatedWorkspace["mode"] = workspaceModeSharedGroup
 		clearOrphanedWorkspaceMetadata(updatedWorkspace)
@@ -1849,25 +2128,107 @@ func (s *HandoffService) normalizeNoCascadeChildren(
 			return fmt.Errorf("normalize workspace mode for child %s before delete: %w", child.ID, err)
 		}
 		if !landed {
-			return fmt.Errorf("%w: normalize workspace mode for child %s", errWorkspaceMetadataChangedConcurrently, child.ID)
+			return &TaskDeleteChildWorkspaceConflictError{
+				ChildID: child.ID, Reason: s.noCascadeChildConflictReason(ctx, child),
+			}
 		}
+		state.expected.Metadata = cloneTaskMetadata(child.Metadata)
+		state.expected.Metadata["workspace"] = cloneTaskMetadata(updatedWorkspace)
+		state.workspaceNormalized = true
 	}
 	return nil
+}
+
+func (s *HandoffService) publishDetachedTask(ctx context.Context, taskID string) error {
+	if s.eventPublisher == nil {
+		return nil
+	}
+	task, err := s.tasks.GetTask(ctx, taskID)
+	if err != nil {
+		return fmt.Errorf("reload task %s for lifecycle event: %w", taskID, err)
+	}
+	if task == nil {
+		return fmt.Errorf("task %s disappeared before lifecycle event", taskID)
+	}
+	if task.ParentID != "" {
+		s.eventPublisher.PublishTaskUpdated(ctx, task)
+		return nil
+	}
+	if publisher, ok := s.eventPublisher.(TaskUpdatedEventPublisherWithExtra); ok {
+		publisher.PublishTaskUpdatedWithExtra(ctx, task, map[string]interface{}{parentIDEventField: nil})
+	} else {
+		s.eventPublisher.PublishTaskUpdated(ctx, task)
+	}
+	return nil
+}
+
+// noCascadeChildConflictReason re-reads a child whose guarded workspace write
+// matched no row and reports what changed. A failed re-read falls back to the
+// workspace reason, which is what the guard compares.
+func (s *HandoffService) noCascadeChildConflictReason(
+	ctx context.Context, observed *models.Task,
+) TaskDeleteChildConflictReason {
+	current, err := s.tasks.GetTask(ctx, observed.ID)
+	switch {
+	case err == nil && current == nil, errors.Is(err, taskrepo.ErrTaskNotFound):
+		return TaskDeleteChildDeleted
+	case err == nil && current.ParentID != observed.ParentID:
+		return TaskDeleteChildReparented
+	default:
+		return TaskDeleteChildWorkspaceChanged
+	}
 }
 
 func (s *HandoffService) reparentChildrenInWorkspace(
 	ctx context.Context,
 	root *models.Task,
 	rootID string,
-) error {
+	childIDs []string,
+	expectedWorkspaceID string,
+) (map[string]struct{}, error) {
+	if expectedWorkspaceID != "" {
+		fenced, ok := s.tasks.(expectedWorkspaceTaskReparenter)
+		if !ok {
+			return nil, errors.New("task repo cannot fence external no-cascade reparent workspace")
+		}
+		return s.reparentChildrenWithExpectedWorkspace(ctx, fenced, rootID, root.WorkspaceID, childIDs)
+	}
 	scoped, ok := s.tasks.(workspaceScopedTaskReparenter)
 	if !ok {
-		return errors.New("task repo lacks workspace-scoped reparent operation")
+		return nil, errors.New("task repo lacks workspace-scoped reparent operation with affected child IDs")
 	}
-	if err := scoped.ReparentDirectChildrenInWorkspace(ctx, rootID, "", root.WorkspaceID); err != nil {
-		return fmt.Errorf("reparent direct children of %s: %w", rootID, err)
+	reparentedChildIDs, err := scoped.ReparentDirectChildrenInWorkspaceReturningIDs(ctx, rootID, "", root.WorkspaceID, childIDs)
+	if err != nil {
+		return nil, fmt.Errorf("reparent direct children of %s: %w", rootID, err)
 	}
-	return nil
+	reparented := make(map[string]struct{}, len(reparentedChildIDs))
+	for _, childID := range reparentedChildIDs {
+		reparented[childID] = struct{}{}
+	}
+	return reparented, nil
+}
+
+func (s *HandoffService) reparentChildrenWithExpectedWorkspace(
+	ctx context.Context,
+	repo expectedWorkspaceTaskReparenter,
+	rootID, workspaceID string,
+	childIDs []string,
+) (map[string]struct{}, error) {
+	ids, err := repo.ReparentDirectChildrenInWorkspaceReturningIDsWithExpectedRoot(
+		ctx, rootID, "", workspaceID, childIDs,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("reparent direct children of %s: %w", rootID, err)
+	}
+	return externalTaskIDSet(ids), nil
+}
+
+func externalTaskIDSet(ids []string) map[string]struct{} {
+	result := make(map[string]struct{}, len(ids))
+	for _, id := range ids {
+		result[id] = struct{}{}
+	}
+	return result
 }
 
 // collectTaskTree returns rootID followed by every NON-ARCHIVED

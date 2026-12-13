@@ -76,6 +76,8 @@ export type TaskEditTarget = {
   id: string;
   title: string;
   description?: string;
+  projection?: "full" | "summary" | "partial";
+  descriptionTruncated?: boolean;
   workflowStepId: string;
   state?: Task["state"];
   manualStartRequired?: boolean;
@@ -388,6 +390,7 @@ export type TaskFormInputsHandle = {
   setValue: (v: string) => void;
   getAttachments: () => FileAttachment[];
   clearAttachments?: () => void;
+  resetAttachmentClaims?: () => void;
 };
 
 export type DialogFormState = {
@@ -563,7 +566,10 @@ export type DialogFormState = {
   setInitialWorkspaceLayout?: (v: InitialWorkspaceLayout) => void;
 };
 
+export type TaskSubmitError = { title: string; description: string };
+
 export type SubmitHandlersDeps = {
+  onSubmitError?: (error: TaskSubmitError | null) => void;
   builtinMCPPreferences?: BuiltinMCPCreateDraft;
   isSessionMode: boolean;
   isEditMode: boolean;
@@ -604,6 +610,10 @@ export type SubmitHandlersDeps = {
   /** See {@link DialogFormState.seededExecutorProfileId}. */
   seededExecutorProfileId: string | null;
   editingTask?: TaskEditTarget | null;
+  /** False until an accepted current-version canonical edit row is present. */
+  editCanonicalReady?: boolean;
+  /** Full canonical description captured by edit hydration, when available. */
+  canonicalInitialDescription?: string;
   onSuccess?: (
     task: Task,
     mode: "create" | "edit",
@@ -700,6 +710,8 @@ export type DialogFormBodyProps = {
   /** Create-mode opt-in: hide the manual title field and use the prompt. */
   autoTitle?: boolean;
   isTaskStarted: boolean;
+  /** True once an edit dialog has an accepted canonical record. */
+  editCanonicalReady?: boolean;
   initialDescription: string;
   workspaceId: string | null;
   taskId?: string | null;

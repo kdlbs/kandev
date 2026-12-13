@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -347,7 +349,9 @@ func TestManagedDeletionAdmissionOwnershipRecovery(t *testing.T) {
 					require.True(t, released)
 					assertManagedDeletionRows(t, ctx, repos[1], first)
 				} else {
-					_, err = repos[0].PrepareManagedDeletion(ctx, *claim, fmt.Sprintf(`{"workspace_id":"admission-workspace","sessions":[{"id":%q,"task_id":%q}]}`, first.SessionID, first.TaskID))
+					snapshot := fmt.Sprintf(`{"workspace_id":"admission-workspace","workspace_cleanup":"delete","sessions":[{"id":%q,"task_id":%q}],"progress":"%s"}`,
+						first.SessionID, first.TaskID, strings.Repeat("x", 2048))
+					_, err = repos[0].PrepareManagedDeletion(ctx, *claim, snapshot)
 					require.NoError(t, err)
 					primary, err := repos[0].GetTaskSession(ctx, first.SessionID)
 					require.NoError(t, err)
@@ -355,6 +359,47 @@ func TestManagedDeletionAdmissionOwnershipRecovery(t *testing.T) {
 					_, err = repos[0].FinalizeManagedDeletion(ctx, *claim)
 					require.NoError(t, err)
 					assertManagedDeletionRetirementJob(t, ctx, repos[0], primary)
+					job, err := repos[0].GetTaskResourceCleanupJob(ctx, claim.JobID)
+					require.NoError(t, err)
+					require.NotNil(t, job)
+					started, err := repos[0].StartPreparedTaskResourceCleanupJob(ctx, job.ID)
+					require.NoError(t, err)
+					require.True(t, started)
+					started, err = repos[0].MarkTaskResourceCleanupJobRunning(ctx, job.ID)
+					require.NoError(t, err)
+					require.True(t, started)
+					job, err = repos[0].GetTaskResourceCleanupJob(ctx, job.ID)
+					require.NoError(t, err)
+					completed, err := repos[0].CompleteClaimedTaskResourceCleanupJob(ctx, job.ID, job.Attempts,
+						models.TaskResourceCleanupStateSucceeded, "", nil)
+					require.NoError(t, err)
+					require.True(t, completed)
+					job, err = repos[0].GetTaskResourceCleanupJob(ctx, job.ID)
+					require.NoError(t, err)
+					_, err = repos[0].DB().ExecContext(ctx,
+						`UPDATE task_resource_cleanup_jobs SET completed_at=? WHERE id=?`, "2000-01-01T00:00:00Z", job.ID)
+					require.NoError(t, err)
+					db := sqlx.NewDb(repos[0].DB(), "sqlite3")
+					eligible, err := sqliterepo.SucceededCleanupJobEligible(ctx, db, db.DriverName(), job.ID,
+						time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+					require.NoError(t, err)
+					require.True(t, eligible, "aged succeeded managed deletion should reach retention")
+					var beforeFields map[string]json.RawMessage
+					require.NoError(t, json.Unmarshal([]byte(job.ResourceSnapshot), &beforeFields))
+					reduced, err := models.ReduceCleanupSnapshot(job.ResourceSnapshot, job.ID, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+					require.NoError(t, err)
+					require.Empty(t, reduced.Reason)
+					var afterFields map[string]json.RawMessage
+					require.NoError(t, json.Unmarshal([]byte(reduced.Snapshot), &afterFields))
+					require.Equal(t, string(beforeFields["managed_delete"]), string(afterFields["managed_delete"]))
+					tx, err := db.BeginTxx(ctx, nil)
+					require.NoError(t, err)
+					require.NoError(t, sqliterepo.WriteReducedCleanupSnapshot(ctx, tx, job.ID, job.ResourceSnapshot, reduced.Snapshot))
+					require.NoError(t, tx.Commit())
+					storedClaim, storedJob, err := repos[0].InspectManagedDeletion(ctx, request)
+					require.NoError(t, err)
+					require.Equal(t, managed.DeleteCommitted, storedClaim.Phase)
+					require.Equal(t, models.TaskResourceCleanupStateSucceeded, storedJob.State)
 					events.ClearEvents()
 					replayErr := lifecycle.DeleteManagedConversationTask(ctx, request)
 					var outcome *ManagedDeletionError

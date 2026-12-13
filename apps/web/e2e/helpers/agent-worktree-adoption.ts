@@ -34,7 +34,7 @@ export async function expectAgentWorktreeAttached(apiClient: ApiClient, taskId: 
     .toBe(true);
 }
 
-function statusHasAgentWorktree(status: GitStatusData | undefined): boolean {
+export function isAgentWorktreeStatus(status: GitStatusData | undefined): boolean {
   return (
     status?.repository_name === AGENT_WORKTREE_TRACKER &&
     Boolean(status.files?.[AGENT_WORKTREE_FILE])
@@ -47,7 +47,7 @@ export function waitForAgentWorktreeStatus(watcher: WsWatcher, sessionId: string
     where: (payload) =>
       payload.session_id === sessionId &&
       payload.type === "status_update" &&
-      statusHasAgentWorktree(payload.status as GitStatusData | undefined),
+      isAgentWorktreeStatus(payload.status as GitStatusData | undefined),
   });
 }
 

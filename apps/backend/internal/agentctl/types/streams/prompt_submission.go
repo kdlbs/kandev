@@ -19,3 +19,9 @@ type ReportedPromptFailure struct{ Message string }
 
 func (e *ReportedPromptFailure) Error() string                  { return e.Message }
 func (*ReportedPromptFailure) DeterministicPromptFailure() bool { return true }
+
+// PromptRefusalDeliveryRecovering is the error-detail kind agentctl sets when
+// it refuses a prompt before recording it because the delivery journal is
+// reopening or draining unacknowledged output. The same prompt may be offered
+// again once recovery completes.
+const PromptRefusalDeliveryRecovering = "durable_delivery_recovering"

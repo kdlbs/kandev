@@ -2,14 +2,18 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
+	settings "github.com/kandev/kandev/internal/agent/settings/models"
 	agentctlutil "github.com/kandev/kandev/internal/agentctl/server/utility"
 	"github.com/kandev/kandev/internal/utility/dto"
 	"github.com/kandev/kandev/internal/utility/models"
+	"github.com/kandev/kandev/internal/utility/template"
 )
 
 // executePromptWithCanceledContext posts through the production router with an
@@ -110,5 +114,37 @@ func TestCreateCallWithExecutionProfileSurvivesCancellationAfterInsert(t *testin
 	creates, updates := f.repo.callWriteCounts()
 	if creates != 1 || updates != 0 {
 		t.Fatalf("call writes = create %d, update %d; want one insert and no follow-up update", creates, updates)
+	}
+}
+
+type nativePreparationResolver struct{ originRouteResolver }
+
+func (nativePreparationResolver) NativeRouteOwnersEnabled() bool { return true }
+
+func (nativePreparationResolver) ResolveExecutionDetails(ctx context.Context, _, _ string) (agentruntime.ProfileExecution, error) {
+	return agentruntime.ProfileExecution{}, ctx.Err()
+}
+
+func TestNativeUtilityPreparationCancellationSettlesTheCall(t *testing.T) {
+	f := newUtilityFixture(t, utilityFixtureOptions{
+		resolver: stubProfileResolver{profile: &settings.AgentProfile{ID: "dynamic", AgentID: "dynamic"}},
+	})
+	seedUtilityAgent(f, &models.UtilityAgent{
+		ID: "utility", Enabled: true, AgentProfileID: "dynamic", ProfileBindingState: models.ProfileBindingExplicit,
+	})
+	f.service.SetExecutionProfileResolver(nativePreparationResolver{})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	f.repo.cancelAfterNextCallCreate(cancel)
+	_, err := f.service.PreparePromptCall(ctx, "utility", &template.Context{}, nil, true)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("preparation error = %v, want cancellation", err)
+	}
+	calls, err := f.service.ListCalls(context.Background(), "utility", 10)
+	if err != nil || len(calls) != 1 {
+		t.Fatalf("calls = %v, %v, want one call", calls, err)
+	}
+	if call := calls[0]; call.Status != models.CallStatusCancelled || call.CompletedAt == nil || call.ErrorMessage != "" {
+		t.Fatalf("call = %#v, want a settled cancellation", call)
 	}
 }

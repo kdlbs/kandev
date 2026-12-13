@@ -364,5 +364,8 @@
   "authorExclusionCheckFailedFixHere": "Ŕēĺōàď ţĥē ƥàĝē ţō ţŕŷ àĝàĩń.",
   "authorExclusionCheckFailedFixElsewhere": "Ōƥēń Ōƒƒĩćē > Ŕōũţĩńĝ ţō ćĥēćķ ĩţ.",
   "importReviewTitle": "Ŕēvĩēŵ ĩḿƥōŕţēď ŵōŕķƒĺōŵś",
-  "importReviewDescription": "Ćĥēćķ ţĥēśē ńōţĩćēś ƀēƒōŕē ţĥē ŵōŕķƒĺōŵś àŕē ćŕēàţēď."
+  "importReviewDescription": "Ćĥēćķ ţĥēśē ńōţĩćēś ƀēƒōŕē ţĥē ŵōŕķƒĺōŵś àŕē ćŕēàţēď.",
+  "advancedSettings": "Àďvàńćēď śēţţĩńĝś",
+  "autoApproveForkCI": "Àũţō-àƥƥŕōvē ĆĨ",
+  "autoApproveForkCIHelp": "Śţàŕţś ĜĩţĤũƀ Àćţĩōńś ŕũńś ƒōŕ ĺĩńķēď ƒōŕķ ƤŔś ŵĥēń ĜĩţĤũƀ ŕēqũĩŕēś ḿàĩńţàĩńēŕ àƥƥŕōvàĺ."
 }

@@ -499,6 +499,11 @@ type sessionExecutorStore interface {
 	ListActiveTaskSessionsByTaskID(ctx context.Context, taskID string) ([]*models.TaskSession, error)
 	SetSessionPrimary(ctx context.Context, sessionID string) error
 	SetSessionPrimaryIfNonterminal(ctx context.Context, sessionID string) (bool, error)
+	PromoteNewerLiveSession(ctx context.Context, taskID, expectedPrimary, candidate string) (bool, error)
+	SetSessionPrimaryIfAutomaticCandidate(
+		ctx context.Context, taskID, sessionID string,
+		activeOnly, allowRecoveryFallback, awaitingRecoveryAction bool,
+	) (bool, error)
 	RenameTaskSession(ctx context.Context, id, name string) error
 	UpdateTaskSession(ctx context.Context, session *models.TaskSession) error
 	UpdateTaskSessionIfCurrentState(ctx context.Context, session *models.TaskSession, expected models.TaskSessionState) (bool, error)
@@ -523,6 +528,7 @@ type sessionExecutorStore interface {
 	SetSessionMetadataKey(ctx context.Context, sessionID, key string, value interface{}) error
 	SetSessionMetadataKeyIfAbsent(ctx context.Context, sessionID, key string, value interface{}) (bool, error)
 	UpdateSessionContextWindow(ctx context.Context, sessionID string, contextWindow map[string]interface{}) (int64, error)
+	RecordTaskSessionCopilotManagedPluginsWarning(ctx context.Context, sessionID string, at time.Time) (time.Time, bool, error)
 	SetSessionACPSessionID(ctx context.Context, sessionID, acpSessionID string) (bool, error)
 	// Executor running state
 	ListExecutorsRunning(ctx context.Context) ([]*models.ExecutorRunning, error)
@@ -854,15 +860,16 @@ type Service struct {
 
 	// Task event publisher for emitting task.updated events.
 	// Task service owns the rich payload; orchestrator delegates.
-	taskEvents                  TaskEventPublisher
-	feederPulls                 FeederPullReconciler
-	backgroundWorkObserver      BackgroundWorkObserver
-	backgroundWorkSettleMu      sync.Mutex
-	backgroundWorkSettleCtx     context.Context
-	backgroundWorkSettleCancel  context.CancelFunc
-	backgroundWorkSettleStopped bool
-	backgroundWorkSettleWorkers *sync.WaitGroup
-	backgroundWorkSettleDrain   chan struct{}
+	taskEvents                   TaskEventPublisher
+	feederPulls                  FeederPullReconciler
+	backgroundWorkObserver       BackgroundWorkObserver
+	deferredBackgroundWorkRepair sync.Map
+	backgroundWorkSettleMu       sync.Mutex
+	backgroundWorkSettleCtx      context.Context
+	backgroundWorkSettleCancel   context.CancelFunc
+	backgroundWorkSettleStopped  bool
+	backgroundWorkSettleWorkers  *sync.WaitGroup
+	backgroundWorkSettleDrain    chan struct{}
 
 	// launchAttachmentClaimer binds staged descriptors before any launch intent
 	// can dispatch them to the runtime. Inline attachments need no claim.
@@ -969,6 +976,10 @@ type Service struct {
 	routeActionLocksMu sync.Mutex
 	routeActionLocks   map[string]*routeActionOperationLock
 
+	// midTurnFailovers tracks the opt-in automatic Try next handoffs per
+	// session so each failed generation hands off at most once.
+	midTurnFailovers midTurnFailoverState
+
 	// profileExecutionResolver is the shared logical-to-concrete profile
 	// boundary used by task and workflow launch paths.
 	profileExecutionResolver *agentruntime.ProfileExecutionResolver
@@ -1073,6 +1084,10 @@ type Service struct {
 	// onProcessOnEnterComplete is a package-test hook for synchronizing with
 	// applyEngineTransition's asynchronous processOnEnter goroutine.
 	onProcessOnEnterComplete func()
+	// beforeNativeAsyncStepCompletionEvaluation is a package-test hook that
+	// runs after asynchronous completion qualification and before the engine
+	// reloads the task.
+	beforeNativeAsyncStepCompletionEvaluation func()
 	// queuedMoveExitStart and queuedMoveExitComplete are package-test hooks
 	// for the durable source-exit barrier.
 	onQueuedMoveExitStart             func()
@@ -1298,6 +1313,7 @@ type Service struct {
 	// Nil-safe like idleReaper: callers that don't need it leave it nil and
 	// startCeilingSweeper / stopCeilingSweeper no-op. See ceiling_sweep.go.
 	ceilingSweeper *ceilingSweeper
+	idleQueueDrain idleQueueDrainBackoff
 
 	// launchCredentialReminter re-mints short-lived Office runtime
 	// credentials immediately before a launch that carries Office run
@@ -1502,6 +1518,11 @@ type Service struct {
 	// Session reset flags: sessionID -> true while resetAgentContext is restarting process.
 	// Used to suppress stale ready events and avoid draining queued prompts mid-reset.
 	resetInProgressSessions sync.Map
+	// pendingResetReconciliations holds a provider-replaced native identity whose
+	// durable rebind failed after the provider call succeeded. The next explicit
+	// reset retries only that verified commit before replacing the provider
+	// conversation again.
+	pendingResetReconciliations sync.Map
 	// sessionLifecycleLocks serializes context resets with every path that can
 	// resume a session from executors_running. The lock is intentionally shared
 	// by resetAgentContext and ensureSessionRunning so a lazy resume cannot read
@@ -1509,6 +1530,10 @@ type Service struct {
 	// Entries are not deleted: deleting a lock can let a new caller create a
 	// second mutex while an existing waiter still owns the old one.
 	sessionLifecycleLocks sync.Map // map[sessionID]*sync.Mutex
+
+	// This local guard spans launch and dispatch. The generation CAS and
+	// durable delivery records arbitrate ownership across processes.
+	historyContinuationInFlight sync.Map
 	// turnCompletionLocks serializes processOnTurnCompleteViaEngineWithCause
 	// per session. Several independent event sources (normal agent turn
 	// completion, agent-exit, step_complete_kandev's out-of-band signal,
@@ -1720,6 +1745,9 @@ type RouteActionRequest struct {
 	SessionID          string
 	Action             RouteAction
 	ExpectedGeneration int64
+	// Automatic marks an unattended action the orchestrator submits itself.
+	// Client requests never set it.
+	Automatic bool
 }
 
 type RouteActionResult struct {
@@ -4256,6 +4284,13 @@ func isTaskSessionNotFound(err error) bool {
 // Returns true if the session should be skipped (no further processing needed).
 func (s *Service) handleTerminalSessionOnStartup(ctx context.Context, session *models.TaskSession, running *models.ExecutorRunning, previousState models.TaskSessionState, report *startupCleanupReport, scope interface{}) bool {
 	sessionID := session.ID
+	if running.Runtime == runtimekind.RuntimeStandalone && previousState == models.TaskSessionStateCancelled {
+		// Keep the inventory visible to startup correlation and its recovery
+		// guards. The reaper will check this owner, pending work and recovery
+		// evidence before stopping it after startup.
+		s.reconcileAbsentTerminalRuntime(ctx, running, scope)
+		return true
+	}
 	switch previousState {
 	case models.TaskSessionStateCompleted, models.TaskSessionStateCancelled:
 		s.logger.Info("session in terminal state; stopping runtime before cleaning up executor record",
@@ -4304,8 +4339,14 @@ func (s *Service) preserveRemoteWorkspaceOnStartup(running *models.ExecutorRunni
 // handleFailedSessionOnStartup handles a failed session during startup recovery.
 func (s *Service) handleFailedSessionOnStartup(ctx context.Context, session *models.TaskSession, running *models.ExecutorRunning, report *startupCleanupReport, scope interface{}) {
 	sessionID := session.ID
-	s.abandonOpenTurnsOnStartup(ctx, sessionID, "failed session cleanup")
+	if running.Runtime != runtimekind.RuntimeStandalone {
+		s.abandonOpenTurnsOnStartup(ctx, sessionID, "failed session cleanup")
+	}
 	s.ensureFailedTaskReviewOnStartup(ctx, session)
+	if running.Runtime == runtimekind.RuntimeStandalone {
+		s.reconcileAbsentTerminalRuntime(ctx, running, scope)
+		return
+	}
 	if canResumeRunning(running) {
 		s.logger.Info("preserving executor record for resumable failed session",
 			zap.String("session_id", sessionID),

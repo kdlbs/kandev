@@ -27,6 +27,9 @@ var ErrExecutorRuntimeSelectionUnresolved = errors.New("executor runtime selecti
 func (e *Executor) admitExecutorRuntime(executorType string) error {
 	trimmed := strings.TrimSpace(executorType)
 	if trimmed == "" {
+		if checker, ok := e.capabilities.(interface{ CheckExecutionPolicy(string) error }); ok {
+			return checker.CheckExecutionPolicy(trimmed)
+		}
 		return nil
 	}
 	if e.capabilities == nil {
@@ -46,6 +49,13 @@ func (e *Executor) admitConcreteExecutorRuntime(config executorConfig) error {
 	executorType := strings.TrimSpace(config.ExecutorType)
 	if executorID != "" && executorType == "" {
 		return fmt.Errorf("%w: executor %q", ErrExecutorRuntimeSelectionUnresolved, executorID)
+	}
+	if executorType == string(models.ExecutorTypePluginRemote) && executorID != "" {
+		if checker, ok := e.capabilities.(interface{ CheckExecutionPolicy(string) error }); ok {
+			if err := checker.CheckExecutionPolicy(executorID); err != nil {
+				return err
+			}
+		}
 	}
 	return e.admitExecutorRuntime(executorType)
 }

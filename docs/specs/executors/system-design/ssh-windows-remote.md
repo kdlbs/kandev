@@ -251,6 +251,10 @@ otherwise picks a non-colliding `-kandev-<suffix>[-N]` branch. Push identity
 conflicts fail, for the contribution remote and for the contribution
 destination. Identity comparisons are case-sensitive, as on POSIX hosts.
 
+The [SSH object format flow](ssh-executor.md#git-object-format-during-preparation)
+uses native PowerShell on Windows. Capture Git's exit code through
+`Invoke-KandevNative`. Restore `GIT_DEFAULT_HASH` after initialization.
+
 `gitCredentialHelperCommand` creates the managed helper value
 `!'C:/Users/<user>/.kandev/bin/<sha256>/agentctl.exe' git-credential`. Git for
 Windows runs helper values through its bundled `sh`, which accepts forward

@@ -646,7 +646,7 @@ func webhookCallerAuthorized(ctx *gin.Context, public bool) bool {
 // the PAT, which is not ambient and is not gated here at all.
 func webhookSameOriginRequest(ctx *gin.Context) bool {
 	if origin := ctx.GetHeader("Origin"); origin != "" {
-		return commonhttpmw.AllowedOrigin(origin, ctx.Request.Host)
+		return commonhttpmw.AllowedRequestOrigin(origin, ctx.Request)
 	}
 	// Fetch Metadata values are lowercase per spec; match leniently, which
 	// cannot admit a value outside the accepted set. An absent header falls to

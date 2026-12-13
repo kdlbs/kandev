@@ -9,7 +9,10 @@
 // docs/specs/plugins/requirements/marketplace.md.
 package marketplace
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 // OfficialSourceName / OfficialSourceURL identify the built-in kandev source
 // seeded on first boot. The URL is overridable at boot via
@@ -71,6 +74,7 @@ type IndexEntry struct {
 	IconURL          string             `json:"icon_url"`
 	RepoURL          string             `json:"repo_url"`
 	Version          string             `json:"version"`
+	Changelog        json.RawMessage    `json:"changelog,omitempty"`
 	MinKandevVersion string             `json:"min_kandev_version"`
 	License          string             `json:"license,omitempty"`
 	PackageURL       string             `json:"package_url"`

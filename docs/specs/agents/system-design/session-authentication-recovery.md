@@ -67,6 +67,15 @@ It constructs a typed error that preserves the existing diagnostic through `Unwr
 Unknown, malformed, oversized, or unsupported fields cannot create authentication evidence.
 Older peers without the projection retain existing compatibility behavior; no parser of arbitrary nested error prose is added.
 
+For a Copilot process that received a backend-managed App grant, an ACP
+authentication rejection retires the process instead of retaining it. The
+process environment holds a frozen access token, so the existing
+retain-runtime disposition cannot recover it. Orchestration settles the failed
+prompt once and stops only that execution generation. An explicit Resume then
+resolves the current committed grant, starts a replacement process in the same
+workspace and state layout, and loads the recorded native session ID. Other
+providers keep their existing disposition.
+
 ## Lifecycle propagation
 
 `bootstrapFailureFor` consumes the typed operation evidence before the unknown fallback.
@@ -191,3 +200,11 @@ Existing decisions remain authoritative:
 - [Active recovery ownership](../../../decisions/2026-09-20-active-session-recovery-owner.md)
 
 The existing boundaries and this scoped design preserve the rationale; no separate architectural decision is required.
+
+## ACP status notifications
+
+Session connections and capability probes accept the advisory agent-to-client
+`auth/status_update` notification. Only an operation's actual authentication
+rejection establishes a recovery cause. The shared connection uses the SDK's
+exact notification allowlist, which leaves request dispatch and authentication
+error responses intact.

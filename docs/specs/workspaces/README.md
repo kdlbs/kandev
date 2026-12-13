@@ -23,6 +23,8 @@ Git state.
 System-supplied Improve Kandev workflow instructions and their stored upgrades
 also belong here.
 
+Secret ownership and runtime-use authority also cover org-owned credentials consumed by shared profiles and workspace bindings. External integration connection lifecycles remain integration-owned.
+
 Workspace context identity, cached collection isolation, and navigation recovery
 after failed reads also belong here.
 

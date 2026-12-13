@@ -29,9 +29,24 @@ import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
 import { RemoteRepoPill } from "./task-create-dialog-remote-repo-picker";
 
 export { selectedRemoteRepositoryIdentity } from "./task-create-dialog-remote-repo-identity";
-export { computeTriggerLabel } from "./task-create-dialog-remote-repo-picker";
+export {
+  computeTriggerLabel,
+  configuredGitLabRepositoryMetadata,
+} from "./task-create-dialog-remote-repo-picker";
 import { useTranslation } from "react-i18next";
 import { t } from "@/lib/i18n";
+
+export type RemoteRepositoryURLMetadata = {
+  provider: RemoteRepositoryProvider;
+  fullName: string;
+  defaultBranch: string;
+  remoteUrl?: string;
+  providerHost?: string;
+  providerScope?: string;
+  providerRepoId?: string;
+  providerOwner?: string;
+  providerName?: string;
+};
 
 export type RemoteRepoChipProps = {
   workspaceId?: string | null;
@@ -50,17 +65,7 @@ export type RemoteRepoChipProps = {
   onURLChange: (
     url: string,
     source: "picker" | "paste",
-    metadata?: {
-      provider: RemoteRepositoryProvider;
-      fullName: string;
-      defaultBranch: string;
-      remoteUrl?: string;
-      providerHost?: string;
-      providerScope?: string;
-      providerRepoId?: string;
-      providerOwner?: string;
-      providerName?: string;
-    },
+    metadata?: RemoteRepositoryURLMetadata,
   ) => void;
   onBranchChange: (branch: string) => void;
   onRetry?: () => void;

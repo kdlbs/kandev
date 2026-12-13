@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net"
+	"net/http"
 	"strconv"
 	"sync"
 	"testing"
@@ -65,8 +66,16 @@ type execTransportLaunch struct {
 
 func newExecTransportLaunch(t *testing.T) *execTransportLaunch {
 	t.Helper()
+	return newExecTransportLaunchWithInstanceRoutes(t, nil)
+}
+
+func newExecTransportLaunchWithInstanceRoutes(
+	t *testing.T,
+	configureInstanceRoutes func(*http.ServeMux),
+) *execTransportLaunch {
+	t.Helper()
 	controlPort := startKubernetesAgentctlServer(t, true, 41001)
-	instancePort := startKubernetesAgentctlServer(t, false, 0)
+	instancePort := startKubernetesAgentctlServerWithRoutes(t, false, 0, configureInstanceRoutes)
 	resources := &fakeKubernetesResources{}
 	launch := &execTransportLaunch{
 		files:        &recordingKubernetesExec{},

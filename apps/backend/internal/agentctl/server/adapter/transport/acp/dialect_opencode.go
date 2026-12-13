@@ -11,6 +11,7 @@ import (
 // assertion, and it grants no transport-loss restoration support.
 func newOpenCodeACPDialect() acpDialect {
 	return acpDialect{
+		nativeRetry:                 openCodeNativeRetry,
 		capacityContinuationSupport: streams.CapacityContinuationOpenCodeLiveSessionV1,
 	}
 }

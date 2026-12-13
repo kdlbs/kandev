@@ -458,5 +458,8 @@
   "credentialGrantDescription": "{{repository}}의 {{key}}에 {{secret}}을 사용할 권한을 {{creator}}에게 부여할까요?",
   "credentialGrantRuntimeEffect": "에이전트는 자동화 실행 중 이 비밀을 읽을 수 있습니다. 권한을 취소하면 새 실행, 재시도, 프롬프트, 런타임 연결이 차단됩니다. 실행 중인 프로세스는 중지될 때까지 현재 값을 유지합니다.",
   "credentialGrantConfirm": "사용 허용",
-  "credentialGrantFailed": "Workspace 비밀 권한을 업데이트하지 못했습니다. 다시 불러온 후 시도하세요."
+  "credentialGrantFailed": "Workspace 비밀 권한을 업데이트하지 못했습니다. 다시 불러온 후 시도하세요.",
+  "credentialWorkspaceSharedAvailable": "공유 비밀의 사용 정책에 따라 사용 가능",
+  "credentialMCPSource": "MCP 서버 {{name}}",
+  "credentialChooseMCP": "선택한 MCP 서버를 확인하거나 워크스페이스 소유자에게 접근 권한 복원을 요청하세요."
 }

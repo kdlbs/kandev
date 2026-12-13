@@ -39,6 +39,7 @@ import {
 } from "@/lib/state/slices/session-runtime/mcp-attachment-reconciliation";
 import { normalizeAgentProfiles } from "@/lib/api/domains/agent-profile-normalize";
 import { preserveOmittedExecutorFields } from "@/lib/kanban/map-task";
+import { mergeTaskOverview } from "@/lib/state/slices/task-overview-merge";
 import { newerAgentRuntimeSnapshot } from "@/lib/types/agent-runtime";
 import {
   isStaleSessionStateEvent,
@@ -95,16 +96,20 @@ function mergeKanbanTasks(
   );
 
   for (const incoming of source) {
+    const normalized = {
+      ...incoming,
+      projection: incoming.projection ?? "full",
+    } as KanbanTask;
     const existing = existingById.get(incoming.id);
     if (!existing) {
-      draftTasks.push({ ...incoming });
+      draftTasks.push(normalized);
     } else {
       const existingTime = existing.updatedAt ? new Date(existing.updatedAt).getTime() : 0;
       const incomingTime = incoming.updatedAt ? new Date(incoming.updatedAt).getTime() : 0;
       const idx = draftTasks.findIndex((t) => t.id === incoming.id);
       if (incomingTime >= existingTime) {
         if (idx >= 0) {
-          const mergedIncoming = { ...incoming } as KanbanTask;
+          const mergedIncoming = mergeTaskOverview(existing, normalized) as KanbanTask;
           preserveOmittedExecutorFields(mergedIncoming, existing);
           draftTasks[idx] = mergedIncoming;
         }
@@ -184,6 +189,28 @@ function hydrateTaskSelection(
   deepMerge(draft.tasks, incoming);
 }
 
+function hydrateRepositoryInventory(
+  draft: Draft<AppState>,
+  repositories: HydrationState["repositories"],
+): void {
+  if (!repositories) return;
+  const { revisionByWorkspaceId, ...snapshot } = repositories;
+  function currentEntries<T>(entries: Record<string, T> | undefined): Record<string, T> {
+    return Object.fromEntries(
+      Object.entries(entries ?? {}).filter(
+        ([workspaceId]) =>
+          (draft.repositories.revisionByWorkspaceId?.[workspaceId] ?? 0) ===
+          (revisionByWorkspaceId?.[workspaceId] ?? 0),
+      ),
+    );
+  }
+  deepMerge(draft.repositories, {
+    itemsByWorkspaceId: currentEntries(snapshot.itemsByWorkspaceId),
+    loadingByWorkspaceId: currentEntries(snapshot.loadingByWorkspaceId),
+    loadedByWorkspaceId: currentEntries(snapshot.loadedByWorkspaceId),
+  });
+}
+
 /** Hydrate kanban and workspace slices. */
 function hydrateKanbanAndWorkspace(
   draft: Draft<AppState>,
@@ -202,12 +229,17 @@ function hydrateKanbanAndWorkspace(
     for (const snapshot of Object.values(state.kanbanMulti.snapshots ?? {})) {
       seedOrderRevisionsFromSteps(draft, snapshot?.steps);
     }
+    for (const snapshot of Object.values(draft.kanbanMulti.snapshots)) {
+      for (const task of snapshot.tasks) {
+        if (!task.projection) task.projection = "full";
+      }
+    }
   }
   if (state.workflows) deepMerge(draft.workflows, state.workflows);
   if (state.workspaceContextRead) deepMerge(draft.workspaceContextRead, state.workspaceContextRead);
   hydrateTaskSelection(draft, state.tasks, options);
   if (state.workspaces) deepMerge(draft.workspaces, state.workspaces);
-  if (state.repositories) deepMerge(draft.repositories, state.repositories);
+  hydrateRepositoryInventory(draft, state.repositories);
   if (state.repositoryBranchPolicies)
     deepMerge(draft.repositoryBranchPolicies, state.repositoryBranchPolicies);
   if (state.repositoryBranches) deepMerge(draft.repositoryBranches, state.repositoryBranches);

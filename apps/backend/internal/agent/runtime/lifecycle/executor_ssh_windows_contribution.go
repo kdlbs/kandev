@@ -48,7 +48,7 @@ if ($__kCurBranch) {
 // so the checkout moves to a new suffixed branch instead.
 func sshWindowsRemoteContributionScript(taskDir, targetURL string, binding *models.RemoteContribution) string {
 	remoteName, remoteBranch, remoteRef, refspec, suffix := sshRemoteContributionScriptValues(binding)
-	return fmt.Sprintf(sshWindowsRemoteContributionSetup+sshWindowsRemoteContributionCheckout,
+	return fmt.Sprintf(sshWindowsObjectFormatHelpers+sshWindowsRemoteContributionSetup+sshWindowsRemoteContributionCheckout,
 		powerShellQuote(cleanWindowsRemotePath(taskDir)),
 		powerShellQuote(targetURL),
 		powerShellQuote(remoteName),
@@ -72,6 +72,7 @@ $__kContribRef = %[7]s
 $__kContribRefspec = %[8]s
 $__kExpectedHead = (%[9]s).ToLowerInvariant()
 $__kSuffixBranch = %[10]s
+$__kBaseRef = 'refs/heads/' + $__kBaseBranch
 Invoke-KandevNative { & git -C $__kWs rev-parse --git-dir *>$null }
 if ($LASTEXITCODE -eq 0) {
   $__kOrigin = (Invoke-KandevNative { & git -C $__kWs config --get remote.origin.url 2>$null } | Out-String).Trim()
@@ -80,8 +81,12 @@ if ($LASTEXITCODE -eq 0) {
     if ($LASTEXITCODE -ne 0) { throw 'kandev: target origin setup failed' }
   } elseif ($__kOrigin -cne $__kTargetUrl) { throw 'kandev: target origin identity conflict' }
 } else {
-  Invoke-KandevNative { & git init -q $__kWs *>$null }
-  if ($LASTEXITCODE -ne 0) { throw 'kandev: workspace repository setup failed' }
+  $__kRequiredFormat = Get-KandevRemoteObjectFormat -Workspace $__kWs -Remote $__kTargetUrl -Ref $__kBaseRef
+  if ($script:__kProbeStatus -ne 0) {
+    if ($script:__kProbeStatus -eq 2) { throw 'kandev: target base branch is missing' }
+    throw 'kandev: target base branch is unavailable'
+  }
+  Initialize-KandevRepository -Workspace $__kWs -Format $__kRequiredFormat
   Invoke-KandevNative { & git -C $__kWs remote add origin $__kTargetUrl *>$null }
   if ($LASTEXITCODE -ne 0) { throw 'kandev: target origin setup failed' }
 }
@@ -94,7 +99,9 @@ if (@([System.IO.File]::ReadAllLines($__kExcludeFile)) -notcontains '/.kandev/')
   [System.IO.File]::AppendAllText($__kExcludeFile, ('/.kandev/' + [Environment]::NewLine))
 }
 Invoke-KandevNative { & git -C $__kWs fetch --no-tags origin ("+refs/heads/" + $__kBaseBranch + ":refs/remotes/origin/" + $__kBaseBranch) *>$null }
-if ($LASTEXITCODE -ne 0) { throw 'kandev: target base branch is unavailable' }
+if ($LASTEXITCODE -ne 0) {
+  Write-KandevFetchFailure -Workspace $__kWs -Remote 'origin' -Ref $__kBaseRef -Label 'target base branch'
+}
 $__kRemoteUrl = (Invoke-KandevNative { & git -C $__kWs config --get ("remote." + $__kContribRemote + ".url") 2>$null } | Out-String).Trim()
 if (-not $__kRemoteUrl) {
   Invoke-KandevNative { & git -C $__kWs remote add $__kContribRemote $__kContribUrl *>$null }
@@ -106,7 +113,9 @@ if (($__kPushUrls.Count -gt 1) -or (($__kPushUrls.Count -eq 1) -and ($__kPushUrl
   throw 'kandev: contribution push identity conflict'
 }
 Invoke-KandevNative { & git -C $__kWs fetch --no-tags $__kContribRemote $__kContribRefspec *>$null }
-if ($LASTEXITCODE -ne 0) { throw 'kandev: contribution source branch is unavailable' }
+if ($LASTEXITCODE -ne 0) {
+  Write-KandevFetchFailure -Workspace $__kWs -Remote $__kContribRemote -Ref ('refs/heads/' + $__kContribBranch) -Label 'contribution source branch' -NoFreshWorkspace
+}
 $__kActualHead = (Invoke-KandevNative { & git -C $__kWs rev-parse --verify $__kContribRef 2>$null } | Out-String).Trim().ToLowerInvariant()
 if (-not $__kActualHead -or ($__kActualHead -ne $__kExpectedHead)) { throw 'kandev: contribution source head changed' }
 `

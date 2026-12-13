@@ -458,5 +458,8 @@
   "credentialGrantDescription": "要授权 {{creator}} 在 {{repository}} 的 {{key}} 中使用 {{secret}} 吗？",
   "credentialGrantRuntimeEffect": "智能体可以在自动化运行期间读取此密钥。撤销后会阻止新的运行、重试、提示和运行时连接。正在运行的进程会保留当前值，直到停止。",
   "credentialGrantConfirm": "授权使用",
-  "credentialGrantFailed": "无法更新此 Workspace 密钥授权。请重新加载后重试。"
+  "credentialGrantFailed": "无法更新此 Workspace 密钥授权。请重新加载后重试。",
+  "credentialWorkspaceSharedAvailable": "按共享密钥的使用策略可用",
+  "credentialMCPSource": "MCP 服务器 {{name}}",
+  "credentialChooseMCP": "请检查所选的 MCP 服务器，或请工作区所有者恢复访问权限。"
 }

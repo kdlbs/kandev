@@ -3,6 +3,7 @@ import type { AppState } from "../app-state-types";
 import { generateUUID } from "@/lib/utils";
 import { admitTaskMembership } from "../task-membership-control";
 import { reconcileTaskOverviewRead, recordAcceptedTaskStages } from "./task-overview-merge";
+import { createTaskOverviewStatusSummaryActions } from "./task-overview-status-summary";
 import { emptyTaskOverviewState, type TaskOverviewSlice } from "./task-overview-types";
 
 export const createTaskOverviewSlice: StateCreator<AppState, [], [], TaskOverviewSlice> = (
@@ -97,4 +98,5 @@ export const createTaskOverviewSlice: StateCreator<AppState, [], [], TaskOvervie
       delete owners[owner];
       return { taskOverview: { ...state.taskOverview, owners } };
     }),
+  ...createTaskOverviewStatusSummaryActions(set),
 });

@@ -12,6 +12,7 @@ import (
 	"go.uber.org/zap"
 
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
+	runtimekind "github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/automation"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
 	taskdto "github.com/kandev/kandev/internal/task/dto"
@@ -30,6 +31,7 @@ const (
 	recoveryActionFreshStart               = executor.RecoveryActionFreshStart
 	recoveryActionRuntimeRetry             = "runtime_retry"
 	recoveryActionContinueHistory          = "continue_from_history"
+	historyContinuationOutcome             = "context_continued"
 )
 
 // sessionTerminalErrText mirrors lifecycle.ErrSessionTerminal's message. It is
@@ -180,15 +182,17 @@ func (e *sessionRecoveryRequiredError) DispatchDeferred() string {
 }
 
 type continuationCheckpoint struct {
-	store         sessionContinuityStore
-	attemptID     string
-	snapshotID    string
-	submissionID  string
-	sessionID     string
-	incarnationID string
-	expectedGen   int64
-	workspace     string
-	nativeID      string
+	store               historyContinuationStore
+	taskID              string
+	attemptID           string
+	snapshotID          string
+	submissionID        string
+	sessionID           string
+	incarnationID       string
+	expectedGen         int64
+	workspace           string
+	nativeID            string
+	predecessorNativeID string
 	// The candidate execution is deliberately tracked separately from the
 	// committed harness generation. A candidate must be torn down, and the
 	// pre-recovery session state restored, if the generation CAS loses after
@@ -228,8 +232,12 @@ type LaunchSessionRequest struct {
 	AutoStart         bool   `json:"auto_start,omitempty"`
 	// Origin is server-owned launch provenance. It is excluded from the wire
 	// request so clients cannot request an automatic capacity policy.
-	Origin       string   `json:"-"`
-	MCPServerIDs []string `json:"mcp_server_ids,omitempty"`
+	Origin string `json:"-"`
+	// AgentRequested distinguishes an explicit MCP task-start request from a
+	// workflow-triggered auto-start. Capacity admission remains automatic; the
+	// flag only controls workflow auto-start eligibility during replay.
+	AgentRequested bool     `json:"-"`
+	MCPServerIDs   []string `json:"mcp_server_ids,omitempty"`
 	// NoAgentLaunch marks a prepare request that must NEVER be upgraded into an
 	// agent launch, even for passthrough profiles (whose prepare would normally
 	// be eagerly upgraded so the PTY exists). It backs the session.ensure
@@ -541,6 +549,9 @@ func (s *Service) dispatchLaunchIntent(
 	req *LaunchSessionRequest,
 	intent SessionIntent,
 ) (*LaunchSessionResponse, error) {
+	if req.ActivationSource == LaunchActivationSourceSessionOpen || req.ActivationSource == LaunchActivationSourceSessionFocus {
+		ctx = runtimekind.WithPassiveSandboxAccess(ctx)
+	}
 	var response *LaunchSessionResponse
 	var err error
 	switch intent {
@@ -951,11 +962,17 @@ func validateFocusActivationIntent(req *LaunchSessionRequest) error {
 func (s *Service) passiveLaunchResponse(
 	ctx context.Context, req *LaunchSessionRequest, intent SessionIntent,
 ) *LaunchSessionResponse {
-	if req == nil || req.ActivationSource != LaunchActivationSourceSessionOpen || s.repo == nil {
+	if req == nil || s.repo == nil {
+		return nil
+	}
+	if req.ActivationSource != LaunchActivationSourceSessionOpen && req.ActivationSource != LaunchActivationSourceSessionFocus {
 		return nil
 	}
 	switch intent {
-	case IntentPrepare, IntentRestoreWorkspace, IntentWorkflowStep:
+	case IntentPrepare, IntentWorkflowStep:
+		return nil
+	}
+	if req.SessionID == "" && intent == IntentRestoreWorkspace {
 		return nil
 	}
 	if req.SessionID == "" {
@@ -976,7 +993,10 @@ func (s *Service) passiveLaunchResponse(
 		}
 	}
 	allowed, reason := s.autoResumeEligibility(ctx, task, session)
-	if allowed {
+	if req.ActivationSource == LaunchActivationSourceSessionFocus && reason != autoResumeBlockedStoppedSandbox {
+		return nil
+	}
+	if allowed || (intent == IntentRestoreWorkspace && reason != autoResumeBlockedStoppedSandbox) {
 		return nil
 	}
 	disposition := activationDispositionSuppressed
@@ -1131,6 +1151,8 @@ func (s *Service) launchStart(ctx context.Context, req *LaunchSessionRequest) (*
 		startTaskOptions{
 			ProfileExplicit:               req.ProfileExplicit,
 			SpawnOrigin:                   req.SpawnOrigin,
+			Origin:                        agentLaunchOrigin(req),
+			AgentRequested:                req.AgentRequested,
 			PreserveWorkflowSourceBinding: req.PreserveWorkflowSourceBinding,
 			MCPServerIDs:                  req.MCPServerIDs,
 			reusePreparedPrimary:          req.reusePreparedPrimary,
@@ -1195,7 +1217,7 @@ func (s *Service) launchStartCreated(ctx context.Context, req *LaunchSessionRequ
 	}
 	autoStart := req.AutoStart || req.ActivationSource == LaunchActivationSourceSessionOpen
 	parkingStamp := s.captureWorkflowParkingStamp(ctx, req.SessionID)
-	options := startCreatedSessionOptions{lifecycleLockHeld: req.QuickChatInitialStart}
+	options := startCreatedSessionOptions{lifecycleLockHeld: req.QuickChatInitialStart, origin: agentLaunchOrigin(req)}
 	if req.Prompt != "" && !req.PromptIsTaskDescription {
 		// The launching caller supplied an explicit instruction, not the
 		// task-description transport used by internals. Select the existing
@@ -1406,6 +1428,16 @@ func launchOriginForActivation(req *LaunchSessionRequest) launchOrigin {
 		return launchOriginAutomatic
 	}
 	return originFromAutoStart(req != nil && req.AutoStart)
+}
+
+// agentLaunchOrigin is the admission origin a server-owned automatic launch
+// (for example an agent's MCP start_agent) carries into startTask or
+// startCreatedSession. Empty keeps their autoStart-derived origin.
+func agentLaunchOrigin(req *LaunchSessionRequest) launchOrigin {
+	if req != nil && req.Origin == string(launchOriginAutomatic) {
+		return launchOriginAutomatic
+	}
+	return ""
 }
 
 func (s *Service) deferredLaunchResponse(
@@ -1790,12 +1822,31 @@ func (s *Service) RecoverSessionWithOptions(
 	}
 	var checkpoint *continuationCheckpoint
 	var continuation executor.ContextContinuation
+	var continuationBlocks []*models.SessionRecoveryBlock
 	if action == recoveryActionContinueHistory {
+		if _, active := s.historyContinuationInFlight.LoadOrStore(sessionID, struct{}{}); active {
+			return nil, fmt.Errorf("%w: history continuation already in progress", ErrSessionRecoveryRequired)
+		}
+		defer s.historyContinuationInFlight.Delete(sessionID)
+		session, err = s.loadSessionForRecovery(ctx, taskID, sessionID, options.SettingsPolicy)
+		if err != nil {
+			return nil, err
+		}
+		if response, err := s.recoverCommittedHistoryContinuation(ctx, session); err != nil || response != nil {
+			return response, err
+		}
+		continuationBlocks, err = s.listHistoryContinuationBlocks(ctx, sessionID)
+		if err != nil {
+			return nil, err
+		}
+		if err := validateHistoryContinuationBlocks(continuationBlocks); err != nil {
+			return nil, err
+		}
 		continuation, err = s.buildContextContinuationPrompt(ctx, taskID, sessionID)
 		if err != nil {
 			return nil, fmt.Errorf("failed to build context continuation: %w", err)
 		}
-		checkpoint, err = s.persistContinuationCheckpoint(ctx, taskID, sessionID, continuation)
+		checkpoint, err = s.persistContinuationCheckpoint(ctx, taskID, sessionID, continuation, continuationBlocks)
 		if err != nil {
 			return nil, fmt.Errorf("failed to persist context continuation: %w", err)
 		}
@@ -1929,10 +1980,13 @@ func (s *Service) RecoverSessionWithOptions(
 		}
 		return resp, nil
 	}
+	if resp == nil || !resp.Success || resp.AgentExecutionID == "" {
+		return s.handleContinuationLaunchError(context.WithoutCancel(ctx), checkpoint, errors.New("history continuation has no replacement execution"))
+	}
 	checkpoint.candidateExecutionID = resp.AgentExecutionID
 	if err := s.commitContinuationGeneration(ctx, checkpoint); err != nil {
 		rollbackErr := s.rollbackContinuationCandidate(ctx, checkpoint)
-		settleErr := s.settleContinuationCheckpoint(ctx, checkpoint, models.ContinuitySnapshotUncertain)
+		settleErr := s.finishContinuationCheckpoint(context.WithoutCancel(ctx), checkpoint, models.ContinuitySnapshotUncertain)
 		if rollbackErr != nil {
 			err = errors.Join(err, rollbackErr)
 		}
@@ -1941,33 +1995,10 @@ func (s *Service) RecoverSessionWithOptions(
 		}
 		return nil, normalizeRecoverSessionError(err)
 	}
-	continuationRecoveryBlocks, err := s.listHistoryContinuationBlocks(context.WithoutCancel(ctx), sessionID)
-	if err != nil {
-		settleErr := s.settleContinuationCheckpoint(context.WithoutCancel(ctx), checkpoint, models.ContinuitySnapshotUncertain)
-		if settleErr != nil {
-			err = errors.Join(err, settleErr)
-		}
-		return nil, normalizeRecoverSessionError(err)
+	for _, block := range continuationBlocks {
+		block.ExpectedGeneration = checkpoint.expectedGen + 1
 	}
-	if _, err := s.promptTask(
-		context.WithoutCancel(ctx), taskID, sessionID, continuation.Prompt, "", false, nil, true, launchOriginManual,
-		promptTaskOptions{
-			recoveryAction:             action,
-			preservePromptContext:      true,
-			deliverySubmissionID:       checkpoint.submissionID,
-			expectedDeliveryGeneration: checkpoint.expectedGen + 1,
-		},
-	); err != nil {
-		settleErr := s.settleContinuationCheckpoint(ctx, checkpoint, models.ContinuitySnapshotUncertain)
-		if settleErr != nil {
-			err = errors.Join(err, settleErr)
-		}
-		return nil, normalizeRecoverSessionError(err)
-	}
-	if err := s.settleContinuationCheckpoint(ctx, checkpoint, models.ContinuitySnapshotConsumed); err != nil {
-		return nil, normalizeRecoverSessionError(err)
-	}
-	if err := s.resolveHistoryContinuationBlocks(ctx, sessionID, continuationRecoveryBlocks); err != nil {
+	if err := s.dispatchHistoryContinuation(ctx, checkpoint, continuation.Prompt, continuationBlocks); err != nil {
 		return nil, normalizeRecoverSessionError(err)
 	}
 	continuationSucceeded = true
@@ -2526,8 +2557,9 @@ func (s *Service) persistContinuationCheckpoint(
 	ctx context.Context,
 	taskID, sessionID string,
 	continuation executor.ContextContinuation,
+	blocks []*models.SessionRecoveryBlock,
 ) (*continuationCheckpoint, error) {
-	store, ok := s.repo.(sessionContinuityStore)
+	store, ok := s.repo.(historyContinuationStore)
 	if !ok {
 		return nil, errors.New("continuation checkpoint store is unavailable")
 	}
@@ -2543,9 +2575,11 @@ func (s *Service) persistContinuationCheckpoint(
 		incarnationID = session.ID
 	}
 	var expectedGeneration int64
+	var predecessorNativeID string
 	current, err := store.GetCurrentHarnessSessionGeneration(ctx, session.ID, incarnationID)
 	if err == nil && current != nil {
 		expectedGeneration = current.Generation
+		predecessorNativeID = current.NativeSessionID
 	} else if err != nil && !errors.Is(err, models.ErrTaskSessionNotFound) {
 		return nil, fmt.Errorf("load current harness generation: %w", err)
 	}
@@ -2581,6 +2615,7 @@ func (s *Service) persistContinuationCheckpoint(
 		ContentHash:      continuation.ContentHash,
 		Status:           models.ContinuitySnapshotPrepared,
 		CreatedAt:        now,
+		AuthorizedBlocks: append([]*models.SessionRecoveryBlock{}, blocks...),
 	}); err != nil {
 		return nil, err
 	}
@@ -2589,12 +2624,14 @@ func (s *Service) persistContinuationCheckpoint(
 	}
 	return &continuationCheckpoint{
 		store:                store,
+		taskID:               taskID,
 		attemptID:            attemptID,
 		snapshotID:           snapshotID,
 		submissionID:         submissionID,
 		sessionID:            session.ID,
 		incarnationID:        incarnationID,
 		expectedGen:          expectedGeneration,
+		predecessorNativeID:  predecessorNativeID,
 		workspace:            session.WorkspacePath,
 		previousState:        session.State,
 		previousErrorMessage: session.ErrorMessage,
@@ -2690,33 +2727,30 @@ func (s *Service) commitContinuationGeneration(ctx context.Context, checkpoint *
 	}
 	now := time.Now().UTC()
 	acpSessionID := s.currentACPSessionID(checkpoint.sessionID)
-	if acpSessionID == "" {
-		return errors.New("continuation candidate has no native session identity")
+	if acpSessionID == "" || acpSessionID == checkpoint.predecessorNativeID {
+		return errors.New("continuation candidate has no replacement native session identity")
 	}
-	committed, err := checkpoint.store.CommitHarnessSessionGeneration(ctx, &models.HarnessSessionGeneration{
-		SessionID:             checkpoint.sessionID,
-		IncarnationID:         checkpoint.incarnationID,
-		Generation:            checkpoint.expectedGen + 1,
-		PredecessorGeneration: checkpoint.expectedGen,
-		NativeSessionID:       acpSessionID,
-		OriginalWorkspace:     checkpoint.workspace,
-		CurrentWorkspace:      checkpoint.workspace,
-		CreationReason:        "context_continued",
-		CreatedAt:             now,
-		CommittedAt:           now,
-	}, checkpoint.expectedGen)
-	if err == nil && !committed {
-		// The ACP session-created event may have filled the absent initial row
-		// before this continuation checkpoint reaches its CAS. Treat that exact
-		// native identity as success, but never accept an unrelated generation.
-		current, currentErr := checkpoint.store.GetCurrentHarnessSessionGeneration(
-			ctx, checkpoint.sessionID, checkpoint.incarnationID,
-		)
-		if currentErr == nil && current != nil &&
-			current.Generation == checkpoint.expectedGen+1 && current.NativeSessionID == acpSessionID {
-			committed = true
-		}
+	running, err := s.repo.GetExecutorRunningBySessionID(ctx, checkpoint.sessionID)
+	if err != nil {
+		return err
 	}
+	if running == nil || running.TaskID != checkpoint.taskID || running.AgentExecutionID != checkpoint.candidateExecutionID ||
+		(running.ResumeToken != "" && running.ResumeToken != acpSessionID) {
+		return errors.New("continuation candidate execution changed")
+	}
+	committed, err := checkpoint.store.CommitHarnessSessionGenerationForExecution(ctx, &models.HarnessSessionGeneration{
+		SessionID:                     checkpoint.sessionID,
+		IncarnationID:                 checkpoint.incarnationID,
+		Generation:                    checkpoint.expectedGen + 1,
+		PredecessorGeneration:         checkpoint.expectedGen,
+		NativeSessionID:               acpSessionID,
+		OriginalWorkspace:             checkpoint.workspace,
+		CurrentWorkspace:              checkpoint.workspace,
+		HistoryContinuationSnapshotID: checkpoint.snapshotID,
+		CreationReason:                historyContinuationOutcome,
+		CreatedAt:                     now,
+		CommittedAt:                   now,
+	}, checkpoint.expectedGen, checkpoint.taskID, checkpoint.candidateExecutionID)
 	if err != nil || !committed {
 		if err != nil {
 			return fmt.Errorf("commit continuation generation: %w", err)
@@ -2739,8 +2773,8 @@ func (s *Service) finishContinuationCheckpoint(ctx context.Context, checkpoint *
 	attemptOutcome := "blocked"
 	metricOutcome := "blocked"
 	if status == models.ContinuitySnapshotConsumed {
-		attemptOutcome = "context_continued"
-		metricOutcome = "context_continued"
+		attemptOutcome = historyContinuationOutcome
+		metricOutcome = historyContinuationOutcome
 	}
 	if err := checkpoint.store.CompleteRestoreAttempt(ctx, checkpoint.attemptID, attemptOutcome, now); err != nil {
 		resultErr = errors.Join(resultErr, fmt.Errorf("settle restore attempt: %w", err))
@@ -2749,26 +2783,6 @@ func (s *Service) finishContinuationCheckpoint(ctx context.Context, checkpoint *
 		agentruntime.RecordRestoreAttempt(metricOutcome, "native_state_missing", "")
 	}
 	return resultErr
-}
-
-// settleContinuationCheckpoint never reports a consumed snapshot after a
-// persistence failure. If the success settlement is ambiguous, the
-// conservative outcome is uncertain, which keeps the recovery block closed
-// and prevents a retry from replaying the same context automatically.
-func (s *Service) settleContinuationCheckpoint(
-	ctx context.Context,
-	checkpoint *continuationCheckpoint,
-	status string,
-) error {
-	err := s.finishContinuationCheckpoint(ctx, checkpoint, status)
-	if err == nil || status != models.ContinuitySnapshotConsumed {
-		return err
-	}
-	uncertainErr := s.finishContinuationCheckpoint(ctx, checkpoint, models.ContinuitySnapshotUncertain)
-	if uncertainErr != nil {
-		return errors.Join(err, uncertainErr)
-	}
-	return err
 }
 
 // normalizeRecoverSessionError maps a missing-profile resume failure to a

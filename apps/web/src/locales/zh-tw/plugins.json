@@ -1,5 +1,6 @@
 {
   "add": "新增",
+  "advanced": "高階",
   "allCategories": "全部分類",
   "approvalAuditActorReason": "{{actor}}：{{reason}}",
   "approvalAuditRevision": "修訂版本 {{before}} 至 {{after}}",
@@ -47,6 +48,8 @@
   "enlargePreview": "放大預覽",
   "failedToAddSource": "新增來源失敗",
   "failedToDisable": "停用 {{name}} 失敗",
+  "openWorkspaceConnection": "開啟工作區連線設定",
+  "openWorkspaceConnectionFor": "開啟 {{name}} 連線設定",
   "remoteResourcesMayRemain": "停用此外掛後，遠端環境仍可能繼續執行。請重新啟用外掛，並在解除安裝前清理其任務環境。",
   "failedToEnable": "啟用 {{name}} 失敗",
   "failedToInstallPlugin": "安裝外掛失敗",
@@ -317,5 +320,12 @@
   "allowInsecureHTTPDescription": "允許此外掛在內部網路中使用 http:// 複製 URL。其他外掛需要各自啟用。",
   "insecureHTTPWarning": "安全警告: Git 憑證和存取權杖會透過 HTTP 以明文傳送。生產環境請使用 TLS 反向代理。",
   "insecureHTTPEnabledWarning": "不安全 HTTP 已啟用: 此外掛 HTTP 儲存庫的 Git 憑證和存取權杖將以明文傳送。生產環境請使用 TLS 反向代理。停用此設定會立即撤銷此外掛有效的 HTTP 憑證租約。",
-  "insecureHTTPUpdateFailed": "更新 HTTP 傳輸設定失敗。"
+  "insecureHTTPUpdateFailed": "更新 HTTP 傳輸設定失敗。",
+  "details": "詳細資料",
+  "installationSettings": "安裝設定",
+  "installationSettingsDescription": "管理此外掛程式的安裝。適用於此 Kandev 執行個體上的所有使用者。",
+  "saveDefaults": "儲存預設值",
+  "saveDefaultsDescription": "儲存顯示的預設值以完成設定。",
+  "saving": "儲存中…",
+  "installationStatus": "安裝"
 }

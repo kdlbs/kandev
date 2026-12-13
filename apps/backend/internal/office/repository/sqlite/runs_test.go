@@ -454,6 +454,9 @@ func TestGetRunsByCommentIDs_MapsLatestRunPerComment(t *testing.T) {
 	if err := repo.CreateRun(ctx, runA); err != nil {
 		t.Fatalf("create runA: %v", err)
 	}
+	if _, err := repo.ExecRaw(ctx, `UPDATE runs SET outcome='workspace_paused' WHERE id=?`, runA.ID); err != nil {
+		t.Fatalf("set runA outcome: %v", err)
+	}
 
 	// Comment cm-B: a failed run with an error message. CreateRun
 	// doesn't write error_message (the column is populated by the
@@ -482,8 +485,8 @@ func TestGetRunsByCommentIDs_MapsLatestRunPerComment(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("got %d entries, want 2 (cm-C should be absent): %+v", len(got), got)
 	}
-	if got["cm-A"].RunID != runA.ID || got["cm-A"].Status != "finished" {
-		t.Errorf("cm-A = %+v, want runA finished", got["cm-A"])
+	if got["cm-A"].RunID != runA.ID || got["cm-A"].Status != "finished" || got["cm-A"].Outcome != "workspace_paused" {
+		t.Errorf("cm-A = %+v, want runA finished with workspace_paused outcome", got["cm-A"])
 	}
 	if got["cm-B"].RunID != runB.ID || got["cm-B"].Status != "failed" || got["cm-B"].ErrorMessage != "boom" {
 		t.Errorf("cm-B = %+v, want runB failed with error", got["cm-B"])

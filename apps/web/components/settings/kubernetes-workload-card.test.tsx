@@ -1,7 +1,10 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createDefaultKubernetesProfileConfig } from "./kubernetes-config";
+import {
+  createDefaultKubernetesProfileConfig,
+  parseKubernetesProfileConfig,
+} from "./kubernetes-config";
 import { KubernetesWorkloadCard } from "./kubernetes-workload-card";
 
 const originalScrollHeight = Object.getOwnPropertyDescriptor(
@@ -50,5 +53,23 @@ describe("KubernetesWorkloadCard PodTemplate sizing", () => {
 
     rerender(<KubernetesWorkloadCard form={shortForm} baseline={baseline} onChange={vi.fn()} />);
     expect(textarea.style.height).toBe("96px");
+  });
+});
+
+describe("KubernetesWorkloadCard Sandbox permissions", () => {
+  it("makes both Sandbox selectors and the current source value read-only", () => {
+    const profile = parseKubernetesProfileConfig({
+      workload_type: "sandbox",
+      sandbox_template_name: "worker-template",
+    });
+    render(
+      <KubernetesWorkloadCard form={profile} baseline={profile} onChange={vi.fn()} readOnly />,
+    );
+    for (const label of ["Workload type", "Source"]) {
+      expect(screen.getByRole("combobox", { name: label }).matches(":disabled")).toBe(true);
+    }
+    const reference = screen.getByRole("textbox", { name: "Template reference" });
+    expect(reference.matches(":disabled")).toBe(true);
+    expect((reference as HTMLInputElement).value).toBe("worker-template");
   });
 });

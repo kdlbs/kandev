@@ -31,6 +31,7 @@ The workflow has four mutually exclusive operating modes:
 | Normal release     | `bump=patch`, `minor`, or `major` | Creates and merges a release PR, tags its merge, builds, and publishes                                                                                     |
 | Dry run            | `dry_run=true`                    | Computes the next version and exercises CLI package/lock plus changelog generation in the runner; no PR, tag, artifact build, or publication               |
 | Desktop validation | `desktop_validation_only=true`    | Builds web, five runtime bundles, and five desktop targets from the selected commit; no PR, tag, GitHub release, GHCR, npm, Homebrew, or Scoop publication |
+| Unpublished recovery | `recover_release_pr=<number>` | Rebuilds the release PR for an already stamped version before tagging |
 | Backfill           | `backfill_tag=vX.Y.Z`             | Rebuilds and repairs channels for the latest existing release tag without creating a host version or host tag; can complete a missing SDK tag                                                        |
 
 `dry_run` and desktop validation are not release candidates. Backfill cannot be combined with either and accepts only the latest exact SemVer tag after version manifests are checked for agreement.
@@ -87,6 +88,7 @@ For release automation changes, run:
 python3 .github/scripts/release-workflow-contract_test.py
 node --test scripts/release/npm-auth-preflight.test.mjs scripts/release/sdk-diagnostics.test.mjs
 bash scripts/release-desktop.test.sh
+bash scripts/release/external-agent-assets.test.sh
 make test-cli
 ```
 
@@ -120,14 +122,26 @@ succeeded. Inspect the landing workflow separately.
 
 ## Early npm authentication
 
-Normal Stable dispatches run a read-only `npm-auth-preflight` job before
-`prepare`. It requests a fresh GitHub OIDC identity token for each package and
-checks its audience and expiry. It exchanges that token for a package-scoped npm
-token at the public registry, then discards both tokens. The gate checks the
-`kandev` launcher, all five `@kdlbs/runtime-*` packages, and
-`@kdlbs/plugin-sdk` when that package exists. Dry runs, desktop validation,
-Nightly releases, and existing-tag backfills skip the job and keep their
-existing validation or repair path.
+Normal Stable dispatches run `npm-auth-preflight` and `sdk-evidence-preflight`
+jobs before `prepare`.
+
+The authentication job requests a fresh GitHub OIDC identity token for each
+package. It checks the token audience and expiry. It exchanges the token for a
+package-scoped npm token at the public registry, then discards both tokens. The
+gate checks the `kandev` launcher and all five `@kdlbs/runtime-*` packages. If
+`@kdlbs/plugin-sdk` exists, it checks that package too.
+
+The evidence job uploads a probe artifact, then reads it through the same
+artifact-list and download path that the SDK publisher uses. It checks the
+artifact ID, size, digest, one `probe.json` entry, and the current run identity.
+This gate stops `prepare` if GitHub cannot list or download the probe. As a
+result, the workflow creates no release branch or PR, host tag, build, or
+publication.
+
+Both gates run only for normal Stable releases. Dry runs, desktop validation,
+Nightly releases, and existing-tag backfills skip both gates and keep their
+existing validation or repair path. If GitHub artifact storage is temporarily
+unavailable, rerun the failed Stable workflow after service returns.
 
 Each successful HTTP 201 exchange must contain a JSON object with a nonempty
 token string. The preflight ignores `token_type`, `created`, `expires`, and
@@ -138,6 +152,18 @@ A rejected publisher or invalid exchange response stops the run before release
 branch creation, release PR creation, host tagging, or builds. The summary names
 the package, HTTP status, and a fixed failure reason. It does not include
 response bodies or credentials.
+
+An evidence-read error names the failed GitHub read and its HTTP status,
+timeout, or transport failure.
+
+- If a read returns HTTP 429 or HTTP 403 with an explicit rate limit, wait for
+  GitHub's retry time. Use `Retry-After` or `X-RateLimit-Reset` when present.
+  For a secondary limit without either value, wait at least one minute. Then
+  rerun the failed Stable workflow. Read [GitHub's rate-limit guidance](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api).
+- If a read returns another HTTP 4xx, fix the helper or permission on `main`.
+  Then dispatch a new Stable release. A rerun uses the old workflow revision.
+- If a read returns HTTP 5xx, timeout, or transport failure, wait for GitHub
+  artifact storage to recover. Then rerun the failed Stable workflow.
 
 For an HTTP authentication rejection, check that package's trusted publisher
 configuration and the protected workflow context. For an invalid HTTP 201
@@ -160,10 +186,10 @@ Normal mode performs these stages:
 
 1. **Verify npm authentication and prepare version.** Verify package-scoped OIDC authentication for the `kandev` launcher, the five `@kdlbs/runtime-*` packages, and the SDK publisher when it exists. Then compute the next version from packages and tags, and verify that the committed public key matches the `release` environment fingerprint before changing release files. Update the CLI package/lock, desktop package and Tauri/Cargo manifests, and `CHANGELOG.md`.
 2. **Merge and tag.** Open a release branch and PR. Use the protected administrator token to squash-merge the exact head without queue or CI latency. If GitHub returns a gateway error, read the same PR state and retry only while it remains open at the expected head and targets `main`, with at most three merge attempts. Select GitHub's reported merge commit, then revalidate the public key before importing the protected signing key. Verify the signed `vX.Y.Z` tag locally before the push.
-3. **Build web and runtimes.** Build the SPA and five runtime targets: Linux x64/arm64, macOS x64/arm64, and Windows x64. Stable standard archives contain `kandev`, host `agentctl`, and `remote-helpers.json`. Stable `-full` archives add all five remote helpers, including `windows/amd64`. Windows also gets standard and full ZIP archives. The workflow publishes checksums for every archive and helper asset.
+3. **Build web and runtimes.** Build the SPA and five runtime targets: Linux x64/arm64, macOS x64/arm64, and Windows x64. Stable standard archives contain `kandev`, host `agentctl`, and `remote-helpers.json`. Stable `-full` archives add all five remote helpers, including `windows/amd64`. Windows also gets standard and full ZIP archives. Stage `kandev-external-skill.zip` and `kandev-external-openapi.yaml` from the same prepared tag checkout. The ZIP contains `kandev-external/` with the canonical schema at `references/openapi.yaml`; the standalone YAML is the same bytes. The workflow writes SHA-256 files for both assets. The workflow publishes checksums for every archive and helper asset.
 4. **Build desktop.** Embed the matching runtime and package the same five platform/architecture targets into macOS, Linux, and Windows installer formats.
 5. **Build containers.** Publish amd64/arm64 base manifests, enforce the universal-image size gate, then publish multi-architecture universal images.
-6. **Publish GitHub Release.** Attach runtime archives, checksums, desktop artifacts, notes, and the updater feed when eligible.
+6. **Publish GitHub Release.** Attach runtime archives, checksums, desktop artifacts, the verified external agent skill ZIP and OpenAPI YAML, notes, and the updater feed when eligible. Release notes link the two external agent assets for that tag. For an older tag without either input, use that tag's asset set; an incomplete pair fails staging. Immutable release reuse compares the published skill contents and YAML with the tagged source.
 7. **Publish npm.** Use OIDC trusted publishing for five `@kdlbs/runtime-*` packages first, then the `kandev` launcher. Existing versions are skipped; the main package is not published after a runtime-package failure.
 8. **Update Homebrew.** Push the formula update to `kdlbs/homebrew-kandev` using release checksums and its deploy key. The generated formula records `X.Y.Z` explicitly; platform archive suffixes such as `x64` are not version identifiers.
 9. **Update Scoop.** Push `bucket/kandev.json` to `kdlbs/scoop-kandev` using the Windows tarball checksum and its separate deploy key. The manifest records the exact Stable version, release URL, and SHA-256 value.
@@ -171,6 +197,28 @@ Normal mode performs these stages:
 10. **Verify plugin SDKs.** Retain and sign the original SDK candidate, publish or verify its independent Go/npm version, and pass public consumer checks. `stable-complete` requires all publication jobs.
 
 GHCR images are built before the GitHub Release. npm, Homebrew, and Scoop start only after the GitHub Release and may run in parallel. A late failure can therefore leave some channels complete and others missing.
+
+## Preview and recover Stable changelog notes
+
+Run **Release** with **dry_run** to generate the changelog for the selected
+source revision. Stable uses git-cliff categories and credits. It includes
+only entries that authors committed with their PRs. Each entry links to its
+Stable release. PRs without an entry remain available under **View commits**
+in What's New. GitHub and the in-app changelog read the signed-tag section.
+GitHub can add platform signing warnings above that section.
+
+A malformed fragment stops generation and identifies the commit and PR.
+Before the next release, fully revert the offending change and include valid
+notes with its replacement PR. Keep Git's `This reverts commit <sha>.` line
+in the squash commit for the revert.
+
+If `main` changes before the release PR merges, dispatch a fresh Stable run
+to regenerate the candidate. If the release PR merged after `main` changed
+and the workflow stopped before tagging, use **recover_release_pr** with the
+merged release PR number. This retains the stamped version and composes a new
+section from the updated source. The workflow checks the prior release PR and
+requires the intended tag and GitHub release to be absent. Use
+**backfill_tag** when the signed tag already exists.
 
 ## Plugin SDK publication
 
@@ -274,9 +322,26 @@ recorded rejection or proof that the upload never started.
   the trusted publisher if needed. Then dispatch a new Stable backfill with the
   same `backfill_tag`. The job requires a new run before it can authorize an
   upload.
-- If the attempt history is missing, expired, conflicting, or unreadable, do
-  not publish. Keep the attempt artifacts and producer runs. Reconcile the
-  exact public version and signed receipt before allowing another upload.
+- If a read returns HTTP 429 or HTTP 403 with an explicit rate limit, wait for
+  GitHub's retry time. Use `Retry-After` or `X-RateLimit-Reset` when present.
+  For a secondary limit without either value, wait at least one minute. Then
+  rerun the SDK job in the same workflow run when it resolves retained history.
+  If the summary says the failure happened before npm started, dispatch a new
+  Stable backfill with the same `backfill_tag` after the rate limit clears.
+- If a failed GitHub read reports another HTTP 4xx, treat the history as
+  unreadable. Fix the helper or its permission on `main`. Then dispatch a
+  Stable backfill with the same `backfill_tag`. A rerun uses the old workflow
+  revision. The backfill can upload only when every retained attempt is
+  `rejected` or `never_started`. A missing result artifact with a skipped
+  publish step also proves `never_started`. Otherwise, the backfill resumes
+  observation of accepted, uncertain, or already-public attempts.
+- If a failed GitHub read reports HTTP 5xx, timeout, or transport failure,
+  wait for GitHub artifact storage to recover. Then rerun the SDK job in the
+  same workflow run when it resolves retained history. If the summary says the
+  failure happened before npm started, dispatch a new same-tag Stable backfill.
+- If the history is missing, expired, or conflicting, do not publish. Keep the
+  attempt artifacts and producer runs. Reconcile the exact public version and
+  signed receipt before you authorize another upload.
 - The job also checks authenticated workflow-run and job-attempt records. If
   those records show that intent retention succeeded but the intent artifact is
   missing, the release is unresolved. Do not treat an empty artifact lookup as
@@ -356,7 +421,7 @@ reviewing the conflict.
 
 ## Announce a release on Discord
 
-Normal Stable releases automatically post one compact announcement after GitHub Release, npm, Homebrew, Scoop, and public plugin SDK verification succeed and `stable-complete` passes. The message shows whole-release category counts, up to three Features and three Fixes with contributor credits, and the exact GitHub release link. Other populated categories retain their counts. It sends no attachment or full changelog series.
+Normal Stable releases automatically post one compact announcement after GitHub Release, npm, Homebrew, Scoop, and public plugin SDK verification succeed and `stable-complete` passes. The message shows up to three user-facing notes, grouped commit highlights with contributor credits, whole-release commit counts, and the exact GitHub release link. A release without authored notes still shows commit highlights. The announcement uses one message without attachments.
 
 Store the general-channel webhook URL as `DISCORD_GENERAL_WEBHOOK_URL` in **Settings > Environments > release > Environment secrets**. The existing environment must permit `main`. To enter the URL through an interactive prompt:
 
@@ -500,7 +565,7 @@ Before dispatching another run after the retry budget expires, inspect the relea
 gh pr view <release-pr> --json state,headRefOid,baseRefName,mergeCommit
 ```
 
-If the PR remains `OPEN`, GitHub did not merge it. A rerun uses the original dispatch SHA, so rerun the failed `prepare` job only when `main` and the release baseline (the latest tag and package versions) have not changed since that dispatch. If `main` advanced, a rerun can generate `CHANGELOG.md` from the older checkout and sign a squash merge that includes newer commits, and a newer tag can change version computation. In that case, do not rerun. When the intended release remains unmerged and untagged, dispatch a new normal release from the current tested `main`. If the PR reports `MERGED` at the expected head, the merge succeeded and the next version is already on `main`. Do not dispatch another normal release, because it would compute the following version. Record the reported merge commit, recreate and verify the tag at that commit with the tag recovery procedure below, then run `backfill_tag` for that tag to publish the remaining channels. A `CLOSED` PR or a changed head or target needs investigation before any further release work.
+If the PR remains `OPEN`, GitHub did not merge it. A rerun uses the original dispatch SHA, so rerun the failed `prepare` job only when `main` and the release baseline (the latest tag and package versions) have not changed since that dispatch. If `main` advanced, a rerun can generate `CHANGELOG.md` from the older checkout and sign a squash merge that includes newer commits, and a newer tag can change version computation. In that case, do not rerun. When the intended release remains unmerged and untagged, dispatch a new normal release from the current tested `main`. If the PR reports `MERGED` at the expected head, the merge succeeded and the next version is already on `main`. Do not dispatch another normal release, because it would compute the following version. If the merge commit's first parent differs from the release source, use `recover_release_pr` to rebuild the untagged release. Use the tag recovery procedure below only if source verification succeeded before the tag step failed. A `CLOSED` PR or a changed head or target needs investigation before any further release work.
 
 If both tag push attempts fail after the release PR merges, the workflow logs the exact release merge commit. First confirm that `refs/tags/vX.Y.Z` is absent from the remote. Then, from an audited recovery context authorized by the tag ruleset and using the configured release signing identity, recreate and verify the tag at that exact commit:
 

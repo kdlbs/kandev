@@ -33,7 +33,12 @@ import {
   getTaskPRIconDisclosureProjection,
   isCompactCIAuthoritative,
 } from "./pr-task-workflow-projection";
-import { getPRCIState } from "./pr-ci-state";
+import {
+  getDisplayChecksState,
+  getPRCIState,
+  getPRCIStateAccessibleLabel,
+  hasDisplayChecksObservation,
+} from "./pr-ci-state";
 
 export type { TaskPRInfo } from "./pr-task-automation";
 export { getTaskPRAutomationSummary } from "./pr-task-automation";
@@ -63,14 +68,18 @@ function hasExplicitPRChecksPassed(pr: TaskPR): boolean {
 }
 
 export function hasPRChecksPassedForDisplay(pr: TaskPR): boolean {
-  if (pr.checks_state === "success") return true;
-  if (pr.checks_state !== "" || pr.checks_total <= 0) return false;
+  const checksState = getDisplayChecksState(pr);
+  if (checksState === "success") return true;
+  if (hasDisplayChecksObservation(pr)) return false;
+  if (checksState !== "" || pr.checks_total <= 0) return false;
   return pr.checks_passing >= pr.checks_total;
 }
 
 export function hasPRChecksInProgressForDisplay(pr: TaskPR): boolean {
-  if (pr.checks_state === "pending") return true;
-  return pr.checks_state === "" && pr.checks_total > 0 && pr.checks_passing < pr.checks_total;
+  const checksState = getDisplayChecksState(pr);
+  if (checksState === "pending") return true;
+  if (hasDisplayChecksObservation(pr)) return false;
+  return checksState === "" && pr.checks_total > 0 && pr.checks_passing < pr.checks_total;
 }
 
 export function hasPRChecksPassedWithoutReviewWaitForDisplay(pr: TaskPR): boolean {
@@ -137,33 +146,19 @@ function getPRWorkflowAccessibleLabel(
   return t("github:workflowNeedsAttention");
 }
 
-function getPRCIBubbleAccessibleLabel(
-  pr: TaskPR,
-  t: ReturnType<typeof useTranslation>["t"],
-): string | null {
-  switch (getPRCIState(pr)) {
-    case "failed":
-      return t("github:checksFailed");
-    case "approval_required":
-      return t("github:workflowAwaitingApproval");
-    case "attention":
-      return t("github:workflowNeedsAttention");
-    case "in_progress":
-      return t("github:checksRunning");
-    default:
-      return null;
-  }
-}
-
 function getPRChecksAccessibleLabel(
   pr: TaskPR,
   t: ReturnType<typeof useTranslation>["t"],
 ): string | null {
-  if (pr.checks_state === "failure") return t("github:checksFailed");
-  if (pr.checks_state === "success") return t("github:checksPassed");
+  const checksState = getDisplayChecksState(pr);
+  if (checksState === "failure") return t("github:checksFailed");
+  if (checksState === "success") return t("github:checksPassed");
   if (!hasPRChecksInProgressForDisplay(pr)) return null;
+  if (hasDisplayChecksObservation(pr) || pr.checks_total <= 0) {
+    return t("github:checksRunning");
+  }
 
-  const pendingCount = pr.checks_total > 0 ? Math.max(1, pr.checks_total - pr.checks_passing) : 1;
+  const pendingCount = Math.max(1, pr.checks_total - pr.checks_passing);
   return t("github:checksPendingCount", { count: pendingCount });
 }
 
@@ -198,12 +193,13 @@ export function getPRStatusAccessibleLabels(
 ): string[] {
   const lifecycleLabel = getPRLifecycleAccessibleLabel(pr, t);
   if (pr.state !== "open") return lifecycleLabel ? [lifecycleLabel] : [];
+  const ciState = getPRCIState(pr);
 
   const labels = [
     lifecycleLabel,
     getPRWorkflowAccessibleLabel(pr, t),
-    getPRChecksAccessibleLabel(pr, t),
-    getPRCIBubbleAccessibleLabel(pr, t),
+    ciState === "failed_in_progress" ? null : getPRChecksAccessibleLabel(pr, t),
+    getPRCIStateAccessibleLabel(ciState, t),
     getPRMergeabilityAccessibleLabel(pr, t),
     getPRReviewAccessibleLabel(pr, t),
   ].filter((label): label is string => label !== null);
@@ -290,7 +286,7 @@ export function getPRStatusColor(pr: TaskPR): string {
   if (isPRDraft(pr)) {
     return MUTED_FOREGROUND;
   }
-  if (pr.review_state === "changes_requested" || pr.checks_state === "failure") {
+  if (pr.review_state === "changes_requested" || getDisplayChecksState(pr) === "failure") {
     return RED_500;
   }
   const blockerColor = openMergeBlockerColor(pr);

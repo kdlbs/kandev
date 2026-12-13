@@ -104,6 +104,7 @@ export function MixedRepositoryChips(props: MixedRepositoryChipsProps) {
 
   useRemoteRowResolution(props.fs, remoteRows);
   const actions = useMixedRepositoryActions({
+    accessible,
     fs: props.fs,
     selectionCount: selections.length,
     isLocalExecutor: props.isLocalExecutor,

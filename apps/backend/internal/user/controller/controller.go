@@ -85,6 +85,7 @@ func (c *Controller) RecordAgentProfileRecentUse(
 func (c *Controller) UpdateUserSettings(ctx context.Context, req dto.UpdateUserSettingsRequest) (dto.UserSettingsResponse, error) {
 	settings, err := c.svc.UpdateUserSettings(ctx, &service.UpdateUserSettingsRequest{
 		SidebarLayoutState:                req.SidebarLayoutState,
+		OfficeTaskFilters:                 req.OfficeTaskFilters,
 		WorkspaceID:                       req.WorkspaceID,
 		KanbanViewMode:                    req.KanbanViewMode,
 		StartupPage:                       req.StartupPage,

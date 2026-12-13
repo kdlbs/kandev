@@ -200,6 +200,8 @@ type PullRequestSummary struct {
 	State          string `json:"state,omitempty"`
 	Number         int    `json:"number,omitempty"`
 	URL            string `json:"url,omitempty"`
+
+	CIHasActiveChecks bool `json:"ci_has_active_checks,omitempty"`
 }
 
 // StoredTaskStatusSummary is the persistence boundary for one task. The

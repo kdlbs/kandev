@@ -106,7 +106,7 @@ func (f *ExecPortForwarder) bridge(ctx context.Context, request PortForwardReque
 	started := time.Now()
 	stderr := &boundedTail{limit: execBridgeStderrLimit}
 	err := f.Executor.Exec(connCtx, ExecRequest{
-		Namespace: request.Namespace, Pod: request.Pod, Container: request.Container,
+		Namespace: request.Namespace, Pod: request.Pod, PodUID: request.PodUID, Container: request.Container,
 		Command: ExecBridgeCommand(f.BridgePath, request.RemotePort),
 		Stdin:   conn, Stdout: cancelOnWriteFailure{writer: conn, cancel: cancel}, Stderr: stderr,
 	})

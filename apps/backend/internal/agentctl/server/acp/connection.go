@@ -22,6 +22,8 @@ func NewClientSideConnectionWithLogger(
 		ready:  make(chan struct{}),
 		reader: peerOutput,
 	}
+	// Providers may send an advisory auth status update before the handshake completes.
+	opts = append(opts, acpsdk.WithAllowedExtensionNotifications("auth/status_update"))
 	conn := acpsdk.NewClientSideConnection(client, peerInput, output, opts...)
 	if logger != nil {
 		conn.SetLogger(logger)

@@ -262,6 +262,7 @@ func TestSSHWindowsEnsureAgentctlUploadsOnceAndReportsCache(t *testing.T) {
 // session (session-win): PowerShell over a fake SSH server, a /C:/ SFTP drive,
 // and a forwarded agentctl control API.
 type windowsSSHLaunchHarness struct {
+	metadata         map[string]interface{}
 	server           *fakeSSHServer
 	driveRoot        string
 	winHome          string
@@ -341,12 +342,14 @@ func newWindowsSSHLaunchHarness(t *testing.T) *windowsSSHLaunchHarness {
 	h.server.enableSFTP()
 	h.server.sftpHandler = newWindowsDriveSFTPFS(driveRoot).handlers()
 	h.server.forwardTo(strings.TrimPrefix(control.URL, "http://"))
+	h.metadata = sshConnectionMetadata(t, h.server)
 	return h
 }
 
 func (h *windowsSSHLaunchHarness) newExecutor(t *testing.T) *SSHExecutor {
 	t.Helper()
 	exec := NewSSHExecutor(nil, nil, NewAgentctlResolver(newTestLogger()), newTestLogger())
+	wireSavedSSHLaunch(exec, h.metadata)
 	t.Cleanup(func() { _ = exec.Close() })
 	return exec
 }
@@ -354,7 +357,7 @@ func (h *windowsSSHLaunchHarness) newExecutor(t *testing.T) *SSHExecutor {
 // request returns a create request for the harness task and session.
 func (h *windowsSSHLaunchHarness) request(t *testing.T) *ExecutorCreateRequest {
 	t.Helper()
-	metadata := sshConnectionMetadata(t, h.server)
+	metadata := cloneSSHMetadata(h.metadata)
 	metadata["repository_clone_url"] = "https://github.com/example/demo.git"
 	return &ExecutorCreateRequest{
 		InstanceID: "instance-win",

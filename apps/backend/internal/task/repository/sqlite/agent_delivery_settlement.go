@@ -151,6 +151,9 @@ func (r *Repository) settleAgentDeliveryTerminalTx(
 	if err := r.resolveBoundDeliveryBlocksTx(ctx, tx, state.effect, settledAt); err != nil {
 		return false, err
 	}
+	if err := r.resolveArchivedBoundDeliveryBlocksTx(ctx, tx, state.effect, settledAt); err != nil {
+		return false, err
+	}
 	if _, err := tx.ExecContext(ctx, r.db.Rebind(`
 		UPDATE agent_delivery_effects SET state = ?, completed_at = NULL
 		WHERE effect_key = ? AND state != ?`),

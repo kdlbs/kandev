@@ -16,6 +16,7 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/server/adapter"
 	"github.com/kandev/kandev/internal/agentctl/server/config"
 	"github.com/kandev/kandev/internal/agentctl/server/shell"
+	"github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/githubauth"
 )
 
@@ -238,8 +239,12 @@ func TestManager_StartShellInheritsAgentEnvironment(t *testing.T) {
 	if err := mgr.StartShell(); err != nil {
 		t.Fatalf("StartShell() error = %v", err)
 	}
-	t.Cleanup(func() { _ = mgr.shell.Stop() })
-	cfg := mgr.shell.Config()
+	session := mgr.Shell()
+	if session == nil {
+		t.Fatal("shell was not started")
+	}
+	t.Cleanup(func() { _ = session.Stop() })
+	cfg := session.Config()
 	if got := cfg.Env["KANDEV_GITHUB_CREDENTIAL_BROKER_URL"]; got != "http://127.0.0.1:9876" {
 		t.Fatalf("shell broker env = %q, want managed broker URL", got)
 	}
@@ -553,7 +558,7 @@ func TestManager_BeginStopWaitsForInFlightAdmission(t *testing.T) {
 	if err := mgr.StartVscode(context.Background(), "dark"); !errors.Is(err, ErrManagerStopping) {
 		t.Fatalf("StartVscode() error = %v, want manager-stopping error", err)
 	}
-	if _, err := mgr.ShellManager().Start("terminal", shell.DefaultConfig(t.TempDir())); err == nil {
+	if _, err := mgr.ShellManager().Start(shell.DefaultConfig(t.TempDir()), types.ShellTerminalStartRequest{TerminalID: "terminal"}); err == nil {
 		t.Fatal("terminal shell Start() succeeded after BeginStop()")
 	}
 }

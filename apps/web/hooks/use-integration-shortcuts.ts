@@ -1,5 +1,6 @@
 "use client";
 
+import { useShortcutTargets } from "@/lib/keyboard/shortcut-targets";
 import { useEffect, useRef } from "react";
 import { useAppStoreApi } from "@/components/state-provider";
 import { useNavContext } from "@/hooks/use-app-destinations";
@@ -16,6 +17,7 @@ import { isEditableKeydownTarget, matchesShortcut } from "@/lib/keyboard/utils";
 import { useIntegrationShortcutEntries } from "./use-integration-shortcut-entries";
 
 export function useIntegrationShortcuts(): void {
+  const shortcutTargets = useShortcutTargets();
   const store = useAppStoreApi();
   const entries = useIntegrationShortcutEntries();
   const context = useNavContext();
@@ -47,7 +49,6 @@ export function useIntegrationShortcuts(): void {
       }
     };
     // Keep registration order stable across context and catalog updates.
-    window.addEventListener("keydown", handler, true);
-    return () => window.removeEventListener("keydown", handler, true);
-  }, [store]);
+    return shortcutTargets.listen("keydown", handler, true);
+  }, [store, shortcutTargets]);
 }

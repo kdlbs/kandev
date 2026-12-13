@@ -364,5 +364,8 @@
   "authorExclusionCheckFailedFixHere": "페이지를 새로 고친 후 다시 시도하세요.",
   "authorExclusionCheckFailedFixElsewhere": "오피스 > 라우팅을 열어 확인하세요.",
   "importReviewTitle": "가져온 워크플로 검토",
-  "importReviewDescription": "워크플로를 만들기 전에 이 알림을 확인하세요."
+  "importReviewDescription": "워크플로를 만들기 전에 이 알림을 확인하세요.",
+  "advancedSettings": "고급 설정",
+  "autoApproveForkCI": "포크 CI 자동 승인",
+  "autoApproveForkCIHelp": "GitHub가 유지 관리자 승인을 요구할 때 연결된 포크 PR의 GitHub Actions를 시작합니다."
 }

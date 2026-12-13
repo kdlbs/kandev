@@ -13,6 +13,7 @@ import (
 )
 
 type mcpDefinitionRequest struct {
+	TeamManaged      bool                             `json:"team_managed"`
 	RuntimeName      string                           `json:"runtime_name"`
 	DisplayName      string                           `json:"display_name"`
 	Description      string                           `json:"description"`
@@ -107,7 +108,7 @@ func (h *Handlers) httpCreateMCPCatalog(c *gin.Context) {
 		return
 	}
 	server, err := h.catalog.Create(c.Request.Context(), mcpconfig.CreateDefinitionInput{
-		WorkspaceID: c.Param("id"), RuntimeName: body.RuntimeName,
+		WorkspaceID: c.Param("id"), RuntimeName: body.RuntimeName, TeamManaged: body.TeamManaged,
 		DisplayName: body.DisplayName, Description: body.Description, Enabled: body.Enabled,
 		ExecutionMode: body.ExecutionMode, Transport: body.Transport,
 		Configuration: body.Configuration, SecretBindings: body.SecretBindings,
@@ -189,6 +190,8 @@ func (h *Handlers) writeMCPCatalogError(c *gin.Context, err error) {
 	var conflict *mcpconfig.MCPRevisionConflictError
 	var impact *mcpconfig.MCPSelectionImpactError
 	switch {
+	case errors.Is(err, mcpconfig.ErrMCPManagementAccess):
+		c.JSON(http.StatusForbidden, gin.H{"error": "MCP definition management is not permitted", "error_code": "forbidden"})
 	case errors.As(err, &conflict):
 		c.JSON(http.StatusConflict, gin.H{"error": "MCP server definition changed", "current": conflict.Current})
 	case errors.As(err, &impact):

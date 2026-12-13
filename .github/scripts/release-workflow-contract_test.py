@@ -102,6 +102,7 @@ def step_run_script(block: str) -> str:
 def run_release_merge_step(
     merge_responses: list[tuple[int, str, str]],
     view_responses: list[tuple[int, str, str]],
+    main_sha: str = "b" * 40,
 ) -> tuple[subprocess.CompletedProcess, list[dict], list[str]]:
     """Run the real merge step against recorded gh responses and sleep calls.
 
@@ -154,9 +155,14 @@ def run_release_merge_step(
         sleep.write_text('#!/bin/sh\nprintf \'%s\\n\' "$1" >> "$SLEEPS"\n')
         sleep.chmod(0o755)
 
+        git = tools / "git"
+        git.write_text('#!/bin/sh\nprintf "%s\trefs/heads/main\n" "$FIXTURE_MAIN_SHA"\n')
+        git.chmod(0o755)
         env = {
             **os.environ,
             "PATH": f"{tools}:{os.environ['PATH']}",
+            "FIXTURE_MAIN_SHA": main_sha,
+            "SOURCE_SHA": "b" * 40,
             "CALLS": str(calls),
             "STATE_DIR": str(root),
             "RESPONSES": str(responses),
@@ -784,6 +790,11 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
         publish = step_block("Publish release")
         self.assertIn("runtime-size-report.md", publish)
         self.assertIn("kandev-windows-*-full.zip", publish)
+
+    def test_release_process_documents_external_agent_assets(self) -> None:
+        self.assertIn("kandev-external-skill.zip", RELEASE_PROCESS)
+        self.assertIn("kandev-external-openapi.yaml", RELEASE_PROCESS)
+        self.assertIn("references/openapi.yaml", RELEASE_PROCESS)
 
     def test_release_asset_integrity_gate_precedes_container_tag_promotion(self) -> None:
         gate = job_block("verify-release-assets")
@@ -1416,6 +1427,25 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
                     len([call for call in calls if call["args"][:2] == ["pr", "merge"]]),
                 )
                 self.assertEqual(expected_sleeps, sleeps)
+
+    def test_release_source_guard_stops_before_a_merge_attempt(self):
+        result, calls, sleeps = run_release_merge_step(
+            merge_responses=[(0, "", "")], view_responses=[], main_sha="c" * 40
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Release source changed", result.stderr)
+        self.assertEqual(calls, [])
+        self.assertEqual(sleeps, [])
+
+    def test_composed_release_checks_source_before_tagging(self):
+        prepare = job_block("prepare")
+        select = step_block("Select merged release commit")
+        self.assertIn('git rev-parse "$MERGE_COMMIT^1"', select)
+        self.assertIn('"$SOURCE_SHA"', select)
+        self.assertIn("recover_release_pr", select)
+        self.assertLess(prepare.index("Select merged release commit"), prepare.index("Create and push signed release tag"))
+        for step in ("Bump version + generate CHANGELOG (in working tree)", "Dry-run summary"):
+            self.assertIn('pr-changelog.mjs compose "$TAG" "$PREVIOUS_TAG" "$SOURCE_SHA"', step_block(step))
 
     def test_normal_release_preflights_and_revalidates_signing_key_around_merge(
         self,
@@ -2070,6 +2100,47 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
             self.assertIn('"$DESKTOP_ASSET_VERIFIER"', block)
             self.assertNotIn('scripts/release/verify-desktop-assets.sh "', block)
 
+    def test_external_agent_assets_stage_from_tagged_source(self) -> None:
+        gate = job_block("verify-release-assets")
+        self.assertIn(
+            "scripts/release/external-agent-assets.sh?ref=${GITHUB_WORKFLOW_SHA}",
+            gate,
+        )
+        self.assertIn("EXTERNAL_AGENT_ASSET_PACKAGER=$packager", gate)
+        verify = job_step_block("verify-release-assets", "Verify staged release assets")
+        self.assertIn('bash "$EXTERNAL_AGENT_ASSET_PACKAGER" stage', verify)
+        self.assertIn('--source "$GITHUB_WORKSPACE"', verify)
+        self.assertIn("--output dist/release-assets", verify)
+
+        publisher = job_block("publish-release")
+        self.assertLess(
+            publisher.index("name: verified-release-assets"),
+            publisher.index("name: Append external agent asset links to release notes"),
+        )
+        notes = job_step_block("publish-release", "Append external agent asset links to release notes")
+        self.assertIn("kandev-external-skill.zip", notes)
+        self.assertIn("kandev-external-openapi.yaml", notes)
+        self.assertIn("releases/download/${TAG}", notes)
+        self.assertIn(
+            "if: steps.existing_release.outputs.reuse != 'true'", notes
+        )
+        publish = step_block("Publish release")
+        for name in (
+            "kandev-external-skill.zip",
+            "kandev-external-skill.zip.sha256",
+            "kandev-external-openapi.yaml",
+            "kandev-external-openapi.yaml.sha256",
+        ):
+            self.assertIn(f"dist/release-assets/{name}", publish)
+
+    def test_external_agent_assets_verify_immutable_reuse(self) -> None:
+        verify = job_step_block("publish-release", "Verify published external agent assets")
+        self.assertIn("if: steps.existing_release.outputs.reuse == 'true'", verify)
+        self.assertIn("bash scripts/release/external-agent-assets.sh verify", verify)
+        self.assertIn('--source "$GITHUB_WORKSPACE"', verify)
+        self.assertIn("--assets-dir dist/existing-release-assets", verify)
+        self.assertNotIn("continue-on-error", verify)
+
     def test_linux_appimage_build_installs_xdg_open(self) -> None:
         install = step_block("Install Linux desktop dependencies")
         self.assertIn("startsWith(matrix.platform, 'linux-')", install)
@@ -2085,7 +2156,8 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
         self.assertIn("existing-release.mjs verify", verify)
         self.assertNotIn("continue-on-error", verify)
         for name in (
-            "Generate release notes",
+            "Read notes from the selected Stable tag",
+            "Generate legacy backfill release notes",
             "Add unsigned desktop warning to release notes",
             "Generate and verify updater manifest",
             "Publish release",
@@ -2388,6 +2460,14 @@ class PluginSDKReleaseTests(unittest.TestCase):
 
 
 class NpmAuthPreflightWorkflowTests(unittest.TestCase):
+    def test_prepare_requires_evidence_probe_for_normal_stable_release(self):
+        prepare = job_block("prepare")
+        self.assertIn("needs: [npm-auth-preflight, sdk-evidence-preflight]", prepare)
+        self.assertIn(
+            "needs.sdk-evidence-preflight.result == 'success'",
+            job_condition("prepare"),
+        )
+
     def evaluate_condition(
         self,
         job_name: str,
@@ -2399,11 +2479,13 @@ class NpmAuthPreflightWorkflowTests(unittest.TestCase):
         desktop_validation_only: bool = False,
         backfill_tag: str = "",
         preflight: str = "success",
+        evidence_preflight: str = "success",
     ) -> bool:
         condition = job_condition(job_name)
         expression = condition.split("${{", 1)[1].rsplit("}}", 1)[0]
         replacements = {
             "needs.npm-auth-preflight.result": repr(preflight),
+            "needs.sdk-evidence-preflight.result": repr(evidence_preflight),
             "github.event_name": repr(event),
             "inputs.channel": repr(channel),
             "inputs.dry_run": repr(dry_run),
@@ -2463,6 +2545,81 @@ class NpmAuthPreflightWorkflowTests(unittest.TestCase):
         ):
             self.assertNotIn(forbidden, job)
 
+    def test_evidence_preflight_is_read_only_and_uses_the_trusted_revision(self):
+        job = job_block("sdk-evidence-preflight")
+        identity = job_step_block(
+            "sdk-evidence-preflight", "Write fixed SDK evidence probe identity"
+        )
+        upload = job_step_block(
+            "sdk-evidence-preflight", "Upload fixed SDK evidence probe"
+        )
+        probe = job_step_block(
+            "sdk-evidence-preflight", "Verify SDK evidence probe download"
+        )
+        self.assertIn("runs-on: ubuntu-latest", job)
+        self.assertIn("      contents: read\n      actions: read", job)
+        self.assertNotIn("\n    environment:", job)
+        self.assertRegex(job, r"uses: actions/checkout@[0-9a-f]{40} # v\d+")
+        self.assertRegex(job, r"uses: actions/setup-node@[0-9a-f]{40} # v\d+")
+        self.assertIn("ref: ${{ github.workflow_sha }}", job)
+        self.assertIn("persist-credentials: false", job)
+        self.assertIn('node-version: "24"', job)
+        self.assertIn("GITHUB_WORKFLOW_SHA: ${{ github.workflow_sha }}", job)
+        self.assertIn(
+            "{\"run_id\":\"%s\",\"run_attempt\":\"%s\",\"workflow_sha\":\"%s\"}",
+            identity,
+        )
+        self.assertIn(
+            "uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1",
+            upload,
+        )
+        self.assertIn(
+            "name: sdk-evidence-probe-${{ github.run_id }}-${{ github.run_attempt }}",
+            upload,
+        )
+        self.assertIn("retention-days: 1", upload)
+        self.assertIn("if-no-files-found: error", upload)
+        self.assertIn("outputs.artifact-id", probe)
+        self.assertIn("outputs.artifact-digest", probe)
+        self.assertIn("GH_TOKEN: ${{ github.token }}", probe)
+        probe_command = " ".join(probe.replace("\\\n", " ").split())
+        self.assertIn(
+            "node scripts/release/sdk-evidence-probe.mjs "
+            '--artifact-id "$SDK_EVIDENCE_ARTIFACT_ID" '
+            '--artifact-digest "$SDK_EVIDENCE_ARTIFACT_DIGEST" '
+            '--name "$SDK_EVIDENCE_ARTIFACT_NAME"',
+            probe_command,
+        )
+        for forbidden in (
+            "secrets.",
+            "contents: write",
+            "actions: write",
+            "id-token: write",
+            "pull-requests: write",
+            "persist-credentials: true",
+        ):
+            self.assertNotIn(forbidden, job)
+        self.assertEqual(
+            job_condition("sdk-evidence-preflight"),
+            job_condition("npm-auth-preflight"),
+        )
+
+    def test_evidence_preflight_runs_only_for_normal_stable_releases(self):
+        cases = (
+            ("normal", dict(), True),
+            ("dry run", dict(dry_run=True), False),
+            ("desktop validation", dict(desktop_validation_only=True), False),
+            ("backfill", dict(backfill_tag="v1.2.3"), False),
+            ("nightly", dict(channel="nightly"), False),
+            ("scheduled", dict(event="schedule"), False),
+        )
+        for label, overrides, expected in cases:
+            with self.subTest(mode=label):
+                self.assertEqual(
+                    self.evaluate_condition("sdk-evidence-preflight", **overrides),
+                    expected,
+                )
+
     def test_preflight_runs_only_for_normal_stable_releases(self):
         cases = (
             ("normal", dict(), True),
@@ -2484,18 +2641,61 @@ class NpmAuthPreflightWorkflowTests(unittest.TestCase):
             ("normal success", dict(preflight="success"), True),
             ("normal rejected", dict(preflight="failure"), False),
             ("normal unexpected skip", dict(preflight="skipped"), False),
+            ("evidence rejected", dict(evidence_preflight="failure"), False),
+            (
+                "evidence skipped on normal release",
+                dict(evidence_preflight="skipped"),
+                False,
+            ),
+            (
+                "one gate failed",
+                dict(preflight="success", evidence_preflight="failure"),
+                False,
+            ),
             ("dry run", dict(dry_run=True, preflight="skipped"), True),
             (
                 "desktop validation",
-                dict(desktop_validation_only=True, preflight="skipped"),
+                dict(
+                    desktop_validation_only=True,
+                    preflight="skipped",
+                    evidence_preflight="skipped",
+                ),
                 True,
             ),
-            ("backfill", dict(backfill_tag="v1.2.3", preflight="skipped"), True),
-            ("nightly", dict(channel="nightly", preflight="skipped"), False),
-            ("scheduled", dict(event="schedule", preflight="skipped"), False),
+            (
+                "backfill",
+                dict(
+                    backfill_tag="v1.2.3",
+                    preflight="skipped",
+                    evidence_preflight="skipped",
+                ),
+                True,
+            ),
+            (
+                "nightly",
+                dict(
+                    channel="nightly",
+                    preflight="skipped",
+                    evidence_preflight="skipped",
+                ),
+                False,
+            ),
+            (
+                "scheduled",
+                dict(
+                    event="schedule",
+                    preflight="skipped",
+                    evidence_preflight="skipped",
+                ),
+                False,
+            ),
             (
                 "cancelled",
-                dict(cancelled=True, preflight="skipped"),
+                dict(
+                    cancelled=True,
+                    preflight="skipped",
+                    evidence_preflight="skipped",
+                ),
                 False,
             ),
         )
@@ -2505,7 +2705,9 @@ class NpmAuthPreflightWorkflowTests(unittest.TestCase):
                     self.evaluate_condition("prepare", **overrides), expected
                 )
         prepare = job_block("prepare")
-        self.assertIn("needs: [npm-auth-preflight]", prepare)
+        self.assertIn(
+            "needs: [npm-auth-preflight, sdk-evidence-preflight]", prepare
+        )
         self.assertIn("!cancelled()", job_condition("prepare"))
 
     def test_prepare_dependency_reaches_every_build_and_publication_job(self):

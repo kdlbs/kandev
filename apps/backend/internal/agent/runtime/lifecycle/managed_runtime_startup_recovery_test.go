@@ -530,6 +530,19 @@ func TestManagedStartupRecoveryRetriesTransientNpmAndSilentExit(t *testing.T) {
 			},
 			wantOnline: true,
 		},
+		{
+			name: "dependency ETARGET switches metadata online",
+			evidence: &agentctltypes.ManagedStartupEvidence{
+				ProcessGeneration: 1, ExitDisposition: agentctltypes.ManagedStartupExitOrdinary,
+				ExitCode: &exitCode, NPMCode: "ETARGET", CollectionComplete: true,
+				NPMDiagnosticPresent: true, NPMDiagnosticComplete: true,
+			},
+			stderr: []string{
+				"npm error code ETARGET",
+				"npm error notarget No matching version found for @anthropic-ai/claude-agent-sdk@0.3.328.",
+			},
+			wantOnline: true,
+		},
 	}
 
 	for _, tt := range cases {

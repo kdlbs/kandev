@@ -20,6 +20,12 @@ func TestPostgresStepCompletionOutcome_ReplacementWinsCommitRace(t *testing.T) {
 	exerciseStepCompletionOutcomeReplacementWinsCommitRace(t, newStepCompletionOutcomePostgresRepo(t))
 }
 
+// TestPostgresStepCompletionOutcome_NewerTurnRejectsAsyncCommit covers the
+// exact-turn commit fence for asynchronous workflow completion.
+func TestPostgresStepCompletionOutcome_NewerTurnRejectsAsyncCommit(t *testing.T) {
+	exerciseStepCompletionOutcomeNewerTurnRejectsAsyncCommit(t, newStepCompletionOutcomePostgresRepo(t))
+}
+
 // TestPostgresStepCompletionOutcome_MoveAndReceiptRollback covers the source-specific completion contract.
 func TestPostgresStepCompletionOutcome_MoveAndReceiptRollback(t *testing.T) {
 	exerciseStepCompletionOutcomeMoveAndReceiptRollback(t, newStepCompletionOutcomePostgresRepo(t))

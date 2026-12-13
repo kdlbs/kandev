@@ -76,6 +76,11 @@ carries HTTP 429; a 429 without a matching rule remains `rate_limited`. Recovery
 must not depend on whether the chunk or the terminal failure is delivered
 first.
 
+For a [relative quota notice on normal return](../../agents/system-design/provider-failure-signal-gaps.md#agent-quota-notice),
+the ACP adapter assembles one diagnostic from the opening text. It emits the
+diagnostic and the terminal error in order after the prompt response and update
+drain. The same text correlation and effect check apply to this error.
+
 This is a correlation rule, not broad error-text suppression. A changed code
 (for example, a 529 diagnostic followed by a 500 failure), a stale generation,
 an unclassified or low-confidence signature, or any later progress leaves the
@@ -92,7 +97,13 @@ orchestration branch.
 The decision site is
 `acp/adapter_updates.go` `convertMessageChunkWithProtocolID`, which classifies
 the chunk text and sets the marker when the verdict is high confidence and
-fallback-eligible. Every hop after that reads the field:
+fallback-eligible. For assistant text, the stream predicate first checks for
+required literals derived from the classifier rules. The restricted Hangul/Jamo
+prose alphabet cannot carry those literals or produce redaction placeholders.
+Other supported text is checked both before and after sanitization. Unknown
+Unicode, injected rules, and rules without a safe literal check retain the
+full classifier. Structured and terminal inputs continue through their
+existing paths. Every hop after that reads the field:
 
 | Hop | Carrier |
 | --- | --- |

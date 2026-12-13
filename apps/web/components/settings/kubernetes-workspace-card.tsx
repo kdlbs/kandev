@@ -7,13 +7,22 @@ import { Input } from "@kandev/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
 import { SettingsCard } from "./settings-card";
 import { SettingsCardHeader } from "./settings-card-header";
-import { SettingsField, SettingsFieldDescription, SettingsFieldLabel } from "./settings-field";
+import {
+  SettingsErrorText,
+  SettingsField,
+  SettingsFieldDescription,
+  SettingsFieldLabel,
+} from "./settings-field";
 import { settingsControlClassName, settingsCredentialClassName } from "./settings-control";
 import {
   isKubernetesProfileDirty,
+  getKubernetesAccessModeError,
+  getSandboxWorkspaceError,
   type KubernetesAccessMode,
   type KubernetesProfileConfigForm,
 } from "./kubernetes-config";
+
+import { PROFILE_ERROR_KEYS } from "./kubernetes-validation";
 
 // i18n-exempt: persisted Kubernetes access-mode identifiers shown verbatim.
 const ACCESS_MODES: KubernetesAccessMode[] = [
@@ -40,6 +49,7 @@ export function KubernetesWorkspaceCard({
   readOnly = false,
 }: KubernetesWorkspaceCardProps) {
   const { t } = useTranslation();
+  const workspaceError = getSandboxWorkspaceError(form);
   const update = <K extends keyof KubernetesProfileConfigForm>(
     key: K,
     value: KubernetesProfileConfigForm[K],
@@ -61,8 +71,10 @@ export function KubernetesWorkspaceCard({
             label={t("executors:kubernetesWorkspaceMode")}
             helper={t("executors:kubernetesWorkspaceModeHelp")}
             labelProps={{ htmlFor: "kubernetes-workspace-mode" }}
+            error={workspaceError ? t(PROFILE_ERROR_KEYS[workspaceError]) : undefined}
           >
             <Select
+              disabled={readOnly}
               value={form.workspaceMode}
               onValueChange={(value) =>
                 update("workspaceMode", value as KubernetesProfileConfigForm["workspaceMode"])
@@ -70,6 +82,7 @@ export function KubernetesWorkspaceCard({
             >
               <SelectTrigger
                 id="kubernetes-workspace-mode"
+                aria-invalid={Boolean(workspaceError)}
                 data-testid="kubernetes-workspace-mode"
                 className={settingsControlClassName("w-full")}
               >
@@ -116,6 +129,7 @@ function ManagedPvcFields({
   update: UpdateProfileField;
 }) {
   const { t } = useTranslation();
+  const accessModeError = getKubernetesAccessModeError(form);
   const toggleAccessMode = (mode: KubernetesAccessMode, checked: boolean) => {
     const next = checked
       ? [...new Set([...form.accessModes, mode])]
@@ -152,11 +166,19 @@ function ManagedPvcFields({
         />
       </SettingsField>
       <div className="space-y-2 md:col-span-2">
-        <SettingsFieldLabel>{t("executors:kubernetesAccessModes")}</SettingsFieldLabel>
+        <SettingsFieldLabel id="kubernetes-access-modes">
+          {t("executors:kubernetesAccessModes")}
+        </SettingsFieldLabel>
         <SettingsFieldDescription>
           {t("executors:kubernetesAccessModesHelp")}
         </SettingsFieldDescription>
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div
+          role="group"
+          aria-labelledby="kubernetes-access-modes"
+          aria-describedby={accessModeError ? "kubernetes-access-mode-error" : undefined}
+          aria-invalid={Boolean(accessModeError)}
+          className="grid gap-2 sm:grid-cols-2"
+        >
           {ACCESS_MODES.map((mode) => (
             <label key={mode} className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
               <Checkbox
@@ -167,6 +189,11 @@ function ManagedPvcFields({
             </label>
           ))}
         </div>
+        {accessModeError && (
+          <SettingsErrorText id="kubernetes-access-mode-error">
+            {t(PROFILE_ERROR_KEYS[accessModeError])}
+          </SettingsErrorText>
+        )}
       </div>
     </div>
   );

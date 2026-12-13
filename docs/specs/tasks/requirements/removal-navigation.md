@@ -124,8 +124,8 @@ archive request takes time to finish.
 
 - **AC-TASKS-REMOVAL-NAVIGATION-004.1:** When a user accepts an archive action
   from any desktop or phone task surface, the system shall show one localized
-  loading toast for that operation or bulk batch in the existing bottom-right
-  toast stack. The English source copy shall read `Archiving in progress`, the
+  loading toast for that operation or bulk batch in the
+  [page toast stack](../../ui/requirements/toast-interaction.md). The English source copy shall read `Archiving in progress`, the
   toast shall include a loading indicator, and the existing polite live region
   shall announce it.
 - **AC-TASKS-REMOVAL-NAVIGATION-004.2:** The archive progress toast shall not

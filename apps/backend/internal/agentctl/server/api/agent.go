@@ -1536,7 +1536,7 @@ func (s *Server) admitDurablePrompt(
 	})
 	if err != nil {
 		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeConflict,
-			"prompt submission could not be admitted", promptErrorDetails(err))
+			"prompt submission could not be admitted", promptAdmissionErrorDetails(err))
 		return "", resp
 	}
 	s.procMgr.TrackDeliverySubmission(submission.ID, req.PromptGeneration)

@@ -263,6 +263,40 @@ func (r *Repository) ReplayTaskTransfer(
 	return nil, found, errors.Join(err, r.RecordTaskTransferAttempt(ctx, command, taskTransferResultForError(command, err)))
 }
 
+// LookupTaskTransferReceipt returns an exact committed receipt without writing
+// transfer audit rows or consulting mutable placement and workflow state.
+func (r *Repository) LookupTaskTransferReceipt(
+	ctx context.Context,
+	command models.TaskTransferCommand,
+) (*models.TaskTransferReceipt, bool, error) {
+	command.DestinationStepName = strings.TrimSpace(command.DestinationStepName)
+	digest, err := taskTransferRequestDigest(command)
+	if err != nil {
+		return nil, false, err
+	}
+	var persisted persistedTaskTransfer
+	err = r.ro.GetContext(ctx, &persisted, r.ro.Rebind(`
+		SELECT request_digest, receipt_json, actor_kind, actor_id, actor_session_id
+		FROM task_transfer_operations WHERE source_workspace_id = ? AND idempotency_key = ?`),
+		command.ExpectedSourceWorkspaceID, command.IdempotencyKey)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	if persisted.RequestDigest != digest || persisted.ActorKind != string(command.Actor.Kind) ||
+		persisted.ActorID != command.Actor.ID || persisted.ActorSessionID != command.Actor.SessionID {
+		return nil, true, repoerrors.NewTaskTransferConflict(repoerrors.TaskTransferIdempotencyConflict, "")
+	}
+	var receipt models.TaskTransferReceipt
+	if err := json.Unmarshal([]byte(persisted.ReceiptJSON), &receipt); err != nil {
+		return nil, true, fmt.Errorf("decode task transfer receipt: %w", err)
+	}
+	receipt.IdempotentReplay = true
+	return &receipt, true, nil
+}
+
 func (r *Repository) replayTaskTransfer(
 	ctx context.Context,
 	tx *sqlx.Tx,

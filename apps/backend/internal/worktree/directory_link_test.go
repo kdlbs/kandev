@@ -408,3 +408,28 @@ func TestEnsureOwnedDirectoryLinkRejectsNonLinkEntry(t *testing.T) {
 		t.Fatalf("non-link file was disturbed = %q, %v", got, err)
 	}
 }
+
+func TestPreparationRootAcceptsFlatLayoutUnderSymlinkedAncestor(t *testing.T) {
+	root := canonicalTempDir(t)
+	realParent := filepath.Join(root, "actual")
+	if err := os.Mkdir(realParent, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(root, "alias")
+	if err := os.Symlink(realParent, alias); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	base := filepath.Join(alias, "tasks")
+	manager, err := NewManager(Config{Enabled: true, TasksBasePath: base}, nil, newTestLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(base, "task")
+	got, err := manager.PreparationRoot("task")
+	if err != nil || got != want {
+		t.Fatalf("preparation root = %q, %v; want %q", got, err, want)
+	}
+	if _, err := manager.PreparationRoot("../outside"); err == nil {
+		t.Fatal("preparation root accepted an escaping name")
+	}
+}

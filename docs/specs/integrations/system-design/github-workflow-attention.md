@@ -53,7 +53,11 @@ For that case, require matching head SHA, head repository, head branch, and the 
 Extend the PR transport shape with head repository identity where necessary.
 
 For selected `action_required` runs, fetch current-attempt job counts.
-A completed fork `pull_request` run with `action_required` and no jobs supplies the approval classification for this defect.
+A completed fork run with `action_required` and no jobs supplies the approval classification for this defect.
+The run's event must be `pull_request`, `pull_request_review`, or `pull_request_review_comment`, and its source must be the PR's fork.
+REST reports the base repository as the source of review-event runs, so they stay ambiguous there. The monitored workflow phase
+carries the suite's PR association and fork identity and classifies them as approval.
+Fetch job counts for every selected run that can meet this rule, including review-event suites in the monitored phase.
 This is an interpretation of combined provider evidence, not an explicit approval-reason field.
 Other action-required runs use the generic attention classification.
 Unknown job counts must not become zero. Missing runs, `waiting`, and `UNSTABLE` alone never prove approval.
@@ -73,6 +77,24 @@ The unwatched-task lifecycle sweep only reconciles PR state, the observed head, 
 
 The REST [workflow runs contract](https://docs.github.com/en/rest/actions/workflow-runs) defines collection and permission requirements.
 GitHub documents the maintainer action in [Approving workflow runs from forks](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/approve-runs-from-forks).
+
+### Incomplete PR association in REST
+
+This handling applies to `AC-INTEGRATIONS-GITHUB-WORKFLOW-ATTENTION-001.5`,
+`001.6`, and `001.7`. GitHub can return a `pull_request_review_comment` run
+with an empty PR association and the base repository as the run's source.
+The batched path can establish that run's association from the PR's check suite.
+
+When REST would return `none`, check for this incomplete response shape. A
+current `action_required` run for the same head SHA and branch is ambiguous if
+the source matches the base or head repository. Carry it as generic workflow
+attention. Use the existing run ordering when a newer execution supersedes the
+candidate; a run explicitly associated with another PR cannot supersede it.
+Reconcile ambiguity by run identity so a previously verified reason for the
+same run is preserved alongside independently matched runs. A complete
+observation or an authoritative REST observation for a different run can still
+clear that run. A new head clears the old reason through the existing head guard.
+See the [stable PR check status plan](../../../plans/github-pr-status-stability/plan.md).
 
 ## Data contract
 
@@ -252,10 +274,11 @@ responses. Selecting `checkRuns` together with `workflowRun` across 20 PRs
 exceeded GitHub's resource limits.
 
 Step 2 runs only when step 1 found `COMPLETED` / `ACTION_REQUIRED` suites from
-`pull_request` events on fork PRs. One `nodes(ids:)` query, chunked at 50 suite
-IDs, reads `checkRuns(first: 0, filterBy: {checkType: LATEST}) { totalCount }`
-for each one. A zero count is the jobless approval signature. Suites outside that
-filter need no step-2 read, because they cannot qualify for approval.
+`pull_request`, `pull_request_review`, or `pull_request_review_comment` events
+on fork PRs. One `nodes(ids:)` query, chunked at 50 suite IDs, reads
+`checkRuns(first: 0, filterBy: {checkType: LATEST}) { totalCount }` for each
+one. A zero count is the jobless approval signature. Suites outside that rule
+need no step-2 read, because they cannot qualify for approval.
 
 ### Classification
 

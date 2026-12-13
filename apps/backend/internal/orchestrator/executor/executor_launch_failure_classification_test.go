@@ -82,6 +82,36 @@ func TestMainCheckoutInspectionTimeoutRemainsRetryable(t *testing.T) {
 	}
 }
 
+func TestInconclusiveWorktreeReuseFailureRetainsRetryAction(t *testing.T) {
+	inspectionErr := fmt.Errorf("%w: git inspection timed out: %w",
+		worktree.ErrReuseWorktreeUnavailable, context.DeadlineExceeded)
+	classification := classifyLaunchFailure(inspectionErr)
+	if classification.noRetry {
+		t.Fatal("inconclusive reuse inspection was classified as a permanent refusal")
+	}
+	if classification.code != models.LaunchErrorCategoryGenericLaunchFailure {
+		t.Fatalf("classification code = %q, want generic launch failure", classification.code)
+	}
+
+	exec := newTestExecutor(t, &mockAgentManager{}, newMockRepository())
+	persisted := exec.buildLastAgentError(context.Background(), "task-1", "task-repo-1", inspectionErr)
+	if len(persisted.RecoveryActions) != 1 || persisted.RecoveryActions[0] != models.RecoveryActionRetryLaunch {
+		t.Fatalf("persisted recovery actions = %#v, want ordinary retry action", persisted.RecoveryActions)
+	}
+}
+
+func TestPermanentWorktreeReuseRefusalRemovesRetryAction(t *testing.T) {
+	refusal := fmt.Errorf("%w: %w", worktree.ErrReuseWorktreeUnavailable,
+		models.PermanentWorkspaceReuseError("canonical worktree belongs to another repository"))
+	classification := classifyLaunchFailure(refusal)
+	if !classification.noRetry {
+		t.Fatal("permanent workspace refusal retained a retry action")
+	}
+	if !errors.Is(refusal, worktree.ErrReuseWorktreeUnavailable) || !errors.Is(refusal, models.ErrWorkspaceReusePermanent) {
+		t.Fatalf("refusal = %v, want both reuse identities", refusal)
+	}
+}
+
 func TestPrepareSessionBlocksWorktreeRecoveryBeforePersistingSession(t *testing.T) {
 	repo := newMockRepository()
 	exec := newTestExecutor(t, &mockAgentManager{}, repo)

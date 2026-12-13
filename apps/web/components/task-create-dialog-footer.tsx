@@ -17,6 +17,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@kandev/ui/dropdown-menu";
+import { useTaskCreateDialogPopoverContainer } from "@/hooks/use-task-create-dialog-popover-container";
 import { SHORTCUTS } from "@/lib/keyboard/constants";
 import { KeyboardShortcutTooltip } from "@/components/keyboard-shortcut-tooltip";
 import { useTranslation } from "react-i18next";
@@ -25,6 +26,7 @@ type UpdateButtonProps = {
   isCreatingTask: boolean;
   hasTitle: boolean;
   editDependenciesReady?: boolean;
+  editCanonicalReady?: boolean;
   onUpdate: () => void;
 };
 
@@ -32,6 +34,7 @@ function UpdateButton({
   isCreatingTask,
   hasTitle,
   editDependenciesReady,
+  editCanonicalReady,
   onUpdate,
 }: UpdateButtonProps) {
   const { t } = useTranslation();
@@ -40,7 +43,12 @@ function UpdateButton({
       type="button"
       variant="default"
       className="w-full cursor-pointer sm:w-auto gap-1.5"
-      disabled={isCreatingTask || !hasTitle || editDependenciesReady === false}
+      disabled={
+        isCreatingTask ||
+        !hasTitle ||
+        editDependenciesReady === false ||
+        editCanonicalReady === false
+      }
       onClick={onUpdate}
     >
       {isCreatingTask ? (
@@ -73,6 +81,7 @@ function StartTaskSplitButton({
   onPlanModeAction,
 }: StartTaskSplitButtonProps) {
   const { t } = useTranslation();
+  const portalContainer = useTaskCreateDialogPopoverContainer();
   const altLabel = isEditMode ? t("task:updateTask") : t("task:createOnly");
 
   return (
@@ -92,7 +101,7 @@ function StartTaskSplitButton({
           )}
           {isCreatingTask ? t("task:starting") : t("task:startTask")}
         </Button>
-        <DropdownMenu>
+        <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
             <Button
               type="button"
@@ -104,7 +113,11 @@ function StartTaskSplitButton({
               <IconChevronDown className="h-3.5 w-3.5" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-auto min-w-max">
+          <DropdownMenuContent
+            align="end"
+            className="w-auto min-w-max"
+            portalContainer={portalContainer}
+          >
             {onPlanModeAction && (
               <DropdownMenuItem
                 onClick={onPlanModeAction}
@@ -252,6 +265,8 @@ export type TaskCreateDialogFooterProps = {
   submitBlockedReason?: string | null;
   /** Edit-mode dependency projection and candidate list have loaded. */
   editDependenciesReady?: boolean;
+  /** Edit-mode canonical task record is accepted and current. */
+  editCanonicalReady?: boolean;
 };
 
 function isMissingWorkflowCtx(
@@ -276,7 +291,8 @@ function computeBaseDisabled(props: TaskCreateDialogFooterProps) {
     !props.hasAllBranches ||
     missingCtx ||
     props.noCompatibleAgent ||
-    (props.isEditMode && props.editDependenciesReady === false)
+    (props.isEditMode && props.editDependenciesReady === false) ||
+    (props.isEditMode && props.editCanonicalReady === false)
   );
 }
 
@@ -298,6 +314,7 @@ export const REASON_NO_COMPATIBLE_AGENT = "task:noCompatibleAgentProfileFor";
 export const REASON_SELECTED_AGENT_INCOMPATIBLE = "task:selectedAgentNotConfiguredFor";
 export const REASON_SELECTED_AGENT_UNAVAILABLE = "task:selectedAgentProfileUnavailable";
 export const REASON_LOADING_DEPENDENCIES = "task:loadingDependencies";
+export const REASON_LOADING_FULL_TASK = "task:loadingFullTaskDetails";
 
 /**
  * Resolve what `computeDisabledReason` returned. Reasons this component owns are
@@ -330,6 +347,7 @@ function compatReason(props: TaskCreateDialogFooterProps): string | null {
   return null;
 }
 
+// eslint-disable-next-line complexity -- the dialog reports the first blocking field in one ordered contract.
 function baseReason(props: TaskCreateDialogFooterProps): string | null {
   if (props.autoTitle && !props.hasDescription) return REASON_PROMPT;
   if (!props.autoTitle && !props.hasTitle) return REASON_TITLE;
@@ -339,6 +357,9 @@ function baseReason(props: TaskCreateDialogFooterProps): string | null {
   if (props.isCreateMode && !props.effectiveWorkflowId) return REASON_WORKFLOW;
   const compat = compatReason(props);
   if (compat) return compat;
+  if (props.isEditMode && props.editCanonicalReady === false) {
+    return REASON_LOADING_FULL_TASK;
+  }
   if (props.isEditMode && props.editDependenciesReady === false) {
     return REASON_LOADING_DEPENDENCIES;
   }
@@ -360,6 +381,9 @@ export function computeDisabledReason(
   if (props.isCreatingTask) return null;
   if (props.submitBlockedReason) return props.submitBlockedReason;
   if (kind === "update") {
+    if (props.isEditMode && props.editCanonicalReady === false) {
+      return REASON_LOADING_FULL_TASK;
+    }
     if (props.isEditMode && props.editDependenciesReady === false) {
       return REASON_LOADING_DEPENDENCIES;
     }
@@ -404,7 +428,8 @@ export function isNativeSubmitDisabled(props: TaskCreateDialogFooterProps): bool
     return (
       props.isCreatingTask ||
       !props.hasTitle ||
-      (props.isEditMode && props.editDependenciesReady === false)
+      (props.isEditMode && props.editDependenciesReady === false) ||
+      (props.isEditMode && props.editCanonicalReady === false)
     );
   }
   return showStartTask ? splitDisabled : defaultDisabled;
@@ -474,6 +499,7 @@ export const TaskCreateDialogFooter = memo(function TaskCreateDialogFooter(
                   isCreatingTask={isCreatingTask}
                   hasTitle={hasTitle}
                   editDependenciesReady={props.editDependenciesReady}
+                  editCanonicalReady={props.editCanonicalReady}
                   onUpdate={onUpdateWithoutAgent}
                 />
               );

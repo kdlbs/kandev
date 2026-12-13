@@ -111,9 +111,9 @@ func marshalSnapshot(registry *settingscatalog.Registry, mutableFields map[strin
 
 func mutableFieldInventory() map[string][]string {
 	userFields := jsonFieldPaths(reflect.TypeFor[userdto.UpdateUserSettingsRequest](), map[string]struct{}{
-		// sidebar_view_state is a workspace-scoped patch envelope, not a
-		// standalone user-settings catalog field.
-		"sidebar_view_state": {},
+		// Workspace-scoped operation envelopes are not standalone settings.
+		"sidebar_view_state":  {},
+		"office_task_filters": {},
 	})
 	for index, fieldPath := range userFields {
 		if fieldPath == "sidebar_layout_state" {

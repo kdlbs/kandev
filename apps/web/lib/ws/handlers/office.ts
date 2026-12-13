@@ -313,6 +313,10 @@ function normalizeIssueFields(p: Record<string, unknown>): Record<string, unknow
   if (p.new_status != null) out.status = p.new_status;
   if (p.priority != null) out.priority = p.priority;
   if (p.project_id != null) out.projectId = p.project_id;
+  if (Object.hasOwn(p, "parent_id")) {
+    if (typeof p.parent_id === "string") out.parentId = p.parent_id || undefined;
+    else if (p.parent_id === null) out.parentId = undefined;
+  }
   if (p.updated_at != null) out.updatedAt = p.updated_at;
   if (p.assignee_agent_profile_id != null) out.assigneeAgentProfileId = p.assignee_agent_profile_id;
   return out;

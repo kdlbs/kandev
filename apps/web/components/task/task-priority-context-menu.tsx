@@ -1,7 +1,7 @@
 "use client";
 
 import { IconListNumbers } from "@tabler/icons-react";
-import { ContextMenuItem, ContextMenuSub, ContextMenuSubTrigger } from "@kandev/ui/context-menu";
+import { ContextMenuItem, ContextMenuSub, ContextMenuSubTrigger } from "./task-action-sheet-items";
 import { TaskContextMenuSubContent as ContextMenuSubContent } from "./task-context-menu-sub-content";
 import { useTranslation } from "react-i18next";
 import {

@@ -72,6 +72,7 @@ function makeFixture() {
   const runAttempts = new Map();
   const jobResults = new Map();
   const workflowRuns = [];
+  let artifactDownloadFailure = null;
   const createdAt = new Date(now - 2 * 24 * 60 * 60 * 1000).toISOString();
   const repository = {
     file: async () =>
@@ -178,7 +179,7 @@ function makeFixture() {
       const archivePath = args.find(
         (argument) => typeof argument === "string" && argument.endsWith(".zip"),
       );
-      const id = /sdk-upload-(\d+)\.zip$/.exec(archivePath)?.[1];
+      const id = /sdk-artifact-(\d+)\.zip$/.exec(archivePath)?.[1];
       if (args[0] === "-Z1") return { stdout: `${kinds.get(id)}.json\n` };
       return { stdout: recordBytes.get(id) };
     }
@@ -221,7 +222,18 @@ function makeFixture() {
       return { stdout: lines.join("\n") };
     }
     const archiveMatch = /\/actions\/artifacts\/(\d+)\/zip$/.exec(endpoint);
-    if (archiveMatch) return { stdout: archiveBytes.get(archiveMatch[1]) };
+    if (archiveMatch) {
+      if (artifactDownloadFailure) throw artifactDownloadFailure;
+      // @covers AC-RELEASE-NPM-PUBLICATION-004.1
+      assert.deepEqual(args, [
+        "api",
+        endpoint,
+        "-H",
+        "Accept: application/vnd.github+json",
+      ]);
+      assert.equal(options.encoding, "buffer");
+      return { stdout: archiveBytes.get(archiveMatch[1]) };
+    }
     const jobsMatch = /\/actions\/runs\/(\d+)\/attempts\/(\d+)\/jobs/.exec(
       endpoint,
     );
@@ -259,6 +271,9 @@ function makeFixture() {
     directory,
     artifacts,
     addArtifact,
+    setArtifactDownloadFailure(error) {
+      artifactDownloadFailure = error;
+    },
     jobsFor,
     jobResults,
     workflowRuns,
@@ -316,6 +331,113 @@ test("retains a bounded intent and verifies its exact artifact ID, digest, and r
     );
   } finally {
     await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("an unreadable artifact download names the read and status without stderr contents", async () => {
+  const cases = [
+    {
+      label: "HTTP 415",
+      status: "HTTP 415",
+      error: Object.assign(new Error("request rejected"), {
+        stderr: Buffer.from(
+          "HTTP 415: Authorization: Bearer sensitive-token https://signed.blob.core.windows.net/archive?sig=private-signature",
+        ),
+      }),
+    },
+    {
+      label: "HTTP 403",
+      status: "HTTP 403",
+      readRateLimited: false,
+      error: Object.assign(new Error("request rejected"), {
+        stderr: Buffer.from("HTTP 403: Forbidden"),
+      }),
+    },
+    {
+      label: "HTTP 403 rate limit",
+      status: "HTTP 403",
+      readRateLimited: true,
+      error: Object.assign(new Error("request rejected"), {
+        stderr: Buffer.from("HTTP 403: API rate limit exceeded"),
+      }),
+    },
+    {
+      label: "HTTP 429",
+      status: "HTTP 429",
+      readRateLimited: true,
+      error: Object.assign(new Error("request rejected"), {
+        stderr: Buffer.from("HTTP 429: Too Many Requests"),
+      }),
+    },
+    {
+      label: "timeout",
+      status: "timeout",
+      error: Object.assign(new Error("request timed out"), {
+        killed: true,
+        signal: "SIGTERM",
+        code: null,
+        stderr: Buffer.from("command exceeded its timeout"),
+      }),
+    },
+    {
+      label: "transport",
+      status: "transport",
+      error: Object.assign(new Error("connection reset"), {
+        code: "ECONNRESET",
+        stderr: Buffer.from("connection reset by peer"),
+      }),
+    },
+  ];
+
+  for (const {
+    label,
+    status,
+    readRateLimited = false,
+    error: readError,
+  } of cases) {
+    const fixture = makeFixture();
+    const directory = await fixture.directory;
+    try {
+      const adapter = fixture.makeAdapter(directory);
+      const intent = await adapter.writeIntent(
+        source,
+        candidate,
+        currentWorkflow,
+      );
+      fixture.addArtifact(101, "intent", intent, {
+        runId: currentWorkflow.run_id,
+        runAttempt: currentWorkflow.run_attempt,
+      });
+      fixture.setArtifactDownloadFailure(readError);
+
+      await assert.rejects(
+        adapter.verifyRetainedIntent(
+          source,
+          candidate,
+          currentWorkflow,
+          "101",
+          fixture.artifacts[0].digest.slice("sha256:".length),
+        ),
+        (failure) => {
+          assert.equal(failure.category, "upload_history", label);
+          assert.equal(failure.reason, "unreadable", label);
+          assert.equal(failure.readName, "artifact_download", label);
+          assert.equal(failure.readStatus, status, label);
+          assert.equal(failure.readRateLimited, readRateLimited, label);
+          assert.match(failure.message, /artifact_download/, label);
+          assert.match(failure.message, new RegExp(status), label);
+          assert.equal(failure.message.includes("sensitive-token"), false);
+          assert.equal(failure.message.includes("private-signature"), false);
+          assert.equal(
+            failure.message.includes("signed.blob.core.windows.net"),
+            false,
+          );
+          return true;
+        },
+      );
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
   }
 });
 

@@ -39,6 +39,7 @@ import type {
 import type { ActiveDocument } from "@/lib/state/slices/ui/types";
 import type { BuiltInPreset } from "@/lib/state/layout-manager/presets";
 import { readLastAgentError } from "@/lib/session-last-agent-error";
+import { useSessionNoticeStatusMessages } from "./use-session-notice-status-messages";
 import { isPassthroughSession } from "@/lib/session/is-passthrough-session";
 import { clarificationTurnIdForSession } from "@/lib/utils/pending-clarification";
 import { usePlanCommentMigration } from "@/hooks/domains/comments/use-plan-comment-migration";
@@ -387,6 +388,7 @@ function useSessionData(
     isLoading: messagesLoading,
     isInitialMessagesLoading,
     historyRefreshPending,
+    cachedHistoryRefreshPending,
     historyInitialized,
     hasMore: hasOlderMessages,
     historyStatus,
@@ -410,10 +412,17 @@ function useSessionData(
   }, [currentTurnId, turns]);
   const lastAgentError = useMemo(() => readLastAgentError(session?.metadata), [session?.metadata]);
   const isPassthrough = isPassthroughSession(session);
-  const localStatusMessages = useConfigurationFeedbackMessages(
+  const configurationStatusMessages = useConfigurationFeedbackMessages(
     isPassthrough ? null : resolvedSessionId,
     taskId,
   );
+  const sessionNotices = useSessionNoticeStatusMessages(
+    isPassthrough ? undefined : (session ?? undefined),
+  );
+  const localStatusMessages = useMemo(() => {
+    const combined = [...(configurationStatusMessages ?? []), ...(sessionNotices ?? [])];
+    return combined.length > 0 ? combined : undefined;
+  }, [configurationStatusMessages, sessionNotices]);
   const processed = useProcessedMessages(messages, taskId, resolvedSessionId, taskDescription, {
     initialPromptPreview: session?.metadata?.initial_prompt_preview,
     historyInitialized,
@@ -446,6 +455,7 @@ function useSessionData(
     messagesLoading,
     isInitialMessagesLoading,
     historyRefreshPending,
+    cachedHistoryRefreshPending: messages.length > 0 ? cachedHistoryRefreshPending : undefined,
     historyStatus,
     historyError,
     retryHistory,

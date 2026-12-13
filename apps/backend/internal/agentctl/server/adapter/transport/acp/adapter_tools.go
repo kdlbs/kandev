@@ -148,6 +148,7 @@ func (a *Adapter) convertToolCallUpdateForGeneration(
 	}
 
 	toolCallID := string(tc.ToolCallId)
+	a.stampClaudeSubagentWorkID(normalizedPayload, toolCallID)
 	normalizedPayload, eventType, codexSignal, emittedToolCallID, codexParentToolCallID, suppress := a.trackToolCallPayload(
 		sessionID,
 		toolCallID,
@@ -1134,10 +1135,26 @@ func (a *Adapter) enrichSubagentResultLocked(
 	if payload.BackgroundWork() != nil && !resumedClaudeSubagent {
 		stampSubagentBackgroundWork(payload, a.agentID)
 	}
+	a.stampClaudeSubagentWorkID(payload, emittedToolCallID)
 	a.trackClaudeSubagentCallLocked(sessionID, emittedToolCallID, promptGeneration, payload)
 	if isTerminal && a.agentID == codexAgentID && codexSubagentPayloadTerminal(payload) {
 		a.markCodexSubagentTerminalLocked(sessionID, emittedToolCallID)
 	}
+}
+
+// stampClaudeSubagentWorkID anchors a Claude/mock subagent's durable workload
+// identity to the launch tool call. The normalizer creates the identity before
+// the provider reports the child agent ID, so the tool call ID is the only
+// stable key available at every frame.
+func (a *Adapter) stampClaudeSubagentWorkID(payload *streams.NormalizedPayload, toolCallID string) {
+	if !isClaudeSubagentLifecycleAgent(a.agentID) || payload == nil || toolCallID == "" {
+		return
+	}
+	background := payload.BackgroundWork()
+	if background == nil || background.Kind != streams.BackgroundWorkKindSubagent || background.WorkID != "" {
+		return
+	}
+	payload.SetBackgroundWorkIdentity(background.Kind, toolCallID, background.Detached, background.Ended)
 }
 
 func snapshotClaudeBackgroundWork(

@@ -1,5 +1,6 @@
 {
   "add": "Adicionar",
+  "advanced": "Avançado",
   "allCategories": "Todas as categorias",
   "approvalAuditActorReason": "{{actor}}: {{reason}}",
   "approvalAuditRevision": "Revisão {{before}} para {{after}}",
@@ -47,6 +48,8 @@
   "enlargePreview": "Ampliar pré-visualização",
   "failedToAddSource": "Não foi possível adicionar a origem",
   "failedToDisable": "Não foi possível desativar {{name}}",
+  "openWorkspaceConnection": "Abrir ligação do espaço de trabalho",
+  "openWorkspaceConnectionFor": "Abrir ligação a {{name}}",
   "remoteResourcesMayRemain": "Os ambientes remotos podem continuar em execução depois de desativar este plugin. Volte a ativá-lo e limpe os ambientes das tarefas antes de o desinstalar.",
   "failedToEnable": "Não foi possível ativar {{name}}",
   "failedToInstallPlugin": "Não foi possível instalar o plugin",
@@ -317,5 +320,12 @@
   "allowInsecureHTTPDescription": "Aceite URLs de clone http:// deste plugin para redes internas. Outros plugins requerem a sua própria ativação.",
   "insecureHTTPWarning": "Aviso de segurança: as credenciais Git e os tokens de acesso são enviados em texto simples por HTTP. Utilize um proxy reverso TLS em produção.",
   "insecureHTTPEnabledWarning": "O HTTP inseguro está ativado: as credenciais Git e os tokens de acesso dos repositórios HTTP deste plugin serão enviados em texto simples. Utilize um proxy reverso TLS em produção. Desativar esta definição revoga imediatamente as concessões de credenciais HTTP ativas deste plugin.",
-  "insecureHTTPUpdateFailed": "Não foi possível atualizar a definição de transporte HTTP."
+  "insecureHTTPUpdateFailed": "Não foi possível atualizar a definição de transporte HTTP.",
+  "details": "Detalhes",
+  "installationSettings": "Definições de instalação",
+  "installationSettingsDescription": "Gerir esta instalação do plugin. Aplica-se a todos nesta instância do Kandev.",
+  "saveDefaults": "Guardar predefinições",
+  "saveDefaultsDescription": "Guarde os valores predefinidos apresentados para concluir a configuração.",
+  "saving": "A guardar…",
+  "installationStatus": "Instalação"
 }

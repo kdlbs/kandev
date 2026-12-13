@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
+	"github.com/kandev/kandev/internal/executors/policy"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -88,5 +89,12 @@ func TestBootstrapFailureCauseDoesNotTrustProcessDetail(t *testing.T) {
 	if cause.Detail != models.AgentErrorCauseProcessExitedDetail ||
 		cause.Reason != models.AgentErrorCauseReasonUnclassified {
 		t.Fatalf("cause = %#v, want fixed detail and unclassified reason", cause)
+	}
+}
+
+func TestBuildBootstrapLastAgentErrorDisablesPolicyRetry(t *testing.T) {
+	got := (&Executor{}).buildBootstrapLastAgentError(t.Context(), "task", "session", "execution", policy.ErrHostDisabled, false)
+	if got.Code != policy.ErrorCode(policy.ErrHostDisabled) || len(got.RecoveryActions) != 0 {
+		t.Fatalf("unexpected recovery: %+v", got)
 	}
 }

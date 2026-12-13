@@ -57,21 +57,19 @@ func (m *Manager) prepareExecutionWorkspace(ctx context.Context, info *Workspace
 		autoApprove = false
 		autoApproveOverride = boolPtr(false)
 	}
-	authToken := m.revealRuntimeSecret(ctx, info.Metadata, MetadataKeyAuthTokenSecret)
-	if isDockerExecutorType(info.ExecutorType) {
-		controlToken, err := m.revealContainerControlAuthToken(ctx, info.Metadata, getMetadataString(info.Metadata, MetadataKeyContainerID) != "")
-		if err != nil {
-			return nil, fmt.Errorf("resolve container control token: %w", err)
-		}
-		if controlToken != "" {
-			authToken = controlToken
-		}
+	credentials, err := m.resolveLaunchRuntimeSecrets(ctx, runtimeLaunchBinding{
+		taskID: inputs.taskID, sessionID: info.SessionID, environmentID: info.TaskEnvironmentID,
+		previousID: info.AgentExecutionID, executorType: info.ExecutorType, generation: info.ValidatedTaskEnvironmentGeneration,
+		reuse: getMetadataString(metadata, MetadataKeyContainerID) != "",
+	}, metadata)
+	if err != nil {
+		return nil, fmt.Errorf("resolve workspace runtime credentials: %w", err)
 	}
 	request := &ExecutorCreateRequest{
 		Metadata: metadata, RemoteContributions: remoteContributions,
 		ContributionDestinations: contributionDestinations, ComparisonTargets: comparisonTargets,
 		AutoApprovePermissions: autoApprove, AutoApprovePermissionsOverride: autoApproveOverride,
-		AuthToken: authToken,
+		AuthToken: credentials.authToken, BootstrapNonce: credentials.bootstrapNonce,
 	}
 	if hasRetainedBuiltinBinding {
 		request.RetainedBuiltinBinding = retainedBuiltinBinding

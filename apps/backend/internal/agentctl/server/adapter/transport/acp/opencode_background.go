@@ -191,32 +191,103 @@ func openCodeBackgroundCapabilities() streams.WorkloadCapabilities {
 // and stops fencing later prompts: no terminal frame can arrive on this
 // connection. Negotiated continuity (a verified workload) is left untouched.
 func (a *Adapter) settleUnverifiedOpenCodeBackgroundWork(sessionID string) {
+	a.retireAllUnverifiedOpenCodeBackgroundLaunches(sessionID)
+}
+
+// retireUnverifiedLaunchAfterPromptTakeover retires only a queued
+// generation-zero launch that completed after a successor prompt took over.
+func (a *Adapter) retireUnverifiedLaunchAfterPromptTakeover(event AgentEvent) {
+	if event.PromptGeneration != 0 || !isCompletedUnverifiedDetachedShell(event) {
+		return
+	}
+	nativeSessionID, nativeGeneration := a.currentNativeBinding()
+	a.retireUnverifiedOpenCodeBackgroundLaunches([]asyncLaunchRetirement{{
+		SessionID:        event.SessionID,
+		NativeSessionID:  nativeSessionID,
+		NativeGeneration: nativeGeneration,
+		ToolCallID:       event.ToolCallID,
+		WorkID:           event.NormalizedPayload.BackgroundWork().WorkID,
+	}})
+}
+
+// retireUnverifiedOpenCodeBackgroundLaunches retires exactly the selected
+// launches. It never sweeps when the selection is empty, and it revalidates
+// the captured native session, generation, call, and workload under the
+// mutation guard. Plugin claims and verified sibling calls stay untouched.
+func (a *Adapter) retireUnverifiedOpenCodeBackgroundLaunches(selection []asyncLaunchRetirement) {
+	if len(selection) == 0 || a.agentID != openCodeAgentID || !a.backgroundWorkEnabled {
+		return
+	}
+	a.mu.Lock()
+	retired := make([]retiredOpenCodeLaunch, 0, len(selection))
+	for _, launch := range selection {
+		if a.sessionID != launch.NativeSessionID || a.nativeGeneration != launch.NativeGeneration {
+			continue
+		}
+		payload := a.activeToolCalls[launch.ToolCallID]
+		if !unverifiedOpenCodeLaunch(payload, launch.WorkID) {
+			continue
+		}
+		retired = append(retired, retiredOpenCodeLaunch{
+			sessionID:  launch.SessionID,
+			toolCallID: launch.ToolCallID,
+			payload:    payload,
+		})
+		delete(a.activeToolCalls, launch.ToolCallID)
+		a.forgetPromptHandoffToolLocked(launch.ToolCallID)
+	}
+	a.mu.Unlock()
+	a.sendRetiredOpenCodeLaunches(retired)
+}
+
+// retireAllUnverifiedOpenCodeBackgroundLaunches is the explicit prompt-end
+// sweep for launches whose provider ends delivery with this prompt.
+func (a *Adapter) retireAllUnverifiedOpenCodeBackgroundLaunches(sessionID string) {
 	if a.agentID != openCodeAgentID || !a.backgroundWorkEnabled {
 		return
 	}
-
 	a.mu.Lock()
-	unverified := make(map[string]*streams.NormalizedPayload)
+	retired := make([]retiredOpenCodeLaunch, 0)
 	for toolCallID, payload := range a.activeToolCalls {
-		if payload == nil || payload.Kind() != streams.ToolKindShellExec {
+		if !unverifiedOpenCodeLaunch(payload, "") {
 			continue
 		}
-		work := payload.BackgroundWork()
-		if work == nil || work.Kind != streams.BackgroundWorkKindShell ||
-			!work.Detached || work.Ended || !work.Unverified {
-			continue
-		}
-		unverified[toolCallID] = payload
+		retired = append(retired, retiredOpenCodeLaunch{
+			sessionID:  sessionID,
+			toolCallID: toolCallID,
+			payload:    payload,
+		})
 		delete(a.activeToolCalls, toolCallID)
 		a.forgetPromptHandoffToolLocked(toolCallID)
 	}
 	a.mu.Unlock()
+	a.sendRetiredOpenCodeLaunches(retired)
+}
 
-	for toolCallID, payload := range unverified {
+type retiredOpenCodeLaunch struct {
+	sessionID  string
+	toolCallID string
+	payload    *streams.NormalizedPayload
+}
+
+func unverifiedOpenCodeLaunch(payload *streams.NormalizedPayload, workID string) bool {
+	if payload == nil || payload.Kind() != streams.ToolKindShellExec {
+		return false
+	}
+	work := payload.BackgroundWork()
+	if work == nil || work.Kind != streams.BackgroundWorkKindShell ||
+		!work.Detached || work.Ended || !work.Unverified {
+		return false
+	}
+	return workID == "" || work.WorkID == workID
+}
+
+func (a *Adapter) sendRetiredOpenCodeLaunches(retired []retiredOpenCodeLaunch) {
+	for _, launch := range retired {
 		a.sendUpdate(AgentEvent{
 			Type:           streams.EventTypeBackgroundWorkUpdated,
-			SessionID:      sessionID,
-			BackgroundWork: unverifiedOpenCodeWorkloadObservation(payload, toolCallID),
+			SessionID:      launch.sessionID,
+			BackgroundWork: unverifiedOpenCodeWorkloadObservation(launch.payload, launch.toolCallID),
 		})
 	}
 }

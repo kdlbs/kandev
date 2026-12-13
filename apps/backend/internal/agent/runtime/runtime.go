@@ -21,6 +21,7 @@ import (
 
 	client "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
+	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
@@ -51,6 +52,7 @@ type RetainedPromptFailureError = lifecycle.RetainedPromptFailureError
 type RequestNotSentError = client.RequestNotSentError
 type RemoteRecoverySnapshot = lifecycle.RemoteRecoverySnapshot
 type WorkspaceRecoveryProjectionError = lifecycle.WorkspaceRecoveryProjectionError
+type WorkspaceInfo = lifecycle.WorkspaceInfo
 type BackgroundWorkloadProbeResult = client.ProbeResult
 type TurnChangeCheckout = lifecycle.TurnChangeCheckout
 type TurnChangeAdmission = lifecycle.TurnChangeAdmission
@@ -58,6 +60,7 @@ type TurnChangeTerminal = lifecycle.TurnChangeTerminal
 type TurnChangeCheckpointClient = lifecycle.TurnChangeCheckpointClient
 type TurnChangeCaptureHandler = lifecycle.TurnChangeCaptureHandler
 type TurnChangeSummaryProcessor = lifecycle.TurnChangeSummaryProcessor
+type TurnChangeSummaryPublisher = lifecycle.TurnChangeSummaryPublisher
 type RuntimeStorageObservation = lifecycle.RuntimeStorageObservation
 
 const (
@@ -189,6 +192,10 @@ type LaunchSpec struct {
 
 	// McpMode selects the MCP tool surface ("task", "config", or "office").
 	McpMode string
+
+	// LLMProxy is a trusted, opt-in Mechanism A intent. Nil keeps the
+	// existing credential delivery policy.
+	LLMProxy *llmproxy.Intent
 
 	// Metadata carries integration-specific fields. Phase 1 supports
 	// the key "launch_request" with value `*lifecycle.LaunchRequest` to

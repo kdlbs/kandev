@@ -114,6 +114,8 @@ export interface PluginRecord {
   capabilities: PluginCapabilities;
   /** Manifest-owned repository providers, serialized by the plugin API. */
   repository_providers?: string[];
+  /** Manifest-owned source-issue tracker providers, serialized by the plugin API. */
+  source_issue_providers?: string[];
   webhooks?: PluginWebhook[];
   sidebar_groupings?: PluginSidebarGrouping[];
   config_schema?: Record<string, unknown>;
@@ -276,6 +278,7 @@ export interface MarketplaceEntry {
   package_url: string;
   package_sha256: string;
   previews?: MarketplacePreview[];
+  changelog?: unknown;
   permissions?: MarketplacePermissions;
   /** Null when the registry couldn't read the repo's star count. */
   stars: number | null;

@@ -1289,6 +1289,7 @@ function SessionChatPanel({
     isWorking,
     messagesLoading,
     historyRefreshPending,
+    cachedHistoryRefreshPending,
     isInitialMessagesLoading,
     historyStatus,
     historyError,
@@ -1627,6 +1628,7 @@ function SessionChatPanel({
                     detailActive={detailActive}
                     messagesLoading={messagesLoading}
                     historyRefreshPending={historyRefreshPending}
+                    cachedHistoryRefreshPending={cachedHistoryRefreshPending}
                     historyStatus={historyStatus}
                     historyError={historyError}
                     onRetryHistory={retryHistory}

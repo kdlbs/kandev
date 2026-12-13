@@ -10,6 +10,7 @@ import (
 	wire "github.com/coder/acp-go-sdk/experimental/v2"
 	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	"github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kandev/kandev/internal/agentctl/types/deliverylimits"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/common/logger"
 	"go.uber.org/zap"
@@ -70,7 +71,10 @@ func (a *Adapter) Connect(stdin io.Writer, stdout io.Reader) error {
 		SessionUpdate:     a.handleUpdate,
 		RequestPermission: a.requestPermission,
 		CreateElicitation: a.createElicitation,
-	}, stdin, stdout, acp.WithMaxQueuedNotifications(a.cfg.NotificationQueueCapacity))
+	}, stdin, stdout,
+		acp.WithMaxQueuedNotifications(a.cfg.NotificationQueueCapacity),
+		acp.WithMaxQueuedNotificationBytes(deliverylimits.ACPNotificationQueueBytes),
+	)
 	return nil
 }
 

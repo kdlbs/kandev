@@ -142,11 +142,11 @@ func TestClassifyIdleReclaimDisposition(t *testing.T) {
 			want:          idleReclaimDispositionReclaimed,
 		},
 		{
-			name:          "failed session is never reclaimed",
+			name:          "failed session without an active turn reclaims",
 			state:         models.TaskSessionStateFailed,
 			agentRunning:  false,
 			hasActiveTurn: false,
-			want:          idleReclaimDispositionSkippedState,
+			want:          idleReclaimDispositionReclaimed,
 		},
 		{
 			name:          "live runtime blocks reclaim",
@@ -396,12 +396,9 @@ func TestReclaimIdleSessionFailsClosedOnLivenessProbeError(t *testing.T) {
 	}
 }
 
-// TestReclaimIdleSessionRefusesWrongState proves non-idle non-terminal
-// states are never reclaimed: a RUNNING or STARTING session that happens
-// to have no live runtime must wait for explicit completion, not get
-// reaped by idle reclaim. Failed and Cancelled have dedicated cancellation
-// cleanup paths (handleTerminalSessionOnStartup, the cancel pipelines)
-// and are deliberately excluded from the reclaim predicate.
+// TestReclaimIdleSessionRefusesWrongState proves active RUNNING and STARTING
+// sessions wait for explicit completion. Failed and Cancelled sessions use
+// the terminal reclaim path, which also checks for pending session work.
 func TestReclaimIdleSessionRefusesWrongState(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -409,8 +406,6 @@ func TestReclaimIdleSessionRefusesWrongState(t *testing.T) {
 	}{
 		{name: "running", state: models.TaskSessionStateRunning},
 		{name: "starting", state: models.TaskSessionStateStarting},
-		{name: "failed", state: models.TaskSessionStateFailed},
-		{name: "cancelled", state: models.TaskSessionStateCancelled},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

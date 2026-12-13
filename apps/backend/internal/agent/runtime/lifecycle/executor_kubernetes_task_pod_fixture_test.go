@@ -55,6 +55,14 @@ func (c *taskPodControl) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.URL.Path == "/api/v1/instances" {
+		if r.Method == http.MethodGet {
+			instances := make([]agentctl.InstanceInfo, 0, len(c.active))
+			for id := range c.active {
+				instances = append(instances, agentctl.InstanceInfo{ID: id})
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"instances": instances})
+			return
+		}
 		var request agentctl.CreateInstanceRequest
 		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
 			http.Error(w, err.Error(), 400)
@@ -68,7 +76,7 @@ func (c *taskPodControl) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		c.created = append(c.created, request)
 		c.active[request.ID] = request
 		w.WriteHeader(http.StatusCreated)
-		_ = json.NewEncoder(w).Encode(agentctl.CreateInstanceResponse{ID: request.ID, Port: 41001})
+		_ = json.NewEncoder(w).Encode(agentctl.CreateInstanceResponse{ID: request.ID, Port: 41001, ScopedInstanceAuth: request.ScopedInstanceAuth})
 		return
 	}
 	id := strings.TrimPrefix(r.URL.Path, "/api/v1/instances/")
@@ -84,7 +92,7 @@ func (c *taskPodControl) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = json.NewEncoder(w).Encode(agentctl.InstanceInfo{
 		ID: id, Port: 41001, Status: "running", WorkspacePath: request.WorkspacePath,
-		SessionID: request.SessionID, TaskID: request.TaskID,
+		SessionID: request.SessionID, TaskID: request.TaskID, ScopedInstanceAuth: request.ScopedInstanceAuth,
 	})
 }
 

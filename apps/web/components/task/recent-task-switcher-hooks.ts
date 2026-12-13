@@ -1,5 +1,6 @@
 "use client";
 
+import { useShortcutTargets } from "@/lib/keyboard/shortcut-targets";
 import {
   useCallback,
   useEffect,
@@ -40,6 +41,7 @@ import {
   hasHoldModifier,
   isCommitReleaseEvent,
   isCycleShortcutEvent,
+  snapshotHeldShortcut,
 } from "./recent-task-switcher-keys";
 
 /** Direction the switcher cycles through recent tasks. */
@@ -76,8 +78,8 @@ type SwitcherActions = {
   setOpen: (open: boolean) => void;
   setSelectedIndex: (index: number) => void;
   selectItem: (item: RecentTaskDisplayItem | undefined) => void;
-  openSwitcher: (commitOnRelease: boolean, direction?: CycleDirection) => void;
-  cycleSwitcher: (commitOnRelease: boolean, direction?: CycleDirection) => void;
+  openSwitcher: (heldShortcut: KeyboardShortcut | null, direction?: CycleDirection) => void;
+  cycleSwitcher: (heldShortcut: KeyboardShortcut, direction: CycleDirection) => void;
   cancelSwitcher: () => void;
   selectCurrentItem: () => void;
 };
@@ -272,23 +274,15 @@ function useSwitcherCycleActions({
     commitOnReleaseRef,
     itemsRef,
     openRef,
-    reverseShortcutRef,
     selectedIndexRef,
-    shortcutRef,
   } = refs;
 
-  const commitShortcutForDirection = useCallback(
-    (direction: CycleDirection) =>
-      direction === "backward" ? reverseShortcutRef.current : shortcutRef.current,
-    [reverseShortcutRef, shortcutRef],
-  );
-
   const openSwitcher = useCallback(
-    (commitOnRelease: boolean, direction: CycleDirection = "forward") => {
+    (heldShortcut: KeyboardShortcut | null, direction: CycleDirection = "forward") => {
       setCommandPanelOpen(false);
       cancelledRef.current = false;
-      commitOnReleaseRef.current = commitOnRelease;
-      activeCommitShortcutRef.current = commitShortcutForDirection(direction);
+      commitOnReleaseRef.current = heldShortcut !== null && hasHoldModifier(heldShortcut);
+      activeCommitShortcutRef.current = heldShortcut;
       openRef.current = true;
       const initialIndex =
         direction === "backward"
@@ -302,7 +296,6 @@ function useSwitcherCycleActions({
       activeTaskIdRef,
       cancelledRef,
       commitOnReleaseRef,
-      commitShortcutForDirection,
       itemsRef,
       openRef,
       setCommandPanelOpen,
@@ -312,13 +305,13 @@ function useSwitcherCycleActions({
   );
 
   const cycleSwitcher = useCallback(
-    (commitOnRelease: boolean, direction: CycleDirection = "forward") => {
+    (heldShortcut: KeyboardShortcut, direction: CycleDirection) => {
       if (!openRef.current) {
-        openSwitcher(commitOnRelease, direction);
+        openSwitcher(heldShortcut, direction);
         return;
       }
-      if (commitOnRelease) commitOnReleaseRef.current = true;
-      activeCommitShortcutRef.current = commitShortcutForDirection(direction);
+      commitOnReleaseRef.current = hasHoldModifier(heldShortcut);
+      activeCommitShortcutRef.current = heldShortcut;
       const count = itemsRef.current.length;
       const nextIndex =
         direction === "backward"
@@ -329,7 +322,6 @@ function useSwitcherCycleActions({
     [
       activeCommitShortcutRef,
       commitOnReleaseRef,
-      commitShortcutForDirection,
       itemsRef,
       openRef,
       openSwitcher,
@@ -448,9 +440,11 @@ function useSwitcherGlobalKeyboard(refs: SwitcherRefs, actions: SwitcherActions)
     shortcutRef,
   } = refs;
   const { cancelSwitcher, cycleSwitcher, selectCurrentItem } = actions;
+  const shortcutTargets = useShortcutTargets();
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
       if (event.key === "Escape" && openRef.current) {
         event.preventDefault();
         event.stopPropagation();
@@ -465,7 +459,7 @@ function useSwitcherGlobalKeyboard(refs: SwitcherRefs, actions: SwitcherActions)
       if (isCycleShortcutEvent(event, reverseShortcut)) {
         event.preventDefault();
         event.stopPropagation();
-        cycleSwitcher(hasHoldModifier(reverseShortcut), "backward");
+        cycleSwitcher(snapshotHeldShortcut(event, reverseShortcut), "backward");
         return;
       }
 
@@ -474,7 +468,7 @@ function useSwitcherGlobalKeyboard(refs: SwitcherRefs, actions: SwitcherActions)
 
       event.preventDefault();
       event.stopPropagation();
-      cycleSwitcher(hasHoldModifier(currentShortcut), "forward");
+      cycleSwitcher(snapshotHeldShortcut(event, currentShortcut), "forward");
     };
 
     const handleKeyUp = (event: KeyboardEvent) => {
@@ -503,19 +497,20 @@ function useSwitcherGlobalKeyboard(refs: SwitcherRefs, actions: SwitcherActions)
       if (document.visibilityState === "hidden" && openRef.current) cancelSwitcher();
     };
 
-    window.addEventListener("keydown", handleKeyDown);
-    window.addEventListener("keyup", handleKeyUp);
-    window.addEventListener("blur", handleBlur);
+    const stopKeyDown = shortcutTargets.listen("keydown", handleKeyDown);
+    const stopKeyUp = shortcutTargets.listen("keyup", handleKeyUp);
+    const stopBlur = shortcutTargets.listenForBlur(handleBlur);
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      window.removeEventListener("keyup", handleKeyUp);
-      window.removeEventListener("blur", handleBlur);
+      stopKeyDown();
+      stopKeyUp();
+      stopBlur();
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [
     activeCommitShortcutRef,
+    shortcutTargets,
     cancelSwitcher,
     cancelledRef,
     commitOnReleaseRef,
@@ -596,7 +591,7 @@ export function useRecentTaskSwitcherController(): RecentTaskSwitcherController 
     setSelectedIndex,
   });
   const { openSwitcher } = actions;
-  const openFromCommand = useCallback(() => openSwitcher(false), [openSwitcher]);
+  const openFromCommand = useCallback(() => openSwitcher(null), [openSwitcher]);
   useRecentTaskSwitcherCommand(shortcut, openFromCommand);
   useSwitcherGlobalKeyboard(refs, actions);
   const handleKeyDown = useDialogKeyDown({ actions, items, refs, selectedIndex });

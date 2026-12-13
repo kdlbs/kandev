@@ -23,13 +23,15 @@ vi.mock("sonner", () => ({
 import { SECRET_MASK } from "@/lib/plugins/config-schema";
 import { usePluginConfigForm } from "./use-plugin-config-form";
 
+const PLUGIN_ID = "kandev-plugin-github";
 /** Schema default used by the unsaved-required-default cases. */
+const ENDPOINT_FIELD = "endpoint";
 const ENDPOINT_DEFAULT = "https://example.test";
 import type { PluginRecord } from "@/lib/types/plugins";
 
 function testPlugin(): PluginRecord {
   return {
-    id: "kandev-plugin-github",
+    id: PLUGIN_ID,
     api_version: 1,
     version: "1.0.0",
     display_name: "GitHub",
@@ -69,7 +71,7 @@ describe("usePluginConfigForm", () => {
     const { result } = renderHook(() => usePluginConfigForm(testPlugin()));
 
     await waitFor(() => expect(result.current.configLoading).toBe(false));
-    expect(getPluginConfig).toHaveBeenCalledWith("kandev-plugin-github", { cache: "no-store" });
+    expect(getPluginConfig).toHaveBeenCalledWith(PLUGIN_ID, { cache: "no-store" });
     expect(result.current.values.github_token).toBe(SECRET_MASK);
     expect(result.current.values.org).toBe("kdlbs");
     expect(result.current.isDirty).toBe(false);
@@ -77,24 +79,23 @@ describe("usePluginConfigForm", () => {
 });
 
 describe("usePluginConfigForm unsaved required defaults", () => {
-  it("lets an operator persist a required schema default that was never stored", async () => {
-    // Otherwise the displayed default is its own baseline: Save never enables,
-    // and the list's "Setup required" badge has no way to clear.
+  it("offers Save defaults without marking an untouched required default dirty", async () => {
     const plugin = testPlugin();
     plugin.config_schema = {
       type: "object",
-      required: ["endpoint"],
+      required: [ENDPOINT_FIELD],
       properties: { endpoint: { type: "string", default: ENDPOINT_DEFAULT } },
     };
     getPluginConfig.mockResolvedValue({});
     const { result } = renderHook(() => usePluginConfigForm(plugin));
 
     await waitFor(() => expect(result.current.values.endpoint).toBe(ENDPOINT_DEFAULT));
-    expect(result.current.isDirty).toBe(true);
+    expect(result.current.isDirty).toBe(false);
+    expect(result.current.showSaveDefaults).toBe(true);
     expect(result.current.canSave).toBe(true);
   });
 
-  it("lets an operator persist a required boolean that was never stored", async () => {
+  it("offers Save defaults for a required boolean that was never stored", async () => {
     const plugin = testPlugin();
     plugin.config_schema = {
       type: "object",
@@ -105,14 +106,15 @@ describe("usePluginConfigForm unsaved required defaults", () => {
     const { result } = renderHook(() => usePluginConfigForm(plugin));
 
     await waitFor(() => expect(result.current.values.verbose).toBe(false));
-    expect(result.current.isDirty).toBe(true);
+    expect(result.current.isDirty).toBe(false);
+    expect(result.current.showSaveDefaults).toBe(true);
   });
 
-  it("settles clean once the required key is stored", async () => {
+  it("clears Save defaults once the required key is stored", async () => {
     const plugin = testPlugin();
     plugin.config_schema = {
       type: "object",
-      required: ["endpoint"],
+      required: [ENDPOINT_FIELD],
       properties: { endpoint: { type: "string", default: ENDPOINT_DEFAULT } },
     };
     getPluginConfig.mockResolvedValue({ endpoint: ENDPOINT_DEFAULT });
@@ -120,6 +122,48 @@ describe("usePluginConfigForm unsaved required defaults", () => {
 
     await waitFor(() => expect(result.current.values.endpoint).toBe(ENDPOINT_DEFAULT));
     expect(result.current.isDirty).toBe(false);
+    expect(result.current.showSaveDefaults).toBe(false);
+  });
+
+  it("saves defaults through the existing validation and storage flow", async () => {
+    const plugin = testPlugin();
+    plugin.config_schema = {
+      type: "object",
+      required: [ENDPOINT_FIELD],
+      properties: { endpoint: { type: "string", default: ENDPOINT_DEFAULT } },
+    };
+    getPluginConfig.mockResolvedValue({});
+    updatePluginConfig.mockResolvedValue({ updated: true });
+    const { result } = renderHook(() => usePluginConfigForm(plugin));
+    await waitFor(() => expect(result.current.showSaveDefaults).toBe(true));
+
+    getPluginConfig.mockResolvedValue({ endpoint: ENDPOINT_DEFAULT });
+    await act(() => result.current.handleSave());
+
+    expect(updatePluginConfig).toHaveBeenCalledWith(PLUGIN_ID, {
+      endpoint: ENDPOINT_DEFAULT,
+    });
+    expect(result.current.showSaveDefaults).toBe(false);
+    expect(result.current.isDirty).toBe(false);
+  });
+
+  it("keeps Save defaults available for retry after a failed save", async () => {
+    const plugin = testPlugin();
+    plugin.config_schema = {
+      type: "object",
+      required: [ENDPOINT_FIELD],
+      properties: { endpoint: { type: "string", default: ENDPOINT_DEFAULT } },
+    };
+    getPluginConfig.mockResolvedValue({});
+    updatePluginConfig.mockRejectedValue(new Error("boom"));
+    const { result } = renderHook(() => usePluginConfigForm(plugin));
+    await waitFor(() => expect(result.current.showSaveDefaults).toBe(true));
+
+    await act(async () => {
+      await result.current.handleSave().catch(() => undefined);
+    });
+    expect(result.current.showSaveDefaults).toBe(true);
+    expect(result.current.saveStatus).toBe("error");
   });
 
   it("leaves a blank required field clean: there is nothing to persist yet", async () => {
@@ -182,7 +226,7 @@ describe("usePluginConfigForm", () => {
     getPluginConfig.mockResolvedValue({ github_token: SECRET_MASK });
     await act(() => result.current.handleSave());
 
-    expect(updatePluginConfig).toHaveBeenCalledWith("kandev-plugin-github", {
+    expect(updatePluginConfig).toHaveBeenCalledWith(PLUGIN_ID, {
       github_token: "ghp_cleartext",
     });
     expect(result.current.values.github_token).toBe(SECRET_MASK);
@@ -241,5 +285,32 @@ describe("usePluginConfigForm", () => {
     expect(result.current.values.github_token).toBe(SECRET_MASK);
     // ...and the masked form is the new baseline, so it does not read dirty.
     expect(result.current.isDirty).toBe(false);
+  });
+});
+
+describe("usePluginConfigForm save guard", () => {
+  it("coalesces overlapping save requests into one plugin update", async () => {
+    updatePluginConfig.mockResolvedValue({ updated: true });
+    const { result } = renderHook(() => usePluginConfigForm(testPlugin()));
+    await waitFor(() => expect(result.current.configLoading).toBe(false));
+
+    act(() => result.current.handleChange("github_token", "ghp_once"));
+    getPluginConfig.mockResolvedValue({ github_token: SECRET_MASK });
+    let release!: () => void;
+    updatePluginConfig.mockReturnValue(
+      new Promise<{ updated: boolean }>((resolve) => {
+        release = () => resolve({ updated: true });
+      }),
+    );
+
+    const first = result.current.handleSave();
+    const second = result.current.handleSave();
+    expect(updatePluginConfig).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      release();
+      await Promise.all([first, second]);
+    });
+    expect(result.current.saveStatus).toBe("success");
   });
 });

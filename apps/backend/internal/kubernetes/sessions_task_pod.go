@@ -5,7 +5,6 @@ import (
 	"errors"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	kubeclient "k8s.io/client-go/kubernetes"
 
 	agentkubernetes "github.com/kandev/kandev/internal/agent/kubernetes"
 	"github.com/kandev/kandev/internal/task/models"
@@ -45,7 +44,7 @@ func (h *Handler) canonicalTaskPodInventory(ctx context.Context, run *models.Exe
 }
 
 // Retained physical resources stay visible when their last session is removed.
-func (h *Handler) appendRetainedTaskPods(ctx context.Context, client kubeclient.Interface, executorID string, filter SessionFilter, rows []SessionRow) ([]SessionRow, error) {
+func (h *Handler) appendRetainedTaskPods(ctx context.Context, cache *sessionStatusCache, executorID string, filter SessionFilter, rows []SessionRow) ([]SessionRow, error) {
 	if filter.SessionID != "" {
 		return rows, nil
 	}
@@ -73,13 +72,13 @@ func (h *Handler) appendRetainedTaskPods(ctx context.Context, client kubeclient.
 			}
 			return nil, err
 		}
-		row := retainedTaskPodRow(ctx, client, executorID, record)
+		row := retainedTaskPodRow(ctx, cache, executorID, record)
 		rows = append(rows, row)
 	}
 	return rows, nil
 }
 
-func retainedTaskPodRow(ctx context.Context, client kubeclient.Interface, executorID string, record *models.KubernetesEnvironment) SessionRow {
+func retainedTaskPodRow(ctx context.Context, cache *sessionStatusCache, executorID string, record *models.KubernetesEnvironment) SessionRow {
 	run := &models.ExecutorRunning{TaskID: record.TaskID, ExecutorID: executorID, Metadata: record.Metadata}
 	row := newInventorySessionRow(run)
 	if !isTaskPodInventory(record.Metadata) || metadataString(record.Metadata, metadataResourceEnv) != record.EnvironmentID {
@@ -90,13 +89,16 @@ func retainedTaskPodRow(ctx context.Context, client kubeclient.Interface, execut
 		row.FailureReason = failure
 		return row
 	}
-	pod, err := client.CoreV1().Pods(metadataString(record.Metadata, metadataNamespace)).Get(ctx, row.PodName, metav1.GetOptions{})
+	if cache.projectSandbox(ctx, run, &row, models.TaskSessionStateIdle) {
+		return row
+	}
+	pod, err := cache.client.CoreV1().Pods(metadataString(record.Metadata, metadataNamespace)).Get(ctx, row.PodName, metav1.GetOptions{})
 	if err != nil {
 		row.FailureReason = podLookupFailure(err)
 		return row
 	}
 	if !matchesSessionIdentity(pod, run) {
-		row.FailureReason = "Pod identity does not match runtime inventory"
+		row.FailureReason = podIdentityMismatch
 		return row
 	}
 	populatePodStatus(&row, pod, metadataString(record.Metadata, metadataMainContainer), models.TaskSessionStateIdle)

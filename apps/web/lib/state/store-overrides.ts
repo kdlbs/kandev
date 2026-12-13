@@ -81,6 +81,7 @@ export function buildStateOverrides(m: DefaultState) {
     linearIssueWatches: m.linearIssueWatches,
     office: m.office,
     features: m.features,
+    prAttention: m.prAttention,
     auth: m.auth,
     sessionHostnames: m.sessionHostnames,
     sessionHostnamesEpoch: m.sessionHostnamesEpoch,

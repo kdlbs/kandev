@@ -17,7 +17,7 @@ import {
 import { createDebugLogger, isDebug } from "@/lib/debug/log";
 import { lastAgentErrorStamp, type LastAgentError } from "@/lib/session-last-agent-error";
 import { legacyRecoveryMessageMatchesError } from "@/lib/session-recovery-presentation";
-import { insertionIndexAtTime, insertLocalStatusMessages } from "./transcript-status-placement";
+import { insertionIndexAtTime, insertLocalMessages } from "./transcript-status-placement";
 import {
   buildChildrenByParentToolCallId,
   buildPermissionsByToolCallId,
@@ -618,14 +618,13 @@ export function useProcessedMessages(
   );
 
   const rawGroupedItems = useMemo<RenderItem[]>(() => {
-    const items = buildGroupedItemsForHook({
-      regularMessages,
+    return buildGroupedItemsForHook({
+      regularMessages: insertLocalMessages(regularMessages, options.localStatusMessages),
       allSessionMessages: messages,
       resolvedSessionId,
       hasOlderMessages: options.hasOlderMessages ?? false,
       lastAgentError: options.lastAgentError,
     });
-    return insertLocalStatusMessages(items, options.localStatusMessages);
   }, [
     regularMessages,
     resolvedSessionId,

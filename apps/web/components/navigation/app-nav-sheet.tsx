@@ -34,11 +34,29 @@ type AppNavSheetProps = {
   /** Page-scoped plugin controls grouped with plugin navigation on phones. */
   pluginActions?: ReactNode;
   /** Task-scoped controls grouped with task navigation on phones. */
-  taskActions?: ReactNode;
+  taskActions?: ReactNode | ((close: () => void) => ReactNode);
   omitDestinations?: string[];
   /** Reuse a workbench's existing task picker and selection controller. */
   onOpenTaskViews?: () => void;
 };
+
+function renderScopedSlot(
+  slot: ReactNode | ((close: () => void) => ReactNode),
+  close: () => void,
+): ReactNode {
+  return typeof slot === "function" ? slot(close) : slot;
+}
+
+function useRenderedSlots(
+  pageNav: AppNavSheetProps["pageNav"],
+  taskActions: AppNavSheetProps["taskActions"],
+  close: () => void,
+) {
+  return {
+    pageNav: renderScopedSlot(pageNav, close),
+    taskActions: renderScopedSlot(taskActions, close),
+  };
+}
 
 /** Shared phone app navigation; wider page shells retain their side sheet. */
 export function AppNavSheet(props: AppNavSheetProps) {
@@ -52,7 +70,7 @@ export function AppNavSheet(props: AppNavSheetProps) {
   const restoreFocus = useRef(true);
   const close = useCallback(() => setOpen(false), []);
   const controls = useAppNavDialogs(close, onOpenTaskViews);
-  const renderedPageNav = typeof pageNav === "function" ? pageNav(close) : pageNav;
+  const rendered = useRenderedSlots(pageNav, taskActions, close);
   const currentPage = listingPageForPath(pathname);
   const closeMenu = (focus = false) => {
     restoreFocus.current = focus;
@@ -87,7 +105,7 @@ export function AppNavSheet(props: AppNavSheetProps) {
         >
           <AppNavigationMode close={close}>
             {isMobile && <MobileTaskSearchAction closeMenu={closeMenu} />}
-            {!isMobile && renderedPageNav}
+            {!isMobile && rendered.pageNav}
             <AppNavSections
               onNavigate={close}
               phoneNavigation={isMobile}
@@ -103,8 +121,8 @@ export function AppNavSheet(props: AppNavSheetProps) {
               taskNavigation={
                 isMobile ? (
                   <MobileNavigationExtras
-                    localNav={renderedPageNav}
-                    taskActions={taskActions}
+                    localNav={rendered.pageNav}
+                    taskActions={rendered.taskActions}
                     workspaceId={workspace?.id}
                     showTasks={open && !inOffice}
                     close={close}

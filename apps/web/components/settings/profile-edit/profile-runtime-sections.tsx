@@ -5,9 +5,11 @@ import type { SecretListItem } from "@/lib/types/http-secrets";
 import type { NetworkPolicyRule } from "@/lib/api/domains/settings-api";
 import {
   RemoteCredentialsCard,
+  type AgentAuthMode,
   type GitIdentityMode,
   type GitIdentityState,
 } from "@/components/settings/profile-edit/remote-credentials-card";
+import type { ExecutorType } from "@/lib/types/http";
 import {
   DockerfileBuildCard,
   DockerContainersCard,
@@ -17,6 +19,7 @@ import { DockerNetworkCard } from "@/components/settings/profile-edit/docker-net
 import { DockerStorageLimitsCard } from "@/components/settings/profile-edit/docker-storage-limits-card";
 import type { AdditionalNetworkRow } from "@/components/settings/profile-edit/use-docker-networks-form-state";
 import { NetworkPoliciesCard } from "@/components/settings/profile-edit/sprites-sections";
+import type { LLMProxyCredentialsConfig } from "@/components/settings/profile-edit/llm-proxy-credentials-context";
 import { SpritesInstancesCard } from "@/components/settings/sprites-settings";
 
 type DockerSectionsProps = {
@@ -114,6 +117,11 @@ export function DockerSections({
 type SpritesSectionsProps = {
   isRemote: boolean;
   isSprites: boolean;
+  executorType: ExecutorType;
+  authMode: AgentAuthMode | null;
+  authModeInvalid: boolean;
+  baselineAuthMode: AgentAuthMode | null;
+  onAuthModeChange: (mode: AgentAuthMode) => void;
   secretId: string | null;
   networkRules: NetworkPolicyRule[];
   baselineNetworkRules?: NetworkPolicyRule[];
@@ -139,11 +147,17 @@ type SpritesSectionsProps = {
   onGitUserEmailChange: (value: string) => void;
   localGitIdentity: GitIdentityState;
   secrets: SecretListItem[];
+  llmProxy?: LLMProxyCredentialsConfig;
 };
 
 export function SpritesSections({
   isRemote,
   isSprites,
+  executorType,
+  authMode,
+  authModeInvalid,
+  baselineAuthMode,
+  onAuthModeChange,
   secretId,
   networkRules,
   baselineNetworkRules,
@@ -169,12 +183,18 @@ export function SpritesSections({
   onGitUserEmailChange,
   localGitIdentity,
   secrets,
+  llmProxy,
 }: SpritesSectionsProps) {
   return (
     <>
       {isSprites && secretId && <SpritesInstancesCard secretId={secretId} />}
       <RemoteCredentialsCard
         isRemote={isRemote}
+        executorType={executorType}
+        authMode={authMode}
+        authModeInvalid={authModeInvalid}
+        baselineAuthMode={baselineAuthMode}
+        onAuthModeChange={onAuthModeChange}
         selectedIds={remoteCredentials}
         baselineSelectedIds={baselineRemoteCredentials}
         onChange={onRemoteCredentialsChange}
@@ -196,6 +216,7 @@ export function SpritesSections({
         onGitUserNameChange={onGitUserNameChange}
         onGitUserEmailChange={onGitUserEmailChange}
         localGitIdentity={localGitIdentity}
+        llmProxy={llmProxy}
       />
       {isSprites && (
         <NetworkPoliciesCard

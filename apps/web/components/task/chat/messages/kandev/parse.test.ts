@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { extractKandevArgs, extractKandevStem, extractMcpResult, shortId } from "./parse";
+import {
+  extractKandevArgs,
+  extractKandevStem,
+  extractMcpResult,
+  hasExplicitMcpError,
+  shortId,
+} from "./parse";
 
 describe("extractKandevArgs", () => {
   it("unwraps arguments from the real Codex ACP MCP envelope", () => {
@@ -200,6 +206,31 @@ describe("extractMcpResult", () => {
         },
       }),
     ).toEqual(snapshot);
+  });
+});
+
+describe("hasExplicitMcpError", () => {
+  it("detects standard MCP isError envelopes and raw error markers", () => {
+    expect(hasExplicitMcpError({ isError: true, content: [] })).toBe(true);
+    expect(hasExplicitMcpError({ error: "MCP error: request denied" })).toBe(true);
+    expect(hasExplicitMcpError('{"isError":true}')).toBe(true);
+  });
+
+  it("keeps successful wrappers and ordinary content successful", () => {
+    expect(
+      hasExplicitMcpError({
+        error: null,
+        result: { content: [{ type: "text", text: '{"ok":true}' }] },
+      }),
+    ).toBe(false);
+    expect(hasExplicitMcpError({ success: true })).toBe(false);
+    expect(hasExplicitMcpError({ content: [{ type: "text", text: "hello" }] })).toBe(false);
+  });
+
+  it("checks content after empty output and result envelopes", () => {
+    const content = [{ type: "text", text: '{"error":"MCP error: denied"}' }];
+    expect(hasExplicitMcpError({ output: "", content })).toBe(true);
+    expect(hasExplicitMcpError({ result: null, content })).toBe(true);
   });
 });
 

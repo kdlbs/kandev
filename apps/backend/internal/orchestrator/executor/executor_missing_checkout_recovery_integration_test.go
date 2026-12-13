@@ -101,6 +101,78 @@ func TestMissingCheckoutRecoveryLaunchAndResume(t *testing.T) {
 	}
 }
 
+func TestUnboundOfficeSessionReusesIntactCheckout(t *testing.T) {
+	fixture := newExecutorMissingCheckoutRecoveryFixture(t, "office-unbound-session")
+	runExecutorRecoveryGit(t, fixture.repositoryPath, "worktree", "add", fixture.worktreePath, fixture.branch)
+	if err := fixture.assertRestoredCheckout(); err != nil {
+		t.Fatalf("intact selected checkout: %v", err)
+	}
+
+	ctx := context.Background()
+	session, err := fixture.taskRepo.GetTaskSession(ctx, fixture.sessionID)
+	if err != nil {
+		t.Fatalf("load persisted Office session: %v", err)
+	}
+	session.TaskEnvironmentID = ""
+	session.State = models.TaskSessionStateCreated
+	session.AgentProfileID = "profile-recovery"
+	session.ExecutorID = models.ExecutorIDWorktree
+	session.RepositoryID = fixture.repositoryID
+	session.BaseBranch = "main"
+	if err := fixture.taskRepo.UpdateTaskSession(ctx, session); err != nil {
+		t.Fatalf("persist unbound Office session: %v", err)
+	}
+
+	var launched *LaunchAgentRequest
+	agentManager := &mockAgentManager{
+		launchAgentFunc: func(_ context.Context, req *LaunchAgentRequest) (*LaunchAgentResponse, error) {
+			launched = req
+			if err := fixture.assertRestoredCheckout(); err != nil {
+				return nil, fmt.Errorf("selected checkout at runtime start: %w", err)
+			}
+			if req.TaskEnvironmentID != fixture.environmentID || !req.WorkspaceReuseRequired || req.WorktreeID != fixture.worktreeID {
+				return nil, fmt.Errorf("runtime request environment=%q reuse=%t worktree=%q", req.TaskEnvironmentID, req.WorkspaceReuseRequired, req.WorktreeID)
+			}
+			if len(req.Repositories) != 1 || req.Repositories[0].RepositoryID != fixture.repositoryID ||
+				req.Repositories[0].WorktreeID != fixture.worktreeID || req.Repositories[0].RepositoryPath != fixture.repositoryPath {
+				return nil, fmt.Errorf("runtime repository selection = %+v", req.Repositories)
+			}
+			return &LaunchAgentResponse{
+				AgentExecutionID: "execution-office-unbound-session",
+				Status:           v1.AgentStatusStarting,
+				WorktreeID:       fixture.worktreeID,
+				WorktreePath:     fixture.worktreePath,
+				WorktreeBranch:   fixture.branch,
+			}, nil
+		},
+	}
+	executor := newTestExecutor(t, agentManager, fixture.taskRepo)
+	executor.SetSelectedWorktreeRecoveryAdmission(fixture.manager.AdmitRecovery)
+	if _, err := executor.LaunchPreparedSession(ctx, &v1.Task{
+		ID: fixture.taskID, WorkspaceID: fixture.workspaceID, Title: "Office unbound session",
+	}, fixture.sessionID, LaunchOptions{
+		AgentProfileID: "profile-recovery",
+		ExecutorID:     models.ExecutorIDWorktree,
+		StartAgent:     true,
+	}); err != nil {
+		t.Fatalf("LaunchPreparedSession: %v", err)
+	}
+	if launched == nil {
+		t.Fatal("runtime did not receive a launch request")
+	}
+	if agentManager.launchAgentCallCount != 1 {
+		t.Fatalf("LaunchAgent calls = %d, want 1", agentManager.launchAgentCallCount)
+	}
+
+	persisted, err := fixture.taskRepo.GetTaskSession(ctx, fixture.sessionID)
+	if err != nil {
+		t.Fatalf("read session after launch: %v", err)
+	}
+	if persisted.TaskEnvironmentID != fixture.environmentID {
+		t.Fatalf("persisted session environment ID = %q, want %q", persisted.TaskEnvironmentID, fixture.environmentID)
+	}
+}
+
 // @covers AC-TASKS-WORKTREE-METADATA-RECOVERY-004.6
 func TestTerminalResumeCleansStaleExecutionBeforeRecoveryAdmission(t *testing.T) {
 	for _, liveSibling := range []bool{false, true} {

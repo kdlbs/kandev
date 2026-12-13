@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/kandev/kandev/internal/launcher/cli"
+	"github.com/kandev/kandev/internal/launcher/remote"
 )
 
 type BuildInfo struct {
@@ -15,6 +16,9 @@ type BuildInfo struct {
 }
 
 func Run(args []string, build BuildInfo) int {
+	if len(args) > 0 && args[0] == "remote" {
+		return remote.Run(args[1:], os.Stdout, os.Stderr, os.Getenv)
+	}
 	if len(args) > 0 && args[0] == "service" {
 		return runService(args[1:], build)
 	}

@@ -14,8 +14,11 @@ import (
 	commonlogger "github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/office/agents"
 	"github.com/kandev/kandev/internal/office/models"
+	"github.com/kandev/kandev/internal/office/repository/sqlite"
 	"github.com/kandev/kandev/internal/office/shared"
 	runsservice "github.com/kandev/kandev/internal/runs/service"
+	taskmodels "github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	taskservice "github.com/kandev/kandev/internal/task/service"
 )
 
@@ -65,6 +68,7 @@ func NewHandler(
 func RegisterRoutes(group *gin.RouterGroup, h *Handler) {
 	group.POST("/runtime/comments", h.postComment)
 	group.POST("/runtime/task/decision", h.recordAgentDecision)
+	group.PATCH("/runtime/tasks/:id", h.editTask)
 	group.POST("/runtime/tasks/:id/status", h.updateTaskStatus)
 	group.POST("/runtime/tasks/:id/subtasks", h.createSubtask)
 	group.GET("/runtime/tasks", h.listTasks)
@@ -228,9 +232,10 @@ func (h *Handler) createSubtask(c *gin.Context) {
 	if !bindJSON(c, &req) {
 		return
 	}
+	parentTaskID := firstNonEmpty(req.ParentTaskID, runCtx.TaskID)
 	taskID, err := h.actions.CreateSubtask(c.Request.Context(), runCtx, req)
 	if err != nil {
-		h.respondRuntimeError(c, runCtx, "create_subtask", "task", runCtx.TaskID, err)
+		h.respondRuntimeError(c, runCtx, "create_subtask", "task", parentTaskID, err)
 		return
 	}
 	h.appendActionRunEvent(c.Request.Context(), runCtx, "create_subtask", "task", taskID)
@@ -475,14 +480,14 @@ func (h *Handler) contextFromRequest(c *gin.Context) (RunContext, *models.AgentI
 		return RunContext{}, nil, false
 	}
 	caps := FromAgent(agent)
-	liveHandoffCap := caps.CanHandoffTasks
+	live := caps
 	if claims.Capabilities != "" {
 		_ = json.Unmarshal([]byte(claims.Capabilities), &caps)
 	}
-	// AC-9/F41: handoff_task is re-derived from the agent's live permissions on
-	// every call rather than trusting the signed snapshot, so a permission
-	// granted after the run token was minted is honoured immediately.
-	caps.CanHandoffTasks = liveHandoffCap
+	// Handoffs and task updates follow current permissions within the signed task scope.
+	caps.CanHandoffTasks = live.CanHandoffTasks
+	caps.CanUpdateTasks = live.CanUpdateTasks && agent.WorkspaceID == claims.WorkspaceID
+	caps.CanUpdateTaskStatus = live.CanUpdateTaskStatus && agent.WorkspaceID == claims.WorkspaceID && (caps.CanUpdateTaskStatus || caps.StatusDeniedBySetting)
 	runCtx := RunContext{
 		WorkspaceID:  claims.WorkspaceID,
 		AgentID:      claims.AgentProfileID,
@@ -490,6 +495,25 @@ func (h *Handler) contextFromRequest(c *gin.Context) (RunContext, *models.AgentI
 		RunID:        claims.RunID,
 		SessionID:    claims.SessionID,
 		Capabilities: caps,
+	}
+	if caps.ChatProjectID != "" {
+		// Recheck the project binding and assignments before using a signed chat scope.
+		runCtx.Capabilities = Capabilities{}
+		reader := h.actions.deps.ChatProjects
+		if reader == nil {
+			h.respondRuntimeError(c, runCtx, "chat_project", "run", claims.RunID, ErrRuntimeDependencyMissing)
+			return RunContext{}, nil, false
+		}
+		err := runCtx.bindChatProject(c.Request.Context(), reader, agent)
+		if errors.Is(err, sqlite.ErrChatProjectDenied) || (err == nil && runCtx.Capabilities.ChatProjectID != caps.ChatProjectID) {
+			err = ErrTaskOutOfScope
+		}
+		if err != nil {
+			h.respondRuntimeError(c, runCtx, "chat_project", "run", claims.RunID, err)
+			return RunContext{}, nil, false
+		}
+		scope := taskmodels.ChatTaskWriteScope{WorkspaceID: runCtx.WorkspaceID, ProjectID: caps.ChatProjectID, AgentID: runCtx.AgentID}
+		c.Request = c.Request.WithContext(taskmodels.WithChatTaskWriteScope(c.Request.Context(), scope))
 	}
 	return runCtx, agent, true
 }
@@ -536,16 +560,11 @@ func (h *Handler) respondRuntimeError(
 	targetID string,
 	err error,
 ) {
-	if errors.Is(err, errTaskTitleRequired) || errors.Is(err, ErrProjectRequired) ||
-		errors.Is(err, ErrInvalidWakeReason) || errors.Is(err, ErrReasonTooLong) ||
-		errors.Is(err, ErrInvalidListParams) || errors.Is(err, ErrCommentBodyRequired) ||
-		errors.Is(err, ErrInvalidTaskRelations) {
-		h.appendDeniedRunEvent(c.Request.Context(), runCtx, action, targetType, targetID, err)
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	if errors.Is(err, shared.ErrAgentPermissionsChanged) {
+		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 		return
 	}
-	var decisionValidation *DecisionValidationError
-	if errors.As(err, &decisionValidation) {
+	if isRuntimeValidationError(err) {
 		h.appendDeniedRunEvent(c.Request.Context(), runCtx, action, targetType, targetID, err)
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -569,6 +588,9 @@ func (h *Handler) respondRuntimeError(
 		})
 		return
 	}
+	if errors.Is(err, repoerrors.ErrChatTaskWriteScope) {
+		err = ErrTaskOutOfScope
+	}
 	if errors.Is(err, shared.ErrForbidden) || errors.Is(err, taskservice.ErrForbidden) {
 		h.appendDeniedRunEvent(c.Request.Context(), runCtx, action, targetType, targetID, err)
 		c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
@@ -584,6 +606,18 @@ func (h *Handler) respondRuntimeError(
 		zap.Error(err),
 	)
 	c.JSON(http.StatusInternalServerError, gin.H{"error": runtimeInternalErrorMessage})
+}
+
+func isRuntimeValidationError(err error) bool {
+	if errors.Is(err, ErrInvalidTaskEdit) || errors.Is(err, errTaskTitleRequired) || errors.Is(err, ErrProjectRequired) ||
+		errors.Is(err, ErrInvalidWakeReason) || errors.Is(err, ErrReasonTooLong) ||
+		errors.Is(err, ErrInvalidListParams) || errors.Is(err, ErrCommentBodyRequired) ||
+		errors.Is(err, ErrInvalidTaskRelations) || errors.Is(err, taskservice.ErrTaskTitleTooLong) ||
+		errors.Is(err, taskservice.ErrSubtaskDepthExceeded) {
+		return true
+	}
+	var decisionValidation *DecisionValidationError
+	return errors.As(err, &decisionValidation)
 }
 
 func (h *Handler) respondTaskStatusError(c *gin.Context, runCtx RunContext, taskID string, err error) {

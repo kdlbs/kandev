@@ -7,7 +7,7 @@ import {
   ContextMenuSub,
   ContextMenuSubContent,
   ContextMenuSubTrigger,
-} from "@kandev/ui/context-menu";
+} from "./task-action-sheet-items";
 import { useNestTask } from "@/hooks/use-nest-task";
 import { computeNestCandidates } from "@/lib/sidebar/nest-candidates";
 import type { TaskSwitcherItem } from "./task-switcher";

@@ -104,6 +104,130 @@ func TestInitialCreatePrompt_TransitionsBeforeDispatch(t *testing.T) {
 		"the initial prompt must cross one provider dispatch boundary")
 }
 
+func TestInitialCreatePrompt_DeferredReturnsQueuedSessionResponse(t *testing.T) {
+	ctx := context.Background()
+	const taskID = "task-create-prompt-deferred-response"
+	const sessionID = "session-create-prompt-deferred-response"
+	repo := setupTestRepo(t)
+	seedSession(t, repo, taskID, sessionID, "")
+	require.NoError(t, repo.UpdateTaskSessionState(ctx, sessionID, models.TaskSessionStateCreated, ""))
+
+	taskRepo := newMockTaskRepo()
+	seedMockTaskState(taskRepo, taskID, v1.TaskStateInProgress)
+	agentMgr := &mockAgentManager{repoForExecutionLookup: repo}
+	svc := createTestServiceWithScheduler(repo, newMockStepGetter(), taskRepo, agentMgr)
+	svc.sessionCeiling = newSessionCeilingController(1, nil, nil)
+	occupied := svc.sessionCeiling.admit(ctx, admissionRequest{
+		taskID: "capacity-holder", sessionID: "capacity-holder-session", origin: launchOriginAutomatic, seam: "test-setup",
+	})
+	require.True(t, occupied.admitted)
+
+	response, err := svc.LaunchSession(ctx, &LaunchSessionRequest{
+		TaskID: taskID, SessionID: sessionID, Intent: IntentStartCreated,
+		AgentProfileID: "profile-1", Prompt: "initial request", InitialCreatePrompt: true,
+		Origin: LaunchOriginAutomatic,
+	})
+	require.NoError(t, err)
+	require.NotNil(t, response)
+	require.Equal(t, sessionID, response.SessionID)
+	require.Equal(t, activationDispositionQueued, response.ActivationDisposition)
+	require.NotNil(t, deferredLaunchOf(t, svc, taskID))
+}
+
+func TestInitialCreatePrompt_DeferredReplayArmsRoutedPassthroughEvidence(t *testing.T) {
+	ctx := context.Background()
+	const taskID = "task-create-prompt-routed-replay"
+	const sessionID = "session-create-prompt-routed-replay"
+	const stepID = "step-create-prompt-routed-replay"
+	repo := setupTestRepo(t)
+	seedTaskAndSession(t, repo, taskID, sessionID, models.TaskSessionStateWaitingForInput)
+	task, err := repo.GetTask(ctx, taskID)
+	require.NoError(t, err)
+	task.WorkflowStepID = stepID
+	require.NoError(t, repo.UpdateTask(ctx, task))
+	session, err := repo.GetTaskSession(ctx, sessionID)
+	require.NoError(t, err)
+	session.AgentProfileID = "profile-1"
+	session.IsPassthrough = true
+	require.NoError(t, repo.UpdateTaskSession(ctx, session))
+
+	steps := newMockStepGetter()
+	steps.steps[stepID] = &wfmodels.WorkflowStep{
+		ID: stepID, WorkflowID: "wf1", Position: 1,
+		Events: wfmodels.StepEvents{OnTurnStart: []wfmodels.OnTurnStartAction{{Type: wfmodels.OnTurnStartMoveToNext}}},
+	}
+	steps.steps["step-after-create-prompt"] = &wfmodels.WorkflowStep{
+		ID: "step-after-create-prompt", WorkflowID: "wf1", Position: 2,
+	}
+	taskRepo := newMockTaskRepo()
+	seedMockTaskState(taskRepo, taskID, v1.TaskStateInProgress)
+	agentMgr := &mockAgentManager{
+		isPassthrough:          true,
+		repoForExecutionLookup: repo,
+		launchAgentFunc: func(context.Context, *executor.LaunchAgentRequest) (*executor.LaunchAgentResponse, error) {
+			return &executor.LaunchAgentResponse{AgentExecutionID: "exec-create-prompt-routed-replay"}, nil
+		},
+	}
+	svc := createTestServiceWithScheduler(repo, steps, taskRepo, agentMgr)
+	replayLogger, replayLogs := observedTestLogger(t)
+	svc.logger = replayLogger
+	svc.sessionCeiling = newSessionCeilingController(1, nil, nil)
+	occupied := svc.sessionCeiling.admit(ctx, admissionRequest{
+		taskID: "capacity-holder", sessionID: "capacity-holder-session", origin: launchOriginAutomatic, seam: "test-setup",
+	})
+	require.True(t, occupied.admitted)
+
+	entryIdentity := svc.workflowEntryIdentity(ctx, taskID)
+	route := models.WorkflowSessionRoute{
+		OperationID: "create-prompt-route", DestinationStepID: stepID,
+		EntryIdentity: entryIdentity, TargetKind: "new_session", DestinationID: sessionID,
+		Phase: workflowSessionRouteCommitted,
+	}
+	require.NoError(t, repo.SetTaskMetadataKey(ctx, taskID, models.MetaKeyWorkflowSessionRoute, route))
+	binding := &models.CeilingWorkflowEntryBinding{
+		WorkflowID: "wf1", DestinationStepID: stepID, RouteOperationID: route.OperationID,
+		EntryIdentity: entryIdentity, DestinationSessionID: sessionID,
+	}
+
+	execution, err := svc.startCreatedSession(
+		ctx, taskID, sessionID, "profile-1", "initial request", false, false, false,
+		nil, nil, "", startCreatedSessionOptions{
+			initialCreatePrompt: true, origin: launchOriginAutomatic, ceilingEntryBinding: binding,
+		},
+	)
+	require.NoError(t, err)
+	require.Nil(t, execution, "the full ceiling must defer the initial create prompt")
+	record := deferredLaunchOf(t, svc, taskID)
+	require.NotNil(t, record)
+	queuedTask, err := repo.GetTask(ctx, taskID)
+	require.NoError(t, err)
+	deferral, err := models.ReadCeilingDeferral(record)
+	require.NoError(t, err)
+	disposition, detail, validationErr := svc.validateCeilingEntry(ctx, queuedTask, deferral)
+	require.NoError(t, validationErr)
+	require.Equal(t, ceilingEntryValid, disposition, detail)
+
+	svc.sessionCeiling.release("capacity-holder-session")
+	svc.drainDeferredCeilingLaunches(ctx)
+	afterReplay, err := repo.GetTask(ctx, taskID)
+	require.NoError(t, err)
+	require.False(t, models.HasCeilingDeferredIntent(afterReplay), "replay should clear the record after dispatch; logs: %+v", replayLogs.All())
+
+	session, err = repo.GetTaskSession(ctx, sessionID)
+	require.NoError(t, err)
+	require.Contains(t, session.Metadata, models.SessionMetaKeyInitialCreatePromptPassthrough)
+	svc.handleAgentRunning(ctx, watcher.AgentEventData{
+		TaskID: taskID, SessionID: sessionID, AgentExecutionID: "exec-create-prompt-routed-replay",
+	})
+	task, err = repo.GetTask(ctx, taskID)
+	require.NoError(t, err)
+	require.Equal(t, stepID, task.WorkflowStepID,
+		"the replayed passthrough running event must not apply on_turn_start to the admitted prompt again")
+	routeAfterReplay, routed := models.LoadWorkflowSessionRoute(task.Metadata)
+	require.True(t, routed)
+	require.Equal(t, sessionID, routeAfterReplay.DestinationID)
+}
+
 func TestInitialCreatePrompt_TransitionFailurePreventsLaunch(t *testing.T) {
 	ctx := context.Background()
 	repo := setupTestRepo(t)

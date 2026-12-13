@@ -491,7 +491,7 @@ export function KanbanHeader({
   return (
     <>
       {renderHeader()}
-      {releaseNotes.hasNotes && (
+      {releaseNotes.dialogOpen && (
         <ReleaseNotesDialog
           open={releaseNotes.dialogOpen}
           onOpenChange={releaseNotes.closeDialog}

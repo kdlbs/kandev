@@ -339,7 +339,7 @@ describe("resumeWithSilentFallback", () => {
     expect(mockRequest).toHaveBeenNthCalledWith(
       2,
       LAUNCH_ACTION,
-      expect.objectContaining({ intent: "restore_workspace" }),
+      expect.objectContaining({ intent: "restore_workspace", activation_source: "session_open" }),
       expect.any(Number),
     );
     // Final state is "resumed" (from successful restore), no error surfaced.
@@ -350,6 +350,32 @@ describe("resumeWithSilentFallback", () => {
       outcome: "workspace_read_only",
       resumeError: RESUME_TRANSPORT_ERROR,
     });
+  });
+
+  it("clears a suppressed passive restore without reporting a restored workspace", async () => {
+    mockRequest
+      .mockResolvedValueOnce({ success: false, task_id: TASK_ID, state: FAILED_STATE })
+      .mockResolvedValueOnce({ success: true, activation_disposition: "suppressed" });
+    const { setters, calls } = createSetters();
+    const attempt = {
+      taskId: TASK_ID,
+      sessionId: SESSION_ID,
+      environmentId: "sandbox-environment",
+      revision: 1,
+      status: "pending" as const,
+    };
+    const clear = vi.fn(() => true);
+    setters.workspaceRestoration = {
+      begin: () => attempt,
+      complete: vi.fn(() => true),
+      fail: vi.fn(() => true),
+      clear,
+    };
+
+    expect(await resumeWithSilentFallback(TASK_ID, SESSION_ID, null, setters)).toBe(false);
+    expect(clear).toHaveBeenCalledWith(attempt);
+    expect(calls.resumptionStates.at(-1)).toBe("idle");
+    expect(calls.notices.at(-1)).toBeNull();
   });
 
   it("falls back to restore_workspace silently when resume throws", async () => {

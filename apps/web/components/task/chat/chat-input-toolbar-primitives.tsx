@@ -69,6 +69,15 @@ function submitTooltipDescription(
   return undefined;
 }
 
+function mobileSubmitName(
+  presentation: PluginPresentation,
+  isAgentBusy: boolean,
+  planModeEnabled: boolean,
+) {
+  if (presentation !== "mobile") return undefined;
+  return submitTooltipDescription(isAgentBusy, planModeEnabled) ?? t("task:send");
+}
+
 function SendSubmitButton({
   isAgentBusy,
   sessionId,
@@ -105,6 +114,7 @@ function SendSubmitButton({
             planModeEnabled && "bg-violet-600 hover:bg-violet-500",
           )}
           disabled={isDisabled}
+          aria-label={mobileSubmitName(presentation, isAgentBusy, planModeEnabled)}
           onMouseDown={(e) => e.preventDefault()}
           onClick={onSubmit}
           data-testid="submit-message-button"
@@ -233,11 +243,12 @@ export function PlanToggleButton({
   onPlanModeChange: (enabled: boolean) => void;
   presentation?: "desktop" | "mobile";
 }) {
+  const { t } = useTranslation();
   const keyboardShortcuts = useAppStore((s) => s.userSettings.keyboardShortcuts);
-  const planModeShortcutLabel = formatShortcut(getShortcut("TOGGLE_PLAN_MODE", keyboardShortcuts));
+  const shortcut = formatShortcut(getShortcut("TOGGLE_PLAN_MODE", keyboardShortcuts));
   const tooltip = planModeAvailable
-    ? `Toggle plan mode (${planModeShortcutLabel}) - Agent collaborates on the plan without implementing changes`
-    : `Toggle plan layout (${planModeShortcutLabel}) - View and edit the plan (agent cannot read/write it without MCP)`;
+    ? t("task:planModeToggleTooltip", { shortcut })
+    : t("task:planLayoutToggleTooltip", { shortcut });
 
   return (
     <Tooltip>

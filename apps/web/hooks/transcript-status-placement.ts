@@ -24,14 +24,37 @@ export function insertionIndexAtTime(items: RenderItem[], occurredAt?: string): 
   return sawTimestamp ? insertAt : items.length;
 }
 
-export function insertLocalStatusMessages(items: RenderItem[], messages: Message[] | undefined) {
-  if (!messages?.length) return items;
-  const timeline = [...items];
-  for (const message of messages) {
-    timeline.splice(insertionIndexAtTime(timeline, message.created_at), 0, {
-      type: "message",
-      message,
-    });
+function insertionIndexForMessageTime(messages: Message[], occurredAt?: string): number {
+  if (messages.length === 0) return 0;
+  const targetTime = occurredAt ? Date.parse(occurredAt) : Number.NaN;
+  if (Number.isNaN(targetTime)) return messages.length;
+  let firstDated = 0;
+  while (
+    firstDated < messages.length &&
+    Number.isNaN(Date.parse(messages[firstDated].created_at))
+  ) {
+    firstDated += 1;
+  }
+  let insertAt = firstDated;
+  let sawTimestamp = false;
+  for (let i = firstDated; i < messages.length; i++) {
+    const itemTime = Date.parse(messages[i].created_at);
+    if (Number.isNaN(itemTime)) continue;
+    sawTimestamp = true;
+    if (itemTime <= targetTime) insertAt = i + 1;
+  }
+  return sawTimestamp ? insertAt : messages.length;
+}
+
+/** Inserts local-only status rows into render input before activity grouping. */
+export function insertLocalMessages(
+  messages: Message[],
+  localMessages: Message[] | undefined,
+): Message[] {
+  if (!localMessages?.length) return messages;
+  const timeline = [...messages];
+  for (const message of localMessages) {
+    timeline.splice(insertionIndexForMessageTime(timeline, message.created_at), 0, message);
   }
   return timeline;
 }

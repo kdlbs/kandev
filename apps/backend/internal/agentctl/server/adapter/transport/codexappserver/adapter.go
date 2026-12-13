@@ -108,6 +108,7 @@ type Adapter struct {
 	updatesDone              chan struct{}
 	updatesMu                sync.RWMutex
 	updatesOnce              sync.Once
+	noticeBinding            sessionNoticeBinding
 }
 
 func NewAdapter(cfg *shared.Config, log *logger.Logger) *Adapter {
@@ -211,6 +212,9 @@ func (a *Adapter) NewSession(ctx context.Context, servers []agenttypes.McpServer
 		Config:         codexConfig(servers),
 	}
 	var response protocol.ThreadStartResponse
+	a.beginNoticeBinding()
+	noticeThreadID := ""
+	defer func() { a.finishNoticeBinding(noticeThreadID) }()
 	if err := client.Call(ctx, protocol.MethodThreadStart, params, &response); err != nil {
 		return "", fmt.Errorf("start Codex thread: %w", err)
 	}
@@ -230,6 +234,7 @@ func (a *Adapter) NewSession(ctx context.Context, servers []agenttypes.McpServer
 		a.modelID = response.Model
 	}
 	a.mu.Unlock()
+	noticeThreadID = response.Thread.ID
 	a.emit(streams.AgentEvent{Type: streams.EventTypeSessionStatus, SessionID: response.Thread.ID, SessionStatus: streams.SessionStatusNew})
 	a.emitModelState()
 	return response.Thread.ID, nil
@@ -256,6 +261,9 @@ func (a *Adapter) LoadSession(ctx context.Context, threadID string, servers []ag
 		Config:         codexConfig(servers),
 	}
 	var response protocol.ThreadStartResponse
+	a.beginNoticeBinding()
+	noticeThreadID := ""
+	defer func() { a.finishNoticeBinding(noticeThreadID) }()
 	if err := client.Call(ctx, protocol.MethodThreadResume, params, &response); err != nil {
 		return fmt.Errorf("resume Codex thread %q: %w", threadID, err)
 	}
@@ -270,6 +278,7 @@ func (a *Adapter) LoadSession(ctx context.Context, threadID string, servers []ag
 		a.modelID = response.Model
 	}
 	a.mu.Unlock()
+	noticeThreadID = threadID
 	a.restoreThreadBindings(ctx, threadID)
 	a.refreshBackgroundTerminals(ctx, threadID)
 	a.emit(streams.AgentEvent{Type: streams.EventTypeSessionStatus, SessionID: threadID, SessionStatus: streams.SessionStatusResumed})
@@ -485,6 +494,10 @@ func (a *Adapter) emitModelState() {
 }
 
 func (a *Adapter) handleNotification(_ context.Context, method string, raw json.RawMessage) {
+	if method == "warning" {
+		a.handleSessionWarning(raw)
+		return
+	}
 	var params map[string]any
 	if err := json.Unmarshal(raw, &params); err != nil {
 		return

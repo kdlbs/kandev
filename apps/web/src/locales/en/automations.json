@@ -458,5 +458,8 @@
   "credentialGrantDescription": "Grant {{secret}} for {{key}} in {{repository}} to {{creator}}?",
   "credentialGrantRuntimeEffect": "The agent can read this secret during an automation run. Revoking blocks new starts, retries, prompts, and runtime attachments. A running process keeps its current value until it stops.",
   "credentialGrantConfirm": "Grant use",
-  "credentialGrantFailed": "Could not update this Workspace secret grant. Reload and try again."
+  "credentialGrantFailed": "Could not update this Workspace secret grant. Reload and try again.",
+  "credentialWorkspaceSharedAvailable": "Available through the Shared secret policy",
+  "credentialMCPSource": "MCP server {{name}}",
+  "credentialChooseMCP": "Review the selected MCP servers or ask the workspace owner to restore access."
 }

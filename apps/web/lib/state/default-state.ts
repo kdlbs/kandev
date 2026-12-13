@@ -1,3 +1,4 @@
+import { defaultPRAttentionState } from "./slices/pr-attention/pr-attention-slice";
 import { mapSidebarWorkspaces } from "./slices/ui/sidebar-workspace-state";
 import {
   defaultKanbanState,
@@ -64,6 +65,7 @@ export const defaultState = {
   workflowSessionFocus: defaultKanbanState.workflowSessionFocus,
   taskRemoval: defaultKanbanState.taskRemoval,
   workspaces: defaultWorkspaceState.workspaces,
+  workspaceRunningTaskCounts: defaultWorkspaceState.workspaceRunningTaskCounts,
   repositories: defaultWorkspaceState.repositories,
   repositorySets: defaultWorkspaceState.repositorySets,
   repositoryBranchPolicies: defaultWorkspaceState.repositoryBranchPolicies,
@@ -97,6 +99,7 @@ export const defaultState = {
   walkthroughs: defaultSessionState.walkthroughs,
   taskReview: defaultReviewState.taskReview,
   needsYouInbox: defaultNeedsYouInboxState.needsYouInbox,
+  prAttention: defaultPRAttentionState.prAttention,
   failedInbox: defaultFailedInboxState.failedInbox,
   previewFeedback: defaultPreviewFeedbackState.previewFeedback,
   inboxHistory: defaultInboxHistoryState.inboxHistory,
@@ -479,6 +482,10 @@ export function mergeInitialState(initialState?: HydrationState): DefaultState {
     workspaceContextGeneration: mergeWorkspaceContextGeneration(initialState),
     tasks: { ...defaultState.tasks, ...initialState.tasks },
     workspaces: { ...defaultState.workspaces, ...initialState.workspaces },
+    workspaceRunningTaskCounts: {
+      ...defaultState.workspaceRunningTaskCounts,
+      ...initialState.workspaceRunningTaskCounts,
+    },
     repositories: { ...defaultState.repositories, ...initialState.repositories },
     repositorySets: { ...defaultState.repositorySets, ...initialState.repositorySets },
     repositoryBranchPolicies: {
@@ -568,6 +575,7 @@ export function mergeInitialState(initialState?: HydrationState): DefaultState {
     },
     office: { ...defaultState.office, ...initialState.office },
     needsYouInbox: { ...defaultState.needsYouInbox, ...initialState.needsYouInbox },
+    prAttention: { ...defaultState.prAttention, ...initialState.prAttention },
     failedInbox: {
       ...defaultState.failedInbox,
       ...initialState.failedInbox,

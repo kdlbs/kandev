@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/kandev/kandev/internal/executors/policy"
 	"os/exec"
 	"time"
 )
@@ -297,6 +298,9 @@ func (c *AgentChecker) Check(ctx context.Context) []Issue {
 	checkCtx, cancel := context.WithTimeout(ctx, agentCheckTimeout)
 	defer cancel()
 	available, err := c.provider.HasAvailableAgents(checkCtx)
+	if errors.Is(err, policy.ErrHostDisabled) {
+		return nil
+	}
 	if err != nil {
 		title := "Agent detection failed"
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {

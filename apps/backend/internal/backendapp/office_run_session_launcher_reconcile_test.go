@@ -36,10 +36,13 @@ import (
 // from the recovered runtime inventory — the exact condition
 // ReconcileRunSessions' "not found after restart" branch exists to detect.
 type fakeReconcileBackend struct {
-	mu            sync.Mutex
-	executions    map[string]*lifecycle.AgentExecution
-	nextID        int
-	stoppedOwners []runtimeapi.ExecutionOwner
+	mu                sync.Mutex
+	executions        map[string]*lifecycle.AgentExecution
+	nextID            int
+	stoppedOwners     []runtimeapi.ExecutionOwner
+	stoppedExecutions []string
+	startErr          error
+	stopErr           error
 }
 
 func newFakeReconcileBackend() *fakeReconcileBackend {
@@ -65,7 +68,9 @@ func (f *fakeReconcileBackend) Launch(_ context.Context, req *lifecycle.LaunchRe
 	return exec, nil
 }
 
-func (f *fakeReconcileBackend) StartAgentProcess(_ context.Context, _ string) error { return nil }
+func (f *fakeReconcileBackend) StartAgentProcess(_ context.Context, _ string) error {
+	return f.startErr
+}
 
 func (f *fakeReconcileBackend) PromptAgent(
 	_ context.Context, _ string, _ string, _ []v1.MessageAttachment, _ bool,
@@ -73,8 +78,12 @@ func (f *fakeReconcileBackend) PromptAgent(
 	return &lifecycle.PromptResult{}, nil
 }
 
-func (f *fakeReconcileBackend) StopAgentWithReason(_ context.Context, _ string, _ string, _ bool) error {
-	return nil
+func (f *fakeReconcileBackend) StopAgentWithReason(_ context.Context, executionID string, _ string, _ bool) error {
+	f.mu.Lock()
+	f.stoppedExecutions = append(f.stoppedExecutions, executionID)
+	err := f.stopErr
+	f.mu.Unlock()
+	return err
 }
 
 func (f *fakeReconcileBackend) GetExecution(executionID string) (*lifecycle.AgentExecution, bool) {
@@ -120,6 +129,7 @@ var _ runtimeapi.RunOwnerRecovery = (*fakeReconcileBackend)(nil)
 // and ReconcileRunSessions directly instead of reproducing their effects.
 type reconcileHarness struct {
 	svc      *officeservice.Service
+	db       *sqlx.DB
 	repo     *officesqlite.Repository
 	eb       bus.EventBus
 	launcher *officeRunSessionLauncher
@@ -175,7 +185,111 @@ func newReconcileHarness(t *testing.T) *reconcileHarness {
 	launcher := newOfficeRunSessionLauncher(officeRepo, backend, nil, log)
 	svc.SetRunSessionLauncher(launcher)
 
-	return &reconcileHarness{svc: svc, repo: officeRepo, eb: eventBus, launcher: launcher, backend: backend}
+	return &reconcileHarness{svc: svc, db: sqlxDB, repo: officeRepo, eb: eventBus, launcher: launcher, backend: backend}
+}
+
+func TestFailedRunSessionBindSettlesAttemptBeforeLateStopEvent(t *testing.T) {
+	ctx := context.Background()
+	h := newReconcileHarness(t)
+	agent := &officemodels.AgentInstance{
+		ID: "taskless-bind-failure-agent", WorkspaceID: "ws-bind-failure", Name: "taskless-bind-failure-agent",
+		Role: officemodels.AgentRoleCEO, Status: officemodels.AgentStatusIdle,
+		ExecutorPreference: `{"type":"local_pc"}`,
+	}
+	if err := h.svc.CreateAgentInstance(ctx, agent); err != nil {
+		t.Fatalf("create agent: %v", err)
+	}
+	if _, err := h.db.ExecContext(ctx, `
+		CREATE TRIGGER fail_run_session_bind
+		BEFORE UPDATE OF execution_id ON office_run_sessions
+		WHEN OLD.state = 'preparing' AND NEW.execution_id <> ''
+		BEGIN SELECT RAISE(FAIL, 'injected run-session bind failure'); END
+	`); err != nil {
+		t.Fatalf("create bind failure trigger: %v", err)
+	}
+	if _, err := h.svc.QueueRun(ctx, agent.ID, officeservice.RunReasonRoutineTrigger, `{}`, "bind-failure"); err != nil {
+		t.Fatalf("queue run: %v", err)
+	}
+	officeservice.RunSchedulerTick(h.svc, ctx)
+
+	runs, err := h.svc.ListRuns(ctx, agent.WorkspaceID)
+	if err != nil || len(runs) != 1 {
+		t.Fatalf("list run after failed bind: runs=%#v err=%v", runs, err)
+	}
+	run := runs[0]
+	if run.Status != officeservice.RunStatusQueued {
+		t.Fatalf("run status = %q, want queued after launch failure", run.Status)
+	}
+	sessions, err := h.repo.ListRunSessions(ctx, run.ID)
+	if err != nil || len(sessions) != 1 {
+		t.Fatalf("list run sessions: sessions=%#v err=%v", sessions, err)
+	}
+	attempt := sessions[0]
+	if attempt.State != officemodels.RunSessionStateFailed {
+		t.Fatalf("attempt state = %q, want failed after confirmed runtime stop", attempt.State)
+	}
+	h.backend.mu.Lock()
+	stopped := append([]string(nil), h.backend.stoppedExecutions...)
+	h.backend.mu.Unlock()
+	if len(stopped) != 1 || stopped[0] == "" {
+		t.Fatalf("stopped executions = %v, want the failed attempt execution", stopped)
+	}
+
+	if err := h.eb.Publish(ctx, events.AgentStopped, bus.NewEvent(events.AgentStopped, "test", lifecycle.AgentEventPayload{
+		AgentExecutionID: stopped[0], AgentProfileID: agent.ID,
+		RunID: run.ID, RunSessionID: attempt.ID, RunAttempt: attempt.Attempt,
+		OwnerKind: lifecycle.ExecutionOwnerRun, WorkspaceID: agent.WorkspaceID,
+		Status: string(v1.AgentStatusStopped),
+	})); err != nil {
+		t.Fatalf("publish late stop event: %v", err)
+	}
+	settled, err := h.repo.GetRunSession(ctx, attempt.ID)
+	if err != nil || settled == nil || settled.State != officemodels.RunSessionStateFailed {
+		t.Fatalf("attempt after late stop event = %#v, err=%v; want failed", settled, err)
+	}
+	active, err := h.repo.ListUnfinishedRunSessions(ctx)
+	if err != nil || len(active) != 0 {
+		t.Fatalf("unfinished sessions after late stop event = %#v, err=%v; want none", active, err)
+	}
+	capacityRows, err := (&officeRunCapacitySource{runs: h.repo}).ListAdmittedExecutions(ctx, false)
+	if err != nil || len(capacityRows) != 0 {
+		t.Fatalf("capacity rows after failed bind = %+v, err=%v; want empty", capacityRows, err)
+	}
+}
+
+func TestRunSessionRemainsCountedWhenRuntimeStopIsUnconfirmed(t *testing.T) {
+	ctx := context.Background()
+	h := newReconcileHarness(t)
+	agent := &officemodels.AgentInstance{
+		ID: "taskless-stop-failure-agent", WorkspaceID: "ws-stop-failure", Name: "taskless-stop-failure-agent",
+		Role: officemodels.AgentRoleCEO, Status: officemodels.AgentStatusIdle,
+		ExecutorPreference: `{"type":"local_pc"}`,
+	}
+	if err := h.svc.CreateAgentInstance(ctx, agent); err != nil {
+		t.Fatalf("create agent: %v", err)
+	}
+	h.backend.startErr = fmt.Errorf("injected start failure")
+	h.backend.stopErr = fmt.Errorf("injected stop failure")
+	if _, err := h.svc.QueueRun(ctx, agent.ID, officeservice.RunReasonRoutineTrigger, `{}`, "stop-failure"); err != nil {
+		t.Fatalf("queue run: %v", err)
+	}
+	officeservice.RunSchedulerTick(h.svc, ctx)
+
+	runs, err := h.svc.ListRuns(ctx, agent.WorkspaceID)
+	if err != nil || len(runs) != 1 || runs[0].Status != officeservice.RunStatusClaimed {
+		t.Fatalf("run after unconfirmed stop: runs=%#v err=%v; want claim retained for recovery", runs, err)
+	}
+	if runs[0].RetryCount != 0 || runs[0].ScheduledRetryAt != nil {
+		t.Fatalf("run after unconfirmed stop has retry state: count=%d at=%v", runs[0].RetryCount, runs[0].ScheduledRetryAt)
+	}
+	sessions, err := h.repo.ListRunSessions(ctx, runs[0].ID)
+	if err != nil || len(sessions) != 1 || sessions[0].State != officemodels.RunSessionStatePreparing {
+		t.Fatalf("attempt after unconfirmed stop: sessions=%#v err=%v; want preparing", sessions, err)
+	}
+	capacityRows, err := (&officeRunCapacitySource{runs: h.repo}).ListAdmittedExecutions(ctx, false)
+	if err != nil || len(capacityRows) != 1 || capacityRows[0].ID != officeRunCapacityIDPrefix+sessions[0].ID {
+		t.Fatalf("capacity rows after unconfirmed stop = %+v, err=%v; want the preparing attempt", capacityRows, err)
+	}
 }
 
 // TestContinuationSummary_InterruptedAttemptRecoveredAtStartup_PreservesPriorSummary

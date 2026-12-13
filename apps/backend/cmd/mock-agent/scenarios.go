@@ -47,6 +47,7 @@ var scenarioRegistry = map[string]func(e *emitter){
 	"clarification-context-paragraphs":     scenarioClarificationContextParagraphs,
 	"clarification-multi":                  scenarioClarificationMulti,
 	"clarification-timeout":                scenarioClarificationTimeout,
+	"clarification-posted-context":         scenarioClarificationPostedContext,
 	"multi-permission":                     scenarioMultiPermission,
 	"kandev-mcp-permission":                scenarioKandevMCPPermission,
 	"subagent-controls":                    scenarioSubagentControls,

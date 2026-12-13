@@ -373,6 +373,99 @@ describe("retained all-skipped history beside newer live CI", () => {
   });
 });
 
+describe("display check state", () => {
+  const display = (
+    state: "success" | "failure" | "pending" | "unstable" | "",
+    head = "head-a",
+  ) => ({
+    head_sha: head,
+    observed: 2,
+    skipped: 0,
+    display: { state, observed_at: "2026-12-04T12:00:00Z" },
+  });
+
+  it("shows progress from a current-head display observation over provider failure", () => {
+    const summary = derivePRTaskStatusSummary(
+      makePR({
+        head_sha: "head-a",
+        checks_state: "failure",
+        checks_total: 3,
+        checks_passing: 1,
+        check_summary: display("pending"),
+      }),
+      false,
+    );
+    expect(summary.rows).toContainEqual({ kind: "ci", status: "in_progress", tone: "warning" });
+    expect(summary.rows).not.toContainEqual(expect.objectContaining({ status: "failed" }));
+  });
+
+  it("shows no CI row for an explicit empty display state", () => {
+    const summary = derivePRTaskStatusSummary(
+      makePR({
+        head_sha: "head-a",
+        checks_state: "failure",
+        checks_total: 3,
+        checks_passing: 1,
+        check_summary: display(""),
+      }),
+      false,
+    );
+    expect(summary.rows.some((row) => row.kind === "ci")).toBe(false);
+  });
+
+  it("lets an explicit empty display state outrank unstable and all-skipped fallbacks", () => {
+    const summary = derivePRTaskStatusSummary(
+      makePR({
+        head_sha: "head-a",
+        checks_state: "failure",
+        mergeable_state: "unstable",
+        check_summary: {
+          head_sha: "head-a",
+          observed: 2,
+          skipped: 0,
+          display: { state: "", observed_at: "2026-12-04T12:00:00Z" },
+        },
+      }),
+      false,
+    );
+    expect(summary.rows.some((row) => row.kind === "ci")).toBe(false);
+  });
+
+  it("keeps a current-head all-skipped detailed observation visible", () => {
+    const summary = derivePRTaskStatusSummary(
+      makePR({
+        head_sha: "head-a",
+        checks_state: "failure",
+        check_summary: {
+          head_sha: "head-a",
+          observed: 2,
+          skipped: 2,
+          display: { state: "", observed_at: "2026-12-04T12:00:00Z" },
+        },
+      }),
+      false,
+    );
+    expect(summary.rows).toContainEqual({
+      kind: "ci",
+      status: "all_skipped",
+      tone: "muted",
+      detail: { key: "github:lastDetailedObservation" },
+    });
+  });
+
+  it("ignores a wrong-head display observation", () => {
+    const summary = derivePRTaskStatusSummary(
+      makePR({
+        head_sha: "head-a",
+        checks_state: "failure",
+        check_summary: display("success", "head-b"),
+      }),
+      false,
+    );
+    expect(summary.rows).toContainEqual({ kind: "ci", status: "failed", tone: "danger" });
+  });
+});
+
 describe("explicit check success precedence", () => {
   it("keeps explicit success ahead of an unstable merge state", () => {
     const summary = derivePRTaskStatusSummary(

@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -10,8 +11,10 @@ import (
 	"time"
 
 	backendexecutor "github.com/kandev/kandev/internal/agent/executor"
+	runtimeapi "github.com/kandev/kandev/internal/agent/runtime"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/stretchr/testify/require"
 )
@@ -37,6 +40,15 @@ func (r *absenceRuntime) StopInstance(_ context.Context, instance *lifecycle.Exe
 type absenceLifecycleManager struct {
 	*mockAgentManager
 	manager *lifecycle.Manager
+}
+
+type terminalAbsenceTestManager struct {
+	*mockAgentManager
+	absent bool
+}
+
+func (m *terminalAbsenceTestManager) ConfirmTerminalRuntimeUnavailable(context.Context, *models.ExecutorRunning) bool {
+	return m.absent
 }
 
 func (a *absenceLifecycleManager) ProbeAgentRunningForSession(ctx context.Context, sessionID string) (bool, error) {
@@ -99,6 +111,43 @@ func TestIdleReaperRuntimeConfirmedAbsenceReachesCleanup(t *testing.T) {
 			}
 			require.Equal(t, "keep-conversation", got.ResumeToken)
 			require.Equal(t, "/owned/worktree", got.WorktreePath)
+		})
+	}
+}
+
+func TestTerminalReclaimUsesConfirmedControlAbsenceForPermissionLookup(t *testing.T) {
+	for _, confirmed := range []bool{false, true} {
+		t.Run(map[bool]string{false: "unknown owner", true: "confirmed control absence"}[confirmed], func(t *testing.T) {
+			ctx := context.Background()
+			repo := setupTestRepo(t)
+			seedIdleReaperRow(t, repo, "task-terminal-control", "session-terminal-control", models.TaskSessionStateFailed, models.ExecutorRunningStatusRunning)
+			row, err := repo.GetExecutorRunningBySessionID(ctx, "session-terminal-control")
+			require.NoError(t, err)
+			row.ResumeToken = "resume-terminal"
+			require.NoError(t, repo.UpsertExecutorRunning(ctx, row))
+
+			var permissionCalls int
+			base := &mockAgentManager{
+				repoForExecutionLookup: repo,
+				rowLivenessFn:          func(*models.ExecutorRunning) models.ProcessLiveness { return models.ProcessLivenessAlive },
+				listPermissionsFunc: func(context.Context, string) ([]streams.PendingAgentPermission, error) {
+					permissionCalls++
+					return nil, fmt.Errorf("permission endpoint is closed: %w", runtimeapi.ErrNoExecutionForSession)
+				},
+			}
+			manager := &terminalAbsenceTestManager{mockAgentManager: base, absent: confirmed}
+			svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), manager)
+			svc.turnService = &inactiveTurnService{}
+			require.NoError(t, svc.reclaimIdleSession(ctx, row.SessionID))
+			wantCalls := 1
+			if confirmed {
+				wantCalls = 0
+			}
+			require.Equal(t, wantCalls, permissionCalls)
+			persisted, err := repo.GetExecutorRunningBySessionID(ctx, row.SessionID)
+			require.NoError(t, err)
+			require.Equal(t, models.ExecutorRunningStatusRunning, persisted.Status)
+			require.Equal(t, "resume-terminal", persisted.ResumeToken)
 		})
 	}
 }

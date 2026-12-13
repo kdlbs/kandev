@@ -1,9 +1,14 @@
+import fs from "node:fs";
+import path from "node:path";
 import { expect, test } from "../../fixtures/test-base";
 import { dwell, waitForHttp } from "../../helpers/causal-waits";
 import { useRegularMode } from "../../helpers/regular-mode";
 import {
   RECOVERY_CHECK,
   RECOVERY_CLOSE,
+  RECOVERY_DISCARD,
+  RECOVERY_DISCARD_CANCEL,
+  RECOVERY_DISCARD_CONFIRM,
   RECOVERY_OPEN,
   RECOVERY_RETRY,
   RECOVERY_STATUS,
@@ -248,6 +253,142 @@ test.describe("native task creation recovery", () => {
       )
       .toBe(1);
     await expectNoOpeningPrompt(apiClient, captured[0]!.id);
+  });
+
+  test("discards an unresolved submission and creates a task from the edited draft", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    const title = uniqueTitle(testInfo, "discard");
+    const prompt = "The first brief must not be sent again.";
+    const editedPrompt = "The edited brief must create the new task.";
+    const { workflowId } = await seedRecoveryWorkflow(
+      apiClient,
+      seedData,
+      `Recovery discard ${title}`,
+    );
+    const captured: CapturedCreate[] = [];
+    await installLostResponseRoute(testPage, captured);
+
+    const dialog = await openDesktopCreateDialog(testPage);
+    await selectRecoveryWorkflow(dialog, workflowId);
+    await fillRecoveryDraft(dialog, title, prompt);
+    await expectCreateReady(dialog);
+    await dialog.getByTestId("submit-start-agent").click();
+    await expect(dialog.getByTestId(RECOVERY_STATUS)).toBeVisible();
+    expect(captured).toHaveLength(1);
+
+    let postCount = 1;
+    testPage.on("request", (request) => {
+      if (request.method() === "POST" && new URL(request.url()).pathname === "/api/v1/tasks") {
+        postCount += 1;
+      }
+    });
+    const tasksBeforeDiscard = (await apiClient.listTasks(seedData.workspaceId)).tasks.filter(
+      (task) => task.title === title,
+    ).length;
+
+    await dialog.getByTestId(RECOVERY_DISCARD).click();
+    await expect(dialog.getByTestId(RECOVERY_STATUS)).toContainText(
+      "Discard the earlier submission?",
+    );
+    await expect(dialog.getByTestId(RECOVERY_DISCARD_CONFIRM)).toBeVisible();
+    await expect(dialog.getByTestId(RECOVERY_DISCARD)).toBeDisabled();
+    await expect(dialog.getByTestId(RECOVERY_RETRY)).toBeDisabled();
+    await expect(dialog.getByTestId(RECOVERY_CHECK)).toBeDisabled();
+
+    await dialog.getByTestId(RECOVERY_DISCARD_CANCEL).click();
+    await expect(dialog.getByTestId(RECOVERY_STATUS)).toContainText(
+      "Task creation is unconfirmed.",
+    );
+    await expect(dialog.getByTestId(RECOVERY_RETRY)).toBeVisible();
+
+    await dialog.getByTestId(RECOVERY_DISCARD).click();
+    await dialog.getByTestId(RECOVERY_DISCARD_CONFIRM).click();
+    await expect(dialog.getByTestId(RECOVERY_STATUS)).toHaveCount(0);
+    await expect(dialog.getByTestId("submit-start-agent")).toBeVisible();
+    expect(postCount, "discard must not submit a create request").toBe(1);
+    const tasksAfterDiscard = (await apiClient.listTasks(seedData.workspaceId)).tasks.filter(
+      (task) => task.title === title,
+    ).length;
+    expect(tasksAfterDiscard, "discard must not add a task").toBe(tasksBeforeDiscard);
+
+    await dialog.getByTestId("task-description-input").fill(editedPrompt);
+    const nextResponse = waitForHttp(testPage, "POST", /^\/api\/v1\/tasks$/);
+    await dialog.getByTestId("submit-start-agent").click();
+    await nextResponse;
+    await expect(dialog).toBeHidden();
+
+    expect(captured).toHaveLength(2);
+    expect(captured[1]!.description).toBe(editedPrompt);
+    expect(captured[1]!.external_id).not.toBe(captured[0]!.external_id);
+    await expect
+      .poll(
+        async () =>
+          (await apiClient.listTasks(seedData.workspaceId)).tasks.filter(
+            (task) => task.title === title,
+          ).length,
+        { timeout: 30_000 },
+      )
+      .toBe(tasksBeforeDiscard + 1);
+    await expectOpeningPrompt(apiClient, captured[0]!.id, prompt);
+    await expectOpeningPrompt(apiClient, captured[1]!.id, editedPrompt);
+  });
+
+  test("uploads a fresh attachment after discarding a lost submission", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    const title = uniqueTitle(testInfo, "discard-attachment");
+    const prompt = "The first brief with its attachment must not be sent again.";
+    const editedPrompt = "The edited brief must create the task with a fresh attachment.";
+    const attachmentName = "discard-notes.txt";
+    const attachmentPath = path.join(testInfo.outputDir, attachmentName);
+    fs.mkdirSync(testInfo.outputDir, { recursive: true });
+    fs.writeFileSync(attachmentPath, "Fresh attachment bytes for the second submission.");
+    const { workflowId } = await seedRecoveryWorkflow(
+      apiClient,
+      seedData,
+      `Recovery discard attachment ${title}`,
+    );
+    const captured: CapturedCreate[] = [];
+    await installLostResponseRoute(testPage, captured);
+
+    const dialog = await openDesktopCreateDialog(testPage);
+    await selectRecoveryWorkflow(dialog, workflowId);
+    await fillRecoveryDraft(dialog, title, prompt);
+    await dialog.locator('input[type="file"]').first().setInputFiles(attachmentPath);
+    await expect(dialog.getByText(attachmentName, { exact: true }).first()).toBeVisible();
+    await expect(dialog.getByTestId("submit-start-agent")).toBeEnabled();
+    await dialog.getByTestId("submit-start-agent").click();
+    await expect(dialog.getByTestId(RECOVERY_STATUS)).toBeVisible();
+    expect(captured).toHaveLength(1);
+    const firstAttachmentId = captured[0]!.attachment_ids?.[0];
+    expect(firstAttachmentId, "the first submission must claim an attachment").toBeTruthy();
+
+    await dialog.getByTestId(RECOVERY_DISCARD).click();
+    await dialog.getByTestId(RECOVERY_DISCARD_CONFIRM).click();
+    await expect(dialog.getByTestId(RECOVERY_STATUS)).toHaveCount(0);
+    await expect(dialog.getByText(attachmentName, { exact: true }).first()).toBeVisible();
+    await expect(dialog.getByTestId("submit-start-agent")).toBeEnabled();
+
+    await dialog.getByTestId("task-description-input").fill(editedPrompt);
+    const nextResponse = waitForHttp(testPage, "POST", /^\/api\/v1\/tasks$/);
+    await dialog.getByTestId("submit-start-agent").click();
+    await nextResponse;
+    await expect(dialog).toBeHidden();
+
+    expect(captured).toHaveLength(2);
+    const secondAttachmentId = captured[1]!.attachment_ids?.[0];
+    expect(secondAttachmentId, "the new submission must claim a fresh attachment").toBeTruthy();
+    expect(secondAttachmentId).not.toBe(firstAttachmentId);
+    expect(captured[1]!.description).toBe(editedPrompt);
+    expect(captured[1]!.external_id).not.toBe(captured[0]!.external_id);
+    await expectOpeningPrompt(apiClient, captured[1]!.id, editedPrompt);
   });
 });
 

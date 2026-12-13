@@ -213,6 +213,26 @@ test.describe("mobile PR CI chip drawer", () => {
         });
       await expect(drawer.getByTestId("pr-popover-updating")).toHaveText("A atualizar…");
       expect(await footerFits()).toBe(true);
+
+      // The details region must shrink inside a short cold drawer instead of
+      // pushing the footer past the drawer or the viewport.
+      await testPage.setViewportSize({ width: 320, height: 240 });
+      await waitForFiniteAnimations(drawer);
+      const shortWrapper = await drawer.locator("[data-vaul-no-drag]").boundingBox();
+      const shortFooter = await footer.boundingBox();
+      expect(shortWrapper).not.toBeNull();
+      expect(shortFooter).not.toBeNull();
+      expect(shortFooter!.height).toBeGreaterThan(0);
+      expect(shortFooter!.y + shortFooter!.height).toBeLessThanOrEqual(
+        shortWrapper!.y + shortWrapper!.height + 1,
+      );
+      expect(shortFooter!.y + shortFooter!.height).toBeLessThanOrEqual(240);
+      expect(
+        (await drawer.getByTestId("pr-popover-scroll-body").boundingBox())!.height,
+      ).toBeGreaterThan(0);
+      await testPage.setViewportSize({ width: 320, height: 844 });
+      await waitForFiniteAnimations(drawer);
+
       const link = drawer.getByTestId("pr-popover-pr-link");
       await expect(link).toBeVisible();
       const before = await link.boundingBox();
@@ -346,12 +366,17 @@ test.describe("mobile PR CI chip drawer", () => {
 
     await session.tapPRStatusChip();
     const drawer = session.prStatusChipDrawer();
+    await drawer.getByTestId("pr-ci-automation-trigger").tap();
     await expect(
       drawer.getByRole("switch", { name: "Auto-fix CI and address comments" }),
     ).toBeVisible();
     await expect(
       drawer.getByRole("switch", { name: "Auto-merge or requeue when ready" }),
     ).toBeVisible();
+    const reviewFollowUp = drawer.getByTestId("ci-review-follow-up-trigger");
+    if ((await reviewFollowUp.getAttribute("aria-expanded")) !== "true") {
+      await reviewFollowUp.tap();
+    }
     await expect(drawer.getByRole("switch", { name: "Your review is requested" })).toBeVisible();
     await expect(drawer.getByRole("switch", { name: "PR merged" })).toBeVisible();
     await expect(drawer.getByRole("switch", { name: "PR closed without merging" })).toBeVisible();
@@ -805,6 +830,92 @@ test.describe("mobile PR CI chip drawer", () => {
     await session.prStatusChipDrawerClose().tap();
     await expect(session.prStatusChipDrawer()).toHaveCount(0);
   });
+  test("pins an appearing merge action above the phone drawer footer", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    test.setTimeout(120_000);
+    await testPage.setViewportSize({ width: 320, height: 640 });
+    const taskId = await seedTaskWithPR({
+      apiClient,
+      seedData,
+      title: "Pinned mobile merge action",
+      prOverrides: {
+        checks_state: "failure",
+        checks_total: 66,
+        checks_passing: 0,
+        mergeable_state: "clean",
+        review_state: "",
+        review_count: 0,
+        pending_review_count: 0,
+      },
+    });
+    await apiClient.mockGitHubSetRepositoryDetails(OWNER, REPO, true);
+    await apiClient.mockGitHubSeedPRFeedback({
+      owner: OWNER,
+      repo: REPO,
+      pr_number: PR_NUMBER,
+      checks: Array.from({ length: 24 }, (_, index) => ({
+        name: `Workflow ${index + 1} / test`,
+        status: "in_progress",
+        html_url: "",
+      })),
+    });
+    const session = await openTask(testPage, taskId);
+    await session.tapPRStatusChip();
+    const drawer = session.prStatusChipDrawer();
+    await waitForFiniteAnimations(drawer);
+    const body = drawer.getByTestId("pr-popover-scroll-body");
+    const link = drawer.getByTestId("pr-popover-pr-link");
+    const footer = drawer.getByTestId("pr-popover-footer");
+    await expect(drawer.getByTestId("pr-merge-button")).toHaveCount(0);
+    const linkBefore = await link.boundingBox();
+    const bodyBefore = await body.boundingBox();
+    expect(linkBefore).not.toBeNull();
+    expect(bodyBefore).not.toBeNull();
+
+    // A later task-PR update makes the merge action available while the drawer
+    // stays open. The fixed row must appear above the footer, not in the body.
+    await apiClient.mockGitHubAssociateTaskPR({
+      workspace_id: seedData.workspaceId,
+      task_id: taskId,
+      owner: OWNER,
+      repo: REPO,
+      pr_number: PR_NUMBER,
+      pr_url: PR_URL,
+      pr_title: "Add mobile CI drawer",
+      head_branch: "feat/mobile-drawer",
+      base_branch: "main",
+      author_login: "test-user",
+      state: "open",
+      checks_state: "success",
+      checks_total: 66,
+      checks_passing: 66,
+      mergeable_state: "clean",
+      review_state: "",
+      review_count: 0,
+      pending_review_count: 0,
+    });
+    const merge = drawer.getByTestId("pr-merge-button");
+    await expect(merge).toBeVisible();
+    await waitForFiniteAnimations(drawer);
+    const mergeBox = await merge.boundingBox();
+    const bodyAfter = await body.boundingBox();
+    const footerAfter = await footer.boundingBox();
+    expect(mergeBox).not.toBeNull();
+    expect(bodyAfter).not.toBeNull();
+    expect(footerAfter).not.toBeNull();
+    expect(mergeBox!.height).toBeGreaterThanOrEqual(44);
+    expect(mergeBox!.y).toBeGreaterThanOrEqual(bodyAfter!.y + bodyAfter!.height - 1);
+    expect(mergeBox!.y + mergeBox!.height).toBeLessThanOrEqual(footerAfter!.y + 1);
+    expect(Math.abs((await link.boundingBox())!.y - linkBefore!.y)).toBeLessThanOrEqual(1);
+    expect(bodyAfter!.height).toBeLessThanOrEqual(bodyBefore!.height + 1);
+    expect(await body.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(
+      true,
+    );
+  });
+
   test("many PR tabs keep the action reachable on a short phone", async ({
     testPage,
     apiClient,

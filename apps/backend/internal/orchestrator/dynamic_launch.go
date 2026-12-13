@@ -310,8 +310,32 @@ func (s *Service) markDynamicRouteActive(ctx context.Context, sessionID string, 
 // store is touched, and an unrelated later failure cannot overwrite a
 // healthy route's reason.
 func (s *Service) markDynamicRouteActionRequired(ctx context.Context, sessionID string, generation int64, reason string) {
-	if s.profileExecutionResolver == nil || sessionID == "" || generation <= 0 {
+	session, changed := s.applyDynamicRouteActionRequired(ctx, sessionID, generation, reason)
+	if session == nil || !changed {
 		return
+	}
+	updatedAt := session.UpdatedAt
+	s.publishTaskSessionStateChanged(
+		ctx, session.TaskID, session.ID, session.State, session.State,
+		session.ErrorMessage, &updatedAt, session,
+	)
+}
+
+// markDynamicRouteActionRequiredForSettlement applies the route and session
+// projection without publishing. The attach-failure settlement publishes one
+// authoritative FAILED transition with the returned row.
+func (s *Service) markDynamicRouteActionRequiredForSettlement(
+	ctx context.Context, sessionID string, generation int64, reason string,
+) *models.TaskSession {
+	session, _ := s.applyDynamicRouteActionRequired(ctx, sessionID, generation, reason)
+	return session
+}
+
+func (s *Service) applyDynamicRouteActionRequired(
+	ctx context.Context, sessionID string, generation int64, reason string,
+) (*models.TaskSession, bool) {
+	if s.profileExecutionResolver == nil || sessionID == "" || generation <= 0 {
+		return nil, false
 	}
 	decision, err := s.profileExecutionResolver.MarkRouteActionRequired(ctx, sessionID, generation, reason)
 	if err != nil {
@@ -319,16 +343,16 @@ func (s *Service) markDynamicRouteActionRequired(ctx context.Context, sessionID 
 			s.logger.Warn("failed to mark dynamic route action_required",
 				zap.String("session_id", sessionID), zap.Error(err))
 		}
-		return
+		return nil, false
 	}
 	if decision.Status != dynamicRouteStatusActionRequired {
-		return
+		return nil, false
 	}
 	session, err := s.repo.GetTaskSession(ctx, sessionID)
 	if err != nil || session == nil || session.RouteGeneration != generation {
-		return
+		return nil, false
 	}
-	s.mirrorDynamicRouteProjection(ctx, session, generation, decision.Status, reason)
+	return s.applyDynamicRouteProjection(ctx, session, generation, decision.Status, reason)
 }
 
 type dynamicRouteSessionProjector interface {
@@ -348,13 +372,30 @@ func (s *Service) mirrorDynamicRouteProjection(
 	generation int64,
 	status, reason string,
 ) {
-	if session == nil || session.RouteGeneration != generation || status == "" {
+	oldState := session.State
+	updated, changed := s.applyDynamicRouteProjection(ctx, session, generation, status, reason)
+	if !changed {
 		return
+	}
+	updatedAt := updated.UpdatedAt
+	s.publishTaskSessionStateChanged(
+		ctx, updated.TaskID, updated.ID, oldState, updated.State,
+		updated.ErrorMessage, &updatedAt, updated,
+	)
+}
+
+func (s *Service) applyDynamicRouteProjection(
+	ctx context.Context,
+	session *models.TaskSession,
+	generation int64,
+	status, reason string,
+) (*models.TaskSession, bool) {
+	if session == nil || session.RouteGeneration != generation || status == "" {
+		return session, false
 	}
 	if session.RouteState == status && session.RouteReason == reason {
-		return
+		return session, false
 	}
-	oldState := session.State
 	if projector, ok := s.repo.(dynamicRouteSessionProjector); ok {
 		changed, updatedAt, err := projector.UpdateTaskSessionDynamicRouteIfCurrent(
 			ctx, session.ID, generation, session.RouteState, status, reason,
@@ -362,16 +403,15 @@ func (s *Service) mirrorDynamicRouteProjection(
 		if err != nil {
 			s.logger.Warn("failed to mirror dynamic route state to task session",
 				zap.String("session_id", session.ID), zap.Error(err))
-			return
+			return session, false
 		}
 		if !changed {
-			return
+			return session, false
 		}
 		session.RouteState = status
 		session.RouteReason = reason
 		session.UpdatedAt = updatedAt
-		s.publishTaskSessionStateChanged(ctx, session.TaskID, session.ID, oldState, session.State, session.ErrorMessage, &updatedAt, session)
-		return
+		return session, true
 	}
 	// Legacy repositories do not expose the narrow route projection update. Keep
 	// the fallback for tests and older adapters, while production SQLite uses the
@@ -381,10 +421,9 @@ func (s *Service) mirrorDynamicRouteProjection(
 	if err := s.repo.UpdateTaskSession(ctx, session); err != nil {
 		s.logger.Warn("failed to mirror dynamic route state to task session",
 			zap.String("session_id", session.ID), zap.Error(err))
-		return
+		return session, false
 	}
-	updatedAt := session.UpdatedAt
-	s.publishTaskSessionStateChanged(ctx, session.TaskID, session.ID, oldState, session.State, session.ErrorMessage, &updatedAt, session)
+	return session, true
 }
 
 // handleAgentProcessStarted settles a dynamic route only after the asynchronous
@@ -931,6 +970,11 @@ func (s *Service) routeDynamicAgentFailureWithEvidence(
 	evidence, eligible := s.prepareDynamicFailureEvidence(ctx, data, session, classified, startupEvidence, unclassified)
 	if !eligible {
 		s.recordIneligibleFailureCircuit(ctx, session, classified)
+		if !unclassified {
+			// The decline stands; an opted-in dynamic profile only queues one
+			// automatic Try next for after this turn settles.
+			s.scheduleMidTurnProviderFailover(ctx, data, session, classified)
+		}
 		return dynamicFailureRouteResult{}
 	}
 	data.ExecutionProfileID = session.ExecutionProfileID
@@ -1435,6 +1479,9 @@ func (s *Service) stopDynamicSuccessorWorkers() {
 // request. An unresolved recovery fence retains the selected generation for
 // explicit session recovery instead of replaying the predecessor prompt.
 func (s *Service) LaunchDynamicRouteAction(ctx context.Context, sessionID string) error {
+	if automaticRouteActionFromContext(ctx) {
+		return s.launchDynamicRouteAction(ctx, sessionID, launchOriginAutomatic)
+	}
 	return s.launchDynamicRouteAction(ctx, sessionID, launchOriginManual)
 }
 
@@ -1458,6 +1505,12 @@ func (s *Service) launchDynamicRouteAction(ctx context.Context, sessionID string
 			return err
 		}
 		return errors.New("dynamic route action session not found")
+	}
+	if failedGeneration, automatic := automaticRouteActionGenerationFromContext(ctx); automatic {
+		// The route selection is durable before this launch path is called. Record
+		// its generation now so a fast successor failure cannot reset the chain
+		// before the route-action handler returns.
+		s.midTurnFailovers.recordSuccessor(sessionID, failedGeneration, session.RouteGeneration)
 	}
 	// The backend route-action handler has already claimed session.RouteGeneration
 	// as "starting" before calling this. Every error return below leaves that
@@ -1513,7 +1566,14 @@ func (s *Service) launchDynamicRouteAction(ctx context.Context, sessionID string
 		ExecutionProfileID: session.ExecutionProfileID,
 		ErrorMessage:       reason,
 	}
-	if !s.relaunchDynamicTaskAfterFailure(ctx, data, session.ExecutionProfileID, origin) {
+	outcome := s.relaunchDynamicTaskAfterFailureOutcome(ctx, data, session.ExecutionProfileID, origin)
+	if outcome == dynamicRelaunchDeferred {
+		// The ceiling owns a durable deferred launch. Keep the claimed route
+		// generation instead of marking it as a failed launch.
+		succeeded = true
+		return nil
+	}
+	if outcome != dynamicRelaunchSucceeded {
 		return errors.New("dynamic route action successor launch failed")
 	}
 	succeeded = true

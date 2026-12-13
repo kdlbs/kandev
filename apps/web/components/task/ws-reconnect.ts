@@ -26,8 +26,12 @@ export function teardownWebSocket(
 const STABLE_CONNECTION_MS = 500;
 const INITIAL_COMMAND_COMPLETED_CLOSE_REASON = "initial_command_completed";
 
-export function isMissingTerminalEnvironment(event: Pick<CloseEvent, "code" | "reason">): boolean {
-  return event.code === 1000 && event.reason === "environment_not_found";
+export function isUnavailableTerminalTarget(event: Pick<CloseEvent, "code" | "reason">): boolean {
+  return (
+    event.code === 1000 &&
+    (event.reason === "environment_not_found" ||
+      event.reason === "terminal_runtime_upgrade_required")
+  );
 }
 
 export function reconnectDelayMs(attempt: number): number {
@@ -137,7 +141,7 @@ export function startReconnectLoop({
             stableOpenTimeout = null;
           }
           if (
-            isMissingTerminalEnvironment(event) ||
+            isUnavailableTerminalTarget(event) ||
             (event.code === 1000 && event.reason === INITIAL_COMMAND_COMPLETED_CLOSE_REASON)
           ) {
             log("Terminal target ended; stopping reconnect loop", {

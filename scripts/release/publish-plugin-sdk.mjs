@@ -169,6 +169,7 @@ async function uploadAuthorizedArchive(io, source, context, env) {
     await recordOutcome(outcome);
   } catch (error) {
     if (!uploadInvoked && !resultWriteAttempted) {
+      if (error?.reason === "unreadable") error.recoveryStage = "pre_upload";
       try {
         await recordOutcome("never_started");
       } catch {

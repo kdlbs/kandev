@@ -20,6 +20,7 @@ var errStandaloneJournalOwnerBlocked = errors.New("retained standalone agent jou
 
 const (
 	standaloneOwnerStatusStarting = "starting"
+	standaloneOwnerStatusStopping = "stopping"
 	standaloneOwnerStatusStopped  = "stopped"
 )
 

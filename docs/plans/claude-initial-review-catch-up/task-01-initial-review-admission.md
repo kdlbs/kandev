@@ -142,7 +142,7 @@ Implemented automatic catch-up for the initial same-repository review.
   passed. The four remediation areas were red-verified against the prior
   behavior before the fix. `zizmor` reported only the existing workflow
   baseline findings.
-- The history scan follow-up passed all 47 tests in `node --test
+- The history scan follow-up passed all 48 tests in `node --test
   .github/scripts/claude-initial-review.test.cjs`. The regression fails when
   the scan stops at the 1,000-result cap or when the exclusion parameter hides
   the older run's PR association.

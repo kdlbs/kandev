@@ -10,6 +10,8 @@ Use this guide to take work from a project brief through assignment, review, app
 
 You need an [Office workspace](office-getting-started.md) and configured [agents](office-agents.md). Begin with a task small enough that you can inspect its output and verify its acceptance criteria.
 
+In the Office task list, **Live** means an agent is currently working on that task. **In review** shows its workflow status while no agent is running on it.
+
 ## Create a project and connect repositories
 
 Open **Projects** or the sidebar's project add action, create a project, and open its detail page. Set its repository sources and executor settings before creating code tasks.
@@ -57,7 +59,9 @@ An assignment wake requires a workflow step that permits automatic agent start a
 
 ## Find and follow work
 
-Open **Tasks** and switch between list and board views. Use search, filters, grouping, sorting, and nesting controls to find the relevant work. **Show system tasks** includes internal work such as channel tasks when you need to inspect it.
+Open **Tasks** and switch between list and board views. Use **Filter** to choose a project, status, or priority. The filter applies to both views and to more tasks as you load them. Kandev saves your filters for each workspace.
+
+In list view, use **Group by** to show sections such as projects or assignees. The browser remembers the view mode, grouping, sort, and nesting for each workspace. **Show system tasks** includes internal work such as channel tasks.
 
 ![Office task board grouping customer portal tasks into Todo, In Progress, and In Review status columns](../screenshots/office-task-board.png)
 
@@ -95,6 +99,8 @@ Removing a task association does not delete the workspace label.
 ![Office task detail with its brief, properties, documents, and activity area](../screenshots/office-task-detail.png)
 
 Comments are durable task discussion and can wake the relevant agent. In Work they target the primary agent; in Review or Approval the default workflow targets participants who have not yet decided. State what you want the recipient to do, such as “Address the two accessibility findings and request another review.”
+
+In **Simple** view, your latest comment with an active run shows the state of that run. **Waiting for agent activity** means Office has claimed the run and is waiting for recorded activity. Once activity is recorded, the row shows when it last occurred. Expand it to see recent run events or open **View run**. Use **Advanced** mode to inspect tool output and requests for input.
 
 To give feedback on an exact passage in an agent comment, select the passage, enter a remark, and choose **Add**. The quote and remark stay in the composer until you send the task comment. On a phone, use **Add** in the selection drawer. Mentions in your remark can route the comment to agents. Mentions copied from the source passage stay quoted and do not start another agent run.
 

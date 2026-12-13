@@ -2,10 +2,13 @@ package orchestrator
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
+	"github.com/kandev/kandev/internal/common/processidentity"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -26,7 +29,7 @@ func (s *Service) checkNativeResumeDeliveryBlock(ctx context.Context, taskID, se
 	if err != nil {
 		return requiredDeliveryRecoveryError(nil, block, err)
 	}
-	if block == nil || block.Reason != durableDeliveryUnresolvedReason {
+	if block == nil || block.ConsumerReference != agentDeliveryConsumer {
 		return nil
 	}
 	// Office recovery releases scheduler admission rather than resuming a
@@ -38,45 +41,54 @@ func (s *Service) checkNativeResumeDeliveryBlock(ctx context.Context, taskID, se
 	if isOfficeTask {
 		return &sessionRecoveryRequiredError{Block: block, DeliveryRefusalReason: agentruntime.DeliveryRecoveryRefusalOfficeOwned}
 	}
-	_, canAcknowledge := s.agentManager.(nativeResumeDeliveryAcknowledger)
-	reader, canRead := s.repo.(nativeResumeDeliverySubmissionReader)
-	if !canAcknowledge {
+	if _, canAcknowledge := s.agentManager.(nativeResumeDeliveryAcknowledger); !canAcknowledge {
 		return &sessionRecoveryRequiredError{Block: block, DeliveryRefusalReason: agentruntime.DeliveryRecoveryRefusalExecutionUnavailable}
 	}
-	if !canRead {
-		return &sessionRecoveryRequiredError{Block: block, DeliveryRefusalReason: agentruntime.DeliveryRecoveryRefusalEvidenceUnavailable}
-	}
-	submissions, err := reader.ListAgentDeliverySubmissions(ctx, sessionID)
+	alive, err := s.nativeResumeRecordedOwnerAlive(ctx, sessionID)
 	if err != nil {
-		cause := fmt.Errorf("read native resume delivery evidence: %w", err)
-		return &sessionRecoveryRequiredError{Block: block, DeliveryRefusalReason: agentruntime.DeliveryRecoveryRefusalEvidenceUnavailable, internalCause: cause}
+		return &sessionRecoveryRequiredError{Block: block, DeliveryRefusalReason: agentruntime.DeliveryRecoveryRefusalUnclassified, internalCause: err}
 	}
-	unknown := false
-	for _, submission := range submissions {
-		if !nativeResumeSubmissionMatchesBlock(submission, block) {
-			continue
-		}
-		switch submission.State {
-		case models.DeliverySubmissionPrepared, models.DeliverySubmissionAccepted:
-			return &sessionRecoveryRequiredError{Block: block, DeliveryRefusalReason: agentruntime.DeliveryRecoveryRefusalLiveWork}
-		case models.DeliverySubmissionDispatching:
-			if block.ConsumerReference == agentDeliveryConsumer && block.DeliverySubmissionID == "" && block.DeliveryStreamID == "" {
-				unknown = true
-				continue
-			}
-			return &sessionRecoveryRequiredError{Block: block, DeliveryRefusalReason: agentruntime.DeliveryRecoveryRefusalLiveWork}
-		case models.DeliverySubmissionInterruptedUnknown:
-			unknown = true
-		case models.DeliverySubmissionCompleted:
-			if nativeResumeUnprovenCompletion(ctx, s.repo, block, submission) {
-				unknown = true
-			}
-		}
+	if alive {
+		return &sessionRecoveryRequiredError{Block: block, DeliveryRefusalReason: agentruntime.DeliveryRecoveryRefusalLiveWork}
 	}
-	if !unknown && !s.canProveSettledNativeDeliveryBlock(block) {
-		return &sessionRecoveryRequiredError{Block: block, DeliveryRefusalReason: agentruntime.DeliveryRecoveryRefusalEvidenceUnavailable}
-	}
+	// ACP-first settlement no longer requires a matching SQL row or a terminal
+	// journal label before launch. Native load plus the idle-dispatcher gate
+	// settle stale or missing bookkeeping without resending the prompt.
 	return nil
+}
+
+// nativeResumeRecordedOwnerAlive refuses takeover before launch when the
+// persisted recovery snapshot names a confirmed-live historical process.
+func (s *Service) nativeResumeRecordedOwnerAlive(ctx context.Context, sessionID string) (bool, error) {
+	session, err := s.repo.GetTaskSession(ctx, sessionID)
+	if err != nil || session == nil {
+		return false, err
+	}
+	var identities []processidentity.Identity
+	if recovery, exists := models.LoadAgentDeliveryRecovery(session.Metadata); exists &&
+		recovery.OriginalRuntime.Validate() == nil {
+		identities = append(identities, recovery.OriginalRuntime)
+	}
+	running, err := s.repo.GetExecutorRunningBySessionID(ctx, sessionID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) && !errors.Is(err, models.ErrExecutorRunningNotFound) {
+		return false, err
+	}
+	if running != nil {
+		if binding, ok := models.LoadAgentDeliveryPromptTurnBinding(running.Metadata); ok &&
+			binding.OriginalRuntime.Validate() == nil {
+			identities = append(identities, binding.OriginalRuntime)
+		}
+	}
+	for _, identity := range identities {
+		alive, err := processidentity.OriginalOwnerConfirmedAlive(identity)
+		if err != nil {
+			return false, err
+		}
+		if alive {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // nativeResumeUnprovenCompletion gates explicit Resume before launch. The

@@ -357,6 +357,7 @@ func TestAgentEventHandling(t *testing.T) {
 			"delivery_harness_generation": uint64(7),
 			"delivery_sequence":           uint64(11),
 			"delivery_submission_id":      "submission-123",
+			"native_async_completion":     true,
 			"owner_kind":                  string(lifecycle.ExecutionOwnerTask),
 			"causing_run_id":              "run-cause-123",
 			"terminal_causing_run_id":     "run-cause-123",
@@ -389,7 +390,8 @@ func TestAgentEventHandling(t *testing.T) {
 		}
 		if receivedData.TurnID != "turn-123" || receivedData.DeliveryStreamID != "stream-123" ||
 			receivedData.DeliveryIncarnationID != "incarnation-123" || receivedData.DeliveryHarnessGeneration != 7 ||
-			receivedData.DeliverySequence != 11 || receivedData.DeliverySubmissionID != "submission-123" {
+			receivedData.DeliverySequence != 11 || receivedData.DeliverySubmissionID != "submission-123" ||
+			!receivedData.NativeAsyncCompletion {
 			t.Errorf("agent event lost durable terminal identity: %+v", receivedData)
 		}
 	})

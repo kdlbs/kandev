@@ -167,7 +167,9 @@ function projectSidebarTasks(
 ) {
   return entries.flatMap((entry): SidebarTask[] => {
     if (entry.kind !== "task") return [];
-    const task = byId[entry.task_id ?? ""] ?? (entry.task ? toKanbanTask(entry.task) : undefined);
+    const task =
+      byId[entry.task_id ?? ""] ??
+      (entry.task ? toKanbanTask(entry.task, { defaultProjection: "full" }) : undefined);
     if (!task || (!activeTaskOnly && !eligibleArchiveMembership(task, filters))) return [];
     return [
       {

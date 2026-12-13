@@ -12,6 +12,7 @@ import (
 	"github.com/jmoiron/sqlx"
 
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/common/usagehistory"
 	"github.com/kandev/kandev/internal/db"
 	"github.com/kandev/kandev/internal/task/repository/completion"
 )
@@ -19,10 +20,14 @@ import (
 // Repository provides SQLite-based task storage operations.
 type Repository struct {
 	completionPolicies      []completion.Policy
+	executorBindingGuard    ExecutorBindingGuard
 	db                      *sqlx.DB // writer
 	ro                      *sqlx.DB // reader (read-only pool)
 	ownsDB                  bool
 	log                     *logger.Logger
+	usageHistoryRetainer    usagehistory.Retainer
+	usageHistoryLifecycle   usagehistory.Lifecycle
+	usageHistoryEnabledFlag *bool
 	migrate                 *db.MigrateLogger
 	queuePurgeMu            sync.RWMutex
 	clarificationAdmission  clarificationReadAdmission
@@ -51,6 +56,8 @@ type Repository struct {
 	// ownership cutover. It is separate from the worktree failpoint because the
 	// two migrations can be exercised independently in the same repository.
 	failGitSnapshotCutoverAfter string
+	// failNativeRouteOwnersAfter injects an error after a native route owner migration step.
+	failNativeRouteOwnersAfter string
 	// failConversationJournalCleanupAfter is a test-only failpoint for the
 	// atomic removal of the retired conversation journal. It lets migration
 	// tests prove that a failed cleanup leaves the source tables and legacy
@@ -59,15 +66,22 @@ type Repository struct {
 	// agentDeliveryRetentionFailpoint injects transaction failures at durable
 	// retention write boundaries for rollback tests.
 	agentDeliveryRetentionFailpoint func(string) error
+	// agentDeliveryRetentionBeginTxHook observes retention writer transaction
+	// admission so tests can prove an idle pass opens none. Nil in production.
+	agentDeliveryRetentionBeginTxHook func()
 	// agentDeliveryCombinedProjectionFailpoint injects a combined
 	// receipt-and-projection failure after the batch receipts are written, so
 	// tests can prove the whole batch rolls back.
 	agentDeliveryCombinedProjectionFailpoint func(string) error
-	agentDeliveryReloadStatements            agentDeliveryReloadStatementCache
-	agentDeliveryOwnerStatements             agentDeliveryOwnerStatementCache
-	agentDeliveryReceiptStatements           agentDeliveryReceiptStatementCache
-	durabilityBarrierOnce                    sync.Once
-	durabilityBarrier                        *db.DurabilityBarrier
+	// agentDeliveryWarningProjectionFailpoint injects a failure after a
+	// Copilot warning writes its session value but before its receipt and
+	// cursor commit, so tests can prove both roll back together.
+	agentDeliveryWarningProjectionFailpoint func(string) error
+	agentDeliveryReloadStatements           agentDeliveryReloadStatementCache
+	agentDeliveryOwnerStatements            agentDeliveryOwnerStatementCache
+	agentDeliveryReceiptStatements          agentDeliveryReceiptStatementCache
+	durabilityBarrierOnce                   sync.Once
+	durabilityBarrier                       *db.DurabilityBarrier
 	// failUsageEventAttempts/failUsageEventErr are a test-only failpoint for
 	// CreateTaskUsageEvent's AC-32 transient-retry loop: while
 	// failUsageEventAttempts > 0, insertUsageEventAndRollup returns

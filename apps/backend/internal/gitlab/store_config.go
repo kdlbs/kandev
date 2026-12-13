@@ -15,7 +15,7 @@ type configExecer interface {
 	Rebind(string) string
 }
 
-const configSelectColumns = `workspace_id, host, auth_method, username,
+const configSelectColumns = `team_managed, workspace_id, host, auth_method, username,
 	last_ok, last_error, last_checked_at, revision, created_at, updated_at`
 
 // GetConfigForWorkspace returns one workspace's config or nil when absent.
@@ -46,8 +46,8 @@ func upsertConfigForWorkspace(ctx context.Context, execer configExecer, workspac
 	cfg.UpdatedAt = now
 	err := execer.QueryRowxContext(ctx, execer.Rebind(`
 		INSERT INTO gitlab_configs (
-			workspace_id, host, auth_method, username, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?)
+			team_managed, workspace_id, host, auth_method, username, created_at, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(workspace_id) DO UPDATE SET
 			host = excluded.host,
 			auth_method = excluded.auth_method,
@@ -55,7 +55,7 @@ func upsertConfigForWorkspace(ctx context.Context, execer configExecer, workspac
 			updated_at = excluded.updated_at,
 			revision = gitlab_configs.revision + 1
 		RETURNING revision`),
-		workspaceID, cfg.Host, cfg.AuthMethod, cfg.Username, cfg.CreatedAt, cfg.UpdatedAt).
+		cfg.TeamManaged, workspaceID, cfg.Host, cfg.AuthMethod, cfg.Username, cfg.CreatedAt, cfg.UpdatedAt).
 		Scan(&cfg.Revision)
 	return err
 }
@@ -124,9 +124,9 @@ func (s *Store) RestoreConfigForWorkspace(ctx context.Context, workspaceID strin
 	}
 	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
 		INSERT INTO gitlab_configs (
-			workspace_id, host, auth_method, username, last_ok, last_error,
+			team_managed, workspace_id, host, auth_method, username, last_ok, last_error,
 			last_checked_at, revision, created_at, updated_at
-		) VALUES (?, ?, ?, ?, CASE WHEN ? THEN 1 ELSE 0 END, ?, ?, ?, ?, ?)
+		) VALUES (?, ?, ?, ?, ?, CASE WHEN ? THEN 1 ELSE 0 END, ?, ?, ?, ?, ?)
 		ON CONFLICT(workspace_id) DO UPDATE SET
 			host = excluded.host,
 			auth_method = excluded.auth_method,
@@ -137,7 +137,7 @@ func (s *Store) RestoreConfigForWorkspace(ctx context.Context, workspaceID strin
 			revision = excluded.revision,
 			created_at = excluded.created_at,
 			updated_at = excluded.updated_at`),
-		workspaceID, cfg.Host, cfg.AuthMethod, cfg.Username, cfg.LastOK, cfg.LastError,
+		cfg.TeamManaged, workspaceID, cfg.Host, cfg.AuthMethod, cfg.Username, cfg.LastOK, cfg.LastError,
 		cfg.LastCheckedAt, cfg.Revision, cfg.CreatedAt, cfg.UpdatedAt)
 	return err
 }

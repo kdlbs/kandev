@@ -77,16 +77,20 @@ func HandleRestore(svc *Service) gin.HandlerFunc {
 			Confirm string `json:"confirm"`
 		}
 		_ = c.ShouldBindJSON(&body)
-		id, err := svc.Restore(c.Request.Context(), name, body.Confirm)
-		if err != nil {
-			if errors.Is(err, errRestoreConfirm) || errors.Is(err, errRestoreUnsupported) {
-				c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-				return
-			}
+		id, proof, err := svc.restoreWithRecovery(c.Request.Context(), name, body.Confirm)
+		switch {
+		case errors.Is(err, errRestoreConfirm), errors.Is(err, errRestoreUnsupported):
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		case errors.Is(err, errRecoveryCapacity):
+			c.JSON(http.StatusTooManyRequests, gin.H{"error": err.Error()})
+			return
+		case err != nil:
 			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 			return
 		}
-		c.JSON(http.StatusAccepted, gin.H{"job_id": id})
+		c.Header("Cache-Control", "no-store")
+		c.JSON(http.StatusAccepted, gin.H{"job_id": id, "recovery_proof": proof})
 	}
 }
 

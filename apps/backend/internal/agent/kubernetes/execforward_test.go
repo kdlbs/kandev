@@ -80,7 +80,9 @@ func TestExecPortForwarderCarriesHTTPOverOneExecPerConnection(t *testing.T) {
 	_, target := startExecForwardTarget(t)
 	executor := &fakeBridgeExecutor{targets: map[string]string{"8765": target}}
 	forwarder := &ExecPortForwarder{Executor: executor, BridgePath: "/opt/kandev/agentctl"}
-	session, err := NewStreamOperations(executor, forwarder).Forward(context.Background(), execForwardRequest(8765))
+	targetRequest := execForwardRequest(8765)
+	targetRequest.PodUID = "verified-pod"
+	session, err := NewStreamOperations(executor, forwarder).Forward(context.Background(), targetRequest)
 	require.NoError(t, err)
 	defer func() { _ = session.Close() }()
 	<-session.Ready()
@@ -102,6 +104,7 @@ func TestExecPortForwarderCarriesHTTPOverOneExecPerConnection(t *testing.T) {
 	for _, request := range requests {
 		require.Equal(t, "kandev-agents", request.Namespace)
 		require.Equal(t, "session-pod", request.Pod)
+		require.Equal(t, targetRequest.PodUID, request.PodUID)
 		require.Equal(t, "kandev-agent", request.Container)
 		require.Equal(t, []string{"/opt/kandev/agentctl", "tcp-stdio", "--port", "8765"}, request.Command)
 		require.False(t, request.TTY)

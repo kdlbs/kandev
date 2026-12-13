@@ -430,8 +430,10 @@ The endpoint performs these steps:
 2. Create a normal Quick Chat session with `origin: canvas_edit` metadata.
 3. Record the target canvas and active release in trusted session metadata.
 4. Materialize the active release source in the Quick Chat workspace.
-5. Open Quick Chat with a prompt that describes the requested edit workflow.
+5. Dispatch the edit prompt and return the session IDs once accepted.
 6. Restrict canvas publish tools to the target canvas.
+
+If setup or dispatch fails after task creation, roll back the new task.
 
 The user describes changes in Quick Chat. The agent edits the materialized
 source, builds static assets, and calls the normal publish tool. The active

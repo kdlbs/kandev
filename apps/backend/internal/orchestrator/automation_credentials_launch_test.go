@@ -16,6 +16,9 @@ type credentialAutomationLaunchService struct {
 	validatedIDs        []string
 	validatedAutomation *automation.Automation
 	validationCalls     int
+	rejectedTaskID      string
+	target              automation.CredentialTarget
+	hasTarget           bool
 }
 
 type credentialRunLaunchAutomationService struct {
@@ -23,6 +26,8 @@ type credentialRunLaunchAutomationService struct {
 	dispatchAutomation  *automation.Automation
 	validationErr       error
 	validatedAutomation *automation.Automation
+	target              automation.CredentialTarget
+	hasTarget           bool
 }
 
 func (s *credentialRunLaunchAutomationService) GetAutomationForDispatch(
@@ -36,22 +41,27 @@ func (s *credentialRunLaunchAutomationService) GetAutomationForDispatch(
 }
 
 func (s *credentialRunLaunchAutomationService) ValidateAutomationCredentials(
-	_ context.Context,
+	ctx context.Context,
 	a *automation.Automation,
 	_ []string,
 ) error {
 	s.validatedAutomation = a
+	s.target, s.hasTarget = automation.CredentialTargetFromContext(ctx)
 	return s.validationErr
 }
 
 func (s *credentialAutomationLaunchService) ValidateAutomationCredentials(
-	_ context.Context,
+	ctx context.Context,
 	a *automation.Automation,
 	repositoryIDs []string,
 ) error {
 	s.validationCalls++
 	s.validatedAutomation = a
+	s.target, s.hasTarget = automation.CredentialTargetFromContext(ctx)
 	s.validatedIDs = append([]string(nil), repositoryIDs...)
+	if s.rejectedTaskID != "" && (s.target.TaskID == s.rejectedTaskID || (!s.hasTarget && a.ContinuationTaskID == s.rejectedTaskID)) {
+		return &automation.CredentialValidationError{Field: "Authorization", Source: "MCP stale-task"}
+	}
 	return s.validationErr
 }
 
@@ -98,6 +108,8 @@ func TestAutomationCredentialLaunch(t *testing.T) {
 
 		require.ErrorIs(t, err, automation.ErrCredentialsUnavailable)
 		require.Equal(t, 1, autoSvc.validationCalls)
+		require.Equal(t, "task-queued", autoSvc.target.TaskID)
+		require.Empty(t, a.ContinuationTaskID)
 		require.Empty(t, autoSvc.runs)
 	})
 
@@ -220,6 +232,8 @@ func TestAutomationCredentialRetryRecoveryUsesCurrentChoices(t *testing.T) {
 	require.Equal(t, "snapshot name", autoSvc.validatedAutomation.Name)
 	require.Equal(t, current.CreatedByUserID, autoSvc.validatedAutomation.CreatedByUserID)
 	require.Equal(t, current.CredentialChoices, autoSvc.validatedAutomation.CredentialChoices)
+	require.True(t, autoSvc.hasTarget)
+	require.Equal(t, automation.CredentialTarget{TaskID: "recovered-task", SessionID: "recovered-session"}, autoSvc.target)
 }
 
 func TestAutomationCredentialScheduledLaunchRecordsUnavailableCreatorOnce(t *testing.T) {
@@ -248,4 +262,50 @@ func TestAutomationCredentialScheduledLaunchRecordsUnavailableCreatorOnce(t *tes
 	require.Len(t, autoSvc.runs, 1)
 	require.Equal(t, automation.RunStatusFailed, autoSvc.runs[0].Status)
 	require.Equal(t, automation.ErrCredentialCreatorUnavailable.Error(), autoSvc.runs[0].ErrorMessage)
+}
+
+func TestAutomationMCPCredentialTargetProjectionPreservesSavedPointer(t *testing.T) {
+	for _, previous := range []string{"", "obsolete-task"} {
+		t.Run(previous, func(t *testing.T) {
+			repo := setupTestRepo(t)
+			svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
+			autoSvc := &credentialAutomationLaunchService{stubAutomationService: &stubAutomationService{}}
+			svc.SetAutomationService(autoSvc)
+			a := &automation.Automation{ID: "automation", ContinuationTaskID: previous}
+			require.NoError(t, svc.validateAutomationCredentialsForTarget(t.Context(), a, []string{"repo"}, "actual-task", "actual-session"))
+			require.Equal(t, automation.CredentialTarget{TaskID: "actual-task", SessionID: "actual-session"}, autoSvc.target)
+			require.Equal(t, previous, a.ContinuationTaskID)
+			require.Equal(t, []string{"repo"}, autoSvc.validatedIDs)
+		})
+	}
+}
+
+type continuationCredentialLaunchService struct {
+	*credentialAutomationLaunchService
+}
+
+func (s *continuationCredentialLaunchService) SetContinuationTaskID(context.Context, string, string) error {
+	return nil
+}
+
+func TestAutomationMCPCredentialNewTaskIgnoresStaleContinuation(t *testing.T) {
+	for _, policy := range []automation.ContinuationPolicy{automation.ContinuationPolicyNewTask, automation.ContinuationPolicyReuseThread} {
+		t.Run(string(policy), func(t *testing.T) {
+			repo := setupTestRepo(t)
+			svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
+			a := &automation.Automation{ID: "automation", WorkspaceID: "workspace", ContinuationTaskID: "stale-task", ContinuationPolicy: policy}
+			autoSvc := &continuationCredentialLaunchService{&credentialAutomationLaunchService{stubAutomationService: &stubAutomationService{automation: a}, rejectedTaskID: "stale-task"}}
+			svc.SetAutomationService(autoSvc)
+			creator := &stubReviewTaskCreator{task: &models.Task{ID: "new-task"}}
+			svc.reviewTaskCreator = creator
+			evt := &automation.AutomationTriggeredEvent{AutomationID: a.ID, TriggerType: automation.TriggerTypeManual}
+			task, _, _, _, err := svc.prepareAutomationTask(t.Context(), a, evt, "Reports", "Run reports", map[string]interface{}{})
+			require.NoError(t, err)
+			require.Equal(t, "new-task", task.ID)
+			require.NotNil(t, creator.got)
+			require.Empty(t, autoSvc.target.TaskID)
+			require.True(t, autoSvc.hasTarget)
+			require.Equal(t, "stale-task", a.ContinuationTaskID)
+		})
+	}
 }

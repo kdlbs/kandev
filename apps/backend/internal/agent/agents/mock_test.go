@@ -219,3 +219,9 @@ func TestMockRemotePassthroughUsesTargetBinary(t *testing.T) {
 	require.Equal(t, "mock-agent", command.Args()[0])
 	require.Contains(t, command.Args(), "remote prompt")
 }
+
+func TestMockAgentAdvertisesManagedToolPolicyForE2E(t *testing.T) {
+	runtime := NewMockAgent().Runtime()
+	require.NotNil(t, runtime)
+	require.True(t, runtime.SupportsManagedToolPolicy)
+}

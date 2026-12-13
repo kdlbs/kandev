@@ -118,6 +118,17 @@ func IsVirtualAgent(agent Agent) bool {
 	return ok && virtual.IsVirtual()
 }
 
+// ProviderQualifiedModelAgent is an optional capability for harnesses whose
+// model selector names the inference provider as the text before the first
+// "/". The provider qualifies credential-circuit keys so profiles that share
+// the harness and its credentials but select different providers do not share
+// provider health.
+type ProviderQualifiedModelAgent interface {
+	// ModelProvider returns the normalized provider segment of model, or ""
+	// when the selector carries no provider segment.
+	ModelProvider(model string) string
+}
+
 // InferenceAgent is an optional capability marker for agents that support
 // one-shot LLM inference via the host utility manager. The actual model list
 // is populated dynamically from the ACP probe — agents no longer declare a
@@ -299,8 +310,13 @@ type CommandOptions struct {
 	// install-wide OpenCode choice into command construction.
 	ManagedRuntimeFamily managedruntime.OpenCodeFamily
 	ManagedRuntimeSource managedruntime.OpenCodeSource
-	// NativeRuntimeVersion is the observed version of a native OpenCode binary.
+	// NativeRuntimeVersion is the version used to build a native OpenCode
+	// command. A tolerated probe failure may substitute the selected version.
 	NativeRuntimeVersion string
+	// NativeRuntimeVersionEvidence is set only when the native binary version
+	// was actually observed. Plugin eligibility uses this field, never the
+	// command fallback.
+	NativeRuntimeVersionEvidence string
 }
 
 // PassthroughOptions are passed to BuildPassthroughCommand.

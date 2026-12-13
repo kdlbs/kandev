@@ -61,6 +61,21 @@ func newSessionMCPExecution(client *agentctl.Client) *AgentExecution {
 	}
 }
 
+func TestFailedSessionMCPCredentialStoresOnlySafeInputContext(t *testing.T) {
+	mgr := newTestManager(t)
+	repo := newSessionMCPStateFake()
+	repo.state["session-1"] = mcpconfig.SessionMCPSelectionState{DesiredRevision: 2, AppliedRevision: 1}
+	mgr.SetMCPSelectionStateRepository(repo)
+	err := mgr.saveFailedSessionMCP(context.Background(), "session-1", 2, &mcpconfig.MCPSecretResolutionError{RuntimeName: "portal", InputName: "Authorization"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, _ := repo.GetMCPSelectionState(context.Background(), "session-1")
+	if state.FailureCode != "secret_resolution_failed" || state.FailureSummary != `{"runtime_name":"portal","input_name":"Authorization"}` || state.AppliedRevision != 1 {
+		t.Fatalf("unexpected credential failure state: %#v", state)
+	}
+}
+
 func TestApplyPendingSessionMCPDefersWhileTurnIsActive(t *testing.T) {
 	mgr := newTestManager(t)
 	stateRepo := newSessionMCPStateFake()

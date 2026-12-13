@@ -93,6 +93,31 @@ describe("PRStatusChip draft CI bubble", () => {
     expect(screen.queryByTestId("pr-ci-bubble-failed")).toBeNull();
   });
 
+  it("shows display progress when the provider aggregate reports failure", () => {
+    renderWithStore(
+      {
+        taskPRs: {
+          byTaskId: {
+            "task-1": [
+              makePR({
+                checks_state: "failure",
+                head_sha: "head-a",
+                check_summary: {
+                  head_sha: "head-a",
+                  observed: 2,
+                  skipped: 0,
+                  display: { state: "pending", observed_at: "2026-12-04T12:00:00Z" },
+                },
+              }),
+            ],
+          },
+        },
+      },
+      <PRStatusChip taskId="task-1" />,
+    );
+    expect(screen.getByTestId(CHIP_TESTID).getAttribute(ATTR_STATUS)).toBe("in_progress");
+  });
+
   it("shows the conflict corner badge in the shared draft glyph", () => {
     renderWithStore(
       {

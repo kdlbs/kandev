@@ -90,6 +90,7 @@ vi.mock("@/hooks/domains/github/use-pr-info-by-url", async (importOriginal) => (
   ...(await importOriginal<object>()),
   usePRInfoByURL: () => ({
     ensure: vi.fn(),
+    settled: () => true,
     info: () => undefined,
     error: () => undefined,
   }),

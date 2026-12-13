@@ -56,7 +56,7 @@ func (m *Manager) prepareExecutionMCP(ctx context.Context, execution *AgentExecu
 		return &preparedMCPOperation{}, nil
 	}
 	if m.mcpResolver != nil && execution.WorkspaceID != "" {
-		result, err := m.resolveEffectiveMCPResolution(ctx, mcpconfig.ResolutionContext{WorkspaceID: execution.WorkspaceID, RepositoryIDs: execution.RepositoryIDs, ProfileID: execution.AgentProfileID, TaskID: execution.TaskID, SessionID: execution.SessionID}, execution.AgentProfileID, execution.MetadataSnapshot(), agentConfig, execution.RuntimeName)
+		result, err := m.resolveEffectiveMCPResolution(ctx, mcpconfig.ResolutionContext{WorkspaceID: execution.WorkspaceID, RepositoryIDs: execution.RepositoryIDs, ProfileID: execution.AgentProfileID, TaskID: execution.TaskID, SessionID: execution.SessionID, AutomationRunID: getMetadataString(execution.MetadataSnapshot(), "automation_run_id")}, execution.AgentProfileID, execution.MetadataSnapshot(), agentConfig, execution.RuntimeName)
 		if err != nil {
 			return nil, err
 		}

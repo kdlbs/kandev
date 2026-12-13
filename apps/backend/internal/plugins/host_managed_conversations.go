@@ -12,6 +12,7 @@ import (
 
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
 	"github.com/kandev/kandev/internal/plugins/state"
+	taskservice "github.com/kandev/kandev/internal/task/service"
 	"github.com/kdlbs/kandev/pluginsdk"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -22,6 +23,7 @@ const (
 	managedConversationOutcomeAlreadyApplied        = "already_applied"
 	managedConversationOutcomeCreated               = "created"
 	managedConversationOutcomeConfigurationRequired = "configuration_required"
+	managedAgentUnsupportedReason                   = "agent_unsupported_for_managed_conversation"
 )
 
 type pluginHostManagedConversationManager struct{ host *pluginHost }
@@ -172,7 +174,7 @@ func (m *pluginHostManagedConversationManager) Ensure(ctx context.Context, input
 		if resultStatus == pluginsdk.CommandUnavailable {
 			return &pluginsdk.CommandResult{Status: resultStatus, Reason: "managed_conversation_unavailable"}, descriptor, nil
 		}
-		return m.finish(ctx, admission, resultStatus, string(resultStatus), descriptor)
+		return m.finish(ctx, admission, resultStatus, managedConversationErrorReason(err, resultStatus), descriptor)
 	}
 	resultStatus := pluginsdk.CommandNoChange
 	switch {
@@ -302,7 +304,7 @@ func (m *pluginHostManagedConversationManager) SetPaused(ctx context.Context, in
 		if resultStatus == pluginsdk.CommandUnavailable {
 			return &pluginsdk.CommandResult{Status: resultStatus, Reason: "managed_conversation_unavailable"}, descriptor, nil
 		}
-		return m.finish(ctx, admission, resultStatus, string(resultStatus), descriptor)
+		return m.finish(ctx, admission, resultStatus, managedConversationErrorReason(err, resultStatus), descriptor)
 	}
 	result := pluginsdk.CommandApplied
 	if descriptor.Revision == input.ExpectedRevision {
@@ -400,6 +402,9 @@ func managedConversationDigest(value any) (string, error) {
 }
 
 func managedConversationErrorStatus(err error) pluginsdk.CommandStatus {
+	if errors.Is(err, taskservice.ErrManagedAgentUnsupported) {
+		return pluginsdk.CommandUnsupported
+	}
 	switch status.Code(err) {
 	case codes.Aborted, codes.AlreadyExists, codes.FailedPrecondition:
 		return pluginsdk.CommandConflict
@@ -414,6 +419,13 @@ func managedConversationErrorStatus(err error) pluginsdk.CommandStatus {
 	default:
 		return pluginsdk.CommandUnavailable
 	}
+}
+
+func managedConversationErrorReason(err error, command pluginsdk.CommandStatus) string {
+	if errors.Is(err, taskservice.ErrManagedAgentUnsupported) {
+		return managedAgentUnsupportedReason
+	}
+	return string(command)
 }
 
 func managedCommandGRPCCode(command pluginsdk.CommandStatus) codes.Code {

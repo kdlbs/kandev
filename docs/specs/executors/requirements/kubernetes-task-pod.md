@@ -79,11 +79,41 @@ It implements the user's explicit one-pod-per-task expectation.
   than duplicating it. A cache location set in the executor profile
   environment shall take precedence. Session configuration and credential files shall keep their
   current location, so CLI login, credential refresh, and resume are unchanged.
+- **AC-EXECUTORS-KUBERNETES-TASK-POD-001.12:** Newly created `managed_pvc` task
+  environments shall use the `split-v1` storage layout on their single managed
+  claim, mounting `subPath: workspace` at `/workspace` (for both the main
+  container and any companion workspace grant) and `subPath: state` at
+  `/var/lib/kandev` (for the main container only). Pod template validation and
+  admission shall reserve `/var/lib/kandev` and enforce exact `subPath` mounts.
+  Pre-existing managed claims without `split-v1`, `existing_claim`, and
+  `empty_dir` environments shall preserve their existing root `/workspace` mount
+  without `/var/lib/kandev`.
+- **AC-EXECUTORS-KUBERNETES-TASK-POD-001.13:** When a task environment uses the
+  `split-v1` layout, `agentctl` shall store durable delivery journals under
+  `/var/lib/kandev/agentctl-journals/<ownerID>/delivery.bbolt` rather than
+  inside `/workspace/.kandev/agentctl-journals/`.
+- **AC-EXECUTORS-KUBERNETES-TASK-POD-001.14:** When a retained task Pod restarts
+  without losing its managed workspace claim, session resume shall use a changed
+  main-container restart count or a new worker's auth-wait marker as restart
+  evidence. It shall restore a missing control credential and, when Kandev owns
+  agent authentication, the session home before the worker starts. Executor-owned
+  authentication shall keep the workload's own home. The worker shall wait for
+  the credential rather than crash-loop while recovery is in progress. Recovery
+  shall preserve an intact auth file and the recorded Pod, container, workspace,
+  and agent state. If the credential cannot be reconstructed, attachment shall
+  fail with a recoverable error and shall not present a fresh workspace or
+  silently replace the Pod. A worker created before the wait marker was added
+  cannot prove an in-place restart when Kubernetes reports the same restart
+  count before and after the reboot; that worker must be replaced to gain this
+  recovery case. Warm-pool validation may accept the previous bootstrap command
+  for compatibility, but templates shall use the current command for new Pods
+  to publish the marker.
 
 ## Implementation plans
 
 - [Managed Git handoff repair](../../../plans/kubernetes-managed-git-handoff/plan.md).
 - [Disk-backed session caches](../../../plans/kubernetes-session-cache-storage/plan.md).
+- [Long-term remote auth and durable state](../../../plans/long-term-remote-auth/plan.md).
 
 ## Related contracts
 

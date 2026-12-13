@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { IconPlus } from "@tabler/icons-react";
 import { PortForwardingManager } from "./port-forward-dialog";
 import { TaskTopBar } from "@/components/task/task-top-bar";
 import { ForkReviewTaskStart } from "@/components/task/fork-review-task-start";
@@ -58,8 +59,14 @@ import {
   type TaskNavigationReadRecovery,
 } from "@/components/task/task-navigation-read-feedback";
 import { TaskPageEntryFeedback } from "@/components/task/task-page-entry-feedback";
-
 import { useAutomaticRecoveryChatOwner } from "@/hooks/domains/session/use-automatic-recovery-chat-owner";
+import { useWorkspaceScope } from "@/components/workspace-scope-provider";
+import { useInOffice } from "@/hooks/use-in-office";
+import { useRegisterCommands } from "@/hooks/use-register-commands";
+import { IMPROVE_KANDEV_WORKSPACE_NAME } from "@/components/improve-kandev-dialog-model";
+import { searchKeywords } from "@/lib/commands/search-keywords";
+import type { CommandItem } from "@/lib/commands/types";
+import { requestNewTaskCreation } from "@/lib/desktop/new-task-request";
 
 const PAGE_LEVEL_MOBILE_FEEDBACK_STYLE = {
   paddingTop: "calc(3.5rem + 1px + env(safe-area-inset-top, 0px))",
@@ -193,6 +200,30 @@ function TaskPageCommandSurfaces({
   isPassthrough: boolean;
   isArchived: boolean;
 }) {
+  const { t } = useTranslation();
+  const { workspace } = useWorkspaceScope();
+  const inOffice = useInOffice();
+  const canCreateTask =
+    !!workspace && !inOffice && workspace.name !== IMPROVE_KANDEV_WORKSPACE_NAME;
+  const commands = useMemo<CommandItem[]>(
+    () =>
+      canCreateTask
+        ? [
+            {
+              id: "task-create",
+              label: t("common:commandCreateNewTask"),
+              group: t("common:commandGroupTasks"),
+              icon: <IconPlus className="size-3.5" />,
+              keywords: searchKeywords(t, "common:commandCreateNewTaskKeywords"),
+              action: requestNewTaskCreation,
+              priority: 0,
+            },
+          ]
+        : [],
+    [canCreateTask, t],
+  );
+  useRegisterCommands(commands);
+
   return (
     <>
       <SessionCommands

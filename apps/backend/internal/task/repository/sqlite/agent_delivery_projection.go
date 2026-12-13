@@ -212,7 +212,7 @@ func (r *Repository) projectCanonicalDeliveryBatchTx(
 			return fmt.Errorf("decode canonical agent event: %w", err)
 		}
 		initializeBoundary()
-		if agentEvent.Type == streams.EventTypeToolCall && agentEvent.ParentToolCallID == "" {
+		if canonicalDeliverySegmentBoundary(agentEvent) {
 			if err := flushGroup(); err != nil {
 				return err
 			}
@@ -251,6 +251,17 @@ type canonicalDeliveryBatchEntry struct {
 	agentEvent                     streams.AgentEvent
 	effect                         *models.AgentDeliveryEffect
 	messageSegmentBoundarySequence int64
+}
+
+// canonicalDeliverySegmentBoundary reports whether streamed text after this
+// event must start a new row: a top-level tool call, or an agent-posted
+// message, which keeps its own ID and must not have later text join the row
+// above it.
+func canonicalDeliverySegmentBoundary(event streams.AgentEvent) bool {
+	if event.Type == streams.EventTypeToolCall && event.ParentToolCallID == "" {
+		return true
+	}
+	return streams.PostedMessageMetadata(event.Data) != nil
 }
 
 func compatibleCanonicalDeliveryEvents(previous, next streams.AgentEvent) bool {
@@ -518,6 +529,11 @@ func (r *Repository) persistCanonicalAgentMessageTx(
 	if noticeType != "" && agentEvent.TurnID != "" {
 		messageMetadata[streams.AgentEventDataCopilotInterruptionNotice] = noticeType
 		messageMetadata["variant"] = streams.EventTypeCopilotInterruptionNotice
+	}
+	if messageType == string(models.MessageTypeMessage) {
+		for key, value := range streams.PostedMessageMetadata(agentEvent.Data) {
+			messageMetadata[key] = value
+		}
 	}
 	if messageType == string(models.MessageTypeThinking) {
 		messageMetadata["thinking"] = content

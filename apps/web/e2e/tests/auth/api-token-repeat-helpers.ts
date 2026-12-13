@@ -32,7 +32,8 @@ export async function repeatTokenCreation(page: Page, touch: boolean) {
   else await finish.click();
   await activate("api-tokens-create");
   await page.getByTestId("api-tokens-name").fill("discard outside");
-  await page.locator('[data-slot="dialog-overlay"]').click({ position: { x: 2, y: 2 } });
+  const overlay = touch ? '[data-slot="drawer-overlay"]' : '[data-slot="dialog-overlay"]';
+  await page.locator(overlay).click({ position: { x: 2, y: 2 } });
   await expect(page.getByRole("dialog")).toBeHidden();
   await activate("api-tokens-create");
   await expect(page.getByTestId("api-tokens-name")).toHaveValue("");

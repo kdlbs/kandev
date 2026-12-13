@@ -32,7 +32,7 @@ KANDEV_FEATURES_MULTI_TENANCY=true
 On the first boot with the flag on, Kandev migrates itself:
 
 - A single **default organization** is created.
-- Every existing user, workspace and secret is put into it.
+- Existing users and workspaces are put into it. Centrally owned Org secrets receive the default organization idempotently; personal and Shared secret ownership keeps its existing rules.
 - The first admin is granted the **instance operator** tier, so the instance is never left with organizations and nobody able to manage them.
 - Any workspace membership that would straddle two organizations is dropped.
 
@@ -109,14 +109,10 @@ These are real and worth knowing before you put two untrusting groups on one ser
 
 - **Do not use one instance as a hard boundary between untrusted tenants yet.** The org-admin Users API currently lists accounts across organizations and accepts cross-org role or status changes. Install-wide backup, database, storage, and runtime-feature mutations also use the org-admin settings scope rather than the instance-operator tier, so an org admin can affect other tenants or download a backup containing their data.
 - **Ordinary WebSocket notification fan-out is not fail-closed.** Workspace-aware delivery normally narrows recipients by reach, but its regular path falls back to global delivery if reach and owner resolution both fail. Selected sensitive notifications use a fail-closed path; the general notification stream does not yet provide a hard tenant boundary. See [WebSocket API](websocket-api.md#emitted-notifications-and-recipients).
-- **Secrets are scoped per organization, but not encrypted per organization.**
-  Reads are org-scoped, so one organization cannot fetch another's secret
-  through the API. At rest, every secret on the instance is sealed under a
-  single master key in the data directory next to the database, so anyone who
-  can read that directory can decrypt every organization's secrets.
-  Per-organization encryption keys are designed but not yet implemented.
+- **Org-owned secrets use exact tenant identity; personal and Shared secrets keep their existing scopes.** Enabling Organizations assigns existing centrally owned Org rows to the default organization. Disabling it does not reclassify tenant-owned rows as unscoped. No per-organization encryption keys are implemented: the instance master key still protects all stored values. See [Org secrets](team-access.md#org-secrets).
+- **Org-secret upgrades are additive, not downgrade compatible.** Back up the database and matching `master.key` before upgrading. An older binary may not understand the new ownership or task-exposure restrictions; restore a matching pre-upgrade backup to downgrade. Portable references carry no values or workspace eligibility policy. Review and repair them against target-side access before enabling imported automation.
 - **Filesystem and agent credentials are shared.** Worktrees and clones live under one `~/.kandev` tree owned by the OS user running Kandev, and agent CLI logins (`gh auth`, `claude login`, provider API keys) authenticate as that OS user. Organizations are an **application-layer** boundary over Kandev's data: they are not a sandbox. Two organizations that must not share agent credentials need separate Kandev instances or separate OS users today.
-- **Executors and agent profiles are still instance-wide.** They are shared configuration, and a shared agent profile means a shared provider credential.
+- **Executors and agent profiles are still instance-wide.** They are shared configuration, and sharing a profile does not grant access to its personal or Org credentials. Credentials are checked separately at use.
 - **No per-organization billing, quotas or usage metering.** Suspension is the only lever.
 - **No per-organization export or backup.** Backups are instance-wide and contain every organization.
 - **No supported cross-organization collaboration**, by design: no shared workspaces, no moving a user or workspace between organizations, and no cross-organization search.

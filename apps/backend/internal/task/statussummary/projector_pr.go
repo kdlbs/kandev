@@ -18,30 +18,46 @@ func applyPullRequestInputs(state *projectionState, inputs []PullRequestInput) {
 		if key == "" {
 			key = fmt.Sprintf("index:%d", index)
 		}
+		checksState, checkDisplayState, checkDisplayAuthoritative := effectiveChecksStates(
+			input.ChecksState, input.CheckDisplayState, input.CheckDisplayHeadSHA, input.HeadSHA, input.CheckDisplayObserved,
+		)
 		state.prs[key] = pullRequestObservation{
-			state:                    input.State,
-			owner:                    input.Owner,
-			repo:                     input.Repo,
-			number:                   maxInt(input.Number, 0),
-			url:                      input.URL,
-			reviewState:              input.ReviewState,
-			checksState:              input.ChecksState,
-			mergeableState:           input.MergeableState,
-			hasMergeConflicts:        input.HasMergeConflicts,
-			mergeQueueState:          input.MergeQueueState,
-			unresolvedReviewCount:    maxInt(input.UnresolvedReviewCount, 0),
-			pendingReviewCount:       maxInt(input.PendingReviewCount, 0),
-			requiredReviews:          maxInt(input.RequiredReviews, 0),
-			checksTotal:              maxInt(input.ChecksTotal, 0),
-			checksPassing:            maxInt(input.ChecksPassing, 0),
-			autoFixEnabled:           input.AutoFixEnabled,
-			autoMergeEnabled:         input.AutoMergeEnabled,
-			headSHA:                  boundedWorkflowValue(input.HeadSHA),
-			workflowAttentionState:   boundedWorkflowValue(input.WorkflowAttentionState),
-			workflowAttentionHeadSHA: boundedWorkflowValue(input.WorkflowAttentionHeadSHA),
-			workflowAttentionStale:   input.WorkflowAttentionStale,
+			state:                     input.State,
+			owner:                     input.Owner,
+			repo:                      input.Repo,
+			number:                    maxInt(input.Number, 0),
+			url:                       input.URL,
+			reviewState:               input.ReviewState,
+			checksState:               checksState,
+			checkDisplayState:         checkDisplayState,
+			checkDisplayAuthoritative: checkDisplayAuthoritative,
+			checkDisplayActive:        input.CheckDisplayActive,
+			mergeableState:            input.MergeableState,
+			hasMergeConflicts:         input.HasMergeConflicts,
+			mergeQueueState:           input.MergeQueueState,
+			unresolvedReviewCount:     maxInt(input.UnresolvedReviewCount, 0),
+			pendingReviewCount:        maxInt(input.PendingReviewCount, 0),
+			requiredReviews:           maxInt(input.RequiredReviews, 0),
+			checksTotal:               maxInt(input.ChecksTotal, 0),
+			checksPassing:             maxInt(input.ChecksPassing, 0),
+			autoFixEnabled:            input.AutoFixEnabled,
+			autoMergeEnabled:          input.AutoMergeEnabled,
+			headSHA:                   boundedWorkflowValue(input.HeadSHA),
+			workflowAttentionState:    boundedWorkflowValue(input.WorkflowAttentionState),
+			workflowAttentionHeadSHA:  boundedWorkflowValue(input.WorkflowAttentionHeadSHA),
+			workflowAttentionStale:    input.WorkflowAttentionStale,
 		}
 	}
+}
+
+// effectiveChecksStates keeps provider check state for readiness and returns
+// the current-head display state for the CI indication. A known display state
+// outranks aggregate counts from an older observation.
+func effectiveChecksStates(state, display, displayHead, head string, displayObserved bool) (string, string, bool) {
+	if !displayObserved || displayHead == "" || head == "" || displayHead != head {
+		return state, "", false
+	}
+	return state, strings.ToLower(strings.TrimSpace(display)), true
 }
 
 func derivePullRequestSummary(state *projectionState) *PullRequestSummary {
@@ -142,6 +158,7 @@ func (c ciSelection) apply(summary *PullRequestSummary) {
 		return
 	}
 	summary.CIState = c.state
+	summary.CIHasActiveChecks = c.state == prCIStateFailed && c.observation.hasMixedCI()
 	summary.CIPRNumber = c.observation.number
 	summary.CIRepository = pullRequestRepositoryIdentity(*c.observation)
 	summary.CIStale = c.observation.workflowAttentionStale
@@ -170,16 +187,20 @@ func pullRequestCIState(pr pullRequestObservation) string {
 	if !strings.EqualFold(strings.TrimSpace(pr.state), prStateOpen) {
 		return prCIStateNone
 	}
-	if strings.EqualFold(strings.TrimSpace(pr.checksState), prStateFailure) {
+	checksState := pr.checksState
+	if pr.checkDisplayAuthoritative {
+		checksState = pr.checkDisplayState
+	}
+	if strings.EqualFold(strings.TrimSpace(checksState), prStateFailure) {
 		return prCIStateFailed
 	}
 	if workflowApprovalRequired(pr) {
 		return prCIStateApprovalRequired
 	}
-	if workflowActionRequired(pr) || strings.EqualFold(strings.TrimSpace(pr.checksState), prStateUnstable) {
+	if workflowActionRequired(pr) || strings.EqualFold(strings.TrimSpace(checksState), prStateUnstable) {
 		return prCIStateAttention
 	}
-	if strings.EqualFold(strings.TrimSpace(pr.checksState), prStatePending) {
+	if strings.EqualFold(strings.TrimSpace(checksState), prStatePending) {
 		return prCIStateInProgress
 	}
 	return prCIStateNone
@@ -207,6 +228,10 @@ func pullRequestCIStateRank(state string) int {
 	}
 }
 
+func (pr pullRequestObservation) hasMixedCI() bool {
+	return pr.checkDisplayAuthoritative && pr.checkDisplayState == prStateFailure && pr.checkDisplayActive
+}
+
 func betterCIRepresentative(
 	candidate pullRequestObservation,
 	candidateState string,
@@ -220,6 +245,9 @@ func betterCIRepresentative(
 	currentRank := pullRequestCIStateRank(currentState)
 	if candidateRank != currentRank {
 		return candidateRank > currentRank
+	}
+	if candidateState == prCIStateFailed && candidate.hasMixedCI() != current.hasMixedCI() {
+		return candidate.hasMixedCI()
 	}
 	if candidate.workflowAttentionStale != current.workflowAttentionStale {
 		return current.workflowAttentionStale
@@ -256,8 +284,10 @@ func pullRequestNeedsAttention(pr pullRequestObservation) bool {
 	if pr.requiredReviews > 0 && pr.pendingReviewCount > 0 {
 		return true
 	}
-	return strings.EqualFold(pr.checksState, prStatePending) ||
-		(pr.checksTotal > 0 && pr.checksPassing < pr.checksTotal)
+	if strings.EqualFold(pr.checksState, prStatePending) {
+		return true
+	}
+	return pr.checksTotal > 0 && pr.checksPassing < pr.checksTotal
 }
 
 func betterPRRepresentative(candidate, current pullRequestObservation) bool {

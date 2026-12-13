@@ -8,8 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
-
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
 	agentsettingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
@@ -369,6 +367,10 @@ type DefaultUtilitySettings struct {
 // When sessionless is true, missing template variables are substituted with
 // empty strings instead of being left as {{Var}}.
 func (s *Service) PreparePromptRequest(ctx context.Context, utilityID string, tmplCtx *template.Context, defaults *DefaultUtilitySettings, sessionless bool) (*PromptRequest, error) {
+	return s.preparePromptRequest(ctx, utilityID, tmplCtx, defaults, sessionless, nil)
+}
+
+func (s *Service) preparePromptRequest(ctx context.Context, utilityID string, tmplCtx *template.Context, defaults *DefaultUtilitySettings, sessionless bool, callSessionID *string) (*PromptRequest, error) {
 	agent, err := s.repo.GetAgentByID(ctx, utilityID)
 	if err != nil {
 		return nil, ErrAgentNotFound
@@ -386,74 +388,15 @@ func (s *Service) PreparePromptRequest(ctx context.Context, utilityID string, tm
 	}
 
 	if s.profileResolver != nil {
-		var profileID string
-		switch {
-		case models.UsesDefaultProfile(agent):
-			if defaults != nil {
-				profileID = defaults.ProfileID
-			}
-		case agent.ProfileBindingState == models.ProfileBindingUnconfigured:
-			return nil, ErrProfileUnconfigured
-		case agent.ProfileBindingState == models.ProfileBindingInherit:
-			// inherit with a non-empty profile ID is an inconsistent state that
-			// UpdateAgent prevents; fail closed rather than silently resolving it.
-			return nil, ErrProfileRequired
-		default:
-			profileID = agent.AgentProfileID
-		}
-		if profileID == "" {
-			return nil, ErrProfileRequired
+		profileID, err := utilityProfileID(agent, defaults)
+		if err != nil {
+			return nil, err
 		}
 		profile, err := s.profileResolver.Resolve(ctx, profileID)
 		if err != nil {
 			return nil, err
 		}
-		logicalProfileID := profile.ID
-		executionProfileID := logicalProfileID
-		routeSessionID := ""
-		routeGeneration := int64(0)
-		if s.executionResolver != nil {
-			var resolved *agentsettingsmodels.AgentProfile
-			var concreteID string
-			var resolveErr error
-			if detailsResolver, ok := s.executionResolver.(ExecutionDetailsResolver); ok {
-				routeSessionID = "utility:" + uuid.NewString()
-				details, detailsErr := detailsResolver.ResolveExecutionDetails(ctx, routeSessionID, profileID)
-				if detailsErr != nil {
-					return nil, detailsErr
-				}
-				resolved = details.Profile
-				concreteID = details.ExecutionProfileID
-				if details.RouteSessionID != "" {
-					routeSessionID = details.RouteSessionID
-				}
-				routeGeneration = details.Generation
-			} else if sessionResolver, ok := s.executionResolver.(SessionExecutionProfileResolver); ok {
-				routeSessionID = "utility:" + uuid.NewString()
-				resolved, concreteID, resolveErr = sessionResolver.ResolveExecutionForSession(ctx, routeSessionID, profileID)
-			} else {
-				resolved, concreteID, resolveErr = s.executionResolver.ResolveExecution(ctx, profileID)
-			}
-			if resolveErr != nil {
-				return nil, resolveErr
-			}
-			if resolved != nil {
-				profile = resolved
-			}
-			if concreteID != "" {
-				executionProfileID = concreteID
-			}
-		}
-		return &PromptRequest{
-			UtilityID:          utilityID,
-			ResolvedPrompt:     resolvedPrompt,
-			AgentCLI:           profile.AgentID,
-			Model:              profile.Model,
-			AgentProfileID:     logicalProfileID,
-			ExecutionProfileID: executionProfileID,
-			RouteSessionID:     routeSessionID,
-			RouteGeneration:    routeGeneration,
-		}, nil
+		return s.prepareProfilePrompt(ctx, utilityID, resolvedPrompt, profile, callSessionID)
 	}
 
 	// Use agent-specific values when fully configured. If the model is empty,
@@ -478,8 +421,33 @@ func (s *Service) PreparePromptRequest(ctx context.Context, utilityID string, tm
 	}, nil
 }
 
+// utilityProfileID returns the profile a utility agent runs with, or the
+// binding error that prevents it.
+func utilityProfileID(agent *models.UtilityAgent, defaults *DefaultUtilitySettings) (string, error) {
+	var profileID string
+	switch {
+	case models.UsesDefaultProfile(agent):
+		if defaults != nil {
+			profileID = defaults.ProfileID
+		}
+	case agent.ProfileBindingState == models.ProfileBindingUnconfigured:
+		return "", ErrProfileUnconfigured
+	case agent.ProfileBindingState == models.ProfileBindingInherit:
+		// inherit with a non-empty profile ID is an inconsistent state that
+		// UpdateAgent prevents; fail closed rather than silently resolving it.
+		return "", ErrProfileRequired
+	default:
+		profileID = agent.AgentProfileID
+	}
+	if profileID == "" {
+		return "", ErrProfileRequired
+	}
+	return profileID, nil
+}
+
 // PromptRequest contains the prepared request for executing a utility prompt.
 type PromptRequest struct {
+	CallID             string
 	UtilityID          string
 	ResolvedPrompt     string
 	AgentCLI           string // The inference agent ID (e.g., "claude-acp", "amp")

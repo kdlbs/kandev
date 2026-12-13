@@ -123,12 +123,16 @@ type managedConversationServiceFake struct {
 	mu                    sync.Mutex
 	conversations         map[string]pluginsdk.ManagedAgentConversationDescriptor
 	failDeleteAfterCommit bool
+	ensureErr             error
 	invalidations         []string
 }
 
 func (f *managedConversationServiceFake) EnsureManaged(_ context.Context, _ string, installationID string, spec pluginsdk.ManagedAgentConversationSpec, _, _ string) (pluginsdk.ManagedAgentConversationDescriptor, string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.ensureErr != nil {
+		return pluginsdk.ManagedAgentConversationDescriptor{}, "", f.ensureErr
+	}
 	key := managedConversationHostKey(installationID, spec.WorkspaceID, spec.InstanceKey)
 	current, exists := f.conversations[key]
 	if !exists {

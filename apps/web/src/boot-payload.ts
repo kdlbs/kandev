@@ -316,6 +316,7 @@ export async function loadBootPayload(
     const path = `${win.location?.pathname || "/"}${win.location?.search || ""}`;
     const url = new URL(`${getBackendConfig().apiBaseUrl}/api/v1/app-state`);
     url.searchParams.set("path", path);
+    url.searchParams.set("view", "summary");
     const response = await fetcher(url.toString(), { cache: "no-store", credentials: "include" });
     if (!response.ok) return { initialState: {} };
     const payload = await response.json();

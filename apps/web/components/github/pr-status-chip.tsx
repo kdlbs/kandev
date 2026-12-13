@@ -13,11 +13,11 @@ import {
   IconShield,
 } from "@tabler/icons-react";
 import { Drawer, DrawerTrigger } from "@kandev/ui/drawer";
-import { Popover, PopoverAnchor, PopoverContent } from "@kandev/ui/popover";
+import { Popover, PopoverAnchor } from "@kandev/ui/popover";
 import { useTaskPR } from "@/hooks/domains/github/use-task-pr";
 import { useHoverPopover } from "@/hooks/domains/github/use-hover-popover";
 import { usePRFeedbackBackgroundSync } from "@/hooks/domains/github/use-pr-ci-popover";
-import { PR_CI_DESKTOP_POPOVER_CLASS, PRCIPopover } from "@/components/github/pr-ci-popover";
+import { PRCIDesktopPopoverContent, PRCIPopover } from "@/components/github/pr-ci-popover";
 import { useTaskCIAutomationOptions } from "@/hooks/domains/github/use-task-ci-options";
 import { MultiPRCIPopover } from "@/components/github/multi-pr-ci-popover";
 import { useTaskWorkspaceId } from "@/components/task/task-workspace-context";
@@ -33,8 +33,9 @@ import {
   hasAnyPRMergeConflict,
 } from "@/components/github/pr-task-icon";
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
-import { PRStatusGlyph } from "@/components/github/pr-status-glyph";
-import { aggregatePRCIState } from "@/components/github/pr-ci-state";
+import { PRCIMixedMark, PRStatusGlyph } from "@/components/github/pr-status-glyph";
+import { PRComposerEntryChip, useTaskPREntryStatus } from "@/components/github/pr-entry-status";
+import { aggregatePRCIState, getDisplayChecksState } from "@/components/github/pr-ci-state";
 import {
   ChangeRequestStatusChip,
   ChangeRequestStatusChipHoverArea,
@@ -90,7 +91,9 @@ function chipStatus(pr: TaskPR): ChipStatus {
   // membership is the authoritative non-terminal state, so stale failure,
   // draft, or mergeability fields cannot override the queue indicator.
   if (isPRQueued(pr)) return "queued";
-  if (pr.review_state === "changes_requested" || pr.checks_state === "failure") return "failed";
+  if (pr.review_state === "changes_requested" || getDisplayChecksState(pr) === "failure") {
+    return "failed";
+  }
   if (isPRDraft(pr)) return "draft";
   // Merge conflicts / behind-base block the merge even when CI is green — the
   // chip must never read as a passed check in that case. Mirrors
@@ -179,7 +182,8 @@ function useChipPopoverInteractions() {
  */
 export function PRStatusChip({ taskId }: { taskId: string | null }) {
   const workspaceId = useTaskWorkspaceId(taskId);
-  const { prs, refresh, unlink } = useTaskPR(taskId);
+  const { prs, refresh, unlink, loaded } = useTaskPR(taskId);
+  const entryStatus = useTaskPREntryStatus(taskId, prs, loaded);
   const { options: automationOptions } = useTaskCIAutomationOptions(taskId);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [restoreFocusAfterCollapse, setRestoreFocusAfterCollapse] = useState(false);
@@ -204,7 +208,10 @@ export function PRStatusChip({ taskId }: { taskId: string | null }) {
   // single PR that's just the PR itself); the remaining PRs in a multi-PR
   // task warm when the popover opens.
   usePRFeedbackBackgroundSync(workspaceId, pickDefaultPR(openPRs));
-  if (allPRs.length === 0 || (allPRs.length === 1 && openPRs.length === 0)) return null;
+  if (allPRs.length === 0) {
+    return entryStatus?.showComposerChip ? <PRComposerEntryChip status={entryStatus} /> : null;
+  }
+  if (allPRs.length === 1 && openPRs.length === 0) return null;
   const removePR = async (pr: TaskPR) => {
     const collapsesToSinglePR = allPRs.length === 2;
     if (collapsesToSinglePR) setRestoreFocusAfterCollapse(true);
@@ -245,6 +252,11 @@ type ChipButtonAttrs = {
   "aria-label": string;
 };
 
+function appendMixedCIStatus(label: string, prs: TaskPR[], t: TFunction): string {
+  if (aggregatePRCIState(prs).state !== "failed_in_progress") return label;
+  return `${label}, ${t("github:checksFailedWhileRunning")}`;
+}
+
 function chipButtonAttrs(
   pr: TaskPR,
   status: ChipStatus,
@@ -257,10 +269,14 @@ function chipButtonAttrs(
     "data-pr-state": pr.state,
     "data-status": status,
     "data-pr-ready-to-merge": isPRReadyToMerge(pr) ? "true" : "false",
-    "aria-label": t("github:pullRequestCiStatusAria", {
-      number: pr.pr_number,
-      automation: automationAriaSuffix(automation, t),
-    }),
+    "aria-label": appendMixedCIStatus(
+      t("github:pullRequestCiStatusAria", {
+        number: pr.pr_number,
+        automation: automationAriaSuffix(automation, t),
+      }),
+      [pr],
+      t,
+    ),
   };
 }
 
@@ -287,11 +303,12 @@ function PRStatusChipHoverCard({ pr, automation, refreshTaskPR, triggerRef }: Si
           </ChangeRequestStatusChip>
         </PopoverAnchor>
       </ChangeRequestStatusChipHoverArea>
-      <PopoverContent
+      <PRCIDesktopPopoverContent
+        open={open}
         side="top"
         align="start"
         sideOffset={8}
-        className={`w-80 p-2.5 ${PR_CI_DESKTOP_POPOVER_CLASS}`}
+        className="w-80 p-2.5"
         onMouseEnter={onContentEnter}
         onMouseMove={onContentEnter}
         onMouseLeave={onContentLeave}
@@ -301,7 +318,7 @@ function PRStatusChipHoverCard({ pr, automation, refreshTaskPR, triggerRef }: Si
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
         <PRCIPopover pr={pr} enabled={open} refreshTaskPR={refreshTaskPR} />
-      </PopoverContent>
+      </PRCIDesktopPopoverContent>
     </Popover>
   );
 }
@@ -329,10 +346,14 @@ function multiChipButtonAttrs(
     "data-testid": "pr-status-chip",
     "data-pr-count": prs.length,
     "data-status": status,
-    "aria-label": t("github:pullRequestCountCiStatusAria", {
-      count: prs.length,
-      automation: automationAriaSuffix(automation, t),
-    }),
+    "aria-label": appendMixedCIStatus(
+      t("github:pullRequestCountCiStatusAria", {
+        count: prs.length,
+        automation: automationAriaSuffix(automation, t),
+      }),
+      prs,
+      t,
+    ),
   };
 }
 
@@ -377,11 +398,12 @@ function PRStatusChipMultiHoverCard({
           </ChangeRequestStatusChip>
         </PopoverAnchor>
       </ChangeRequestStatusChipHoverArea>
-      <PopoverContent
+      <PRCIDesktopPopoverContent
+        open={open}
         side="top"
         align="start"
         sideOffset={8}
-        className={`w-96 p-2.5 ${PR_CI_DESKTOP_POPOVER_CLASS}`}
+        className="w-96 p-2.5"
         onMouseEnter={onContentEnter}
         onMouseMove={onContentEnter}
         onMouseLeave={onContentLeave}
@@ -396,7 +418,7 @@ function PRStatusChipMultiHoverCard({
           refreshTaskPR={refreshTaskPR}
           onRemovePR={onRemovePR}
         />
-      </PopoverContent>
+      </PRCIDesktopPopoverContent>
     </Popover>
   );
 }
@@ -489,6 +511,7 @@ function ChipStatusGlyph({ status, prs }: { status: ChipStatus; prs: TaskPR[] })
     case "passed":
       return <IconCircleCheckFilled className="h-3.5 w-3.5 text-green-500" aria-hidden="true" />;
     case "failed":
+      if (aggregatePRCIState(prs).state === "failed_in_progress") return <PRCIMixedMark composer />;
       return <IconCircleXFilled className="h-3.5 w-3.5 text-red-500" aria-hidden="true" />;
     case "conflict":
       return <IconAlertTriangleFilled className="h-3.5 w-3.5 text-red-500" aria-hidden="true" />;
@@ -517,7 +540,7 @@ function ChipStatusGlyph({ status, prs }: { status: ChipStatus; prs: TaskPR[] })
       // animate-spin (1s) feels frantic for a long-running task.
       return (
         <IconLoader2
-          className="h-3.5 w-3.5 text-yellow-500 animate-spin [animation-duration:3s]"
+          className="h-3.5 w-3.5 text-yellow-500 motion-safe:animate-spin [animation-duration:3s]"
           aria-hidden="true"
         />
       );

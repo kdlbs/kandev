@@ -10,6 +10,8 @@ import type { AppState } from "@/lib/state/store";
 import type { TaskPR, WorkflowAttention } from "@/lib/types/github";
 
 const CHIP_TESTID = "pr-status-chip";
+const RUN_URL = "https://github.com/acme/demo/actions/runs/7";
+const ATTENTION_TESTID = "pr-workflow-attention";
 
 const responsiveMock = vi.hoisted(() => ({
   breakpoint: "desktop" as "mobile" | "tablet" | "compactDesktop" | "desktop",
@@ -108,7 +110,7 @@ describe("workflow attention desktop popover", () => {
           run_attempt: 1,
           workflow_id: 9,
           name: "Run tests",
-          url: "https://github.com/acme/demo/actions/runs/7",
+          url: RUN_URL,
           reason: "approval_required",
         },
       ]),
@@ -119,12 +121,10 @@ describe("workflow attention desktop popover", () => {
     );
 
     fireEvent.mouseEnter(screen.getByTestId(CHIP_TESTID));
-    const notice = await screen.findByTestId("pr-workflow-attention");
+    const notice = await screen.findByTestId(ATTENTION_TESTID);
     expect(notice.textContent).toContain("Awaiting maintainer approval");
     expect(notice.textContent).toContain("Run tests");
-    expect(screen.getByTestId("pr-workflow-attention-link").getAttribute("href")).toBe(
-      "https://github.com/acme/demo/actions/runs/7",
-    );
+    expect(screen.getByTestId("pr-workflow-attention-link").getAttribute("href")).toBe(RUN_URL);
     expect(screen.getByTestId("pr-workflow-attention-link").className).toContain("min-h-11");
     expect(notice.textContent).toContain("Last known status");
   });
@@ -136,8 +136,130 @@ describe("workflow attention desktop popover", () => {
     );
 
     fireEvent.mouseEnter(screen.getByTestId(CHIP_TESTID));
-    const notice = await screen.findByTestId("pr-workflow-attention");
+    const notice = await screen.findByTestId(ATTENTION_TESTID);
     expect(notice.textContent).toContain("Workflow status unavailable");
     expect(notice.textContent).not.toContain("Awaiting maintainer approval");
+  });
+});
+describe("workflow attention approval feedback", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  it("shows a fork CI approval rejection beside the held run", async () => {
+    const pr = makeAttentionPR(
+      makeAttention("approval_required", [
+        {
+          run_id: 7,
+          run_attempt: 1,
+          workflow_id: 9,
+          name: "Run tests",
+          url: RUN_URL,
+          reason: "approval_required",
+        },
+      ]),
+    );
+    renderWithStore(
+      {
+        taskPRs: { byTaskId: { "task-1": [pr] } },
+        taskCIAutomation: {
+          byTaskId: {
+            "task-1": {
+              task_id: "task-1",
+              auto_fix_enabled: false,
+              auto_merge_enabled: false,
+              auto_fix_prompt_override: null,
+              effective_auto_fix_prompt: "",
+              using_default_prompt: true,
+              updated_at: "2026-09-10T10:00:00Z",
+              pr_options: [],
+              pr_states: [
+                {
+                  task_id: "task-1",
+                  repository_id: "",
+                  pr_number: 42,
+                  last_error: null,
+                  last_error_kind: "",
+                  fork_ci_approval_run_id: 7,
+                  fork_ci_approval_run_attempt: 1,
+                  fork_ci_approval_head_sha: "head-1",
+                  fork_ci_approval_error_code: "permission",
+                },
+              ],
+            },
+          },
+          loading: {},
+          saving: {},
+          errors: {},
+        },
+      } as unknown as Partial<AppState>,
+      <PRStatusChip taskId="task-1" />,
+    );
+
+    fireEvent.mouseEnter(screen.getByTestId(CHIP_TESTID));
+    const notice = await screen.findByTestId(ATTENTION_TESTID);
+    expect(notice.textContent).toContain("The GitHub connection cannot approve Actions runs.");
+    expect(screen.getByTestId("pr-workflow-attention-link").getAttribute("href")).toBe(RUN_URL);
+  });
+});
+
+describe("workflow attention approval head changes", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  it("hides approval feedback after the held head changes", async () => {
+    const pr = makeAttentionPR(
+      makeAttention("approval_required", [
+        {
+          run_id: 7,
+          run_attempt: 1,
+          workflow_id: 9,
+          name: "Run tests",
+          url: RUN_URL,
+          reason: "approval_required",
+        },
+      ]),
+    );
+    renderWithStore(
+      {
+        taskPRs: { byTaskId: { "task-1": [pr] } },
+        taskCIAutomation: {
+          byTaskId: {
+            "task-1": {
+              task_id: "task-1",
+              auto_fix_enabled: false,
+              auto_merge_enabled: false,
+              auto_fix_prompt_override: null,
+              effective_auto_fix_prompt: "",
+              using_default_prompt: true,
+              updated_at: "2026-09-10T10:00:00Z",
+              pr_options: [],
+              pr_states: [
+                {
+                  task_id: "task-1",
+                  repository_id: "",
+                  pr_number: 42,
+                  last_error: null,
+                  last_error_kind: "",
+                  fork_ci_approval_run_id: 7,
+                  fork_ci_approval_run_attempt: 1,
+                  fork_ci_approval_head_sha: "old-head",
+                  fork_ci_approval_error_code: "permission",
+                },
+              ],
+            },
+          },
+          loading: {},
+          saving: {},
+          errors: {},
+        },
+      } as unknown as Partial<AppState>,
+      <PRStatusChip taskId="task-1" />,
+    );
+
+    fireEvent.mouseEnter(screen.getByTestId(CHIP_TESTID));
+    const notice = await screen.findByTestId(ATTENTION_TESTID);
+    expect(notice.querySelector('[data-testid="pr-fork-ci-approval-error"]')).toBeNull();
   });
 });

@@ -1,5 +1,7 @@
 "use client";
 
+import { SecretOptionsStatus } from "@/components/settings/secret-options-status";
+
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useRouter } from "@/lib/routing/client-router";
@@ -9,6 +11,7 @@ import { Separator } from "@kandev/ui/separator";
 import { IconBrandDocker } from "@tabler/icons-react";
 import { ExecutorOwnerChoice } from "@/components/settings/executor-ownership";
 import { useAppStoreApi } from "@/components/state-provider";
+import { useSecrets } from "@/hooks/domains/settings/use-secrets";
 import {
   createExecutor,
   createExecutorProfile,
@@ -16,9 +19,15 @@ import {
 } from "@/lib/api/domains/settings-api";
 import { SSHConnectionCard } from "@/components/settings/ssh-connection-card";
 import type { SSHExecutorConfig } from "@/components/settings/ssh-connection-card";
+import { RemoteCredentialsCard } from "@/components/settings/profile-edit/remote-credentials-card";
+import { buildRemoteProfileConfig } from "@/components/settings/profile-edit/build-create-profile-config";
+import {
+  remoteCredentialsCardProps,
+  useCreateRemoteCredentials,
+} from "@/components/settings/profile-edit/use-create-remote-credentials";
 import { testRemoteDockerConnection } from "@/lib/api/domains/remote-docker-api";
 import { settingsActionClassName } from "@/components/settings/settings-control";
-import { buildSSHExecutorConfig } from "./ssh-config";
+import { buildInlineSSHExecutorConfig } from "./ssh-config";
 import type { Executor } from "@/lib/types/http";
 
 const EXECUTORS_ROUTE = "/settings/executors";
@@ -33,46 +42,77 @@ const EXECUTORS_ROUTE = "/settings/executors";
  * hub, which lists profiles rather than executors.
  */
 export function RemoteDockerCreatePage() {
+  const { t } = useTranslation();
   const router = useRouter();
   const store = useAppStoreApi();
+  const {
+    items: secrets,
+    loading: secretsLoading,
+    failed: secretsFailed,
+  } = useSecrets("global", undefined, undefined, true);
+  const remote = useCreateRemoteCredentials("remote_docker");
   const [owner, setOwner] = useState("");
+  const [saving, setSaving] = useState(false);
 
   const handleSave = useCallback(
     async (cfg: SSHExecutorConfig) => {
-      const created = await createExecutor({
-        name: cfg.name,
-        ...(owner ? { owner_user_id: owner } : {}),
-        type: "remote_docker",
-        config: buildSSHExecutorConfig(cfg),
-      });
-      // The hub lists profiles, not bare executors, so an executor whose
-      // default profile failed is stored but invisible: the administrator sees
-      // only a failed save, and retrying adds a duplicate. Roll it back.
-      let profile;
+      setSaving(true);
       try {
-        profile = await createExecutorProfile(created.id, { name: cfg.name });
-      } catch (cause) {
-        await deleteExecutor(created.id).catch(() => undefined);
-        throw cause;
+        await remote.ensureGitIdentityLoaded();
+        if (remote.llmProxyValidation) {
+          throw new Error(t(`executors:llmProxyError_${remote.llmProxyValidation}`));
+        }
+        const profileConfig = buildRemoteProfileConfig({
+          authMode: remote.authMode,
+          remoteCredentials: remote.remoteCredentials,
+          configBundleIds: remote.configBundleIds,
+          agentEnvVars: remote.agentEnvVars,
+          llmProxyBindings: remote.llmProxyBindings,
+          gitIdentityMode: remote.gitIdentityMode,
+          localGitIdentity: remote.localGitIdentity,
+          gitUserName: remote.gitUserName,
+          gitUserEmail: remote.gitUserEmail,
+        });
+        const created = await createExecutor({
+          name: cfg.name,
+          ...(owner ? { owner_user_id: owner } : {}),
+          type: "remote_docker",
+          config: buildInlineSSHExecutorConfig(cfg),
+        });
+        // The hub lists profiles, not bare executors, so an executor whose
+        // default profile failed is stored but invisible: the administrator sees
+        // only a failed save, and retrying adds a duplicate. Roll it back.
+        let profile;
+        try {
+          profile = await createExecutorProfile(created.id, {
+            name: cfg.name,
+            config: profileConfig,
+          });
+        } catch (cause) {
+          await deleteExecutor(created.id).catch(() => undefined);
+          throw cause;
+        }
+        const next: Executor = {
+          id: created.id,
+          name: created.name,
+          type: "remote_docker",
+          status: "active",
+          is_system: false,
+          config: created.config,
+          ...(owner ? { owner_user_id: owner } : {}),
+          profiles: [profile],
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        };
+        const current = store.getState().executors.items;
+        const merged = current.some((e) => e.id === next.id) ? current : [...current, next];
+        store.getState().setExecutors(merged);
+        router.push(`/settings/executors/${profile.id}`);
+      } finally {
+        setSaving(false);
       }
-      const next: Executor = {
-        id: created.id,
-        name: created.name,
-        type: "remote_docker",
-        status: "active",
-        is_system: false,
-        config: created.config,
-        ...(owner ? { owner_user_id: owner } : {}),
-        profiles: [profile],
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      };
-      const current = store.getState().executors.items;
-      const merged = current.some((e) => e.id === next.id) ? current : [...current, next];
-      store.getState().setExecutors(merged);
-      router.push(`/settings/executors/${profile.id}`);
     },
-    [router, store, owner],
+    [router, store, owner, remote, t],
   );
 
   return (
@@ -80,6 +120,13 @@ export function RemoteDockerCreatePage() {
       <RemoteDockerCreateHeader />
       <RemoteDockerAuthorityNotice />
       <ExecutorOwnerChoice value={owner} onChange={setOwner} creating baseline="" />
+      <SecretOptionsStatus loading={secretsLoading} failed={secretsFailed} />
+      <fieldset disabled={saving}>
+        <RemoteCredentialsCard
+          {...remoteCredentialsCardProps("remote_docker", remote)}
+          secrets={secrets}
+        />
+      </fieldset>
       <SSHConnectionCard onSave={handleSave} testConnection={testRemoteDockerConnection} />
     </div>
   );

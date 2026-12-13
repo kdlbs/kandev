@@ -5,6 +5,7 @@ import type { Page } from "@playwright/test";
 import { waitForFiniteAnimations } from "../../helpers/animations";
 import { KanbanPage } from "../../pages/kanban-page";
 import { openTaskRepositoryPicker } from "../../helpers/task-repository-picker";
+import { uninstallFixturePlugin } from "../../helpers/plugin-fixture";
 
 // E2E coverage for provider rows in the shared task repository picker. Tests
 // cover provider selection, paste URL, mixed rows, add/remove rows, and
@@ -201,13 +202,14 @@ test.describe("Task creation from Remote tab (chip picker)", () => {
     apiClient,
     seedData,
   }) => {
+    // The empty-list spinner requires every repository source to be empty while GitHub loads.
+    await uninstallFixturePlugin(apiClient);
     await seedAccessibleRepos(apiClient);
-    let releaseRepos = () => undefined;
-    const reposGate = new Promise<void>((resolve) => {
-      releaseRepos = resolve;
-    });
-    await testPage.route("**/api/v1/github/repos?*", async (route) => {
-      await reposGate;
+    const reposGate = Promise.withResolvers<void>();
+    const reposRequestStarted = Promise.withResolvers<void>();
+    await testPage.route(/\/api\/v1\/github\/repos(?:\?.*)?$/, async (route) => {
+      reposRequestStarted.resolve();
+      await reposGate.promise;
       await route.continue();
     });
 
@@ -230,6 +232,14 @@ test.describe("Task creation from Remote tab (chip picker)", () => {
     const popover = testPage.getByTestId("workspace-source-menu");
     const input = testPage.getByTestId("task-repository-picker-input");
     await expect(testPage.getByTestId("task-repository-picker-results")).toBeVisible();
+    await reposRequestStarted.promise;
+    await expect(input).toBeVisible();
+    const refresh = testPage.getByTestId("task-repository-picker-refresh");
+    await expect(refresh).toBeDisabled();
+    const alphaOption = testPage
+      .getByTestId("task-repository-remote-option")
+      .filter({ hasText: "mock-user/alpha" });
+    await expect(alphaOption).toHaveCount(0);
     // Measure the loading state after the finite popover entrance animation.
     // Otherwise its scale transform makes the first box a few pixels smaller
     // than the loaded-state box even though the layout itself never shifts.
@@ -239,10 +249,9 @@ test.describe("Task creation from Remote tab (chip picker)", () => {
       input.boundingBox(),
     ]);
 
-    releaseRepos();
-    await expect(
-      testPage.getByTestId("task-repository-remote-option").filter({ hasText: "mock-user/alpha" }),
-    ).toBeVisible();
+    reposGate.resolve();
+    await expect(alphaOption).toBeVisible();
+    await expect(refresh).toBeEnabled();
     const [loadedPopoverBox, loadedInputBox] = await Promise.all([
       popover.boundingBox(),
       input.boundingBox(),

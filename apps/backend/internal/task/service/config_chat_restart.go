@@ -105,6 +105,7 @@ func (s *Service) validateConfigChatRestartSelection(ctx context.Context, worksp
 	if err != nil || executor == nil || executor.DeletedAt != nil || executor.Status == models.ExecutorStatusDisabled {
 		return nil, invalidConfigChatRestart("config_chat_restart_executor_unavailable")
 	}
+	ctx = models.WithExecutorWorkspace(ctx, workspaceID)
 	if s.agentProfileExecutorValidator == nil || s.agentProfileExecutorValidator.ValidateAgentProfileForExecutor(ctx, profile, executor, executorProfile) != nil {
 		return nil, invalidConfigChatRestart("config_chat_restart_incompatible")
 	}

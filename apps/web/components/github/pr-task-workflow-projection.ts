@@ -3,7 +3,11 @@ import type { PRCIState, TaskPR } from "@/lib/types/github";
 import { parseStrictRfc3339Timestamp } from "@/lib/utils/strict-timestamp";
 import type { TaskPRInfo } from "./pr-task-automation";
 import { derivePRTaskStatusSummary } from "./pr-task-status-summary";
-import { aggregatePRCIState } from "./pr-ci-state";
+import {
+  aggregatePRCIState,
+  getCheckDisplayObservation,
+  getPRCIStateAccessibleLabel,
+} from "./pr-ci-state";
 
 export type PRTaskStatusSummaryData = ReturnType<typeof derivePRTaskStatusSummary>;
 export type ProjectedPRTaskStatusSummary = Omit<PRTaskStatusSummaryData, "number"> & {
@@ -70,24 +74,6 @@ function compactPRAggregateLabel(
   }
 }
 
-function compactCIAccessibleLabel(
-  state: TaskPRInfo["ciState"],
-  t: ReturnType<typeof useTranslation>["t"],
-): string | null {
-  switch (state) {
-    case "failed":
-      return t("github:checksFailed");
-    case "approval_required":
-      return t("github:workflowAwaitingApproval");
-    case "attention":
-      return t("github:workflowNeedsAttention");
-    case "in_progress":
-      return t("github:checksRunning");
-    default:
-      return null;
-  }
-}
-
 export function getCompactPRStatusAccessibleLabels(
   prInfo: TaskPRInfo,
   t: ReturnType<typeof useTranslation>["t"],
@@ -96,7 +82,7 @@ export function getCompactPRStatusAccessibleLabels(
     compactPRLifecycleLabel(prInfo.state, t),
     compactPRAggregateLabel(prInfo.aggregateState, t),
     prInfo.workflowApprovalRequired ? t("github:workflowAwaitingApproval") : null,
-    compactCIAccessibleLabel(prInfo.ciState, t),
+    getPRCIStateAccessibleLabel(prInfo.ciState, t),
   ]
     .filter((label): label is string => label !== null)
     .filter((label, index, labels) => labels.indexOf(label) === index);
@@ -105,13 +91,16 @@ export function getCompactPRStatusAccessibleLabels(
 function compactSummaryIsNewerThanFullPRs(prs: TaskPR[], prInfo: TaskPRInfo): boolean {
   const summaryUpdatedAt = parseStrictRfc3339Timestamp(prInfo.statusSummaryUpdatedAt);
   if (summaryUpdatedAt === null) return false;
-  const fullPRFreshness = prs.map((pr) => {
+  return prs.every((pr) => {
     const syncedAt = parseStrictRfc3339Timestamp(pr.last_synced_at ?? undefined);
-    if (syncedAt === null) return null;
+    if (syncedAt === null || summaryUpdatedAt <= syncedAt) return false;
     const attentionAt = parseStrictRfc3339Timestamp(pr.workflow_attention?.observed_at);
-    return attentionAt !== null && attentionAt > syncedAt ? attentionAt : syncedAt;
+    const displayAt = parseStrictRfc3339Timestamp(getCheckDisplayObservation(pr)?.observed_at);
+    return (
+      (attentionAt === null || summaryUpdatedAt > attentionAt) &&
+      (displayAt === null || summaryUpdatedAt > displayAt)
+    );
   });
-  return fullPRFreshness.every((updatedAt) => updatedAt !== null && summaryUpdatedAt > updatedAt);
 }
 
 export function compactWorkflowApprovalIsNewerThanFullPRs(
@@ -200,6 +189,7 @@ type ProjectedSummaryRow = ProjectedPRTaskStatusSummary["rows"][number];
 const CHECK_OUTCOME_STATUSES = new Set<ProjectedSummaryRow["status"]>([
   "passed",
   "failed",
+  "failed_in_progress",
   "in_progress",
   "checks_not_successful",
   "all_skipped",
@@ -240,14 +230,17 @@ function siblingRuledOutStatuses(
     case "in_progress":
       return new Set([
         "failed",
+        "failed_in_progress",
         "checks_not_successful",
         "awaiting_approval",
         "workflow_attention",
       ]);
     case "approval_required":
-      return new Set(["failed"]);
+      return new Set(["failed", "failed_in_progress"]);
     case "attention":
-      return new Set(["failed", "awaiting_approval"]);
+      return new Set(["failed", "failed_in_progress", "awaiting_approval"]);
+    case "failed":
+      return new Set(["failed_in_progress"]);
     default:
       return new Set();
   }
@@ -257,6 +250,8 @@ function compactCIRow(prInfo: TaskPRInfo): ProjectedSummaryRow | null {
   switch (prInfo.ciState) {
     case "failed":
       return { kind: "ci", id: "ci-state", status: "failed", tone: "danger" };
+    case "failed_in_progress":
+      return { kind: "ci", id: "ci-state", status: "failed_in_progress", tone: "danger" };
     case "approval_required":
       return {
         kind: "ci",

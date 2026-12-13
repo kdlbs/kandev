@@ -57,7 +57,8 @@ git diff --check
 ## Results
 
 - `opencode.stderr.credit.v1` classifies explicit credit exhaustion as
-  high-confidence `quota_limited`.
+  high-confidence `quota_limited`. It also handles the Dev Plan ACP format
+  and ignores fenced credit diagnostics.
 - `opencode.stderr.subscription.v1` classifies payment-only text as
   high-confidence `subscription_required`.
 - Table-driven tests cover all accepted phrases, negative credit mentions,

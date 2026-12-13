@@ -318,12 +318,14 @@ function toLaunchError(error: unknown): Error {
 function applyLaunchSuccess(
   response: ResumeResponse,
   request: LaunchSessionRequest,
+  workspaceAttempt: WorkspaceRestorationAttempt | null,
   context: ResumeLaunchContext,
 ): LaunchAttempt {
   if (
     response.activation_disposition === "queued" ||
     response.activation_disposition === "suppressed"
   ) {
+    if (workspaceAttempt) context.setters.workspaceRestoration?.clear(workspaceAttempt);
     context.setters.setRecoveryFailure?.(null);
     context.setters.setResumptionState("idle");
     context.setters.setError(null);
@@ -412,12 +414,13 @@ async function restoreAfterResumeFailure(
   const { taskId, sessionId, setters, canContinue } = context;
   if (!canContinue()) return false;
   const restoreAttempt = await tryLaunch(
-    buildRestoreWorkspaceRequest(taskId, sessionId).request,
+    buildRestoreWorkspaceRequest(taskId, sessionId, "session_open").request,
     context,
   );
   if (!canContinue()) return false;
   const resumeCauses = runtimeCleanupFailureCauses(resumeAttempt.error, sessionId);
   if (restoreAttempt.ok) {
+    if (restoreAttempt.waiting) return false;
     setters.setError(null);
     setters.setNotice?.(t("task:resumeFailedWorkspaceReadOnly"));
     setters.setNoticeKind?.("workspace_read_only");
@@ -550,7 +553,7 @@ async function tryLaunch(
       return { ok: false, error: new Error() };
     }
     if (!resp.success) return applyLaunchFailure(resp, request, workspaceAttempt, context);
-    return applyLaunchSuccess(resp, request, context);
+    return applyLaunchSuccess(resp, request, workspaceAttempt, context);
   } catch (err) {
     console.error("[tryLaunch] session launch failed", {
       intent: request.intent,

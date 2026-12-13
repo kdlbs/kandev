@@ -375,6 +375,9 @@ func previewPrefersNativeBinary(agentConfig agents.Agent) bool {
 // utility capability cache populated by the ACP probe at boot. The refresh
 // flag triggers a live Refresh() call against the warm host instance.
 func (c *Controller) FetchDynamicModels(ctx context.Context, agentName string, refresh bool) (*dto.DynamicModelsResponse, error) {
+	if err := c.executionPolicy.Check("local"); err != nil {
+		return nil, err
+	}
 	if _, ok := c.agentRegistry.Get(agentName); !ok {
 		return nil, ErrAgentNotFound
 	}
@@ -529,6 +532,9 @@ func (c *Controller) ResolveAgentModelConfig(
 		resolved, err := c.resolveProfileProbeContext(
 			ctx, agentName, req.AuthorizationScope, req.ProfileID, req.LaunchSettings, modeOverride,
 		)
+		if errors.Is(err, errWorkspaceProfileDiscovery) {
+			return resp, nil
+		}
 		if err != nil {
 			return nil, err
 		}

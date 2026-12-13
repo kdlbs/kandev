@@ -27,6 +27,7 @@ import { reviewPanelId } from "@/lib/state/dockview-review-panel-id";
 import { pluginRegistry, usePluginRegistry } from "@/lib/plugins/registry";
 import { resolvePluginIcon } from "@/lib/plugins/icons";
 import { registrationIsVisible } from "./plugin-task-panel";
+import { useTaskPanelContext } from "./task-panel-context";
 import { resolveTaskPanelTitle } from "@/lib/state/layout-manager/plugin-panels";
 import type { PluginSessionKind, ReviewItemSummary } from "@/lib/plugins/types";
 import type { TaskPR } from "@/lib/types/github";
@@ -209,15 +210,11 @@ function PluginTaskPanelMenuItems({
   if (sessionId) {
     sessionKind = state.isPassthrough ? "passthrough" : "managed";
   }
-  const panels = state.taskId
-    ? pluginRegistry.getTaskPanels().filter((registration) =>
-        registrationIsVisible(registration, {
-          taskId: state.taskId!,
-          sessionId,
-          sessionKind,
-          presentation: "desktop",
-        }),
-      )
+  const context = useTaskPanelContext(state.taskId, sessionId, sessionKind, "desktop");
+  const panels = context
+    ? pluginRegistry
+        .getTaskPanels()
+        .filter((registration) => registrationIsVisible(registration, context))
     : [];
 
   return (

@@ -22,6 +22,7 @@ var ErrTurnChangeSetIdentityConflict = repoerrors.ErrTurnChangeSetIdentityConfli
 var ErrTurnChangeRelationship = repoerrors.ErrTurnChangeRelationship
 var ErrTurnChangeContentNotFound = repoerrors.ErrTurnChangeContentNotFound
 var ErrTaskVersionConflict = repoerrors.ErrTaskVersionConflict
+var ErrBackgroundWorkVersionConflict = repoerrors.ErrBackgroundWorkVersionConflict
 var ErrTaskManagementClaimConflict = repoerrors.ErrTaskManagementClaimConflict
 var ErrTaskManagementClaimOwned = repoerrors.ErrTaskManagementClaimOwned
 var ErrTaskCompletionGateBlocked = repoerrors.ErrTaskCompletionGateBlocked
@@ -834,6 +835,13 @@ type AgentDeliveryWorkflowOutcomeRepository interface {
 	BackfillLegacyAgentDeliveryWorkflowEffect(ctx context.Context, effect *models.AgentDeliveryEffect) (bool, error)
 }
 
+// PluginSessionRepository is an optional optimized implementation of the
+// cross-task session read. The service keeps a fallback for repository
+// adapters that have not implemented this additive interface yet.
+type PluginSessionRepository interface {
+	ListTaskSessionsForPlugin(ctx context.Context, filter models.PluginSessionFilter) ([]*models.TaskSession, error)
+}
+
 // SessionUnreadStateRepository reads the task unread aggregate's inputs. It is
 // a separate capability so SessionRepository fakes need not implement it.
 type SessionUnreadStateRepository interface {
@@ -1261,7 +1269,15 @@ type UsageSpendReader interface {
 // BackgroundWorkRepository stores the background workload and run inspection projection.
 type BackgroundWorkRepository interface {
 	SettleBackgroundWorkloads(ctx context.Context, sessionID string, finishedAt time.Time) ([]*models.BackgroundWorkload, error)
+	RepairUnverifiedBackgroundLaunches(ctx context.Context, sessionID string) ([]*models.BackgroundWorkload, error)
 	UpsertBackgroundWorkload(ctx context.Context, workload *models.BackgroundWorkload) error
+	UpsertBackgroundWorkloadAndRun(ctx context.Context, workload *models.BackgroundWorkload, run *models.BackgroundRun) error
+	CompareAndSwapBackgroundWorkloadAndRun(
+		ctx context.Context,
+		workload *models.BackgroundWorkload,
+		run *models.BackgroundRun,
+		expectedRevision *int64,
+	) (*models.BackgroundWorkload, *models.BackgroundRun, error)
 	GetBackgroundWorkload(ctx context.Context, sessionID, id string) (*models.BackgroundWorkload, error)
 	ListBackgroundWorkloadsBySession(ctx context.Context, sessionID string) ([]*models.BackgroundWorkload, error)
 	DeleteBackgroundWorkloadsBySession(ctx context.Context, sessionID string) error

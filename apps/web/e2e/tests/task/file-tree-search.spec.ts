@@ -10,7 +10,7 @@ import {
   createStandardProfile,
 } from "../../helpers/git-helper";
 
-// File panel search lives in file-browser-search-header.tsx (input) +
+// File panel search lives in panel-search-header.tsx (input) +
 // file-browser-hooks.ts (useFileBrowserSearch with 300ms debounce + WS call
 // to searchWorkspaceFiles). Behaviour to lock in:
 //   - Clicking the Search files toolbar button reveals the input

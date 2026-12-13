@@ -121,15 +121,11 @@ Implemented on 2026-11-09.
   `python3 scripts/lint-spec-files.py --all` passed.
 - Green: `git diff --check`.
 
-The history scan follow-up for PR #3656 preserved admission across the
-workflow-run result cap. `node --test .github/scripts/claude-initial-review.test.cjs`
-passed 47 tests. The new coverage finds an older attempt across nested time
-ranges while retaining GitHub's PR associations. It also verifies that the gate
-fails when the smallest range or search budget cannot provide complete history.
-- `zizmor .github/workflows` reported the existing repository baseline (238
-  findings, 2 ignored and 226 suppressed). The only finding that names the
-  changed workflow is its pre-existing `dangerous-triggers` warning for the
-  fork `pull_request_target` path. The admission step added no finding.
+The history scan follow-up retained bounded date searches and omitted
+`exclude_pull_requests` to preserve PR associations. A read-only check of
+five workflow runs returned four associations without the parameter and none
+with it set to false. All 48 tests passed with
+`node --test .github/scripts/claude-initial-review.test.cjs`.
 
 ## Risks
 

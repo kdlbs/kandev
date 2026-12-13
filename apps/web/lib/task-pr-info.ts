@@ -46,7 +46,7 @@ export function taskPRInfoFromSummary(
   };
 }
 
-const PR_CI_STATES: readonly PRCIState[] = [
+const PR_CI_STATES: readonly Exclude<PRCIState, "failed_in_progress">[] = [
   "none",
   "failed",
   "approval_required",
@@ -55,10 +55,13 @@ const PR_CI_STATES: readonly PRCIState[] = [
 ];
 
 function taskPRCISummaryInfo(pullRequest: TaskPRSummary): Partial<TaskPRInfo> {
-  const state = pullRequest.ci_state;
-  if (typeof state !== "string" || !PR_CI_STATES.includes(state as PRCIState)) return {};
+  const state = PR_CI_STATES.find((state) => state === pullRequest.ci_state);
+  if (!state) return {};
   return {
-    ciState: state as PRCIState,
+    ciState:
+      state === "failed" && pullRequest.ci_has_active_checks === true
+        ? "failed_in_progress"
+        : state,
     ...(pullRequest.ci_pr_number ? { ciPRNumber: pullRequest.ci_pr_number } : {}),
     ...(pullRequest.ci_repository ? { ciRepository: pullRequest.ci_repository } : {}),
     ...(pullRequest.ci_stale ? { ciStale: true } : {}),

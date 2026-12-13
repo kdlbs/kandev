@@ -374,7 +374,7 @@ func (s *Service) GetPRFeedbackForWorkspace(
 		return nil, err
 	}
 	ctx = withGitHubOperationFence(ctx, s, workspaceID, resolved)
-	return s.getPRFeedback(withGitHubOperationFence(ctx, s, workspaceID, resolved), resolved.Client, resolved.CacheScope, workspaceID, owner, repo, number)
+	return s.getPRFeedback(ctx, resolved.Client, resolved.CacheScope, workspaceID, owner, repo, number)
 }
 
 func (s *Service) getPRFeedback(
@@ -442,7 +442,7 @@ func (s *Service) GetPRStatusForWorkspace(
 		return nil, err
 	}
 	ctx = withGitHubOperationFence(ctx, s, workspaceID, resolved)
-	return s.getPRStatus(withGitHubOperationFence(ctx, s, workspaceID, resolved), resolved.Client, resolved.CacheScope, owner, repo, number)
+	return s.getPRStatus(ctx, resolved.Client, resolved.CacheScope, owner, repo, number)
 }
 
 func (s *Service) getPRStatus(

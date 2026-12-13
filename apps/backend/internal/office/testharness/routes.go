@@ -132,7 +132,7 @@ func RegisterRoutes(
 		g.POST("/routine-triggers", seedRoutineTriggerHandler(officeRepo, log))
 	}
 	if agentSvc != nil {
-		g.POST("/runtime-token", mintRuntimeTokenHandler(agentSvc, log))
+		g.POST("/runtime-token", mintRuntimeTokenHandler(agentSvc, officeRepo, log))
 	}
 	if agentSettings != nil {
 		g.POST("/agent-profiles/:id/desired-skills", setDesiredSkillsHandler(agentSettings, log))

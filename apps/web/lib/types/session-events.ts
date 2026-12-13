@@ -4,6 +4,7 @@ import type { FileChangeNotificationPayload } from "./workspace-files";
 import type { ForegroundActivity } from "./activity";
 import type {
   RuntimeStorageHealth,
+  SessionNotice,
   TaskPendingAction,
   TaskPendingActionRevision,
   WorkspaceRecoveryProjection,
@@ -388,6 +389,18 @@ export type SessionBackendMessageMap = {
   "session.mcp_status_updated": BackendMessage<
     "session.mcp_status_updated",
     SessionMCPStatusPayload
+  >;
+  "session.copilot_managed_plugins_warning": BackendMessage<
+    "session.copilot_managed_plugins_warning",
+    {
+      task_id?: string;
+      session_id: string;
+      copilot_managed_plugins_warning_at: string;
+    }
+  >;
+  "session.notice_changed": BackendMessage<
+    "session.notice_changed",
+    { task_id: string; session_id: string; notice: SessionNotice }
   >;
   "session.info_updated": BackendMessage<"session.info_updated", SessionInfoPayload>;
   "session.prompt_suggestion": BackendMessage<

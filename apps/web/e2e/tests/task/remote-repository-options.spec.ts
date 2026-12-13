@@ -1,5 +1,6 @@
 import { test, expect } from "../../fixtures/test-base";
 import type { Page } from "@playwright/test";
+import { openCreateTaskDialog } from "../../helpers/create-task-dialog";
 import { KanbanPage } from "../../pages/kanban-page";
 import { pasteTaskRepositoryURL } from "../../helpers/task-repository-picker";
 
@@ -36,7 +37,7 @@ test("remote repository gear applies task-only settings and cancels draft edits"
   await apiClient.mockGitHubAddBranches("checkout-options", "repo", [{ name: "main" }]);
   const kanban = new KanbanPage(testPage);
   await kanban.goto();
-  await kanban.createTaskButton.first().click();
+  await openCreateTaskDialog(testPage);
   await openRemoteAndPasteURL(testPage, "https://github.com/checkout-options/repo");
   await expect(testPage.getByTestId("repository-options-trigger")).toHaveCount(1);
   await apiClient.mockGitHubAddBranches("checkout-options", "other", [{ name: "main" }]);
@@ -101,7 +102,7 @@ test("remote repository gear applies task-only settings and cancels draft edits"
     download_mode: "on_demand",
     sparse_directories: ["extensions/my-extension", "packages/shared"],
   });
-  await kanban.createTaskButton.first().click();
+  await openCreateTaskDialog(testPage);
   await clearSelectedRepositories(testPage);
   await expect(testPage.getByTestId("repository-options-trigger")).toHaveCount(0);
   await expect(testPage.getByTestId("repository-options-summary")).toHaveCount(0);

@@ -133,9 +133,9 @@ test.describe("Task MCP selection on mobile", () => {
     const advancedTrigger = advanced.getByTestId("task-create-advanced-settings-trigger");
     await expect(advancedTrigger).toHaveAttribute("aria-expanded", "false");
     await expect(dialog.getByTestId("task-create-mcp-selection")).toHaveCount(0);
-    const triggerBox = await advancedTrigger.boundingBox();
-    expect(triggerBox).not.toBeNull();
-    expect(triggerBox!.height).toBeGreaterThanOrEqual(44);
+    await expect
+      .poll(async () => (await advancedTrigger.boundingBox())?.height ?? 0, { timeout: 5_000 })
+      .toBeGreaterThanOrEqual(44);
     await advancedTrigger.tap();
 
     await expect(advancedTrigger).toHaveAttribute("aria-expanded", "true");

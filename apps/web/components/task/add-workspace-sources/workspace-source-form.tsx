@@ -18,6 +18,7 @@ import {
 import {
   RemoteRepoChip,
   selectedRemoteRepositoryIdentity,
+  configuredGitLabRepositoryMetadata,
 } from "@/components/task-create-dialog-remote-repo-chip";
 import type { TaskRemoteRepoRow } from "@/components/task-create-dialog-types";
 import type {
@@ -363,6 +364,19 @@ function FolderRow({
   );
 }
 
+function toRemoteRepoRow(row: WorkspaceSourceRow): TaskRemoteRepoRow {
+  return {
+    key: row.key,
+    url: row.remoteUrl ?? "",
+    branch: row.baseBranch ?? "",
+    source: "paste",
+    provider: row.provider,
+    providerRepoId: row.providerRepoId,
+    providerOwner: row.providerOwner,
+    providerName: row.providerName,
+  };
+}
+
 function RemoteRepositoryRow({
   row,
   rows,
@@ -380,19 +394,44 @@ function RemoteRepositoryRow({
 }) {
   const branches = useBranchesByURL(workspaceId);
   const prInfo = usePRInfoByURL(workspaceId);
+  const { ensure: ensureInfo, error: inspectionError, inspection, settled } = prInfo;
   useEffect(() => {
     if (row.remoteUrl) branches.ensure(row.remoteUrl);
   }, [branches, row.remoteUrl, workspaceId]);
-  const remoteRow: TaskRemoteRepoRow = {
-    key: row.key,
-    url: row.remoteUrl ?? "",
-    branch: row.baseBranch ?? "",
-    source: "paste",
-    provider: row.provider,
-    providerRepoId: row.providerRepoId,
-    providerOwner: row.providerOwner,
-    providerName: row.providerName,
-  };
+  useEffect(() => {
+    if (row.remoteUrl) ensureInfo(row.remoteUrl);
+  }, [ensureInfo, row.remoteUrl]);
+  useEffect(() => {
+    if (!row.remoteUrl || row.provider) return;
+    if (!settled(row.remoteUrl) || inspectionError(row.remoteUrl)) return;
+    const inspected = inspection?.(row.remoteUrl);
+    if (inspected) {
+      onUpdate(row.key, {
+        provider: inspected.providerId,
+        providerRepoId: inspected.repositoryId,
+        providerOwner: inspected.ownerOrProject,
+        providerName: inspected.repositoryName,
+      });
+      return;
+    }
+    const metadata = configuredGitLabRepositoryMetadata(row.remoteUrl, accessible.gitlabHost);
+    if (!metadata) return;
+    onUpdate(row.key, {
+      provider: metadata.provider,
+      providerOwner: metadata.providerOwner,
+      providerName: metadata.providerName,
+    });
+  }, [
+    accessible.gitlabHost,
+    inspection,
+    inspectionError,
+    onUpdate,
+    row.key,
+    row.provider,
+    row.remoteUrl,
+    settled,
+  ]);
+  const remoteRow = toRemoteRepoRow(row);
   return (
     <>
       <RemoteRepoChip

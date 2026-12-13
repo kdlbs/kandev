@@ -44,6 +44,7 @@ func (h *Handler) listComments(c *gin.Context) {
 		dto := commentToDTO(cm)
 		if r, ok := runByComment[cm.ID]; ok {
 			dto.RunID = r.RunID
+			dto.RunAgentID = r.AgentID
 			dto.RunStatus = r.Status
 			dto.RunError = r.ErrorMessage
 		}
@@ -67,9 +68,22 @@ func (h *Handler) listCommentsForAgent(c *gin.Context, taskID string, claims *ag
 
 	var window *taskservice.CommentWindow
 	var err error
-	if strings.TrimSpace(claims.TaskID) == "" && claims.RunID != "" && strings.TrimSpace(claims.WorkspaceID) != "" {
+	var chatProject string
+	if resolver, ok := h.svc.repo.(interface {
+		AgentChatReadProject(ctx context.Context, runID, agentID, workspaceID, chatID, targetID string) (string, error)
+	}); ok {
+		chatProject, err = resolver.AgentChatReadProject(ctx, claims.RunID, claims.AgentProfileID, claims.WorkspaceID, claims.TaskID, taskID)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "could not check chat project access"})
+			return
+		}
+	}
+	switch {
+	case chatProject != "":
+		window, err = h.handoff.ListCommentsForProject(ctx, claims.WorkspaceID, chatProject, taskID, limit)
+	case strings.TrimSpace(claims.TaskID) == "" && claims.RunID != "" && strings.TrimSpace(claims.WorkspaceID) != "":
 		window, err = h.handoff.ListCommentsForTasklessRun(ctx, claims.WorkspaceID, taskID, limit)
-	} else {
+	default:
 		window, err = h.handoff.ListCommentsForCaller(ctx, claims.TaskID, taskID, limit)
 	}
 	if err != nil {
@@ -135,6 +149,10 @@ func (h *Handler) createComment(c *gin.Context) {
 		Source:     userSentinel,
 	}
 	if err := h.svc.CreateComment(c.Request.Context(), comment); err != nil {
+		if errors.Is(err, errChatCommentForbidden) {
+			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}

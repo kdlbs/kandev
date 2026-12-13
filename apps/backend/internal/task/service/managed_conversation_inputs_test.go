@@ -40,8 +40,16 @@ type managedInputTestTarget struct {
 
 func newManagedInputTestTarget(t *testing.T) managedInputTestTarget {
 	t.Helper()
+	return newManagedInputTestTargetWithProfile(t, nil)
+}
+
+func newManagedInputTestTargetWithProfile(t *testing.T, profile agentConversationProfileRepo) managedInputTestTarget {
+	t.Helper()
 	ctx := context.Background()
 	svc, deps := newACManagedTestService(t)
+	if profile != nil {
+		svc.profile = profile
+	}
 	descriptor, _, err := svc.EnsureManaged(ctx, "plugin-coordinator", "install-1", pluginsdk.ManagedAgentConversationSpec{
 		WorkspaceID: "ws-1", InstanceKey: "coordinator", AgentProfileID: "profile-1",
 		ApprovalRevision: 3, ManifestDigest: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",

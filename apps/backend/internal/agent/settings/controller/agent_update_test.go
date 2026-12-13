@@ -130,6 +130,15 @@ func (e *recordingCommandExecutor) Stream(
 	return nil
 }
 
+func (e *recordingCommandExecutor) StreamWithEnvironment(
+	context.Context,
+	agents.Command,
+	[]string,
+	func(string),
+) error {
+	return nil
+}
+
 func TestHostRuntimeUpdaterResolvesTargetWithDirectNPMArgv(t *testing.T) {
 	executor := &recordingCommandExecutor{output: "\"1.2.3\"\n"}
 	updater := &hostRuntimeUpdater{executor: executor}

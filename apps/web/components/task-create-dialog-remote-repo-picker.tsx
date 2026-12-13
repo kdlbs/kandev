@@ -25,7 +25,12 @@ import {
 } from "@/components/workspace-source-picker/remote-url";
 import { Trans, useTranslation } from "react-i18next";
 import { t } from "@/lib/i18n";
-import type { RemoteRepoChipProps } from "./task-create-dialog-remote-repo-chip";
+import { matchGitLabProjectURL } from "@/lib/utils/gitlab-repo-url";
+import { hasRegisteredRepositoryProviderCandidate } from "@/lib/plugins/repository-provider-url-resolution";
+import type {
+  RemoteRepositoryURLMetadata,
+  RemoteRepoChipProps,
+} from "./task-create-dialog-remote-repo-chip";
 
 const TRUNCATE_THRESHOLD = 30;
 
@@ -87,7 +92,9 @@ export function RemoteRepoPill({
         setOpen(false);
       }}
       onPaste={(value) => {
-        onURLChange(value, "paste");
+        const metadata = gitLabPasteMetadata(value, accessibleRepos);
+        if (metadata) onURLChange(value, "paste", metadata);
+        else onURLChange(value, "paste");
         setOpen(false);
       }}
     />
@@ -172,7 +179,11 @@ function RemoteRepoPopoverContent({
   const matchesURL = accessible.matchesURL ?? looksLikeSupportedRemoteURL;
   const isSubmittable = (value: string) => {
     const url = value.trim();
-    return Boolean(parseGitHubAnyUrl(url, accessible.githubHost)) || matchesURL(url);
+    return (
+      Boolean(parseGitHubAnyUrl(url, accessible.githubHost)) ||
+      matchesURL(url) ||
+      Boolean(matchGitLabProjectURL(url, accessible.gitlabHost))
+    );
   };
   return (
     <RemoteRepositoryPickerPanel
@@ -200,4 +211,42 @@ function RemoteRepoPopoverContent({
       hideSubmitErrorWhenUnavailable
     />
   );
+}
+
+/**
+ * A configured self-managed GitLab project needs a provider hint because the
+ * locator host is not one of the public built-in hosts. GitHub and registered
+ * plugin candidates keep their existing inspection routes.
+ */
+export function gitLabPasteMetadata(
+  value: string,
+  accessible: Pick<UseRemoteRepositoriesResult, "githubHost" | "gitlabHost">,
+): RemoteRepositoryURLMetadata | undefined {
+  if (parseGitHubAnyUrl(value, accessible.githubHost)) return undefined;
+  if (hasRegisteredRepositoryProviderCandidate(value)) return undefined;
+  return configuredGitLabRepositoryMetadata(value, accessible.gitlabHost);
+}
+
+/**
+ * Builds the provider hint for a locator on the configured self-managed GitLab
+ * origin. Callers that have already ruled out a plugin match use this after
+ * inspection settles; the paste handler additionally keeps GitHub and plugin
+ * candidates on their existing routes.
+ */
+export function configuredGitLabRepositoryMetadata(
+  value: string,
+  gitlabHost: string | undefined,
+): RemoteRepositoryURLMetadata | undefined {
+  const match = matchGitLabProjectURL(value, gitlabHost);
+  if (!match) return undefined;
+  const separator = match.projectPath.lastIndexOf("/");
+  if (separator <= 0) return undefined;
+  return {
+    provider: "gitlab",
+    fullName: match.projectPath,
+    defaultBranch: "",
+    providerHost: match.origin,
+    providerOwner: match.projectPath.slice(0, separator),
+    providerName: match.projectPath.slice(separator + 1),
+  };
 }

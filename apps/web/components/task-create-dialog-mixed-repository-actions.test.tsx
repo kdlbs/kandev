@@ -25,7 +25,12 @@ function setup(selections: TaskWorkspaceSelection[]) {
     setNoRepository: vi.fn(),
   } as unknown as DialogFormState;
   const { result } = renderHook(() =>
-    useMixedRepositoryActions({ fs, selectionCount: selections.length, isLocalExecutor: true }),
+    useMixedRepositoryActions({
+      fs,
+      accessible: { gitlabHost: "https://git.example.test:8443" },
+      selectionCount: selections.length,
+      isLocalExecutor: true,
+    }),
   );
   return { actions: result.current, appendRepositorySelection };
 }
@@ -64,5 +69,22 @@ describe("mixed repository add guards", () => {
     expect(appendRepositorySelection).not.toHaveBeenCalled();
     actions.addPastedRemote("https://github.com/acme/other");
     expect(appendRepositorySelection).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps configured GitLab identity when adding a URL beside a local repository", () => {
+    const { actions, appendRepositorySelection } = setup([local]);
+    const url = "https://git.example.test:8443/group/subgroup/project.git";
+    actions.addPastedRemote(url);
+    expect(appendRepositorySelection).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "remote",
+        url,
+        source: "paste",
+        provider: "gitlab",
+        providerHost: "https://git.example.test:8443",
+        providerOwner: "group/subgroup",
+        providerName: "project",
+      }),
+    );
   });
 });

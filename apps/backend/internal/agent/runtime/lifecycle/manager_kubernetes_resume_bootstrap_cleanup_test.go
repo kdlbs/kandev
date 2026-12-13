@@ -32,7 +32,7 @@ func TestFailedKubernetesResumePreservesRetainedRuntimeAndSecrets(t *testing.T) 
 	cleanupManagerStopCh(t, mgr)
 
 	secretStore := newInMemorySecretStore()
-	for _, id := range []string{"runtime-auth", "runtime-bootstrap"} {
+	for _, id := range []string{"kandev-runtime:execution-1:agentctl-auth", "kandev-runtime:execution-1:agentctl-bootstrap"} {
 		require.NoError(t, secretStore.Create(context.Background(), &secrets.SecretWithValue{
 			Secret: secrets.Secret{ID: id, Name: id}, Value: "secret",
 		}))
@@ -43,8 +43,8 @@ func TestFailedKubernetesResumePreservesRetainedRuntimeAndSecrets(t *testing.T) 
 		RuntimeName: executor.NameKubernetes, isResumedSession: true,
 		agentctl: agentctl.NewClient(host, port, log),
 		metadata: map[string]interface{}{
-			MetadataKeyAuthTokenSecret:      "runtime-auth",
-			MetadataKeyBootstrapNonceSecret: "runtime-bootstrap",
+			MetadataKeyAuthTokenSecret:      "kandev-runtime:execution-1:agentctl-auth",
+			MetadataKeyBootstrapNonceSecret: "kandev-runtime:execution-1:agentctl-bootstrap",
 		},
 	}))
 

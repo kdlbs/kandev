@@ -2,6 +2,7 @@ package worktree
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"strings"
@@ -96,6 +97,12 @@ func getSubmodulePaths(ctx context.Context, dir string) ([]string, error) {
 // Failures are non-fatal: submodule URLs may be unreachable (private repos,
 // missing credentials), but the worktree is still usable for non-submodule files.
 func (m *Manager) initSubmodules(ctx context.Context, dir string) {
+	timeout := m.submoduleTimeout
+	if timeout <= 0 {
+		timeout = defaultGitSubmoduleTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
 	cmd, err := m.scopedSubmoduleUpdateCmd(ctx, dir)
 	if err != nil {
 		m.logger.Warn("failed to discover sparse-checkout submodules", zap.String("dir", dir), zap.Error(err))
@@ -109,6 +116,7 @@ func (m *Manager) initSubmodules(ctx context.Context, dir string) {
 		m.logger.Warn("git submodule update --init failed (non-fatal)",
 			zap.String("dir", dir),
 			zap.String("output", string(output)),
+			zap.Bool("timed_out", errors.Is(ctx.Err(), context.DeadlineExceeded)),
 			zap.Error(err))
 		return
 	}

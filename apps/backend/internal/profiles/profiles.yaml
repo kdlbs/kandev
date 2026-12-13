@@ -52,6 +52,17 @@ features:
     dev:  "false"
     e2e:  "false"
 
+  # Ordered adjacent candidate tiers and durable no-revisit fallback chains.
+  KANDEV_FEATURES_DYNAMIC_PROFILE_TIERS:
+    prod: "false"
+    dev:  "false"
+    e2e:  "false"
+
+  KANDEV_FEATURES_SSH_CONNECTION_MANAGER:
+    prod: "true"
+    dev: "true"
+    e2e: "true"
+
   # Office (autonomous agent surface). Off in prod until the feature
   # is user-ready; on in dev/e2e so contributors and tests exercise it.
   KANDEV_FEATURES_OFFICE:
@@ -92,6 +103,14 @@ features:
     dev:  "false"
     e2e:  "false"
 
+  # Retained token and cost history. Off in production and dev until a real
+  # install exercises the import; on in e2e because the retained usage suites
+  # depend on it.
+  KANDEV_FEATURES_USAGE_HISTORY:
+    prod: "false"
+    dev:  "false"
+    e2e:  "true"
+
   # Native Codex app-server is separate from Codex ACP and remains opt-in.
   KANDEV_FEATURES_CODEX_APP_SERVER:
     prod: "false"
@@ -118,6 +137,14 @@ features:
     dev:  "false"
     e2e:  "false"
 
+  # Office agent-error session verdict: defer an Office task run's terminal
+  # failure and its on_agent_error replacement until the failed session
+  # records its verdict. Off in every profile until it is user-ready.
+  KANDEV_FEATURES_OFFICE_AGENT_ERROR_SESSION_VERDICT:
+    prod: "false"
+    dev:  "false"
+    e2e:  "false"
+
   # High-risk Claude-only background prompt handoff experiment. Off in every
   # profile so it is exercised only by contributors who deliberately opt in.
   KANDEV_FEATURES_CLAUDE_BACKGROUND_PROMPT_HANDOFF:
@@ -133,10 +160,8 @@ features:
     dev:  "false"
     e2e:  "false"
 
-  # Needs-you Inbox: a workspace-scoped sidebar destination listing exactly
-  # the answerable clarification bundles for the active workspace. Off in
-  # prod until the feature is user-ready; on in dev/e2e so contributors and
-  # tests exercise it.
+  # Workspace Inbox and unanswered clarifications. Off in prod while
+  # contributors and tests exercise it in dev and e2e.
   KANDEV_FEATURES_NEEDS_YOU_INBOX:
     prod: "false"
     dev:  "true"

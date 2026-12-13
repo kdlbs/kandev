@@ -16,10 +16,12 @@ const REVIEW_JOB_NAME = 'claude-review-same-repo';
 const REVIEW_STEP_NAME = 'Run Claude Code Review (App token, inline comments)';
 const HISTORY_PAGE_SIZE = 100;
 const MAX_HISTORY_PAGES = 20;
-// The workflow-runs endpoint exposes at most 1,000 results per query.
+// The workflow-runs endpoint exposes at most 1,000 results per query. A larger
+// declared total cannot prove which runs were omitted, so admission fails.
 const MAX_WORKFLOW_RUN_RESULTS = 1000;
 const MAX_WORKFLOW_RUN_PAGES = MAX_WORKFLOW_RUN_RESULTS / HISTORY_PAGE_SIZE;
-const MAX_WORKFLOW_RUN_SEARCHES = 32;
+const MAX_WORKFLOW_DATE_WINDOWS = 31;
+const UTC_DAY_MS = 86_400_000;
 const MAX_REPORTED_RUN_IDS = 5;
 
 // Concurrency admits one run at a time per pull request. A newer push can
@@ -56,9 +58,9 @@ class AdmissionError extends Error {
   }
 }
 
-class WorkflowRunLimitError extends AdmissionError {
-  constructor(label, maxResults) {
-    super(REASON.HISTORY_INCOMPLETE, `${label} exceeds the ${maxResults}-result API limit`);
+class WorkflowHistoryLimitError extends AdmissionError {
+  constructor(label, limit) {
+    super(REASON.HISTORY_INCOMPLETE, `${label} exceeds the ${limit}-result API limit`);
   }
 }
 
@@ -140,7 +142,7 @@ async function collectHistoryPages({
       maxResults !== null &&
       total > maxResults
     ) {
-      throw new WorkflowRunLimitError(label, maxResults);
+      throw new WorkflowHistoryLimitError(label, maxResults);
     }
 
     items.push(...pageItems);
@@ -213,10 +215,9 @@ function isAssociatedWithPullRequest(run, pullNumber) {
   );
 }
 
-function listWorkflowRuns({ github, owner, repo, created }) {
+function listWorkflowRunWindow({ github, owner, repo }, created) {
   return collectHistoryPages({
     label: 'workflow runs',
-    // GitHub includes PR associations when the exclusion parameter is absent.
     fetchPage: (page) =>
       github.rest.actions.listWorkflowRuns({
         owner,
@@ -226,6 +227,7 @@ function listWorkflowRuns({ github, owner, repo, created }) {
         created,
         per_page: HISTORY_PAGE_SIZE,
         page,
+        // GitHub can omit PR associations even when exclude_pull_requests is false.
       }),
     selectItems: (data) => data.workflow_runs,
     maxPages: MAX_WORKFLOW_RUN_PAGES,
@@ -233,45 +235,46 @@ function listWorkflowRuns({ github, owner, repo, created }) {
   });
 }
 
-function formatSearchTimestamp(second) {
-  return `${new Date(second * 1000).toISOString().slice(0, 19)}Z`;
+/** Read the complete history even when one query exceeds GitHub's result cap. */
+async function listAssociatedRuns(context) {
+  const { createdAt, pullNumber } = context;
+  const firstDay = createdAt.slice(0, 10);
+  let runs;
+  try {
+    runs = await listWorkflowRunWindow(context, `>=${firstDay}`);
+  } catch (error) {
+    if (!(error instanceof WorkflowHistoryLimitError)) throw error;
+    runs = await listWorkflowRunsByDayRange(context, firstDay, error);
+  }
+  for (const run of runs) {
+    validateRun(run);
+  }
+  return runs.filter((run) => isAssociatedWithPullRequest(run, pullNumber));
 }
 
-/** Read the retained run history in ranges that fit GitHub's per-search cap. */
-async function listAssociatedRuns({ github, owner, repo, pullNumber, createdAt }) {
-  const firstSecond = Date.parse(`${createdAt.slice(0, 10)}T00:00:00Z`) / 1000;
-  if (!Number.isInteger(firstSecond)) {
-    throw new AdmissionError(REASON.MALFORMED_HISTORY, 'pull request creation time');
-  }
+async function listWorkflowRunsByDayRange(context, firstDay, overflow) {
+  const start = Date.parse(firstDay) / UTC_DAY_MS;
+  const end = Math.floor(Date.now() / UTC_DAY_MS);
+  if (!Number.isInteger(start) || start >= end) throw overflow;
 
-  const latestSecond = Math.floor(Date.now() / 1000);
-  const ranges = [{ start: firstSecond, end: null }];
-  const associated = [];
-  for (let count = 0; ranges.length > 0 && count < MAX_WORKFLOW_RUN_SEARCHES; count += 1) {
-    const { start, end } = ranges.pop();
-    const since = formatSearchTimestamp(start);
-    const created = end === null ? `>=${since}` : `${since}..${formatSearchTimestamp(end)}`;
+  const firstMiddle = Math.floor((start + end) / 2);
+  const ranges = [[firstMiddle + 1, end], [start, firstMiddle]];
+  const runs = [];
+  const formatDay = (day) => new Date(day * UTC_DAY_MS).toISOString().slice(0, 10);
+  let windows = 0;
+  while (ranges.length > 0) {
+    const [from, to] = ranges.pop();
+    const middle = Math.floor((from + to) / 2);
+    if (++windows > MAX_WORKFLOW_DATE_WINDOWS) throw overflow;
     try {
-      const runs = await listWorkflowRuns({ github, owner, repo, created });
-      for (const run of runs) {
-        validateRun(run);
-        if (isAssociatedWithPullRequest(run, pullNumber)) associated.push(run);
-      }
+      runs.push(...await listWorkflowRunWindow(context, `${formatDay(from)}..${formatDay(to)}`));
     } catch (error) {
-      const through = end ?? latestSecond;
-      if (!(error instanceof WorkflowRunLimitError) || start >= through) throw error;
-      // GitHub's range bounds are inclusive at whole-second precision.
-      const middle = start + Math.floor((through - start) / 2);
-      ranges.push({ start, end: middle }, { start: middle + 1, end });
+      if (!(error instanceof WorkflowHistoryLimitError) || from === to) throw error;
+      // GitHub date ranges include both endpoints. Start the next range a day later.
+      ranges.push([middle + 1, to], [from, middle]);
     }
   }
-  if (ranges.length > 0) {
-    throw new AdmissionError(
-      REASON.HISTORY_INCOMPLETE,
-      `workflow runs exceed ${MAX_WORKFLOW_RUN_SEARCHES} searches`,
-    );
-  }
-  return associated;
+  return runs;
 }
 
 /**

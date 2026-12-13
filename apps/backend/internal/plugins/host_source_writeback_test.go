@@ -30,6 +30,16 @@ type sourceIssueControllerFake struct {
 	readCalls    int
 	apply        func(func() error) (string, error)
 	sends        int
+
+	linkErr          error
+	linkHook         func()
+	linkValidate     func(SourceIssueLinkInput) error
+	linkCalls        int
+	lastLink         SourceIssueLinkInput
+	lastInput        SourceIssueWritebackInput
+	reservationErr   error
+	reservationCalls int
+	lastReservation  SourceIssueWritebackInput
 }
 
 func (f *sourceIssueControllerFake) GetCapabilities(context.Context, string, string) (*pluginsdk.SourceIssueCapabilities, error) {
@@ -42,7 +52,29 @@ func (f *sourceIssueControllerFake) GetCapabilities(context.Context, string, str
 	return &copy, f.readErr
 }
 
-func (f *sourceIssueControllerFake) ApplyWriteback(_ context.Context, _ SourceIssueWritebackInput, beforeSend func() error) (string, error) {
+func (f *sourceIssueControllerFake) ValidateSourceIssueLink(_ context.Context, input SourceIssueLinkInput) error {
+	if f.linkHook != nil {
+		f.linkHook()
+	}
+	f.linkCalls++
+	f.lastLink = input
+	if f.linkValidate != nil {
+		return f.linkValidate(input)
+	}
+	return f.linkErr
+}
+
+func (f *sourceIssueControllerFake) ValidateSourceIssueWritebackReservation(_ context.Context, input SourceIssueWritebackInput) error {
+	f.reservationCalls++
+	f.lastReservation = input
+	return f.reservationErr
+}
+
+func (f *sourceIssueControllerFake) ApplyWriteback(_ context.Context, input SourceIssueWritebackInput, beforeSend func() error) (string, error) {
+	f.lastInput = input
+	if f.capabilities != nil && !sourceIssueOperationIncluded(f.capabilities.Operations, input.Operation) {
+		return "", &SourceIssueError{Kind: SourceIssueErrorUnsupported}
+	}
 	if f.apply != nil {
 		return f.apply(beforeSend)
 	}
@@ -51,6 +83,15 @@ func (f *sourceIssueControllerFake) ApplyWriteback(_ context.Context, _ SourceIs
 	}
 	f.sends++
 	return "provider-comment-1", nil
+}
+
+func sourceIssueOperationIncluded(operations []string, operation string) bool {
+	for _, candidate := range operations {
+		if candidate == operation {
+			return true
+		}
+	}
+	return false
 }
 
 func TestSourceWritebackReceipts(t *testing.T) {
@@ -64,6 +105,12 @@ func TestSourceWritebackReceipts(t *testing.T) {
 	commandStore, err := state.NewCommandStore(db.NewPool(connection, connection))
 	if err != nil {
 		t.Fatalf("NewCommandStore: %v", err)
+	}
+	if _, err := connection.Exec(`
+		CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, updated_at TIMESTAMP NOT NULL);
+		INSERT INTO tasks (id, workspace_id, updated_at) VALUES ('task-source-1', 'source-writeback-workspace', ?);
+	`, sourceIssueTestTaskVersion); err != nil {
+		t.Fatalf("create task: %v", err)
 	}
 	record := &pluginstore.Record{
 		Manifest: manifest.Manifest{ID: "source-writer", Capabilities: manifest.Capabilities{
@@ -85,10 +132,11 @@ func TestSourceWritebackReceipts(t *testing.T) {
 		t.Fatalf("grant source issue capabilities: %v", err)
 	}
 	controller := &sourceIssueControllerFake{capabilities: &pluginsdk.SourceIssueCapabilities{
-		WorkspaceID: workspaceID, TaskID: "task-source-1", TaskResourceVersion: "task-v1",
+		WorkspaceID: workspaceID, TaskID: "task-source-1", TaskResourceVersion: sourceIssueTestTaskVersion,
 		Provider: "jira", SourceID: "jira-issue-42", Identifier: "ENG-42",
 		URL: "https://jira.example/browse/ENG-42", Title: "Coordinate release",
 		StatusID: "status-open", StatusName: "Open", ResourceVersion: "source-v1",
+		Operations:  []string{"comment"},
 		Transitions: []pluginsdk.SourceIssueTransition{{TargetID: "transition-review", TargetName: "In Review"}},
 	}}
 	host := svc.hostForPlugin(record.ID).(*pluginHost)
@@ -110,7 +158,7 @@ func TestSourceWritebackReceipts(t *testing.T) {
 
 	comment := pluginsdk.SourceIssueWritebackCommand{
 		RequestID: "source-comment-request", WorkspaceID: workspaceID, TaskID: "task-source-1",
-		IdempotencyKey: "source-comment-1", ExpectedTaskResourceVersion: "task-v1",
+		IdempotencyKey: "source-comment-1", ExpectedTaskResourceVersion: sourceIssueTestTaskVersion,
 		ExpectedSourceResourceVersion: "source-v1", ApprovalRevision: 1,
 		ManifestDigest: ManifestCapabilityDigest(record.Manifest), Body: "Release is ready for review.",
 	}

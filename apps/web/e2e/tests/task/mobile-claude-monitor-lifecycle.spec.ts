@@ -5,6 +5,7 @@ import { expectClaudeMonitorLifecycle } from "./claude-monitor-lifecycle.helpers
 
 let configDir = "";
 let signalFile = "";
+let releaseProvider: (() => Promise<void>) | undefined;
 
 test.describe("Claude Monitor lifecycle on a phone", () => {
   test.describe.configure({ retries: 0 });
@@ -15,16 +16,16 @@ test.describe("Claude Monitor lifecycle on a phone", () => {
     signalFile = path.join(backend.tmpDir, `claude-monitor-${suffix}.signal`);
     fs.rmSync(configDir, { recursive: true, force: true });
     fs.rmSync(signalFile, { force: true });
-    await backend.restart({
+    releaseProvider = await backend.useEnv({
       KANDEV_MOCK_PROVIDERS: "claude-acp",
       E2E_MOCK_AGENT_CLAUDE_BRIDGE_VERSION: "0.109.0",
     });
   });
 
-  test.afterAll(async ({ backend }) => {
+  test.afterAll(async () => {
     fs.rmSync(configDir, { recursive: true, force: true });
     fs.rmSync(signalFile, { force: true });
-    await backend.restart();
+    await releaseProvider?.();
   });
 
   test("keeps live Monitors visible across turns and settles matching outcomes", async ({

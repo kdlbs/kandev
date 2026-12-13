@@ -26,6 +26,8 @@ export type TaskActionsMenuBoardRow = {
   id: string;
   title: string;
   description?: string;
+  projection?: "full" | "summary" | "partial";
+  descriptionTruncated?: boolean;
   workflowStepId?: string | null;
   state?: TaskState;
   priority?: TaskPriority;

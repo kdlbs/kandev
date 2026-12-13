@@ -60,6 +60,32 @@ func TestResolveExecutorConfig_PropagatesSSHShell(t *testing.T) {
 	}
 }
 
+func TestApplyProfileOmitsRuntimeCredentialReferences(t *testing.T) {
+	repo := newMockRepository()
+	repo.executorProfiles["profile-1"] = &models.ExecutorProfile{EnvVars: []models.ProfileEnvVar{
+		{Key: "AGENTCTL_AUTH_TOKEN", SecretID: "profile-auth"},
+		{Key: "AGENTCTL_BOOTSTRAP_NONCE", SecretID: "profile-bootstrap"},
+		{Key: "CONTAINER_AGENTCTL_CONTROL_TOKEN", SecretID: "profile-control"},
+		{Key: "ORDINARY_TOKEN", SecretID: "ordinary-secret"},
+	}}
+	e := newTestExecutor(t, &mockAgentManager{}, repo)
+	metadata := map[string]interface{}{}
+	cfg := executorConfig{}
+	if err := e.applyProfile(t.Context(), "profile-1", &cfg, metadata); err != nil {
+		t.Fatal(err)
+	}
+	if metadata["env_secret_id_ORDINARY_TOKEN"] != "ordinary-secret" {
+		t.Fatal("ordinary profile credential was not projected")
+	}
+	for _, key := range []string{
+		lifecycle.MetadataKeyAuthTokenSecret, lifecycle.MetadataKeyBootstrapNonceSecret, lifecycle.MetadataKeyContainerControlAuthSecret,
+	} {
+		if _, exists := metadata[key]; exists {
+			t.Fatalf("profile projected reserved runtime credential %q", key)
+		}
+	}
+}
+
 type executorConfigWorkspaceRepository struct {
 	*mockRepository
 	workspace    *models.Workspace

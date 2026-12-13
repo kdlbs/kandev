@@ -15,7 +15,7 @@ import (
 const (
 	taskEnvironmentRepoStatusActive  = "active"
 	taskEnvironmentRepoStatusFailed  = "failed"
-	taskEnvironmentRepoStatusDeleted = "deleted"
+	taskEnvironmentRepoStatusDeleted = models.TaskEnvironmentRepoStatusDeleted
 )
 
 // validateReuseEnvironmentInventory proves that every repository/branch slot
@@ -609,15 +609,31 @@ func topLevelLaunchRepoSpec(req *LaunchAgentRequest) (RepoSpec, bool) {
 	}, true
 }
 
+// topLevelBranchIdentitySlug derives the branch slot key for a top-level
+// launch. A required-reuse Local or Local PC launch with no checkout or base
+// branch keeps whatever branch is already on disk, so the repository default
+// branch cannot name its slot. Every other launch falls back to the default.
 func topLevelBranchIdentitySlug(req *LaunchAgentRequest) string {
 	branch := req.CheckoutBranch
 	if branch == "" {
 		branch = req.BaseBranch
 	}
+	if branch == "" && topLevelLocalReuseKeepsCheckoutBranch(req) {
+		return ""
+	}
 	if branch == "" {
 		branch = req.DefaultBranch
 	}
 	return worktree.SanitizeBranchSlug(branch)
+}
+
+// topLevelLocalReuseKeepsCheckoutBranch reports whether a required-reuse Local
+// or Local PC launch keeps the checkout already on disk. Its branch identity
+// is untracked until an explicit checkout or base branch names one.
+func topLevelLocalReuseKeepsCheckoutBranch(req *LaunchAgentRequest) bool {
+	return req.WorkspaceReuseRequired && !req.UseWorktree &&
+		models.IsLocalWorkspaceExecutorType(req.ExecutorType) &&
+		req.CheckoutBranch == "" && req.BaseBranch == ""
 }
 
 func launchRepoBranchIdentitySlug(spec RepoSpec) string {

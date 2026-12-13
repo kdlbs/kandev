@@ -29,6 +29,17 @@ func rejectedCreateMessage(message string) gin.H {
 	return gin.H{"error": message, creationRejectedField: true}
 }
 
+// writeCreateRejection writes a pre-allocation rejection on the active
+// surface. The external API keeps its documented {"error": ...} shape and
+// never exposes the REST-only creation_rejected marker.
+func writeCreateRejection(c *gin.Context, status int, message string) {
+	if isExternalCreateSurface(c) {
+		writeExternalError(c, status, message)
+		return
+	}
+	c.JSON(status, rejectedCreateMessage(message))
+}
+
 // isPreAllocationCreateRejection reports whether err proves the create request
 // was refused before a task row was allocated. Service.CreateTask wraps every
 // pre-insert validation or reference failure in PreAllocationTaskCreateError;

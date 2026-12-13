@@ -135,6 +135,9 @@ func (s *CommandStore) initSchema() error {
 	if err := s.initSourceWritebackSchema(); err != nil {
 		return err
 	}
+	if err := s.initSourceIssueLinkSchema(); err != nil {
+		return err
+	}
 	if err := s.initTaskDirectiveSchema(); err != nil {
 		return err
 	}

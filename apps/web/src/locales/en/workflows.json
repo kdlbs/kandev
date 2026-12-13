@@ -364,5 +364,8 @@
   "authorExclusionCheckFailedFixHere": "Reload the page to try again.",
   "authorExclusionCheckFailedFixElsewhere": "Open Office > Routing to check it.",
   "importReviewTitle": "Review imported workflows",
-  "importReviewDescription": "Check these notices before the workflows are created."
+  "importReviewDescription": "Check these notices before the workflows are created.",
+  "advancedSettings": "Advanced settings",
+  "autoApproveForkCI": "Auto-approve CI",
+  "autoApproveForkCIHelp": "Starts GitHub Actions runs for linked fork PRs when GitHub requires maintainer approval."
 }

@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	acp "github.com/coder/acp-go-sdk"
@@ -595,30 +596,46 @@ func emitAsyncSubagentLifecycle(e *emitter, cmd string, emitCompletion bool) {
 // open for the entire delay, so E2E can cover settled+background explicitly.
 func emitDetachedBackgroundWork(e *emitter, cmd string) {
 	d := parseCommandDuration(cmd, 8*time.Second)
-	backgroundCtx, cancel := context.WithCancel(context.Background())
+	backgroundCtx, cancelBackground := context.WithCancel(context.Background())
+	backgroundEmitter := &emitter{ctx: context.Background(), conn: e.conn, sid: e.sid}
+	taskToolID := nextToolID()
+	var finishOnce sync.Once
+	finish := func() {
+		finishOnce.Do(func() {
+			backgroundEmitter.finishDetachedBackgroundShell(taskToolID, "Detached background work finished.")
+			// The task-notification boundary is the provider's background-complete
+			// signal. It remains admissible after prompt cancellation, so the
+			// foreground can leave the "background" state even when the terminal
+			// tool frame arrives after the execution is already settled.
+			backgroundEmitter.completeDetachedWork()
+		})
+	}
+	// Cancellation terminates the workload synchronously, before the cancelled
+	// prompt completes, so the terminal shell update is not dropped as a late
+	// event for a settled execution.
+	cancel := func() {
+		cancelBackground()
+		finish()
+	}
 	release := func() {}
 	if e.registerDetachedWork != nil {
 		release = e.registerDetachedWork(e.sid, cancel)
 	}
 	e.text("Launching detached background work; this foreground turn is complete.")
 
-	taskToolID := nextToolID()
-	e.launchAsyncSubagentTool(taskToolID,
-		"Detached background exploration",
-		"Continue working after the foreground response ends",
-		"general-purpose")
+	e.startDetachedBackgroundShell(taskToolID, "sleep "+d.String(), "Detached background command")
+	e.completeDetachedBackgroundShell(taskToolID, "Command running in background.")
 
-	backgroundEmitter := &emitter{ctx: context.Background(), conn: e.conn, sid: e.sid}
 	go func() {
 		defer release()
-		defer cancel()
+		defer cancelBackground()
 		timer := time.NewTimer(d)
 		defer timer.Stop()
 		select {
 		case <-timer.C:
 		case <-backgroundCtx.Done():
 		}
-		backgroundEmitter.completeDetachedWork()
+		finish()
 	}()
 }
 
@@ -628,10 +645,9 @@ func emitDetachedBackgroundWork(e *emitter, cmd string) {
 // claudeBackgroundLaunchRecognizer.RecognizesDetachedLaunch actually checks
 // (internal/agentctl/server/adapter/transport/acp/background_launch_recognizer.go)
 // and trackBackgroundToolUpdate keys its setObservedDetachedLaunch call on
-// (internal/orchestrator/event_handlers_streaming.go). This is deliberately
-// NOT /detached-background's async-subagent (Task-tool) launch shape: that
-// registers as BackgroundWorkKindSubagent, which the parked projection's
-// attestation term never sets — only the shell kind does.
+// (internal/orchestrator/event_handlers_streaming.go). Only the shell kind
+// feeds the parked projection's attestation term; a subagent Task launch does
+// not.
 //
 // The attestation persists until the session's next turn starts (spec D3),
 // independent of any specific "duration", so unlike /detached-background

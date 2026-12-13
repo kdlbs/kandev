@@ -20,6 +20,7 @@ vi.mock("@/components/shared/markdown-components", () => ({
   remarkPlugins: [],
 }));
 
+let cacheableMarkdownComponents: typeof import("./memoized-markdown").cacheableMarkdownComponents;
 let MemoizedMarkdown: typeof import("./memoized-markdown").MemoizedMarkdown;
 import { markdownComponents } from "./markdown-components";
 
@@ -36,7 +37,7 @@ function Parent({ content }: { content: string }) {
 describe("MemoizedMarkdown", () => {
   beforeEach(async () => {
     vi.resetModules();
-    ({ MemoizedMarkdown } = await import("./memoized-markdown"));
+    ({ MemoizedMarkdown, cacheableMarkdownComponents } = await import("./memoized-markdown"));
   });
 
   afterEach(() => {
@@ -75,6 +76,19 @@ describe("MemoizedMarkdown", () => {
     const second = render(<MemoizedMarkdown {...props} />);
     expect(second.getByText(props.content)).toBeTruthy();
     expect(markdownSpy).toHaveBeenCalledOnce();
+  });
+
+  it("reuses registered static overrides and keeps their cache separate", () => {
+    const components = cacheableMarkdownComponents({ a: "a" });
+    const content = "Agent reply with a custom task-link renderer";
+    const first = render(<MemoizedMarkdown content={content} components={components} />);
+    first.unmount();
+    const second = render(<MemoizedMarkdown content={content} components={components} />);
+    expect(second.getByText(content)).toBeTruthy();
+    expect(markdownSpy).toHaveBeenCalledOnce();
+
+    second.rerender(<MemoizedMarkdown content={content} />);
+    expect(markdownSpy).toHaveBeenCalledTimes(2);
   });
 
   it("evicts old renderings when many distinct messages have been visited", () => {

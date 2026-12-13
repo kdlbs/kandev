@@ -2,7 +2,43 @@
 // lifecycle and the agentctl-side OpenCode plugin host.
 package opencodeplugin
 
-// SupportedRuntimeVersion is the only OpenCode version proved by the packaged
-// conformance harness. Additional versions join this manifest only after their
-// own recorded proof.
-const SupportedRuntimeVersion = "2.2.0"
+import "github.com/Masterminds/semver/v3"
+
+// MinimumRuntimeVersion is the lowest stable OpenCode v2 version that can host
+// the integration plugin. The startup handshake still decides whether one
+// launch actually activates a behavior.
+const MinimumRuntimeVersion = "2.2.0"
+
+// Runtime eligibility reasons are fixed diagnostic values. They never contain
+// version evidence unless that evidence parsed as a stable SemVer.
+const (
+	ReasonRuntimeEvidenceMissing   = "runtime_evidence_missing"
+	ReasonRuntimeFamilyIneligible  = "runtime_family_ineligible"
+	ReasonRuntimeSourceIneligible  = "runtime_source_ineligible"
+	ReasonRuntimeVersionMissing    = "runtime_version_missing"
+	ReasonRuntimeVersionIneligible = "runtime_version_ineligible"
+)
+
+var minimumRuntimeVersion = semver.MustParse(MinimumRuntimeVersion)
+
+// ParseRuntimeVersion accepts only strict, prerelease-free SemVer values.
+func ParseRuntimeVersion(value string) (*semver.Version, error) {
+	parsed, err := semver.StrictNewVersion(value)
+	if err != nil {
+		return nil, err
+	}
+	if parsed.Prerelease() != "" {
+		return nil, semver.ErrInvalidSemVer
+	}
+	return parsed, nil
+}
+
+// SupportsRuntimeVersion reports whether a stable version is at or above the
+// minimum. Runtime selection still owns family and source eligibility.
+func SupportsRuntimeVersion(value string) bool {
+	parsed, err := ParseRuntimeVersion(value)
+	if err != nil || parsed.Major() != 2 {
+		return false
+	}
+	return !parsed.LessThan(minimumRuntimeVersion)
+}

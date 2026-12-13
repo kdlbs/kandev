@@ -1,8 +1,12 @@
 "use client";
 
+import { gitLabPasteMetadata } from "./task-create-dialog-remote-repo-picker";
 import { useCallback } from "react";
 import type { LocalRepositoryChoice } from "@/components/task-create-dialog-repository-picker";
-import type { RemoteRepository } from "@/hooks/domains/integrations/use-remote-repositories";
+import type {
+  RemoteRepository,
+  UseRemoteRepositoriesResult,
+} from "@/hooks/domains/integrations/use-remote-repositories";
 import type {
   DialogFormState,
   TaskWorkspaceSelection,
@@ -31,6 +35,7 @@ export function buildLocalRepositorySelection(
 }
 
 type MixedRepositoryActionsArgs = {
+  accessible?: Pick<UseRemoteRepositoriesResult, "githubHost" | "gitlabHost">;
   fs: DialogFormState;
   selectionCount: number;
   isLocalExecutor: boolean;
@@ -43,6 +48,7 @@ type MixedRepositoryActionsArgs = {
 
 export function useMixedRepositoryActions({
   fs,
+  accessible,
   selectionCount,
   isLocalExecutor,
   onCreateRepository,
@@ -53,6 +59,7 @@ export function useMixedRepositoryActions({
 }: MixedRepositoryActionsArgs) {
   const appendActions = useRepositoryAppendActions({
     fs,
+    accessible,
     isLocalExecutor,
     onCreateRepository,
     selectionCount,
@@ -73,6 +80,7 @@ type RepositoryAppendActionsArgs = Omit<MixedRepositoryActionsArgs, "onAllWorksp
 
 function useRepositoryAppendActions({
   fs,
+  accessible,
   isLocalExecutor,
   onCreateRepository,
   selectionCount = 0,
@@ -128,9 +136,22 @@ function useRepositoryAppendActions({
         fs.addRemoteRepo();
         return;
       }
-      appendSelection({ kind: "remote", url, branch: "", source: "paste" });
+      const metadata = accessible && gitLabPasteMetadata(url, accessible);
+      appendSelection({
+        kind: "remote",
+        url,
+        branch: "",
+        source: "paste",
+        ...(metadata && {
+          provider: metadata.provider,
+          providerHost: metadata.providerHost,
+          providerOwner: metadata.providerOwner,
+          providerName: metadata.providerName,
+          fullName: metadata.fullName,
+        }),
+      });
     },
-    [appendSelection, fs, onRepositorySelectionAdded],
+    [accessible, appendSelection, fs, onRepositorySelectionAdded],
   );
   const addFolder = useCallback(
     (localPath: string) => {

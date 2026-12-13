@@ -82,6 +82,7 @@ function uncertainDeliveryRecoveryChoices(
       kind: "resume",
       label: t("task:resume"),
       testId: "recovery-resume-button",
+      disabled: !profileExists,
       onClick: () => void props.actions.handleRecover("resume"),
     });
   }

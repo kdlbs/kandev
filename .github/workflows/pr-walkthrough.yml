@@ -72,8 +72,7 @@ jobs:
         )
       )
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-    environment: opencode-review-trusted
+    timeout-minutes: 37
     permissions:
       contents: read
       pull-requests: read
@@ -166,13 +165,13 @@ jobs:
 
       # The walkthrough is best effort: a model or provider outage must not block
       # the pull request, so a failed attempt warns and skips publication. The
-      # trusted runner discovers free models and rotates on model quota or
-      # availability errors; the selected models can retain or train on the
+      # trusted runner discovers free models and rotates on model timeouts, quota,
+      # or availability errors; the selected models can retain or train on the
       # submitted PR context.
       - name: Run OpenCode walkthrough
         id: generate
         continue-on-error: true
-        timeout-minutes: 11
+        timeout-minutes: 23
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           TRUSTED_SHA: ${{ github.workflow_sha }}

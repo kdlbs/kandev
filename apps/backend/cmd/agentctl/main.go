@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/agentctl/acpcompat"
+	llmproxyserver "github.com/kandev/kandev/internal/agentctl/llmproxy"
 	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	"github.com/kandev/kandev/internal/agentctl/server/api"
 	"github.com/kandev/kandev/internal/agentctl/server/config"
@@ -222,6 +223,24 @@ func githubUtilityExitCode(err error) int {
 	return 1
 }
 
+// llmProxySocketRoot returns a short private runtime root for the optional
+// per-instance Unix socket. The full socket path must stay below sun_path's
+// 100-byte budget even when the task workspace path is deep.
+func llmProxySocketRoot() string {
+	for _, root := range []string{"/run/kandev", os.TempDir()} {
+		if err := os.MkdirAll(root, 0o700); err != nil {
+			continue
+		}
+		probe, err := os.MkdirTemp(root, "kllm-probe-")
+		if err != nil {
+			continue
+		}
+		_ = os.Remove(probe)
+		return root
+	}
+	return os.TempDir()
+}
+
 // run starts the agentctl server.
 // All instances are managed through the instance management API.
 func run(cfg *config.Config, log *logger.Logger) {
@@ -262,18 +281,28 @@ func run(cfg *config.Config, log *logger.Logger) {
 		mcpNamePresentationOption := mcpserver.WithMCPToolNamespacingByServer(instCfg.NamespacesMCPToolsByServer)
 		mcpNativeRouteOption := mcpserver.WithNativeRoutePrefix(instCfg.NativeMCPRoutePrefix)
 		mcpSSEBaseURLOption := mcpserver.WithSSEBaseURL(config.MCPServerBaseURL(instCfg.MCPHost, instCfg.Port))
+		mcpPostedMessageOption := mcpserver.WithPostedMessagePublisher(procMgr)
 		if instCfg.McpProfile != nil {
-			mcpSrv = mcpserver.NewWithProfile(mcpBackendClient, instCfg.SessionID, instCfg.TaskID, instCfg.Port, instLog, cfg.McpLogFile, instCfg.DisableAskQuestion, *instCfg.McpProfile, mcpNamePresentationOption, mcpSSEBaseURLOption, mcpNativeRouteOption)
+			mcpSrv = mcpserver.NewWithProfile(mcpBackendClient, instCfg.SessionID, instCfg.TaskID, instCfg.Port, instLog, cfg.McpLogFile, instCfg.DisableAskQuestion, *instCfg.McpProfile, mcpNamePresentationOption, mcpSSEBaseURLOption, mcpNativeRouteOption, mcpPostedMessageOption)
 		} else {
 			legacyProfile := mcpprofile.Legacy(instCfg.McpMode, instCfg.DisableAskQuestion, instCfg.McpProviders)
-			mcpSrv = mcpserver.NewWithProfile(mcpBackendClient, instCfg.SessionID, instCfg.TaskID, instCfg.Port, instLog, cfg.McpLogFile, instCfg.DisableAskQuestion, legacyProfile, mcpNamePresentationOption, mcpSSEBaseURLOption, mcpNativeRouteOption)
+			mcpSrv = mcpserver.NewWithProfile(mcpBackendClient, instCfg.SessionID, instCfg.TaskID, instCfg.Port, instLog, cfg.McpLogFile, instCfg.DisableAskQuestion, legacyProfile, mcpNamePresentationOption, mcpSSEBaseURLOption, mcpNativeRouteOption, mcpPostedMessageOption)
 		}
 		mcpSrv.SetAttachmentReporter(procMgr.PublishMCPAttachment)
 		instLog.Info("MCP server enabled (channel-based)",
 			zap.String("session_id", instCfg.SessionID))
 
+		llmProxy := llmproxyserver.New(llmproxyserver.Config{
+			Logger:         instLog,
+			UnixSocketRoot: llmProxySocketRoot(),
+		})
+		procMgr.SetLLMProxy(llmProxy)
+
 		srv := api.NewServer(instCfg, procMgr, mcpSrv, mcpBackendClient, instLog)
-		if cfg.AuthToken != "" {
+		srv.SetLLMProxy(llmProxy)
+		if instCfg.ScopedInstanceAuth {
+			srv.SetCredentialSource(controlServer.ScopedInstanceCredentialSource(instCfg.InstanceID))
+		} else if cfg.AuthToken != "" {
 			srv.SetCredentialSource(controlServer.CredentialSource())
 		}
 		return srv.Router()

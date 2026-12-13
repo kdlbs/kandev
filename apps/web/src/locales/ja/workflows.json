@@ -364,5 +364,8 @@
   "authorExclusionCheckFailedFixHere": "ページを再読み込みしてもう一度お試しください。",
   "authorExclusionCheckFailedFixElsewhere": "オフィス > ルーティング を開いて確認してください。",
   "importReviewTitle": "インポートするワークフローの確認",
-  "importReviewDescription": "ワークフローを作成する前に、これらの通知を確認してください。"
+  "importReviewDescription": "ワークフローを作成する前に、これらの通知を確認してください。",
+  "advancedSettings": "詳細設定",
+  "autoApproveForkCI": "フォークCIの自動承認",
+  "autoApproveForkCIHelp": "GitHubがメンテナの承認を要求したとき、リンクされたフォークPRのGitHub Actionsを開始します。"
 }

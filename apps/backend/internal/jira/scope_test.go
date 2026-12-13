@@ -48,7 +48,7 @@ func TestCopyConfigToWorkspace_DeniesForeignTarget(t *testing.T) {
 
 	// The victim already has a healthy Jira connection of their own. A denied
 	// copy must leave it byte-for-byte untouched — including its health status,
-	// which the up-front guard protects from the pre-write UpdateAuthHealth flip.
+	// which the up-front guard protects alongside the credential/config transaction.
 	if err := f.store.UpsertConfigForWorkspace(ctx, victim, &JiraConfig{
 		SiteURL: "https://victim.atlassian.net", Email: "v@example.com",
 		AuthMethod: AuthMethodAPIToken, InstanceType: InstanceTypeCloud,

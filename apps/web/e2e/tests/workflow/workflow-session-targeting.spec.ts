@@ -344,13 +344,24 @@ test.describe("Workflow session targeting", () => {
         repository_ids: [seedData.repositoryId],
       },
     );
+    const moveAfterReview = async (stepId: string) => {
+      // The session parks before task state reconciliation finishes.
+      // Moving during that write can invalidate the move's task snapshot.
+      await expect
+        .poll(async () => (await apiClient.getTask(task.id)).state, {
+          timeout: 30_000,
+          message: "Waiting for the parked turn to put the task in review",
+        })
+        .toBe("REVIEW");
+      await apiClient.moveTask(task.id, workflow.id, stepId);
+    };
     await waitForWorkflowProfileSession(apiClient, task.id, profileA.id);
-    await apiClient.moveTask(task.id, workflow.id, implement.id);
+    await moveAfterReview(implement.id);
     const implementSessionId = await waitForWorkflowProfileSession(apiClient, task.id, profileB.id);
-    await apiClient.moveTask(task.id, workflow.id, verify.id);
+    await moveAfterReview(verify.id);
     await waitForWorkflowProfileSession(apiClient, task.id, profileC.id);
 
-    await apiClient.moveTask(task.id, workflow.id, review.id);
+    await moveAfterReview(review.id);
     await waitForAgentMarker(apiClient, implementSessionId, "source-target-reuse");
 
     const finalSessions = (await apiClient.listTaskSessions(task.id)).sessions;

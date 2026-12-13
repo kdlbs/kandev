@@ -14,6 +14,7 @@ import { usePluginRegistry } from "@/lib/plugins/registry";
 import { repositoryProviderMatchesURL } from "@/lib/plugins/repository-provider-url-resolution";
 import { parseGitHubAnyUrl } from "@/hooks/domains/github/use-pr-info-by-url";
 import { looksLikeSupportedRemoteURL } from "@/components/workspace-source-picker/remote-url";
+import { configuredGitLabOrigin, matchGitLabProjectURL } from "@/lib/utils/gitlab-repo-url";
 
 export const REMOTE_REPOSITORY_PROVIDERS = ["github", "gitlab"] as const;
 
@@ -55,6 +56,8 @@ export type UseRemoteRepositoriesResult = {
   matchesURL?: (url: string) => boolean;
   /** The workspace's GitHub host, for parsing typed repository URLs. */
   githubHost?: string;
+  /** The workspace's GitLab origin, for recognizing pasted project URLs. */
+  gitlabHost?: string;
 };
 
 export type RemoteRepositorySourceError = {
@@ -77,6 +80,7 @@ type BuiltInRepositoryAccess = {
   providerCatalog: RemoteRepositoryProviderCatalogEntry[];
   refresh: () => void;
   githubHost?: string;
+  gitlabHost?: string;
 };
 
 export type GitHubRepositorySource = "workspace" | "scope-editor";
@@ -165,6 +169,7 @@ function useBuiltInRepositoryAccess(
     providerCatalog,
     refresh,
     githubHost: githubStatus.status?.automation?.github_host,
+    gitlabHost: wantsGitLab ? configuredGitLabOrigin(gitlabStatus.status) : undefined,
   };
 }
 
@@ -182,15 +187,8 @@ function useProviderRestriction(providers: readonly RemoteRepositoryProvider[] |
   return useMemo(() => (key === null ? null : new Set(key.split("\u0000"))), [key]);
 }
 
-export function useRemoteRepositories(
-  workspaceId: string,
-  options?: UseRemoteRepositoriesOptions,
-): UseRemoteRepositoriesResult {
-  const [query, setQuery] = useState("");
-  const debouncedQuery = useDebouncedValue(query, 250);
-  const [refreshVersion, setRefreshVersion] = useState(0);
-  const requireReadiness = options?.requireProviderReadiness === true;
-  const allowedProviders = useProviderRestriction(options?.providers);
+function useAllowedRepositoryProviders(providers: UseRemoteRepositoriesOptions["providers"]) {
+  const allowedProviders = useProviderRestriction(providers);
   const registry = usePluginRegistry();
   const registryVersion = registry.getVersion();
   const pluginProviders = useMemo(
@@ -200,11 +198,24 @@ export function useRemoteRepositories(
         .filter((provider) => !allowedProviders || allowedProviders.has(provider.id)),
     [allowedProviders, registry, registryVersion],
   );
+  return { allowedProviders, pluginProviders };
+}
+
+export function useRemoteRepositories(
+  workspaceId: string,
+  options?: UseRemoteRepositoriesOptions,
+): UseRemoteRepositoriesResult {
+  const [query, setQuery] = useState("");
+  const debouncedQuery = useDebouncedValue(query, 250);
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const requireReadiness = options?.requireProviderReadiness === true;
+  const { allowedProviders, pluginProviders } = useAllowedRepositoryProviders(options?.providers);
   const {
     eligibility,
     providerCatalog: builtInCatalog,
     refresh: refreshBuiltIns,
     githubHost,
+    gitlabHost,
   } = useBuiltInRepositoryAccess(workspaceId, allowedProviders, requireReadiness);
   const { readinessVersion, invalidate } = useRepositoryReadinessRefresh(
     requireReadiness ? workspaceId : "",
@@ -265,8 +276,9 @@ export function useRemoteRepositories(
     (url: string) =>
       Boolean(parseGitHubAnyUrl(url, githubHost)) ||
       looksLikeSupportedRemoteURL(url) ||
+      Boolean(matchGitLabProjectURL(url, gitlabHost)) ||
       pluginProviders.some((provider) => repositoryProviderMatchesURL(provider, url)),
-    [githubHost, pluginProviders],
+    [githubHost, gitlabHost, pluginProviders],
   );
   return {
     repos,
@@ -280,6 +292,7 @@ export function useRemoteRepositories(
     refresh,
     matchesURL,
     githubHost,
+    gitlabHost,
   };
 }
 

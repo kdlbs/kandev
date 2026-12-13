@@ -75,6 +75,9 @@ class PRWalkthroughWorkflowContractTest(unittest.TestCase):
         self.assertIn("vars.PR_WALKTHROUGH_ENABLED == 'true'", self.generation)
         self.assertIn("vars.PR_WALKTHROUGH_ENABLED == 'true'", self.publication)
         self.assertNotIn("OPENCODE_REVIEW_ENABLED", self.workflow)
+        self.assertIn("environment: opencode-review-trusted", self.same_repo_review)
+        self.assertNotIn("opencode-review-trusted", self.fork_review)
+        self.assertNotIn("opencode-review-trusted", self.workflow)
 
     def test_generation_is_limited_to_authorized_repository_events(self) -> None:
         self.assertIn("pull_request_target:", self.workflow)
@@ -294,23 +297,24 @@ class PRWalkthroughWorkflowContractTest(unittest.TestCase):
             )
 
     def test_generation_budgets_preparation_and_generation_time(self) -> None:
-        self.assertIn("timeout-minutes: 25", self.generation)
+        self.assertIn("timeout-minutes: 37", self.generation)
         budgets = (
             ("Checkout trusted workflow", "2"),
             ("Fetch trusted and PR history", "4"),
             ("Prepare trusted walkthrough context", "3"),
             ("Install OpenCode", "1"),
-            ("Run OpenCode walkthrough", "11"),
+            ("Run OpenCode walkthrough", "23"),
         )
         for name, timeout in budgets:
             step = self.generation.split(f"- name: {name}", 1)[1].split("- name:", 1)[0]
             self.assertIn(f"timeout-minutes: {timeout}", step)
-        self.assertLessEqual(sum(int(timeout) for _, timeout in budgets), 24)
+        self.assertLessEqual(sum(int(timeout) for _, timeout in budgets), 36)
         self.assertNotIn("name: Verify agent-built walkthrough", self.generation)
         runner = (REPO_ROOT / ".github" / "scripts" / "pr-walkthrough-runner.py").read_text(
             encoding="utf-8"
         )
-        self.assertIn("TOTAL_DEADLINE_SECONDS = 600", runner)
+        self.assertIn("TOTAL_DEADLINE_SECONDS = 1320", runner)
+        self.assertIn("MODEL_DEADLINE_SECONDS = 600", runner)
         self.assertIn("VERIFIER_TIMEOUT_SECONDS = 30", runner)
 
     def test_generation_uses_trusted_base_skill_renderer_and_helper(self) -> None:

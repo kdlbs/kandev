@@ -33,11 +33,38 @@ function attemptError(version, message) {
   return error;
 }
 
+function unreadableError(version, readName, status) {
+  const error = new Error(
+    `SDK upload history for ${version} is unreadable: ${readName} failed with ${status}`,
+  );
+  error.code = "SDK_UPLOAD_HISTORY_UNRESOLVED";
+  error.category = "upload_history";
+  error.reason = "unreadable";
+  error.readName = readName;
+  error.readStatus = status;
+  error.readRateLimited = false;
+  return error;
+}
+
+function asUnreadableError(version, error, readName = "github_read") {
+  const failure = unreadableError(
+    version,
+    error?.readName ?? readName,
+    error?.readStatus ?? "transport",
+  );
+  failure.readRateLimited =
+    error?.readRateLimited === true || error?.readStatus === "HTTP 429";
+  return failure;
+}
+
+const RATE_LIMIT_SIGNAL =
+  /\b(?:API rate limit exceeded|rate limit exceeded|primary rate limit|secondary rate limit|abuse detection)\b/i;
+
 function publishJobName(hostTag) {
   return `Publish and verify public plugin SDK for ${hostTag}`;
 }
 
-function artifactNames(version) {
+export function artifactNames(version) {
   if (!/^\d+\.\d+\.\d+$/.test(version ?? ""))
     throw new Error("invalid SDK version for upload attempt artifact");
   return {
@@ -119,7 +146,7 @@ function workflowIdentity(workflow) {
   return identity;
 }
 
-function artifactDigest(value) {
+export function artifactDigest(value) {
   const match = /^(?:sha256:)?([a-f0-9]{64})$/.exec(value ?? "");
   if (!match) throw new Error("invalid SDK upload artifact digest");
   return `sha256:${match[1]}`;
@@ -161,7 +188,7 @@ export class SDKUploadAttempts {
     this.jobCache = new Map();
   }
 
-  async gh(args, binary = false) {
+  async gh(args, readName, binary = false) {
     try {
       return await this.run("gh", args, {
         cwd: this.root,
@@ -169,14 +196,37 @@ export class SDKUploadAttempts {
         maxBuffer: maximumArchiveBytes + 1024 * 1024,
         timeout: 120_000,
       });
-    } catch {
-      throw new Error("GitHub Actions upload evidence could not be read");
+    } catch (error) {
+      const stderr = String(error?.stderr ?? "");
+      const httpStatus = /\bHTTP\s+(\d{3})\b/i.exec(stderr)?.[1];
+      const timedOut =
+        error?.code === "ETIMEDOUT" ||
+        (error?.killed === true && error?.signal === "SIGTERM");
+      const failure = new Error(
+        `GitHub Actions ${readName} read failed with ${httpStatus ? `HTTP ${httpStatus}` : timedOut ? "timeout" : "transport"}`,
+      );
+      failure.readName = readName;
+      failure.readStatus = httpStatus
+        ? `HTTP ${httpStatus}`
+        : timedOut
+          ? "timeout"
+          : "transport";
+      failure.readRateLimited =
+        httpStatus === "429" ||
+        (httpStatus === "403" && RATE_LIMIT_SIGNAL.test(stderr));
+      throw failure;
     }
   }
 
   async json(endpoint, version) {
+    let stdout;
     try {
-      return JSON.parse((await this.gh(["api", endpoint])).stdout);
+      ({ stdout } = await this.gh(["api", endpoint], "run_metadata"));
+    } catch (error) {
+      throw asUnreadableError(version, error, "run_metadata");
+    }
+    try {
+      return JSON.parse(stdout);
     } catch {
       throw attemptError(version, "GitHub Actions metadata could not be read");
     }
@@ -184,13 +234,15 @@ export class SDKUploadAttempts {
 
   async listArtifacts(name, version) {
     const endpoint = `repos/${repositoryName}/actions/artifacts?name=${encodeURIComponent(name)}&per_page=100`;
-    const { stdout } = await this.gh([
-      "api",
-      "--paginate",
-      "--jq",
-      ".artifacts[] | @base64",
-      endpoint,
-    ]);
+    let stdout;
+    try {
+      ({ stdout } = await this.gh(
+        ["api", "--paginate", "--jq", ".artifacts[] | @base64", endpoint],
+        "artifact_list",
+      ));
+    } catch (error) {
+      throw asUnreadableError(version, error, "artifact_list");
+    }
     const lines = String(stdout).split(/\r?\n/).filter(Boolean);
     if (lines.length > maximumArtifacts)
       throw attemptError(version, "artifact history exceeds the lookup limit");
@@ -219,13 +271,21 @@ export class SDKUploadAttempts {
       this.workflowRunListCache.set(
         startDate,
         (async () => {
-          const { stdout } = await this.gh([
-            "api",
-            "--paginate",
-            "--jq",
-            ".workflow_runs[] | {id,run_attempt,path,event,head_branch,head_sha,created_at,repository:{full_name:.repository.full_name}} | @base64",
-            endpoint,
-          ]);
+          let stdout;
+          try {
+            ({ stdout } = await this.gh(
+              [
+                "api",
+                "--paginate",
+                "--jq",
+                ".workflow_runs[] | {id,run_attempt,path,event,head_branch,head_sha,created_at,repository:{full_name:.repository.full_name}} | @base64",
+                endpoint,
+              ],
+              "workflow_runs",
+            ));
+          } catch (error) {
+            throw asUnreadableError(version, error, "workflow_runs");
+          }
           const lines = String(stdout).split(/\r?\n/).filter(Boolean);
           if (lines.length > maximumWorkflowRuns)
             throw attemptError(
@@ -360,6 +420,70 @@ export class SDKUploadAttempts {
     return { run, runId };
   }
 
+  async downloadArtifactArchive({
+    id,
+    sizeInBytes,
+    digest: digestValue,
+    version,
+  }) {
+    const artifactId = safeArtifactId(id);
+    const expectedDigest = artifactDigest(digestValue);
+    if (
+      !Number.isSafeInteger(sizeInBytes) ||
+      sizeInBytes < 1 ||
+      sizeInBytes > maximumArchiveBytes
+    )
+      throw attemptError(version, "artifact ID, size, or digest is invalid");
+
+    let bytes;
+    try {
+      bytes = Buffer.from(
+        (
+          await this.gh(
+            [
+              "api",
+              `repos/${repositoryName}/actions/artifacts/${artifactId}/zip`,
+              "-H",
+              "Accept: application/vnd.github+json",
+            ],
+            "artifact_download",
+            true,
+          )
+        ).stdout,
+      );
+    } catch (error) {
+      throw asUnreadableError(version, error, "artifact_download");
+    }
+    if (
+      bytes.length !== sizeInBytes ||
+      `sha256:${digest(bytes)}` !== expectedDigest
+    )
+      throw attemptError(
+        version,
+        "artifact archive digest conflicts with GitHub metadata",
+      );
+
+    const archive = join(this.directory, `sdk-artifact-${artifactId}.zip`);
+    await mkdir(this.directory, { recursive: true });
+    await writeFile(archive, bytes);
+    let entries;
+    try {
+      entries = (
+        await this.run("unzip", ["-Z1", archive], {
+          cwd: this.root,
+          encoding: "utf8",
+          maxBuffer: maximumRecordBytes,
+          timeout: 30_000,
+        })
+      ).stdout
+        .trim()
+        .split(/\r?\n/);
+    } catch {
+      throw attemptError(version, "artifact archive could not be inspected");
+    }
+    return { archive, entries };
+  }
+
   async artifactRecord(
     artifact,
     kind,
@@ -392,49 +516,15 @@ export class SDKUploadAttempts {
       throw attemptError(version, "artifact ID, size, or digest is invalid");
     if (minimumRetention && expiresAt - this.now() < UPLOAD_EVIDENCE_WINDOW_MS)
       throw attemptError(version, "intent retention is shorter than 30 days");
-    let bytes;
-    try {
-      bytes = Buffer.from(
-        (
-          await this.gh(
-            [
-              "api",
-              `repos/${repositoryName}/actions/artifacts/${id}/zip`,
-              "-H",
-              "Accept: application/octet-stream",
-            ],
-            true,
-          )
-        ).stdout,
-      );
-    } catch {
-      throw attemptError(version, "artifact archive could not be downloaded");
-    }
-    if (
-      bytes.length !== artifact.size_in_bytes ||
-      `sha256:${digest(bytes)}` !== artifact.digest
-    )
-      throw attemptError(
-        version,
-        "artifact archive digest conflicts with GitHub metadata",
-      );
+    const { archive, entries } = await this.downloadArtifactArchive({
+      id,
+      sizeInBytes: artifact.size_in_bytes,
+      digest: artifact.digest,
+      version,
+    });
     const fileName = kind === "intent" ? intentFileName : resultFileName;
-    const archive = join(this.directory, `sdk-upload-${id}.zip`);
-    await mkdir(this.directory, { recursive: true });
-    await writeFile(archive, bytes);
-    let entries;
     let recordBytes;
     try {
-      entries = (
-        await this.run("unzip", ["-Z1", archive], {
-          cwd: this.root,
-          encoding: "utf8",
-          maxBuffer: maximumRecordBytes,
-          timeout: 30_000,
-        })
-      ).stdout
-        .trim()
-        .split(/\r?\n/);
       if (entries.length !== 1 || entries[0] !== fileName)
         throw new Error("unexpected archive entries");
       recordBytes = Buffer.from(
@@ -732,13 +822,15 @@ export class SDKUploadAttempts {
         key,
         (async () => {
           const endpoint = `repos/${repositoryName}/actions/runs/${runId}/attempts/${runAttempt}/jobs?per_page=100`;
-          const { stdout } = await this.gh([
-            "api",
-            "--paginate",
-            "--jq",
-            ".jobs[] | @base64",
-            endpoint,
-          ]);
+          let stdout;
+          try {
+            ({ stdout } = await this.gh(
+              ["api", "--paginate", "--jq", ".jobs[] | @base64", endpoint],
+              "job_list",
+            ));
+          } catch (error) {
+            throw asUnreadableError(version, error, "job_list");
+          }
           let jobs;
           try {
             jobs = String(stdout)

@@ -83,6 +83,17 @@ Kandev keeps growing external integrations and surface-specific behavior directl
   complete within their time limit and take longer than the server write
   timeout. If Kandev installs the package and activation fails, the result
   shall include the installed plugin record and an activation warning.
+- **AC-PLUGINS-PLUGINS-001.23:** On desktop and mobile, Kandev shall supply
+  `workspaceId: string` in `visible(context)` and the task panel component props.
+  The value shall identify the displayed task's workspace even when a different
+  workspace is active. Kandev shall defer both calls until it knows the workspace.
+- **AC-PLUGINS-PLUGINS-001.24:** After Kandev reconciles a workspace transfer for
+  an open task, it shall re-evaluate task panel visibility with the destination
+  workspace ID without a page reload. A panel that stays visible shall receive
+  the destination ID in its component props.
+- **AC-PLUGINS-PLUGINS-001.25:** Existing plugin bundles shall keep their panel
+  registrations, prior context and props fields, and saved panel identities.
+  Plugins can continue to omit `visible`.
 
 ## System design
 

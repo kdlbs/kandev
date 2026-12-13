@@ -284,6 +284,21 @@ func TestFromTaskSession_CopiesRollupColumns(t *testing.T) {
 	}
 }
 
+func TestFromTaskSession_CopiesCopilotManagedPluginsWarning(t *testing.T) {
+	firstSeen := time.Date(2026, 11, 30, 10, 0, 5, 0, time.UTC)
+	session := &models.TaskSession{
+		ID:                             "session-1",
+		TaskID:                         "task-1",
+		CopilotManagedPluginsWarningAt: &firstSeen,
+	}
+
+	got := FromTaskSession(session)
+	if got.CopilotManagedPluginsWarningAt == nil ||
+		!got.CopilotManagedPluginsWarningAt.Equal(firstSeen) {
+		t.Fatalf("warning timestamp = %v, want %v", got.CopilotManagedPluginsWarningAt, firstSeen)
+	}
+}
+
 // TestFromTaskSessionSummary_ExcludesRollupColumns pins the deliberate scope
 // decision (task-cost-ledger plan #11): the cross-task summary projection is
 // NOT widened by this card, only the full TaskSessionDTO is.

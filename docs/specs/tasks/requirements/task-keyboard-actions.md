@@ -78,6 +78,14 @@ target of these commands. Mod means Command on macOS and Control elsewhere.
   Nested choices shall use one surface with Back, internal scrolling, safe-area
   clearance, and at least 44px touch targets without document horizontal overflow.
   All new labels, search keywords, hints, and errors shall be localized.
+- **AC-TASKS-KEYBOARD-ACTIONS-002.6:** On a regular workspace's task detail page,
+  the Commands scope shall show one localized **Create New Task** entry in the
+  unfiltered list and in matching search results. The command shall work in
+  desktop Dockview and on phones, including when the sidebar is collapsed or
+  its New Task row is hidden. Selection shall close the palette and transfer
+  focus to the existing creation form for the active workspace. It shall open
+  the form for an independent task without submitting it or changing the open
+  task. The command shall be unavailable without an eligible active workspace.
 
 ### REQ-TASKS-KEYBOARD-ACTIONS-003: Sidebar row keyboard ownership
 
@@ -127,5 +135,6 @@ Escape does not cancel from transcript focus or other chat controls.
 ## Implementation Plans
 
 - [Task keyboard actions](../../../plans/task-keyboard-actions/plan.md)
+- [Restore Create Task in the task palette](../../../plans/restore-create-task-palette/plan.md)
 - [Sidebar nested-control keyboard ownership](../../../plans/sidebar-nested-keyboard/plan.md)
 - [Chat Escape cancellation](../../../plans/chat-escape-cancel/plan.md)

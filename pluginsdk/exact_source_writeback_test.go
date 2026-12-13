@@ -9,11 +9,21 @@ import (
 
 type sourceIssueWritebackHostFixture struct {
 	exactHostFixture
-	manager *sourceIssueWritebackManagerFixture
+	manager        *sourceIssueWritebackManagerFixture
+	linkManager    *sourceIssueLinkManagerFixture
+	worklogManager *sourceIssueWorklogManagerFixture
 }
 
 func (h *sourceIssueWritebackHostFixture) SourceIssueWriteback() ExactSourceIssueWritebackManager {
 	return h.manager
+}
+
+func (h *sourceIssueWritebackHostFixture) SourceIssueLinks() ExactSourceIssueLinkManager {
+	return h.linkManager
+}
+
+func (h *sourceIssueWritebackHostFixture) SourceIssueWorklog() ExactSourceIssueWorklogManager {
+	return h.worklogManager
 }
 
 type sourceIssueWritebackManagerFixture struct {
@@ -28,7 +38,8 @@ func (f *sourceIssueWritebackManagerFixture) GetCapabilities(_ context.Context, 
 		WorkspaceID: query.WorkspaceID, TaskID: query.TaskID, TaskResourceVersion: "task-v1",
 		Provider: "linear", SourceID: "linear-id-1", Identifier: "ENG-1", URL: "https://linear.app/issue/ENG-1",
 		Title: "Issue", StatusID: "state-open", StatusName: "Open",
-		Transitions:     []SourceIssueTransition{{TargetID: "state-done", TargetName: "Done"}},
+		Transitions: []SourceIssueTransition{{TargetID: "state-done", TargetName: "Done"}},
+		Operations:  []string{"comment", "worklog"}, Revision: "revision-1",
 		ResourceVersion: "source-v1", ObservedAt: "2026-09-26T11:00:00Z",
 	}, &HostReadReceipt{InstallationID: "installation-1", WorkspaceID: query.WorkspaceID, RequestID: query.RequestID}, nil
 }
@@ -65,6 +76,8 @@ func TestExactSourceIssueWritebackGrpcRoundTrip(t *testing.T) {
 	require.Equal(t, query, fixture.manager.query)
 	require.Equal(t, "linear-id-1", capabilities.SourceID)
 	require.Equal(t, "state-done", capabilities.Transitions[0].TargetID)
+	require.Equal(t, []string{"comment", "worklog"}, capabilities.Operations)
+	require.Equal(t, "revision-1", capabilities.Revision)
 	require.Equal(t, "installation-1", readReceipt.InstallationID)
 
 	comment := SourceIssueWritebackCommand{
@@ -90,4 +103,73 @@ func TestExactSourceIssueWritebackGrpcRoundTrip(t *testing.T) {
 	require.Equal(t, CommandApplied, result.Status)
 	require.Equal(t, transition, fixture.manager.transition)
 	require.Equal(t, "transition", receipt.Operation)
+}
+
+type sourceIssueLinkManagerFixture struct {
+	command SourceIssueLinkCommand
+}
+
+func (f *sourceIssueLinkManagerFixture) Link(_ context.Context, command SourceIssueLinkCommand) (*CommandResult, *SourceIssueWritebackReceipt, error) {
+	f.command = command
+	return &CommandResult{Status: CommandApplied}, nil, nil
+}
+
+type sourceIssueWorklogManagerFixture struct {
+	command SourceIssueWorklogCommand
+}
+
+func (f *sourceIssueWorklogManagerFixture) Log(_ context.Context, command SourceIssueWorklogCommand) (*CommandResult, *SourceIssueWritebackReceipt, error) {
+	f.command = command
+	return &CommandResult{Status: CommandApplied}, &SourceIssueWritebackReceipt{
+		ReceiptID: "worklog-receipt-1", OperationID: "worklog-operation-1",
+		WorkspaceID: command.WorkspaceID, TaskID: command.TaskID, Provider: "acme",
+		SourceID: "issue-7", Operation: "worklog", State: "completed", Status: CommandApplied,
+		ProviderReceiptID: "worklog-9",
+	}, nil
+}
+
+func TestSourceIssueLinkGrpcRoundTrip(t *testing.T) {
+	fixture := &sourceIssueWritebackHostFixture{
+		manager: &sourceIssueWritebackManagerFixture{}, linkManager: &sourceIssueLinkManagerFixture{},
+		worklogManager: &sourceIssueWorklogManagerFixture{},
+	}
+	host := dialHostOverBufconn(t, fixture)
+	manager, ok := HostSourceIssueLink(host)
+	require.True(t, ok)
+
+	command := SourceIssueLinkCommand{
+		RequestID: "link-1", WorkspaceID: "workspace-1", TaskID: "task-1",
+		IdempotencyKey: "link-key", ExpectedTaskResourceVersion: "task-v1",
+		Provider: "acme", SourceID: "issue-7", SourceURL: "https://tracker.example/issues/7",
+		ApprovalRevision: 4, ManifestDigest: "manifest-4",
+	}
+	result, receipt, err := manager.Link(context.Background(), command)
+	require.NoError(t, err)
+	require.Equal(t, CommandApplied, result.Status)
+	require.Nil(t, receipt)
+	require.Equal(t, command, fixture.linkManager.command)
+}
+
+func TestSourceIssueWorklogGrpcRoundTrip(t *testing.T) {
+	fixture := &sourceIssueWritebackHostFixture{
+		manager: &sourceIssueWritebackManagerFixture{}, linkManager: &sourceIssueLinkManagerFixture{},
+		worklogManager: &sourceIssueWorklogManagerFixture{},
+	}
+	host := dialHostOverBufconn(t, fixture)
+	manager, ok := HostSourceIssueWorklog(host)
+	require.True(t, ok)
+
+	command := SourceIssueWorklogCommand{
+		RequestID: "worklog-1", WorkspaceID: "workspace-1", TaskID: "task-1", SessionID: "session-1",
+		IdempotencyKey: "worklog-key", ExpectedTaskResourceVersion: "task-v1",
+		ExpectedSourceResourceVersion: "source-v1", DurationSeconds: 900,
+		StartedAt: "2026-11-30T10:00:00Z", Comment: "pairing",
+		ApprovalRevision: 5, ManifestDigest: "manifest-5",
+	}
+	result, receipt, err := manager.Log(context.Background(), command)
+	require.NoError(t, err)
+	require.Equal(t, CommandApplied, result.Status)
+	require.Equal(t, command, fixture.worklogManager.command)
+	require.Equal(t, "worklog-9", receipt.ProviderReceiptID)
+	require.Equal(t, "worklog", receipt.Operation)
 }

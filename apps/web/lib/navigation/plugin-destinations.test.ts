@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pluginDestinationId } from "./plugin-destinations";
+import { isPluginNavItemEligible, pluginDestinationId } from "./plugin-destinations";
 import { resolveDestinations } from "./resolve-destinations";
 import { NO_WORKSPACE_CONTEXT } from "./surface-policy";
 import type { AvailabilityMap, NavContext } from "./types";
@@ -42,6 +42,17 @@ describe("Type surface", () => {
   it("keeps NavItem['section'] and PluginNavSection in lockstep", () => {
     const equal: Equals<NavItem["section"], PluginNavSection | undefined> = true;
     expect(equal).toBe(true);
+  });
+
+  it("accepts an optional integration link on a nav item", () => {
+    const linked: NavItem = {
+      id: "tracker",
+      label: "Tracker",
+      path: "/plugins/tracker",
+      section: "integrations",
+      integrationId: "tracker",
+    };
+    expect(linked.integrationId).toBe("tracker");
   });
 });
 
@@ -205,11 +216,54 @@ describe("plugin destinations", () => {
   });
 });
 
+describe("plugin nav integration eligibility", () => {
+  const linkedItem: PluginNavRegistration = {
+    pluginId: "acme",
+    id: "tracker",
+    label: "Tracker",
+    path: "/plugins/tracker",
+    section: "integrations",
+    integrationId: "tracker",
+  };
+
+  const eligibility = (overrides: Partial<Parameters<typeof isPluginNavItemEligible>[1]> = {}) => ({
+    hideDisabled: true,
+    workspaceId: "ws-1",
+    getIntegrationOwner: () => "acme",
+    getIntegrationEnabled: () => false,
+    ...overrides,
+  });
+
+  it("hides an owner-linked integration published false in the active workspace", () => {
+    expect(isPluginNavItemEligible(linkedItem, eligibility())).toBe(false);
+  });
+
+  it("keeps the link eligible while its state is unknown", () => {
+    expect(
+      isPluginNavItemEligible(linkedItem, eligibility({ getIntegrationEnabled: () => undefined })),
+    ).toBe(true);
+  });
+
+  it.each([
+    ["the preference is off", { hideDisabled: false }],
+    ["the active workspace is stale", { workspaceId: null }],
+    ["the integration belongs to another plugin", { getIntegrationOwner: () => "globex" }],
+  ])("keeps the link eligible when %s", (_label, overrides) => {
+    expect(isPluginNavItemEligible(linkedItem, eligibility(overrides))).toBe(true);
+  });
+
+  it.each([
+    ["the item is unlinked", { integrationId: undefined }],
+    ["the item is outside the Integrations section", { section: "main" as const }],
+  ])("keeps the item eligible when %s", (_label, overrides) => {
+    expect(isPluginNavItemEligible({ ...linkedItem, ...overrides }, eligibility())).toBe(true);
+  });
+});
+
 /**
  * Destination ids are the React keys every nav surface renders with, and plugin
  * item ids come from third-party manifests — plugin-local, never coordinated.
- */
-describe("plugin destination identity", () => {
+ */ describe("plugin destination identity", () => {
   it("keeps a plugin from colliding with a first-party id", () => {
     const resolved = resolveDestinations({
       surface: "sidebar",

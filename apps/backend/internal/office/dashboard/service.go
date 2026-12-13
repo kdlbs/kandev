@@ -3,6 +3,7 @@ package dashboard
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/kandev/kandev/internal/office/shared"
 	runssqlite "github.com/kandev/kandev/internal/runs/repository/sqlite"
 	taskmodels "github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/statussummary"
 	workflowmodels "github.com/kandev/kandev/internal/workflow/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 
@@ -63,7 +65,7 @@ type Repository interface {
 	ListActivityEntriesByAction(ctx context.Context, workspaceID, action string, limit int) ([]*models.ActivityEntry, error)
 	ListActivityEntriesByTarget(ctx context.Context, workspaceID, targetID string, limit int) ([]*models.ActivityEntry, error)
 	ListPendingApprovals(ctx context.Context, workspaceID string) ([]*models.Approval, error)
-	ListRuns(ctx context.Context, workspaceID string) ([]*runsmodels.Run, error)
+	ListSharedRuns(ctx context.Context, workspaceID string) ([]*runsmodels.Run, error)
 	SearchTasks(ctx context.Context, workspaceID, query string, limit int) ([]*sqlite.TaskSearchResult, error)
 	ListActivityEntriesByType(ctx context.Context, workspaceID, filterType string, limit int) ([]*models.ActivityEntry, error)
 	ListTasksByWorkspace(ctx context.Context, workspaceID string, includeSystem bool) ([]*sqlite.TaskRow, error)
@@ -73,6 +75,7 @@ type Repository interface {
 	ListChildTasks(ctx context.Context, parentID string) ([]*sqlite.TaskRow, error)
 	ListBlockersForTasks(ctx context.Context, taskIDs []string) (map[string][]string, error)
 	ListTaskComments(ctx context.Context, taskID string) ([]*models.TaskComment, error)
+	AgentChatRecipient(context.Context, string) (string, error)
 	CreateTaskComment(ctx context.Context, comment *models.TaskComment) error
 	GetRunsByCommentIDs(ctx context.Context, commentIDs []string) (map[string]sqlite.CommentRunStatus, error)
 	GetTaskExecutionFields(ctx context.Context, taskID string) (*sqlite.TaskExecutionFields, error)
@@ -89,6 +92,10 @@ type Repository interface {
 	CountTasksByWorkspace(ctx context.Context, workspaceID string) (int, error)
 	QueryRunActivity(ctx context.Context, workspaceID string, days int) ([]sqlite.RunActivityRow, error)
 	QueryTaskBreakdown(ctx context.Context, workspaceID string) ([]sqlite.TaskBreakdownRow, error)
+	// Cross-workspace aggregate read surface (GET /workspaces/aggregate).
+	QueryWorkspaceTaskBreakdowns(ctx context.Context, workspaceIDs []string) (map[string]models.TaskBreakdown, error)
+	CountPendingApprovalsByWorkspaces(ctx context.Context, workspaceIDs []string) (map[string]int, error)
+	ListActivityEntriesForWorkspaces(ctx context.Context, workspaceIDs []string, limit int) ([]*models.ActivityEntry, error)
 	QueryRecentTasks(ctx context.Context, workspaceID string, limit int) ([]sqlite.RecentTaskRow, error)
 	QueryRecentSessions(ctx context.Context, workspaceID string, limit int) ([]sqlite.LiveSessionRow, error)
 	ListRecentSessionsByAgentBatch(ctx context.Context, agentInstanceIDs []string, perAgentLimit int) (map[string][]sqlite.AgentSessionRow, error)
@@ -426,8 +433,13 @@ type WorkspaceSettings struct {
 	RequireApprovalForSkillChanges   bool   `json:"require_approval_for_skill_changes"`
 }
 
+type taskStatusSummaryReader interface {
+	LoadTaskStatusSummaries(context.Context, []string) (map[string]*statussummary.TaskStatusSummary, error)
+}
+
 // DashboardService provides dashboard, inbox, activity, run, and task-search business logic.
 type DashboardService struct {
+	taskStatusSummaries   taskStatusSummaryReader
 	repo                  Repository
 	logger                *logger.Logger
 	activity              shared.ActivityLogger
@@ -459,6 +471,7 @@ type DashboardService struct {
 	runEvents             RunEventAppender                // optional; nil means a refused agent comment read is not recorded on its run
 	assigneeWriter        HumanAssigneeWriter             // optional; nil rejects human-assignee writes rather than skipping authorization
 	projectBudget         ProjectBudgetEvaluator          // optional; nil means reassignment doesn't re-evaluate the destination project's budget policies
+	workspaceLister       WorkspaceLister                 // optional; nil disables the multi-workspace aggregate endpoint
 	taskStateWriter       shared.TaskStateWriter          // task repository owns transactional state changes and completion guards
 	taskStateChangeEvents TaskStateChangePublisher
 	humanDoneCompleter    TaskHumanDoneCompleter
@@ -612,6 +625,13 @@ func (s *DashboardService) SetProjectBudgetEvaluator(e ProjectBudgetEvaluator) {
 	s.projectBudget = e
 }
 
+// SetWorkspaceLister wires the identity-scoped workspace lister used by the
+// multi-workspace aggregate. Optional; when nil, GET /workspaces/aggregate
+// responds 503 rather than listing anything.
+func (s *DashboardService) SetWorkspaceLister(l WorkspaceLister) {
+	s.workspaceLister = l
+}
+
 // LogActivityWithRun passes through to the wired activity logger. A no-op
 // when no logger is wired. Exposed so MCP handlers (which only hold a
 // *DashboardService reference, not the underlying office service) can log
@@ -674,6 +694,11 @@ func (s *DashboardService) SetHumanAssigneeWriter(w HumanAssigneeWriter) {
 // Office parent picker selects "No parent".
 func (s *DashboardService) SetTaskDetacher(d TaskDetacher) {
 	s.taskDetacher = d
+}
+
+// SetTaskStatusSummaryReader supplies the shared task activity projection for Office task lists.
+func (s *DashboardService) SetTaskStatusSummaryReader(reader taskStatusSummaryReader) {
+	s.taskStatusSummaries = reader
 }
 
 // SetTaskStateWriter wires the task repository that owns transactional state
@@ -854,7 +879,7 @@ func (s *DashboardService) ListActivityForTarget(ctx context.Context, wsID, targ
 
 // ListRuns returns run requests for a workspace.
 func (s *DashboardService) ListRuns(ctx context.Context, wsID string) ([]*runsmodels.Run, error) {
-	return s.repo.ListRuns(ctx, wsID)
+	return s.repo.ListSharedRuns(ctx, wsID)
 }
 
 // SearchTasks searches for tasks matching the query string in a workspace.
@@ -910,9 +935,21 @@ func (s *DashboardService) GetRunsByCommentIDs(
 	return s.repo.GetRunsByCommentIDs(ctx, commentIDs)
 }
 
+var errChatCommentForbidden = errors.New("use the agent chat endpoint for conversation messages")
+
 // CreateComment creates a new comment on a task and runs the reactivity
 // pipeline so the assignee (and any @-mentioned agents) wake up.
 func (s *DashboardService) CreateComment(ctx context.Context, comment *models.TaskComment) error {
+	recipient, err := s.repo.AgentChatRecipient(ctx, comment.TaskID)
+	if err != nil {
+		return err
+	}
+	if recipient != "" {
+		if comment.AuthorType != activityActorTypeAgent || comment.AuthorID != recipient {
+			return errChatCommentForbidden
+		}
+		return s.repo.CreateTaskComment(ctx, comment)
+	}
 	if err := s.repo.CreateTaskComment(ctx, comment); err != nil {
 		return err
 	}

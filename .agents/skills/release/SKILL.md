@@ -89,6 +89,29 @@ complete only after `publish-release`, `publish-npm`, `update-homebrew-tap`, and
 `update-scoop-bucket` each succeed and their artifacts are verified—an aggregate
 green run can hide skipped publication jobs.
 
+For SDK upload history, treat HTTP 429 and HTTP 403 with a rate-limit message
+as temporary. Wait for `Retry-After` or `X-RateLimit-Reset` when present. For a
+secondary limit without either value, wait at least one minute. Then rerun the
+failed SDK job in the same workflow run when it is resolving retained history.
+
+If the summary says the failure happened before npm started, dispatch a new
+same-tag backfill. This path can retain a `never_started` attempt.
+
+For other HTTP 4xx read failures, including HTTP 415 and HTTP 403 without a
+rate-limit signal, fix the helper or permission on `main`. Then dispatch a
+backfill for the same tag. Do not rerun the failed SDK job. It uses the old
+workflow revision.
+
+A backfill can upload only when every retained attempt is `rejected` or
+`never_started`. A missing result artifact with a skipped publish step also
+proves `never_started`. Otherwise, the backfill resumes observation of
+accepted, uncertain, or already-public attempts.
+
+For HTTP 5xx, timeout, or transport failures, wait for GitHub artifact storage
+to recover. Rerun the failed SDK job in the same workflow run when it is
+resolving retained history. If it failed before npm started, use the same-tag
+backfill path above.
+
 Required web, runtime, and desktop artifact uploads attempt up to three times,
 with waits of 30 seconds and 60 seconds between attempts. They fail explicitly
 when an expected file is missing. Desktop matrix targets use `fail-fast: false`

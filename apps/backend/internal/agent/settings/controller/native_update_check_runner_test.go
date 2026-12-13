@@ -15,8 +15,9 @@ import (
 )
 
 const (
-	nativeCheckHelperEnv      = "KANDEV_NATIVE_CHECK_TEST_HELPER"
-	nativeCheckHeartbeatEnv   = "KANDEV_NATIVE_CHECK_TEST_HEARTBEAT"
+	nativeCheckHelperEnv      = "NATIVE_CHECK_TEST_HELPER"
+	nativeCheckHeartbeatEnv   = "NATIVE_CHECK_TEST_HEARTBEAT"
+	nativeCheckEnvDumpEnv     = "NATIVE_CHECK_TEST_ENV_DUMP"
 	nativeCheckHelperExitCode = 3
 )
 
@@ -31,6 +32,13 @@ func TestMain(m *testing.M) {
 }
 
 func runNativeCheckHelper(mode string) int {
+	if dump := os.Getenv(nativeCheckEnvDumpEnv); dump != "" {
+		env := strings.Join(os.Environ(), "\n") + "\n"
+		if err := os.WriteFile(dump, []byte(env), 0o600); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 4
+		}
+	}
 	switch mode {
 	case "report":
 		prefix, set := os.LookupEnv("npm_config_prefix")
@@ -38,6 +46,8 @@ func runNativeCheckHelper(mode string) int {
 		fmt.Printf("npm_config_prefix=%v:%s\n", set, prefix)
 		fmt.Fprintln(os.Stderr, "stderr line")
 		return nativeCheckHelperExitCode
+	case "dump":
+		return 0
 	case "sleep":
 		time.Sleep(time.Minute)
 	case "flood":
@@ -80,7 +90,41 @@ func nativeCheckHelperCommand(args ...string) agents.Command {
 }
 
 func TestNativeCheckRunnerUsesUpdaterEnvironmentWithoutAddedArgs(t *testing.T) {
+	envDump := filepath.Join(t.TempDir(), "child.env")
+	sentinels := map[string]string{
+		"COPILOT_GITHUB_TOKEN":        "copilot-sentinel",
+		"OPENAI_API_KEY":              "openai-sentinel",
+		"ANTHROPIC_API_KEY":           "anthropic-sentinel",
+		"GEMINI_API_KEY":              "gemini-sentinel",
+		"CODEX_API_KEY":               "codex-sentinel",
+		"CLAUDE_CODE_OAUTH_TOKEN":     "claude-oauth-sentinel",
+		"GITHUB_TOKEN":                "github-sentinel",
+		"GH_TOKEN":                    "gh-sentinel",
+		"KANDEV_API_KEY":              "kandev-api-sentinel",
+		"KANDEV_RUN_TOKEN":            "kandev-run-sentinel",
+		"KANDEV_DESKTOP_HEALTH_TOKEN": "kandev-health-sentinel",
+		"AGENTCTL_AUTH_TOKEN":         "agentctl-sentinel",
+	}
+	for key, value := range sentinels {
+		t.Setenv(key, value)
+	}
+	preserved := map[string]string{
+		"HOME":                filepath.Join(t.TempDir(), "home"),
+		"OMP_PROFILE":         "release-canary",
+		"PI_BUILD_URL":        "https://updates.example.invalid",
+		"npm_config_registry": "https://registry.example.invalid",
+		"BUN_CONFIG_REGISTRY": "https://bun.example.invalid",
+		"PI_CONFIG_FILES":     filepath.Join(t.TempDir(), "overlay.yml"),
+		"XDG_CONFIG_HOME":     filepath.Join(t.TempDir(), "config"),
+		// Private-registry auth is release configuration, not a provider
+		// credential, so the install filter must keep it.
+		"NPM_TOKEN": "registry-token-sentinel",
+	}
+	for key, value := range preserved {
+		t.Setenv(key, value)
+	}
 	t.Setenv(nativeCheckHelperEnv, "report")
+	t.Setenv(nativeCheckEnvDumpEnv, envDump)
 	t.Setenv("npm_config_prefix", filepath.Join(t.TempDir(), "workspace-prefix"))
 	run := execNativeUpdateCheckRunner{}.Run(context.Background(), nativeCheckHelperCommand("update", "--check"))
 	if run.Reason != "" {
@@ -98,6 +142,20 @@ func TestNativeCheckRunnerUsesUpdaterEnvironmentWithoutAddedArgs(t *testing.T) {
 	if run.Output.Stderr != "stderr line\n" && run.Output.Stderr != "stderr line\r\n" {
 		t.Errorf("stderr = %q", run.Output.Stderr)
 	}
+	childEnv := readNativeCheckEnvironment(t, envDump)
+	for key := range sentinels {
+		if value, ok := childEnv[key]; ok {
+			t.Errorf("%s reached the child as %q", key, value)
+		}
+	}
+	if childEnv["PATH"] != os.Getenv("PATH") {
+		t.Errorf("PATH = %q, want the host PATH", childEnv["PATH"])
+	}
+	for key, want := range preserved {
+		if got := childEnv[key]; got != want {
+			t.Errorf("%s = %q, want %q", key, got, want)
+		}
+	}
 	want, err := exec.LookPath(os.Args[0])
 	if err != nil {
 		t.Fatal(err)
@@ -105,6 +163,22 @@ func TestNativeCheckRunnerUsesUpdaterEnvironmentWithoutAddedArgs(t *testing.T) {
 	if run.Executable != want {
 		t.Errorf("executable = %q, want %q", run.Executable, want)
 	}
+}
+
+func readNativeCheckEnvironment(t *testing.T, path string) map[string]string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read child environment: %v", err)
+	}
+	env := make(map[string]string)
+	for _, entry := range strings.Split(strings.TrimSuffix(string(data), "\n"), "\n") {
+		key, value, ok := strings.Cut(entry, "=")
+		if ok {
+			env[key] = value
+		}
+	}
+	return env
 }
 
 func TestNativeCheckRunnerMissingExecutable(t *testing.T) {

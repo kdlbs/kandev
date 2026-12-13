@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 )
 
 type pluginWritebackClient struct {
@@ -12,12 +13,23 @@ type pluginWritebackClient struct {
 	commentKey string
 	comment    string
 	commentErr error
+
+	worklogID      string
+	worklogKey     string
+	worklogSeconds int32
+	worklogStarted time.Time
+	worklogComment string
 }
 
 func (c *pluginWritebackClient) AddComment(_ context.Context, issueKey, body string) (string, error) {
 	c.commentKey = issueKey
 	c.comment = body
 	return c.commentID, c.commentErr
+}
+
+func (c *pluginWritebackClient) AddWorklog(_ context.Context, issueKey string, seconds int32, started time.Time, comment string) (string, error) {
+	c.worklogKey, c.worklogSeconds, c.worklogStarted, c.worklogComment = issueKey, seconds, started, comment
+	return c.worklogID, nil
 }
 
 func TestPluginWriteback(t *testing.T) {
@@ -81,6 +93,14 @@ func TestPluginWriteback(t *testing.T) {
 	}
 	if len(client.transitionLog) != 1 || client.transitionLog[0] != "ENG-12:transition-2" {
 		t.Fatalf("transition request not forwarded: %+v", client.transitionLog)
+	}
+	client.worklogID = "worklog-1"
+	started := time.Date(2026, 11, 30, 9, 0, 0, 0, time.UTC)
+	worklogID, err := fixture.svc.AddWorklogForWorkspace(ctx, workspaceID, ticket.Key, 600, started, "pairing")
+	if err != nil || worklogID != "worklog-1" || client.worklogKey != ticket.Key ||
+		client.worklogSeconds != 600 || !client.worklogStarted.Equal(started) || client.worklogComment != "pairing" {
+		t.Fatalf("worklog request = id:%q key:%q seconds:%d started:%v comment:%q err:%v",
+			worklogID, client.worklogKey, client.worklogSeconds, client.worklogStarted, client.worklogComment, err)
 	}
 
 	if _, err := fixture.svc.GetTicketForWorkspace(ctx, "workspace-without-credentials", "ENG-12"); !errors.Is(err, ErrNotConfigured) {

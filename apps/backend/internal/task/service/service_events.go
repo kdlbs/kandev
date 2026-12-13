@@ -52,6 +52,15 @@ func (s *Service) PublishTaskUpdated(ctx context.Context, task *models.Task, old
 	s.publishTaskEvent(ctx, events.TaskUpdated, task, nil, oldWorkflowIDs...)
 }
 
+// PublishTaskUpdatedWithExtra publishes task.updated with explicit lifecycle fields.
+func (s *Service) PublishTaskUpdatedWithExtra(
+	ctx context.Context,
+	task *models.Task,
+	extra map[string]interface{},
+) {
+	s.publishTaskEventWithExtra(ctx, events.TaskUpdated, task, nil, extra)
+}
+
 // PublishTaskUpdatedByID reloads and publishes the canonical task.updated
 // event inside the task's FIFO publication queue. Callers use this after a
 // direct task-row mutation when the database row is the source of truth.
@@ -1041,22 +1050,34 @@ func (s *Service) publishWorkspaceAccessChanged(ctx context.Context, workspace *
 }
 
 func (s *Service) publishWorkflowEvent(ctx context.Context, eventType string, workflow *models.Workflow) {
+	s.publishWorkflowEventWithPreviousPolicy(ctx, eventType, workflow, nil)
+}
+
+func (s *Service) publishWorkflowEventWithPreviousPolicy(
+	ctx context.Context, eventType string, workflow *models.Workflow, previousAutoApprove *bool,
+) {
 	if s.eventBus == nil || workflow == nil {
 		return
 	}
 
 	data := map[string]interface{}{
-		"id":               workflow.ID,
-		"workspace_id":     workflow.WorkspaceID,
-		"name":             workflow.Name,
-		"description":      workflow.Description,
-		"prompt":           workflow.Prompt,
-		"agent_profile_id": workflow.AgentProfileID,
-		"hidden":           workflow.Hidden,
-		"source":           workflow.Source,
-		"source_path":      workflow.SourcePath,
-		"created_at":       workflow.CreatedAt.Format(time.RFC3339),
-		"updated_at":       workflow.UpdatedAt.Format(time.RFC3339),
+		"id":                   workflow.ID,
+		"workspace_id":         workflow.WorkspaceID,
+		"name":                 workflow.Name,
+		"description":          workflow.Description,
+		"prompt":               workflow.Prompt,
+		"agent_profile_id":     workflow.AgentProfileID,
+		"hidden":               workflow.Hidden,
+		"source":               workflow.Source,
+		"source_path":          workflow.SourcePath,
+		"auto_approve_fork_ci": workflow.AutoApproveForkCI,
+		"created_at":           workflow.CreatedAt.Format(time.RFC3339),
+		"updated_at":           workflow.UpdatedAt.Format(time.RFC3339),
+	}
+	if previousAutoApprove != nil {
+		changed := *previousAutoApprove != workflow.AutoApproveForkCI
+		data["auto_approve_fork_ci_changed"] = changed
+		data["auto_approve_fork_ci_enabled"] = changed && workflow.AutoApproveForkCI
 	}
 
 	s.publishEventToBus(ctx, eventType, "workflow", workflow.ID, data)

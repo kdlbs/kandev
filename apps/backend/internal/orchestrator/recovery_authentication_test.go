@@ -343,3 +343,22 @@ func TestEligibleInitialSubmissionRecoveryAllowsWaitingAuthenticationBootstrap(t
 		})
 	}
 }
+
+func TestCopilotAuthenticationFailureRecordsGrantRejection(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	seedSession(t, repo, "task-copilot-auth", "session-copilot-auth", "step1")
+	manager := &mockAgentManager{repoForExecutionLookup: repo}
+	svc := createTestServiceWithScheduler(repo, newMockStepGetter(), newMockTaskRepo(), manager)
+	svc.messageCreator = &mockMessageCreator{}
+	t.Cleanup(svc.stopDynamicSuccessorWorkers)
+
+	svc.handleRecoverableFailureLockedState(ctx, watcher.AgentEventData{
+		TaskID: "task-copilot-auth", SessionID: "session-copilot-auth",
+		AgentExecutionID: "execution-copilot-auth",
+		FailureCode:      string(routingerr.CodeAuthRequired),
+		ErrorMessage:     "Agent authentication is required.",
+	}, lifecycle.StopReasonRecoverableAgentFailure)
+
+	require.Equal(t, []string{"execution-copilot-auth"}, manager.rejectCopilotGrantCalls)
+}

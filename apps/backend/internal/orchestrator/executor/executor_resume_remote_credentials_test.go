@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/jmoiron/sqlx"
-	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/db"
@@ -58,12 +57,9 @@ func TestKubernetesResumeResolvesSelectedRemoteCredentials(t *testing.T) {
 			req := buildRemoteCredentialResumeRequest(t, t.Context(), exec, session)
 			require.Equal(t, "selected-github-token", req.Env[envGitHubToken])
 			require.Equal(t, "selected-github-token", req.Env[envGHToken])
-			require.Equal(t, "selected-agent-token", req.Env["CUSTOM_KEY"])
-			resolved, _, err := runtimeenv.Resolve(t.Context(), req.EnvironmentDefinitions, nil)
-			require.NoError(t, err)
-			require.Equal(t, req.Env[envGitHubToken], resolved[envGitHubToken])
-			require.Equal(t, req.Env[envGHToken], resolved[envGHToken])
-			require.Equal(t, req.Env["CUSTOM_KEY"], resolved["CUSTOM_KEY"])
+			require.NotContains(t, req.Env, "CUSTOM_KEY", "provider methods resolve at lifecycle from the authorized profile")
+			require.True(t, req.ExecutorProfileResolved)
+			require.Contains(t, req.ExecutorProfileConfig[profileKeyRemoteAuthSecrets], "agent:test:env:CUSTOM_KEY")
 			require.Empty(t, req.Env[githubauth.CredentialLeaseEnv])
 			require.Zero(t, issuer.calls)
 			require.Equal(t, string(models.ExecutorTypeKubernetes), req.ExecutorType)
@@ -95,7 +91,6 @@ func TestKubernetesResumeUsesCurrentProfileRemoteCredentials(t *testing.T) {
 			profileConfig:   map[string]string{profileKeyRemoteAuthSecrets: currentSelection},
 			wantSelection:   currentSelection,
 			wantGitHubToken: "current-github-token",
-			wantAgentToken:  "current-agent-token",
 		},
 		{
 			name:                "deselection falls back to managed broker",
@@ -140,7 +135,8 @@ func TestKubernetesResumeUsesCurrentProfileRemoteCredentials(t *testing.T) {
 			req := buildRemoteCredentialResumeRequest(t, t.Context(), exec, session)
 			require.Equal(t, tc.wantGitHubToken, req.Env[envGitHubToken])
 			require.Equal(t, tc.wantGitHubToken, req.Env[envGHToken])
-			require.Equal(t, tc.wantAgentToken, req.Env["CUSTOM_KEY"])
+			require.NotContains(t, req.Env, "CUSTOM_KEY")
+			require.Equal(t, tc.wantSelection, req.ExecutorProfileConfig[profileKeyRemoteAuthSecrets])
 			require.Equal(t, tc.wantSelection, req.Metadata[profileKeyRemoteAuthSecrets])
 			require.Equal(t, tc.wantLease, req.Env[githubauth.CredentialLeaseEnv])
 			require.Equal(t, tc.wantLeaseIssueCount, issuer.calls)
@@ -167,14 +163,11 @@ func TestResumeRemoteCredentialEligibility(t *testing.T) {
 			exec.secretStore = &mockSecretStore{secrets: map[string]string{"secret-agent": "selected-agent-token"}}
 
 			req := buildRemoteCredentialResumeRequest(t, t.Context(), exec, session)
-			if executorType == models.ExecutorTypeLocal || executorType == models.ExecutorTypeWorktree {
-				require.Empty(t, req.Env["CUSTOM_KEY"])
-				require.Equal(t, map[string]interface{}{
-					profileKeyRemoteAuthSecrets: `{"agent:test:env:CUSTOM_KEY":"secret-agent"}`,
-				}, session.Metadata)
-				return
-			}
-			require.Equal(t, "selected-agent-token", req.Env["CUSTOM_KEY"])
+			require.Empty(t, req.Env["CUSTOM_KEY"],
+				"provider methods resolve at lifecycle from the authorized profile")
+			require.Equal(t, map[string]interface{}{
+				profileKeyRemoteAuthSecrets: `{"agent:test:env:CUSTOM_KEY":"secret-agent"}`,
+			}, session.Metadata)
 		})
 	}
 }
@@ -196,11 +189,12 @@ func TestResumeRemoteCredentialsRespectSecretVisibility(t *testing.T) {
 		ctx      context.Context
 		secretID string
 		want     string
+		wantErr  bool
 	}{
 		{name: "owner", ctx: owner, secretID: selected.ID, want: "owner-token"},
-		{name: "another user", ctx: other, secretID: selected.ID},
-		{name: "missing secret", ctx: owner, secretID: "missing"},
-		{name: "workspace secret", ctx: owner, secretID: workspaceSecret.ID},
+		{name: "another user", ctx: other, secretID: selected.ID, wantErr: true},
+		{name: "missing secret", ctx: owner, secretID: "missing", wantErr: true},
+		{name: "workspace secret", ctx: owner, secretID: workspaceSecret.ID, want: "workspace-only-token"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := newMockRepository()
@@ -212,7 +206,13 @@ func TestResumeRemoteCredentialsRespectSecretVisibility(t *testing.T) {
 			exec := newTestExecutor(t, &mockAgentManager{}, repo)
 			exec.secretStore = store
 
-			req := buildRemoteCredentialResumeRequest(t, tc.ctx, exec, session)
+			req, _, _, _, _, err := exec.buildResumeRequest(tc.ctx,
+				&v1.Task{ID: session.TaskID, WorkspaceID: "workspace-1"}, session, true)
+			if tc.wantErr {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
 			require.Equal(t, tc.want, req.Env[envGitHubToken])
 			require.Equal(t, tc.want, req.Env[envGHToken])
 		})
@@ -239,4 +239,60 @@ func newResumeCredentialStore(t *testing.T) secrets.SecretStore {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cleanup() })
 	return secrets.NewUserVisibleStore(store)
+}
+
+func TestKubernetesResumeRefreshesAndClearsFileCredentialSelection(t *testing.T) {
+	t.Run("removed selection cannot fall back to recorded files", func(t *testing.T) {
+		repo := newMockRepository()
+		setupLiveResumeTestFixture(repo)
+		session := repo.sessions["sess-1"]
+		session.ExecutorID = "repointed-executor"
+		session.ExecutorProfileID = "repointed-profile"
+		session.Metadata = map[string]interface{}{}
+		recorded := recordedKubernetesResumeMetadata()
+		recorded["remote_credentials"] = `["agent:test:files:0"]`
+		repo.executors["recorded-kubernetes-executor"] = &models.Executor{
+			ID: "recorded-kubernetes-executor", Type: models.ExecutorTypeKubernetes,
+			Config: map[string]string{"auth_mode": "kubeconfig", "kubeconfig_path": "/tmp/test-config", "namespace": "kandev-agents"},
+		}
+		repo.executorsRunning[session.ID] = &models.ExecutorRunning{
+			ID: session.ID, SessionID: session.ID, TaskID: session.TaskID,
+			ExecutorID: "recorded-kubernetes-executor", Runtime: agentruntime.RuntimeKubernetes, Metadata: recorded,
+		}
+		repo.executorProfiles["recorded-profile"] = &models.ExecutorProfile{
+			ID: "recorded-profile", ExecutorID: "recorded-kubernetes-executor", Config: map[string]string{},
+		}
+		exec := newTestExecutor(t, &mockAgentManager{}, repo)
+
+		req := buildRemoteCredentialResumeRequest(t, t.Context(), exec, session)
+
+		require.Equal(t, "", req.Metadata["remote_credentials"])
+		require.Equal(t, "", req.Metadata[profileKeyRemoteAuthSecrets])
+	})
+
+	t.Run("missing profile clears recorded selections", func(t *testing.T) {
+		repo := newMockRepository()
+		setupLiveResumeTestFixture(repo)
+		session := repo.sessions["sess-1"]
+		session.ExecutorID = "repointed-executor"
+		session.ExecutorProfileID = "repointed-profile"
+		session.Metadata = map[string]interface{}{}
+		recorded := recordedKubernetesResumeMetadata()
+		recorded["remote_credentials"] = `["agent:test:files:0"]`
+		recorded[profileKeyRemoteAuthSecrets] = `{"agent:test:env:CUSTOM_KEY":"secret"}`
+		repo.executors["recorded-kubernetes-executor"] = &models.Executor{
+			ID: "recorded-kubernetes-executor", Type: models.ExecutorTypeKubernetes,
+			Config: map[string]string{"auth_mode": "kubeconfig", "kubeconfig_path": "/tmp/test-config", "namespace": "kandev-agents"},
+		}
+		repo.executorsRunning[session.ID] = &models.ExecutorRunning{
+			ID: session.ID, SessionID: session.ID, TaskID: session.TaskID,
+			ExecutorID: "recorded-kubernetes-executor", Runtime: agentruntime.RuntimeKubernetes, Metadata: recorded,
+		}
+		exec := newTestExecutor(t, &mockAgentManager{}, repo)
+
+		req := buildRemoteCredentialResumeRequest(t, t.Context(), exec, session)
+
+		require.Equal(t, "", req.Metadata["remote_credentials"])
+		require.Equal(t, "", req.Metadata[profileKeyRemoteAuthSecrets])
+	})
 }

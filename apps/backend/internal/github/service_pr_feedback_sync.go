@@ -48,6 +48,7 @@ func (s *Service) persistPRFeedbackState(ctx context.Context, workspaceID string
 	}
 	status := newPRStatusWithCheckState(
 		pr, feedback.Reviews, feedback.Checks, feedback.WorkflowAttention, feedback.ChecksState,
+		feedback.checkFailureRecords,
 	)
 	status.feedbackOnly = true
 	// Several tasks in a workspace can link the same PR; each owns its own row.

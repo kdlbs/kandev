@@ -3,6 +3,7 @@ package acp
 import (
 	"github.com/coder/acp-go-sdk"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"time"
 )
 
 const (
@@ -15,6 +16,7 @@ const (
 // ACP implementation. The Adapter remains responsible for RPC execution,
 // session state, serialization, and event delivery.
 type acpDialect struct {
+	nativeRetry                 func(AgentEvent, time.Time) nativeRetryObservation
 	continuationSupport         streams.ContinuationSupport
 	continuationSupportForError func(error) streams.ContinuationSupport
 	capacityContinuationSupport streams.CapacityContinuationSupport
@@ -43,6 +45,7 @@ type acpDialect struct {
 	subagentControl      func(string, map[string]any, any) streams.SubagentControl
 	subagentResult       func(any) (SubagentTaskResult, bool)
 	configurationCommand func(string, []modelInfo, []streams.ConfigOption, []streams.AvailableCommand) *configurationCommandSpec
+	noticeStartupModel   func(acp.SessionUpdateNotice) (streams.SessionNoticeStartupModel, bool)
 }
 
 type mcpToolCallFrame struct {
@@ -207,4 +210,14 @@ func (d acpDialect) parseSubagentResult(rawOutput any) (SubagentTaskResult, bool
 		return SubagentTaskResult{}, false
 	}
 	return d.subagentResult(rawOutput)
+}
+
+// noticeStartupModelEvidence returns provider evidence for a notice that is a
+// startup model warning in this dialect. Unknown dialects keep ordinary notice
+// delivery.
+func (d acpDialect) noticeStartupModelEvidence(notice acp.SessionUpdateNotice) (streams.SessionNoticeStartupModel, bool) {
+	if d.noticeStartupModel == nil {
+		return streams.SessionNoticeStartupModel{}, false
+	}
+	return d.noticeStartupModel(notice)
 }

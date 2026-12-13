@@ -51,6 +51,10 @@ suspended and the failure explains itself.
   configured candidate may be selected without sending the prompt to the
   rejected agent default. Fixed profiles, resume failures, stale attempts, and
   unknown prompt delivery shall retain their existing recovery behavior.
+- **AC-AGENTS-DYNAMIC-LAUNCH-FAILURE-001.6:** A startup failure shall be
+  classified for the agent type it carries (for example `opencode-acp`), so
+  agent-keyed provider rules match. The execution profile id shall be used
+  only when the failure carries no agent type.
 
 ## Out of scope
 

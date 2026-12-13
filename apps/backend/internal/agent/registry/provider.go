@@ -162,6 +162,7 @@ func registerRealProvidersProber(reg *Registry, log *logger.Logger) {
 		return reg.resolveProviderCommand(ctx, providerID)
 	}
 	probe := routingerr.NewACPProbe(resolver, log)
+	probe.Admit = func() (func(), error) { return reg.executionPolicy.Admit("local") }
 	for _, id := range RoutableProviderIDs {
 		// Skip ids that are not actually loaded (e.g. an agent type
 		// that was removed from LoadDefaults but still appears in the
@@ -210,6 +211,7 @@ func (r *Registry) resolveProviderCommand(
 			}
 			opts.PreferNativeBinary = true
 			opts.NativeRuntimeVersion = native.Version
+			opts.NativeRuntimeVersionEvidence = native.Version
 		}
 	}
 	cmd := ag.BuildCommand(opts)

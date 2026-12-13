@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 
+	"go.uber.org/zap"
+
+	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	p "github.com/kandev/kandev/internal/mcp/profile"
 )
 
@@ -50,7 +53,9 @@ func (m *Manager) prepareBuiltinWorkspaceExecution(ctx context.Context, executio
 		return err
 	}
 	if err := client.PrepareBuiltinMCP(ctx, profile); err != nil {
-		return err
+		if !m.retainedHelperHoldsBinding(ctx, execution, client, profile, err) {
+			return err
+		}
 	}
 	execution.setMetadataValue(p.BuiltinBindingMetadataKey, encoded)
 	if err := m.persistBuiltinMCPBinding(ctx, execution); err != nil {
@@ -81,4 +86,29 @@ func (m *Manager) PrepareBuiltinWorkspace(ctx context.Context, executionID strin
 		return nil, m.prepareBuiltinWorkspaceExecution(sharedCtx, execution, &LaunchRequest{McpProfile: &profile})
 	})
 	return err
+}
+
+// retainedHelperHoldsBinding reports whether a refused preparation is only
+// because the helper already carries exactly this binding, as when a resume
+// creates a new execution on a helper an earlier execution of the same session
+// configured and bound. The helper never rebinds, so the binding is adopted
+// after the helper itself confirms it matches; a different binding, or any
+// other failure, keeps the original refusal.
+func (m *Manager) retainedHelperHoldsBinding(
+	ctx context.Context,
+	execution *AgentExecution,
+	client *agentctl.Client,
+	profile p.Context,
+	prepareErr error,
+) bool {
+	var conflict *agentctl.BuiltinMCPConflictError
+	if !errors.As(prepareErr, &conflict) {
+		return false
+	}
+	if err := client.VerifyBuiltinMCP(ctx, profile); err != nil {
+		return false
+	}
+	m.logger.Info("adopted built-in MCP binding already held by the retained helper",
+		zap.String("execution_id", execution.ID), zap.String("session_id", execution.SessionID))
+	return true
 }

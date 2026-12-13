@@ -364,5 +364,8 @@
   "authorExclusionCheckFailedFixHere": "请重新加载页面后重试。",
   "authorExclusionCheckFailedFixElsewhere": "请打开 办公室 > 路由 进行检查。",
   "importReviewTitle": "检查导入的工作流",
-  "importReviewDescription": "在创建工作流之前，请先查看这些提示。"
+  "importReviewDescription": "在创建工作流之前，请先查看这些提示。",
+  "advancedSettings": "高级设置",
+  "autoApproveForkCI": "自动批准 Fork CI",
+  "autoApproveForkCIHelp": "当 GitHub 要求维护者批准时，启动已关联 Fork PR 的 GitHub Actions。"
 }

@@ -361,6 +361,7 @@ func TestClassify_OpenCodeCreditLimitReachedIsHighConfidenceQuota(t *testing.T) 
 		name   string
 		stderr string
 	}{
+		{"DevPass ACP error", "Internal error: Dev Plan credit limit reached"},
 		{"observed DevPass message", "AI_APICallError: Dev Plan credit limit reached. Upgrade your plan or wait for renewal on 10/08/2026 Or enable pay-as-you-go overflow in your DevPass dashboard to keep going past your allowance"},
 		{"plural credits exhausted", "AI_APICallError: out of credits"},
 		{"singular credit exhausted", "AI_APICallError: out of credit"},
@@ -406,6 +407,9 @@ func TestClassify_OpenCodeCreditRuleRejectsUnrelatedText(t *testing.T) {
 		{"trailing word boundary", "opencode-acp", "out of creditsuffix"},
 		{"credit word suffix", "opencode-acp", "insufficient creditworthiness"},
 		{"other provider", "codex-acp", "credit limit reached"},
+		{"quoted DevPass credit notice", "opencode-acp", "Example: Internal error: Dev Plan credit limit reached"},
+		{"fenced DevPass credit notice", "opencode-acp", "```text\nInternal error: Dev Plan credit limit reached\n```"},
+		{"DevPass notice for other provider", "codex-acp", "Internal error: Dev Plan credit limit reached"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

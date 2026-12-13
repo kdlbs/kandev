@@ -58,9 +58,10 @@ describe("KubernetesSessionsCard", () => {
       "Existing claims are not deleted by Kandev",
     );
     const desktopLink = screen.getByTestId("kubernetes-session-task-link");
+    expect(desktopLink.textContent).toBe("Review the retained workspace");
     expect(desktopLink.getAttribute("href")).toBe("/t/task-retained");
     expect(desktopLink.getAttribute("aria-label")).toBe(
-      "Open task task-retained, session session-retained",
+      "Open task Review the retained workspace, session session-retained",
     );
 
     responsive.isMobile = true;
@@ -71,9 +72,10 @@ describe("KubernetesSessionsCard", () => {
       "0 CPU · 512Mi memory",
     );
     const mobileLink = within(mobile).getByRole("link");
+    expect(within(mobileLink).getByText("Review the retained workspace")).toBeTruthy();
     expect(mobileLink.getAttribute("href")).toBe("/t/task-retained");
     expect(mobileLink.getAttribute("aria-label")).toBe(
-      "Open task task-retained, session session-retained",
+      "Open task Review the retained workspace, session session-retained",
     );
     expect(mobileLink.className).toContain("cursor-pointer");
   });
@@ -107,6 +109,7 @@ function sessionsState(): KubernetesSessionsState {
     sessions: [
       {
         task_id: "task-retained",
+        task_title: "Review the retained workspace",
         session_id: "session-retained",
         pod_name: "kandev-retained",
         pod_phase: "Running",

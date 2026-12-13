@@ -19,7 +19,7 @@ func TestSyncNotifQueue_BlocksUntilQueueDrained(t *testing.T) {
 	t.Cleanup(func() { _ = a.Close() })
 
 	for i := 0; i < burst; i++ {
-		a.enqueueACPUpdate(acp.SessionNotification{
+		enqueueTestUpdate(a, acp.SessionNotification{
 			SessionId: acp.SessionId("s1"),
 			Update: acp.SessionUpdate{
 				AvailableCommandsUpdate: &acp.SessionAvailableCommandsUpdate{

@@ -370,6 +370,7 @@ export type TaskCommentResponse = {
   // Optional — populated by the comments API for user comments whose
   // comment_created subscriber queued a task_comment run.
   runId?: string;
+  runAgentId?: string;
   runStatus?: "queued" | "claimed" | "finished" | "failed" | "cancelled";
   runError?: string;
 };
