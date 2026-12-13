@@ -74,6 +74,10 @@ function buildTaskHandlers(
       // generic kanban task.updated forward — which carries no `fields` —
       // doesn't refetch costs on every unrelated task touch.
       const fields = p.fields as string[] | undefined;
+      if (Array.isArray(fields) && fields.includes("parent_id")) {
+        const parentId = (p.parent_id ?? p.parentId) as string | undefined;
+        if (parentId) triggerRefetch(`task:${parentId}`);
+      }
       if (Array.isArray(fields) && fields.includes("project_id")) {
         triggerRefetch("costs");
         triggerRefetch("tasks");
@@ -83,9 +87,14 @@ function buildTaskHandlers(
     },
 
     "office.task.created": (message) => {
-      if (!isCurrentWorkspace(message.payload)) return;
+      const p = message.payload;
+      if (!isCurrentWorkspace(p)) return;
       triggerRefetch("tasks");
       triggerRefetch("dashboard");
+      // A delegated child must appear on an already-open parent without a
+      // reload.
+      const parentId = (p.parent_id ?? p.parentId) as string | undefined;
+      if (parentId) triggerRefetch(`task:${parentId}`);
     },
 
     "office.task.moved": (message) => {
@@ -164,6 +173,13 @@ function buildAgentHandlers(
     (payload.workspace_id as string | undefined) ?? store.getState().workspaces.activeId;
 
   return {
+    "office.agent.created": (message) => {
+      if (!isCurrentWorkspace(message.payload)) return;
+      triggerRefetch("agents");
+      triggerRefetch("dashboard");
+      triggerRefetch("activity");
+    },
+
     "office.agent.completed": (message) => {
       if (!isCurrentWorkspace(message.payload)) return;
       const agentId = message.payload.agent_profile_id as string | undefined;
@@ -190,6 +206,7 @@ function buildAgentHandlers(
     "office.agent.updated": (message) => {
       if (!isCurrentWorkspace(message.payload)) return;
       triggerRefetch("agents");
+      triggerRefetch("dashboard");
     },
   };
 }

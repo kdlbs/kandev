@@ -225,6 +225,28 @@ func (a *childTaskCreatorAdapter) CreateChildTask(
 // taskCreatorAdapter adapts the task service to the office TaskCreator interface.
 type taskCreatorAdapter struct {
 	taskSvc *taskservice.Service
+	policy  interface {
+		GetRequireApprovalForTaskCompletion(ctx context.Context, workspaceID string) (bool, error)
+	}
+}
+
+// withOfficeApproval snapshots the workspace task-completion approval policy on
+// signed, routine and onboarding create paths that bypass the HTTP handler.
+func (a *taskCreatorAdapter) withOfficeApproval(
+	ctx context.Context, workspaceID string, metadata map[string]interface{},
+) map[string]interface{} {
+	if a.policy == nil {
+		return metadata
+	}
+	required, err := a.policy.GetRequireApprovalForTaskCompletion(ctx, workspaceID)
+	if err != nil || !required {
+		return metadata
+	}
+	if metadata == nil {
+		metadata = map[string]interface{}{}
+	}
+	metadata["office.require_human_approval"] = true
+	return metadata
 }
 
 func (a *taskCreatorAdapter) CreateOfficeTask(ctx context.Context, workspaceID, projectID, assigneeAgentID, title, description string) (string, error) {
@@ -269,10 +291,12 @@ func (a *taskCreatorAdapter) createOfficeTask(
 	ctx context.Context, workspaceID, projectID, assigneeAgentID, title, description, origin string,
 	carrierMetadata map[string]interface{}, relations officeshared.AgentTaskRelations,
 ) (string, error) {
+	metadata := a.withOfficeApproval(ctx, workspaceID, nil)
 	result, err := a.taskSvc.CreateTask(ctx, &taskservice.CreateTaskRequest{ //nolint:exhaustruct
 		WorkspaceID:            workspaceID,
 		Title:                  title,
 		Description:            description,
+		Metadata:               metadata,
 		ProjectID:              projectID,
 		AssigneeAgentProfileID: assigneeAgentID,
 		Origin:                 origin,
@@ -348,6 +372,7 @@ func (a *taskCreatorAdapter) CreateOfficeTaskInWorkflowWithContext(
 		models.MetaKeyOfficeCarrierActorKind:      string(runsmodels.ActorKindSystem),
 		models.MetaKeyOfficeCarrierActorID:        "",
 	}
+	metadata = a.withOfficeApproval(ctx, workspaceID, metadata)
 	result, err := a.taskSvc.CreateTask(ctx, &taskservice.CreateTaskRequest{ //nolint:exhaustruct
 		WorkspaceID:            workspaceID,
 		WorkflowID:             workflowID,
@@ -385,6 +410,7 @@ func (a *taskCreatorAdapter) CreateOfficeSubtask(
 		Title:                 title,
 		Description:           description,
 		AgentProfileID:        assigneeAgentID,
+		Metadata:              a.withOfficeApproval(ctx, parent.WorkspaceID, nil),
 		OfficeCarrierMetadata: carrierMetadata,
 		BlockedBy:             relations.BlockedBy,
 		WorkspaceMode:         relations.WorkspaceMode,

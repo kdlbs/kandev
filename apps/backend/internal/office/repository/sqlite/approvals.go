@@ -79,6 +79,28 @@ func (r *Repository) CountPendingApprovals(ctx context.Context, workspaceID stri
 	return count, err
 }
 
+// UpdateApprovalIfStatus applies a decision only while the row is still in
+// expectedStatus. It returns false when another decision won the race.
+func (r *Repository) UpdateApprovalIfStatus(
+	ctx context.Context, approval *models.Approval, expectedStatus string,
+) (bool, error) {
+	approval.UpdatedAt = time.Now().UTC()
+	res, err := r.db.ExecContext(ctx, r.db.Rebind(`
+		UPDATE office_approvals SET
+			status = ?, decision_note = ?, decided_by = ?, decided_at = ?, updated_at = ?
+		WHERE id = ? AND status = ?
+	`), approval.Status, approval.DecisionNote, approval.DecidedBy,
+		approval.DecidedAt, approval.UpdatedAt, approval.ID, expectedStatus)
+	if err != nil {
+		return false, err
+	}
+	rows, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return rows > 0, nil
+}
+
 // UpdateApproval updates an existing approval (used for deciding).
 func (r *Repository) UpdateApproval(ctx context.Context, approval *models.Approval) error {
 	approval.UpdatedAt = time.Now().UTC()

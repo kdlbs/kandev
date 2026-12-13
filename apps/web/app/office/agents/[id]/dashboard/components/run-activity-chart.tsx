@@ -44,11 +44,20 @@ export function RunActivityChart({ days }: Props) {
         </CardTitle>
       </CardHeader>
       <CardContent className="pt-0">
-        <StackedBars
-          rows={rowsFromDays(days)}
-          heightPx={120}
-          ariaLabel={t("office:agentRunActivity")}
-        />
+        {total > 0 ? (
+          <StackedBars
+            rows={rowsFromDays(days)}
+            heightPx={120}
+            ariaLabel={t("office:agentRunActivity")}
+          />
+        ) : (
+          <p
+            className="flex h-[120px] items-center justify-center text-center text-xs text-muted-foreground"
+            data-testid="run-activity-empty"
+          >
+            {t("office:runActivityEmpty")}
+          </p>
+        )}
         <ChartLegend
           data-testid="run-activity-legend"
           items={[

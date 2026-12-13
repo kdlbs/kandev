@@ -40,8 +40,9 @@ function NameField({ value, onChange }: { value: string; onChange: (v: string) =
   const { t } = useTranslation();
   return (
     <div>
-      <Label>{t("office:name")}</Label>
+      <Label htmlFor="create-agent-name">{t("office:name")}</Label>
       <Input
+        id="create-agent-name"
         placeholder={t("office:eGFrontendWorker")}
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -58,42 +59,57 @@ function RoleAndReports({
   reportsTo,
   agents,
   roles,
+  ceoExists,
   onChange,
 }: {
   role: AgentRole;
   reportsTo: string;
   agents: AgentProfile[];
   roles: Array<{ id: string; label: string }>;
+  ceoExists: boolean;
   onChange: (patch: Partial<FormState>) => void;
 }) {
   const { t } = useTranslation();
+  let roleHint = t("office:ceoManagesOtherAgentsWorkersExecute");
+  if (ceoExists) {
+    roleHint = t("office:ceoAlreadyAssigned");
+  } else if (role === "assistant") {
+    roleHint = t("office:assistantPermissionsNote");
+  }
   return (
     <div className="flex gap-4">
       <div className="flex-1">
-        <Label>{t("office:role")}</Label>
+        <Label htmlFor="create-agent-role">{t("office:role")}</Label>
         <Select value={role} onValueChange={(v) => onChange({ role: v as AgentRole })}>
-          <SelectTrigger className="mt-1 cursor-pointer">
+          <SelectTrigger id="create-agent-role" className="mt-1 cursor-pointer">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
             {roles.map((r) => (
-              <SelectItem key={r.id} value={r.id} className="cursor-pointer">
+              <SelectItem
+                key={r.id}
+                value={r.id}
+                className="cursor-pointer"
+                disabled={r.id === "ceo" && ceoExists}
+              >
                 {r.label}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
-        <p className="text-xs text-muted-foreground mt-1">
-          {t("office:ceoManagesOtherAgentsWorkersExecute")}
-        </p>
+        <p className="text-xs text-muted-foreground mt-1">{roleHint}</p>
       </div>
       <div className="flex-1">
-        <Label>{t("office:reportsTo")}</Label>
+        <Label htmlFor="create-agent-reports-to">{t("office:reportsTo")}</Label>
         <Select
           value={reportsTo || "__none__"}
           onValueChange={(v) => onChange({ reportsTo: v === "__none__" ? "" : v })}
         >
-          <SelectTrigger className="mt-1 cursor-pointer">
+          <SelectTrigger
+            id="create-agent-reports-to"
+            className="mt-1 cursor-pointer"
+            aria-label={t("office:reportsTo")}
+          >
             <SelectValue placeholder={t("office:noneTopLevel")} />
           </SelectTrigger>
           <SelectContent>
@@ -126,8 +142,9 @@ function BudgetAndConcurrency({
   return (
     <div className="flex gap-4">
       <div className="flex-1">
-        <Label>{t("office:monthlyBudget")}</Label>
+        <Label htmlFor="create-agent-budget">{t("office:monthlyBudget")}</Label>
         <Input
+          id="create-agent-budget"
           type="number"
           min={0}
           value={budgetCents / 100}
@@ -139,8 +156,9 @@ function BudgetAndConcurrency({
         </p>
       </div>
       <div className="flex-1">
-        <Label>{t("office:maxConcurrent")}</Label>
+        <Label htmlFor="create-agent-concurrency">{t("office:maxConcurrent")}</Label>
         <Input
+          id="create-agent-concurrency"
           type="number"
           min={1}
           max={10}
@@ -166,12 +184,16 @@ function ExecutorPreferenceField({
   const { t } = useTranslation();
   return (
     <div>
-      <Label>{t("office:executorPreference")}</Label>
+      <Label htmlFor="create-agent-executor">{t("office:executorPreference")}</Label>
       <Select
         value={value || "__inherit__"}
         onValueChange={(v) => onChange(v === "__inherit__" ? "" : v)}
       >
-        <SelectTrigger className="mt-1 cursor-pointer">
+        <SelectTrigger
+          id="create-agent-executor"
+          className="mt-1 cursor-pointer"
+          aria-label={t("office:executorPreference")}
+        >
           <SelectValue placeholder={t("office:inheritFromProjectWorkspace")} />
         </SelectTrigger>
         <SelectContent>
@@ -218,6 +240,7 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
   const agents = useAppStore(selectOfficeAgentProfiles);
   const meta = useAppStore((s) => s.office.meta);
   const addOfficeAgentProfile = useAppStore((s) => s.addOfficeAgentProfile);
+  const refreshAgents = useAppStore((s) => s.setOfficeRefetchTrigger);
 
   const roles =
     meta?.roles.map((r) => ({ id: r.id, label: r.label })) ??
@@ -228,6 +251,7 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
 
   const [state, setState] = useState<FormState>(INITIAL_STATE);
   const [submitting, setSubmitting] = useState(false);
+  const ceoExists = agents.some((a) => a.role === "ceo");
 
   const handleChange = useCallback(
     (patch: Partial<FormState>) => setState((prev) => ({ ...prev, ...patch })),
@@ -257,11 +281,14 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
           : t("office:agentCreated"),
       );
     } catch (err) {
+      // A concurrent create may have taken the CEO role; re-read the roster so
+      // the dialog explains the conflict instead of offering it again.
+      refreshAgents("agents");
       toast.error(err instanceof Error ? err.message : t("office:failedToCreateAgent"));
     } finally {
       setSubmitting(false);
     }
-  }, [state, workspaceId, addOfficeAgentProfile, onOpenChange]);
+  }, [state, workspaceId, addOfficeAgentProfile, onOpenChange, refreshAgents, t]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -276,6 +303,7 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
             reportsTo={state.reportsTo}
             agents={agents}
             roles={roles}
+            ceoExists={ceoExists}
             onChange={handleChange}
           />
           <BudgetAndConcurrency
@@ -295,7 +323,7 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
           </Button>
           <Button
             onClick={handleCreate}
-            disabled={!state.name.trim() || submitting}
+            disabled={!state.name.trim() || submitting || (ceoExists && state.role === "ceo")}
             className="cursor-pointer"
           >
             {submitting ? t("office:creating") : t("office:createAgent")}

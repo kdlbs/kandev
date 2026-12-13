@@ -75,6 +75,7 @@ func (r *Repository) runMigrations() error {
 	r.migrateRoutineCatchUp()
 	r.migrateBudgetPolicyRevision()
 	r.migrateWorkspacePauseSkipAttribution()
+	r.migrateTaskCommentBindingColumns()
 	r.migrateDeferredAssignmentActor()
 	r.migrateLoopLivenessCausationID()
 	if err := r.migrateRetentionIndexes(); err != nil {
@@ -1054,4 +1055,13 @@ func taskPriorityMigrationStatements() []string {
 		// any install that still needs this historical rebuild.
 		`CREATE UNIQUE INDEX IF NOT EXISTS uniq_tasks_external_id ON tasks(workspace_id, external_id) WHERE external_id IS NOT NULL`,
 	}
+}
+
+// migrateTaskCommentBindingColumns adds the Advanced submission recipient
+// binding to databases created before the columns existed.
+func (r *Repository) migrateTaskCommentBindingColumns() {
+	_ = r.migrate.Apply("task_comments.target_agent_profile_id",
+		`ALTER TABLE task_comments ADD COLUMN target_agent_profile_id TEXT NOT NULL DEFAULT ''`)
+	_ = r.migrate.Apply("task_comments.target_session_id",
+		`ALTER TABLE task_comments ADD COLUMN target_session_id TEXT NOT NULL DEFAULT ''`)
 }

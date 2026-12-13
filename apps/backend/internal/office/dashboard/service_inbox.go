@@ -332,10 +332,16 @@ func (s *DashboardService) buildReviewRequestItem(
 	ctx context.Context, t *sqlite.TaskRow, viewerAgentID string,
 ) *models.InboxItem {
 	parts, err := s.repo.ListAllTaskParticipants(ctx, t.ID)
-	if err != nil || len(parts) == 0 {
+	if err != nil {
 		return nil
 	}
 	roles := s.viewerRoles(parts, viewerAgentID)
+	if len(roles) == 0 && viewerAgentID == "" {
+		metadata, metaErr := s.repo.GetTaskMetadata(ctx, t.ID)
+		if metaErr == nil && taskRequiresHumanApproval(metadata) {
+			roles = []string{models.ParticipantRoleApprover}
+		}
+	}
 	if len(roles) == 0 {
 		return nil
 	}

@@ -113,6 +113,29 @@ describe("computePendingApprovers", () => {
     const pending = computePendingApprovers({ approvers: ["agent-x"], decisions: [] }, {});
     expect(pending).toEqual(["agent-x"]);
   });
+
+  it("adds the implicit human approver until the singleton user approves", () => {
+    expect(
+      computePendingApprovers({ approvers: [], decisions: [], requiresHumanApproval: true }, {}),
+    ).toEqual(["You"]);
+    expect(
+      computePendingApprovers(
+        {
+          approvers: [],
+          decisions: [
+            {
+              ...approvedDecision,
+              deciderType: "user",
+              deciderId: "user",
+              role: "approver",
+            },
+          ],
+          requiresHumanApproval: true,
+        },
+        {},
+      ),
+    ).toEqual([]);
+  });
 });
 
 describe("pickActiveDecisions", () => {

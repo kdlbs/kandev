@@ -190,6 +190,10 @@ func (h *TaskHandlers) wsCreateTask(ctx context.Context, msg *ws.Message) (*ws.M
 		}
 	}
 
+	if req.Metadata != nil {
+		delete(req.Metadata, OfficeTaskApprovalMetadataKey)
+	}
+	metadata := h.applyOfficeTaskApprovalDefault(ctx, req.WorkspaceID, req.Metadata)
 	result, err := h.service.CreateTask(ctx, &service.CreateTaskRequest{
 		WorkspaceID:                 req.WorkspaceID,
 		WorkflowID:                  req.WorkflowID,
@@ -205,7 +209,7 @@ func (h *TaskHandlers) wsCreateTask(ctx context.Context, msg *ws.Message) (*ws.M
 		State:                       req.State,
 		Repositories:                convertTaskRepositories(req.Repositories != nil, repos),
 		Position:                    req.Position,
-		Metadata:                    req.Metadata,
+		Metadata:                    metadata,
 		MCPServerIDs:                req.MCPServerIDs,
 		BuiltinMCPPreferences:       req.BuiltinMCPPreferences,
 		DeferredLaunch:              deferredLaunch,

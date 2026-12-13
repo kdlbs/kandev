@@ -12,7 +12,7 @@ import { useTranslation } from "react-i18next";
 // recorded an active "approved" decision. Used to render the gated
 // status badge tooltip when the task sits in `in_review`.
 export function computePendingApprovers(
-  task: Pick<Task, "approvers" | "decisions">,
+  task: Pick<Task, "approvers" | "decisions" | "requiresHumanApproval">,
   agentNames: Record<string, string>,
 ): string[] {
   const approvedIds = new Set(
@@ -20,7 +20,13 @@ export function computePendingApprovers(
       .filter((d) => d.role === "approver" && d.decision === "approved")
       .map((d) => d.deciderId),
   );
-  return task.approvers.filter((id) => !approvedIds.has(id)).map((id) => agentNames[id] ?? id);
+  const pending = task.approvers
+    .filter((id) => !approvedIds.has(id))
+    .map((id) => agentNames[id] ?? id);
+  if (task.requiresHumanApproval && !approvedIds.has("user")) {
+    pending.push("You");
+  }
+  return pending;
 }
 
 // pickActiveDecisions reduces a decisions list to the most recent

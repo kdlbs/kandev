@@ -9,6 +9,8 @@ import (
 	runsmodels "github.com/kandev/kandev/internal/runs/models"
 
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/events"
+	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/office/models"
 	"github.com/kandev/kandev/internal/office/shared"
 	runsservice "github.com/kandev/kandev/internal/runs/service"
@@ -23,6 +25,7 @@ type Repo interface {
 	ListApprovals(ctx context.Context, workspaceID string) ([]*Approval, error)
 	ListPendingApprovals(ctx context.Context, workspaceID string) ([]*Approval, error)
 	UpdateApproval(ctx context.Context, approval *Approval) error
+	UpdateApprovalIfStatus(ctx context.Context, approval *Approval, expectedStatus string) (bool, error)
 }
 
 // AgentWriter activates agents by updating their status.
@@ -41,13 +44,21 @@ type RunQueuer interface {
 	) (runsservice.QueueOutcome, error)
 }
 
+// SkillApprovalApplier applies or closes a skill proposal when its approval is
+// decided. It receives the committed approval row.
+type SkillApprovalApplier interface {
+	ApplySkillApproval(ctx context.Context, approval *models.Approval) error
+}
+
 // ApprovalService handles approval CRUD and decide logic.
 type ApprovalService struct {
-	repo        Repo
-	logger      *logger.Logger
-	activity    shared.ActivityLogger
-	runs        RunQueuer
-	agentWriter AgentWriter
+	repo         Repo
+	logger       *logger.Logger
+	activity     shared.ActivityLogger
+	runs         RunQueuer
+	agentWriter  AgentWriter
+	skillChanges SkillApprovalApplier
+	eventBus     bus.EventBus
 }
 
 // NewApprovalService constructs an ApprovalService.
@@ -70,6 +81,17 @@ func (s *ApprovalService) SetAgentWriter(w AgentWriter) {
 	s.agentWriter = w
 }
 
+// SetEventBus wires approval lifecycle broadcasts for mounted inboxes.
+func (s *ApprovalService) SetEventBus(eventBus bus.EventBus) {
+	s.eventBus = eventBus
+}
+
+// SetSkillApprovalApplier wires in the skill writer that publishes an approved
+// proposal or closes a rejected one.
+func (s *ApprovalService) SetSkillApprovalApplier(a SkillApprovalApplier) {
+	s.skillChanges = a
+}
+
 // CreateApprovalWithActivity creates a new approval, logs the activity, and
 // returns the created approval.
 func (s *ApprovalService) CreateApprovalWithActivity(ctx context.Context, approval *Approval) error {
@@ -87,6 +109,7 @@ func (s *ApprovalService) CreateApprovalWithActivity(ctx context.Context, approv
 	s.logger.Info("approval created",
 		zap.String("approval_id", approval.ID),
 		zap.String("type", approval.Type))
+	s.publishApprovalEvent(ctx, events.OfficeApprovalCreated, approval)
 	return nil
 }
 
@@ -119,15 +142,23 @@ func (s *ApprovalService) DecideApproval(
 	approval.DecidedBy = decidedBy
 	approval.DecidedAt = &now
 
-	if err := s.repo.UpdateApproval(ctx, approval); err != nil {
-		return nil, fmt.Errorf("update approval: %w", err)
-	}
-
+	// Apply side effects before committing the terminal decision. A failure
+	// leaves the approval pending, so a later decision retries the same
+	// idempotent application instead of stranding an approved row with no
+	// corresponding change.
 	if err := s.applyApprovalSideEffects(ctx, approval, actorKind); err != nil {
 		s.logger.Error("approval side effects failed",
 			zap.String("approval_id", approvalID),
 			zap.Error(err))
-		return approval, fmt.Errorf("approval committed but side effect failed: %w", err)
+		return approval, fmt.Errorf("approval side effect failed; decision remains pending: %w", err)
+	}
+
+	advanced, err := s.repo.UpdateApprovalIfStatus(ctx, approval, StatusPending)
+	if err != nil {
+		return approval, fmt.Errorf("side effect applied but decision commit failed; retry is safe: %w", err)
+	}
+	if !advanced {
+		return nil, fmt.Errorf("approval already decided or changed concurrently")
 	}
 
 	s.activity.LogActivity(ctx, approval.WorkspaceID, "user", decidedBy,
@@ -137,7 +168,28 @@ func (s *ApprovalService) DecideApproval(
 	s.logger.Info("approval decided",
 		zap.String("approval_id", approvalID),
 		zap.String("status", status))
+	s.publishApprovalEvent(ctx, events.OfficeApprovalResolved, approval)
 	return approval, nil
+}
+
+func (s *ApprovalService) publishApprovalEvent(ctx context.Context, eventType string, approval *models.Approval) {
+	if s.eventBus == nil || approval == nil {
+		return
+	}
+	payload, err := json.Marshal(map[string]string{
+		"approval_id":  approval.ID,
+		"workspace_id": approval.WorkspaceID,
+		"type":         approval.Type,
+		"status":       string(approval.Status),
+	})
+	if err != nil {
+		return
+	}
+	event := bus.NewEvent(eventType, "office-approvals", payload)
+	if err := s.eventBus.Publish(ctx, eventType, event); err != nil {
+		s.logger.Warn("publish approval event failed",
+			zap.String("approval_id", approval.ID), zap.Error(err))
+	}
 }
 
 // GetApproval returns an approval by ID.
@@ -165,6 +217,11 @@ func (s *ApprovalService) applyApprovalSideEffects(
 		if approval.Type == ApprovalTypeHireAgent {
 			return s.onHireAgentRejected(ctx, approval, actorKind)
 		}
+		if approval.Type == ApprovalTypeSkillCreation && s.skillChanges != nil {
+			if err := s.skillChanges.ApplySkillApproval(ctx, approval); err != nil {
+				return err
+			}
+		}
 		return s.queueApprovalRun(ctx, approval, actorKind)
 	}
 
@@ -175,7 +232,11 @@ func (s *ApprovalService) applyApprovalSideEffects(
 		// Task state transitions are handled by the orchestrator via runs.
 		return s.queueApprovalRun(ctx, approval, actorKind)
 	case ApprovalTypeSkillCreation:
-		// Skill creation from approval payload is handled via run.
+		if s.skillChanges != nil {
+			if err := s.skillChanges.ApplySkillApproval(ctx, approval); err != nil {
+				return err
+			}
+		}
 		return s.queueApprovalRun(ctx, approval, actorKind)
 	default:
 		return s.queueApprovalRun(ctx, approval, actorKind)

@@ -32,11 +32,58 @@ func (r *Repository) insertTaskComment(ctx context.Context, db sqlx.ExecerContex
 	_, err := db.ExecContext(ctx, r.db.Rebind(`
 		INSERT INTO task_comments (
 			id, task_id, author_type, author_id, body,
-			source, reply_channel_id, created_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+			source, reply_channel_id, target_agent_profile_id, target_session_id, created_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`), comment.ID, comment.TaskID, comment.AuthorType, comment.AuthorID,
-		comment.Body, comment.Source, comment.ReplyChannelID, comment.CreatedAt)
+		comment.Body, comment.Source, comment.ReplyChannelID,
+		comment.TargetAgentProfileID, comment.TargetSessionID, comment.CreatedAt)
 	return err
+}
+
+// CreateTaskCommentIfAbsent atomically inserts a comment unless its ID already
+// exists, returning the committed row on replay. Concurrent retries therefore
+// observe exactly one inserted comment.
+func (r *Repository) CreateTaskCommentIfAbsent(
+	ctx context.Context, comment *models.TaskComment,
+) (created bool, existing *models.TaskComment, err error) {
+	if comment.ID == "" {
+		comment.ID = uuid.New().String()
+	}
+	if comment.CreatedAt.IsZero() {
+		comment.CreatedAt = time.Now().UTC()
+	} else {
+		comment.CreatedAt = comment.CreatedAt.UTC()
+	}
+	if comment.ChatSourceRunID != "" {
+		if err := r.createChatHandoff(ctx, comment); err != nil {
+			return false, nil, err
+		}
+		return true, nil, nil
+	}
+	res, err := r.db.ExecContext(ctx, r.db.Rebind(`
+		INSERT INTO task_comments (
+			id, task_id, author_type, author_id, body,
+			source, reply_channel_id, target_agent_profile_id, target_session_id, created_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (id) DO NOTHING
+	`), comment.ID, comment.TaskID, comment.AuthorType, comment.AuthorID,
+		comment.Body, comment.Source, comment.ReplyChannelID,
+		comment.TargetAgentProfileID, comment.TargetSessionID, comment.CreatedAt)
+	if err != nil {
+		return false, nil, err
+	}
+	rows, err := res.RowsAffected()
+	if err != nil {
+		return false, nil, err
+	}
+	if rows > 0 {
+		return true, nil, nil
+	}
+	existing, err = r.GetTaskComment(ctx, comment.ID)
+	if err != nil {
+		return false, nil, err
+	}
+	return false, existing, nil
 }
 
 // GetTaskComment returns a single comment by ID.

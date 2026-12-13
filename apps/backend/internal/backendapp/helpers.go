@@ -1891,6 +1891,9 @@ func registerWorkspaceAndWorkflowRoutes(p routeParams) {
 func configureTaskHandler(p routeParams, taskH *taskhandlers.TaskHandlers, handoffSvc *taskservice.HandoffService) {
 	configureWorkspaceAdoptionCaller(taskH)
 	taskH.SetBackgroundWorkEnabled(p.features.AgentBackgroundWork)
+	if p.services != nil && p.services.OfficeSvcs != nil && p.services.OfficeSvcs.Dashboard != nil {
+		taskH.SetOfficeTaskPolicy(p.services.OfficeSvcs.Dashboard)
+	}
 	if p.services != nil && p.services.User != nil {
 		taskH.SetTaskCreateLastUsedRecorder(p.services.User)
 		taskH.SetAgentProfileRecentUseRecorder(p.services.User)

@@ -774,6 +774,8 @@ func (r *Repository) createTaskExtensionTables() error {
 		body TEXT NOT NULL,
 		source TEXT NOT NULL DEFAULT 'user',
 		reply_channel_id TEXT DEFAULT '',
+		target_agent_profile_id TEXT NOT NULL DEFAULT '',
+		target_session_id TEXT NOT NULL DEFAULT '',
 		created_at TIMESTAMP NOT NULL
 	);
 	CREATE INDEX IF NOT EXISTS idx_task_comments_task_created ON task_comments(task_id, created_at);

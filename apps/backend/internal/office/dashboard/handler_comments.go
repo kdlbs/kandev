@@ -140,23 +140,108 @@ func (h *Handler) createComment(c *gin.Context) {
 		})
 		return
 	}
-	comment := &models.TaskComment{
-		ID:         uuid.New().String(),
-		TaskID:     taskID,
-		AuthorType: userSentinel,
-		AuthorID:   userSentinel,
-		Body:       req.Body,
-		Source:     userSentinel,
+	ctx := c.Request.Context()
+	commentID := strings.TrimSpace(req.ClientSubmissionID)
+	if commentID == "" {
+		commentID = uuid.New().String()
 	}
-	if err := h.svc.CreateComment(c.Request.Context(), comment); err != nil {
-		if errors.Is(err, errChatCommentForbidden) {
-			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+	comment := &models.TaskComment{
+		ID:                   commentID,
+		TaskID:               taskID,
+		AuthorType:           userSentinel,
+		AuthorID:             userSentinel,
+		Body:                 req.Body,
+		Source:               userSentinel,
+		TargetAgentProfileID: req.ExpectedAssigneeAgentProfileID,
+		TargetSessionID:      strings.TrimSpace(req.SessionID),
+	}
+	// Replay an identical committed submission before checking mutable
+	// recipient state: a lost response must not fail because the task moved.
+	if existing, getErr := h.svc.GetTaskComment(ctx, commentID); getErr == nil && existing != nil {
+		if !sameDashboardSubmission(existing, comment) {
+			c.JSON(http.StatusConflict, gin.H{
+				"error":      "submission id was already used for different content",
+				"error_code": "submission_conflict",
+			})
 			return
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusOK, CommentResponse{Comment: commentToDTO(existing)})
 		return
 	}
-	c.JSON(http.StatusCreated, CommentResponse{Comment: commentToDTO(comment)})
+	if expected := req.ExpectedAssigneeAgentProfileID; expected != "" {
+		fields, err := h.svc.GetTaskExecutionFields(ctx, taskID)
+		if err != nil || fields == nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": errTaskNotFound})
+			return
+		}
+		if fields.AssigneeAgentProfileID != expected {
+			c.JSON(http.StatusConflict, gin.H{
+				"error":                     "task assignee changed before the message was sent",
+				"error_code":                "assignee_changed",
+				"assignee_agent_profile_id": fields.AssigneeAgentProfileID,
+			})
+			return
+		}
+		comment.TargetAgentProfileID = expected
+	}
+	if sessionID := strings.TrimSpace(req.SessionID); sessionID != "" {
+		sessionTaskID, sessionAgentID, err := h.svc.GetTaskSessionBinding(ctx, sessionID)
+		if err != nil || sessionTaskID != taskID {
+			c.JSON(http.StatusConflict, gin.H{
+				"error":      "the selected session is no longer valid for this task",
+				"error_code": "session_stale",
+			})
+			return
+		}
+		if comment.TargetAgentProfileID != "" && sessionAgentID != comment.TargetAgentProfileID {
+			c.JSON(http.StatusConflict, gin.H{
+				"error":      "the selected session belongs to a different recipient",
+				"error_code": "recipient_changed",
+			})
+			return
+		}
+		if comment.TargetAgentProfileID == "" {
+			comment.TargetAgentProfileID = sessionAgentID
+		}
+		comment.TargetSessionID = sessionID
+	}
+	committed, created, err := h.svc.CreateCommentIdempotent(ctx, comment)
+	if err != nil {
+		switch {
+		case errors.Is(err, errChatCommentForbidden):
+			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+		case errors.Is(err, ErrCommentSubmissionConflict):
+			c.JSON(http.StatusConflict, gin.H{
+				"error":      err.Error(),
+				"error_code": "submission_conflict",
+			})
+		case errors.Is(err, ErrCommentRecipientChanged):
+			c.JSON(http.StatusConflict, gin.H{
+				"error":      err.Error(),
+				"error_code": "recipient_changed",
+			})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		}
+		return
+	}
+	status := http.StatusCreated
+	if !created {
+		status = http.StatusOK
+		if committed != nil {
+			comment = committed
+		}
+	}
+	c.JSON(status, CommentResponse{Comment: commentToDTO(comment)})
+}
+
+func sameDashboardSubmission(existing, submitted *models.TaskComment) bool {
+	return existing.TaskID == submitted.TaskID &&
+		existing.AuthorType == submitted.AuthorType &&
+		existing.AuthorID == submitted.AuthorID &&
+		existing.Body == submitted.Body &&
+		existing.TargetAgentProfileID == submitted.TargetAgentProfileID &&
+		existing.TargetSessionID == submitted.TargetSessionID
 }
 
 func commentToDTO(cm *models.TaskComment) *CommentDTO {

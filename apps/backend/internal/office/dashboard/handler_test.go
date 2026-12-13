@@ -1,3 +1,4 @@
+//revive:disable:file-length-limit // Handler regression coverage is intentionally scenario-heavy.
 package dashboard_test
 
 import (
@@ -1290,5 +1291,72 @@ func TestGetTask_ReturnsTimelineField(t *testing.T) {
 	// Timeline must always be present (never nil) even when no events exist.
 	if resp.Timeline == nil {
 		t.Error("expected non-nil timeline field in issue response")
+	}
+}
+
+func TestCreateComment_ClientSubmissionIDReplayReturnsCommittedComment(t *testing.T) {
+	deps := newTestDeps(t)
+	insertTestTask(t, deps.db, "task-comment-idem", "ws-1", "Comment Idempotency", "todo", 1)
+	body := `{"body":"Please revise","author_type":"user","client_submission_id":"submission-fixed-1"}`
+
+	first := httptest.NewRequest(http.MethodPost, "/api/v1/office/tasks/task-comment-idem/comments", strings.NewReader(body))
+	first.Header.Set("Content-Type", "application/json")
+	firstRec := httptest.NewRecorder()
+	deps.router.ServeHTTP(firstRec, first)
+	if firstRec.Code != http.StatusCreated {
+		t.Fatalf("first status = %d, body = %s", firstRec.Code, firstRec.Body.String())
+	}
+	var firstResp dashboard.CommentResponse
+	if err := json.Unmarshal(firstRec.Body.Bytes(), &firstResp); err != nil {
+		t.Fatalf("decode first: %v", err)
+	}
+	if firstResp.Comment == nil || firstResp.Comment.ID != "submission-fixed-1" {
+		t.Fatalf("first comment = %+v, want client submission id", firstResp.Comment)
+	}
+
+	second := httptest.NewRequest(http.MethodPost, "/api/v1/office/tasks/task-comment-idem/comments", strings.NewReader(body))
+	second.Header.Set("Content-Type", "application/json")
+	secondRec := httptest.NewRecorder()
+	deps.router.ServeHTTP(secondRec, second)
+	if secondRec.Code != http.StatusOK {
+		t.Fatalf("replay status = %d, body = %s", secondRec.Code, secondRec.Body.String())
+	}
+	var replay dashboard.CommentResponse
+	if err := json.Unmarshal(secondRec.Body.Bytes(), &replay); err != nil {
+		t.Fatalf("decode replay: %v", err)
+	}
+	if replay.Comment == nil || replay.Comment.ID != firstResp.Comment.ID {
+		t.Fatalf("replay comment = %+v, want %s", replay.Comment, firstResp.Comment.ID)
+	}
+
+	var count int
+	if err := deps.db.Get(&count, `SELECT COUNT(*) FROM task_comments WHERE task_id = 'task-comment-idem'`); err != nil {
+		t.Fatalf("count comments: %v", err)
+	}
+	if count != 1 {
+		t.Fatalf("comment rows = %d, want 1", count)
+	}
+}
+
+func TestCreateComment_RejectsStaleExpectedAssignee(t *testing.T) {
+	deps := newTestDeps(t)
+	insertTestTask(t, deps.db, "task-comment-assignee", "ws-1", "Comment Assignee", "todo", 1)
+	if _, err := deps.repo.UpdateTaskAssignee(context.Background(), "task-comment-assignee", "agent-current"); err != nil {
+		t.Fatalf("assign task: %v", err)
+	}
+	body := `{"body":"Hello","author_type":"user","expected_assignee_agent_profile_id":"agent-old"}`
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/office/tasks/task-comment-assignee/comments", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	deps.router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("status = %d, body = %s, want 409", rec.Code, rec.Body.String())
+	}
+	var payload map[string]interface{}
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if payload["error_code"] != "assignee_changed" {
+		t.Errorf("error_code = %v, want assignee_changed", payload["error_code"])
 	}
 }

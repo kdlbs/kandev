@@ -1373,7 +1373,14 @@ func (h *TaskHandlers) executeTaskCreate(c *gin.Context, body httpCreateTaskRequ
 		writeCreateRejection(c, http.StatusBadRequest, policyErr.Error())
 		return createTaskResponse{}, false
 	}
+	// Browser metadata is untrusted: the workspace approval snapshot cannot be
+	// overridden from the request body. Authorized internal create paths set
+	// the key on their own request metadata.
+	if body.Metadata != nil {
+		delete(body.Metadata, OfficeTaskApprovalMetadataKey)
+	}
 	metadata := wsPolicy.MergeMetadataBlock(body.Metadata)
+	metadata = h.applyOfficeTaskApprovalDefault(c.Request.Context(), body.WorkspaceID, metadata)
 	var deferredLaunch map[string]interface{}
 	if body.StartAgent || body.PrepareSession {
 		intent := "prepare"
@@ -1469,6 +1476,33 @@ func (h *TaskHandlers) executeTaskCreate(c *gin.Context, body httpCreateTaskRequ
 	h.associatePRFromRepoInputs(taskDTO.ID, response.TaskSessionID, body.Repositories)
 
 	return response, true
+}
+
+// OfficeTaskApprovalMetadataKey snapshots the workspace task-completion
+// approval policy on the task so later policy changes do not retrofit it.
+const OfficeTaskApprovalMetadataKey = "office.require_human_approval"
+
+// applyOfficeTaskApprovalDefault records the workspace default unless the
+// caller supplied an explicit override. A policy read failure leaves the
+// request without a snapshot, so the task keeps the pre-policy behavior.
+func (h *TaskHandlers) applyOfficeTaskApprovalDefault(
+	ctx context.Context, workspaceID string, metadata map[string]interface{},
+) map[string]interface{} {
+	if h.officeTaskPolicy == nil || workspaceID == "" {
+		return metadata
+	}
+	if _, overridden := metadata[OfficeTaskApprovalMetadataKey]; overridden {
+		return metadata
+	}
+	required, err := h.officeTaskPolicy.GetRequireApprovalForTaskCompletion(ctx, workspaceID)
+	if err != nil || !required {
+		return metadata
+	}
+	if metadata == nil {
+		metadata = map[string]interface{}{}
+	}
+	metadata[OfficeTaskApprovalMetadataKey] = true
+	return metadata
 }
 
 func (h *TaskHandlers) buildServiceCreateRequest(

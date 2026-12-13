@@ -580,6 +580,16 @@ func (s *DashboardService) ListTaskParticipants(ctx context.Context, taskID, rol
 	return s.repo.ListTaskParticipants(ctx, taskID, role)
 }
 
+// TaskRequiresHumanApproval reports the create-time human approval snapshot
+// stored on the task.
+func (s *DashboardService) TaskRequiresHumanApproval(ctx context.Context, taskID string) (bool, error) {
+	metadata, err := s.repo.GetTaskMetadata(ctx, taskID)
+	if err != nil {
+		return false, err
+	}
+	return taskRequiresHumanApproval(metadata), nil
+}
+
 // ListAllTaskParticipants returns every participant for a task. Used by
 // the task DTO to surface reviewers + approvers in one query.
 func (s *DashboardService) ListAllTaskParticipants(ctx context.Context, taskID string) ([]sqlite.Participant, error) {
@@ -750,7 +760,10 @@ func (s *DashboardService) applyApprovalGate(
 		return &ApprovalsPendingError{Reason: ApprovalGateReasonWorkflowStep}
 	}
 	pending, err := s.pendingApprovers(ctx, taskID)
-	if err != nil || len(pending) == 0 {
+	if err != nil {
+		return fmt.Errorf("approval gate: read pending approvers: %w", err)
+	}
+	if len(pending) == 0 {
 		return nil
 	}
 	*dbState = stateInReview
@@ -1265,8 +1278,10 @@ type handledWorkflowEngineDispatcher interface {
 
 func (s *DashboardService) dispatchCommentEngineTriggerOnce(ctx context.Context, comment *models.TaskComment) (bool, error) {
 	payload := engine.OnCommentPayload{
-		CommentID: comment.ID,
-		AuthorID:  comment.AuthorID,
+		CommentID:            comment.ID,
+		AuthorID:             comment.AuthorID,
+		TargetAgentProfileID: comment.TargetAgentProfileID,
+		TargetSessionID:      comment.TargetSessionID,
 	}
 	opID := commentkeys.TaskComment(comment.ID)
 	if dispatcher, ok := s.engineDispatcher.(handledWorkflowEngineDispatcher); ok {
@@ -1294,10 +1309,12 @@ func (s *DashboardService) publishCommentCreated(
 		return
 	}
 	data := map[string]string{
-		"task_id":     comment.TaskID,
-		"comment_id":  comment.ID,
-		"author_type": comment.AuthorType,
-		"author_id":   comment.AuthorID,
+		"task_id":                 comment.TaskID,
+		"comment_id":              comment.ID,
+		"author_type":             comment.AuthorType,
+		"author_id":               comment.AuthorID,
+		"target_agent_profile_id": comment.TargetAgentProfileID,
+		"target_session_id":       comment.TargetSessionID,
 	}
 	if dispatch.handled {
 		data["engine_dispatched"] = commentkeys.EngineDispatchedValue
