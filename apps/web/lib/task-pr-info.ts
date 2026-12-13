@@ -13,6 +13,7 @@ export type TaskPRInfo = {
   ciPRNumber?: number;
   ciRepository?: string;
   ciStale?: boolean;
+  cornerHasProgress?: boolean;
   workflowApprovalRequired?: boolean;
   workflowApprovalStale?: boolean;
   workflowApprovalPRNumber?: number;
@@ -65,6 +66,7 @@ function taskPRCISummaryInfo(pullRequest: TaskPRSummary): Partial<TaskPRInfo> {
     ...(pullRequest.ci_pr_number ? { ciPRNumber: pullRequest.ci_pr_number } : {}),
     ...(pullRequest.ci_repository ? { ciRepository: pullRequest.ci_repository } : {}),
     ...(pullRequest.ci_stale ? { ciStale: true } : {}),
+    ...(pullRequest.corner_has_progress ? { cornerHasProgress: true } : {}),
   };
 }
 

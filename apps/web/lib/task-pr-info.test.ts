@@ -59,6 +59,18 @@ describe("taskPRInfoFromSummary CI state", () => {
     });
   });
 
+  it("maps an optional corner progress flag and clears it on omission", () => {
+    const combined = JSON.parse(
+      '{"pull_request":{"number":42,"state":"open","ci_state":"approval_required","corner_has_progress":true}}',
+    ) as TaskStatusSummary;
+    const cleared = JSON.parse(
+      '{"pull_request":{"number":42,"state":"open","ci_state":"approval_required"}}',
+    ) as TaskStatusSummary;
+
+    expect(taskPRInfoFromSummary(combined)?.cornerHasProgress).toBe(true);
+    expect(taskPRInfoFromSummary(cleared)?.cornerHasProgress).toBeUndefined();
+  });
+
   it("keeps an explicit none distinct from legacy omission", () => {
     const explicitNone = JSON.parse(
       '{"pull_request":{"number":42,"state":"open","ci_state":"none"}}',

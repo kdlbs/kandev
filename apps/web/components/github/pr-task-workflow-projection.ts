@@ -1,13 +1,20 @@
-import type { useTranslation } from "react-i18next";
 import type { PRCIState, TaskPR } from "@/lib/types/github";
 import { parseStrictRfc3339Timestamp } from "@/lib/utils/strict-timestamp";
 import type { TaskPRInfo } from "./pr-task-automation";
 import { derivePRTaskStatusSummary } from "./pr-task-status-summary";
+import { aggregatePRCIState, getCheckDisplayObservation } from "./pr-ci-state";
 import {
-  aggregatePRCIState,
-  getCheckDisplayObservation,
-  getPRCIStateAccessibleLabel,
-} from "./pr-ci-state";
+  compactProgressIdentity,
+  compactProgressRowMissing,
+  getProjectedPRRepository,
+} from "./pr-task-pr-compact";
+
+export {
+  getCompactPRStatusAccessibleLabels,
+  getCompactStaleWorkflowPRs,
+  getProjectedPRRepository,
+  getTaskPRIconCornerHasProgress,
+} from "./pr-task-pr-compact";
 
 export type PRTaskStatusSummaryData = ReturnType<typeof derivePRTaskStatusSummary>;
 export type ProjectedPRTaskStatusSummary = Omit<PRTaskStatusSummaryData, "number"> & {
@@ -25,68 +32,6 @@ type DisclosureEntry = {
   repository?: string;
   summary: ProjectedPRTaskStatusSummary;
 };
-
-function compactPRLifecycleLabel(
-  state: string,
-  t: ReturnType<typeof useTranslation>["t"],
-): string | null {
-  switch (state.toLowerCase()) {
-    case "merged":
-      return t("github:merged");
-    case "closed":
-      return t("github:closed");
-    case "draft":
-      return t("github:draft");
-    case "open":
-      return t("common:open");
-    default:
-      return null;
-  }
-}
-
-function compactPRAggregateLabel(
-  state: string | undefined,
-  t: ReturnType<typeof useTranslation>["t"],
-): string | null {
-  switch (state?.toLowerCase()) {
-    case "failure":
-      return t("github:needsAttention");
-    case "pending":
-      return t("common:pending");
-    case "awaiting_review":
-      return t("github:pendingReview");
-    case "blocked":
-      return t("github:blocked");
-    case "ready":
-      return null;
-    case "queued":
-      return t("github:mergeQueueStateQueued");
-    case "passing":
-      return t("github:checksPassed");
-    case "draft":
-      return t("github:draft");
-    case "merged":
-      return t("github:merged");
-    case "closed":
-      return t("github:closed");
-    default:
-      return null;
-  }
-}
-
-export function getCompactPRStatusAccessibleLabels(
-  prInfo: TaskPRInfo,
-  t: ReturnType<typeof useTranslation>["t"],
-): string[] {
-  return [
-    compactPRLifecycleLabel(prInfo.state, t),
-    compactPRAggregateLabel(prInfo.aggregateState, t),
-    prInfo.workflowApprovalRequired ? t("github:workflowAwaitingApproval") : null,
-    getPRCIStateAccessibleLabel(prInfo.ciState, t),
-  ]
-    .filter((label): label is string => label !== null)
-    .filter((label, index, labels) => labels.indexOf(label) === index);
-}
 
 function compactSummaryIsNewerThanFullPRs(prs: TaskPR[], prInfo: TaskPRInfo): boolean {
   const summaryUpdatedAt = parseStrictRfc3339Timestamp(prInfo.statusSummaryUpdatedAt);
@@ -163,6 +108,15 @@ export function getCompactWorkflowStatusSummaries(
       addRow(prInfo.ciPRNumber ?? prInfo.number, prInfo.ciRepository, ciRow);
     }
   }
+  if (compactProgressRowMissing(prInfo)) {
+    const identity = compactProgressIdentity(prInfo);
+    addRow(identity.number, identity.repository, {
+      kind: "ci",
+      id: "ci-state",
+      status: "in_progress",
+      tone: "warning",
+    });
+  }
   if (prInfo.hasMergeConflicts === true) {
     addRow(prInfo.mergeConflictPRNumber ?? prInfo.number, prInfo.mergeConflictRepository, {
       kind: "merge",
@@ -182,6 +136,33 @@ function compactApprovalRowAlreadyAdded(prInfo: TaskPRInfo, ciRow: ProjectedSumm
     normalizeRepositoryName(prInfo.workflowApprovalRepository) ===
       normalizeRepositoryName(prInfo.ciRepository)
   );
+}
+
+function appendCompactProgressRow(entries: ProjectedDisclosureEntry[], prInfo: TaskPRInfo) {
+  if (!compactProgressRowMissing(prInfo)) return;
+  const identity = compactProgressIdentity(prInfo);
+  const match = findProjectedSummary(
+    entries,
+    identity.number,
+    normalizeRepositoryName(identity.repository),
+  );
+  const target: ProjectedDisclosureEntry = match ?? {
+    number: identity.number,
+    title: "",
+    rows: [],
+    repository: identity.repository,
+  };
+  if (!match) entries.push(target);
+  const hasProgressRow = target.rows.some(
+    (row) => row.status === "in_progress" || row.status === "failed_in_progress",
+  );
+  if (hasProgressRow) return;
+  // Running activity supersedes stale success metadata, but an independent
+  // failure on this PR remains a separate current condition.
+  target.rows = target.rows.filter(
+    (row) => row.kind !== "ci" || (row.status !== "passed" && row.status !== "all_skipped"),
+  );
+  target.rows.push({ kind: "ci", id: "ci-state", status: "in_progress", tone: "warning" });
 }
 
 type ProjectedSummaryRow = ProjectedPRTaskStatusSummary["rows"][number];
@@ -315,6 +296,7 @@ export function applyCompactCIDisclosure(
           ),
       );
     }
+    appendCompactProgressRow(entries, prInfo);
     return stripDisclosureRepositories(entries);
   }
   const row = compactCIRow(prInfo);
@@ -329,14 +311,12 @@ export function applyCompactCIDisclosure(
       (existing) => !(existing.kind === "ci" && siblingStatuses.has(existing.status)),
     );
   }
-  const target: ProjectedDisclosureEntry =
-    match ??
-    ({
-      number: selectedNumber,
-      title: "",
-      rows: [],
-      repository: prInfo.ciRepository,
-    } satisfies ProjectedDisclosureEntry);
+  const target: ProjectedDisclosureEntry = match ?? {
+    number: selectedNumber,
+    title: "",
+    rows: [],
+    repository: prInfo.ciRepository,
+  };
   if (!match) entries.push(target);
   target.rows = target.rows.filter(
     (existing) => !isCheckOutcomeRow(existing) && !supersededWorkflowRow(existing, prInfo.ciState),
@@ -345,6 +325,7 @@ export function applyCompactCIDisclosure(
     prInfo.ciState === "attention" &&
     target.rows.some((existing) => existing.id === WORKFLOW_ATTENTION_ROW_ID)
   ) {
+    appendCompactProgressRow(entries, prInfo);
     return stripDisclosureRepositories(entries);
   }
   const rowWithIdentity = prInfo.ciRepository
@@ -357,6 +338,7 @@ export function applyCompactCIDisclosure(
       }
     : row;
   target.rows.push(rowWithIdentity);
+  appendCompactProgressRow(entries, prInfo);
   return stripDisclosureRepositories(entries);
 }
 
@@ -532,33 +514,6 @@ export function getNegativeWorkflowApprovalDisclosure(
         }
       : {}),
   };
-}
-
-export function getCompactStaleWorkflowPRs(prInfo: TaskPRInfo) {
-  if (prInfo.workflowApprovalRequired !== true || !prInfo.workflowApprovalStale) return [];
-  return [
-    {
-      number: prInfo.workflowApprovalPRNumber ?? prInfo.number,
-      repository: prInfo.workflowApprovalRepository,
-    },
-  ];
-}
-
-export function getProjectedPRRepository(prInfo: TaskPRInfo | undefined, number: number) {
-  if (!prInfo) return undefined;
-  if (
-    prInfo.workflowApprovalRequired === true &&
-    (prInfo.workflowApprovalPRNumber ?? prInfo.number) === number
-  ) {
-    return prInfo.workflowApprovalRepository;
-  }
-  if (
-    prInfo.hasMergeConflicts === true &&
-    (prInfo.mergeConflictPRNumber ?? prInfo.number) === number
-  ) {
-    return prInfo.mergeConflictRepository;
-  }
-  return undefined;
 }
 
 export function getTaskPRIconCIState(

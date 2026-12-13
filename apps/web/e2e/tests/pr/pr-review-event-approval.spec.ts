@@ -2,6 +2,8 @@ import { test, expect } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
 import type { ApiClient } from "../../helpers/api-client";
 import { watchWs } from "../../helpers/causal-waits";
+import { expectPRCornerGeometry } from "../../helpers/pr-badge-geometry";
+import { publishSelectedPRChecks } from "../../helpers/pr-checks";
 
 async function seedReviewEventTask(
   apiClient: ApiClient,
@@ -69,13 +71,34 @@ test.describe("PR review-event approval", () => {
       head_sha: headSHA,
       head_repo_owner: "contributor",
       head_repo_name: "testrepo-fork",
-      review_state: "approved",
+      review_state: "pending",
+      pending_review_count: 1,
+      required_reviews: 1,
       mergeable_state: "clean",
     });
-    await apiClient.mockGitHubSeedPRFeedback({
+    await publishSelectedPRChecks(apiClient, seedData.workspaceId, {
       owner: "testorg",
       repo: "testrepo",
       pr_number: 144,
+      reviews: [
+        {
+          id: 1,
+          author: "reviewer",
+          state: "COMMENTED",
+          body: "",
+          created_at: "2026-12-04T12:00:00Z",
+        },
+      ],
+      checks: [
+        {
+          name: "Review gate",
+          source: "check_run",
+          status: "completed",
+          conclusion: "success",
+          html_url: "",
+          output: "",
+        },
+      ],
       workflow_runs: [
         {
           id: 48849048254,
@@ -109,14 +132,36 @@ test.describe("PR review-event approval", () => {
     const session = new SessionPage(testPage);
     await session.waitForLoad();
     await synced;
-    await session.hoverPRTopbar();
-    await expect(session.prTopbarPopover().getByTestId("pr-workflow-attention")).toContainText(
-      "Awaiting maintainer approval",
-    );
     await expect
       .poll(async () => (await apiClient.listTaskPRs(task.id))[0]?.workflow_attention?.state, {
         timeout: 15_000,
       })
       .toBe("approval_required");
+    const topbar = session.prTopbarButton();
+    await expect(topbar.getByTestId("pr-ci-bubble-approval-required")).toBeVisible({
+      timeout: 15_000,
+    });
+    await expectPRCornerGeometry(topbar, "pr-ci-bubble-approval-required", 16);
+    await expect(topbar.locator("svg.tabler-icon-git-pull-request")).toHaveClass(/text-yellow-500/);
+    await expect(topbar).toHaveAttribute("aria-label", /Awaiting maintainer approval/);
+    await expect(topbar).toHaveAttribute("aria-label", /Checks passed/);
+    await expect(topbar).toHaveAttribute("aria-label", /Pending review/);
+
+    await session.hoverPRTopbar();
+    const notice = session.prTopbarPopover().getByTestId("pr-workflow-attention");
+    await expect(notice).toContainText("Awaiting maintainer approval");
+    await expect(notice).toContainText("Approval lets this workflow run.");
+    await expect(session.prCheckGroupCount("passed")).toHaveText("1");
+
+    await testPage.reload();
+    await new SessionPage(testPage).waitForLoad();
+    const reloaded = new SessionPage(testPage);
+    await expect(
+      reloaded.prTopbarButton().getByTestId("pr-ci-bubble-approval-required"),
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(reloaded.prTopbarButton()).toHaveAttribute(
+      "aria-label",
+      /Awaiting maintainer approval/,
+    );
   });
 });

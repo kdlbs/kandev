@@ -1,16 +1,11 @@
 "use client";
 
-import {
-  IconAlertTriangleFilled,
-  IconGitPullRequest,
-  IconLockFilled,
-  IconCircleXFilled,
-  IconX,
-} from "@tabler/icons-react";
+import { IconGitPullRequest } from "@tabler/icons-react";
 import type { PRCIState } from "@/lib/types/github";
 import { cn } from "@/lib/utils";
+import { PRStatusCorner } from "./pr-status-corner";
 
-const AMBER = "text-[#D97706] dark:text-[#FBBF24]";
+export { PRCIMixedMark } from "./pr-status-corner";
 
 export function AutomationIndicatorDots({
   autoFixEnabled,
@@ -39,119 +34,49 @@ export function AutomationIndicatorDots({
   );
 }
 
-const CORNER_BADGE_CLASS =
-  "absolute -right-1 -top-[3px] inline-flex size-2 items-center justify-center rounded-full bg-background";
-const CORNER_ICON_SIZE = "size-1.5";
-
-function CIProgressRing({ className }: { className: string }) {
-  return (
-    <span
-      data-testid="pr-ci-progress-ring"
-      className={cn(
-        "rounded-full border border-current",
-        "motion-safe:animate-spin motion-safe:border-t-amber-800 dark:motion-safe:border-t-amber-600",
-        AMBER,
-        className,
-      )}
-    />
-  );
-}
-
-export function PRCIMixedMark({ composer = false }: { composer?: boolean }) {
-  return (
-    <span
-      aria-hidden="true"
-      data-testid="pr-ci-bubble-failed-in-progress"
-      className={cn(
-        "relative inline-flex shrink-0 items-center justify-center",
-        composer ? "size-3.5" : CORNER_ICON_SIZE,
-      )}
-    >
-      <CIProgressRing className={cn("absolute inset-0", composer && "border-[1.5px]")} />
-      <IconX
-        stroke={composer ? 3.25 : 4}
-        className={cn("relative text-red-500", composer ? "size-2.5" : "size-1")}
-      />
-    </span>
-  );
-}
-
-function PRCIBubble({ state }: { state: PRCIState }) {
-  if (state === "none") return null;
-  if (state === "failed_in_progress") {
-    return (
-      <span className={CORNER_BADGE_CLASS}>
-        <PRCIMixedMark />
-      </span>
-    );
-  }
-  if (state === "failed") {
-    return (
-      <span data-testid="pr-ci-bubble-failed" className={cn(CORNER_BADGE_CLASS, "text-red-500")}>
-        <IconCircleXFilled className={CORNER_ICON_SIZE} />
-      </span>
-    );
-  }
-  if (state === "approval_required") {
-    return (
-      <span
-        data-testid="pr-ci-bubble-approval-required"
-        data-legacy-testid="pr-workflow-approval-warning"
-        className={cn(CORNER_BADGE_CLASS, AMBER)}
-      >
-        <IconLockFilled className={CORNER_ICON_SIZE} />
-      </span>
-    );
-  }
-  if (state === "attention") {
-    return (
-      <span data-testid="pr-ci-bubble-attention" className={cn(CORNER_BADGE_CLASS, AMBER)}>
-        <IconAlertTriangleFilled className={CORNER_ICON_SIZE} />
-      </span>
-    );
-  }
-  return (
-    <span data-testid="pr-ci-bubble-in-progress" className={CORNER_BADGE_CLASS}>
-      <CIProgressRing className={CORNER_ICON_SIZE} />
-    </span>
-  );
-}
-
 export function PRStatusGlyph({
   colorClassName,
   hasMergeConflicts = false,
   ciState = "none",
+  cornerHasProgress = false,
   autoFixEnabled = false,
   autoMergeEnabled = false,
   size = "task",
+  className,
 }: {
   colorClassName?: string;
   hasMergeConflicts?: boolean;
   ciState?: PRCIState;
+  cornerHasProgress?: boolean;
   autoFixEnabled?: boolean;
   autoMergeEnabled?: boolean;
   size?: "task" | "topbar";
+  className?: string;
 }) {
   // Explicit size classes keep button and menu defaults from resizing the SVGs.
   const dimension = size === "topbar" ? "size-4" : "size-3.5";
+  const standaloneProgress = ciState === "in_progress" && !hasMergeConflicts;
   return (
-    <span className="inline-flex shrink-0 items-center" aria-hidden="true">
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-center",
+        size === "task" && standaloneProgress && "mr-[7px]",
+        className,
+      )}
+      aria-hidden="true"
+    >
       <span className={cn("relative inline-flex shrink-0", dimension, colorClassName)}>
         <IconGitPullRequest className={cn(dimension, colorClassName)} />
         <AutomationIndicatorDots
           autoFixEnabled={autoFixEnabled}
           autoMergeEnabled={autoMergeEnabled}
         />
-        {hasMergeConflicts ? (
-          <span
-            data-testid="pr-merge-conflict-warning"
-            className={cn(CORNER_BADGE_CLASS, "text-red-500")}
-          >
-            <IconAlertTriangleFilled className={CORNER_ICON_SIZE} />
-          </span>
-        ) : (
-          <PRCIBubble state={ciState} />
-        )}
+        <PRStatusCorner
+          ciState={ciState}
+          hasMergeConflicts={hasMergeConflicts}
+          cornerHasProgress={cornerHasProgress}
+          size={size}
+        />
       </span>
     </span>
   );

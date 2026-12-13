@@ -37,7 +37,11 @@ import {
 } from "@/components/github/pr-task-icon";
 import { PRStatusGlyph } from "@/components/github/pr-status-glyph";
 import { PRTopbarEntryStatus, useTaskPREntryStatus } from "@/components/github/pr-entry-status";
-import { aggregatePRCIState, getPRCIState } from "@/components/github/pr-ci-state";
+import {
+  aggregatePRCIState,
+  getPRCIState,
+  getTaskPRCornerProgress,
+} from "@/components/github/pr-ci-state";
 import { prIdentitySlug, prTaskKey } from "@/components/github/pr-utils";
 import { PRCIDesktopPopoverContent, PRCIPopover } from "@/components/github/pr-ci-popover";
 import { MultiPRCIPopover } from "@/components/github/multi-pr-ci-popover";
@@ -92,9 +96,11 @@ function PRMultiButtonContent({ prs, colorClassName }: { prs: TaskPR[]; colorCla
       leadingIcon={
         <PRStatusGlyph
           size="topbar"
+          className="mr-[8px]"
           colorClassName={colorClassName}
           hasMergeConflicts={hasAnyPRMergeConflict(prs)}
           ciState={aggregatePRCIState(prs).state}
+          cornerHasProgress={getTaskPRCornerProgress(prs)}
         />
       }
       dropdown={<IconChevronDown className="h-3 w-3 text-muted-foreground" />}
@@ -208,9 +214,11 @@ function buildPRSingleButtonTrigger({
         leadingIcon={
           <PRStatusGlyph
             size="topbar"
+            className="mr-[8px]"
             colorClassName={getPRStatusColor(pr)}
             hasMergeConflicts={hasPRMergeConflict(pr)}
             ciState={getPRCIState(pr)}
+            cornerHasProgress={getTaskPRCornerProgress([pr])}
           />
         }
       />
@@ -551,7 +559,7 @@ function MultiPRMenuContent({ prs }: { prs: TaskPR[] }) {
         <DropdownMenuItem
           key={pr.id}
           onClick={() => addPRPanel(prTaskKey(pr))}
-          className="cursor-pointer gap-2"
+          className="cursor-pointer gap-[14px]"
           data-testid={`pr-topbar-menu-item-${prIdentitySlug(pr)}`}
           aria-label={`${pr.repo}, ${prTopbarAccessibleStatus(pr, t)}`}
         >
@@ -560,6 +568,7 @@ function MultiPRMenuContent({ prs }: { prs: TaskPR[] }) {
             colorClassName={getPRStatusColor(pr)}
             hasMergeConflicts={hasPRMergeConflict(pr)}
             ciState={getPRCIState(pr)}
+            cornerHasProgress={getTaskPRCornerProgress([pr])}
           />
           <div className="flex flex-col min-w-0 flex-1">
             <span className="text-xs font-medium">

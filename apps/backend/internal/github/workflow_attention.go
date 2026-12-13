@@ -808,14 +808,16 @@ func mergeAmbiguousWorkflowAttention(
 		return incoming
 	}
 	previousByRun := make(map[int64]WorkflowAttentionRun, len(previousRuns(previous)))
-	for _, run := range previousRuns(previous) {
-		previousByRun[run.RunID] = run
+	if previous != nil && previous.HeadSHA != "" && previous.HeadSHA == incoming.HeadSHA {
+		for _, run := range previous.Runs {
+			previousByRun[run.RunID] = run
+		}
 	}
 	for index, run := range incoming.Runs {
 		if !workflowAttentionRunAmbiguous(incoming, run.RunID) {
 			continue
 		}
-		if prior, ok := previousByRun[run.RunID]; ok && prior.RunAttempt == run.RunAttempt {
+		if prior, ok := previousByRun[run.RunID]; ok && workflowAttentionRunAttemptMatches(prior, run) {
 			incoming.Runs[index].Reason = prior.Reason
 		}
 	}
@@ -825,6 +827,20 @@ func mergeAmbiguousWorkflowAttention(
 		return workflowAttentionRunLess(incoming.Runs[i], incoming.Runs[j])
 	})
 	return incoming
+}
+
+// workflowAttentionRunAttemptMatches reports whether an incoming ambiguous run
+// may inherit the reason verified for the same run. GraphQL omits the attempt,
+// so attempt 0 describes the execution REST reports as attempt 1. A later REST
+// attempt is a rerun and keeps its own evidence.
+func workflowAttentionRunAttemptMatches(previous, incoming WorkflowAttentionRun) bool {
+	if previous.RunID <= 0 || previous.RunID != incoming.RunID {
+		return false
+	}
+	if previous.RunAttempt == incoming.RunAttempt {
+		return true
+	}
+	return previous.RunAttempt == 0 && incoming.RunAttempt == 1
 }
 
 func previousRuns(attention *WorkflowAttention) []WorkflowAttentionRun {
