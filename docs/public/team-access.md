@@ -26,7 +26,7 @@ Workspace access comes from organization units and roles assigned directly on th
 2. Build your structure: `Settings > Access Control > Organization units`.
 3. Add people to the unit that matches their team.
 4. Move a workspace into that unit to share it, or leave it in your personal unit to keep it to yourself.
-5. Remember that secrets, integration credentials, and workspace deletion stay with the owner.
+5. Assign **maintainer** to teammates who need to author workflows and manage team integrations. Keep the provisioning account as owner for membership, protected configuration, and destructive actions.
 
 ## Building the tree
 
@@ -116,10 +116,21 @@ With Organizations enabled, the current Users API is not fully tenant-scoped: an
 | Role | Read board & transcripts | Edit tasks | Prompt / stop agents | Terminal, shell, previews | Manage members, secrets, settings, delete |
 |---|---|---|---|---|---|
 | `owner` | yes | yes | yes | yes | yes |
+| `maintainer` | yes | yes | yes | yes | team configuration only; no membership, relocation, or workspace deletion |
 | `collaborator` | yes | yes | yes | yes | no |
 | `viewer` | yes | no | no | no | no |
 
 On an org-visible workspace, `admin` and `member` both act as `collaborator` unless an explicit row says otherwise.
+
+### Maintainer
+
+Assign **maintainer** directly on a workspace or through an organization unit. Multiple maintainers have equal access; the highest direct or inherited role applies: owner, maintainer, collaborator, then viewer. A maintainer can author workflows and automations, register repositories, change ordinary workspace defaults, and create team-managed Shared secrets, integrations, and MCP definitions.
+
+Existing configuration stays owner-managed after upgrade. Resources created by maintainers are team-managed, so another maintainer can edit them without the creator or owner. Their API metadata exposes `team_managed` and the caller's `can_manage`. Owners can set `team_managed: true` through the creation API; the Shared-secret creation UI does not offer this opt-in. See [Shared secret creation API](#shared-secret-creation-api). The flag cannot be changed after creation. Owner-created resources default to protected. MCP marketplace installs follow the same rule.
+
+Management authority and runtime use are separate. Maintainers can select permitted central profiles and tools, but cannot edit a protected MCP command, URL, or credential binding. Workspace profile and repository credential assignments remain owner-managed. Ordinary repository edits preserve existing assignments, including temporarily unavailable references; maintainers cannot remove a repository with credential assignments.
+
+A maintainer does not gain organization-wide configuration authority, private-executor access, or access to creator-protected automation transcripts. The server enforces the same restrictions for direct API calls as for the UI. Credentials already delivered to an agent or shell remain readable there under the existing execution model.
 
 ### Viewer
 
@@ -128,6 +139,24 @@ A viewer reads the board and the agent conversations and can do nothing else. Te
 ![The Team access card as seen by Carla Nunes, a viewer. The workspace Name field is greyed out, the members list shows no management buttons, there is no "Add a colleague" row, and the Delete Workspace card is absent.](../screenshots/team-access-viewer-card.png)
 
 The UI hides what you cannot do, and the API refuses it independently, so a viewer who calls the endpoint directly gets `403`.
+
+### Shared secret creation API
+
+With authentication enabled, a workspace owner can create a Shared team-managed secret with `POST /api/v1/secrets`. Use the normal authenticated client and settings-write admission. Include `team_managed: true` at creation; it cannot be added to an existing protected row.
+
+```json
+{
+  "name": "Team deployment credential",
+  "value": "replace-with-your-secret",
+  "scope": "workspace",
+  "workspace_id": "workspace-id",
+  "owner_kind": "workspace",
+  "use_policy": "owner",
+  "team_managed": true
+}
+```
+
+Team management grants maintainers settings management independently of runtime eligibility. This example's `owner` use policy still limits runtime use to accounts with owner authority. Owner UI creation defaults to protected resources.
 
 ### Transferring ownership
 
@@ -143,21 +172,21 @@ The same card works on a phone, including the role pickers and the add-member fl
 
 These are shared credentials and destructive actions, so they do not follow membership:
 
-- Workspace **secrets** and **integration credentials**
-- Adding and removing **repositories**
-- Renaming, changing defaults, moving it between units, and **deleting** the workspace
-- Adding, re-roling and removing **members**
+- Protected workspace **secrets**, **integration connections**, and **MCP definitions**
+- Workspace profile and repository **credential assignments**
+- Moving the workspace between units, changing visibility, and **deleting** it
+- Adding, re-roling and removing **members**, and transferring ownership
 
 Personal Workspace secrets remain owner-managed. A workspace owner can approve a personal Workspace secret that they own for one existing repository binding on a saved automation. The grant lets that automation's fixed creator use the secret. Each automation needs its own grant. The owner can revoke it at the same binding. Revocation blocks future starts, retries, prompts, and runtime attachments. A running process keeps its injected value until it stops. The grant does not transfer secret ownership. Only the automation creator can open or reply to a protected run's transcript; other workspace members see safe status, and the owner can still stop the run.
 
 ### Shared secrets
 
-A workspace owner can also create a **Shared** secret. It belongs to the workspace, not to one person. The current workspace owner manages it, and ownership transfer moves that management to the new owner.
+A workspace owner or maintainer can create a **Shared** secret. It belongs to the workspace, not to one person. The owner manages protected secrets; the owner and all maintainers manage team-managed secrets. Ownership transfer preserves this distinction.
 
 Each Shared secret has a use policy:
 
 - **Workspace owner only** is the default. Only the current owner can use it at runtime. A manager can still approve an existing repository binding for one automation; that grant does not cover MCP inputs.
-- **Owner and collaborators** lets the owner and every collaborator use it in their own tasks and automations. Viewers are never eligible.
+- **Owner and collaborators** lets the owner, maintainers, and every collaborator use it in their own tasks and automations. Viewers are never eligible.
 
 Use implies read access. A person who can use a Shared secret can obtain its value through an agent, a setup script, or a shell in a task that received it. The editor states this before the owner confirms collaborator sharing.
 
@@ -165,7 +194,7 @@ Kandev checks the current policy and the account's current workspace role at eve
 
 A Shared secret cannot be copied, moved, or converted from a personal secret. It can bind to repository environment variables, an MCP definition, or a [workspace-provided profile input](#workspace-provided-profile-credentials) in the same workspace. For MCP, select it beside a remote header or local server environment input. The picker shows **Shared** and its use policy. Repository-free tasks can use the selected MCP without a repository binding.
 
-Workspace `secret.manage` is required to create, install, edit, disable, or delete MCP definitions, including their commands, URLs, and bindings. Collaborators can inspect definitions and select permitted tools for their tasks. Shared use does not grant management authority. An unavailable credential for an effective, transport-permitted MCP stops the operation; Kandev does not silently attach a partial MCP set. This also applies to existing personal MCP references.
+Workspace `secret.manage` is required to edit, disable, or delete protected MCP definitions, including their commands, URLs, and bindings. Maintainers with `team.config.manage` can create definitions and manage team-managed definitions. Collaborators can inspect definitions and select permitted tools for their tasks. Shared use does not grant management authority. An unavailable credential for an effective, transport-permitted MCP stops the operation; Kandev does not silently attach a partial MCP set. This also applies to existing personal MCP references.
 
 Automation runs resolve MCP credentials as their creator. Repository approval grants do not authorize MCP inputs. Shared MCP access does not supply an agent profile's provider key or an executor's credentials; those selections must be usable independently. Use [Org secrets](#org-secrets) for centrally managed credentials, or [workspace-provided profile inputs](#workspace-provided-profile-credentials) to select different credentials per workspace on one profile.
 
@@ -183,7 +212,7 @@ An org administrator can create an **Org** secret in **Settings > Global Secrets
 | --- | --- |
 | `admins_only` (default) | Current org administrators |
 | `org` | Current org members and administrators, excluding guests |
-| `selected_workspaces` | Current owners and collaborators in selected workspaces, including explicitly admitted guest collaborators; excludes viewers |
+| `selected_workspaces` | Current owners, maintainers, and collaborators in selected workspaces, including explicitly admitted guest collaborators; excludes viewers |
 
 Use implies read access: the task's agent, scripts, and shell can obtain delivered values. Confirm the access expansion before sharing. Eligibility grants no workspace, executor, or profile access by itself. Administrators can select only workspaces they already reach; saving visible selections preserves hidden selections. Changing the policy can revoke access across the organization.
 
@@ -224,7 +253,9 @@ Every guarded action names a scope. These strings appear in the API and are what
 | Scope | Grants |
 |---|---|
 | `workspace.read` | See the workspace, its board, tasks, and transcripts |
-| `workspace.manage` | Rename, change defaults, move between units, delete |
+| `workspace.manage` | Owner-only workspace administration, including visibility, relocation, and deletion |
+| `workspace.configure` | Author workflows and change ordinary workspace settings and defaults |
+| `team.config.manage` | Create and manage team-managed workspace credentials, integrations, and MCP definitions |
 | `task.write` | Create, edit, move, assign, archive, delete tasks |
 | `session.prompt` | Start or resume a session and message an agent |
 | `session.control` | Stop or cancel a running agent |

@@ -266,6 +266,7 @@
   "teamAccess.nowPrivate": "Esta área de trabalho é agora privada.",
   "teamAccess.ownershipTransferred": "{{name}} é agora o proprietário.",
   "teamAccess.removeMember": "Remover membro",
+  "teamAccess.roleMaintainer": "Responsável de manutenção",
   "teamAccess.roleCollaborator": "Colaborador",
   "teamAccess.roleLabel": "Função",
   "teamAccess.roleOwner": "Proprietário",
