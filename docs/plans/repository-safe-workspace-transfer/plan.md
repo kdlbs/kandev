@@ -114,6 +114,10 @@ Clarify retry on stale proof and remap non-active worktree slots; remove an
 unsupported diagnostics promise and include delivery race coverage. No scope
 change.
 
+Focused round 2 reviewed `3e052db566`: one medium finding and one low.
+Verify retained branch backing even for deleted slots, and prove that an
+admission invalidating preflight leaves the original move retryable.
+
 ## Verification results
 
 Draft. The historical SQLite probe established the defect; implementation,

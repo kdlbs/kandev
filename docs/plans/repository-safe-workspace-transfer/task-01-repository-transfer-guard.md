@@ -46,9 +46,10 @@ and UI copy (03). Do not expose a successful path without 02's eligibility gate.
 1. `TestTransferTaskRepositoryBindings` and `TestPostgresTransferTaskRepositoryBindings`
    prove a real remap and receipt replay. IDs, branches, history, and observation
    identity remain stable; every operational reference resolves to the
-   destination. Include an active and a deleted slot. After the move,
-   `CreateWorktree` reactivates the deleted slug in place in the destination;
-   once quiescent, the task can move back with no duplicate slot or collision.
+   destination. Include an active and a deleted slot on verified shared local
+   backing. After the move, `CreateWorktree` reactivates the deleted slug in
+   place in the destination with the same common directory and branch head.
+   Once quiescent, the task can move back with no duplicate slot or collision.
 2. Reject an unknown in-scope reference, stale mapping, source drift, ambiguous
    match and slot collision, with no placement or binding change. An unknown
    row for an unrelated task does not block the transfer.
