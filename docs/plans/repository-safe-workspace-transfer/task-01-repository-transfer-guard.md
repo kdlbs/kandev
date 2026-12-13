@@ -12,6 +12,7 @@ acceptance_criteria:
   - AC-TASKS-CROSS-WORKSPACE-TRANSFER-001.7
   - AC-TASKS-CROSS-WORKSPACE-TRANSFER-001.9
   - AC-TASKS-CROSS-WORKSPACE-TRANSFER-005.2
+  - AC-TASKS-CROSS-WORKSPACE-TRANSFER-005.3
 system_design:
   - ../../specs/tasks/system-design/cross-workspace-task-transfer.md
   - ../../specs/tasks/system-design/cross-workspace-task-transfer-repository-bindings.md
@@ -44,13 +45,20 @@ and UI copy (03). Do not expose a successful path without 02's eligibility gate.
 
 1. `TestTransferTaskRepositoryBindings` and `TestPostgresTransferTaskRepositoryBindings`
    prove a real remap and receipt replay. IDs, branches, history, and observation
-   identity remain stable; every live reference resolves to the destination.
+   identity remain stable; every operational reference resolves to the
+   destination. Include an active and a deleted slot. After the move,
+   `CreateWorktree` reactivates the deleted slug in place in the destination;
+   once quiescent, the task can move back with no duplicate slot or collision.
 2. Reject an unknown in-scope reference, stale mapping, source drift, ambiguous
    match and slot collision, with no placement or binding change. An unknown
    row for an unrelated task does not block the transfer.
 3. Authorized HTTP distinguishes mapping/runtime busy (retryable) from unsupported
    context (terminal); exact check and receipt precedence still hold. MCP remains
    non-disclosing. An infrastructure read failure is not a terminal rejection.
+   On both dialects, change a destination candidate or registration revision
+   between preflight and reservation without changing the request's source
+   predicate. Verify a retryable 409 and a `conflict`, not `failed`, audit row.
+   The same key can commit once the mapping is provable and then replay.
 
 ## Verification
 

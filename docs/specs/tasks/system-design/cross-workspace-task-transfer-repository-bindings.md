@@ -40,7 +40,8 @@ do not disappear. Blank optional IDs are not references.
 
 | Relation | Transfer treatment |
 | --- | --- |
-| `task_repositories`, `task_sessions`, `task_environment_repos` | Remap `repository_id` in place, including slots for an eligible checkout. Verify exclusive task ownership and stable environment generation. Keep branch and checkout fields; reject slot collisions, bound branch policies and source credential bindings. |
+| `task_repositories`, `task_sessions` | Remap live `repository_id` values in place. Keep branch and session identity; reject bound branch policies and source credential bindings. |
+| `task_environment_repos` | Remap every slot in an in-scope environment, regardless of status or `deleted_at`: retained rows are still used by reactivation and archived-branch maintenance. Verify exclusive task ownership and stable environment generation. Keep each slot ID, status and checkout fields; reject key collisions, including with non-active slots. |
 | `task_delivery_ledger`, `github_pr_watches`, `github_task_prs`, `gitlab_mr_watches`, `gitlab_task_mrs` | Rebind observation-only rows under their unchanged identities, with destination repository and workspace IDs where stored. Require exact provider host/resource identity and compatible destination configuration; reject key collisions and configurations with unproven mutation quiescence. |
 | `task_review_findings` | Rebind live checkout anchors only when the checkout is preserved and the review capture has settled. |
 | `turn_repository_changes` and transcript, change set, and archive history | Keep settled historical provenance unchanged. Refuse unfinished capture or cleanup that can still use source repository authority. |
@@ -94,8 +95,9 @@ The existing repository-free eligibility and preservation path is unchanged.
 
 After the guards pass, update all live IDs and task placement in the existing
 transaction, before the final preservation census and receipt. Preserve
-stable row identities and verify the resulting operational references point
-only to the destination. A storage/provider read failure is not proof of
+stable row identities and verify the resulting operational references,
+including non-active environment slots, point only to the destination.
+A storage/provider read failure is not proof of
 unsupported context. There are no disk or network side effects in the
 transaction and no handoff work after commit.
 
@@ -117,10 +119,15 @@ issued usable source credential across an admitted transfer.
 
 | Guard | Authorized Web reason |
 | --- | --- |
-| Destination registration not unique or required host configuration absent | `repository_mapping_required` (retryable) |
-| Live, pending or unproved repository work | `repository_runtime_busy` (retryable) |
+| Destination registration not unique, required host configuration absent, or candidate set or registration proof changed since preflight | `repository_mapping_required` (retryable) |
+| Live, pending or unproved repository work, or inventory, environment generation or admission changed since preflight | `repository_runtime_busy` (retryable) |
 | Existing cleanup or recovery reservation holds the task | `cleanup_active` (retryable) |
 | Confirmed source drift, shared/foreign environment, managed or source-owned root, unsupported resume context, incompatible or unclassified binding | `repository_context_unsupported` (terminal) |
+
+Confirmed source drift requires a persisted operational reference that
+resolves outside the expected source under reservation. A changed snapshot
+alone is not drift. Keep the existing `source_changed` rule for mismatched
+request placement or generation, independent of stale repository proof.
 
 Use the existing serialized Web rejection and audit rules. A stale proof or
 operational error is not grounds for a terminal barrier. Exact receipt replay

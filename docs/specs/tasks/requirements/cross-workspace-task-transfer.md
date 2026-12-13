@@ -246,8 +246,8 @@ and explains failures without creating a new permission or exposing private data
 - **AC-TASKS-CROSS-WORKSPACE-TRANSFER-005.2:** When the caller has the required
   access, distinguish stale source, unavailable destination, incompatible step,
   destination capacity, unmapped workspace relations or profiles, pending steps,
-  unverified local roots, active cleanup, missing or ambiguous repository
-  matches, unproved repository quiescence, and unsupported repository context.
+  active cleanup, missing or ambiguous repository matches, unproved repository
+  quiescence, and unsupported repository context.
   Give the relevant next action without exposing table names, paths, prompts
   or credentials. Missing reach and MCP errors remain non-disclosing.
 - **AC-TASKS-CROSS-WORKSPACE-TRANSFER-005.3:** Submission shall prevent duplicate

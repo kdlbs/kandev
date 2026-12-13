@@ -70,7 +70,7 @@ session changes. Do not invent a writer lifecycle to make a case transferable.
 
 ```sh
 : "${KANDEV_TEST_POSTGRES_DSN:?Set a disposable PostgreSQL test DSN}"
-(cd apps/backend && go test -race -tags fts5 ./internal/task/repository/sqlite ./internal/task/service ./internal/worktree ./internal/orchestrator/executor ./internal/agent/runtime/lifecycle ./internal/backendapp ./internal/github ./internal/gitlab -run 'Transfer.*(Repositor|Quiescen|Fence|Watch|Resume|Credential)|CreateWorktree.*(Placement|ReboundEnvironment)|Authorize.*Repository' -count=1)
+(cd apps/backend && go test -race -tags fts5 ./internal/task/repository/sqlite ./internal/task/service ./internal/worktree ./internal/orchestrator/executor ./internal/agent/runtime/lifecycle ./internal/backendapp ./internal/github ./internal/gitlab ./internal/delivery -run 'Transfer.*(Repositor|Quiescen|Fence|Watch|Resume|Credential)|CreateWorktree.*(Placement|ReboundEnvironment)|Authorize.*Repository' -count=1)
 ```
 
 Use `Transfer...Fence`/`Transfer...Resume`/`Transfer...Credential` names for the
