@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"strings"
-	"time"
 
 	acp "github.com/coder/acp-go-sdk"
 )
@@ -13,9 +12,6 @@ const (
 	startupModelWarningFixtureEnv = "E2E_MOCK_STARTUP_MODEL_WARNING"
 	startupModelWarningRecorded   = "mock-smart"
 	startupModelWarningStarting   = "mock-fast"
-	// The reported Codex trace delivered the warning 209 ms before the config
-	// response. Keep the fixture ordering deterministic for the host window.
-	startupModelWarningSettleDelay = 300 * time.Millisecond
 )
 
 // maybeEmitStartupModelWarning emits the resume warning only while the host
@@ -65,10 +61,9 @@ func (a *mockAgent) emitStartupModelWarningFixture(ctx context.Context, sessionI
 	if err := connection.SessionUpdate(ctx, acp.SessionNotification{SessionId: sessionID, Update: update}); err != nil {
 		return err
 	}
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-time.After(startupModelWarningSettleDelay):
+	// The host must persist the pending notice before the config response closes the startup window.
+	if release := os.Getenv("E2E_MOCK_STARTUP_MODEL_WARNING_RELEASE"); release != "" {
+		return waitForScriptFile(ctx, release)
 	}
 	return nil
 }

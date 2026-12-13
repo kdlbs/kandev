@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { TaskSession } from "@/lib/types/http";
@@ -6,6 +7,7 @@ import type { BootPayload } from "@/src/boot-payload";
 import { expect, test } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import { assertNoDescendantOverflowsRight } from "../../helpers/layout-assertions";
+import { DatabaseSync } from "../../helpers/node-sqlite";
 import { SessionPage } from "../../pages/session-page";
 import { noticeTextContrast } from "./copilot-skill-budget-warning-helpers";
 
@@ -23,10 +25,14 @@ export function registerStartupModelNoticeScenario() {
     backend,
   }) => {
     test.setTimeout(180_000);
-    const traceFile = path.join(backend.tmpDir, "startup-model-warning-hidden.jsonl");
+    const traceFile = path.join(
+      backend.tmpDir,
+      `startup-model-warning-hidden-${randomUUID()}.jsonl`,
+    );
     const releaseEnvironment = await backend.useEnv({
       E2E_MOCK_STARTUP_MODEL_WARNING: "hidden",
       E2E_MOCK_AGENT_ACP_TRACE_FILE: traceFile,
+      E2E_MOCK_STARTUP_MODEL_WARNING_RELEASE: `${traceFile}.release`,
     });
     let taskId: string | undefined;
     try {
@@ -46,8 +52,10 @@ export function registerStartupModelNoticeScenario() {
 
       await backend.restart();
       await testPage.reload();
+      await releaseStartupModelResponse(backend.tmpDir, created.sessionId, traceFile);
       await session.waitForLoad();
       await session.waitForChatIdle({ timeout: 90_000 });
+      await expect(chat.getByText(/resumed agent mock/i)).toBeVisible({ timeout: 30_000 });
       await expect(startupNotices()).toHaveCount(0);
       await expect
         .poll(() => traceContainsStartupWarning(traceFile), { timeout: 30_000 })
@@ -55,7 +63,6 @@ export function registerStartupModelNoticeScenario() {
       expect(
         (await readStartupNoticeHistory(testPage)).filter((text) => text.includes(STARTUP_WARNING)),
       ).toEqual([]);
-      await expect(chat.getByText(/resumed agent mock/i)).toBeVisible({ timeout: 30_000 });
 
       await testPage.reload();
       await session.waitForLoad();
@@ -82,10 +89,14 @@ export function registerStartupModelNoticeScenario() {
     backend,
   }) => {
     test.setTimeout(180_000);
-    const traceFile = path.join(backend.tmpDir, "startup-model-warning-visible.jsonl");
+    const traceFile = path.join(
+      backend.tmpDir,
+      `startup-model-warning-visible-${randomUUID()}.jsonl`,
+    );
     const releaseEnvironment = await backend.useEnv({
       E2E_MOCK_STARTUP_MODEL_WARNING: "visible",
       E2E_MOCK_AGENT_ACP_TRACE_FILE: traceFile,
+      E2E_MOCK_STARTUP_MODEL_WARNING_RELEASE: `${traceFile}.release`,
     });
     let taskId: string | undefined;
     try {
@@ -102,16 +113,17 @@ export function registerStartupModelNoticeScenario() {
 
       await backend.restart();
       await testPage.reload();
+      await releaseStartupModelResponse(backend.tmpDir, created.sessionId, traceFile);
       await session.waitForLoad();
       await session.waitForChatIdle({ timeout: 90_000 });
       await expect
         .poll(() => traceContainsStartupWarning(traceFile), { timeout: 30_000 })
         .toBe(true);
+      const warning = chat.getByTestId("session-notice").filter({ hasText: STARTUP_WARNING });
+      await expect(warning).toHaveCount(1, { timeout: 30_000 });
       expect(
         (await readStartupNoticeHistory(testPage)).filter((text) => text.includes(STARTUP_WARNING)),
       ).not.toEqual([]);
-      const warning = chat.getByTestId("session-notice").filter({ hasText: STARTUP_WARNING });
-      await expect(warning).toHaveCount(1, { timeout: 30_000 });
       await expect(warning.first()).toHaveAttribute("data-severity", "warning");
       await expect(warning.first()).toContainText("mock-smart");
       await assertNoDescendantOverflowsRight(warning.first(), "startup model warning");
@@ -200,6 +212,26 @@ async function readStartupNoticeHistory(page: Page): Promise<string[]> {
       return [];
     }
   }, NOTICE_HISTORY_KEY);
+}
+
+async function releaseStartupModelResponse(tmpDir: string, sessionId: string, traceFile: string) {
+  // The provider must wait for the warning to enter this session's startup window.
+  const db = new DatabaseSync(path.join(tmpDir, "kandev.db"), { readOnly: true });
+  try {
+    const pending = db.prepare(
+      "SELECT visibility FROM task_session_notices WHERE session_id = ? AND pending_recorded_model = ?",
+    );
+    await expect
+      .poll(() => pending.get(sessionId, "mock-smart")?.visibility, {
+        intervals: [50, 100, 200],
+        timeout: 10_000,
+        message: "Waiting for the restored session's model warning before confirming its model",
+      })
+      .toBe("pending");
+  } finally {
+    db.close();
+    fs.writeFileSync(`${traceFile}.release`, "");
+  }
 }
 
 function traceContainsStartupWarning(traceFile: string): boolean {
