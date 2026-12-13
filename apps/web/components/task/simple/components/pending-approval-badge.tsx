@@ -14,6 +14,7 @@ import { useTranslation } from "react-i18next";
 export function computePendingApprovers(
   task: Pick<Task, "approvers" | "decisions" | "requiresHumanApproval">,
   agentNames: Record<string, string>,
+  humanLabel: string,
 ): string[] {
   const approvedIds = new Set(
     task.decisions
@@ -24,7 +25,7 @@ export function computePendingApprovers(
     .filter((id) => !approvedIds.has(id))
     .map((id) => agentNames[id] ?? id);
   if (task.requiresHumanApproval && !approvedIds.has("user")) {
-    pending.push("You");
+    pending.push(humanLabel);
   }
   return pending;
 }
@@ -56,7 +57,11 @@ export function PendingApprovalBadge({ task }: PendingApprovalBadgeProps) {
     return map;
   }, [agents]);
 
-  const pending = useMemo(() => computePendingApprovers(task, agentLookup), [task, agentLookup]);
+  const humanLabel = t("common:you");
+  const pending = useMemo(
+    () => computePendingApprovers(task, agentLookup, humanLabel),
+    [task, agentLookup, humanLabel],
+  );
 
   if (task.status !== "in_review" || pending.length === 0) return null;
 

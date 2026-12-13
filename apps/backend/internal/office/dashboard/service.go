@@ -94,6 +94,7 @@ type Repository interface {
 	GetTaskWorkspaceID(ctx context.Context, taskID string) (string, error)
 	GetTaskMetadata(ctx context.Context, taskID string) (map[string]interface{}, error)
 	GetTaskComment(ctx context.Context, id string) (*models.TaskComment, error)
+	SetTaskCommentDispatchState(ctx context.Context, commentID, state string) error
 	CountTasksByWorkspace(ctx context.Context, workspaceID string) (int, error)
 	QueryRunActivity(ctx context.Context, workspaceID string, days int) ([]sqlite.RunActivityRow, error)
 	QueryTaskBreakdown(ctx context.Context, workspaceID string) ([]sqlite.TaskBreakdownRow, error)
@@ -105,6 +106,7 @@ type Repository interface {
 	QueryRecentSessions(ctx context.Context, workspaceID string, limit int) ([]sqlite.LiveSessionRow, error)
 	ListRecentSessionsByAgentBatch(ctx context.Context, agentInstanceIDs []string, perAgentLimit int) (map[string][]sqlite.AgentSessionRow, error)
 	LatestRunForAgent(ctx context.Context, agentID string) (*sqlite.RunSummaryRow, error)
+	LatestRunsForAgents(ctx context.Context, agentIDs []string) (map[string]*sqlite.RunSummaryRow, error)
 	CountToolCallMessagesBySession(ctx context.Context, sessionIDs []string) (map[string]int, error)
 	GetTasksByIDs(ctx context.Context, ids []string) ([]sqlite.TaskTitleRow, error)
 	CreateTaskBlocker(ctx context.Context, blocker *models.TaskBlocker) error
@@ -971,6 +973,11 @@ var ErrCommentSubmissionConflict = errors.New("comment submission id was already
 // after the sender rendered the composer. The message must not be redirected.
 var ErrCommentRecipientChanged = errors.New("comment recipient changed before submission")
 
+const (
+	commentDispatchPending   = "pending"
+	commentDispatchCompleted = "dispatched"
+)
+
 func sameCommentSubmission(existing, submitted *models.TaskComment) bool {
 	if existing == nil || submitted == nil {
 		return false
@@ -1000,6 +1007,7 @@ func (s *DashboardService) CreateCommentIdempotent(
 		return nil, false, err
 	}
 	if replayed {
+		s.recoverCommentDispatch(ctx, existing)
 		return existing, false, nil
 	}
 	agentChat, err := s.admitAgentChatComment(ctx, comment)
@@ -1025,8 +1033,24 @@ func (s *DashboardService) CreateCommentIdempotent(
 		}
 		return existing, false, nil
 	}
+	comment.DispatchState = commentDispatchPending
 	s.afterCommentCreated(ctx, comment)
 	return comment, true, nil
+}
+
+// RecoverCommentDispatch completes wake dispatch for a replayed submission
+// whose insert committed but whose process stopped before dispatch finished.
+func (s *DashboardService) RecoverCommentDispatch(ctx context.Context, comment *models.TaskComment) {
+	s.recoverCommentDispatch(ctx, comment)
+}
+
+func (s *DashboardService) recoverCommentDispatch(
+	ctx context.Context, comment *models.TaskComment,
+) {
+	if comment == nil || comment.DispatchState != commentDispatchPending {
+		return
+	}
+	s.afterCommentCreated(ctx, comment)
 }
 
 func (s *DashboardService) replayCommentSubmission(
@@ -1076,6 +1100,12 @@ func (s *DashboardService) afterCommentCreated(ctx context.Context, comment *mod
 	dispatch := s.dispatchCommentEngineTrigger(ctx, comment)
 	s.publishCommentCreated(ctx, comment, dispatch)
 	s.runReactivityForComment(ctx, comment, dispatch.handled || dispatch.suppressAssigneeWake)
+	if err := s.repo.SetTaskCommentDispatchState(ctx, comment.ID, commentDispatchCompleted); err != nil {
+		s.logger.Warn("failed to record comment dispatch completion",
+			zap.String("comment_id", comment.ID), zap.Error(err))
+		return
+	}
+	comment.DispatchState = commentDispatchCompleted
 }
 
 // GetTaskSessionBinding returns the task and recipient recorded on a session.

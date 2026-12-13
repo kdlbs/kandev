@@ -105,18 +105,23 @@ describe("computePendingApprovers", () => {
     const pending = computePendingApprovers(
       { approvers: baseTask.approvers, decisions: [approvedDecision] },
       lookup,
+      "You",
     );
     expect(pending).toEqual(["Eng Lead"]);
   });
 
   it("falls back to the agent id when the lookup is missing the name", () => {
-    const pending = computePendingApprovers({ approvers: ["agent-x"], decisions: [] }, {});
+    const pending = computePendingApprovers({ approvers: ["agent-x"], decisions: [] }, {}, "You");
     expect(pending).toEqual(["agent-x"]);
   });
 
   it("adds the implicit human approver until the singleton user approves", () => {
     expect(
-      computePendingApprovers({ approvers: [], decisions: [], requiresHumanApproval: true }, {}),
+      computePendingApprovers(
+        { approvers: [], decisions: [], requiresHumanApproval: true },
+        {},
+        "You",
+      ),
     ).toEqual(["You"]);
     expect(
       computePendingApprovers(
@@ -133,6 +138,7 @@ describe("computePendingApprovers", () => {
           requiresHumanApproval: true,
         },
         {},
+        "You",
       ),
     ).toEqual([]);
   });

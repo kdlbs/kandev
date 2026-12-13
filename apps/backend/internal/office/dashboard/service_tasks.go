@@ -1203,10 +1203,12 @@ func (s *DashboardService) runReactivityForComment(
 		ActorID:   comment.AuthorID,
 		ActorType: comment.AuthorType,
 		Comment: &TaskReactivityComment{
-			ID:         comment.ID,
-			Body:       comment.Body,
-			AuthorType: comment.AuthorType,
-			AuthorID:   comment.AuthorID,
+			ID:                   comment.ID,
+			Body:                 comment.Body,
+			AuthorType:           comment.AuthorType,
+			AuthorID:             comment.AuthorID,
+			TargetAgentProfileID: comment.TargetAgentProfileID,
+			TargetSessionID:      comment.TargetSessionID,
 		},
 		SkipAssigneeCommentWake: skipAssigneeWake,
 	}

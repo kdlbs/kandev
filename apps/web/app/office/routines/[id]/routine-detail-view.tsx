@@ -211,11 +211,10 @@ function useRoutineDetailActions({
       setDraft((current) => ({ ...current, status: "paused" }));
       setScheduleIssue(null);
       toast.success(t("office:routinePaused"));
-      router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("office:failedToSaveRoutine"));
     }
-  }, [routine.id, router, t]);
+  }, [routine.id, t]);
 
   return { handleSave, handlePause };
 }

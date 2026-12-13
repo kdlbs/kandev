@@ -1380,7 +1380,12 @@ func (h *TaskHandlers) executeTaskCreate(c *gin.Context, body httpCreateTaskRequ
 		delete(body.Metadata, OfficeTaskApprovalMetadataKey)
 	}
 	metadata := wsPolicy.MergeMetadataBlock(body.Metadata)
-	metadata = h.applyOfficeTaskApprovalDefault(c.Request.Context(), body.WorkspaceID, metadata)
+	metadata, approvalErr := h.applyOfficeTaskApprovalDefault(c.Request.Context(), body.WorkspaceID, metadata)
+	if approvalErr != nil {
+		h.logger.Error("failed to read task completion approval policy", zap.Error(approvalErr))
+		writeCreateRejection(c, http.StatusInternalServerError, "could not read task completion approval policy")
+		return createTaskResponse{}, false
+	}
 	var deferredLaunch map[string]interface{}
 	if body.StartAgent || body.PrepareSession {
 		intent := "prepare"
@@ -1487,22 +1492,25 @@ const OfficeTaskApprovalMetadataKey = "office.require_human_approval"
 // request without a snapshot, so the task keeps the pre-policy behavior.
 func (h *TaskHandlers) applyOfficeTaskApprovalDefault(
 	ctx context.Context, workspaceID string, metadata map[string]interface{},
-) map[string]interface{} {
+) (map[string]interface{}, error) {
 	if h.officeTaskPolicy == nil || workspaceID == "" {
-		return metadata
+		return metadata, nil
 	}
 	if _, overridden := metadata[OfficeTaskApprovalMetadataKey]; overridden {
-		return metadata
+		return metadata, nil
 	}
 	required, err := h.officeTaskPolicy.GetRequireApprovalForTaskCompletion(ctx, workspaceID)
-	if err != nil || !required {
-		return metadata
+	if err != nil {
+		return nil, fmt.Errorf("read task completion approval policy: %w", err)
+	}
+	if !required {
+		return metadata, nil
 	}
 	if metadata == nil {
 		metadata = map[string]interface{}{}
 	}
 	metadata[OfficeTaskApprovalMetadataKey] = true
-	return metadata
+	return metadata, nil
 }
 
 func (h *TaskHandlers) buildServiceCreateRequest(

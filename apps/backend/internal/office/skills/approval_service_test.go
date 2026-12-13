@@ -348,3 +348,68 @@ func TestImportUserHomeSkillAsActor_UsesGatedCreationAndPreservesApprovedBase(t 
 		t.Fatalf("approvals = %d, want create and update proposals", len(approvals.created))
 	}
 }
+
+func TestApplySkillApproval_RejectsApprovalFromAnotherWorkspace(t *testing.T) {
+	svc := newTestSkillService(t)
+	approvals := &fakeSkillApprovals{}
+	svc.SetGovernanceSettings(&fakeSkillGovernance{required: true})
+	svc.SetApprovalCreator(approvals)
+	ctx := context.Background()
+	skill := &models.Skill{
+		WorkspaceID:             "ws-owner",
+		Name:                    "Owned Skill",
+		SourceType:              "inline",
+		Content:                 "# owned",
+		CreatedByAgentProfileID: "agent-1",
+	}
+	if err := svc.ValidateAndPrepareSkill(ctx, skill); err != nil {
+		t.Fatalf("validate: %v", err)
+	}
+	if err := svc.CreateSkill(ctx, skill); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	approval := approvals.created[0]
+	approval.Status = models.ApprovalStatusApproved
+	approval.WorkspaceID = "ws-attacker"
+	if err := svc.ApplySkillApproval(ctx, approval); !errors.Is(err, skills.ErrSkillRevisionStale) {
+		t.Fatalf("apply cross-workspace = %v, want ErrSkillRevisionStale", err)
+	}
+	stored, err := svc.GetSkill(ctx, skill.ID)
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	if stored.ApprovalState != models.SkillApprovalStatePending {
+		t.Fatalf("state = %q, want pending", stored.ApprovalState)
+	}
+}
+
+func TestApplySkillApproval_RefreshProposalAppliesTwice(t *testing.T) {
+	svc := newTestSkillService(t)
+	approvals := &fakeSkillApprovals{}
+	svc.SetGovernanceSettings(&fakeSkillGovernance{required: true})
+	svc.SetApprovalCreator(approvals)
+	ctx := context.Background()
+	current := &models.Skill{
+		WorkspaceID: "ws-refresh", Name: "Refresh", Slug: "kandev-refresh",
+		SourceType: "inline", Content: "# base",
+	}
+	if err := svc.ValidateAndPrepareSkill(ctx, current); err != nil {
+		t.Fatalf("validate: %v", err)
+	}
+	if err := svc.CreateSkill(ctx, current); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	proposed := *current
+	proposed.Content = "# refreshed"
+	if err := svc.UpdateSkillAsActor(ctx, current, &proposed, "agent-refresh"); err != nil {
+		t.Fatalf("propose: %v", err)
+	}
+	approval := approvals.created[len(approvals.created)-1]
+	approval.Status = models.ApprovalStatusApproved
+	if err := svc.ApplySkillApproval(ctx, approval); err != nil {
+		t.Fatalf("first apply: %v", err)
+	}
+	if err := svc.ApplySkillApproval(ctx, approval); err != nil {
+		t.Fatalf("repeated apply: %v", err)
+	}
+}

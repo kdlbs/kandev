@@ -211,11 +211,19 @@ func (s *DashboardService) GetAgentSummaries(ctx context.Context, wsID string) (
 	taskMap := s.resolveTaskTitles(ctx, allSessions)
 	cmdCounts := s.resolveCommandCounts(ctx, allSessions)
 
+	agentIDs := make([]string, len(agents))
+	for i, agent := range agents {
+		agentIDs[i] = agent.ID
+	}
+	latestRuns, err := s.repo.LatestRunsForAgents(ctx, agentIDs)
+	if err != nil {
+		s.logger.Warn("batch latest runs for agents failed", zap.Error(err))
+		latestRuns = nil
+	}
 	summaries := make([]AgentSummary, 0, len(agents))
 	for _, agent := range agents {
 		summary := buildAgentSummary(agent, sessionsByAgent[agent.ID], taskMap, cmdCounts)
-		latestRun, err := s.repo.LatestRunForAgent(ctx, agent.ID)
-		if err == nil && latestRun != nil {
+		if latestRun := latestRuns[agent.ID]; latestRun != nil {
 			applyLatestRun(&summary, latestRun)
 		}
 		summaries = append(summaries, summary)

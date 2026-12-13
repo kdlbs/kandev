@@ -165,6 +165,7 @@ func (h *Handler) createComment(c *gin.Context) {
 			})
 			return
 		}
+		h.svc.RecoverCommentDispatch(ctx, existing)
 		c.JSON(http.StatusOK, CommentResponse{Comment: commentToDTO(existing)})
 		return
 	}

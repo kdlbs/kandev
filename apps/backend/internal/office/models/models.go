@@ -714,6 +714,7 @@ type TaskComment struct {
 	// dispatch so a later reassignment cannot redirect the message.
 	TargetAgentProfileID string    `json:"-" db:"target_agent_profile_id"`
 	TargetSessionID      string    `json:"-" db:"target_session_id"`
+	DispatchState        string    `json:"-" db:"dispatch_state"`
 	CreatedAt            time.Time `json:"created_at" db:"created_at"`
 }
 

@@ -1064,4 +1064,6 @@ func (r *Repository) migrateTaskCommentBindingColumns() {
 		`ALTER TABLE task_comments ADD COLUMN target_agent_profile_id TEXT NOT NULL DEFAULT ''`)
 	_ = r.migrate.Apply("task_comments.target_session_id",
 		`ALTER TABLE task_comments ADD COLUMN target_session_id TEXT NOT NULL DEFAULT ''`)
+	_ = r.migrate.Apply("task_comments.dispatch_state",
+		`ALTER TABLE task_comments ADD COLUMN dispatch_state TEXT NOT NULL DEFAULT 'dispatched'`)
 }

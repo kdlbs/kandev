@@ -147,9 +147,10 @@ type PendingApproverDTO struct {
 
 // humanApprovalRecorded reports whether the singleton user holds an active
 // approved decision for the task.
-func humanApprovalRecorded(decisions []*workflowmodels.WorkflowStepDecision) bool {
+func humanApprovalRecorded(decisions []*workflowmodels.WorkflowStepDecision, stepID string) bool {
 	for _, decision := range decisions {
 		if decision != nil &&
+			(stepID == "" || decision.StepID == stepID) &&
 			decision.DeciderType == models.DeciderTypeUser &&
 			decision.Decision == string(models.DecisionApproved) &&
 			(decision.Role == "" || decision.Role == models.ParticipantRoleApprover) {
@@ -641,13 +642,17 @@ func (s *DashboardService) allApproversApproved(ctx context.Context, taskID stri
 	if err != nil {
 		return false
 	}
+	stepID, err := s.repo.GetTaskWorkflowStepID(ctx, taskID)
+	if err != nil {
+		return false
+	}
 	approvedBy := make(map[string]struct{}, len(decisions))
 	for _, dec := range decisions {
-		if dec.Decision == models.DecisionApproved {
+		if dec.StepID == stepID && dec.Decision == models.DecisionApproved {
 			approvedBy[dec.DeciderID] = struct{}{}
 		}
 	}
-	if requiresHuman && !humanApprovalRecorded(decisions) {
+	if requiresHuman && !humanApprovalRecorded(decisions, stepID) {
 		return false
 	}
 	for _, ap := range approvers {
@@ -697,12 +702,18 @@ func (s *DashboardService) pendingApproversAtStep(ctx context.Context, taskID, s
 	if s.decisions == nil {
 		return nil, fmt.Errorf("%s", decisionStoreNotWiredErr)
 	}
+	if stepID == "" {
+		stepID, err = s.repo.GetTaskWorkflowStepID(ctx, taskID)
+		if err != nil {
+			return nil, fmt.Errorf("read task workflow step: %w", err)
+		}
+	}
 	decisions, err := s.decisions.ListActiveTaskDecisions(ctx, taskID)
 	if err != nil {
 		return nil, err
 	}
-	pending := PendingApproverIDs(approvers, decisions)
-	if requiresHuman && !humanApprovalRecorded(decisions) {
+	pending := completionpolicy.PendingApproverIDsAtStep(approvers, decisions, stepID)
+	if requiresHuman && !humanApprovalRecorded(decisions, stepID) {
 		pending = append(pending, humanApproverSentinel)
 	}
 	return pending, nil

@@ -192,6 +192,9 @@ func prepareSkillPackageMetadata(skill *models.Skill) {
 	if skill.ApprovalState == "" {
 		skill.ApprovalState = "approved"
 	}
+	if skill.DefaultForRoles == "" {
+		skill.DefaultForRoles = "[]"
+	}
 	skill.ContentHash = models.SkillPackageContentHash(
 		skill.Content, skill.FileInventory, skill.SourceLocator,
 	)
@@ -340,6 +343,21 @@ func (s *SkillService) createSkillApprovalFromBase(
 	return nil
 }
 
+func (s *SkillService) createSkillApprovalFromCommitted(ctx context.Context, skillID string) error {
+	committed, err := s.repo.GetSkill(ctx, skillID)
+	if err != nil {
+		return fmt.Errorf("reread pending skill: %w", err)
+	}
+	return s.createSkillApproval(ctx, "create", committed)
+}
+
+func (s *SkillService) discardPendingSkill(ctx context.Context, skillID string) {
+	if err := s.repo.DeleteSkill(ctx, skillID); err != nil {
+		s.logger.Warn("failed to roll back pending skill after approval write failed",
+			zap.String("skill_id", skillID), zap.Error(err))
+	}
+}
+
 // CreateSkill creates a new skill in the DB. When policy requires approval for
 // the authoring agent, the row is stored pending and cannot be materialized
 // until a human approves it.
@@ -365,12 +383,8 @@ func (s *SkillService) CreateSkill(ctx context.Context, skill *models.Skill) err
 		return fmt.Errorf("create skill: %w", err)
 	}
 	if required {
-		if err := s.createSkillApproval(ctx, "create", skill); err != nil {
-			// Do not leave an unreviewable pending row behind.
-			if deleteErr := s.repo.DeleteSkill(ctx, skill.ID); deleteErr != nil {
-				s.logger.Warn("failed to roll back pending skill after approval write failed",
-					zap.String("skill_id", skill.ID), zap.Error(deleteErr))
-			}
+		if err := s.createSkillApprovalFromCommitted(ctx, skill.ID); err != nil {
+			s.discardPendingSkill(ctx, skill.ID)
 			return err
 		}
 	}
@@ -462,35 +476,63 @@ func resolveSkillDecisionTarget(
 	if approval == nil || approval.Payload == "" || payload.SkillID == "" {
 		return nil, true, nil
 	}
-	if payload.BaseSkill == nil {
-		return nil, false, fmt.Errorf("%w: approval has no reviewed revision", ErrSkillRevisionStale)
-	}
-	if payload.BaseSkill.WorkspaceID != payload.WorkspaceID || payload.BaseSkill.ID != payload.SkillID {
-		return nil, false, fmt.Errorf("%w: approval identity does not match its reviewed skill", ErrSkillRevisionStale)
+	if err := validateSkillApprovalIdentity(approval, payload); err != nil {
+		return nil, false, err
 	}
 	switch {
 	case approval.Status == models.ApprovalStatusRejected && payload.Action == "create":
-		target := cloneSkill(payload.BaseSkill)
-		target.ApprovalState = models.SkillApprovalStateRejected
-		return target, false, nil
+		return rejectedSkillCreateTarget(payload), false, nil
 	case approval.Status == models.ApprovalStatusRejected:
 		return nil, true, nil
 	case approval.Status == models.ApprovalStatusApproved && payload.Action == "create":
-		target := cloneSkill(payload.BaseSkill)
-		target.ApprovalState = models.SkillApprovalStateApproved
-		return target, false, nil
+		return approvedSkillCreateTarget(payload), false, nil
 	case approval.Status == models.ApprovalStatusApproved:
-		if payload.Skill == nil {
-			return nil, false, fmt.Errorf("%w: approval has no proposed skill", ErrSkillRevisionStale)
-		}
-		target := cloneSkill(payload.Skill)
-		target.ApprovalState = models.SkillApprovalStateApproved
-		prepareSkillPackageMetadata(target)
-		target.ApprovalState = models.SkillApprovalStateApproved
-		return target, false, nil
+		target, err := approvedSkillUpdateTarget(payload)
+		return target, false, err
 	default:
 		return nil, true, nil
 	}
+}
+
+func validateSkillApprovalIdentity(approval *models.Approval, payload skillApprovalPayload) error {
+	if approval.WorkspaceID == "" || payload.WorkspaceID != approval.WorkspaceID {
+		return fmt.Errorf("%w: approval workspace does not match its payload", ErrSkillRevisionStale)
+	}
+	if payload.BaseSkill == nil {
+		return fmt.Errorf("%w: approval has no reviewed revision", ErrSkillRevisionStale)
+	}
+	if payload.BaseSkill.WorkspaceID != payload.WorkspaceID || payload.BaseSkill.ID != payload.SkillID {
+		return fmt.Errorf("%w: approval identity does not match its reviewed skill", ErrSkillRevisionStale)
+	}
+	if payload.Skill == nil {
+		return nil
+	}
+	if payload.Skill.WorkspaceID != approval.WorkspaceID || payload.Skill.ID != payload.SkillID {
+		return fmt.Errorf("%w: proposed skill identity does not match its approval", ErrSkillRevisionStale)
+	}
+	return nil
+}
+
+func rejectedSkillCreateTarget(payload skillApprovalPayload) *models.Skill {
+	target := cloneSkill(payload.BaseSkill)
+	target.ApprovalState = models.SkillApprovalStateRejected
+	return target
+}
+
+func approvedSkillCreateTarget(payload skillApprovalPayload) *models.Skill {
+	target := cloneSkill(payload.BaseSkill)
+	target.ApprovalState = models.SkillApprovalStateApproved
+	return target
+}
+
+func approvedSkillUpdateTarget(payload skillApprovalPayload) (*models.Skill, error) {
+	if payload.Skill == nil {
+		return nil, fmt.Errorf("%w: approval has no proposed skill", ErrSkillRevisionStale)
+	}
+	target := cloneSkill(payload.Skill)
+	prepareSkillPackageMetadata(target)
+	target.ApprovalState = models.SkillApprovalStateApproved
+	return target, nil
 }
 
 // GetSkill returns a skill by ID.

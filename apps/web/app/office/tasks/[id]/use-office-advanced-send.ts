@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef } from "react";
+import { useCallback } from "react";
 import type { useTranslation } from "react-i18next";
 import type { useAppStoreApi } from "@/components/state-provider";
 import { createComment } from "@/lib/api/domains/office-api";
@@ -13,6 +13,8 @@ type SubmitPayload = {
   attachments?: unknown[];
   inlineMentions?: unknown[];
   entityReferences?: unknown[];
+  planCommentRefs?: unknown[];
+  previewFeedbackRefs?: unknown[];
 };
 
 type Args = {
@@ -27,8 +29,48 @@ function hasUnsupportedPayload(payload: SubmitPayload): boolean {
   return (
     (payload.attachments?.length ?? 0) > 0 ||
     (payload.inlineMentions?.length ?? 0) > 0 ||
-    (payload.entityReferences?.length ?? 0) > 0
+    (payload.entityReferences?.length ?? 0) > 0 ||
+    (payload.planCommentRefs?.length ?? 0) > 0 ||
+    (payload.previewFeedbackRefs?.length ?? 0) > 0
   );
+}
+
+const PENDING_SUBMISSION_PREFIX = "kandev:office-advanced-submission:";
+
+function submissionKey(
+  taskId: string,
+  assigneeAgentProfileId: string,
+  sessionId: string | null,
+  body: string,
+): string {
+  return (
+    PENDING_SUBMISSION_PREFIX +
+    [taskId, assigneeAgentProfileId, sessionId ?? "", body].join("\u0000")
+  );
+}
+
+function readPendingSubmission(key: string): string | null {
+  try {
+    return window.sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writePendingSubmission(key: string, submissionID: string): void {
+  try {
+    window.sessionStorage.setItem(key, submissionID);
+  } catch {
+    /* storage unavailable; the in-flight send still has its ID */
+  }
+}
+
+function clearPendingSubmission(key: string): void {
+  try {
+    window.sessionStorage.removeItem(key);
+  } catch {
+    /* storage unavailable */
+  }
 }
 
 /**
@@ -44,8 +86,6 @@ export function useOfficeAdvancedSend({
   appStore,
   t,
 }: Args) {
-  const pendingSubmissionRef = useRef<Map<string, string>>(new Map());
-
   return useCallback(
     async (payload: SubmitPayload) => {
       const body = payload.message.trim();
@@ -63,12 +103,10 @@ export function useOfficeAdvancedSend({
         toast.error(t("office:advancedRecipientMismatch"));
         return false;
       }
-      const submissionKey = `${assigneeAgentProfileId}:${sessionId ?? ""}:${body}`;
+      const pendingKey = submissionKey(taskId, assigneeAgentProfileId, sessionId, body);
       const submissionID =
-        payload.clientMessageId ??
-        pendingSubmissionRef.current.get(submissionKey) ??
-        generateUUID();
-      pendingSubmissionRef.current.set(submissionKey, submissionID);
+        payload.clientMessageId ?? readPendingSubmission(pendingKey) ?? generateUUID();
+      writePendingSubmission(pendingKey, submissionID);
       try {
         await createComment(taskId, {
           body,
@@ -77,7 +115,7 @@ export function useOfficeAdvancedSend({
           expected_assignee_agent_profile_id: assigneeAgentProfileId,
           ...(sessionId ? { session_id: sessionId } : {}),
         });
-        pendingSubmissionRef.current.delete(submissionKey);
+        clearPendingSubmission(pendingKey);
         return true;
       } catch (error) {
         toast.error(error instanceof Error ? error.message : t("office:advancedSendFailed"));

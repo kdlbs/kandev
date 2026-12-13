@@ -45,6 +45,15 @@ func (r *Repository) insertTaskComment(ctx context.Context, db sqlx.ExecerContex
 // longer matches the comment's admitted binding.
 var ErrCommentAdmissionConflict = errors.New("comment recipient binding is stale")
 
+// SetTaskCommentDispatchState records whether wake dispatch for a submitted
+// comment has completed. A replay of a pending row resumes dispatch instead of
+// leaving an accepted comment without a wake.
+func (r *Repository) SetTaskCommentDispatchState(ctx context.Context, commentID, state string) error {
+	_, err := r.db.ExecContext(ctx, r.db.Rebind(
+		`UPDATE task_comments SET dispatch_state = ? WHERE id = ?`), state, commentID)
+	return err
+}
+
 // CreateTaskCommentIfAdmitted inserts a comment only when the task's current
 // runner and the selected session still match the admitted binding. Admission
 // and insertion therefore share one statement, so a concurrent reassignment
@@ -64,9 +73,10 @@ func (r *Repository) CreateTaskCommentIfAdmitted(
 	res, err := r.db.ExecContext(ctx, r.db.Rebind(`
 		INSERT INTO task_comments (
 			id, task_id, author_type, author_id, body,
-			source, reply_channel_id, target_agent_profile_id, target_session_id, created_at
+			source, reply_channel_id, target_agent_profile_id, target_session_id,
+			dispatch_state, created_at
 		)
-		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?
 		WHERE (? = '' OR EXISTS (
 			SELECT 1 FROM tasks t WHERE t.id = ? AND COALESCE(`+assigneeExpr+`, '') = ?
 		))

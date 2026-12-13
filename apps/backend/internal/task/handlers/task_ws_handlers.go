@@ -193,7 +193,11 @@ func (h *TaskHandlers) wsCreateTask(ctx context.Context, msg *ws.Message) (*ws.M
 	if req.Metadata != nil {
 		delete(req.Metadata, OfficeTaskApprovalMetadataKey)
 	}
-	metadata := h.applyOfficeTaskApprovalDefault(ctx, req.WorkspaceID, req.Metadata)
+	metadata, approvalErr := h.applyOfficeTaskApprovalDefault(ctx, req.WorkspaceID, req.Metadata)
+	if approvalErr != nil {
+		h.logger.Error("failed to read task completion approval policy", zap.Error(approvalErr))
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "Failed to create task", nil)
+	}
 	result, err := h.service.CreateTask(ctx, &service.CreateTaskRequest{
 		WorkspaceID:                 req.WorkspaceID,
 		WorkflowID:                  req.WorkflowID,

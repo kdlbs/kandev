@@ -301,6 +301,23 @@ describe("RoutineDetailView save failure (TS-005)", () => {
 // mutation whose re-list also fails), which must show the fate-unknown
 // message rather than AC-002.9's "saved but schedule was not" text.
 describe("RoutineDetailView stale schedule state", () => {
+  it("pauses without reloading a retained invalid schedule draft", async () => {
+    const { updateRoutine } = await import("@/lib/api/domains/office-api");
+    renderDetailView(baseRoutine, [cronTrigger]);
+
+    fireEvent.change(screen.getByDisplayValue("*/5 * * * *"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: /save/i }));
+    await screen.findByText("Enter a schedule before removing the active one.");
+    refreshMock.mockClear();
+
+    fireEvent.click(screen.getAllByRole("button", { name: /pause routine/i })[0]);
+
+    await waitFor(() =>
+      expect(updateRoutine).toHaveBeenCalledWith("routine-1", { status: "paused" }),
+    );
+    expect(refreshMock).not.toHaveBeenCalled();
+  });
+
   it("blocks another save after a successful schedule mutation has an unknown trigger state", async () => {
     const { updateRoutine } = await import("@/lib/api/domains/office-api");
     reconcileCronTriggerMock.mockResolvedValueOnce({ kind: "success", triggers: null });
