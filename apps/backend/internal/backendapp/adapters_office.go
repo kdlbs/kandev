@@ -207,19 +207,43 @@ func (a *taskPRListerAdapter) ListTaskPRsByTaskIDs(
 // the fields field-by-field to keep the dependency graph acyclic.
 type childTaskCreatorAdapter struct {
 	taskSvc *taskservice.Service
+	policy  interface {
+		GetRequireApprovalForTaskCompletion(ctx context.Context, workspaceID string) (bool, error)
+	}
 }
 
 func (a *childTaskCreatorAdapter) CreateChildTask(
 	ctx context.Context, parent *models.Task, spec officeengineadapters.ChildTaskCreateSpec,
 ) (string, error) {
+	metadata, err := a.withOfficeApproval(ctx, parent.WorkspaceID)
+	if err != nil {
+		return "", err
+	}
 	return a.taskSvc.CreateChildTask(ctx, parent, taskservice.ChildTaskSpec{
 		Title:                 spec.Title,
 		Description:           spec.Description,
+		Metadata:              metadata,
 		WorkflowID:            spec.WorkflowID,
 		StepID:                spec.StepID,
 		AgentProfileID:        spec.AgentProfileID,
 		OfficeCarrierMetadata: spec.OfficeCarrierMetadata,
 	})
+}
+
+func (a *childTaskCreatorAdapter) withOfficeApproval(
+	ctx context.Context, workspaceID string,
+) (map[string]interface{}, error) {
+	if a.policy == nil {
+		return nil, nil
+	}
+	required, err := a.policy.GetRequireApprovalForTaskCompletion(ctx, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("read task completion approval policy: %w", err)
+	}
+	if !required {
+		return nil, nil
+	}
+	return map[string]interface{}{"office.require_human_approval": true}, nil
 }
 
 // taskCreatorAdapter adapts the task service to the office TaskCreator interface.

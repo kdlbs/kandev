@@ -2488,7 +2488,7 @@ func wireWorkflowEngineForOffice(
 	ceo := officeengineadapters.NewCEOAgentAdapter(repos.Office)
 	// Phase 8 delegation adapters: task creator + workflow switcher.
 	taskCreator := officeengineadapters.NewTaskCreatorAdapter(
-		repos.Task, &childTaskCreatorAdapter{taskSvc: taskSvc})
+		repos.Task, &childTaskCreatorAdapter{taskSvc: taskSvc, policy: repos.Office})
 	// AC-OFFICE-RUN-CAUSATION-001.24: a child task created by a workflow
 	// step's create_child_task action must carry its parent's causation
 	// lineage forward instead of silently rooting at depth 0.

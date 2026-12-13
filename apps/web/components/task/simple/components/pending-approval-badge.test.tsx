@@ -196,5 +196,23 @@ describe("PendingApprovalBadge", () => {
       </Wrapper>,
     );
     expect(screen.queryByTestId("pending-approval-badge")).toBeNull();
+    expect(
+      computePendingApprovers(
+        {
+          approvers: [],
+          decisions: [
+            {
+              ...approvedDecision,
+              deciderType: "user",
+              deciderId: "operator-1",
+              role: "approver",
+            },
+          ],
+          requiresHumanApproval: true,
+        },
+        {},
+        "You",
+      ),
+    ).toEqual([]);
   });
 });

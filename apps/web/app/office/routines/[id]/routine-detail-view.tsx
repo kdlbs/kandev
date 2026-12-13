@@ -1,12 +1,10 @@
 "use client";
 
-import { useCallback, useState, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { useRouter } from "@/lib/routing/client-router";
 import { IconPlayerPlay, IconDeviceFloppy } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { Input } from "@kandev/ui/input";
-import { Label } from "@kandev/ui/label";
-import { Textarea } from "@kandev/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@kandev/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
 import { toast } from "@/lib/toast/sonner";
@@ -25,6 +23,8 @@ import { isRoutineFiring } from "../../lib/routine-status";
 import { routineNotFiringMessage } from "../../lib/routine-not-firing";
 import { ScheduleStateBadge, UnarmedScheduleHint } from "../schedule-state-badge";
 import { coerceCatchUpMax } from "../../lib/catch-up-max";
+import { DetailGeneralCard, Field } from "./routine-detail-general-card";
+import type { DraftState } from "./routine-detail-types";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import {
@@ -38,21 +38,6 @@ import {
 // Lift the form state out of the component so the file stays under the
 // 100-line per-function ceiling and the helpers can render typed slices
 // of the draft without re-deriving every field on each call.
-type DraftState = {
-  name: string;
-  description: string;
-  // Undefined means the stored status is not one of the three selectable
-  // options; the control shows no selection and a save omits the field.
-  status: RoutineStatus | undefined;
-  assigneeAgentProfileId: string;
-  concurrencyPolicy: string;
-  catchUpPolicy: string;
-  catchUpMax: string;
-  triggerKind: "cron" | "webhook";
-  cronExpression: string;
-  timezone: string;
-};
-
 const ROUTINE_STATUSES: RoutineStatus[] = ["active", "paused", "archived"];
 
 function normalizeDraftStatus(status: string): RoutineStatus | undefined {
@@ -156,7 +141,9 @@ function useRoutineDetailActions({
   router,
   t,
 }: RoutineDetailActionsArgs) {
+  const pendingRef = useRef(false);
   const handleSave = useCallback(async () => {
+    if (pendingRef.current) return;
     if (triggers === null) {
       toast.error(t("office:routineScheduleFateUnknown"));
       return;
@@ -168,6 +155,7 @@ function useRoutineDetailActions({
       return;
     }
     setScheduleIssue(null);
+    pendingRef.current = true;
     setSaving(true);
     try {
       await updateRoutine(routine.id, buildUpdatePatch(draft));
@@ -201,11 +189,15 @@ function useRoutineDetailActions({
       // unawaited click handler on top of a stuck Save button.
       toast.error(err instanceof Error ? err.message : t("office:failedToSaveRoutine"));
     } finally {
+      pendingRef.current = false;
       setSaving(false);
     }
   }, [routine.id, draft, triggers, router, t]);
 
   const handlePause = useCallback(async () => {
+    if (pendingRef.current) return;
+    pendingRef.current = true;
+    setSaving(true);
     try {
       await updateRoutine(routine.id, { status: "paused" });
       setDraft((current) => ({ ...current, status: "paused" }));
@@ -213,6 +205,9 @@ function useRoutineDetailActions({
       toast.success(t("office:routinePaused"));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("office:failedToSaveRoutine"));
+    } finally {
+      pendingRef.current = false;
+      setSaving(false);
     }
   }, [routine.id, t]);
 
@@ -292,6 +287,8 @@ export function RoutineDetailView({ initialRoutine, initialTriggers }: RoutineDe
         <ScheduleIssueBanner
           issue={scheduleIssue}
           retainedSchedule={triggers ? retainedCronSchedule(triggers) : null}
+          paused={draft.status === "paused"}
+          pauseDisabled={saving}
           onPause={handlePause}
         />
       )}
@@ -308,6 +305,7 @@ export function RoutineDetailView({ initialRoutine, initialTriggers }: RoutineDe
           isRoutineFiring(draft.status ?? routine.status) ? (cronTrigger?.nextRunAt ?? null) : null
         }
         onPause={handlePause}
+        pauseDisabled={saving}
       />
     </div>
   );
@@ -316,10 +314,14 @@ export function RoutineDetailView({ initialRoutine, initialTriggers }: RoutineDe
 function ScheduleIssueBanner({
   issue,
   retainedSchedule,
+  paused,
+  pauseDisabled,
   onPause,
 }: {
   issue: ScheduleDraftIssue;
   retainedSchedule: string | null;
+  paused: boolean;
+  pauseDisabled: boolean;
   onPause: () => void;
 }) {
   const { t } = useTranslation();
@@ -334,183 +336,26 @@ function ScheduleIssueBanner({
           ? t("office:unsupportedTriggerKind")
           : t("office:scheduleExpressionRequired")}
       </p>
-      {retainedSchedule && (
-        <p className="mt-1 text-muted-foreground">
-          {t("office:scheduleStillActive", { schedule: retainedSchedule })}
-        </p>
+      {paused ? (
+        <p className="mt-1 text-muted-foreground">{t("office:routineStatusPaused")}</p>
+      ) : (
+        retainedSchedule && (
+          <p className="mt-1 text-muted-foreground">
+            {t("office:scheduleStillActive", { schedule: retainedSchedule })}
+          </p>
+        )
       )}
-      <Button size="sm" variant="outline" className="mt-3 cursor-pointer" onClick={onPause}>
-        {t("office:pauseRoutine")}
-      </Button>
-    </div>
-  );
-}
-
-function DetailGeneralCard({
-  draft,
-  update,
-  agents,
-}: {
-  draft: DraftState;
-  update: (patch: Partial<DraftState>) => void;
-  agents: Array<{ id: string; name: string }>;
-}) {
-  const { t } = useTranslation();
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-sm font-medium">{t("office:general")}</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <BasicGeneralFields draft={draft} update={update} />
-        <StatusAndAssigneeFields draft={draft} update={update} agents={agents} />
-        <PolicyFields draft={draft} update={update} />
-        {draft.catchUpPolicy === "summarize_missed" && (
-          <Field label={t("office:catchUpMax")}>
-            <Input
-              type="number"
-              min={1}
-              value={draft.catchUpMax}
-              onChange={(e) => update({ catchUpMax: e.target.value })}
-              onBlur={(e) => update({ catchUpMax: String(coerceCatchUpMax(e.target.value)) })}
-              aria-label={t("office:catchUpMax")}
-            />
-          </Field>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
-function BasicGeneralFields({
-  draft,
-  update,
-}: {
-  draft: DraftState;
-  update: (patch: Partial<DraftState>) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <>
-      <Field label={t("office:name")}>
-        <Input
-          value={draft.name}
-          onChange={(e) => update({ name: e.target.value })}
-          aria-label={t("office:name")}
-        />
-      </Field>
-      <Field label={t("office:description")}>
-        <Textarea
-          rows={2}
-          value={draft.description}
-          onChange={(e) => update({ description: e.target.value })}
-          aria-label={t("office:description")}
-        />
-      </Field>
-    </>
-  );
-}
-
-function StatusAndAssigneeFields({
-  draft,
-  update,
-  agents,
-}: {
-  draft: DraftState;
-  update: (patch: Partial<DraftState>) => void;
-  agents: Array<{ id: string; name: string }>;
-}) {
-  const { t } = useTranslation();
-  return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-      <Field label={t("common:status")}>
-        <Select
-          value={draft.status ?? ""}
-          onValueChange={(v) => update({ status: v as DraftState["status"] })}
+      {!paused && (
+        <Button
+          size="sm"
+          variant="outline"
+          className="mt-3 cursor-pointer"
+          disabled={pauseDisabled}
+          onClick={onPause}
         >
-          <SelectTrigger className="cursor-pointer" aria-label={t("common:status")}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="active" className="cursor-pointer">
-              {t("office:routineStatusActive")}
-            </SelectItem>
-            <SelectItem value="paused" className="cursor-pointer">
-              {t("office:routineStatusPaused")}
-            </SelectItem>
-            <SelectItem value="archived" className="cursor-pointer">
-              {t("office:routineStatusArchived")}
-            </SelectItem>
-          </SelectContent>
-        </Select>
-      </Field>
-      <Field label={t("office:assignee")}>
-        <Select
-          value={draft.assigneeAgentProfileId}
-          onValueChange={(v) => update({ assigneeAgentProfileId: v })}
-        >
-          <SelectTrigger className="cursor-pointer" aria-label={t("office:assignee")}>
-            <SelectValue placeholder={t("office:unassigned")} />
-          </SelectTrigger>
-          <SelectContent>
-            {agents.map((a) => (
-              <SelectItem key={a.id} value={a.id} className="cursor-pointer">
-                {a.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </Field>
-    </div>
-  );
-}
-
-function PolicyFields({
-  draft,
-  update,
-}: {
-  draft: DraftState;
-  update: (patch: Partial<DraftState>) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-      <Field label={t("office:concurrencyPolicy")}>
-        <Select
-          value={draft.concurrencyPolicy}
-          onValueChange={(v) => update({ concurrencyPolicy: v })}
-        >
-          <SelectTrigger className="cursor-pointer" aria-label={t("office:concurrencyPolicy")}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="skip_if_active" className="cursor-pointer">
-              {t("office:skipIfActive")}
-            </SelectItem>
-            <SelectItem value="coalesce_if_active" className="cursor-pointer">
-              {t("office:coalesceIfActive")}
-            </SelectItem>
-            <SelectItem value="always_create" className="cursor-pointer">
-              {t("office:alwaysCreate")}
-            </SelectItem>
-          </SelectContent>
-        </Select>
-      </Field>
-      <Field label={t("office:catchUpPolicy")}>
-        <Select value={draft.catchUpPolicy} onValueChange={(v) => update({ catchUpPolicy: v })}>
-          <SelectTrigger className="cursor-pointer" aria-label={t("office:catchUpPolicy")}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="summarize_missed" className="cursor-pointer">
-              {t("office:summarizeMissed")}
-            </SelectItem>
-            <SelectItem value="skip_missed" className="cursor-pointer">
-              {t("office:skipMissed")}
-            </SelectItem>
-          </SelectContent>
-        </Select>
-      </Field>
+          {t("office:pauseRoutine")}
+        </Button>
+      )}
     </div>
   );
 }
@@ -585,11 +430,13 @@ function DetailReadOnlyCard({
   lastFiredAt,
   nextRunAt,
   onPause,
+  pauseDisabled,
 }: {
   routine: Routine;
   lastFiredAt: string | null;
   nextRunAt: string | null;
   onPause: () => void;
+  pauseDisabled: boolean;
 }) {
   const { t } = useTranslation();
   const firing = Boolean(nextRunAt);
@@ -607,6 +454,7 @@ function DetailReadOnlyCard({
               size="sm"
               variant="outline"
               className="cursor-pointer max-md:min-h-11"
+              disabled={pauseDisabled}
               onClick={onPause}
             >
               {t("office:pauseRoutine")}
@@ -624,14 +472,5 @@ function DetailReadOnlyCard({
         </div>
       </CardContent>
     </Card>
-  );
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="space-y-1.5">
-      <Label>{label}</Label>
-      {children}
-    </div>
   );
 }

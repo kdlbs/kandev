@@ -16,15 +16,20 @@ export function computePendingApprovers(
   agentNames: Record<string, string>,
   humanLabel: string,
 ): string[] {
-  const approvedIds = new Set(
+  const approvedAgents = new Set(
     task.decisions
-      .filter((d) => d.role === "approver" && d.decision === "approved")
+      .filter(
+        (d) => d.deciderType === "agent" && d.role === "approver" && d.decision === "approved",
+      )
       .map((d) => d.deciderId),
   );
+  const humanApproved = task.decisions.some(
+    (d) => d.deciderType === "user" && d.role === "approver" && d.decision === "approved",
+  );
   const pending = task.approvers
-    .filter((id) => !approvedIds.has(id))
+    .filter((id) => !approvedAgents.has(id))
     .map((id) => agentNames[id] ?? id);
-  if (task.requiresHumanApproval && !approvedIds.has("user")) {
+  if (task.requiresHumanApproval && !humanApproved) {
     pending.push(humanLabel);
   }
   return pending;

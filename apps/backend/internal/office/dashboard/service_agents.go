@@ -392,8 +392,14 @@ func applyLatestRun(summary *AgentSummary, run *sqlite.RunSummaryRow) {
 		return
 	}
 	switch run.Status {
-	case "queued", "claimed", "running":
+	case "running":
 		summary.Status = agentSummaryStatusLive
+	case "queued", "claimed":
+		// A parked run can lose its claim and is not executing. Only a live
+		// session or a retained claim proves the agent is actually active.
+		if run.ClaimedAt != nil || summary.LiveSession != nil {
+			summary.Status = agentSummaryStatusLive
+		}
 	case "finished", "failed", "cancelled":
 		summary.Status = agentSummaryStatusFinished
 		if run.Status == "failed" {
@@ -401,7 +407,20 @@ func applyLatestRun(summary *AgentSummary, run *sqlite.RunSummaryRow) {
 		} else {
 			summary.LastRunStatus = "ok"
 		}
+		if lastSessionActivity(summary.LastSession).Before(run.RequestedAt) {
+			summary.LastSession = nil
+		}
 	}
+}
+
+func lastSessionActivity(session *SessionSummary) time.Time {
+	if session == nil {
+		return time.Time{}
+	}
+	if session.CompletedAt != nil {
+		return *session.CompletedAt
+	}
+	return session.StartedAt
 }
 
 func runDurationSeconds(run *sqlite.RunSummaryRow) int {
