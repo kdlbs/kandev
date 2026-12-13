@@ -215,8 +215,9 @@ Extend `PRStatusGlyph` with an explicit `ciState` prop.
 Keep the 8px halo and 6px symbol for the non-progress badges.
 Restore the open amber spinner used before #5818. For progress alone
 use an 8px circle with a 1.5px stroke, transparent top segment and 10px
-background halo. Place the halo 4px above and 4px beyond the right edge
-of the base glyph. Use amber #D97706 in light mode and #FBBF24 in dark
+background halo. Place the halo 4px above and 7px beyond the right edge
+of the base glyph. Reserve that overhang before a task row count.
+Use amber #D97706 in light mode and #FBBF24 in dark
 mode, keeping the open segment transparent in both themes.
 
 For simultaneous states use a 12px open spinner with the same stroke in
@@ -232,7 +233,8 @@ A clear removes only the resolved layer and reveals the next eligible state.
 With no active condition or progress the slot is empty.
 
 In `pr-topbar-button.tsx` reserve 14px between the leading glyph and label
-for single and multiple PRs. A 12px overhang leaves 2px free. Keep this gap
+for single and multiple PRs, including the repository labels in the dropdown
+and the initial button while details load. A 12px overhang leaves 2px free. Keep this gap
 stable across states and separate from the chevron gap. In a 28px button
 a 16px glyph has 6px above it. The halo can extend 4px up. Reduce the
 offset inside shorter controls to retain 2px clearance. Reserve the same

@@ -26,7 +26,7 @@ function badgeGeometry(testId: string, combined: boolean, size: GlyphSize): Badg
       ring: 8,
       symbol: 8,
       top: -4,
-      centerX: (glyphRight) => glyphRight - 1,
+      centerX: (glyphRight) => glyphRight + 2,
     };
   }
   return {
@@ -79,14 +79,14 @@ export async function expectPRCornerGeometry(icon: Locator, testId: string, size
   expect(halo.height).toBeCloseTo(geometry.halo, 1);
   expect(halo.x + halo.width / 2).toBeCloseTo(geometry.centerX(glyph.x + glyph.width), 1);
   expect(halo.y).toBeCloseTo(glyph.y + geometry.top, 1);
-  if (combined) {
-    // Tabler's right branch runs vertically at x=18/24 of the viewbox. The
-    // combined halo must clear the branch center plus its stroke.
-    const branchX = glyph.x + glyph.width * (18 / 24);
-    const branchStrokeHalf = glyph.width / 24;
-    expect(halo.x).toBeGreaterThanOrEqual(branchX + branchStrokeHalf + 0.4);
-  }
   if (ring) {
+    // The top of Tabler's right stem is at (18, 8) in its 24px viewBox.
+    const scale = glyph.width / 24;
+    const distance = Math.hypot(
+      halo.x + halo.width / 2 - (glyph.x + 18 * scale),
+      halo.y + halo.height / 2 - (glyph.y + 8 * scale),
+    );
+    expect(distance).toBeGreaterThanOrEqual(halo.width / 2 + scale + 0.4);
     const ringSize = await computedSize(ring);
     expect(ringSize.width).toBeCloseTo(geometry.ring, 1);
     expect(ringSize.height).toBeCloseTo(geometry.ring, 1);

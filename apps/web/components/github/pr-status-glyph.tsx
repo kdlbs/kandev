@@ -55,8 +55,16 @@ export function PRStatusGlyph({
 }) {
   // Explicit size classes keep button and menu defaults from resizing the SVGs.
   const dimension = size === "topbar" ? "size-4" : "size-3.5";
+  const standaloneProgress = ciState === "in_progress" && !hasMergeConflicts;
   return (
-    <span className={cn("inline-flex shrink-0 items-center", className)} aria-hidden="true">
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-center",
+        size === "task" && standaloneProgress && "mr-[7px]",
+        className,
+      )}
+      aria-hidden="true"
+    >
       <span className={cn("relative inline-flex shrink-0", dimension, colorClassName)}>
         <IconGitPullRequest className={cn(dimension, colorClassName)} />
         <AutomationIndicatorDots

@@ -324,6 +324,17 @@ test.describe("Multi-PR CI popover", () => {
     }
     expect(cornerBounds.x + cornerBounds.width).toBeLessThanOrEqual(countBounds.x - 2);
     expect(countBounds.x + countBounds.width).toBeLessThanOrEqual(chevronBounds.x - 2);
+
+    await badge.click();
+    const menuItem = testPage.getByTestId(`pr-topbar-menu-item-${OWNER}-web-42`);
+    const label = menuItem.getByText("web #42", { exact: true });
+    await expect(label).toBeVisible();
+    await waitForFiniteAnimations(testPage.getByRole("menu"));
+    const menuCorner = menuItem.getByTestId("pr-merge-conflict-warning");
+    await expect(menuCorner).toHaveAttribute("data-combined", "true");
+    const [halo, text] = await Promise.all([menuCorner.boundingBox(), label.boundingBox()]);
+    if (!halo || !text) throw new Error("Expected menu badge and repository label bounds");
+    expect(halo.x + halo.width).toBeLessThanOrEqual(text.x - 2);
   });
 
   test("hover opens tabbed popover defaulting to the worst-status PR; tab switch swaps CI detail", async ({

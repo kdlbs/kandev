@@ -637,6 +637,10 @@ test.describe("PR CI bubble", () => {
     const icon = sidebarIcon(testPage, task.id, title);
     await expect(icon).toBeVisible({ timeout: 15_000 });
     await expectPRProgressRing(icon.getByTestId("pr-ci-bubble-in-progress"), "static");
+    const halo = await expectPRCornerGeometry(icon, "pr-ci-bubble-in-progress", 14);
+    const trigger = await icon.boundingBox();
+    if (!trigger) throw new Error("Expected sidebar PR trigger bounds");
+    expect(halo.x + halo.width).toBeLessThanOrEqual(trigger.x + trigger.width);
     await expect(icon.getByTestId("pr-ci-bubble-failed")).toHaveCount(0);
     await prCapture.screenshot("github-pr-ci-stable-desktop", {
       caption: "Desktop task row keeps the amber CI indicator before disclosure.",

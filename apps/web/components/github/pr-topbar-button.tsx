@@ -559,7 +559,7 @@ function MultiPRMenuContent({ prs }: { prs: TaskPR[] }) {
         <DropdownMenuItem
           key={pr.id}
           onClick={() => addPRPanel(prTaskKey(pr))}
-          className="cursor-pointer gap-2"
+          className="cursor-pointer gap-[14px]"
           data-testid={`pr-topbar-menu-item-${prIdentitySlug(pr)}`}
           aria-label={`${pr.repo}, ${prTopbarAccessibleStatus(pr, t)}`}
         >

@@ -10,7 +10,7 @@ const RED = "text-red-500";
 const STATIC_BADGE_CLASS =
   "absolute -right-1 -top-[3px] inline-flex size-2 items-center justify-center rounded-full bg-background";
 const PROGRESS_BADGE_CLASS =
-  "absolute -right-1 -top-1 inline-flex size-2.5 items-center justify-center rounded-full bg-background";
+  "absolute -right-[7px] -top-1 inline-flex size-2.5 items-center justify-center rounded-full bg-background";
 const COMBINED_BADGE_BASE =
   "absolute -top-1 inline-flex size-3.5 items-center justify-center rounded-full bg-background";
 const STATIC_ICON_SIZE = "size-1.5";
