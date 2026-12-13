@@ -12,12 +12,9 @@ import type { AgentProfileOption } from "@/lib/state/slices/settings/types";
 const URL_A = "github.com/a/b";
 const URL_B = "github.com/c/d";
 
-// Minimal fs stub for the two pure helpers below. Each function only reads
-// `noRepository`, `useRemote`, `remoteRepos`, and `repositories`, so we cast a
-// partial through `unknown` to avoid having to materialise the full
-// DialogFormState surface in tests.
 function fsStub(overrides: {
   noRepository?: boolean;
+  repositorySelections?: DialogFormState["repositorySelections"];
   useRemote?: boolean;
   remoteRepos?: Array<{ url?: string; branch?: string }>;
   repositories?: Array<{ repositoryId?: string; localPath?: string; branch?: string }>;
@@ -75,6 +72,17 @@ describe("computeHasRepositorySelection", () => {
         fsStub({
           useRemote: true,
           remoteRepos: [{ url: "" }, { url: "   " }],
+        }),
+      ),
+    ).toBe(false);
+  });
+
+  it("accepts a repository-free draft but still blocks an unfilled row", () => {
+    expect(computeHasRepositorySelection(fsStub({ repositorySelections: [] }))).toBe(true);
+    expect(
+      computeHasRepositorySelection(
+        fsStub({
+          repositorySelections: [{ kind: "local", key: "pending", branch: "" }],
         }),
       ),
     ).toBe(false);

@@ -110,21 +110,9 @@ function resolveDialogWorkflowSelection({
   return { effectiveWorkflowId, workflowAgentProfileId };
 }
 
-/**
- * The form has a repo selection when:
- *   - noRepository is on (intentionally repo-less), OR
- *   - useRemote is on and at least one remote-URL row has a non-empty URL, OR
- *   - useRemote is off and any workspace/local row has a repo set.
- *
- * The mode (useRemote) gates which list is consulted — rows from the
- * inactive mode are hidden but not cleared (toggle-back is non-destructive),
- * and they must not influence the submit gate.
- *
- * Exported for unit-testing the repo-selection gate independently of the
- * full `useDialogComputed` React hook.
- */
+/** An empty ordered selection represents a scratch workspace. */
 export function computeHasRepositorySelection(fs: DialogFormState): boolean {
-  if (fs.noRepository) return true;
+  if (fs.noRepository || fs.repositorySelections?.length === 0) return true;
   return resolveRepositorySelections(fs).some(hasSelectedSourceValue);
 }
 
