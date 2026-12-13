@@ -36,9 +36,18 @@ export async function createDamagedDeleteTask(api: ApiClient, seed: SeedData, ti
   const head = git("rev-parse", branch).trim();
   const marker = path.join(path.dirname(checkout), ".kandev-workspace.json");
   expect(fs.existsSync(marker)).toBe(true);
+  const markerContents = fs.readFileSync(marker);
   fs.writeFileSync(marker, "");
   return {
     task,
+    restore: () => {
+      fs.rmSync(file, { force: true });
+      try {
+        fs.writeFileSync(marker, markerContents, { flag: "r+" });
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      }
+    },
     assertRetained: () => {
       expect(digest()).toBe(before);
       expect(fs.readFileSync(marker, "utf8")).toBe("");
@@ -142,34 +151,38 @@ export async function assertTasksPagePendingCleanup(
   capture: PrAssetCapture,
 ) {
   const title = "Tasks page damaged workspace";
-  const { task, assertRetained } = await createDamagedDeleteTask(api, seed, title);
-  await page.goto("/tasks?group=none");
-  const mobile = (page.viewportSize()?.width ?? 1024) < 768;
-  const row = page.getByTestId(mobile ? "sidebar-task-item" : "tasks-list-row").filter({
-    hasText: title,
-  });
-  if ((page.viewportSize()?.width ?? 1024) < 768) {
-    await row.getByRole("button", { name: "Task actions", exact: true }).tap();
-    await page.getByRole("menuitem", { name: "Delete", exact: true }).tap();
-  } else {
-    await row.getByRole("button", { name: "Delete task", exact: true }).click();
+  const { task, assertRetained, restore } = await createDamagedDeleteTask(api, seed, title);
+  try {
+    await page.goto("/tasks?group=none");
+    const mobile = (page.viewportSize()?.width ?? 1024) < 768;
+    const row = page.getByTestId(mobile ? "sidebar-task-item" : "tasks-list-row").filter({
+      hasText: title,
+    });
+    if ((page.viewportSize()?.width ?? 1024) < 768) {
+      await row.getByRole("button", { name: "Task actions", exact: true }).tap();
+      await page.getByRole("menuitem", { name: "Delete", exact: true }).tap();
+    } else {
+      await row.getByRole("button", { name: "Delete task", exact: true }).click();
+    }
+    await deleteDamagedTaskWithPendingCleanup(page, page.getByRole("alertdialog"), task.id);
+    await expect(page.getByText("Task deleted. Cleanup pending.", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText(
+        "Files that cannot be safely removed remain protected. Kandev will retry cleanup.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await expect(
+      page.getByTestId("toast-message").filter({ hasText: "Task deleted. Cleanup pending." }),
+    ).toBeInViewport({ ratio: 1 });
+    await capture.screenshot("tasks-page-cleanup-pending", {
+      caption: "Tasks page confirms deletion and reports protected files pending cleanup.",
+    });
+    await expect(row).toHaveCount(0);
+    expect((await api.rawRequest("GET", `/api/v1/tasks/${task.id}`)).status).toBe(404);
+    assertRetained();
+    await assertNoDocumentHorizontalOverflow(page, "Tasks page cleanup notice");
+  } finally {
+    restore();
   }
-  await deleteDamagedTaskWithPendingCleanup(page, page.getByRole("alertdialog"), task.id);
-  await expect(page.getByText("Task deleted. Cleanup pending.", { exact: true })).toBeVisible();
-  await expect(
-    page.getByText(
-      "Files that cannot be safely removed remain protected. Kandev will retry cleanup.",
-      { exact: true },
-    ),
-  ).toBeVisible();
-  await expect(
-    page.getByTestId("toast-message").filter({ hasText: "Task deleted. Cleanup pending." }),
-  ).toBeInViewport({ ratio: 1 });
-  await capture.screenshot("tasks-page-cleanup-pending", {
-    caption: "Tasks page confirms deletion and reports protected files pending cleanup.",
-  });
-  await expect(row).toHaveCount(0);
-  expect((await api.rawRequest("GET", `/api/v1/tasks/${task.id}`)).status).toBe(404);
-  assertRetained();
-  await assertNoDocumentHorizontalOverflow(page, "Tasks page cleanup notice");
 }

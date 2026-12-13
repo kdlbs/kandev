@@ -8,7 +8,10 @@ import { useBranchesByURL } from "@/hooks/domains/github/use-branches-by-url";
 import { usePRInfoByURL } from "@/hooks/domains/github/use-pr-info-by-url";
 import { useRemoteRepositories } from "@/hooks/domains/integrations/use-remote-repositories";
 import { FolderPicker } from "@/components/folder-picker";
-import { RemoteRepoChip } from "@/components/task-create-dialog-remote-repo-chip";
+import {
+  RemoteRepoChip,
+  configuredGitLabRepositoryMetadata,
+} from "@/components/task-create-dialog-remote-repo-chip";
 import type { TaskRemoteRepoRow } from "@/components/task-create-dialog-types";
 import type {
   LocalRepository,
@@ -260,9 +263,43 @@ function RemoteRepositoryRow({
   const branches = useBranchesByURL(workspaceId);
   const prInfo = usePRInfoByURL(workspaceId);
   const accessibleRepos = useRemoteRepositories(workspaceId ?? "");
+  const { ensure: ensureInfo, error: inspectionError, inspection, settled } = prInfo;
   useEffect(() => {
     if (row.remoteUrl) branches.ensure(row.remoteUrl);
   }, [branches, row.remoteUrl, workspaceId]);
+  useEffect(() => {
+    if (row.remoteUrl) ensureInfo(row.remoteUrl);
+  }, [ensureInfo, row.remoteUrl]);
+  useEffect(() => {
+    if (!row.remoteUrl || row.provider) return;
+    if (!settled(row.remoteUrl) || inspectionError(row.remoteUrl)) return;
+    const inspected = inspection?.(row.remoteUrl);
+    if (inspected) {
+      onUpdate(row.key, {
+        provider: inspected.providerId,
+        providerRepoId: inspected.repositoryId,
+        providerOwner: inspected.ownerOrProject,
+        providerName: inspected.repositoryName,
+      });
+      return;
+    }
+    const metadata = configuredGitLabRepositoryMetadata(row.remoteUrl, accessibleRepos.gitlabHost);
+    if (!metadata) return;
+    onUpdate(row.key, {
+      provider: metadata.provider,
+      providerOwner: metadata.providerOwner,
+      providerName: metadata.providerName,
+    });
+  }, [
+    accessibleRepos.gitlabHost,
+    inspection,
+    inspectionError,
+    onUpdate,
+    row.key,
+    row.provider,
+    row.remoteUrl,
+    settled,
+  ]);
   const remoteRow: TaskRemoteRepoRow = {
     key: row.key,
     url: row.remoteUrl ?? "",

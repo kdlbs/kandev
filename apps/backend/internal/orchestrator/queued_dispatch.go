@@ -102,11 +102,13 @@ const (
 )
 
 type queuedDispatchReservation struct {
-	sessionID string
-	entryID   string
-	identity  messagequeue.QueueSessionIdentity
-	source    *messagequeue.QueuedMessage
-	phase     atomic.Uint32
+	sessionID           string
+	entryID             string
+	identity            messagequeue.QueueSessionIdentity
+	source              *messagequeue.QueuedMessage
+	requiredExecutionID string
+	phase               atomic.Uint32
+	providerAccepted    atomic.Bool
 	// Recovery and deferred drains remain owned by the generation that took the row.
 	recoveryOwner *reservedPromptCallbackOwner
 	// successorTurn is the replacement turn this dispatch opened. A late
@@ -235,6 +237,24 @@ func (s *Service) acceptedQueuedDispatchForSession(sessionID string) *queuedDisp
 	}
 	reservation, _ := value.(*queuedDispatchReservation)
 	return reservation
+}
+
+func (s *Service) hasUnacceptedQueuedDispatch(sessionID string) bool {
+	for _, reservation := range []*queuedDispatchReservation{
+		s.pendingQueuedDispatch(sessionID),
+		s.acceptedQueuedDispatchForSession(sessionID),
+	} {
+		if reservation != nil && !reservation.providerAccepted.Load() {
+			return true
+		}
+	}
+	return false
+}
+
+func (reservation *queuedDispatchReservation) markProviderAccepted() {
+	if reservation != nil {
+		reservation.providerAccepted.Store(true)
+	}
 }
 
 // claimQueuedDispatchForExecution moves a pending reservation to the accepted
@@ -459,6 +479,28 @@ func (s *Service) clearQueuedDispatchInFlightIfCurrent(
 		if accepted.currentPhase() == queuedDispatchAwaitingAdmission {
 			return
 		}
+		accepted.phase.Store(uint32(queuedDispatchSupersededByNewDispatch))
+		s.acceptedQueuedDispatch.CompareAndDelete(sessionID, reservation)
+	}
+}
+
+// clearQueuedDispatchInFlightForCapacityRefusal releases the exact dispatch
+// reservation after a pre-dispatch capacity refusal. The accepted-phase guard
+// in clearQueuedDispatchInFlightIfCurrent intentionally retains ownership for
+// an awaiting admission, but a capacity refusal never reached admission and
+// must not block the restored head's retry.
+func (s *Service) clearQueuedDispatchInFlightForCapacityRefusal(
+	sessionID string,
+	reservation *queuedDispatchReservation,
+) {
+	if sessionID == "" || reservation == nil {
+		return
+	}
+	if pending := s.pendingQueuedDispatch(sessionID); pending == reservation {
+		pending.phase.Store(uint32(queuedDispatchSupersededByNewDispatch))
+		s.dispatchingQueued.CompareAndDelete(sessionID, reservation)
+	}
+	if accepted := s.acceptedQueuedDispatchForSession(sessionID); accepted == reservation {
 		accepted.phase.Store(uint32(queuedDispatchSupersededByNewDispatch))
 		s.acceptedQueuedDispatch.CompareAndDelete(sessionID, reservation)
 	}

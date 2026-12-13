@@ -88,33 +88,46 @@ func (s *Server) handleWorkspaceStreamWS(c *gin.Context) {
 	// Handle incoming messages (shell_input, shell_resize, ping) in a goroutine
 	var shellWriter io.Writer
 	if shell != nil {
-		shellWriter = shell
+		shellWriter = workspaceShellWriter(s.procMgr.WriteWorkspaceShellInput)
 	}
-	go s.handleWorkspaceStreamInput(stream, shellWriter, done)
+	// A quiet instance cannot reveal a departed client through a write failure.
+	// Ending input must also release this connection's forwarding subscriptions.
+	inputDone := make(chan struct{})
+	go func() {
+		defer close(inputDone)
+		s.handleWorkspaceStreamInput(stream, shellWriter, done)
+	}()
 
 	// AC-EXECUTORS-CONTROL-OWNERSHIP-002.2: the invalidation channel comes
 	// from instanceAuth's context value, captured atomically with this
 	// request's own accept check -- not a fresh Invalidated() call here,
 	// which would be a second, independent lock acquisition racing a
 	// concurrent rotation.
-	s.forwardWorkspaceStream(stream, sub, shellOutputCh, done, credentialInvalidatedFromContext(c))
+	s.forwardWorkspaceStream(stream, sub, shellOutputCh, done, inputDone, credentialInvalidatedFromContext(c))
 }
 
+type workspaceShellWriter func([]byte) (int, error)
+
+func (write workspaceShellWriter) Write(data []byte) (int, error) { return write(data) }
+
 // forwardWorkspaceStream forwards workspace events and shell output to the
-// WebSocket until the client goes away or the handler shuts down. invalidated
-// is nil when credentialSource is unset, which never fires in a select --
-// legacy behavior for every existing test constructing a Server without a
-// control server alongside it.
+// WebSocket until the client goes away (inputDone closes, or a write fails) or
+// the handler shuts down. invalidated is nil when credentialSource is unset,
+// which never fires in a select -- legacy behavior for every existing test
+// constructing a Server without a control server alongside it.
 func (s *Server) forwardWorkspaceStream(
 	stream *workspaceStreamConn,
 	sub types.WorkspaceStreamSubscriber,
 	shellOutputCh chan []byte,
 	done <-chan struct{},
+	inputDone <-chan struct{},
 	invalidated <-chan struct{},
 ) {
 	for {
 		select {
 		case <-done:
+			return
+		case <-inputDone:
 			return
 		case <-invalidated:
 			return
@@ -163,6 +176,16 @@ func (s *Server) handleFileTree(c *gin.Context) {
 	}
 
 	c.JSON(200, types.FileTreeResponse{Root: tree})
+}
+
+func (s *Server) handleWorkspaceRootFiles(c *gin.Context) {
+	listing, err := s.procMgr.WorkspaceRootFiles(c.Request.Context())
+	if err != nil {
+		s.logger.Error("failed to list workspace root files", zap.Error(err))
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list workspace root files"})
+		return
+	}
+	c.JSON(http.StatusOK, listing)
 }
 
 // handleFileContent handles file content requests via HTTP GET.
@@ -262,7 +285,13 @@ func (s *Server) handleFileUpdate(c *gin.Context) {
 	}
 
 	// Apply the diff
-	newHash, resolution, err := s.procMgr.GetWorkspaceTracker().ApplyFileDiff(c.Request.Context(), scopedPath, req.Path, req.Diff, req.OriginalHash, req.DesiredContent)
+	ownedCtx, release, err := s.procMgr.BeginOwnedOperation(c.Request.Context())
+	if err != nil {
+		c.JSON(http.StatusServiceUnavailable, streams.FileUpdateResponse{Path: req.Path, Error: err.Error()})
+		return
+	}
+	defer release()
+	newHash, resolution, err := s.procMgr.GetWorkspaceTracker().ApplyFileDiff(ownedCtx, scopedPath, req.Path, req.Diff, req.OriginalHash, req.DesiredContent)
 	if err != nil {
 		c.JSON(400, streams.FileUpdateResponse{
 			Path:    req.Path,
@@ -354,7 +383,13 @@ func (s *Server) handleFileCreate(c *gin.Context) {
 
 	s.logger.Info("handleFileCreate: creating file", zap.String("path", req.Path), zap.String("repo", req.Repo))
 
-	err := s.procMgr.GetWorkspaceTracker().CreateFile(scopedPath)
+	_, release, err := s.procMgr.BeginOwnedOperation(c.Request.Context())
+	if err != nil {
+		c.JSON(http.StatusServiceUnavailable, streams.FileCreateResponse{Path: req.Path, Error: err.Error()})
+		return
+	}
+	defer release()
+	err = s.procMgr.GetWorkspaceTracker().CreateFile(scopedPath)
 	if err != nil {
 		c.JSON(400, streams.FileCreateResponse{
 			Path:    req.Path,
@@ -388,7 +423,13 @@ func (s *Server) handleFileDelete(c *gin.Context) {
 		return
 	}
 
-	err := s.procMgr.GetWorkspaceTracker().DeleteFile(scopedPath)
+	_, release, err := s.procMgr.BeginOwnedOperation(c.Request.Context())
+	if err != nil {
+		c.JSON(http.StatusServiceUnavailable, streams.FileDeleteResponse{Path: path, Error: err.Error()})
+		return
+	}
+	defer release()
+	err = s.procMgr.GetWorkspaceTracker().DeleteFile(scopedPath)
 	if err != nil {
 		c.JSON(400, streams.FileDeleteResponse{
 			Path:    path,
@@ -435,7 +476,17 @@ func (s *Server) handleFileRename(c *gin.Context) {
 		return
 	}
 
-	err := s.procMgr.GetWorkspaceTracker().RenameFile(scopedOld, scopedNew)
+	_, release, err := s.procMgr.BeginOwnedOperation(c.Request.Context())
+	if err != nil {
+		c.JSON(http.StatusServiceUnavailable, streams.FileRenameResponse{
+			OldPath: req.OldPath,
+			NewPath: req.NewPath,
+			Error:   err.Error(),
+		})
+		return
+	}
+	defer release()
+	err = s.procMgr.GetWorkspaceTracker().RenameFile(scopedOld, scopedNew)
 	if err != nil {
 		c.JSON(400, streams.FileRenameResponse{
 			OldPath: req.OldPath,

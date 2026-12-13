@@ -39,10 +39,17 @@ func PayloadTaskEligible(ctx context.Context, q sqlx.QueryerContext, taskID stri
 	return eligible, nil
 }
 
-var payloadTaskEligibilitySQL = buildPayloadTaskEligibilitySQL()
+var payloadTaskEligibilitySQL = buildPayloadTaskEligibilitySQL(
+	`t.state IN ('TODO','CREATED','REVIEW','BLOCKED','COMPLETED','FAILED','CANCELLED')`,
+	`EXISTS(SELECT 1 FROM task_sessions s WHERE s.task_id=t.id)`,
+)
 
-func buildPayloadTaskEligibilitySQL() string {
+var payloadTaskActivitySQL = buildPayloadTaskEligibilitySQL("1=1", "1=1")
+
+func buildPayloadTaskEligibilitySQL(taskState, hasSession string) string {
 	query := payloadTaskEligibilityTemplate
+	query = strings.ReplaceAll(query, "{{task_state}}", taskState)
+	query = strings.ReplaceAll(query, "{{has_session}}", hasSession)
 	for _, column := range []string{"t.created_at", "t.updated_at", "s.started_at", "s.completed_at", "s.updated_at", "m.created_at", "m.updated_at", "tr.started_at", "tr.created_at", "tr.completed_at", "tr.updated_at"} {
 		query = strings.ReplaceAll(query, "{{"+column+"}}", payloadTimestampBeforeCutoff(column))
 	}
@@ -52,21 +59,33 @@ func buildPayloadTaskEligibilitySQL() string {
 // SQLite accepts numeric Julian dates and normalizes impossible calendar days.
 // Only recognized calendar dates qualify; offsets are compared chronologically.
 func payloadTimestampBeforeCutoff(column string) string {
+	return sqliteRetentionTimestampBeforeCutoff(column, "t.cutoff")
+}
+
+func sqliteRetentionTimestampBeforeCutoff(column, cutoff string) string {
+	return sqliteRetentionTimestampCutoff(column, cutoff, "<")
+}
+
+func sqliteRetentionTimestampAtOrBeforeCutoff(column, cutoff string) string {
+	return sqliteRetentionTimestampCutoff(column, cutoff, "<=")
+}
+
+func sqliteRetentionTimestampCutoff(column, cutoff, comparison string) string {
 	return fmt.Sprintf(`COALESCE(typeof(%[1]s)='text'
  AND substr(%[1]s,1,10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
  AND (length(%[1]s)=10 OR (length(%[1]s)>=19 AND substr(%[1]s,11,1) IN ('T',' ')
    AND substr(%[1]s,12,2) BETWEEN '00' AND '23' AND substr(%[1]s,15,2) BETWEEN '00' AND '59'
    AND substr(%[1]s,18,2) BETWEEN '00' AND '59'))
  AND date(substr(%[1]s,1,10),'+0 days')=substr(%[1]s,1,10)
- AND julianday(%[1]s)>julianday('0001-01-01') AND julianday(%[1]s)<t.cutoff,0)`, column)
+ AND julianday(%[1]s)>julianday('0001-01-01') AND julianday(%[1]s) %[3]s %[2]s,0)`, column, cutoff, comparison)
 }
 
 const payloadTaskEligibilityTemplate = `WITH candidate AS (SELECT *, julianday(?) AS cutoff FROM tasks WHERE id = ?)
 SELECT EXISTS(SELECT 1 FROM candidate t
- WHERE t.state IN ('TODO','CREATED','REVIEW','BLOCKED','COMPLETED','FAILED','CANCELLED')
+ WHERE {{task_state}}
  AND COALESCE(t.queued_for_step_id,'')='' AND t.queued_at IS NULL
  AND {{t.created_at}} AND {{t.updated_at}}
- AND EXISTS(SELECT 1 FROM task_sessions s WHERE s.task_id=t.id)
+ AND {{has_session}}
  AND NOT EXISTS(SELECT 1 FROM task_sessions s WHERE s.task_id=t.id AND (
    s.state NOT IN ('COMPLETED','FAILED','CANCELLED') OR s.state IS NULL
    OR NOT {{s.started_at}} OR NOT {{s.completed_at}} OR NOT {{s.updated_at}}

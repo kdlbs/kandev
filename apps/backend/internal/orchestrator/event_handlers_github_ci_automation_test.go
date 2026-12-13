@@ -178,6 +178,20 @@ func TestCIAutomationReadyToMerge(t *testing.T) {
 	}{
 		{name: "ready", want: true},
 		{name: "failing checks", mutate: func(pr *github.TaskPR) { pr.ChecksState = "failure" }, want: false},
+		{name: "display progress cannot enable merge", mutate: func(pr *github.TaskPR) {
+			pr.ChecksState = "pending"
+			pr.CheckSummary = &github.CheckSummary{
+				HeadSHA: "head-sha",
+				Display: &github.CheckDisplayObservation{State: "pending", ObservedAt: time.Now().UTC()},
+			}
+		}, want: false},
+		{name: "display success cannot override provider failure", mutate: func(pr *github.TaskPR) {
+			pr.ChecksState = "failure"
+			pr.CheckSummary = &github.CheckSummary{
+				HeadSHA: "head-sha",
+				Display: &github.CheckDisplayObservation{State: "success", ObservedAt: time.Now().UTC()},
+			}
+		}, want: false},
 		{name: "dirty", mutate: func(pr *github.TaskPR) { pr.MergeableState = "dirty" }, want: false},
 		{name: "pending review", mutate: func(pr *github.TaskPR) { pr.PendingReviewCount = 1 }, want: false},
 		{name: "not enough approvals", mutate: func(pr *github.TaskPR) { pr.ReviewCount = 0 }, want: false},
@@ -2429,7 +2443,7 @@ func TestHandleTaskPRCIAutomationAtRoundCapReplacesPendingAutoFixForWaitingSessi
 	seedTaskAndSession(t, repo, "task-1", "session-1", models.TaskSessionStateWaitingForInput)
 	agentMgr := &mockAgentManager{isAgentRunning: true, repoForExecutionLookup: repo, promptDone: make(chan struct{})}
 	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), agentMgr)
-	svc.executor = executor.NewExecutor(agentMgr, repo, testLogger(), executor.ExecutorConfig{})
+	svc.executor = withTestCapabilities(executor.NewExecutor(agentMgr, repo, testLogger(), executor.ExecutorConfig{}))
 	seedExecutorRunning(t, repo, "session-1", "task-1", "exec-1")
 	session, err := repo.GetTaskSession(ctx, "session-1")
 	if err != nil {
@@ -2511,7 +2525,7 @@ func TestHandleTaskPRCIAutomationReplacesPendingAutoFixBeforeDirectPrompt(t *tes
 	seedTaskAndSession(t, repo, "task-1", "session-1", models.TaskSessionStateWaitingForInput)
 	agentMgr := &mockAgentManager{isAgentRunning: true, repoForExecutionLookup: repo, promptDone: make(chan struct{})}
 	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), agentMgr)
-	svc.executor = executor.NewExecutor(agentMgr, repo, testLogger(), executor.ExecutorConfig{})
+	svc.executor = withTestCapabilities(executor.NewExecutor(agentMgr, repo, testLogger(), executor.ExecutorConfig{}))
 	seedExecutorRunning(t, repo, "session-1", "task-1", "exec-1")
 	session, err := repo.GetTaskSession(ctx, "session-1")
 	if err != nil {
@@ -2728,7 +2742,7 @@ func TestDispatchCIAutomationPromptForPRRecordsUserMessageBeforeDirectPrompt(t *
 	agentMgr := &mockAgentManager{isAgentRunning: true, repoForExecutionLookup: repo}
 	svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
 	svc.agentManager = agentMgr
-	svc.executor = executor.NewExecutor(agentMgr, repo, testLogger(), executor.ExecutorConfig{})
+	svc.executor = withTestCapabilities(executor.NewExecutor(agentMgr, repo, testLogger(), executor.ExecutorConfig{}))
 	messageCreator := &mockMessageCreator{}
 	svc.messageCreator = messageCreator
 	seedExecutorRunning(t, repo, "session-1", "task-1", "exec-1")
@@ -2781,7 +2795,7 @@ func TestDispatchCIAutomationPromptForPRRecordsUserMessageBeforeDirectPromptFail
 	}
 	svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
 	svc.agentManager = agentMgr
-	svc.executor = executor.NewExecutor(agentMgr, repo, testLogger(), executor.ExecutorConfig{})
+	svc.executor = withTestCapabilities(executor.NewExecutor(agentMgr, repo, testLogger(), executor.ExecutorConfig{}))
 	messageCreator := &mockMessageCreator{}
 	svc.messageCreator = messageCreator
 	seedExecutorRunning(t, repo, "session-1", "task-1", "exec-1")
@@ -3486,7 +3500,7 @@ func TestHandleTaskPRCIAutoFixDirectDispatchPersistsWideMetadataEndToEnd(t *test
 	agentMgr := &mockAgentManager{isAgentRunning: true, repoForExecutionLookup: repo}
 	svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
 	svc.agentManager = agentMgr
-	svc.executor = executor.NewExecutor(agentMgr, repo, testLogger(), executor.ExecutorConfig{})
+	svc.executor = withTestCapabilities(executor.NewExecutor(agentMgr, repo, testLogger(), executor.ExecutorConfig{}))
 	messageCreator := &mockMessageCreator{}
 	svc.messageCreator = messageCreator
 	seedExecutorRunning(t, repo, "session-1", "task-1", "exec-1")

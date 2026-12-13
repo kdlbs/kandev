@@ -13,7 +13,7 @@ async function deleteFromMobileDrawer(
   const row = drawer.getByTestId("sidebar-task-item").filter({ hasText: title });
   await expect(row).toBeVisible({ timeout: 15_000 });
   await row.getByRole("button", { name: "Task actions" }).tap();
-  await page.getByRole("menuitem", { name: "Delete", exact: true }).tap();
+  await page.getByRole("button", { name: "Delete", exact: true }).tap();
 
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toBeVisible();

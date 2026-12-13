@@ -22,7 +22,7 @@ import (
 	"github.com/kandev/kandev/internal/repoclone"
 	taskmodels "github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
-	"github.com/kandev/kandev/pkg/pluginsdk"
+	"github.com/kdlbs/kandev/pluginsdk"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -40,6 +40,7 @@ type TaskCreateInput struct {
 	WorkspaceID    string
 	WorkflowID     string
 	WorkflowStepID string
+	ProjectID      string
 	Title          string
 	Description    string
 	ParentID       string
@@ -226,6 +227,7 @@ type exactTaskWriter interface {
 
 type exactTaskCreateWriter interface {
 	CreateTaskExact(ctx context.Context, in ExactTaskCreateInput) (*taskmodels.Task, bool, error)
+	FindTaskByExternalID(ctx context.Context, workspaceID, externalID string) (*taskmodels.Task, bool, error)
 }
 
 type exactTaskMoveWriter interface {
@@ -303,6 +305,9 @@ func (r taskReader) Create(ctx context.Context, in pluginsdk.CreateTaskInput) (*
 	if err != nil {
 		return nil, err
 	}
+	if err := r.host.validateTaskLaunch(ctx, launch); err != nil {
+		return nil, err
+	}
 	created, err := r.host.taskWriter.CreateTask(ctx, prepared)
 	if err != nil {
 		return nil, err
@@ -324,6 +329,9 @@ func (r taskReader) prepareCreate(ctx context.Context, in pluginsdk.CreateTaskIn
 	if in.Priority != "" && taskmodels.ValidateTaskPriority(in.Priority) != nil {
 		return TaskCreateInput{}, TaskLaunchInput{}, invalidArgument(fmt.Sprintf("invalid task priority %q", in.Priority))
 	}
+	if in.ProjectID != nil && strings.TrimSpace(*in.ProjectID) == "" {
+		return TaskCreateInput{}, TaskLaunchInput{}, invalidArgument("project_id cannot be empty")
+	}
 	metadata, err := r.host.pluginTaskMetadata(in.Metadata)
 	if err != nil {
 		return TaskCreateInput{}, TaskLaunchInput{}, err
@@ -335,17 +343,13 @@ func (r taskReader) prepareCreate(ctx context.Context, in pluginsdk.CreateTaskIn
 	if err != nil {
 		return TaskCreateInput{}, TaskLaunchInput{}, err
 	}
-	if in.StartAgent {
-		if err := r.host.validateTaskLaunch(ctx, launch); err != nil {
-			return TaskCreateInput{}, TaskLaunchInput{}, err
-		}
-	}
 	workspaceID, workflowID, err := r.host.resolveCreatePlacement(ctx, in)
 	if err != nil {
 		return TaskCreateInput{}, TaskLaunchInput{}, err
 	}
 	return TaskCreateInput{
 		WorkspaceID: workspaceID, WorkflowID: workflowID,
+		ProjectID:      strDeref(in.ProjectID),
 		WorkflowStepID: strDeref(in.WorkflowStepID), Title: in.Title,
 		Description: in.Description, ParentID: strDeref(in.ParentID),
 		Source: r.host.pluginSource(), Repositories: in.Repositories,
@@ -555,7 +559,7 @@ func (h *pluginHost) validatePluginTaskRepositories(repositories []pluginsdk.Plu
 		if repository.Remote == nil {
 			continue
 		}
-		if err := validateRemoteRepositoryDescriptor(repository.Remote); err != nil {
+		if err := validateRemoteRepositoryDescriptor(repository.Remote, h.service.AllowsInsecureHTTPForPlugin(h.pluginID)); err != nil {
 			return err
 		}
 		if !h.ownsRepositoryProvider(repository.Remote.ProviderID) {
@@ -565,12 +569,15 @@ func (h *pluginHost) validatePluginTaskRepositories(repositories []pluginsdk.Plu
 	return nil
 }
 
-func validateRemoteRepositoryDescriptor(descriptor *pluginsdk.RemoteRepositoryDescriptor) error {
+func validateRemoteRepositoryDescriptor(descriptor *pluginsdk.RemoteRepositoryDescriptor, allowInsecureHTTP bool) error {
 	if descriptor.ProviderID == "" || descriptor.ProviderHost == "" || descriptor.OwnerOrProject == "" ||
 		descriptor.ProviderRepositoryID == "" || descriptor.Name == "" || descriptor.CloneURL == "" {
 		return invalidArgument("remote repository descriptor is incomplete")
 	}
-	if err := repoclone.ValidateHTTPSCloneOrigin(descriptor.CloneURL, descriptor.ProviderHost); err != nil {
+	if err := repoclone.ValidateCloneOrigin(descriptor.CloneURL, descriptor.ProviderHost, allowInsecureHTTP); err != nil {
+		if errors.Is(err, repoclone.ErrInsecureHTTPDisallowed) {
+			return invalidArgument("remote repository clone_url requires HTTPS unless insecure HTTP is enabled for this plugin")
+		}
 		return invalidArgument("remote repository clone_url must match its credential-free HTTPS provider origin")
 	}
 	return nil
@@ -608,10 +615,10 @@ func taskLaunchInput(launch *pluginsdk.PluginTaskLaunchOptions) (TaskLaunchInput
 	return TaskLaunchInput{}, invalidArgument("launch.plan_mode must be one of: off, on, replace")
 }
 
-// validateTaskLaunch confirms that auto-start profile references exist before
-// the task is created. This avoids a plugin creating a task that is guaranteed
-// to fail its requested launch, while keeping launch failures after creation
-// best-effort as documented by taskStarter.
+// validateTaskLaunch confirms that launch profile references exist before the
+// task is created, whether the plugin starts the agent now or leaves the task
+// for a workflow step to start later: either way the task keeps the profiles.
+// Launch failures after creation stay best-effort as documented by taskStarter.
 func (h *pluginHost) validateTaskLaunch(ctx context.Context, launch TaskLaunchInput) error {
 	if err := h.validateLaunchAgentProfile(ctx, launch.AgentProfileID); err != nil {
 		return err

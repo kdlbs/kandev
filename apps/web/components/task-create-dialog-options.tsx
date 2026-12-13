@@ -1,5 +1,6 @@
 "use client";
 
+import { useExecutorAvailability } from "@/hooks/domains/system/use-executor-policy";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
@@ -32,6 +33,7 @@ import { formatUserHomePath, truncateRepoPath } from "@/lib/utils";
 import { getExecutorIcon } from "@/lib/executor-icons";
 import {
   executorProfileUnavailableReason,
+  executorProfilePolicyReason,
   localizedExecutorProviderMessage,
   executorProviderRetentionText,
 } from "@/lib/executor-provider-display";
@@ -353,19 +355,29 @@ export type ExecutorProfileOptionsConfig = {
   disabledReasonFor?: (profile: ExecutorProfile) => string | null;
 };
 
+const POLICY_REASON_KEYS = {
+  deployment: "system:executorPolicyDeployment",
+  local_dependency: "system:executorPolicyDependency",
+  administrator: "system:executorPolicyUnavailable",
+} as const;
+
 export function useExecutorProfileOptions(
   allProfiles: ExecutorProfile[],
   config?: ExecutorProfileOptionsConfig,
 ): ExecutorProfileOptionItem[] {
   const { t } = useTranslation();
+  const effective = useExecutorAvailability()?.effective;
   const disabledReasonFor = config?.disabledReasonFor;
   return useMemo(() => {
     return allProfiles.map((profile) => {
       const Icon = getExecutorIcon(profile.executor_type ?? "local");
       const providerUnavailableReason = executorProfileUnavailableReason(profile, t);
-      const disabledReason = providerUnavailableReason ?? disabledReasonFor?.(profile) ?? null;
+      const source = executorProfilePolicyReason(profile, effective);
+      const policyReason = source ? t(POLICY_REASON_KEYS[source]) : null;
+      const disabledReason =
+        policyReason ?? providerUnavailableReason ?? disabledReasonFor?.(profile) ?? null;
       const retentionText = executorProviderRetentionText(profile.provider, t);
-      const description = providerUnavailableReason ?? retentionText ?? undefined;
+      const description = policyReason ?? providerUnavailableReason ?? retentionText ?? undefined;
       const executorLabel = localizedExecutorProviderMessage(
         profile.provider,
         "display_name",
@@ -400,5 +412,5 @@ export function useExecutorProfileOptions(
         ),
       };
     });
-  }, [allProfiles, disabledReasonFor, t]);
+  }, [allProfiles, disabledReasonFor, effective, t]);
 }

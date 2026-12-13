@@ -8,6 +8,7 @@ import (
 	"path"
 	"strings"
 
+	"github.com/kandev/kandev/internal/common/httpmw"
 	"github.com/kandev/kandev/internal/i18n"
 )
 
@@ -17,7 +18,7 @@ func init() {
 	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
 }
 
-type PayloadBuilder func(*http.Request, RouteClassification) BootPayload
+type PayloadBuilder func(*http.Request, RouteClassification, BootPayloadOptions) BootPayload
 
 type Handler struct {
 	assets       fs.FS
@@ -44,7 +45,7 @@ func newHandlerDefaults(assets fs.FS) *Handler {
 		indexPath:    IndexHTML,
 		cacheControl: "public, max-age=31536000, immutable",
 	}
-	h.payloadFor = func(_ *http.Request, route RouteClassification) BootPayload {
+	h.payloadFor = func(_ *http.Request, route RouteClassification, _ BootPayloadOptions) BootPayload {
 		return NewBootPayload(route, h.runtime, nil)
 	}
 	return h
@@ -80,17 +81,23 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	payload := h.payloadFor(r, route)
+	indexHTML, err := fs.ReadFile(h.assets, h.indexPath)
+	if err != nil {
+		http.Error(w, i18n.T(DefaultLocale, "webapp.shellUnavailable"), http.StatusServiceUnavailable)
+		return
+	}
+	options := BootPayloadOptions{TaskSummary: HTMLSupportsTaskSummary(indexHTML)}
+	payload := h.payloadFor(r, route, options)
 	locale := NormalizeLocale(payload.Runtime.Locale)
-	html, err := RenderShell(h.assets, h.indexPath, payload)
+	rendered, err := RenderShellHTML(indexHTML, payload)
 	if err != nil {
 		http.Error(w, i18n.T(locale, "webapp.shellUnavailable"), http.StatusServiceUnavailable)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Cache-Control", "no-store, no-transform")
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(html)
+	_, _ = w.Write(rendered)
 }
 
 func (h *Handler) serveAsset(w http.ResponseWriter, r *http.Request) bool {
@@ -115,19 +122,44 @@ func (h *Handler) serveAsset(w http.ResponseWriter, r *http.Request) bool {
 	if contentType := mime.TypeByExtension(path.Ext(name)); contentType != "" {
 		w.Header().Set("Content-Type", contentType)
 	}
-	w.Header().Set("Cache-Control", h.cacheControl)
-	seeker, ok := file.(io.ReadSeeker)
-	if !ok {
-		data, readErr := io.ReadAll(file)
-		if readErr != nil {
-			http.Error(w, i18n.T(i18n.FromRequest(r), "webapp.assetReadFailed"), http.StatusInternalServerError)
-			return true
+	h.setAssetHeaders(w, name)
+	httpmw.ServeHTTPWithGzip(w, r, func(w http.ResponseWriter, r *http.Request) {
+		seeker, ok := file.(io.ReadSeeker)
+		if !ok {
+			data, readErr := io.ReadAll(file)
+			if readErr != nil {
+				http.Error(w, i18n.T(i18n.FromRequest(r), "webapp.assetReadFailed"), http.StatusInternalServerError)
+				return
+			}
+			_, _ = w.Write(data)
+			return
 		}
-		_, _ = w.Write(data)
-		return true
-	}
-	http.ServeContent(w, r, stat.Name(), stat.ModTime(), seeker)
+		http.ServeContent(w, r, stat.Name(), stat.ModTime(), seeker)
+	})
 	return true
+}
+
+// revalidatedAssets are fixed-URL files that must never be served from a stale
+// HTTP cache: browsers decide on a new service worker or app manifest by
+// refetching these, and a day-old copy delays every deploy by a day.
+var revalidatedAssets = map[string]bool{
+	"sw.js":                true,
+	"manifest.webmanifest": true,
+	"offline.html":         true,
+}
+
+func (h *Handler) setAssetHeaders(w http.ResponseWriter, name string) {
+	if !revalidatedAssets[name] {
+		w.Header().Set("Cache-Control", h.cacheControl)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-cache")
+	if name == "sw.js" {
+		// The worker lives at the origin root, so its default scope already is
+		// "/"; the header makes that explicit and survives path rewriting proxies.
+		w.Header().Set("Service-Worker-Allowed", "/")
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+	}
 }
 
 func assetName(requestPath string) string {

@@ -4,6 +4,7 @@ system: ui
 requirements:
   - REQ-UI-TASK-LAYOUT-PROFILES-001
 created: 2026-07-19
+updated: 2026-12-09
 owners:
   - kandev
 ---
@@ -11,13 +12,70 @@ owners:
 
 ## Purpose and boundaries
 
-This design preserves the technical source detail for `REQ-UI-TASK-LAYOUT-PROFILES-001` during migration.
+UI owns reusable layout-profile presentation and persistence semantics. The
+baseline design retains its migrated source detail. The draft
+[plugin panel extension](task-layout-plugin-panels.md) defines
+`REQ-UI-TASK-LAYOUT-PROFILES-002` without changing plugin registration,
+task context, or lifecycle authority.
 
 ## Requirement mapping
 
 | Requirement | Design section |
 | --- | --- |
-| `REQ-UI-TASK-LAYOUT-PROFILES-001` | [Migrated source detail](#migrated-source-detail) |
+| `REQ-UI-TASK-LAYOUT-PROFILES-001` | [Task layout ownership during navigation](#task-layout-ownership-during-navigation) for `AC-UI-TASK-LAYOUT-PROFILES-001.12`, [Migrated source detail](#migrated-source-detail) for the other criteria |
+
+## Task layout ownership during navigation
+
+`currentLayoutEnvId` identifies the environment that owns the mounted
+Dockview grid. Task selection can advance before the session and its
+environment are ready. The selected task and the owner of the mounted grid
+therefore have separate roles. The rendered task and its owned session provide
+the target for a handoff. The mounted grid provides the source for an outgoing
+save.
+
+- When the target and grid have the same known environment, keep the grid
+  and reconcile Agent tabs in place. Preserve the same-task protection for
+  transient environment changes during launch.
+- Before changing a grid to a different environment, save the outgoing
+  layout with its existing environment metadata. Release the old portals
+  and restore the target environment's saved layout or effective default.
+  Complete the handoff before the destination task can reconcile its tabs.
+- If the task changes before its session or environment is available, save and
+  release the old grid once. Use the existing default workbench without an
+  environment owner. While selection is unresolved, use the existing task
+  loading state. Once an owned session is readable, including an archived
+  session without an environment, it can use that workbench. A later
+  environment ID adopts its own layout without writing the temporary grid
+  under the previous or incoming environment.
+- A retained route can keep rendering the previous task and its owned session
+  after selection advances and the explicit switch adopts the next task's
+  grid. That mismatch is not an envless destination: the backup switch defers
+  until the route catches up instead of releasing the adopted or shared grid.
+  Task-scoped auto-open effects run only after the outgoing save, and a session
+  owned by another task is rejected before reconciliation checks environment
+  ownership.
+
+`useEnvSwitchCleanup` covers navigation that bypasses the explicit desktop
+switch helpers. `useAutoSessionTab` must check the live task, session, and
+layout state before it mutates the grid. A task change with no environment ID
+can require a handoff, even when the previous and next rendered IDs are both
+null. Tab reconciliation resumes when the current target owns the grid and
+the applicable restore has finished.
+
+The synchronous outgoing save and the debounced and unload saves use the
+mounted grid's owner. Delayed writes and restore completions are valid only
+for their originating API and layout application. Reuse
+`captureLayoutApplication` to fence these callbacks. A superseded callback
+cannot publish the successor grid or end its restore. Owner teardown or
+replacement retires the restore flag and transient maximize state so a
+canceled frame cannot leave the next workbench masked. Keep the existing
+pre-maximize, hidden right pane, and layout profile persistence rules.
+
+Existing single-group layouts remain valid. For an already affected layout,
+the task's **Reset Layout** action reapplies its effective default. This repair
+keeps the existing storage format and normal desktop restore paths. Phone and
+tablet task details use their existing session navigation through
+[`TaskLayout`](../../../../apps/web/components/task/task-layout.tsx).
 
 ## Migrated source detail
 
@@ -27,11 +85,11 @@ Users can arrange and save the desktop task workbench only while a task is open,
 
 ## What
 
-- `Settings > General > Layouts` is the central manager for reusable desktop task-layout profiles and is reachable on desktop and mobile settings navigation.
+- `Settings > Preferences > Layouts` is the central manager for reusable desktop task-layout profiles and is reachable on desktop and mobile settings navigation.
 - The page lists the built-in Default, Plan Mode, Preview Mode, and VS Code layouts as stable rows. A user edits a built-in directly; Kandev stores a hidden override while keeping the built-in row selected and marks it `Customized`. Reset removes the override and restores the code-defined layout.
 - A user can create, rename, duplicate, edit, delete, and select the default custom profile. Names must be non-empty; profile IDs must be unique.
 - Exactly one layout is effective as the user default. A saved profile, including a reserved built-in override, marked `is_default` wins; when none is marked, the built-in Default layout is effective.
-- The visual editor supports one instance of each reusable panel: Agent, Files, Changes, PR Details, Terminal, Plan, Browser, and VS Code. Agent is required and cannot be removed.
+- The visual editor supports one instance of each existing built-in reusable panel. Agent is required and cannot be removed. The draft [plugin extension](task-layout-plugin-panels.md) proposes generic task-panel eligibility separately from this baseline.
 - PR Details is the canonical reusable `pr-detail` panel. Its position in the selected layout is a placement template, not an instruction to keep an empty runtime tab open. The tab is visible only while the active task has a linked GitHub pull request or GitLab merge request, and then renders that review through the existing provider-aware review surface.
 - The code-defined Default and compact desktop layouts omit PR Details. Agent remains initially selected in the Default center group, and Files remains initially selected in the top-right Files and Changes group.
 - When the active task gains a linked GitHub pull request or GitLab merge request, Kandev adds the canonical panel as an inactive tab in the group and tab index configured by the selected custom Default. If that layout does not configure PR Details, Kandev adds it beside the live Agent panel. The user's current tab remains selected.
@@ -73,14 +131,23 @@ Layout profiles remain in the backend-owned `users.settings.saved_layouts` JSON 
 
 The built-in layouts are code-defined templates. A customization is stored in `saved_layouts` under the reserved stable ID `layout-override-<built-in-id>`, but is hidden from the Custom list and presented as the same built-in row. Reserved overrides participate in the same single-`is_default` invariant as custom profiles. A Default override replaces the code-defined Default as the effective default only when that override owns `is_default`; editing it claims the default when no saved profile currently owns it and otherwise preserves the existing custom default. If no saved profile has `is_default: true`, the code-defined Default template is the effective default. Resetting a built-in removes only its reserved override.
 
-The editor persists the existing declarative `LayoutState`: ordered columns contain ordered groups, groups contain ordered panels and an active panel, and captured tree/size data preserves split placement and proportions. New editor-created profiles use only the reusable panel registry. The canonical `pr-detail` ID is reusable; keyed panels such as `pr-detail|owner/repository/123` and `mr-detail|host/project/123` remain task-specific runtime tabs and are not accepted by the profile editor. A legacy profile with an unreadable layout remains listed for rename, duplication, deletion, or default removal, but cannot enter the visual editor or become a new default until replaced with a valid reusable layout.
+The editor persists the existing declarative `LayoutState`: ordered columns contain ordered groups, groups contain ordered panels and an active panel, and captured tree/size data preserves split placement and proportions. Editor-created profiles use built-in reusable panels; the draft [plugin extension](task-layout-plugin-panels.md) proposes structurally valid generic plugin task panels. The canonical `pr-detail` ID is reusable; keyed panels such as `pr-detail|owner/repository/123` and `mr-detail|host/project/123` remain task-specific runtime tabs and are not accepted by the profile editor. A legacy profile with an unreadable layout remains listed for rename, duplication, deletion, or default removal, but cannot enter the visual editor or become a new default until replaced with a valid reusable layout.
+
+The unchanged `LayoutState.rootOrientation` must survive panel normalization,
+Agent materialization, reusable capture, validation, and application. Explicit
+vertical-root layouts retain their outer split axis and nested-depth meaning;
+missing orientation continues to use the existing horizontal legacy default.
+The [plugin extension](task-layout-plugin-panels.md) assigns the required local
+metadata-preservation fixes and orientation regression coverage.
 
 Every application path for a reusable profile uses the same geometry resolver.
 These paths include workbench selection, fresh task setup, Reset Layout, and
-the fast environment-switch path for an unsaved task environment. The resolver
-scales complete saved column widths to the current workbench. It then applies
-the pinned-column safety caps. A code-defined built-in preset continues to use
-its responsive defaults.
+the environment-switch path for an unsaved task environment. Captured root
+extents scale along the root axis; horizontal layouts apply their existing
+pinned-column safety caps. The draft plugin extension owns vertical-axis
+serialization and the horizontal-only pinning guards required at application,
+restore, resize, and sash-persistence boundaries. A code-defined built-in
+preset continues to use its responsive defaults.
 
 Task-specific restored layouts remain device-local environment state and take precedence over the user default. They are not copied into or overwritten by layout-profile edits. The serialized Dockview layout preserves panel structure and transient geometry. Companion environment-scoped preferences store the active layout-profile identity and a raw right-column width only after a genuine user sash drag; legacy layouts without profile metadata use a shape-based compatibility fallback, and layouts without the width preference are responsive defaults rather than manual overrides.
 

@@ -18,7 +18,7 @@ var (
 	ErrMemberUserNotFound           = errors.New("user not found")
 	ErrMemberUserDisabled           = errors.New("user account is disabled")
 	ErrMemberIsOwner                = errors.New("the workspace owner cannot be removed; transfer ownership first")
-	ErrMemberRoleInvalid            = errors.New("role must be collaborator or viewer")
+	ErrMemberRoleInvalid            = errors.New("role must be maintainer, collaborator, or viewer")
 	ErrMemberSelf                   = errors.New("you already own this workspace")
 	ErrTransferTargetNotMember      = errors.New("add the user as a member before transferring ownership")
 	ErrAssigneeCannotReachWorkspace = errors.New("that person cannot see this workspace")
@@ -157,7 +157,7 @@ func (s *Service) requireMemberManage(ctx context.Context, workspaceID string) (
 	if err != nil {
 		return nil, err
 	}
-	if _, scoped := callerScope(ctx); !scoped {
+	if !s.needsWorkspaceAuthorization(ctx) {
 		return workspace, nil
 	}
 	decision := s.workspaceDecision(ctx, workspace)
@@ -166,6 +166,9 @@ func (s *Service) requireMemberManage(ctx context.Context, workspaceID string) (
 	}
 	if !decision.Has(authz.ScopeMemberManage) {
 		return nil, ErrForbidden
+	}
+	if err := s.authorizeWorkspaceCollaboration(ctx, workspaceID, models.CollaborationControl); err != nil {
+		return nil, err
 	}
 	return workspace, nil
 }
@@ -287,8 +290,8 @@ func (s *Service) ProjectWorkspaceAccess(ctx context.Context, workspaces []*mode
 		memberRoles = roles
 	}
 
-	inherited, ok := s.inheritedRolesFor(ctx, subject.UserID, workspaces)
-	if !ok {
+	inherited, err := s.inheritedRolesFor(ctx, subject.UserID, workspaces)
+	if err != nil {
 		for _, workspace := range workspaces {
 			if workspace != nil {
 				projection.Decisions[workspace.ID] = authz.Denied()

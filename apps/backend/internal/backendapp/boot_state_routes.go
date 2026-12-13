@@ -403,7 +403,11 @@ func (b bootStateBuilder) tasksForWorkspace(ctx context.Context, workspaceID, wo
 		b.logBootError("list tasks page tasks", err)
 		return []taskdto.TaskDTO{}, 0
 	}
-	return b.taskDTOsWithSessionInfo(ctx, tasks), total
+	dtos := b.taskDTOsWithSessionInfo(ctx, tasks)
+	if b.taskSummary {
+		dtos = taskdto.ProjectTaskListSummaries(dtos)
+	}
+	return dtos, total
 }
 
 // mergeBootState overlays src key/value pairs onto dst.
@@ -687,12 +691,16 @@ func mapUserSettingsState(response userdto.UserSettingsResponse, workspaceID str
 		"shellOptions":                    response.ShellOptions,
 		"defaultEditorId":                 nullString(settings.DefaultEditorID),
 		"enablePreviewOnClick":            settings.EnablePreviewOnClick,
+		"escapeCancelsAgent":              settings.EscapeCancelsAgent,
 		"chatSubmitKey":                   defaultString(settings.ChatSubmitKey, "cmd_enter"),
 		"reviewAutoMarkOnScroll":          settings.ReviewAutoMarkOnScroll,
 		"confirmTaskArchive":              settings.ConfirmTaskArchive,
 		"preventAutoStartAgentOnOpen":     settings.PreventAutoStartAgentOnOpen,
 		"unreadDivider":                   settings.UnreadDivider,
+		"unreadTaskDot":                   settings.UnreadTaskDot,
+		"unreadTaskDotHideDelaySeconds":   settings.UnreadTaskDotHideDelaySeconds,
 		"agentGeneratedTaskTitles":        settings.AgentGeneratedTaskTitles,
+		"promptSuggestions":               settings.PromptSuggestions,
 		"autoFocusNewTasks":               settings.AutoFocusNewTasks,
 		"mcpTaskAgentProfileDefault":      usermodels.NormalizeMCPTaskAgentProfileDefault(settings.MCPTaskAgentProfileDefault),
 		"showAnchoredPromptBar":           settings.ShowAnchoredPromptBar,
@@ -709,11 +717,13 @@ func mapUserSettingsState(response userdto.UserSettingsResponse, workspaceID str
 		"lspAutoStartLanguages":             stringSlice(settings.LspAutoStartLanguages),
 		"lspAutoInstallLanguages":           stringSlice(settings.LspAutoInstallLanguages),
 		"lspServerConfigs":                  mapStringMap(settings.LspServerConfigs),
+		"markdownPreviewByDefault":          settings.MarkdownPreviewByDefault,
 		"lspStatusLocation":                 usermodels.NormalizeLspStatusLocation(settings.LspStatusLocation),
 		"savedLayouts":                      settings.SavedLayouts,
 		"sidebarViews":                      mapSidebarViews(settings.SidebarViews),
 		"sidebarViewsByWorkspace":           settings.SidebarViewsByWorkspace,
 		"sidebarLayoutsByWorkspace":         settings.SidebarLayoutsByWorkspace,
+		"officeTaskFiltersByWorkspace":      settings.OfficeTaskFiltersByWorkspace,
 		"sidebarActiveViewId":               nullString(settings.SidebarActiveViewID),
 		"sidebarDraft":                      mapSidebarDraft(settings.SidebarDraft),
 		"threadViews":                       mapThreadViews(settings.ThreadViews),
@@ -733,7 +743,6 @@ func mapUserSettingsState(response userdto.UserSettingsResponse, workspaceID str
 		"lastSeenDisplay":                   lastSeenDisplay(settings.LastSeenDisplay),
 		"messageTimeDisplay":                usermodels.NormalizeMessageTimeDisplay(settings.MessageTimeDisplay),
 		"agentTabCloseBehavior":             usermodels.NormalizeAgentTabCloseBehavior(settings.AgentTabCloseBehavior),
-		"azureDevOpsBrowsePreferences":      settings.AzureDevOpsBrowsePreferences,
 		"systemMetricsDisplay": map[string]any{
 			"showInTopbar": settings.SystemMetricsDisplay.ShowInTopbar,
 			"simplified":   settings.SystemMetricsDisplay.Simplified,
@@ -784,17 +793,22 @@ func mapWorkspaceItemState(workspace taskdto.WorkspaceDTO) map[string]any {
 	}
 }
 
-// mapWorkflowItemState maps a workflow DTO to its SPA boot shape.
+// mapWorkflowItemState maps a workflow DTO to its SPA boot shape. It must carry
+// every field the workflow settings page saves: an omitted prompt reads there as
+// a cleared value and the next step save persists it. This mirrors the web
+// mapWorkflowItem in apps/web/lib/routing/route-bootstrap.ts.
 func mapWorkflowItemState(workflow taskdto.WorkflowDTO) map[string]any {
 	return map[string]any{
-		"id":               workflow.ID,
-		"workspaceId":      workflow.WorkspaceID,
-		"name":             workflow.Name,
-		"description":      workflow.Description,
-		"sortOrder":        workflow.SortOrder,
-		"agent_profile_id": nullString(workflow.AgentProfileID),
-		"hidden":           workflow.Hidden,
-		"style":            workflow.Style,
+		"id":                   workflow.ID,
+		"workspaceId":          workflow.WorkspaceID,
+		"name":                 workflow.Name,
+		"description":          workflow.Description,
+		"prompt":               stringValue(workflow.Prompt),
+		"sortOrder":            workflow.SortOrder,
+		"agent_profile_id":     nullString(workflow.AgentProfileID),
+		"auto_approve_fork_ci": workflow.AutoApproveForkCI,
+		"hidden":               workflow.Hidden,
+		"style":                workflow.Style,
 	}
 }
 
@@ -838,7 +852,7 @@ func mapKanbanTaskState(task taskdto.TaskDTO) map[string]any {
 			"position":        repo.Position,
 		})
 	}
-	return map[string]any{
+	state := map[string]any{
 		"id":                          task.ID,
 		"workspaceId":                 task.WorkspaceID,
 		"workflowId":                  task.WorkflowID,
@@ -856,6 +870,7 @@ func mapKanbanTaskState(task taskdto.TaskDTO) map[string]any {
 		"identifier":                  nullString(task.Identifier),
 		"title":                       task.Title,
 		"description":                 task.Description,
+		"flagNote":                    task.FlagNote,
 		"position":                    task.Position,
 		"state":                       task.State,
 		"repositoryId":                primaryRepositoryID,
@@ -885,6 +900,7 @@ func mapKanbanTaskState(task taskdto.TaskDTO) map[string]any {
 		"blockedReason":      nullString(task.BlockedReason),
 		"dependsOn":          dependencyRefStates(task.DependsOn),
 		"blocks":             dependencyRefStates(task.Blocks),
+		"related":            dependencyRefStates(task.Related),
 		"startWhenUnblocked": task.StartWhenUnblocked,
 		// Parked-on-background-work projection, stamped by
 		// EnrichTaskParkedProjection before this mapper runs — omitting it here
@@ -898,6 +914,13 @@ func mapKanbanTaskState(task taskdto.TaskDTO) map[string]any {
 		"runnerEditable":         task.RunnerEditable,
 		"runnerIneligibleReason": task.RunnerIneligibleReason,
 	}
+	if task.Projection != "" {
+		state["projection"] = task.Projection
+	}
+	if task.DescriptionTruncated {
+		state["descriptionTruncated"] = true
+	}
+	return state
 }
 
 // dependencyRefStates maps dependency edge entries into the store shape. Returns

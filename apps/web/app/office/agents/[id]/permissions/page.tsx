@@ -11,5 +11,5 @@ export default function AgentPermissionsPage({ params }: Props) {
   const { id } = use(params);
   const agent = useAppStore((s) => selectOfficeAgentProfile(s, id));
   if (!agent) return null;
-  return <AgentPermissionsTab agent={agent} />;
+  return <AgentPermissionsTab key={agent.id} agent={agent} />;
 }

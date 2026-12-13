@@ -2,6 +2,7 @@ package backendapp
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 
@@ -12,12 +13,14 @@ import (
 	"github.com/kandev/kandev/internal/auth/authn"
 	authhttpapi "github.com/kandev/kandev/internal/auth/httpapi"
 	authhttpmw "github.com/kandev/kandev/internal/auth/httpmw"
+	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/db"
 	gateways "github.com/kandev/kandev/internal/gateway/websocket"
 	notificationservice "github.com/kandev/kandev/internal/notifications/service"
 	officesqlite "github.com/kandev/kandev/internal/office/repository/sqlite"
+	"github.com/kandev/kandev/internal/org"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 	taskservice "github.com/kandev/kandev/internal/task/service"
@@ -108,7 +111,12 @@ func notificationAuthEnforced(authSvc *auth.Service) notificationservice.AuthEnf
 func gatewayAuthPolicy(
 	authSvc *auth.Service, taskSvc *taskservice.Service, taskRepo *sqliterepo.Repository, officeRepo *officesqlite.Repository,
 ) gateways.AuthPolicy {
+	var chatWorkspace func(context.Context, string, bool) (string, error)
+	if officeRepo != nil {
+		chatWorkspace = cachedChatWorkspace(officeRepo.AgentChatWorkspace)
+	}
 	return gateways.AuthPolicy{
+		OfficeChatWorkspace:   chatWorkspace,
 		ExecutorConfiguration: taskSvc.AuthorizeExecutorConfiguration,
 		Enforced:              func() bool { return authSvc.Mode() != auth.ModeDisabled },
 		ResolveToken:          authSvc.ResolveBearer,
@@ -129,6 +137,26 @@ func gatewayAuthPolicy(
 		// The user-shell actions name a task environment and treat task_id as
 		// optional, so the dispatch backstop needs an environment-keyed check.
 		ActionEnvironment: taskSvc.AuthorizeEnvironmentAccess,
+	}
+}
+
+// organizationStatusChecker adapts the organization service to the auth gate.
+// A missing or suspended organization is a definitive rejection; any other
+// read error is unavailable and must not be reported as an invalid credential.
+// The interface keeps the mapping testable without constructing the full
+// organization service.
+func organizationStatusChecker(orgs interface {
+	Get(context.Context, string) (*org.Org, error)
+}) auth.OrgStatusChecker {
+	return func(ctx context.Context, orgID string) (bool, error) {
+		record, err := orgs.Get(ctx, orgID)
+		if errors.Is(err, org.ErrOrgNotFound) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		return record.Active(), nil
 	}
 }
 
@@ -160,6 +188,13 @@ func runSubscriptionCheck(taskSvc *taskservice.Service, officeRepo *officesqlite
 		if workspaceID == "" {
 			return repoerrors.ErrWorkspaceNotFound
 		}
+		chatWS, err := officeRepo.AgentChatWorkspace(ctx, runID, true)
+		if err != nil {
+			return err
+		}
+		if chatWS != "" {
+			return taskSvc.AuthorizeWorkspaceScope(ctx, chatWS, authz.ScopeWorkspaceManage)
+		}
 		return taskSvc.AuthorizeWorkspaceAccess(ctx, workspaceID)
 	}
 }
@@ -167,6 +202,38 @@ func runSubscriptionCheck(taskSvc *taskservice.Service, officeRepo *officesqlite
 // ownerCacheTTL bounds staleness of broadcast routing after an ownership
 // change (only the setup wizard's claim changes owners in practice).
 const ownerCacheTTL = 30 * time.Second
+
+// Streaming events often repeat the same task and run IDs. Cache successful
+// classifications briefly and bound the number of records kept by the gateway.
+func cachedChatWorkspace(resolve func(context.Context, string, bool) (string, error)) func(context.Context, string, bool) (string, error) {
+	type resource struct {
+		id  string
+		run bool
+	}
+	var mu sync.Mutex
+	entries := make(map[resource]string)
+	expires := time.Now().Add(ownerCacheTTL)
+	return func(ctx context.Context, id string, run bool) (string, error) {
+		key := resource{id, run}
+		mu.Lock()
+		if time.Now().After(expires) || len(entries) >= 1024 {
+			clear(entries)
+			expires = time.Now().Add(ownerCacheTTL)
+		}
+		workspace, found := entries[key]
+		mu.Unlock()
+		if found {
+			return workspace, nil
+		}
+		workspace, err := resolve(ctx, id, run)
+		if err == nil {
+			mu.Lock()
+			entries[key] = workspace
+			mu.Unlock()
+		}
+		return workspace, err
+	}
+}
 
 func newWorkspaceOwnerResolver(taskRepo *sqliterepo.Repository) gateways.WorkspaceOwnerResolver {
 	type cacheEntry struct {
@@ -210,6 +277,68 @@ func warnIfExposedWithoutAuth(cfg *config.Config, svc *auth.Service, log *logger
 		zap.Strings("binds", binds))
 }
 
+// wireExternalAgentTokenAccess gives Auth the current user's workspace guard
+// and name lookup without importing Tasks into the auth package.
+func wireExternalAgentTokenAccess(authSvc *auth.Service, taskSvc *taskservice.Service) {
+	if authSvc == nil || taskSvc == nil {
+		return
+	}
+	profileWorkspaceAccess := externalProfileWorkspaceAccess{tasks: taskSvc}
+	organizationAccess := externalProfileOrganizationAccess{}
+	authSvc.SetExternalWorkspaceAccess(&auth.ExternalWorkspaceAccess{
+		Authorize: func(ctx context.Context, workspaceID string, scope authz.Scope) error {
+			err := taskSvc.AuthorizeWorkspaceScope(ctx, workspaceID, scope)
+			if taskservice.IsForbidden(err) {
+				return auth.ErrExternalAgentWorkspaceForbidden
+			}
+			if errors.Is(err, repoerrors.ErrWorkspaceNotFound) {
+				return auth.ErrExternalAgentWorkspaceNotFound
+			}
+			return err
+		},
+		Lookup: func(ctx context.Context, workspaceID string) (string, bool, error) {
+			workspace, err := taskSvc.GetWorkspace(ctx, workspaceID)
+			if err != nil {
+				if errors.Is(err, repoerrors.ErrWorkspaceNotFound) || taskservice.IsForbidden(err) {
+					return "", false, nil
+				}
+				return "", false, err
+			}
+			if workspace == nil {
+				return "", false, nil
+			}
+			return workspace.Name, true, nil
+		},
+		List: func(ctx context.Context) ([]auth.ExternalWorkspace, error) {
+			workspaces, err := taskSvc.ListWorkspacesWithAccessErrors(ctx)
+			if err != nil {
+				return nil, err
+			}
+			result := make([]auth.ExternalWorkspace, 0, len(workspaces))
+			for _, workspace := range workspaces {
+				if workspace == nil {
+					continue
+				}
+				result = append(result, auth.ExternalWorkspace{ID: workspace.ID, Name: workspace.Name})
+			}
+			return result, nil
+		},
+		OfficeWorkspace: func(ctx context.Context, workspaceID string) (bool, error) {
+			office, err := profileWorkspaceAccess.IsOfficeWorkspace(ctx, workspaceID)
+			if errors.Is(err, repoerrors.ErrWorkspaceNotFound) {
+				return false, nil
+			}
+			return office, err
+		},
+		AuthorizeOrganization: func(ctx context.Context, scope authz.Scope) error {
+			if err := organizationAccess.AuthorizeOrganization(ctx, scope); err != nil {
+				return auth.ErrExternalAgentWorkspaceForbidden
+			}
+			return nil
+		},
+	})
+}
+
 func wireExecutorAdmission(authSvc *auth.Service, taskSvc *taskservice.Service, manager interface {
 	SetExecutorAdmission(func(context.Context, string, string, string) (context.Context, error))
 }) {
@@ -220,4 +349,21 @@ func wireExecutorAdmission(authSvc *auth.Service, taskSvc *taskservice.Service, 
 		return authSvc.IdentityForUser(ctx, userID)
 	})
 	manager.SetExecutorAdmission(taskSvc.PrepareExecutorAdmission)
+}
+
+// githubInstallationActorContextFor resolves the durable initiator at each callback admission.
+func githubInstallationActorContextFor(authSvc *auth.Service) func(context.Context, string) (context.Context, error) {
+	return func(ctx context.Context, userID string) (context.Context, error) {
+		if authSvc == nil {
+			return nil, taskservice.ErrForbidden
+		}
+		if authSvc.Mode() == auth.ModeDisabled {
+			return authn.WithIdentity(ctx, authhttpmw.SyntheticIdentity()), nil
+		}
+		identity, ok := authSvc.IdentityForUser(ctx, userID)
+		if !ok {
+			return nil, taskservice.ErrForbidden
+		}
+		return authn.WithIdentity(ctx, identity), nil
+	}
 }

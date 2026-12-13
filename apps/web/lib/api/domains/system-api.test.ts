@@ -17,6 +17,8 @@ import {
   fetchBackups,
   createBackup,
   restoreBackup,
+  fetchRestoreRecovery,
+  restartAfterRestore,
   deleteBackup,
   buildBackupDownloadUrl,
   buildDiagnosticBundleDownloadUrl,
@@ -221,6 +223,23 @@ describe("fetchBackups / createBackup / restoreBackup / deleteBackup", () => {
 
   it("buildBackupDownloadUrl returns the absolute download URL", () => {
     expect(buildBackupDownloadUrl("manual 1.db")).toBe(`${BASE}/backups/manual%201.db/download`);
+  });
+});
+
+describe("restore recovery", () => {
+  it("uses the current job proof in a header for status and restart", async () => {
+    const proof = "restore-proof";
+    fetchSpy.mockImplementation(async () => jsonResponse({}));
+    await fetchRestoreRecovery("restore job", proof);
+    expect(lastCall().url).toBe(`${BASE}/restore-recovery/restore%20job`);
+    expect(method()).toBe("GET");
+    expect(lastCall().init?.cache).toBe("no-store");
+    expect(new Headers(lastCall().init?.headers).get("X-Kandev-Restore-Recovery")).toBe(proof);
+    await restartAfterRestore("restore job", proof);
+    expect(lastCall().url).toBe(`${BASE}/restore-recovery/restore%20job/restart`);
+    expect(method()).toBe("POST");
+    expect(lastCall().init?.redirect).toBe("error");
+    expect(new Headers(lastCall().init?.headers).get("X-Kandev-Restore-Recovery")).toBe(proof);
   });
 });
 

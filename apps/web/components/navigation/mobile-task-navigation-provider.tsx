@@ -35,7 +35,7 @@ type Outlet = {
   selection?: TaskSheetSelectionController | null;
   archivedState?: ReturnType<typeof useArchivedTaskState>;
   portForwarding?: PortForwardingVisibility;
-  initiallyExpanded?: boolean;
+  listContext?: boolean;
 };
 const Context = createContext<(outlet: Outlet | null) => void>(() => {});
 export const useMobileTaskNavigationOutlet = () => useContext(Context);
@@ -81,8 +81,8 @@ export function MobileTaskNavigationProvider({ children }: { children: ReactNode
                 selection={configuration.current?.selection ?? undefined}
                 presentation="drawer"
                 showInlineNewTask={showInlineNewTask}
-                showViewManagementActions={false}
-                initiallyExpanded={configuration.current?.initiallyExpanded ?? true}
+                showViewManagementActions={!configuration.current?.listContext}
+                initiallyExpanded={!configuration.current?.listContext}
                 renderInline={(body) =>
                   outlet
                     ? createPortal(

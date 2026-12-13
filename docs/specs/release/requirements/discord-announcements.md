@@ -25,7 +25,7 @@ Recovery uses explicit preview, create, and update modes. Automatic reruns and b
 
 #### Acceptance criteria
 
-- **AC-RELEASE-DISCORD-001.1:** A normal Stable release shall automatically send an announcement after GitHub Release, npm, Homebrew, and Scoop publication succeed.
+- **AC-RELEASE-DISCORD-001.1:** A normal Stable release shall automatically send an announcement after GitHub Release, npm, Homebrew, Scoop, and public plugin SDK verification succeed and Stable completion passes.
 - **AC-RELEASE-DISCORD-001.2:** Nightlies, drafts, prereleases, dry runs, validation-only runs, failed publication, and cancellation before notification starts shall send nothing.
 - **AC-RELEASE-DISCORD-001.3:** Announcement failure shall report a separate delivery error without repeating or reverting package publication.
 - **AC-RELEASE-DISCORD-001.4:** Release reruns and backfills shall require the recovery path before sending, so they do not automatically repeat an earlier announcement.
@@ -43,6 +43,7 @@ Recovery uses explicit preview, create, and update modes. Automatic reruns and b
 - **AC-RELEASE-DISCORD-002.5:** Contributor credits and changelog text shall not cause Discord user, role, or everyone mentions.
 - **AC-RELEASE-DISCORD-002.6:** One webhook shall deliver the compact announcement to general. No full-release webhook or separate Discord changelog shall be required or called.
 - **AC-RELEASE-DISCORD-002.7:** The announcement shall use category emojis without PR-type prefixes. It shall omit attachment explanations and the unsigned macOS/Windows installer notice.
+- **AC-RELEASE-DISCORD-002.8:** Announcements for composed releases shall show separate user-facing note and commit highlights when each is available. Commit counts shall come from the selected release's tagged commit list. If the release has no authored notes, say so and still show commit highlights.
 
 ### REQ-RELEASE-DISCORD-003: Preview and recovery
 

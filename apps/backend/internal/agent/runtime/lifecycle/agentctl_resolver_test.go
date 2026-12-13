@@ -20,6 +20,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/require"
@@ -186,7 +187,10 @@ func TestAgentctlResolverSingleflightsConcurrentDownloads(t *testing.T) {
 	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		requests.Add(1)
-		entered <- struct{}{}
+		select {
+		case entered <- struct{}{}:
+		default:
+		}
 		<-release
 		_, _ = w.Write(compressed)
 	}))
@@ -197,22 +201,75 @@ func TestAgentctlResolverSingleflightsConcurrentDownloads(t *testing.T) {
 	})
 	platform := SSHRemotePlatform{GOOS: "linux", GOARCH: "amd64"}
 	results := make(chan error, 2)
-	for range 2 {
-		go func() {
-			_, err := resolver.ResolveRemoteBinaryContext(context.Background(), platform, nil)
-			results <- err
-		}()
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(func() { waitForRemoteHelperLeaseCleanup(t, home) })
+	callers := []*observedDoneContext{
+		{Context: ctx, observed: make(chan struct{})},
+		{Context: ctx, observed: make(chan struct{})},
 	}
-	<-entered
-	close(release)
+	var releaseOnce sync.Once
+	releaseResponse := func() { releaseOnce.Do(func() { close(release) }) }
+	received := 0
+	defer func() {
+		cancel()
+		releaseResponse()
+		for received < len(callers) {
+			select {
+			case <-results:
+				received++
+			case <-time.After(10 * time.Second):
+				t.Error("timed out draining resolver callers")
+				return
+			}
+		}
+	}()
+	for _, caller := range callers {
+		go func(caller *observedDoneContext) {
+			_, err := resolver.ResolveRemoteBinaryContext(caller, platform, nil)
+			results <- err
+		}(caller)
+	}
+	waitFor := func(signal <-chan struct{}, label string) {
+		t.Helper()
+		select {
+		case <-signal:
+		case <-time.After(10 * time.Second):
+			t.Fatalf("timed out waiting for %s", label)
+		}
+	}
+	waitFor(entered, "download request")
+	for _, caller := range callers {
+		waitFor(caller.observed, "caller to join download")
+	}
+	releaseResponse()
 	for range 2 {
-		if err := <-results; err != nil {
-			t.Fatalf("ResolveRemoteBinaryContext: %v", err)
+		select {
+		case err := <-results:
+			received++
+			if err != nil {
+				t.Fatalf("ResolveRemoteBinaryContext: %v", err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("timed out waiting for resolver result")
 		}
 	}
 	if got := requests.Load(); got != 1 {
 		t.Fatalf("download requests = %d, want 1", got)
 	}
+}
+
+func waitForRemoteHelperLeaseCleanup(t *testing.T, home string) {
+	t.Helper()
+	cacheRoot := filepath.Join(home, "cache", remoteHelperCacheDir)
+	require.Eventually(t, func() bool {
+		lock, err := lockRemoteHelperCache(cacheRoot)
+		if err != nil {
+			return false
+		}
+		markers, globErr := filepath.Glob(filepath.Join(cacheRoot, remoteHelperCacheActiveDir, "lease-*.json"))
+		unlockErr := unlockRemoteHelperCache(lock)
+		return globErr == nil && unlockErr == nil && len(markers) == 0
+	}, 5*time.Second, 10*time.Millisecond, "resolver callers must release cache leases before temporary directory cleanup")
 }
 
 type observedDoneContext struct {
@@ -513,89 +570,97 @@ func TestAgentctlResolverPrunesOldCacheOnVerifiedHelperResolution(t *testing.T) 
 }
 
 func TestAgentctlResolverCachePruneDoesNotDelayDeadlineBoundLaunch(t *testing.T) {
-	const version = "1.4.0"
-	const commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	platform := SSHRemotePlatform{GOOS: "linux", GOARCH: "amd64"}
-	payload := []byte("current cached helper")
-	bundle, home := t.TempDir(), t.TempDir()
-	writeResolverManifest(t, bundle, version, commit, "standard", platform.String(), payload)
-	manifest, _, err := ReadRemoteHelperManifest(bundle, version, commit)
-	if err != nil {
-		t.Fatal(err)
-	}
-	record, _ := remoteHelperForPlatform(manifest, platform)
-	cachePath := filepath.Join(home, "cache", remoteHelperCacheDir, version, "linux-amd64", record.SHA256, "agentctl")
-	if err := os.MkdirAll(filepath.Dir(cachePath), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(cachePath, payload, 0o755); err != nil {
-		t.Fatal(err)
-	}
+	// Virtual time tests the blocked inventory boundary independently of host load.
+	synctest.Test(t, func(t *testing.T) {
+		const version = "1.4.0"
+		const commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+		platform := SSHRemotePlatform{GOOS: "linux", GOARCH: "amd64"}
+		payload := []byte("current cached helper")
+		bundle, home := t.TempDir(), t.TempDir()
+		writeResolverManifest(t, bundle, version, commit, "standard", platform.String(), payload)
+		manifest, _, err := ReadRemoteHelperManifest(bundle, version, commit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		record, _ := remoteHelperForPlatform(manifest, platform)
+		cachePath := filepath.Join(home, "cache", remoteHelperCacheDir, version, "linux-amd64", record.SHA256, "agentctl")
+		if err := os.MkdirAll(filepath.Dir(cachePath), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(cachePath, payload, 0o755); err != nil {
+			t.Fatal(err)
+		}
 
-	resolver := NewAgentctlResolverWithOptions(newResolverTestLogger(t), AgentctlResolverOptions{
-		Version: version, Commit: commit, BundleDir: bundle, HomeDir: home,
-	})
-	inventoryStarted := make(chan struct{})
-	inventoryFinished := make(chan struct{})
-	releaseInventory := make(chan struct{})
-	var releaseOnce sync.Once
-	unblockInventory := func() { releaseOnce.Do(func() { close(releaseInventory) }) }
-	t.Cleanup(unblockInventory)
-	deadlineSeen := make(chan bool, 1)
-	resolver.SetCacheMountInventory(func(ctx context.Context) ([]string, error) {
-		_, hasDeadline := ctx.Deadline()
-		deadlineSeen <- hasDeadline
-		close(inventoryStarted)
-		defer close(inventoryFinished)
+		resolver := NewAgentctlResolverWithOptions(newResolverTestLogger(t), AgentctlResolverOptions{
+			Version: version, Commit: commit, BundleDir: bundle, HomeDir: home,
+		})
+		inventoryStarted := make(chan struct{})
+		inventoryFinished := make(chan struct{})
+		releaseInventory := make(chan struct{})
+		var releaseOnce sync.Once
+		unblockInventory := func() { releaseOnce.Do(func() { close(releaseInventory) }) }
+		t.Cleanup(unblockInventory)
+		deadlineSeen := make(chan bool, 1)
+		resolver.SetCacheMountInventory(func(ctx context.Context) ([]string, error) {
+			_, hasDeadline := ctx.Deadline()
+			deadlineSeen <- hasDeadline
+			close(inventoryStarted)
+			defer close(inventoryFinished)
+			select {
+			case <-releaseInventory:
+				return nil, nil
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		})
+
+		ctx, cancel := context.WithTimeout(context.Background(), 250*time.Millisecond)
+		type resolution struct {
+			path string
+			err  error
+		}
+		resolved := make(chan resolution, 1)
+		go func() {
+			path, err := resolver.ResolveRemoteBinaryContext(ctx, platform, nil)
+			resolved <- resolution{path: path, err: err}
+		}()
 		select {
-		case <-releaseInventory:
-			return nil, nil
+		case got := <-resolved:
+			if got.err != nil || got.path != cachePath {
+				t.Fatalf("resolution = %q, %v; want %q", got.path, got.err, cachePath)
+			}
 		case <-ctx.Done():
-			return nil, ctx.Err()
+			t.Fatal("helper resolution waited for background cache cleanup until the launch deadline")
 		}
+		cacheRoot := filepath.Join(home, "cache", remoteHelperCacheDir)
+		t.Cleanup(func() {
+			cancel()
+			unblockInventory()
+			waitForResolverCachePrune(t, resolver)
+			require.Eventually(t, func() bool {
+				markers, err := filepath.Glob(filepath.Join(cacheRoot, remoteHelperCacheActiveDir, "lease-*.json"))
+				return err == nil && len(markers) == 0
+			}, 5*time.Second, 10*time.Millisecond, "canceled launch must release its cache lease before temporary directory cleanup")
+		})
+		select {
+		case <-inventoryStarted:
+		case <-time.After(5 * time.Second):
+			cancel()
+			t.Fatal("cache prune did not start its mount inventory")
+		}
+		if !<-deadlineSeen {
+			cancel()
+			t.Fatal("background mount inventory has no time bound")
+		}
+		cancel()
+		select {
+		case <-inventoryFinished:
+			t.Fatal("caller cancellation unexpectedly canceled the owned background sweep")
+		default:
+		}
+		unblockInventory()
+		waitForResolverCachePrune(t, resolver)
 	})
-
-	ctx, cancel := context.WithTimeout(context.Background(), 250*time.Millisecond)
-	defer cancel()
-	type resolution struct {
-		path string
-		err  error
-	}
-	resolved := make(chan resolution, 1)
-	go func() {
-		path, err := resolver.ResolveRemoteBinaryContext(ctx, platform, nil)
-		resolved <- resolution{path: path, err: err}
-	}()
-	select {
-	case got := <-resolved:
-		if got.err != nil || got.path != cachePath {
-			t.Fatalf("resolution = %q, %v; want %q", got.path, got.err, cachePath)
-		}
-	case <-ctx.Done():
-		t.Fatal("helper resolution waited for background cache cleanup until the launch deadline")
-	}
-	select {
-	case <-inventoryStarted:
-	case <-time.After(5 * time.Second):
-		cancel()
-		t.Fatal("cache prune did not start its mount inventory")
-	}
-	if !<-deadlineSeen {
-		cancel()
-		t.Fatal("background mount inventory has no time bound")
-	}
-	cancel()
-	select {
-	case <-inventoryFinished:
-		t.Fatal("caller cancellation unexpectedly canceled the owned background sweep")
-	default:
-	}
-	unblockInventory()
-	waitForResolverCachePrune(t, resolver)
-	require.Eventually(t, func() bool {
-		markers, err := filepath.Glob(filepath.Join(home, "cache", remoteHelperCacheDir, remoteHelperCacheActiveDir, "lease-*.json"))
-		return err == nil && len(markers) == 0
-	}, 5*time.Second, 10*time.Millisecond, "canceled launch must release its cache lease before temporary directory cleanup")
 }
 
 func waitForResolverCachePrune(t *testing.T, resolver *AgentctlResolver) {
@@ -908,9 +973,9 @@ func TestAgentctlBinaryCandidatesIncludesRemoteHelpersAndHostFallback(t *testing
 		filepath.Join(exeDir, name),
 		filepath.Join(exeDir, "..", "build", name),
 		filepath.Join(exeDir, "..", "bin", name),
-		filepath.Join(exeDir, "agentctl"),
-		filepath.Join(exeDir, "..", "build", "agentctl"),
-		filepath.Join(exeDir, "..", "bin", "agentctl"),
+		filepath.Join(exeDir, agentctlExecutableName(runtime.GOOS)),
+		filepath.Join(exeDir, "..", "build", agentctlExecutableName(runtime.GOOS)),
+		filepath.Join(exeDir, "..", "bin", agentctlExecutableName(runtime.GOOS)),
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("agentctlBinaryCandidates = %#v, want %#v", got, want)

@@ -24,7 +24,7 @@ Authentication is an **experimental runtime feature toggle** and is disabled in 
 - **Workspaces become per-user by default.** You only see workspaces you own, including their tasks, sessions, repositories, terminals, previews, and live updates. Existing data is assigned to the admin created during setup. A workspace can then be shared with colleagues on purpose: see [Team Access](team-access.md).
 - Secrets are per-user. A **Global** secret is user-global across that user's workspaces; a **Workspace** secret belongs to one of their workspaces. With authentication disabled, Global is install-global. Executor configurations are shared by default and can have a private owner; agent profiles remain shared. They can reference Global secrets only; repositories may bind Global or same-workspace secrets.
 - With Organizations off, admins manage users and instance settings but do **not** see other users' private workspaces. With Organizations on, org admins manage organization-scoped resources and the separate instance operator manages organizations; neither role grants workspace visibility. The experimental multi-org path still has tenant-boundary gaps in user and system administration; see [Limitations](#limitations).
-- Programmatic clients (external MCP, scripts) authenticate with personal access tokens.
+- Programmatic clients (external MCP, scripts) authenticate with personal access tokens. Agents outside Kandev can use a workspace-scoped external agent token on `/api/v1/external` instead.
 
 ## Sharing work with a team
 
@@ -67,6 +67,27 @@ curl -H "Authorization: Bearer kandev_pat_..." https://kandev.example.com/api/v1
 ```
 
 External MCP clients (Claude Code, Cursor connecting to `/mcp`) must be configured with a PAT once authentication is enabled. WebSocket clients that cannot send headers can pass `?token=<PAT>` on the connection URL.
+
+**External agent tokens** are separate from personal access tokens. Create one from the same page by choosing **External agent**, then select one workspace and an access level. The token uses the `kandev_agent_` prefix, expires after 30 days, and works only on `/api/v1/external`. It is rejected by browser, regular HTTP, WebSocket, External MCP, Office, and token-management routes. See [External agent access](external-agent-access.md) for the API, the portable skill, the remote CLI, and the proxy setup.
+
+With authentication enabled, user-facing Office API routes accept the same PAT bearer header. Office applies the authenticated user's workspace permissions; if both a PAT and a valid session cookie are sent, the session cookie takes precedence. With authentication disabled, Office treats a PAT-shaped bearer as if no bearer was sent. Office runtime routes require an agent JWT.
+
+## When credential storage is unavailable
+
+Kandev distinguishes a rejected credential from a verification dependency it cannot read. A missing, malformed, expired, or revoked session or token still returns `401` on a protected route, with `WWW-Authenticate: Bearer`. A database read failure for the credential, account, or organization returns instead:
+
+```http
+HTTP/1.1 503 Service Unavailable
+Content-Type: application/json
+
+{"error":"authentication temporarily unavailable","code":"persistence_unavailable"}
+```
+
+A `503` does not carry `WWW-Authenticate`, does not clear the session cookie, and does not revoke the credential. Keep the browser session and retry the request after storage recovers: the same cookie or PAT authenticates again without another login. The same contract applies to WebSocket upgrades, `?token=<PAT>` query credentials, and port-preview forwarding.
+
+Requests whose session or PAT lookup remains unresolved after credential fallback receive `503` even on a public or deferred path, so an outage is not projected as an anonymous user or rewritten as a `401` downstream. A successfully verified fallback credential still authenticates the request. Credentialless health and readiness probes, and requests without a Kandev session or PAT, keep their existing behavior.
+
+Operators can find failed verification reads in the backend log under the `auth.credential_lookup_failed` event. Its bounded fields identify the credential kind, lookup operation, and error category; raw tokens, cookies, hashes, database URLs, headers, and database error text are never logged.
 
 ## Endpoints that stay public
 

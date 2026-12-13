@@ -21,7 +21,7 @@ import (
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/pkg/pluginsdk"
+	"github.com/kdlbs/kandev/pluginsdk"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
@@ -133,6 +133,9 @@ func TestPluginExecutorLaunch(t *testing.T) {
 	}
 	if instance.RuntimeName != agentruntime.RuntimePluginRemote || instance.AuthToken != "agentctl-token" || instance.Client == nil {
 		t.Fatalf("instance = %#v", instance)
+	}
+	if remote, _ := instance.Metadata[MetadataKeyIsRemote].(bool); !remote {
+		t.Fatalf("launched instance metadata %q = %v, want true so terminals route through agentctl", MetadataKeyIsRemote, instance.Metadata[MetadataKeyIsRemote])
 	}
 	if got := operations.provisionRequest.GetContext().GetOperationId(); got != request.InstanceID {
 		t.Fatalf("operation id = %q, want stable execution id %q", got, request.InstanceID)
@@ -406,5 +409,37 @@ func testPluginExecutorLaunchProvider() models.ExecutorProvider {
 			},
 		},
 		Capabilities: models.ExecutorProviderCapabilities{Terminal: true, Files: true, Git: true, Reattach: true, Retention: "persistent"},
+	}
+}
+
+func TestClonePluginExecutorMetadataMarksRemote(t *testing.T) {
+	for name, source := range map[string]map[string]interface{}{
+		"nil":      nil,
+		"explicit": {MetadataKeyIsRemote: false, "other": "kept"},
+	} {
+		got := clonePluginExecutorMetadata(source)
+		if remote, _ := got[MetadataKeyIsRemote].(bool); !remote {
+			t.Fatalf("%s: %q = %v, want true", name, MetadataKeyIsRemote, got[MetadataKeyIsRemote])
+		}
+	}
+	source := map[string]interface{}{"other": "kept"}
+	got := clonePluginExecutorMetadata(source)
+	if got["other"] != "kept" {
+		t.Fatalf("metadata was not copied: %v", got)
+	}
+	if _, mutated := source[MetadataKeyIsRemote]; mutated {
+		t.Fatal("source metadata was mutated")
+	}
+}
+
+func TestMergePluginExecutorRuntimeMetadataMarksRemote(t *testing.T) {
+	// The persisted executor record is built from this merge, so the flag must
+	// survive into the durable metadata used after a restart.
+	merged, err := mergePluginExecutorRuntimeMetadata(nil, map[string]interface{}{MetadataKeyPluginExecutor: pluginExecutorInventory{}})
+	if err != nil {
+		t.Fatalf("mergePluginExecutorRuntimeMetadata(): %v", err)
+	}
+	if remote, _ := merged[MetadataKeyIsRemote].(bool); !remote {
+		t.Fatalf("merged metadata %q = %v, want true", MetadataKeyIsRemote, merged[MetadataKeyIsRemote])
 	}
 }

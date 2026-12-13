@@ -41,6 +41,7 @@ type Services struct {
 	Scheduler    *scheduler.SchedulerService
 	TreeControls *officeservice.Service
 	Workspaces   *officeservice.Service
+	TaskWriter   taskWriter
 	Documents    *taskservice.DocumentService
 	Reconciler   *infra.Reconciler
 	Repo         *sqlite.Repository

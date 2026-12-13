@@ -28,7 +28,9 @@ export function reconcileSidebarPage(
   readId: string,
 ) {
   const read = state.taskOverview.reads[readId];
-  const incoming = page.entries.flatMap((entry) => (entry.task ? [toKanbanTask(entry.task)] : []));
+  const incoming = page.entries.flatMap((entry) =>
+    entry.task ? [toKanbanTask(entry.task, { defaultProjection: "full" })] : [],
+  );
   const reconciled = reconcileTaskOverviewRead(state.taskOverview, incoming, readId);
   if (!reconciled || !read) return null;
   const workspaceId = state.workspaces.activeId;

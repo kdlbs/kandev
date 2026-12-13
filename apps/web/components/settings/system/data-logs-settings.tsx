@@ -19,54 +19,29 @@ import { useRouter } from "@/lib/routing/client-router";
 import { settingsTargetFromHash } from "@/lib/settings-discovery/target";
 import { SYSTEM_SETTINGS_TARGETS } from "@/lib/settings-discovery/catalog/system";
 import { ToolPayloadRetentionCard } from "./tool-payload-retention-card";
-import { BACKUP_SQL_COMMAND, SystemRouteShell } from "./system-route-shell";
+import { ArchivedDataRetentionCard } from "./archived-data-retention-card";
+import { SystemRouteShell } from "./system-route-shell";
 
 const DATA_LOGS_TARGET_TO_TAB = {
   [SYSTEM_SETTINGS_TARGETS.database]: "database",
   [SYSTEM_SETTINGS_TARGETS.toolPayloadRetention]: "database",
+  [SYSTEM_SETTINGS_TARGETS.archivedDataRetention]: "database",
   [SYSTEM_SETTINGS_TARGETS.backups]: "database",
   [SYSTEM_SETTINGS_TARGETS.logs]: "logs",
 } as const;
 
 function DatabasePanel() {
-  const { t } = useTranslation();
   const stats = useDatabaseStats();
-  const backupDirectory = stats.database?.backup_directory;
+  const backupDirectory = stats.database?.backup_directory || undefined;
   return (
     <div className="space-y-8">
-      <SettingsGroup
-        title={t("system:navDatabase")}
-        description={t("system:databasePageDescription")}
-        discoveryTargetId={SYSTEM_SETTINGS_TARGETS.database}
-        contentClassName="divide-y-0"
-      >
-        <DatabaseStatsCard stats={stats} />
-      </SettingsGroup>
+      <DatabaseStatsCard stats={stats} />
       <Separator />
-      <SettingsGroup
-        title={t("system:toolPayload.title")}
-        description={t("system:toolPayload.description")}
-        discoveryTargetId={SYSTEM_SETTINGS_TARGETS.toolPayloadRetention}
-        contentClassName="divide-y-0"
-      >
-        <ToolPayloadRetentionCard />
-      </SettingsGroup>
+      <ToolPayloadRetentionCard />
       <Separator />
-      <SettingsGroup
-        title={t("system:navBackups")}
-        description={
-          backupDirectory
-            ? t("system:backupsPageDescription", {
-                command: BACKUP_SQL_COMMAND,
-                path: backupDirectory,
-              })
-            : undefined
-        }
-        discoveryTargetId={SYSTEM_SETTINGS_TARGETS.backups}
-        contentClassName="divide-y-0"
-      >
-        <BackupsTable />
-      </SettingsGroup>
+      <ArchivedDataRetentionCard />
+      <Separator />
+      <BackupsTable backupDirectory={backupDirectory} />
     </div>
   );
 }

@@ -45,6 +45,7 @@ vi.mock("./plan-drag-handle", () => ({ PlanDragHandle: () => null }));
 vi.mock("./plan-slash-menu", () => ({ PlanSlashMenu: () => null }));
 
 import { TipTapPlanEditor } from "./tiptap-plan-editor";
+import { PlanReadOnlyMarkdown } from "./tiptap-plan-readonly";
 
 const EDITOR_SELECTOR = ".ProseMirror";
 const TABLE_MARKDOWN = ["| Left | Right |", "| --- | --- |", "| One | Two |"].join("\n");
@@ -367,3 +368,102 @@ it("toggles read-only without replacing the editor or publishing content", async
   expect(onChange).not.toHaveBeenCalled();
   expect(getMarkdown(editor)).toContain("Left");
 });
+
+describe("Plan editor extension ownership", () => {
+  it.each(["editable", "revision"])("registers each mark once in the %s renderer", async (mode) => {
+    const view = render(
+      mode === "editable" ? (
+        <TipTapPlanEditor taskId="task-1" value="Plan content" onChange={() => undefined} />
+      ) : (
+        <PlanReadOnlyMarkdown content="Plan content" />
+      ),
+    );
+    let editor: Editor | undefined;
+    await waitFor(() => {
+      editor = (
+        view.container.querySelector(EDITOR_SELECTOR) as (HTMLElement & { editor?: Editor }) | null
+      )?.editor;
+      expect(editor).toBeDefined();
+    });
+
+    expect(
+      editor!.extensionManager.extensions
+        .filter((extension) => ["link", "underline"].includes(extension.name))
+        .map((extension) => extension.name)
+        .sort(),
+    ).toEqual(["link", "underline"]);
+  });
+
+  it("round-trips linked and underlined plan text", async () => {
+    const editor = await renderReadyEditor(() => undefined);
+    const content = "[Reference](https://example.com/plan) and <u>underlined text</u>";
+    act(() => editor.commands.setContent(content));
+    const markdown = getMarkdown(editor);
+    expect(markdown).toContain("[Reference](https://example.com/plan)");
+    expect(markdown).toContain("<u>underlined text</u>");
+    act(() => editor.commands.setContent(markdown));
+    expect(editor.view.dom.querySelector("a")?.getAttribute("href")).toBe(
+      "https://example.com/plan",
+    );
+    expect(editor.view.dom.querySelector("u")?.textContent).toBe("underlined text");
+  });
+
+  it("keeps link clicks inside the editable plan", async () => {
+    const editor = await renderReadyEditor(() => undefined);
+    act(() => editor.commands.setContent("[Plan reference](https://example.com/plan)"));
+    const anchor = editor.view.dom.querySelector("a");
+    expect(anchor).not.toBeNull();
+    const event = new MouseEvent("click", { button: 0 });
+    Object.defineProperty(event, "target", { value: anchor });
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    try {
+      act(() => {
+        editor.view.someProp("handleClick", (handler) => handler(editor.view, 2, event));
+      });
+      expect(open).not.toHaveBeenCalled();
+    } finally {
+      open.mockRestore();
+    }
+  });
+});
+
+// @covers AC-UI-MERMAID-RENDERING-003.1, AC-UI-MERMAID-RENDERING-003.3
+it.each(["editable", "read-only"])(
+  "captures pinch over the diagram in the %s plan",
+  async (mode) => {
+    const content = ["```mermaid", "graph LR", "A-->B", "```"].join("\n");
+    const mermaid = (await import("mermaid")).default;
+    const renderer = vi
+      .spyOn(mermaid, "render")
+      .mockResolvedValue({ svg: "<svg></svg>", diagramType: "flowchart" });
+    try {
+      const view = render(
+        mode === "editable" ? (
+          <TipTapPlanEditor taskId="task-1" value={content} onChange={() => undefined} />
+        ) : (
+          <PlanReadOnlyMarkdown content={content} />
+        ),
+      );
+      await waitFor(() =>
+        expect(view.container.querySelector(".mermaid-container svg")).toBeTruthy(),
+      );
+      const grip = view.container.querySelector<HTMLElement>(".mermaid-frame-grip")!;
+      const viewport = document.getElementById(grip.getAttribute("aria-controls")!)!;
+      grip.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+      expect(viewport.style.getPropertyValue("--mermaid-frame-height")).toMatch(/px$/);
+      grip.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      expect(viewport.style.getPropertyValue("--mermaid-frame-height")).toBe("");
+      const pinch = new WheelEvent("wheel", { deltaY: 1000, bubbles: true, cancelable: true });
+      Object.defineProperty(pinch, "ctrlKey", { value: true });
+      view.container.querySelector(".mermaid-container svg")!.dispatchEvent(pinch);
+      expect(pinch.defaultPrevented).toBe(true);
+      expect(view.container.querySelector(".mermaid-zoom-label")?.textContent).toBe("10%");
+      view.container.querySelector<HTMLButtonElement>(".mermaid-toolbar [title]")!.click();
+      const outside = new WheelEvent("wheel", { bubbles: true, cancelable: true, ctrlKey: true });
+      Object.defineProperty(outside, "ctrlKey", { value: true });
+      expect(view.container.querySelector(".mermaid-code-view")!.dispatchEvent(outside)).toBe(true);
+    } finally {
+      renderer.mockRestore();
+    }
+  },
+);

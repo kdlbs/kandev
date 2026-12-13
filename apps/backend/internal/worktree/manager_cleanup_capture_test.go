@@ -131,11 +131,6 @@ func TestCaptureCleanupHeadOIDs_WaitsForWorktreeRemoval(t *testing.T) {
 	wantOID := strings.TrimSpace(runGit(t, worktreePath, "rev-parse", "HEAD"))
 
 	mgr := newCaptureTestManager(t)
-	releasePath, err := acquireWorktreeTargetPath(context.Background(), worktreePath)
-	if err != nil {
-		t.Fatalf("acquire cleanup path lock: %v", err)
-	}
-	defer releasePath()
 	repoLock := mgr.getRepoLock(repoPath)
 	repoLock.Lock()
 	repoLockHeld := true
@@ -163,12 +158,19 @@ func TestCaptureCleanupHeadOIDs_WaitsForWorktreeRemoval(t *testing.T) {
 		result <- captureResult{identities: identities, err: captureErr}
 	}()
 
-	awaitTargetPathLockReference(t, worktreePath, 2, returned)
+	awaitCleanupRepositoryLockReference(t, mgr, repoPath, returned)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	releasePath, err := acquireWorktreeTargetPath(ctx, worktreePath)
+	if err != nil {
+		t.Fatalf("cleanup capture must wait for the repository before locking the path: %v", err)
+	}
+	defer releasePath()
 	runGit(t, repoPath, "worktree", "remove", "--force", worktreePath)
+	releasePath()
 	repoLock.Unlock()
 	mgr.releaseRepoLock(repoPath)
 	repoLockHeld = false
-	releasePath()
 
 	captured := <-result
 	if captured.err != nil {
@@ -179,38 +181,24 @@ func TestCaptureCleanupHeadOIDs_WaitsForWorktreeRemoval(t *testing.T) {
 	}
 }
 
-func awaitTargetPathLockReference(
-	t *testing.T,
-	path string,
-	wantRefs int,
-	returned <-chan struct{},
-) {
+func awaitCleanupRepositoryLockReference(t *testing.T, mgr *Manager, repoPath string, returned <-chan struct{}) {
 	t.Helper()
-
-	key, err := normalizedWorktreeTargetPath(path)
-	if err != nil {
-		t.Fatalf("normalize target path: %v", err)
-	}
 	ticker := time.NewTicker(time.Millisecond)
 	defer ticker.Stop()
 	timeout := time.NewTimer(5 * time.Second)
 	defer timeout.Stop()
 	for {
-		worktreeTargetPathLocks.mu.Lock()
-		entry := worktreeTargetPathLocks.entries[key]
-		refs := 0
-		if entry != nil {
-			refs = entry.refs
-		}
-		worktreeTargetPathLocks.mu.Unlock()
-		if refs >= wantRefs {
+		mgr.repoLockMu.Lock()
+		refs := mgr.repoLocks[repoPath].refCount
+		mgr.repoLockMu.Unlock()
+		if refs >= 2 {
 			return
 		}
 		select {
 		case <-returned:
-			t.Fatal("CaptureCleanupHeadOIDs() returned before acquiring the cleanup path lock")
+			t.Fatal("cleanup capture returned before acquiring the repository lock")
 		case <-timeout.C:
-			t.Fatalf("capture did not reference target path lock; refs = %d, want at least %d", refs, wantRefs)
+			t.Fatalf("cleanup capture did not wait for the repository lock, references = %d", refs)
 		case <-ticker.C:
 		}
 	}

@@ -12,7 +12,7 @@ import (
 
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/plugins/pkgtar/pkgtartest"
-	"github.com/kandev/kandev/pkg/pluginsdk"
+	"github.com/kdlbs/kandev/pluginsdk"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
@@ -57,7 +57,7 @@ func TestInspectRepositoryProviderUsesOwnedDeclaredActionAndVerifiedWorkspace(t 
 
 func TestInspectRepositoryProviderAcceptsDirectDescriptorCompatibilityResponse(t *testing.T) {
 	request := RepositoryProviderInspectionRequest{Provider: "bitbucket", URL: "https://bitbucket.example.test/acme/widgets"}
-	inspection, err := parseRepositoryProviderInspection(&pluginsdk.PluginActionResponse{Body: directInspectionResponse()}, request)
+	inspection, err := parseRepositoryProviderInspection(&pluginsdk.PluginActionResponse{Body: directInspectionResponse()}, request, false)
 	if err != nil {
 		t.Fatalf("parse direct inspection: %v", err)
 	}
@@ -80,12 +80,12 @@ func TestInspectRepositoryProviderRejectsInvalidContractResponses(t *testing.T) 
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			_, err := parseRepositoryProviderInspection(&pluginsdk.PluginActionResponse{Body: test.body}, request)
+			_, err := parseRepositoryProviderInspection(&pluginsdk.PluginActionResponse{Body: test.body}, request, false)
 			assertRepositoryProviderError(t, err, RepositoryProviderErrorInvalid)
 		})
 	}
 
-	_, err := parseRepositoryProviderInspection(&pluginsdk.PluginActionResponse{Body: []byte(`{"matched":false}`)}, request)
+	_, err := parseRepositoryProviderInspection(&pluginsdk.PluginActionResponse{Body: []byte(`{"matched":false}`)}, request, false)
 	assertRepositoryProviderError(t, err, RepositoryProviderErrorNotFound)
 }
 
@@ -117,7 +117,7 @@ func TestInspectRepositoryProviderRejectsMissingOwnerAndWrongActionScope(t *test
 func TestInspectRepositoryProviderBoundsResponseAndTimeout(t *testing.T) {
 	request := RepositoryProviderInspectionRequest{Provider: "bitbucket", URL: "https://bitbucket.example.test/acme/widgets"}
 	tooLarge := bytes.Repeat([]byte("x"), maxRepositoryInspectResponseSize+1)
-	_, err := parseRepositoryProviderInspection(&pluginsdk.PluginActionResponse{Body: tooLarge}, request)
+	_, err := parseRepositoryProviderInspection(&pluginsdk.PluginActionResponse{Body: tooLarge}, request, false)
 	assertRepositoryProviderError(t, err, RepositoryProviderErrorInvalid)
 
 	svc, _, _ := newTestService(t)
@@ -139,7 +139,7 @@ func TestInspectRepositoryProviderRejectsPinMismatch(t *testing.T) {
 		Provider: "bitbucket", URL: "https://bitbucket.example.test/acme/widgets",
 		ProviderScope: "workspace-b", ProviderRepositoryID: "repo-other",
 	}
-	_, err := parseRepositoryProviderInspection(&pluginsdk.PluginActionResponse{Body: validInspectionResponse()}, request)
+	_, err := parseRepositoryProviderInspection(&pluginsdk.PluginActionResponse{Body: validInspectionResponse()}, request, false)
 	assertRepositoryProviderError(t, err, RepositoryProviderErrorInvalid)
 }
 
@@ -292,4 +292,46 @@ runtime:
 		t.Fatalf("WritePackage: %v", err)
 	}
 	return &buffer
+}
+
+func TestInspectRepositoryProviderLogsRejectedRequests(t *testing.T) {
+	svc, _, _ := newTestService(t)
+	core, observed := observer.New(zapcore.InfoLevel)
+	log, err := logger.NewFromZap(zap.New(core))
+	if err != nil {
+		t.Fatalf("create observed logger: %v", err)
+	}
+	svc.log = log
+
+	t.Run("invalid request", func(t *testing.T) {
+		before := observed.Len()
+		_, err := svc.inspectRepositoryProvider(t.Context(), "workspace-1", RepositoryProviderInspectionRequest{
+			Provider: "bitbucket",
+		}, nil)
+		assertRepositoryProviderError(t, err, RepositoryProviderErrorInvalid)
+		entries := observed.All()
+		if len(entries) != before+1 {
+			t.Fatalf("log entries = %d, want one", len(entries)-before)
+		}
+		fields := entries[before].ContextMap()
+		if fmt.Sprint(fields["failure_category"]) != "invalid" ||
+			fmt.Sprint(fields["response_shape"]) != repositoryProviderInspectionNotSent {
+			t.Fatalf("fields = %v", fields)
+		}
+	})
+
+	t.Run("missing owner", func(t *testing.T) {
+		before := observed.Len()
+		_, err := svc.inspectRepositoryProvider(t.Context(), "workspace-1", RepositoryProviderInspectionRequest{
+			Provider: "bitbucket", URL: discoveryTestURL,
+		}, nil)
+		assertRepositoryProviderError(t, err, RepositoryProviderErrorUnavailable)
+		entries := observed.All()
+		if len(entries) != before+1 {
+			t.Fatalf("log entries = %d, want one", len(entries)-before)
+		}
+		if got := fmt.Sprint(entries[before].ContextMap()["failure_category"]); got != "unavailable" {
+			t.Fatalf("failure category = %q, want unavailable", got)
+		}
+	})
 }

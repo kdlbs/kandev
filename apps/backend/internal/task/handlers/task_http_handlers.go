@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	"io"
 	"net/http"
 	"strconv"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/common/constants"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/orchestrator"
@@ -41,6 +43,8 @@ type httpWorkspaceSourcesRequest struct {
 }
 
 const taskDeleteConfirmationHeader = "X-Kandev-Task-Delete-Confirmation"
+
+const archiveResponseWriteGrace = 5 * time.Second
 
 type workspaceSourceJSON struct {
 	Kind           string `json:"kind"`
@@ -176,13 +180,17 @@ func (h *TaskHandlers) writeWorkspaceSourceError(c *gin.Context, err error) {
 	status := workspaceSourceHTTPStatus(err)
 	if status == http.StatusInternalServerError {
 		h.logger.Error("attach workspace sources failed", zap.Error(err))
-		c.JSON(status, gin.H{"error": "request failed"})
+		c.JSON(status, gin.H{"error": requestFailedMessage})
 		return
 	}
 	c.JSON(status, gin.H{"error": err.Error()})
 }
 
 func (h *TaskHandlers) httpListTasks(c *gin.Context) {
+	summary, ok := parseTaskListView(c)
+	if !ok {
+		return
+	}
 	tasks, err := h.service.ListTasks(c.Request.Context(), c.Param("id"))
 	if err != nil {
 		handleNotFound(c, h.logger, err, "tasks not found")
@@ -196,6 +204,9 @@ func (h *TaskHandlers) httpListTasks(c *gin.Context) {
 		handleNotFound(c, h.logger, err, "tasks not found")
 		return
 	}
+	if summary {
+		taskDTOs = dto.ProjectTaskListSummaries(taskDTOs)
+	}
 	c.JSON(http.StatusOK, dto.ListTasksResponse{
 		Tasks: taskDTOs,
 		Total: len(tasks),
@@ -203,6 +214,10 @@ func (h *TaskHandlers) httpListTasks(c *gin.Context) {
 }
 
 func (h *TaskHandlers) httpListTasksByWorkspace(c *gin.Context) {
+	summary, ok := parseTaskListView(c)
+	if !ok {
+		return
+	}
 	page := 1
 	pageSize := 50
 
@@ -226,8 +241,17 @@ func (h *TaskHandlers) httpListTasksByWorkspace(c *gin.Context) {
 	includeEphemeral := c.Query("include_ephemeral") == queryValueTrue
 	onlyEphemeral := c.Query("only_ephemeral") == queryValueTrue
 	excludeConfig := c.Query("exclude_config") == queryValueTrue
+	commandPanelVisible := c.Query("command_panel_visible") == queryValueTrue
+	if commandPanelVisible && (workflowID == "" || query != "") {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "command panel listing requires a workflow and empty query"})
+		return
+	}
 
-	tasks, total, err := h.service.ListTasksByWorkspaceWithArchiveMode(
+	listTasks := h.service.ListTasksByWorkspaceWithArchiveMode
+	if commandPanelVisible {
+		listTasks = h.service.ListTasksByWorkspaceForCommandPanel
+	}
+	tasks, total, err := listTasks(
 		c.Request.Context(), c.Param("id"), workflowID, repositoryID, query, page, pageSize, sort, includeArchived, includeEphemeral, onlyEphemeral, excludeConfig, onlyArchived,
 	)
 	if err != nil {
@@ -242,6 +266,9 @@ func (h *TaskHandlers) httpListTasksByWorkspace(c *gin.Context) {
 		}
 		handleNotFound(c, h.logger, err, "tasks not found")
 		return
+	}
+	if summary {
+		taskDTOs = dto.ProjectTaskListSummaries(taskDTOs)
 	}
 
 	c.JSON(http.StatusOK, dto.ListTasksResponse{
@@ -272,14 +299,26 @@ func buildTaskDTOsWithSessionInfo(
 	for i, t := range tasks {
 		taskIDs[i] = t.ID
 	}
+	// The summary revision fences repairs, so the bounded summaries are read
+	// first and the session-summary projection is captured once, after that
+	// revision. The single batch then backs both DTO construction and lazy
+	// repair, matching the boot payload builder's ordering.
+	statusSummaries, summaryErr := svc.GetTaskStatusSummaries(ctx, taskIDs)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return nil, ctxErr
+	}
+	if summaryErr != nil {
+		log.Warn("failed to load task status summaries, using coarse task fields", zap.Error(summaryErr))
+		statusSummaries = map[string]*statussummary.TaskStatusSummary{}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	sessionObservationsByTask, err := svc.BatchGetTaskSessionSummaryObservations(ctx, taskIDs)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, ctxErr
 	}
 	if err != nil {
-		return nil, err
-	}
-	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	sessionsByTask := taskSessionModelsFromSummaryObservations(sessionObservationsByTask)
@@ -292,21 +331,13 @@ func buildTaskDTOsWithSessionInfo(
 		log.Warn("failed to load pending actions for task list, using empty map", zap.Error(pendingErr))
 		pendingActionsBySession = map[string]models.TaskPendingAction{}
 	}
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	statusSummaries, summaryErr := svc.GetTaskStatusSummaries(ctx, taskIDs)
-	if ctxErr := ctx.Err(); ctxErr != nil {
-		return nil, ctxErr
-	}
-	if summaryErr != nil {
-		log.Warn("failed to load task status summaries, using coarse task fields", zap.Error(summaryErr))
-		statusSummaries = map[string]*statussummary.TaskStatusSummary{}
-	}
-	if summaryErr == nil {
+	// The empty pending-action fallback is display-only: repairing from it would
+	// persist a cleared pending action (or rebuild a missing summary without
+	// one), so a pending-action read failure skips repair like the boot builder.
+	if summaryErr == nil && pendingErr == nil {
 		var reconcileErr error
 		statusSummaries, reconcileErr = reconcileTaskStatusSummariesAfterRevision(
-			ctx, svc, log, tasks, taskIDs, statusSummaries,
+			ctx, svc, log, tasks, statusSummaries, sessionsByTask, pendingActionsBySession,
 		)
 		if reconcileErr != nil {
 			return nil, reconcileErr
@@ -411,32 +442,19 @@ func reconcileTaskStatusSummariesAfterRevision(
 	svc *service.Service,
 	log *logger.Logger,
 	tasks []*models.Task,
-	taskIDs []string,
 	statusSummaries map[string]*statussummary.TaskStatusSummary,
+	sessionsByTask map[string][]*models.TaskSession,
+	pendingBySession map[string]models.TaskPendingAction,
 ) (map[string]*statussummary.TaskStatusSummary, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	// The summary revision fences repairs, so observations used for a repair
-	// must be captured after that revision.
-	sessionObservations, err := svc.BatchGetTaskSessionSummaryObservations(ctx, taskIDs)
-	if ctxErr := ctx.Err(); ctxErr != nil {
-		return nil, ctxErr
-	}
-	if err != nil {
-		log.Warn("failed to refresh task sessions for status summary reconciliation", zap.Error(err))
-		return statusSummaries, nil
-	}
-	sessions := taskSessionModelsFromSummaryObservations(sessionObservations)
-	pendingActions, err := pendingActionsForInputCapableSessions(ctx, svc, sessions)
-	if ctxErr := ctx.Err(); ctxErr != nil {
-		return nil, ctxErr
-	}
-	if err != nil {
-		log.Warn("failed to refresh pending actions for status summary reconciliation", zap.Error(err))
-		return statusSummaries, nil
-	}
-	reconciled, err := svc.ReconcileTaskStatusSummaries(ctx, tasks, sessions, pendingActions, statusSummaries)
+	// The observation batch was captured after the summary revision read (see
+	// the ordering in buildTaskDTOsWithSessionInfo), so the fence that requires
+	// repair observations to postdate the revision holds without a second
+	// projection read. A revision that advances after the fence is still
+	// protected by the revision-gated summary write.
+	reconciled, err := svc.ReconcileTaskStatusSummaries(ctx, tasks, sessionsByTask, pendingBySession, statusSummaries)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, ctxErr
 	}
@@ -621,6 +639,7 @@ func (h *TaskHandlers) taskSessionDTOWithPendingActions(
 		}
 	}
 	dto.EnrichCancellationPending(&result, h.cancellationPending)
+	dto.EnrichRuntimeStorageHealth(&result, h.runtimeStorageHealth)
 	dto.EnrichParkedProjection(&result, h.parkedProjection)
 	if session != nil && session.TaskEnvironmentID != "" {
 		operation, runnerLive, recoveryErr := h.service.WorkspaceRecoveryProjection(ctx, session.TaskEnvironmentID)
@@ -747,6 +766,17 @@ func (h *TaskHandlers) httpGetTaskSession(c *gin.Context) {
 		return
 	}
 	sessionDTO := h.taskSessionDTOForFullRead(c.Request.Context(), session)
+	if reader, ok := h.repo.(interface {
+		ListTaskSessionNotices(context.Context, string) ([]models.SessionNotice, error)
+	}); ok {
+		notices, err := reader.ListTaskSessionNotices(c.Request.Context(), session.ID)
+		if err != nil {
+			h.logger.Error("get task session notices failed", zap.String("session_id", session.ID), zap.Error(err))
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get session notices"})
+			return
+		}
+		sessionDTO.SessionNotices = notices
+	}
 	dto.EnrichForegroundActivity(&sessionDTO, h.foregroundActivity)
 	writeConditionalTaskSessionResponse(c, dto.GetTaskSessionResponse{
 		Session: sessionDTO,
@@ -808,6 +838,37 @@ func (h *TaskHandlers) httpDismissLastAgentError(c *gin.Context) {
 	c.JSON(http.StatusOK, dto.GetTaskSessionResponse{
 		Session: sessionDTO,
 	})
+}
+
+type dismissTaskTurnErrorRequest struct {
+	Stamp string `json:"stamp"`
+}
+
+// httpDismissTaskTurnError acknowledges exactly the observed task turn-error
+// attention. Inline Chat and task-menu dismissal share this operation.
+func (h *TaskHandlers) httpDismissTaskTurnError(c *gin.Context) {
+	var req dismissTaskTurnErrorRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON: " + err.Error()})
+		return
+	}
+	if strings.TrimSpace(req.Stamp) == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "stamp is required"})
+		return
+	}
+	err := h.service.DismissTaskTurnError(c.Request.Context(), c.Param("id"), req.Stamp)
+	switch {
+	case err == nil:
+		c.JSON(http.StatusOK, gin.H{"dismissed": true})
+	case errors.Is(err, service.ErrTurnErrorStale):
+		c.JSON(http.StatusConflict, gin.H{"error": "turn error stamp is stale"})
+	case errors.Is(err, service.ErrTurnErrorNotFound):
+		c.JSON(http.StatusNotFound, gin.H{"error": "turn error not found"})
+	case errors.Is(err, service.ErrTurnErrorStampRequired):
+		c.JSON(http.StatusBadRequest, gin.H{"error": "stamp is required"})
+	default:
+		handleNotFound(c, h.logger, err, "task not found")
+	}
 }
 
 type markSessionReadRequest struct {
@@ -955,13 +1016,23 @@ func (h *TaskHandlers) httpBulkMoveTasks(c *gin.Context) {
 		c.Request.Context(),
 		body.SourceWorkflowID, body.SourceStepID,
 		body.TargetWorkflowID, body.TargetStepID,
+		wfmodels.StepTransitionActorHuman,
 	)
 	if err != nil {
+		if handleBulkMoveError(c, err) {
+			return
+		}
+		var approvals *service.ApprovalsPendingMoveError
+		if errors.As(err, &approvals) || errors.Is(err, service.ErrWorkflowChangeConflict) ||
+			errors.Is(err, workflowmove.ErrDestinationExecutorUnavailable) {
+			handleSelectedMoveError(c, h.logger, err)
+			return
+		}
 		h.logger.Error("failed to bulk move tasks", zap.Error(err))
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to bulk move tasks"})
 		return
 	}
-	c.JSON(http.StatusOK, dto.BulkMoveTasksResponse{MovedCount: result.MovedCount})
+	c.JSON(http.StatusOK, dto.BulkMoveTasksResponse{MovedCount: result.MovedCount, MovedTaskIDs: result.MovedTaskIDs})
 }
 
 func (h *TaskHandlers) httpBulkMoveSelectedTasks(c *gin.Context, body httpBulkMoveTasksRequest) {
@@ -970,12 +1041,16 @@ func (h *TaskHandlers) httpBulkMoveSelectedTasks(c *gin.Context, body httpBulkMo
 		body.TaskIDs,
 		body.TargetWorkflowID,
 		body.TargetStepID,
+		wfmodels.StepTransitionActorHuman,
 	)
 	if err != nil {
+		if handleBulkMoveError(c, err) {
+			return
+		}
 		handleSelectedMoveError(c, h.logger, err)
 		return
 	}
-	c.JSON(http.StatusOK, dto.BulkMoveTasksResponse{MovedCount: result.MovedCount})
+	c.JSON(http.StatusOK, dto.BulkMoveTasksResponse{MovedCount: result.MovedCount, MovedTaskIDs: result.MovedTaskIDs})
 }
 
 type httpTaskRepositoryInput struct {
@@ -1013,23 +1088,26 @@ type httpTaskRepositoryInput struct {
 }
 
 type httpCreateTaskRequest struct {
-	WorkspaceID            string                    `json:"workspace_id"`
-	WorkflowID             string                    `json:"workflow_id"`
-	WorkflowStepID         string                    `json:"workflow_step_id"`
-	WorkflowAgentOverrides map[string]string         `json:"workflow_agent_overrides,omitempty"`
-	Title                  string                    `json:"title"`
-	Description            string                    `json:"description,omitempty"`
-	AutoTitle              bool                      `json:"auto_title,omitempty"`
-	Autopilot              bool                      `json:"autopilot,omitempty"`
-	Priority               string                    `json:"priority,omitempty"`
-	State                  *v1.TaskState             `json:"state,omitempty"`
-	Repositories           []httpTaskRepositoryInput `json:"repositories,omitempty"`
-	Position               int                       `json:"position,omitempty"`
-	Metadata               map[string]interface{}    `json:"metadata,omitempty"`
-	MCPServerIDs           []string                  `json:"mcp_server_ids,omitempty"`
-	StartAgent             bool                      `json:"start_agent,omitempty"`
-	PrepareSession         bool                      `json:"prepare_session,omitempty"`
-	AgentProfileID         string                    `json:"agent_profile_id,omitempty"`
+	WorkspaceID            string                                `json:"workspace_id"`
+	WorkflowID             string                                `json:"workflow_id"`
+	WorkflowStepID         string                                `json:"workflow_step_id"`
+	WorkflowAgentOverrides map[string]string                     `json:"workflow_agent_overrides,omitempty"`
+	Title                  string                                `json:"title"`
+	Description            string                                `json:"description,omitempty"`
+	AutoTitle              bool                                  `json:"auto_title,omitempty"`
+	Autopilot              bool                                  `json:"autopilot,omitempty"`
+	Priority               string                                `json:"priority,omitempty"`
+	ExecutionGrade         string                                `json:"execution_grade,omitempty"`
+	State                  *v1.TaskState                         `json:"state,omitempty"`
+	Repositories           []httpTaskRepositoryInput             `json:"repositories,omitempty"`
+	RepositoryIDs          []string                              `json:"repository_ids,omitempty"`
+	Position               int                                   `json:"position,omitempty"`
+	Metadata               map[string]interface{}                `json:"metadata,omitempty"`
+	MCPServerIDs           []string                              `json:"mcp_server_ids,omitempty"`
+	StartAgent             bool                                  `json:"start_agent,omitempty"`
+	PrepareSession         bool                                  `json:"prepare_session,omitempty"`
+	AgentProfileID         string                                `json:"agent_profile_id,omitempty"`
+	BuiltinMCPPreferences  *mcpconfig.BuiltinCreationPreferences `json:"builtin_mcp_preferences,omitempty"`
 	// AssigneeAgentProfileID names an Office agent instance to seat as the
 	// task's runner at create time. Optional, and always workspace-scoped;
 	// see service.ValidateAssigneeAgentProfile for eligibility rules.
@@ -1041,11 +1119,19 @@ type httpCreateTaskRequest struct {
 	ParentID               string                 `json:"parent_id,omitempty"`
 	WorkspacePath          string                 `json:"workspace_path,omitempty"`
 	BlockedBy              []string               `json:"blocked_by,omitempty"`
+	RelatedTaskIDs         []string               `json:"related_task_ids,omitempty"`
 	InitialWorkspaceLayout string                 `json:"initial_workspace_layout,omitempty"`
 	// StartWhenUnblocked records the agent start as an intent consumed by
 	// dependency resolution. nil derives it from StartAgent when BlockedBy is set.
 	StartWhenUnblocked *bool  `json:"start_when_unblocked,omitempty"`
 	ProjectID          string `json:"project_id,omitempty"`
+	// OfficeDestination marks the workspace's canonical Office workflow when
+	// no project_id is supplied. Internal-only.
+	OfficeDestination bool `json:"-"`
+	// RequireProjectWorkspaceValidation opts a trusted surface into the guarded
+	// project membership check for create-time and insert-time races. The
+	// external agent route sets it; the browser route keeps its existing path.
+	RequireProjectWorkspaceValidation bool `json:"-"`
 	// ExternalID is a caller-supplied identity used for create-idempotency
 	// (docs/specs/tasks/requirements/external-id-idempotency.md).
 	ExternalID string   `json:"external_id,omitempty"`
@@ -1160,36 +1246,79 @@ func validateAttachments(items []v1.MessageAttachment) error {
 func (h *TaskHandlers) httpCreateTask(c *gin.Context) {
 	var body httpCreateTaskRequest
 	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid payload"})
+		writeCreateRejection(c, http.StatusBadRequest, "invalid payload")
 		return
+	}
+	// Resolve an existing identity before validating request-specific fields so
+	// retries keep returning their original task when the payload has drifted.
+	if body.ExternalID != "" {
+		existing, found, err := h.service.FindTaskByExternalIDForCreate(c.Request.Context(), body.WorkspaceID, body.ExternalID)
+		if err != nil {
+			handleTaskCreateFailure(c, h.logger, err)
+			return
+		}
+		if found {
+			outcome := service.CreateTaskOutcomeFoundUnsettled
+			if existing.ExternalIDSettledAt != nil {
+				outcome = service.CreateTaskOutcomeFoundSettled
+			}
+			c.JSON(http.StatusOK, foundCreateTaskResponse(service.CreateTaskResult{Task: existing, Outcome: outcome}))
+			return
+		}
+	}
+	response, ok := h.executeTaskCreate(c, body)
+	if !ok {
+		return
+	}
+	c.JSON(http.StatusOK, response)
+}
+
+// prepareCreateTaskInput validates and normalizes the caller-supplied create
+// fields before the shared create sequence runs. It writes the surface error
+// response and reports false on rejection.
+func (h *TaskHandlers) prepareCreateTaskInput(
+	c *gin.Context, body httpCreateTaskRequest,
+) (httpCreateTaskRequest, string, []dto.TaskRepositoryInput, bool) {
+	if body.Repositories != nil && body.RepositoryIDs != nil {
+		writeCreateRejection(c, http.StatusBadRequest, "repositories and repository_ids cannot both be provided")
+		return body, "", nil, false
+	}
+	if body.RepositoryIDs != nil {
+		body.Repositories = make([]httpTaskRepositoryInput, len(body.RepositoryIDs))
+		for index, repositoryID := range body.RepositoryIDs {
+			body.Repositories[index].RepositoryID = repositoryID
+		}
 	}
 	labels, err := encodeTaskLabels(body.Labels)
 	if err != nil {
 		h.logger.Error("failed to encode task labels", zap.Error(err))
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to encode task labels"})
-		return
+		return body, "", nil, false
 	}
 	if err := validateAttachments(body.Attachments); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
+		writeCreateRejection(c, http.StatusBadRequest, err.Error())
+		return body, "", nil, false
 	}
 	if body.WorkspaceID == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "workspace_id is required"})
-		return
+		writeCreateRejection(c, http.StatusBadRequest, "workspace_id is required")
+		return body, "", nil, false
 	}
 	if (body.StartAgent || body.PrepareSession) && body.AgentProfileID == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "agent_profile_id is required to start agent"})
-		return
+		writeCreateRejection(c, http.StatusBadRequest, "agent_profile_id is required to start agent")
+		return body, "", nil, false
 	}
 	repos, ok := convertCreateTaskRepositories(c, body.Repositories)
 	if !ok {
-		return
+		return body, "", nil, false
 	}
+	body, ok = normalizeCreateMetadata(c, body)
+	if !ok {
+		return body, "", nil, false
+	}
+	return body, labels, repos, true
+}
 
-	// Always persist profile IDs in task metadata so they can be used as the
-	// task's "default" agent profile. This is needed for deferred agent start
-	// (handleTaskMovedNoSession) and workflow steps that explicitly use the
-	// workflow/task default profile.
+func normalizeCreateMetadata(c *gin.Context, body httpCreateTaskRequest) (httpCreateTaskRequest, bool) {
 	if body.AgentProfileID != "" {
 		if body.Metadata == nil {
 			body.Metadata = make(map[string]interface{})
@@ -1202,26 +1331,47 @@ func (h *TaskHandlers) httpCreateTask(c *gin.Context) {
 		}
 		body.Metadata[models.MetaKeyExecutorProfileID] = body.ExecutorProfileID
 	}
+	body.Title = strings.TrimSpace(body.Title)
+	body.Description = strings.TrimSpace(body.Description)
+	if body.StartAgent && len(body.Description) > models.MaxInitialPromptSubmissionBytes {
+		writeCreateRejection(c, http.StatusBadRequest, "initial task prompt exceeds the maximum size")
+		return body, false
+	}
+	body.AssigneeAgentProfileID = strings.TrimSpace(body.AssigneeAgentProfileID)
+	return body, true
+}
 
-	title := strings.TrimSpace(body.Title)
-	description := strings.TrimSpace(body.Description)
-	if body.StartAgent && len(description) > models.MaxInitialPromptSubmissionBytes {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "initial task prompt exceeds the maximum size"})
+// executeTaskCreate runs the shared post-identity-lookup create sequence. It
+// writes the surface's error response and reports false on failure; the caller
+// writes its own success shape because the public external API projects fewer
+// fields than the full REST DTO.
+// writeTaskCreateError maps the shared create failure onto the active
+// surface. The external API owns its public error shape; the REST routes keep
+// their existing rejection markers and status mapping.
+func (h *TaskHandlers) writeTaskCreateError(c *gin.Context, err error) {
+	if isExternalCreateSurface(c) {
+		h.writeExternalCreateFailure(c, err)
 		return
 	}
-	// Trimmed once here so the value ValidateAssigneeAgentProfile looks up
-	// and the value the runner seat is written under are identical — a
-	// padded ID that passed validation must not be stored un-trimmed, where
-	// an exact-ID lookup on the seat would never resolve it.
-	assigneeAgentProfileID := strings.TrimSpace(body.AssigneeAgentProfileID)
+	if respondTaskCreateAttachmentError(c, err) {
+		return
+	}
+	handleTaskCreateFailure(c, h.logger, err)
+}
+
+func (h *TaskHandlers) executeTaskCreate(c *gin.Context, body httpCreateTaskRequest) (createTaskResponse, bool) {
+	body, labels, repos, ok := h.prepareCreateTaskInput(c, body)
+	if !ok {
+		return createTaskResponse{}, false
+	}
 
 	// Office task-handoffs phase 5: resolve workspace policy from the
 	// request + parent task, merge into Metadata, and remember it so the
 	// post-create attach can record group membership / blocker chain.
 	wsPolicy, policyErr := h.resolveWorkspacePolicy(c.Request.Context(), body)
 	if policyErr != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": policyErr.Error()})
-		return
+		writeCreateRejection(c, http.StatusBadRequest, policyErr.Error())
+		return createTaskResponse{}, false
 	}
 	metadata := wsPolicy.MergeMetadataBlock(body.Metadata)
 	var deferredLaunch map[string]interface{}
@@ -1232,90 +1382,33 @@ func (h *TaskHandlers) httpCreateTask(c *gin.Context) {
 		}
 		deferredLaunch = map[string]interface{}{
 			"intent": intent, "agent_profile_id": body.AgentProfileID, "executor_id": body.ExecutorID,
-			"executor_profile_id": body.ExecutorProfileID, "prompt": description,
+			"executor_profile_id": body.ExecutorProfileID, "prompt": body.Description,
 			"plan_mode":   body.PlanMode,
 			"attachments": body.Attachments,
 		}
 	}
 
-	result, err := h.service.CreateTask(c.Request.Context(), &service.CreateTaskRequest{
-		WorkspaceID:            body.WorkspaceID,
-		WorkflowID:             body.WorkflowID,
-		WorkflowStepID:         body.WorkflowStepID,
-		WorkflowAgentOverrides: body.WorkflowAgentOverrides,
-		AssigneeAgentProfileID: assigneeAgentProfileID,
-		// This is untrusted browser input, unlike the internal callers
-		// (agent-created subtasks, onboarding, routines) that also populate
-		// AssigneeAgentProfileID — only this HTTP path opts into create-time
-		// validation of the named profile. Gating it inside
-		// prepareTaskForCreation (rather than checking it here, before
-		// CreateTask runs) means a duplicate external_id still short-circuits
-		// to the existing task without re-validating this request's assignee.
-		RequireAssigneeAgentProfileValidation: true,
-		ExecutorID:                            body.ExecutorID,
-		ExecutorProfileID:                     body.ExecutorProfileID,
-		Title:                                 title,
-		Description:                           description,
-		AutoTitle:                             body.AutoTitle,
-		Autopilot:                             body.Autopilot,
-		Priority:                              body.Priority,
-		State:                                 body.State,
-		Repositories:                          convertTaskRepositories(body.Repositories != nil, repos),
-		Position:                              body.Position,
-		Metadata:                              metadata,
-		MCPServerIDs:                          body.MCPServerIDs,
-		DeferredLaunch:                        deferredLaunch,
-		RecordAgentProfileRecentUse:           true,
-		PlanMode:                              body.PlanMode,
-		StartAgent:                            body.StartAgent,
-		ParentID:                              body.ParentID,
-		WorkspacePath:                         body.WorkspacePath,
-		BlockedBy:                             body.BlockedBy,
-		StartWhenUnblocked:                    body.StartWhenUnblocked,
-		ProjectID:                             body.ProjectID,
-		Labels:                                labels,
-		ExternalID:                            body.ExternalID,
-		WorkspacePolicy:                       &wsPolicy,
-		InitialWorkspaceLayout:                body.InitialWorkspaceLayout,
-	})
+	result, err := h.service.CreateTask(c.Request.Context(), h.buildServiceCreateRequest(body, labels, metadata, wsPolicy, repos, deferredLaunch))
 	if err != nil {
-		handleNotFound(c, h.logger, err, "task not created")
-		return
+		h.writeTaskCreateError(c, err)
+		return createTaskResponse{}, false
 	}
 	// Both Found outcomes have no side effects: skip every post-create step
-	// below (attachment claim, workspace-policy attach, fresh-branch commit,
-	// session prepare/start, last-used recording, PR association) and return
-	// the existing task as-is. This is the data-loss guard's REST twin — the
+	// below (workspace-policy attach, fresh-branch commit, session
+	// prepare/start, last-used recording, PR association) and return the
+	// existing task as-is. This is the data-loss guard's REST twin — the
 	// steps below assume a task this request just created, and running them
-	// against someone else's task would misapply attachments/policy meant for
-	// the retry payload to a task that never asked for them.
+	// against someone else's task would misapply policy or repository work
+	// meant for the retry payload to a task that never asked for them.
+	// Creation attachments follow the same rule: the insert transaction never
+	// claims a retry upload for an existing task.
 	if result.Outcome != service.CreateTaskOutcomeCreated {
-		c.JSON(http.StatusOK, foundCreateTaskResponse(result))
-		return
+		return foundCreateTaskResponse(result), true
 	}
 	task := result.Task
-	if err := h.service.ClaimMessageAttachments(c.Request.Context(), task.ID, "", body.Attachments); err != nil {
-		rollbackCtx, cancel := context.WithTimeout(context.WithoutCancel(c.Request.Context()), 10*time.Second)
-		defer cancel()
-		if deleteErr := h.service.DeleteTaskWithLifecycle(rollbackCtx, task.ID); deleteErr != nil {
-			h.logger.Warn("failed to roll back task after attachment claim", zap.String("task_id", task.ID), zap.Error(deleteErr))
-		}
-		switch {
-		case errors.Is(err, service.ErrAttachmentTooLarge):
-			c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": err.Error()})
-		case errors.Is(err, service.ErrAttachmentForbidden), errors.Is(err, service.ErrAttachmentNotFound), errors.Is(err, service.ErrAttachmentClaimConflict):
-			c.JSON(http.StatusNotFound, gin.H{"error": "attachment not found"})
-		case errors.Is(err, service.ErrAttachmentInvalid), errors.Is(err, service.ErrAttachmentTotalTooLarge), errors.Is(err, service.ErrTooManyAttachments):
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		default:
-			h.logger.Error("failed to claim task attachments", zap.Error(err))
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to claim task attachments"})
-		}
-		return
-	}
 
 	if !h.commitFreshBranch(c, task.ID, task.Title, body.WorkspaceID, body.Repositories, repos) {
-		return
+		return createTaskResponse{}, false
 	}
 
 	taskDTO := dto.FromTask(task)
@@ -1350,20 +1443,23 @@ func (h *TaskHandlers) httpCreateTask(c *gin.Context) {
 		if !isNotFound(settleErr) {
 			h.logger.Error("failed to settle external_id", zap.String("task_id", task.ID), zap.Error(settleErr))
 		}
-		handleNotFound(c, h.logger, settleErr, "task not created")
-		return
+		if isExternalCreateSurface(c) {
+			h.writeExternalServiceError(c, settleErr)
+		} else {
+			handleNotFound(c, h.logger, settleErr, "task not created")
+		}
+		return createTaskResponse{}, false
 	}
 	if !settled {
 		// CreatedIdentityLost: another actor released the identity while this
 		// create was running. The task survives holding no external_id; per
 		// the spec, no asynchronous work (session start, PR association) is
 		// dispatched for it. Any session prepared above is not launched.
-		c.JSON(http.StatusOK, createTaskResponse{
+		return createTaskResponse{
 			TaskDTO:          dto.FromTask(survivor),
 			Deduplicated:     false,
 			CreationComplete: true,
-		})
-		return
+		}, true
 	}
 
 	h.dispatchTaskSession(c.Request.Context(), taskDTO.ID, taskDTO.Description, body, dispatch)
@@ -1372,7 +1468,79 @@ func (h *TaskHandlers) httpCreateTask(c *gin.Context) {
 	// Associate PR with task if any repository input contains a PR URL
 	h.associatePRFromRepoInputs(taskDTO.ID, response.TaskSessionID, body.Repositories)
 
-	c.JSON(http.StatusOK, response)
+	return response, true
+}
+
+func (h *TaskHandlers) buildServiceCreateRequest(
+	body httpCreateTaskRequest, labels string, metadata map[string]interface{},
+	wsPolicy service.WorkspacePolicy, repos []dto.TaskRepositoryInput,
+	deferredLaunch map[string]interface{},
+) *service.CreateTaskRequest {
+	return &service.CreateTaskRequest{
+		WorkspaceID:            body.WorkspaceID,
+		WorkflowID:             body.WorkflowID,
+		WorkflowStepID:         body.WorkflowStepID,
+		WorkflowAgentOverrides: body.WorkflowAgentOverrides,
+		AssigneeAgentProfileID: body.AssigneeAgentProfileID,
+		// This is untrusted browser input, unlike the internal callers
+		// (agent-created subtasks, onboarding, routines) that also populate
+		// AssigneeAgentProfileID — only this HTTP path opts into create-time
+		// validation of the named profile. Gating it inside
+		// prepareTaskForCreation (rather than checking it here, before
+		// CreateTask runs) means a duplicate external_id still short-circuits
+		// to the existing task without re-validating this request's assignee.
+		RequireAssigneeAgentProfileValidation: true,
+		ExecutorID:                            body.ExecutorID,
+		ExecutorProfileID:                     body.ExecutorProfileID,
+		Title:                                 body.Title,
+		Description:                           body.Description,
+		AutoTitle:                             body.AutoTitle,
+		Autopilot:                             body.Autopilot,
+		Priority:                              body.Priority,
+		ExecutionGrade:                        body.ExecutionGrade,
+		State:                                 body.State,
+		Repositories:                          convertTaskRepositories(body.Repositories != nil, repos),
+		Position:                              body.Position,
+		Metadata:                              metadata,
+		MCPServerIDs:                          body.MCPServerIDs,
+		Attachments:                           body.Attachments,
+		BuiltinMCPPreferences:                 body.BuiltinMCPPreferences,
+		DeferredLaunch:                        deferredLaunch,
+		RecordAgentProfileRecentUse:           true,
+		PlanMode:                              body.PlanMode,
+		StartAgent:                            body.StartAgent,
+		ParentID:                              body.ParentID,
+		WorkspacePath:                         body.WorkspacePath,
+		BlockedBy:                             body.BlockedBy,
+		RelatedTaskIDs:                        body.RelatedTaskIDs,
+		StartWhenUnblocked:                    body.StartWhenUnblocked,
+		ProjectID:                             body.ProjectID,
+		OfficeDestination:                     body.OfficeDestination,
+		RequireProjectWorkspaceValidation:     body.RequireProjectWorkspaceValidation,
+		Labels:                                labels,
+		ExternalID:                            body.ExternalID,
+		WorkspacePolicy:                       &wsPolicy,
+		InitialWorkspaceLayout:                body.InitialWorkspaceLayout}
+}
+
+// respondTaskCreateAttachmentError maps a creation-attachment rejection to its
+// HTTP response. It reports false for errors that are not attachment failures.
+func respondTaskCreateAttachmentError(c *gin.Context, err error) bool {
+	switch {
+	case errors.Is(err, service.ErrAttachmentTooLarge):
+		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": err.Error()})
+	case errors.Is(err, service.ErrAttachmentForbidden),
+		errors.Is(err, service.ErrAttachmentNotFound),
+		errors.Is(err, service.ErrAttachmentClaimConflict):
+		c.JSON(http.StatusNotFound, gin.H{"error": "attachment not found"})
+	case errors.Is(err, service.ErrAttachmentInvalid),
+		errors.Is(err, service.ErrAttachmentTotalTooLarge),
+		errors.Is(err, service.ErrTooManyAttachments):
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	default:
+		return false
+	}
+	return true
 }
 
 // foundCreateTaskResponse builds the response for either Found outcome: the
@@ -1659,7 +1827,7 @@ func convertCreateTaskRepositories(c *gin.Context, inputs []httpTaskRepositoryIn
 	var repos []dto.TaskRepositoryInput
 	for _, r := range inputs {
 		if r.RepositoryID == "" && r.LocalPath == "" && r.RemoteURL == "" && r.GitHubURL == "" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "repository_id, local_path, or remote_url is required"})
+			writeCreateRejection(c, http.StatusBadRequest, "repository_id, local_path, or remote_url is required")
 			return nil, false
 		}
 		repos = append(repos, dto.TaskRepositoryInput{
@@ -1856,17 +2024,21 @@ func (h *TaskHandlers) dispatchTaskSession(
 		startCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), constants.AgentLaunchTimeout)
 		defer cancel()
 		launchResp, err := h.orchestrator.LaunchSession(startCtx, &orchestrator.LaunchSessionRequest{
-			TaskID:                taskID,
-			Intent:                orchestrator.IntentStartCreated,
-			SessionID:             sessionID,
-			AgentProfileID:        body.AgentProfileID,
-			Prompt:                description,
-			SkipMessageRecord:     false,
-			PlanMode:              body.PlanMode,
-			Attachments:           body.Attachments,
-			InitialCreatePrompt:   dispatch.initialCreatePrompt,
-			NoInitialPrompt:       dispatch.noInitialPrompt,
-			QuickChatInitialStart: dispatch.quickChatInitialStart,
+			TaskID:            taskID,
+			Intent:            orchestrator.IntentStartCreated,
+			SessionID:         sessionID,
+			AgentProfileID:    body.AgentProfileID,
+			Prompt:            description,
+			SkipMessageRecord: false,
+			PlanMode:          body.PlanMode,
+			Attachments:       body.Attachments,
+			// Normal creation transports the task description here and keeps
+			// the workflow template's replacement semantics. Quick Chat sends
+			// the user's explicit opening prompt through the same dispatcher.
+			PromptIsTaskDescription: !dispatch.quickChatInitialStart,
+			InitialCreatePrompt:     dispatch.initialCreatePrompt,
+			NoInitialPrompt:         dispatch.noInitialPrompt,
+			QuickChatInitialStart:   dispatch.quickChatInitialStart,
 		})
 		if err != nil {
 			h.logger.Error("failed to start agent for task (async)", zap.Error(err), zap.String("task_id", taskID), zap.String("session_id", sessionID))
@@ -1900,13 +2072,15 @@ func (h *TaskHandlers) recordSuccessfulTaskCreateProfile(ctx context.Context, pr
 }
 
 type httpUpdateTaskRequest struct {
-	Title        *string                   `json:"title,omitempty"`
-	Description  *string                   `json:"description,omitempty"`
-	Priority     *string                   `json:"priority,omitempty"`
-	State        *v1.TaskState             `json:"state,omitempty"`
-	Repositories []httpTaskRepositoryInput `json:"repositories,omitempty"`
-	Position     *int                      `json:"position,omitempty"`
-	Metadata     map[string]interface{}    `json:"metadata,omitempty"`
+	Title          *string                   `json:"title,omitempty"`
+	Description    *string                   `json:"description,omitempty"`
+	FlagNote       *string                   `json:"flag_note,omitempty"`
+	Priority       *string                   `json:"priority,omitempty"`
+	ExecutionGrade *string                   `json:"execution_grade,omitempty"`
+	State          *v1.TaskState             `json:"state,omitempty"`
+	Repositories   []httpTaskRepositoryInput `json:"repositories,omitempty"`
+	Position       *int                      `json:"position,omitempty"`
+	Metadata       map[string]interface{}    `json:"metadata,omitempty"`
 	// ParentID nests the task under another task. "" clears the parent.
 	ParentID *string `json:"parent_id,omitempty"`
 	// AssigneeUserID sets the human assignee. "" unassigns.
@@ -1985,10 +2159,12 @@ func (h *TaskHandlers) httpUpdateTask(c *gin.Context) {
 		description = &trimmed
 	}
 
-	task, err := h.service.UpdateTask(c.Request.Context(), c.Param("id"), &service.UpdateTaskRequest{
+	task, err := h.service.UpdateTaskAsHuman(c.Request.Context(), c.Param("id"), &service.UpdateTaskRequest{
 		Title:          title,
 		Description:    description,
+		FlagNote:       body.FlagNote,
 		Priority:       body.Priority,
+		ExecutionGrade: body.ExecutionGrade,
 		State:          body.State,
 		Repositories:   convertTaskRepositories(body.Repositories != nil, repos),
 		Position:       body.Position,
@@ -2056,6 +2232,29 @@ func (h *TaskHandlers) httpUpdateTaskRepository(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, taskRepo)
+}
+
+// httpDetachTaskRepository handles DELETE /tasks/:id/repositories/:repo_id.
+// It removes only the task attachment; files, branch, and pull requests stay.
+func (h *TaskHandlers) httpDetachTaskRepository(c *gin.Context) {
+	err := h.service.DetachTaskRepository(c.Request.Context(), c.Param("id"), c.Param("repo_id"))
+	if err == nil {
+		c.JSON(http.StatusOK, gin.H{"detached": true})
+		return
+	}
+	if errors.Is(err, service.ErrTaskRepositoryNotFound) {
+		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		return
+	}
+	if errors.Is(err, service.ErrPrimaryTaskRepositoryRoot) || isValidationError(err) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	h.logger.Error("detach task repository failed",
+		zap.String("task_id", c.Param("id")),
+		zap.String("repo_id", c.Param("repo_id")),
+		zap.Error(err))
+	c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to detach task repository"})
 }
 
 type httpMoveTaskRequest struct {
@@ -2160,10 +2359,11 @@ func (h *TaskHandlers) httpMoveTask(c *gin.Context) {
 	}
 
 	response := dto.MoveTaskResponse{
-		Task:                  dto.FromTask(result.Task),
-		WorkflowEntryIdentity: result.WorkflowEntryIdentity,
-		MoveID:                result.MoveID,
-		EntryOptions:          result.EntryOptions,
+		Task:                     dto.FromTask(result.Task),
+		WorkflowEntryIdentity:    result.WorkflowEntryIdentity,
+		WorkflowFocusDisposition: result.WorkflowFocusDisposition,
+		MoveID:                   result.MoveID,
+		EntryOptions:             result.EntryOptions,
 	}
 	if result.WorkflowStep != nil {
 		response.WorkflowStep = dto.FromWorkflowStep(result.WorkflowStep)
@@ -2224,7 +2424,8 @@ func (h *TaskHandlers) httpDeleteTask(c *gin.Context) {
 				responseKeySuccess: false, responseKeyPending: true, "task_id": taskID,
 			})
 		default:
-			handleNotFound(c, h.logger, err, "task not deleted")
+			handleNotFound(c, h.logger, err, "task not deleted",
+				zap.String("task_id", taskID), zap.Bool("cascade", cascade))
 		}
 		return
 	}
@@ -2243,6 +2444,11 @@ func (h *TaskHandlers) httpArchiveTask(c *gin.Context) {
 	// context.Background() also drops the request identity used by auth checks.
 	archiveCtx, cancel := archivecascade.ContinuationContext(c.Request.Context())
 	defer cancel()
+	// Keep the final response writable without extending the archive work budget.
+	deadline, _ := archiveCtx.Deadline()
+	if err := http.NewResponseController(c.Writer).SetWriteDeadline(deadline.Add(archiveResponseWriteGrace)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		h.logger.Warn("failed to set archive response write deadline", zap.Error(err))
+	}
 	// Office task-handoffs phase 6: when a HandoffService is wired,
 	// archive the whole subtree under a single cascade ID so
 	// descendants get tagged for scoped unarchive AND workspace-group
@@ -2473,11 +2679,12 @@ type httpStartQuickChatResponse struct {
 
 // quickChatParams holds resolved parameters for creating a quick chat session.
 type quickChatParams struct {
-	agentProfileID string
-	executorID     string
-	title          string
-	repos          []service.TaskRepositoryInput
-	metadata       map[string]interface{}
+	agentProfileID    string
+	executorID        string
+	executorProfileID string
+	title             string
+	repos             []service.TaskRepositoryInput
+	metadata          map[string]interface{}
 }
 
 // buildQuickChatRepositories builds the repository input list from the request.
@@ -2584,6 +2791,10 @@ func (h *TaskHandlers) httpStartQuickChat(c *gin.Context) {
 
 	var params quickChatParams
 	if task == nil {
+		if err := h.service.AuthorizeWorkspaceScope(ctx, workspaceID, authz.ScopeTaskWrite); err != nil {
+			handleNotFound(c, h.logger, err, "workspace not found")
+			return
+		}
 		workspace, workspaceErr := h.service.GetWorkspace(ctx, workspaceID)
 		if workspaceErr != nil {
 			handleNotFound(c, h.logger, workspaceErr, "workspace not found")
@@ -2593,6 +2804,10 @@ func (h *TaskHandlers) httpStartQuickChat(c *gin.Context) {
 		if params.agentProfileID == "" {
 			h.logger.Error("no agent profile configured for quick chat", zap.String("workspace_id", workspaceID))
 			c.JSON(http.StatusBadRequest, gin.H{"error": "workspace has no default agent profile configured"})
+			return
+		}
+		if err := h.applyQuickChatExecutorProfile(ctx, &params); err != nil {
+			h.respondQuickChatExecutorProfileError(c, err)
 			return
 		}
 	} else {
@@ -2653,6 +2868,14 @@ func (h *TaskHandlers) httpStartQuickChat(c *gin.Context) {
 		}
 	}
 	if prepareResp == nil {
+		if existingTask {
+			if profileErr := h.prepareExistingQuickChatProfile(ctx, task, &params); profileErr != nil {
+				h.logger.Warn("quick chat creation cannot resolve its executor profile",
+					zap.String("task_id", task.ID), zap.Error(profileErr))
+				h.writeQuickChatCreation(c, task, body.CreationID)
+				return
+			}
+		}
 		// Allocate the session without materializing its workspace. The accepted
 		// identity is returned before repository preparation and agent startup.
 		prepareResp, err = h.orchestrator.LaunchSession(ctx, &orchestrator.LaunchSessionRequest{
@@ -2662,6 +2885,7 @@ func (h *TaskHandlers) httpStartQuickChat(c *gin.Context) {
 			Intent:                  orchestrator.IntentPrepare,
 			AgentProfileID:          params.agentProfileID,
 			ExecutorID:              params.executorID,
+			ExecutorProfileID:       params.executorProfileID,
 			DeferredStart:           true,
 			Attachments:             body.Attachments,
 		})
@@ -2859,6 +3083,7 @@ func (h *TaskHandlers) httpListQuickChatSessions(c *gin.Context) {
 			CreationID:     item.CreationID,
 		})
 		sessionDTO := dto.FromTaskSession(item.Session)
+		sessionDTO.SessionNotices = item.SessionNotices
 		if reader, ok := any(h.repo).(dto.SessionRecoveryBlockProjectionReader); ok {
 			if err := dto.EnrichSessionRecoveryBlocks(c.Request.Context(), &sessionDTO, item.Session, reader); err != nil {
 				h.logger.Warn("get quick chat session recovery blocks failed",
@@ -2866,6 +3091,7 @@ func (h *TaskHandlers) httpListQuickChatSessions(c *gin.Context) {
 			}
 		}
 		dto.EnrichCancellationPending(&sessionDTO, h.cancellationPending)
+		dto.EnrichRuntimeStorageHealth(&sessionDTO, h.runtimeStorageHealth)
 		dto.EnrichParkedProjection(&sessionDTO, h.parkedProjection)
 		if item.Session != nil && item.Session.TaskEnvironmentID != "" {
 			operation, runnerLive, recoveryErr := h.service.WorkspaceRecoveryProjection(c.Request.Context(), item.Session.TaskEnvironmentID)

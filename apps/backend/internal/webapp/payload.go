@@ -1,12 +1,59 @@
 package webapp
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strings"
+
+	"github.com/kdlbs/kandev/pluginsdk"
+	"golang.org/x/net/html"
 )
 
 const BootPayloadVersion = 2
+
+// BootPayloadOptions carries delivery-boundary capabilities negotiated by the
+// caller. HTML shells couple it to the served bundle's boot capability marker.
+type BootPayloadOptions struct {
+	TaskSummary bool
+}
+
+// HTMLSupportsTaskSummary reports whether the served index.html declares the
+// task-summary-v1 boot capability. The content attribute is a token list so
+// future capabilities can be added without changing this check.
+func HTMLSupportsTaskSummary(indexHTML []byte) bool {
+	tokenizer := html.NewTokenizer(bytes.NewReader(indexHTML))
+	for {
+		switch tokenizer.Next() {
+		case html.ErrorToken:
+			return false
+		case html.StartTagToken, html.SelfClosingTagToken:
+			name, hasAttributes := tokenizer.TagName()
+			if string(name) != "meta" || !hasAttributes {
+				continue
+			}
+			attributes := map[string]string{}
+			for {
+				key, value, more := tokenizer.TagAttr()
+				attributes[strings.ToLower(string(key))] = string(value)
+				if !more {
+					break
+				}
+			}
+			if !strings.EqualFold(attributes["name"], "kandev-boot-capabilities") {
+				continue
+			}
+			for _, token := range strings.FieldsFunc(attributes["content"], func(r rune) bool {
+				return r == ',' || r == ' ' || r == '\t' || r == '\n' || r == '\r'
+			}) {
+				if token == "task-summary-v1" {
+					return true
+				}
+			}
+		}
+	}
+}
 
 // BootPayload is the JSON-safe data blob the Go server will embed in the SPA
 // shell before React hydrates.
@@ -25,7 +72,8 @@ type BootPayload struct {
 	// docs/plans/plugins/PLUGIN-API.md ("Loading model"). Empty when the
 	// plugin service failed to initialize or nothing active declares a
 	// bundle; the frontend boots whatever it finds here unconditionally.
-	Plugins []ActivePluginPayload `json:"plugins,omitempty"`
+	Plugins          []ActivePluginPayload               `json:"plugins,omitempty"`
+	SidebarGroupings []pluginsdk.SidebarGroupingProvider `json:"sidebarGroupings"`
 }
 
 // BootEntityGraph stores each task and session once. State and route data use
@@ -38,11 +86,18 @@ type BootEntityGraph struct {
 // ActivePluginPayload is one entry of BootPayload.Plugins: the browser-facing
 // shape the SPA's plugin host (apps/web/lib/plugins/host.ts) iterates to
 // inject styles and dynamically import() each plugin's bundle.
+type FileViewerPayload struct {
+	ID         string   `json:"id"`
+	Title      string   `json:"title"`
+	Extensions []string `json:"extensions"`
+}
+
 type ActivePluginPayload struct {
-	ID        string   `json:"id"`
-	Name      string   `json:"name"`
-	BundleURL string   `json:"bundleUrl"`
-	StyleURLs []string `json:"styleUrls,omitempty"`
+	FileViewers []FileViewerPayload `json:"fileViewers,omitempty"`
+	ID          string              `json:"id"`
+	Name        string              `json:"name"`
+	BundleURL   string              `json:"bundleUrl"`
+	StyleURLs   []string            `json:"styleUrls,omitempty"`
 	// RepositoryProviderIDs is nil only for legacy manifests that omit
 	// repository_providers. A non-nil empty slice is an explicit declaration
 	// that must reach the browser as [] so the plugin registry can deny every
@@ -289,11 +344,28 @@ func addBootEntity(entities map[string]any, value map[string]any) string {
 }
 
 func mergeBootEntity(existing, incoming map[string]any) map[string]any {
+	existingSummary := isSummaryBootTask(existing)
+	incomingSummary := isSummaryBootTask(incoming)
 	merged := make(map[string]any, len(existing)+len(incoming))
 	for key, value := range existing {
 		merged[key] = value
 	}
+	if existingSummary && !incomingSummary {
+		// Canonical fields replace the bounded projection wholesale. Deep
+		// merging metadata would leak summary-only keys into the canonical
+		// entity, or leave summary metadata behind when canonical omits it.
+		for _, key := range canonicalBootTaskFields {
+			if value, exists := incoming[key]; exists {
+				merged[key] = value
+			} else {
+				delete(merged, key)
+			}
+		}
+	}
 	for key, value := range incoming {
+		if canonicalBootTaskField(key) && existingSummary != incomingSummary {
+			continue
+		}
 		if old, ok := merged[key].(map[string]any); ok {
 			if next, ok := value.(map[string]any); ok {
 				merged[key] = mergeBootEntity(old, next)
@@ -303,6 +375,24 @@ func mergeBootEntity(existing, incoming map[string]any) map[string]any {
 		merged[key] = value
 	}
 	return merged
+}
+
+func isSummaryBootTask(task map[string]any) bool {
+	return bootString(task["projection"]) == "summary"
+}
+
+var canonicalBootTaskFields = []string{
+	"description", "metadata", "repositories", "workspace_folders", "workspaceFolders",
+	"description_truncated", "descriptionTruncated", "projection",
+}
+
+func canonicalBootTaskField(key string) bool {
+	for _, field := range canonicalBootTaskFields {
+		if key == field {
+			return true
+		}
+	}
+	return false
 }
 
 func bootString(value any) string {

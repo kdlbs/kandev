@@ -14,6 +14,7 @@ func TestBuildManifestUsesSameBinaryBackendMode(t *testing.T) {
 		"KANDEV_DESKTOP_HEALTH_TOKEN=health-token",
 		"KANDEV_CONSOLE_LOG_LEVEL=warn",
 		"KANDEV_WEB_TITLE_PREFIX=Debug",
+		"KANDEV_PREVIEW_PUBLIC_ORIGIN=https://preview.example",
 		"UNRELATED=value",
 	}
 	manifest := buildManifest("/opt/kandev/bin/kandev", []string{"__backend"}, "/opt/kandev/bin", env, "/tmp/home", 1234, "run")
@@ -38,6 +39,9 @@ func TestBuildManifestUsesSameBinaryBackendMode(t *testing.T) {
 	}
 	if manifest.Env["KANDEV_WEB_TITLE_PREFIX"] != "Debug" {
 		t.Fatalf("KANDEV_WEB_TITLE_PREFIX = %q", manifest.Env["KANDEV_WEB_TITLE_PREFIX"])
+	}
+	if manifest.Env["KANDEV_PREVIEW_PUBLIC_ORIGIN"] != "https://preview.example" {
+		t.Fatalf("KANDEV_PREVIEW_PUBLIC_ORIGIN = %q", manifest.Env["KANDEV_PREVIEW_PUBLIC_ORIGIN"])
 	}
 }
 

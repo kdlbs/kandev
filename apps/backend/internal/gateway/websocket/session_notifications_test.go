@@ -11,7 +11,42 @@ import (
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
 	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/stretchr/testify/require"
 )
+
+func TestSessionNoticeSubscription(t *testing.T) {
+	hub := newAccessTestHub(t)
+	eventBus := bus.NewMemoryEventBus(testLogger())
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	RegisterSessionStreamNotifications(ctx, eventBus, hub, testLogger())
+	client := registerAccessClient(t, hub, "notice-client", authn.Identity{UserID: "user-1", Role: authn.RoleMember})
+	const sessionID = "notice-session"
+	client.handleSessionSubscribe(&ws.Message{
+		ID: "subscribe", Type: ws.MessageTypeRequest, Action: ws.ActionSessionSubscribe,
+		Payload: []byte(`{"session_id":"notice-session"}`),
+	})
+	require.NoError(t, eventBus.Publish(ctx, events.BuildSessionNoticeSubject(sessionID),
+		bus.NewEvent(events.SessionNoticeChanged, "test", map[string]any{
+			"session_id": sessionID, "task_id": "notice-task",
+			"notice": map[string]any{"key": "receipt:stream-1:1", "title": "Model fallback"},
+		})))
+	for {
+		var raw []byte
+		select {
+		case raw = <-client.send:
+		case raw = <-client.controlSend:
+		case <-ctx.Done():
+			t.Fatal("session subscriber did not receive the notice")
+		}
+		var message ws.Message
+		require.NoError(t, json.Unmarshal(raw, &message))
+		if message.Action == ws.ActionSessionNoticeChanged && message.Type == ws.MessageTypeNotification {
+			require.Contains(t, string(message.Payload), "Model fallback")
+			return
+		}
+	}
+}
 
 func TestSessionStreamBroadcaster_FileChangeBatching(t *testing.T) {
 	// Test that multiple file changes are batched correctly
@@ -419,6 +454,68 @@ func assertClientReceivesAction(t *testing.T, client *Client, action string) {
 			}
 		case <-timeout:
 			t.Fatalf("client did not receive %s", action)
+		}
+	}
+}
+
+func TestSessionStreamBroadcaster_SubscribesRuntimeStorageSubject(t *testing.T) {
+	log := testLogger()
+	eventBus := &subscriptionRecordingEventBus{MemoryEventBus: bus.NewMemoryEventBus(log)}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	b := RegisterSessionStreamNotifications(ctx, eventBus, NewHub(nil, log), log)
+	_ = b
+	for _, subject := range eventBus.subjects {
+		if subject == events.BuildSessionRuntimeStorageWildcardSubject() {
+			return
+		}
+	}
+	t.Fatalf("session stream broadcaster must subscribe the runtime storage wildcard subject %q",
+		events.BuildSessionRuntimeStorageWildcardSubject())
+}
+
+func TestSessionStreamBroadcaster_BroadcastsRuntimeStorageNotification(t *testing.T) {
+	hub := newAccessTestHub(t)
+	eventBus := bus.NewMemoryEventBus(testLogger())
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	_ = RegisterSessionStreamNotifications(ctx, eventBus, hub, testLogger())
+
+	client := registerAccessClient(t, hub, "client-storage", authn.Identity{UserID: "user-1", Role: authn.RoleMember})
+	raw, err := json.Marshal(map[string]interface{}{"session_id": "session-storage-1"})
+	if err != nil {
+		t.Fatalf("marshal subscribe payload: %v", err)
+	}
+	client.handleSessionSubscribe(&ws.Message{
+		ID: "1", Type: ws.MessageTypeRequest, Action: ws.ActionSessionSubscribe, Payload: raw,
+	})
+
+	sessionID := "session-storage-1"
+	_ = eventBus.Publish(ctx, events.BuildSessionRuntimeStorageSubject(sessionID), bus.NewEvent(
+		events.TaskSessionRuntimeStorageChanged,
+		"test",
+		lifecycle.RuntimeStorageObservation{
+			TaskID: "task-1", SessionID: sessionID, State: "warning",
+			Location: "local_runtime", Revision: 1, Epoch: 1,
+		},
+	))
+
+	timeout := time.After(2 * time.Second)
+	for {
+		select {
+		case raw := <-client.send:
+			var msg ws.Message
+			if err := json.Unmarshal(raw, &msg); err == nil && msg.Action == ws.ActionSessionRuntimeStorageChanged {
+				return
+			}
+		case raw := <-client.controlSend:
+			var msg ws.Message
+			if err := json.Unmarshal(raw, &msg); err == nil && msg.Action == ws.ActionSessionRuntimeStorageChanged {
+				return
+			}
+		case <-timeout:
+			t.Fatalf("client did not receive %s", ws.ActionSessionRuntimeStorageChanged)
 		}
 	}
 }

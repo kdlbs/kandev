@@ -113,6 +113,10 @@ export type CreateUserShellOptions = {
   scriptId?: string;
   command?: string;
   label?: string;
+  /** Absolute working directory for the first shell. Backend validates containment. */
+  workingDir?: string;
+  /** Disable compute activation for terminals restored automatically by the layout. */
+  activateWorkspace?: boolean;
 };
 
 export async function createUserShell(
@@ -124,13 +128,21 @@ export async function createUserShell(
     throw new Error(WS_UNAVAILABLE);
   }
 
-  const payload: Record<string, string> = { task_environment_id: environmentId };
+  const payload: Record<string, string | boolean> = { task_environment_id: environmentId };
   if (options?.taskId) payload.task_id = options.taskId;
   if (options?.scriptId) payload.script_id = options.scriptId;
   if (options?.command) payload.command = options.command;
   if (options?.label) payload.label = options.label;
+  if (options?.workingDir) payload.working_dir = options.workingDir;
 
-  const response = (await client.request("user_shell.create", payload)) as {
+  const activateWorkspace = options?.activateWorkspace !== false;
+  if (activateWorkspace) payload.activate_workspace = true;
+
+  const response = (await client.request(
+    "user_shell.create",
+    payload,
+    activateWorkspace ? 120_000 : undefined,
+  )) as {
     terminal_id: string;
     kind?: "ordinary" | "fixed" | "script";
     seq?: number;

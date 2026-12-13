@@ -20,7 +20,7 @@ import (
 	managed "github.com/kandev/kandev/internal/task/repository/managedconversation"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	"github.com/kandev/kandev/pkg/api/v1"
-	"github.com/kandev/kandev/pkg/pluginsdk"
+	"github.com/kdlbs/kandev/pluginsdk"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -88,7 +88,13 @@ func (s *AgentConversationService) prepareManagedConversationSpec(
 	}
 	profileID, usable, err := s.resolveEffectiveProfile(ctx, spec.WorkspaceID, spec.AgentProfileID)
 	spec.AgentProfileID = profileID
-	return spec, usable, err
+	if err != nil || !usable {
+		return spec, usable, err
+	}
+	if err := s.requireManagedAgentSupport(ctx, profileID); err != nil {
+		return spec, false, err
+	}
+	return spec, true, nil
 }
 
 func (s *AgentConversationService) createManagedConversation(

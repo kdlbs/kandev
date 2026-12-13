@@ -6,13 +6,12 @@ const SYSTEM_ENTRIES: Array<{ href: string; label: string; title: string }> = [
   { href: "/settings/system/storage", label: "Storage", title: "Storage" },
   { href: "/settings/system/feature-toggles", label: "Feature Toggles", title: "Feature Toggles" },
   { href: "/settings/system/updates", label: "Updates", title: "Updates" },
+  { href: "/settings/changelog", label: "Changelog", title: "Changelog" },
   { href: "/settings/system/about", label: "About", title: "About" },
 ];
 
 test.describe("System sidebar navigation", () => {
-  test("System section has exactly its page rows, which navigate correctly, and no standalone Changelog entry remains", async ({
-    testPage,
-  }) => {
+  test("System pages and Changelog are reachable from the sidebar", async ({ testPage }) => {
     test.setTimeout(120_000);
 
     // In the unified AppSidebar the settings nav is a gear-gated takeover; the
@@ -26,9 +25,7 @@ test.describe("System sidebar navigation", () => {
       await expect(link).toBeVisible();
     }
 
-    // Standalone Changelog entry is NOT present, and neither are the merged
-    // pages' old rows (Database, Backups, Logs, Licenses).
-    await expect(testPage.locator('a[href="/settings/changelog"]')).toHaveCount(0);
+    // The old standalone pages are absent after they were consolidated.
     for (const gone of [
       "/settings/system/database",
       "/settings/system/backups",

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
+	p "github.com/kandev/kandev/internal/mcp/profile"
 	taskmodels "github.com/kandev/kandev/internal/task/models"
 	workflowmodels "github.com/kandev/kandev/internal/workflow/models"
 	"gopkg.in/yaml.v3"
@@ -64,6 +65,63 @@ func TestExportRedaction_AC6_WebhookSecretNeverAppearsInOutput(t *testing.T) {
 	for _, entry := range zipEntries {
 		if bytes.Contains(entry, []byte(sentinel)) {
 			t.Errorf("zip entry leaked WebhookSecret: %s", entry)
+		}
+	}
+}
+
+func TestAutomationCredentialExport(t *testing.T) {
+	svc, _, _, _, _, _ := resolveTestFixture(t)
+	svc.SetExportWorkspaceLookup(&fakeExportWorkspaceLookup{exists: map[string]bool{"ws-1": true}})
+	const personalSecretID = "private-personal-secret-credential-export"
+	const workspaceSecretID = "private-workspace-secret-credential-export"
+	const personalSecretName = "Personal review token"
+	const workspaceSecretName = "Workspace review token"
+
+	a := &Automation{
+		ID: "automation-credential-export", WorkspaceID: "ws-1", Name: "Credential review copy",
+		Enabled: true,
+	}
+	choices := []AutomationCredentialChoice{
+		{
+			AutomationID: a.ID, Kind: CredentialChoicePersonal, ProfileID: "agent-profile",
+			Key: "SERVICE_KEY", SecretID: personalSecretID, SecretName: personalSecretName,
+			CreatorUserID: "creator-1", State: CredentialChoiceSelected,
+		},
+		{
+			AutomationID: a.ID, Kind: CredentialChoiceWorkspace, RepositoryID: "repository-1",
+			Key: "REPO_TOKEN", SecretID: workspaceSecretID, SecretName: workspaceSecretName,
+			CreatorUserID: "creator-1", GrantorUserID: "owner-1", State: CredentialChoiceGranted,
+		},
+	}
+	if err := svc.store.CreateAutomationWithCredentialChoices(context.Background(), a, choices); err != nil {
+		t.Fatalf("CreateAutomationWithCredentialChoices: %v", err)
+	}
+
+	docBody, zipEntries := exportBothForms(t, svc, "ws-1")
+	var doc exportDocument
+	if err := yaml.Unmarshal(docBody, &doc); err != nil {
+		t.Fatalf("yaml.Unmarshal export document: %v", err)
+	}
+	if len(doc.Automations) != 1 {
+		t.Fatalf("export contains %d automations, want 1", len(doc.Automations))
+	}
+	if doc.Automations[0].Enabled {
+		t.Fatal("credential-backed automation export must be disabled")
+	}
+	const wantWarning = "Credential review copy: credential choices are omitted; select credentials again before enabling this automation"
+	if len(doc.Warnings) != 1 || doc.Warnings[0] != wantWarning {
+		t.Fatalf("export warnings = %#v, want [%q]", doc.Warnings, wantWarning)
+	}
+
+	outputs := append([][]byte{docBody}, zipEntries...)
+	for _, output := range outputs {
+		for _, privateValue := range []string{
+			personalSecretID, workspaceSecretID, personalSecretName, workspaceSecretName,
+			"credential_choices", "source_secret_id",
+		} {
+			if bytes.Contains(output, []byte(privateValue)) {
+				t.Errorf("automation export leaked %q: %s", privateValue, output)
+			}
 		}
 	}
 }
@@ -430,6 +488,25 @@ func walkKeysExceptConfig(node *yaml.Node, visit func(key string)) {
 	case yaml.SequenceNode:
 		for _, c := range node.Content {
 			walkKeysExceptConfig(c, visit)
+		}
+	}
+}
+
+// @covers AC-OFFICE-AUTOMATION-MCP-001.6
+func TestAutomationMCPExportOmitsLocalGrants(t *testing.T) {
+	svc, _, _, _, _, _ := resolveTestFixture(t)
+	svc.SetExportWorkspaceLookup(&fakeExportWorkspaceLookup{exists: map[string]bool{"ws-1": true}})
+	const definitionID = "workspace-local-mcp-definition-sentinel"
+	err := svc.store.CreateAutomation(t.Context(), &Automation{ID: "auto-mcp-export", WorkspaceID: "ws-1", Name: "Portable automation", MCPSelection: &MCPSelection{BuiltinPackages: []p.PackageID{p.PackageCore, p.PackageConfiguration}, DefinitionIDs: []string{definitionID}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, entries := exportBothForms(t, svc, "ws-1")
+	for _, body := range append(entries, doc) {
+		for _, forbidden := range []string{definitionID, "mcp_selection", "builtin_packages", "definition_ids"} {
+			if bytes.Contains(body, []byte(forbidden)) {
+				t.Fatalf("export included local grant %q", forbidden)
+			}
 		}
 	}
 }

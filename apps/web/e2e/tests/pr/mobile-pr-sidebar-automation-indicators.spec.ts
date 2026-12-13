@@ -4,6 +4,11 @@ import type { ApiClient } from "../../helpers/api-client";
 import { waitForFiniteAnimations } from "../../helpers/animations";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { installNewerNegativePRProjectionFixture } from "../../helpers/pr-negative-projection-fixture";
+import {
+  expectConflictCornerGeometry,
+  expectPRAutomationDotGeometry,
+  expectPRCornerGeometry,
+} from "../../helpers/pr-badge-geometry";
 
 const OWNER = "testorg";
 const REPO = "testrepo";
@@ -335,16 +340,14 @@ test.describe("Mobile sidebar PR automation indicators", () => {
     await expect(targetRow).toBeVisible();
     const icon = targetRow.getByTestId(`pr-task-icon-${targetTaskId}`);
     await expect(icon).toBeVisible();
-    await expect(icon.getByTestId("pr-task-automation-auto-fix")).toBeVisible();
-    await expect(icon.getByTestId("pr-task-automation-auto-merge")).toBeVisible();
+    await expectPRAutomationDotGeometry(icon);
     await expect(icon).toHaveAttribute("aria-label", /Awaiting maintainer approval/);
     await expect(icon).not.toHaveAttribute("aria-label", /Conflicts/);
-    const approvalWarning = icon.getByTestId("pr-workflow-approval-warning");
-    await expect(approvalWarning).toBeVisible();
+    await expectPRCornerGeometry(icon, "pr-ci-bubble-approval-required", 14);
     await expect(icon.getByTestId("pr-merge-conflict-warning")).toHaveCount(0);
     const approvalContainment = await targetRow.evaluate((row) => {
       const warning = row.querySelector<HTMLElement>(
-        '[data-testid="pr-workflow-approval-warning"]',
+        '[data-testid="pr-ci-bubble-approval-required"]',
       );
       if (!warning) return null;
       const rowBox = row.getBoundingClientRect();
@@ -456,12 +459,13 @@ test.describe("Mobile sidebar PR automation indicators", () => {
       )
       .toEqual({ hasMergeConflicts: true, workflowApprovalRequired: true });
 
-    await expect(icon.getByTestId("pr-workflow-approval-warning")).toHaveCount(0);
+    await expect(icon.getByTestId("pr-ci-bubble-approval-required")).toHaveCount(0);
     await expect(icon.getByTestId("pr-merge-conflict-warning")).toBeVisible();
     await expect(icon).toHaveAttribute("aria-label", /Conflicts/);
     await expect(icon).toHaveAttribute("aria-label", /Awaiting maintainer approval/);
-    await prCapture.screenshot("sidebar-workflow-conflict-priority-badge-mobile", {
-      caption: "Phone task picker gives the red conflict warning priority over the approval lock.",
+    await expectConflictCornerGeometry(icon, 14);
+    await prCapture.screenshot("sidebar-workflow-conflict-and-approval-badge-mobile", {
+      caption: "Phone task picker gives the corner to conflicts while retaining approval details.",
     });
 
     await icon.tap();
@@ -518,7 +522,7 @@ test.describe("Mobile sidebar PR automation indicators", () => {
     await expect(icon.getByTestId("pr-task-automation-auto-fix")).toHaveCount(0);
     await expect(icon.getByTestId("pr-task-automation-auto-merge")).toHaveCount(0);
     await expect(icon.getByTestId("pr-merge-conflict-warning")).toHaveCount(0);
-    await expect(icon.getByTestId("pr-workflow-approval-warning")).toHaveCount(0);
+    await expect(icon.getByTestId("pr-ci-bubble-approval-required")).toHaveCount(0);
   });
 
   // @covers AC-UI-PR-TASK-STATUS-SUMMARY-001.23

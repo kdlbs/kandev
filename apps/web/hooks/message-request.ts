@@ -1,3 +1,5 @@
+import { t } from "@/lib/i18n";
+import { WebSocketRequestError } from "@/lib/ws/request-error";
 import type { MessageAttachment } from "@/components/task/chat/chat-input-container";
 import { MessageSendError } from "@/lib/chat/message-send-error";
 import { listTaskSessions } from "@/lib/api/domains/session-api";
@@ -20,6 +22,7 @@ type SendMessagePayload = {
   planCommentRefs?: TaskPlanCommentRef[];
   previewFeedbackRefs?: TaskPreviewFeedbackRef[];
   requirePrimarySession?: boolean;
+  observedTurnErrorStamp?: string;
 };
 
 type MessageListResponse = { messages?: Message[] };
@@ -119,6 +122,7 @@ function buildMessageRequestPayload(payload: SendMessagePayload, stableMessageId
     planCommentRefs,
     previewFeedbackRefs,
     requirePrimarySession,
+    observedTurnErrorStamp,
   } = payload;
   return {
     task_id: taskId,
@@ -134,7 +138,19 @@ function buildMessageRequestPayload(payload: SendMessagePayload, stableMessageId
     ...(planCommentRefs?.length && { plan_comment_refs: planCommentRefs }),
     ...(previewFeedbackRefs?.length && { preview_feedback_refs: previewFeedbackRefs }),
     ...(requirePrimarySession && { require_primary_session: true }),
+    ...(observedTurnErrorStamp && { observed_turn_error_stamp: observedTurnErrorStamp }),
   };
+}
+
+function normalizeMessageRejection(error: unknown): unknown {
+  if (
+    error instanceof WebSocketRequestError &&
+    error.code === "FORBIDDEN" &&
+    error.details?.code === "message_not_accepted"
+  ) {
+    return new MessageSendError("session-unavailable", t("task:sessionNotAvailableForInput"));
+  }
+  return error;
 }
 
 export async function sendMessageRequest(
@@ -150,12 +166,17 @@ export async function sendMessageRequest(
 
   const stableMessageId = payload.clientMessageId ?? generateUUID();
   const requestPayload = buildMessageRequestPayload(payload, stableMessageId);
-  const request = () =>
-    client.request<Message | undefined>(
-      "message.add",
-      requestPayload,
-      payload.attachments?.length ? 30000 : 10000,
-    );
+  const request = async () => {
+    try {
+      return await client.request<Message | undefined>(
+        "message.add",
+        requestPayload,
+        payload.attachments?.length ? 30000 : 10000,
+      );
+    } catch (error) {
+      throw normalizeMessageRejection(error);
+    }
+  };
 
   try {
     return await request();

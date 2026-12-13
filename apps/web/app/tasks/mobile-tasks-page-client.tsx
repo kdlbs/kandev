@@ -6,6 +6,7 @@ import { Button } from "@kandev/ui/button";
 import { Drawer, DrawerContent } from "@kandev/ui/drawer";
 import { KanbanHeader } from "@/components/kanban/kanban-header";
 import { useAppStore } from "@/components/state-provider";
+import { TaskFlagEditorProvider } from "@/components/task/task-flag-editor-provider";
 import { PluginTaskLinkActionSurfaceProvider } from "@/components/task/task-session-sidebar-link-actions";
 import { SidebarViewChips } from "@/components/task/sidebar-filter/sidebar-view-chips";
 import {
@@ -71,7 +72,9 @@ function MobileTasksListSurface(props: MobileTasksListSurfaceProps) {
   const { t } = useTranslation();
   return (
     <PluginTaskLinkActionSurfaceProvider>
-      <MobileTaskList {...buildMobileTaskListProps(props, t)} />
+      <TaskFlagEditorProvider fallbackSelector='[data-testid="mobile-topbar-page-context"]'>
+        <MobileTaskList {...buildMobileTaskListProps(props, t)} />
+      </TaskFlagEditorProvider>
     </PluginTaskLinkActionSurfaceProvider>
   );
 }
@@ -99,8 +102,6 @@ function buildMobileTaskListProps(
     onArchiveTask: actions.handleArchiveTask,
     onDeleteTask: actions.handleDeleteTask,
     onDetachTask: actions.handleDetachTask,
-    archivingTaskId: actions.archivingTaskId,
-    isArchiving: actions.isArchiving,
     onNestTask: actions.handleNestTask,
     onLinkPullRequest: linking.taskListHandlers.onLinkPullRequest,
     onLinkIssue: linking.taskListHandlers.onLinkIssue,

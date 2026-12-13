@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -26,12 +27,14 @@ import (
 	agentsettingscontroller "github.com/kandev/kandev/internal/agent/settings/controller"
 	agentsettingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
 	analyticsservice "github.com/kandev/kandev/internal/analytics/service"
+	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/automation"
-	"github.com/kandev/kandev/internal/azuredevops"
 	canvasservice "github.com/kandev/kandev/internal/canvas"
 	"github.com/kandev/kandev/internal/common/config"
+	"github.com/kandev/kandev/internal/common/githubhost"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/coordinator"
+	"github.com/kandev/kandev/internal/credentialrefresh"
 	"github.com/kandev/kandev/internal/db"
 	editorservice "github.com/kandev/kandev/internal/editors/service"
 	"github.com/kandev/kandev/internal/events/bus"
@@ -49,9 +52,11 @@ import (
 	"github.com/kandev/kandev/internal/persistence/requiredstores"
 	"github.com/kandev/kandev/internal/plugins"
 	promptservice "github.com/kandev/kandev/internal/prompts/service"
+	"github.com/kandev/kandev/internal/promptsync"
 	"github.com/kandev/kandev/internal/repoclone"
 	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/sentry"
+	"github.com/kandev/kandev/internal/sshconnections"
 	"github.com/kandev/kandev/internal/steptelemetry"
 	systemsettings "github.com/kandev/kandev/internal/system/settings"
 	taskmodels "github.com/kandev/kandev/internal/task/models"
@@ -65,7 +70,7 @@ import (
 	workflowservice "github.com/kandev/kandev/internal/workflow/service"
 	"github.com/kandev/kandev/internal/workflowsync"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
-	"github.com/kandev/kandev/pkg/pluginsdk"
+	"github.com/kdlbs/kandev/pluginsdk"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -95,6 +100,7 @@ func provideServices(ctx context.Context, cfg *config.Config, log *logger.Logger
 	userSecretStore := secrets.NewUserVisibleStore(repos.Secrets)
 	agentSettingsController := agentsettingscontroller.NewController(repos.AgentSettings, discoveryRegistry, agentRegistry, repos.Task, log)
 	agentSettingsController.SetDynamicAgentRoutingEnabled(cfg.Features.DynamicAgentRouting)
+	agentSettingsController.SetDynamicProfileTiersEnabled(cfg.Features.DynamicProfileTiers)
 	agentSettingsController.SetSecretStore(userSecretStore)
 	agentSettingsController.SetManagedRuntimeSelectionStore(managedRuntimeSelections)
 	agentSettingsController.SetRuntimeAutoUpdateStore(managedruntime.NewAutoUpdateStore(repos.SystemSettings))
@@ -104,13 +110,27 @@ func provideServices(ctx context.Context, cfg *config.Config, log *logger.Logger
 		return nil, nil, err
 	}
 	taskSvc, workflowSvc, promptSvc := core.taskSvc, core.workflowSvc, core.promptSvc
+	taskSvc.SetWorkspaceCollaboration(&workspaceCollaborationBoundary{
+		enabled: cfg.Features.WorkspaceCollaboration, store: repos.Task,
+	}, repos.Task)
 
-	wireTaskWorkflowCrossReferences(taskSvc, workflowSvc, userSecretStore, repos, log)
+	wireTaskWorkflowCrossReferences(taskSvc, workflowSvc, core.editorSvc, userSecretStore, repos, log)
 
 	providers, err := initThirdPartyProviders(ctx, cfg, dbPool, eventBus, repos, storeTracker, taskSvc, promptSvc, workflowSvc, log)
 	if err != nil {
 		return nil, nil, err
 	}
+	credentialRefresh := credentialrefresh.New(nil)
+	if providers.github != nil {
+		providers.github.SetCredentialRefreshCoordinator(credentialRefresh)
+	}
+	if providers.jira != nil {
+		providers.jira.SetCredentialRefreshCoordinator(credentialRefresh)
+	}
+	if providers.github != nil {
+		agentSettingsController.SetCopilotGrantProbeResolver(copilotGrantProbeAdapter{github: providers.github})
+	}
+	agentSettingsController.SetWorkspaceAuthorizer(core.taskSvc.AuthorizeWorkspaceAccess)
 	credentialCopier, _ := repos.Secrets.(secrets.CredentialCopier)
 	taskSvc.SetWorkspaceCloner(&workspaceClonePersistence{
 		writer: dbPool.Writer(), tasks: repos.Task, workflows: repos.Workflow,
@@ -118,18 +138,31 @@ func provideServices(ctx context.Context, cfg *config.Config, log *logger.Logger
 		validateProfile: taskSvc.ValidateWorkspaceCloneProfile,
 	})
 	integrations, err := initIntegrationWiring(
-		ctx, cfg, dbPool, eventBus, repos, storeTracker, taskSvc, workflowSvc, agentSettingsController, providers.github, version, log,
+		ctx, cfg, dbPool, eventBus, repos, storeTracker, taskSvc, workflowSvc, agentSettingsController, providers.github, providers.gitlab, agentRegistry, version, log,
 	)
 	if err != nil {
 		return nil, nil, err
 	}
 	pluginsSvc := integrations.pluginsSvc
+	if pluginsSvc != nil {
+		boundary := &workspaceCollaborationBoundary{enabled: cfg.Features.WorkspaceCollaboration, store: repos.Task}
+		pluginsSvc.SetHostCallContextPolicy(boundary.enabled, boundary.validatePluginCall)
+		taskSvc.SetSidebarGroupingResolver(pluginsSvc)
+	}
 
-	services := assembleServices(managedRuntimeSelections, core, providers, integrations)
+	services := assembleServices(managedRuntimeSelections, core, providers, integrations, credentialRefresh)
 	if services.Plugins != nil {
 		services.Plugins.SetSourceIssueController(pluginSourceIssueController{
 			tasks: services.Task, jira: services.Jira, linear: services.Linear,
+			links: services.Plugins, provider: services.Plugins,
 		})
+	}
+	services.SSHConnections = newSSHConnections(cfg, repos)
+	repos.Task.SetExecutorBindingGuard(sshconnections.NewService(cfg.Features.SSHConnectionManager, repos.SSHConnections, repos.SSHIdentityVault))
+	if services.SSHConnections != nil {
+		if err := services.SSHConnections.RecoverEnrollments(ctx); err != nil {
+			return nil, nil, fmt.Errorf("recover SSH enrollment: %w", err)
+		}
 	}
 	mentionProviders := builtinMentionProviders(services, repos.Task)
 	reserveBuiltinMentionIdentities(pluginsSvc, mentionProviders)
@@ -153,9 +186,11 @@ func assembleServices(
 	core *coreTaskServices,
 	providers *thirdPartyProviders,
 	integrations *integrationWiring,
+	credentialRefresh *credentialrefresh.Coordinator,
 ) *Services {
 	return &Services{
 		ManagedRuntimeSelections: managedRuntimeSelections,
+		CredentialRefresh:        credentialRefresh,
 		DynamicProfileResolver:   core.dynamicResolver,
 		DynamicBindingResolver:   core.dynamicBindingResolver,
 		Task:                     core.taskSvc,
@@ -169,11 +204,11 @@ func assembleServices(
 		GitHub:                   providers.github,
 		GitLab:                   providers.gitlab,
 		GitLabCleanup:            providers.gitlabCleanup,
-		AzureDevOps:              providers.azureDevOps,
 		Jira:                     providers.jira,
 		Linear:                   providers.linear,
 		Sentry:                   providers.sentry,
 		WorkflowSync:             providers.workflowSync,
+		PromptSync:               providers.promptSync,
 		Share:                    integrations.shareHTTP,
 		Automation:               integrations.automationComponents,
 		Plugins:                  integrations.pluginsSvc,
@@ -270,10 +305,11 @@ func initCoreTaskServices(
 			BackgroundWork:     repos.Task,
 			RecoveryOperations: repos.Task,
 			AgentProfiles:      repos.AgentSettings,
-			AgentProfileExecutorValidator: taskAgentExecutorCompatibilityValidator{
+			AgentProfileExecutorValidator: &taskAgentExecutorCompatibilityValidator{
 				profiles:        repos.AgentSettings,
 				agentRegistry:   agentRegistry,
 				dynamicResolver: dynamicResolver,
+				secrets:         secrets.NewUserVisibleStore(repos.Secrets),
 			},
 		},
 		eventBus,
@@ -367,6 +403,7 @@ func initDynamicRuntimeResolver(
 		dynamicruntime.WithStateLoader(repos.Task),
 		dynamicruntime.WithCircuitRegistry(dynamicCircuits),
 		dynamicruntime.WithEngineLogger(log.Zap()),
+		dynamicruntime.WithOrderedTiers(cfg.Features.DynamicProfileTiers),
 	)
 	dynamicBindingResolver, err := dynamicruntime.NewPersistentCredentialBindingResolver(ctx, repos.Task)
 	if err != nil {
@@ -445,11 +482,13 @@ func initIntegrationWiring(
 	workflowSvc *workflowservice.Service,
 	agentSettingsController *agentsettingscontroller.Controller,
 	githubSvc *github.Service,
+	gitlabSvc *gitlab.Service,
+	agentRegistry *registry.Registry,
 	version string,
 	log *logger.Logger,
 ) (*integrationWiring, error) {
 	pluginsSvc, pluginsCleanup, agentConversationsSvc, err := initPluginsWiring(
-		ctx, cfg, dbPool, eventBus, repos, storeTracker, taskSvc, workflowSvc, agentSettingsController, githubSvc, version, log,
+		ctx, cfg, dbPool, eventBus, repos, storeTracker, taskSvc, workflowSvc, agentSettingsController, githubSvc, agentRegistry, version, log,
 	)
 	if err != nil {
 		return nil, err
@@ -465,7 +504,7 @@ func initIntegrationWiring(
 		return nil, err
 	}
 	gitCredentialBroker, shareHTTP, err := initGitCredentialAndRemoteWiring(
-		ctx, cfg, dbPool, repos, storeTracker, taskSvc, githubSvc, pluginsSvc, version, log,
+		ctx, cfg, dbPool, repos, storeTracker, taskSvc, githubSvc, gitlabSvc, pluginsSvc, version, log,
 	)
 	if err != nil {
 		return nil, err
@@ -478,10 +517,14 @@ func initIntegrationWiring(
 		automationComponents.Service.SetManagedConversationDestinationResolver(pluginsSvc)
 		automationComponents.Service.SetManagedConversationAutomationDelivery(managedConversationAutomationDeliveryAdapter{plugins: pluginsSvc})
 		pluginsSvc.SetManagedConversationSchedules(managedConversationScheduleAdapter{service: automationComponents.Service})
+		pluginsSvc.SetAutomationHistoryDataSource(automationHistoryAdapter{service: automationComponents.Service})
 	}
 	coordinatorSvc, err := initCoordinatorWiring(ctx, dbPool, storeTracker, taskSvc, workflowSvc, repos.AgentSettings, cfg.Features.Coordinator, cfg.Features.CoordinatorPhase2, cfg.Features.CoordinatorPhase3, cfg.Features.CoordinatorPhase31, log)
 	if err != nil {
 		return nil, err
+	}
+	if coordinatorSvc != nil && pluginsSvc != nil {
+		coordinatorSvc.SetPluginBindingSource(pluginsSvc)
 	}
 	wiring := &integrationWiring{
 		pluginsSvc: pluginsSvc, pluginsCleanup: pluginsCleanup, agentConversationsSvc: agentConversationsSvc,
@@ -494,12 +537,12 @@ func initIntegrationWiring(
 	return wiring, nil
 }
 
-// wireTaskWorkflowCrossReferences wires the task and workflow services'
-// mutual dependencies: each owns a slice of behavior the other needs to call
-// through an adapter, since neither package may import the other directly.
+// wireTaskWorkflowCrossReferences wires the task, workflow, and editor
+// services at their shared authorization and lifecycle boundaries.
 func wireTaskWorkflowCrossReferences(
 	taskSvc *taskservice.Service,
 	workflowSvc *workflowservice.Service,
+	editorSvc *editorservice.Service,
 	userSecretStore secrets.SecretStore,
 	repos *Repositories,
 	log *logger.Logger,
@@ -524,10 +567,30 @@ func wireTaskWorkflowCrossReferences(
 	// Session history is owned by workflow service, but access is owned by the
 	// task service. Keep the authorization check at the service boundary.
 	workflowSvc.SetSessionAccessChecker(taskSvc.AuthorizeSessionAccess)
+	editorSvc.SetSessionAccessChecker(func(ctx context.Context, sessionID string) error {
+		session, err := repos.Task.GetTaskSession(ctx, sessionID)
+		if err != nil || session == nil {
+			return editorservice.ErrWorkspaceNotFound
+		}
+		// Editor launches run on the backend host, not through the session's
+		// executor. Check task reach and session.exec without executor admission:
+		// historical sessions can outlive their executor configuration.
+		err = taskSvc.AuthorizeTaskScope(ctx, session.TaskID, authz.ScopeSessionExec)
+		if taskservice.IsForbidden(err) {
+			return editorservice.ErrSessionForbidden
+		}
+		if err != nil {
+			return editorservice.ErrWorkspaceNotFound
+		}
+		return nil
+	})
 	// Same split for the rest of the workflow-step surface: the workflow
 	// package owns steps, templates and export/import, but a workflow's owner
 	// is its workspace's owner, which only the task service can resolve.
 	workflowSvc.SetWorkflowAccessChecker(taskSvc.AuthorizeWorkflowAccess)
+	workflowSvc.SetWorkflowAuthorizationRequiredChecker(taskSvc.WorkflowAuthorizationRequired)
+	workflowSvc.SetWorkflowMutationReadOnlyChecker(taskSvc.WorkflowMutationReadOnly)
+	workflowSvc.SetWorkspaceMutationReadOnlyChecker(taskSvc.WorkspaceWorkflowMutationReadOnly)
 	workflowSvc.SetExecutorMutationChecker(taskSvc.AuthorizeWorkflowExecutorMutation)
 	workflowSvc.SetWorkspaceAccessChecker(taskSvc.AuthorizeWorkspaceAccess)
 	// A step's queue_run action names the task it starts work on, so the
@@ -549,6 +612,7 @@ func wireTaskWorkflowCrossReferences(
 		buildAgentProfileResolver(repos),
 		buildAgentProfileMatcher(repos, log),
 	)
+	workflowSvc.SetAgentProfileLookup(buildAgentProfileLookup(repos))
 	workflowSvc.SetImportProfileCatalog(newWorkflowImportProfileCatalog(repos))
 }
 
@@ -559,11 +623,11 @@ type thirdPartyProviders struct {
 	github        *github.Service
 	gitlab        *gitlab.Service
 	gitlabCleanup func() error
-	azureDevOps   *azuredevops.Service
 	jira          *jira.Service
 	linear        *linear.Service
 	sentry        *sentry.Service
 	workflowSync  *workflowsync.Service
+	promptSync    *promptsync.Service
 }
 
 func initThirdPartyProviders(
@@ -583,6 +647,7 @@ func initThirdPartyProviders(
 		return nil, fmt.Errorf("initialize github: %w", recordErr)
 	}
 	if githubSvc != nil {
+		taskSvc.SetGitHubRepositoryOriginVerifier(gitHubRepositoryOriginVerifier{connections: githubSvc})
 		taskSvc.SetTaskStatusSummaryPRReader(&githubTaskStatusSummaryPRReader{gh: githubSvc})
 		githubSvc.SetComparisonTargetObserver(taskSvc)
 		githubSvc.SetPromptResolver(promptSvc)
@@ -600,14 +665,6 @@ func initThirdPartyProviders(
 		gitlabSvc.SetPromptResolver(promptSvc)
 		gitlabSvc.SetComparisonTargetObserver(taskSvc)
 	}
-	azureDevOpsSvc, _, azureDevOpsErr := initAzureDevOpsServiceRequired(dbPool, eventBus, repos.Secrets, log)
-	if recordErr := recordRequiredStore(ctx, storeTracker, "azure-devops", azureDevOpsErr); recordErr != nil {
-		return nil, fmt.Errorf("initialize azure devops: %w", recordErr)
-	}
-	if azureDevOpsSvc != nil {
-		azureDevOpsSvc.SetRepositoryLookup(&repositoryLookupAdapter{svc: taskSvc})
-		azureDevOpsSvc.SetWorkspaceAuthorizer(taskSvc.AuthorizeWorkspaceAccess)
-	}
 	jiraSvc, _, jiraErr := initJiraServiceRequired(dbPool, eventBus, repos.Secrets, log)
 	if recordErr := recordRequiredStore(ctx, storeTracker, "jira", jiraErr); recordErr != nil {
 		return nil, fmt.Errorf("initialize jira: %w", recordErr)
@@ -624,10 +681,17 @@ func initThirdPartyProviders(
 	if recordErr := recordRequiredStore(ctx, storeTracker, "workflow-sync", workflowSyncErr); recordErr != nil {
 		return nil, fmt.Errorf("initialize workflow sync: %w", recordErr)
 	}
+	if workflowSyncSvc != nil && promptSvc != nil {
+		workflowSyncSvc.SetPromptReferenceChecker(promptSvc)
+	}
+	promptSyncSvc, _, promptSyncErr := initPromptSyncServiceRequired(dbPool, githubSvc, gitlabSvc, promptSvc, repos, taskSvc, log)
+	if recordErr := recordRequiredStore(ctx, storeTracker, "prompt-sync", promptSyncErr); recordErr != nil {
+		return nil, fmt.Errorf("initialize prompt sync: %w", recordErr)
+	}
 	return &thirdPartyProviders{
 		github: githubSvc, gitlab: gitlabSvc, gitlabCleanup: gitlabCleanup,
-		azureDevOps: azureDevOpsSvc, jira: jiraSvc, linear: linearSvc,
-		sentry: sentrySvc, workflowSync: workflowSyncSvc,
+		jira: jiraSvc, linear: linearSvc,
+		sentry: sentrySvc, workflowSync: workflowSyncSvc, promptSync: promptSyncSvc,
 	}, nil
 }
 
@@ -645,6 +709,7 @@ func initPluginsWiring(
 	workflowSvc *workflowservice.Service,
 	agentSettingsController *agentsettingscontroller.Controller,
 	githubSvc *github.Service,
+	agentRegistry *registry.Registry,
 	version string,
 	log *logger.Logger,
 ) (*plugins.Service, func() error, *taskservice.AgentConversationService, error) {
@@ -662,16 +727,22 @@ func initPluginsWiring(
 		// caller; without it the check stays a no-op. An un-stamped local
 		// build passes "dev", which the service treats as "don't enforce".
 		pluginsSvc.SetKandevVersion(version)
+		analyticsSvc := analyticsservice.New(repos.Analytics)
 		taskSvc.SetExecutorProviderCatalog(pluginsSvc)
-		pluginsSvc.SetDataSources(taskSvc, taskSvc, workflowSvc, agentSettingsController, analyticsservice.New(repos.Analytics), taskSvc, taskSvc, pluginsTaskWriterAdapter{svc: taskSvc})
+		pluginsSvc.SetDataSources(taskSvc, taskSvc, workflowSvc, agentSettingsController, analyticsSvc, taskSvc, taskSvc, pluginsTaskWriterAdapter{svc: taskSvc, allowsInsecureHTTPFor: pluginsSvc.AllowsInsecureHTTPForProvider})
 		pluginsSvc.SetWorkspaceAdminWriter(pluginsWorkspaceAdminAdapter{tasks: taskSvc, workflows: workflowSvc, agents: agentSettingsController})
+		if cfg.Features.UsageHistory {
+			pluginsSvc.SetUsageSource(analyticsSvc)
+		} else {
+			pluginsSvc.SetLiveUsageSource(analyticsSvc)
+		}
 		// Wire the managed agent conversation service for the agent_conversation
 		// Host capability. Wired here (not at boot time in main.go) because the
 		// task service, shared repository, agent settings repository, and
 		// plugin state store are all available at this point. Its runtime
 		// dispatcher is wired later, once the orchestrator exists — see
 		// SetAgentConversationsDispatcher in main.go.
-		agentConversationsSvc = NewAgentConversationService(repos.Task, repos.AgentSettings, pluginsSvc.StateStore(), eventBus)
+		agentConversationsSvc = NewAgentConversationService(repos.Task, repos.AgentSettings, agentRegistry, pluginsSvc.StateStore(), eventBus)
 		agentConversationsSvc.SetTaskDeleter(taskSvc)
 		pluginsSvc.SetAgentConversations(agentConversationsSvc)
 		pluginsSvc.SetManagedAgentConversations(agentConversationsSvc)
@@ -682,6 +753,7 @@ func initPluginsWiring(
 			pluginsSvc.SetTaskPRSource(githubSvc)
 		}
 		taskSvc.SetRepositorySelectionResolver(pluginRepositorySelectionResolver{inspector: pluginsSvc})
+		taskSvc.SetPluginInsecureHTTPPolicy(pluginsSvc.AllowsInsecureHTTPForProvider)
 	}
 	return pluginsSvc, pluginsCleanup, agentConversationsSvc, nil
 }
@@ -753,6 +825,9 @@ func initAutomationWiring(
 	automationComponents.Service.SetTaskDeleter(&automationTaskDeleterAdapter{svc: taskSvc})
 	// Per-user workspace scoping for the automation HTTP/WS surface.
 	automationComponents.Service.SetWorkspaceAuthorizer(taskSvc.AuthorizeWorkspaceAccess)
+	taskSvc.SetAutomationCredentialRunAccessChecker(automationComponents.Service.ProtectedAutomationRunAccessForTask)
+	taskSvc.SetAutomationCredentialRunUseChecker(automationComponents.Service.ProtectedAutomationRunUseAccessForTask)
+	taskSvc.SetAutomationCredentialRunCreatorLookup(automationComponents.Service.ProtectedCreatorForRun)
 	// A UI filter is not an authorization boundary: reject a workflow owned
 	// by another workspace even when a request names it directly.
 	automationWorkflowLocator := &automationWorkflowLocatorAdapter{svc: taskSvc, workflows: workflowSvc}
@@ -789,13 +864,15 @@ func initGitCredentialAndRemoteWiring(
 	storeTracker *requiredstores.Tracker,
 	taskSvc *taskservice.Service,
 	githubSvc *github.Service,
+	gitlabSvc *gitlab.Service,
 	pluginsSvc *plugins.Service,
 	version string,
 	log *logger.Logger,
 ) (*gitcredentials.Broker, *share.HTTPHandlers, error) {
-	gitCredentialBroker := newGitCredentialBroker(githubSvc, pluginsSvc, repos.Task, cfg.GitHubCredentialBroker.ReissueSigningKey)
+	gitCredentialBroker := newGitCredentialBroker(githubSvc, pluginsSvc, repos.Task, repos.gitCredentialReissueSigner)
 	if pluginsSvc != nil {
 		pluginsSvc.SetGitCredentialLeaseRevoker(gitCredentialBroker.RevokeProvider)
+		pluginsSvc.SetGitCredentialLeaseSchemeRevoker(gitCredentialBroker.RevokeProviderScheme)
 	}
 	if githubSvc != nil {
 		githubSvc.SetCredentialBroker(github.NewCredentialBrokerFromBroker(gitCredentialBroker))
@@ -813,8 +890,8 @@ func initGitCredentialAndRemoteWiring(
 	// ("Remote") repos serve branches from their owning provider rather than relying
 	// on a local clone that may not exist yet (or ever - some executors clone
 	// inside their own container).
-	if githubSvc != nil || pluginsSvc != nil {
-		taskSvc.SetRemoteBranchLister(codeHostBranchListerAdapter{github: githubSvc, plugins: pluginsSvc})
+	if githubSvc != nil || gitlabSvc != nil || pluginsSvc != nil {
+		taskSvc.SetRemoteBranchLister(codeHostBranchListerAdapter{github: githubSvc, gitlab: gitlabSvc, plugins: pluginsSvc})
 	}
 	if githubSvc != nil {
 		taskSvc.SetPRTaskResolver(githubSvc)
@@ -909,8 +986,15 @@ func reserveBuiltinMentionIdentities(
 	pluginService.SetReservedReferenceIdentities(identities)
 }
 
+type githubContributionDestinationResolver interface {
+	DescribeTaskGitCredentialPolicy(context.Context, string) (github.TaskGitCredentialPolicy, error)
+	ResolveContributionForkForWorkspace(
+		context.Context, string, string, string, bool,
+	) (github.ContributionForkResolution, error)
+}
+
 type githubContributionDestinationPreparer struct {
-	service *github.Service
+	service githubContributionDestinationResolver
 	taskSvc *taskservice.Service
 }
 
@@ -957,12 +1041,20 @@ func (p *githubContributionDestinationPreparer) prepareRepository(
 		return fmt.Errorf("prepare Improve Kandev contribution destination: %w", err)
 	}
 	if resolution.Repository == nil || resolution.Repository.ID <= 0 {
-		return fmt.Errorf("prepare Improve Kandev contribution destination: canonical provider ID is missing")
+		return fmt.Errorf("prepare Improve Kandev contribution destination: verified repository provider ID is missing")
+	}
+	destination := resolution.Destination
+	if resolution.Status == github.ContributionForkStatusReady && destination == nil {
+		return fmt.Errorf("prepare Improve Kandev contribution destination: ready fork identity is missing")
 	}
 	providerRepoID := strconv.FormatInt(resolution.Repository.ID, 10)
-	destination := resolution.Destination
-	if destination != nil && strings.TrimSpace(destination.SourceRepository.ProviderID) != providerRepoID {
-		return fmt.Errorf("prepare Improve Kandev contribution destination: canonical provider ID is inconsistent")
+	if destination != nil {
+		if resolution.Status != github.ContributionForkStatusReady ||
+			!isCanonicalKandevContributionDestination(destination) ||
+			!strings.EqualFold(destination.TargetRepository.ProviderID, providerRepoID) {
+			return fmt.Errorf("prepare Improve Kandev contribution destination: verified repository identity is inconsistent")
+		}
+		providerRepoID = strings.TrimSpace(destination.SourceRepository.ProviderID)
 	}
 	if err := p.reconcileProviderRepoID(ctx, repositoryAt(repositories, index), providerRepoID); err != nil {
 		return err
@@ -1013,6 +1105,19 @@ func isCanonicalKandevRepositoryInput(
 		input.ProviderOwner == canonicalKandevOwner && input.ProviderName == canonicalKandevName
 }
 
+func isCanonicalKandevContributionDestination(destination *taskmodels.ContributionDestination) bool {
+	if destination == nil || destination.Validate() != nil ||
+		!strings.EqualFold(destination.SourceRepository.Path, canonicalKandevOwner+"/"+canonicalKandevName) {
+		return false
+	}
+	sourceHost, err := githubhost.Parse(destination.SourceRepository.Host)
+	if err != nil || !sourceHost.IsPublic() {
+		return false
+	}
+	targetHost, err := githubhost.Parse(destination.TargetRepository.Host)
+	return err == nil && targetHost.IsPublic() && sourceHost == targetHost
+}
+
 func isPublicGitHubProviderHost(raw string) bool {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
@@ -1041,6 +1146,13 @@ type githubBrokerScopeAuthorizer struct {
 			context.Context, string, string, string, string, string, string, string,
 		) error
 	}
+	// pluginInsecureHTTPPolicy is the live plugin-service authority used to
+	// resolve a plugin repository's exact scheme. nil means HTTPS-only.
+	pluginInsecureHTTPPolicy func(string) bool
+}
+
+func (a *githubBrokerScopeAuthorizer) allowsInsecureHTTPForProvider(providerID string) bool {
+	return a != nil && a.pluginInsecureHTTPPolicy != nil && a.pluginInsecureHTTPPolicy(providerID)
 }
 
 func (a *githubBrokerScopeAuthorizer) AuthorizeGitHubRepository(
@@ -1079,7 +1191,7 @@ func (a *githubBrokerScopeAuthorizer) authorizeGitHubRepository(
 		return err
 	}
 	if repository == nil || repository.WorkspaceID != workspaceID ||
-		!strings.EqualFold(repository.Provider, "github") || !isPublicGitHubProviderHost(repository.ProviderHost) {
+		!strings.EqualFold(repository.Provider, "github") || !isValidGitHubProviderHost(repository.ProviderHost) {
 		return fmt.Errorf("repository identity does not match lease scope")
 	}
 	if strings.EqualFold(repository.ProviderOwner, owner) && strings.EqualFold(repository.ProviderName, repoName) {
@@ -1096,6 +1208,10 @@ func (a *githubBrokerScopeAuthorizer) authorizeGitHubRepository(
 		ctx, workspaceID, repository, link, owner, repoName, providerID, parentProviderID, strictIdentity,
 	); handled {
 		return destinationErr
+	}
+	host, _ := githubhost.Parse(repository.ProviderHost)
+	if found && (!strings.EqualFold(binding.SourceRepository.Host, host.String())) {
+		return fmt.Errorf("contribution host does not match repository")
 	}
 	return authorizeRemoteContribution(binding, found, owner, repoName, providerID, strictIdentity)
 }
@@ -1125,8 +1241,7 @@ func (a *githubBrokerScopeAuthorizer) authorizeContributionDestination(
 	if err != nil {
 		return true, fmt.Errorf("validate contribution destination scope: %w", err)
 	}
-	if !found || destination.Provider != taskmodels.ContributionDestinationProviderGitHub ||
-		!strings.EqualFold(destination.TargetRepository.Host, "github.com") {
+	if !found || destination.Provider != taskmodels.ContributionDestinationProviderGitHub {
 		return false, nil
 	}
 	if !contributionDestinationScopeMatches(
@@ -1148,6 +1263,10 @@ func contributionDestinationScopeMatches(
 	owner, repoName, providerID, parentProviderID string,
 	strictIdentity bool,
 ) bool {
+	host, err := githubhost.Parse(repository.ProviderHost)
+	if err != nil || !strings.EqualFold(destination.SourceRepository.Host, host.String()) || !strings.EqualFold(destination.TargetRepository.Host, host.String()) {
+		return false
+	}
 	parts := strings.Split(destination.TargetRepository.Path, "/")
 	canonical := strings.TrimSpace(repository.ProviderOwner) + "/" + strings.TrimSpace(repository.ProviderName)
 	if len(parts) != 2 || !strings.EqualFold(parts[0], owner) || !strings.EqualFold(parts[1], repoName) ||
@@ -1197,7 +1316,7 @@ func authorizeRemoteContribution(
 	strictIdentity bool,
 ) error {
 	if !found || binding.Provider != taskmodels.RemoteContributionProviderGitHub ||
-		!binding.CollaborationAllowed || !strings.EqualFold(binding.SourceRepository.Host, "github.com") {
+		!binding.CollaborationAllowed {
 		return fmt.Errorf("repository identity does not match lease scope")
 	}
 	parts := strings.Split(binding.SourceRepository.Path, "/")
@@ -1221,6 +1340,9 @@ func (a *githubBrokerScopeAuthorizer) authorizeTaskSession(
 	}
 	if task == nil || task.WorkspaceID != workspaceID {
 		return fmt.Errorf("task does not belong to workspace")
+	}
+	if task.ArchivedAt != nil {
+		return fmt.Errorf("task is archived")
 	}
 	session, err := a.repo.GetTaskSession(ctx, sessionID)
 	if err != nil {
@@ -1581,37 +1703,6 @@ func initJiraServiceRequired(dbPool *db.Pool, eventBus bus.EventBus, secretsStor
 	return svc, cleanup, nil
 }
 
-// initAzureDevOpsService wires the workspace-scoped Azure integration.
-// Failures are non-fatal so unrelated providers and the backend keep working.
-func initAzureDevOpsService(
-	dbPool *db.Pool,
-	eventBus bus.EventBus,
-	secretsStore secrets.SecretStore,
-	log *logger.Logger,
-) *azuredevops.Service {
-	svc, _, err := initAzureDevOpsServiceRequired(dbPool, eventBus, secretsStore, log)
-	if err != nil {
-		log.Warn("Azure DevOps service initialization failed (non-fatal)", zap.Error(err))
-		return nil
-	}
-	return svc
-}
-
-func initAzureDevOpsServiceRequired(
-	dbPool *db.Pool,
-	eventBus bus.EventBus,
-	secretsStore secrets.SecretStore,
-	log *logger.Logger,
-) (*azuredevops.Service, func() error, error) {
-	svc, cleanup, err := azuredevops.Provide(
-		dbPool.Writer(), dbPool.Reader(), secretadapter.New(secretsStore), eventBus, log,
-	)
-	if err != nil {
-		return nil, nil, fmt.Errorf("azure-devops store: %w", err)
-	}
-	return svc, cleanup, nil
-}
-
 // initWorkflowSyncService wires the workflow-sync service. Either integration
 // may be nil; a workspace configured for the unavailable one gets an
 // actionable failure at sync time rather than the service failing to boot.
@@ -1777,6 +1868,8 @@ func recordPluginStores(ctx context.Context, tracker *requiredstores.Tracker, in
 		"plugin-state",
 		"plugin-instance-state",
 		"plugin-user-state",
+		"plugin-command-receipts",
+		"plugin-source-issue-links",
 	} {
 		if err := recordRequiredStore(ctx, tracker, id, initErrors[id]); err != nil {
 			failures = append(failures, err)
@@ -1864,17 +1957,30 @@ type pluginTaskWriteService interface {
 	UpdateTask(ctx context.Context, id string, req *taskservice.UpdateTaskRequest) (*taskmodels.Task, error)
 	DeleteTask(ctx context.Context, id string) error
 	GetTask(ctx context.Context, id string) (*taskmodels.Task, error)
+	FindTaskByExternalIDForCreate(ctx context.Context, workspaceID, externalID string) (*taskmodels.Task, bool, error)
 	UpdateTaskExact(ctx context.Context, id string, req taskservice.ExactTaskUpdateRequest) (*taskservice.ExactTaskUpdateResult, error)
 	MoveTaskWithOptions(ctx context.Context, id, workflowID, workflowStepID string, position int, opts taskservice.MoveTaskOptions) (*taskservice.MoveTaskResult, error)
 }
 
 type pluginsTaskWriterAdapter struct {
-	svc pluginTaskWriteService
+	svc                   pluginTaskWriteService
+	allowsInsecureHTTPFor func(string) bool
 }
 
 func (a pluginsTaskWriterAdapter) CreateTask(ctx context.Context, in plugins.TaskCreateInput) (*taskmodels.Task, error) {
 	created, _, err := a.createTask(ctx, in, "")
 	return created, err
+}
+
+func (a pluginsTaskWriterAdapter) FindTaskByExternalID(ctx context.Context, workspaceID, rawExternalID string) (*taskmodels.Task, bool, error) {
+	task, found, err := a.svc.FindTaskByExternalIDForCreate(ctx, workspaceID, rawExternalID)
+	if errors.Is(err, taskservice.ErrExternalIDInvalid) {
+		return nil, false, status.Error(codes.InvalidArgument, "external_id is required and must be valid")
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	return task, found, nil
 }
 
 func (a pluginsTaskWriterAdapter) CreateTaskExact(ctx context.Context, in plugins.ExactTaskCreateInput) (*taskmodels.Task, bool, error) {
@@ -1907,28 +2013,43 @@ func (a pluginsTaskWriterAdapter) createTask(ctx context.Context, in plugins.Tas
 	if err != nil {
 		return nil, false, err
 	}
-	repositories, err := pluginTaskRepositoryInputs(in.Repositories)
+	repositories, err := pluginTaskRepositoryInputs(in.Repositories, a.allowsInsecureHTTPFor)
 	if err != nil {
 		return nil, false, err
 	}
 	result, err := a.svc.CreateTask(ctx, &taskservice.CreateTaskRequest{
-		WorkspaceID:    in.WorkspaceID,
-		WorkflowID:     in.WorkflowID,
-		WorkflowStepID: in.WorkflowStepID,
-		Title:          in.Title,
-		Description:    in.Description,
-		ParentID:       in.ParentID,
-		Metadata:       metadata,
-		Repositories:   repositories,
-		PlanMode:       in.PlanMode,
-		Priority:       in.Priority,
-		StartAgent:     in.StartAgent,
-		ExternalID:     externalID,
+		WorkspaceID:                       in.WorkspaceID,
+		WorkflowID:                        in.WorkflowID,
+		WorkflowStepID:                    in.WorkflowStepID,
+		Title:                             in.Title,
+		Description:                       in.Description,
+		ProjectID:                         in.ProjectID,
+		RequireProjectWorkspaceValidation: in.ProjectID != "",
+		ParentID:                          in.ParentID,
+		Metadata:                          metadata,
+		Repositories:                      repositories,
+		PlanMode:                          in.PlanMode,
+		Priority:                          in.Priority,
+		StartAgent:                        in.StartAgent,
+		ExternalID:                        externalID,
 	})
 	if err != nil {
-		return nil, false, err
+		return nil, false, pluginTaskCreateError(err)
 	}
 	return result.Task, result.Outcome != taskservice.CreateTaskOutcomeCreated, nil
+}
+
+func pluginTaskCreateError(err error) error {
+	switch {
+	case errors.Is(err, taskservice.ErrProjectNotFound), errors.Is(err, taskservice.ErrProjectWorkspaceMismatch):
+		return status.Error(codes.InvalidArgument, "project_id must identify a project in the task workspace")
+	case errors.Is(err, taskservice.ErrProjectWorkspaceReaderUnavailable), errors.Is(err, taskservice.ErrProjectWorkspaceLookupUnavailable):
+		return status.Error(codes.Unavailable, "project workspace lookup is unavailable")
+	case errors.Is(err, repoerrors.ErrProjectMembershipChanged):
+		return status.Error(codes.Aborted, "project workspace membership changed during task creation")
+	default:
+		return err
+	}
 }
 
 func (a pluginsTaskWriterAdapter) DeleteTask(ctx context.Context, id string) error {
@@ -1940,13 +2061,23 @@ func (a pluginsTaskWriterAdapter) DeleteTask(ctx context.Context, id string) err
 	return a.svc.DeleteTask(ctx, id)
 }
 
+// pluginTaskMetadata builds a plugin-created task's metadata. The launch
+// profiles are stored under the same keys native issue watchers use, so a task
+// that a workflow step starts later launches with the profiles the plugin chose.
 func pluginTaskMetadata(in plugins.TaskCreateInput) (map[string]interface{}, error) {
-	if in.Metadata == nil && in.Source == "" {
+	agentProfileID, executorProfileID := in.Launch.AgentProfileID, in.Launch.ExecutorProfileID
+	if in.Metadata == nil && in.Source == "" && agentProfileID == "" && executorProfileID == "" {
 		return nil, nil
 	}
-	metadata := make(map[string]interface{}, len(in.Metadata)+1)
+	metadata := make(map[string]interface{}, len(in.Metadata)+3)
 	for key, value := range in.Metadata {
 		metadata[key] = value
+	}
+	if agentProfileID != "" {
+		metadata[taskmodels.MetaKeyAgentProfileID] = agentProfileID
+	}
+	if executorProfileID != "" {
+		metadata[taskmodels.MetaKeyExecutorProfileID] = executorProfileID
 	}
 	if in.Source == "" {
 		return metadata, nil
@@ -1958,13 +2089,15 @@ func pluginTaskMetadata(in plugins.TaskCreateInput) (map[string]interface{}, err
 	return metadata, nil
 }
 
-func pluginTaskRepositoryInputs(repositories []pluginsdk.PluginTaskRepository) ([]taskservice.TaskRepositoryInput, error) {
+func pluginTaskRepositoryInputs(
+	repositories []pluginsdk.PluginTaskRepository, allowsInsecureHTTPFor func(string) bool,
+) ([]taskservice.TaskRepositoryInput, error) {
 	if len(repositories) == 0 {
 		return nil, nil
 	}
 	inputs := make([]taskservice.TaskRepositoryInput, len(repositories))
 	for index, repository := range repositories {
-		input, err := pluginTaskRepositoryInput(repository)
+		input, err := pluginTaskRepositoryInput(repository, allowsInsecureHTTPFor)
 		if err != nil {
 			return nil, err
 		}
@@ -1973,7 +2106,9 @@ func pluginTaskRepositoryInputs(repositories []pluginsdk.PluginTaskRepository) (
 	return inputs, nil
 }
 
-func pluginTaskRepositoryInput(repository pluginsdk.PluginTaskRepository) (taskservice.TaskRepositoryInput, error) {
+func pluginTaskRepositoryInput(
+	repository pluginsdk.PluginTaskRepository, allowsInsecureHTTPFor func(string) bool,
+) (taskservice.TaskRepositoryInput, error) {
 	if repository.Remote == nil {
 		return taskservice.TaskRepositoryInput{
 			RepositoryID:   repository.RepositoryID,
@@ -1983,7 +2118,8 @@ func pluginTaskRepositoryInput(repository pluginsdk.PluginTaskRepository) (tasks
 		}, nil
 	}
 	remote := repository.Remote
-	if err := repoclone.ValidateHTTPSCloneOrigin(remote.CloneURL, remote.ProviderHost); err != nil {
+	allowInsecureHTTP := allowsInsecureHTTPFor != nil && allowsInsecureHTTPFor(remote.ProviderID)
+	if err := repoclone.ValidateCloneOrigin(remote.CloneURL, remote.ProviderHost, allowInsecureHTTP); err != nil {
 		return taskservice.TaskRepositoryInput{}, fmt.Errorf("plugin repository descriptor: %w", err)
 	}
 	return taskservice.TaskRepositoryInput{
@@ -2063,7 +2199,7 @@ func (a pluginsTaskWriterAdapter) UpdateTask(ctx context.Context, in plugins.Tas
 		}
 		req.State = &state
 	}
-	task, err := a.svc.GetTask(ctx, in.ID)
+	identity, err := a.taskMutationIdentity(ctx, in.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -2076,7 +2212,7 @@ func (a pluginsTaskWriterAdapter) UpdateTask(ctx context.Context, in plugins.Tas
 		return nil, status.Error(codes.InvalidArgument, "invalid task update")
 	}
 	updated, err := a.svc.UpdateTaskExact(ctx, in.ID, taskservice.ExactTaskUpdateRequest{
-		WorkspaceID: task.WorkspaceID, ExpectedResourceVersion: task.UpdatedAt.UTC().Format(time.RFC3339Nano),
+		WorkspaceID: identity.WorkspaceID, ExpectedResourceVersion: identity.ResourceVersion,
 		OperationID: operationID, PayloadDigest: payloadDigest,
 		ClaimFence: claimFence,
 		Title:      req.Title, Description: req.Description, State: req.State, Priority: req.Priority,
@@ -2135,7 +2271,7 @@ func (a pluginsTaskWriterAdapter) MoveTask(ctx context.Context, in plugins.TaskM
 	if err != nil {
 		return nil, err
 	}
-	task, err := a.svc.GetTask(ctx, in.TaskID)
+	identity, err := a.taskMutationIdentity(ctx, in.TaskID)
 	if err != nil {
 		return nil, classifyPluginMoveError(err)
 	}
@@ -2152,16 +2288,16 @@ func (a pluginsTaskWriterAdapter) MoveTask(ctx context.Context, in plugins.TaskM
 		StepHistoryTrigger: wfmodels.StepTransitionTriggerPluginMove,
 		StepHistoryActor:   wfmodels.StepTransitionActorSystem,
 		ExactOperation: &taskservice.ExactTaskMoveOperation{
-			WorkspaceID: task.WorkspaceID, ExpectedResourceVersion: task.UpdatedAt.UTC().Format(time.RFC3339Nano),
+			WorkspaceID: identity.WorkspaceID, ExpectedResourceVersion: identity.ResourceVersion,
 			OperationID: operationID, PayloadDigest: payloadDigest, ClaimFence: claimFence,
 		},
 	}
 	if in.WorkflowID == nil {
-		// workflowID above was inherited from a separate GetTask pre-read
+		// workflowID above was inherited from a separate mutation identity read
 		// (resolvePluginMoveWorkflowID), not named explicitly by the plugin.
 		// Guard against a concurrent reassignment landing between that read
 		// and the write below: MoveTaskWithOptions re-checks this against the
-		// task's WorkflowID from its own fresh GetTask and fails the move
+		// task's WorkflowID from its own fresh task read and fails the move
 		// instead of silently reverting the concurrent change.
 		opts.ExpectedWorkflowID = &workflowID
 	}
@@ -2194,7 +2330,13 @@ func (a pluginsTaskWriterAdapter) legacyTaskManagementFence(ctx context.Context,
 	if !ok {
 		return taskmodels.TaskManagementClaimFence{}, status.Error(codes.Unavailable, "task management claim state is unavailable")
 	}
-	claim, err := reader.GetTaskManagementClaim(ctx, taskID)
+	readClaim := reader.GetTaskManagementClaim
+	if mutationReader, ok := a.svc.(interface {
+		GetTaskManagementClaimForMutation(context.Context, string) (*taskmodels.TaskManagementClaim, error)
+	}); ok {
+		readClaim = mutationReader.GetTaskManagementClaimForMutation
+	}
+	claim, err := readClaim(ctx, taskID)
 	if err != nil {
 		return taskmodels.TaskManagementClaimFence{}, status.Error(codes.Unavailable, "task management claim state is unavailable")
 	}
@@ -2363,7 +2505,7 @@ func (a pluginsTaskWriterAdapter) resolvePluginMoveWorkflowID(ctx context.Contex
 	if in.WorkflowID != nil {
 		return *in.WorkflowID, nil
 	}
-	task, err := a.svc.GetTask(ctx, in.TaskID)
+	identity, err := a.taskMutationIdentity(ctx, in.TaskID)
 	if err != nil {
 		if errors.Is(err, repoerrors.ErrTaskNotFound) {
 			// classifyPluginMoveError's fixed "task not found" message, not a
@@ -2379,7 +2521,7 @@ func (a pluginsTaskWriterAdapter) resolvePluginMoveWorkflowID(ctx context.Contex
 		// other unexpected lookup failure to a fixed Internal status.
 		return "", classifyPluginMoveError(err)
 	}
-	return task.WorkflowID, nil
+	return identity.WorkflowID, nil
 }
 
 // classifyPluginMoveError maps MoveTaskWithOptions' bare validation errors to
@@ -2497,10 +2639,16 @@ func buildAgentProfileResolver(repos *Repositories) wfmodels.AgentProfileResolve
 		if err != nil || profile == nil {
 			return nil
 		}
+		options := maps.Clone(profile.ConfigOptions)
+		if options == nil {
+			options = map[string]string{}
+		}
 		return &wfmodels.AgentProfilePortable{
-			AgentName: profile.AgentDisplayName,
-			Model:     profile.Model,
-			Mode:      profile.Mode,
+			AgentName:     profile.AgentDisplayName,
+			ProfileName:   profile.Name,
+			Model:         profile.Model,
+			Mode:          profile.Mode,
+			ConfigOptions: &options,
 		}
 	}
 }
@@ -2594,35 +2742,50 @@ func isOlderAgentProfileMatch(candidate, current *agentsettingsmodels.AgentProfi
 	return candidate.ID < current.ID
 }
 
-// codeHostBranchListerAdapter routes first-party GitHub repositories directly
+// codeHostBranchListerAdapter routes first-party GitHub and GitLab repositories directly
 // and manifest-owned providers through their standardized branch action. It maps
-// both responses into the task
+// provider responses into the task
 // service's Branch shape with Type="remote" so the dialog renders branches
 // the same way URL-mode does - bare names without an "origin/" prefix, since
 // there is no checked-out clone whose tracking config could disambiguate.
 type codeHostBranchListerAdapter struct {
 	github  *github.Service
+	gitlab  *gitlab.Service
 	plugins *plugins.Service
 }
 
 const codeHostRemoteBranchType = "remote"
 
+func toRemoteBranches[T any](items []T, getName func(T) string) []taskservice.Branch {
+	out := make([]taskservice.Branch, 0, len(items))
+	for _, item := range items {
+		out = append(out, taskservice.Branch{Name: getName(item), Type: codeHostRemoteBranchType})
+	}
+	return out
+}
+
 func (a codeHostBranchListerAdapter) ListRepoBranches(
 	ctx context.Context, source taskservice.RemoteBranchSource,
 ) ([]taskservice.Branch, error) {
 	if strings.EqualFold(source.Provider, "github") {
-		if a.github == nil {
-			return nil, fmt.Errorf("GitHub branch provider is unavailable")
+		return a.listGitHubRepoBranches(ctx, source)
+	}
+	if strings.EqualFold(source.Provider, "gitlab") {
+		if a.gitlab == nil {
+			return nil, fmt.Errorf("GitLab branch provider is unavailable")
 		}
-		remote, err := a.github.ListRepoBranchesForWorkspace(ctx, source.WorkspaceID, source.Owner, source.Name)
+		if strings.TrimSpace(source.ProviderHost) == "" {
+			return nil, gitlab.ErrWorkspaceHostMismatch
+		}
+		client, err := a.gitlab.ClientForWorkspaceHost(ctx, source.WorkspaceID, source.ProviderHost)
 		if err != nil {
 			return nil, err
 		}
-		out := make([]taskservice.Branch, 0, len(remote))
-		for _, branch := range remote {
-			out = append(out, taskservice.Branch{Name: branch.Name, Type: codeHostRemoteBranchType})
+		remote, err := client.ListProjectBranches(ctx, source.Owner+"/"+source.Name)
+		if err != nil {
+			return nil, err
 		}
-		return out, nil
+		return toRemoteBranches(remote, func(b gitlab.RepoBranch) string { return b.Name }), nil
 	}
 	if a.plugins == nil {
 		return nil, fmt.Errorf("plugin repository branch provider is unavailable")
@@ -2640,9 +2803,5 @@ func (a codeHostBranchListerAdapter) ListRepoBranches(
 	if err != nil {
 		return nil, err
 	}
-	out := make([]taskservice.Branch, 0, len(remote))
-	for _, branch := range remote {
-		out = append(out, taskservice.Branch{Name: branch.Name, Type: codeHostRemoteBranchType})
-	}
-	return out, nil
+	return toRemoteBranches(remote, func(b plugins.RepositoryProviderBranch) string { return b.Name }), nil
 }

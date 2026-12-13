@@ -1,7 +1,12 @@
 import { test, expect } from "../../fixtures/test-base";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { waitForFiniteAnimations } from "../../helpers/animations";
-import { openPhoneList, waitForSidebarQuery } from "./mobile-list-helpers";
+import {
+  expectSidebarReadFailure,
+  openPhoneList,
+  SIDEBAR_QUERY_PATH,
+  waitForSidebarQuery,
+} from "./mobile-list-helpers";
 import {
   readPreviousSidebarViewState,
   restoreSidebarViewState,
@@ -131,7 +136,7 @@ test("failed archive link reads show an error and retry without losing the link 
 }) => {
   await openPhoneList(testPage);
   let failed = true;
-  await testPage.route(/\/api\/v1\/workspaces\/[^/]+\/sidebar\/query(?:\?|$)/, async (route) => {
+  await testPage.route(SIDEBAR_QUERY_PATH, async (route) => {
     if (failed) {
       await route.fulfill({
         status: 503,
@@ -148,13 +153,13 @@ test("failed archive link reads show an error and retry without losing the link 
   const searchToggle = testPage.getByTestId("mobile-list-search-toggle");
   if ((await searchToggle.getAttribute("aria-expanded")) !== "true") await searchToggle.tap();
   await expect(testPage.getByTestId("mobile-list-link-scope")).toBeVisible();
-  await expect(testPage.getByTestId("sidebar-task-page-load-error")).toBeVisible();
+  await expectSidebarReadFailure(testPage);
 
   failed = false;
   const retried = waitForSidebarQuery(testPage, (query) =>
     query.filters.some((filter) => filter.dimension === "archived" && filter.value === true),
   );
-  await testPage.getByRole("button", { name: "Retry", exact: true }).tap({ force: true });
+  await testPage.getByRole("button", { name: "Retry", exact: true }).tap();
   await retried;
   await expect(testPage.getByTestId("sidebar-task-page-load-error")).toHaveCount(0);
   await expect(testPage.getByTestId("mobile-list-link-scope")).toBeVisible();

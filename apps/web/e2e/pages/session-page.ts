@@ -1,4 +1,4 @@
-import { type Locator, type Page, expect } from "@playwright/test";
+import { type Locator, type Page, errors, expect } from "@playwright/test";
 import { FileTreePage } from "./file-tree-page";
 import { NewSessionDialogPage } from "./new-session-dialog-page";
 import { ChangeWorkflowPage } from "./change-workflow-page";
@@ -155,9 +155,6 @@ export class SessionPage {
   prClosedDismissButton() {
     return this.page.getByTestId("pr-closed-dismiss-button");
   }
-  prStatusChip() {
-    return this.activeChat().getByTestId("chat-status-bar").getByTestId("pr-status-chip");
-  }
   todoIndicator() {
     return this.activeChat().getByTestId("todo-indicator");
   }
@@ -267,9 +264,9 @@ export class SessionPage {
 
       const resumeButton = this.recoveryResumeButton();
       if (await resumeButton.isVisible()) {
-        if (await resumeButton.isEnabled()) {
-          await resumeButton.click();
-        }
+        await resumeButton.click({ timeout: pollSlice }).catch((error: unknown) => {
+          if (!(error instanceof errors.TimeoutError)) throw error;
+        });
         await resumeButton.waitFor({ state: "hidden", timeout: pollSlice }).catch(() => undefined);
         continue;
       }
@@ -414,6 +411,7 @@ export class SessionPage {
     stepId: string,
   ): Promise<void> {
     await this.openSidebarTaskContextMenu(title);
+    await this.page.getByTestId("task-context-move-to").hover();
     await this.page.getByTestId("task-context-change-workflow").click();
     const changeWorkflow = new ChangeWorkflowPage(this.page);
     await changeWorkflow.form.waitFor({ state: "visible" });
@@ -556,6 +554,35 @@ export class SessionPage {
   clarificationCustomSubmit(): Locator {
     return this.page.getByTestId("clarification-custom-submit");
   }
+  /** Paperclip trigger for question-answer files (header or custom row). */
+  clarificationAttachmentTrigger(): Locator {
+    return this.clarificationOverlay().getByTestId("clarification-attachment-trigger");
+  }
+
+  /** Hidden file input used by the paperclip. */
+  clarificationAttachmentInput(): Locator {
+    return this.clarificationOverlay().getByTestId("clarification-attachment-input");
+  }
+
+  /** Paperclip count/progress/failure badge. */
+  clarificationAttachmentBadge(): Locator {
+    return this.clarificationOverlay().getByTestId("clarification-attachment-badge");
+  }
+
+  /** On-demand answer-file manager surface. */
+  clarificationAttachmentManager(): Locator {
+    return this.page.getByTestId("clarification-attachment-manager");
+  }
+
+  /** Submits the active single-question or multi-question answer explicitly. */
+  async submitClarification(): Promise<void> {
+    const headerSubmit = this.clarificationSubmit();
+    if ((await headerSubmit.count()) > 0) {
+      await headerSubmit.click();
+      return;
+    }
+    await this.clarificationCustomSubmit().click();
+  }
 
   /** Deferred notice shown when agent has disconnected from clarification. */
   clarificationDeferredNotice(): Locator {
@@ -659,9 +686,20 @@ export class SessionPage {
     return this.chat.getByTestId("kandev-tool-permission").getByTestId("permission-approve");
   }
 
-  /** Reset context button in the chat input toolbar. */
+  /** Reset Context button in the chat input toolbar. */
   resetContextButton(): Locator {
     return this.page.getByTestId("reset-context-button");
+  }
+
+  /** Reveal Reset Context in the active desktop chat toolbar. */
+  async showResetContextButton(): Promise<Locator> {
+    const toolbar = this.activeChat().getByTestId("chat-input-toolbar");
+    const reset = toolbar.getByTestId("reset-context-button");
+    const expand = toolbar.locator('[data-testid="toolbar-overflow-menu"][aria-expanded="false"]');
+    await expect(reset.or(expand).first()).toBeVisible();
+    if (!(await reset.isVisible())) await expand.click();
+    await expect(reset).toBeVisible();
+    return reset;
   }
 
   /** Confirm button in the reset context alert dialog. */
@@ -675,6 +713,11 @@ export class SessionPage {
       .getByTestId("recovery-resume-button")
       .filter({ visible: true })
       .first();
+  }
+
+  /** Retry-connection action shown for uncertain delivery recovery. */
+  recoveryRetryConnectionButton(): Locator {
+    return this.activeChat().getByTestId("recovery-retry-connection-button");
   }
 
   /** Error returned by a manual session recovery action. */
@@ -1096,11 +1139,13 @@ export class SessionPage {
       .filter({ hasText: new RegExp(`^${escapeRegExp(label)}(?: \\(\\d+\\))?$`) })
       .first();
     await expect(tab).toBeVisible();
-    await tab.click(options);
     const tabWrapper = tab.locator(
       "xpath=ancestor::*[contains(concat(' ', normalize-space(@class), ' '), ' dv-tab ')][1]",
     );
-    await expect(tabWrapper).toHaveClass(/dv-active-tab/, { timeout: 10_000 });
+    await expect(async () => {
+      await tab.click(options);
+      await expect(tabWrapper).toHaveClass(/dv-active-tab/, { timeout: 1_000 });
+    }).toPass({ timeout: 10_000 });
   }
 
   /** Open the Changes Diff action in its direct or width-aware overflow presentation. */
@@ -1407,6 +1452,11 @@ export class SessionPage {
       .waitFor({ state: "hidden", timeout });
   }
 
+  /** Buffer text of the active shell terminal panel. */
+  async readTerminalBuffer(): Promise<string> {
+    return this.readXtermBuffer("terminal-panel");
+  }
+
   /** Wait for the active shell to emit its initial prompt before sending input. */
   async expectTerminalShellReady(timeout = 20_000): Promise<void> {
     await expect
@@ -1655,7 +1705,12 @@ export class SessionPage {
   /** Open a blank built-in Browser panel from the dockview + menu. */
   async addBrowserPanel(): Promise<void> {
     await this.addPanelButton().click();
-    await this.page.getByRole("menuitem", { name: "Browser", exact: true }).click();
+    const item = this.page.getByRole("menuitem", { name: "Browser", exact: true });
+    await item.click();
+    // Wait for the menu's close autofocus before editing the new panel's URL.
+    // Otherwise that late focus return can send Enter back to the + trigger.
+    await expect(item).toHaveCount(0);
+    await expect(this.addPanelButton()).toBeFocused();
   }
 
   /** "New Session" menu item in the dockview + dropdown. */
@@ -1733,7 +1788,10 @@ export class SessionPage {
   /** Open the New Agent dialog from the phone session controls. */
   async openMobileNewSessionDialog(): Promise<void> {
     await this.page.getByTestId("mobile-sessions-pill").tap();
-    await this.page.getByTestId("mobile-launch-session").tap();
+    const launchButton = this.page.getByTestId("mobile-launch-session");
+    await expect(launchButton).toBeVisible();
+    await launchButton.tap();
+    await expect(this.page.getByTestId("task-description-input")).toBeVisible();
   }
 
   /** Session tab in dockview by session label (e.g., "Session 1", "Session 2"). */

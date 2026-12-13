@@ -17,32 +17,70 @@ const MaxProviderMessageBytes = 2048
 const MaxCompleteProviderDiagnosticBytes = 1024
 
 var (
-	providerMessageURLPattern        = regexp.MustCompile(`(?i)https?://[^\s]+`)
-	providerMessageIdentifierPattern = regexp.MustCompile(`(?i)\b(?:wrk|ses|run)_[A-Za-z0-9_-]+\b`)
+	providerMessageURLPattern         = regexp.MustCompile(`(?i)https?://[^\s]+`)
+	providerMessageIdentifierPattern  = regexp.MustCompile(`(?i)\b(?:wrk|ses|run)_[A-Za-z0-9_-]+\b`)
+	providerMessageSlashDatePattern   = regexp.MustCompile(`\b\d{1,2}/\d{1,2}/(?:\d{2}|\d{4})\b`)
+	providerMessageDailyReasonPattern = regexp.MustCompile(`(?im)^([ \t]*(?:AI_APICallError:[ \t]*)?rate[ \t]+limit[ \t]+exceeded:[ \t]*)(free-models-per-day\b\S*|limit_rpd/\S+)`)
 )
 
 // SanitizeProviderMessage redacts likely credentials (via
 // routingerr.SanitizeFullUnbounded), strips URLs, redacts workspace/session/run
-// identifiers, collapses internal whitespace, and trims trailing punctuation
+// identifiers, collapses whitespace within lines while preserving line
+// boundaries, and trims trailing punctuation
 // from a raw provider-supplied error string, bounding it to
 // MaxProviderMessageBytes. It is the single sanitized-projection transform the
 // ACP transport layer and the recovery-evidence layer must observe
 // identically, so both call this rather than each keeping their own copy. A
 // raw ACP RequestError.Message is adapter-defined and may itself embed a
-// credential the same way error.data can, so credential redaction runs before
-// any other transform. The unbounded tier is used because this function
+// credential the same way error.data can. Recognized daily reasons that would
+// be redacted are reduced to fixed public labels; already-safe diagnostics
+// retain their exact identity. The unbounded tier is used because this function
 // applies its own MaxProviderMessageBytes cut below, on top of any redaction
 // the shared tier already performed.
 func SanitizeProviderMessage(message string) string {
+	message = strings.ReplaceAll(message, "\r\n", "\n")
+	message = strings.ReplaceAll(message, "\r", "\n")
+	message = preserveProviderDailyReason(message)
 	message = routingerr.SanitizeFullUnbounded(message)
 	message = providerMessageURLPattern.ReplaceAllString(message, "")
 	message = providerMessageIdentifierPattern.ReplaceAllString(message, "[redacted]")
-	message = strings.Join(strings.Fields(message), " ")
-	message = strings.TrimSpace(strings.TrimRight(message, ".:;,-"))
-	if len(message) > MaxProviderMessageBytes {
-		message = message[:MaxProviderMessageBytes]
+	lines := strings.Split(message, "\n")
+	for i, line := range lines {
+		lines[i] = strings.Join(strings.Fields(line), " ")
 	}
-	return message
+	message = strings.Join(lines, "\n")
+	message = strings.TrimSpace(strings.TrimRight(message, ".:;,-"))
+	return truncateProviderMessageAtDateBoundary(message)
+}
+
+func truncateProviderMessageAtDateBoundary(message string) string {
+	if len(message) <= MaxProviderMessageBytes {
+		return message
+	}
+	cut := MaxProviderMessageBytes
+	for _, match := range providerMessageSlashDatePattern.FindAllStringIndex(message, -1) {
+		if match[0] < cut && cut < match[1] {
+			cut = match[0]
+			break
+		}
+	}
+	for cut > 0 && cut < len(message) && !utf8.RuneStart(message[cut]) {
+		cut--
+	}
+	return strings.TrimSpace(message[:cut])
+}
+
+func preserveProviderDailyReason(message string) string {
+	return providerMessageDailyReasonPattern.ReplaceAllStringFunc(message, func(diagnostic string) string {
+		parts := providerMessageDailyReasonPattern.FindStringSubmatch(diagnostic)
+		if routingerr.SanitizeFullUnbounded(parts[2]) == parts[2] {
+			return diagnostic
+		}
+		if strings.HasPrefix(strings.ToLower(parts[2]), "limit_rpd/") {
+			return parts[1] + "limit_rpd/model"
+		}
+		return parts[1] + "free-models-per-day"
+	})
 }
 
 // IsCompleteProviderDiagnostic reports whether raw is safe to use as an exact
@@ -56,6 +94,8 @@ func IsCompleteProviderDiagnostic(raw string) bool {
 
 const (
 	ProviderErrorSourceOpenCodeStderr = "opencode_stderr"
+	// ProviderErrorSourceNativeRetryExhausted marks a settled request whose native retry budget ended.
+	ProviderErrorSourceNativeRetryExhausted = "agent_native_retry_exhausted"
 	// ProviderErrorSourceOpenCodeACP marks a provider diagnostic projected
 	// from a structured ACP service-failure response.
 	ProviderErrorSourceOpenCodeACP = "opencode_acp"
@@ -68,6 +108,15 @@ const (
 	// ProviderErrorSourceACPPrompt marks a safe diagnostic projected from a
 	// terminal ACP session/prompt JSON-RPC error.
 	ProviderErrorSourceACPPrompt = "acp_prompt"
+	// ProviderErrorSourceAntigravityACP marks a structured Antigravity prompt
+	// error normalized by the provider's own classifier.
+	ProviderErrorSourceAntigravityACP = "antigravity_acp"
+	// ProviderErrorSourceAntigravityNative marks a failure established by a
+	// new native Antigravity error record for the current turn.
+	ProviderErrorSourceAntigravityNative = "antigravity_native"
+	// ProviderErrorSourceAgentMessage marks a quota-only ACP reply after the
+	// current prompt returns.
+	ProviderErrorSourceAgentMessage = "agent_message"
 )
 
 // ProviderError is the bounded, sanitized provider diagnostic that may cross
@@ -84,6 +133,10 @@ type ProviderError struct {
 	// RPCCode is the JSON-RPC error code from a terminal ACP prompt error,
 	// carried verbatim. JSON-RPC forbids code 0, so 0 means absent.
 	RPCCode int `json:"rpc_code,omitempty"`
+	// HTTPStatus is a provider HTTP error status supplied as structured metadata.
+	HTTPStatus int `json:"http_status,omitempty"`
+	// ProviderCode is an opaque, bounded provider error code, not a routing code.
+	ProviderCode string `json:"provider_code,omitempty"`
 	// ErrorKind is the adapter-declared error kind from a terminal ACP prompt
 	// error's structured Data, allowlisted and validated before it crosses the
 	// boundary.

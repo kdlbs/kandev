@@ -7,9 +7,23 @@ below. The rendered browser matrix and behavior checks passed. The real-device
 blur check remains a required completion gate. [Task 05](task-05-preview-conformance.md)
 owns this record.
 
-## Build and fixtures
+## Integration QA on 2026-12-13
 
-The worktree is uncommitted. `pnpm run build:vite` passed on 2026-10-27.
+After merging main at `9e6a848cfb49`, 38 mobile Chromium scenarios and the
+desktop responsive scenario passed across the initial run and targeted reruns.
+The browser checks covered saved views, Save as and reload, temporary filters,
+archive retry, loading and error feedback, and retaining a rename draft through
+rotation. The visual review covered both themes, narrow labels, the navigation
+sheet, multi-rule sorting, and desktop List and Threads. The workspace label
+looked sharp in Chromium. Real iPhone Safari and installed PWA checks remain open.
+
+The web typecheck, changed-file lint, and 169 targeted web unit tests passed.
+New screenshots were reviewed from Playwright output. The checked-in evidence
+below records the original browser pass.
+
+## Original build and fixtures
+
+The original worktree was uncommitted. `pnpm run build:vite` passed on 2026-10-27.
 Screenshots use the isolated Playwright E2E fixture and seeded task/view states.
 Phone captures use 393x852 CSS px unless named otherwise, at light and dark
 themes; the fine-pointer phone is separately measured at the same viewport.

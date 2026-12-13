@@ -1,13 +1,17 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "../../fixtures/test-base";
-import { waitForFiniteAnimations } from "../../helpers/animations";
 import {
   installFixturePlugin,
   PLUGIN_ID,
   uninstallFixturePlugin,
 } from "../../helpers/plugin-fixture";
-import { openPhoneList, SIDEBAR_QUERY_PATH } from "./mobile-list-helpers";
+import {
+  expectSidebarReadFailure,
+  openPhoneList,
+  SIDEBAR_QUERY_PATH,
+  waitForListPreview,
+} from "./mobile-list-helpers";
 import {
   readPreviousSidebarColorPatch,
   readPreviousSidebarViewState,
@@ -43,7 +47,7 @@ async function capturePreview(
   testInfo: import("@playwright/test").TestInfo,
   name: string,
 ) {
-  await waitForFiniteAnimations(page.locator("body"));
+  await waitForListPreview(page);
   const outputPath = testInfo.outputPath(`${name}.png`);
   await page.screenshot({ path: outputPath, animations: "disabled", caret: "hide" });
   const geometry = await page.evaluate(
@@ -392,7 +396,13 @@ test("captures phone List loading and failed-read feedback", async ({ testPage }
   });
 
   try {
+    const pending = testPage.waitForRequest(
+      (request) =>
+        SIDEBAR_QUERY_PATH.test(request.url()) &&
+        request.postDataJSON()?.query === "preview-loading-state",
+    );
     await testPage.goto("/tasks?query=preview-loading-state");
+    await pending;
     const list = testPage.getByTestId("mobile-tasks-list-scroll");
     await expect(list.locator(".animate-pulse")).toBeVisible();
     await capturePreview(testPage, testInfo, "ui-08-phone-loading-light-393x852");
@@ -407,7 +417,7 @@ test("captures phone List loading and failed-read feedback", async ({ testPage }
       }),
     );
     await testPage.goto("/tasks?query=preview-error-state");
-    await expect(testPage.getByTestId("sidebar-task-page-load-error")).toBeVisible();
+    await expectSidebarReadFailure(testPage);
     await capturePreview(testPage, testInfo, "ui-08-phone-error-light-393x852");
   } finally {
     releaseQuery?.();

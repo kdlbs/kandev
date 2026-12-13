@@ -53,6 +53,8 @@ import { PRCIPopover } from "./pr-ci-popover";
 import { MultiPRCIPopover } from "./multi-pr-ci-popover";
 
 const AUTO_FIX_LABEL = "Auto-fix CI and address comments";
+const AUTOMATION_TRIGGER = "pr-ci-automation-trigger";
+const ARIA_EXPANDED = "aria-expanded";
 const AUTO_MERGE_LABEL = "Auto-merge or requeue when ready";
 const MERGED_PROMPT_LABEL = "PR merged";
 const CLOSED_PROMPT_LABEL = "PR closed without merging";
@@ -134,8 +136,8 @@ function makePR(overrides: Partial<TaskPR> = {}): TaskPR {
   };
 }
 
-function renderPopover(pr: TaskPR = makePR()) {
-  return render(
+function renderPopover(pr: TaskPR = makePR(), expanded = true) {
+  const result = render(
     <TooltipProvider>
       <StateProvider>
         <ToastProvider>
@@ -144,6 +146,8 @@ function renderPopover(pr: TaskPR = makePR()) {
       </StateProvider>
     </TooltipProvider>,
   );
+  if (expanded) fireEvent.click(screen.getByTestId(AUTOMATION_TRIGGER));
+  return result;
 }
 
 function makePROption(prNumber: number, enabled: boolean) {
@@ -180,6 +184,20 @@ describe("PRCIPopover automation toggles", () => {
     cleanup();
   });
 
+  it("opens with one collapsed Automation row that summarizes enabled state", () => {
+    renderPopover(makePR(), false);
+
+    const trigger = screen.getByTestId(AUTOMATION_TRIGGER);
+    expect(trigger.getAttribute(ARIA_EXPANDED)).toBe("false");
+    expect(screen.getByTestId("pr-ci-automation-summary").textContent).toContain("None enabled");
+    expect(screen.queryByLabelText(AUTO_FIX_LABEL)).toBeNull();
+    expect(screen.queryByTestId("ci-fork-approval-policy")).toBeNull();
+
+    fireEvent.click(trigger);
+    expect(trigger.getAttribute(ARIA_EXPANDED)).toBe("true");
+    expect(screen.getByLabelText(AUTO_FIX_LABEL)).not.toBeNull();
+  });
+
   it("renders explanatory info and toggles task automation options", async () => {
     renderPopover();
 
@@ -208,7 +226,7 @@ describe("PRCIPopover automation toggles", () => {
     renderPopover();
     const trigger = screen.getByTestId(REVIEW_FOLLOW_UP_TRIGGER);
 
-    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(trigger.getAttribute(ARIA_EXPANDED)).toBe("false");
     expect(screen.getByLabelText(AUTO_FIX_LABEL)).not.toBeNull();
     expect(screen.getByLabelText(AUTO_MERGE_LABEL)).not.toBeNull();
     expect(screen.queryByLabelText(REVIEW_REQUEST_PROMPT_LABEL)).toBeNull();
@@ -216,7 +234,7 @@ describe("PRCIPopover automation toggles", () => {
     expect(screen.queryByLabelText(CLOSED_PROMPT_LABEL)).toBeNull();
 
     fireEvent.click(trigger);
-    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(trigger.getAttribute(ARIA_EXPANDED)).toBe("true");
     expect(screen.getByLabelText(REVIEW_REQUEST_PROMPT_LABEL)).not.toBeNull();
     expect(screen.getByLabelText(MERGED_PROMPT_LABEL)).not.toBeNull();
     expect(screen.getByLabelText(CLOSED_PROMPT_LABEL)).not.toBeNull();
@@ -243,7 +261,7 @@ describe("PRCIPopover automation toggles", () => {
     hookMocks.options = makeOptions({ prompt_on_merged: true });
     renderPopover();
 
-    expect(screen.getByTestId(REVIEW_FOLLOW_UP_TRIGGER).getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByTestId(REVIEW_FOLLOW_UP_TRIGGER).getAttribute(ARIA_EXPANDED)).toBe("true");
     expect(screen.getByLabelText(MERGED_PROMPT_LABEL)).not.toBeNull();
   });
 
@@ -384,7 +402,7 @@ describe("PRCIPopover linked PR status", () => {
     expect(screen.queryByText("CI status")).toBeNull();
     expect(screen.queryByText("Open PR details")).toBeNull();
     expect(screen.queryByLabelText("View all checks on GitHub")).toBeNull();
-    expect(screen.getByLabelText("View pull request on GitHub")).not.toBeNull();
+    expect(screen.getByLabelText("Open PR")).not.toBeNull();
   });
 
   it("opens the in-app detail panel from the selected multi-PR title", () => {
@@ -438,10 +456,14 @@ describe("PRCIPopover linked PR status", () => {
     ];
 
     // PR #1's tab is selected by default (worst status) — its switches are on.
+    fireEvent.click(screen.getByTestId(AUTOMATION_TRIGGER));
     expect(checkedState()).toEqual(["true", "true"]);
 
-    // Switching to PR #2's tab shows its own, independently off, state.
+    // Switching to PR #2's tab shows its own, independently off, state, and
+    // the disclosure starts collapsed for the new PR.
     fireEvent.click(screen.getByTestId("pr-popover-tab-o-r-2"));
+    expect(screen.getByTestId(AUTOMATION_TRIGGER).getAttribute(ARIA_EXPANDED)).toBe("false");
+    fireEvent.click(screen.getByTestId(AUTOMATION_TRIGGER));
     expect(checkedState()).toEqual(["false", "false"]);
   });
 });
@@ -489,7 +511,7 @@ describe("MultiPRCIPopover unlink", () => {
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: REMOVE_FIRST_PR_LABEL })).toBeNull(),
     );
-    expect(screen.getByRole("tab", { name: "r #2" })).not.toBeNull();
+    expect(screen.getByRole("tab", { name: "r #2" }).textContent).toBe("r #2");
     expect(onCollapseFocus).toHaveBeenCalledWith(expect.objectContaining({ id: "b" }));
   });
 
@@ -553,6 +575,22 @@ describe("MultiPRCIPopover unlink", () => {
     const nextTab = screen.getByRole("tab", { name: "r #3" });
     expect(nextTab.getAttribute("aria-selected")).toBe("true");
     expect(document.activeElement).toBe(nextTab);
+  });
+});
+
+describe("PRCIPopover fork CI policy", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  it("shows the effective fork CI policy and its source workflow", () => {
+    hookMocks.options = makeOptions({
+      fork_ci_approval: { enabled: true, workflow_id: "wf-1", workflow_name: "PR Review" },
+    });
+    renderPopover();
+
+    expect(screen.getByTestId("ci-fork-approval-policy").textContent).toContain("On via PR Review");
+    expect(screen.getByTestId("pr-ci-automation-summary").textContent).toContain("1 enabled");
   });
 });
 

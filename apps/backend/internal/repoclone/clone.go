@@ -18,6 +18,7 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/kandev/kandev/internal/common/ctxmutex"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/common/subproc"
 	"github.com/kandev/kandev/internal/task/models"
@@ -45,6 +46,7 @@ var (
 	ErrWorkspaceCredentialUnavailable = errors.New("workspace Git credential is unavailable")
 	ErrRepositoryOwnershipMismatch    = errors.New("managed repository ownership mismatch")
 	ErrManagedCloneOriginMismatch     = errors.New("managed repository origin does not match requested clone URL")
+	errManagedCloneDestinationExists  = errors.New("managed repository path already exists")
 	gitURLUserInfoPattern             = regexp.MustCompile(`(?i)(https?://)[^/\s@]+@`)
 	gitCredentialPattern              = regexp.MustCompile(`(?i)\b(password|token|secret|authorization)(\s*[:=]\s*)[^\r\n]+`)
 )
@@ -59,11 +61,12 @@ type Config struct {
 
 // Cloner handles git clone and fetch operations.
 type Cloner struct {
-	config           Config
-	protocolResolver GitProtocolResolver
-	logger           *logger.Logger
-	credentials      GitCredentialProvider
-	repoMus          sync.Map
+	config               Config
+	protocolResolver     GitProtocolResolver
+	logger               *logger.Logger
+	credentials          GitCredentialProvider
+	allowInsecureHTTPFor func(string) bool
+	repoMus              sync.Map
 }
 
 // GitCredentialProvider resolves the workspace automation identity selected
@@ -127,9 +130,19 @@ func (c *Cloner) SetGitCredentialProvider(provider GitCredentialProvider) {
 	c.credentials = provider
 }
 
-func (c *Cloner) repoMu(path string) *sync.Mutex {
-	mu, _ := c.repoMus.LoadOrStore(path, &sync.Mutex{})
-	return mu.(*sync.Mutex) //nolint:forcetypeassert // LoadOrStore always stores *sync.Mutex
+// SetPluginInsecureHTTPPolicy wires the live per-provider HTTP opt-in policy.
+// A nil policy keeps every non-built-in provider HTTPS-only.
+func (c *Cloner) SetPluginInsecureHTTPPolicy(policy func(string) bool) {
+	c.allowInsecureHTTPFor = policy
+}
+
+func (c *Cloner) allowsInsecureHTTPForProvider(providerID string) bool {
+	return c.allowInsecureHTTPFor != nil && c.allowInsecureHTTPFor(providerID)
+}
+
+func (c *Cloner) repoMu(path string) *ctxmutex.Mutex {
+	mu, _ := c.repoMus.LoadOrStore(path, &ctxmutex.Mutex{})
+	return mu.(*ctxmutex.Mutex) //nolint:forcetypeassert // LoadOrStore always stores *ctxmutex.Mutex
 }
 
 // ExpandedBasePath returns the base path with ~ expanded to the user's home directory.
@@ -232,8 +245,8 @@ func (c *Cloner) WorkspaceProviderRepoPath(
 // opaque connection scope and immutable repository ID. A non-empty scope
 // selects this isolated layout and requires a paired repository ID (the path
 // segment needs both to stay unique); a bare repository ID with no scope is
-// the normal shape for every built-in provider (GitHub, GitLab, Azure
-// DevOps) — none of them resolve a provider connection scope — so it falls
+// the normal shape for every built-in provider (GitHub, GitLab) — neither
+// resolves a provider connection scope — so it falls
 // through to the legacy origin/owner/name layout below, same as when both
 // are empty.
 func (c *Cloner) WorkspaceProviderRepositoryPath(
@@ -554,11 +567,15 @@ func (c *Cloner) RefreshWorkspaceRepositoryWithBasicAuth(
 	}, 0)
 }
 
+// refreshWorkspaceRepository updates origin and the Kandev-owned PR snapshot refs
+// without changing the checkout HEAD.
 func (c *Cloner) refreshWorkspaceRepository(
 	ctx context.Context, targetPath, cloneURL string, auth *cloneAuth, prNumber int,
 ) error {
 	mu := c.repoMu(targetPath)
-	mu.Lock()
+	if err := mu.LockContext(ctx); err != nil {
+		return err
+	}
 	defer mu.Unlock()
 	if !gitCheckoutExists(targetPath) {
 		return errors.New("scoped workspace checkout is not a Git repository")
@@ -583,7 +600,7 @@ func (c *Cloner) refreshWorkspaceRepository(
 		return err
 	}
 	if prNumber > 0 {
-		prRefspec := fmt.Sprintf("pull/%d/head:refs/kandev/pull/%d/head", prNumber, prNumber)
+		prRefspec := fmt.Sprintf("refs/pull/%d/head:refs/kandev/pull/%d/head", prNumber, prNumber)
 		if err := runFetch(prRefspec); err != nil {
 			return fmt.Errorf("refresh scoped workspace pull request: %w", err)
 		}
@@ -608,7 +625,9 @@ func (c *Cloner) SetOriginURL(ctx context.Context, repositoryPath, originURL str
 		return errors.New("repository path and origin URL are required")
 	}
 	mu := c.repoMu(repositoryPath)
-	mu.Lock()
+	if err := mu.LockContext(ctx); err != nil {
+		return err
+	}
 	defer mu.Unlock()
 	return c.setOriginURLLocked(ctx, repositoryPath, originURL)
 }
@@ -699,7 +718,8 @@ func (c *Cloner) workspaceCloneAuthRequest(
 	if provider == "" {
 		provider = githubProvider
 	}
-	if provider != githubProvider && (provider == gitlabProvider || provider == "azure_devops" || strings.TrimSpace(token) != "") {
+	allowInsecureHTTP := c.allowsInsecureHTTPForProvider(provider)
+	if provider != githubProvider && (provider == gitlabProvider || strings.TrimSpace(token) != "") {
 		auth, err := credentialAuth(request.CloneURL, credentialOrigin, token)
 		return request.CloneURL, auth, err
 	}
@@ -712,7 +732,7 @@ func (c *Cloner) workspaceCloneAuthRequest(
 		if err != nil {
 			return "", nil, err
 		}
-	} else if err := ValidateHTTPSCloneOrigin(request.CloneURL, request.ProviderHost); err != nil {
+	} else if err := ValidateCloneOrigin(request.CloneURL, request.ProviderHost, allowInsecureHTTP); err != nil {
 		return "", nil, fmt.Errorf("validate provider clone origin: %w", err)
 	}
 	if c.credentials == nil {
@@ -727,15 +747,15 @@ func (c *Cloner) workspaceCloneAuthRequest(
 	if strings.TrimSpace(password) == "" {
 		return "", nil, ErrWorkspaceCredentialUnavailable
 	}
-	parsed, err := url.Parse(httpsURL)
-	if err != nil || parsed.Host == "" {
+	origin, err := ProviderOrigin(httpsURL, allowInsecureHTTP)
+	if err != nil {
 		return "", nil, fmt.Errorf("parse managed clone URL %q: host is required", request.CloneURL)
 	}
 	if username == "" {
 		username = "x-access-token"
 	}
 	return httpsURL, &cloneAuth{
-		origin: parsed.Scheme + "://" + parsed.Host, username: username, password: password,
+		origin: origin, username: username, password: password,
 	}, nil
 }
 
@@ -770,11 +790,62 @@ func (c *Cloner) ensureClonedAtPath(
 	return c.ensureClonedAtPathWithOriginVerification(ctx, cloneURL, targetPath, auth, false)
 }
 
+func inspectCloneDestination(path string) (os.FileInfo, error) {
+	info, err := os.Lstat(path)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return nil, errManagedCloneDestinationExists
+	}
+	entries, err := os.ReadDir(path)
+	if err != nil {
+		return nil, err
+	}
+	if len(entries) != 0 {
+		return nil, errManagedCloneDestinationExists
+	}
+	current, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !os.SameFile(info, current) {
+		return nil, errManagedCloneDestinationExists
+	}
+	return info, nil
+}
+
+func prepareCloneDestinationForPublication(path string, emptyDestination os.FileInfo) error {
+	current, err := os.Lstat(path)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if emptyDestination == nil || !os.SameFile(emptyDestination, current) || !current.IsDir() || current.Mode()&os.ModeSymlink != 0 {
+		return errManagedCloneDestinationExists
+	}
+	entries, err := os.ReadDir(path)
+	if err != nil {
+		return err
+	}
+	if len(entries) != 0 {
+		return errManagedCloneDestinationExists
+	}
+	return os.Remove(path)
+}
+
 func (c *Cloner) ensureClonedAtPathWithOriginVerification(
 	ctx context.Context, cloneURL, targetPath string, auth *cloneAuth, verifyExistingOrigin bool,
 ) (string, error) {
 	mu := c.repoMu(targetPath)
-	mu.Lock()
+	if err := mu.LockContext(ctx); err != nil {
+		return "", err
+	}
 	defer mu.Unlock()
 
 	if err := c.validateManagedAttachmentMutation(ctx, targetPath); err != nil {
@@ -790,10 +861,82 @@ func (c *Cloner) ensureClonedAtPathWithOriginVerification(
 		c.fetch(ctx, targetPath, auth)
 		return targetPath, nil
 	}
-	if err := c.clone(ctx, cloneURL, targetPath, auth); err != nil {
+	emptyDestination, err := inspectCloneDestination(targetPath)
+	if err != nil {
+		return "", err
+	}
+	parent := filepath.Dir(targetPath)
+	if err := os.MkdirAll(parent, 0o755); err != nil {
+		return "", fmt.Errorf("create parent directory: %w", err)
+	}
+	stagingRoot, err := os.MkdirTemp(parent, ".kandev-clone-")
+	if err != nil {
+		if emptyDestination != nil {
+			return c.cloneIntoExistingEmptyDestination(ctx, cloneURL, targetPath, auth, emptyDestination)
+		}
+		return "", fmt.Errorf("create clone staging directory: %w", err)
+	}
+	defer func() { _ = os.RemoveAll(stagingRoot) }()
+	stagingPath := filepath.Join(stagingRoot, "checkout")
+	if err := c.clone(ctx, cloneURL, stagingPath, auth); err != nil {
 		return targetPath, err
 	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	if err := c.validateManagedAttachmentMutation(ctx, targetPath); err != nil {
+		return "", err
+	}
+	if emptyDestination != nil {
+		if err := os.Chmod(stagingPath, emptyDestination.Mode().Perm()); err != nil {
+			return "", fmt.Errorf("apply destination permissions: %w", err)
+		}
+	}
+	if err := prepareCloneDestinationForPublication(targetPath, emptyDestination); err != nil {
+		return "", err
+	}
+	if err := os.Rename(stagingPath, targetPath); err != nil {
+		return "", fmt.Errorf("publish cloned repository: %w", err)
+	}
 	return targetPath, c.validateManagedAttachmentMutation(ctx, targetPath)
+}
+
+func (c *Cloner) cloneIntoExistingEmptyDestination(
+	ctx context.Context,
+	cloneURL string,
+	targetPath string,
+	auth *cloneAuth,
+	emptyDestination os.FileInfo,
+) (string, error) {
+	current, err := inspectCloneDestination(targetPath)
+	if err != nil {
+		return "", err
+	}
+	if current == nil || !os.SameFile(emptyDestination, current) {
+		return "", errManagedCloneDestinationExists
+	}
+	if err := c.clone(ctx, cloneURL, targetPath, auth); err != nil {
+		return "", errors.Join(err, clearCloneDestination(targetPath))
+	}
+	if err := ctx.Err(); err != nil {
+		return "", errors.Join(err, clearCloneDestination(targetPath))
+	}
+	if err := c.validateManagedAttachmentMutation(ctx, targetPath); err != nil {
+		return "", err
+	}
+	return targetPath, nil
+}
+
+func clearCloneDestination(path string) error {
+	entries, err := os.ReadDir(path)
+	if err != nil {
+		return err
+	}
+	var cleanupErr error
+	for _, entry := range entries {
+		cleanupErr = errors.Join(cleanupErr, os.RemoveAll(filepath.Join(path, entry.Name())))
+	}
+	return cleanupErr
 }
 
 // EnsureClonedWithBasicAuth retains the legacy basic-auth clone path.
@@ -825,7 +968,9 @@ func (c *Cloner) ensureClonedWithBasicAuth(
 	ctx context.Context, targetPath, cloneURL, username, password string,
 ) (string, error) {
 	mu := c.repoMu(targetPath)
-	mu.Lock()
+	if err := mu.LockContext(ctx); err != nil {
+		return "", err
+	}
 	defer mu.Unlock()
 	if err := c.validateManagedAttachmentMutation(ctx, targetPath); err != nil {
 		return "", err
@@ -964,7 +1109,7 @@ func validateCloneAuth(auth *cloneAuth) error {
 
 func cleanGitEnvironment() []string {
 	env := withoutEnv(os.Environ(),
-		"GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", gitHubCredentialEnv, gitHubCredentialUserEnv,
+		"GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", gitHubCredentialEnv, gitHubCredentialUserEnv,
 		gitCredentialUsernameFileEnv, gitCredentialPasswordFileEnv,
 		"GIT_ASKPASS", "SSH_ASKPASS", "GIT_SSH", "GIT_SSH_COMMAND",
 		"GIT_CONFIG", "GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM",

@@ -81,7 +81,9 @@ test.describe("mobile Bitbucket plugin contract", () => {
       .getByTestId("sidebar-task-item")
       .filter({ hasText: "Mobile Bitbucket plugin contract task" });
     await taskRow.getByRole("button", { name: "Task actions" }).tap();
-    const linkSubmenu = testPage.getByRole("menuitem", { name: "Link", exact: true });
+    const linkSubmenu = testPage
+      .getByTestId("sidebar-task-action-sheet")
+      .getByRole("button", { name: "Link", exact: true });
     await linkSubmenu.tap();
     const bitbucketLink = testPage.getByTestId(
       "task-context-link-plugin-kandev-plugin-e2e:link-bitbucket-pull-request",
@@ -97,7 +99,9 @@ test.describe("mobile Bitbucket plugin contract", () => {
     await linkDialog.getByRole("button", { name: "Save" }).tap();
     await expect(linkDialog).toBeHidden();
     await expect(
-      testPage.getByText("Bitbucket pull request linked", { exact: true }),
+      testPage
+        .getByTestId("toast-message")
+        .getByText("Bitbucket pull request linked", { exact: true }),
     ).toBeVisible();
 
     // The responsive task layout presents the exact same plugin reviews via

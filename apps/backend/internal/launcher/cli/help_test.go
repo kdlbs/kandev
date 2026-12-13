@@ -12,7 +12,10 @@ func TestHelpDescribesPublicCommands(t *testing.T) {
 		"kandev dev",
 		"kandev start",
 		"--dev",
+		"--json",
 		"--web-internal-port",
+		"kandev remote",
+		"remote openapi",
 	} {
 		if !strings.Contains(help, want) {
 			t.Fatalf("help does not describe %q:\n%s", want, help)

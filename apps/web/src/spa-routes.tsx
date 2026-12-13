@@ -1,5 +1,5 @@
 import {
-  readJourneyRepositories,
+  readJourneyRepositoryInventory,
   readJourneyWorkspaces,
   readJourneyWorkflows,
   readJourneyUserSettings,
@@ -8,11 +8,10 @@ import {
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { GitHubPageClient } from "@/app/github/github-page-client";
 import { GitLabPageClient } from "@/app/gitlab/gitlab-page-client";
-import { AzureDevOpsPageClient } from "@/app/azure-devops/azure-devops-page-client";
 import { JiraPageClient } from "@/app/jira/jira-page-client";
 import { LinearPageClient } from "@/app/linear/linear-page-client";
 import { StatsPageClient } from "@/app/stats/stats-page-client";
-import { isRangeKey } from "@/app/stats/stats-utils";
+import { TokenUsageRoute } from "@/app/stats/token-usage-route";
 import type { RangeKey } from "@/app/stats/stats-utils";
 import { TasksPageClient } from "@/app/tasks/tasks-page-client";
 import { TasksWorkspaceError } from "@/app/tasks/tasks-workspace-error";
@@ -45,6 +44,7 @@ import {
 import { PluginPageFrame } from "@/components/plugins/plugin-page";
 import { safeDecodePathSegment } from "@/lib/routing/path";
 import {
+  mapWorkflowItem,
   mapWorkspaceItem,
   promoteLegacyWorkspaceSelection,
   readActiveWorkspaceCookie,
@@ -72,6 +72,7 @@ import { NEEDS_YOU_INBOX_HREF } from "@/lib/navigation/needs-you-inbox-destinati
 import { generateUUID } from "@/lib/utils";
 import { canUseTasksListBootData, type TasksListMetadataReady } from "@/lib/tasks/tasks-list-query";
 import { isIntegratedControlPath } from "@/lib/navigation/integrated-control";
+import { resolveTopLevelRoute } from "./spa-top-level-routes";
 const IntegratedControlPage = lazy(() =>
   import("@/components/integrated-control/integrated-control-page").then((mod) => ({
     default: mod.IntegratedControlPage,
@@ -95,7 +96,7 @@ const EMPTY_REPOSITORIES: Repository[] = [];
 const EMPTY_TASKS_METADATA: TasksListMetadataReady = { workflows: false, repositories: false };
 const READY_TASKS_METADATA: TasksListMetadataReady = { workflows: true, repositories: true };
 
-type SpaRoute =
+export type SpaRoute =
   | {
       kind: "kanban";
       workspaceId?: string;
@@ -115,10 +116,10 @@ type SpaRoute =
   | { kind: "threads" }
   | { kind: "github" }
   | { kind: "gitlab" }
-  | { kind: "azure-devops" }
   | { kind: "jira" }
   | { kind: "linear" }
   | { kind: "stats"; range?: RangeKey }
+  | { kind: "tokenUsage"; range?: RangeKey }
   | { kind: "runs"; view?: string }
   | { kind: "runDetail"; automationId: string; tab?: string; runId?: string }
   | { kind: "canvas"; canvasId: string }
@@ -309,37 +310,6 @@ function resolveTaskDetailRoute(
     simple: searchParams.get("simple") ?? undefined,
     mode: searchParams.get("mode") ?? undefined,
   };
-}
-
-function resolveTopLevelRoute(normalized: string, searchParams: URLSearchParams): SpaRoute | null {
-  switch (normalized) {
-    case "/tasks":
-      return { kind: "tasks" };
-    case "/threads":
-      return { kind: "threads" };
-    case "/github":
-      return { kind: "github" };
-    case "/gitlab":
-      return { kind: "gitlab" };
-    case "/azure-devops":
-      return { kind: "azure-devops" };
-    case "/jira":
-      return { kind: "jira" };
-    case "/linear":
-      return { kind: "linear" };
-    case "/login":
-      return { kind: "login" };
-    case "/setup":
-      return { kind: "setup" };
-    case "/invite":
-      return { kind: "invite", token: searchParams.get("token") ?? undefined };
-    case "/stats": {
-      const range = searchParams.get("range");
-      return { kind: "stats", range: range && isRangeKey(range) ? range : undefined };
-    }
-    default:
-      return null;
-  }
 }
 
 function resolveNestedRoute(normalized: string): SpaRoute | null {
@@ -634,15 +604,6 @@ function ExternalDataRoute({
           repositories={data.repositories}
         />
       );
-    case "azure-devops":
-      return (
-        <AzureDevOpsPageClient
-          workspaceId={workspaceId}
-          workflows={data.workflows}
-          steps={data.steps}
-          repositories={data.repositories}
-        />
-      );
     case "jira":
       return (
         <JiraPageClient workspaceId={workspaceId} workflows={data.workflows} steps={data.steps} />
@@ -654,6 +615,10 @@ function ExternalDataRoute({
     case "stats":
       return (
         <StatsPageClient workspaceId={workspaceId} activeRange={route.range} initialError={null} />
+      );
+    case "tokenUsage":
+      return (
+        <TokenUsageRoute workspaceId={workspaceId} activeRange={route.range} initialError={null} />
       );
     case "runs":
       // The flat feed is demoted to a lens over the list, not deleted: with
@@ -805,7 +770,7 @@ function useRouteData({
       const [workflowsResult, repositoriesResult, stepsResult] = await Promise.all([
         settleRouteRead(readJourneyWorkflows(store, workspaceId, { signal: controller.signal })),
         settleRouteRead(
-          readJourneyRepositories(store, workspaceId, {
+          readJourneyRepositoryInventory(store, workspaceId, {
             signal: controller.signal,
             retryTransient: false,
           }),
@@ -859,9 +824,6 @@ function useRouteData({
           workflows: { items: workflowItems, activeId: activeWorkflowId },
         });
         setRouteWorkflows(workflowsResult.value.workflows);
-      }
-      if (repositoriesResult.ok) {
-        store.getState().setRepositories(workspaceId, repositoriesResult.value.repositories);
       }
       if (stepsResult.ok) setSteps(stepsResult.value.steps);
       setResolution({
@@ -931,19 +893,6 @@ function firstKnownWorkspaceId(...ids: (string | null | undefined)[]): string | 
     if (value) return value;
   }
   return null;
-}
-
-function mapWorkflowItem(workflow: Workflow) {
-  return {
-    id: workflow.id,
-    workspaceId: workflow.workspace_id,
-    name: workflow.name,
-    description: workflow.description ?? null,
-    sortOrder: workflow.sort_order ?? 0,
-    ...(workflow.agent_profile_id ? { agent_profile_id: workflow.agent_profile_id } : {}),
-    ...(workflow.hidden !== undefined ? { hidden: workflow.hidden } : {}),
-    ...(workflow.style !== undefined ? { style: workflow.style } : {}),
-  };
 }
 
 function normalizePath(pathname: string): string {

@@ -51,6 +51,18 @@ func workflowAutoStartAdmissionFromContext(ctx context.Context, taskID, sessionI
 	return admission
 }
 
+func (s *Service) captureAutoStartCancellationFence(
+	ctx context.Context,
+	taskID, sessionID string,
+) *promptCancellationFence {
+	if admission := workflowAutoStartAdmissionFromContext(ctx, taskID, sessionID); admission != nil {
+		fence := admission.cancellationFence
+		return &fence
+	}
+	_, revision := s.CancellationPendingSnapshot(sessionID)
+	return &promptCancellationFence{revision: revision}
+}
+
 func (s *Service) validateWorkflowAutoStartAdmission(ctx context.Context, session *models.TaskSession) error {
 	admission, _ := ctx.Value(workflowAutoStartAdmissionKey{}).(*workflowAutoStartAdmission)
 	if admission == nil {

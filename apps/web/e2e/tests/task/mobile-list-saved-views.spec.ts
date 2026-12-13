@@ -163,6 +163,41 @@ test("view options: the left List control edits the selected saved view and disc
   }
 });
 
+test("phone List saves a draft as a separate view and restores it on reload", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  const { workspaceId } = seedData;
+  const previous = await readPreviousSidebarViewState(apiClient, workspaceId);
+  await saveWorkspaceView(apiClient, workspaceId, [DEFAULT_VIEW], DEFAULT_VIEW.id);
+  try {
+    await openPhoneList(testPage);
+    await testPage.getByTestId("mobile-topbar-page-context").tap();
+    const editor = testPage.getByTestId("mobile-list-view-editor");
+    await editor.getByTestId("sidebar-group-settings-toggle").tap();
+    await editor.getByTestId("group-key-select").tap();
+    await testPage.getByRole("option", { name: "Workflow step", exact: true }).tap();
+    await editor.getByTestId("view-save-as-button").tap();
+    await editor.getByTestId("view-save-as-name-input").fill("By step");
+    await editor.getByTestId("view-save-as-confirm").tap();
+    await expect
+      .poll(async () => {
+        const saved = await readPreviousSidebarViewState(apiClient, workspaceId);
+        return saved?.views.find((view) => view.id === saved.active_view_id)?.name;
+      })
+      .toBe("By step");
+    const saved = await readPreviousSidebarViewState(apiClient, workspaceId);
+    expect(saved?.views.find((view) => view.id === DEFAULT_VIEW.id)?.group).toBe("none");
+    await testPage.reload();
+    await expect(
+      testPage.getByTestId("sidebar-view-chip").filter({ hasText: "By step" }),
+    ).toHaveAttribute("data-active", "true");
+  } finally {
+    await restoreSidebarViewState(apiClient, workspaceId, previous);
+  }
+});
+
 test("search toggle: phone List reveals a focused temporary search without saved writes", async ({
   testPage,
   apiClient,

@@ -7,9 +7,9 @@
 // the login page.
 //
 // CSRF note: cross-origin browser requests are already rejected by
-// backendapp.corsMiddleware (httpmw.AllowedOrigin) before this middleware
-// runs, and the session cookie is SameSite=Lax — no separate origin check is
-// required here.
+// backendapp.corsMiddleware (the shared httpmw origin policy) before this
+// middleware runs, and the session cookie is SameSite=Lax — no separate origin
+// check is required here.
 package httpmw
 
 import (
@@ -33,6 +33,14 @@ import (
 // Middleware returns the global auth gin middleware.
 func Middleware(svc *auth.Service) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		// External agent routes authenticate with their own bearer-only gate.
+		// Dispatch them before cookie/PAT resolution so an incidental browser
+		// cookie is never read or touched, and a legacy credential-store
+		// failure cannot mask a valid external token or the setup response.
+		if isExternalAgentPath(c.Request.URL.Path) {
+			c.Next()
+			return
+		}
 		mode := svc.Mode()
 		if mode == auth.ModeDisabled {
 			// Opt-out path: inject the synthetic single-user admin identity so
@@ -41,9 +49,12 @@ func Middleware(svc *auth.Service) gin.HandlerFunc {
 			c.Next()
 			return
 		}
-		if identity, ok := ResolveRequest(c, svc); ok {
+		if identity, ok, err := ResolveRequest(c, svc); ok {
 			authn.SetOnGin(c, identity)
 			c.Next()
+			return
+		} else if err != nil {
+			authn.AbortAuthenticationUnavailable(c)
 			return
 		}
 		path := c.Request.URL.Path
@@ -270,19 +281,33 @@ func SyntheticIdentity() authn.Identity {
 // upgraded connections (it never calls this function); PAT ?token= upgrades
 // go through AuthPolicy.ResolveToken instead. The resolved client IP rides
 // the session touch so the stored IP tracks the client's current address.
-func ResolveRequest(c *gin.Context, svc *auth.Service) (authn.Identity, bool) {
+//
+// A cookie lookup error is remembered while the bearer is attempted, because a
+// successful bearer still authenticates. When no candidate succeeds, the
+// remembered error is returned so the caller can distinguish an unavailable
+// verification from a definitive rejection.
+func ResolveRequest(c *gin.Context, svc *auth.Service) (authn.Identity, bool, error) {
 	ctx := c.Request.Context()
+	var lookupErr error
 	if cookie, err := c.Cookie(svc.CookieNameForRequest(c.Request)); err == nil && cookie != "" {
-		if identity, ok := svc.ResolveSessionToken(ctx, cookie, c.ClientIP()); ok {
-			return identity, true
+		identity, ok, err := svc.ResolveSessionToken(ctx, cookie, c.ClientIP())
+		if ok {
+			return identity, true, nil
+		}
+		if err != nil {
+			lookupErr = err
 		}
 	}
 	if bearer := BearerToken(c.Request); bearer != "" {
-		if identity, ok := svc.ResolveBearer(ctx, bearer); ok {
-			return identity, true
+		identity, ok, err := svc.ResolveBearer(ctx, bearer)
+		if ok {
+			return identity, true, nil
+		}
+		if lookupErr == nil && err != nil {
+			lookupErr = err
 		}
 	}
-	return authn.Identity{}, false
+	return authn.Identity{}, false, lookupErr
 }
 
 // BearerToken extracts an Authorization bearer credential.
@@ -292,6 +317,13 @@ func BearerToken(r *http.Request) string {
 		return strings.TrimSpace(strings.TrimPrefix(header, "Bearer "))
 	}
 	return ""
+}
+
+// isExternalAgentPath reports whether the request belongs to the bearer-only
+// external agent route group. That group mounts its own authentication gate in
+// backendapp; the global middleware must not resolve legacy credentials first.
+func isExternalAgentPath(path string) bool {
+	return path == "/api/v1/external" || strings.HasPrefix(path, "/api/v1/external/")
 }
 
 // isPublicPath is the unauthenticated allowlist. Everything here is either

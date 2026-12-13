@@ -1,15 +1,17 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { IconTrash } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import { Label } from "@kandev/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
+import { Spinner } from "@kandev/ui/spinner";
 import {
   configOptionToModelOptions,
   isModelConfigOption,
   ModelConfigSelector,
+  type ModelConfigSelectorProps,
   type SelectConfigOption,
 } from "@/components/model-config-selector";
 import { ModelConfigResolutionStatus } from "@/components/settings/model-config-resolution-status";
@@ -17,6 +19,7 @@ import type { AvailableAgent } from "@/lib/types/http";
 import type { ConfigureSessionOperation, ConfigureSessionRule } from "@/lib/types/workflow-actions";
 import { reconcileConfigOptionValues } from "./profile-model-config";
 import { useSessionConfigModelOptions } from "./use-session-config-model-options";
+import { useCandidateModelOptions } from "@/hooks/domains/settings/use-candidate-model-options";
 import {
   type AgentChoice,
   defaultModelForAgent,
@@ -84,6 +87,18 @@ export function SessionConfigRuleCard({
     onChange,
     onResolutionPendingChange,
   });
+  const resolveConfigurationOptions = useCandidateModelOptions({ agentName: rule.agent_name });
+  const applyConfiguration = (selection: {
+    model: string;
+    configOptions: Record<string, string>;
+  }) => {
+    if (rule.operation !== "set") return;
+    handleRuleChange({
+      ...rule,
+      model: selection.model,
+      config_options: { ...(rule.config_options ?? {}), ...selection.configOptions },
+    });
+  };
 
   return (
     <div
@@ -113,6 +128,8 @@ export function SessionConfigRuleCard({
           onRetryConfig={refreshConfig}
           readOnly={readOnly}
           onChange={handleRuleChange}
+          resolveConfigurationOptions={resolveConfigurationOptions}
+          onConfigurationApply={applyConfiguration}
         />
       )}
     </div>
@@ -156,6 +173,7 @@ function useSessionConfigRuleModelState({
   );
   const needsReconciliation =
     !readOnly &&
+    hasUserSelectedModel.current &&
     rule.operation === "set" &&
     configStatus === "ok" &&
     isConfigResolvedForRequest &&
@@ -330,6 +348,8 @@ function SessionConfigRuleSettings({
   onRetryConfig,
   readOnly,
   onChange,
+  resolveConfigurationOptions,
+  onConfigurationApply,
 }: {
   rule: Extract<ConfigureSessionRule, { operation: "set" }>;
   modelOptions: { id: string; name: string; description?: string; usageMultiplier?: string }[];
@@ -342,38 +362,68 @@ function SessionConfigRuleSettings({
   onRetryConfig: () => Promise<void>;
   readOnly: boolean;
   onChange: (rule: ConfigureSessionRule) => void;
+  resolveConfigurationOptions?: ModelConfigSelectorProps["resolveConfigurationOptions"];
+  onConfigurationApply?: ModelConfigSelectorProps["onConfigurationApply"];
 }) {
   const { t } = useTranslation();
+  const isResolutionLoading = configIsLoading || isConfigResolutionPending;
+  const hasSelectorOptions = modelOptions.length > 0 || configOptions.length > 0;
+  const showLoadingSelector = isResolutionLoading && Boolean(currentModel);
+  let modelControl: ReactNode;
+  if (hasSelectorOptions || showLoadingSelector) {
+    modelControl = (
+      <ModelConfigSelector
+        modelOptions={modelOptions}
+        currentModel={currentModel}
+        configOptions={configOptions}
+        onModelChange={(model) => onChange({ ...rule, model })}
+        onConfigChange={(configId, value) =>
+          onChange({
+            ...rule,
+            config_options: { ...(rule.config_options ?? {}), [configId]: value },
+          })
+        }
+        disabled={readOnly}
+        placeholder={t("workflows:chooseModelAndSessionSettings")}
+        ariaLabel={t("workflows:settingsForAgent", { agent: rule.agent_name })}
+        configOptionsLoading={isResolutionLoading}
+        triggerClassName={settingsControlClassName("w-full")}
+        resolveConfigurationOptions={resolveConfigurationOptions}
+        onConfigurationApply={onConfigurationApply}
+      />
+    );
+  } else if (isResolutionLoading) {
+    modelControl = <ModelOptionsResolutionLoading />;
+  } else {
+    modelControl = (
+      <p className="rounded-md border border-border/60 p-2 text-xs text-muted-foreground">
+        {t("workflows:sessionConfigModelOptionsUnavailable")}
+      </p>
+    );
+  }
   return (
     <div className="space-y-2 border-t border-border/60 pt-3">
-      {modelOptions.length > 0 || configOptions.length > 0 ? (
-        <ModelConfigSelector
-          modelOptions={modelOptions}
-          currentModel={currentModel}
-          configOptions={configOptions}
-          onModelChange={(model) => onChange({ ...rule, model })}
-          onConfigChange={(configId, value) =>
-            onChange({
-              ...rule,
-              config_options: { ...(rule.config_options ?? {}), [configId]: value },
-            })
-          }
-          disabled={readOnly}
-          placeholder={t("workflows:chooseModelAndSessionSettings")}
-          ariaLabel={t("workflows:settingsForAgent", { agent: rule.agent_name })}
-          triggerClassName={settingsControlClassName("w-full")}
-        />
-      ) : (
-        <p className="rounded-md border border-border/60 p-2 text-xs text-muted-foreground">
-          {t("workflows:sessionConfigModelOptionsUnavailable")}
-        </p>
-      )}
+      {modelControl}
       <ModelConfigResolutionStatus
         status={configStatus}
         error={configError}
-        isLoading={configIsLoading || isConfigResolutionPending}
+        isLoading={isResolutionLoading}
         onRetry={onRetryConfig}
       />
     </div>
+  );
+}
+
+function ModelOptionsResolutionLoading() {
+  const { t } = useTranslation();
+  return (
+    <p
+      className="flex items-center gap-2 text-xs text-muted-foreground"
+      data-testid="model-config-resolution-loading"
+      role="status"
+    >
+      <Spinner aria-hidden="true" className="size-3.5 shrink-0 text-primary" />
+      {t("agents:resolvingModelOptions")}
+    </p>
   );
 }

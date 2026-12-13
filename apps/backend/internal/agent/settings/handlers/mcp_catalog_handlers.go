@@ -13,6 +13,7 @@ import (
 )
 
 type mcpDefinitionRequest struct {
+	TeamManaged      bool                             `json:"team_managed"`
 	RuntimeName      string                           `json:"runtime_name"`
 	DisplayName      string                           `json:"display_name"`
 	Description      string                           `json:"description"`
@@ -50,6 +51,7 @@ type mcpDefinitionListItem struct {
 	SelectionImpact mcpconfig.SelectionImpact `json:"selection_impact"`
 }
 
+// httpListMCPCatalog includes selection impacts so deletion warnings cover every owner type.
 func (h *Handlers) httpListMCPCatalog(c *gin.Context) {
 	if !h.requireMCPCatalog(c) {
 		return
@@ -59,15 +61,25 @@ func (h *Handlers) httpListMCPCatalog(c *gin.Context) {
 		h.writeMCPCatalogError(c, err)
 		return
 	}
+	ids := make([]string, 0, len(servers))
+	for _, server := range servers {
+		if server != nil {
+			ids = append(ids, server.ID)
+		}
+	}
+	var impacts map[string]mcpconfig.SelectionImpact
+	if h.selections != nil {
+		impacts, err = h.selections.SelectionImpacts(c.Request.Context(), c.Param("id"), ids)
+		if err != nil {
+			h.writeMCPCatalogError(c, err)
+			return
+		}
+	}
 	items := make([]mcpDefinitionListItem, 0, len(servers))
 	for _, server := range servers {
 		item := mcpDefinitionListItem{MCPServerDefinition: server}
-		if h.selections != nil && server != nil {
-			item.SelectionImpact, err = h.selections.SelectionImpact(c.Request.Context(), c.Param("id"), server.ID)
-			if err != nil {
-				h.writeMCPCatalogError(c, err)
-				return
-			}
+		if server != nil {
+			item.SelectionImpact = impacts[server.ID]
 		}
 		items = append(items, item)
 	}
@@ -96,7 +108,7 @@ func (h *Handlers) httpCreateMCPCatalog(c *gin.Context) {
 		return
 	}
 	server, err := h.catalog.Create(c.Request.Context(), mcpconfig.CreateDefinitionInput{
-		WorkspaceID: c.Param("id"), RuntimeName: body.RuntimeName,
+		WorkspaceID: c.Param("id"), RuntimeName: body.RuntimeName, TeamManaged: body.TeamManaged,
 		DisplayName: body.DisplayName, Description: body.Description, Enabled: body.Enabled,
 		ExecutionMode: body.ExecutionMode, Transport: body.Transport,
 		Configuration: body.Configuration, SecretBindings: body.SecretBindings,
@@ -178,6 +190,8 @@ func (h *Handlers) writeMCPCatalogError(c *gin.Context, err error) {
 	var conflict *mcpconfig.MCPRevisionConflictError
 	var impact *mcpconfig.MCPSelectionImpactError
 	switch {
+	case errors.Is(err, mcpconfig.ErrMCPManagementAccess):
+		c.JSON(http.StatusForbidden, gin.H{"error": "MCP definition management is not permitted", "error_code": "forbidden"})
 	case errors.As(err, &conflict):
 		c.JSON(http.StatusConflict, gin.H{"error": "MCP server definition changed", "current": conflict.Current})
 	case errors.As(err, &impact):

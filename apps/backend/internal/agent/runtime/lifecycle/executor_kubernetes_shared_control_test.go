@@ -11,6 +11,7 @@ import (
 )
 
 type sharedKubernetesControlStub struct {
+	existing      *agentctl.InstanceInfo
 	createRequest *agentctl.CreateInstanceRequest
 }
 
@@ -22,10 +23,13 @@ func (c *sharedKubernetesControlStub) CreateInstance(
 	return &agentctl.CreateInstanceResponse{ID: request.ID, Port: 41001}, nil
 }
 
-func (*sharedKubernetesControlStub) GetInstance(
+func (c *sharedKubernetesControlStub) GetInstance(
 	context.Context,
 	string,
 ) (*agentctl.InstanceInfo, error) {
+	if c.existing != nil {
+		return c.existing, nil
+	}
 	return nil, agentctl.ErrInstanceNotFound
 }
 
@@ -47,7 +51,7 @@ func TestGetOrCreateSharedKubernetesInstanceRestoresDurableJournalPath(t *testin
 	}
 
 	response, created, err := getOrCreateSharedKubernetesInstance(
-		context.Background(), control, req, "remote-instance",
+		context.Background(), control, req, "remote-instance", nil,
 	)
 
 	require.NoError(t, err)
@@ -59,4 +63,32 @@ func TestGetOrCreateSharedKubernetesInstanceRestoresDurableJournalPath(t *testin
 		"/workspace/.kandev/agentctl-journals/session-1/delivery.bbolt",
 		control.createRequest.DurableJournalPath,
 	)
+}
+
+func TestGetOrCreateSharedKubernetesInstanceSkipsConfigForExistingInstance(t *testing.T) {
+	control := &sharedKubernetesControlStub{existing: &agentctl.InstanceInfo{
+		ID: "remote-instance", Port: 41001, TaskID: "task-1", SessionID: "session-2",
+		WorkspacePath: kubernetesWorkspacePath,
+	}}
+	req := &ExecutorCreateRequest{
+		InstanceID: "new-execution", SessionID: "session-2", TaskID: "task-1",
+		TaskEnvironmentID: "environment-1", WorkspacePath: kubernetesWorkspacePath,
+		Metadata: map[string]interface{}{
+			MetadataKeyKubernetesRuntimeWorkspaceMode: string(kubeexecutor.WorkspaceModeManagedPVC),
+		},
+	}
+	prepared := false
+	response, created, err := getOrCreateSharedKubernetesInstance(
+		context.Background(), control, req, "remote-instance",
+		func() error {
+			prepared = true
+			return nil
+		},
+	)
+
+	require.NoError(t, err)
+	require.False(t, created)
+	require.False(t, prepared, "reattaching must not overwrite remote configuration")
+	require.Equal(t, "remote-instance", response.ID)
+	require.Nil(t, control.createRequest)
 }

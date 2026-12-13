@@ -1,10 +1,23 @@
 import { expect, type Page } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
+import { waitForFiniteAnimations } from "../../helpers/animations";
 import { waitForHttp } from "../../helpers/causal-waits";
 import type { SidebarTaskQuery } from "../../../lib/types/http";
 import { MobileKanbanPage } from "../../pages/mobile-kanban-page";
 
-export const SIDEBAR_QUERY_PATH = /\/api\/v1\/workspaces\/[^/]+\/sidebar\/query$/;
+export const SIDEBAR_QUERY_PATH = /\/api\/v1\/workspaces\/[^/]+\/sidebar\/query(?:\?|$)/;
+
+export async function waitForListPreview(page: Page) {
+  await waitForFiniteAnimations(page.locator("body"));
+  await expect(page.getByText("Kandev update available", { exact: true })).toBeHidden({
+    timeout: 15_000,
+  });
+}
+
+export async function expectSidebarReadFailure(page: Page) {
+  // A cold sidebar read can spend 30 seconds recovering before offering manual retry.
+  await expect(page.getByTestId("sidebar-task-page-load-error")).toBeVisible({ timeout: 35_000 });
+}
 
 export async function openPhoneList(page: Page) {
   await page.setViewportSize({ width: 393, height: 852 });

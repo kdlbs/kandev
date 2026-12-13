@@ -37,8 +37,10 @@ type KandevRowProps = {
   Icon: TablerIcon | ((p: IconProps) => ReactNode);
   title: string;
   summary?: ReactNode;
+  statusControl?: ReactNode;
   status: KandevStatus;
   hasExpandableContent: boolean;
+  completionFallback?: boolean;
   children?: ReactNode;
 };
 
@@ -50,10 +52,13 @@ export function KandevRow({
   Icon,
   title,
   summary,
+  statusControl,
   status,
   hasExpandableContent,
+  completionFallback = false,
   children,
 }: KandevRowProps) {
+  const { t } = useTranslation();
   const permissionUI = useContext(KandevPermissionUIContext);
   const isAwaitingPermission = permissionUI === "pending";
   const isRejected = permissionUI === "rejected";
@@ -71,9 +76,16 @@ export function KandevRow({
           {summary && !isAwaitingPermission && (
             <span className="text-xs text-muted-foreground/80 truncate min-w-0">{summary}</span>
           )}
+          {completionFallback && isSuccess && !isAwaitingPermission && (
+            <span className="text-xs text-muted-foreground/80 truncate min-w-0">
+              {t("task:completed")}
+            </span>
+          )}
           {!isSuccess && (
             <span className="shrink-0">
-              {renderHeaderStatusIcon({ isAwaitingPermission, isRejected, status })}
+              {statusControl && !isAwaitingPermission && !isRejected
+                ? statusControl
+                : renderHeaderStatusIcon({ isAwaitingPermission, isRejected, status })}
             </span>
           )}
         </div>

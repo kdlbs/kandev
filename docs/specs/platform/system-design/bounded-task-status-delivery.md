@@ -122,6 +122,10 @@ already cached the task's workspace before deletion.
 - When no persisted summary row exists, the first source event rehydrates configured authoritative
   session, Git, and pull-request observations before deriving the new row. The event therefore updates
   one keyed observation without discarding unchanged siblings from other keys.
+- Optional `turn_error` carries nonblocking task attention for retained failed turns.
+  Its bounded shape, stamped acknowledgement, and projection rules belong to the
+  [prompt-error continuity design](acp-prompt-error-continuity.md#durable-task-attention).
+  It stays separate from `active_error`, pending input, and foreground activity.
 - `active_error` is independent of the primary state icon. It represents the
   newest relevant session error or task-owned pre-session launch error.
 - `active_error.session_id` is optional for a task-owned error.
@@ -320,6 +324,14 @@ intermediate replacement.
   reconciliation cannot determine acceptance.
 - Notification overload may coalesce or drop replaceable notifications, but
   it cannot silently discard a correlated response/error.
+- If the semantic lane cannot queue a notification, whether because the send
+  channel is full or because the per-session barrier count reached its
+  capacity, the gateway closes that client through `closeSendLocked`, as on
+  control-lane overflow. The browser cannot detect a lost semantic frame on an
+  open socket, so a disconnect makes reconnect recovery run
+  ([ADR-2026-12-10](../../../decisions/2026-12-10-close-websocket-on-semantic-notification-loss.md),
+  `AC-PLATFORM-BOUNDED-TASK-STATUS-DELIVERY-001.17`). The warning log carries
+  action, session, and drop count, but no payload.
 - If one session exceeds its replaceable stream allowance, other sessions and
   semantic notifications continue to make progress. The noisy session retains
   exact persisted content and converges through its newest replacement or

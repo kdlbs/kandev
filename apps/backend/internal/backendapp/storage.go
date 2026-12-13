@@ -3,16 +3,19 @@ package backendapp
 import (
 	"context"
 	"fmt"
+	"github.com/kandev/kandev/internal/sshconnections"
 
 	"github.com/jmoiron/sqlx"
 	"go.uber.org/zap"
 
 	settingsstore "github.com/kandev/kandev/internal/agent/settings/store"
 	analyticsrepository "github.com/kandev/kandev/internal/analytics/repository"
+	analyticsservice "github.com/kandev/kandev/internal/analytics/service"
 	"github.com/kandev/kandev/internal/auth/hostnames"
 	authstore "github.com/kandev/kandev/internal/auth/store"
 	"github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/common/usagehistory"
 	"github.com/kandev/kandev/internal/db"
 	"github.com/kandev/kandev/internal/persistence"
 	"github.com/kandev/kandev/internal/persistence/requiredstores"
@@ -105,6 +108,18 @@ func provideRepositories(ctx context.Context, cfg *config.Config, log *logger.Lo
 	if err := recordRequiredStore(ctx, tracker, "analytics", err); err != nil {
 		return nil, nil, nil, fmt.Errorf("analytics store: %w", err)
 	}
+	retainer, ok := analyticsRepo.(usagehistory.Retainer)
+	if !ok {
+		return nil, nil, nil, fmt.Errorf("analytics store does not provide transactional usage retention")
+	}
+	taskRepoImpl.SetUsageHistoryRetainer(retainer)
+	taskRepoImpl.SetUsageHistoryEnabled(cfg.Features.UsageHistory)
+	if toggler, ok := analyticsRepo.(interface{ SetUsageHistoryEnabled(bool) }); ok {
+		toggler.SetUsageHistoryEnabled(cfg.Features.UsageHistory)
+	}
+	if err := reconcileUsageHistoryToggle(ctx, cfg.Features.UsageHistory, analyticsRepo); err != nil {
+		return nil, nil, nil, err
+	}
 	cleanups = append(cleanups, cleanup)
 	if err := checkStartupContext(ctx, "agent settings repository"); err != nil {
 		return nil, nil, nil, err
@@ -167,6 +182,12 @@ func provideRepositories(ctx context.Context, cfg *config.Config, log *logger.Lo
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("master key: %w", err)
 	}
+	reissueSigner, reissueSignerSource, err := selectGitCredentialReissueSigner(
+		cfg.GitHubCredentialBroker, masterKeyProvider.Key(),
+	)
+	if err != nil {
+		return nil, nil, nil, err
+	}
 	if err := checkStartupContext(ctx, "secret store"); err != nil {
 		return nil, nil, nil, err
 	}
@@ -176,6 +197,17 @@ func provideRepositories(ctx context.Context, cfg *config.Config, log *logger.Lo
 	}
 	cleanups = append(cleanups, cleanup)
 
+	sshConnectionStore, err := sshconnections.NewStore(writer)
+	if err == nil {
+		err = sshConnectionStore.MigrateLegacyExecutors(ctx)
+	}
+	if err == nil {
+		err = sshConnectionStore.RecoverAbandonedRuntimeLaunches(ctx)
+	}
+	if err := recordRequiredStore(ctx, tracker, "ssh-connections", err); err != nil {
+		return nil, nil, nil, fmt.Errorf("SSH connection store: %w", err)
+	}
+	sshConnectionStore.ActivateMigrationMetrics()
 	if err := checkStartupContext(ctx, "system settings and hostname repositories"); err != nil {
 		return nil, nil, nil, err
 	}
@@ -201,35 +233,72 @@ func provideRepositories(ctx context.Context, cfg *config.Config, log *logger.Lo
 	activateTelemetryContracts(ctx, telemetryStore, log)
 
 	repos := &Repositories{
-		RequiredStores: tracker,
-		Task:           taskRepoImpl,
-		Analytics:      analyticsRepo,
-		AgentSettings:  agentSettingsRepo,
-		User:           supportRepos.user,
-		UserAccounts:   supportRepos.userAccounts,
-		Notification:   supportRepos.notification,
-		Editor:         supportRepos.editor,
-		Prompts:        supportRepos.prompts,
-		Utility:        supportRepos.utility,
-		Workflow:       workflowRepo,
-		Secrets:        secretStore,
-		Office:         officeRepo,
-		Terminal:       terminalRepoImpl,
-		QuickTerminal:  quickTerminalRepoImpl,
-		RuntimeFlags:   runtimeFlagsStore,
-		Auth:           authRepo,
-		HostnameCache:  hostnameCache,
-		SystemSettings: systemSettings,
+		RequiredStores:                   tracker,
+		gitCredentialReissueSigner:       reissueSigner,
+		gitCredentialReissueSignerSource: reissueSignerSource,
+		Task:                             taskRepoImpl,
+		Analytics:                        analyticsRepo,
+		AgentSettings:                    agentSettingsRepo,
+		User:                             supportRepos.user,
+		UserAccounts:                     supportRepos.userAccounts,
+		Notification:                     supportRepos.notification,
+		Editor:                           supportRepos.editor,
+		Prompts:                          supportRepos.prompts,
+		Utility:                          supportRepos.utility,
+		Workflow:                         workflowRepo,
+		Secrets:                          secretStore,
+		Office:                           officeRepo,
+		Terminal:                         terminalRepoImpl,
+		QuickTerminal:                    quickTerminalRepoImpl,
+		RuntimeFlags:                     runtimeFlagsStore,
+		Auth:                             authRepo,
+		HostnameCache:                    hostnameCache,
+		SystemSettings:                   systemSettings,
+		SSHConnections:                   sshConnectionStore,
+		SSHIdentityVault:                 secrets.NewSSHIdentityVault(masterKeyProvider),
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, nil, nil, err
 	}
+	logGitCredentialReissueSignerSelected(log, reissueSignerSource)
 	initialized = true
+	if projector, ok := analyticsRepo.(analyticsservice.UsageProjectionBatchStore); ok && cfg.Features.UsageHistory {
+		control := newUsageHistoryProjection(ctx, projector, log)
+		repos.UsageHistoryStop = control.stop
+		repos.usageHistoryControl = control
+		cleanups = append(cleanups, control.stop)
+	}
 	startup.EndStep(ctx, startup.StepStoresRepositories)
 	startup.SetPhase(ctx, startup.InitializingServices)
 	startup.BeginStep(ctx, startup.StepStoresServices)
 	startup.SetTotal(ctx, startup.StepStoresServices, int64(tracker.SweepTotal(startup.StepStoresServices)))
 	return pool, repos, cleanups, nil
+}
+
+func reconcileUsageHistoryToggle(ctx context.Context, enabled bool, analyticsRepo analyticsrepository.Repository) error {
+	if enabled {
+		resumer, ok := analyticsRepo.(interface {
+			ResumeUsageHistoryAfterDisabledPeriod(context.Context) error
+		})
+		if !ok {
+			return nil
+		}
+		return wrapUsageHistoryToggleError("resume", resumer.ResumeUsageHistoryAfterDisabledPeriod(ctx))
+	}
+	reopener, ok := analyticsRepo.(interface {
+		ReopenUsageHistoryAfterDisabledPeriod(context.Context) error
+	})
+	if !ok {
+		return nil
+	}
+	return wrapUsageHistoryToggleError("reopen", reopener.ReopenUsageHistoryAfterDisabledPeriod(ctx))
+}
+
+func wrapUsageHistoryToggleError(action string, err error) error {
+	if err == nil {
+		return nil
+	}
+	return fmt.Errorf("%s usage history after disabled period: %w", action, err)
 }
 
 func checkStartupContext(ctx context.Context, stage string) error {

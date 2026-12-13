@@ -6,11 +6,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/service"
@@ -20,8 +22,15 @@ import (
 // must ignore, so the endpoint's filtering and payload shape are pinned.
 type quickChatListRepo struct {
 	mockRepository
-	tasks    []*models.Task
-	sessions map[string]*models.TaskSession
+	tasks         []*models.Task
+	sessions      map[string]*models.TaskSession
+	notices       map[string][]models.SessionNotice
+	noticeReadIDs []string
+}
+
+func (r *quickChatListRepo) ListTaskSessionNoticesBySession(_ context.Context, ids []string) (map[string][]models.SessionNotice, error) {
+	r.noticeReadIDs = ids
+	return r.notices, nil
 }
 
 func TestHTTPListQuickChatSessionsProjectsCreationID(t *testing.T) {
@@ -87,6 +96,10 @@ func (r *quickChatListRepo) GetPrimarySessionInfoByTaskIDs(
 func TestHTTPListQuickChatSessions(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	log := newTestLogger(t)
+	notice := models.SessionNotice{
+		Key: "receipt:quick-chat:1", FirstAt: time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC),
+		SessionNotice: streams.SessionNotice{AgentType: "claude-acp", Severity: "info", Title: "Model fallback"},
+	}
 	repo := &quickChatListRepo{
 		tasks: []*models.Task{
 			{
@@ -100,6 +113,7 @@ func TestHTTPListQuickChatSessions(t *testing.T) {
 			"task-chat":     {ID: "session-chat", TaskID: "task-chat"},
 			"task-workflow": {ID: "session-workflow", TaskID: "task-workflow"},
 		},
+		notices: map[string][]models.SessionNotice{"session-chat": {notice}},
 	}
 	svc := service.NewService(service.Repos{
 		Workspaces: repo, Tasks: repo, TaskRepos: repo,
@@ -136,6 +150,8 @@ func TestHTTPListQuickChatSessions(t *testing.T) {
 	require.Len(t, body.TaskSessions, 1)
 	assert.Equal(t, "task-chat", body.TaskSessions[0].TaskID)
 	assert.True(t, body.TaskSessions[0].CancellationPending)
+	assert.Equal(t, []string{"session-chat"}, repo.noticeReadIDs)
+	assert.Equal(t, []models.SessionNotice{notice}, body.TaskSessions[0].SessionNotices)
 }
 
 // TestHTTPListQuickChatSessionsEmptyIsArray keeps the empty response an array

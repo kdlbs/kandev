@@ -19,10 +19,13 @@ import (
 	"github.com/kandev/kandev/internal/agent/docker"
 	"github.com/kandev/kandev/internal/agent/docker/seccomp"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
 	"github.com/kandev/kandev/internal/common/acpprovider"
 	commonconfig "github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/common/constants"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/executors/authmode"
 	"github.com/kandev/kandev/internal/gitconfigenv"
 	"github.com/kandev/kandev/internal/githubauth"
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
@@ -41,10 +44,25 @@ const (
 
 // ContainerConfig holds configuration for launching a Docker container
 type ContainerConfig struct {
+	// CopilotNativeSessionEvents is the manager-resolved native-event opt-in.
+	CopilotNativeSessionEvents bool
+	SessionNotices             bool
 	// ProviderGatewayAuth authenticates the ACP agent against an
 	// OpenAI-compatible gateway right after initialize.
-	ProviderGatewayAuth            *acpprovider.GatewayAuth
-	AgentConfig                    agents.Agent
+	ProviderGatewayAuth         *acpprovider.GatewayAuth
+	LLMProxy                    *llmproxy.Intent
+	AgentConfig                 agents.Agent
+	AgentAuthMode               authmode.Mode
+	AgentAuthModeExplicit       bool
+	AgentProviderEnvKeys        []string
+	AgentProviderEnvKeyPrefixes []string
+	// ExecutorProfileConfig is the authorized executor profile config for this
+	// launch. Remote Docker reads the portable configuration selection from it
+	// instead of caller-writable task metadata.
+	ExecutorProfileConfig map[string]string
+	// ExecutorProfileResolved reports that ExecutorProfileConfig came from an
+	// authorized executor profile.
+	ExecutorProfileResolved        bool
 	WorkspacePath                  string // If empty, workspace is not mounted (will clone inside container)
 	TaskID                         string
 	TaskTitle                      string
@@ -61,9 +79,12 @@ type ContainerConfig struct {
 	MainRepoGitDir                 string // Path to main repo's .git directory (for worktrees)
 	McpServers                     []McpServerConfig
 	McpMode                        string
+	PromptSuggestions              bool
 	McpProviders                   []string
 	McpProfile                     *mcpprofile.Context
 	PrepareScript                  string // Script to run inside container before agent starts (e.g., clone repo)
+	StatePrepareScript             string // Mandatory durable-state preparation, run as a separate checked stage.
+	StateRequireExisting           bool   // Replacement must reopen an existing pinned session directory.
 	ImageTagOverride               string // If set, replaces the agent runtime's default image (e.g. profile.config.image_tag)
 	AllowUserNamespaces            bool   // If true, the container is launched with a relaxed seccomp profile and apparmor=unconfined.
 	LocalClonePath                 string // Host path for file:// repository clone URLs; mounted read-only at the same path.
@@ -79,9 +100,17 @@ type ContainerConfig struct {
 	ComparisonTargets           map[string]models.ComparisonTarget
 	DurableJournalHostPath      string
 	DurableJournalContainerPath string
-	DeliveryStreamID            string
-	DeliveryIncarnationID       string
-	DeliveryHarnessGeneration   uint64
+	// StateLayout is the session's pinned native state layout. StateVolume is
+	// the daemon-owned volume mounted at the private session state root for
+	// durable_state_v1.
+	StateLayout               string
+	StateVolume               string
+	DurableStateKeepHashes    []string
+	DurableStateKeepHashesFn  func(context.Context) ([]string, error)
+	DeliveryStreamID          string
+	DeliveryIncarnationID     string
+	DeliveryHarnessGeneration uint64
+	OpenCodePluginRuntime     *agentctltypes.OpenCodePluginRuntime
 	// OnProgress streams preparation progress for this launch. The remote
 	// runtime seeds container inputs during the launch rather than before it,
 	// so its warnings reach the user through the launch's own callback rather
@@ -90,7 +119,10 @@ type ContainerConfig struct {
 	// Network is the resolved primary network for this launch. It is resolved
 	// on the launch path rather than held on the manager, because one manager
 	// serves every profile that reaches its daemon.
-	Network containerNetwork
+	Network            containerNetwork
+	DockerTmpSizeBytes int64
+	DockerLogMaxSize   string
+	DockerLogMaxFiles  string
 }
 
 func boolPtr(v bool) *bool {
@@ -126,6 +158,7 @@ func buildContainerCreateInstanceRequest(
 ) *agentctl.CreateInstanceRequest {
 	return &agentctl.CreateInstanceRequest{
 		ID:                    config.InstanceID,
+		ScopedMCPRoutes:       true,
 		WorkspacePath:         "/workspace",
 		AgentCommand:          "",
 		AgentType:             agentType,
@@ -136,28 +169,38 @@ func buildContainerCreateInstanceRequest(
 			config.AutoApprovePermissions,
 			config.AutoApprovePermissionsOverride,
 		),
-		AutoStart:                  false,
-		McpServers:                 config.McpServers,
-		SessionID:                  config.SessionID,
-		TaskID:                     config.TaskID,
-		DisableAskQuestion:         disableAskQuestion,
-		AssumeMcpSse:               assumeMcpSse,
-		AssumeMcpHttp:              assumeMcpHttp,
-		McpMode:                    config.McpMode,
-		McpProviders:               config.McpProviders,
-		McpProfile:                 config.McpProfile,
-		NamespacesMCPToolsByServer: namespacesMCPToolsByServerFromAgent(config.AgentConfig),
-		RequiresProcessKill:        requiresProcessKill,
-		StripEnv:                   stripEnv,
-		ProviderGatewayAuth:        config.ProviderGatewayAuth,
-		BaseBranches:               config.BaseBranches,
-		RemoteContributions:        config.RemoteContributions,
-		ContributionDestinations:   config.ContributionDestinations,
-		ComparisonTargets:          config.ComparisonTargets,
-		DurableJournalPath:         config.DurableJournalContainerPath,
-		DeliveryStreamID:           config.DeliveryStreamID,
-		DeliveryIncarnationID:      config.DeliveryIncarnationID,
-		DeliveryHarnessGeneration:  config.DeliveryHarnessGeneration,
+		AutoStart:                   false,
+		McpServers:                  config.McpServers,
+		SessionID:                   config.SessionID,
+		TaskID:                      config.TaskID,
+		DisableAskQuestion:          disableAskQuestion,
+		AssumeMcpSse:                assumeMcpSse,
+		AssumeMcpHttp:               assumeMcpHttp,
+		McpMode:                     config.McpMode,
+		PromptSuggestions:           config.PromptSuggestions,
+		CopilotNativeSessionEvents:  config.CopilotNativeSessionEvents,
+		SessionNotices:              config.SessionNotices,
+		McpProviders:                config.McpProviders,
+		McpProfile:                  config.McpProfile,
+		NamespacesMCPToolsByServer:  namespacesMCPToolsByServerFromAgent(config.AgentConfig),
+		RequiresProcessKill:         requiresProcessKill,
+		OfflineBudgetMinutes:        offlineBudgetFromMetadata(config.Metadata),
+		StripEnv:                    stripEnv,
+		AgentAuthMode:               string(config.AgentAuthMode),
+		AgentAuthModeExplicit:       config.AgentAuthModeExplicit,
+		AgentProviderEnvKeys:        config.AgentProviderEnvKeys,
+		AgentProviderEnvKeyPrefixes: config.AgentProviderEnvKeyPrefixes,
+		ProviderGatewayAuth:         config.ProviderGatewayAuth,
+		LLMProxy:                    config.LLMProxy,
+		BaseBranches:                config.BaseBranches,
+		RemoteContributions:         config.RemoteContributions,
+		ContributionDestinations:    config.ContributionDestinations,
+		ComparisonTargets:           config.ComparisonTargets,
+		DurableJournalPath:          config.DurableJournalContainerPath,
+		DeliveryStreamID:            config.DeliveryStreamID,
+		DeliveryIncarnationID:       config.DeliveryIncarnationID,
+		DeliveryHarnessGeneration:   config.DeliveryHarnessGeneration,
+		OpenCodePluginRuntime:       config.OpenCodePluginRuntime,
 	}
 }
 
@@ -280,6 +323,21 @@ func (cm *ContainerManager) LaunchContainer(ctx context.Context, config Containe
 		return nil, fmt.Errorf("agentctl handshake failed: %w", err)
 	}
 
+	// Reconcile only after the private root is mounted and the control
+	// credential is established. An incomplete keep set skips the sweep.
+	if config.StateVolume != "" {
+		if _, err := ctl.ReconcileDurableState(handshakeCtx, func(keepCtx context.Context) ([]string, error) {
+			keep, complete := durableStateKeepSet(keepCtx, config.DurableStateKeepHashesFn, config.DurableStateKeepHashes)
+			if !complete {
+				return nil, fmt.Errorf("durable state keep set is incomplete")
+			}
+			return keep, nil
+		}); err != nil {
+			cm.logger.Warn("failed to reconcile durable session state",
+				zap.String("container_id", containerID), zap.Error(err))
+		}
+	}
+
 	// Create instance and client
 	client, err := cm.createInstanceAndClient(handshakeCtx, ctl, config, containerID, containerIP)
 	if err != nil {
@@ -387,7 +445,8 @@ func (cm *ContainerManager) createInstanceAndClient(
 	client := agentctl.NewClient(instanceHost, instancePort, cm.logger,
 		agentctl.WithExecutionID(config.InstanceID),
 		agentctl.WithSessionID(config.SessionID),
-		agentctl.WithAuthToken(ctl.AuthToken()))
+		agentctl.WithAuthToken(ctl.AuthToken()),
+		agentctl.WithBuiltinMCPScopedRoutes(resp.ScopedMCPRoutes))
 
 	return client, nil
 }
@@ -604,6 +663,12 @@ func (cm *ContainerManager) buildContainerConfigWithContext(ctx context.Context,
 	if config.PrepareScript != "" {
 		env = append(env, "KANDEV_PREPARE_SCRIPT="+config.PrepareScript)
 	}
+	if config.StatePrepareScript != "" {
+		env = append(env, "KANDEV_DURABLE_STATE_SCRIPT="+config.StatePrepareScript)
+	}
+	if config.StateRequireExisting {
+		env = append(env, "KANDEV_DURABLE_STATE_REQUIRE_EXISTING=1")
+	}
 	if selectedCheckoutIsPullRequest(config.Metadata) {
 		env = append(env, selectedCheckoutMarker+"=1")
 	}
@@ -625,11 +690,14 @@ func (cm *ContainerManager) buildContainerConfigWithContext(ctx context.Context,
 		// whose OpenAI-compatible provider is a service on the developer's host
 		// (loopback URLs are rewritten to this hostname) resolves on Linux too,
 		// matching Docker Desktop. Requires Docker Engine 20.10+.
-		ExtraHosts: []string{acpprovider.DockerHostGatewayHost + ":host-gateway"},
-		Memory:     memoryBytes,
-		CPUQuota:   cpuQuota,
-		Labels:     buildContainerLabels(imageName, config),
-		AutoRemove: false, // We manage cleanup ourselves
+		ExtraHosts:     []string{acpprovider.DockerHostGatewayHost + ":host-gateway"},
+		Memory:         memoryBytes,
+		CPUQuota:       cpuQuota,
+		Labels:         buildContainerLabels(imageName, config),
+		AutoRemove:     false, // We manage cleanup ourselves
+		TmpfsSizeBytes: config.DockerTmpSizeBytes,
+		LogMaxSize:     config.DockerLogMaxSize,
+		LogMaxFiles:    config.DockerLogMaxFiles,
 	}
 	if config.AllowUserNamespaces {
 		securityOpt, err := securityOptsForUserNamespaces()
@@ -650,6 +718,7 @@ func buildContainerLabels(imageName string, config ContainerConfig) map[string]s
 		"kandev.task_environment_id": config.TaskEnvironmentID,
 		"kandev.home_dir":            homeDir(),
 		"com.kandev.image":           imageName,
+		"kandev.agent_auth_mode":     string(config.AgentAuthMode),
 	}
 	if scope := os.Getenv(e2eDockerScopeEnv); scope != "" {
 		labels[e2eDockerScopeLabel] = scope
@@ -684,12 +753,27 @@ func buildContainerEntrypoint(config ContainerConfig) []string {
     exit "$probe_rc"
   fi
 fi
+if [ "${KANDEV_DURABLE_STATE_REQUIRED:-}" = "1" ]; then
+  umask 077
+fi
 if [ -n "$KANDEV_PREPARE_SCRIPT" ]; then
 	  timeout -s TERM -k 1s ` + prepareTimeout + ` sh -c 'eval "$KANDEV_PREPARE_SCRIPT"'
   prep_rc=$?
   if [ "$prep_rc" -ne 0 ]; then
+    if [ "${KANDEV_DURABLE_STATE_REQUIRED:-}" = "1" ]; then
+      echo "[kandev-bootstrap] durable state materialization failed (exit $prep_rc); refusing to start the agent" >&2
+      exit "$prep_rc"
+    fi
     echo "[kandev-bootstrap] prepare script failed (exit $prep_rc); starting agentctl anyway so the host can connect and the user can debug via Executor Settings" >&2
 	fi
+fi
+if [ -n "$KANDEV_DURABLE_STATE_SCRIPT" ]; then
+  timeout -s TERM -k 1s ` + prepareTimeout + ` sh -c 'eval "$KANDEV_DURABLE_STATE_SCRIPT"'
+  state_rc=$?
+  if [ "$state_rc" -ne 0 ]; then
+    echo "[kandev-bootstrap] durable state preparation failed (exit $state_rc); refusing to start the agent" >&2
+    exit "$state_rc"
+  fi
 fi
 if [ "${` + selectedCheckoutMarker + `:-}" = "1" ]; then
   ` + selectedCheckoutCredentialScrubScript(config.Metadata) + `
@@ -702,9 +786,22 @@ exec /usr/local/bin/agentctl`,
 func (cm *ContainerManager) buildContainerMounts(ctx context.Context, config ContainerConfig) ([]docker.MountConfig, error) {
 	ag := config.AgentConfig
 	rt := ag.Runtime()
-	mounts, err := cm.expandMounts(rt.Mounts, config.WorkspacePath, ag, config.InstanceID)
+	mounts, err := cm.expandMounts(rt.Mounts, config.WorkspacePath, ag, config.InstanceID, config.AgentAuthMode)
 	if err != nil {
 		return nil, err
+	}
+	if config.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) {
+		sessionTarget := rt.SessionConfig.SessionDirTarget
+		if sessionTarget != "" {
+			filtered := mounts[:0]
+			for _, mount := range mounts {
+				if mount.Target == sessionTarget {
+					continue
+				}
+				filtered = append(filtered, mount)
+			}
+			mounts = filtered
+		}
 	}
 	if config.MainRepoGitDir != "" {
 		mounts = append(mounts, docker.MountConfig{
@@ -728,6 +825,15 @@ func (cm *ContainerManager) buildContainerMounts(ctx context.Context, config Con
 		mounts = append(mounts, docker.MountConfig{
 			Source:   filepath.Dir(config.DurableJournalHostPath),
 			Target:   filepath.Dir(config.DurableJournalContainerPath),
+			ReadOnly: false,
+		})
+	}
+	if config.StateVolume != "" {
+		mounts = append(mounts, docker.MountConfig{
+			Source:   config.StateVolume,
+			Target:   agentStateSessionsRoot,
+			Volume:   true,
+			NoCopy:   true,
 			ReadOnly: false,
 		})
 	}
@@ -819,7 +925,7 @@ func newDockerPortBinding(containerPort int) docker.PortBindingConfig {
 // auth files from the host beforehand, so every agent gets a fresh, isolated
 // session dir per launch — host state DBs and session caches that contain
 // absolute host paths (e.g. codex's state.db) stay out of the container.
-func (cm *ContainerManager) expandMounts(templates []agents.MountTemplate, workspacePath string, ag agents.Agent, instanceID string) ([]docker.MountConfig, error) {
+func (cm *ContainerManager) expandMounts(templates []agents.MountTemplate, workspacePath string, ag agents.Agent, instanceID string, agentAuthMode authmode.Mode) ([]docker.MountConfig, error) {
 	mounts := make([]docker.MountConfig, 0, len(templates)+1) // +1 for potential session dir
 
 	for _, mt := range templates {
@@ -838,10 +944,15 @@ func (cm *ContainerManager) expandMounts(templates []agents.MountTemplate, works
 		})
 	}
 
-	// Add session directory mount from SessionConfig
+	// Add session directory mount from SessionConfig. Executor mode keeps the
+	// image's own login store visible, so the managed session dir must not
+	// shadow it.
 	sessionDirSource, sessionDirTarget, err := cm.hostFiles().SessionDir(ag, instanceID)
 	if err != nil {
 		return nil, err
+	}
+	if agentAuthMode == authmode.Executor {
+		sessionDirSource, sessionDirTarget = "", ""
 	}
 	if sessionDirSource != "" && sessionDirTarget != "" {
 		mounts = append(mounts, docker.MountConfig{
@@ -923,10 +1034,15 @@ func (cm *ContainerManager) buildEnvVars(config ContainerConfig) ([]string, erro
 	}
 	env = append(env, gitConfigEntries...)
 
-	// Inject credentials from the provided credentials map
+	// Inject credentials from the provided credentials map. A qualified
+	// durable launch keeps provider keys out of the container config; the
+	// authenticated agentctl configure path delivers them to the agent process.
 	for k, v := range config.Credentials {
 		if k == "GIT_CONFIG_COUNT" || strings.HasPrefix(k, "GIT_CONFIG_KEY_") ||
 			strings.HasPrefix(k, "GIT_CONFIG_VALUE_") || k == githubauth.CredentialHelperPathEnv {
+			continue
+		}
+		if config.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) && durableAgentCredentialEnvKey(k) {
 			continue
 		}
 		env = append(env, fmt.Sprintf("%s=%s", k, v))
@@ -945,6 +1061,17 @@ func (cm *ContainerManager) buildEnvVars(config ContainerConfig) ([]string, erro
 		fmt.Sprintf("AGENTCTL_INSTANCE_PORT_BASE=%d", dockerAgentctlInstancePortBase),
 		fmt.Sprintf("AGENTCTL_INSTANCE_PORT_MAX=%d", dockerAgentctlInstancePortMax),
 	)
+	if config.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) {
+		owner := config.TaskEnvironmentID
+		if owner == "" {
+			owner = config.TaskID
+		}
+		env = append(env,
+			"AGENTCTL_DURABLE_STATE_ROOT="+agentStateSessionsRoot,
+			"AGENTCTL_DURABLE_STATE_OWNER="+owner,
+			"KANDEV_DURABLE_STATE_REQUIRED=1",
+		)
+	}
 
 	// Inject bootstrap nonce for agentctl handshake (NOT the auth token)
 	if config.BootstrapNonce != "" {
@@ -956,6 +1083,19 @@ func (cm *ContainerManager) buildEnvVars(config ContainerConfig) ([]string, erro
 	}
 
 	return env, nil
+}
+
+func durableAgentCredentialEnvKey(key string) bool {
+	switch key {
+	case "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "CODEX_API_KEY",
+		"COPILOT_GITHUB_TOKEN", "CURSOR_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN",
+		"GEMINI_API_KEY", "GOOGLE_API_KEY", "OPENROUTER_API_KEY",
+		"XAI_API_KEY", "META_API_KEY", "GROQ_API_KEY", "WINDSURF_API_KEY",
+		"AUGMENT_SESSION_AUTH":
+		return true
+	default:
+		return false
+	}
 }
 
 func removeEnvKey(env []string, key string) []string {

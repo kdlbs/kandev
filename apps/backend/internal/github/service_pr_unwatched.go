@@ -35,7 +35,9 @@ func unwatchedTaskPRs(
 		if w == nil || w.PRNumber == 0 {
 			continue
 		}
-		watched[prStatusCacheKey(w.Owner, w.Repo, w.PRNumber)] = struct{}{}
+		watched[inboxMonitorTarget(w.WorkspaceID, w.GitHubHost, w.Owner, w.Repo, w.PRNumber)] = struct{}{}
+		// Task-scoped legacy associations can predate stored workspace ownership.
+		watched[inboxMonitorTarget("", w.GitHubHost, w.Owner, w.Repo, w.PRNumber)] = struct{}{}
 	}
 	pending := make([]*TaskPR, 0, len(rows))
 	for _, tp := range rows {
@@ -45,7 +47,7 @@ func unwatchedTaskPRs(
 		if !explicitRefresh && !taskPRNeedsUnwatchedSync(tp, now) {
 			continue
 		}
-		if _, ok := watched[prStatusCacheKey(tp.Owner, tp.Repo, tp.PRNumber)]; ok {
+		if _, ok := watched[inboxMonitorTarget(tp.WorkspaceID, tp.GitHubHost, tp.Owner, tp.Repo, tp.PRNumber)]; ok {
 			continue
 		}
 		pending = append(pending, tp)
@@ -110,6 +112,17 @@ func (s *Service) syncUnwatchedTaskPRGroup(
 			zap.String("workspace_id", workspaceID), zap.Error(err))
 		return
 	}
+	eligible := group[:0]
+	for _, tp := range group {
+		if tp != nil && tp.GitHubHost == resolved.host().String() {
+			eligible = append(eligible, tp)
+		}
+	}
+	group = eligible
+	if len(group) == 0 {
+		return
+	}
+	ctx = withInboxEvidenceFingerprint(withGitHubOperationFence(ctx, s, workspaceID, resolved))
 	if explicitRefresh {
 		for _, tp := range group {
 			if tp == nil {
@@ -121,6 +134,12 @@ func (s *Service) syncUnwatchedTaskPRGroup(
 		}
 	}
 	live := s.fetchUnwatchedTaskPRs(ctx, resolved, group, explicitRefresh)
+	var unlock func()
+	ctx, unlock, err = s.lockResourceMutation(ctx, workspaceID)
+	if err != nil {
+		return
+	}
+	defer unlock()
 	seen := make(map[string]struct{}, len(group))
 	for _, tp := range group {
 		if tp == nil || tp.TaskID == "" {
@@ -174,6 +193,13 @@ func (s *Service) syncUnwatchedTaskPRGroup(
 // status sets ChecksPopulated/ReviewCountsPopulated with zeroed counts when
 // it has nothing to count, which SyncTaskPR then faithfully stores.
 func (s *Service) reconcileTaskPRLifecycle(ctx context.Context, tp *TaskPR, status *PRStatus) error {
+	ctx = withInboxEvidenceFingerprint(ctx)
+	if err := requireGitHubOperationCurrent(ctx); err != nil {
+		return err
+	}
+	if inboxEvidenceRejectsStatus(tp, status) {
+		return nil
+	}
 	pr := status.PR
 	isDraft, changedFiles, mergedByLogin, closedByLogin, autoMergeObservedAt :=
 		resolveTaskPROutcomeFields(tp, status)
@@ -183,7 +209,7 @@ func (s *Service) reconcileTaskPRLifecycle(ctx context.Context, tp *TaskPR, stat
 		nextHeadSHA = pr.HeadSHA
 	}
 
-	changed := tp.HeadSHA != nextHeadSHA ||
+	changed := (pr.BaseBranch != "" && tp.BaseBranch != pr.BaseBranch) || tp.HeadSHA != nextHeadSHA ||
 		tp.State != pr.State ||
 		!timeEqual(tp.MergedAt, pr.MergedAt) ||
 		!timeEqual(tp.ClosedAt, pr.ClosedAt) ||
@@ -196,6 +222,12 @@ func (s *Service) reconcileTaskPRLifecycle(ctx context.Context, tp *TaskPR, stat
 	nextWorkflowAttention := resolveTaskPRWorkflowAttention(tp, status, nextHeadSHA)
 	changed = changed || !workflowAttentionSemanticEqual(tp.WorkflowAttention, nextWorkflowAttention)
 
+	nextInboxEvidence := resolveTaskPRInboxEvidence(ctx, tp, status, nextHeadSHA)
+	changed = changed || !inboxEvidenceSemanticEqual(tp.InboxEvidence, nextInboxEvidence)
+	tp.InboxEvidence = nextInboxEvidence
+	if pr.BaseBranch != "" {
+		tp.BaseBranch = pr.BaseBranch
+	}
 	tp.State = pr.State
 	tp.HeadSHA = nextHeadSHA
 	tp.MergedAt = pr.MergedAt
@@ -253,7 +285,7 @@ func (s *Service) fetchUnwatchedTaskPRs(
 }
 
 // batchedUnwatchedFetch runs the batched query under the same service-level
-// singleflight the watch path uses (see fetchBatchedWatchStatuses). Without it
+// singleflight the watch path uses (see fetchBatchedNumberedPhase). Without it
 // the on-demand sync, the workspace background refresh, and a second tab all
 // issue their own identical GraphQL call — the storm that singleflight exists
 // to damp. Keyed on the sorted ref set so equivalent callers share one flight,
@@ -283,13 +315,10 @@ func (s *Service) batchedUnwatchedFetch(
 		}
 		return out, queryErr
 	})
-	if err != nil {
+	if v == nil {
 		return nil, err
 	}
-	if v == nil {
-		return nil, nil
-	}
-	return v.(map[string]*PRStatus), nil
+	return v.(map[string]*PRStatus), err
 }
 
 // batchedRefsKey renders a deterministic key for a numbered-ref set. Sorting
@@ -412,13 +441,19 @@ func (s *Service) collectStaleWorkspaceSyncTargets(
 		for _, watch := range watches {
 			appendWatch(watch)
 		}
+		watchLifetimes, err := s.store.ListPRWatchesByTaskIncludingRetired(ctx, taskID)
+		if err != nil {
+			s.logger.Debug("list PR watch lifetimes for refresh failed",
+				zap.String("task_id", taskID), zap.Error(err))
+			watchLifetimes = watches
+		}
 		rows, err := s.store.ListTaskPRsByTask(ctx, taskID)
 		if err != nil {
 			s.logger.Debug("list task PRs for refresh failed",
 				zap.String("task_id", taskID), zap.Error(err))
 			continue
 		}
-		pending = append(pending, unwatchedTaskPRs(rows, watches, now, false)...)
+		pending = append(pending, unwatchedTaskPRs(rows, watchLifetimes, now, false)...)
 	}
 	// Searching watches can be absent from the task-PR projection or can have
 	// a fresh cached row while still needing their adaptive discovery check.
@@ -435,4 +470,69 @@ func (s *Service) collectStaleWorkspaceSyncTargets(
 		}
 	}
 	return allWatches, pending
+}
+
+// syncInboxUnwatchedTargets participates in the existing monitor tick, including zero-watch instances.
+func (s *Service) syncInboxUnwatchedTargets(ctx context.Context, watches []*PRWatch) {
+	if s == nil || s.store == nil || s.inboxTaskReader == nil {
+		return
+	}
+	rows := s.inboxMonitorCandidates(ctx)
+	if len(rows) == 0 {
+		return
+	}
+	groups := s.inboxUnwatchedGroups(ctx, rows, watches)
+	for workspace, pending := range groups {
+		if ctx.Err() != nil {
+			return
+		}
+		if retry, _ := s.InboxAttentionRetryAt(ctx, workspace); retry != nil && retry.After(s.now()) {
+			continue
+		}
+		scopedCtx := s.withInboxSyncScope(ctx, workspace)
+		_ = s.refreshInboxAssociations(scopedCtx, workspace, pending)
+	}
+}
+
+func (s *Service) inboxMonitorCandidates(ctx context.Context) []*TaskPR {
+	s.inboxHealthMu.Lock()
+	cursor := s.inboxMonitorCursor
+	s.inboxHealthMu.Unlock()
+	var rows []*TaskPR
+	err := s.store.ro.SelectContext(ctx, &rows, s.store.ro.Rebind(`SELECT `+taskPRColumns+` FROM github_task_prs WHERE state = 'open' AND detached_at IS NULL AND id > ? ORDER BY id LIMIT 21`), cursor)
+	if err != nil {
+		s.logger.Debug("load Inbox monitor candidates", zap.Error(err))
+		return nil
+	}
+	next := ""
+	if len(rows) > 20 {
+		rows = rows[:20]
+		next = rows[len(rows)-1].ID
+	}
+	s.inboxHealthMu.Lock()
+	s.inboxMonitorCursor = next
+	s.inboxHealthMu.Unlock()
+
+	return rows
+}
+
+func (s *Service) inboxUnwatchedGroups(ctx context.Context, rows []*TaskPR, watches []*PRWatch) map[string][]*TaskPR {
+	tasks, err := s.inboxTaskReader.LoadPRInboxTaskState(ctx, inboxTaskIDs(rows))
+	if err != nil {
+		s.logger.Debug("load Inbox monitor tasks", zap.Error(err))
+		return nil
+	}
+	groups := make(map[string][]*TaskPR)
+	for _, row := range unwatchedTaskPRs(rows, watches, s.now(), false) {
+		task, exists := tasks[row.TaskID]
+		if !exists || task.Archived || task.Ephemeral || task.WorkspaceID != row.WorkspaceID {
+			continue
+		}
+		if err := hydrateTaskPRMetadata(row); err != nil {
+			continue
+		}
+		groups[row.WorkspaceID] = append(groups[row.WorkspaceID], row)
+	}
+
+	return groups
 }

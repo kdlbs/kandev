@@ -27,9 +27,17 @@ vi.mock("@/hooks/domains/integrations/use-remote-repositories", () => ({
 type ChipURLChange = (
   url: string,
   source: "picker" | "paste",
-  metadata?: { provider: "github" | "gitlab"; fullName: string; defaultBranch: string },
+  metadata?: {
+    provider: "github" | "gitlab";
+    fullName: string;
+    defaultBranch: string;
+    providerHost?: string;
+    providerOwner?: string;
+    providerName?: string;
+  },
 ) => void;
 const PICKER_URL = vi.hoisted(() => "https://github.com/acme/site");
+const GITLAB_PASTE_URL = "https://gitlab.example.test:8443/group/subgroup/project";
 const REMOTE_REPO_CHIP_TEST_ID = "remote-repo-chip";
 const SELECTED_IDENTITIES_ATTRIBUTE = "data-selected-repository-identities";
 vi.mock("./task-create-dialog-remote-repo-chip", () => ({
@@ -76,6 +84,22 @@ vi.mock("./task-create-dialog-remote-repo-chip", () => ({
         onClick={() => onURLChange("https://github.com/foo/bar", "paste")}
       >
         paste
+      </button>
+      <button
+        type="button"
+        data-testid="remote-chip-fire-gitlab-paste"
+        onClick={() =>
+          onURLChange(GITLAB_PASTE_URL, "paste", {
+            provider: "gitlab",
+            fullName: "group/subgroup/project",
+            defaultBranch: "",
+            providerHost: "https://gitlab.example.test:8443",
+            providerOwner: "group/subgroup",
+            providerName: "project",
+          })
+        }
+      >
+        paste gitlab
       </button>
       {onRetry ? (
         <button type="button" data-testid="remote-chip-retry" onClick={onRetry}>
@@ -503,6 +527,32 @@ describe("RemoteRepoChipsRow — onURLChange wiring", () => {
       source: "paste",
       provider: undefined,
       fullName: undefined,
+      branch: "",
+    });
+  });
+
+  it("configured GitLab paste keeps its provider hint and paste source", () => {
+    const onUpdateRow = vi.fn();
+    renderInProvider(
+      <RemoteRepoChipsRow
+        workspaceId="ws-1"
+        fs={makeFs({
+          remoteRepos: [{ key: "remote-0", url: "", branch: "", source: "paste" }],
+        })}
+        onUpdateRow={onUpdateRow}
+        onAddRow={vi.fn()}
+        onRemoveRow={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("remote-chip-fire-gitlab-paste"));
+    expect(onUpdateRow).toHaveBeenCalledWith("remote-0", {
+      url: GITLAB_PASTE_URL,
+      source: "paste",
+      provider: "gitlab",
+      providerHost: "https://gitlab.example.test:8443",
+      providerOwner: "group/subgroup",
+      providerName: "project",
+      fullName: "group/subgroup/project",
       branch: "",
     });
   });

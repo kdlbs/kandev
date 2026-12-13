@@ -61,9 +61,11 @@ to register the repository in a separate step.
   continue through their existing server-owned paths.
 - **AC-PLUGINS-REPOSITORY-TASK-CREATION-001.4:** Before persistence, Kandev
   shall verify manifest ownership, workspace scope, provider identity,
-  immutable repository identity, a credential-free HTTPS clone URL, and clone
-  origin agreement with the returned provider host. If request pinning hints
-  are present, the returned immutable values shall match them.
+  immutable repository identity, a credential-free HTTPS clone URL (or an exact
+  credential-free HTTP clone URL when explicitly permitted under
+  `REQ-PLUGINS-REPOSITORY-TASK-CREATION-002`), and clone origin agreement with
+  the returned provider host. If request pinning hints are present, the
+  returned immutable values shall match them.
 - **AC-PLUGINS-REPOSITORY-TASK-CREATION-001.5:** When the provider is unknown,
   inactive, disconnected, or missing the inspect action, or when inspection
   times out, finds no match, or returns an invalid descriptor, Kandev shall
@@ -102,6 +104,104 @@ to register the repository in a separate step.
   one resolution attempt, including a settled error or empty result. Explicit
   retry shall permit a fresh attempt. Results shall remain isolated between
   dialogs and workspaces, including a workspace change with requests pending.
+- **AC-PLUGINS-REPOSITORY-TASK-CREATION-001.13:** When a task names a plugin
+  provider repository whose checkout lies inside a Kandev task worktree, the
+  provider repository Kandev uses instead shall keep the original's clone URL
+  with its provider host, owner, and name, so the owning plugin can verify the
+  Git credential request against it. When Kandev reuses an earlier replacement
+  that has no clone URL, it shall record the original's clone URL on it, and it
+  shall never replace a clone URL the replacement already has.
+
+### REQ-PLUGINS-REPOSITORY-TASK-CREATION-002: Opt-In HTTP Plugin Repository Transport
+
+**Intent:** Let operators connect self-hosted intranet repository-provider
+plugins (such as Forgejo or Gitea) over plain HTTP only after an explicit
+admin opt-in, while preserving HTTPS as the default and enforcing exact-origin
+and exact-scheme credential boundaries.
+
+**User story:** As an instance administrator running a self-hosted code host on
+an internal HTTP network, I want to explicitly opt a repository-provider plugin
+into HTTP clone URLs with clear security warnings, so that users can register
+and work on internal HTTP repositories without weakening HTTPS defaults for
+other providers.
+
+#### Acceptance criteria
+
+- **AC-PLUGINS-REPOSITORY-TASK-CREATION-002.1:** By default, Kandev shall
+  reject plugin repository descriptors whose `provider_host` or `clone_url`
+  uses `http://` across inspection, bare URL discovery, plugin Host
+  `Tasks.Create`, trusted-descriptor resolution, clone URL repair, initial
+  clone/refresh, and managed Git credential issuance. Existing HTTPS plugin
+  behavior shall remain unchanged.
+- **AC-PLUGINS-REPOSITORY-TASK-CREATION-002.2:** When a plugin returns an
+  otherwise valid, credential-free, exact-origin `http://` repository
+  descriptor while insecure HTTP is disabled for that plugin, Kandev shall
+  return the dedicated error code `repository_selection_insecure_http` across
+  HTTP, WebSocket, and MCP surfaces (including task creation, workspace remote
+  repository registration, add-workspace-sources, and same-identity clone URL
+  repair), without echoing URLs, plugin response bodies, or secrets. Every
+  rendered web surface that handles repository selection failures shall map
+  `repository_selection_insecure_http` through i18next to a localized,
+  actionable message explaining that the plugin repository requires HTTPS
+  unless insecure HTTP is enabled for that plugin in Settings > Plugins.
+  Malformed, credentialed, or origin-mismatched HTTP descriptors shall still
+  fail with `repository_selection_invalid`.
+- **AC-PLUGINS-REPOSITORY-TASK-CREATION-002.3:** Installed plugins that declare
+  at least one `repository_providers` entry shall expose a host-managed,
+  admin-only `allow_insecure_http` opt-in setting that defaults to `false`,
+  persists across restarts and in-place upgrades (while `repository_providers`
+  remains declared), and is removed on uninstall. Non-admin users and plugins
+  without `repository_providers` shall not be able to enable it.
+- **AC-PLUGINS-REPOSITORY-TASK-CREATION-002.4:** On desktop and phone, the
+  plugin detail settings surface (`Settings > Plugins > <plugin>`) shall show
+  the `allow_insecure_http` toggle to administrators for repository-provider
+  plugins alongside an explicit warning that Git credentials will be sent in
+  cleartext over HTTP and recommending a TLS reverse proxy for production.
+  Non-admin users and plugins without `repository_providers` shall not see this
+  control.
+- **AC-PLUGINS-REPOSITORY-TASK-CREATION-002.5:** When `allow_insecure_http` is
+  enabled for the active manifest owner of a provider, Kandev shall accept an
+  `http://` `provider_host` and `clone_url` across `repositories.inspect`, bare
+  URL discovery, plugin Host `Tasks.Create`, remote repository registration,
+  task creation, and same-identity clone URL repair if and only if both URLs
+  are credential-free, contain no query or fragment, pass raw-authority safety
+  checks, and share an identical canonical `scheme://host[:port]` origin.
+  Explicit default ports (`:80` for `http`, `:443` for `https`) shall normalize
+  to the bare host so `http://host:80` equals `http://host` and matches Git
+  credential host matching; non-default ports (such as `http://host:3000`,
+  `http://host:443`, and `https://host:80`) shall remain distinct and require
+  an exact match. Built-in GitHub shall remain HTTPS-only regardless of any
+  plugin setting.
+- **AC-PLUGINS-REPOSITORY-TASK-CREATION-002.6:** Remote repository registration
+  and first-use task creation for an opted-in HTTP plugin repository shall
+  persist the verified provider identity, `http://` `provider_host`, and exact
+  `http://` `clone_url` unchanged.
+- **AC-PLUGINS-REPOSITORY-TASK-CREATION-002.7:** Initial clone, strict worktree
+  refresh, task execution, fetch, and push for an opted-in HTTP plugin
+  repository shall issue and redeem plugin Git credentials scoped strictly to
+  the exact `http://` scheme, host, port, and canonical repository path. No
+  credential shall be issued or redeemed for a mismatched scheme (HTTPS for an
+  HTTP lease or HTTP for an HTTPS lease), host, port, or path.
+- **AC-PLUGINS-REPOSITORY-TASK-CREATION-002.8:** Managed Git credential helper
+  configuration and protocol matching shall work across every executor that
+  supports plugin-provided repositories (Worktree, Local, Docker, SSH/remote,
+  Kubernetes, Sprites, and plugin executors), without weakening the requirement
+  that non-local executors contact Kandev's credential broker over HTTPS.
+- **AC-PLUGINS-REPOSITORY-TASK-CREATION-002.9:** Disabling
+  `allow_insecure_http` on a plugin shall immediately revoke all active
+  `http`-scheme Git credential leases for that plugin's declared providers
+  without revoking active `https`-scheme leases, and shall cause subsequent
+  HTTP initial clones, refreshes, lease issuances, redemptions, and capability
+  reissues for those providers (including from already-running sessions) to
+  fail closed, while leaving HTTPS repositories for that provider unaffected.
+- **AC-PLUGINS-REPOSITORY-TASK-CREATION-002.10:** Public documentation for both
+  operators (`docs/public/plugins.md`) and plugin authors
+  (`docs/public/plugins-authoring.md`, `docs/public/plugins-manifest.md`) shall
+  document the `Allow insecure HTTP` plugin setting, state that plugin
+  repository clone URLs require HTTPS by default (HTTP requires the
+  administrator to enable insecure HTTP on the plugin), warn that credentials
+  travel in cleartext over HTTP, and recommend a TLS reverse proxy for
+  production.
 
 ## Out of scope
 
@@ -112,7 +212,9 @@ to register the repository in a separate step.
 - Changing how a plugin authenticates to its external code host.
 - Global cache freshness across browser tabs or unrelated workspaces.
 - Automatically rewriting committed repository selections after provider removal.
+- Supporting `http://` in built-in GitHub/GitLab-only `RemoteContribution` bindings (`internal/task/models/remote_contribution.go`) or comparison-target reconciliation (`internal/task/service/service_comparison_target.go`), which are not currently used by plugin repository providers.
 
 ## System design
 
 - [Plugin Repository Task Creation System Design](../system-design/repository-provider-task-creation.md)
+- [Bare URL discovery requirements](repository-url-discovery.md) extend this flow when the caller has no provider hint.

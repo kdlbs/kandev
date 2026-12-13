@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { TooltipProvider } from "@kandev/ui/tooltip";
 import { IconChartBar } from "@tabler/icons-react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -174,6 +174,10 @@ vi.mock("@kandev/ui/dropdown-menu", () => ({
 
 import { AppSidebarFooter } from "./app-sidebar-footer";
 import { SettingsNavigationProvider } from "@/components/settings/settings-navigation-provider";
+
+vi.mock("@/components/settings/prompt-conflict-indicator", () => ({
+  PromptConflictIndicator: () => null,
+}));
 
 function renderFooter(collapsed = false, layoutManaged = false) {
   return render(
@@ -457,7 +461,7 @@ describe("AppSidebarFooter current-user chip", () => {
     expect(screen.queryByTestId("current-user-chip")).toBeNull();
   });
 
-  it("renders the current-user chip and logs out when enabled with a user", () => {
+  it("renders the current-user chip and logs out when enabled with a user", async () => {
     state.auth = {
       mode: "enabled",
       user: { display_name: "Jane Doe", email: "jane@example.com" },
@@ -470,7 +474,7 @@ describe("AppSidebarFooter current-user chip", () => {
 
     fireEvent.click(screen.getByTestId("current-user-logout"));
 
-    expect(mocks.logout).toHaveBeenCalledOnce();
+    await waitFor(() => expect(mocks.logout).toHaveBeenCalledOnce());
   });
 });
 
@@ -519,9 +523,10 @@ describe("AppSidebarFooter utilities menu", () => {
     expect(mocks.openReleaseNotes).toHaveBeenCalledOnce();
   });
 
-  it("omits release notes when unavailable", () => {
+  it("keeps What's New reachable when Kandev release notes are unavailable", () => {
     renderFooter();
-    expect(screen.queryByTestId("sidebar-release-notes-button")).toBeNull();
+    fireEvent.click(within(overflowMenuContent()).getByTestId("sidebar-release-notes-button"));
+    expect(mocks.openReleaseNotes).toHaveBeenCalledOnce();
   });
 
   it.each(["seen", "notifications disabled"])(

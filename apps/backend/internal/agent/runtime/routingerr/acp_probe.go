@@ -16,6 +16,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/common/managednpm"
 )
 
 // CommandResolver returns the argv to spawn for a given provider id. The
@@ -43,6 +44,7 @@ type CommandResolver func(ctx context.Context, providerID string) (argv []string
 //
 // The probe is concurrency-safe — each call spawns its own subprocess.
 type ACPProbe struct {
+	Admit    func() (func(), error)
 	resolver CommandResolver
 	logger   *logger.Logger
 	timeout  time.Duration
@@ -69,6 +71,13 @@ func NewACPProbe(resolver CommandResolver, log *logger.Logger) *ACPProbe {
 
 // Probe implements ProviderProber. See ACPProbe doc for behaviour.
 func (p *ACPProbe) Probe(ctx context.Context, in ProbeInput) *Error {
+	if p.Admit != nil {
+		release, err := p.Admit()
+		if err != nil {
+			return &Error{ProbeDenied: err, Phase: PhaseProcessStart, ClassifierRule: "executor_policy"}
+		}
+		defer release()
+	}
 	if p.resolver == nil {
 		return Classify(Input{
 			Phase:      PhaseAuthCheck,
@@ -84,6 +93,17 @@ func (p *ACPProbe) Probe(ctx context.Context, in ProbeInput) *Error {
 			Phase:      PhaseAuthCheck,
 			ProviderID: in.ProviderID,
 			Stderr:     "acp-probe: provider has no resolvable command",
+		})
+	}
+
+	// PrepareNPMProjectPrefix rewrites in place; copy so a shared resolver
+	// slice is never mutated.
+	argv = append([]string(nil), argv...)
+	if err := managednpm.PrepareNPMProjectPrefix(argv); err != nil {
+		return Classify(Input{
+			Phase:      PhaseAuthCheck,
+			ProviderID: in.ProviderID,
+			Stderr:     "acp-probe: " + err.Error(),
 		})
 	}
 

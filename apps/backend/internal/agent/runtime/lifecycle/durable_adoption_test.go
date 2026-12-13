@@ -16,6 +16,7 @@ import (
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/journal"
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
 
 type adoptionDeliveryRepository struct {
@@ -56,7 +57,7 @@ func (r *adoptionDeliveryRepository) GetCurrentHarnessSessionGeneration(context.
 func (r *adoptionDeliveryRepository) GetAgentDeliverySubmission(_ context.Context, id string) (*models.AgentDeliverySubmission, error) {
 	submission := r.submissions[id]
 	if submission == nil {
-		return nil, errors.New("submission not found")
+		return nil, repoerrors.ErrAgentDeliverySubmissionNotFound
 	}
 	copy := *submission
 	return &copy, nil

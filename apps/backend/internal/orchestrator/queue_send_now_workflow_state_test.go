@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
@@ -29,28 +30,34 @@ func TestSendNowWorkflowTransitionPreservesRunningState(t *testing.T) {
 			svc.taskRepo = newTaskServiceStateRepository(repo, eventBus)
 			svc.turnService = &repoTurnService{repo: repo}
 			svc.messageCreator = &mockMessageCreator{}
-			// Inspect state at provider dispatch, before any completion can heal it.
+			observations := make(chan func(*testing.T), 2)
+			workerDone := make(chan struct{}, 2)
+			svc.onQueuedMessageExecutionComplete = func() {
+				select {
+				case workerDone <- struct{}{}:
+				default:
+				}
+			}
+			// Capture state at provider dispatch, before completion can change it.
 			agent.promptAgentFunc = func(ctx context.Context, _ string, prompt string, _ []v1.MessageAttachment, _ bool) (*executor.PromptResult, error) {
-				session, err := repo.GetTaskSession(ctx, "session")
-				require.NoError(t, err)
-				require.Equal(t, models.TaskSessionStateRunning, session.State)
-				task, err := repo.GetTask(ctx, "task")
-				require.NoError(t, err)
-				require.Equal(t, ids["In Progress"], task.WorkflowStepID)
-				require.Equal(t, v1.TaskStateInProgress, task.State)
-				turn, err := svc.turnService.GetActiveTurn(ctx, "session")
-				require.NoError(t, err)
-				require.NotNil(t, turn)
-				require.Equal(t, "continue", prompt)
-				for _, published := range eventBus.events {
-					data, err := json.Marshal(published.event.Data)
-					require.NoError(t, err)
-					var state struct {
-						NewState string `json:"new_state"`
-					}
-					require.NoError(t, json.Unmarshal(data, &state))
-					require.NotEqual(t, "WAITING_FOR_INPUT", state.NewState)
-					require.NotEqual(t, "REVIEW", state.NewState)
+				session, sessionErr := repo.GetTaskSession(ctx, "session")
+				task, taskErr := repo.GetTask(ctx, "task")
+				turn, turnErr := svc.turnService.GetActiveTurn(ctx, "session")
+				published := append([]recordedEvent(nil), eventBus.events...)
+				select {
+				case observations <- func(t *testing.T) {
+					t.Helper()
+					require.NoError(t, sessionErr)
+					require.Equal(t, models.TaskSessionStateRunning, session.State)
+					require.NoError(t, taskErr)
+					require.Equal(t, ids["In Progress"], task.WorkflowStepID)
+					require.Equal(t, v1.TaskStateInProgress, task.State)
+					require.NoError(t, turnErr)
+					require.NotNil(t, turn)
+					require.Equal(t, "continue", prompt)
+					assertNoWorkflowQueueSettlement(t, published)
+				}:
+				default:
 				}
 				return &executor.PromptResult{StopReason: "dispatched"}, nil
 			}
@@ -68,9 +75,45 @@ func TestSendNowWorkflowTransitionPreservesRunningState(t *testing.T) {
 				require.NotNil(t, queued)
 				svc.executeQueuedMessage("session", queued)
 			}
-			require.Len(t, agent.capturedPrompts, 1)
-			require.Len(t, svc.messageCreator.(*mockMessageCreator).userMessages, 1)
+			if delivery == "fifo" {
+				// The initial claim and the async redispatch each signal completion.
+				waitForWorkflowQueueWorkers(t, workerDone)
+			}
+			require.Len(t, observations, 1)
+			(<-observations)(t)
+			creator := svc.messageCreator.(*mockMessageCreator)
+			creator.mu.Lock()
+			messageCount := len(creator.userMessages)
+			creator.mu.Unlock()
+			require.Equal(t, 1, messageCount)
 		})
+	}
+}
+
+func waitForWorkflowQueueWorkers(t *testing.T, done <-chan struct{}) {
+	t.Helper()
+	timeout := time.NewTimer(5 * time.Second)
+	defer timeout.Stop()
+	for range 2 {
+		select {
+		case <-done:
+		case <-timeout.C:
+			t.Fatal("FIFO redispatch worker did not finish")
+		}
+	}
+}
+
+func assertNoWorkflowQueueSettlement(t *testing.T, events []recordedEvent) {
+	t.Helper()
+	for _, published := range events {
+		data, err := json.Marshal(published.event.Data)
+		require.NoError(t, err)
+		var state struct {
+			NewState string `json:"new_state"`
+		}
+		require.NoError(t, json.Unmarshal(data, &state))
+		require.NotEqual(t, "WAITING_FOR_INPUT", state.NewState)
+		require.NotEqual(t, "REVIEW", state.NewState)
 	}
 }
 

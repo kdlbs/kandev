@@ -8,24 +8,54 @@ import (
 )
 
 func newMockACPDialect() acpDialect {
-	return acpDialect{responseAttemptReset: mockResponseAttemptResetMeta,
+	return acpDialect{subagentControl: claudeSubagentControl,
+		responseAttemptReset:        mockResponseAttemptResetMeta,
 		continuationSupport:         streams.ContinuationNativeSavedHistoryV2,
-		capacityContinuationSupport: streams.CapacityContinuationMockLiveSessionV1,
+		continuationSupportForError: mockContinuationSupportForError,
+		capacityContinuationSupport: streams.CapacityContinuationMockLiveSessionV2,
 		continuationError:           mockContinuationError,
-		retainedApplicationErr:      mockRetainedApplicationError}
+		noticeStartupModel:          mockStartupModelNoticeEvidence}
 }
 
-func mockRetainedApplicationError(err error) bool {
+// mockStartupModelNoticeEvidence is test-only support: the mock agent supplies
+// explicit structured evidence so the lifecycle decision can be exercised
+// without a provider-specific text parser.
+func mockStartupModelNoticeEvidence(notice sdk.SessionUpdateNotice) (streams.SessionNoticeStartupModel, bool) {
+	if notice.Severity != sdk.NoticeSeverityWarning ||
+		(notice.Description != nil && *notice.Description != "") {
+		return streams.SessionNoticeStartupModel{}, false
+	}
+	evidence, ok := nestedMap(notice.Meta, "startup_model")
+	if !ok {
+		return streams.SessionNoticeStartupModel{}, false
+	}
+	return mockStartupModelEvidenceFromMap(evidence)
+}
+
+func mockStartupModelEvidenceFromMap(evidence map[string]any) (streams.SessionNoticeStartupModel, bool) {
+	recorded, recordedOK := evidence["recorded_model"].(string)
+	starting, startingOK := evidence["starting_model"].(string)
+	model := streams.SessionNoticeStartupModel{RecordedModel: recorded, StartingModel: starting}
+	if !recordedOK || !startingOK || !streams.ValidSessionNoticeStartupModel(model) {
+		return streams.SessionNoticeStartupModel{}, false
+	}
+	return model, true
+}
+
+func mockContinuationSupportForError(err error) streams.ContinuationSupport {
 	var request *sdk.RequestError
 	if !errors.As(err, &request) || request.Code != -32603 {
-		return false
+		return ""
 	}
 	data, ok := request.Data.(map[string]any)
 	if !ok {
-		return false
+		return ""
 	}
 	meta, ok := nestedMap(data, "kandevMock")
-	return ok && meta["retainedProviderCapacity"] == true
+	if !ok || meta["agentManagedPendingTools"] != true {
+		return ""
+	}
+	return streams.ContinuationAgentManagedToolsV3
 }
 
 func mockContinuationError(err error) bool {

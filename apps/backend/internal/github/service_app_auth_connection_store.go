@@ -31,9 +31,24 @@ func (r *serviceAppConnectionStore) UpsertWorkspaceConnection(ctx context.Contex
 }
 
 func (r *serviceAppConnectionStore) ReplaceWorkspaceConnection(ctx context.Context, connection *WorkspaceConnection, expected WorkspaceConnectionExpectation) error {
+	return r.replaceWorkspaceConnection(ctx, "", connection, expected)
+}
+
+func (r *serviceAppConnectionStore) ReplaceWorkspaceConnectionForActor(ctx context.Context, userID string, connection *WorkspaceConnection, expected WorkspaceConnectionExpectation) error {
+	return r.replaceWorkspaceConnection(ctx, userID, connection, expected)
+}
+
+func (r *serviceAppConnectionStore) replaceWorkspaceConnection(ctx context.Context, userID string, connection *WorkspaceConnection, expected WorkspaceConnectionExpectation) error {
 	lock := r.service.workspaceConnectionMutationLock(connection.WorkspaceID)
 	lock.Lock()
 	defer lock.Unlock()
+	if userID != "" {
+		var err error
+		ctx, err = r.InstallationActorContext(ctx, userID)
+		if err != nil {
+			return err
+		}
+	}
 	existing, err := r.service.store.GetWorkspaceConnection(ctx, connection.WorkspaceID)
 	if err != nil {
 		return err
@@ -45,24 +60,32 @@ func (r *serviceAppConnectionStore) ReplaceWorkspaceConnection(ctx context.Conte
 }
 
 func (r *serviceAppConnectionStore) upsertWorkspaceConnectionLocked(ctx context.Context, existing, connection *WorkspaceConnection) error {
-	var err error
+	team, err := r.service.authorizeConnectionManagement(ctx, connection.WorkspaceID, existing, &connection.TeamManaged)
+	if err != nil {
+		return err
+	}
+	connection.TeamManaged = team
+	connection.CanManage = r.service.teamManagement.CanManage(ctx, connection.WorkspaceID, team)
 	if existing != nil && !existing.CreatedAt.IsZero() {
 		connection.CreatedAt = existing.CreatedAt
 	}
 	var previousPAT string
 	var hadPreviousPAT bool
 	if existing != nil && existing.Source == ConnectionSourcePAT {
-		previousPAT, hadPreviousPAT, err = revealOptionalSecret(ctx, r.service.connectionSecrets, WorkspacePATSecretKey(connection.WorkspaceID))
+		previousPAT, hadPreviousPAT, err = revealOptionalSecret(ctx, r.service.connectionSecrets, WorkspacePATSecretKeyForHost(connection.WorkspaceID, existing.GitHubHost))
 		if err != nil {
 			return err
 		}
 	}
-	if err := r.service.applyAutomationTransition(ctx, existing, connection, func() error { return r.service.store.UpsertWorkspaceConnection(ctx, connection) }); err != nil {
+	if err := r.service.applyAutomationTransition(ctx, existing, connection, func() error { return r.service.store.ReplaceWorkspaceHostConnection(ctx, existing, connection) }); err != nil {
 		return fmt.Errorf("replace workspace GitHub connection: %w", err)
 	}
 	if existing != nil && existing.Source == ConnectionSourcePAT && hadPreviousPAT {
-		if err := r.service.connectionSecrets.Delete(ctx, WorkspacePATSecretKey(connection.WorkspaceID)); err != nil {
-			return errors.Join(err, restoreWorkspaceConnection(ctx, r.service.store, existing, connection.WorkspaceID), restoreOptionalSecret(ctx, r.service.connectionSecrets, WorkspacePATSecretKey(connection.WorkspaceID), workspacePATSecretName, previousPAT, hadPreviousPAT))
+		if err := r.service.connectionSecrets.Delete(ctx, WorkspacePATSecretKeyForHost(connection.WorkspaceID, existing.GitHubHost)); err != nil {
+			if defaultAuthFlowHost(existing.GitHubHost) == defaultAuthFlowHost(connection.GitHubHost) {
+				return errors.Join(err, restoreWorkspaceConnection(ctx, r.service.store, existing, connection.WorkspaceID), restoreOptionalSecret(ctx, r.service.connectionSecrets, WorkspacePATSecretKeyForHost(connection.WorkspaceID, existing.GitHubHost), workspacePATSecretName, previousPAT, hadPreviousPAT))
+			}
+			r.service.warnObsoletePATCleanup(existing)
 		}
 	}
 	if existing != nil && existing.InstallationID != nil {
@@ -147,7 +170,7 @@ func (u *installationRepositorySettingsUpdater) ApplyInstallationRepositories(ct
 		return true, nil
 	}
 	settings, err := u.service.store.GetWorkspaceSettings(ctx, change.WorkspaceID)
-	if err != nil || settings == nil || settings.RepoScopeMode != RepoScopeModeRepos {
+	if err != nil || settings == nil || settings.RepoScopeMode != RepoScopeModeSelected {
 		return err == nil, err
 	}
 	removed := make(map[string]struct{}, len(change.Removed))

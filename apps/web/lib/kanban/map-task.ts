@@ -37,6 +37,9 @@ export type TaskLike = {
   title?: string;
   identifier?: string;
   description?: string | null;
+  projection?: "summary" | "full";
+  description_truncated?: boolean;
+  flag_note?: string;
   autopilot?: boolean;
   position?: number;
   state?: TaskState;
@@ -102,6 +105,7 @@ export type TaskLike = {
   blocked_reason?: string | null;
   depends_on?: TaskDependencyRef[] | null;
   blocks?: TaskDependencyRef[] | null;
+  related?: TaskDependencyRef[] | null;
   start_when_unblocked?: boolean;
   metadata?: Record<string, unknown> | null;
   archived_at?: string | null;
@@ -227,12 +231,16 @@ function runnerMutabilityProjection(source: TaskLike) {
 function dependencyProjection(
   source: TaskLike,
 ): Partial<
-  Pick<KanbanTask, "blocked" | "blockedReason" | "dependsOn" | "blocks" | "startWhenUnblocked">
+  Pick<
+    KanbanTask,
+    "blocked" | "blockedReason" | "dependsOn" | "blocks" | "related" | "startWhenUnblocked"
+  >
 > {
   const mentionsDependencies =
     source.blocked !== undefined ||
     source.depends_on !== undefined ||
     source.blocks !== undefined ||
+    source.related !== undefined ||
     source.start_when_unblocked !== undefined;
   if (!mentionsDependencies) return {};
   return {
@@ -240,6 +248,7 @@ function dependencyProjection(
     blockedReason: source.blocked_reason ?? undefined,
     dependsOn: source.depends_on ?? [],
     blocks: source.blocks ?? [],
+    related: source.related ?? [],
     startWhenUnblocked: source.start_when_unblocked ?? false,
   };
 }
@@ -276,8 +285,26 @@ export function pickAssignee(value: string | undefined): string | undefined {
   return value ? value : undefined;
 }
 
+export type KanbanTaskProjectionOptions = {
+  /** Provenance for a payload that does not carry an explicit projection. */
+  defaultProjection?: "full" | "partial";
+};
+
+function projectTaskProvenance(
+  source: TaskLike,
+  options: KanbanTaskProjectionOptions | undefined,
+): Pick<KanbanTask, "projection" | "descriptionTruncated"> {
+  let projection: "full" | "summary" | "partial" = options?.defaultProjection ?? "partial";
+  if (source.projection === "summary") projection = "summary";
+  else if (source.projection === "full") projection = "full";
+  return {
+    projection,
+    ...(source.description_truncated ? { descriptionTruncated: true } : {}),
+  };
+}
+
 // eslint-disable-next-line complexity -- Maps the complete task wire contract into the shared Kanban model.
-export function toKanbanTask(source: TaskLike): KanbanTask {
+export function toKanbanTask(source: TaskLike, options?: KanbanTaskProjectionOptions): KanbanTask {
   return {
     id: pickId(source),
     workspaceId: source.workspace_id,
@@ -287,6 +314,8 @@ export function toKanbanTask(source: TaskLike): KanbanTask {
     title: source.title ?? "",
     identifier: source.identifier ?? undefined,
     description: source.description ?? undefined,
+    ...projectTaskProvenance(source, options),
+    ...(source.flag_note === undefined ? {} : { flagNote: source.flag_note }),
     autopilot: source.autopilot,
     priority: source.priority,
     origin: source.origin,

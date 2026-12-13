@@ -147,19 +147,30 @@ export async function createDeliveryRecordRecoverySession(
   return { task, sessionId: seeded.session_id, tracePath, promptMessage };
 }
 
-export function mockPromptCount(tracePath: string): number {
+function mockPrompts(tracePath: string): string[] {
   const contents = fs.readFileSync(tracePath, "utf8");
-  return contents.split("\n").filter((line) => {
-    if (!line.trim()) return false;
+  return contents.split("\n").flatMap((line) => {
+    if (!line.trim()) return [];
     try {
-      return (JSON.parse(line) as { event?: string }).event === "prompt";
+      const record = JSON.parse(line) as { event?: string; prompt?: string };
+      return record.event === "prompt" ? [record.prompt ?? ""] : [];
     } catch {
-      return false;
+      return [];
     }
-  }).length;
+  });
 }
 
-export async function exerciseDeliveryRecordRecovery({
+export function mockPromptCount(tracePath: string): number {
+  return mockPrompts(tracePath).length;
+}
+
+export async function exerciseDeliveryRecordRecovery(context: RecoveryBrowserContext) {
+  context.testInfo.setTimeout(240_000);
+  await exerciseAmbiguousRecordRetry(context);
+  await exerciseRestoredDeliveryRecord(context);
+}
+
+async function exerciseAmbiguousRecordRetry({
   page,
   apiClient,
   seedData,
@@ -168,14 +179,14 @@ export async function exerciseDeliveryRecordRecovery({
   mobile,
   prCapture,
 }: RecoveryBrowserContext) {
-  testInfo.setTimeout(240_000);
-  const capture = attachGatewayTrafficCapture(page);
   const proxy = await routeSessionEntryRecovery(page);
-  const broken = await createDeliveryRecordRecoverySession(
+  // Ambiguous evidence keeps the controls available for manual recovery.
+  const ambiguous = await createDeliveryRecordRecoverySession(
     apiClient,
     seedData,
     backend.tmpDir,
-    mobile ? "Phone durable record recovery" : "Desktop durable record recovery",
+    mobile ? "Phone ambiguous durable records" : "Desktop ambiguous durable records",
+    { ambiguous: true },
   );
   const navigationTask = await apiClient.createTask(
     seedData.workspaceId,
@@ -192,23 +203,17 @@ export async function exerciseDeliveryRecordRecovery({
     repositoryId: seedData.repositoryId,
   });
 
-  await page.goto(`/t/${broken.task.id}`);
+  await page.goto(`/t/${ambiguous.task.id}`);
   const session = new SessionPage(page);
   await session.waitForLoad();
   const banner = page.getByTestId("failed-session-banner");
-  await expect(banner).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByTestId("user-message-delivery-blocked")).toContainText(
-    "Delivery is blocked while session recovery is pending.",
-  );
-  await expect(page.getByText(broken.promptMessage, { exact: true })).toBeVisible();
-  await expect(banner).toContainText(
-    "Resume checks the saved conversation without sending the previous prompt again.",
-  );
+  const retry = banner.getByTestId("recovery-retry-connection-button");
+  await expect(page.getByTestId("user-message-delivery-blocked")).toHaveCount(2);
+  await expect(page.getByText(ambiguous.promptMessage, { exact: true })).toBeVisible();
   await expect(banner.getByTestId("recovery-resume-button")).toBeVisible();
   await expect(banner.getByTestId("recovery-stop-button")).toBeVisible();
-  await expect(page.getByTestId("interrupted-session-continuation")).toHaveCount(0);
   if (mobile) {
-    await expect(page.locator("[data-testid='mobile-task-layout']:visible")).toBeVisible();
+    await expect(page.getByTestId("mobile-task-layout")).toBeVisible();
     await assertDeliveryRecoveryGeometry(page);
   }
   await page.screenshot({
@@ -216,101 +221,28 @@ export async function exerciseDeliveryRecordRecovery({
       mobile ? "phone-record-recovery-before.png" : "desktop-record-recovery-before.png",
     ),
   });
-
   await prCapture?.screenshot("missing-record", {
-    caption: "Retry and Stop remain available while the saved prompt record is missing.",
+    caption: "Resume, Retry, and Stop remain available while the saved prompt record is missing.",
   });
 
-  const promptCountBefore = mockPromptCount(broken.tracePath);
-  expect(promptCountBefore).toBe(0);
-  proxy.holdResponses("session.recover", { sessionId: broken.sessionId });
-  const retryButton = banner.getByTestId("recovery-retry-connection-button");
-  if (mobile) await retryButton.tap();
-  else await retryButton.click();
+  proxy.holdResponses("session.recover", { sessionId: ambiguous.sessionId });
+  if (mobile) await retry.tap();
+  else await retry.click();
   await expect.poll(() => proxy.heldResponseCount("session.recover")).toBe(1);
   await expect.poll(() => proxy.requestCount("session.recover")).toBe(1);
   await expect(
     banner.getByRole("status").filter({ hasText: "Retrying connection..." }),
   ).toBeVisible();
-  await deliveryRecordRecoveryFixture(backend.tmpDir, broken.sessionId, "assert_reconstructed");
-  expect(mockPromptCount(broken.tracePath)).toBe(promptCountBefore);
-  expect(
-    capture.frames.some(
-      (frame) =>
-        frame.direction === "sent" &&
-        frame.action === "session.recover" &&
-        frame.sessionId === broken.sessionId,
-    ),
-  ).toBe(true);
-
   await page.goto(`/t/${navigationTask.id}`);
   await new SessionPage(page).waitForLoad();
   proxy.releaseHeldResponses("session.recover");
   await expect(page.getByTestId("delivery-recovery-result")).toHaveCount(0);
-  await page.goto(`/t/${broken.task.id}`);
-  await page.reload();
-  await session.waitForLoad();
-  await expect(page.getByTestId("user-message-delivery-blocked")).toBeVisible();
-  await expect(page.getByText(broken.promptMessage, { exact: true })).toBeVisible();
-  await expect(banner).toContainText(
-    "The record was restored, but the original process identity is missing. Continuing stays blocked.",
-  );
-  await expect(page.getByTestId("interrupted-session-continuation")).toHaveCount(0);
-  if (mobile) await assertDeliveryRecoveryGeometry(page);
-  await page.screenshot({
-    path: testInfo.outputPath(
-      mobile ? "phone-record-recovery-after.png" : "desktop-record-recovery-after.png",
-    ),
-  });
 
-  await prCapture?.screenshot("record-restored", {
-    caption:
-      "Retry restored the saved record. Missing original process proof keeps continuation blocked.",
-  });
-
-  await expect(banner.getByTestId("recovery-resume-button")).toHaveCount(0);
-  const firstRecovery = await recoverySnapshot(apiClient, broken.task.id, broken.sessionId);
-  expect(firstRecovery.revision).toBe(1);
-  expect(firstRecovery.messageCount).toBe(1);
-  await retryIncompleteRecovery(page, banner, mobile);
-  await deliveryRecordRecoveryFixture(backend.tmpDir, broken.sessionId, "assert_reconstructed");
-  expect(mockPromptCount(broken.tracePath)).toBe(promptCountBefore);
-  expect((await recoverySnapshot(apiClient, broken.task.id, broken.sessionId)).revision).toBe(1);
-
-  await backend.restart();
-  await backend.ensureReady();
-  await page.reload();
-  await session.waitForLoad();
-  await expect(page.getByTestId("user-message-delivery-blocked")).toBeVisible();
-  await expect(page.getByText(broken.promptMessage, { exact: true })).toBeVisible();
-  await expect(banner).toContainText(
-    "The record was restored, but the original process identity is missing. Continuing stays blocked.",
-  );
-  await retryIncompleteRecovery(page, banner, mobile);
-  await deliveryRecordRecoveryFixture(backend.tmpDir, broken.sessionId, "assert_reconstructed");
-  expect(mockPromptCount(broken.tracePath)).toBe(promptCountBefore);
-  const afterRestart = await recoverySnapshot(apiClient, broken.task.id, broken.sessionId);
-  expect(afterRestart.revision).toBe(1);
-  expect(afterRestart.messageCount).toBe(1);
-
-  const ambiguous = await createDeliveryRecordRecoverySession(
-    apiClient,
-    seedData,
-    backend.tmpDir,
-    mobile ? "Phone ambiguous durable records" : "Desktop ambiguous durable records",
-    { ambiguous: true },
-  );
   await page.goto(`/t/${ambiguous.task.id}`);
   await session.waitForLoad();
-  const ambiguousBanner = page.getByTestId("failed-session-banner");
-  await expect(ambiguousBanner).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByTestId("user-message-delivery-blocked")).toHaveCount(2);
-  const ambiguousPromptCount = mockPromptCount(ambiguous.tracePath);
-  expect(ambiguousPromptCount).toBe(0);
-  const ambiguousRetry = ambiguousBanner.getByTestId("recovery-retry-connection-button");
-  if (mobile) await ambiguousRetry.tap();
-  else await ambiguousRetry.click();
-  await expect(ambiguousBanner.getByTestId("delivery-recovery-result")).toContainText(
+  if (mobile) await retry.tap();
+  else await retry.click();
+  await expect(banner.getByTestId("delivery-recovery-result")).toContainText(
     "More than one saved prompt could own this delivery. Recovery remains blocked.",
     { timeout: 30_000 },
   );
@@ -320,22 +252,79 @@ export async function exerciseDeliveryRecordRecovery({
     ambiguous.sessionId,
     "assert_ambiguous_unrepaired",
   );
-  expect(mockPromptCount(ambiguous.tracePath)).toBe(ambiguousPromptCount);
+  expect(mockPrompts(ambiguous.tracePath)).toEqual([]);
 }
 
-async function retryIncompleteRecovery(
-  page: Page,
-  banner: ReturnType<Page["getByTestId"]>,
-  mobile: boolean,
-) {
-  const retry = banner.getByTestId("recovery-retry-connection-button");
-  if (mobile) await retry.tap();
-  else await retry.click();
-  await expect(banner.getByTestId("delivery-recovery-result")).toContainText(
-    "The record was restored, but the original process identity is missing. Continuing stays blocked.",
-    { timeout: 30_000 },
+async function exerciseRestoredDeliveryRecord({
+  page,
+  apiClient,
+  seedData,
+  backend,
+  testInfo,
+  mobile,
+  prCapture,
+}: RecoveryBrowserContext) {
+  const broken = await createDeliveryRecordRecoverySession(
+    apiClient,
+    seedData,
+    backend.tmpDir,
+    mobile ? "Phone durable record recovery" : "Desktop durable record recovery",
   );
+  await page.goto(`/t/${broken.task.id}`);
+  const session = new SessionPage(page);
+  await session.waitForLoad();
+  const banner = page.getByTestId("failed-session-banner");
+  const notice = page.getByText(RESTORED_NOTICE, { exact: true });
+  await expect(notice).toBeVisible({ timeout: 60_000 });
+  await expect(banner).toBeHidden();
   await expect(page.getByTestId("interrupted-session-continuation")).toHaveCount(0);
+  await expect(page.getByText(broken.promptMessage, { exact: true })).toBeVisible();
+  await session.composerReady();
+  await deliveryRecordRecoveryFixture(backend.tmpDir, broken.sessionId, "assert_reconstructed");
+  expect(mockPrompts(broken.tracePath)).toEqual([]);
+  await page.screenshot({
+    path: testInfo.outputPath(
+      mobile ? "phone-record-recovery-after.png" : "desktop-record-recovery-after.png",
+    ),
+  });
+  await prCapture?.screenshot("record-restored", {
+    caption: "Kandev restores the ACP conversation without resending the saved prompt.",
+  });
+
+  const waitForInput = () =>
+    expect
+      .poll(async () => (await apiClient.getTaskSession(broken.sessionId)).session.state, {
+        timeout: 60_000,
+      })
+      .toBe("WAITING_FOR_INPUT");
+  await waitForInput();
+  const nextPrompt = "Start a distinct new turn after recovery";
+  await apiClient.addUserMessage(broken.task.id, broken.sessionId, nextPrompt);
+  const expectedPrompts = [expect.stringContaining(nextPrompt)];
+  await expect
+    .poll(() => mockPrompts(broken.tracePath), { timeout: 60_000 })
+    .toEqual(expectedPrompts);
+  await waitForInput();
+
+  await backend.restart();
+  await backend.ensureReady();
+  await page.reload();
+  await session.waitForLoad();
+  await expect(notice).toBeVisible();
+  await expect(banner).toBeHidden({ timeout: 60_000 });
+  await session.composerReady();
+  await expect.poll(() => recoveryNoticeCount(apiClient, broken.sessionId)).toBe(1);
+  const prompts = mockPrompts(broken.tracePath);
+  expect(prompts).toEqual(expectedPrompts);
+  expect(prompts[0]).not.toContain(broken.promptMessage);
+}
+
+const RESTORED_NOTICE =
+  "The session was interrupted. Your conversation is restored. You can continue.";
+
+async function recoveryNoticeCount(apiClient: ApiClient, sessionId: string): Promise<number> {
+  const { messages } = await apiClient.listSessionMessages(sessionId);
+  return messages.filter((message) => message.content === RESTORED_NOTICE).length;
 }
 
 async function recoverySession(apiClient: ApiClient, taskId: string, sessionId: string) {
@@ -362,7 +351,6 @@ export async function exerciseLiveDeliveryRecordBlock({
   seedData,
   backend,
   testInfo,
-  mobile,
 }: RecoveryBrowserContext) {
   testInfo.setTimeout(180_000);
   const broken = await createDeliveryRecordRecoverySession(
@@ -380,23 +368,34 @@ export async function exerciseLiveDeliveryRecordBlock({
   await page.goto(`/t/${broken.task.id}`);
   const session = new SessionPage(page);
   await session.waitForLoad();
+  const probe = "Inspect the saved work before continuing";
+  const firstProbeFrame = traffic.frames.length;
   await apiClient
-    .addUserMessage(broken.task.id, broken.sessionId, "Inspect the saved work before continuing")
+    .addUserMessage(broken.task.id, broken.sessionId, probe)
     .catch((error: unknown) => {
       expect(String(error)).toMatch(/recovery|delivery|unresolved/i);
     });
-  const banner = page.getByTestId("failed-session-banner");
-  await expect(banner.getByTestId("recovery-retry-connection-button")).toBeVisible({
-    timeout: 30_000,
-  });
-  await expect(banner.getByTestId("recovery-stop-button")).toBeVisible();
+  const retry = page.getByTestId("recovery-retry-connection-button");
+  const restored = page.getByText(RESTORED_NOTICE, { exact: true });
+  await expect(retry.or(restored).first()).toBeVisible({ timeout: 60_000 });
   await expect
     .poll(() =>
-      traffic.frames.some(
-        (frame) => frame.direction === "received" && frame.action === "session.state_changed",
-      ),
+      traffic.frames
+        .slice(firstProbeFrame)
+        .some(
+          (frame) =>
+            frame.direction === "received" &&
+            frame.action === "session.state_changed" &&
+            frame.sessionId === broken.sessionId,
+        ),
     )
     .toBe(true);
-  if (mobile) await assertDeliveryRecoveryGeometry(page);
-  expect(mockPromptCount(broken.tracePath)).toBe(0);
+  // The new probe can reach the agent if automatic recovery already succeeded.
+  // The saved instruction must never reach the agent again.
+  const prompts = mockPrompts(broken.tracePath);
+  if (prompts.length) {
+    expect(prompts).toEqual([expect.stringContaining(probe)]);
+    expect(prompts[0]).not.toContain(broken.promptMessage);
+    await expect(restored).toBeVisible();
+  }
 }

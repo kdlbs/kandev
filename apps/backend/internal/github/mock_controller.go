@@ -59,6 +59,7 @@ func (c *MockController) RegisterRoutes(router *gin.Engine) {
 	api.POST("/branches", c.addBranches)
 	api.POST("/repo-files", c.addRepoFiles)
 	api.POST("/task-prs", c.associateTaskPR)
+	api.POST("/task-prs/batch-refresh", c.refreshTaskPRBatch)
 	api.POST("/pr-feedback", c.seedPRFeedback)
 	api.POST("/workflow-runs", c.addWorkflowRuns)
 	api.POST("/workflow-jobs", c.addWorkflowRunJobs)
@@ -75,6 +76,7 @@ func (c *MockController) RegisterRoutes(router *gin.Engine) {
 }
 
 type mockWorkspaceConnectionRequest struct {
+	GitHubHost               string                       `json:"github_host"`
 	Source                   ConnectionSource             `json:"source"`
 	Status                   ConnectionStatus             `json:"status"`
 	Login                    string                       `json:"login"`
@@ -109,7 +111,7 @@ func (c *MockController) setWorkspaceConnection(ctx *gin.Context) {
 		return
 	}
 	connection := &WorkspaceConnection{
-		WorkspaceID: workspaceID, Source: req.Source, GitHubHost: defaultGitHubHost,
+		WorkspaceID: workspaceID, Source: req.Source, GitHubHost: req.GitHubHost,
 		Login: req.Login, InstallationID: req.InstallationID,
 		InstallationAccountLogin: req.InstallationAccountLogin,
 		InstallationAccountType:  req.InstallationAccountType,
@@ -130,6 +132,13 @@ func (c *MockController) setWorkspaceConnection(ctx *gin.Context) {
 }
 
 func validateMockWorkspaceConnectionRequest(req *mockWorkspaceConnectionRequest) error {
+	if req != nil {
+		host, err := connectionHost(req.GitHubHost)
+		if err != nil {
+			return err
+		}
+		req.GitHubHost = host.String()
+	}
 	if req == nil || !validMockConnectionSource(req.Source) || !validMockConnectionStatus(req.Status) {
 		return errors.New(errMsgInvalidPayload)
 	}
@@ -224,7 +233,7 @@ func (c *MockController) setPersonalConnection(ctx *gin.Context) {
 		AccessExpiresAt time.Time        `json:"access_expires_at"`
 	}
 	if err := ctx.ShouldBindJSON(&req); err != nil || strings.TrimSpace(req.Login) == "" ||
-		req.GitHubUserID <= 0 || req.AccessExpiresAt.IsZero() ||
+		req.GitHubUserID <= 0 ||
 		(req.Status != ConnectionStatusActive && req.Status != ConnectionStatusInvalid && req.Status != ConnectionStatusRevoked) {
 		respondInvalidPayload(ctx)
 		return
@@ -293,6 +302,7 @@ func (c *MockController) setCLIAccounts(ctx *gin.Context) {
 
 func (c *MockController) setAppRegistration(ctx *gin.Context) {
 	var req struct {
+		GitHubHost  string `json:"github_host"`
 		DisplayName string `json:"display_name"`
 		AppID       int64  `json:"app_id"`
 	}
@@ -306,10 +316,15 @@ func (c *MockController) setAppRegistration(ctx *gin.Context) {
 		ctx.JSON(http.StatusConflict, gin.H{errKey: "mock GitHub App storage is unavailable"})
 		return
 	}
+	host, err := connectionHost(req.GitHubHost)
+	if err != nil {
+		respondInvalidPayload(ctx)
+		return
+	}
 	now := time.Now().UTC()
 	registration := &AppRegistration{
 		ID: registrationID, Source: AppRegistrationSourceImported, DisplayName: req.DisplayName,
-		GitHubHost: defaultGitHubAppHost, AppID: req.AppID, ClientID: "mock-client-" + registrationID,
+		GitHubHost: host.String(), AppID: req.AppID, ClientID: "mock-client-" + registrationID,
 		Slug: "mock-" + registrationID, OwnerLogin: "mock-owner",
 		OwnerType: AppRegistrationOwnerOrganization, Visibility: AppRegistrationVisibilityPrivate,
 		PublicBaseURL: "https://kandev.example", CredentialGeneration: 1,
@@ -325,10 +340,7 @@ func (c *MockController) setAppRegistration(ctx *gin.Context) {
 		return
 	}
 	c.service.mu.Lock()
-	c.service.appRegistrationRuntimes[registrationID] = &githubAppRuntime{
-		registrationID: registrationID, source: DeploymentAppSourceManaged,
-		generation: 1, appID: req.AppID,
-	}
+	c.service.appRegistrationRuntimes[registrationID] = c.service.mockAppRuntime(registration)
 	c.service.mu.Unlock()
 	ctx.JSON(http.StatusOK, registration)
 }
@@ -382,15 +394,23 @@ func (c *MockController) setUser(ctx *gin.Context) {
 
 func (c *MockController) addPRs(ctx *gin.Context) {
 	var req struct {
-		PRs []PR `json:"prs"`
+		PRs []struct {
+			PR
+			Draft *bool `json:"draft"`
+		} `json:"prs"`
 	}
 	if err := ctx.ShouldBindJSON(&req); err != nil {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid payload"})
 		return
 	}
 	for i := range req.PRs {
-		normalizeMockPRHeadRepository(&req.PRs[i])
-		c.mock.AddPR(&req.PRs[i])
+		fixture := &req.PRs[i]
+		if fixture.Draft != nil {
+			fixture.PR.Draft = *fixture.Draft
+			fixture.IsDraftObserved = true
+		}
+		normalizeMockPRHeadRepository(&fixture.PR)
+		c.mock.AddPR(&fixture.PR)
 	}
 	ctx.JSON(http.StatusOK, gin.H{"added": len(req.PRs)})
 }
@@ -787,6 +807,72 @@ func (c *MockController) associateTaskPR(ctx *gin.Context) {
 		}
 	}
 	ctx.JSON(http.StatusCreated, tp)
+}
+
+// refreshTaskPRBatch applies one raw batched rollup observation through the
+// graph conversion and task-PR writer. E2E uses it to replay a later batch on
+// the same head without a live GraphQL provider.
+func (c *MockController) refreshTaskPRBatch(ctx *gin.Context) {
+	var req struct {
+		TaskID              string                   `json:"task_id"`
+		Owner               string                   `json:"owner"`
+		Repo                string                   `json:"repo"`
+		PRNumber            int                      `json:"pr_number"`
+		PRURL               string                   `json:"pr_url"`
+		PRTitle             string                   `json:"pr_title"`
+		HeadBranch          string                   `json:"head_branch"`
+		BaseBranch          string                   `json:"base_branch"`
+		HeadSHA             string                   `json:"head_sha"`
+		RollupState         string                   `json:"rollup_state"`
+		CheckRunCounts      []batchedCheckStateCount `json:"check_run_counts"`
+		StatusContextCounts []batchedCheckStateCount `json:"status_context_counts"`
+	}
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid payload"})
+		return
+	}
+	if c.service == nil || req.TaskID == "" || req.Owner == "" || req.Repo == "" ||
+		req.PRNumber <= 0 || req.HeadSHA == "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "task_id, owner, repo, pr_number, head_sha are required"})
+		return
+	}
+	checkRuns, statusContexts := 0, 0
+	for _, count := range req.CheckRunCounts {
+		checkRuns += count.Count
+	}
+	for _, count := range req.StatusContextCounts {
+		statusContexts += count.Count
+	}
+	raw := &batchedPRResult{
+		State: "OPEN", Title: req.PRTitle, URL: req.PRURL,
+		HeadRefName: req.HeadBranch, BaseRefName: req.BaseBranch, HeadRefOid: req.HeadSHA,
+	}
+	raw.Author.Login = "test-user"
+	raw.Commits.Nodes = []batchedPRCommitNode{{
+		Commit: batchedPRCommit{
+			OID: req.HeadSHA,
+			StatusCheckRollup: &batchedStatusCheckRollup{
+				State: req.RollupState,
+				Contexts: &batchedStatusCheckContexts{
+					TotalCount:                 checkRuns + statusContexts,
+					CheckRunCount:              checkRuns,
+					StatusContextCount:         statusContexts,
+					CheckRunCountsByState:      req.CheckRunCounts,
+					StatusContextCountsByState: req.StatusContextCounts,
+				},
+			},
+		},
+	}}
+	status := convertBatchedPRResult(raw, req.Owner, req.Repo, req.PRNumber)
+	if err := c.service.SyncTaskPR(ctx.Request.Context(), req.TaskID, status); err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	displayState := ""
+	if status.CheckDisplay != nil {
+		displayState = status.CheckDisplay.State
+	}
+	ctx.JSON(http.StatusOK, gin.H{"checks_state": status.ChecksState, "display_state": displayState})
 }
 
 // buildTaskPRFromRequest copies the required fields from the JSON body into

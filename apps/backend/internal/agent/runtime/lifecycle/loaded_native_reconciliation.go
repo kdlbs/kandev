@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
@@ -16,38 +17,80 @@ import (
 func (m *Manager) ReconcileLoadedNativeDelivery(ctx context.Context, sessionID string) (*models.NativeResumeDeliveryEvidence, error) {
 	execution, exists := m.GetExecutionBySessionID(sessionID)
 	if !exists || execution == nil {
-		return nil, ErrDurableAdoptionEvidenceUnavailable
+		return nil, withDeliveryRecoveryRefusal(DeliveryRecoveryRefusalExecutionUnavailable, ErrDurableAdoptionEvidenceUnavailable)
 	}
 	if !execution.promptMu.TryLock() {
-		return nil, ErrDeliveryRecoveryBlocked
+		return nil, withDeliveryRecoveryRefusal(DeliveryRecoveryRefusalLiveWork, ErrDeliveryRecoveryBlocked)
 	}
 	defer execution.promptMu.Unlock()
 	if execution.Status != v1.AgentStatusReady || execution.dispatchedPromptPending.Load() {
-		return nil, ErrDeliveryRecoveryBlocked
+		return nil, withDeliveryRecoveryRefusal(DeliveryRecoveryRefusalLiveWork, ErrDeliveryRecoveryBlocked)
 	}
-	if proof, err := m.GetNativeResumeDeliveryEvidence(ctx, sessionID); err == nil && proof != nil {
+	if proof, err := m.GetNativeResumeDeliveryEvidence(ctx, sessionID); err == nil && proof != nil && !proof.ACPFirst {
 		return proof, nil
 	}
 	if settled, err := m.hasProjectedTerminalRetirement(ctx, execution); err == nil && settled {
 		if err := m.AcknowledgeNativeResumeDelivery(ctx, sessionID); err != nil {
+			return nil, withJournalUnresolvedRefusal(err)
+		}
+		proof, err := m.GetNativeResumeDeliveryEvidence(ctx, sessionID)
+		return proof, classifyLoadedNativeRefusal(err)
+	}
+	historical, historicalErr := m.readLoadedNativeHistoricalOwner(ctx, execution)
+	if historicalErr == nil && historical != nil {
+		if err := validateLoadedHistoricalOwner(execution, *historical); err != nil {
 			return nil, err
 		}
-		return m.GetNativeResumeDeliveryEvidence(ctx, sessionID)
 	}
-	historical, err := m.readLoadedNativeHistoricalOwner(ctx, execution)
-	if err != nil {
-		return nil, err
-	}
-	if historical == nil || historical.ExecutionID == execution.ID || !loadedRecoverySuccessorMatches(execution, *historical) {
-		return nil, ErrDeliveryRecoveryBlocked
-	}
-	if err := proveHistoricalDeliveryOwnerDead(*historical); err != nil {
-		return nil, err
+	if historicalErr != nil && !errors.Is(historicalErr, ErrDurableAdoptionEvidenceUnavailable) {
+		return nil, classifyLoadedNativeRefusal(historicalErr)
 	}
 	if err := m.AcknowledgeNativeResumeDelivery(ctx, sessionID); err != nil {
-		return nil, err
+		return nil, withJournalUnresolvedRefusal(err)
 	}
-	return m.GetNativeResumeDeliveryEvidence(ctx, sessionID)
+	proof, err := m.GetNativeResumeDeliveryEvidence(ctx, sessionID)
+	if err == nil && proof != nil {
+		return proof, nil
+	}
+	if historicalErr != nil {
+		return nil, classifyLoadedNativeRefusal(historicalErr)
+	}
+	return proof, classifyLoadedNativeRefusal(err)
+}
+
+func classifyLoadedNativeRefusal(err error) error {
+	if err == nil {
+		return nil
+	}
+	var reason string
+	switch {
+	case errors.Is(err, ErrDurableAdoptionIdentityMismatch), errors.Is(err, ErrDeliveryOwnerMismatch):
+		reason = DeliveryRecoveryRefusalNativeIdentityMismatch
+	case errors.Is(err, errNativeResumeProjectionLag):
+		reason = DeliveryRecoveryRefusalProjectionPending
+	case errors.Is(err, ErrDurableAdoptionEvidenceUnavailable):
+		reason = DeliveryRecoveryRefusalEvidenceUnavailable
+	case errors.Is(err, ErrDeliveryRecoveryBlocked):
+		reason = DeliveryRecoveryRefusalJournalUnresolved
+	default:
+		reason = DeliveryRecoveryRefusalUnclassified
+	}
+	var existing interface{ DeliveryRecoveryRefusalReason() string }
+	if errors.As(err, &existing) {
+		return err
+	}
+	return withDeliveryRecoveryRefusal(reason, err)
+}
+
+func withJournalUnresolvedRefusal(err error) error {
+	if err == nil {
+		return nil
+	}
+	var reasoner interface{ DeliveryRecoveryRefusalReason() string }
+	if errors.As(err, &reasoner) && IsDeliveryRecoveryRefusalReason(reasoner.DeliveryRecoveryRefusalReason()) {
+		return err
+	}
+	return withDeliveryRecoveryRefusal(DeliveryRecoveryRefusalJournalUnresolved, err)
 }
 
 func (m *Manager) readLoadedNativeHistoricalOwner(ctx context.Context, execution *AgentExecution) (*AgentDeliveryRecoveryIdentity, error) {
@@ -71,7 +114,13 @@ func (m *Manager) readLoadedNativeHistoricalOwner(ctx context.Context, execution
 	if err != nil {
 		return nil, err
 	}
-	return m.loadedNativeHistoricalOwner(ctx, execution, status, peer, rows)
+	unproven, err := nativeResumeUnprovenBackendRows(
+		ctx, execution, status, peer, rows, m.streamManager.deliveryRepository(),
+	)
+	if err != nil {
+		return nil, err
+	}
+	return m.loadedNativeHistoricalOwner(ctx, execution, status, peer, append(rows, unproven...))
 }
 func (m *Manager) loadedNativeHistoricalOwner(ctx context.Context, execution *AgentExecution, status *agentctl.DeliveryStatus, peer []journal.Submission, rows []*models.AgentDeliverySubmission) (*AgentDeliveryRecoveryIdentity, error) {
 	var historical *AgentDeliveryRecoveryIdentity
@@ -84,18 +133,50 @@ func (m *Manager) loadedNativeHistoricalOwner(ctx context.Context, execution *Ag
 				return nil, fmt.Errorf("%w: independent unretired history", ErrDeliveryRecoveryBlocked)
 			}
 			candidate := *row
-			if candidate.State == models.DeliverySubmissionDispatching && submission.State == journal.SubmissionInterruptedUnknown {
+			switch {
+			case candidate.State == models.DeliverySubmissionDispatching && submission.State == journal.SubmissionInterruptedUnknown:
 				candidate.State = models.DeliverySubmissionInterruptedUnknown
-			}
-			if !peerMatchesUnknownHistory(execution, status, submission, &candidate) {
-				return nil, ErrDeliveryOwnerMismatch
+				if !peerMatchesUnknownHistory(execution, status, submission, &candidate) {
+					return nil, ErrDeliveryOwnerMismatch
+				}
+			case candidate.State == models.DeliverySubmissionCompleted:
+				// A completed label without terminal proof still needs the full
+				// dead-owner assessment; discovery only identifies the owner.
+				if !peerMatchesUnprovenCompletion(execution, status, submission, &candidate) {
+					return nil, ErrDeliveryOwnerMismatch
+				}
+			default:
+				if !peerMatchesUnknownHistory(execution, status, submission, &candidate) {
+					return nil, ErrDeliveryOwnerMismatch
+				}
 			}
 			historical = m.persistedDeliveryRecordControlIdentity(ctx, DeliveryRecordEvidenceRequest{TaskID: execution.TaskID, SessionID: execution.SessionID}, journal.SubmissionSummary{
 				ID: submission.ID, SessionID: submission.SessionID, IncarnationID: submission.IncarnationID, HarnessGeneration: submission.HarnessGeneration, StreamID: submission.StreamID})
 			if historical == nil {
-				return nil, ErrDeliveryRecoveryBlocked
+				return nil, ErrDurableAdoptionEvidenceUnavailable
 			}
 		}
 	}
 	return historical, nil
+}
+
+func validateLoadedHistoricalOwner(execution *AgentExecution, historical AgentDeliveryRecoveryIdentity) error {
+	if historical.ExecutionID == execution.ID {
+		return withDeliveryRecoveryRefusal(DeliveryRecoveryRefusalLiveWork, ErrDeliveryRecoveryBlocked)
+	}
+	if historical.HarnessGeneration < execution.DeliveryHarnessGeneration {
+		return withDeliveryRecoveryRefusal(DeliveryRecoveryRefusalGenerationSuperseded, ErrDeliveryRecoveryBlocked)
+	}
+	if completeAgentDeliveryRecoveryIdentity(historical) && !loadedRecoverySuccessorMatches(execution, historical) {
+		return withDeliveryRecoveryRefusal(DeliveryRecoveryRefusalNativeIdentityMismatch, ErrDeliveryOwnerMismatch)
+	}
+	alive, err := historicalDeliveryOwnerConfirmedAlive(historical)
+	if err != nil {
+		return withDeliveryRecoveryRefusal(DeliveryRecoveryRefusalLiveWork, err)
+	}
+	if alive {
+		return withDeliveryRecoveryRefusal(DeliveryRecoveryRefusalLiveWork,
+			fmt.Errorf("%w: historical delivery owner is still alive", ErrDeliveryRecoveryBlocked))
+	}
+	return nil
 }

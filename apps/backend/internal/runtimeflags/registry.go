@@ -37,6 +37,8 @@ type runtimeFlagIdentity struct {
 }
 
 const (
+	keyACPV2                                      = "features.acpV2"
+	envACPV2                                      = "KANDEV_FEATURES_ACP_V2"
 	keyCodexAppServer                             = "features.codexAppServer"
 	envCodexAppServer                             = "KANDEV_FEATURES_CODEX_APP_SERVER"
 	retiredAppStatusBarKey                        = "features.appStatusBar"
@@ -57,9 +59,27 @@ var retiredRuntimeFlagIdentities = []runtimeFlagIdentity{
 	{key: retiredOfficeSessionIdentityKey, envVar: retiredOfficeSessionIdentityEnvVar},
 	{key: "features.remoteExecutorPlugins", envVar: "KANDEV_FEATURES_REMOTE_EXECUTOR_PLUGINS"},
 	{key: retiredProviderInterruptionContinuationKey, envVar: retiredProviderInterruptionContinuationEnvVar},
+	{key: "features.dynamicCircuitBackoffEscalation", envVar: "KANDEV_FEATURES_DYNAMIC_CIRCUIT_BACKOFF_ESCALATION"},
+	{key: "features.lspBrowserContinuity", envVar: "KANDEV_FEATURES_LSP_BROWSER_CONTINUITY"},
 }
 
 var registrations = []runtimeFlagRegistration{
+	{
+		definition: RuntimeFlagDefinition{
+			Key:             "features.providerKeywordContext",
+			EnvVar:          "KANDEV_FEATURES_PROVIDER_KEYWORD_CONTEXT",
+			Kind:            KindFeature,
+			Label:           "Provider keyword and context classification",
+			Description:     "Classifies unmatched provider diagnostics using structural signals, keyword groups, and invocation context.",
+			Stability:       StabilityExperimental,
+			RiskLevel:       RiskMedium,
+			RiskDescription: "May change recovery classification for new provider diagnostics. Existing candidate policies and invocation safety checks still apply.",
+			RestartRequired: true,
+			Mutable:         true,
+		},
+		read:  func(cfg *config.Config) bool { return cfg.Features.ProviderKeywordContext },
+		apply: func(cfg *config.Config, value bool) { cfg.Features.ProviderKeywordContext = value },
+	},
 	{
 		definition: RuntimeFlagDefinition{
 			Key:             "features.integratedControl",
@@ -78,19 +98,43 @@ var registrations = []runtimeFlagRegistration{
 	},
 	{
 		definition: RuntimeFlagDefinition{
-			Key:             "features.lspBrowserContinuity",
-			EnvVar:          "KANDEV_FEATURES_LSP_BROWSER_CONTINUITY",
+			Key:             "features.workspaceCollaboration",
+			EnvVar:          "KANDEV_FEATURES_WORKSPACE_COLLABORATION",
 			Kind:            KindFeature,
-			Label:           "LSP browser continuity",
-			Description:     "Keeps supported task-host language-server processes available across browser disconnects.",
+			Label:           "Workspace collaboration",
+			Description:     "Applies workspace grants to native conversation APIs and verified plugin Host callbacks. Disabling restores native permissions and retains saved grants.",
 			Stability:       StabilityExperimental,
-			RiskLevel:       RiskMedium,
-			RiskDescription: "Retains the task host and language-server process while an editor is detached; enable only with the bounded lease and idle-release behavior in place.",
+			RiskLevel:       RiskHigh,
+			RiskDescription: "Plugin domain callbacks require the current SDK handler context. Unidentified or expired callbacks and grant lookup errors fail closed. Disabling explicitly restores native permissions.",
 			RestartRequired: true,
 			Mutable:         true,
 		},
-		read:  func(cfg *config.Config) bool { return cfg.Features.LSPBrowserContinuity },
-		apply: func(cfg *config.Config, value bool) { cfg.Features.LSPBrowserContinuity = value },
+		read:  func(cfg *config.Config) bool { return cfg.Features.WorkspaceCollaboration },
+		apply: func(cfg *config.Config, value bool) { cfg.Features.WorkspaceCollaboration = value },
+	},
+	{
+		definition: RuntimeFlagDefinition{
+			Key: "features.dynamicProfileTiers", EnvVar: "KANDEV_FEATURES_DYNAMIC_PROFILE_TIERS",
+			Kind: KindFeature, Label: "Dynamic profile tiers",
+			Description: "Enables adjacent order, round-robin, and usage-paced candidate tiers with durable no-revisit fallback chains.",
+			Stability:   StabilityExperimental, RiskLevel: RiskMedium,
+			RiskDescription: "Requires Dynamic agent routing. Changes candidate traversal when enabled. Round-robin uses committed task, native utility, and taskless Office selections for the same dynamic profile. Usage-paced tiers rank candidates using only the last observed provider usage snapshot and never fetch on the selection path.",
+			RestartRequired: true, Mutable: true,
+		},
+		read:  func(cfg *config.Config) bool { return cfg.Features.DynamicProfileTiers },
+		apply: func(cfg *config.Config, value bool) { cfg.Features.DynamicProfileTiers = value },
+	},
+	{
+		definition: RuntimeFlagDefinition{
+			Key: "features.sshConnectionManager", EnvVar: "KANDEV_FEATURES_SSH_CONNECTION_MANAGER",
+			Kind: KindFeature, Label: "SSH connection manager",
+			Description: "Enables SSH executors, connection management, and host enrollment. Disabling this blocks SSH executor launches and remote recovery.",
+			Stability:   StabilityExperimental, RiskLevel: RiskHigh,
+			RiskDescription: "Stores encrypted SSH credentials and authorizes remote access. Back up the database and matching master key together.",
+			RestartRequired: true, Mutable: true,
+		},
+		read:  func(cfg *config.Config) bool { return cfg.Features.SSHConnectionManager },
+		apply: func(cfg *config.Config, value bool) { cfg.Features.SSHConnectionManager = value },
 	},
 	{
 		definition: RuntimeFlagDefinition{
@@ -115,11 +159,11 @@ var registrations = []runtimeFlagRegistration{
 			EnvVar:      "KANDEV_FEATURES_NEEDS_YOU_INBOX",
 			Kind:        KindFeature,
 			Label:       "Inbox",
-			Description: "Enables a workspace-scoped sidebar destination listing exactly the answerable clarification bundles for the active workspace, independent of Office mode.",
+			Description: "Enables the workspace Inbox for clarification questions and failed tasks, independent of Office mode.",
 			Stability:   StabilityExperimental,
 			RiskLevel:   RiskLow,
-			RiskDescription: "The Inbox is a new read surface plus a per-user dismiss/snooze sidecar; it never mutates " +
-				"the underlying clarification record. Still evolving and should be reviewed before relying on it.",
+			RiskDescription: "Closing or merging an unanswered question updates the question's inbox metadata. " +
+				"Unanswered questions remain in turn history.",
 			RestartRequired: true,
 			Mutable:         true,
 		},
@@ -155,8 +199,7 @@ var registrations = []runtimeFlagRegistration{
 			Stability:   StabilityExperimental,
 			RiskLevel:   RiskHigh,
 			RiskDescription: "Canvas applications execute arbitrary packaged browser code in a sandboxed runtime and " +
-				"can access only explicitly granted Kandev data. Enable this only while reviewing the isolation, " +
-				"storage, and permission behavior of the experimental feature.",
+				"can access only explicitly granted Kandev data.",
 			RestartRequired: true,
 			Mutable:         true,
 		},
@@ -189,16 +232,32 @@ var registrations = []runtimeFlagRegistration{
 			EnvVar:      "KANDEV_FEATURES_DYNAMIC_AGENT_ROUTING",
 			Kind:        KindFeature,
 			Label:       "Dynamic agent routing",
-			Description: "Enables reusable dynamic agent profiles and provider-error routing across task, utility, and Office execution.",
+			Description: "Enables dynamic agent profiles, provider-error routing, and shared circuit admission for fixed profiles, using the default circuit backoff ladder.",
 			Stability:   StabilityExperimental,
 			RiskLevel:   RiskHigh,
 			RiskDescription: "Dynamic routing can change the concrete provider used by a logical session and is still experimental. " +
-				"Enable it only on a controlled installation and review route recovery behavior before using it for unattended work.",
+				"Shared resource circuits use a 1-minute to 4-hour backoff ladder, which can delay fixed profiles and dynamic candidates; a later provider reset time can extend it. Account holds require owner release. Enable on a controlled installation.",
 			RestartRequired: true,
 			Mutable:         true,
 		},
 		read:  func(cfg *config.Config) bool { return cfg.Features.DynamicAgentRouting },
 		apply: func(cfg *config.Config, value bool) { cfg.Features.DynamicAgentRouting = value },
+	},
+	{
+		definition: RuntimeFlagDefinition{
+			Key:             keyACPV2,
+			EnvVar:          envACPV2,
+			Kind:            KindFeature,
+			Label:           "ACP v2 preview",
+			Description:     "Use ACP v2 for supported local agents.",
+			Stability:       StabilityExperimental,
+			RiskLevel:       RiskMedium,
+			RiskDescription: "After disabling the preview, reconnect running ACP v2 sessions to send new prompts.",
+			RestartRequired: true,
+			Mutable:         true,
+		},
+		read:  func(cfg *config.Config) bool { return cfg.Features.ACPV2 },
+		apply: func(cfg *config.Config, value bool) { cfg.Features.ACPV2 = value },
 	},
 	{
 		definition: RuntimeFlagDefinition{
@@ -218,6 +277,22 @@ var registrations = []runtimeFlagRegistration{
 	},
 	{
 		definition: RuntimeFlagDefinition{
+			Key:             "features.usageHistory",
+			EnvVar:          "KANDEV_FEATURES_USAGE_HISTORY",
+			Kind:            KindFeature,
+			Label:           "Usage history",
+			Description:     "Retains token and cost history for statistics, plugin imports, and session cost details.",
+			Stability:       StabilityExperimental,
+			RiskLevel:       RiskMedium,
+			RiskDescription: "Retained usage keeps bounded token and cost facts beyond task and session lifetime. Erasure and deletion completion remain active while this toggle is off.",
+			RestartRequired: true,
+			Mutable:         true,
+		},
+		read:  func(cfg *config.Config) bool { return cfg.Features.UsageHistory },
+		apply: func(cfg *config.Config, value bool) { cfg.Features.UsageHistory = value },
+	},
+	{
+		definition: RuntimeFlagDefinition{
 			Key:             "features.agentBackgroundWork",
 			EnvVar:          "KANDEV_FEATURES_AGENT_BACKGROUND_WORK",
 			Kind:            KindFeature,
@@ -231,6 +306,39 @@ var registrations = []runtimeFlagRegistration{
 		},
 		read:  func(cfg *config.Config) bool { return cfg.Features.AgentBackgroundWork },
 		apply: func(cfg *config.Config, value bool) { cfg.Features.AgentBackgroundWork = value },
+	},
+	{
+		definition: RuntimeFlagDefinition{
+			Key:             "features.opencodePlugin",
+			EnvVar:          "KANDEV_FEATURES_OPENCODE_PLUGIN",
+			Kind:            KindFeature,
+			Label:           "OpenCode integration plugin",
+			Description:     "Supplies the Kandev integration plugin to eligible OpenCode v2 task launches so native background shell outcomes can settle existing jobs.",
+			Stability:       StabilityExperimental,
+			RiskLevel:       RiskMedium,
+			RiskDescription: "The plugin observes native shell terminal facts through a private loopback callback. Ineligible versions and failed startups keep ordinary ACP behavior.",
+			RestartRequired: true,
+			Mutable:         true,
+		},
+		read:  func(cfg *config.Config) bool { return cfg.Features.OpenCodePlugin },
+		apply: func(cfg *config.Config, value bool) { cfg.Features.OpenCodePlugin = value },
+	},
+	{
+		definition: RuntimeFlagDefinition{
+			Key:         "features.officeAgentErrorSessionVerdict",
+			EnvVar:      "KANDEV_FEATURES_OFFICE_AGENT_ERROR_SESSION_VERDICT",
+			Kind:        KindFeature,
+			Label:       "Office agent-error session verdict",
+			Description: "Waits for the failed session's verdict before failing an Office task run and queueing its on_agent_error replacement, so a successor launched in the same session keeps the work.",
+			Stability:   StabilityExperimental,
+			RiskLevel:   RiskMedium,
+			RiskDescription: "A deferred failure is applied only when the session records a failure, or after a bounded re-check. " +
+				"A failure parked when the backend restarts stays claimed until stale-claim recovery requeues it.",
+			RestartRequired: true,
+			Mutable:         true,
+		},
+		read:  func(cfg *config.Config) bool { return cfg.Features.OfficeAgentErrorSessionVerdict },
+		apply: func(cfg *config.Config, value bool) { cfg.Features.OfficeAgentErrorSessionVerdict = value },
 	},
 	{
 		definition: RuntimeFlagDefinition{

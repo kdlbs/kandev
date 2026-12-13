@@ -541,6 +541,64 @@ describe("ActionMessage — transient retry (warning variant)", () => {
   });
 });
 
+describe("ActionMessage — confirmed continuation activity", () => {
+  it("hides a confirmed continuation and shows the next attempt", () => {
+    const confirmed = retryMessage({ content: "Agent resumed" });
+    confirmed.metadata = {
+      ...(confirmed.metadata as Record<string, unknown>),
+      variant: "default",
+      failure_code: "agent_transport_lost",
+      provider_name: "Cursor",
+      model_id: "claude-sonnet",
+      recovery_mode: "continue",
+      recovery_phase: "continuing",
+      recovery_activity_confirmed: true,
+    };
+    const { rerender } = renderAction(confirmed, "RUNNING");
+    expect(screen.queryByTestId(RETRY_CARD_TEST_ID)).toBeNull();
+    expect(screen.queryByTestId(CANCEL_TEST_ID)).toBeNull();
+
+    const next = retryMessage({
+      metadata: {
+        ...(confirmed.metadata as Record<string, unknown>),
+        attempt: 2,
+        recovery_phase: "waiting",
+        recovery_activity_confirmed: undefined,
+      },
+    });
+    rerender(<ActionMessage comment={next} />);
+
+    const card = screen.getByTestId(RETRY_CARD_TEST_ID);
+    expect(card.textContent).toContain("Agent connection lost");
+    expect(card.textContent).toContain("Attempt 2 of 5");
+    expect(card.textContent).not.toContain("Agent resumed");
+    expect(screen.getByTestId(CANCEL_TEST_ID)).toBeTruthy();
+  });
+
+  it.each([
+    ["omitted", {}],
+    ["false", { recovery_activity_confirmed: false }],
+    ["malformed", { recovery_activity_confirmed: "true" }],
+  ])("keeps warning feedback when the resumed marker is %s", (_label, marker) => {
+    renderAction(
+      retryMessage({
+        metadata: {
+          ...transientRetryMetadata(1, 5),
+          failure_code: "agent_transport_lost",
+          recovery_mode: "continue",
+          recovery_phase: "continuing",
+          ...marker,
+        },
+      }),
+      "RUNNING",
+    );
+    const card = screen.getByTestId(RETRY_CARD_TEST_ID);
+    expect(card.textContent).toContain("Agent connection lost");
+    expect(card.textContent).toContain("Attempt 1 of 5");
+    expect(card.textContent).not.toContain("Agent resumed");
+  });
+});
+
 describe("ActionMessage recovery ownership", () => {
   it("keeps a retained provider turn error visible after a later session completion", () => {
     const error = recoveryMessage(true);
@@ -885,7 +943,14 @@ describe("ActionMessage retained provider turn recovery feedback", () => {
     {
       disposition: "refused",
       attempts: 0,
-      copy: "Automatic retry stopped. You can send another message.",
+      reason: "future_reason",
+      copy: "Automatic continuation is unavailable. You can send another message.",
+    },
+    {
+      disposition: "refused",
+      attempts: undefined,
+      reason: undefined,
+      copy: "Automatic continuation is unavailable. You can send another message.",
     },
     {
       disposition: "cancelled",
@@ -899,14 +964,15 @@ describe("ActionMessage retained provider turn recovery feedback", () => {
     },
   ])(
     "shows $disposition without replacing the provider error",
-    ({ disposition, attempts, copy }) => {
+    ({ disposition, attempts, reason, copy }) => {
       const providerError = retryMessage({
         content: CAPACITY_ERROR,
         metadata: {
           variant: "error",
           runtime_retained: true,
           recovery_disposition: disposition,
-          attempts_started: attempts,
+          ...(attempts === undefined ? {} : { attempts_started: attempts }),
+          ...(reason === undefined ? {} : { recovery_reason: reason }),
           recovery_actions: false,
         },
       });
@@ -917,6 +983,38 @@ describe("ActionMessage retained provider turn recovery feedback", () => {
       expect(screen.getByTestId("retained-turn-recovery-feedback").textContent).toBe(copy);
     },
   );
+
+  it("uses generic copy for unsupported errors and shows only attempts that started", () => {
+    const providerError = retryMessage({
+      content: CAPACITY_ERROR,
+      metadata: {
+        variant: "error",
+        runtime_retained: true,
+        recovery_disposition: "refused",
+        recovery_reason: "unsupported_restore",
+        attempts_started: 2,
+        provider_error: {
+          source: "acp_prompt",
+          provider_id: "mock-agent",
+          error_kind: "server_error",
+          rpc_code: -32603,
+        },
+        recovery_actions: false,
+      },
+    });
+
+    renderAction(providerError, "WAITING_FOR_INPUT");
+
+    expect(screen.getByTestId("retained-turn-recovery-feedback").textContent).toContain(
+      "Kandev cannot continue automatically because this interruption does not support automatic continuation.",
+    );
+    expect(screen.getByTestId("retained-turn-recovery-feedback").textContent).not.toContain(
+      "live agent runtime is unavailable",
+    );
+    expect(screen.getByTestId("retained-turn-recovery-attempts").textContent).toBe(
+      "2 automatic attempts started.",
+    );
+  });
 });
 
 function recoveryHistoryMessage(stamp: string): Message {

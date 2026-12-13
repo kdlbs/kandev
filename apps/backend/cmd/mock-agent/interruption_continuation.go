@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	acp "github.com/coder/acp-go-sdk"
 )
@@ -18,6 +19,8 @@ const (
 	mockContinuationWriteScenario                = "write"
 	mockContinuationShellScenario                = "shell"
 	mockContinuationPendingScenario              = "pending"
+	mockContinuationPendingV3Scenario            = "pending-v3"
+	mockContinuationPendingV3HoldScenario        = "pending-v3-hold"
 	mockContinuationUnknownScenario              = "unknown"
 	mockContinuationReadHoldScenario             = "read-hold"
 	mockContinuationReadRestoreTransientScenario = "read-restore-transient"
@@ -42,7 +45,8 @@ func (a *mockAgent) handleMockInterruptionContinuation(ctx context.Context, sid 
 	if strings.HasPrefix(prompt, "/continuation-") {
 		switch scenario {
 		case mockContinuationOutputScenario, mockContinuationReadScenario, mockContinuationWriteScenario, mockContinuationShellScenario,
-			mockContinuationPendingScenario, mockContinuationUnknownScenario, mockContinuationReadHoldScenario,
+			mockContinuationPendingScenario, mockContinuationPendingV3Scenario, mockContinuationPendingV3HoldScenario,
+			mockContinuationUnknownScenario, mockContinuationReadHoldScenario,
 			mockContinuationReadRestoreTransientScenario, mockContinuationReadRestoreHardScenario, mockContinuationReadAmbiguousScenario:
 			return a.emitMockInterruption(ctx, sid, scenario)
 		}
@@ -64,7 +68,7 @@ func (a *mockAgent) handleMockInterruptionContinuation(ctx context.Context, sid 
 		e.text("Mock continuation acceptance uncertain.\n")
 		return acp.PromptResponse{}, &acp.RequestError{Code: -32603, Message: "continuation acceptance uncertain"}, true
 	}
-	if episode.Scenario == mockContinuationReadHoldScenario {
+	if episode.Scenario == mockContinuationReadHoldScenario || episode.Scenario == mockContinuationPendingV3HoldScenario {
 		e.text(fmt.Sprintf("Mock continuation accepted: original=%d continuation=%d native=%s\n", episode.Original, episode.Continuation, sid))
 		<-ctx.Done()
 		return acp.PromptResponse{StopReason: acp.StopReasonCancelled}, nil, true
@@ -125,12 +129,12 @@ func (a *mockAgent) emitMockInterruption(ctx context.Context, sid acp.SessionId,
 		if scenario == mockContinuationShellScenario {
 			kind = acp.ToolKindExecute
 		}
-		if scenario == mockContinuationPendingScenario {
+		if scenario == mockContinuationPendingScenario || scenario == mockContinuationPendingV3Scenario || scenario == mockContinuationPendingV3HoldScenario {
 			e.startTool("completed-tool", "Completed fixture inspection", acp.ToolKindExecute, map[string]any{"command": "printf fixture"})
 			e.completeTool("completed-tool", "fixture")
 		}
 		e.startTool("interrupted-tool", "Fixture inspection", kind, map[string]any{"path": "fixture.txt"})
-		if scenario != mockContinuationPendingScenario {
+		if scenario != mockContinuationPendingScenario && scenario != mockContinuationPendingV3Scenario && scenario != mockContinuationPendingV3HoldScenario {
 			completedID := acp.ToolCallId("interrupted-tool")
 			if scenario == mockContinuationUnknownScenario {
 				completedID = "unobserved-tool"
@@ -138,5 +142,34 @@ func (a *mockAgent) emitMockInterruption(ctx context.Context, sid acp.SessionId,
 			e.completeTool(completedID, "fixture read result")
 		}
 	}
-	return acp.PromptResponse{}, &acp.RequestError{Code: -32603, Message: "peer disconnected before response", Data: map[string]any{"kandevMock": map[string]any{"continuationInterruption": true}}}, true
+	if err := waitMockInterruptionRelease(ctx); err != nil {
+		return acp.PromptResponse{}, err, true
+	}
+	meta := map[string]any{"continuationInterruption": true}
+	if scenario == mockContinuationPendingV3Scenario || scenario == mockContinuationPendingV3HoldScenario {
+		meta["agentManagedPendingTools"] = true
+	}
+	return acp.PromptResponse{}, &acp.RequestError{Code: -32603, Message: "peer disconnected before response", Data: map[string]any{"kandevMock": meta}}, true
+}
+
+// Keep the initial prompt live until the browser can observe the interruption.
+func waitMockInterruptionRelease(ctx context.Context) error {
+	filename := os.Getenv("E2E_MOCK_AGENT_CONTINUATION_GATE_FILE")
+	if filename == "" {
+		return nil
+	}
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		if _, err := os.Stat(filename); os.IsNotExist(err) {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ticker.C:
+		}
+	}
 }

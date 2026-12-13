@@ -145,8 +145,9 @@ test.describe("Mobile task list search", () => {
     const bar = testPage.getByTestId("mobile-list-search-row");
     const input = testPage.getByTestId("mobile-list-search-input");
     await expect(input).toBeFocused();
-    await testPage.clock.install();
-    await testPage.clock.pauseAt(new Date());
+    const clockStart = new Date();
+    await testPage.clock.install({ time: clockStart });
+    await testPage.clock.pauseAt(new Date(clockStart.getTime() + 60_000));
     const queries: string[] = [];
     testPage.on("request", (request) => {
       if (!SIDEBAR_QUERY_PATH.test(new URL(request.url()).pathname)) return;

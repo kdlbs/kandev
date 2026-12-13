@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	runsmodels "github.com/kandev/kandev/internal/runs/models"
@@ -58,6 +59,7 @@ const (
 	RunReasonTaskComment           = shared.RunReasonTaskComment
 	RunReasonTaskBlockersResolved  = shared.RunReasonTaskBlockersResolved
 	RunReasonTaskChildrenCompleted = shared.RunReasonTaskChildrenCompleted
+	RunReasonTaskBlockerFailed     = shared.RunReasonTaskBlockerFailed
 	RunReasonApprovalResolved      = shared.RunReasonApprovalResolved
 	RunReasonRoutineTrigger        = shared.RunReasonRoutineTrigger
 	RunReasonHeartbeat             = shared.RunReasonHeartbeat
@@ -395,6 +397,10 @@ func (ss *SchedulerService) queueRunAsActor(
 	return ss.runsService.QueueRun(ctx, runsservice.QueueRunRequest{
 		Reason:         reason,
 		IdempotencyKey: idempotencyKey,
+		// Each blocker failure is a distinct occurrence keyed for dedup;
+		// queue-time coalescing would replace one blocker's payload with
+		// another's for the same recipient.
+		SkipCoalesce:   reason == RunReasonTaskBlockerFailed,
 		Payload:        service.PayloadWithAgent(payload, agentInstanceID),
 		ActorKind:      actorKind,
 		ActorID:        actorID,
@@ -535,6 +541,16 @@ func encodeRunContext(c RunContext) (string, error) {
 	return string(merged), nil
 }
 
+// AgentUnavailableError identifies an agent whose current status prevents new runs.
+type AgentUnavailableError struct {
+	ID     string
+	Status models.AgentStatus
+}
+
+func (e *AgentUnavailableError) Error() string {
+	return fmt.Sprintf("agent %s is %s", e.ID, strings.ReplaceAll(string(e.Status), "_", " "))
+}
+
 // guardAgentStatus returns an error if the agent is paused or stopped,
 // and otherwise the resolved agent — checkPauseGate reuses this fetch
 // instead of looking the agent up a second time.
@@ -544,12 +560,8 @@ func (ss *SchedulerService) guardAgentStatus(ctx context.Context, agentInstanceI
 		return nil, fmt.Errorf("get agent instance: %w", err)
 	}
 	switch agent.Status {
-	case models.AgentStatusPaused:
-		return nil, fmt.Errorf("agent %s is paused", agentInstanceID)
-	case models.AgentStatusStopped:
-		return nil, fmt.Errorf("agent %s is stopped", agentInstanceID)
-	case models.AgentStatusPendingApproval:
-		return nil, fmt.Errorf("agent %s is pending approval", agentInstanceID)
+	case models.AgentStatusPaused, models.AgentStatusStopped, models.AgentStatusPendingApproval:
+		return nil, &AgentUnavailableError{ID: agentInstanceID, Status: agent.Status}
 	}
 	return agent, nil
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 
 const mockListRepositories = vi.fn();
 const mockSetRepositories = vi.fn();
@@ -11,6 +11,7 @@ type MockState = {
     itemsByWorkspaceId: Record<string, Repos>;
     loadingByWorkspaceId: Record<string, boolean>;
     loadedByWorkspaceId: Record<string, boolean>;
+    revisionByWorkspaceId: Record<string, number>;
   };
   setRepositories: typeof mockSetRepositories;
   setRepositoriesLoading: typeof mockSetRepositoriesLoading;
@@ -37,6 +38,7 @@ function setup(loaded: boolean) {
       itemsByWorkspaceId: {},
       loadingByWorkspaceId: {},
       loadedByWorkspaceId: { "ws-1": loaded },
+      revisionByWorkspaceId: {},
     },
     setRepositories: mockSetRepositories,
     setRepositoriesLoading: mockSetRepositoriesLoading,
@@ -148,6 +150,45 @@ describe("useRepositories", () => {
 describe("useRepositories request ownership", () => {
   beforeEach(() => {
     mockListRepositories.mockResolvedValue({ repositories: [{ id: "r1", name: "Repo One" }] });
+  });
+
+  it("discards a list captured before a repository save and obtains the current list", async () => {
+    setup(false);
+    let resolveOld!: (response: { repositories: Repos }) => void;
+    const oldList = new Promise<{ repositories: Repos }>((resolve) => {
+      resolveOld = resolve;
+    });
+    const updated = [{ id: "created", name: "Saved repository" }];
+    mockListRepositories.mockReturnValueOnce(oldList).mockResolvedValueOnce({
+      repositories: updated,
+    });
+
+    renderHook(() => useRepositories("ws-1"));
+    await waitFor(() => expect(mockListRepositories).toHaveBeenCalledTimes(1));
+    mockState.repositories.revisionByWorkspaceId["ws-1"] = 1;
+    resolveOld({ repositories: [] });
+
+    await waitFor(() => expect(mockSetRepositories).toHaveBeenCalled());
+    expect(mockSetRepositories.mock.calls).toEqual([["ws-1", updated]]);
+    expect(mockListRepositories).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaves accepted repository updates intact when the retry is also superseded", async () => {
+    setup(true);
+    let revision = 0;
+    const superseded = () => {
+      revision += 1;
+      mockState.repositories.revisionByWorkspaceId["ws-1"] = revision;
+      return Promise.resolve({ repositories: [] });
+    };
+    mockListRepositories.mockImplementationOnce(superseded).mockImplementationOnce(superseded);
+
+    const { result } = renderHook(() => useRepositories("ws-1"));
+    await act(() => result.current.refresh());
+
+    expect(mockListRepositories).toHaveBeenCalledTimes(2);
+    expect(mockSetRepositories).not.toHaveBeenCalled();
+    expect(mockSetRepositoriesLoading).toHaveBeenLastCalledWith("ws-1", false);
   });
 
   it("clears loading when a force refresh is cancelled", async () => {

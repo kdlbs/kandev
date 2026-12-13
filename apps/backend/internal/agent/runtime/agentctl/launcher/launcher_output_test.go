@@ -1,6 +1,7 @@
 package launcher
 
 import (
+	"context"
 	"errors"
 	"io"
 	"os"
@@ -261,8 +262,8 @@ func TestPipeOutputEOFAndClosure(t *testing.T) {
 		require.NoError(t, err)
 		readerDone := make(chan struct{})
 		t.Cleanup(func() {
-			_ = reader.Close()
 			_ = writer.Close()
+			_ = reader.Close()
 			waitForPipeOutputTests(t, readerDone)
 		})
 		go func() {
@@ -270,6 +271,9 @@ func TestPipeOutputEOFAndClosure(t *testing.T) {
 			close(readerDone)
 		}()
 
+		// The supervised child releases its writer before launcher cleanup.
+		// Windows synchronous pipes cannot close a reader blocked on a live writer.
+		require.NoError(t, writer.Close())
 		require.NoError(t, reader.Close())
 		waitForPipeOutputTests(t, readerDone)
 		require.Empty(t, observed.All())
@@ -284,7 +288,9 @@ func TestPipeOutputOversizedRecordDoesNotBlockChild(t *testing.T) {
 			require.NoError(t, err)
 			launcher := &Launcher{logger: parentLog}
 
-			cmd := exec.Command(os.Args[0], "-test.run=^TestPipeOutputSubprocessHelper$")
+			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+			t.Cleanup(cancel)
+			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestPipeOutputSubprocessHelper$")
 			cmd.Env = append(os.Environ(), "KANDEV_PIPE_OUTPUT_HELPER=1", "KANDEV_PIPE_OUTPUT_STREAM="+stream)
 			stdin, err := cmd.StdinPipe()
 			require.NoError(t, err)
@@ -334,7 +340,14 @@ func TestPipeOutputOversizedRecordDoesNotBlockChild(t *testing.T) {
 			_, err = stdin.Write([]byte{1})
 			require.NoError(t, err)
 			require.NoError(t, stdin.Close())
-			waitForPipeOutputTests(t, stdoutDone, stderrDone)
+			// The child keeps both pipes open through coverage and race reporting.
+			for _, done := range []<-chan struct{}{stdoutDone, stderrDone} {
+				select {
+				case <-done:
+				case <-ctx.Done():
+					t.Fatalf("drain child output: %v", ctx.Err())
+				}
+			}
 			waitErr := cmd.Wait()
 			waited = true
 			require.NoError(t, waitErr)

@@ -18,7 +18,7 @@ test("keeps a rename dialog and its draft open while crossing the phone breakpoi
     .filter({ hasText: task.title });
   await expect(row).toBeVisible();
   await row.getByRole("button", { name: "Task actions" }).tap();
-  await testPage.getByRole("menuitem", { name: "Rename", exact: true }).tap();
+  await testPage.getByRole("button", { name: "Rename", exact: true }).tap();
 
   const dialog = testPage.getByRole("dialog", { name: "Rename task" });
   const input = dialog.getByRole("textbox");

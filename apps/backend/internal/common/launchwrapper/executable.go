@@ -16,12 +16,21 @@ func resolveExecutable(name string, ctx Context) (string, error) {
 	if strings.ContainsAny(name, `/\`) {
 		return executableFile(filepath.Join(ctx.WorkDir, name), ctx.Env)
 	}
-	for _, dir := range filepath.SplitList(envValue(ctx.Env, "PATH")) {
+	return FindExecutable(name, ctx.Env)
+}
+
+// FindExecutable searches absolute PATH entries from the supplied child environment.
+// On Windows, it uses PATHEXT from the same environment.
+func FindExecutable(name string, env []string) (string, error) {
+	if name == "" || filepath.Base(name) != name {
+		return "", ErrUnavailable
+	}
+	for _, dir := range filepath.SplitList(envValue(env, "PATH")) {
 		// Names never search the current directory implicitly, including relative PATH entries.
 		if !filepath.IsAbs(dir) {
 			continue
 		}
-		if path, err := executableFile(filepath.Join(dir, name), ctx.Env); err == nil {
+		if path, err := executableFile(filepath.Join(dir, name), env); err == nil {
 			return path, nil
 		}
 	}

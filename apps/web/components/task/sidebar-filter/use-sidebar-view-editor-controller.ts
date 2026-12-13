@@ -82,6 +82,8 @@ export function useSidebarViewEditorController({
   const headerProps: HeaderProps = {
     activeView,
     hasDraft,
+    draftOwner: hasDraft ? storedDraft : null,
+    savePending: viewsState.syncPending,
     canDelete: views.length > 1,
     onSaveOverwrite: saveOverwrite,
     onSaveAs: saveAs,

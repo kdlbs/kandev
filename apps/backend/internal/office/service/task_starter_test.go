@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/events"
@@ -142,9 +143,6 @@ func TestSchedulerTick_ResolvedRecoveryRunReentersAdmissionWithSameIdentity(t *t
 		t.Fatalf("park run for recovery: %v", err)
 	}
 
-	// This is the durable effect of the operator's explicit continue action.
-	// The scheduler, rather than the recovery handler, owns the next launch.
-	mock.resolveRecoveryBlock("office-recovery-block", "continue_from_history")
 	blockedPolicy := &models.PreLaunchPolicyResult{
 		PolicyID:      "policy-recovery-limit",
 		LimitExceeded: true,
@@ -156,6 +154,26 @@ func TestSchedulerTick_ResolvedRecoveryRunReentersAdmissionWithSameIdentity(t *t
 		},
 	})
 
+	mock.resolveRecoveryBlock("office-recovery-block", taskmodels.RecoveryBlockActionTaskArchived)
+	service.RunSchedulerTick(svc, ctx)
+
+	parked, err := svc.GetRun(ctx, runID)
+	if err != nil {
+		t.Fatalf("load run after archive-only closure: %v", err)
+	}
+	if parked.Status != service.RunStatusQueued ||
+		parked.RoutingBlockedStatus == nil ||
+		*parked.RoutingBlockedStatus != "session_recovery_required" ||
+		parked.SessionRecoveryBlockID == nil || *parked.SessionRecoveryBlockID != "office-recovery-block" {
+		t.Fatalf("archive-only closure released the recovery park: %+v", parked)
+	}
+	if mock.callCount() != 0 {
+		t.Fatalf("scheduler launched before explicit recovery: %d calls", mock.callCount())
+	}
+
+	// This is the durable effect of the operator's explicit continue action.
+	// The scheduler, rather than the recovery handler, owns the next launch.
+	mock.resolveRecoveryBlock("office-recovery-block", "continue_from_history")
 	service.RunSchedulerTick(svc, ctx)
 
 	got, err := svc.GetRun(ctx, runID)
@@ -425,6 +443,7 @@ func TestSchedulerTick_AgentStoppedFinishesRun(t *testing.T) {
 
 func TestSchedulerTick_RecoversStaleClaimedRun(t *testing.T) {
 	svc := newTestService(t, service.ServiceOptions{})
+	svc.SetRunClaimSessionProbe(&runClaimSessionProbeStub{})
 	ctx := context.Background()
 
 	agent := &models.AgentInstance{
@@ -444,9 +463,9 @@ func TestSchedulerTick_RecoversStaleClaimedRun(t *testing.T) {
 			context_snapshot, retry_count, requested_at, claimed_at
 		) VALUES (
 			'run-stale-1', ?, 'task_assigned', '{"task_id":"task-stale-1"}',
-			'claimed', 1, '{}', 0, datetime('now', '-35 minutes'), datetime('now', '-35 minutes')
+			'claimed', 1, '{}', 0, ?, ?
 		)
-	`, agent.ID)
+	`, agent.ID, time.Now().UTC().Add(-35*time.Minute), time.Now().UTC().Add(-35*time.Minute))
 
 	service.RunSchedulerTick(svc, ctx)
 

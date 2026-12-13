@@ -7,13 +7,13 @@ import (
 	"fmt"
 	"path/filepath"
 	"sync/atomic"
+	"testing"
+	"time"
 
 	"github.com/jmoiron/sqlx"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
-	"github.com/kandev/kandev/internal/task/models"
-	"testing"
-
 	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
+	"github.com/kandev/kandev/internal/task/models"
 )
 
 func TestSendNowOrdinaryClaimRestoresAfterProcessRestart(t *testing.T) {
@@ -248,7 +248,7 @@ func TestUnknownSendNowOutcomeParksWithRecoveryBlock(t *testing.T) {
 	}
 }
 
-func TestSessionRecoveryResolutionRestoresPendingSendNowClaim(t *testing.T) {
+func TestSessionRecoveryKeepsUnsupportedSendNowClaimParked(t *testing.T) {
 	ctx := context.Background()
 	repo := setupTestRepo(t)
 	seedSession(t, repo, "task-send-now-recovery", "session-send-now-recovery", "step-1")
@@ -266,12 +266,24 @@ func TestSessionRecoveryResolutionRestoresPendingSendNowClaim(t *testing.T) {
 		incarnationID = session.ID
 	}
 	if err := repo.UpsertSessionRecoveryBlock(ctx, &models.SessionRecoveryBlock{
-		ID:                 "block-send-now-recovery",
+		ID:                 "block-send-now-recovery-supported",
+		SessionID:          session.ID,
+		IncarnationID:      incarnationID,
+		ExpectedGeneration: 0,
+		Reason:             unknownPromptOutcome,
+		State:              models.RecoveryBlockOpen,
+		CreatedAt:          time.Unix(1, 0).UTC(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.UpsertSessionRecoveryBlock(ctx, &models.SessionRecoveryBlock{
+		ID:                 "block-send-now-recovery-unsupported",
 		SessionID:          session.ID,
 		IncarnationID:      incarnationID,
 		ExpectedGeneration: 0,
 		Reason:             "unknown_send_now_outcome",
 		State:              models.RecoveryBlockOpen,
+		CreatedAt:          time.Unix(2, 0).UTC(),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -290,15 +302,29 @@ func TestSessionRecoveryResolutionRestoresPendingSendNowClaim(t *testing.T) {
 		t.Fatal(err)
 	}
 	status := svc.messageQueue.GetStatus(ctx, session.ID)
-	if len(status.Entries) != 1 || status.Entries[0].ID != source.ID {
-		t.Fatalf("queue after session recovery = %#v, want source %s", status.Entries, source.ID)
+	if len(status.Entries) != 0 {
+		t.Fatalf("queue after unsupported history continuation = %#v, want claim to remain parked", status.Entries)
 	}
 	claims, err := svc.messageQueue.ListPendingSendNowClaims(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(claims) != 0 {
-		t.Fatalf("pending Send Now claim was not settled after recovery: %#v", claims)
+	if len(claims) != 1 {
+		t.Fatalf("pending Send Now claims after unsupported history continuation = %#v, want one parked claim for %s", claims, source.ID)
+	}
+	block, err := repo.GetSessionRecoveryBlock(ctx, "block-send-now-recovery-unsupported")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if block.State != models.RecoveryBlockOpen {
+		t.Fatalf("unsupported recovery block state = %q, want open", block.State)
+	}
+	supportedBlock, err := repo.GetSessionRecoveryBlock(ctx, "block-send-now-recovery-supported")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if supportedBlock.State != models.RecoveryBlockResolved {
+		t.Fatalf("supported recovery block state = %q, want resolved", supportedBlock.State)
 	}
 }
 
@@ -369,7 +395,7 @@ func TestAcceptedSendNowMarkerFailureDoesNotRestoreDeliveredPrompt(t *testing.T)
 	}
 	agentMgr := &mockAgentManager{isAgentRunning: true, repoForExecutionLookup: taskRepo}
 	svc := createTestServiceWithAgent(taskRepo, newMockStepGetter(), newMockTaskRepo(), agentMgr)
-	svc.executor = executor.NewExecutor(agentMgr, taskRepo, testLogger(), executor.ExecutorConfig{})
+	svc.executor = withTestCapabilities(executor.NewExecutor(agentMgr, taskRepo, testLogger(), executor.ExecutorConfig{}))
 	svc.messageQueue = queue
 
 	source, err := queue.QueueMessage(

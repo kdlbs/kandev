@@ -2,7 +2,7 @@ import { type Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
-import { waitForSessionState } from "../../helpers/session";
+import { waitForLatestSessionDone, waitForSessionState } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
 import {
   cleanupDelayedResumeFixture,
@@ -57,6 +57,14 @@ async function seedTaskWithSession(
 
   if (!task.session_id) throw new Error("createTaskWithAgent did not return a session_id");
 
+  await waitForLatestSessionDone(
+    apiClient,
+    task.id,
+    1,
+    `wait for ${title} initial turn to finish`,
+    60_000,
+  );
+
   await testPage.goto(`/t/${task.id}`);
 
   const session = new SessionPage(testPage);
@@ -87,16 +95,10 @@ async function seedStaleContextWindow(testPage: Page): Promise<void> {
 }
 
 // Worst-case wait for the manual-recovery banner after `/crash`. The mock
-// agent's crash is a real subprocess exit whose ACP-level error carries the
-// same "peer disconnected before response" text the routingerr classifier
-// now treats as a retryable transport-lost signature (see
-// docs/decisions/2026-08-08-provider-neutral-agent-error-recovery.md) — every
-// genuine production occurrence of that text also means the local subprocess
-// died, so the classifier deliberately does not special-case a crash out of
-// the retry ladder. `/crash` always re-crashes on relaunch, so recovery
-// exhausts the full Kanban backoff (5+10+20+40+60s = 135s) before the manual
-// recovery banner replaces the retry-countdown card. Give it headroom above
-// that worst case rather than the default 30s.
+// agent's crash is a real subprocess exit, which surfaces as a local
+// peer-disconnect error rather than a remote error response. It therefore
+// takes the terminal recovery path immediately instead of the retained-turn
+// or transient-retry paths. Keep a generous timeout for slow CI shards.
 const CRASH_RECOVERY_TIMEOUT = 170_000;
 
 test.describe("Session recovery", () => {
@@ -125,6 +127,12 @@ test.describe("Session recovery", () => {
         // the delayed mock agent. This is the browser path that used to leave a
         // resume continuation alive after cancellation.
         await expect(fixture.session.cancelAgentButton()).toBeVisible({ timeout: 15_000 });
+        await expect(
+          fixture.session.activeChat().getByText(/delaying resume for session .* by 15s/),
+        ).toBeVisible({ timeout: 15_000 });
+        // The running subprocess already captured its delayed-load environment.
+        // Remove the delay before cancellation so the retry uses the normal path.
+        await apiClient.updateAgentProfile(fixture.delayedProfileId, { env_vars: [] });
         await fixture.session.cancelAgentButton().click();
         await waitForSessionState(apiClient, {
           taskId: fixture.task.id,
@@ -143,8 +151,6 @@ test.describe("Session recovery", () => {
           fixture.identity.sessionId,
           90_000,
         );
-        // Delay only the cancelled process; the new process uses the normal resume path.
-        await apiClient.updateAgentProfile(fixture.delayedProfileId, { env_vars: [] });
         await fixture.session.composerReady();
         await fixture.session.sendMessage("/e2e:simple-message");
         await fixture.session.expectChatResponseVisible("simple mock response", 1, {
@@ -338,8 +344,8 @@ test.describe("Session recovery", () => {
     const contextIndicators = testPage.getByRole("button", { name: /^Context window:/ });
     await expect(contextRing).toBeVisible();
 
-    // Click reset context button — confirmation dialog should appear
-    await session.resetContextButton().click();
+    const resetContext = await session.showResetContextButton();
+    await resetContext.click();
     await expect(session.resetContextConfirm()).toBeVisible();
 
     // Confirm the reset
@@ -350,7 +356,7 @@ test.describe("Session recovery", () => {
 
     // Agent should restart and become idle again
     await expect(session.idleInput()).toBeVisible({ timeout: 30_000 });
-    await expect(session.resetContextButton()).toBeVisible();
+    await session.showResetContextButton();
     await expect(contextIndicators).toHaveCount(0, { timeout: 30_000 });
 
     // The ring should return only after the agent reports fresh usage.

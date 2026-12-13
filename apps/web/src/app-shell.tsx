@@ -13,6 +13,7 @@ import { LogBufferBridge } from "@/components/log-buffer-bridge";
 import { PluginModalHost } from "@/components/plugins/plugin-modal-host";
 import { QuickChatProvider } from "@/components/quick-chat/quick-chat-provider";
 import { RecentTaskSwitcher } from "@/components/task/recent-task-switcher";
+import { TaskWorkspaceMoveHost } from "@/components/task/task-workspace-move-host";
 import { SessionFailureToastBridge } from "@/components/session-failure-toast-bridge";
 import { TaskDeletedToastBridge } from "@/components/task-deleted-toast-bridge";
 import { UpdateAvailableToastBridge } from "@/components/update-available-toast-bridge";
@@ -26,6 +27,7 @@ import { WorkspaceScopeProvider } from "@/components/workspace-scope-provider";
 import { IntegratedControlProvider } from "@/components/integrated-control/integrated-control-provider";
 import { WebSocketConnector } from "@/components/ws-connector";
 import { NeedsYouInboxBridge } from "@/components/needs-you-inbox/needs-you-inbox-bridge";
+import { WorkspaceRunningCountsBridge } from "@/components/workspace-running-counts-bridge";
 import { useWindowControlsOverlay } from "@/hooks/use-window-controls-overlay";
 import { useTaskColorMigration } from "@/hooks/use-task-color-migration";
 import { CommandRegistryProvider } from "@/lib/commands/command-registry";
@@ -86,9 +88,11 @@ export function AppShell({ children }: AppShellProps) {
                 <DesktopCommandHost />
                 <WebSocketConnector />
                 <NeedsYouInboxBridge />
+                <WorkspaceRunningCountsBridge />
                 <GlobalCommands />
                 <CommandPanel />
                 <RecentTaskSwitcher />
+                <TaskWorkspaceMoveHost />
                 <ConfigChatProvider>
                   <QuickChatProvider>
                     {/* The one scope for the whole app: everything below follows

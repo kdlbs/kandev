@@ -135,7 +135,7 @@ func newCommentSecurityFixture(t *testing.T) *commentSecurityFixture {
 	}
 	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS workflows (
 		id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL DEFAULT '',
-		workflow_template_id TEXT DEFAULT '', name TEXT NOT NULL,
+		workflow_template_id TEXT DEFAULT '', is_system INTEGER NOT NULL DEFAULT 0, name TEXT NOT NULL,
 		description TEXT DEFAULT '', created_at TIMESTAMP NOT NULL, updated_at TIMESTAMP NOT NULL
 	)`)
 	if err != nil {
@@ -266,5 +266,17 @@ func TestCreateComment_RejectsAgentAuthorTypeWithoutJWT(t *testing.T) {
 
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403; body=%s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestOfficeAgentChatDashboardCommentForbidden(t *testing.T) {
+	f := newCommentSecurityFixture(t)
+	if _, err := f.repo.ExecRaw(t.Context(), `INSERT INTO office_agent_chats (workspace_id, agent_profile_id, task_id) VALUES ('ws','agent','chat')`); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	f.router.ServeHTTP(rec, postCommentReq("chat", "", `{"body":"hello"}`))
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403: %s", rec.Code, rec.Body.String())
 	}
 }

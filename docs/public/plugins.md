@@ -115,6 +115,11 @@ You can install from a URL (kandev downloads the tarball) or by uploading a
 plugin has nothing to reveal, unlike a webhook-secret/API-key registration
 flow.
 
+For URL installs, Kandev waits for the package download and install result
+before replying. The package download has a 60-second limit. The server's
+configured write timeout applies to the final response after the install
+pipeline completes.
+
 ![The Install plugin dialog with From URL and Upload file tabs and a drag-and-drop area for a .tar.gz package.](../screenshots/plugin-install-dialog.png)
 
 The same operations are available over HTTP:
@@ -238,18 +243,43 @@ and `PATCH /api/plugins/{id}`). Fields marked `secret: true` or
 cleartext to the operator UI. Reads show a masked placeholder, and
 resubmitting the form unchanged leaves the stored secret alone. The plugin
 process itself receives the real values via the `GetConfig` Host RPC.
+Expand **Advanced** when the plugin groups optional installation fields there.
 Saving config **restarts the running plugin** so it re-reads its config.
 `<id>.config.yml` on disk is written with mode `0600` and may hold vault
 references rather than cleartext for secret fields.
 
 ![A plugin's settings page: a schema-driven form with a masked API-token field, a toggle, and a text field, above a Manifest card showing the plugin's id, version, signing status, and capabilities.](../screenshots/plugin-settings-page.png)
 
-A plugin can also render its own UI inline on this page, at the top, above the
-settings form, via the `plugin-settings` slot, for example a live
-integration-health card ("CLI installed ✅ v0.45.2", "API token ✅
-authenticated"). This is owner-scoped, so a plugin's card only ever appears on
-its own settings page. See [supported named
+A plugin can also render its own UI inline on this page. Personal preferences
+use the member-visible `plugin-personal-settings` slot, which appears before
+shortcuts and installation settings; administrator controls and package health
+use the legacy `plugin-settings` slot above the form. Both are owner-scoped, so
+a plugin's card only ever appears on its own settings page. See [supported named
 slots](plugins-authoring.md#supported-named-slots) in the authoring guide.
+
+For an active plugin that provides workspace integration settings, choose
+**Open workspace connection** to open its form in your current workspace.
+
+### Repository transport
+
+Plugin repository clone URLs require HTTPS by default. Kandev rejects plain
+HTTP unless an administrator enables **Allow insecure HTTP clone URLs** for the
+plugin at **Settings > Plugins > `<plugin>`**. The switch is
+administrator-only, defaults off, and appears only for installed plugins that
+declare `repository_providers`.
+
+When enabled, Kandev accepts `http://` repository hosts and clone URLs from
+that plugin only when both are credential-free, contain no query or fragment,
+and share the same exact `scheme://host[:port]` origin. HTTPS stays required
+for other plugins and for built-in providers.
+
+Disabling the switch fails closed immediately. Kandev revokes the plugin's
+active HTTP Git credential leases, and later HTTP clones, refreshes, and
+credential requests are rejected. Repositories already using HTTPS are
+unaffected, and saved repository metadata is not deleted.
+
+**Security warning:** Git credentials and access tokens travel in cleartext
+over HTTP. Use a TLS reverse proxy for production.
 
 <details>
 <summary>Package signing, storage, and security details</summary>
@@ -348,3 +378,31 @@ disk on its first restart after upgrading to this version.
 
 Related: [Authoring a plugin](plugins-authoring.md), [Plugin manifest
 reference](plugins-manifest.md), and [Extending Kandev](extending-kandev.md).
+
+## Preview files with a plugin
+
+A compatible viewer automatically loads a workspace file when you open it in
+the file panel. If several viewers match, select one with
+**Open with**. Text files keep their editor, and switching to a viewer preserves
+unsaved text. **Open as text** retains the existing 10 MiB text limit.
+
+Plugin settings include **External file previews** for the current user and
+workspace. **Ask** is the default. **Preview once** permits one selected file
+revision. **Allow** permits authorized external regular files without a prompt;
+**Deny** blocks them. Repository symlinks that resolve outside the selected root
+also use this policy. Remote paths refer to the selected executor, not the
+Kandev server. Updating or replacing a plugin resets the setting to Ask.
+
+Download and Open as text remain explicit host actions. They use the existing
+file reader and its 10 MiB limit, independently of plugin preview permission.
+
+The host preview limit is 64 MiB. The STL viewer also limits geometry to one
+million triangles. Close or switch files to release preview resources. STL has
+no unit information: dimensions and grid spacing use model units. Native plugins remain trusted code; the preview setting
+does not isolate a plugin from the host.
+
+The file-viewer API and standalone STL package are currently development work.
+Use a host release that includes the contract before installing a published viewer.
+
+File viewers also render rich-output `FilePreview` cards in chat through the
+same registration and permission checks. See the [authoring guide](plugins-authoring.md#reuse-viewers-in-rich-file-previews) for the agent payload and lifecycle.

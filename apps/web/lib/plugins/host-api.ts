@@ -152,6 +152,7 @@ import type { AppState } from "@/lib/state/store";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { reviewItemId } from "@/components/task/review-selection";
 import { useDockviewStore } from "@/lib/state/dockview-store";
+import { PluginSettingsRowAdapter } from "./host-settings-row";
 import { pluginModalManager } from "./modal-manager";
 import { pluginRegistry } from "./registry";
 import { readResolvedTheme, subscribeToThemeChanges } from "./theme";
@@ -171,7 +172,7 @@ import type {
   PluginTaskReviewOptions,
   PluginTranslationOptions,
 } from "./types";
-import type { PluginUIApi, SettingsSaveContributor } from "@kandev/plugin-sdk";
+import type { PluginUIApi, SettingsSaveContributor } from "@kdlbs/plugin-sdk";
 import {
   PluginStorageConflictError,
   type PluginStorageApi,
@@ -385,6 +386,7 @@ const PLUGIN_UI: PluginUIApi & Record<string, unknown> = {
   IntegrationAuthStatusBanner,
   IntegrationEnabledControl: DraftedIntegrationEnabledControl,
   SettingsSection,
+  SettingsRow: PluginSettingsRowAdapter,
   SettingsCard,
   WorkspaceScopedSection,
   WorkspaceAgentChat: () => null,
@@ -690,12 +692,19 @@ function invokePluginAction<TResponse>(
   input?: PluginActionInput,
   options?: PluginActionOptions,
 ): Promise<TResponse> {
+  const fields = input ?? {};
   const payload = {
-    ...(input?.workspaceId ? { workspaceId: input.workspaceId } : {}),
-    ...(input?.taskId ? { taskId: input.taskId } : {}),
-    ...(input?.sessionId ? { sessionId: input.sessionId } : {}),
-    ...(input?.repositoryId ? { repositoryId: input.repositoryId } : {}),
-    ...(input && "body" in input ? { body: input.body } : {}),
+    ...(fields.notificationProviderId
+      ? { notificationProviderId: fields.notificationProviderId }
+      : {}),
+    ...(fields.notificationFormatter
+      ? { notificationFormatter: fields.notificationFormatter }
+      : {}),
+    ...(fields.workspaceId ? { workspaceId: fields.workspaceId } : {}),
+    ...(fields.taskId ? { taskId: fields.taskId } : {}),
+    ...(fields.sessionId ? { sessionId: fields.sessionId } : {}),
+    ...(fields.repositoryId ? { repositoryId: fields.repositoryId } : {}),
+    ...("body" in fields ? { body: fields.body } : {}),
   };
   return fetchJson<TResponse>(
     `/api/plugins/${encodeURIComponent(pluginId)}/actions/${encodeURIComponent(key)}`,

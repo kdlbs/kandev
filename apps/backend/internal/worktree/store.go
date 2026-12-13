@@ -278,6 +278,9 @@ func (s *SQLiteStore) CreateWorktree(ctx context.Context, wt *Worktree) error {
 	if err := recoveryclaim.EnsureAvailableTx(ctx, s.db, tx, envID); err != nil {
 		return err
 	}
+	if err := s.checkWorktreePreparationAdmission(ctx, tx, wt); err != nil {
+		return err
+	}
 
 	if err := checkCreateIdentity(ctx, tx, wt); err != nil {
 		return err
@@ -324,6 +327,22 @@ func (s *SQLiteStore) CreateWorktree(ctx context.Context, wt *Worktree) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+func (s *SQLiteStore) checkWorktreePreparationAdmission(ctx context.Context, tx *sqlx.Tx, wt *Worktree) error {
+	var permitted bool
+	err := tx.QueryRowContext(ctx, s.db.Rebind(`
+		SELECT retired_at IS NULL AND (worktree_preparation_root IS NULL
+		  OR (status = 'creating' AND COALESCE(materialization_session_id, '') = ?))
+		FROM task_environments WHERE id = ?
+	`), wt.SessionID, wt.TaskEnvironmentID).Scan(&permitted)
+	if err != nil {
+		return err
+	}
+	if !permitted {
+		return fmt.Errorf("%w: %w", models.ErrWorkspaceReuseUnsafe, errWorktreePreparationRetained)
+	}
+	return nil
 }
 
 // CompareAndSwapWorktree atomically retargets the exact environment/repository
@@ -591,7 +610,9 @@ func (s *SQLiteStore) GetWorktreesByTaskID(ctx context.Context, taskID string) (
 		SELECT `+worktreeSelectCols+`
 		FROM task_environment_repos ter
 		INNER JOIN task_environments te ON ter.task_environment_id = te.id
-		LEFT JOIN task_sessions s ON s.task_environment_id = ter.task_environment_id
+		LEFT JOIN task_sessions s
+		  ON s.task_environment_id = ter.task_environment_id
+		 AND s.task_id = te.task_id
 		LEFT JOIN repositories r ON ter.repository_id = r.id
 		WHERE te.task_id = ?
 		  AND ter.deleted_at IS NULL
@@ -775,8 +796,10 @@ func (s *SQLiteStore) ListActiveWorktreePaths(ctx context.Context) ([]string, er
 // OTHER tasks for the environment that owns the worktree. The worktree is
 // task-owned: sessions of the owning task (which share the environment) never
 // count against cleanup, while a borrower task's session protects the
-// workspace until ownership transfers. A terminal session still protects its
-// task workspace until that task's own cleanup releases the association.
+// workspace until ownership transfers or the borrower can no longer use it.
+// A borrower stops holding the workspace only once its task is archived, its
+// session reached a terminal state, and no runtime row remains; every other
+// borrower session still counts, including one whose task row cannot be joined.
 func (s *SQLiteStore) CountActiveWorktreeReferences(
 	ctx context.Context,
 	worktreeID string,
@@ -789,14 +812,26 @@ func (s *SQLiteStore) CountActiveWorktreeReferences(
 			ON ter.task_environment_id = s.task_environment_id
 		INNER JOIN task_environments te
 			ON te.id = ter.task_environment_id
+		LEFT JOIN tasks bt
+			ON bt.id = s.task_id
 		WHERE ter.worktree_id = ?
 		  AND ter.status <> ?
 		  AND ter.deleted_at IS NULL
 		  AND te.task_id != s.task_id
+		  AND NOT (
+			bt.archived_at IS NOT NULL
+			AND s.state IN (?, ?, ?)
+			AND NOT EXISTS (
+				SELECT 1 FROM executors_running er WHERE er.session_id = s.id
+			)
+		  )
 	`
 	args := []interface{}{
 		worktreeID,
 		StatusDeleted,
+		string(models.TaskSessionStateCompleted),
+		string(models.TaskSessionStateFailed),
+		string(models.TaskSessionStateCancelled),
 	}
 	if len(excludeSessionIDs) > 0 {
 		query += ` AND s.id NOT IN (?)`

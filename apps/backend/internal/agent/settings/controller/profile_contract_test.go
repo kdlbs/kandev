@@ -13,17 +13,18 @@ func TestProfileContractConversionsPreserveExplicitValues(t *testing.T) {
 	cursorMCPAuthEnabled := false
 	flags := []dto.CLIFlagDTO{}
 	request := dto.ProfileUpdateRequest{
-		ID:                   "profile-1",
-		Model:                &model,
-		AutoApprove:          &autoApprove,
-		CursorMCPAuthEnabled: &cursorMCPAuthEnabled,
-		CLIFlags:             &flags,
-		Force:                true,
+		ID:                            "profile-1",
+		Model:                         &model,
+		AutoApprove:                   &autoApprove,
+		CursorMCPAuthEnabled:          &cursorMCPAuthEnabled,
+		CLIFlags:                      &flags,
+		Force:                         true,
+		RemovedWorkspaceSecretSlotIDs: []string{"removed-slot"},
 	}
 	converted := UpdateProfileRequestFromDTO(request)
 	if converted.ID != request.ID || converted.Model == nil || *converted.Model != "" ||
 		converted.AutoApprove == nil || *converted.AutoApprove || converted.CursorMCPAuthEnabled == nil || *converted.CursorMCPAuthEnabled || converted.CLIFlags == nil ||
-		len(*converted.CLIFlags) != 0 || !converted.Force {
+		len(*converted.CLIFlags) != 0 || !converted.Force || len(converted.RemovedWorkspaceSecretSlotIDs) != 1 || converted.RemovedWorkspaceSecretSlotIDs[0] != "removed-slot" {
 		t.Fatalf("converted update = %#v, explicit values were not preserved", converted)
 	}
 }
@@ -56,6 +57,29 @@ func TestProfileMCPSelectionConversionsPreserveExplicitValues(t *testing.T) {
 	omittedPatch := UpdateProfileRequestFromDTO(dto.ProfileUpdateRequest{ID: "profile-1"})
 	if omittedPatch.MCPSelectionMode != nil || omittedPatch.MCPSelectedServers != nil {
 		t.Fatalf("omitted patch fields = %#v / %#v, want nil pointers", omittedPatch.MCPSelectionMode, omittedPatch.MCPSelectedServers)
+	}
+}
+
+func TestCopilotPluginSelectionContractConversion(t *testing.T) {
+	var create dto.ProfileCreateRequest
+	if err := json.Unmarshal([]byte(`{"agent_id":"agent-1","name":"Profile","copilot_selected_plugins":["installed:m/p"]}`), &create); err != nil {
+		t.Fatal(err)
+	}
+	convertedCreate := CreateProfileRequestFromDTO(create)
+	if convertedCreate.CopilotSelectedPlugins == nil || len(*convertedCreate.CopilotSelectedPlugins) != 1 {
+		t.Fatalf("create conversion = %#v", convertedCreate.CopilotSelectedPlugins)
+	}
+	var patch dto.ProfileUpdateRequest
+	if err := json.Unmarshal([]byte(`{"id":"profile-1","copilot_selected_plugins":[]}`), &patch); err != nil {
+		t.Fatal(err)
+	}
+	convertedPatch := UpdateProfileRequestFromDTO(patch)
+	if convertedPatch.CopilotSelectedPlugins == nil || len(*convertedPatch.CopilotSelectedPlugins) != 0 {
+		t.Fatalf("explicit empty conversion = %#v", convertedPatch.CopilotSelectedPlugins)
+	}
+	omitted := UpdateProfileRequestFromDTO(dto.ProfileUpdateRequest{ID: "profile-1"})
+	if omitted.CopilotSelectedPlugins != nil {
+		t.Fatalf("omitted conversion = %#v, want nil", omitted.CopilotSelectedPlugins)
 	}
 }
 

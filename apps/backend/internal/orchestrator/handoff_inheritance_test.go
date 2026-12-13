@@ -7,7 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/task/models"
+	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
@@ -125,6 +127,7 @@ func TestPrepareSessionForStart_PropagatesInheritedEnvironment(t *testing.T) {
 
 func TestPrepareSessionForStart_InheritedWorkspaceMissingCompensatesSession(t *testing.T) {
 	repo := setupTestRepo(t)
+	seedExecutorRow(t, repo, "exec-1", models.ExecutorTypeLocal)
 	svc := createTestServiceWithScheduler(repo, newMockStepGetter(), newMockTaskRepo(), &mockAgentManager{repoForExecutionLookup: repo})
 	ctx := context.Background()
 	now := time.Now().UTC()
@@ -235,6 +238,9 @@ func TestInheritFromParentEnvironment_DanglingEnvironmentFailsClosed(t *testing.
 	if !errors.Is(err, models.ErrWorkspaceReuseUnsafe) {
 		t.Fatalf("inheritFromParentEnvironment error = %v, want workspace reuse unsafe", err)
 	}
+	if !errors.Is(err, models.ErrWorkspaceReusePermanent) {
+		t.Fatalf("inheritFromParentEnvironment error = %v, want permanent refusal", err)
+	}
 	if !strings.Contains(err.Error(), "parent") {
 		t.Fatalf("error %q does not name the archived parent", err.Error())
 	}
@@ -298,6 +304,9 @@ func TestInheritFromParentEnvironment_RetainedEnvironmentFromArchivedParentFails
 	err := svc.inheritFromParentEnvironment(ctx, &v1.Task{ID: "child", ParentID: "parent"}, "cs1")
 	if !errors.Is(err, models.ErrWorkspaceReuseUnsafe) {
 		t.Fatalf("inheritFromParentEnvironment error = %v, want workspace reuse unsafe", err)
+	}
+	if !errors.Is(err, models.ErrWorkspaceReusePermanent) {
+		t.Fatalf("inheritFromParentEnvironment error = %v, want permanent refusal", err)
 	}
 	if !strings.Contains(err.Error(), "parent") || !strings.Contains(err.Error(), "archived") {
 		t.Fatalf("error %q does not name the archived parent", err.Error())
@@ -413,7 +422,10 @@ func TestInheritFromSharedGroupEnvironment_BindsCanonicalEnvironment(t *testing.
 	_ = repo.CreateWorkspace(ctx, &models.Workspace{ID: "ws-shared", Name: "WS", CreatedAt: now, UpdatedAt: now})
 	_ = repo.CreateWorkflow(ctx, &models.Workflow{ID: "wf-shared", WorkspaceID: "ws-shared", Name: "WF", CreatedAt: now, UpdatedAt: now})
 	_ = repo.CreateTask(ctx, &models.Task{ID: "member", WorkspaceID: "ws-shared", WorkflowID: "wf-shared", Title: "member", State: v1.TaskStateInProgress, CreatedAt: now, UpdatedAt: now})
-	_ = repo.CreateTaskEnvironment(ctx, &models.TaskEnvironment{ID: "env-group", TaskID: "member", Status: models.TaskEnvironmentStatusReady})
+	_ = repo.CreateTaskEnvironment(ctx, &models.TaskEnvironment{
+		ID: "env-group", TaskID: "member", ExecutorType: string(models.ExecutorTypeLocalDocker),
+		Status: models.TaskEnvironmentStatusReady,
+	})
 	_ = repo.CreateTaskSession(ctx, &models.TaskSession{ID: "member-session", TaskID: "member", State: models.TaskSessionStateCreated, StartedAt: now, UpdatedAt: now})
 
 	if err := svc.inheritFromSharedGroup(ctx, &v1.Task{ID: "member"}, "member-session"); err != nil {
@@ -422,6 +434,82 @@ func TestInheritFromSharedGroupEnvironment_BindsCanonicalEnvironment(t *testing.
 	got, err := repo.GetTaskSession(ctx, "member-session")
 	if err != nil || got.TaskEnvironmentID != "env-group" {
 		t.Fatalf("shared environment binding = %+v, %v", got, err)
+	}
+}
+
+func TestInheritedWorkspacePreparationKeepsDetachedChildCanonical(t *testing.T) {
+	for _, mode := range []string{models.WorkspaceModeInheritParent, models.WorkspaceModeSharedGroup} {
+		t.Run(mode, func(t *testing.T) {
+			repo := setupTestRepo(t)
+			svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
+			svc.executor = withTestCapabilities(executor.NewExecutor(&mockAgentManager{}, repo, testLogger(), executor.ExecutorConfig{}))
+			ctx := context.Background()
+			now := time.Now().UTC()
+			if err := repo.CreateWorkspace(ctx, &models.Workspace{ID: "ws-detached", Name: "Workspace", CreatedAt: now, UpdatedAt: now}); err != nil {
+				t.Fatal(err)
+			}
+			if err := repo.CreateWorkflow(ctx, &models.Workflow{ID: "wf-detached", WorkspaceID: "ws-detached", Name: "Workflow", CreatedAt: now, UpdatedAt: now}); err != nil {
+				t.Fatal(err)
+			}
+			parent := &models.Task{ID: "parent-detached", WorkspaceID: "ws-detached", WorkflowID: "wf-detached", Title: "Parent", State: v1.TaskStateInProgress, CreatedAt: now, UpdatedAt: now}
+			child := &models.Task{ID: "child-detached", ParentID: parent.ID, WorkspaceID: "ws-detached", WorkflowID: "wf-detached", Title: "Child", State: v1.TaskStateInProgress, CreatedAt: now, UpdatedAt: now}
+			for _, task := range []*models.Task{parent, child} {
+				if err := repo.CreateTask(ctx, task); err != nil {
+					t.Fatalf("create task %s: %v", task.ID, err)
+				}
+			}
+			if err := repo.CreateTaskEnvironment(ctx, &models.TaskEnvironment{
+				ID: "env-parent-detached", TaskID: parent.ID, ExecutorType: string(models.ExecutorTypeLocal),
+				Status: models.TaskEnvironmentStatusReady, WorkspacePath: "/parent/workspace",
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if err := repo.CreateTaskEnvironment(ctx, &models.TaskEnvironment{
+				ID: "env-child-detached", TaskID: child.ID, ExecutorType: string(models.ExecutorTypeLocalDocker),
+				Status: models.TaskEnvironmentStatusReady, WorkspacePath: "/child/workspace",
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if mode == models.WorkspaceModeInheritParent {
+				if err := repo.ArchiveTask(ctx, parent.ID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := repo.CreateExecutor(ctx, &models.Executor{ID: "exec-child-detached", Type: models.ExecutorTypeLocalDocker, Status: models.ExecutorStatusActive}); err != nil {
+				t.Fatal(err)
+			}
+			session := &models.TaskSession{
+				ID: "session-child-detached", TaskID: child.ID, State: models.TaskSessionStateCreated,
+				TaskEnvironmentID: "env-parent-detached", WorkspacePath: "/parent/workspace", StartedAt: now, UpdatedAt: now,
+			}
+			if err := repo.CreateTaskSession(ctx, session); err != nil {
+				t.Fatal(err)
+			}
+			task := &v1.Task{
+				ID: child.ID, ParentID: parent.ID, WorkspaceID: child.WorkspaceID,
+				Metadata: map[string]interface{}{"workspace": map[string]interface{}{"mode": mode, "group_id": "missing-group"}},
+			}
+			if err := svc.admitInheritedEnvironment(ctx, task, "exec-child-detached", ""); err != nil {
+				t.Fatalf("admit existing child environment after inherited source became unavailable: %v", err)
+			}
+			var err error
+			switch mode {
+			case models.WorkspaceModeInheritParent:
+				err = svc.inheritFromParentEnvironment(ctx, task, session.ID)
+			case models.WorkspaceModeSharedGroup:
+				err = svc.inheritFromSharedGroup(ctx, task, session.ID)
+			}
+			if err != nil {
+				t.Fatalf("bind detached child canonical environment: %v", err)
+			}
+			bound, err := repo.GetTaskSession(ctx, session.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if bound.TaskEnvironmentID != "env-child-detached" || bound.WorkspacePath != "/child/workspace" {
+				t.Fatalf("later child session binding = env %q path %q, want child canonical environment", bound.TaskEnvironmentID, bound.WorkspacePath)
+			}
+		})
 	}
 }
 
@@ -460,5 +548,166 @@ func TestInheritFromSharedGroupEnvironment_RejectsArchivedOwner(t *testing.T) {
 	}
 	if got.TaskEnvironmentID != "" {
 		t.Fatalf("member session bound to archived owner environment %q", got.TaskEnvironmentID)
+	}
+}
+
+// seedPrimarylessParent builds a parent whose only session is an Office-run
+// session (is_primary=false by design) and an inherit_parent child with its
+// own primary session. No workspace group resolver is wired.
+func seedPrimarylessParent(t *testing.T, parentSessionEnv string) (*sqliterepo.Repository, *Service) {
+	t.Helper()
+	repo := setupTestRepo(t)
+	svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
+	ctx := context.Background()
+	now := time.Now().UTC()
+	_ = repo.CreateWorkspace(ctx, &models.Workspace{ID: "ws1", Name: "WS", CreatedAt: now, UpdatedAt: now})
+	_ = repo.CreateWorkflow(ctx, &models.Workflow{ID: "wf1", WorkspaceID: "ws1", Name: "WF", CreatedAt: now, UpdatedAt: now})
+	_ = repo.CreateTask(ctx, &models.Task{ID: "parent", WorkflowID: "wf1", Title: "P", State: v1.TaskStateInProgress, CreatedAt: now, UpdatedAt: now})
+	_ = repo.CreateTask(ctx, &models.Task{ID: "child", ParentID: "parent", WorkflowID: "wf1", Title: "C", State: v1.TaskStateInProgress, CreatedAt: now, UpdatedAt: now})
+	_ = repo.CreateTaskEnvironment(ctx, &models.TaskEnvironment{
+		ID: "env-parent", TaskID: "parent",
+		ExecutorType: string(models.ExecutorTypeLocalDocker), Status: models.TaskEnvironmentStatusReady,
+	})
+	_ = repo.CreateTaskSession(ctx, &models.TaskSession{
+		ID: "office-ps", TaskID: "parent", AgentProfileID: "office-agent", State: models.TaskSessionStateIdle,
+		IsPrimary: false, TaskEnvironmentID: parentSessionEnv, StartedAt: now, UpdatedAt: now,
+	})
+	_ = repo.CreateTaskSession(ctx, &models.TaskSession{
+		ID: "cs1", TaskID: "child", State: models.TaskSessionStateRunning,
+		IsPrimary: true, StartedAt: now, UpdatedAt: now,
+	})
+	return repo, svc
+}
+
+// An Office-launched parent session is never primary (Office sessions do not
+// use the primary mechanism), so a primary-only lookup reported a parent with
+// a ready environment as unresolvable and the child never launched.
+func TestInheritFromParentEnvironment_PrimarylessParentSessionEnvironment(t *testing.T) {
+	repo, svc := seedPrimarylessParent(t, "env-parent")
+	ctx := context.Background()
+
+	if err := svc.inheritFromParentEnvironment(ctx, &v1.Task{ID: "child", ParentID: "parent"}, "cs1"); err != nil {
+		t.Fatalf("inheritFromParentEnvironment error = %v, want the parent's environment", err)
+	}
+	got, _ := repo.GetTaskSession(ctx, "cs1")
+	if got.TaskEnvironmentID != "env-parent" {
+		t.Fatalf("child session environment = %q, want env-parent", got.TaskEnvironmentID)
+	}
+}
+
+// A parent whose sessions carry no environment pointer still owns its
+// task environment row; that row is the parent's workspace.
+func TestInheritFromParentEnvironment_PrimarylessParentOwnedEnvironment(t *testing.T) {
+	repo, svc := seedPrimarylessParent(t, "")
+	ctx := context.Background()
+
+	if err := svc.inheritFromParentEnvironment(ctx, &v1.Task{ID: "child", ParentID: "parent"}, "cs1"); err != nil {
+		t.Fatalf("inheritFromParentEnvironment error = %v, want the parent-owned environment", err)
+	}
+	got, _ := repo.GetTaskSession(ctx, "cs1")
+	if got.TaskEnvironmentID != "env-parent" {
+		t.Fatalf("child session environment = %q, want env-parent", got.TaskEnvironmentID)
+	}
+}
+
+// seedEnvironmentlessParent builds a parent with one session and no task
+// environment, in the given task state.
+func seedEnvironmentlessParent(t *testing.T, state v1.TaskState) *Service {
+	t.Helper()
+	repo := setupTestRepo(t)
+	svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
+	ctx := context.Background()
+	now := time.Now().UTC()
+	_ = repo.CreateWorkspace(ctx, &models.Workspace{ID: "ws1", Name: "WS", CreatedAt: now, UpdatedAt: now})
+	_ = repo.CreateWorkflow(ctx, &models.Workflow{ID: "wf1", WorkspaceID: "ws1", Name: "WF", CreatedAt: now, UpdatedAt: now})
+	_ = repo.CreateTask(ctx, &models.Task{ID: "parent", WorkflowID: "wf1", Title: "P", State: state, CreatedAt: now, UpdatedAt: now})
+	_ = repo.CreateTask(ctx, &models.Task{ID: "child", ParentID: "parent", WorkflowID: "wf1", Title: "C", State: v1.TaskStateInProgress, CreatedAt: now, UpdatedAt: now})
+	_ = repo.CreateTaskSession(ctx, &models.TaskSession{
+		ID: "office-ps", TaskID: "parent", AgentProfileID: "office-agent", State: models.TaskSessionStateStarting,
+		StartedAt: now, UpdatedAt: now,
+	})
+	_ = repo.CreateTaskSession(ctx, &models.TaskSession{
+		ID: "cs1", TaskID: "child", State: models.TaskSessionStateRunning,
+		IsPrimary: true, StartedAt: now, UpdatedAt: now,
+	})
+	return svc
+}
+
+// A child launched before its live parent materialized a workspace can still
+// succeed later, so its refusal is marked pending (and still unsafe).
+func TestInheritFromParentEnvironment_LiveParentWithoutEnvironmentIsPending(t *testing.T) {
+	svc := seedEnvironmentlessParent(t, v1.TaskStateInProgress)
+
+	err := svc.inheritFromParentEnvironment(context.Background(), &v1.Task{ID: "child", ParentID: "parent"}, "cs1")
+	if !errors.Is(err, models.ErrWorkspaceReuseUnsafe) || !errors.Is(err, models.ErrInheritedWorkspacePending) {
+		t.Fatalf("error = %v, want unsafe reuse marked pending", err)
+	}
+}
+
+// A terminal parent with no environment will never materialize one.
+func TestInheritFromParentEnvironment_TerminalParentWithoutEnvironmentIsPermanent(t *testing.T) {
+	svc := seedEnvironmentlessParent(t, v1.TaskStateCompleted)
+
+	err := svc.inheritFromParentEnvironment(context.Background(), &v1.Task{ID: "child", ParentID: "parent"}, "cs1")
+	if !errors.Is(err, models.ErrWorkspaceReuseUnsafe) || !errors.Is(err, models.ErrWorkspaceReusePermanent) ||
+		errors.Is(err, models.ErrInheritedWorkspacePending) {
+		t.Fatalf("error = %v, want permanent unsafe reuse", err)
+	}
+}
+
+type parentEnvironmentReadFailureRepository struct {
+	sessionExecutorStore
+	err error
+}
+
+func (r parentEnvironmentReadFailureRepository) GetTaskEnvironmentByTaskID(
+	ctx context.Context, taskID string,
+) (*models.TaskEnvironment, error) {
+	if taskID == "parent" {
+		return nil, r.err
+	}
+	return r.sessionExecutorStore.GetTaskEnvironmentByTaskID(ctx, taskID)
+}
+
+func TestInheritFromParentEnvironment_TransientParentEnvironmentReadRemainsRetryable(t *testing.T) {
+	svc := seedEnvironmentlessParent(t, v1.TaskStateInProgress)
+	svc.repo = parentEnvironmentReadFailureRepository{
+		sessionExecutorStore: svc.repo,
+		err:                  errors.New("temporary database read error"),
+	}
+
+	err := svc.inheritFromParentEnvironment(context.Background(), &v1.Task{ID: "child", ParentID: "parent"}, "cs1")
+	if err == nil {
+		t.Fatal("inheritFromParentEnvironment unexpectedly accepted an unreadable parent environment")
+	}
+	if errors.Is(err, models.ErrWorkspaceReusePermanent) || errors.Is(err, models.ErrInheritedWorkspacePending) {
+		t.Fatalf("parent environment read error = %v, want inconclusive retryable refusal", err)
+	}
+}
+
+// Parent sessions bound to different environments cannot be disambiguated.
+func TestInheritFromParentEnvironment_ConflictingEnvironmentsArePermanent(t *testing.T) {
+	repo := setupTestRepo(t)
+	svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
+	ctx := context.Background()
+	now := time.Now().UTC()
+	_ = repo.CreateWorkspace(ctx, &models.Workspace{ID: "ws1", Name: "WS", CreatedAt: now, UpdatedAt: now})
+	_ = repo.CreateWorkflow(ctx, &models.Workflow{ID: "wf1", WorkspaceID: "ws1", Name: "WF", CreatedAt: now, UpdatedAt: now})
+	_ = repo.CreateTask(ctx, &models.Task{ID: "parent", WorkflowID: "wf1", Title: "P", State: v1.TaskStateInProgress, CreatedAt: now, UpdatedAt: now})
+	_ = repo.CreateTask(ctx, &models.Task{ID: "child", ParentID: "parent", WorkflowID: "wf1", Title: "C", State: v1.TaskStateInProgress, CreatedAt: now, UpdatedAt: now})
+	for _, env := range []string{"env-a", "env-b"} {
+		_ = repo.CreateTaskEnvironment(ctx, &models.TaskEnvironment{ID: env, TaskID: "other-" + env, Status: models.TaskEnvironmentStatusReady})
+		_ = repo.CreateTaskSession(ctx, &models.TaskSession{
+			ID: "ps-" + env, TaskID: "parent", State: models.TaskSessionStateIdle,
+			TaskEnvironmentID: env, StartedAt: now, UpdatedAt: now,
+		})
+	}
+	_ = repo.CreateTaskSession(ctx, &models.TaskSession{
+		ID: "cs1", TaskID: "child", State: models.TaskSessionStateRunning, IsPrimary: true, StartedAt: now, UpdatedAt: now,
+	})
+
+	err := svc.inheritFromParentEnvironment(ctx, &v1.Task{ID: "child", ParentID: "parent"}, "cs1")
+	if !errors.Is(err, models.ErrWorkspaceReuseUnsafe) || errors.Is(err, models.ErrInheritedWorkspacePending) {
+		t.Fatalf("error = %v, want permanent unsafe reuse", err)
 	}
 }

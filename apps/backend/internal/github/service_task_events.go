@@ -2,6 +2,7 @@ package github
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -40,6 +41,34 @@ func (s *Service) subscribeTaskEvents() {
 	} else {
 		s.taskEventSubs = append(s.taskEventSubs, sub)
 	}
+	if sub, err := s.eventBus.Subscribe(events.WorkflowUpdated, s.handleWorkflowUpdated); err != nil {
+		s.logger.Error("failed to subscribe to workflow.updated events", zap.Error(err))
+	} else {
+		s.taskEventSubs = append(s.taskEventSubs, sub)
+	}
+}
+
+// handleWorkflowUpdated refreshes linked PRs when a workflow save changes the
+// fork CI approval switch. Unrelated workflow edits do nothing here.
+func (s *Service) handleWorkflowUpdated(_ context.Context, event *bus.Event) error {
+	if event == nil {
+		return nil
+	}
+	data, ok := event.Data.(map[string]interface{})
+	if !ok {
+		return nil
+	}
+	changed, _ := data["auto_approve_fork_ci_changed"].(bool)
+	if !changed {
+		return nil
+	}
+	enabled, _ := data["auto_approve_fork_ci_enabled"].(bool)
+	workflowID, _ := data["id"].(string)
+	if strings.TrimSpace(workflowID) == "" {
+		return nil
+	}
+	s.startForkCIPolicyRefresh(workflowID, enabled)
+	return nil
 }
 
 // unsubscribeTaskEvents releases the subscriptions created in subscribeTaskEvents.
@@ -137,13 +166,17 @@ func (s *Service) handleWorkspaceDeleted(ctx context.Context, event *bus.Event) 
 			UserRefreshTokenSecretKey(workspaceID, DefaultUserID),
 		)
 	}
+	var cleanupErrors []error
+	if err := s.DeleteWorkspaceCopilotGrants(ctx, workspaceID); err != nil {
+		cleanupErrors = append(cleanupErrors, fmt.Errorf("delete GitHub Copilot App grants: %w", err))
+	}
 	for _, key := range keys {
 		if err := deleteOptionalSecret(ctx, s.connectionSecrets, key); err != nil {
-			return fmt.Errorf("delete GitHub connection secret %q: %w", key, err)
+			cleanupErrors = append(cleanupErrors, fmt.Errorf("delete GitHub connection secret %q: %w", key, err))
 		}
 	}
 	s.invalidateWorkspaceCredential(workspaceID)
-	return nil
+	return errors.Join(cleanupErrors...)
 }
 
 func (s *Service) revokeCredentialTask(taskID string) {
@@ -167,14 +200,14 @@ func (s *Service) pruneTaskOwnedStateForTask(ctx context.Context, taskID, reason
 }
 
 func (s *Service) pruneWatchesForTask(ctx context.Context, taskID, reason string) {
-	watches, listErr := s.store.ListPRWatchesByTask(ctx, taskID)
+	watches, listErr := s.store.ListPRWatchesByTaskIncludingRetired(ctx, taskID)
 	if listErr != nil {
 		s.logger.Error("failed to list PR watches for task",
 			zap.String("task_id", taskID),
 			zap.String("reason", reason),
 			zap.Error(listErr))
 	}
-	n, err := s.store.DeletePRWatchesByTaskID(ctx, taskID)
+	n, err := s.store.DeleteActivePRWatchesByTaskID(ctx, taskID)
 	if err != nil {
 		s.logger.Error("failed to delete PR watches for task",
 			zap.String("task_id", taskID),

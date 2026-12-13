@@ -8,6 +8,7 @@ import { applyView } from "@/lib/sidebar/apply-view";
 import { useAppStore } from "@/components/state-provider";
 import { useEffectiveSidebarView } from "@/hooks/domains/sidebar/use-effective-sidebar-view";
 import { useSidebarTaskPrefs } from "@/hooks/domains/sidebar/use-sidebar-task-prefs";
+import { useUnreadTaskDotDisplay } from "@/hooks/domains/sidebar/use-unread-task-dot-display";
 import { buildMobileTaskSwitcherProps } from "./session-task-switcher-sheet-props";
 import { SidebarTaskQueryStatus } from "../sidebar-task-query-status";
 import { SidebarTaskPagination } from "../sidebar-task-pagination";
@@ -46,8 +47,6 @@ export type MobileTaskListProps = {
   onArchiveTask: (taskId: string, opts?: { cascade?: boolean }) => void;
   onDeleteTask: (taskId: string) => Promise<void> | void;
   onDetachTask: (taskId: string) => Promise<void> | void;
-  archivingTaskId?: string | null;
-  isArchiving?: boolean;
   onNestTask?: (taskId: string, parentTaskId: string) => void;
   onLinkPullRequest?: (taskId: string, taskTitle?: string) => void;
   onLinkIssue?: (taskId: string, taskTitle?: string) => void;
@@ -203,7 +202,9 @@ function useMobileTaskListSwitcherProps(args: {
     groupState.temporaryGroupOverride ||
     props.hasLinkSortOverride
   );
+  const unreadDotDisplay = useUnreadTaskDotDisplay();
   return buildMobileTaskSwitcherProps(props, {
+    ...unreadDotDisplay,
     grouped,
     collapsedGroupKeys: groupState.temporaryGroupKey
       ? groupState.facetCollapsedGroupKeys

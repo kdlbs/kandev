@@ -6,6 +6,7 @@ import { IconPlus } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "@/lib/toast/sonner";
 import { SavedTaskViewDeleteConfirmation } from "@/components/confirmation/saved-task-view-delete-confirmation";
+import { useSidebarViewTransition } from "@/hooks/domains/sidebar/use-sidebar-view-transition";
 import { SidebarViewEditor } from "./sidebar-view-editor";
 import { ViewHeaderRow } from "./view-manager";
 import { useSidebarViewEditorController } from "./use-sidebar-view-editor-controller";
@@ -24,6 +25,7 @@ export function MobileSidebarViewEditor({
   const [saveAsRequestId, setSaveAsRequestId] = useState<number | null>(null);
   const [isEditingName, setIsEditingName] = useState(false);
   const viewActions = useSidebarViewPopover();
+  const { pending } = useSidebarViewTransition();
   const controller = useSidebarViewEditorController({
     workspaceId,
     isDrawerLayout: true,
@@ -53,7 +55,12 @@ export function MobileSidebarViewEditor({
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col" data-testid="mobile-list-view-editor">
+    <fieldset
+      disabled={pending}
+      aria-busy={pending || undefined}
+      className="flex min-h-0 min-w-0 flex-1 flex-col"
+      data-testid="mobile-list-view-editor"
+    >
       <div className="flex shrink-0 items-center justify-end border-b px-4 py-2">
         <Button
           type="button"
@@ -82,20 +89,23 @@ export function MobileSidebarViewEditor({
       </div>
       {controller.hasDraft && !isEditingName && (
         <MobileViewDraftFooter
+          pending={controller.headerProps.savePending}
           onDiscard={controller.headerProps.onDiscard}
           onSaveAs={() => setSaveAsRequestId((current) => (current ?? 0) + 1)}
           onSave={controller.headerProps.onSaveOverwrite}
         />
       )}
-    </div>
+    </fieldset>
   );
 }
 
 function MobileViewDraftFooter({
+  pending,
   onDiscard,
   onSaveAs,
   onSave,
 }: {
+  pending?: boolean;
   onDiscard: () => void;
   onSaveAs: () => void;
   onSave: () => void;
@@ -120,6 +130,7 @@ function MobileViewDraftFooter({
           type="button"
           variant="outline"
           className="h-10 cursor-pointer px-3"
+          disabled={pending}
           onClick={onSaveAs}
           data-testid="view-save-as-button"
         >
@@ -128,6 +139,7 @@ function MobileViewDraftFooter({
         <Button
           type="button"
           className="h-10 cursor-pointer px-3"
+          disabled={pending}
           onClick={onSave}
           data-testid="view-save-button"
         >

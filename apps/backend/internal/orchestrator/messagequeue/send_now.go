@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/kandev/kandev/internal/entityrefs"
+	builtinintent "github.com/kandev/kandev/internal/mcp/intent"
 	"github.com/kandev/kandev/internal/messageconstraints"
 	apiv1 "github.com/kandev/kandev/pkg/api/v1"
 )
@@ -61,6 +62,12 @@ type SendNowClaim struct {
 	DeliveryProtocol     string `json:"delivery_protocol,omitempty"`
 	DeliverySubmissionID string `json:"delivery_submission_id,omitempty"`
 	DeliveryPayloadHash  string `json:"delivery_payload_hash,omitempty"`
+	// CapacityBounded makes the replacement prompt obey ordinary bounded
+	// message-turn capacity instead of Send Now's explicit manual override.
+	CapacityBounded bool `json:"capacity_bounded,omitempty"`
+	// RequiredSessionStates restricts the replacement prompt to sessions that
+	// still accept external user messages. Empty preserves Send Now behavior.
+	RequiredSessionStates []string `json:"required_session_states,omitempty"`
 }
 
 func (c *SendNowClaim) DeliverySubmission() (protocol, submissionID, payloadHash string) {
@@ -136,6 +143,9 @@ func ValidateSendNowEntries(entries []QueuedMessage) error {
 	seenReferences := make(map[string]struct{})
 	referenceCount := 0
 	for _, entry := range entries {
+		if _, err := builtinintent.FromMetadata(entry.Metadata); err != nil {
+			return err
+		}
 		attachmentCount += len(entry.Attachments)
 		if attachmentCount > messageconstraints.MaxAttachmentCount {
 			return fmt.Errorf("%w: at most %d attachments are allowed", ErrSendNowAttachmentOverflow, messageconstraints.MaxAttachmentCount)
@@ -254,6 +264,15 @@ func BuildSendNowEnvelope(entries []QueuedMessage) (*QueuedMessage, error) {
 
 	oldest := entries[0]
 	metadata := copyMessageMetadata(oldest.Metadata, 2)
+	for _, entry := range entries {
+		intent, err := builtinintent.FromMetadata(entry.Metadata)
+		if err != nil {
+			return nil, err
+		}
+		if intent != "" {
+			metadata[builtinintent.MetadataKey] = string(intent)
+		}
+	}
 	// A source-level transcript receipt applies only to that source payload.
 	// The combined Send Now envelope gets its own deterministic receipt after
 	// every selected source has been claimed.

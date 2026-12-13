@@ -18,7 +18,7 @@ import type {
   MCPTaskAgentProfileDefault,
   StartupPage,
 } from "@/lib/types/http";
-import type { SidebarLayoutApi } from "@/lib/types/http-user-settings";
+import type { OfficeTaskFiltersApi, SidebarLayoutApi } from "@/lib/types/http-user-settings";
 import type { SidebarView, SidebarViewDraft } from "@/lib/state/slices/ui/sidebar-view-types";
 import type { ThreadView, ThreadViewDraft } from "@/lib/state/slices/ui/thread-view-types";
 import type { SidebarTaskPrefsState } from "@/lib/state/slices/ui/types";
@@ -40,6 +40,7 @@ import type { AgentProfileRecentUseContext } from "@/lib/types/http-agent-profil
 import type { TaskColor } from "@/lib/task-colors";
 import type { SSHReachabilityRecord } from "@/lib/types/http-ssh";
 import type { AgentUpdateJob } from "@/lib/api";
+import type { RuntimeUpdateBatchState } from "@/lib/agents/runtime-update-batch";
 
 export type {
   AgentProfileRecentUseRecord,
@@ -434,12 +435,17 @@ export type UserSettingsState = {
   shellOptions: Array<{ value: string; label: string }>;
   defaultEditorId: string | null;
   enablePreviewOnClick: boolean;
+  escapeCancelsAgent: boolean;
   chatSubmitKey: "enter" | "cmd_enter";
   reviewAutoMarkOnScroll: boolean;
   confirmTaskArchive: boolean;
   preventAutoStartAgentOnOpen: boolean;
   unreadDivider: boolean;
+  unreadTaskDot: boolean;
+  unreadTaskDotHideDelaySeconds: number;
   agentGeneratedTaskTitles: boolean;
+  /** Show next-prompt suggestions in the chat composer. */
+  promptSuggestions: boolean;
   autoFocusNewTasks: boolean;
   agentTabCloseBehavior: "delete_session" | "hide_panel";
   mcpTaskAgentProfileDefault: MCPTaskAgentProfileDefault;
@@ -455,11 +461,13 @@ export type UserSettingsState = {
   lspAutoStartLanguages: string[];
   lspAutoInstallLanguages: string[];
   lspServerConfigs: Record<string, Record<string, unknown>>;
+  markdownPreviewByDefault: boolean;
   lspStatusLocation: LspStatusLocation;
   savedLayouts: SavedLayout[];
   sidebarViews: SidebarView[];
   sidebarViewsByWorkspace: Record<string, SidebarWorkspaceStateApi>;
   sidebarLayoutsByWorkspace: Record<string, SidebarLayoutApi>;
+  officeTaskFiltersByWorkspace: Record<string, OfficeTaskFiltersApi>;
   sidebarActiveViewId: string | null;
   sidebarDraft: SidebarViewDraft | null;
   threadViews: ThreadView[];
@@ -474,7 +482,6 @@ export type UserSettingsState = {
   githubSavedPresets: unknown;
   githubDefaultQueryPresets: unknown;
   gitlabSavedPresets: unknown;
-  azureDevOpsBrowsePreferences: unknown;
   defaultUtilityAgentId: string | null;
   defaultUtilityAgentProfileId: string | null;
   keyboardShortcuts: Record<string, { key: string; modifiers?: Record<string, boolean> }>;
@@ -527,6 +534,7 @@ export type SettingsSliceState = {
   agentProfiles: AgentProfilesState;
   installJobs: InstallJobsState;
   updateJobs: AgentUpdateJobsState;
+  runtimeUpdateBatch: RuntimeUpdateBatchState;
   editors: EditorsState;
   prompts: PromptsState;
   secrets: SecretsState;
@@ -574,6 +582,7 @@ export type SettingsSliceActions = {
   upsertAgentUpdateJob: (job: AgentUpdateJob) => void;
   appendAgentUpdateOutput: (agentName: string, jobId: string, chunk: string) => void;
   clearAgentUpdateJob: (agentName: string) => void;
+  setRuntimeUpdateBatch: (state: RuntimeUpdateBatchState) => void;
   setEditors: (editors: EditorsState["items"], folderOpeningAvailable?: boolean) => void;
   setEditorsLoading: (loading: boolean) => void;
   setPrompts: (prompts: PromptsState["items"]) => void;

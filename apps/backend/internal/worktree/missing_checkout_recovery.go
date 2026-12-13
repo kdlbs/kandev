@@ -361,6 +361,12 @@ func missingCheckoutNameUnderTaskRoot(tasksBase, path, taskDirName string) (stri
 		return "", false, nil
 	}
 	parts := strings.Split(relative, string(filepath.Separator))
+	// Only direct children of the task root are recreatable placements. A
+	// deeper descendant of the same task root (an adopted agent worktree) is
+	// contained but unmanaged: it is validated in place and never recreated.
+	if len(parts) > 2 && parts[0] == taskDirName {
+		return "", false, nil
+	}
 	wantRoot := filepath.Join(tasksBase, taskDirName)
 	if len(parts) != 2 || parts[0] != taskDirName || filepath.Dir(path) != wantRoot {
 		return "", true, fmt.Errorf("persisted checkout path does not match its managed task-root identity")
@@ -614,7 +620,7 @@ func (m *Manager) resolveUntrackedRemoteMissingCheckoutBranch(
 		return missingCheckoutBranchPlan{}, missingCheckoutProbeError(taskID, wt.Path, err)
 	}
 	if !exists {
-		return missingCheckoutBranchPlan{}, fmt.Errorf("%w: %w", ErrReuseWorktreeUnavailable, &BranchUnrecoverableError{Branch: branch})
+		return missingCheckoutBranchPlan{}, missingCheckoutBranchLoss(branch)
 	}
 	return missingCheckoutBranchPlan{
 		branch: branch, head: remoteHead, source: missingCheckoutSourceRemote,
@@ -663,7 +669,10 @@ func missingCheckoutProbeError(taskID, checkout string, cause error) error {
 }
 
 func missingCheckoutBranchLoss(branch string) error {
-	return fmt.Errorf("%w: %w", ErrReuseWorktreeUnavailable, &BranchUnrecoverableError{Branch: branch})
+	return permanentReuseRefusal(
+		"the required worktree branch is no longer available",
+		&BranchUnrecoverableError{Branch: branch},
+	)
 }
 
 func (m *Manager) missingCheckoutPlanFromRecord(
@@ -693,7 +702,7 @@ func (m *Manager) missingCheckoutPlanFromRecord(
 			return missingCheckoutBranchPlan{}, err
 		}
 		if !exists {
-			return missingCheckoutBranchPlan{}, fmt.Errorf("%w: %w", ErrReuseWorktreeUnavailable, &BranchUnrecoverableError{Branch: record.Branch})
+			return missingCheckoutBranchPlan{}, missingCheckoutBranchLoss(record.Branch)
 		}
 		return missingCheckoutBranchPlan{
 			branch: record.Branch, head: head, source: missingCheckoutSourceRemote,

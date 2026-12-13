@@ -16,3 +16,9 @@ const TaskCreateActions: PluginComponent<{ slotProps?: PluginComposerSlotProps }
 
 declare const registry: PluginRegistry;
 registry.registerComponent("task-create-input-actions", TaskCreateActions);
+
+const ChatActions: PluginComponent<{ slotProps?: PluginComposerSlotProps }> = ({ slotProps }) => {
+  void slotProps?.composer.interrupt?.(new AbortController().signal);
+  return null;
+};
+registry.registerComponent("chat-input-actions", ChatActions);

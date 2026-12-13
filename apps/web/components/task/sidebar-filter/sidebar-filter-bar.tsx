@@ -17,17 +17,20 @@ import { SidebarFilterPopover } from "./sidebar-filter-popover";
 import { useSidebarViewPopover } from "./use-sidebar-view-popover";
 import { useTranslation } from "react-i18next";
 import { sidebarViewName } from "@/lib/state/slices/ui/sidebar-view-builtins";
+import { SidebarPluginGroupingPicker } from "./sidebar-plugin-grouping-picker";
+import { useSidebarViewTransition } from "@/hooks/domains/sidebar/use-sidebar-view-transition";
 
 // `group` is the command-palette bucket shared with `components/session-commands.tsx`;
 // it is grouping taxonomy rather than this surface's copy, so it migrates with
 // that file. `keywords` are search tokens, not displayed copy.
 function useSidebarCommands(
+  showViewManagementActions: boolean,
   views: SidebarView[],
   onOpenChange: (open: boolean) => void,
   setActiveView: (id: string) => void,
-  showViewManagementActions: boolean,
 ): CommandItem[] {
   const { t } = useTranslation();
+  const pending = useAppStore((state) => Boolean(selectSidebarViews(state).transitionPending));
   return useMemo<CommandItem[]>(() => {
     const list: CommandItem[] = showViewManagementActions
       ? [
@@ -36,6 +39,8 @@ function useSidebarCommands(
             label: t("task:openSidebarFilters"),
             group: "Sidebar",
             keywords: ["filter", "sort", "group", "view", "sidebar"],
+            disabled: pending,
+            context: pending ? t("common:loadingIndicatorLabel") : undefined,
             action: () => onOpenChange(true),
           },
         ]
@@ -46,23 +51,25 @@ function useSidebarCommands(
         label: t("task:switchSidebarView", { name: sidebarViewName(view, t) }),
         group: "Sidebar",
         keywords: ["view", "switch", "sidebar", sidebarViewName(view, t).toLowerCase()],
+        disabled: pending,
+        context: pending ? t("common:loadingIndicatorLabel") : undefined,
         action: () => setActiveView(view.id),
       });
     }
     return list;
-  }, [t, onOpenChange, views, setActiveView, showViewManagementActions]);
+  }, [t, onOpenChange, views, setActiveView, pending, showViewManagementActions]);
 }
 
 export function SidebarFilterBar({
   showViewManagementActions = true,
-}: {
-  showViewManagementActions?: boolean;
-}) {
+  groupingSurface,
+}: { showViewManagementActions?: boolean; groupingSurface?: "inline" | "sheet" | "drawer" } = {}) {
   const { t } = useTranslation();
   const filterTriggerRef = useRef<HTMLButtonElement>(null);
   const workspaceId = useAppStore((state) => state.workspaces.activeId);
   const views = useAppStore((s) => selectSidebarViews(s).views);
   const setActiveView = useAppStore((s) => s.setSidebarActiveView);
+  const { pending, interactionProps } = useSidebarViewTransition();
   const {
     open,
     onOpenChange,
@@ -73,7 +80,7 @@ export function SidebarFilterBar({
   } = useSidebarViewPopover();
 
   useRegisterCommands(
-    useSidebarCommands(views, onOpenChange, setActiveView, showViewManagementActions),
+    useSidebarCommands(showViewManagementActions, views, onOpenChange, setActiveView),
   );
 
   if (!workspaceId) return null;
@@ -91,6 +98,7 @@ export function SidebarFilterBar({
       {showViewManagementActions && (
         <>
           <Button
+            {...interactionProps}
             type="button"
             variant="ghost"
             size="sm"
@@ -109,7 +117,7 @@ export function SidebarFilterBar({
               filterTriggerRef.current?.focus();
               filterTriggerRef.current?.click();
             }}
-            aria-disabled={!!newViewDisabledReason}
+            aria-disabled={pending || !!newViewDisabledReason}
             data-testid="sidebar-new-view"
             data-disabled-reason={newViewDisabledReason ?? undefined}
             aria-label={
@@ -122,6 +130,7 @@ export function SidebarFilterBar({
             <IconPlus className="h-3.5 w-3.5" />
             {t("task:newView")}
           </Button>
+          <SidebarPluginGroupingPicker parentSurface={groupingSurface} />
           <SidebarFilterPopover
             key={workspaceId}
             open={open}
@@ -130,6 +139,7 @@ export function SidebarFilterBar({
             onRenameRequestHandled={consumeRenameRequest}
             trigger={
               <Button
+                {...interactionProps}
                 ref={filterTriggerRef}
                 type="button"
                 variant="ghost"
@@ -144,7 +154,7 @@ export function SidebarFilterBar({
             }
           />
         </>
-      )}
+      )}{" "}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -22,6 +23,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
+	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 )
 
 func setManagedKubernetesWorkspace(req *ExecutorCreateRequest) {
@@ -93,6 +95,16 @@ func requireKubernetesPathNotUsed(t *testing.T, execs *recordingKubernetesExec, 
 			t.Fatalf("untrusted remote auth path %q reached Kubernetes exec: %#v", forbidden, recorded.request)
 		}
 	}
+}
+
+func requireOnlyKubernetesAuthMarkerProbe(t *testing.T, execs *recordingKubernetesExec) {
+	t.Helper()
+	execs.mu.Lock()
+	defer execs.mu.Unlock()
+	require.Len(t, execs.requests, 1, "reconnect should only inspect the worker's auth-volume marker")
+	command := strings.Join(execs.requests[0].request.Command, " ")
+	require.Contains(t, command, "source="+shellQuote(kubeexecutor.AuthVolumeWaitMarkerPath))
+	require.NotContains(t, command, kubernetesAuthEnvPath, "marker inspection must not restore auth.env")
 }
 
 func validKubernetesCreateRequest() *ExecutorCreateRequest {
@@ -369,6 +381,7 @@ func (r *recordingKubernetesExec) Exec(ctx context.Context, request kubeexecutor
 	r.requests = append(r.requests, recordedKubernetesExec{request: request, stdin: data})
 	r.mu.Unlock()
 	if r.execFunc != nil {
+		request.Stdin = bytes.NewReader(data)
 		return r.execFunc(ctx, request)
 	}
 	return r.err
@@ -450,21 +463,122 @@ func startKubernetesAgentctlServerWithToken(
 	instanceRemotePort int,
 	token string,
 ) uint16 {
+	return startKubernetesAgentctlServerConfigured(t, control, instanceRemotePort, token, nil)
+}
+
+func startKubernetesAgentctlServerWithRoutes(
+	t *testing.T,
+	control bool,
+	instanceRemotePort int,
+	configure func(*http.ServeMux),
+) uint16 {
+	return startKubernetesAgentctlServerConfigured(t, control, instanceRemotePort, "handshake-token", configure)
+}
+
+func startKubernetesAgentctlServerConfigured(
+	t *testing.T,
+	control bool,
+	instanceRemotePort int,
+	token string,
+	configure func(*http.ServeMux),
+) uint16 {
 	t.Helper()
 	mux := http.NewServeMux()
+	if configure != nil {
+		configure(mux)
+	}
 	mux.HandleFunc("/health", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	if control {
+		var requestMu sync.Mutex
+		var instanceRequest agentctl.CreateInstanceRequest
 		mux.HandleFunc("/auth/handshake", func(w http.ResponseWriter, request *http.Request) {
 			var body map[string]string
 			require.NoError(t, json.NewDecoder(request.Body).Decode(&body))
 			require.NotEmpty(t, body["nonce"])
 			_ = json.NewEncoder(w).Encode(map[string]string{"token": token})
 		})
-		mux.HandleFunc("/api/v1/instances", func(w http.ResponseWriter, _ *http.Request) {
+		mux.HandleFunc("/api/v1/instances", func(w http.ResponseWriter, request *http.Request) {
+			if request.Method != http.MethodPost {
+				http.NotFound(w, request)
+				return
+			}
+			var createdRequest agentctl.CreateInstanceRequest
+			if err := json.NewDecoder(request.Body).Decode(&createdRequest); err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			requestMu.Lock()
+			instanceRequest = createdRequest
+			requestMu.Unlock()
 			w.WriteHeader(http.StatusCreated)
-			_ = json.NewEncoder(w).Encode(map[string]interface{}{"id": "instance-1", "port": instanceRemotePort})
+			_ = json.NewEncoder(w).Encode(agentctl.CreateInstanceResponse{
+				ID: "instance-1", Port: instanceRemotePort, ScopedMCPRoutes: createdRequest.ScopedMCPRoutes,
+			})
+		})
+		mux.HandleFunc("/api/v1/instances/", func(w http.ResponseWriter, request *http.Request) {
+			if request.Method != http.MethodGet {
+				http.NotFound(w, request)
+				return
+			}
+			if request.Header.Get("Authorization") != "Bearer "+token {
+				http.Error(w, "missing control authentication", http.StatusUnauthorized)
+				return
+			}
+			instanceID := strings.TrimPrefix(request.URL.Path, "/api/v1/instances/")
+			requestMu.Lock()
+			createdRequest := instanceRequest
+			requestMu.Unlock()
+			if instanceID != "instance-1" || createdRequest.ID != instanceID {
+				http.NotFound(w, request)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(agentctl.InstanceInfo{
+				ID: instanceID, Port: instanceRemotePort, Status: "running", WorkspacePath: createdRequest.WorkspacePath,
+				SessionID: createdRequest.SessionID, TaskID: createdRequest.TaskID,
+				ScopedMCPRoutes: createdRequest.ScopedMCPRoutes,
+			})
 		})
 	}
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+	_, rawPort, err := net.SplitHostPort(server.Listener.Addr().String())
+	require.NoError(t, err)
+	port, err := strconv.Atoi(rawPort)
+	require.NoError(t, err)
+	return uint16(port)
+}
+
+func startKubernetesAgentctlServerWithInstanceInfo(t *testing.T, token, handshakeToken string, info agentctl.InstanceInfo) uint16 {
+	t.Helper()
+	mux := http.NewServeMux()
+	mux.HandleFunc("/health", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	mux.HandleFunc("/auth/handshake", func(w http.ResponseWriter, request *http.Request) {
+		var body map[string]string
+		require.NoError(t, json.NewDecoder(request.Body).Decode(&body))
+		require.NotEmpty(t, body["nonce"])
+		_ = json.NewEncoder(w).Encode(map[string]string{"token": handshakeToken})
+	})
+	mux.HandleFunc("/api/v1/instances", func(w http.ResponseWriter, request *http.Request) {
+		if request.Method != http.MethodPost {
+			http.NotFound(w, request)
+			return
+		}
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{
+			"id": info.ID, "port": info.Port, "scoped_mcp_routes": info.ScopedMCPRoutes,
+		})
+	})
+	mux.HandleFunc("/api/v1/instances/"+info.ID, func(w http.ResponseWriter, request *http.Request) {
+		if request.Method != http.MethodGet {
+			http.NotFound(w, request)
+			return
+		}
+		if request.Header.Get("Authorization") != "Bearer "+token {
+			http.Error(w, "missing control authentication", http.StatusUnauthorized)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(info)
+	})
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
 	_, rawPort, err := net.SplitHostPort(server.Listener.Addr().String())

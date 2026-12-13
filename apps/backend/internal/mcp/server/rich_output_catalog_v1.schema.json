@@ -1,251 +1,6 @@
 {
   "type": "object",
   "description": "One literal tree: at most four Chart, Table, StatusList, Metrics or FilePreview data components. Callout and Text are explanatory. At most eight levels; every element must be reachable exactly once.",
-  "examples": [
-    {
-      "version": 2,
-      "catalog_version": 1,
-      "title": "Service failures",
-      "spec": {
-        "root": "failures",
-        "elements": {
-          "failures": {
-            "type": "Chart",
-            "props": {
-              "chart_type": "bar",
-              "title": "Failures by service",
-              "summary": "Failed requests in the latest interval.",
-              "labels": [
-                "A",
-                "B"
-              ],
-              "series": [
-                {
-                  "label": "Count",
-                  "values": [
-                    42,
-                    27
-                  ]
-                }
-              ]
-            },
-            "children": []
-          }
-        }
-      }
-    },
-    {
-      "version": 2,
-      "catalog_version": 1,
-      "title": "Latency trend",
-      "spec": {
-        "root": "latency",
-        "elements": {
-          "latency": {
-            "type": "Chart",
-            "props": {
-              "chart_type": "line",
-              "title": "p95 latency",
-              "summary": "Latency across recorded samples.",
-              "csv": {
-                "path": "reports/latency.csv",
-                "x_column": "recorded_at",
-                "series": [
-                  {
-                    "column": "p95_ms",
-                    "label": "p95 (ms)"
-                  }
-                ]
-              }
-            },
-            "children": []
-          }
-        }
-      }
-    },
-    {
-      "version": 2,
-      "catalog_version": 1,
-      "title": "Build health",
-      "spec": {
-        "root": "report",
-        "elements": {
-          "report": {
-            "type": "Stack",
-            "props": {
-              "direction": "horizontal"
-            },
-            "children": [
-              "checks",
-              "context"
-            ]
-          },
-          "checks": {
-            "type": "Group",
-            "props": {
-              "title": "Checks"
-            },
-            "children": [
-              "counts"
-            ]
-          },
-          "counts": {
-            "type": "Metrics",
-            "props": {
-              "items": [
-                {
-                  "label": "Passed",
-                  "value": "38"
-                }
-              ]
-            },
-            "children": []
-          },
-          "context": {
-            "type": "Text",
-            "props": {
-              "text": "All focused checks passed."
-            },
-            "children": []
-          }
-        }
-      }
-    },
-    {
-      "version": 2,
-      "catalog_version": 1,
-      "title": "Service comparison",
-      "spec": {
-        "root": "services",
-        "elements": {
-          "services": {
-            "type": "Table",
-            "props": {
-              "columns": [
-                {
-                  "key": "service",
-                  "label": "Service"
-                },
-                {
-                  "key": "cost",
-                  "label": "Monthly cost (USD)"
-                }
-              ],
-              "rows": [
-                [
-                  "API",
-                  "420"
-                ],
-                [
-                  "Payments",
-                  "680"
-                ]
-              ]
-            },
-            "children": []
-          }
-        }
-      }
-    },
-    {
-      "version": 2,
-      "catalog_version": 1,
-      "title": "CSV service comparison",
-      "spec": {
-        "root": "services",
-        "elements": {
-          "services": {
-            "type": "Table",
-            "props": {
-              "columns": [
-                {
-                  "key": "service",
-                  "label": "Service"
-                },
-                {
-                  "key": "cost",
-                  "label": "Monthly cost (USD)"
-                }
-              ],
-              "csv": {
-                "path": "reports/services.csv"
-              }
-            },
-            "children": []
-          }
-        }
-      }
-    },
-    {
-      "version": 2,
-      "catalog_version": 1,
-      "title": "Verification findings",
-      "spec": {
-        "root": "checks",
-        "elements": {
-          "checks": {
-            "type": "StatusList",
-            "props": {
-              "title": "Verification",
-              "items": [
-                {
-                  "label": "Unit tests",
-                  "status": "passed",
-                  "detail": "38 checks passed."
-                },
-                {
-                  "label": "Load budget",
-                  "status": "failed",
-                  "detail": "p95 exceeds target."
-                },
-                {
-                  "label": "Dependency audit",
-                  "status": "pending"
-                }
-              ]
-            },
-            "children": []
-          }
-        }
-      }
-    },
-    {
-      "version": 2,
-      "catalog_version": 1,
-      "title": "Main finding",
-      "spec": {
-        "root": "finding",
-        "elements": {
-          "finding": {
-            "type": "Callout",
-            "props": {
-              "kind": "warning",
-              "title": "Investigate Payments",
-              "text": "Payments has the highest monthly cost and p95 latency in this sample."
-            },
-            "children": []
-          }
-        }
-      }
-    },
-    {
-      "version": 2,
-      "catalog_version": 1,
-      "title": "Source context",
-      "spec": {
-        "root": "source",
-        "elements": {
-          "source": {
-            "type": "FilePreview",
-            "props": {
-              "path": "reports/notes.md"
-            },
-            "children": []
-          }
-        }
-      }
-    }
-  ],
   "properties": {
     "version": {
       "type": "integer",
@@ -298,18 +53,6 @@
               {
                 "type": "object",
                 "description": "Ordered vertical or horizontal group. Horizontal groups stack on phones.",
-                "examples": [
-                  {
-                    "type": "Stack",
-                    "props": {
-                      "direction": "horizontal"
-                    },
-                    "children": [
-                      "checks",
-                      "context"
-                    ]
-                  }
-                ],
                 "properties": {
                   "type": {
                     "const": "Stack"
@@ -357,17 +100,6 @@
               {
                 "type": "object",
                 "description": "Labelled group of native content.",
-                "examples": [
-                  {
-                    "type": "Group",
-                    "props": {
-                      "title": "Checks"
-                    },
-                    "children": [
-                      "counts"
-                    ]
-                  }
-                ],
                 "properties": {
                   "type": {
                     "const": "Group"
@@ -410,15 +142,6 @@
               {
                 "type": "object",
                 "description": "Plain-text explanation; no markup.",
-                "examples": [
-                  {
-                    "type": "Text",
-                    "props": {
-                      "text": "All focused checks passed."
-                    },
-                    "children": []
-                  }
-                ],
                 "properties": {
                   "type": {
                     "const": "Text"
@@ -464,49 +187,6 @@
               {
                 "type": "object",
                 "description": "Native line or bar chart with inline data or a workspace CSV source. Label series with units.",
-                "examples": [
-                  {
-                    "type": "Chart",
-                    "props": {
-                      "chart_type": "bar",
-                      "title": "Failures by service",
-                      "summary": "Failed requests in the latest interval.",
-                      "labels": [
-                        "A",
-                        "B"
-                      ],
-                      "series": [
-                        {
-                          "label": "Count",
-                          "values": [
-                            42,
-                            27
-                          ]
-                        }
-                      ]
-                    },
-                    "children": []
-                  },
-                  {
-                    "type": "Chart",
-                    "props": {
-                      "chart_type": "line",
-                      "title": "p95 latency",
-                      "summary": "Latency across recorded samples.",
-                      "csv": {
-                        "path": "reports/latency.csv",
-                        "x_column": "recorded_at",
-                        "series": [
-                          {
-                            "column": "p95_ms",
-                            "label": "p95 (ms)"
-                          }
-                        ]
-                      }
-                    },
-                    "children": []
-                  }
-                ],
                 "properties": {
                   "type": {
                     "const": "Chart"
@@ -699,53 +379,6 @@
               {
                 "type": "object",
                 "description": "Structured multi-row comparison with labelled columns and literal cells, inline or selected from a workspace CSV. Use Markdown for small textual tables. Phone rows retain every field.",
-                "examples": [
-                  {
-                    "type": "Table",
-                    "props": {
-                      "columns": [
-                        {
-                          "key": "service",
-                          "label": "Service"
-                        },
-                        {
-                          "key": "cost",
-                          "label": "Monthly cost (USD)"
-                        }
-                      ],
-                      "rows": [
-                        [
-                          "API",
-                          "420"
-                        ],
-                        [
-                          "Payments",
-                          "680"
-                        ]
-                      ]
-                    },
-                    "children": []
-                  },
-                  {
-                    "type": "Table",
-                    "props": {
-                      "columns": [
-                        {
-                          "key": "service",
-                          "label": "Service"
-                        },
-                        {
-                          "key": "cost",
-                          "label": "Monthly cost (USD)"
-                        }
-                      ],
-                      "csv": {
-                        "path": "reports/services.csv"
-                      }
-                    },
-                    "children": []
-                  }
-                ],
                 "properties": {
                   "type": {
                     "const": "Table"
@@ -894,17 +527,6 @@
               {
                 "type": "object",
                 "description": "Prominent static observation with info, success, warning or error kind, optional title and literal text. Use for a key finding or issue worth investigating. It is a historical note, not a live alert or tool failure.",
-                "examples": [
-                  {
-                    "type": "Callout",
-                    "props": {
-                      "kind": "warning",
-                      "title": "Investigate Payments",
-                      "text": "Payments has the highest monthly cost and p95 latency in this sample."
-                    },
-                    "children": []
-                  }
-                ],
                 "properties": {
                   "type": {
                     "const": "Callout"
@@ -965,31 +587,6 @@
               {
                 "type": "object",
                 "description": "Ordered verification findings with passed, failed, running, pending or skipped labels. These are static agent-recorded snapshots, never live task status. Use for explaining checks and their evidence.",
-                "examples": [
-                  {
-                    "type": "StatusList",
-                    "props": {
-                      "title": "Verification",
-                      "items": [
-                        {
-                          "label": "Unit tests",
-                          "status": "passed",
-                          "detail": "38 checks passed."
-                        },
-                        {
-                          "label": "Load budget",
-                          "status": "failed",
-                          "detail": "p95 exceeds target."
-                        },
-                        {
-                          "label": "Dependency audit",
-                          "status": "pending"
-                        }
-                      ]
-                    },
-                    "children": []
-                  }
-                ],
                 "properties": {
                   "type": {
                     "const": "StatusList"
@@ -1069,20 +666,6 @@
               {
                 "type": "object",
                 "description": "One to six compact label/value metrics.",
-                "examples": [
-                  {
-                    "type": "Metrics",
-                    "props": {
-                      "items": [
-                        {
-                          "label": "Passed",
-                          "value": "38"
-                        }
-                      ]
-                    },
-                    "children": []
-                  }
-                ],
                 "properties": {
                   "type": {
                     "const": "Metrics"
@@ -1152,16 +735,7 @@
               },
               {
                 "type": "object",
-                "description": "Workspace file reference. The user explicitly previews or opens it.",
-                "examples": [
-                  {
-                    "type": "FilePreview",
-                    "props": {
-                      "path": "reports/notes.md"
-                    },
-                    "children": []
-                  }
-                ],
+                "description": "Workspace file reference. Use a .diff or .patch path for a switchable diff preview.",
                 "properties": {
                   "type": {
                     "const": "FilePreview"

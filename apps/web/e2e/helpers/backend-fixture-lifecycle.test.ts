@@ -10,11 +10,18 @@ import {
   observeLogFile,
   reportUnexpectedBackendFailure,
   runOwnedBackendFixture,
+  sanitizeInheritedEnv,
   waitForHealth,
 } from "../fixtures/backend";
 import { stopSSHServer, type SSHServerHandle } from "./ssh";
 
 describe("backend fixture lifecycle", () => {
+  test("does not resolve helpers from the host's installed bundle", () => {
+    const inherited = { KANDEV_BUNDLE_DIR: "/installed/previous-version", LANG: "en_US.UTF-8" };
+    assert.deepEqual(sanitizeInheritedEnv(inherited), { LANG: "en_US.UTF-8" });
+    assert.equal(inherited.KANDEV_BUNDLE_DIR, "/installed/previous-version");
+  });
+
   test("reports a test-body failure without logging passing, skipped or expected failures", () => {
     const ownedDir = fs.mkdtempSync(path.join(os.tmpdir(), "kandev-test-body-backend-"));
     fs.writeFileSync(path.join(ownedDir, "backend-process.log"), "backend disconnected");

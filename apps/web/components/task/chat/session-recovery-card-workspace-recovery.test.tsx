@@ -148,6 +148,39 @@ describe("composer workspace recovery projection", () => {
   });
 });
 
+it("keeps the typed relocation guidance when the resume request also reports a generic failure", () => {
+  const stamp = "relocation-error-stamp";
+  render(
+    <StateProvider
+      initialState={
+        {
+          taskSessions: { items: { session } },
+          agentProfiles: { items: [{ id: "profile" }] },
+        } as unknown as Partial<AppState>
+      }
+    >
+      <SessionRecoveryCard
+        model={{ sessionId: "session", stamp, kind: "managed_clone_relocation_required" }}
+        actions={{
+          ...actions,
+          recoveryError: new Error("Resume failed"),
+          manualRecoveryFailure: {
+            operation: "resume",
+            sessionId: "session",
+            errorStamp: stamp,
+            requestKey: "task-session",
+            operationId: 1,
+          },
+        }}
+        onNewSession={vi.fn()}
+      />
+    </StateProvider>,
+  );
+
+  expect(screen.getByText(/This worktree belongs to an older repository clone/)).toBeTruthy();
+  expect(screen.getByTestId(RELOCATE_BUTTON)).toBeTruthy();
+});
+
 describe("session recovery card attempt correlation", () => {
   it("keeps a new failure actionable when the environment only has an older completed relocation", () => {
     const completedRelocation = {

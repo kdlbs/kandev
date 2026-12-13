@@ -1,4 +1,5 @@
 "use client";
+import { useSidebarViewTransition } from "@/hooks/domains/sidebar/use-sidebar-view-transition";
 
 import { useRef, type ComponentProps, type RefObject } from "react";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerTrigger } from "@kandev/ui/drawer";
@@ -79,6 +80,7 @@ export function SidebarFilterPopover({
   const { t } = useTranslation();
   const { usesDesktopWorkbench, isFinePointer } = useResponsiveBreakpoint();
   const usesInlineDeleteConfirmation = !usesDesktopWorkbench || !isFinePointer;
+  const { pending } = useSidebarViewTransition();
   const controller = useSidebarViewEditorController({
     isDrawerLayout: !usesDesktopWorkbench,
     deleteDensity: usesInlineDeleteConfirmation ? "touch" : "compact",
@@ -99,7 +101,11 @@ export function SidebarFilterPopover({
     ...controller.headerProps,
     deleteConfirmation: inlineDeleteConfirmation,
   };
-  const editor = <SidebarViewEditor {...controller.editorProps} headerProps={headerProps} />;
+  const editor = (
+    <SidebarViewPendingSurface pending={pending}>
+      <SidebarViewEditor {...controller.editorProps} headerProps={headerProps} />
+    </SidebarViewPendingSurface>
+  );
 
   if (usesDesktopWorkbench) {
     return (
@@ -232,5 +238,25 @@ function MobileSidebarFilterSurface({
         </Drawer>
       )}
     </MobileConfirmationHost>
+  );
+}
+
+function SidebarViewPendingSurface({
+  pending,
+  children,
+}: {
+  pending: boolean;
+  children: ComponentProps<"fieldset">["children"];
+}) {
+  const { t } = useTranslation();
+  return (
+    <fieldset disabled={pending} aria-busy={pending || undefined} className="min-w-0">
+      {pending && (
+        <span role="status" className="sr-only">
+          {t("common:loadingIndicatorLabel")}
+        </span>
+      )}
+      {children}
+    </fieldset>
   );
 }

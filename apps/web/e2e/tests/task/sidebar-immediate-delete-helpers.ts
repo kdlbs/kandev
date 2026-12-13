@@ -18,7 +18,7 @@ export async function checkImmediateDelete(options: {
   const path = `**/api/v1/tasks/${target.task_id}*`;
   let pending: Route | null = null;
   let deleteRequests = 0;
-  const refreshPath = `**/api/v1/workspaces/${seed.workspaceId}/sidebar/query`;
+  const refreshPath = `**/api/v1/workspaces/${seed.workspaceId}/sidebar/query*`;
   // Covered inventories render locally; block any server replacement when one is needed.
   const holdRefresh = () => undefined;
   const handler = async (route: Route) => {
@@ -40,7 +40,10 @@ export async function checkImmediateDelete(options: {
     await expect(targetRow()).toHaveCount(1);
     if (mobile) {
       await targetRow().getByRole("button", { name: "Task actions" }).tap();
-      await page.getByRole("menuitem", { name: "Delete", exact: true }).tap();
+      await page
+        .getByTestId("sidebar-task-action-sheet")
+        .getByRole("button", { name: "Delete", exact: true })
+        .tap();
       await expect(sheet).toBeHidden();
     } else {
       await targetRow().click({ button: "right" });

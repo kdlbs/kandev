@@ -44,12 +44,13 @@ const portForwarding = {
   setDialogOpen: vi.fn(),
   togglePortForwarding: vi.fn(),
 };
-function Outlet({ taskId }: { taskId: string }) {
+function Outlet({ taskId, listContext = false }: { taskId: string; listContext?: boolean }) {
   const register = useMobileTaskNavigationOutlet();
   const element = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const outlet = {
       element: element.current!,
+      listContext,
       close: vi.fn(),
       navigate: vi.fn(),
       archivedState: { isArchived: true, archivedTaskId: taskId },
@@ -57,7 +58,7 @@ function Outlet({ taskId }: { taskId: string }) {
     };
     register(outlet);
     return () => register(null);
-  }, [register, taskId]);
+  }, [register, taskId, listContext]);
   return <div ref={element} />;
 }
 
@@ -68,12 +69,14 @@ it("bridges current task context to the retained sidebar and updates it with the
     </MobileTaskNavigationProvider>,
   );
   await expect.poll(() => screen.getByRole("status").textContent).toBe("archived-first:true");
-  expect(screen.getByRole("status").getAttribute("data-view-management-actions")).toBe("false");
+  expect(screen.getByRole("status").getAttribute("data-view-management-actions")).toBe("true");
   expect(screen.getByTestId("expanded-default").getAttribute("data-expanded")).toBe("true");
   host.rerender(
     <MobileTaskNavigationProvider>
-      <Outlet taskId="archived-second" />
+      <Outlet taskId="archived-second" listContext />
     </MobileTaskNavigationProvider>,
   );
   await expect.poll(() => screen.getByRole("status").textContent).toBe("archived-second:true");
+  expect(screen.getByRole("status").getAttribute("data-view-management-actions")).toBe("false");
+  expect(screen.getByTestId("expanded-default").getAttribute("data-expanded")).toBe("false");
 });

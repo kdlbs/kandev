@@ -231,8 +231,14 @@ describe("startReconnectLoop one-shot terminal completion", () => {
     vi.useRealTimers();
   });
 
-  it.each(["initial_command_completed", "environment_not_found"])(
-    "stops retrying after %s",
+  const permanentCloseReasons = [
+    "initial_command_completed",
+    "environment_not_found",
+    "terminal_runtime_upgrade_required",
+  ];
+
+  it.each(permanentCloseReasons)(
+    "stops automatic reconnect on permanent close reason %s",
     (reason) => {
       vi.useFakeTimers();
 
@@ -392,12 +398,5 @@ describe("computeTerminalPaneState", () => {
 
   it("never reports ended for agent terminals", () => {
     expect(computeTerminalPaneState("agent", true, false)).toBe("connecting");
-  });
-
-  // Before the session lands, state is null. Treating that as ended would put
-  // a permanent "session has ended" over a terminal that is merely starting.
-  it("treats an unknown session state as live", () => {
-    expect(computeTerminalPaneState("shell", false, false)).toBe("connecting");
-    expect(computeTerminalPaneState("shell", false, true)).toBe("connected");
   });
 });

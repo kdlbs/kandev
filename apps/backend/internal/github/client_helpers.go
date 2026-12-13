@@ -101,13 +101,14 @@ func getPRFeedback(ctx context.Context, c Client, owner, repo string, number int
 	checksState := selectedPRChecksState(checks, selection.ActiveWorkflowRuns)
 	hasIssues := hasFailingChecks(checks) || hasChangesRequested(reviews)
 	return &PRFeedback{
-		PR:                pr,
-		Reviews:           reviews,
-		Comments:          comments,
-		Checks:            checks,
-		ChecksState:       &checksState,
-		HasIssues:         hasIssues,
-		WorkflowAttention: workflowObservation.Attention,
+		PR:                  pr,
+		Reviews:             reviews,
+		Comments:            comments,
+		Checks:              checks,
+		ChecksState:         &checksState,
+		HasIssues:           hasIssues,
+		WorkflowAttention:   workflowObservation.Attention,
+		checkFailureRecords: selection.FailureRecords,
 	}, nil
 }
 
@@ -136,7 +137,9 @@ func getPRStatus(ctx context.Context, c Client, owner, repo string, number int) 
 	selection := selectCurrentPRChecks(pr, checks, workflowObservation.Runs)
 	checks = selection.Checks
 	state := selectedPRChecksState(checks, selection.ActiveWorkflowRuns)
-	return newPRStatusWithCheckState(pr, reviews, checks, workflowObservation.Attention, &state), nil
+	return newPRStatusWithCheckState(
+		pr, reviews, checks, workflowObservation.Attention, &state, selection.FailureRecords,
+	), nil
 }
 
 // newPRStatus derives the PRStatus rollup from the three upstream reads every
@@ -154,11 +157,12 @@ func newPRStatus(pr *PR, reviews []PRReview, checks []CheckRun) *PRStatus {
 }
 
 func newPRStatusWithWorkflow(pr *PR, reviews []PRReview, checks []CheckRun, workflowAttention *WorkflowAttention) *PRStatus {
-	return newPRStatusWithCheckState(pr, reviews, checks, workflowAttention, nil)
+	return newPRStatusWithCheckState(pr, reviews, checks, workflowAttention, nil, 0)
 }
 
 func newPRStatusWithCheckState(
 	pr *PR, reviews []PRReview, checks []CheckRun, workflowAttention *WorkflowAttention, checksState *string,
+	failureRecords int,
 ) *PRStatus {
 	reviewState, pendingReviewCount := deriveReviewSyncState(pr, reviews)
 	total, passing := countCheckResults(checks)
@@ -166,9 +170,21 @@ func newPRStatusWithCheckState(
 	if checksState != nil {
 		derivedChecksState = *checksState
 	}
+	observedNone := total == 0 && derivedChecksState == ""
+	observedAt := pr.ObservedAt
+	if observedAt.IsZero() {
+		observedAt = time.Now().UTC()
+	}
 	return &PRStatus{
-		PR:                                    pr,
-		WorkflowAttention:                     workflowAttention,
+		ObservedAt:         observedAt,
+		ChecksObservedNone: &observedNone,
+		PR:                 pr,
+		WorkflowAttention:  workflowAttention,
+		CheckDisplay: &CheckDisplayObservation{
+			State: derivedChecksState, ObservedAt: observedAt,
+			Source: checkDisplaySourceSelected, FailureRecords: failureRecords,
+			HasActiveChecks: derivedChecksState == checkConclusionFail && selectedChecksHaveActivity(checks),
+		},
 		ReviewState:                           reviewState,
 		ChecksState:                           derivedChecksState,
 		MergeableState:                        pr.MergeableState,
@@ -190,6 +206,7 @@ func newPRStatusWithCheckState(
 		PendingReviewCount: pendingReviewCount,
 		ChecksTotal:        total,
 		ChecksPassing:      passing,
+		CheckSummary:       summarizeSelectedChecks(pr.HeadSHA, checks),
 		// REST path actually counted check runs + reviews — distinguish
 		// from the batched-GraphQL path that only carries rollup state.
 		ChecksPopulated:       true,

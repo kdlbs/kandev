@@ -2,7 +2,7 @@
 
 /* eslint-disable max-lines -- create and edit submit flows share one lifecycle boundary. */
 
-import { useCallback, useRef, FormEvent } from "react";
+import { useCallback, useRef, useState, FormEvent } from "react";
 import { useRouter } from "@/lib/routing/client-router";
 import { updateTask } from "@/lib/api";
 import { useAppStore } from "@/components/state-provider";
@@ -10,16 +10,36 @@ import { launchSession } from "@/lib/services/session-launch-service";
 import { buildStartRequest } from "@/lib/services/session-launch-helpers";
 import { useToast } from "@/components/toast-provider";
 import { linkToTask } from "@/lib/links";
-import type { SubmitHandlersDeps } from "@/components/task-create-dialog-types";
+import type { SubmitHandlersDeps, TaskSubmitError } from "@/components/task-create-dialog-types";
 import { t } from "@/lib/i18n";
 import { useFreshBranchConsent } from "@/components/task-create-dialog-fresh-branch-consent";
 import { queueTaskCreateLastUsedFromPayload } from "@/components/task-create-dialog-handlers";
 import { ApiError } from "@/lib/api/client";
+import { repositorySelectionErrorMessage } from "@/lib/repository-selection-errors";
 import { getTaskDependencyCycle } from "@/lib/api/domains/task-dependencies-api";
 import { isTaskDependencyUpdateFailure } from "@/hooks/domains/task/use-task-edit-dialog-dependencies";
 import { recordAgentProfileRecentUseBestEffort } from "@/lib/agent-profile-recent-use";
 import { switchTaskRunner } from "@/lib/api/domains/task-runner-api";
 import { WebSocketRequestError } from "@/lib/ws/client";
+import {
+  isRecoverySubmitBlocked,
+  type TaskCreateRecovery,
+} from "@/components/task-create-dialog-recovery";
+import { useLiveDraftMatch } from "@/components/task-create-dialog-live-draft";
+import {
+  isStaleBranchPolicyError,
+  useAcceptCreatedTask,
+  useNativeCreateTransport,
+} from "@/components/task-create-dialog-native-handoff";
+import {
+  useNativeSubmission,
+  useRecoveryLookupActions,
+  useRecoveryTaskOpen,
+} from "@/components/task-create-dialog-native-recovery";
+import {
+  finishTaskCreateNavigation,
+  shouldNavigateAfterTaskCreate,
+} from "@/components/task-create-dialog-navigation";
 
 const GENERIC_ERROR_KEY = "common:anErrorOccurred";
 
@@ -37,6 +57,115 @@ import {
 } from "@/components/task-create-dialog-helpers";
 import { hasRegisteredRepositoryProviderCandidate } from "@/lib/plugins/repository-provider-url-resolution";
 
+/**
+ * Safe stand-in for callers that have no native recovery owner (custom
+ * transports and focused submit tests). The native branch only runs when a
+ * real owner is present, so these methods are never on a product path.
+ */
+const NO_RECOVERY: TaskCreateRecovery = {
+  receipt: null,
+  busy: false,
+  storageUnavailable: false,
+  beginOperation: () => true,
+  endOperation: () => undefined,
+  beginSubmission: () => null,
+  markUncertain: () => undefined,
+  markHandoffAttempted: () => undefined,
+  acknowledge: () => undefined,
+  retire: () => undefined,
+  lookup: async () => ({ kind: "error" }),
+  applyLookupResult: () => null,
+  applyLookupMiss: () => null,
+  applyCreateResult: () => null,
+  updateConsent: (candidate) => candidate,
+  hydrateTask: async () => null,
+  hydrateSessionId: async () => null,
+  isCurrent: () => false,
+  isOwnerCurrent: () => true,
+  getGeneration: () => -1,
+  getReceipt: () => null,
+};
+
+function hasNativeRecovery(
+  recovery: TaskCreateRecovery | undefined,
+  createTask: SubmitHandlersDeps["createTask"],
+): boolean {
+  return Boolean(recovery) && !createTask;
+}
+
+function selectRecoveryOwner(
+  recovery: TaskCreateRecovery | undefined,
+  createTask: SubmitHandlersDeps["createTask"],
+): TaskCreateRecovery {
+  return recovery && !createTask ? recovery : NO_RECOVERY;
+}
+
+type DiscardIntent = {
+  submissionId: string | null;
+  generation: number;
+  confirming: boolean;
+};
+
+/**
+ * Owns the inline discard confirmation and the one call that forgets the
+ * receipt. The intent is keyed by submission identity and recovery generation,
+ * so a changed receipt or a close/reopen cycle cannot inherit an open
+ * confirmation.
+ */
+export function useRecoveryDiscard(
+  recovery: TaskCreateRecovery,
+  prepareFreshAttachments: () => void,
+) {
+  const [intent, setIntent] = useState<DiscardIntent>({
+    submissionId: null,
+    generation: -1,
+    confirming: false,
+  });
+  const receipt = recovery.receipt;
+  const confirming =
+    intent.confirming &&
+    intent.submissionId !== null &&
+    intent.submissionId === receipt?.submissionId &&
+    intent.generation === recovery.getGeneration();
+  const begin = useCallback(() => {
+    const current = recovery.getReceipt();
+    if (!current || recovery.busy) return;
+    setIntent({
+      submissionId: current.submissionId,
+      generation: recovery.getGeneration(),
+      confirming: true,
+    });
+  }, [recovery]);
+  const cancel = useCallback(() => {
+    setIntent((previous) => ({ ...previous, confirming: false }));
+  }, []);
+  const discard = useCallback(() => {
+    if (recovery.busy) return;
+    const current = recovery.getReceipt();
+    if (!current || !isRecoverySubmitBlocked(current)) return;
+    recovery.retire(current, "discarded");
+    prepareFreshAttachments();
+    setIntent({ submissionId: null, generation: -1, confirming: false });
+  }, [prepareFreshAttachments, recovery]);
+  return { receipt, confirming, begin, cancel, discard };
+}
+
+function computeFreshBranchActive(
+  freshBranchEnabled: boolean,
+  isLocalExecutor: boolean,
+  useRemote: boolean,
+  repositoryLocalPath: string,
+): boolean {
+  return freshBranchEnabled && isLocalExecutor && !useRemote && repositoryLocalPath !== "";
+}
+
+function buildFreshBranchPayloadFor(
+  isActive: boolean,
+  consentedDirtyFiles: string[],
+): { confirmDiscard: boolean; consentedDirtyFiles: string[] } | undefined {
+  return isActive ? { confirmDiscard: true, consentedDirtyFiles } : undefined;
+}
+
 function notifyQueuedTask(
   response: { queued_for_step_id?: string | null },
   notify: (input: { title: string; description: string }) => unknown,
@@ -46,31 +175,6 @@ function notifyQueuedTask(
     title: t("task:taskQueued"),
     description: t("task:taskQueuedWipLimit"),
   });
-}
-
-function shouldNavigateAfterTaskCreate(
-  withAgent: boolean,
-  isPassthroughProfile: boolean,
-  planMode: boolean | undefined,
-  sessionId: string | null,
-) {
-  return (withAgent && isPassthroughProfile) || !!(planMode && sessionId);
-}
-
-function finishTaskCreateNavigation(args: {
-  planMode: boolean | undefined;
-  newSessionId: string | null;
-  autoFocusNewTasks: boolean;
-  withAgent: boolean;
-  isPassthroughProfile: boolean;
-  activatePlan: (sessionId: string) => void;
-  openPassthroughTask: () => void;
-}) {
-  if (args.planMode && args.newSessionId) {
-    args.activatePlan(args.newSessionId);
-  } else if (args.autoFocusNewTasks && args.withAgent && args.isPassthroughProfile) {
-    args.openPassthroughTask();
-  }
 }
 
 type NoAgentTaskRequirements = {
@@ -91,18 +195,6 @@ function resolveWorkspacePath(noRepository: boolean, workspacePath: string): str
   if (!noRepository) return undefined;
   return workspacePath.trim() || undefined;
 }
-
-function isStaleBranchPolicyError(error: unknown): boolean {
-  return (
-    error instanceof ApiError && error.status === 400 && error.errorCode === "branch_policy_stale"
-  );
-}
-
-const REPOSITORY_SELECTION_ERROR_KEYS: Record<string, string> = {
-  repository_selection_invalid: "task:repositorySelectionInvalid",
-  repository_selection_not_found: "task:repositorySelectionNotFound",
-  repository_selection_unavailable: "task:repositorySelectionUnavailable",
-};
 
 /**
  * Wraps a rejected `task.runner` switch: the save issues no other call once
@@ -169,8 +261,8 @@ export function taskSubmitErrorMessage(error: unknown): string {
     return t("task:runnerSwitchPartiallySaved");
   if (error instanceof LaunchAfterTaskUpdateError) return t("task:launchFailedAfterTaskSaved");
   if (error instanceof ApiError) {
-    const key = REPOSITORY_SELECTION_ERROR_KEYS[error.errorCode ?? ""];
-    if (key) return t(key);
+    const localized = repositorySelectionErrorMessage(error);
+    if (localized) return localized;
   }
   return error instanceof Error ? error.message : t(GENERIC_ERROR_KEY);
 }
@@ -298,8 +390,9 @@ async function saveMCPSelectionIfNeeded({
   await save(definitionIds);
 }
 
-// eslint-disable-next-line max-lines-per-function
+// eslint-disable-next-line max-lines-per-function -- one submit owner composes the edit and create lifecycle.
 export function useTaskSubmitHandlers({
+  onSubmitError,
   isSessionMode,
   isEditMode,
   autoTitle = false,
@@ -321,6 +414,8 @@ export function useTaskSubmitHandlers({
   executorProfileId,
   seededExecutorProfileId,
   editingTask,
+  editCanonicalReady = true,
+  canonicalInitialDescription,
   onSuccess,
   onCreateSession,
   onOpenChange,
@@ -355,19 +450,43 @@ export function useTaskSubmitHandlers({
   workflowAgentOverridesBlockedReason,
   initialWorkspaceLayout,
   blockedBy,
+  relatedTaskIds,
   mcpServerIds = [],
+  builtinMCPPreferences,
   saveTaskMCPSelections,
   mcpServerIdsDirty,
   editDependencies,
   transformDescriptionBeforeSubmit,
+  recovery,
 }: SubmitHandlersDeps) {
   const router = useRouter();
   const autoFocusNewTasks = useAppStore((state) => state.userSettings.autoFocusNewTasks) !== false;
   const { toast } = useToast();
+  const reportSubmitError = useCallback(
+    (error: TaskSubmitError) => {
+      if (onSubmitError) onSubmitError(error);
+      else toast({ ...error, variant: "error" });
+    },
+    [onSubmitError, toast],
+  );
   const setActiveDocument = useAppStore((state) => state.setActiveDocument);
   const setPlanMode = useAppStore((state) => state.setPlanMode);
   const applyAgentProfileRecentUse = useAppStore((state) => state.applyAgentProfileRecentUse);
   const isStartedEdit = computeIsTaskStarted(isEditMode, editingTask);
+  const nativeRecoveryActive = hasNativeRecovery(recovery, createTask);
+  const recoveryOwner = selectRecoveryOwner(recovery, createTask);
+  const prepareFreshAttachments = useCallback(() => {
+    descriptionInputRef.current?.resetAttachmentClaims?.();
+  }, [descriptionInputRef]);
+  const {
+    receipt: recoveryReceipt,
+    confirming: discardConfirming,
+    begin: beginDiscard,
+    cancel: cancelDiscard,
+    discard: discardRecovery,
+  } = useRecoveryDiscard(recoveryOwner, prepareFreshAttachments);
+  const taskNameRef = useRef(taskName);
+  taskNameRef.current = taskName;
   const seededRunnerRef = useRef(seededExecutorProfileId);
   const confirmedRunnerRef = useRef<string | null>(seededExecutorProfileId);
   if (seededRunnerRef.current !== seededExecutorProfileId) {
@@ -378,16 +497,24 @@ export function useTaskSubmitHandlers({
     confirmedRunnerRef.current = profileId;
   }, []);
 
-  const isFreshBranchActive =
-    freshBranchEnabled && isLocalExecutor && !useRemote && repositoryLocalPath !== "";
-  const { pendingDiscard, ensureFreshBranchConsent, createTaskWithFreshBranchRetry } =
-    useFreshBranchConsent({
-      isFreshBranchActive,
-      workspaceId,
-      repositoryLocalPath,
-      toast,
-      createTask,
-    });
+  const isFreshBranchActive = computeFreshBranchActive(
+    freshBranchEnabled,
+    isLocalExecutor,
+    useRemote,
+    repositoryLocalPath,
+  );
+  const {
+    pendingDiscard,
+    ensureFreshBranchConsent,
+    confirmForDirtyFiles,
+    createTaskWithFreshBranchRetry,
+  } = useFreshBranchConsent({
+    isFreshBranchActive,
+    workspaceId,
+    repositoryLocalPath,
+    reportSubmitError,
+    createTask,
+  });
 
   const refreshStaleBranchPolicies = useCallback(
     async (error: unknown) => {
@@ -399,7 +526,7 @@ export function useTaskSubmitHandlers({
   );
 
   const buildFreshBranchPayload = (consentedDirtyFiles: string[]) =>
-    isFreshBranchActive ? { confirmDiscard: true, consentedDirtyFiles } : undefined;
+    buildFreshBranchPayloadFor(isFreshBranchActive, consentedDirtyFiles);
 
   const validateForCreate = useCallback(
     (trimmedTitle: string, trimmedDescription = "") =>
@@ -434,13 +561,12 @@ export function useTaskSubmitHandlers({
     if (!useRemote) return false;
     const duplicate = findDuplicateRemoteRepo(remoteRepos);
     if (!duplicate) return false;
-    toast({
+    reportSubmitError({
       title: t("task:duplicateRepository"),
       description: t("task:duplicateRepositoryDescription", { repository: duplicate }),
-      variant: "error",
     });
     return true;
-  }, [useRemote, remoteRepos, toast]);
+  }, [useRemote, remoteRepos, reportSubmitError]);
 
   const checkRemoteResolution = useCallback((): boolean => {
     if (!useRemote) return false;
@@ -454,15 +580,14 @@ export function useTaskSubmitHandlers({
     });
     if (!unresolved) return false;
     const resolutionError = prInfoByUrl.error(unresolved.url);
-    toast({
+    reportSubmitError({
       title: t("task:repositoryStillBeingVerified"),
       description: resolutionError
         ? t("task:repositoryProviderVerificationFailed")
         : t("task:repositoryProviderVerificationPending"),
-      variant: "error",
     });
     return true;
-  }, [prInfoByUrl, remoteRepos, toast, useRemote]);
+  }, [prInfoByUrl, remoteRepos, reportSubmitError, useRemote]);
 
   const hasRemoteSubmitBlocker = useCallback(
     () => checkRemoteResolution() || checkRemoteDuplicates(),
@@ -528,6 +653,7 @@ export function useTaskSubmitHandlers({
   );
 
   const handleSessionSubmit = useCallback(async () => {
+    onSubmitError?.(null);
     const description = descriptionInputRef.current?.getValue() ?? "";
     const trimmedDescription = description.trim();
     const attachments = descriptionInputRef.current?.getAttachments() ?? [];
@@ -570,15 +696,15 @@ export function useTaskSubmitHandlers({
       onOpenChange(false);
       router.push(linkToTask(taskId));
     } catch (error) {
-      toast({
+      reportSubmitError({
         title: t("task:failedToCreateSession"),
         description: taskSubmitErrorMessage(error),
-        variant: "error",
       });
     } finally {
       setIsCreatingSession(false);
     }
   }, [
+    onSubmitError,
     agentProfileId,
     executorId,
     executorProfileId,
@@ -586,15 +712,17 @@ export function useTaskSubmitHandlers({
     onOpenChange,
     router,
     taskId,
-    toast,
+    reportSubmitError,
     descriptionInputRef,
     setIsCreatingSession,
     applyAgentProfileRecentUse,
     mcpServerIds,
   ]);
 
+  // eslint-disable-next-line complexity -- one save owner orders runner, patch, dependency, and MCP writes.
   const performTaskUpdate = useCallback(async () => {
     if (!editingTask) return null;
+    if (isEditMode && !editCanonicalReady) return null;
     if (!areEditDependenciesReady(isEditMode, editDependencies)) return null;
     const trimmedTitle = taskName.trim();
     if (!trimmedTitle) return null;
@@ -613,10 +741,13 @@ export function useTaskSubmitHandlers({
     const trimmedDescription = description.trim();
     const repositoriesPayload = !isStartedEdit && repositoriesDirty ? getRepositoriesPayload() : [];
     const titleChanged = trimmedTitle !== editingTask.title;
+    const canonicalDescription = canonicalInitialDescription ?? editingTask.description ?? "";
+    const descriptionUntouched =
+      !isStartedEdit && trimmedDescription === canonicalDescription.trim();
 
     const updatePayload: Parameters<typeof updateTask>[1] = {
       ...(titleChanged && { title: trimmedTitle }),
-      ...(!isStartedEdit && { description: trimmedDescription }),
+      ...(!isStartedEdit && !descriptionUntouched && { description: trimmedDescription }),
       ...(!isStartedEdit && repositoriesDirty && { repositories: repositoriesPayload }),
     };
 
@@ -646,20 +777,28 @@ export function useTaskSubmitHandlers({
     saveTaskMCPSelections,
     editDependencies,
     isEditMode,
+    editCanonicalReady,
+    canonicalInitialDescription,
     setTaskName,
     setHasDescription,
     executorProfileId,
     markRunnerConfirmed,
   ]);
 
+  // eslint-disable-next-line complexity -- one edit submit owner gates hydration, dependencies, save, launch, and close.
   const handleEditSubmit = useCallback(async () => {
+    onSubmitError?.(null);
+    if (isEditMode && !editCanonicalReady) return;
     if (!areEditDependenciesReady(isEditMode, editDependencies)) return;
     if (checkRemoteResolution()) return;
     setIsCreatingTask(true);
     let closeDialog = true;
     try {
       const result = await performTaskUpdate();
-      if (!result) return;
+      if (!result) {
+        closeDialog = false;
+        return;
+      }
       const { updatedTask, trimmedDescription } = result;
 
       let taskSessionId: string | null = null;
@@ -692,16 +831,16 @@ export function useTaskSubmitHandlers({
     } catch (error) {
       closeDialog = false;
       await refreshStaleBranchPolicies(error);
-      toast({
+      reportSubmitError({
         title: t("task:failedToUpdateTask"),
         description: taskSubmitErrorMessage(error),
-        variant: "error",
       });
     } finally {
       if (closeDialog) onOpenChange(false);
       setIsCreatingTask(false);
     }
   }, [
+    onSubmitError,
     performTaskUpdate,
     checkRemoteResolution,
     agentProfileId,
@@ -712,35 +851,41 @@ export function useTaskSubmitHandlers({
     refreshStaleBranchPolicies,
     mcpServerIdsDirty,
     saveTaskMCPSelections,
-    toast,
+    reportSubmitError,
     setIsCreatingTask,
     applyAgentProfileRecentUse,
     editDependencies,
     isEditMode,
+    editCanonicalReady,
   ]);
 
   const handleUpdateWithoutAgent = useCallback(async () => {
+    onSubmitError?.(null);
+    if (isEditMode && !editCanonicalReady) return;
     if (!areEditDependenciesReady(isEditMode, editDependencies)) return;
     if (checkRemoteResolution()) return;
     setIsCreatingTask(true);
     let closeDialog = true;
     try {
       const result = await performTaskUpdate();
-      if (!result) return;
+      if (!result) {
+        closeDialog = false;
+        return;
+      }
       onSuccess?.(result.updatedTask, "edit");
     } catch (error) {
       closeDialog = false;
       await refreshStaleBranchPolicies(error);
-      toast({
+      reportSubmitError({
         title: t("task:failedToUpdateTask"),
         description: taskSubmitErrorMessage(error),
-        variant: "error",
       });
     } finally {
       if (closeDialog) onOpenChange(false);
       setIsCreatingTask(false);
     }
   }, [
+    onSubmitError,
     checkRemoteResolution,
     performTaskUpdate,
     onSuccess,
@@ -748,11 +893,84 @@ export function useTaskSubmitHandlers({
     refreshStaleBranchPolicies,
     mcpServerIdsDirty,
     saveTaskMCPSelections,
-    toast,
+    reportSubmitError,
     setIsCreatingTask,
     editDependencies,
     isEditMode,
+    editCanonicalReady,
   ]);
+
+  const submissionMatchesLiveDraft = useLiveDraftMatch({
+    taskNameRef,
+    descriptionInputRef,
+  });
+  const sendNativeCreate = useNativeCreateTransport({
+    recovery: recoveryOwner,
+    isFreshBranchActive,
+    confirmForDirtyFiles,
+    refreshStaleBranchPolicies,
+  });
+  const acceptCreatedTask = useAcceptCreatedTask({
+    recovery: recoveryOwner,
+    matchesLiveDraft: submissionMatchesLiveDraft,
+    autoFocusNewTasks,
+    isPassthroughProfile,
+    onSuccess,
+    onOpenChange,
+    clearDraft,
+    queueLastUsed: queueTaskCreateLastUsedFromPayload,
+    preserveLastUsedOnClose: preserveTaskCreateLastUsedOnClose,
+    activatePlan: (taskId, sessionId) =>
+      activatePlanMode({
+        sessionId,
+        taskId,
+        autoFocus: autoFocusNewTasks,
+        setActiveDocument,
+        setPlanMode,
+        router,
+      }),
+    openPassthroughTask: (taskId) => router.push(linkToTask(taskId)),
+  });
+  const { applyNativeObservation, runNativeSubmission } = useNativeSubmission({
+    recovery: recoveryOwner,
+    acceptCreatedTask,
+    sendNativeCreate,
+    getDraftTitle: () => taskNameRef.current,
+    errorMessage: taskSubmitErrorMessage,
+    reportSubmitError,
+    toast,
+  });
+  const { checkStatus: checkRecoveryStatus, retry: retryRecovery } = useRecoveryLookupActions({
+    recovery: recoveryOwner,
+    acceptCreatedTask,
+    sendNativeCreate,
+    applyObservation: applyNativeObservation,
+    errorMessage: taskSubmitErrorMessage,
+    reportSubmitError,
+  });
+  const handleRecoveryRetry = useCallback(() => {
+    onSubmitError?.(null);
+    return retryRecovery();
+  }, [onSubmitError, retryRecovery]);
+  const openRecoveryTask = useRecoveryTaskOpen({
+    recovery: recoveryOwner,
+    onOpenChange,
+    router,
+  });
+  const closeRecovery = useCallback(() => {
+    onOpenChange(false);
+  }, [onOpenChange]);
+  const runGuardedCreate = useCallback(
+    async (operation: () => Promise<void>) => {
+      if (!recoveryOwner.beginOperation()) return;
+      try {
+        await operation();
+      } finally {
+        recoveryOwner.endOperation();
+      }
+    },
+    [recoveryOwner],
+  );
 
   const performCreate = useCallback(
     async (opts: {
@@ -762,9 +980,11 @@ export function useTaskSubmitHandlers({
       withAgent: boolean;
       planMode?: boolean;
       attachments?: ReturnType<typeof toMessageAttachments>;
+      generation: number;
     }) => {
       if (!isSessionMode && !isEditMode && workflowAgentOverridesBlockedReason) return;
       if (!workspaceId || !effectiveWorkflowId) return;
+      if (!recoveryOwner.isOwnerCurrent(opts.generation)) return;
       let submittedPayload: ReturnType<typeof buildCreateTaskPayload> | null = null;
       const buildPayload = (c: string[]) => {
         const payload = buildCreateTaskPayload({
@@ -791,11 +1011,17 @@ export function useTaskSubmitHandlers({
           workflowAgentOverrides,
           initialWorkspaceLayout,
           blockedBy,
+          relatedTaskIds,
           mcpServerIds,
+          builtinMCPPreferences,
         });
         submittedPayload = payload;
         return payload;
       };
+      if (nativeRecoveryActive) {
+        await runNativeSubmission(buildPayload, opts.consented, opts.generation);
+        return;
+      }
       const taskResponse = await createTaskWithFreshBranchRetry(buildPayload, opts.consented);
       if (!taskResponse) return;
       notifyQueuedTask(taskResponse, toast);
@@ -860,6 +1086,10 @@ export function useTaskSubmitHandlers({
       router,
       getRepositoriesPayload,
       createTaskWithFreshBranchRetry,
+      createTask,
+      nativeRecoveryActive,
+      runNativeSubmission,
+      builtinMCPPreferences,
       isSessionMode,
       isEditMode,
       workflowAgentOverrides,
@@ -872,7 +1102,8 @@ export function useTaskSubmitHandlers({
     (
       trimmedTitle: string,
       consented: string[],
-      attachments?: ReturnType<typeof toMessageAttachments>,
+      attachments: ReturnType<typeof toMessageAttachments> | undefined,
+      generation: number,
     ) =>
       performCreate({
         trimmedTitle,
@@ -881,6 +1112,7 @@ export function useTaskSubmitHandlers({
         withAgent: false,
         planMode: true,
         attachments,
+        generation,
       }),
     [performCreate],
   );
@@ -928,69 +1160,86 @@ export function useTaskSubmitHandlers({
     applyAgentProfileRecentUse,
   ]);
 
-  const handleCreateWithPlanMode = useCallback(async () => {
-    if (isEditMode) {
-      if (editDependencies && !editDependencies.ready) return;
+  const submitPlanModeCreate = useCallback(async () => {
+    if (workflowAgentOverridesBlockedReason) return;
+    await runGuardedCreate(async () => {
+      const generation = recoveryOwner.getGeneration();
+      const trimmedTitle = taskName.trim();
+      const description = descriptionInputRef.current?.getValue() ?? "";
+      const trimmedDescription = description.trim();
+      const selectedAttachments = descriptionInputRef.current?.getAttachments() ?? [];
+      if (hasPendingAttachmentUploads(selectedAttachments)) return;
+      const attachments = toMessageAttachments(selectedAttachments);
+      if (!validateForCreate(trimmedTitle, trimmedDescription)) return;
+      if (hasRemoteSubmitBlocker()) return;
+      const consent = await ensureFreshBranchConsent();
+      if (consent === null || !recoveryOwner.isOwnerCurrent(generation)) return;
       setIsCreatingTask(true);
       try {
-        await performEditWithPlanMode();
+        await performCreate({
+          trimmedTitle,
+          trimmedDescription,
+          consented: consent,
+          withAgent: true,
+          planMode: true,
+          attachments,
+          generation,
+        });
       } catch (error) {
         await refreshStaleBranchPolicies(error);
-        toast({
+        reportSubmitError({
           title: t("task:failedToStartTaskPlanMode"),
           description: taskSubmitErrorMessage(error),
-          variant: "error",
         });
       } finally {
         setIsCreatingTask(false);
       }
-      return;
-    }
-    if (workflowAgentOverridesBlockedReason) return;
-    const trimmedTitle = taskName.trim();
-    const description = descriptionInputRef.current?.getValue() ?? "";
-    const trimmedDescription = description.trim();
-    const selectedAttachments = descriptionInputRef.current?.getAttachments() ?? [];
-    if (hasPendingAttachmentUploads(selectedAttachments)) return;
-    const attachments = toMessageAttachments(selectedAttachments);
-    if (!validateForCreate(trimmedTitle, trimmedDescription)) return;
-    if (hasRemoteSubmitBlocker()) return;
-    const consent = await ensureFreshBranchConsent();
-    if (consent === null) return;
-    setIsCreatingTask(true);
-    try {
-      await performCreate({
-        trimmedTitle,
-        trimmedDescription,
-        consented: consent,
-        withAgent: true,
-        planMode: true,
-        attachments,
-      });
-    } catch (error) {
-      await refreshStaleBranchPolicies(error);
-      toast({
-        title: t("task:failedToStartTaskPlanMode"),
-        description: taskSubmitErrorMessage(error),
-        variant: "error",
-      });
-    } finally {
-      setIsCreatingTask(false);
-    }
+    });
   }, [
-    isEditMode,
-    performEditWithPlanMode,
     taskName,
     validateForCreate,
     hasRemoteSubmitBlocker,
     ensureFreshBranchConsent,
     performCreate,
     refreshStaleBranchPolicies,
-    toast,
+    reportSubmitError,
     descriptionInputRef,
     setIsCreatingTask,
-    editDependencies,
     workflowAgentOverridesBlockedReason,
+    recoveryOwner,
+    runGuardedCreate,
+  ]);
+
+  const handleCreateWithPlanMode = useCallback(async () => {
+    onSubmitError?.(null);
+    if (isEditMode) {
+      if (!editCanonicalReady) return;
+      if (editDependencies && !editDependencies.ready) return;
+      setIsCreatingTask(true);
+      try {
+        await performEditWithPlanMode();
+      } catch (error) {
+        await refreshStaleBranchPolicies(error);
+        reportSubmitError({
+          title: t("task:failedToStartTaskPlanMode"),
+          description: taskSubmitErrorMessage(error),
+        });
+      } finally {
+        setIsCreatingTask(false);
+      }
+      return;
+    }
+    await submitPlanModeCreate();
+  }, [
+    onSubmitError,
+    isEditMode,
+    performEditWithPlanMode,
+    submitPlanModeCreate,
+    refreshStaleBranchPolicies,
+    reportSubmitError,
+    setIsCreatingTask,
+    editDependencies,
+    editCanonicalReady,
   ]);
 
   const submitCreateTask = useCallback(
@@ -999,164 +1248,238 @@ export function useTaskSubmitHandlers({
       trimmedDescription,
       consent,
       attachments,
+      generation,
     }: {
       trimmedTitle: string;
       trimmedDescription: string;
       consent: string[];
       attachments: ReturnType<typeof toMessageAttachments>;
+      generation: number;
     }) => {
+      if (!recoveryOwner.isOwnerCurrent(generation)) return;
       if (trimmedDescription) {
         const finalDescription = transformDescriptionBeforeSubmit
           ? await transformDescriptionBeforeSubmit(trimmedDescription)
           : trimmedDescription;
+        if (!recoveryOwner.isOwnerCurrent(generation)) return;
         await performCreate({
           trimmedTitle,
           trimmedDescription: finalDescription,
           consented: consent,
           withAgent: true,
           attachments,
+          generation,
         });
         return;
       }
       if (!autoTitle) {
-        await handleCreatePlanMode(trimmedTitle, consent, attachments);
+        await handleCreatePlanMode(trimmedTitle, consent, attachments, generation);
       }
     },
-    [autoTitle, handleCreatePlanMode, performCreate, transformDescriptionBeforeSubmit],
+    [
+      autoTitle,
+      handleCreatePlanMode,
+      performCreate,
+      recoveryOwner,
+      transformDescriptionBeforeSubmit,
+    ],
   );
 
   const handleCreateSubmit = useCallback(async () => {
+    onSubmitError?.(null);
     if (workflowAgentOverridesBlockedReason) return;
-    const trimmedTitle = taskName.trim();
-    const description = descriptionInputRef.current?.getValue() ?? "";
-    const trimmedDescription = description.trim();
-    const selectedAttachments = descriptionInputRef.current?.getAttachments() ?? [];
-    if (hasPendingAttachmentUploads(selectedAttachments)) return;
-    const attachments = toMessageAttachments(selectedAttachments);
-    if (!validateForCreate(trimmedTitle, trimmedDescription)) return;
-    if (hasRemoteSubmitBlocker()) return;
-    const consent = await ensureFreshBranchConsent();
-    if (consent === null) return;
-    setIsCreatingTask(true);
-    try {
-      await submitCreateTask({ trimmedTitle, trimmedDescription, consent, attachments });
-    } catch (error) {
-      await refreshStaleBranchPolicies(error);
-      toast({
-        title: t("task:failedToCreateTask"),
-        description: taskSubmitErrorMessage(error),
-        variant: "error",
-      });
-    } finally {
-      setIsCreatingTask(false);
-    }
+    await runGuardedCreate(async () => {
+      const generation = recoveryOwner.getGeneration();
+      const trimmedTitle = taskName.trim();
+      const description = descriptionInputRef.current?.getValue() ?? "";
+      const trimmedDescription = description.trim();
+      const selectedAttachments = descriptionInputRef.current?.getAttachments() ?? [];
+      if (hasPendingAttachmentUploads(selectedAttachments)) return;
+      const attachments = toMessageAttachments(selectedAttachments);
+      if (!validateForCreate(trimmedTitle, trimmedDescription)) return;
+      if (hasRemoteSubmitBlocker()) return;
+      const consent = await ensureFreshBranchConsent();
+      if (consent === null || !recoveryOwner.isOwnerCurrent(generation)) return;
+      setIsCreatingTask(true);
+      try {
+        await submitCreateTask({
+          trimmedTitle,
+          trimmedDescription,
+          consent,
+          attachments,
+          generation,
+        });
+      } catch (error) {
+        await refreshStaleBranchPolicies(error);
+        reportSubmitError({
+          title: t("task:failedToCreateTask"),
+          description: taskSubmitErrorMessage(error),
+        });
+      } finally {
+        setIsCreatingTask(false);
+      }
+    });
   }, [
+    onSubmitError,
     taskName,
     validateForCreate,
     hasRemoteSubmitBlocker,
     ensureFreshBranchConsent,
     submitCreateTask,
     refreshStaleBranchPolicies,
-    toast,
+    reportSubmitError,
     descriptionInputRef,
     setIsCreatingTask,
     workflowAgentOverridesBlockedReason,
+    recovery,
+    runGuardedCreate,
   ]);
 
-  const handleCreateWithoutAgent = useCallback(async () => {
-    if (workflowAgentOverridesBlockedReason) return;
-    const trimmedTitle = taskName.trim();
-    const trimmedDescription = (descriptionInputRef.current?.getValue() ?? "").trim();
-    const selectedAttachments = descriptionInputRef.current?.getAttachments() ?? [];
-    if (hasPendingAttachmentUploads(selectedAttachments)) return;
-    const attachments = toMessageAttachments(selectedAttachments);
-    if (!validateForCreate(trimmedTitle, trimmedDescription)) return;
-    const requirements = {
-      description: trimmedDescription,
-      workspaceId,
-      workflowId: effectiveWorkflowId,
-    };
-    if (!hasNoAgentTaskRequirements(requirements)) return;
-    if (hasRemoteSubmitBlocker()) return;
-
-    const consent = await ensureFreshBranchConsent();
-    if (consent === null) return;
-    setIsCreatingTask(true);
-    try {
-      let submittedPayload: ReturnType<typeof buildCreateTaskPayload> | null = null;
-      const buildPayload = (c: string[]) => {
-        const p = buildCreateTaskPayload({
-          workspaceId: requirements.workspaceId,
-          effectiveWorkflowId: requirements.workflowId,
-          trimmedTitle,
-          trimmedDescription,
-          autoTitle,
-          repositoriesPayload: getRepositoriesPayload(c),
-          agentProfileId,
-          executorId,
-          executorProfileId,
-          withAgent: false,
-          attachments,
-          workspacePath: resolveWorkspacePath(noRepository, workspacePath),
-          autopilot,
-          priority,
-          workflowAgentOverrides,
-          initialWorkspaceLayout,
-          blockedBy,
-          mcpServerIds,
+  const submitNoAgentCreate = useCallback(
+    async ({
+      trimmedTitle,
+      trimmedDescription,
+      consent,
+      attachments,
+      generation,
+    }: {
+      trimmedTitle: string;
+      trimmedDescription: string;
+      consent: string[];
+      attachments: ReturnType<typeof toMessageAttachments>;
+      generation: number;
+    }) => {
+      if (!recoveryOwner.isOwnerCurrent(generation)) return;
+      setIsCreatingTask(true);
+      try {
+        let submittedPayload: ReturnType<typeof buildCreateTaskPayload> | null = null;
+        const buildPayload = (c: string[]) => {
+          const p = buildCreateTaskPayload({
+            workspaceId: workspaceId as string,
+            effectiveWorkflowId: effectiveWorkflowId as string,
+            trimmedTitle,
+            trimmedDescription,
+            autoTitle,
+            repositoriesPayload: getRepositoriesPayload(c),
+            agentProfileId,
+            executorId,
+            executorProfileId,
+            withAgent: false,
+            attachments,
+            parentId: parentTaskId,
+            workspacePath: resolveWorkspacePath(noRepository, workspacePath),
+            autopilot,
+            priority,
+            workflowAgentOverrides,
+            initialWorkspaceLayout,
+            blockedBy,
+            relatedTaskIds,
+            mcpServerIds,
+            builtinMCPPreferences,
+          });
+          submittedPayload = p;
+          return p;
+        };
+        if (nativeRecoveryActive) {
+          await runNativeSubmission(buildPayload, consent, generation);
+          return;
+        }
+        const taskResponse = await createTaskWithFreshBranchRetry(buildPayload, consent);
+        if (!taskResponse) return;
+        notifyQueuedTask(taskResponse, toast);
+        onSuccess?.(taskResponse, "create", { autoFocus: autoFocusNewTasks });
+        clearDraft();
+        queueTaskCreateLastUsedFromPayload(submittedPayload);
+        preserveTaskCreateLastUsedOnClose?.();
+        onOpenChange(false);
+      } catch (error) {
+        await refreshStaleBranchPolicies(error);
+        reportSubmitError({
+          title: t("task:failedToCreateTask"),
+          description: taskSubmitErrorMessage(error),
         });
-        submittedPayload = p;
-        return p;
+      } finally {
+        setIsCreatingTask(false);
+      }
+    },
+    [
+      autoFocusNewTasks,
+      autoTitle,
+      workspaceId,
+      effectiveWorkflowId,
+      agentProfileId,
+      executorId,
+      executorProfileId,
+      noRepository,
+      autopilot,
+      workspacePath,
+      priority,
+      getRepositoriesPayload,
+      createTaskWithFreshBranchRetry,
+      createTask,
+      runNativeSubmission,
+      refreshStaleBranchPolicies,
+      onSuccess,
+      onOpenChange,
+      preserveTaskCreateLastUsedOnClose,
+      clearDraft,
+      toast,
+      reportSubmitError,
+      setIsCreatingTask,
+      parentTaskId,
+      blockedBy,
+      relatedTaskIds,
+      workflowAgentOverrides,
+      mcpServerIds,
+      builtinMCPPreferences,
+      initialWorkspaceLayout,
+      nativeRecoveryActive,
+    ],
+  );
+
+  const handleCreateWithoutAgent = useCallback(async () => {
+    onSubmitError?.(null);
+    if (workflowAgentOverridesBlockedReason) return;
+    await runGuardedCreate(async () => {
+      const generation = recoveryOwner.getGeneration();
+      const trimmedTitle = taskName.trim();
+      const trimmedDescription = (descriptionInputRef.current?.getValue() ?? "").trim();
+      const selectedAttachments = descriptionInputRef.current?.getAttachments() ?? [];
+      if (hasPendingAttachmentUploads(selectedAttachments)) return;
+      const attachments = toMessageAttachments(selectedAttachments);
+      if (!validateForCreate(trimmedTitle, trimmedDescription)) return;
+      const requirements = {
+        description: trimmedDescription,
+        workspaceId,
+        workflowId: effectiveWorkflowId,
       };
-      const taskResponse = await createTaskWithFreshBranchRetry(buildPayload, consent);
-      if (!taskResponse) return;
-      notifyQueuedTask(taskResponse, toast);
-      onSuccess?.(taskResponse, "create", { autoFocus: autoFocusNewTasks });
-      clearDraft();
-      queueTaskCreateLastUsedFromPayload(submittedPayload);
-      preserveTaskCreateLastUsedOnClose?.();
-      onOpenChange(false);
-    } catch (error) {
-      await refreshStaleBranchPolicies(error);
-      toast({
-        title: t("task:failedToCreateTask"),
-        description: taskSubmitErrorMessage(error),
-        variant: "error",
+      if (!hasNoAgentTaskRequirements(requirements)) return;
+      if (hasRemoteSubmitBlocker()) return;
+
+      const consent = await ensureFreshBranchConsent();
+      if (consent === null || !recoveryOwner.isOwnerCurrent(generation)) return;
+      await submitNoAgentCreate({
+        trimmedTitle,
+        trimmedDescription,
+        consent,
+        attachments,
+        generation,
       });
-    } finally {
-      setIsCreatingTask(false);
-    }
+    });
   }, [
+    onSubmitError,
     taskName,
-    autoTitle,
     workspaceId,
     effectiveWorkflowId,
-    agentProfileId,
-    executorId,
-    executorProfileId,
-    noRepository,
-    autopilot,
-    workspacePath,
-    priority,
     validateForCreate,
     hasRemoteSubmitBlocker,
-    getRepositoriesPayload,
     ensureFreshBranchConsent,
-    createTaskWithFreshBranchRetry,
-    refreshStaleBranchPolicies,
-    autoFocusNewTasks,
-    onSuccess,
-    onOpenChange,
-    preserveTaskCreateLastUsedOnClose,
-    clearDraft,
+    submitNoAgentCreate,
     toast,
     descriptionInputRef,
-    setIsCreatingTask,
-    blockedBy,
-    workflowAgentOverrides,
     workflowAgentOverridesBlockedReason,
-    mcpServerIds,
-    initialWorkspaceLayout,
+    recoveryOwner,
+    runGuardedCreate,
   ]);
 
   const editSubmitHandler = isStartedEdit ? handleUpdateWithoutAgent : handleEditSubmit;
@@ -1183,5 +1506,30 @@ export function useTaskSubmitHandlers({
     handleCreateWithPlanMode,
     handleCancel,
     pendingDiscard,
+    recovery: {
+      receipt: recoveryReceipt,
+      busy: recoveryOwner.busy,
+      storageUnavailable: recoveryOwner.storageUnavailable,
+      checkStatus: checkRecoveryStatus,
+      retry: handleRecoveryRetry,
+      openTask: openRecoveryTask,
+      close: closeRecovery,
+      beginDiscard,
+      cancelDiscard,
+      discard: discardRecovery,
+      discardConfirming,
+      canRetry: Boolean(
+        recoveryReceipt?.replayable &&
+        recoveryReceipt.state === "unknown" &&
+        !recoveryReceipt.taskId,
+      ),
+      canOpen: Boolean(recoveryReceipt?.taskId && recoveryReceipt.state !== "unavailable"),
+      canCheck: Boolean(
+        recoveryReceipt &&
+        recoveryReceipt.state !== "accepted" &&
+        recoveryReceipt.state !== "submitting",
+      ),
+      canDiscard: isRecoverySubmitBlocked(recoveryReceipt),
+    },
   };
 }

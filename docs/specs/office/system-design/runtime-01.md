@@ -145,7 +145,7 @@ The runtime does **not** humanise the error message in v1. The raw payload is th
 The sidebar Agents list (`SidebarAgentsList`) currently renders, per row, either a `LiveAgentIndicator` (live count when > 0) or an `AgentStatusDot`. The runtime adds two cases:
 
 - **Auto-paused agent** - a small red "paused" badge replaces the status dot, with a tooltip showing the pause reason. Takes priority over the live indicator (if a paused agent has somehow racing live count, the paused state is more important).
-- **Agent with un-dismissed failures below pause threshold** - a red "<N> errors" badge alongside the live/status indicator. N is the count of `agent_run_failed` inbox entries for this agent.
+- **Agent with unresolved failures below pause threshold** - the red badge counts this agent's `agent_run_failed` inbox entries. One opens its run directly. Several open a menu with error summaries and short IDs (`AC-OFFICE-RUNTIME-001.12`). Missing IDs link to run history.
 
 The Inbox sidebar item already shows a total badge count; this is a per-agent surface for users who triage by agent rather than by inbox.
 

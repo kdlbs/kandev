@@ -9,7 +9,10 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/journal"
 )
 
-const agentProcessStatusRunning = "running"
+const (
+	agentProcessStatusRunning = "running"
+	agentProcessStatusStopped = "stopped"
+)
 
 func (m *Manager) adoptExistingAgentSession(
 	ctx context.Context,
@@ -48,6 +51,12 @@ func (m *Manager) adoptExistingAgentSession(
 		return err
 	}
 	execution.ACPSessionID = recovered.agentSessionAssociation.NativeSessionID
+	if execution.LLMProxy == nil {
+		execution.LLMProxy = restoreLLMProxyIntent(execution.MetadataSnapshot())
+	}
+	if err := m.reconcileLLMProxyBinding(ctx, execution, client); err != nil {
+		return err
+	}
 	if err := m.attachExistingAgentStreams(ctx, execution, client); err != nil {
 		return err
 	}

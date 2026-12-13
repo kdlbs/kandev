@@ -52,6 +52,15 @@ func (s *Service) PublishTaskUpdated(ctx context.Context, task *models.Task, old
 	s.publishTaskEvent(ctx, events.TaskUpdated, task, nil, oldWorkflowIDs...)
 }
 
+// PublishTaskUpdatedWithExtra publishes task.updated with explicit lifecycle fields.
+func (s *Service) PublishTaskUpdatedWithExtra(
+	ctx context.Context,
+	task *models.Task,
+	extra map[string]interface{},
+) {
+	s.publishTaskEventWithExtra(ctx, events.TaskUpdated, task, nil, extra)
+}
+
 // PublishTaskUpdatedByID reloads and publishes the canonical task.updated
 // event inside the task's FIFO publication queue. Callers use this after a
 // direct task-row mutation when the database row is the source of truth.
@@ -103,6 +112,21 @@ func (s *Service) PublishWorkspaceSourcesAdopted(ctx context.Context, taskID, wo
 // that mutate task state outside the normal task service update path.
 func (s *Service) PublishTaskStateChanged(ctx context.Context, task *models.Task, oldState v1.TaskState) {
 	s.publishTaskEvent(ctx, events.TaskStateChanged, task, &oldState)
+}
+
+// PublishCommittedTaskStateChange publishes one receipt returned by the task
+// repository's state writer. activityHandled is true when the caller already
+// wrote the Office activity row before entering this publisher.
+func (s *Service) PublishCommittedTaskStateChange(
+	ctx context.Context, change models.TaskStateChange, activityHandled bool,
+) {
+	if !change.Matched || !change.Changed || change.Task == nil {
+		return
+	}
+	oldState := change.OldState
+	s.publishTaskEventWithExtraOptions(
+		ctx, events.TaskStateChanged, change.Task, &oldState, nil, activityHandled,
+	)
 }
 
 // PublishAfterTaskEvents appends a task-scoped publication behind any task
@@ -302,6 +326,13 @@ func (s *Service) publishTaskEvent(ctx context.Context, eventType string, task *
 // Caller-supplied keys must not shadow the standard task fields written below
 // (task_id, title, workflow_id, etc.); colliding keys silently overwrite them.
 func (s *Service) publishTaskEventWithExtra(ctx context.Context, eventType string, task *models.Task, oldState *v1.TaskState, extra map[string]interface{}, oldWorkflowIDs ...string) {
+	s.publishTaskEventWithExtraOptions(ctx, eventType, task, oldState, extra, false, oldWorkflowIDs...)
+}
+
+func (s *Service) publishTaskEventWithExtraOptions(
+	ctx context.Context, eventType string, task *models.Task, oldState *v1.TaskState,
+	extra map[string]interface{}, activityHandled bool, oldWorkflowIDs ...string,
+) {
 	if s.eventBus == nil {
 		return
 	}
@@ -320,7 +351,10 @@ func (s *Service) publishTaskEventWithExtra(ctx context.Context, eventType strin
 		oldStateSnapshot = &value
 	}
 	s.enqueueTaskPublication(ctx, taskSnapshot.ID, eventType, func(publicationCtx context.Context) {
-		s.publishTaskEventNow(publicationCtx, eventType, taskSnapshot, oldStateSnapshot, extraSnapshot, oldWorkflowSnapshot, nil)
+		s.publishTaskEventNowWithOptions(
+			publicationCtx, eventType, taskSnapshot, oldStateSnapshot, extraSnapshot,
+			oldWorkflowSnapshot, nil, activityHandled,
+		)
 	})
 }
 
@@ -457,6 +491,14 @@ func snapshotTaskForPublication(task *models.Task) *models.Task {
 }
 
 func (s *Service) publishTaskEventNow(ctx context.Context, eventType string, task *models.Task, oldState *v1.TaskState, extra map[string]interface{}, oldWorkflowIDs []string, activity *taskActivitySnapshot) {
+	s.publishTaskEventNowWithOptions(ctx, eventType, task, oldState, extra, oldWorkflowIDs, activity, false)
+}
+
+func (s *Service) publishTaskEventNowWithOptions(
+	ctx context.Context, eventType string, task *models.Task, oldState *v1.TaskState,
+	extra map[string]interface{}, oldWorkflowIDs []string, activity *taskActivitySnapshot,
+	activityHandled bool,
+) {
 
 	data := map[string]interface{}{
 		"task_id":            task.ID,
@@ -466,8 +508,10 @@ func (s *Service) publishTaskEventNow(ctx context.Context, eventType string, tas
 		"workflow_step_id":   task.WorkflowStepID,
 		"title":              task.Title,
 		"description":        task.Description,
+		"flag_note":          task.FlagNote,
 		"state":              string(task.State),
 		"priority":           task.Priority,
+		"execution_grade":    task.ExecutionGrade,
 		"position":           task.Position,
 		"wip_admitted":       task.WIPAdmitted,
 		"created_at":         task.CreatedAt.Format(time.RFC3339Nano),
@@ -517,7 +561,19 @@ func (s *Service) publishTaskEventNow(ctx context.Context, eventType string, tas
 
 	activity = s.addTaskSessionEventFieldsWithActivity(ctx, task.ID, data, activity)
 	s.addTaskParkedEventField(data, task.ID)
+	s.addTaskEventOptionalFields(ctx, eventType, task, oldState, extra, oldWorkflowIDs, data)
+	s.publishTaskEventPayload(ctx, eventType, task, oldState, activity, activityHandled, data)
+}
 
+func (s *Service) addTaskEventOptionalFields(
+	ctx context.Context,
+	eventType string,
+	task *models.Task,
+	oldState *v1.TaskState,
+	extra map[string]interface{},
+	oldWorkflowIDs []string,
+	data map[string]interface{},
+) {
 	if task.ParentID != "" {
 		data["parent_id"] = task.ParentID
 	}
@@ -557,7 +613,18 @@ func (s *Service) publishTaskEventNow(ctx context.Context, eventType string, tas
 	for k, v := range extra {
 		data[k] = v
 	}
-	if eventType == events.TaskStateChanged && oldState != nil && s.taskStateActivity != nil {
+}
+
+func (s *Service) publishTaskEventPayload(
+	ctx context.Context,
+	eventType string,
+	task *models.Task,
+	oldState *v1.TaskState,
+	activity *taskActivitySnapshot,
+	activityHandled bool,
+	data map[string]interface{},
+) {
+	if !activityHandled && eventType == events.TaskStateChanged && oldState != nil && s.taskStateActivity != nil {
 		// Write the Office read-model row before publishing the event. The
 		// WebSocket broadcaster can then trigger a detail GET without racing
 		// the activity projection that supplies Started and Completed.
@@ -835,6 +902,9 @@ func serializeTaskRepositories(repos []*models.TaskRepository) []map[string]inte
 		if r.CheckoutBranch != "" {
 			serialized["checkout_branch"] = r.CheckoutBranch
 		}
+		if r.WorkspaceRelativePath != "" {
+			serialized["workspace_relative_path"] = r.WorkspaceRelativePath
+		}
 		if r.BranchPolicyID != "" {
 			serialized["branch_policy_id"] = r.BranchPolicyID
 		}
@@ -891,7 +961,7 @@ func serializeTaskWorkspaceFolders(folders []*models.TaskWorkspaceFolder) []map[
 
 // publishTaskMovedEvent publishes a task.moved event so the orchestrator can process
 // on_exit/on_enter actions for the new workflow step.
-func (s *Service) publishTaskMovedEvent(ctx context.Context, task *models.Task, fromWorkflowID, fromStepID, toStepID, sessionID, moveID string) {
+func (s *Service) publishTaskMovedEvent(ctx context.Context, task *models.Task, fromWorkflowID, fromStepID, toStepID, sessionID, moveID string, oldState v1.TaskState) {
 	if s.eventBus == nil {
 		return
 	}
@@ -901,6 +971,9 @@ func (s *Service) publishTaskMovedEvent(ctx context.Context, task *models.Task, 
 	}
 	data := map[string]interface{}{
 		"task_id":                   task.ID,
+		"workspace_id":              task.WorkspaceID,
+		"old_state":                 string(oldState),
+		"new_state":                 string(task.State),
 		"step_transition_id":        task.WorkflowStepTransitionID,
 		"move_id":                   moveID,
 		"from_workflow_id":          fromWorkflowID,
@@ -977,22 +1050,34 @@ func (s *Service) publishWorkspaceAccessChanged(ctx context.Context, workspace *
 }
 
 func (s *Service) publishWorkflowEvent(ctx context.Context, eventType string, workflow *models.Workflow) {
+	s.publishWorkflowEventWithPreviousPolicy(ctx, eventType, workflow, nil)
+}
+
+func (s *Service) publishWorkflowEventWithPreviousPolicy(
+	ctx context.Context, eventType string, workflow *models.Workflow, previousAutoApprove *bool,
+) {
 	if s.eventBus == nil || workflow == nil {
 		return
 	}
 
 	data := map[string]interface{}{
-		"id":               workflow.ID,
-		"workspace_id":     workflow.WorkspaceID,
-		"name":             workflow.Name,
-		"description":      workflow.Description,
-		"prompt":           workflow.Prompt,
-		"agent_profile_id": workflow.AgentProfileID,
-		"hidden":           workflow.Hidden,
-		"source":           workflow.Source,
-		"source_path":      workflow.SourcePath,
-		"created_at":       workflow.CreatedAt.Format(time.RFC3339),
-		"updated_at":       workflow.UpdatedAt.Format(time.RFC3339),
+		"id":                   workflow.ID,
+		"workspace_id":         workflow.WorkspaceID,
+		"name":                 workflow.Name,
+		"description":          workflow.Description,
+		"prompt":               workflow.Prompt,
+		"agent_profile_id":     workflow.AgentProfileID,
+		"hidden":               workflow.Hidden,
+		"source":               workflow.Source,
+		"source_path":          workflow.SourcePath,
+		"auto_approve_fork_ci": workflow.AutoApproveForkCI,
+		"created_at":           workflow.CreatedAt.Format(time.RFC3339),
+		"updated_at":           workflow.UpdatedAt.Format(time.RFC3339),
+	}
+	if previousAutoApprove != nil {
+		changed := *previousAutoApprove != workflow.AutoApproveForkCI
+		data["auto_approve_fork_ci_changed"] = changed
+		data["auto_approve_fork_ci_enabled"] = changed && workflow.AutoApproveForkCI
 	}
 
 	s.publishEventToBus(ctx, eventType, "workflow", workflow.ID, data)
@@ -1144,6 +1229,10 @@ func projectConversationReceipt(receipt *models.ConversationMutationReceipt) *mo
 		if operation.HadOutput != nil {
 			hadOutput := *operation.HadOutput
 			copyOperation.HadOutput = &hadOutput
+		}
+		if operation.ConfigurationCommandResult != nil {
+			result := *operation.ConfigurationCommandResult
+			copyOperation.ConfigurationCommandResult = &result
 		}
 		projected.Operations = append(projected.Operations, copyOperation)
 	}
@@ -1405,6 +1494,9 @@ func (s *Service) publishRepositoryEvent(ctx context.Context, eventType string, 
 		"secret_bindings":        bindings,
 		"created_at":             repository.CreatedAt.Format(time.RFC3339),
 		"updated_at":             repository.UpdatedAt.Format(time.RFC3339),
+	}
+	if remoteURL, ok := displayableRemoteURL(repository.RemoteURL); ok {
+		data["remote_url"] = remoteURL
 	}
 	event := bus.NewEvent(eventType, "task-service", data)
 	if err := s.eventBus.Publish(ctx, eventType, event); err != nil {

@@ -1,7 +1,10 @@
 // Package dashboard provides dashboard, inbox, activity, and workspace-level git HTTP handlers.
 package dashboard
 
-import "github.com/kandev/kandev/internal/office/models"
+import (
+	"github.com/kandev/kandev/internal/office/models"
+	"github.com/kandev/kandev/internal/task/statussummary"
+)
 
 // RunActivityDay holds aggregated run outcome counts for a single calendar day.
 type RunActivityDay struct {
@@ -354,6 +357,8 @@ type TaskSearchResultDTO struct {
 	Labels                 string `json:"labels,omitempty"`
 	CreatedAt              string `json:"createdAt"`
 	UpdatedAt              string `json:"updatedAt"`
+
+	StatusSummary *statussummary.TaskStatusSummary `json:"statusSummary,omitempty"`
 }
 
 // TaskSearchResponse wraps search results.
@@ -401,6 +406,8 @@ type TaskDTO struct {
 	// The Office Tasks UI hides these by default and surfaces a small
 	// "System" badge when the dev toggle reveals them.
 	IsSystem bool `json:"isSystem,omitempty"`
+
+	StatusSummary *statussummary.TaskStatusSummary `json:"statusSummary,omitempty"`
 }
 
 // TaskListResponse wraps a list of tasks.
@@ -434,11 +441,11 @@ type CommentDTO struct {
 	// Per-comment run lifecycle. Only populated for user comments
 	// whose comment_created subscriber queued a task_comment run. Exact
 	// same-task wakes map by idempotency key; salted fan-out wakes map by
-	// payload.comment_id. The frontend reads these to render a Queued /
-	// Working / Failed badge on the triggering comment.
-	RunID     string `json:"runId,omitempty"`
-	RunStatus string `json:"runStatus,omitempty"`
-	RunError  string `json:"runError,omitempty"`
+	// payload.comment_id.
+	RunID      string `json:"runId,omitempty"`
+	RunAgentID string `json:"runAgentId,omitempty"`
+	RunStatus  string `json:"runStatus,omitempty"`
+	RunError   string `json:"runError,omitempty"`
 }
 
 // CommentListResponse wraps a list of comments.
@@ -560,7 +567,7 @@ type PermissionMeta struct {
 	Key         string `json:"key"`
 	Label       string `json:"label"`
 	Description string `json:"description"`
-	Type        string `json:"type"` // "bool" or "int"
+	Type        string `json:"type"` // "bool", "int" or "task_update"
 }
 
 // MetaResponse contains all office metadata for the frontend.

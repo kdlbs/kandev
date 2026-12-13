@@ -227,6 +227,9 @@ func TestFeatures_ProductionDefaults(t *testing.T) {
 	if cfg.Features.Auth {
 		t.Error("Features.Auth = true, want false (authentication must remain opt-in by default)")
 	}
+	if !cfg.Features.Canvases {
+		t.Error("Features.Canvases = false, want true in the production profile")
+	}
 	if cfg.Features.ClaudeBackgroundPromptHandoff {
 		t.Error("Features.ClaudeBackgroundPromptHandoff = true, want false (experiment must remain opt-in by default)")
 	}
@@ -315,7 +318,8 @@ func TestResolvedBinds(t *testing.T) {
 		wantErr bool
 	}{
 		{name: "single host", host: "127.0.0.1", want: []string{"127.0.0.1"}},
-		{name: "empty falls back to wildcard default", host: "", want: []string{"0.0.0.0"}},
+		{name: "empty falls back to loopback", want: []string{"127.0.0.1"}},
+		{name: "empty entries fall back to loopback", host: " , ", hosts: []string{" "}, want: []string{"127.0.0.1"}},
 		{name: "comma separated list", host: "127.0.0.1,100.64.0.1", want: []string{"127.0.0.1", "100.64.0.1"}},
 		{name: "whitespace trimmed", host: " 127.0.0.1 , 100.64.0.1 ", want: []string{"127.0.0.1", "100.64.0.1"}},
 		{name: "duplicates dropped", host: "127.0.0.1,127.0.0.1,::1", want: []string{"127.0.0.1", "::1"}},

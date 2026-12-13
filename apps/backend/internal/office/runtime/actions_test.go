@@ -784,7 +784,8 @@ func TestActionsCreateAgentUsesCallerAndReportsToDefault(t *testing.T) {
 		AgentID:     "ceo-1",
 		WorkspaceID: "ws-1",
 		Capabilities: Capabilities{
-			CanCreateAgents: true,
+			CanCreateAgents:     true,
+			CanUpdateTaskStatus: true,
 		},
 	}
 	caller := &models.AgentInstance{ID: "ceo-1", Name: "CEO"}
@@ -1352,11 +1353,12 @@ func (c *recordingTaskCreator) CreateOfficeTaskAsAgent(
 	title string,
 	description string,
 	causingRunID string,
+	relations shared.AgentTaskRelations,
 ) (string, error) {
 	c.calls = append(c.calls, createTaskCall{
 		CallerAgentID: callerAgentID, WorkspaceID: workspaceID, ProjectID: projectID,
 		AssigneeAgentID: assigneeAgentID, Title: title, Description: description, Root: true,
-		CausingRunID: causingRunID,
+		CausingRunID: causingRunID, Relations: relations,
 	})
 	if c.taskID != "" {
 		return c.taskID, nil
@@ -1374,6 +1376,7 @@ type createTaskCall struct {
 	Description     string
 	Root            bool
 	CausingRunID    string
+	Relations       shared.AgentTaskRelations
 }
 
 func (c *recordingTaskCreator) GetTaskWorkspaceID(_ context.Context, taskID string) (string, error) {
@@ -1404,6 +1407,7 @@ func (c *recordingTaskCreator) CreateOfficeSubtaskAsAgent(
 	title string,
 	description string,
 	causingRunID string,
+	relations shared.AgentTaskRelations,
 ) (string, error) {
 	c.calls = append(c.calls, createTaskCall{
 		CallerAgentID:   callerAgentID,
@@ -1412,6 +1416,7 @@ func (c *recordingTaskCreator) CreateOfficeSubtaskAsAgent(
 		Title:           title,
 		Description:     description,
 		CausingRunID:    causingRunID,
+		Relations:       relations,
 	})
 	if c.taskID != "" {
 		return c.taskID, nil
@@ -1525,8 +1530,9 @@ func (r *recordingRunSpawner) QueueRunWithActor(
 }
 
 type recordingAgentModifier struct {
-	agents  map[string]*models.AgentInstance
-	updated []*models.AgentInstance
+	agents                  map[string]*models.AgentInstance
+	updated                 []*models.AgentInstance
+	permissionPreconditions []*string
 }
 
 func (r *recordingAgentModifier) GetAgentInstance(
@@ -1545,6 +1551,19 @@ func (r *recordingAgentModifier) UpdateAgentInstance(
 ) error {
 	r.updated = append(r.updated, agent)
 	return nil
+}
+
+func (r *recordingAgentModifier) UpdateAgentInstancePatch(
+	ctx context.Context,
+	agent *models.AgentInstance,
+	expectedPermissions *string,
+) error {
+	if expectedPermissions != nil {
+		copy := *expectedPermissions
+		expectedPermissions = &copy
+	}
+	r.permissionPreconditions = append(r.permissionPreconditions, expectedPermissions)
+	return r.UpdateAgentInstance(ctx, agent)
 }
 
 type recordingSkillManager struct {

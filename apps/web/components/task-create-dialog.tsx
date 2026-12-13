@@ -1,4 +1,5 @@
 "use client";
+import { TaskCreateBuiltinPackages } from "./task-create-builtin-packages";
 
 import {
   FormEvent,
@@ -11,6 +12,8 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { Dialog, DialogContent, DialogHeader, DialogFooter } from "@kandev/ui/dialog";
+import { Button } from "@kandev/ui/button";
+import { IconAlertTriangle, IconLoader2 } from "@tabler/icons-react";
 import type { TaskCreateLastUsedState } from "@/lib/state/slices/settings/types";
 import {
   isNativeSubmitDisabled,
@@ -32,6 +35,7 @@ import {
 import { RepoChipsRow } from "@/components/task-create-dialog-repo-chips";
 import { TaskCreateAdvancedSettings } from "@/components/task-create-dialog-advanced-settings";
 import { TaskEditDialogDependencies } from "@/components/task-edit-dialog-dependencies";
+import { MCPSelectionSaveFeedback } from "@/components/mcp/mcp-selection-save-feedback";
 import { MCPSessionSelector } from "@/components/task/mcp-session-selector";
 import type {
   DialogFormBodyProps,
@@ -42,6 +46,8 @@ import {
   buildDialogFormBodyProps,
 } from "@/components/task-create-dialog-prop-builders";
 import { resetTaskCreateLastUsedSync } from "@/components/task-create-dialog-handlers";
+import { ForkReviewStartWarning } from "@/components/task/fork-review-start-warning";
+import { findTaskInSnapshots } from "@/lib/kanban/find-task";
 import { useAppStore } from "@/components/state-provider";
 import { TaskCreateDialogPopoverContainerProvider } from "@/hooks/use-task-create-dialog-popover-container";
 import {
@@ -51,6 +57,11 @@ import {
 } from "./task-create-dialog-task-created";
 import { shouldShowTaskTitleField } from "@/components/task-create-dialog-helpers";
 import { useTaskCreateDialogSetup } from "@/components/task-create-dialog-setup";
+import {
+  TaskCreateDialogRecoveryFooter,
+  TaskCreateDialogRecoveryPanel,
+} from "@/components/task-create-dialog-recovery-panel";
+import { isRecoverySubmitBlocked } from "@/components/task-create-dialog-recovery";
 
 export type { TaskCreateDialogProps } from "@/components/task-create-dialog-types";
 
@@ -60,6 +71,7 @@ function CreateModeBody(props: DialogFormBodyProps) {
     autoTitle,
     isEditMode,
     isTaskStarted,
+    editCanonicalReady,
     workspaceId,
     onJiraImport,
     onLinearImport,
@@ -118,6 +130,7 @@ function CreateModeBody(props: DialogFormBodyProps) {
         isSessionMode={false}
         promptReferencesEnabled={isCreateMode}
         isTaskStarted={isTaskStarted}
+        descriptionDisabled={isEditMode && editCanonicalReady === false}
         initialDescription={props.initialDescription}
         fs={fs}
         onPendingAttachmentUploadsChange={fs.setHasPendingAttachmentUploads}
@@ -230,6 +243,13 @@ function DialogFormBody(props: DialogFormBodyProps) {
         isTaskStarted={isTaskStarted}
         blockedBy={props.fs.blockedBy}
         onBlockedByChange={props.fs.setBlockedBy}
+        parentTaskId={props.parentTaskId}
+        selectedParentTaskId={props.fs.selectedParentTaskId}
+        onSelectedParentTaskIdChange={props.fs.setSelectedParentTaskId}
+        relatedTaskIds={props.fs.relatedTaskIds ?? []}
+        onRelatedTaskIdsChange={props.fs.setRelatedTaskIds}
+        contextStepId={props.defaultStepId}
+        taskId={props.taskId}
         priority={props.fs.priority}
         onPriorityChange={props.fs.setPriority}
         initialWorkspaceLayout={props.fs.initialWorkspaceLayout ?? "repository"}
@@ -244,6 +264,16 @@ function DialogFormBody(props: DialogFormBodyProps) {
         onWorkflowAgentOverrideChange={props.onWorkflowAgentOverrideChange}
         onResetWorkflowAgentOverrides={props.onResetWorkflowAgentOverrides}
         onRetryWorkflowAgentOverrides={props.onRetryWorkflowAgentOverrides}
+        builtinPackages={
+          isCreateMode && props.workspaceId && props.fs.setBuiltinMCPPreferences ? (
+            <TaskCreateBuiltinPackages
+              key={props.workspaceId}
+              workspaceId={props.workspaceId}
+              draft={props.fs.builtinMCPPreferences}
+              onChange={props.fs.setBuiltinMCPPreferences}
+            />
+          ) : null
+        }
         mcpDefinitions={props.mcpDefinitions}
         mcpDefinitionsLoading={props.mcpDefinitionsLoading}
         mcpSelectionIds={props.fs.mcpServerIds}
@@ -253,6 +283,7 @@ function DialogFormBody(props: DialogFormBodyProps) {
         }}
         mcpInheritedSelections={props.mcpInheritedSelections}
       />
+      {props.mcpSelectionRecovery && <MCPSelectionSaveFeedback {...props.mcpSelectionRecovery} />}
       {props.isEditMode && (
         <TaskEditDialogDependencies
           state={props.editDependencies}
@@ -347,7 +378,120 @@ function useTaskCreateDialogQueuedSettingsCloseReset(
   }, [open, preserveRef, resetHandledRef, reset]);
 }
 
-function TaskCreateDialogContent(props: TaskCreateDialogProps) {
+function TaskEditHydrationNotice({
+  status,
+  onRetry,
+}: {
+  status: ReturnType<typeof useTaskCreateDialogSetup>["editHydration"]["status"];
+  onRetry: () => void;
+}) {
+  const { t } = useTranslation();
+  if (status !== "loading" && status !== "error") return null;
+  const failed = status === "error";
+  return (
+    <div
+      className="flex min-h-11 items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground"
+      data-testid={failed ? "edit-task-hydration-error" : "edit-task-hydration-loading"}
+      role={failed ? "alert" : "status"}
+    >
+      {failed ? (
+        <IconAlertTriangle className="h-4 w-4 shrink-0 text-amber-500" />
+      ) : (
+        <IconLoader2 className="h-4 w-4 shrink-0 animate-spin" />
+      )}
+      <span className="flex-1">
+        {failed ? t("task:failedToLoadFullTaskDetails") : t("task:loadingFullTaskDetails")}
+      </span>
+      {failed && (
+        <Button
+          type="button"
+          variant="outline"
+          className="min-h-11 cursor-pointer"
+          onClick={onRetry}
+          data-testid="edit-task-hydration-retry"
+        >
+          {t("task:retry")}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function TaskCreateFooterSlot({
+  setup,
+  props,
+  recoveryActive,
+  pendingAttachmentReason,
+}: {
+  setup: ReturnType<typeof useTaskCreateDialogSetup>;
+  props: TaskCreateDialogProps;
+  recoveryActive: boolean;
+  pendingAttachmentReason: string | null;
+}) {
+  return (
+    <>
+      {recoveryActive ? <TaskCreateDialogRecoveryPanel recovery={setup.recovery} /> : null}
+      {props.editingTask?.manualStartRequired && <ForkReviewStartWarning />}
+      <DialogFooter
+        className="border-t border-border pt-3 flex-col gap-3 sm:flex-row sm:gap-2"
+        data-testid="task-create-dialog-footer"
+      >
+        {recoveryActive ? (
+          <TaskCreateDialogRecoveryFooter recovery={setup.recovery} />
+        ) : (
+          <TaskCreateDialogFooter
+            {...buildDialogFooterProps(setup, props, pendingAttachmentReason)}
+          />
+        )}
+      </DialogFooter>
+    </>
+  );
+}
+
+function resolveForkReviewRunner(
+  editingTask: NonNullable<TaskCreateDialogProps["editingTask"]>,
+  boardTask: ReturnType<typeof findTaskInSnapshots>,
+) {
+  return {
+    primaryExecutorProfileId:
+      editingTask.primaryExecutorProfileId ?? boardTask?.primaryExecutorProfileId ?? undefined,
+    runnerEditable: editingTask.runnerEditable ?? boardTask?.runnerEditable,
+    runnerIneligibleReason: editingTask.runnerIneligibleReason ?? boardTask?.runnerIneligibleReason,
+  };
+}
+
+function useEditPropsWithManualStart(props: TaskCreateDialogProps): TaskCreateDialogProps {
+  const { editingTask } = props;
+  const taskId = editingTask?.id;
+  const boardTask = useAppStore((state) =>
+    taskId
+      ? findTaskInSnapshots(taskId, state.kanbanMulti?.snapshots ?? {}, state.kanban?.tasks)
+      : null,
+  );
+  const hasSessions = useAppStore((state) =>
+    Boolean(taskId && state.taskSessionsByTask?.itemsByTaskId[taskId]?.length),
+  );
+  if (!editingTask) return props;
+  const manualStartRequired =
+    !hasSessions &&
+    !boardTask?.primarySessionId &&
+    !boardTask?.sessionCount &&
+    (editingTask.manualStartRequired === true ||
+      boardTask?.metadata?.fork_pr_requires_manual_start === true);
+  if (!manualStartRequired && !editingTask.manualStartRequired) return props;
+  return {
+    ...props,
+    editingTask: {
+      ...editingTask,
+      manualStartRequired,
+      ...resolveForkReviewRunner(editingTask, boardTask),
+    },
+  };
+}
+
+// eslint-disable-next-line max-lines-per-function -- the dialog content composes its header, form, footer, and recovery surfaces.
+function TaskCreateDialogContent(inputProps: TaskCreateDialogProps) {
+  const props = useEditPropsWithManualStart(inputProps);
   const { t } = useTranslation("chat");
   const syncedTaskCreateLastUsed = useAppStore((state) => state.userSettings.taskCreateLastUsed);
   const preserveQueuedLastUsedOnCloseRef = useRef<{
@@ -375,6 +519,7 @@ function TaskCreateDialogContent(props: TaskCreateDialogProps) {
     { preserveQueuedLastUsedOnClose },
   );
   const { guardedHandleSubmit } = setup;
+  const recoveryActive = isRecoverySubmitBlocked(setup.recovery?.receipt ?? null);
   const focusReturn = useTaskCreateFocusReturn(props, setup.isCreateMode);
   const [popoverContainer, setPopoverContainer] = useState<HTMLDivElement | null>(null);
   useTaskCreateDialogQueuedSettingsCloseReset(
@@ -392,10 +537,10 @@ function TaskCreateDialogContent(props: TaskCreateDialogProps) {
     buildDialogFooterProps(setup, props, pendingAttachmentReason),
   );
   const handleComposerSubmit = useCallback(() => {
-    if (nativeSubmitDisabled) return false;
+    if (nativeSubmitDisabled || recoveryActive) return false;
     guardedHandleSubmit(PROGRAMMATIC_SUBMIT_EVENT);
     return true;
-  }, [guardedHandleSubmit, nativeSubmitDisabled]);
+  }, [guardedHandleSubmit, nativeSubmitDisabled, recoveryActive]);
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
       <DialogContent
@@ -422,6 +567,12 @@ function TaskCreateDialogContent(props: TaskCreateDialogProps) {
                 initialTitle={props.initialValues?.title}
               />
             </DialogHeader>
+            {setup.isEditMode && (
+              <TaskEditHydrationNotice
+                status={setup.editHydration.status}
+                onRetry={setup.editHydration.retry}
+              />
+            )}
             <form
               onSubmit={guardedHandleSubmit}
               className="flex min-w-0 flex-col gap-4 overflow-hidden"
@@ -430,14 +581,21 @@ function TaskCreateDialogContent(props: TaskCreateDialogProps) {
                 {...buildDialogFormBodyProps(setup, props)}
                 onComposerSubmit={handleComposerSubmit}
               />
-              <DialogFooter
-                className="border-t border-border pt-3 flex-col gap-3 sm:flex-row sm:gap-2"
-                data-testid="task-create-dialog-footer"
-              >
-                <TaskCreateDialogFooter
-                  {...buildDialogFooterProps(setup, props, pendingAttachmentReason)}
-                />
-              </DialogFooter>
+              {setup.submitError && (
+                <p
+                  role="alert"
+                  data-testid="task-submit-error"
+                  className="shrink-0 text-sm text-destructive"
+                >
+                  <strong>{setup.submitError.title}</strong> {setup.submitError.description}
+                </p>
+              )}
+              <TaskCreateFooterSlot
+                setup={setup}
+                props={props}
+                recoveryActive={recoveryActive}
+                pendingAttachmentReason={pendingAttachmentReason}
+              />
             </form>
             <PendingDiscardModal pending={setup.submitHandlers.pendingDiscard} />
           </TaskCreateDialogTaskCreatedContext.Provider>

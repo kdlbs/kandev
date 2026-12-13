@@ -14,6 +14,7 @@ import (
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/executors/policy"
 	"go.uber.org/zap"
 )
 
@@ -60,6 +61,10 @@ func (h *Handlers) httpResolveAgentModelConfig(c *gin.Context) {
 		req.AuthorizationScope = scope
 	}
 	resp, err := h.controller.ResolveAgentModelConfig(c.Request.Context(), agentName, req)
+	if code := policy.ErrorCode(err); code != "" {
+		c.JSON(http.StatusForbidden, policy.DescribeDenial(err))
+		return
+	}
 	if err != nil {
 		if errors.Is(err, controller.ErrModelRequired) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "model is required"})
@@ -75,6 +80,10 @@ func (h *Handlers) httpResolveAgentModelConfig(c *gin.Context) {
 		}
 		if errors.Is(err, controller.ErrInvalidProfileDiscovery) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid profile discovery context"})
+			return
+		}
+		if errors.Is(err, controller.ErrInvalidDevinPermissionIntent) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return
 		}
 		h.logger.Error("failed to resolve agent model options", zap.Error(err))
@@ -130,6 +139,8 @@ func writeProfileDiscoveryError(c *gin.Context, log *logger.Logger, message stri
 		c.JSON(http.StatusNotFound, gin.H{"error": "profile discovery target not found"})
 	case errors.Is(err, controller.ErrInvalidProfileDiscovery):
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid profile discovery context"})
+	case errors.Is(err, controller.ErrInvalidDevinPermissionIntent):
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	default:
 		log.Error(message, zap.Error(err))
 		c.JSON(http.StatusInternalServerError, gin.H{"error": message})

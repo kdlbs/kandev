@@ -120,19 +120,20 @@ function retryRemoteResolution(fs: DialogFormState, url: string): void {
 }
 
 /**
- * Wires a per-row `onURLChange` so paste-mode strips picker metadata while
- * picker-mode propagates it. Picker-mode also pre-fills `branch` with the
- * repo's `default_branch` so the user can launch without waiting for the
- * branch list to load (they can still pick another branch from the pill
- * dropdown once it populates). Extracted so the JSX above stays compact and
- * the metadata-clearing rule lives in one obvious spot.
+ * Wires a per-row `onURLChange` so metadata from a picker selection or a
+ * configured GitLab paste is propagated, while a plain paste clears the old
+ * row's metadata. Picker-mode also pre-fills `branch` with the repo's
+ * `default_branch` so the user can launch without waiting for the branch list
+ * to load (they can still pick another branch from the pill dropdown once it
+ * populates). Extracted so the JSX above stays compact and the
+ * metadata-clearing rule lives in one obvious spot.
  */
 function makeURLChange(
   onUpdateRow: (key: string, update: Partial<TaskRemoteRepoRow>) => void,
   key: string,
 ): RemoteRepoChipProps["onURLChange"] {
   return (url, source, metadata) => {
-    if (source === "picker" && metadata) {
+    if (metadata) {
       onUpdateRow(key, {
         url,
         source,

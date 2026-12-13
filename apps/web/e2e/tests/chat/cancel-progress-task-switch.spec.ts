@@ -1,3 +1,6 @@
+import { randomUUID } from "node:crypto";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { test, expect } from "../../fixtures/test-base";
 import { waitForSessionDone, seedIdleSession } from "../../helpers/session";
 import { waitForActiveSessionCancellationPending } from "../../helpers/session-store";
@@ -7,7 +10,7 @@ test.describe("Cancel progress across task switches", () => {
 
   test.beforeEach(async ({ backend }) => {
     releaseBackendEnv = await backend.useEnv({
-      KANDEV_E2E_PROMPT_CANCEL_JOIN_TIMEOUT: "12s",
+      KANDEV_E2E_PROMPT_CANCEL_JOIN_TIMEOUT: "120s",
     });
   });
 
@@ -20,6 +23,7 @@ test.describe("Cancel progress across task switches", () => {
     testPage,
     apiClient,
     seedData,
+    backend,
   }) => {
     test.setTimeout(120_000);
 
@@ -42,36 +46,58 @@ test.describe("Cancel progress across task switches", () => {
       "Task B should finish its seed turn before switching to it",
     );
 
-    const session = await seedIdleSession(testPage, apiClient, seedData, "Cancel progress A");
-    // /e2e:cancel-hold keeps an acknowledged backend cancellation pending through task switching.
-    await session.sendMessage("/e2e:cancel-hold");
-
-    const activeCancel = session.activeChat().getByTestId("cancel-agent-button");
-    await expect(activeCancel).toBeVisible({ timeout: 15_000 });
-    await activeCancel.click();
-    await waitForActiveSessionCancellationPending(testPage, true);
-    await expect(activeCancel).toBeDisabled();
-    await expect(activeCancel.getByRole("status", { name: "Cancelling..." })).toBeVisible();
-
-    await expect(session.sidebar.getByText("Cancel progress B", { exact: true })).toBeVisible({
-      timeout: 15_000,
+    const releasePath = join(backend.tmpDir, `cancel-task-switch-${randomUUID()}.release`);
+    const { agents } = await apiClient.listAgents();
+    const mock = agents.find((agent) => agent.name === "mock-agent");
+    if (!mock) throw new Error("The mock agent is unavailable");
+    const profile = await apiClient.createAgentProfile(mock.id, "Task switch cancel fixture", {
+      model: "mock-fast",
+      env_vars: [{ key: "E2E_MOCK_AGENT_CANCEL_RELEASE_FILE", value: releasePath }],
     });
-    await session.clickTaskInSidebar("Cancel progress B");
-    await expect(testPage).toHaveURL(new RegExp(`/t/${taskB.id}$`));
-    await session.showSessionContext();
-    await expect(session.idleInput()).toBeVisible({ timeout: 15_000 });
+    const releaseCancellation = () => writeFile(releasePath, "release");
 
-    await session.clickTaskInSidebar("Cancel progress A");
-    await expect(testPage).not.toHaveURL(new RegExp(`/t/${taskB.id}$`));
-    await session.showSessionContext();
+    try {
+      const session = await seedIdleSession(
+        testPage,
+        apiClient,
+        { ...seedData, agentProfileId: profile.id },
+        "Cancel progress A",
+      );
+      const acceptanceMarker = "Task switch cancel prompt accepted";
+      await session.sendMessage(`/e2e:cancel-hold ${acceptanceMarker}`);
+      await expect(session.activeChat().getByText(acceptanceMarker, { exact: true })).toBeVisible();
 
-    const remountedCancel = session.activeChat().getByTestId("cancel-agent-button");
-    await expect(remountedCancel).toBeVisible({ timeout: 15_000 });
-    await expect(remountedCancel).toBeDisabled();
-    await expect(remountedCancel.getByRole("status", { name: "Cancelling..." })).toBeVisible();
+      const activeCancel = session.activeChat().getByTestId("cancel-agent-button");
+      await expect(activeCancel).toBeVisible({ timeout: 15_000 });
+      await activeCancel.click();
+      await waitForActiveSessionCancellationPending(testPage, true);
+      await expect(activeCancel).toBeDisabled();
+      await expect(activeCancel.getByRole("status", { name: "Cancelling..." })).toBeVisible();
 
-    await expect(session.idleInput()).toBeVisible({ timeout: 30_000 });
-    await waitForActiveSessionCancellationPending(testPage, false);
-    await expect(remountedCancel).not.toBeVisible({ timeout: 15_000 });
+      await expect(session.sidebar.getByText("Cancel progress B", { exact: true })).toBeVisible({
+        timeout: 15_000,
+      });
+      await session.clickTaskInSidebar("Cancel progress B");
+      await expect(testPage).toHaveURL(new RegExp(`/t/${taskB.id}$`));
+      await session.showSessionContext();
+      await expect(session.idleInput()).toBeVisible({ timeout: 15_000 });
+
+      await session.clickTaskInSidebar("Cancel progress A");
+      await expect(testPage).not.toHaveURL(new RegExp(`/t/${taskB.id}$`));
+      await session.showSessionContext();
+
+      const remountedCancel = session.activeChat().getByTestId("cancel-agent-button");
+      await expect(remountedCancel).toBeVisible({ timeout: 15_000 });
+      await expect(remountedCancel).toBeDisabled();
+      await expect(remountedCancel.getByRole("status", { name: "Cancelling..." })).toBeVisible();
+
+      await releaseCancellation();
+      await expect(session.idleInput()).toBeVisible({ timeout: 30_000 });
+      await waitForActiveSessionCancellationPending(testPage, false);
+      await expect(remountedCancel).not.toBeVisible({ timeout: 15_000 });
+    } finally {
+      await releaseCancellation();
+      await apiClient.deleteAgentProfile(profile.id, true);
+    }
   });
 });

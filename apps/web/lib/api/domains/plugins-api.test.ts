@@ -15,6 +15,7 @@ import {
   installPluginUpload,
   listPlugins,
   listManagedConversationDestinations,
+  setPluginAllowInsecureHTTP,
   setPluginAutoUpdate,
   syncPlugins,
   uninstallPlugin,
@@ -22,6 +23,9 @@ import {
   updatePluginConfig,
   updatePluginSettings,
   revokePluginCapabilityApproval,
+  createPluginIdentityLinkCode,
+  listPluginIdentityLinks,
+  revokePluginIdentityLink,
 } from "./plugins-api";
 import { ApiError } from "../client";
 
@@ -120,6 +124,40 @@ describe("plugin capability approvals", () => {
     expect(String(url)).toBe(`${PLUGIN_URL}/capability-approvals`);
     expect(init?.method).toBe("DELETE");
     expect(JSON.parse(String(init?.body))).toEqual(input);
+  });
+});
+
+describe("plugin identity links", () => {
+  it("lists own or all links, creates a code, and revokes an encoded link", async () => {
+    const link = {
+      id: "link/1",
+      provider: "discord",
+      subject: "1234",
+      display_name: "alice",
+      user_id: "user-1",
+      user_display_name: "Alice",
+      created_at: "2026-11-22T10:00:00Z",
+    };
+    fetchSpy.mockResolvedValueOnce(jsonResponse({ links: [link] }));
+    await expect(listPluginIdentityLinks(PLUGIN_ID, "own")).resolves.toEqual([link]);
+    expect(String(fetchSpy.mock.calls.at(-1)?.[0])).toBe(`${PLUGIN_URL}/identity-links`);
+
+    fetchSpy.mockResolvedValueOnce(jsonResponse({}));
+    await expect(listPluginIdentityLinks(PLUGIN_ID, "all")).resolves.toEqual([]);
+    expect(String(fetchSpy.mock.calls.at(-1)?.[0])).toBe(`${PLUGIN_URL}/identity-links?scope=all`);
+
+    const code = { code: "ABCD-EFGH-JKMN", expires_at: "2026-11-22T10:10:00Z" };
+    fetchSpy.mockResolvedValueOnce(jsonResponse(code, 201));
+    await expect(createPluginIdentityLinkCode(PLUGIN_ID)).resolves.toEqual(code);
+    const [codeUrl, codeInit] = fetchSpy.mock.calls.at(-1) ?? [];
+    expect(String(codeUrl)).toBe(`${PLUGIN_URL}/identity-links/codes`);
+    expect(codeInit?.method).toBe("POST");
+
+    fetchSpy.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await expect(revokePluginIdentityLink(PLUGIN_ID, link.id)).resolves.toBeUndefined();
+    const [revokeUrl, revokeInit] = fetchSpy.mock.calls.at(-1) ?? [];
+    expect(String(revokeUrl)).toBe(`${PLUGIN_URL}/identity-links/link%2F1`);
+    expect(revokeInit?.method).toBe("DELETE");
   });
 });
 
@@ -481,5 +519,34 @@ describe("getPluginConfig", () => {
     await getPluginConfig("my plugin");
     const [url] = fetchSpy.mock.calls.at(-1) ?? [];
     expect(String(url)).toContain("my%20plugin");
+  });
+});
+
+describe("plugin repository transport policy", () => {
+  it("persists the admin insecure HTTP opt-in with the exact payload", async () => {
+    const record = {
+      id: PLUGIN_ID,
+      api_version: 1,
+      version: "1.0.0",
+      display_name: "Acme",
+      description: "",
+      author: "Acme",
+      categories: [],
+      capabilities: {},
+      status: "active",
+      install_path: "/tmp/plugin",
+      signed: true,
+      installed_at: "2026-01-01T00:00:00Z",
+      restart_count: 0,
+      allow_insecure_http: true,
+    };
+    fetchSpy.mockResolvedValueOnce(jsonResponse(record));
+
+    await expect(setPluginAllowInsecureHTTP(PLUGIN_ID, true)).resolves.toEqual(record);
+
+    const [url, init] = fetchSpy.mock.calls.at(-1) ?? [];
+    expect(String(url)).toBe(`${PLUGIN_URL}/insecure-http`);
+    expect(init?.method).toBe("PUT");
+    expect(init?.body).toBe(JSON.stringify({ allow_insecure_http: true }));
   });
 });

@@ -51,6 +51,8 @@ function stateLabel(state: SystemJob["state"], t: TFunction): string {
       return t("system:jobStateDone");
     case "failed":
       return t("system:jobStateFailed");
+    case "cancelled":
+      return t("system:jobStateCancelled");
     default:
       return state;
   }

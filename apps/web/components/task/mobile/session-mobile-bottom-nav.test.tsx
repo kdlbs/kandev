@@ -1,12 +1,30 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mockAppState = vi.hoisted(() => ({
+  features: { agentBackgroundWork: true },
+  taskOverview: {
+    byId: { "task-1": { workspaceId: "workspace-1" } } as Record<string, { workspaceId?: string }>,
+  },
+}));
+
+vi.mock("@/components/state-provider", () => ({
+  useAppStore: (selector: (state: Record<string, unknown>) => unknown) => selector(mockAppState),
+}));
+
 import { pluginRegistry } from "@/lib/plugins/registry";
 import type { Canvas } from "@/lib/api/domains/canvas-api";
+import type { PluginTaskPanelContext } from "@/lib/plugins/types";
 import { SessionMobileBottomNav } from "./session-mobile-bottom-nav";
 import { PortForwardingVisibilityContextProvider } from "../port-forwarding-visibility-provider";
 
 const PLUGIN_A = "plugin-a";
 const PLUGIN_B = "plugin-b";
+const WORKSPACE_ID = "workspace-1";
+
+beforeEach(() => {
+  mockAppState.taskOverview.byId = { "task-1": { workspaceId: WORKSPACE_ID } };
+});
 
 afterEach(() => {
   cleanup();
@@ -181,6 +199,98 @@ describe("SessionMobileBottomNav plugin panels", () => {
   });
 });
 
+describe("SessionMobileBottomNav plugin workspace", () => {
+  it("filters plugin panels with the displayed task workspace", () => {
+    function Notes() {
+      return null;
+    }
+    const visible = vi.fn(
+      (context: PluginTaskPanelContext) => context.workspaceId === WORKSPACE_ID,
+    );
+    pluginRegistry.forPlugin(PLUGIN_A).registerTaskPanel({
+      id: "notes",
+      title: "Notes",
+      Component: Notes,
+      mobileEnabled: true,
+      visible,
+    });
+
+    render(
+      <SessionMobileBottomNav
+        activePanel="chat"
+        taskId="task-1"
+        onPanelChange={vi.fn()}
+        showStatus={false}
+        onOpenStatus={vi.fn()}
+      />,
+    );
+
+    expect(visible).toHaveBeenCalledWith(
+      expect.objectContaining({
+        taskId: "task-1",
+        workspaceId: WORKSPACE_ID,
+        presentation: "mobile",
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Panels" }));
+    expect(screen.getByTestId(`mobile-plugin-panel-option-${PLUGIN_A}-notes`)).toBeTruthy();
+  });
+
+  it("omits a plugin panel whose predicate rejects the task workspace", () => {
+    function Notes() {
+      return null;
+    }
+    pluginRegistry.forPlugin(PLUGIN_A).registerTaskPanel({
+      id: "notes",
+      title: "Notes",
+      Component: Notes,
+      mobileEnabled: true,
+      visible: (context: PluginTaskPanelContext) => context.workspaceId === "workspace-2",
+    });
+
+    render(
+      <SessionMobileBottomNav
+        activePanel="chat"
+        taskId="task-1"
+        taskCanvases={[]}
+        onPanelChange={vi.fn()}
+        showStatus={false}
+        onOpenStatus={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole("button", { name: "Panels" })).toBeNull();
+  });
+
+  it("does not evaluate plugin visibility while the task workspace is unknown", () => {
+    mockAppState.taskOverview.byId = {};
+    function Notes() {
+      return null;
+    }
+    const visible = vi.fn(() => true);
+    pluginRegistry.forPlugin(PLUGIN_A).registerTaskPanel({
+      id: "notes",
+      title: "Notes",
+      Component: Notes,
+      mobileEnabled: true,
+      visible,
+    });
+
+    render(
+      <SessionMobileBottomNav
+        activePanel="chat"
+        taskId="task-1"
+        onPanelChange={vi.fn()}
+        showStatus={false}
+        onOpenStatus={vi.fn()}
+      />,
+    );
+
+    expect(visible).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Panels" })).toBeNull();
+  });
+});
+
 describe("SessionMobileBottomNav panel picker", () => {
   // @covers AC-UI-PORT-FORWARDING-DISCOVERY-001.2, .3, .9
   it.each([false, true])(
@@ -266,7 +376,7 @@ describe("SessionMobileBottomNav canvas picker", () => {
       id: "canvas-1",
       plugin_instance_id: "instance-1",
       plugin_id: "plugin-1",
-      workspace_id: "workspace-1",
+      workspace_id: WORKSPACE_ID,
       task_id: "task-1",
       scope_kind: "task",
       title: "Release board",
@@ -292,5 +402,78 @@ describe("SessionMobileBottomNav canvas picker", () => {
     fireEvent.click(option);
 
     expect(onOpenCanvas).toHaveBeenCalledWith("canvas-1");
+  });
+});
+
+describe("SessionMobileBottomNav background work", () => {
+  it("offers Panels without plugins or canvases and opens Background Work", () => {
+    const onPanelChange = vi.fn();
+    render(
+      <SessionMobileBottomNav
+        taskId="task-1"
+        sessionId="session-1"
+        sessionKind="managed"
+        activePanel="chat"
+        onPanelChange={onPanelChange}
+        showStatus={false}
+        onOpenStatus={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Panels" }));
+    fireEvent.click(screen.getByTestId("mobile-background-work-open"));
+
+    expect(onPanelChange).toHaveBeenCalledWith("background-work");
+    expect(screen.queryByTestId("mobile-background-work-open")).toBeNull();
+  });
+
+  it("keeps the Panels entry active while inspecting background work", () => {
+    render(
+      <SessionMobileBottomNav
+        taskId="task-1"
+        sessionId="session-1"
+        sessionKind="managed"
+        activePanel="background-work"
+        onPanelChange={vi.fn()}
+        showStatus={false}
+        onOpenStatus={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Panels" }).className).toContain("text-primary");
+  });
+
+  it("does not offer Background Work for a passthrough session", () => {
+    const taskCanvas: Canvas = {
+      id: "canvas-passthrough",
+      plugin_instance_id: "instance-1",
+      plugin_id: "plugin-1",
+      workspace_id: WORKSPACE_ID,
+      task_id: "task-1",
+      scope_kind: "task",
+      title: "Release board",
+      status: "active",
+      active_release_id: "release-1",
+      active_release_status: "valid",
+    };
+    const onOpenCanvas = vi.fn();
+    render(
+      <SessionMobileBottomNav
+        taskId="task-1"
+        sessionId="session-1"
+        sessionKind="passthrough"
+        activePanel="chat"
+        onPanelChange={vi.fn()}
+        showStatus={false}
+        onOpenStatus={vi.fn()}
+        taskCanvases={[taskCanvas]}
+        onOpenCanvas={onOpenCanvas}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Panels" }));
+    expect(screen.queryByTestId("mobile-background-work-open")).toBeNull();
+    fireEvent.click(screen.getByTestId("mobile-canvas-option-canvas-passthrough"));
+    expect(onOpenCanvas).toHaveBeenCalledWith("canvas-passthrough");
   });
 });

@@ -309,7 +309,7 @@ func (s *Service) startSilentRestoreCandidate(
 		ownedResumeCtx, inputs.task.ID, inputs.session.ID, options, commitWhenReady, reservation,
 	)
 	if err != nil {
-		return errors.Join(err, s.settleFailedSilentRestoreCandidate(ctx, store, attemptID, checkpoint, inputs))
+		return errors.Join(fmt.Errorf("launch silent restart restore candidate: %w", err), s.settleFailedSilentRestoreCandidate(ctx, store, attemptID, checkpoint, inputs))
 	}
 	if execution == nil {
 		return errors.New("silent restart restore was not admitted")
@@ -436,6 +436,11 @@ func (s *Service) loadSilentRestoreSourceExecution(
 		return nil, errors.New("candidate execution row exists before its launch checkpoint")
 	}
 	if running.AgentExecutionID != inputs.recovery.AgentExecutionID {
+		if inputs.recovery.AgentExecutionID == "" && running.Runtime == runtimekind.RuntimeStandalone {
+			// A synthesized or reconstructed snapshot has no pinned execution.
+			// The later source-death proof still refuses a confirmed-live owner.
+			return running, nil
+		}
 		if inputs.recovery.HistoryGap != nil {
 			if err := s.provePrunedDeliveryReplacementDead(running, inputs.recovery.SessionID); err != nil {
 				return nil, err
@@ -460,7 +465,8 @@ func (s *Service) proveSilentRestoreSourceDead(
 		state = prober.RowLiveness(running)
 	}
 	dead, err := silentRestoreSourceIsProvenDead(
-		running, recovery, state, processidentity.OwnedSessionTerminated,
+		running, recovery, state,
+		originalOwnerNotConfirmedAlive, processidentity.OwnedGroupTerminated,
 	)
 	if err != nil {
 		return err
@@ -475,7 +481,8 @@ func silentRestoreSourceIsProvenDead(
 	running *models.ExecutorRunning,
 	recovery models.AgentDeliveryRecovery,
 	liveness models.ProcessLiveness,
-	ownedSessionTerminated func(processidentity.Identity) (bool, error),
+	originalOwnerTerminated func(processidentity.Identity) (bool, error),
+	agentGroupTerminated func(processidentity.Identity) (bool, error),
 ) (bool, error) {
 	if err := validateSilentRestoreSourceIdentity(running, recovery); err != nil {
 		return false, err
@@ -484,17 +491,45 @@ func silentRestoreSourceIsProvenDead(
 	case models.ProcessLivenessDead:
 		return true, nil
 	case models.ProcessLivenessAlive:
-		return false, errors.New("source execution is still alive")
+		return proveLiveStandaloneSilentRestoreSource(running, recovery, agentGroupTerminated)
 	case models.ProcessLivenessUnknown:
-		return proveUnknownStandaloneSilentRestoreSource(running, recovery, ownedSessionTerminated)
+		return proveUnknownStandaloneSilentRestoreSource(running, recovery, originalOwnerTerminated)
 	default:
 		return false, errors.New("source execution liveness is not proven")
 	}
 }
 
+func proveLiveStandaloneSilentRestoreSource(
+	running *models.ExecutorRunning,
+	recovery models.AgentDeliveryRecovery,
+	agentGroupTerminated func(processidentity.Identity) (bool, error),
+) (bool, error) {
+	if running.Runtime != runtimekind.RuntimeStandalone {
+		return false, errors.New("live source execution cannot use local process-group proof")
+	}
+	identity := recovery.OriginalRuntime
+	if identity.Validate() != nil || identity.GroupID != identity.PID || identity.SessionID != identity.PID ||
+		identity.AgentGroupID <= 1 || identity.AgentBirthToken == "" || agentGroupTerminated == nil {
+		return false, processidentity.ErrUnverifiableIdentity
+	}
+	group := processidentity.Identity{
+		PID: identity.AgentGroupID, GroupID: identity.AgentGroupID, BirthToken: identity.AgentBirthToken,
+	}
+	terminated, err := agentGroupTerminated(group)
+	if err != nil {
+		return false, err
+	}
+	if !terminated {
+		return false, errors.New("source agent process group is not terminated")
+	}
+	return true, nil
+}
+
 func validateSilentRestoreSourceIdentity(running *models.ExecutorRunning, recovery models.AgentDeliveryRecovery) error {
-	if running == nil || recovery.AgentExecutionID == "" ||
-		running.SessionID != recovery.SessionID || running.AgentExecutionID != recovery.AgentExecutionID {
+	if running == nil || running.SessionID != recovery.SessionID {
+		return errors.New("source execution identity changed")
+	}
+	if recovery.AgentExecutionID != "" && running.AgentExecutionID != recovery.AgentExecutionID {
 		return errors.New("source execution identity changed")
 	}
 	return nil
@@ -503,19 +538,25 @@ func validateSilentRestoreSourceIdentity(running *models.ExecutorRunning, recove
 func proveUnknownStandaloneSilentRestoreSource(
 	running *models.ExecutorRunning,
 	recovery models.AgentDeliveryRecovery,
-	ownedSessionTerminated func(processidentity.Identity) (bool, error),
+	originalOwnerTerminated func(processidentity.Identity) (bool, error),
 ) (bool, error) {
 	if running.Runtime != runtimekind.RuntimeStandalone {
 		return false, errors.New("remote source execution cannot use local process proof")
 	}
+	if originalOwnerTerminated == nil {
+		return false, processidentity.ErrUnverifiableIdentity
+	}
 	identity := recovery.OriginalRuntime
-	if identity.Validate() != nil || identity.GroupID != identity.PID || identity.SessionID != identity.PID {
-		return false, processidentity.ErrUnverifiableIdentity
+	if identity.Validate() != nil {
+		binding, ok := models.LoadAgentDeliveryPromptTurnBinding(running.Metadata)
+		if !ok || binding.OriginalRuntime.Validate() != nil {
+			// No recorded owner identity is not evidence of a live owner. The
+			// standalone row may be a stale inherited record after a crash.
+			return true, nil
+		}
+		identity = binding.OriginalRuntime
 	}
-	if ownedSessionTerminated == nil {
-		return false, processidentity.ErrUnverifiableIdentity
-	}
-	terminated, err := ownedSessionTerminated(identity)
+	terminated, err := originalOwnerTerminated(identity)
 	if err != nil {
 		return false, err
 	}
@@ -523,6 +564,13 @@ func proveUnknownStandaloneSilentRestoreSource(
 		return false, errors.New("source process session is not fully terminated")
 	}
 	return true, nil
+}
+
+// originalOwnerNotConfirmedAlive reports whether a recorded owner is safe to
+// replace. A legacy or unreadable identity is not proof of a live owner.
+func originalOwnerNotConfirmedAlive(identity processidentity.Identity) (bool, error) {
+	alive, err := processidentity.OriginalOwnerConfirmedAlive(identity)
+	return !alive, err
 }
 
 func (s *Service) cleanupProvenDeadSilentRestoreExecution(

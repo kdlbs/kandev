@@ -70,6 +70,88 @@ func (r *sqliteRepository) LookupQueueAdmission(
 	return receipt.Message, true, nil
 }
 
+// LookupQueueAdmissionReceipt reads the caller-scoped admission receipt
+// without evaluating queue capacity, promptability, or staged attachment
+// ownership. It is the read-only projection used by external message status.
+func (r *sqliteRepository) LookupQueueAdmissionReceipt(
+	ctx context.Context,
+	identity QueueSessionIdentity,
+	clientQueueID string,
+) (*QueueAdmissionReceipt, error) {
+	if err := validateQueueAdmissionReceiptInput(identity, clientQueueID); err != nil {
+		return nil, err
+	}
+	if err := r.validateAdmissionReceiptScope(ctx, identity); err != nil {
+		return nil, err
+	}
+	reader := r.ro
+	if reader == nil {
+		reader = r.db
+	}
+	var receipt QueueAdmissionReceipt
+	err := reader.QueryRowxContext(ctx, reader.Rebind(`
+		SELECT accepted_queue_id, admitted_at
+		  FROM queue_admission_receipts
+		 WHERE task_id = ? AND session_id = ? AND session_incarnation_id = ? AND client_queue_id = ?
+	`), identity.TaskID, identity.SessionID, identity.SessionIncarnationID, clientQueueID).
+		Scan(&receipt.AcceptedQueueID, &receipt.AdmittedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read queue admission receipt projection: %w", err)
+	}
+	receipt.TaskID = identity.TaskID
+	receipt.SessionID = identity.SessionID
+	receipt.SessionIncarnationID = identity.SessionIncarnationID
+	receipt.ClientQueueID = clientQueueID
+	return &receipt, nil
+}
+
+// validateAdmissionReceiptScope checks the same task/session scope as a write
+// admission without taking the queue writer lock or inserting a lock row.
+func (r *sqliteRepository) validateAdmissionReceiptScope(
+	ctx context.Context,
+	identity QueueSessionIdentity,
+) error {
+	reader := r.ro
+	if reader == nil {
+		reader = r.db
+	}
+	if r.tasksTablePresent {
+		var active bool
+		if err := reader.GetContext(ctx, &active, reader.Rebind(`
+			SELECT EXISTS (SELECT 1 FROM tasks WHERE id = ? AND archived_at IS NULL)
+		`), identity.TaskID); err != nil {
+			return fmt.Errorf("read queue admission receipt task scope: %w", err)
+		}
+		if !active {
+			return ErrTaskInactive
+		}
+	}
+	if !r.taskSessionsTablePresent {
+		return nil
+	}
+	query := `SELECT queue_incarnation_id FROM task_sessions WHERE id = ?`
+	args := []interface{}{identity.SessionID}
+	if r.taskSessionsTaskIDPresent {
+		query += ` AND task_id = ?`
+		args = append(args, identity.TaskID)
+	}
+	var incarnationID string
+	err := reader.GetContext(ctx, &incarnationID, reader.Rebind(query), args...)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrSessionIdentityMismatch
+	}
+	if err != nil {
+		return fmt.Errorf("read queue admission receipt session scope: %w", err)
+	}
+	if incarnationID != identity.SessionIncarnationID {
+		return ErrSessionIdentityMismatch
+	}
+	return nil
+}
+
 // AdmitQueueMessage commits one ordinary caller-identified admission. The
 // receipt is written with the queue insertion or automatic fold, so a replay
 // can never repeat a queue mutation after the visible row has changed.
@@ -80,8 +162,9 @@ func (r *sqliteRepository) AdmitQueueMessage(
 	candidate *QueuedMessage,
 	claim *QueueAttachmentClaim,
 	maxPerSession int,
-	policy *AutoMergePolicy,
+	policy *AdmissionPolicy,
 	workflowEntry *WorkflowEntryIdentity,
+	allowedSessionStates []string,
 ) (*QueuedMessage, bool, error) {
 	if err := validateQueueAdmissionInput(identity, clientQueueID, candidate); err != nil {
 		return nil, false, err
@@ -114,6 +197,9 @@ func (r *sqliteRepository) AdmitQueueMessage(
 			return nil, false, fmt.Errorf("commit queue admission replay: %w", err)
 		}
 		return receipt.Message, true, nil
+	}
+	if err := r.validateRequiredSessionStateTx(ctx, tx, identity.SessionID, allowedSessionStates); err != nil {
+		return nil, false, err
 	}
 	if err := r.validateWorkflowEntryTx(ctx, tx, candidate.TaskID, candidate.SessionID, workflowEntry); err != nil {
 		return nil, false, err
@@ -165,7 +251,7 @@ func (r *sqliteRepository) guardQueueAdmissionTx(
 	ctx context.Context,
 	tx *sqlx.Tx,
 	identity QueueSessionIdentity,
-	policy *AutoMergePolicy,
+	policy *AdmissionPolicy,
 ) error {
 	if err := r.guardActiveTaskTx(ctx, tx, identity.TaskID); err != nil {
 		return err
@@ -180,6 +266,35 @@ func (r *sqliteRepository) guardQueueAdmissionTx(
 		return err
 	}
 	return r.validateAutoMergePolicyTx(ctx, tx, &identity, policy)
+}
+
+func (r *sqliteRepository) validateRequiredSessionStateTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	sessionID string,
+	allowedSessionStates []string,
+) error {
+	if len(allowedSessionStates) == 0 || !r.taskSessionsTablePresent {
+		return nil
+	}
+	query := `SELECT state FROM task_sessions WHERE id = ?`
+	if r.db.DriverName() == postgresDriverName {
+		query += postgresForUpdateSuffix
+	}
+	var state string
+	err := tx.GetContext(ctx, &state, r.db.Rebind(query), sessionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrSessionIdentityMismatch
+	}
+	if err != nil {
+		return fmt.Errorf("read admission session state: %w", err)
+	}
+	for _, allowed := range allowedSessionStates {
+		if state == allowed {
+			return nil
+		}
+	}
+	return ErrSessionStateNotAdmissible
 }
 
 func (r *sqliteRepository) readQueueAdmissionReceiptTx(
@@ -235,7 +350,7 @@ func (r *sqliteRepository) admitQueueCandidateTx(
 	candidate *QueuedMessage,
 	claim *QueueAttachmentClaim,
 	maxPerSession int,
-	policy *AutoMergePolicy,
+	policy *AdmissionPolicy,
 ) (*QueuedMessage, error) {
 	if candidate.QueuedAt.IsZero() {
 		candidate.QueuedAt = time.Now().UTC()
@@ -248,10 +363,10 @@ func (r *sqliteRepository) admitQueueCandidateTx(
 	if claim != nil && len(claim.IDs) > 0 {
 		return nil, ErrQueueFull
 	}
-	if policy == nil || !policy.Enabled {
+	if policy == nil || !policy.AutoMerge.Enabled {
 		return nil, ErrQueueFull
 	}
-	return r.admitFullQueueCandidateTx(ctx, tx, candidate, claim)
+	return r.admitFullQueueCandidateTx(ctx, tx, candidate, claim, policy)
 }
 
 func (r *sqliteRepository) insertQueueCandidateTx(
@@ -260,7 +375,7 @@ func (r *sqliteRepository) insertQueueCandidateTx(
 	candidate *QueuedMessage,
 	claim *QueueAttachmentClaim,
 	maxPerSession int,
-	policy *AutoMergePolicy,
+	policy *AdmissionPolicy,
 ) (*QueuedMessage, error) {
 	if err := claimOptionalMessageAttachmentsTx(
 		ctx, tx, &QueueSessionIdentity{TaskID: candidate.TaskID, SessionID: candidate.SessionID},
@@ -277,33 +392,23 @@ func (r *sqliteRepository) insertQueueCandidateTx(
 		}
 		return nil, err
 	}
-	if policy == nil || !policy.Enabled {
+	if policy == nil || !policy.AutoMerge.Enabled {
 		return candidate, nil
 	}
-	return r.mergeInsertedAdmissionCandidateTx(ctx, tx, candidate)
+	return r.mergeInsertedAdmissionCandidateTx(ctx, tx, candidate, policy)
 }
 
 func (r *sqliteRepository) mergeInsertedAdmissionCandidateTx(
 	ctx context.Context,
 	tx *sqlx.Tx,
 	candidate *QueuedMessage,
+	policy *AdmissionPolicy,
 ) (*QueuedMessage, error) {
-	target, err := readMergeTarget(ctx, r, tx, candidate.SessionID, candidate.Position)
-	if errors.Is(err, ErrNoMergeTarget) {
-		return candidate, nil
-	}
+	target, values, err := r.readAutoFoldTargetTx(ctx, tx, candidate, policy)
 	if err != nil {
 		return nil, err
 	}
-	values, compatible := buildAutoMergedEntry(target, candidate)
-	if !compatible {
-		return candidate, nil
-	}
-	blocked, err := r.editLeaseBlocksEntryTx(ctx, tx, candidate.SessionID, target.ID)
-	if err != nil {
-		return nil, err
-	}
-	if blocked {
+	if values == nil {
 		return candidate, nil
 	}
 	if err := applyMergeWrites(ctx, r, tx, target, candidate, values.content, values.attachments, values.metadata, candidate.SessionID); err != nil {
@@ -321,25 +426,17 @@ func (r *sqliteRepository) admitFullQueueCandidateTx(
 	tx *sqlx.Tx,
 	candidate *QueuedMessage,
 	claim *QueueAttachmentClaim,
+	policy *AdmissionPolicy,
 ) (*QueuedMessage, error) {
-	target, storedContent, storedAttachmentsJSON, storedMetadataJSON, err := r.scanTailWithRawJSON(ctx, tx, candidate.SessionID)
+	fold, err := r.readCandidateFoldTx(ctx, tx, candidate, policy)
 	if err != nil {
 		return nil, err
 	}
-	if target == nil {
+	if fold == nil {
 		return nil, ErrQueueFull
 	}
-	values, compatible := buildAutoMergedEntry(target, candidate)
-	if !compatible {
-		return nil, ErrQueueFull
-	}
-	blocked, err := r.editLeaseBlocksEntryTx(ctx, tx, candidate.SessionID, target.ID)
-	if err != nil {
-		return nil, err
-	}
-	if blocked {
-		return nil, ErrQueueFull
-	}
+	target, values := fold.target, fold.values
+	storedContent, storedAttachmentsJSON, storedMetadataJSON := fold.rawContent, fold.rawAttachments, fold.rawMetadata
 	if err := claimOptionalMessageAttachmentsTx(
 		ctx, tx, &QueueSessionIdentity{TaskID: candidate.TaskID, SessionID: candidate.SessionID},
 		claim, candidate.TaskID, candidate.SessionID,
@@ -374,9 +471,9 @@ func updateAdmissionMergeTargetTx(
 		UPDATE queued_messages
 		SET content = ?, attachments_json = ?, metadata_json = ?, queued_at = ?
 		WHERE id = ? AND session_id = ? AND position = ? AND content = ?
-		  AND attachments_json = ? AND metadata_json = ?
+		  AND attachments_json = ? AND metadata_json = ? AND queued_at = ?
 	`), values.content, attachmentsJSON, metadataJSON, values.queuedAt, target.ID,
-		target.SessionID, target.Position, storedContent, storedAttachmentsJSON, storedMetadataJSON)
+		target.SessionID, target.Position, storedContent, storedAttachmentsJSON, storedMetadataJSON, target.QueuedAt)
 	if err != nil {
 		return fmt.Errorf("update full queue admission target: %w", err)
 	}
@@ -431,4 +528,32 @@ func isQueueAdmissionReceiptViolation(err error) bool {
 		return pgErr.Code == "23505" && strings.Contains(pgErr.ConstraintName, "queue_admission_receipts")
 	}
 	return strings.Contains(err.Error(), "UNIQUE constraint failed: queue_admission_receipts")
+}
+
+func validateQueueAdmissionReceiptInput(identity QueueSessionIdentity, clientQueueID string) error {
+	if identity.TaskID == "" || identity.SessionID == "" || identity.SessionIncarnationID == "" {
+		return ErrSessionIdentityMismatch
+	}
+	if clientQueueID == "" || len(clientQueueID) > MaxQueueAdmissionIDLength {
+		return errors.New("client queue id is invalid")
+	}
+	return nil
+}
+
+func queueAdmissionReceiptProjection(
+	identity QueueSessionIdentity,
+	clientQueueID string,
+	receipt *queueAdmissionReceipt,
+) *QueueAdmissionReceipt {
+	if receipt == nil || receipt.Message == nil {
+		return nil
+	}
+	return &QueueAdmissionReceipt{
+		TaskID:               identity.TaskID,
+		SessionID:            identity.SessionID,
+		SessionIncarnationID: identity.SessionIncarnationID,
+		ClientQueueID:        clientQueueID,
+		AcceptedQueueID:      receipt.Message.ID,
+		AdmittedAt:           receipt.Message.QueuedAt,
+	}
 }

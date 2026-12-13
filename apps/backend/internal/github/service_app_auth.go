@@ -153,7 +153,11 @@ func (s *Service) buildDeploymentAppRuntime(
 	if err != nil {
 		return nil, fmt.Errorf("load GitHub App private key: %w", err)
 	}
-	appClient, err := NewAppClient(resolved.Config.AppID, privateKey)
+	host, err := connectionHost(resolved.Registration.GitHubHost)
+	if err != nil {
+		return nil, err
+	}
+	appClient, err := NewAppClientForHost(resolved.Config.AppID, privateKey, host)
 	if err != nil {
 		return nil, fmt.Errorf("initialize GitHub App client: %w", err)
 	}
@@ -171,18 +175,34 @@ func (s *Service) buildDeploymentAppRuntimeWithClient(
 		return nil, errors.New("GitHub App runtime configuration is incomplete")
 	}
 	flows := NewOAuthFlowManager(s.store)
-	oauth := NewGitHubOAuthClient(config.ClientID, config.ClientSecret)
+	host, err := connectionHost(resolved.Registration.GitHubHost)
+	if err != nil {
+		return nil, err
+	}
+	oauth := NewGitHubOAuthClientForHost(config.ClientID, config.ClientSecret, host)
+	var personalOAuthClient personalOAuth = oauth
+	if s.newPersonalOAuth != nil {
+		personalOAuthClient = s.newPersonalOAuth(host, config.ClientID, config.ClientSecret)
+	}
 	personalRepo := s.personalConnections
 	if personalRepo == nil {
 		personalRepo = NewStorePersonalConnectionRepository(s.store, s.connectionSecrets)
 	}
 	connectionStore := &serviceAppConnectionStore{service: s}
 	personal := NewPersonalAuthService(PersonalAuthConfig{
-		RegistrationID: resolved.Registration.ID,
-		ClientID:       config.ClientID,
-		CallbackURL:    baseURL + "/api/v1/github/app/registrations/" + resolved.Registration.ID + "/personal/callback",
-	}, flows, personalRepo, oauth)
+		RegistrationID:          resolved.Registration.ID,
+		GitHubHost:              host.String(),
+		AppCredentialGeneration: resolved.Registration.CredentialGeneration,
+		ClientID:                config.ClientID,
+		CallbackURL:             baseURL + "/api/v1/github/app/registrations/" + resolved.Registration.ID + "/personal/callback",
+	}, flows, personalRepo, personalOAuthClient)
 	personal.SetWorkspaceMutationLock(s.workspaceConnectionMutationLock)
+	if s.personalPending != nil {
+		personal.setPersonalPendingStore(s.personalPending)
+	}
+	if s.credentialRefresh != nil {
+		personal.SetCredentialRefreshCoordinator(s.credentialRefresh)
+	}
 	registrationID := resolved.Registration.ID
 	generation := resolved.Registration.CredentialGeneration
 	tokens := NewAppInstallationTokenCache(registrationID, generation, appClient)
@@ -192,7 +212,9 @@ func (s *Service) buildDeploymentAppRuntimeWithClient(
 		installationProvider: NewCachedInstallationCredentialProvider(tokens),
 		appInstallationAuth: NewAppInstallationService(AppInstallationConfig{
 			RegistrationID: registrationID, Slug: config.Slug,
-			CallbackURL: baseURL + "/api/v1/github/app/registrations/" + registrationID + "/install/callback",
+			GitHubHost:              host.String(),
+			AppCredentialGeneration: generation,
+			CallbackURL:             baseURL + "/api/v1/github/app/registrations/" + registrationID + "/install/callback",
 		}, flows, connectionStore, appClient, oauth),
 		personalAuth: personal,
 		webhookAuth: NewAppRegistrationWebhookService(
@@ -443,6 +465,8 @@ type WorkspaceAutomationStatus struct {
 }
 
 type WorkspaceAuthStatus struct {
+	TeamManaged                  bool                       `json:"team_managed"`
+	CanManage                    bool                       `json:"can_manage"`
 	WorkspaceID                  string                     `json:"workspace_id"`
 	Automation                   *WorkspaceAutomationStatus `json:"automation,omitempty"`
 	Personal                     *UserConnection            `json:"personal,omitempty"`
@@ -507,8 +531,12 @@ func (s *Service) getWorkspaceAuthStatus(
 	// unauthenticated response clears health from a previous connection.
 	status.PRDiscoveryHealth = s.ensurePRDiscoveryHealth().snapshot(workspaceID, "", 0)
 	if connection == nil {
+		status.CanManage = s.teamManagement.CanManage(ctx, workspaceID, true)
 		return status, nil
 	}
+	status.TeamManaged = connection.TeamManaged
+	status.CanManage = s.teamManagement.CanManage(ctx, workspaceID, connection.TeamManaged)
+	connection.CanManage = status.CanManage
 	status.AuthMethod = string(connection.Source)
 	status.TokenConfigured = connection.Source == ConnectionSourcePAT
 	status.Automation = &WorkspaceAutomationStatus{
@@ -660,6 +688,7 @@ func missingGitHubCapabilities(capabilities map[GitHubAppCapability]bool) []GitH
 func (s *Service) StartAppInstallation(
 	ctx context.Context,
 	workspaceID, userID, registrationID string,
+	requestedTeam ...*bool,
 ) (AppInstallationStart, error) {
 	if err := s.authorizeWorkspaceAccess(ctx, workspaceID); err != nil {
 		return AppInstallationStart{}, err
@@ -668,7 +697,7 @@ func (s *Service) StartAppInstallation(
 	if runtime == nil || runtime.appInstallationAuth == nil {
 		return AppInstallationStart{}, ErrGitHubNotConfigured
 	}
-	return runtime.appInstallationAuth.Start(ctx, workspaceID, userID)
+	return runtime.appInstallationAuth.Start(ctx, workspaceID, userID, requestedTeam...)
 }
 
 func (s *Service) CompleteAppInstallation(

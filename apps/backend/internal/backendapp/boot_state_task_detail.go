@@ -13,6 +13,7 @@ import (
 	userdto "github.com/kandev/kandev/internal/user/dto"
 	usermodels "github.com/kandev/kandev/internal/user/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/pluginsdk"
 )
 
 func (b bootStateBuilder) taskDetailRouteData(ctx context.Context, req *http.Request, taskID, requestedSessionID string) map[string]any {
@@ -76,12 +77,27 @@ func (b bootStateBuilder) taskDetailSidebarTaskPage(
 		settingsDTO = &settings.Settings
 	}
 	query, prefs := taskDetailSidebarQuery(settingsDTO, task.WorkspaceID, i18n.FromRequest(req))
+	// Provider RPCs belong to the asynchronous sidebar read, not cold route paint.
+	if _, _, plugin := pluginsdk.ParseSidebarGroupingReference(query.Group); plugin {
+		return nil
+	}
 	page, err := b.p.taskSvc.QuerySidebarTaskPage(ctx, task.WorkspaceID, query, prefs)
 	if err != nil {
 		b.logBootError("query task detail sidebar page", err)
 		return nil
 	}
 	dtos := b.taskDTOsWithSessionInfo(ctx, page.Tasks)
+	if b.taskSummary {
+		projected := make([]taskdto.TaskDTO, 0, len(dtos))
+		for _, dto := range dtos {
+			if dto.ID == task.ID {
+				projected = append(projected, dto)
+				continue
+			}
+			projected = append(projected, taskdto.ProjectTaskListSummary(dto))
+		}
+		dtos = projected
+	}
 	tasksByID := make(map[string]*taskdto.TaskDTO, len(dtos))
 	for index := range dtos {
 		tasksByID[dtos[index].ID] = &dtos[index]
@@ -92,6 +108,7 @@ func (b bootStateBuilder) taskDetailSidebarTaskPage(
 		Task             *taskdto.TaskDTO `json:"task,omitempty"`
 		GroupKey         string           `json:"group_key,omitempty"`
 		GroupLabel       string           `json:"group_label,omitempty"`
+		GroupColor       string           `json:"group_color,omitempty"`
 		WorkflowName     string           `json:"workflow_name,omitempty"`
 		StepName         string           `json:"workflow_step_name,omitempty"`
 		StepColor        string           `json:"workflow_step_color,omitempty"`
@@ -105,21 +122,24 @@ func (b bootStateBuilder) taskDetailSidebarTaskPage(
 		SubtaskCount     int              `json:"subtask_count,omitempty"`
 	}
 	type sidebarPageResponse struct {
-		QueryKey          string             `json:"query_key"`
-		Page              int                `json:"page"`
-		PageSize          int                `json:"page_size"`
-		TotalEntries      int                `json:"total_entries"`
-		TotalTasks        int                `json:"total_tasks"`
-		TotalVisibleTasks int                `json:"total_visible_tasks"`
-		HasPrevious       bool               `json:"has_previous"`
-		HasNext           bool               `json:"has_next"`
-		Entries           []sidebarPageEntry `json:"entries"`
+		QueryKey           string             `json:"query_key"`
+		Page               int                `json:"page"`
+		PageSize           int                `json:"page_size"`
+		TotalEntries       int                `json:"total_entries"`
+		TotalTasks         int                `json:"total_tasks"`
+		TotalVisibleTasks  int                `json:"total_visible_tasks"`
+		HasPrevious        bool               `json:"has_previous"`
+		HasNext            bool               `json:"has_next"`
+		GroupingRevision   string             `json:"grouping_revision,omitempty"`
+		GroupingGeneration string             `json:"grouping_generation,omitempty"`
+		Entries            []sidebarPageEntry `json:"entries"`
 	}
 	entries := make([]sidebarPageEntry, 0, len(page.Entries))
 	for _, entry := range page.Entries {
 		entries = append(entries, sidebarPageEntry{
 			Kind: entry.Kind, TaskID: entry.TaskID, Task: tasksByID[entry.TaskID],
 			GroupKey: entry.GroupKey, GroupLabel: entry.GroupLabel, Depth: entry.Depth,
+			GroupColor:   entry.GroupColor,
 			WorkflowName: entry.WorkflowName, StepName: entry.StepName, StepColor: entry.StepColor,
 			ParentID: entry.ParentID, ParentTitle: entry.ParentTitle,
 			Continuation: entry.Continuation, MatchingCount: entry.MatchingCount,
@@ -132,6 +152,7 @@ func (b bootStateBuilder) taskDetailSidebarTaskPage(
 		TotalEntries: page.TotalEntries, TotalTasks: page.TotalTasks,
 		TotalVisibleTasks: page.TotalVisibleTasks, HasPrevious: page.HasPrevious,
 		HasNext: page.HasNext, Entries: entries,
+		GroupingRevision: page.GroupingRevision, GroupingGeneration: page.GroupingGeneration,
 	}
 }
 
@@ -235,6 +256,9 @@ func resolveTaskDetailSessionID(task *taskmodels.Task, sessions []*taskmodels.Ta
 	}
 	for _, session := range sessions {
 		if session != nil && session.TaskID == task.ID && session.IsPrimary {
+			if session.DefaultSessionID != "" {
+				return session.DefaultSessionID
+			}
 			return session.ID
 		}
 	}
@@ -444,6 +468,7 @@ func lastSessionByTaskState(taskID, sessionID string) map[string]string {
 type bootSessionRuntimeProvider interface {
 	taskdto.ForegroundActivityProvider
 	taskdto.CancellationPendingProvider
+	taskdto.RuntimeStorageHealthProvider
 	taskdto.ParkedProvider
 }
 
@@ -476,6 +501,7 @@ func (b bootStateBuilder) addTaskDetailSessionsState(
 		if session == nil {
 			continue
 		}
+		destination := session.DefaultSessionID
 		isActive := session.ID == activeSessionID
 		if isActive && activeSession != nil {
 			session = activeSession
@@ -483,7 +509,9 @@ func (b bootStateBuilder) addTaskDetailSessionsState(
 		summaryDTO := taskdto.FromTaskSessionSummary(session)
 		var item any
 		if isActive {
-			item = b.taskDetailActiveSessionDTO(ctx, session, pendingActionsBySession, projections)
+			full := b.taskDetailActiveSessionDTO(ctx, session, pendingActionsBySession, projections)
+			full.DefaultSessionID = destination
+			item = full
 		} else {
 			enrichBootSessionRuntime(&summaryDTO, projections)
 			summaryDTO.PendingAction = bootPendingActionPtr(&session.ID, pendingActionsBySession)
@@ -577,6 +605,14 @@ func agentProfileOptionStates(agents []agentsettingsdto.AgentDTO) []map[string]a
 func (b bootStateBuilder) taskDetailActiveSessionDTO(ctx context.Context, session *taskmodels.TaskSession, pending map[string]taskmodels.TaskPendingAction, projections bootSessionRuntimeProvider) taskdto.TaskSessionDTO {
 	fullDTO := taskdto.FromTaskSession(session)
 	b.enrichSessionRecoveryBlocks(ctx, &fullDTO, session)
+	if b.p.taskRepo != nil {
+		notices, err := b.p.taskRepo.ListTaskSessionNotices(ctx, session.ID)
+		if err != nil {
+			b.logBootError("get task detail session notices", err)
+		} else {
+			fullDTO.SessionNotices = notices
+		}
+	}
 	if session.TaskEnvironmentID != "" {
 		operation, runnerLive, err := b.p.taskSvc.WorkspaceRecoveryProjection(ctx, session.TaskEnvironmentID)
 		if err != nil {
@@ -587,6 +623,7 @@ func (b bootStateBuilder) taskDetailActiveSessionDTO(ctx context.Context, sessio
 	}
 	taskdto.EnrichForegroundActivity(&fullDTO, projections)
 	taskdto.EnrichCancellationPending(&fullDTO, projections)
+	taskdto.EnrichRuntimeStorageHealth(&fullDTO, projections)
 	taskdto.EnrichParkedProjection(&fullDTO, projections)
 	fullDTO.PendingAction = bootPendingActionPtr(&session.ID, pending)
 	return fullDTO

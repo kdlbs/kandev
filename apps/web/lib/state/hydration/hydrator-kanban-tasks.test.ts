@@ -131,3 +131,84 @@ describe("hydrateState — kanban task executor field preservation", () => {
     });
   });
 });
+
+describe("hydrateState — boot task provenance", () => {
+  it("stamps full on unmarked boot rows and preserves explicit summaries", () => {
+    const result = produce(makeAppDraft(), (draft: Draft<AppState>) => {
+      hydrateState(draft, {
+        kanban: {
+          workflowId: "workflow",
+          tasks: [
+            { id: "full-task", title: "Full", workflowStepId: "step", updatedAt },
+            {
+              id: "summary-task",
+              title: "Summary",
+              workflowStepId: "step",
+              updatedAt,
+              projection: "summary",
+              descriptionTruncated: true,
+            },
+          ],
+        },
+        kanbanMulti: {
+          snapshots: {
+            workflow: {
+              workflowId: "workflow",
+              workflowName: "Workflow",
+              steps: [],
+              tasks: [{ id: "snapshot-task", title: "Snapshot", workflowStepId: "step" }],
+            },
+          },
+        },
+      } as unknown as Partial<AppState>);
+    });
+
+    expect(result.kanban.tasks.find((task) => task.id === "full-task")?.projection).toBe("full");
+    expect(result.kanban.tasks.find((task) => task.id === "summary-task")?.projection).toBe(
+      "summary",
+    );
+    expect(
+      result.kanbanMulti.snapshots.workflow?.tasks.find((task) => task.id === "snapshot-task")
+        ?.projection,
+    ).toBe("full");
+  });
+});
+
+it("preserves an already-hydrated full task across a same-version summary snapshot", () => {
+  const result = produce(makeAppDraft(), (draft: Draft<AppState>) => {
+    hydrateState(draft, {
+      kanban: {
+        workflowId: "workflow",
+        tasks: [
+          {
+            id: "task-1",
+            title: "Full",
+            workflowStepId: "step",
+            description: "full description",
+            projection: "full",
+            updatedAt,
+          },
+        ],
+      },
+    } as unknown as Partial<AppState>);
+    hydrateState(draft, {
+      kanban: {
+        workflowId: "workflow",
+        tasks: [
+          {
+            id: "task-1",
+            title: "What",
+            workflowStepId: "step",
+            description: "bounded",
+            descriptionTruncated: true,
+            projection: "summary",
+            updatedAt,
+          },
+        ],
+      },
+    } as unknown as Partial<AppState>);
+  });
+  const row = result.kanban.tasks.find((entry) => entry.id === "task-1");
+  expect(row?.projection).toBe("full");
+  expect(row?.description).toBe("full description");
+});

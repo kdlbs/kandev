@@ -26,7 +26,7 @@ func DefaultDomainDescriptors() []DomainDescriptor {
 		editorDomain(),
 		notificationProviderDomain(),
 		compatibilityIntegrationDomain("issue_integrations", "issue_integration", "Issue integrations", "Use provider-specific Jira, Linear, and Sentry resource types for settings updates."),
-		compatibilityIntegrationDomain("code_host_integrations", "code_host_integration", "Code host integrations", "Use provider-specific GitHub, GitLab, and Azure DevOps resource types for settings updates."),
+		compatibilityIntegrationDomain("code_host_integrations", "code_host_integration", "Code host integrations", "Use provider-specific GitHub and GitLab resource types for settings updates."),
 		jiraSettingsDomain(),
 		linearSettingsDomain(),
 		sentryInstanceDomain(),
@@ -35,13 +35,10 @@ func DefaultDomainDescriptors() []DomainDescriptor {
 		sentryIssueWatchDomain(),
 		githubSettingsDomain(),
 		gitlabSettingsDomain(),
-		azureDevOpsSettingsDomain(),
 		githubReviewWatchDomain(),
 		githubIssueWatchDomain(),
 		gitlabReviewWatchDomain(),
 		gitlabIssueWatchDomain(),
-		azureDevOpsWorkItemWatchDomain(),
-		azureDevOpsPullRequestWatchDomain(),
 		automationDomain(),
 		automationTriggerDomain(),
 		runtimeFlagDomain(),
@@ -91,7 +88,7 @@ func jiraSettingsDomain() DomainDescriptor {
 	owner := "jira"
 	target := workspaceIntegrationTarget()
 	return integrationDomain("issue_integrations", "jira_settings", "Jira settings", "Noncredential Jira defaults for one workspace.", owner, target,
-		domainWritable("jira_settings", "defaultProjectKey", "Default project", "Default Jira project key for issue workflows.", "string", owner, "workspace.manage"),
+		domainWritable("jira_settings", "defaultProjectKey", "Default project", "Default Jira project key for issue workflows.", "string", owner, "team.config.manage"),
 		integrationReadOnly("jira_settings", "siteUrl", "Site URL", "Configured Jira site identity. Credential and identity changes use the connection flow.", "string", owner),
 		integrationReadOnly("jira_settings", "email", "Account email", "Configured Jira account metadata.", "string", owner),
 		integrationReadOnly("jira_settings", "authMethod", "Authentication method", "Configured Jira authentication method.", "string", owner),
@@ -104,7 +101,7 @@ func linearSettingsDomain() DomainDescriptor {
 	owner := "linear"
 	target := workspaceIntegrationTarget()
 	return integrationDomain("issue_integrations", "linear_settings", "Linear settings", "Noncredential Linear defaults for one workspace.", owner, target,
-		domainWritable("linear_settings", "defaultTeamKey", "Default team", "Default Linear team key for issue workflows.", "string", owner, "workspace.manage"),
+		domainWritable("linear_settings", "defaultTeamKey", "Default team", "Default Linear team key for issue workflows.", "string", owner, "team.config.manage"),
 		integrationReadOnly("linear_settings", "authMethod", "Authentication method", "Configured Linear authentication method.", "string", owner),
 		integrationReadOnly("linear_settings", "orgSlug", "Organization slug", "Computed Linear organization metadata.", "string", owner),
 		integrationReadOnly("linear_settings", "hasSecret", "Credential present", "Whether a credential is enrolled, without exposing it.", "boolean", owner),
@@ -114,7 +111,7 @@ func linearSettingsDomain() DomainDescriptor {
 func sentryInstanceDomain() DomainDescriptor {
 	owner := "sentry"
 	return integrationDomain("issue_integrations", "sentry_instance", "Sentry instances", "Named noncredential Sentry instance settings.", owner, TargetRules{Scope: ScopeResource, RequiresResourceID: true, RequiresWorkspaceID: true, AllowsWorkspaceID: true},
-		domainWritable("sentry_instance", "name", "Name", "Display name for the Sentry instance.", "string", owner, "workspace.manage"),
+		domainWritable("sentry_instance", "name", "Name", "Display name for the Sentry instance.", "string", owner, "team.config.manage"),
 		integrationReadOnly("sentry_instance", "url", "URL", "Configured Sentry instance identity. Connection changes use the interactive flow.", "string", owner),
 		integrationReadOnly("sentry_instance", "authMethod", "Authentication method", "Configured Sentry authentication method.", "string", owner),
 		integrationReadOnly("sentry_instance", "hasSecret", "Credential present", "Whether a credential is enrolled, without exposing it.", "boolean", owner),
@@ -123,19 +120,19 @@ func sentryInstanceDomain() DomainDescriptor {
 
 func issueWatchFields(resourceType, owner, filterPath, filterType string) []FieldDescriptor {
 	fields := []FieldDescriptor{
-		domainWritable(resourceType, "workflowId", "Workflow", "Workflow that receives matching issues.", "string", owner, "workspace.manage"),
-		domainWritable(resourceType, "workflowStepId", "Workflow step", "Workflow step that receives matching issues.", "string", owner, "workspace.manage"),
-		domainWritable(resourceType, "repositoryId", "Repository", "Optional repository binding for created tasks.", "string", owner, "workspace.manage"),
-		domainWritable(resourceType, "baseBranch", "Base branch", "Base branch for the optional repository binding.", "string", owner, "workspace.manage"),
-		domainWritable(resourceType, "agentProfileId", "Agent profile", "Profile used for created tasks.", "string", owner, "workspace.manage"),
-		domainWritable(resourceType, "executorProfileId", "Executor profile", "Executor profile used for created tasks.", "string", owner, "workspace.manage"),
-		domainWritable(resourceType, "prompt", "Prompt", "Prompt added to created tasks.", "string", owner, "workspace.manage"),
-		domainWritable(resourceType, "enabled", "Enabled", "Whether background polling is enabled.", "boolean", owner, "workspace.manage"),
-		domainWritable(resourceType, "pollIntervalSeconds", "Poll interval", "Background polling interval in seconds.", "integer", owner, "workspace.manage"),
-		integrationNullableWritable(resourceType, "maxInflightTasks", "Concurrent task limit", "Maximum open tasks created by this watch, or null for unlimited.", "integer", owner, "workspace.manage"),
+		domainWritable(resourceType, "workflowId", "Workflow", "Workflow that receives matching issues.", "string", owner, "team.config.manage"),
+		domainWritable(resourceType, "workflowStepId", "Workflow step", "Workflow step that receives matching issues.", "string", owner, "team.config.manage"),
+		domainWritable(resourceType, "repositoryId", "Repository", "Optional repository binding for created tasks.", "string", owner, "team.config.manage"),
+		domainWritable(resourceType, "baseBranch", "Base branch", "Base branch for the optional repository binding.", "string", owner, "team.config.manage"),
+		domainWritable(resourceType, "agentProfileId", "Agent profile", "Profile used for created tasks.", "string", owner, "team.config.manage"),
+		domainWritable(resourceType, "executorProfileId", "Executor profile", "Executor profile used for created tasks.", "string", owner, "team.config.manage"),
+		domainWritable(resourceType, "prompt", "Prompt", "Prompt added to created tasks.", "string", owner, "team.config.manage"),
+		domainWritable(resourceType, "enabled", "Enabled", "Whether background polling is enabled.", "boolean", owner, "team.config.manage"),
+		domainWritable(resourceType, "pollIntervalSeconds", "Poll interval", "Background polling interval in seconds.", "integer", owner, "team.config.manage"),
+		integrationNullableWritable(resourceType, "maxInflightTasks", "Concurrent task limit", "Maximum open tasks created by this watch, or null for unlimited.", "integer", owner, "team.config.manage"),
 	}
 	if filterPath != "" {
-		fields = append(fields, domainWritable(resourceType, filterPath, "Filter", "Provider-specific issue filter.", filterType, owner, "workspace.manage"))
+		fields = append(fields, domainWritable(resourceType, filterPath, "Filter", "Provider-specific issue filter.", filterType, owner, "team.config.manage"))
 	}
 	return fields
 }
@@ -146,7 +143,7 @@ func jiraIssueWatchDomain() DomainDescriptor {
 
 func linearIssueWatchDomain() DomainDescriptor {
 	fields := issueWatchFields("linear_issue_watch", "linear", "filter", "object")
-	fields = append(fields, domainWritable("linear_issue_watch", "sortBy", "Sort order", "Order in which matching Linear issues are dispatched.", "string", "linear", "workspace.manage"))
+	fields = append(fields, domainWritable("linear_issue_watch", "sortBy", "Sort order", "Order in which matching Linear issues are dispatched.", "string", "linear", "team.config.manage"))
 	return integrationDomain("issue_integrations", "linear_issue_watch", "Linear issue watches", "Linear issue watch schedules and task bindings.", "linear", watchTarget(), fields...)
 }
 
@@ -157,12 +154,12 @@ func sentryIssueWatchDomain() DomainDescriptor {
 func githubSettingsDomain() DomainDescriptor {
 	owner := "github"
 	return integrationDomain("code_host_integrations", "github_settings", "GitHub settings", "Noncredential GitHub scope and query preferences for one workspace.", owner, workspaceIntegrationTarget(),
-		domainWritable("github_settings", "task_git_credentials_mode", "Task Git credentials", "Credential routing mode for task worktrees.", "string", owner, "workspace.manage"),
-		domainWritable("github_settings", "repo_scope_mode", "Repository scope mode", "Repository scope selection mode.", "string", owner, "workspace.manage"),
-		domainWritable("github_settings", "repo_scope_orgs", "Organizations", "Organization allowlist for repository scope.", "array", owner, "workspace.manage"),
-		domainWritable("github_settings", "repo_scope_repos", "Repositories", "Repository allowlist for repository scope.", "array", owner, "workspace.manage"),
-		domainWritable("github_settings", "saved_presets", "Saved presets", "Workspace-scoped GitHub action presets.", "object", owner, "workspace.manage"),
-		domainWritable("github_settings", "default_query_presets", "Default query presets", "Workspace-scoped GitHub query presets.", "object", owner, "workspace.manage"),
+		domainWritable("github_settings", "task_git_credentials_mode", "Task Git credentials", "Credential routing mode for task worktrees.", "string", owner, "team.config.manage"),
+		domainWritable("github_settings", "repo_scope_mode", "Repository scope mode", "Choose all repositories or selected owners and exact repositories; legacy orgs/repos inputs stay exclusive.", "string", owner, "team.config.manage"),
+		domainWritable("github_settings", "repo_scope_orgs", "Organizations", "Organization allowlist for repository scope.", "array", owner, "team.config.manage"),
+		domainWritable("github_settings", "repo_scope_repos", "Repositories", "Repository allowlist for repository scope.", "array", owner, "team.config.manage"),
+		domainWritable("github_settings", "saved_presets", "Saved presets", "Workspace-scoped GitHub action presets.", "object", owner, "team.config.manage"),
+		domainWritable("github_settings", "default_query_presets", "Default query presets", "Workspace-scoped GitHub query presets.", "object", owner, "team.config.manage"),
 	)
 }
 
@@ -175,39 +172,29 @@ func gitlabSettingsDomain() DomainDescriptor {
 	)
 }
 
-func azureDevOpsSettingsDomain() DomainDescriptor {
-	owner := "azuredevops"
-	return integrationDomain("code_host_integrations", "azure_devops_settings", "Azure DevOps settings", "Noncredential Azure DevOps query and action presets for one workspace.", owner, workspaceIntegrationTarget(),
-		domainWritable("azure_devops_settings", "workItemQueries", "Work item queries", "Saved work item query presets.", "array", owner, "workspace.manage"),
-		domainWritable("azure_devops_settings", "pullRequestQueries", "Pull request queries", "Saved pull request query presets.", "array", owner, "workspace.manage"),
-		domainWritable("azure_devops_settings", "workItemActions", "Work item actions", "Saved work item action presets.", "array", owner, "workspace.manage"),
-		domainWritable("azure_devops_settings", "pullRequestActions", "Pull request actions", "Saved pull request action presets.", "array", owner, "workspace.manage"),
-	)
-}
-
 func codeHostWatchFields(resourceType, owner string, projects bool, issue, camelCase bool) []FieldDescriptor {
 	fields := []FieldDescriptor{
-		domainWritable(resourceType, codeHostWatchPath("workflow_id", camelCase), "Workflow", "Workflow that receives matching items.", "string", owner, "workspace.manage"),
-		domainWritable(resourceType, codeHostWatchPath("workflow_step_id", camelCase), "Workflow step", "Workflow step that receives matching items.", "string", owner, "workspace.manage"),
-		domainWritable(resourceType, codeHostWatchPath("agent_profile_id", camelCase), "Agent profile", "Profile used for created tasks.", "string", owner, "workspace.manage"),
-		domainWritable(resourceType, codeHostWatchPath("executor_profile_id", camelCase), "Executor profile", "Executor profile used for created tasks.", "string", owner, "workspace.manage"),
-		domainWritable(resourceType, "prompt", "Prompt", "Prompt added to created tasks.", "string", owner, "workspace.manage"),
-		domainWritable(resourceType, "enabled", "Enabled", "Whether background polling is enabled.", "boolean", owner, "workspace.manage"),
-		domainWritable(resourceType, codeHostWatchPath("poll_interval_seconds", camelCase), "Poll interval", "Background polling interval in seconds.", "integer", owner, "workspace.manage"),
-		domainWritable(resourceType, codeHostWatchPath("cleanup_policy", camelCase), "Cleanup policy", "Policy for tasks created by this watch.", "string", owner, "workspace.manage"),
-		integrationNullableWritable(resourceType, codeHostWatchPath("max_inflight_tasks", camelCase), "Concurrent task limit", "Maximum open tasks created by this watch, or null for unlimited.", "integer", owner, "workspace.manage"),
+		domainWritable(resourceType, codeHostWatchPath("workflow_id", camelCase), "Workflow", "Workflow that receives matching items.", "string", owner, "team.config.manage"),
+		domainWritable(resourceType, codeHostWatchPath("workflow_step_id", camelCase), "Workflow step", "Workflow step that receives matching items.", "string", owner, "team.config.manage"),
+		domainWritable(resourceType, codeHostWatchPath("agent_profile_id", camelCase), "Agent profile", "Profile used for created tasks.", "string", owner, "team.config.manage"),
+		domainWritable(resourceType, codeHostWatchPath("executor_profile_id", camelCase), "Executor profile", "Executor profile used for created tasks.", "string", owner, "team.config.manage"),
+		domainWritable(resourceType, "prompt", "Prompt", "Prompt added to created tasks.", "string", owner, "team.config.manage"),
+		domainWritable(resourceType, "enabled", "Enabled", "Whether background polling is enabled.", "boolean", owner, "team.config.manage"),
+		domainWritable(resourceType, codeHostWatchPath("poll_interval_seconds", camelCase), "Poll interval", "Background polling interval in seconds.", "integer", owner, "team.config.manage"),
+		domainWritable(resourceType, codeHostWatchPath("cleanup_policy", camelCase), "Cleanup policy", "Policy for tasks created by this watch.", "string", owner, "team.config.manage"),
+		integrationNullableWritable(resourceType, codeHostWatchPath("max_inflight_tasks", camelCase), "Concurrent task limit", "Maximum open tasks created by this watch, or null for unlimited.", "integer", owner, "team.config.manage"),
 	}
 	if projects {
-		fields = append(fields, domainWritable(resourceType, "projects", "Projects", "Provider project filters.", "array", owner, "workspace.manage"))
+		fields = append(fields, domainWritable(resourceType, "projects", "Projects", "Provider project filters.", "array", owner, "team.config.manage"))
 	} else {
-		fields = append(fields, domainWritable(resourceType, "repos", "Repositories", "Provider repository filters.", "array", owner, "workspace.manage"))
+		fields = append(fields, domainWritable(resourceType, "repos", "Repositories", "Provider repository filters.", "array", owner, "team.config.manage"))
 	}
 	if issue {
-		fields = append(fields, domainWritable(resourceType, "labels", "Labels", "Issue label filters.", "array", owner, "workspace.manage"))
-		fields = append(fields, domainWritable(resourceType, "custom_query", "Custom query", "Provider-specific issue query.", "string", owner, "workspace.manage"))
+		fields = append(fields, domainWritable(resourceType, "labels", "Labels", "Issue label filters.", "array", owner, "team.config.manage"))
+		fields = append(fields, domainWritable(resourceType, "custom_query", "Custom query", "Provider-specific issue query.", "string", owner, "team.config.manage"))
 	} else {
-		fields = append(fields, domainWritable(resourceType, "review_scope", "Review scope", "Review assignment scope.", "string", owner, "workspace.manage"))
-		fields = append(fields, domainWritable(resourceType, "custom_query", "Custom query", "Provider-specific review query.", "string", owner, "workspace.manage"))
+		fields = append(fields, domainWritable(resourceType, "review_scope", "Review scope", "Review assignment scope.", "string", owner, "team.config.manage"))
+		fields = append(fields, domainWritable(resourceType, "custom_query", "Custom query", "Provider-specific review query.", "string", owner, "team.config.manage"))
 	}
 	return fields
 }
@@ -242,31 +229,6 @@ func gitlabReviewWatchDomain() DomainDescriptor {
 
 func gitlabIssueWatchDomain() DomainDescriptor {
 	return integrationDomain("code_host_integrations", "gitlab_issue_watch", "GitLab issue watches", "GitLab issue watch schedules and task bindings.", "gitlab", watchTarget(), codeHostWatchFields("gitlab_issue_watch", "gitlab", true, true, false)...)
-}
-
-func azureDevOpsWorkItemWatchDomain() DomainDescriptor {
-	fields := withoutIntegrationFields(codeHostWatchFields("azure_devops_work_item_watch", "azuredevops", false, true, true), "repos", "labels", "custom_query")
-	fields = append(fields,
-		domainWritable("azure_devops_work_item_watch", "projectId", "Project", "Azure DevOps project filter.", "string", "azuredevops", "workspace.manage"),
-		domainWritable("azure_devops_work_item_watch", "wiql", "WIQL", "Azure Boards query.", "string", "azuredevops", "workspace.manage"),
-		domainWritable("azure_devops_work_item_watch", "repositoryId", "Repository", "Optional repository binding.", "string", "azuredevops", "workspace.manage"),
-		domainWritable("azure_devops_work_item_watch", "baseBranch", "Base branch", "Base branch for the optional repository binding.", "string", "azuredevops", "workspace.manage"),
-	)
-	return integrationDomain("code_host_integrations", "azure_devops_work_item_watch", "Azure work item watches", "Azure work item watch schedules and task bindings.", "azuredevops", watchTarget(), fields...)
-}
-
-func azureDevOpsPullRequestWatchDomain() DomainDescriptor {
-	fields := withoutIntegrationFields(codeHostWatchFields("azure_devops_pull_request_watch", "azuredevops", false, false, true), "repos", "review_scope", "custom_query")
-	fields = append(fields,
-		domainWritable("azure_devops_pull_request_watch", "projectId", "Project", "Azure DevOps project filter.", "string", "azuredevops", "workspace.manage"),
-		domainWritable("azure_devops_pull_request_watch", "azureRepositoryId", "Azure repository", "Azure Repos repository filter.", "string", "azuredevops", "workspace.manage"),
-		domainWritable("azure_devops_pull_request_watch", "status", "Status", "Pull request status filter.", "string", "azuredevops", "workspace.manage"),
-		domainWritable("azure_devops_pull_request_watch", "creatorId", "Creator", "Pull request creator filter.", "string", "azuredevops", "workspace.manage"),
-		domainWritable("azure_devops_pull_request_watch", "reviewerId", "Reviewer", "Pull request reviewer filter.", "string", "azuredevops", "workspace.manage"),
-		domainWritable("azure_devops_pull_request_watch", "repositoryId", "Repository", "Optional repository binding.", "string", "azuredevops", "workspace.manage"),
-		domainWritable("azure_devops_pull_request_watch", "baseBranch", "Base branch", "Base branch for the optional repository binding.", "string", "azuredevops", "workspace.manage"),
-	)
-	return integrationDomain("code_host_integrations", "azure_devops_pull_request_watch", "Azure pull request watches", "Azure pull request watch schedules and task bindings.", "azuredevops", watchTarget(), fields...)
 }
 
 func withoutIntegrationFields(fields []FieldDescriptor, paths ...string) []FieldDescriptor {
@@ -360,39 +322,39 @@ func workflowDomain() DomainDescriptor {
 	owner := "workflow"
 	target := TargetRules{Scope: ScopeResource, RequiresResourceID: true, AllowsWorkspaceID: true}
 	return supportedDomain("workflows", "workflow", "Workflows", "Saved workflow definitions.", owner, ScopeResource, target,
-		domainWritable("workflow", "name", "Name", "Workflow name.", "string", owner, "workspace.manage"),
-		domainWritable("workflow", "description", "Description", "Workflow description.", "string", owner, "workspace.manage"),
-		domainWritable("workflow", "prompt", "Prompt", "Workflow-level instructions.", "string", owner, "workspace.manage"),
-		domainWritable("workflow", "agent_profile_id", "Agent profile", "Profile used by the workflow when configured.", "string", owner, "workspace.manage"),
+		domainWritable("workflow", "name", "Name", "Workflow name.", "string", owner, "workspace.configure"),
+		domainWritable("workflow", "description", "Description", "Workflow description.", "string", owner, "workspace.configure"),
+		domainWritable("workflow", "prompt", "Prompt", "Workflow-level instructions.", "string", owner, "workspace.configure"),
+		domainWritable("workflow", "agent_profile_id", "Agent profile", "Profile used by the workflow when configured.", "string", owner, "workspace.configure"),
 	)
 }
 
 func workflowStepDomain() DomainDescriptor {
 	owner := "workflow"
 	fields := []FieldDescriptor{
-		domainWritable("workflow_step", "name", "Name", "Step name.", "string", owner, "workspace.manage"),
+		domainWritable("workflow_step", "name", "Name", "Step name.", "string", owner, "workspace.configure"),
 		lifecycleException("workflow_step", "position", "Position", "Step ordering is controlled by the workflow reorder action.", "integer", owner, "Use the workflow step reorder action."),
-		domainWritable("workflow_step", "color", "Color", "Step display color.", "string", owner, "workspace.manage"),
-		domainWritable("workflow_step", "prompt", "Prompt", "Step instructions.", "string", owner, "workspace.manage"),
+		domainWritable("workflow_step", "color", "Color", "Step display color.", "string", owner, "workspace.configure"),
+		domainWritable("workflow_step", "prompt", "Prompt", "Step instructions.", "string", owner, "workspace.configure"),
 		workflowEventsField(owner),
-		domainWritable("workflow_step", "allow_manual_move", "Manual move", "Whether users may move tasks into this step.", "boolean", owner, "workspace.manage"),
-		domainWritable("workflow_step", "is_start_step", "Start step", "Whether this is the workflow start step.", "boolean", owner, "workspace.manage"),
-		domainWritable("workflow_step", "show_in_command_panel", "Command panel", "Whether the step appears in the command panel.", "boolean", owner, "workspace.manage"),
-		domainWritable("workflow_step", "auto_archive_after_hours", "Auto archive", "Hours before tasks in this step are archived.", "integer", owner, "workspace.manage"),
-		domainWritable("workflow_step", "agent_profile_id", "Agent profile", "Profile bound to this step.", "string", owner, "workspace.manage"),
-		domainWritable("workflow_step", "profile_session_start_policy", "Session start policy", "Session policy when entering a profile-bound step.", "string", owner, "workspace.manage"),
-		domainWritable("workflow_step", "profile_session_end_policy", "Session end policy", "Session policy when leaving a profile-bound step.", "string", owner, "workspace.manage"),
-		domainWritable("workflow_step", "wip_limit", "WIP limit", "Maximum admitted work in this step.", "integer", owner, "workspace.manage"),
-		domainWritable("workflow_step", "pull_from_step_id", "Pull source", "Step that supplies work to this step.", "string", owner, "workspace.manage"),
-		domainWritable("workflow_step", "stage_type", "Stage type", "Workflow stage type.", "string", owner, "workspace.manage"),
-		domainWritable("workflow_step", "auto_advance_requires_signal", "Completion signal", "Require an explicit completion signal before advancing.", "boolean", owner, "workspace.manage"),
-		domainWritable("workflow_step", "cancel_triggers_turn_complete", "Cancel transition", "Whether cancellation runs turn-complete actions.", "boolean", owner, "workspace.manage"),
+		domainWritable("workflow_step", "allow_manual_move", "Manual move", "Whether users may move tasks into this step.", "boolean", owner, "workspace.configure"),
+		domainWritable("workflow_step", "is_start_step", "Start step", "Whether this is the workflow start step.", "boolean", owner, "workspace.configure"),
+		domainWritable("workflow_step", "show_in_command_panel", "Command panel", "Whether the step appears in the command panel.", "boolean", owner, "workspace.configure"),
+		domainWritable("workflow_step", "auto_archive_after_hours", "Auto archive", "Hours before tasks in this step are archived.", "integer", owner, "workspace.configure"),
+		domainWritable("workflow_step", "agent_profile_id", "Agent profile", "Profile bound to this step.", "string", owner, "workspace.configure"),
+		domainWritable("workflow_step", "profile_session_start_policy", "Session start policy", "Session policy when entering a profile-bound step.", "string", owner, "workspace.configure"),
+		domainWritable("workflow_step", "profile_session_end_policy", "Session end policy", "Session policy when leaving a profile-bound step.", "string", owner, "workspace.configure"),
+		domainWritable("workflow_step", "wip_limit", "WIP limit", "Maximum admitted work in this step.", "integer", owner, "workspace.configure"),
+		domainWritable("workflow_step", "pull_from_step_id", "Pull source", "Step that supplies work to this step.", "string", owner, "workspace.configure"),
+		domainWritable("workflow_step", "stage_type", "Stage type", "Workflow stage type.", "string", owner, "workspace.configure"),
+		domainWritable("workflow_step", "auto_advance_requires_signal", "Completion signal", "Require an explicit completion signal before advancing.", "boolean", owner, "workspace.configure"),
+		domainWritable("workflow_step", "cancel_triggers_turn_complete", "Cancel transition", "Whether cancellation runs turn-complete actions.", "boolean", owner, "workspace.configure"),
 	}
 	return supportedDomain("workflows", "workflow_step", "Workflow steps", "Editable steps in a saved workflow.", owner, ScopeResource, targetRulesResourceWorkspace(), fields...)
 }
 
 func workflowEventsField(owner string) FieldDescriptor {
-	field := domainWritable("workflow_step", "events", "Events", "Validated step event actions and bindings.", "object", owner, "workspace.manage")
+	field := domainWritable("workflow_step", "events", "Events", "Validated step event actions and bindings.", "object", owner, "workspace.configure")
 	triggers := []string{
 		"on_enter", "on_turn_start", "on_turn_complete", "on_exit", "on_comment",
 		"on_blocker_resolved", "on_children_completed", "on_approval_resolved", "on_heartbeat",
@@ -419,12 +381,12 @@ func targetRulesResourceWorkspace() TargetRules {
 func workspaceDomain() DomainDescriptor {
 	owner := "workspace"
 	return supportedDomain("workspaces", "workspace", "Workspaces", "Workspace defaults and display settings.", owner, ScopeResource, TargetRules{Scope: ScopeResource, RequiresResourceID: true},
-		domainWritable("workspace", "name", "Name", "Workspace name.", "string", owner, "workspace.manage"),
-		domainWritable("workspace", "description", "Description", "Workspace description.", "string", owner, "workspace.manage"),
-		domainWritable("workspace", "default_executor_id", "Default executor", "Default execution target.", "string", owner, "workspace.manage"),
-		domainWritable("workspace", "default_environment_id", "Default environment", "Default runtime environment.", "string", owner, "workspace.manage"),
-		domainWritable("workspace", "default_agent_profile_id", "Default agent profile", "Default profile for new work.", "string", owner, "workspace.manage"),
-		domainWritable("workspace", "default_config_agent_profile_id", "Default configuration profile", "Profile used for configuration work.", "string", owner, "workspace.manage"),
+		domainWritable("workspace", "name", "Name", "Workspace name.", "string", owner, "workspace.configure"),
+		domainWritable("workspace", "description", "Description", "Workspace description.", "string", owner, "workspace.configure"),
+		domainWritable("workspace", "default_executor_id", "Default executor", "Default execution target.", "string", owner, "workspace.configure"),
+		domainWritable("workspace", "default_environment_id", "Default environment", "Default runtime environment.", "string", owner, "workspace.configure"),
+		domainWritable("workspace", "default_agent_profile_id", "Default agent profile", "Default profile for new work.", "string", owner, "workspace.configure"),
+		domainWritable("workspace", "default_config_agent_profile_id", "Default configuration profile", "Profile used for configuration work.", "string", owner, "workspace.configure"),
 	)
 }
 
@@ -441,20 +403,34 @@ func repositoryDomain() DomainDescriptor {
 	}
 	fields := make([]FieldDescriptor, 0, len(paths))
 	for _, item := range paths {
-		field := domainWritable("repository", item.path, item.label, "Repository setting.", item.typ, owner, "workspace.manage")
+		field := domainWritable("repository", item.path, item.label, "Repository setting.", item.typ, owner, "repository.manage")
+		if item.path == "remote_url" {
+			field.Description = "Credential-free clone locator. A replacement must preserve the saved provider identity, host, namespace, and name."
+		}
 		if item.path == "secret_bindings" {
 			field.Sensitive = true
 		}
 		fields = append(fields, field)
 	}
-	return supportedDomain("workspaces", "repository", "Repositories", "Workspace repository settings.", owner, ScopeResource, targetRulesResourceWorkspace(), fields...)
+	domain := supportedDomain("workspaces", "repository", "Repositories", "Workspace repository settings.", owner, ScopeResource, targetRulesResourceWorkspace(), fields...)
+	domain.Operations[0].Options = map[string]any{
+		"type":                 "object",
+		"additionalProperties": false,
+		"properties": map[string]any{
+			"validate_only": map[string]any{
+				"type":        "boolean",
+				"description": "Validate a single remote_url replacement without writing.",
+			},
+		},
+	}
+	return domain
 }
 
 func repositoryScriptDomain() DomainDescriptor {
 	owner := "workspace"
 	return supportedDomain("workspaces", "repository_script", "Repository scripts", "Custom repository commands.", owner, ScopeResource, targetRulesResourceWorkspace(),
-		domainWritable("repository_script", "name", "Name", "Script name.", "string", owner, "workspace.manage"),
-		domainWritable("repository_script", "command", "Command", "Script command.", "string", owner, "workspace.manage"),
+		domainWritable("repository_script", "name", "Name", "Script name.", "string", owner, "repository.manage"),
+		domainWritable("repository_script", "command", "Command", "Script command.", "string", owner, "repository.manage"),
 		lifecycleException("repository_script", "position", "Position", "Script ordering is controlled by the repository script reorder action.", "integer", owner, "Use the repository script reorder action."),
 	)
 }
@@ -462,9 +438,9 @@ func repositoryScriptDomain() DomainDescriptor {
 func repositorySetDomain() DomainDescriptor {
 	owner := "workspace"
 	return supportedDomain("workspaces", "repository_set", "Repository sets", "Reusable repository selections.", owner, ScopeResource, targetRulesResourceWorkspace(),
-		domainWritable("repository_set", "name", "Name", "Repository set name.", "string", owner, "workspace.manage"),
-		domainWritable("repository_set", "description", "Description", "Repository set description.", "string", owner, "workspace.manage"),
-		domainWritable("repository_set", "repository_ids", "Repositories", "Ordered repository membership.", "array", owner, "workspace.manage"),
+		domainWritable("repository_set", "name", "Name", "Repository set name.", "string", owner, "repository.manage"),
+		domainWritable("repository_set", "description", "Description", "Repository set description.", "string", owner, "repository.manage"),
+		domainWritable("repository_set", "repository_ids", "Repositories", "Ordered repository membership.", "array", owner, "repository.manage"),
 	)
 }
 
@@ -563,28 +539,28 @@ func notificationProviderDomain() DomainDescriptor {
 func automationDomain() DomainDescriptor {
 	owner := "automations"
 	return supportedDomain("automations", "automation", "Workspace automations", "Workspace automation definitions.", owner, ScopeWorkspace, TargetRules{Scope: ScopeWorkspace, RequiresResourceID: true, AllowsWorkspaceID: true},
-		domainWritable("automation", "name", "Name", "Automation name.", "string", owner, "workspace.manage"),
-		domainWritable("automation", "description", "Description", "Automation description.", "string", owner, "workspace.manage"),
-		domainWritable("automation", "workflow_id", "Workflow", "Workflow binding.", "string", owner, "workspace.manage"),
-		domainWritable("automation", "workflow_step_id", "Workflow step", "Workflow step binding.", "string", owner, "workspace.manage"),
-		domainWritable("automation", "agent_profile_id", "Agent profile", "Agent profile binding.", "string", owner, "workspace.manage"),
-		domainWritable("automation", "executor_profile_id", "Executor profile", "Executor profile binding.", "string", owner, "workspace.manage"),
-		domainWritable("automation", "repositories", "Repositories", "Repository and base-branch selection.", "array", owner, "workspace.manage"),
-		domainWritable("automation", "prompt", "Prompt", "Automation prompt template.", "string", owner, "workspace.manage"),
-		domainWritable("automation", "task_title_template", "Task title template", "Generated task title template.", "string", owner, "workspace.manage"),
-		domainWritable("automation", "enabled", "Enabled", "Whether the automation is active.", "boolean", owner, "workspace.manage"),
-		domainWritable("automation", "max_concurrent_runs", "Concurrent runs", "Maximum simultaneous runs.", "integer", owner, "workspace.manage"),
-		domainWritable("automation", "continuation_policy", "Continuation policy", "How automation runs reuse tasks.", "string", owner, "workspace.manage"),
-		domainWritable("automation", "task_mode", "Task mode", "Whether runs create visible tasks.", "string", owner, "workspace.manage"),
-		domainWritable("automation", "repository_mode", "Repository mode", "How runs select repositories.", "string", owner, "workspace.manage"),
+		domainWritable("automation", "name", "Name", "Automation name.", "string", owner, "workspace.configure"),
+		domainWritable("automation", "description", "Description", "Automation description.", "string", owner, "workspace.configure"),
+		domainWritable("automation", "workflow_id", "Workflow", "Workflow binding.", "string", owner, "workspace.configure"),
+		domainWritable("automation", "workflow_step_id", "Workflow step", "Workflow step binding.", "string", owner, "workspace.configure"),
+		domainWritable("automation", "agent_profile_id", "Agent profile", "Agent profile binding.", "string", owner, "workspace.configure"),
+		domainWritable("automation", "executor_profile_id", "Executor profile", "Executor profile binding.", "string", owner, "workspace.configure"),
+		domainWritable("automation", "repositories", "Repositories", "Repository and base-branch selection.", "array", owner, "workspace.configure"),
+		domainWritable("automation", "prompt", "Prompt", "Automation prompt template.", "string", owner, "workspace.configure"),
+		domainWritable("automation", "task_title_template", "Task title template", "Generated task title template.", "string", owner, "workspace.configure"),
+		domainWritable("automation", "enabled", "Enabled", "Whether the automation is active.", "boolean", owner, "workspace.configure"),
+		domainWritable("automation", "max_concurrent_runs", "Concurrent runs", "Maximum simultaneous runs.", "integer", owner, "workspace.configure"),
+		domainWritable("automation", "continuation_policy", "Continuation policy", "How automation runs reuse tasks.", "string", owner, "workspace.configure"),
+		domainWritable("automation", "task_mode", "Task mode", "Whether runs create visible tasks.", "string", owner, "workspace.configure"),
+		domainWritable("automation", "repository_mode", "Repository mode", "How runs select repositories.", "string", owner, "workspace.configure"),
 	)
 }
 
 func automationTriggerDomain() DomainDescriptor {
 	owner := "automations"
 	return supportedDomain("automations", "automation_trigger", "Automation triggers", "Triggers attached to a workspace automation.", owner, ScopeResource, targetRulesResourceWorkspace(),
-		domainSensitiveWritable("automation_trigger", "config", "Configuration", "Trigger configuration.", "object", owner, "workspace.manage"),
-		domainWritable("automation_trigger", "enabled", "Enabled", "Whether the trigger is active.", "boolean", owner, "workspace.manage"),
+		domainSensitiveWritable("automation_trigger", "config", "Configuration", "Trigger configuration.", "object", owner, "workspace.configure"),
+		domainWritable("automation_trigger", "enabled", "Enabled", "Whether the trigger is active.", "boolean", owner, "workspace.configure"),
 	)
 }
 
@@ -629,19 +605,21 @@ func userSettingsDomain() DomainDescriptor {
 		"workflow_filter_id", "workflow filter", "string", "repository_ids", "repository selection", "array", "tasks_list_sort", "task sort", "string",
 		"tasks_list_group", "task grouping", "string", "tasks_list_show_details", "task details", "boolean", "initial_setup_complete", "setup complete", "boolean",
 		"preferred_shell", "preferred shell", "string", "default_editor_id", "default editor", "string", "enable_preview_on_click", "preview on click", "boolean",
-		"chat_submit_key", "chat submit key", "string", "review_auto_mark_on_scroll", "review auto mark", "boolean", "confirm_task_archive", "confirm task archive", "boolean",
-		"prevent_auto_start_agent_on_open", "prevent auto start", "boolean", "unread_divider", "unread divider", "boolean", "agent_generated_task_titles", "generated titles", "boolean", "auto_focus_new_tasks", "auto focus new tasks", "boolean",
+		"chat_submit_key", "chat submit key", "string", "escape_cancels_agent", "Escape pauses the agent", "boolean", "review_auto_mark_on_scroll", "review auto mark", "boolean", "confirm_task_archive", "confirm task archive", "boolean",
+		"prevent_auto_start_agent_on_open", "prevent auto start", "boolean", "unread_divider", "unread divider", "boolean", "unread_task_dot", "unread task dot", "boolean",
+		"unread_task_dot_hide_delay_seconds", "unread task dot hide delay", "integer",
+		"agent_generated_task_titles", "generated titles", "boolean", "prompt_suggestions", "prompt suggestions", "boolean", "auto_focus_new_tasks", "auto focus new tasks", "boolean",
 		"mcp_task_agent_profile_default", "MCP task profile", "string", "show_anchored_prompt_bar", "anchored prompt bar", "boolean", "show_scroll_to_last_prompt", "scroll to last prompt", "boolean",
 		"show_scroll_to_start", "scroll to start", "boolean", "show_transcript_auto_scroll_control", "transcript scroll control", "boolean", "show_todo_list_panel", "todo list panel", "boolean",
 		"show_todo_list_panel_only_when_not_empty", "todo list empty state", "boolean", "show_turn_changed_files", "turn changed files", "boolean",
 		"show_release_notification", "release notification", "boolean", "release_notes_last_seen_version", "release notes version", "string",
 		"lsp_auto_start_languages", "LSP auto start", "array", "lsp_auto_install_languages", "LSP auto install", "array", "lsp_server_configs", "LSP server configs", "object",
-		"lsp_status_location", "LSP status location", "string", "saved_layouts", "saved layouts", "array", "sidebar_views", "sidebar views", "array", "sidebar_layout_state", "sidebar layout state", "object",
+		"markdown_preview_by_default", "Open Markdown files in Preview", "boolean", "lsp_status_location", "LSP status location", "string", "saved_layouts", "saved layouts", "array", "sidebar_views", "sidebar views", "array", "sidebar_layout_state", "sidebar layout state", "object",
 		"sidebar_active_view_id", "active sidebar view", "string", "sidebar_draft", "sidebar draft", "object", "thread_views", "thread views", "array",
 		"thread_active_view_id", "active thread view", "string", "thread_view_draft", "thread draft", "object", "sidebar_task_prefs", "sidebar task preferences", "object",
 		"sidebar_task_color_automation", "sidebar color automation", "object", "sidebar_task_colors", "sidebar task colors", "object", "sidebar_task_color_patch", "sidebar task color patch", "object", "task_create_last_used", "last task create values", "object",
 		"jira_saved_views", "Jira saved views", "object", "jira_default_view_id", "Jira default view", "string", "jira_task_presets", "Jira task presets", "object", "github_saved_presets", "GitHub saved presets", "object",
-		"github_default_query_presets", "GitHub query presets", "object", "gitlab_saved_presets", "GitLab saved presets", "object", "azure_devops_browse_preferences", "Azure DevOps browse preferences", "object",
+		"github_default_query_presets", "GitHub query presets", "object", "gitlab_saved_presets", "GitLab saved presets", "object",
 		"default_utility_agent_id", "default utility agent", "string", "default_utility_model", "default utility model", "string", "default_utility_agent_profile_id", "default utility profile", "string",
 		"keyboard_shortcuts", "keyboard shortcuts", "object", "terminal_link_behavior", "terminal link behavior", "string", "terminal_font_family", "terminal font family", "string",
 		"terminal_font_size", "terminal font size", "integer", "changes_panel_layout", "changes panel layout", "string", "last_seen_display", "last seen display", "string", "message_time_display", "message time display", "string", "agent_tab_close_behavior", "agent tab close behavior", "string",
@@ -669,6 +647,9 @@ func userSettingsDomain() DomainDescriptor {
 			field.SettingsHref = "/settings/preferences/layouts?tab=sidebar"
 			field.DefaultBehavior = "simple for new users; compact for existing users without a saved value"
 			field.Schema = map[string]any{"type": "string", "enum": []string{"simple", "compact"}}
+		case "unread_task_dot_hide_delay_seconds":
+			field.DefaultBehavior = "2 seconds"
+			field.Schema = map[string]any{"type": "integer", "minimum": 0, "maximum": 60}
 		case "keyboard_shortcuts":
 			field.Schema = keyboardShortcutsSchema()
 		case "sidebar_task_color_patch":
@@ -678,7 +659,7 @@ func userSettingsDomain() DomainDescriptor {
 			}}
 		}
 		switch values[index] {
-		case "sidebar_draft", "thread_view_draft", "jira_saved_views", "jira_task_presets", "github_saved_presets", "github_default_query_presets", "gitlab_saved_presets", "azure_devops_browse_preferences":
+		case "sidebar_draft", "thread_view_draft", "jira_saved_views", "jira_task_presets", "github_saved_presets", "github_default_query_presets", "gitlab_saved_presets":
 			field.Nullable = true
 		}
 		fields = append(fields, field)
@@ -768,6 +749,7 @@ func profileDomain() DomainDescriptor {
 			profileWritable("agent_profile.cli_flags", "cli_flags", "CLI flags", "array", "Complete replacement list of validated CLI flags.", true),
 			profileWritableSensitive("agent_profile.env_vars", "env_vars", "Environment variables", "array", "Complete replacement list. Secret values remain references.", true),
 			profileWritable("agent_profile.command_prefix", "command_prefix", "Command prefix", "string", "Optional validated launcher prefix.", false),
+			profileWritable("agent_profile.copilot_selected_plugins", "copilot_selected_plugins", "Copilot plugins", "array", "Stable Copilot plugin identities loaded by new local/worktree processes. Omitted updates preserve the committed selection.", true),
 			profileWritable("agent_profile.dynamic", "dynamic", "Dynamic routing", "object", "Versioned dynamic routing document.", true),
 		},
 	}

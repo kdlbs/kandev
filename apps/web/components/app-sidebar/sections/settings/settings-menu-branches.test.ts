@@ -86,6 +86,7 @@ describe("buildWorkspacesBranch", () => {
       `/settings/workspaces/${WORKSPACE_ID}/workflows`,
       `/settings/workspaces/${WORKSPACE_ID}/integrations`,
       `/settings/workspaces/${WORKSPACE_ID}/automations`,
+      `/settings/workspaces/${WORKSPACE_ID}/profile-credentials`,
       `/settings/workspaces/${WORKSPACE_ID}/secrets`,
       `/settings/workspaces/${WORKSPACE_ID}/mcp-servers`,
     ]);
@@ -178,7 +179,6 @@ describe("buildWorkspacesBranch integration visibility", () => {
     const [workspace] = buildWorkspacesBranch(WORKSPACES);
 
     expect(integrationSlugsOf(workspace.children ?? [])).toEqual([
-      "azure-devops",
       "github",
       "gitlab",
       "jira",
@@ -191,10 +191,10 @@ describe("buildWorkspacesBranch integration visibility", () => {
     const [workspace] = buildWorkspacesBranch(
       WORKSPACES,
       null,
-      () => new Set(["azure-devops", "linear"] as const),
+      () => new Set(["gitlab", "linear"] as const),
     );
 
-    expect(integrationSlugsOf(workspace.children ?? [])).toEqual(["azure-devops", "linear"]);
+    expect(integrationSlugsOf(workspace.children ?? [])).toEqual(["gitlab", "linear"]);
   });
 
   it("resolves the visible set per workspace, since the toggles are per workspace", () => {
@@ -504,4 +504,22 @@ describe("key path helpers", () => {
     expect(findNodeKeyPath(workspaces, "workspace:deleted")).toEqual([]);
     expect(findSubtreeKeys(workspaces, "workspace:deleted")).toEqual([]);
   });
+});
+
+// @covers AC-EXECUTORS-SSH-CONNECTIONS-004.6
+it("offers SSH management before profiles even with no executor records", () => {
+  const [ssh] = buildExecutorsBranch([], { sshEligible: true });
+  expect(ssh).toMatchObject({
+    href: "/settings/executors/ssh-connections",
+    label: { key: "settings:sshManager.title" },
+  });
+  expect(ssh.children).toBeUndefined();
+  expect(buildExecutorsBranch([])).toEqual([]);
+  const [sshEntry, policy, executor] = buildExecutorsBranch(EXECUTORS, {
+    sshEligible: true,
+    canManagePolicy: true,
+  });
+  expect(sshEntry).toEqual(ssh);
+  expect(policy.href).toBe("/settings/executors/executor-policy");
+  expect(executor).toEqual(buildExecutorsBranch(EXECUTORS)[0]);
 });

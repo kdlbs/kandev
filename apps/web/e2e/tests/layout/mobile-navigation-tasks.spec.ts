@@ -1,5 +1,12 @@
 import { test, expect } from "../../fixtures/test-base";
+import { waitForHttp } from "../../helpers/causal-waits";
+import {
+  armWorkspaceContextRetry,
+  workspaceContextRetryRequested,
+} from "../../helpers/workspace-context-retry";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
+
+test.use({ trace: "retain-on-failure" });
 
 // @covers AC-UI-MOBILE-MENU-004.1, 004.2, 004.3
 test("shared navigation embeds the complete collapsible task sidebar", async ({
@@ -11,11 +18,6 @@ test("shared navigation embeds the complete collapsible task sidebar", async ({
     workflow_id: seedData.workflowId,
     workflow_step_id: seedData.startStepId,
   });
-  const { session_id: sessionId } = await apiClient.seedTaskSession(task.task_id, {
-    state: "WAITING_FOR_INPUT",
-    agentProfileId: seedData.agentProfileId,
-  });
-  await apiClient.setPrimarySession(sessionId);
   for (let index = 0; index < 5; index++) {
     await apiClient.seedTask(seedData.workspaceId, `Another sidebar task ${index}`, {
       workflow_id: seedData.workflowId,
@@ -23,7 +25,8 @@ test("shared navigation embeds the complete collapsible task sidebar", async ({
     });
   }
   await testPage.goto("/stats");
-  await testPage.getByTestId("app-nav-trigger").tap();
+  const trigger = testPage.getByTestId("app-nav-trigger");
+  await trigger.tap();
   const menu = testPage.getByTestId("app-nav-sheet");
   const toggle = menu.getByTestId("mobile-navigation-tasks-toggle");
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
@@ -35,8 +38,15 @@ test("shared navigation embeds the complete collapsible task sidebar", async ({
   await expect(menu.getByText("Embedded navigation task", { exact: true })).toBeHidden();
   await expect(menu.getByRole("link", { name: "Settings", exact: true })).toBeVisible();
   await testPage.keyboard.press("Escape");
-  await testPage.getByTestId("app-nav-trigger").tap();
-  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(menu).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await trigger.tap();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await menu.getByRole("button", { name: "Close", exact: true }).tap();
+  await expect(menu).toBeHidden();
+  await trigger.tap();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.tap();
   await expect(menu.locator("[data-task-row-id]")).toHaveCount(6);
   expect(
     await menu
@@ -109,9 +119,9 @@ for (const status of [503, 403]) {
       workflow_id: seedData.workflowId,
       workflow_step_id: seedData.startStepId,
     });
-    let unavailable = true;
     await testPage.route("**/api/v1/workflows?*", async (route) => {
-      if (unavailable) await route.fulfill({ status, json: { error: "unavailable" } });
+      const recoveryRequested = await workspaceContextRetryRequested(testPage);
+      if (!recoveryRequested) await route.fulfill({ status, json: { error: "unavailable" } });
       else await route.continue();
     });
     await testPage.goto("/stats");
@@ -121,8 +131,13 @@ for (const status of [503, 403]) {
     await expect(menu.getByRole("link", { name: "Settings", exact: true })).toBeVisible();
     if (status === 403)
       await expect(menu.getByText("Workspace-scoped task", { exact: true })).toHaveCount(0);
-    unavailable = false;
-    await menu.getByRole("button", { name: "Retry", exact: true }).tap();
+    const retry = menu.getByRole("button", { name: "Retry", exact: true });
+    await armWorkspaceContextRetry(menu);
+    const recoveredWorkflowRead = waitForHttp(testPage, "GET", /^\/api\/v1\/workflows$/, {
+      predicate: (response) => response.ok(),
+    });
+    await retry.tap();
+    await recoveredWorkflowRead;
     await expect(menu.getByTestId("sidebar-task-load-error")).toHaveCount(0);
     await expect(menu.getByText("Workspace-scoped task", { exact: true })).toBeVisible();
   });

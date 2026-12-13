@@ -6,46 +6,30 @@ import type {
 } from "@/lib/types/tool-payload-retention";
 import { sameAge } from "@/hooks/domains/system/use-tool-payload-retention-draft";
 import { formatBytes } from "@/lib/utils/format-bytes";
-import { formatDateTime } from "@/lib/i18n/formats";
 import { parseTurnTimestamp } from "@/lib/state/slices/session/turn-actions";
+import { RetentionSkippedItems, retentionDate, skippedTotal } from "./retention-shared";
 
-export function retentionDate(value?: string) {
-  return value && parseTurnTimestamp(value) !== null ? formatDateTime(value) : "";
-}
-const skipReasons = new Set([
-  "eligibility_budget",
-  "protected_tasks",
-  "oversize",
-  "already_removed",
-  "no_payload",
-  "unsupported",
-  "malformed",
-  "invalid_message",
-]);
-function SkippedItems({ skipped }: { skipped: Record<string, number> }) {
-  const { t } = useTranslation();
-  return (
-    <dl className="space-y-1 text-xs text-muted-foreground">
-      {Object.entries(skipped)
-        .filter(([, count]) => count > 0)
-        .map(([reason, count]) => (
-          <div key={reason} className="flex flex-wrap gap-2">
-            <dt>
-              {t(`system:toolPayload.skipReason.${skipReasons.has(reason) ? reason : "other"}`)}
-            </dt>
-            <dd>{count}</dd>
-          </div>
-        ))}
-    </dl>
-  );
-}
+export { retentionDate };
+
 function OperationOutcome({ operation }: { operation: ToolPayloadOperation }) {
   const { t } = useTranslation();
   if (operation.kind === "analysis") {
-    if (operation.state === "succeeded" && operation.payload_bytes === 0)
+    if (
+      operation.state === "succeeded" &&
+      operation.payload_bytes === 0 &&
+      (operation.history_sql_bytes ?? 0) === 0 &&
+      (operation.history_git_bytes ?? 0) === 0
+    )
       return <p>{t("system:toolPayload.empty")}</p>;
     return (
-      <p>{t("system:toolPayload.estimate", { size: formatBytes(operation.payload_bytes) })}</p>
+      <p>
+        {t("system:toolPayload.estimate", {
+          toolSize: formatBytes(operation.payload_bytes),
+          historySize: formatBytes(
+            (operation.history_sql_bytes ?? 0) + (operation.history_git_bytes ?? 0),
+          ),
+        })}
+      </p>
     );
   }
   return (
@@ -53,15 +37,81 @@ function OperationOutcome({ operation }: { operation: ToolPayloadOperation }) {
       {t("system:toolPayload.removed", {
         count: operation.removed_messages,
         size: formatBytes(operation.payload_bytes),
+        snapshots: operation.expired_change_sets ?? 0,
       })}
     </p>
   );
 }
+
+function HistoryByteLines({ sqlBytes, gitBytes }: { sqlBytes: number; gitBytes: number }) {
+  const { t } = useTranslation();
+  if (sqlBytes === 0 && gitBytes === 0) return null;
+  return (
+    <p>
+      {t("system:toolPayload.historyBytes", {
+        sql: formatBytes(sqlBytes),
+        git: formatBytes(gitBytes),
+      })}
+    </p>
+  );
+}
+
+function HistoryCleanupLines({
+  expired,
+  refsDeleted,
+  retrying,
+}: {
+  expired: number;
+  refsDeleted: number;
+  retrying: number;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {expired > 0 && <p>{t("system:toolPayload.historyExpired", { count: expired })}</p>}
+      {refsDeleted > 0 && (
+        <p>{t("system:toolPayload.historyRefsDeleted", { count: refsDeleted })}</p>
+      )}
+      {retrying > 0 && <p>{t("system:toolPayload.historyRetry", { count: retrying })}</p>}
+    </>
+  );
+}
+
+function HistoryDetails({ operation }: { operation: ToolPayloadOperation }) {
+  const { t } = useTranslation();
+  const snapshots = operation.history_snapshots ?? 0;
+  const historyTasks = operation.history_tasks ?? 0;
+  const expired = operation.expired_change_sets ?? 0;
+  const refsDeleted = operation.deleted_archive_refs ?? 0;
+  const retrying = operation.archive_failures ?? 0;
+  if (
+    snapshots === 0 &&
+    historyTasks === 0 &&
+    expired === 0 &&
+    refsDeleted === 0 &&
+    retrying === 0
+  ) {
+    return null;
+  }
+  return (
+    <>
+      {(snapshots > 0 || historyTasks > 0) && (
+        <p>{t("system:toolPayload.historyProgress", { snapshots, tasks: historyTasks })}</p>
+      )}
+      <HistoryByteLines
+        sqlBytes={operation.history_sql_bytes ?? 0}
+        gitBytes={operation.history_git_bytes ?? 0}
+      />
+      <HistoryCleanupLines expired={expired} refsDeleted={refsDeleted} retrying={retrying} />
+    </>
+  );
+}
+
 function OperationResult({ operation }: { operation: ToolPayloadOperation }) {
   const { t } = useTranslation();
   if (operation.kind === "backup")
     return <p className="text-sm">{t("system:toolPayload.preparing")}</p>;
-  const skipped = Object.values(operation.skipped ?? {}).reduce((sum, value) => sum + value, 0);
+  const skipped = skippedTotal(operation.skipped);
   return (
     <div className="space-y-1 break-words text-sm">
       <p className="text-xs text-muted-foreground">
@@ -84,10 +134,14 @@ function OperationResult({ operation }: { operation: ToolPayloadOperation }) {
             messages: operation.eligible_messages,
           })}
         </p>
+        <HistoryDetails operation={operation} />
         {skipped > 0 && (
           <>
             <p>{t("system:toolPayload.skipped", { count: skipped })}</p>
-            <SkippedItems skipped={operation.skipped} />
+            <RetentionSkippedItems
+              skipped={operation.skipped}
+              labelKey="system:toolPayload.skipReason"
+            />
           </>
         )}
         <p className="text-xs text-muted-foreground">

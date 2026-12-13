@@ -116,7 +116,16 @@ func (d *dynamicTaskDownstream) Launch(
 		}
 	}
 	d.service.flushPendingDynamicStreakReset(ctx, d.sessionID, nil)
-	d.service.beginDynamicAttempt(d.sessionID)
+	startupEvidence := d.service.beginDynamicAttempt(d.sessionID)
+	previousAdmission := options.OnExecutionAdmitted
+	options.OnExecutionAdmitted = func(executionID string) {
+		if startupEvidence != nil {
+			d.service.bindDynamicAttemptExecution(d.sessionID, executionID, startupEvidence)
+		}
+		if previousAdmission != nil {
+			previousAdmission(executionID)
+		}
+	}
 	taskID := ""
 	if d.task != nil {
 		taskID = d.task.ID
@@ -130,10 +139,13 @@ func (d *dynamicTaskDownstream) Launch(
 	defer releaseDispatchCommit()
 	execution, err := d.service.executor.LaunchPreparedSession(dispatchCtx, d.task, d.sessionID, options)
 	if err != nil {
-		return dynamicruntime.DownstreamExecution{}, classifyDynamicLaunchFailure(err, launch.ExecutionProfileID)
+		return dynamicruntime.DownstreamExecution{}, classifyDynamicLaunchFailure(err, launch.ExecutionProfileID, d.service.config.ProviderKeywordContext)
 	}
-	d.service.bindDynamicAttemptExecution(d.sessionID, execution.AgentExecutionID)
-	d.service.bindPromptAttemptToExecution(dispatchCtx, d.sessionID, execution.AgentExecutionID)
+	if startupEvidence != nil {
+		d.service.bindDynamicAttemptExecution(d.sessionID, execution.AgentExecutionID, startupEvidence)
+		generation := d.service.promptGenerationForSession(dispatchCtx, d.sessionID)
+		d.service.bindPromptAttemptIfCurrent(d.sessionID, execution.AgentExecutionID, generation, startupEvidence)
+	}
 	d.execution = execution
 	acpSessionID := ""
 	if session, sessionErr := d.service.repo.GetTaskSession(ctx, d.sessionID); sessionErr == nil && session != nil {
@@ -185,6 +197,11 @@ func (s *Service) persistDynamicLaunchDecision(
 	sessionID string,
 	decision dynamicruntime.RouteDecision,
 ) error {
+	// Hold the settings lock so a mode or model event from the previous
+	// candidate cannot land between this read and the candidate switch write.
+	settingsLock := s.sessionSettingsSnapshotLock(sessionID)
+	settingsLock.Lock()
+	defer settingsLock.Unlock()
 	session, err := s.repo.GetTaskSession(ctx, sessionID)
 	if err != nil {
 		return err
@@ -195,6 +212,7 @@ func (s *Service) persistDynamicLaunchDecision(
 		return nil
 	}
 	previousExecutionProfileID := session.ExecutionProfileID
+	expectedState, expectedUpdatedAt := session.State, session.UpdatedAt
 	session.ExecutionProfileID = decision.ExecutionProfileID
 	session.RouteGeneration = decision.Generation
 	session.RouteState = decision.Status
@@ -212,6 +230,16 @@ func (s *Service) persistDynamicLaunchDecision(
 	}
 	if previousExecutionProfileID != decision.ExecutionProfileID {
 		session.DownstreamACPSessionID = ""
+	}
+	if DynamicCandidateRuntimeResetRequired(previousExecutionProfileID, decision.ExecutionProfileID) {
+		changed, err := s.persistDynamicCandidateRuntimeReset(ctx, session, previousExecutionProfileID, expectedState, expectedUpdatedAt)
+		if err != nil {
+			return err
+		}
+		if !changed {
+			return dynamicruntime.ErrStaleGeneration
+		}
+		return nil
 	}
 	return s.repo.UpdateTaskSession(ctx, session)
 }
@@ -281,8 +309,32 @@ func (s *Service) markDynamicRouteActive(ctx context.Context, sessionID string, 
 // store is touched, and an unrelated later failure cannot overwrite a
 // healthy route's reason.
 func (s *Service) markDynamicRouteActionRequired(ctx context.Context, sessionID string, generation int64, reason string) {
-	if s.profileExecutionResolver == nil || sessionID == "" || generation <= 0 {
+	session, changed := s.applyDynamicRouteActionRequired(ctx, sessionID, generation, reason)
+	if session == nil || !changed {
 		return
+	}
+	updatedAt := session.UpdatedAt
+	s.publishTaskSessionStateChanged(
+		ctx, session.TaskID, session.ID, session.State, session.State,
+		session.ErrorMessage, &updatedAt, session,
+	)
+}
+
+// markDynamicRouteActionRequiredForSettlement applies the route and session
+// projection without publishing. The attach-failure settlement publishes one
+// authoritative FAILED transition with the returned row.
+func (s *Service) markDynamicRouteActionRequiredForSettlement(
+	ctx context.Context, sessionID string, generation int64, reason string,
+) *models.TaskSession {
+	session, _ := s.applyDynamicRouteActionRequired(ctx, sessionID, generation, reason)
+	return session
+}
+
+func (s *Service) applyDynamicRouteActionRequired(
+	ctx context.Context, sessionID string, generation int64, reason string,
+) (*models.TaskSession, bool) {
+	if s.profileExecutionResolver == nil || sessionID == "" || generation <= 0 {
+		return nil, false
 	}
 	decision, err := s.profileExecutionResolver.MarkRouteActionRequired(ctx, sessionID, generation, reason)
 	if err != nil {
@@ -290,16 +342,16 @@ func (s *Service) markDynamicRouteActionRequired(ctx context.Context, sessionID 
 			s.logger.Warn("failed to mark dynamic route action_required",
 				zap.String("session_id", sessionID), zap.Error(err))
 		}
-		return
+		return nil, false
 	}
 	if decision.Status != dynamicRouteStatusActionRequired {
-		return
+		return nil, false
 	}
 	session, err := s.repo.GetTaskSession(ctx, sessionID)
 	if err != nil || session == nil || session.RouteGeneration != generation {
-		return
+		return nil, false
 	}
-	s.mirrorDynamicRouteProjection(ctx, session, generation, decision.Status, reason)
+	return s.applyDynamicRouteProjection(ctx, session, generation, decision.Status, reason)
 }
 
 type dynamicRouteSessionProjector interface {
@@ -319,13 +371,30 @@ func (s *Service) mirrorDynamicRouteProjection(
 	generation int64,
 	status, reason string,
 ) {
-	if session == nil || session.RouteGeneration != generation || status == "" {
+	oldState := session.State
+	updated, changed := s.applyDynamicRouteProjection(ctx, session, generation, status, reason)
+	if !changed {
 		return
+	}
+	updatedAt := updated.UpdatedAt
+	s.publishTaskSessionStateChanged(
+		ctx, updated.TaskID, updated.ID, oldState, updated.State,
+		updated.ErrorMessage, &updatedAt, updated,
+	)
+}
+
+func (s *Service) applyDynamicRouteProjection(
+	ctx context.Context,
+	session *models.TaskSession,
+	generation int64,
+	status, reason string,
+) (*models.TaskSession, bool) {
+	if session == nil || session.RouteGeneration != generation || status == "" {
+		return session, false
 	}
 	if session.RouteState == status && session.RouteReason == reason {
-		return
+		return session, false
 	}
-	oldState := session.State
 	if projector, ok := s.repo.(dynamicRouteSessionProjector); ok {
 		changed, updatedAt, err := projector.UpdateTaskSessionDynamicRouteIfCurrent(
 			ctx, session.ID, generation, session.RouteState, status, reason,
@@ -333,16 +402,15 @@ func (s *Service) mirrorDynamicRouteProjection(
 		if err != nil {
 			s.logger.Warn("failed to mirror dynamic route state to task session",
 				zap.String("session_id", session.ID), zap.Error(err))
-			return
+			return session, false
 		}
 		if !changed {
-			return
+			return session, false
 		}
 		session.RouteState = status
 		session.RouteReason = reason
 		session.UpdatedAt = updatedAt
-		s.publishTaskSessionStateChanged(ctx, session.TaskID, session.ID, oldState, session.State, session.ErrorMessage, &updatedAt, session)
-		return
+		return session, true
 	}
 	// Legacy repositories do not expose the narrow route projection update. Keep
 	// the fallback for tests and older adapters, while production SQLite uses the
@@ -352,10 +420,9 @@ func (s *Service) mirrorDynamicRouteProjection(
 	if err := s.repo.UpdateTaskSession(ctx, session); err != nil {
 		s.logger.Warn("failed to mirror dynamic route state to task session",
 			zap.String("session_id", session.ID), zap.Error(err))
-		return
+		return session, false
 	}
-	updatedAt := session.UpdatedAt
-	s.publishTaskSessionStateChanged(ctx, session.TaskID, session.ID, oldState, session.State, session.ErrorMessage, &updatedAt, session)
+	return session, true
 }
 
 // handleAgentProcessStarted settles a dynamic route only after the asynchronous
@@ -536,6 +603,11 @@ func (s *Service) launchConcretePreparedSession(
 	sessionID string,
 	options executor.LaunchOptions,
 ) (*executor.TaskExecution, error) {
+	// A fixed profile whose resource circuit is open must not be launched,
+	// even though it is not routed through dynamic selection.
+	if err := s.admitFixedProfileDispatch(ctx, sessionID, s.fixedLaunchProfileID(ctx, sessionID, options.AgentProfileID)); err != nil {
+		return nil, err
+	}
 	if task != nil {
 		if err := s.admitCeilingDispatch(ctx, task.ID); err != nil {
 			return nil, err
@@ -647,6 +719,10 @@ func (s *Service) addDynamicConversation(ctx context.Context, sessionID string, 
 	if err != nil {
 		return fmt.Errorf("load conversation for dynamic continuation: %w", err)
 	}
+	held, err := s.queuedTranscriptMessageIDs(ctx, sessionID)
+	if err != nil {
+		return fmt.Errorf("load queue ownership for dynamic continuation: %w", err)
+	}
 	conversation := make([]string, 0, len(messages))
 	toolSummary := make([]string, 0)
 	for _, message := range messages {
@@ -655,6 +731,9 @@ func (s *Service) addDynamicConversation(ctx context.Context, sessionID string, 
 		}
 		content := strings.TrimSpace(message.Content)
 		if message.AuthorType == models.MessageAuthorUser {
+			if _, queued := held[message.ID]; queued {
+				continue
+			}
 			input.UserMessages = append(input.UserMessages, content)
 			continue
 		}
@@ -765,8 +844,12 @@ func (s *Service) dynamicLaunchDecision(
 		session.RouteGeneration == resolved.Generation {
 		return resolved.Decision, true, nil
 	}
+	previousExecutionProfileID := session.ExecutionProfileID
+	expectedState, expectedUpdatedAt := session.State, session.UpdatedAt
 	applyResolvedExecution(session, resolved)
-	if err := s.repo.UpdateTaskSession(ctx, session); err != nil {
+	if err := s.persistDynamicRouteProjection(
+		ctx, session, previousExecutionProfileID, expectedState, expectedUpdatedAt,
+	); err != nil {
 		return dynamicruntime.RouteDecision{}, false, fmt.Errorf("persist dynamic route attribution: %w", err)
 	}
 	return resolved.Decision, true, nil
@@ -832,6 +915,9 @@ func (s *Service) routeDynamicAgentFailureWithEvidence(
 			return dynamicFailureRouteResult{}
 		}
 	}
+	// A fixed profile has no route to advance, but its classified failure
+	// still records the resource circuit that gates its next dispatch.
+	s.recordFixedProfileFailure(ctx, data, classified)
 	session, ok := s.dynamicFailureSession(ctx, data)
 	if !ok {
 		return dynamicFailureRouteResult{}
@@ -865,8 +951,16 @@ func (s *Service) routeDynamicAgentFailureWithEvidence(
 	}
 	evidence, eligible := s.prepareDynamicFailureEvidence(ctx, data, session, classified, startupEvidence, unclassified)
 	if !eligible {
+		s.recordIneligibleFailureCircuit(ctx, session, classified)
+		if !unclassified {
+			// The decline stands; an opted-in dynamic profile only queues one
+			// automatic Try next for after this turn settles.
+			s.scheduleMidTurnProviderFailover(ctx, data, session, classified)
+		}
 		return dynamicFailureRouteResult{}
 	}
+	data.ExecutionProfileID = session.ExecutionProfileID
+	classified = s.refineKeywordFailure(ctx, data, classified)
 	conductor := s.profileExecutionResolver.NewConductor(nil)
 	task, err := s.scheduler.GetTask(ctx, data.TaskID)
 	if err != nil {
@@ -969,6 +1063,10 @@ func (s *Service) prepareDynamicFailureEvidence(
 ) (dynamicruntime.UnclassifiedFailureEvidence, bool) {
 	if unclassified {
 		return s.prepareUnclassifiedFailureEvidence(ctx, data, session, classified, startupEvidence)
+	}
+	if classified != nil && classified.Code == routingerr.CodeModelUnavailable &&
+		classified.Phase == routingerr.PhaseSessionInit && startupEvidence != nil {
+		return *startupEvidence, classifiedStartupModelFailureSafe(classified, startupEvidence)
 	}
 	if !s.clearStreakAfterCurrentClassifiedFailure(ctx, data, session) {
 		return dynamicruntime.UnclassifiedFailureEvidence{}, false
@@ -1217,7 +1315,13 @@ func (s *Service) runDetachedDynamicSuccessorLaunchWithClaim(
 	}
 	ctx = withUnclassifiedFallbackLaunchClaim(ctx, claim)
 	ctx = withCancelInFlightGuardHeldForSession(ctx, data.SessionID)
-	switch s.relaunchDynamicTaskAfterFailureOutcome(ctx, data, executionProfileID, launchOriginAutomatic) {
+	// Resume-attempt contexts clear general guard ownership, but this worker
+	// keeps the session guard until its synchronous replacement claim completes.
+	ctx = withExecutionReplacementStopOwnerGuardHeldForSession(ctx, data.SessionID)
+	outcome, launchErr := s.relaunchDynamicTaskAfterFailureOutcomeWithBinding(
+		ctx, data, executionProfileID, launchOriginAutomatic, ceilingEntryBindingFromContext(ctx),
+	)
+	switch outcome {
 	case dynamicRelaunchSucceeded:
 		return
 	case dynamicRelaunchDeferred:
@@ -1243,7 +1347,8 @@ func (s *Service) runDetachedDynamicSuccessorLaunchWithClaim(
 		zap.String("task_id", data.TaskID),
 		zap.String("session_id", data.SessionID),
 		zap.String("agent_execution_id", data.AgentExecutionID),
-		zap.String("execution_profile_id", executionProfileID))
+		zap.String("execution_profile_id", executionProfileID),
+		zap.Error(launchErr))
 	s.settleDetachedDynamicSuccessorFailure(context.WithoutCancel(ctx), data, executionProfileID)
 }
 
@@ -1280,7 +1385,7 @@ func (s *Service) settleDetachedUnclassifiedWorkflowRejection(
 	data.ErrorMessage = errMsg
 	// A workflow-context rejection is a user-owned recovery boundary, so do
 	// not run the returned workflow trigger after settling the failed turn.
-	_ = s.handleRecoverableFailureLockedState(failureCtx, data, agentruntime.StopReasonRecoverableAgentFailure)
+	_, _ = s.handleRecoverableFailureLockedState(failureCtx, data, agentruntime.StopReasonRecoverableAgentFailure)
 	state, err = s.repo.GetTaskSession(failureCtx, data.SessionID)
 	if err != nil || state == nil || state.RouteGeneration != claim.decision.Generation {
 		return
@@ -1317,7 +1422,7 @@ func (s *Service) settleDetachedDynamicSuccessorFailure(
 		errMsg = "dynamic successor launch failed for " + executionProfileID
 	}
 	s.finalizeAutomationRun(failureCtx, data.TaskID, false, errMsg)
-	if dispatch := s.handleRecoverableFailureLockedState(failureCtx, data, agentruntime.StopReasonRecoverableAgentFailure); dispatch != nil {
+	if dispatch, _ := s.handleRecoverableFailureLockedState(failureCtx, data, agentruntime.StopReasonRecoverableAgentFailure); dispatch != nil {
 		s.startAgentFailureRecovery(dispatch)
 	}
 }
@@ -1353,8 +1458,12 @@ func (s *Service) stopDynamicSuccessorWorkers() {
 // the backend route-action handler has claimed the successor generation. It
 // owns the predecessor shutdown, continuation persistence, successor launch,
 // and final launch error surface so the UI never has to issue a second launch
-// request.
+// request. An unresolved recovery fence retains the selected generation for
+// explicit session recovery instead of replaying the predecessor prompt.
 func (s *Service) LaunchDynamicRouteAction(ctx context.Context, sessionID string) error {
+	if automaticRouteActionFromContext(ctx) {
+		return s.launchDynamicRouteAction(ctx, sessionID, launchOriginAutomatic)
+	}
 	return s.launchDynamicRouteAction(ctx, sessionID, launchOriginManual)
 }
 
@@ -1379,6 +1488,12 @@ func (s *Service) launchDynamicRouteAction(ctx context.Context, sessionID string
 		}
 		return errors.New("dynamic route action session not found")
 	}
+	if failedGeneration, automatic := automaticRouteActionGenerationFromContext(ctx); automatic {
+		// The route selection is durable before this launch path is called. Record
+		// its generation now so a fast successor failure cannot reset the chain
+		// before the route-action handler returns.
+		s.midTurnFailovers.recordSuccessor(sessionID, failedGeneration, session.RouteGeneration)
+	}
 	// The backend route-action handler has already claimed session.RouteGeneration
 	// as "starting" before calling this. Every error return below leaves that
 	// claim without an owner unless the deferred guard marks it action_required.
@@ -1388,6 +1503,18 @@ func (s *Service) launchDynamicRouteAction(ctx context.Context, sessionID string
 			s.markDynamicRouteActionRequired(ctx, sessionID, session.RouteGeneration, string(origin)+" dynamic route action failed")
 		}
 	}()
+	if origin == launchOriginManual && isPendingRecoveryRouteClaim(session) {
+		block, err := s.GetOpenSessionRecoveryBlock(ctx, sessionID)
+		if err != nil {
+			return err
+		}
+		if block != nil {
+			// Selection is accepted, but the fence still owns prompt admission.
+			// Keep the claim for explicit recovery without replaying old work.
+			succeeded = true
+			return nil
+		}
+	}
 	task, err := s.scheduler.GetTask(ctx, session.TaskID)
 	if err != nil {
 		return err
@@ -1421,7 +1548,14 @@ func (s *Service) launchDynamicRouteAction(ctx context.Context, sessionID string
 		ExecutionProfileID: session.ExecutionProfileID,
 		ErrorMessage:       reason,
 	}
-	if !s.relaunchDynamicTaskAfterFailure(ctx, data, session.ExecutionProfileID, origin) {
+	outcome := s.relaunchDynamicTaskAfterFailureOutcome(ctx, data, session.ExecutionProfileID, origin)
+	if outcome == dynamicRelaunchDeferred {
+		// The ceiling owns a durable deferred launch. Keep the claimed route
+		// generation instead of marking it as a failed launch.
+		succeeded = true
+		return nil
+	}
+	if outcome != dynamicRelaunchSucceeded {
 		return errors.New("dynamic route action successor launch failed")
 	}
 	succeeded = true
@@ -1707,7 +1841,7 @@ func (s *Service) prepareDynamicRelaunchAfterFailure(
 	if launchMode != dynamicRelaunchLaunchModePrompt {
 		targetState = models.TaskSessionStateCreated
 	}
-	if !s.resetDynamicRelaunchSession(ctx, data.SessionID, targetState) {
+	if !s.resetDynamicRelaunchSessionForRecovery(ctx, data.SessionID, targetState, session.RouteGeneration, origin == launchOriginManual) {
 		return nil, nil, capturedPrompt{}, launchMode, false
 	}
 	s.reconcileCIAutoFixTurnBeforeCompletion(ctx, data.TaskID, data.SessionID, "")
@@ -1732,10 +1866,9 @@ func (s *Service) stopDynamicRelaunchPredecessor(ctx context.Context, agentExecu
 	return false
 }
 
-func (s *Service) resetDynamicRelaunchSession(
-	ctx context.Context,
-	sessionID string,
-	targetState models.TaskSessionState,
+func (s *Service) resetDynamicRelaunchSessionForRecovery(
+	ctx context.Context, sessionID string, targetState models.TaskSessionState,
+	expectedGeneration int64, allowFailed bool,
 ) bool {
 	// Reload immediately before the reset: StopExecution is I/O and a
 	// coordinator stop can commit a terminal state while it runs. A stale
@@ -1746,7 +1879,12 @@ func (s *Service) resetDynamicRelaunchSession(
 	if err != nil || preResetState == nil {
 		return false
 	}
-	if isTerminalSessionState(preResetState.State) {
+	if expectedGeneration > 0 && preResetState.RouteGeneration != expectedGeneration {
+		return false
+	}
+	manualFailedRetry := allowFailed && preResetState.State == models.TaskSessionStateFailed &&
+		targetState == models.TaskSessionStateWaitingForInput
+	if isTerminalSessionState(preResetState.State) && !manualFailedRetry {
 		return false
 	}
 	changed, _, err := s.repo.UpdateTaskSessionStateIfCurrent(
@@ -1778,7 +1916,10 @@ func (s *Service) launchPreparedDynamicRelaunch(
 			prompt.attachments,
 			true,
 			origin,
-			promptTaskOptions{allowRouteActionPrompt: true},
+			promptTaskOptions{
+				capacityIntent:         turnCapacityOverride,
+				allowRouteActionPrompt: true,
+			},
 		)
 		if err != nil {
 			return dynamicRelaunchFailed, err
@@ -1798,26 +1939,58 @@ func (s *Service) launchPreparedDynamicRelaunch(
 		seam5Res.consume()
 		return dynamicRelaunchSucceeded, nil
 	case dynamicRelaunchLaunchModePrepared:
-		officeAgentProfileID := data.AgentProfileID
-		if officeAgentProfileID == "" {
-			officeAgentProfileID = session.AgentProfileID
-		}
-		_, err := s.launchPreparedSessionWithDynamicFallback(ctx, task, data.SessionID, executor.LaunchOptions{
-			AgentProfileID:       executionProfileID,
-			OfficeAgentProfileID: officeAgentProfileID,
-			ExecutorID:           "",
-			Prompt:               prompt.text,
-			StartAgent:           true,
-			McpMode:              executor.McpModeOffice,
-		})
+		options, turnCreated, err := s.officeDynamicRelaunchOptions(ctx, data, session, prompt, executionProfileID)
 		if err != nil {
 			return dynamicRelaunchFailed, err
+		}
+		execution, err := s.launchPreparedSessionWithDynamicFallback(ctx, task, data.SessionID, options)
+		if err != nil {
+			if turnCreated {
+				cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), promptFailureCleanupTimeout)
+				defer cancel()
+				s.completeTurnIfCurrent(cleanupCtx, data.SessionID, options.TurnID)
+			}
+			return dynamicRelaunchFailed, err
+		}
+		if execution != nil {
+			execution.TurnID = options.TurnID
 		}
 		seam5Res.consume()
 		return dynamicRelaunchSucceeded, nil
 	default:
 		return dynamicRelaunchFailed, nil
 	}
+}
+
+// officeDynamicRelaunchOptions requires a durable turn before successor
+// dispatch. Only a turn created by this call belongs to its failure cleanup.
+func (s *Service) officeDynamicRelaunchOptions(
+	ctx context.Context,
+	data watcher.AgentEventData,
+	session *models.TaskSession,
+	prompt capturedPrompt,
+	executionProfileID string,
+) (executor.LaunchOptions, bool, error) {
+	officeAgentProfileID := data.AgentProfileID
+	if officeAgentProfileID == "" {
+		officeAgentProfileID = session.AgentProfileID
+	}
+	turnID, turnCreated, _, err := s.startTurnForSessionWithOwnershipChecked(ctx, data.SessionID, false, nil)
+	if err != nil {
+		return executor.LaunchOptions{}, false, fmt.Errorf("start Office successor turn: %w", err)
+	}
+	if turnID == "" {
+		return executor.LaunchOptions{}, false, errors.New("office successor launch requires a durable turn")
+	}
+	return executor.LaunchOptions{
+		AgentProfileID:       executionProfileID,
+		OfficeAgentProfileID: officeAgentProfileID,
+		ExecutorID:           "",
+		TurnID:               turnID,
+		Prompt:               prompt.text,
+		StartAgent:           true,
+		McpMode:              executor.McpModeOffice,
+	}, turnCreated, nil
 }
 
 func (s *Service) startDynamicRelaunchCreatedSession(
@@ -1852,10 +2025,12 @@ func (s *Service) startDynamicRelaunchCreatedSession(
 					go s.cleanupCancelledResumeAttempt(attempt)
 				}
 			},
-			onInitialPromptAccepted: func(executionID string) {
-				if s.acceptResumeAttemptAtPromptAcceptance(executionID, attempt) {
-					registry.finishAfterInitialPromptAcceptance(attempt)
+			acceptInitialPrompt: func(executionID string) bool {
+				if !s.acceptResumeAttemptAtPromptAcceptance(executionID, attempt) {
+					return false
 				}
+				registry.finishAfterInitialPromptAcceptance(attempt)
+				return true
 			},
 			onInitialPromptFailed: func() {
 				registry.abortInitialPromptHold(attempt)
@@ -1891,10 +2066,18 @@ func (s *Service) dynamicRelaunchPrompt(ctx context.Context, sessionID string) (
 	if err != nil {
 		return capturedPrompt{}, false
 	}
+	held, err := s.queuedTranscriptMessageIDs(ctx, sessionID)
+	if err != nil {
+		s.logger.Warn("cannot reconstruct dynamic relaunch prompt from unreadable queue", zap.String("session_id", sessionID), zap.Error(err))
+		return capturedPrompt{}, false
+	}
 	for index := len(messages) - 1; index >= 0; index-- {
 		message := messages[index]
 		if message == nil || message.AuthorType != models.MessageAuthorUser ||
 			strings.TrimSpace(message.Content) == "" {
+			continue
+		}
+		if _, queued := held[message.ID]; queued {
 			continue
 		}
 		return capturedPrompt{text: message.Content}, true

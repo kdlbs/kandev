@@ -1,3 +1,29 @@
+import type { BuiltinMCPPackage, BuiltinMCPDescriptor } from "./builtin-mcp";
+import type { BackendMessage } from "./backend-message";
+
+/** Workspace-scoped notice that a run row was recorded. Identifiers only. */
+export type AutomationRunCreatedPayload = {
+  workspace_id: string;
+  automation_id: string;
+  run_id: string;
+  status: string;
+};
+
+export type AutomationBackendMessageMap = {
+  "automation.run.created": BackendMessage<"automation.run.created", AutomationRunCreatedPayload>;
+};
+
+export type AutomationMCPSelection = {
+  builtin_packages: BuiltinMCPPackage[];
+  definition_ids: string[];
+};
+export type AutomationMCPOptions = {
+  packages: BuiltinMCPDescriptor[];
+  definitions: { id: string; name: string; enabled: boolean }[];
+  inherited: { id: string; name: string; origins: string[] }[];
+  task_defaults: BuiltinMCPPackage[];
+  task_blocked: BuiltinMCPPackage[];
+};
 // Automation types matching backend models in internal/automation/models.go
 
 export type TriggerType =
@@ -42,7 +68,18 @@ export type ManagedDeliveryStatus =
   | "uncertain"
   | "unavailable";
 
-export type ContinuationPolicy = "new_task" | "reuse_thread";
+export type ContinuationPolicy = "new_task" | "reuse_thread" | "reuse_per_pr";
+
+/** What happens to a per-PR task when its pull request ends. */
+export type PREndAction = "keep" | "archive" | "delete";
+
+/** reuse_per_pr options; empty or keep for every other policy. */
+export type PRContinuationSettings = {
+  follow_up_prompt?: string;
+  pr_continuation_step_id?: string;
+  pr_merged_action?: PREndAction;
+  pr_closed_action?: PREndAction;
+};
 export type TaskMode = "automation_run" | "normal_task" | "managed_conversation";
 export type RepositoryMode = "workspace_default" | "selected" | "none";
 
@@ -63,8 +100,69 @@ export type AutomationRepository = {
   base_branch: string;
 };
 
-export type Automation = {
+export type AutomationCredentialChoice = {
+  kind: "personal" | "workspace";
+  profile_id?: string;
+  repository_id?: string;
+  key: string;
+  state: "selected" | "approval_needed" | "granted" | "revoked" | "stale" | "shared_available";
+  secret_id?: string;
+  secret_name?: string;
+  revision?: number;
+  can_grant?: boolean;
+  can_revoke?: boolean;
+  creator_name?: string;
+  binding_updated_at?: string;
+  workspace_owner_revision?: number;
+};
+
+export type PersonalCredentialBindingInput = {
+  profile_id: string;
+  key: string;
+  secret_id: string;
+};
+
+/**
+ * Exact plugin tool approval saved for one private automation. The policy
+ * version binds it to the installed plugin configuration displayed at save
+ * time; a plugin update or configuration change requires review.
+ */
+export type AutomationPluginToolSelection = {
+  plugin_id: string;
+  installation_id: string;
+  policy_version: string;
+  tool_names: string[];
+};
+
+export type AutomationPluginToolOption = {
+  local_name: string;
+  description: string;
+  input_schema: Record<string, unknown>;
+  output_schema?: Record<string, unknown>;
+  read_only_hint: boolean;
+  destructive_hint: boolean;
+  idempotent_hint: boolean;
+  open_world_hint: boolean;
+};
+
+export type AutomationPluginToolGroup = {
+  plugin_id: string;
+  display_name: string;
+  version: string;
+  installation_id: string;
+  policy_version: string;
+  tools: AutomationPluginToolOption[];
+};
+
+export type AutomationPluginToolOptionsResponse = {
+  groups: AutomationPluginToolGroup[];
+};
+
+export type Automation = PRContinuationSettings & {
+  mcp_selection?: AutomationMCPSelection | null;
+  mcp_selection_revision?: number;
   id: string;
+  resource_revision?: number;
   workspace_id: string;
   name: string;
   description: string;
@@ -84,10 +182,15 @@ export type Automation = {
   continuation_policy?: ContinuationPolicy;
   managed_destination?: ManagedConversationDestination;
   retry_policy?: RetryPolicy;
+  /** Exact plugin tools approved by the last native editor save. */
+  plugin_tools?: AutomationPluginToolSelection[];
   last_triggered_at: string | null;
   created_at: string;
   updated_at: string;
   triggers: AutomationTrigger[];
+  credential_choices?: AutomationCredentialChoice[];
+  can_manage_credential_choices?: boolean;
+  can_trigger_now?: boolean;
   /**
    * This automation predates the withdrawal of execution modes and was stored
    * in the `task` mode — the default — so its firings used to put a card on
@@ -152,6 +255,7 @@ export type AutomationRun = {
   dedup_reason?: string;
   /** Why the webhook repository selector produced no binding. Empty when a repository was bound. */
   repository_reason?: string;
+  can_stop?: boolean;
 };
 
 export type AutomationRunsPage = {
@@ -218,6 +322,9 @@ export type GitHubPRTriggerConfig = {
   authors?: string[];
   labels?: string[];
   exclude_draft?: boolean;
+  quiet_period_minutes?: number;
+  reviewers?: string[];
+  include_existing_prs?: boolean;
 };
 
 export type GitHubPushTriggerConfig = {
@@ -294,7 +401,8 @@ export type TriggerTypeInfo = {
 
 // --- Request/response DTOs ---
 
-export type CreateAutomationRequest = {
+export type CreateAutomationRequest = PRContinuationSettings & {
+  mcp_selection?: AutomationMCPSelection;
   workspace_id: string;
   name: string;
   description?: string;
@@ -313,6 +421,8 @@ export type CreateAutomationRequest = {
   task_mode?: TaskMode;
   repository_mode?: RepositoryMode;
   retry_policy?: RetryPolicy;
+  plugin_tools?: AutomationPluginToolSelection[];
+  personal_credential_bindings?: PersonalCredentialBindingInput[];
   triggers?: Array<{
     type: TriggerType;
     config: Record<string, unknown>;
@@ -320,7 +430,9 @@ export type CreateAutomationRequest = {
   }>;
 };
 
-export type UpdateAutomationRequest = {
+export type UpdateAutomationRequest = PRContinuationSettings & {
+  mcp_selection?: AutomationMCPSelection;
+  expected_mcp_selection_revision?: number;
   name?: string;
   description?: string;
   workflow_id?: string;
@@ -338,6 +450,8 @@ export type UpdateAutomationRequest = {
   task_mode?: TaskMode;
   repository_mode?: RepositoryMode;
   retry_policy?: RetryPolicy;
+  plugin_tools?: AutomationPluginToolSelection[];
+  personal_credential_bindings?: PersonalCredentialBindingInput[];
 };
 
 // CreateAutomationResponse mirrors the backend's one-time webhook secret

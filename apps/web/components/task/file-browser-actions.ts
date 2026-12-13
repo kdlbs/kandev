@@ -1,5 +1,11 @@
 "use client";
 
+import {
+  shouldOpenFilePreview,
+  previewFileState,
+  canFindViewerForFileType,
+} from "@/lib/plugins/file-viewer-selection";
+
 import { useEffect, useRef } from "react";
 import { getWebSocketClient } from "@/lib/ws/connection";
 import { requestFileTree, requestFileContent } from "@/lib/ws/workspace-files";
@@ -75,23 +81,35 @@ export async function loadNodeChildren(
   if (!options.force && node.children && node.children.length > 0) return true;
   // Dedupe in-flight fetches so rapid double-clicks don't issue two WS round-trips.
   if (treeState.isLoading(node.path)) return false;
+  const folderRead = treeState.beginFolderRead(node.path);
   treeState.showLoading(node.path);
   try {
     const client = getWebSocketClient();
-    if (!client) return false;
+    if (!client) {
+      folderRead.fail();
+      return false;
+    }
     const response = await (treeState.readTree?.(node.path) ??
       requestFileTree(client, sessionId, node.path, 1));
-    if (!response.root) return false;
+    if (!response.root || !folderRead.isCurrent()) {
+      folderRead.fail();
+      return false;
+    }
     const updateNode = (n: FileTreeNode): FileTreeNode => {
       if (n.path === node.path) return { ...n, children: response.root.children };
       return n.children ? { ...n, children: n.children.map(updateNode) } : n;
     };
     treeState.setTree((currentTree) => {
-      if (options.shouldApply && !options.shouldApply()) return currentTree;
+      if (!folderRead.isCurrent() || (options.shouldApply && !options.shouldApply())) {
+        folderRead.fail();
+        return currentTree;
+      }
+      folderRead.applied();
       return currentTree ? updateNode(currentTree) : currentTree;
     });
     return true;
   } catch (error) {
+    folderRead.fail();
     console.error("Failed to load children:", error);
     return false;
   } finally {
@@ -138,15 +156,20 @@ export async function fetchAndOpenFile(
   options: FetchAndOpenFileOptions = {},
 ) {
   const { repo, signal } = options;
+  const cancelled = () => signal?.aborted;
   try {
-    if (signal?.aborted) return;
+    if (cancelled()) return;
     const client = getWebSocketClient();
     if (!client) return;
+    if (shouldOpenFilePreview(path)) {
+      onOpenFile(previewFileState(path, repo));
+      return;
+    }
     const response: FileContentResponse = await requestFileContent(client, sessionId, path, repo);
-    if (signal?.aborted) return;
+    if (cancelled()) return;
     const { calculateHash } = await import("@/lib/utils/file-diff");
     const hash = await calculateHash(response.content);
-    if (signal?.aborted) return;
+    if (cancelled()) return;
     const name = path.split("/").pop() || path;
     onOpenFile({
       path,
@@ -160,7 +183,11 @@ export async function fetchAndOpenFile(
       resolvedPath: response.resolved_path,
     });
   } catch (error) {
-    if (signal?.aborted) return;
+    if (cancelled()) return;
+    if (canFindViewerForFileType(path)) {
+      onOpenFile(previewFileState(path, repo));
+      return;
+    }
     const reason = error instanceof Error ? error.message : t("common:unknownError");
     toast({ title: t("task:failedToOpenFile"), description: reason, variant: "error" });
   }

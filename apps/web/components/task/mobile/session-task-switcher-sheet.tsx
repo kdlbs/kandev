@@ -31,6 +31,8 @@ import { useOptionalPortForwardingVisibility } from "../port-forwarding-visibili
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import type { MobileSubtaskTarget } from "./session-task-switcher-sheet-dialogs";
 import { SessionTaskSwitcherDialogHost } from "./session-task-switcher-sheet-dialog-host";
+import { flagFallbackSelector, useFlagDrawerHandoff } from "./use-flag-drawer-handoff";
+import { TaskFlagEditorProvider } from "../task-flag-editor-provider";
 import { MobileTaskList, type MobileTaskListProps } from "./mobile-task-list";
 export { MobileTaskList, type MobileTaskListProps } from "./mobile-task-list";
 type SessionTaskSwitcherSheetProps = {
@@ -247,7 +249,7 @@ function TaskSwitcherSurfaceContent({
   linking,
   inline = false,
   showInlineNewTask = true,
-  showViewManagementActions = true,
+  showViewManagementActions,
   expanded,
   onExpandedChange,
 }: TaskSwitcherSurfaceContentProps) {
@@ -286,6 +288,7 @@ function TaskSwitcherSurfaceContent({
           expanded={expanded}
           onExpandedChange={onExpandedChange}
           onNewTask={onNewTask}
+          onEscape={() => onOpenChange(false)}
         />
       ) : (
         <TaskSwitcherSurfaceHeader
@@ -309,7 +312,10 @@ function TaskSwitcherSurfaceContent({
           />
         )}
         <div className="shrink-0">
-          <SidebarFilterBar showViewManagementActions={showViewManagementActions} />
+          <SidebarFilterBar
+            groupingSurface={inline ? "inline" : presentation}
+            showViewManagementActions={showViewManagementActions}
+          />
         </div>
         <div
           className={inline ? "p-2" : "flex-1 min-h-0 overflow-y-auto p-2"}
@@ -331,8 +337,6 @@ function TaskSwitcherSurfaceContent({
               onCreateSubtask={onCreateSubtask}
               onNestTask={actions.handleNestTask}
               deletingTaskId={actions.deletingTaskId}
-              archivingTaskId={actions.archivingTaskId}
-              isArchiving={actions.isArchiving}
               isLoading={
                 data.tasksLoading ||
                 (data.workspaceContextPending && data.tasksWithRepositories.length === 0)
@@ -439,7 +443,7 @@ export const SessionTaskSwitcherSheet = memo(function SessionTaskSwitcherSheet({
   const [expanded, setExpanded] = useState(initiallyExpanded);
   useEffect(() => {
     if (presentation === "drawer") setExpanded(initiallyExpanded);
-  }, [initiallyExpanded, open, presentation]);
+  }, [initiallyExpanded, presentation]);
   const opener = useTaskSheetOpener(open);
   const autoFocusNewTasks = useAppStore((state) => state.userSettings.autoFocusNewTasks) !== false;
   const data = useSheetData(workspaceId);
@@ -449,6 +453,7 @@ export const SessionTaskSwitcherSheet = memo(function SessionTaskSwitcherSheet({
     (nextOpen: boolean) => handleTaskSheetOpenChange(selectionController, nextOpen, onOpenChange),
     [onOpenChange, selectionController],
   );
+  const flagDrawer = useFlagDrawerHandoff(handleOpenChange, onCloseAutoFocus);
   const actions = useSheetActions(
     workspaceId,
     handleOpenChange,
@@ -466,14 +471,18 @@ export const SessionTaskSwitcherSheet = memo(function SessionTaskSwitcherSheet({
   );
 
   return (
-    <>
+    <TaskFlagEditorProvider
+      onHandoff={flagDrawer.onHandoff}
+      focusFallback={opener}
+      fallbackSelector={flagFallbackSelector(Boolean(renderInline))}
+    >
       <SessionTaskSwitcherSurface
         open={open}
         onOpenChange={handleOpenChange}
         workspaceId={workspaceId}
         presentation={presentation}
         renderInline={renderInline}
-        onCloseAutoFocus={onCloseAutoFocus}
+        onCloseAutoFocus={flagDrawer.onPickerCloseAutoFocus}
         showInlineNewTask={showInlineNewTask}
         showViewManagementActions={showViewManagementActions}
         expanded={expanded}
@@ -507,7 +516,7 @@ export const SessionTaskSwitcherSheet = memo(function SessionTaskSwitcherSheet({
         subtaskTarget={subtaskTarget}
         onSubtaskTargetChange={setSubtaskTarget}
       />
-    </>
+    </TaskFlagEditorProvider>
   );
 });
 

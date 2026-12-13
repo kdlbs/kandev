@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/kandev/kandev/internal/executors/policy"
 	"os/exec"
 	"time"
 )
@@ -17,8 +18,8 @@ type GitHubStatusProvider interface {
 // connections. It intentionally contains no process-global auth state.
 //
 // Every field counts connection rows, never workspaces. A workspace with no
-// connection at all appears nowhere here: it uses Azure DevOps, or no code
-// host, and never had a GitHub connection to lose. Counting those as
+// connection at all appears nowhere here: it uses another code host, or none,
+// and never had a GitHub connection to lose. Counting those as
 // "disconnected" is what made this warning permanent for anyone using GitHub
 // in some workspaces but not all, so the type no longer carries a field that
 // could be folded back into a degraded tally.
@@ -297,6 +298,9 @@ func (c *AgentChecker) Check(ctx context.Context) []Issue {
 	checkCtx, cancel := context.WithTimeout(ctx, agentCheckTimeout)
 	defer cancel()
 	available, err := c.provider.HasAvailableAgents(checkCtx)
+	if errors.Is(err, policy.ErrHostDisabled) {
+		return nil
+	}
 	if err != nil {
 		title := "Agent detection failed"
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {

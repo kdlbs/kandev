@@ -54,15 +54,21 @@ type Manifest struct {
 	Endpoints    Endpoints    `yaml:"endpoints" json:"endpoints"`
 	Capabilities Capabilities `yaml:"capabilities" json:"capabilities"`
 
-	AutomationConditions []AutomationCondition `yaml:"automation_conditions,omitempty" json:"automation_conditions,omitempty"`
+	AutomationConditions   []AutomationCondition   `yaml:"automation_conditions,omitempty" json:"automation_conditions,omitempty"`
+	NotificationFormatters []NotificationFormatter `yaml:"notification_formatters,omitempty" json:"notification_formatters,omitempty"`
 
-	Webhooks []Webhook `yaml:"webhooks,omitempty" json:"webhooks,omitempty"`
-	Actions  []Action  `yaml:"actions,omitempty" json:"actions,omitempty"`
+	Webhooks         []Webhook         `yaml:"webhooks,omitempty" json:"webhooks,omitempty"`
+	Actions          []Action          `yaml:"actions,omitempty" json:"actions,omitempty"`
+	SidebarGroupings []SidebarGrouping `yaml:"sidebar_groupings,omitempty" json:"sidebar_groupings,omitempty"`
 	// RepositoryProviders declares provider IDs this plugin owns while active.
 	// Ownership is checked across active plugins by the runtime registry.
 	RepositoryProviders []string `yaml:"repository_providers,omitempty" json:"repository_providers,omitempty"`
 	// ExecutorProviders declares remote compute providers this plugin owns.
 	ExecutorProviders []ExecutorProvider `yaml:"executor_providers,omitempty" json:"executor_providers,omitempty"`
+	// SourceIssueProviders declares tracker provider IDs this plugin owns while
+	// active. Ownership is checked across active plugins by the runtime
+	// registry, and jira/linear stay reserved for the native integrations.
+	SourceIssueProviders []string `yaml:"source_issue_providers,omitempty" json:"source_issue_providers,omitempty"`
 	// ReferenceSources declares composer sources this plugin owns while active.
 	ReferenceSources []ReferenceSource `yaml:"reference_sources,omitempty" json:"reference_sources,omitempty"`
 
@@ -88,20 +94,56 @@ type Manifest struct {
 }
 
 const (
-	AgentToolSurfaceKanban  = "kanban-task"
-	AgentToolSurfaceOffice  = "office-task"
-	AgentToolSurfaceManaged = "managed-conversation"
+	AgentToolSurfaceKanban      = "kanban-task"
+	AgentToolSurfaceOffice      = "office-task"
+	AgentToolSurfaceManaged     = "managed-conversation"
+	AgentToolSurfaceAutomation  = "automation"
+	AgentToolSurfaceCoordinator = "coordinator"
+	AgentToolSurfaceExternal    = "external"
+)
+
+const (
+	// AgentToolInvocationScopeTask is the default scope: the operation
+	// requires the task identity bound to its execution.
+	AgentToolInvocationScopeTask = "task"
+	// AgentToolInvocationScopeInstance marks a read that does not require task
+	// identity and may therefore be exposed to instance-only contexts.
+	AgentToolInvocationScopeInstance = "instance"
+	// AgentToolInvocationScopeWorkspace marks a read that requires a
+	// host-verified workspace on the external surface.
+	AgentToolInvocationScopeWorkspace = "workspace"
+	// AgentToolWorkspaceArgument is the host-owned external argument that
+	// carries the verified workspace ID. Plugin input schemas cannot declare it.
+	AgentToolWorkspaceArgument = "kandev_workspace_id"
 )
 
 // AgentTool is an MCP tool a plugin contributes to matching task sessions.
 // The exposed MCP name is derived by the host and is not author-controlled.
 type AgentTool struct {
-	Name         string               `yaml:"name" json:"name"`
-	Description  string               `yaml:"description" json:"description"`
-	Surfaces     []string             `yaml:"surfaces" json:"surfaces"`
-	InputSchema  map[string]any       `yaml:"input_schema" json:"input_schema"`
-	OutputSchema map[string]any       `yaml:"output_schema,omitempty" json:"output_schema,omitempty"`
-	Annotations  AgentToolAnnotations `yaml:"annotations,omitempty" json:"annotations,omitempty"`
+	Name            string               `yaml:"name" json:"name"`
+	Description     string               `yaml:"description" json:"description"`
+	Surfaces        []string             `yaml:"surfaces" json:"surfaces"`
+	InvocationScope string               `yaml:"invocation_scope,omitempty" json:"invocation_scope,omitempty"`
+	InputSchema     map[string]any       `yaml:"input_schema" json:"input_schema"`
+	OutputSchema    map[string]any       `yaml:"output_schema,omitempty" json:"output_schema,omitempty"`
+	Annotations     AgentToolAnnotations `yaml:"annotations,omitempty" json:"annotations,omitempty"`
+}
+
+// NormalizedInvocationScope returns the explicit scope, defaulting an omitted
+// value to the historical task scope.
+func (t AgentTool) NormalizedInvocationScope() string {
+	if t.InvocationScope == "" {
+		return AgentToolInvocationScopeTask
+	}
+	return t.InvocationScope
+}
+
+// IsInstanceRead reports whether the declaration explicitly opts into
+// instance scope and carries the true read-only hint required by the
+// instance-only MCP contexts.
+func (t AgentTool) IsInstanceRead() bool {
+	return t.NormalizedInvocationScope() == AgentToolInvocationScopeInstance &&
+		t.Annotations.ReadOnlyHint != nil && *t.Annotations.ReadOnlyHint
 }
 
 // AgentToolAnnotations are MCP hints. Nil values preserve omission so the
@@ -245,18 +287,20 @@ func (w Webhook) EffectiveMaxBodyBytes() int64 {
 // actions always pass through Kandev's normal request authentication and
 // resource authorization before reaching the plugin.
 type Action struct {
-	Key           string `yaml:"key" json:"key"`
-	ResourceScope string `yaml:"scope" json:"scope"`
-	Access        string `yaml:"access,omitempty" json:"access,omitempty"`
-	MaxBodyBytes  int    `yaml:"max_body_bytes" json:"max_body_bytes"`
+	Key             string `yaml:"key" json:"key"`
+	ResourceScope   string `yaml:"scope" json:"scope"`
+	Access          string `yaml:"access,omitempty" json:"access,omitempty"`
+	MaxBodyBytes    int    `yaml:"max_body_bytes" json:"max_body_bytes"`
+	LiveUsageSource bool   `yaml:"live_usage_source,omitempty" json:"live_usage_source,omitempty"`
 }
 
 const (
-	ActionScopeWorkspace      = "workspace"
-	ActionScopeTask           = "task"
-	ActionScopeRepository     = "repository"
-	ActionAccessAuthenticated = "authenticated"
-	ActionAccessAdmin         = "admin"
+	ActionScopeWorkspace            = "workspace"
+	ActionScopeTask                 = "task"
+	ActionScopeRepository           = "repository"
+	ActionScopeNotificationProvider = "notification_provider"
+	ActionAccessAuthenticated       = "authenticated"
+	ActionAccessAdmin               = "admin"
 )
 
 // EffectiveAccess preserves the original action contract: actions are
@@ -278,6 +322,7 @@ func (a *Action) UnmarshalYAML(value *yaml.Node) error {
 		LegacyResourceScope string `yaml:"resource_scope"`
 		Access              string `yaml:"access"`
 		MaxBodyBytes        int    `yaml:"max_body_bytes"`
+		LiveUsageSource     bool   `yaml:"live_usage_source"`
 	}
 	if err := value.Decode(&raw); err != nil {
 		return err
@@ -292,6 +337,7 @@ func (a *Action) UnmarshalYAML(value *yaml.Node) error {
 	}
 	a.Access = raw.Access
 	a.MaxBodyBytes = raw.MaxBodyBytes
+	a.LiveUsageSource = raw.LiveUsageSource
 	return nil
 }
 
@@ -315,6 +361,7 @@ type ReferenceSource struct {
 // optional/secondary when a bundle is declared: native routes come from the
 // bundle at runtime.
 type UISection struct {
+	FileViewers []FileViewer   `yaml:"file_viewers,omitempty" json:"file_viewers,omitempty"`
 	Pages       []UIPage       `yaml:"pages,omitempty" json:"pages,omitempty"`
 	Bundle      string         `yaml:"bundle,omitempty" json:"bundle,omitempty"`
 	Styles      []string       `yaml:"styles,omitempty" json:"styles,omitempty"`
@@ -372,5 +419,17 @@ func Parse(data []byte) (*Manifest, error) {
 	if err := yaml.Unmarshal(data, &m); err != nil {
 		return nil, err
 	}
+	for i := range m.AgentTools {
+		if m.AgentTools[i].InvocationScope == "" {
+			m.AgentTools[i].InvocationScope = AgentToolInvocationScopeTask
+		}
+	}
 	return &m, nil
+}
+
+// FileViewer declares the exact formats a native UI contribution can preview.
+type FileViewer struct {
+	ID         string   `yaml:"id" json:"id"`
+	Title      string   `yaml:"title" json:"title"`
+	Extensions []string `yaml:"extensions" json:"extensions"`
 }

@@ -10,7 +10,7 @@ import {
   IconLink,
   IconTicket,
 } from "@tabler/icons-react";
-import { ContextMenuItem, ContextMenuSub, ContextMenuSubTrigger } from "@kandev/ui/context-menu";
+import { ContextMenuItem, ContextMenuSub, ContextMenuSubTrigger } from "./task-action-sheet-items";
 import { TaskContextMenuSubContent as ContextMenuSubContent } from "./task-context-menu-sub-content";
 import { resolvePluginIcon } from "@/lib/plugins/icons";
 import type { PluginLinkMenuAction } from "./task-session-sidebar-link-actions";

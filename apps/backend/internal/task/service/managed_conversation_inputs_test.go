@@ -8,7 +8,7 @@ import (
 
 	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
 	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/pkg/pluginsdk"
+	"github.com/kdlbs/kandev/pluginsdk"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -40,8 +40,16 @@ type managedInputTestTarget struct {
 
 func newManagedInputTestTarget(t *testing.T) managedInputTestTarget {
 	t.Helper()
+	return newManagedInputTestTargetWithProfile(t, nil)
+}
+
+func newManagedInputTestTargetWithProfile(t *testing.T, profile agentConversationProfileRepo) managedInputTestTarget {
+	t.Helper()
 	ctx := context.Background()
 	svc, deps := newACManagedTestService(t)
+	if profile != nil {
+		svc.profile = profile
+	}
 	descriptor, _, err := svc.EnsureManaged(ctx, "plugin-coordinator", "install-1", pluginsdk.ManagedAgentConversationSpec{
 		WorkspaceID: "ws-1", InstanceKey: "coordinator", AgentProfileID: "profile-1",
 		ApprovalRevision: 3, ManifestDigest: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",

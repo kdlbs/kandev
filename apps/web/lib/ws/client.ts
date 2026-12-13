@@ -1,6 +1,10 @@
 /* eslint-disable max-lines -- WebSocketClient intentionally owns one connection's complete request, subscription, and reconnect lifecycle. */
 
-import type { BackendMessageMap, BackendMessageType } from "@/lib/types/backend";
+import type {
+  BackendMessageMap,
+  BackendMessageType,
+  ConfigurationCommandResult,
+} from "@/lib/types/backend";
 import type { ConversationChangedPayload } from "@/lib/types/session-events";
 import type { ConnectionStatus } from "@/lib/types/connection";
 import { generateUUID } from "@/lib/utils";
@@ -84,6 +88,7 @@ const CORE_CONVERSATION_ACTIONS = new Set<BackendMessageType>([
 const SESSION_SUBSCRIBE_ACTION = "session.subscribe";
 const SESSION_UNSUBSCRIBE_ACTION = "session.unsubscribe";
 const SESSION_CONVERSATION_CHANGED_ACTION = "session.conversation.changed" as const;
+const RUN_SUBSCRIPTION_ACK_TIMEOUT_MS = 5_000;
 
 function isConversationNotificationAction(action: BackendMessageType): boolean {
   return CORE_CONVERSATION_ACTIONS.has(action);
@@ -163,6 +168,7 @@ type CoreConversationOperation = {
   id: string;
   message?: Record<string, unknown>;
   turn?: Record<string, unknown>;
+  configuration_result?: ConfigurationCommandResult;
 };
 
 function coreTurnAction(operation: CoreConversationOperation): BackendMessageType {
@@ -223,6 +229,9 @@ function projectCoreTurnOperation(
       route_generation: turn.route_generation,
       metadata: turn.metadata,
       had_output: turn.had_output,
+      ...(operation.configuration_result
+        ? { configuration_result: operation.configuration_result }
+        : {}),
     });
   }
   return { action: coreTurnAction(operation), payload };
@@ -399,6 +408,8 @@ export class WebSocketClient {
   private sessionFocusCounts = new Map<string, number>();
   private userSubscriptionCount = 0;
   private runSubscriptions = new Map<string, number>();
+  private runSubscriptionReady = new Set<string>();
+  private runSubscriptionReadyListeners = new Map<string, Map<symbol, () => void>>();
   private systemMetricsSubscriptionCount = 0;
 
   constructor(
@@ -727,19 +738,33 @@ export class WebSocketClient {
    * last unsubscribe sends `run.unsubscribe`. Returns an
    * unsubscribe function.
    */
-  subscribeRun(runId: string) {
+  subscribeRun(runId: string, onReady?: () => void) {
     const currentCount = this.runSubscriptions.get(runId) ?? 0;
     const nextCount = currentCount + 1;
     this.runSubscriptions.set(runId, nextCount);
-    if (this.status === "connected" && nextCount === 1) {
-      this.send({
-        id: generateUUID(),
-        type: "request",
-        action: "run.subscribe",
-        payload: { run_id: runId },
-      });
+
+    let listenerToken: symbol | undefined;
+    if (onReady) {
+      listenerToken = Symbol(runId);
+      const listeners = this.runSubscriptionReadyListeners.get(runId) ?? new Map();
+      listeners.set(listenerToken, onReady);
+      this.runSubscriptionReadyListeners.set(runId, listeners);
     }
-    return () => this.unsubscribeRun(runId);
+
+    if (this.status === "connected" && nextCount === 1) {
+      this.startRunSubscription(runId);
+    } else if (onReady && this.status === "connected" && this.runSubscriptionReady.has(runId)) {
+      onReady();
+    }
+
+    return () => {
+      if (listenerToken) {
+        const listeners = this.runSubscriptionReadyListeners.get(runId);
+        listeners?.delete(listenerToken);
+        if (listeners?.size === 0) this.runSubscriptionReadyListeners.delete(runId);
+      }
+      this.unsubscribeRun(runId);
+    };
   }
 
   subscribeSystemMetrics() {
@@ -773,6 +798,8 @@ export class WebSocketClient {
     const nextCount = currentCount - 1;
     if (nextCount <= 0) {
       this.runSubscriptions.delete(runId);
+      this.runSubscriptionReady.delete(runId);
+      this.runSubscriptionReadyListeners.delete(runId);
       if (this.status === "connected") {
         this.send({
           id: generateUUID(),
@@ -940,6 +967,14 @@ export class WebSocketClient {
       );
       return;
     }
+    this.projectCoreConversationChange(parsed, stream);
+  }
+
+  private projectCoreConversationChange(
+    parsed: ParsedCoreConversationChange,
+    stream: CoreSessionStream,
+  ) {
+    const { sessionId } = parsed;
     if (!parsed.valid) return;
     const validPayload = parsed.payload as ConversationChangedPayload;
     if (!stream.ready || stream.needsHydration || stream.projectionPaused) {
@@ -1696,12 +1731,7 @@ export class WebSocketClient {
       });
     });
     this.runSubscriptions.forEach((_count, runId) => {
-      this.send({
-        id: generateUUID(),
-        type: "request",
-        action: "run.subscribe",
-        payload: { run_id: runId },
-      });
+      this.startRunSubscription(runId);
     });
     if (this.userSubscriptionCount > 0) {
       this.send({
@@ -1745,7 +1775,29 @@ export class WebSocketClient {
     this.startRequestTimeout(request.id);
   }
 
+  private startRunSubscription(runId: string) {
+    this.runSubscriptionReady.delete(runId);
+    void this.request<{ success?: unknown; run_id?: unknown }>(
+      "run.subscribe",
+      { run_id: runId },
+      RUN_SUBSCRIPTION_ACK_TIMEOUT_MS,
+    )
+      .then((response) => {
+        if (
+          response.success !== true ||
+          response.run_id !== runId ||
+          !this.runSubscriptions.has(runId)
+        ) {
+          return;
+        }
+        this.runSubscriptionReady.add(runId);
+        this.runSubscriptionReadyListeners.get(runId)?.forEach((listener) => listener());
+      })
+      .catch(() => undefined);
+  }
+
   private setStatus(status: WebSocketStatus) {
+    if (status !== "connected") this.runSubscriptionReady.clear();
     this.status = status;
     this.onStatusChange?.(status);
     this.statusHandlers.forEach((handler) => handler(status));

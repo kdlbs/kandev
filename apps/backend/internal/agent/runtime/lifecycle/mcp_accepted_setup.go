@@ -56,7 +56,7 @@ func (m *Manager) prepareExecutionMCP(ctx context.Context, execution *AgentExecu
 		return &preparedMCPOperation{}, nil
 	}
 	if m.mcpResolver != nil && execution.WorkspaceID != "" {
-		result, err := m.resolveEffectiveMCPResolution(ctx, mcpconfig.ResolutionContext{WorkspaceID: execution.WorkspaceID, RepositoryIDs: execution.RepositoryIDs, ProfileID: execution.AgentProfileID, TaskID: execution.TaskID, SessionID: execution.SessionID}, execution.AgentProfileID, execution.MetadataSnapshot(), agentConfig, execution.RuntimeName)
+		result, err := m.resolveEffectiveMCPResolution(ctx, mcpconfig.ResolutionContext{WorkspaceID: execution.WorkspaceID, RepositoryIDs: execution.RepositoryIDs, ProfileID: execution.AgentProfileID, TaskID: execution.TaskID, SessionID: execution.SessionID, AutomationRunID: getMetadataString(execution.MetadataSnapshot(), "automation_run_id")}, execution.AgentProfileID, execution.MetadataSnapshot(), agentConfig, execution.RuntimeName)
 		if err != nil {
 			return nil, err
 		}
@@ -84,8 +84,18 @@ func (m *Manager) recordAcceptedMCPSetupOperation(ctx context.Context, execution
 }
 
 func (m *Manager) configureAndStartAgentWithMCP(ctx context.Context, execution *AgentExecution, agentConfig agents.Agent, operation *preparedMCPOperation) (string, error) {
+	return m.configureAndStartAgentWithMCPPreparation(ctx, execution, agentConfig, operation, nil)
+}
+
+func (m *Manager) configureAndStartAgentWithMCPPreparation(
+	ctx context.Context,
+	execution *AgentExecution,
+	agentConfig agents.Agent,
+	operation *preparedMCPOperation,
+	preparation *types.ManagedRuntimePreparationDirective,
+) (string, error) {
 	if rt := agentConfig.Runtime(); rt == nil || rt.ProjectMCPStrategy == nil {
-		return m.configureAndStartAgent(ctx, execution)
+		return m.configureAndStartAgentWithPreparation(ctx, execution, preparation)
 	}
 	var profile *AgentProfileInfo
 	if execution.AgentProfileID != "" && m.profileResolver != nil {
@@ -98,5 +108,5 @@ func (m *Manager) configureAndStartAgentWithMCP(ctx context.Context, execution *
 	if err := m.materializeRuntimeProjectMCPWithPreparation(ctx, execution, agentConfig, profile, execution.ExecutorType, nil, operation); err != nil {
 		return "", err
 	}
-	return m.configureAndStartAgent(ctx, execution)
+	return m.configureAndStartAgentWithPreparation(ctx, execution, preparation)
 }

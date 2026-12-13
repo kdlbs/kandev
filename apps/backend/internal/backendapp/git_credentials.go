@@ -7,17 +7,19 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kandev/kandev/internal/common/githubhost"
 	"github.com/kandev/kandev/internal/gitcredentials"
 	"github.com/kandev/kandev/internal/githubauth"
 	"github.com/kandev/kandev/internal/plugins"
 	"github.com/kandev/kandev/internal/repoclone"
 	taskmodels "github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/pkg/pluginsdk"
+	"github.com/kdlbs/kandev/pluginsdk"
 )
 
 const (
 	gitCredentialGitHubProviderID = "github"
 	gitCredentialGitHubHost       = "github.com"
+	gitCredentialHTTPScheme       = "https"
 )
 
 type gitHubCredentialSource interface {
@@ -38,7 +40,7 @@ func newGitCredentialBroker(
 	githubSvc gitHubCredentialSource,
 	pluginSvc *plugins.Service,
 	repo gitCredentialTaskRepository,
-	reissueSigningKey string,
+	reissueSigner *gitcredentials.ReissueCapabilitySigner,
 ) *gitcredentials.Broker {
 	resolvers := make([]gitcredentials.Resolver, 0, 2)
 	if githubSvc != nil {
@@ -49,12 +51,21 @@ func newGitCredentialBroker(
 	}
 	broker := gitcredentials.NewBroker(
 		gitcredentials.NewCompositeResolver(resolvers...),
-		&githubBrokerScopeAuthorizer{repo: repo, provider: githubSvc},
+		&githubBrokerScopeAuthorizer{
+			repo:                     repo,
+			provider:                 githubSvc,
+			pluginInsecureHTTPPolicy: pluginInsecureHTTPPolicy(pluginSvc),
+		},
 	)
-	if signer, err := gitcredentials.NewReissueCapabilitySigner(reissueSigningKey); err == nil {
-		broker.SetReissueCapabilitySigner(signer)
-	}
+	broker.SetReissueCapabilitySigner(reissueSigner)
 	return broker
+}
+
+func pluginInsecureHTTPPolicy(pluginSvc *plugins.Service) func(string) bool {
+	if pluginSvc == nil {
+		return nil
+	}
+	return pluginSvc.AllowsInsecureHTTPForProvider
 }
 
 // pluginGitCredentialResolver resolves only live, active manifest-declared
@@ -74,11 +85,12 @@ type pluginCredentialBindingRemote interface {
 
 type pluginCredentialService interface {
 	Provider(string) (id, version string, remote pluginCredentialRemote, found bool)
+	AllowsInsecureHTTPForProvider(string) bool
 }
 
 type githubCloneCredentialService interface {
-	ResolveGitCredential(
-		context.Context, string, string, string, string,
+	ResolveGitCredentialForHost(
+		context.Context, string, string, string, string, string,
 	) (username, password string, err error)
 }
 
@@ -108,24 +120,31 @@ func (p repositoryCloneCredentialProvider) ResolveGitCredential(
 		if p.github == nil {
 			return "", "", repoclone.ErrWorkspaceCredentialUnavailable
 		}
-		return p.github.ResolveGitCredential(
-			ctx, request.WorkspaceID, providerID, request.Owner, request.Name,
-		)
+		return p.resolveGitHubCloneCredential(ctx, request, providerID)
 	}
 	if p.plugins == nil {
 		return "", "", repoclone.ErrWorkspaceCredentialUnavailable
 	}
-	if err := repoclone.ValidateHTTPSCloneOrigin(request.CloneURL, request.ProviderHost); err != nil {
+	allowInsecureHTTP := p.plugins.AllowsInsecureHTTPForProvider(providerID)
+	if err := repoclone.ValidateCloneOrigin(request.CloneURL, request.ProviderHost, allowInsecureHTTP); err != nil {
 		return "", "", fmt.Errorf("plugin clone credential origin: %w", err)
 	}
 	parsed, err := url.Parse(strings.TrimSpace(request.CloneURL))
 	if err != nil || parsed.Host == "" || parsed.Path == "" {
 		return "", "", fmt.Errorf("plugin clone credential URL is invalid")
 	}
+	origin, err := repoclone.ProviderOrigin(request.CloneURL, allowInsecureHTTP)
+	if err != nil {
+		return "", "", fmt.Errorf("plugin clone credential origin: %w", err)
+	}
+	originURL, err := url.Parse(origin)
+	if err != nil || originURL.Host == "" {
+		return "", "", fmt.Errorf("plugin clone credential origin is invalid")
+	}
 	credential, err := (pluginGitCredentialResolver{service: p.plugins}).Resolve(ctx, gitcredentials.Scope{
 		ProviderID: providerID, WorkspaceID: request.WorkspaceID,
 		TaskID: request.TaskID, SessionID: request.SessionID, RepositoryID: request.RepositoryID,
-		Host: strings.ToLower(parsed.Host), Path: parsed.Path,
+		Scheme: strings.ToLower(originURL.Scheme), Host: originURL.Host, Path: parsed.Path,
 	})
 	if err != nil {
 		return "", "", err
@@ -150,6 +169,10 @@ func (a pluginCredentialServiceAdapter) Provider(providerID string) (string, str
 		return record.ID, record.Version, remote, true
 	}
 	return "", "", nil, false
+}
+
+func (a pluginCredentialServiceAdapter) AllowsInsecureHTTPForProvider(providerID string) bool {
+	return a.service != nil && a.service.AllowsInsecureHTTPForProvider(providerID)
 }
 
 func (r pluginGitCredentialResolver) Supports(providerID string) bool {
@@ -240,9 +263,16 @@ func (a *githubBrokerScopeAuthorizer) AuthorizeGitCredential(ctx context.Context
 	if _, err := a.authorizeTaskRepository(ctx, scope.TaskID, scope.RepositoryID); err != nil {
 		return err
 	}
-	if !strings.EqualFold(scope.ProviderID, gitCredentialGitHubProviderID) ||
-		!strings.EqualFold(scope.Host, gitCredentialGitHubHost) {
+	if !strings.EqualFold(scope.ProviderID, gitCredentialGitHubProviderID) {
 		return a.authorizeRepositoryIdentity(ctx, scope)
+	}
+	repository, err := a.repo.GetRepository(ctx, scope.RepositoryID)
+	if err != nil {
+		return err
+	}
+	host, _, err := repositoryHTTPSIdentity(repository)
+	if err != nil || !strings.EqualFold(host, scope.Host) || normalizedCredentialScheme(scope.Scheme) != gitCredentialHTTPScheme {
+		return fmt.Errorf("repository host does not match lease scope")
 	}
 	owner, repo, err := gitCredentialScopeOwnerRepo(scope.Path)
 	if err != nil {
@@ -258,6 +288,9 @@ func (a *githubBrokerScopeAuthorizer) AuthorizeGitCredential(ctx context.Context
 	// still proves github.com. This fallback is upstream-only. Preserve any
 	// provider identity carried by the lease before using that legacy proof;
 	// fork credentials must pass the destination check above.
+	if !strings.EqualFold(scope.Host, gitCredentialGitHubHost) {
+		return fmt.Errorf("repository identity does not match lease scope")
+	}
 	return a.authorizeLegacyGitHubRepositoryIdentity(ctx, scope)
 }
 
@@ -275,7 +308,7 @@ func (a *githubBrokerScopeAuthorizer) authorizeRepositoryIdentity(ctx context.Co
 	if err != nil {
 		return err
 	}
-	return authorizeRepositoryIdentityRecord(repository, scope)
+	return authorizeRepositoryIdentityRecord(repository, scope, a.allowsInsecureHTTPForProvider(scope.ProviderID))
 }
 
 func (a *githubBrokerScopeAuthorizer) authorizeLegacyGitHubRepositoryIdentity(
@@ -292,10 +325,12 @@ func (a *githubBrokerScopeAuthorizer) authorizeLegacyGitHubRepositoryIdentity(
 		(repository == nil || !strings.EqualFold(strings.TrimSpace(repository.ProviderRepoID), identity)) {
 		return fmt.Errorf("repository provider identity does not match lease scope")
 	}
-	return authorizeRepositoryIdentityRecord(repository, scope)
+	return authorizeRepositoryIdentityRecord(repository, scope, false)
 }
 
-func authorizeRepositoryIdentityRecord(repository *taskmodels.Repository, scope gitcredentials.Scope) error {
+func authorizeRepositoryIdentityRecord(
+	repository *taskmodels.Repository, scope gitcredentials.Scope, allowInsecureHTTP bool,
+) error {
 	if repository == nil {
 		return fmt.Errorf("repository identity does not match lease scope")
 	}
@@ -307,24 +342,69 @@ func authorizeRepositoryIdentityRecord(repository *taskmodels.Repository, scope 
 		!strings.EqualFold(providerID, scope.ProviderID) {
 		return fmt.Errorf("repository identity does not match lease scope")
 	}
-	host, path, err := repositoryHTTPSIdentity(repository)
+	scheme, host, path, err := repositoryIdentity(repository, allowInsecureHTTP)
 	if err != nil || !strings.EqualFold(host, scope.Host) ||
+		normalizedCredentialScheme(scheme) != normalizedCredentialScheme(scope.Scheme) ||
 		githubauth.CanonicalCredentialPath(path) != githubauth.CanonicalCredentialPath(scope.Path) {
 		return fmt.Errorf("repository identity does not match lease scope")
 	}
 	return nil
 }
 
+func normalizedCredentialScheme(raw string) string {
+	scheme := strings.ToLower(strings.TrimSpace(raw))
+	if scheme == "" {
+		return gitCredentialHTTPScheme
+	}
+	return scheme
+}
+
 func repositoryHTTPSIdentity(repository *taskmodels.Repository) (string, string, error) {
+	scheme, host, path, err := repositoryIdentity(repository, false)
+	if err != nil {
+		return "", "", err
+	}
+	if scheme != gitCredentialHTTPScheme {
+		return "", "", fmt.Errorf("repository must use HTTPS")
+	}
+	return host, path, nil
+}
+
+func repositoryIdentity(repository *taskmodels.Repository, allowInsecureHTTP bool) (string, string, string, error) {
 	if repository == nil {
-		return "", "", fmt.Errorf("repository is required")
+		return "", "", "", fmt.Errorf("repository is required")
 	}
 	identity, err := gitcredentials.ResolveRepositoryIdentity(gitcredentials.RepositoryIdentityInput{
 		RepositoryID: repository.ID, Provider: repository.Provider, ProviderHost: repository.ProviderHost,
 		ProviderOwner: repository.ProviderOwner, ProviderName: repository.ProviderName, RemoteURL: repository.RemoteURL,
+		AllowInsecureHTTP: allowInsecureHTTP,
 	})
+	if err != nil {
+		return "", "", "", err
+	}
+	return identity.Scheme, identity.Host, identity.Path, nil
+}
+
+func (p repositoryCloneCredentialProvider) resolveGitHubCloneCredential(ctx context.Context, request repoclone.GitCredentialRequest, providerID string) (string, string, error) {
+	raw := request.ProviderHost
+	if raw == "" {
+		raw = gitCredentialGitHubHost
+	}
+	host, err := githubhost.Parse(raw)
 	if err != nil {
 		return "", "", err
 	}
-	return identity.Host, identity.Path, nil
+	if err := repoclone.ValidateHTTPSCloneOrigin(request.CloneURL, host.WebURL()); err != nil {
+		return "", "", fmt.Errorf("GitHub clone credential origin: %w", err)
+	}
+	cloneURL, err := url.Parse(request.CloneURL)
+	if err != nil || !strings.EqualFold(strings.TrimSuffix(strings.TrimPrefix(cloneURL.Path, "/"), ".git"), request.Owner+"/"+request.Name) {
+		return "", "", fmt.Errorf("GitHub clone credential repository does not match the requested scope")
+	}
+	return p.github.ResolveGitCredentialForHost(ctx, request.WorkspaceID, providerID, host.String(), request.Owner, request.Name)
+}
+
+func isValidGitHubProviderHost(raw string) bool {
+	_, err := githubhost.Parse(raw)
+	return err == nil
 }

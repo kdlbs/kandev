@@ -10,7 +10,7 @@ import { createBootPayload, DEMO_IDS, type DemoState } from "./scenario";
 export function createDemoSidebarPage(state: DemoState, query: SidebarTaskQuery) {
   const metadata = createBootPayload(state).initialState as LocalSidebarMetadata;
   const tasks = projectLocalSidebarTasks(
-    state.tasks.map(toKanbanTask),
+    state.tasks.map((task) => toKanbanTask(task)),
     metadata,
     DEMO_IDS.workspace,
   );

@@ -25,6 +25,8 @@ const CHECKED_STATE = "checked";
 const UNCHECKED_STATE = "unchecked";
 const TRUE_ATTRIBUTE = "true";
 const DATA_STATE_ATTRIBUTE = "data-state";
+const DIRTY_ATTRIBUTE = "data-settings-dirty";
+const CODEX_AGENT_OPTIONS_TEST_ID = "agent-config-options-codex-acp";
 
 function renderRemoteCredentialsCard(
   onChange = vi.fn(),
@@ -34,6 +36,10 @@ function renderRemoteCredentialsCard(
     agentEnvVars?: Record<string, string | null>;
     onAgentEnvVarChange?: (methodId: string, secretId: string | null) => void;
     secrets?: SecretListItem[];
+    executorType?: "ssh";
+    initialAuthMode?: "managed" | "executor" | null;
+    authModeInvalid?: boolean;
+    onAuthModeChange?: (mode: "managed" | "executor") => void;
   } = {},
 ) {
   render(
@@ -44,6 +50,10 @@ function renderRemoteCredentialsCard(
       agentEnvVars={options.agentEnvVars}
       onAgentEnvVarChange={options.onAgentEnvVarChange}
       secrets={options.secrets}
+      executorType={options.executorType}
+      initialAuthMode={options.initialAuthMode}
+      authModeInvalid={options.authModeInvalid}
+      onAuthModeChange={options.onAuthModeChange}
     />,
   );
 }
@@ -55,6 +65,10 @@ function RemoteCredentialsHarness({
   agentEnvVars: initialAgentEnvVars = {},
   onAgentEnvVarChange: onEnvVarChange = () => {},
   secrets = [],
+  executorType,
+  initialAuthMode = null,
+  authModeInvalid = false,
+  onAuthModeChange: onModeChange,
 }: {
   onChange: (ids: string[]) => void;
   onConfigChange: (ids: string[]) => void;
@@ -62,13 +76,30 @@ function RemoteCredentialsHarness({
   agentEnvVars?: Record<string, string | null>;
   onAgentEnvVarChange?: (methodId: string, secretId: string | null) => void;
   secrets?: SecretListItem[];
+  executorType?: "ssh";
+  initialAuthMode?: "managed" | "executor" | null;
+  authModeInvalid?: boolean;
+  onAuthModeChange?: (mode: "managed" | "executor") => void;
 }) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [configBundleIds, setConfigBundleIds] = useState(initialConfigBundleIds);
   const [agentEnvVars, setAgentEnvVars] = useState(initialAgentEnvVars);
+  const [authMode, setAuthMode] = useState<"managed" | "executor" | null>(initialAuthMode);
   return (
     <RemoteCredentialsCard
       isRemote={true}
+      executorType={executorType}
+      authMode={authMode}
+      authModeInvalid={authModeInvalid}
+      baselineAuthMode={null}
+      onAuthModeChange={
+        executorType
+          ? (mode) => {
+              setAuthMode(mode);
+              onModeChange?.(mode);
+            }
+          : undefined
+      }
       selectedIds={selectedIds}
       onChange={(ids) => {
         setSelectedIds(ids);
@@ -172,12 +203,12 @@ describe("RemoteCredentialsCard", () => {
     fireEvent.click(fileOption);
 
     await waitFor(() => {
-      expect(fileOption.closest("label")?.getAttribute("data-settings-dirty")).toBe(TRUE_ATTRIBUTE);
+      expect(fileOption.closest("label")?.getAttribute(DIRTY_ATTRIBUTE)).toBe(TRUE_ATTRIBUTE);
       expect(
         screen
           .getByText("Remote Credentials")
-          .closest("[data-settings-dirty]")
-          ?.getAttribute("data-settings-dirty"),
+          .closest(`[${DIRTY_ATTRIBUTE}]`)
+          ?.getAttribute(DIRTY_ATTRIBUTE),
       ).toBe(TRUE_ATTRIBUTE);
     });
   });
@@ -220,7 +251,7 @@ describe("RemoteCredentialsCard", () => {
 
     fireEvent.click(screen.getByText(codexAgentName));
 
-    const options = await screen.findByTestId("agent-config-options-codex-acp");
+    const options = await screen.findByTestId(CODEX_AGENT_OPTIONS_TEST_ID);
     expect(options).toBeTruthy();
     expect(screen.queryByText("Agent configuration")).toBeNull();
     expect(options.contains(screen.getByRole("checkbox", { name: copyCodexConfigLabel }))).toBe(
@@ -240,12 +271,108 @@ describe("RemoteCredentialsCard", () => {
 
     const authOption = screen.getByRole("checkbox", { name: copyAuthFilesLabel });
     fireEvent.click(authOption);
-    const configOptions = await screen.findByTestId("agent-config-options-codex-acp");
+    const configOptions = await screen.findByTestId(CODEX_AGENT_OPTIONS_TEST_ID);
     fireEvent.click(within(configOptions).getByRole("checkbox", { name: copyCodexConfigLabel }));
 
     expect(authOption.getAttribute(DATA_STATE_ATTRIBUTE)).toBe(CHECKED_STATE);
     expect(onAuthChange).toHaveBeenCalledWith([codexFileMethodId]);
     expect(onConfigChange).toHaveBeenCalledWith([codexConfigBundleId]);
+  });
+});
+
+describe("RemoteCredentialsCard authentication mode", () => {
+  it("shows the automatic hint with both radios unchecked", async () => {
+    renderRemoteCredentialsCard(vi.fn(), vi.fn(), [], {
+      executorType: "ssh",
+      initialAuthMode: null,
+    });
+
+    expect(await screen.findByText("Authentication mode")).toBeTruthy();
+    expect(
+      screen.getByRole("radio", { name: /Kandev managed/ }).getAttribute(DATA_STATE_ATTRIBUTE),
+    ).toBe(UNCHECKED_STATE);
+    expect(
+      screen
+        .getByRole("radio", { name: /Use remote host credentials/ })
+        .getAttribute(DATA_STATE_ATTRIBUTE),
+    ).toBe(UNCHECKED_STATE);
+    expect(screen.getByRole("status").textContent).toContain(
+      "Remote host credentials apply unless the selected agent's provider environment",
+    );
+  });
+
+  it("keeps the status region mounted while the mode message changes", async () => {
+    renderRemoteCredentialsCard(vi.fn(), vi.fn(), [], {
+      executorType: "ssh",
+      initialAuthMode: "managed",
+    });
+
+    const status = await screen.findByRole("status");
+    expect(status.textContent).toBe("");
+
+    fireEvent.click(screen.getByText("Use remote host credentials"));
+
+    expect(screen.getByRole("status")).toBe(status);
+    expect(status.textContent).toContain(
+      "Kandev reuses existing logins and authentication dotfiles",
+    );
+  });
+
+  it("shows an invalid stored mode as an explicit prompt, not automatic", async () => {
+    renderRemoteCredentialsCard(vi.fn(), vi.fn(), [], {
+      executorType: "ssh",
+      initialAuthMode: null,
+      authModeInvalid: true,
+    });
+
+    expect((await screen.findByRole("status")).textContent).toContain(
+      "The saved authentication mode is invalid. Select a valid mode.",
+    );
+    expect(
+      screen.getByRole("radio", { name: /Kandev managed/ }).getAttribute(DATA_STATE_ATTRIBUTE),
+    ).toBe(UNCHECKED_STATE);
+  });
+
+  it("hides upload and secret controls in executor mode but keeps Git identity and bundles", async () => {
+    vi.mocked(listAgentConfigBundles).mockResolvedValueOnce({
+      bundles: [{ ...PORTABLE_BUNDLES[1], available: true }],
+    });
+    const onAuthModeChange = vi.fn();
+    renderRemoteCredentialsCard(vi.fn(), vi.fn(), [], {
+      executorType: "ssh",
+      initialAuthMode: null,
+      onAuthModeChange,
+    });
+
+    await screen.findByText(codexAgentName);
+    fireEvent.click(screen.getByText(codexAgentName));
+    expect(screen.getByRole("checkbox", { name: copyAuthFilesLabel })).toBeTruthy();
+    expect(screen.getByText("Not Configured")).toBeTruthy();
+
+    fireEvent.click(screen.getByText("Use remote host credentials"));
+
+    expect(onAuthModeChange).toHaveBeenCalledWith("executor");
+    expect(screen.queryByRole("checkbox", { name: copyAuthFilesLabel })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: provideSecretLabel })).toBeNull();
+    expect(screen.queryByText("Not Configured")).toBeNull();
+    expect(
+      screen.getByText("Kandev reuses existing logins and authentication dotfiles."),
+    ).toBeTruthy();
+    expect(screen.getByText("Git Identity")).toBeTruthy();
+    const configSection = await screen.findByTestId(CODEX_AGENT_OPTIONS_TEST_ID);
+    expect(configSection).toBeTruthy();
+    expect(
+      screen
+        .getByText("Remote Credentials")
+        .closest(`[${DIRTY_ATTRIBUTE}]`)
+        ?.getAttribute(DIRTY_ATTRIBUTE),
+    ).toBe(TRUE_ATTRIBUTE);
+
+    fireEvent.click(screen.getByText("Kandev managed"));
+    expect(screen.getByRole("checkbox", { name: copyAuthFilesLabel })).toBeTruthy();
+    expect(
+      screen.queryByText("Kandev reuses existing logins and authentication dotfiles."),
+    ).toBeNull();
   });
 });
 
@@ -394,9 +521,9 @@ describe("AgentConfigOptions", () => {
     );
 
     expect(onChange).toHaveBeenCalledWith(["claude.settings"]);
-    expect(
-      screen.getByTestId("agent-config-options-codex-acp").getAttribute("data-settings-dirty"),
-    ).toBe(TRUE_ATTRIBUTE);
+    expect(screen.getByTestId(CODEX_AGENT_OPTIONS_TEST_ID).getAttribute(DIRTY_ATTRIBUTE)).toBe(
+      TRUE_ATTRIBUTE,
+    );
   });
 
   it("disables new unavailable bundles but keeps saved ones removable", () => {
@@ -438,5 +565,75 @@ describe("AgentConfigOptions", () => {
         onChange={onChange}
       />,
     );
+  });
+});
+
+describe("RemoteCredentialsCard Claude authentication", () => {
+  it("renders independent Claude API-key and OAuth secret choices", async () => {
+    vi.mocked(listRemoteCredentials).mockResolvedValueOnce({
+      auth_specs: [
+        {
+          id: "claude-acp",
+          display_name: "Claude",
+          methods: [
+            {
+              method_id: "agent:claude-acp:env:CLAUDE_CODE_OAUTH_TOKEN",
+              type: "env",
+              env_var: "CLAUDE_CODE_OAUTH_TOKEN",
+            },
+            {
+              method_id: "agent:claude-acp:env:ANTHROPIC_API_KEY",
+              type: "env",
+              env_var: "ANTHROPIC_API_KEY",
+            },
+          ],
+        },
+      ],
+    });
+    const onChange = vi.fn();
+    const onEnvVarChange = vi.fn();
+    const claudeSecrets: SecretListItem[] = [
+      { id: "secret-oauth", name: "OAuth token", has_value: true, created_at: "", updated_at: "" },
+      { id: "secret-api-key", name: "API key", has_value: true, created_at: "", updated_at: "" },
+    ];
+    renderRemoteCredentialsCard(onChange, vi.fn(), [], {
+      onAgentEnvVarChange: onEnvVarChange,
+      secrets: claudeSecrets,
+    });
+
+    fireEvent.click(await screen.findByText("Claude"));
+    const oauth = screen.getByRole("checkbox", {
+      name: "Provide secret for CLAUDE_CODE_OAUTH_TOKEN",
+    });
+    const apiKey = screen.getByRole("checkbox", {
+      name: "Provide secret for ANTHROPIC_API_KEY",
+    });
+
+    fireEvent.click(oauth);
+    fireEvent.click(apiKey);
+
+    const secretSelects = await screen.findAllByRole("combobox");
+    expect(secretSelects).toHaveLength(2);
+    fireEvent.click(secretSelects[0]);
+    fireEvent.click(await screen.findByRole("option", { name: "OAuth token" }));
+    fireEvent.click(secretSelects[1]);
+    fireEvent.click(await screen.findByRole("option", { name: "API key" }));
+
+    expect(onChange).toHaveBeenLastCalledWith([
+      "agent:claude-acp:env:CLAUDE_CODE_OAUTH_TOKEN",
+      "agent:claude-acp:env:ANTHROPIC_API_KEY",
+    ]);
+    expect(onEnvVarChange).toHaveBeenNthCalledWith(
+      1,
+      "agent:claude-acp:env:CLAUDE_CODE_OAUTH_TOKEN",
+      "secret-oauth",
+    );
+    expect(onEnvVarChange).toHaveBeenNthCalledWith(
+      2,
+      "agent:claude-acp:env:ANTHROPIC_API_KEY",
+      "secret-api-key",
+    );
+    expect(oauth.getAttribute(DATA_STATE_ATTRIBUTE)).toBe(CHECKED_STATE);
+    expect(apiKey.getAttribute(DATA_STATE_ATTRIBUTE)).toBe(CHECKED_STATE);
   });
 });

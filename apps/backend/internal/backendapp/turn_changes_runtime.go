@@ -3,9 +3,12 @@ package backendapp
 import (
 	"context"
 	"errors"
+	"time"
 
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
+	"github.com/kandev/kandev/internal/system/toolretention"
 	"github.com/kandev/kandev/internal/task/changes"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
 
 type runtimeTurnChangeCaptureHandler struct {
@@ -39,15 +42,7 @@ func (h *runtimeTurnChangeCaptureHandler) FinishTurnChanges(
 	terminal agentruntime.TurnChangeTerminal,
 	client agentruntime.TurnChangeCheckpointClient,
 ) error {
-	finishErr := h.coordinator.CaptureTerminalEndpoints(ctx, coordinatorTurnChangeTerminal(terminal), client)
-	if finishErr != nil {
-		// A terminal whose executor deadline expired can still be settled from
-		// the persisted claim and any accepted endpoint. Retry once so a bounded
-		// capture failure becomes a durable unavailable result before the
-		// lifecycle releases its generation fence.
-		finishErr = h.coordinator.CaptureTerminalEndpoints(ctx, coordinatorTurnChangeTerminal(terminal), client)
-	}
-	return finishErr
+	return h.coordinator.CaptureTerminalEndpoints(ctx, coordinatorTurnChangeTerminal(terminal), client)
 }
 
 func (h *runtimeTurnChangeCaptureHandler) ProcessTurnChanges(
@@ -55,13 +50,42 @@ func (h *runtimeTurnChangeCaptureHandler) ProcessTurnChanges(
 	terminal agentruntime.TurnChangeTerminal,
 	client agentruntime.TurnChangeCheckpointClient,
 ) error {
-	if err := h.coordinator.ProcessTerminal(ctx, coordinatorTurnChangeTerminal(terminal), client); err != nil {
+	coordinatorTerminal := coordinatorTurnChangeTerminal(terminal)
+	if err := h.coordinator.ProcessTerminalComparison(ctx, coordinatorTerminal, client); err != nil {
 		return err
 	}
-	if h.publisher != nil {
-		return h.publisher.PublishTurnChangeSummary(ctx, terminal.TaskID, terminal.SessionID, changes.ChangeSetIDForTurn(terminal.TurnID))
+	if err := h.publishTurnChangeSummary(ctx, terminal); err != nil {
+		return err
 	}
-	return nil
+	if err := h.coordinator.ProcessTerminalContent(ctx, coordinatorTerminal, client); err != nil {
+		return err
+	}
+	return h.publishTurnChangeSummary(ctx, terminal)
+}
+
+func (h *runtimeTurnChangeCaptureHandler) PublishTurnChangeSummary(
+	ctx context.Context,
+	terminal agentruntime.TurnChangeTerminal,
+) error {
+	return h.publishTurnChangeSummary(ctx, terminal)
+}
+
+func (h *runtimeTurnChangeCaptureHandler) publishTurnChangeSummary(ctx context.Context, terminal agentruntime.TurnChangeTerminal) error {
+	if h.publisher == nil {
+		return nil
+	}
+	err := h.publisher.PublishTurnChangeSummary(ctx, terminal.TaskID, terminal.SessionID, changes.ChangeSetIDForTurn(terminal.TurnID))
+	// Uncaptured or removed turns have no summary to publish.
+	if errors.Is(err, repoerrors.ErrTurnChangeSetNotFound) {
+		return nil
+	}
+	return err
+}
+
+func (h *runtimeTurnChangeCaptureHandler) AbandonTurnChanges(
+	ctx context.Context, terminal agentruntime.TurnChangeTerminal, _ agentruntime.TurnChangeCheckpointClient,
+) error {
+	return h.coordinator.AbandonTerminal(ctx, coordinatorTurnChangeTerminal(terminal))
 }
 
 func coordinatorTurnChangeTerminal(terminal agentruntime.TurnChangeTerminal) changes.Terminal {
@@ -94,3 +118,47 @@ func runtimeTurnChangeCheckouts(checkouts []agentruntime.TurnChangeCheckout) []c
 
 var _ agentruntime.TurnChangeCaptureHandler = (*runtimeTurnChangeCaptureHandler)(nil)
 var _ agentruntime.TurnChangeSummaryProcessor = (*runtimeTurnChangeCaptureHandler)(nil)
+var _ agentruntime.TurnChangeSummaryPublisher = (*runtimeTurnChangeCaptureHandler)(nil)
+
+// historyCompactorAdapter maps the task-owned history operations onto the
+// shared system-page compaction contract without importing each other's types.
+type historyCompactorAdapter struct {
+	service *changes.HistoryService
+}
+
+func (a historyCompactorAdapter) Analyze(ctx context.Context, cutoff time.Time) (toolretention.HistoryStats, error) {
+	if a.service == nil {
+		return toolretention.HistoryStats{}, nil
+	}
+	inventory, err := a.service.Analyze(ctx, cutoff)
+	if err != nil {
+		return toolretention.HistoryStats{}, err
+	}
+	return toolretention.HistoryStats{
+		Tasks: inventory.Tasks, Snapshots: inventory.Snapshots,
+		LegacySQLBytes: inventory.LegacySQLBytes, ArchiveBytes: inventory.ArchiveBytes,
+		Complete: inventory.Complete,
+	}, nil
+}
+
+func (a historyCompactorAdapter) HasWork(ctx context.Context, cutoff time.Time) (bool, error) {
+	if a.service == nil {
+		return false, nil
+	}
+	return a.service.HasWork(ctx, cutoff)
+}
+
+func (a historyCompactorAdapter) CompactOnce(ctx context.Context, cutoff time.Time, limit int) (toolretention.HistoryStats, error) {
+	if a.service == nil {
+		return toolretention.HistoryStats{}, nil
+	}
+	result, err := a.service.CompactOnce(ctx, cutoff, "", limit)
+	if err != nil {
+		return toolretention.HistoryStats{}, err
+	}
+	return toolretention.HistoryStats{
+		ExpiredChangeSets: result.ExpiredChangeSets, DeletedContents: result.DeletedContents,
+		FreedPayloadBytes: result.FreedPayloadBytes, DeletedArchiveRefs: result.DeletedArchiveRefs,
+		ReclaimedBytes: result.ReclaimedBytes, ArchiveFailures: result.ArchiveFailures, Remaining: result.RemainingCandidates,
+	}, nil
+}

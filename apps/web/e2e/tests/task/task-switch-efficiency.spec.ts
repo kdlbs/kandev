@@ -1,3 +1,4 @@
+import { verifyCachedTaskRefresh } from "../../helpers/cached-task-reopen";
 import { expect, test } from "../../fixtures/test-base";
 import {
   associateNavigationPR,
@@ -222,4 +223,17 @@ test.describe("progressive task navigation", () => {
       }
     }
   });
+});
+
+// @covers AC-UI-TASK-NAVIGATION-RESPONSIVENESS-001.19
+test("keeps cached transcript refresh visible on return", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  test.setTimeout(120_000);
+  const session = new SessionPage(testPage);
+  await verifyCachedTaskRefresh(testPage, apiClient, seedData, (title) =>
+    session.sidebarTaskItem(title).click(),
+  );
 });

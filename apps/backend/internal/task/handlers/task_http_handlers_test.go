@@ -26,6 +26,8 @@ import (
 	"github.com/kandev/kandev/internal/task/dto"
 	"github.com/kandev/kandev/internal/task/models"
 	taskrepository "github.com/kandev/kandev/internal/task/repository"
+	"github.com/kandev/kandev/internal/task/repository/completion"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	taskrepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 	"github.com/kandev/kandev/internal/task/service"
 	usermodels "github.com/kandev/kandev/internal/user/models"
@@ -160,16 +162,61 @@ type quickChatHandlerRepo struct {
 	createTaskCalls     int
 	settleExternalIDErr error
 	deleteTaskOnSettle  bool
+	defaultExecutorID   string
+	profilesByExecutor  map[string][]*models.ExecutorProfile
+	listProfilesErr     error
+	listProfilesCalls   []string
+	mergedMetadata      []map[string]interface{}
+	mergeMetadataErr    error
 }
 
 func (r *quickChatHandlerRepo) GetWorkspace(_ context.Context, id string) (*models.Workspace, error) {
 	defaultAgent := "profile-1"
 	defaultExecutor := models.ExecutorIDLocal
+	if r.defaultExecutorID != "" {
+		defaultExecutor = r.defaultExecutorID
+	}
 	return &models.Workspace{
 		ID:                    id,
 		DefaultAgentProfileID: &defaultAgent,
 		DefaultExecutorID:     &defaultExecutor,
 	}, nil
+}
+
+func (r *quickChatHandlerRepo) ListExecutorProfiles(_ context.Context, executorID string) ([]*models.ExecutorProfile, error) {
+	r.listProfilesCalls = append(r.listProfilesCalls, executorID)
+	if r.listProfilesErr != nil {
+		return nil, r.listProfilesErr
+	}
+	return r.profilesByExecutor[executorID], nil
+}
+
+func (r *quickChatHandlerRepo) GetExecutorProfile(_ context.Context, id string) (*models.ExecutorProfile, error) {
+	for _, profiles := range r.profilesByExecutor {
+		for _, profile := range profiles {
+			if profile != nil && profile.ID == id {
+				return profile, nil
+			}
+		}
+	}
+	return nil, repoerrors.ErrExecutorProfileNotFound
+}
+
+func (r *quickChatHandlerRepo) MergeTaskMetadata(_ context.Context, taskID string, metadata map[string]interface{}) error {
+	if r.mergeMetadataErr != nil {
+		return r.mergeMetadataErr
+	}
+	r.mergedMetadata = append(r.mergedMetadata, metadata)
+	if r.task == nil || r.task.ID != taskID {
+		return taskrepo.ErrTaskNotFound
+	}
+	if r.task.Metadata == nil {
+		r.task.Metadata = make(map[string]interface{})
+	}
+	for key, value := range metadata {
+		r.task.Metadata[key] = value
+	}
+	return nil
 }
 
 func (r *quickChatHandlerRepo) GetRepository(_ context.Context, id string) (*models.Repository, error) {
@@ -233,7 +280,24 @@ func (r *quickChatHandlerRepo) ListTaskRepositories(_ context.Context, _ string)
 func newQuickChatHandlerForTest(t *testing.T) (*TaskHandlers, *captureOrchestrator, *quickChatHandlerRepo) {
 	t.Helper()
 	log := newTestLogger(t)
-	repo := &quickChatHandlerRepo{}
+	repo := &quickChatHandlerRepo{mockRepository: mockRepository{
+		executors: map[string]*models.Executor{
+			models.ExecutorIDLocal: {
+				ID:       models.ExecutorIDLocal,
+				Name:     "Local",
+				Type:     models.ExecutorTypeLocal,
+				Status:   models.ExecutorStatusActive,
+				IsSystem: true,
+			},
+			models.ExecutorIDWorktree: {
+				ID:       models.ExecutorIDWorktree,
+				Name:     "Worktree",
+				Type:     models.ExecutorTypeWorktree,
+				Status:   models.ExecutorStatusActive,
+				IsSystem: true,
+			},
+		},
+	}}
 	svc := service.NewService(service.Repos{
 		Workspaces: repo, Tasks: repo, TaskRepos: repo,
 		Workflows: repo, Messages: repo, Turns: repo,
@@ -1443,7 +1507,7 @@ func TestHandleSelectedMoveError(t *testing.T) {
 		},
 		{
 			name:     "move conflict",
-			err:      errors.New("task task-1 cannot be moved: task has an active session (running)"),
+			err:      fmt.Errorf("task task-1 cannot be moved: %w (running)", service.ErrTaskMoveActiveSession),
 			want:     http.StatusConflict,
 			wantCode: moveConflictCodeActiveSession,
 		},
@@ -1511,6 +1575,26 @@ func (m *moveTaskConflictRepo) UpdateTask(ctx context.Context, task *models.Task
 }
 
 func (m *moveTaskConflictRepo) UpdateTaskWithExplicitPosition(ctx context.Context, task *models.Task) error {
+	return m.UpdateTask(ctx, task)
+}
+
+func (m *moveTaskConflictRepo) UpdateTaskIfWorkflowMatchesWithCompletionAdmission(
+	ctx context.Context,
+	task *models.Task,
+	expectedWorkflowID string,
+	_ *completion.Admission,
+) error {
+	if m.task.WorkflowID != expectedWorkflowID {
+		return repoerrors.ErrWorkflowResolutionConflict
+	}
+	return m.UpdateTask(ctx, task)
+}
+
+func (m *moveTaskConflictRepo) UpdateTaskPreservingDeferredLaunchWithCompletionAdmission(
+	ctx context.Context,
+	task *models.Task,
+	_ *completion.Admission,
+) error {
 	return m.UpdateTask(ctx, task)
 }
 

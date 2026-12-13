@@ -2,11 +2,12 @@
 status: current
 system: agents
 created: 2026-09-29
-updated: 2026-10-16
+updated: 2026-12-10
 requirements:
   - REQ-AGENTS-PROFILE-DISCOVERY-001
   - REQ-AGENTS-PROFILE-DISCOVERY-002
   - REQ-AGENTS-PROFILE-DISCOVERY-003
+  - REQ-AGENTS-PROFILE-DISCOVERY-004
 ---
 
 # Profile capability discovery system design
@@ -26,11 +27,12 @@ These versions describe the reproduction, not a production rule or compatibility
 
 ## Requirement mapping
 
-| Requirement | Design sections |
-| --- | --- |
-| REQ-AGENTS-PROFILE-DISCOVERY-001 | API and authority; Launch context; Probe execution |
+| Requirement                      | Design sections                                       |
+| -------------------------------- | ----------------------------------------------------- |
+| REQ-AGENTS-PROFILE-DISCOVERY-001 | API and authority; Launch context; Probe execution    |
 | REQ-AGENTS-PROFILE-DISCOVERY-002 | Cache identity and refresh; Failure and observability |
-| REQ-AGENTS-PROFILE-DISCOVERY-003 | Editor state; Responsive behavior |
+| REQ-AGENTS-PROFILE-DISCOVERY-003 | Editor state; Responsive behavior                     |
+| REQ-AGENTS-PROFILE-DISCOVERY-004 | Cache identity and refresh; Editor state; Responsive behavior |
 
 ## API and authority
 
@@ -58,6 +60,37 @@ No changes to public MCP tool schemas are required. Context-free consumers retai
 
 The response retains existing capability or model-option DTO fields and adds an opaque `context_revision` for profile requests.
 It identifies the resolved launch context, not a database revision, and contains no raw environment or CLI values.
+
+### Identity before the first profile save
+
+The registry owns an agent's executable and inference identity.
+An `agents` row owns persisted profile membership.
+An enabled registered agent can therefore accept a new draft before its parent row exists.
+Installation, authentication, and protocol failures retain their existing probe statuses.
+
+The shared settings resolver distinguishes a new draft from a saved profile before persistence lookup:
+
+- New draft: validate the registry entry and inference support without a parent-row lookup.
+  Require the complete launch snapshot and the existing execution authority.
+- Saved profile or saved-profile draft: require the persisted parent and validate the profile against its database ID.
+  Retain the concrete, global profile restrictions and reject unavailable or mismatched records before execution.
+- Both paths retain secret-scope validation, launch validation, managed runtime resolution, and existing disabled-agent checks.
+  A saved-profile lookup failure never becomes a new draft.
+
+Use the canonical registry ID in the new-draft scope: `<authorization-scope>:draft:<registry-id>`.
+Use that scope whether or not a parent row already exists.
+Saved profiles retain `<authorization-scope>:<profile-id>`.
+The existing HMAC identity also includes the agent and complete effective launch context.
+Parent creation must not change an otherwise identical draft scope or merge it with a saved profile's scope.
+
+Apply this distinction to both `FetchProfileDynamicModels` and `ResolveAgentModelConfig` through their shared resolver.
+The probe does not create an agent row, profile, task, or Kandev session.
+Explicit Save remains responsible for persistence.
+Availability listing and startup synchronization retain their existing responsibilities.
+
+This corrects an implementation gap under AC-AGENTS-PROFILE-DISCOVERY-001.2.
+It preserves the existing authority and persistence boundaries without a new ADR.
+The [first-draft repair package](../../../plans/first-draft-profile-discovery/plan.md) records the reproduction and regression coverage.
 
 ## Launch context
 
@@ -104,7 +137,9 @@ Cleanup terminates the owned process tree on success, timeout, cancellation, and
 
 The proposed [missing bundled Codex dependency extension](managed-npm-runtime-recovery.md#missing-bundled-codex-dependency)
 qualifies the no-install rule only for an independently verified incomplete
-managed runtime. Its retry must preserve this document's launch context,
+managed runtime. The proposed [incomplete-cache extension](managed-npm-cache-recovery.md)
+requires verified npm ENOENT for a missing execution-root manifest and matching installed package metadata. A missing executable link alone does not qualify. Both use the
+same private-preparation owner. Their retry must preserve this document's launch context,
 single-flight and late-result guards, and profile-only publication. Both
 baseline discovery and dependent model-option resolution use that same bounded
 recovery helper. It does not run a general runtime update or select another
@@ -141,6 +176,18 @@ The frontend keys profile state by profile identity, its complete launch-setting
 Keep literal settings out of module-global cache keys and diagnostics. Use component-local draft generations and opaque server revisions.
 A cache lookup for a profile must never fall back to `AvailableAgent.model_config` as authoritative profile data.
 Agent-wide results can identify the agent, while the saved model label remains visible during profile discovery.
+
+### Baseline resolution seeding and cache reuse
+
+When `ProbeProfileCapabilities` succeeds (`StatusOK`) with a non-empty `CurrentModelID`, `setProfileCapabilityIfCurrent` also seeds `profileCache.setResolution` under the same `modelGenerationMu` and `profileFlightMu` currency check.
+Seed the resolution entry for `(revision, CurrentModelID, mode="")` and, when `CurrentModeID` is non-empty, also for `(revision, CurrentModelID, mode=CurrentModeID)`, using request keys with empty `ConfigOptions` and the baseline snapshot's resolved options.
+This keeps `DynamicModelsResponse` unchanged while turning the subsequent initial `POST /resolve` for an unchanged default model and mode into an immediate cache hit without spawning a second ACP probe process.
+
+For `AC-AGENTS-PROFILE-DISCOVERY-004.1` and `AC-AGENTS-PROFILE-DISCOVERY-004.2`, `useProfileModelOptions` resolves options by `(launchKey, context_revision, selectedModel, profile.mode)` and omits `profile.config_options` from `buildOptionsRequestKey` and `optionRequest`.
+Selecting a resolved option value or reconciling invalid saved values after a model switch therefore preserves the resolved snapshot and does not start another probe.
+`useProfileModelOptions` keeps a component-local `Map<string, ModelOptionsState>` (scoped to the hook instance, never module-global, and cleared when `profileIdentity`, `launchKey`, or `context_revision` changes) so returning to a previously resolved `(model, mode)` reuses its snapshot immediately with no loading flash.
+Explicit `refreshModelConfig` bypasses the component-local entry for the current key and requests a fresh snapshot.
+`useCandidateModelOptions` omits `refresh: true` when calling `resolveAgentModelConfig` so candidate previews hit `profileCache` and do not advance `profileContextGenerations[baseRevision]` or cause `contextRevisionMismatch` on the active profile.
 
 ## Editor state
 
@@ -196,6 +243,17 @@ and containment. Full profile configuration and model-option behavior remain
 available. The sizing correction is delivered by
 [Task 04](../../../plans/first-run-agent-setup/task-04-profile-refresh.md).
 
+### Inline selector loading feedback
+
+For `AC-AGENTS-PROFILE-DISCOVERY-004.4` and `AC-AGENTS-PROFILE-DISCOVERY-004.5`, move model-option resolution progress onto `ModelConfigSelectorTrigger` so normal loading creates zero vertical layout shift across profile settings, workflow session configuration, and onboarding:
+
+- Pass `isLoading={configOptionsLoading}` to `ModelConfigSelectorTrigger`.
+- While loading, set `aria-busy="true"` and `data-loading="true"` on the trigger button and apply a restrained primary-accent border and surface tint (`border-primary/50 bg-muted/25 transition-colors duration-150`) that stays distinct from the green `data-settings-dirty` container border and red destructive states.
+- On `variant="field"`, keep the truncated model label on the left and render a trailing inline status indicator (`data-testid="model-config-resolution-loading"`, `role="status"`) containing `<Spinner className="size-3.5 shrink-0 text-primary" />`, localized short text (`agents:loadingModelOptionsShort`, visible from `sm:` upward via `hidden sm:inline`), and a screen-reader label (`agents:resolvingModelOptions` via `sr-only sm:hidden`) before the chevron.
+- On `variant="compact"`, replace `IconChevronDown` with `<Spinner className="size-3.5 shrink-0" />` so compact toolbar width remains stable.
+- `ModelConfigResolutionStatus` returns `null` while loading or probing and remains below the selector exclusively for actionable error and recovery states (`failed`, `auth_required`, `policy_unverified` with Retry).
+- Preserve `settingsControlClassName` height (`28px` desktop fine pointer, at least `44px` phone/coarse pointer), single scroll ownership, zero horizontal document overflow, and `motion-reduce:animate-none` legibility. Inside the open picker (`ModelConfigSelectorContent`), retain the existing selected-row spinner and `model-config-options-loading` row while an uncached model resolves.
+
 ## Failure and observability
 
 Validation failures identify fields without echoing values.
@@ -226,6 +284,8 @@ A host-only path such as `CODEX_PATH` can still be invalid on a remote executor.
 - [Implementation plan](../../../plans/profile-capability-discovery/plan.md)
 - [Compact profile refresh delivery](../../../plans/first-run-agent-setup/plan.md)
 - [Generic launch wrapper implementation plan](../../../plans/generic-launch-wrappers/plan.md)
+- [First-draft profile discovery repair](../../../plans/first-draft-profile-discovery/plan.md)
+- [Profile model options caching and inline loading UX](../../../plans/profile-model-options-cache-and-ux/plan.md)
 
 A global `CODEX_PATH` workaround cannot describe two differently configured profiles.
 Overwriting the agent-wide cache would leak one profile's catalog into another profile.

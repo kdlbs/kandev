@@ -3,7 +3,10 @@ import { execFileSync, execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { backendFixture, reportUnexpectedBackendFailure, type BackendContext } from "./backend";
-import { restoreSeedRepositoryOrigin } from "./seed-repository-origin";
+import {
+  clearSeedRepositoryRemoteDefault,
+  restoreSeedRepositoryOrigin,
+} from "./seed-repository-origin";
 export { restoreSeedRepositoryOrigin } from "./seed-repository-origin";
 import { ApiClient } from "../helpers/api-client";
 import { dwell } from "../helpers/causal-waits";
@@ -11,6 +14,8 @@ import { PrAssetCapture } from "../helpers/pr-asset-capture";
 import { makeGitEnv } from "../helpers/git-helper";
 import { restoreSidebarLayout } from "../helpers/sidebar-layout";
 import type { WorkflowStep } from "../../lib/types/http";
+
+export { resetSeedRepositoryCheckout } from "../helpers/seed-repository-checkout";
 
 const DEFAULT_SIDEBAR_VIEW = {
   id: "view-all-tasks",
@@ -447,13 +452,18 @@ export const test = backendFixture.extend<
         // selection, and a stale selection can hide default-priority tasks in
         // unrelated tests that run later in the same worker.
         kanban_priority_filter_tokens: [],
+        // Restore column visibility so completed tasks remain visible in later tests.
         kanban_hidden_step_ids: {},
+        workflow_ids_with_auto_hide_empty_steps: [],
         tasks_list_sort: "updated_desc",
         tasks_list_group: "state",
       });
     });
     const context = await browser.newContext({
-      ...(testInfo.project.name === "mobile-chrome" ? devices["Pixel 5"] : {}),
+      ...(testInfo.project.name === "mobile-chrome" ||
+      testInfo.project.name === "mobile-first-profile-capability"
+        ? devices["Pixel 5"]
+        : {}),
       baseURL: backend.frontendUrl,
     });
     const page = await context.newPage();
@@ -534,9 +544,6 @@ export const test = backendFixture.extend<
         .rawRequest("DELETE", `/api/v1/gitlab/config?${scoped}`)
         .catch(() => undefined);
       await apiClient.deleteAllSentryInstances(seedData.workspaceId).catch(() => undefined);
-      await apiClient
-        .rawRequest("DELETE", `/api/v1/azure-devops/config?${scoped}`)
-        .catch(() => undefined);
       await apiClient.rawRequest("DELETE", `/api/v1/jira/config`).catch(() => undefined);
       await apiClient.rawRequest("DELETE", `/api/v1/linear/config`).catch(() => undefined);
       await Promise.all([
@@ -554,7 +561,6 @@ export const test = backendFixture.extend<
         apiClient.mockJiraReset().catch(() => undefined),
         apiClient.mockLinearReset().catch(() => undefined),
         apiClient.mockSentryReset().catch(() => undefined),
-        apiClient.mockAzureDevOpsReset().catch(() => undefined),
         apiClient.mockGitLabReset(seedData.workspaceId).catch(() => undefined),
         apiClient.clearGitLabRepositoryRemote(seedData.repositoryId).catch(() => undefined),
       ]);
@@ -573,27 +579,6 @@ export const test = backendFixture.extend<
     { auto: true },
   ],
 });
-
-/** Restores the shared seed checkout to the immutable fixture baseline. */
-export function resetSeedRepositoryCheckout(seedData: SeedData, tmpDir: string) {
-  const env = makeGitEnv(tmpDir);
-  execFileSync("git", ["-C", seedData.repositoryPath, "checkout", "-f", "main"], {
-    env,
-    stdio: "ignore",
-  });
-  execFileSync(
-    "git",
-    ["-C", seedData.repositoryPath, "reset", "--hard", seedData.repositoryBaselineOID],
-    {
-      env,
-      stdio: "ignore",
-    },
-  );
-  execFileSync("git", ["-C", seedData.repositoryPath, "clean", "-fd"], {
-    env,
-    stdio: "ignore",
-  });
-}
 
 /** Points the seed repository at a non-empty remote whose HEAD cannot resolve. */
 export function pointSeedRepositoryAtUnresolvedOrigin(seedData: SeedData, tmpDir: string) {
@@ -625,6 +610,7 @@ export function pointSeedRepositoryAtUnresolvedOrigin(seedData: SeedData, tmpDir
       { env: makeGitEnv(tmpDir), stdio: "ignore" },
     );
   }
+  clearSeedRepositoryRemoteDefault(seedData, makeGitEnv(tmpDir));
 }
 
 /** Points the seed repository at a valid cached checkout with an unreachable origin. */
@@ -656,6 +642,7 @@ export function pointSeedRepositoryAtFailingOrigin(seedData: SeedData, tmpDir: s
 // also calls saveUserSettings, so tests that do use testPage are unaffected.
 test.beforeEach(async ({ apiClient, backend, seedData }) => {
   await runWithBackendRecovery(backend, async () => {
+    const { settings } = await apiClient.getUserSettings();
     await apiClient.updateWorkspace(seedData.workspaceId, { default_agent_profile_id: "" });
     await apiClient.saveUserSettings({
       workspace_id: seedData.workspaceId,
@@ -671,6 +658,14 @@ test.beforeEach(async ({ apiClient, backend, seedData }) => {
         views: [DEFAULT_SIDEBAR_VIEW],
         active_view_id: DEFAULT_SIDEBAR_VIEW.id,
         draft: null,
+      },
+      // Sidebar customization persists across tests in this worker, including
+      // a zero-height navigation area that clips the next test's New Task action.
+      sidebar_layout_state: {
+        workspace_id: seedData.workspaceId,
+        expected_revision:
+          settings.sidebar_layouts_by_workspace?.[seedData.workspaceId]?.revision ?? 0,
+        layout: null,
       },
       thread_views: [DEFAULT_THREAD_VIEW],
       thread_active_view_id: DEFAULT_THREAD_VIEW.id,
@@ -695,7 +690,9 @@ test.beforeEach(async ({ apiClient, backend, seedData }) => {
       // selection, and a stale selection can hide default-priority tasks in
       // unrelated tests that run later in the same worker.
       kanban_priority_filter_tokens: [],
+      // Restore column visibility so completed tasks remain visible in later tests.
       kanban_hidden_step_ids: {},
+      workflow_ids_with_auto_hide_empty_steps: [],
       task_create_last_used: {
         repository_id: seedData.repositoryId,
         branch: "main",
@@ -709,7 +706,7 @@ test.beforeEach(async ({ apiClient, backend, seedData }) => {
 
 export { expect } from "@playwright/test";
 
-async function setupPage(page: Page, backend: BackendContext): Promise<void> {
+export async function setupPage(page: Page, backend: BackendContext): Promise<void> {
   await page.addInitScript(
     ({ backendPort }: { backendPort: string }) => {
       localStorage.setItem("kandev.onboarding.completed", "true");

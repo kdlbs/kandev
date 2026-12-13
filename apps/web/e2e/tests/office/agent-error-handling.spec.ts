@@ -17,10 +17,11 @@ import { AppSidebarPage } from "../../pages/app-sidebar-page";
  */
 
 test.describe("Office agent error handling", () => {
-  test("a single terminal failure surfaces in the inbox", async ({
+  test("a terminal failure appears in the inbox and opens from the sidebar", async ({
     testPage,
     apiClient,
     officeSeed,
+    prCapture,
   }) => {
     const task = await apiClient.createTask(officeSeed.workspaceId, "single-failure", {
       workflow_id: officeSeed.workflowId,
@@ -29,7 +30,7 @@ test.describe("Office agent error handling", () => {
       assignee_agent_profile_id: officeSeed.agentId,
     });
 
-    await apiClient.seedAgentFailure({
+    const { run_id: runId } = await apiClient.seedAgentFailure({
       taskId: task.id,
       agentProfileId: officeSeed.agentId,
       errorMessage: "model not supported",
@@ -43,6 +44,68 @@ test.describe("Office agent error handling", () => {
     });
     // Mark fixed button is present.
     await expect(testPage.getByTestId("inbox-mark-fixed-agent_run_failed").first()).toBeVisible();
+
+    await new AppSidebarPage(testPage).expandSection("Agents");
+    const runPath = `/office/agents/${officeSeed.agentId}/runs/${runId}`;
+    const runDetail = testPage.waitForResponse(`**/api/v1${runPath}`);
+    await testPage.getByRole("link", { name: "CEO 1 error", exact: true }).click();
+    await runDetail;
+    await expect(testPage).toHaveURL(new URL(runPath, testPage.url()).href);
+    await expect(testPage.getByTestId("run-error-message")).toHaveText("model not supported");
+
+    await testPage.reload();
+    await expect(testPage).toHaveURL(new URL(runPath, testPage.url()).href);
+    await expect(testPage.getByTestId("run-error-message")).toHaveText("model not supported");
+    await prCapture.screenshot("office-sidebar-failed-run");
+  });
+
+  test("the sidebar lets you choose between two failed runs", async ({
+    testPage,
+    apiClient,
+    officeSeed,
+    officeApi,
+    prCapture,
+  }) => {
+    const agent = (await officeApi.createAgent(officeSeed.workspaceId, {
+      name: "Run Picker",
+      role: "worker",
+    })) as { id: string };
+    const messages = ["model not supported", "executor unavailable"];
+    const runPaths = [];
+    for (const errorMessage of messages) {
+      const task = await apiClient.createTask(officeSeed.workspaceId, errorMessage, {
+        workflow_id: officeSeed.workflowId,
+      });
+      await apiClient.rawRequest("PATCH", `/api/v1/office/tasks/${task.id}`, {
+        assignee_agent_profile_id: agent.id,
+      });
+      const { run_id: runId } = await apiClient.seedAgentFailure({
+        taskId: task.id,
+        agentProfileId: agent.id,
+        errorMessage,
+      });
+      runPaths.push(`/office/agents/${agent.id}/runs/${runId}`);
+    }
+
+    await testPage.goto("/office/inbox");
+    await new AppSidebarPage(testPage).expandSection("Agents");
+    await testPage.getByRole("button", { name: "Run Picker 2 errors", exact: true }).click();
+    const menu = testPage.getByRole("menu");
+    const olderRun = menu.getByRole("menuitem", { name: /model not supported/ });
+    const newerRun = menu.getByRole("menuitem", { name: /executor unavailable/ });
+    await expect(menu.getByRole("menuitem")).toHaveCount(2);
+    await expect(olderRun).toHaveAttribute("href", runPaths[0]);
+    await expect(newerRun).toHaveAttribute("href", runPaths[1]);
+    await prCapture.screenshot("office-sidebar-failed-run-picker");
+
+    const runDetail = testPage.waitForResponse(`**/api/v1${runPaths[0]}`);
+    await olderRun.click();
+    await runDetail;
+    await expect(testPage).toHaveURL(new URL(runPaths[0], testPage.url()).href);
+    await expect(testPage.getByTestId("run-error-message")).toHaveText(messages[0]);
+    await expect(
+      testPage.getByRole("button", { name: "Run Picker 2 errors", exact: true }),
+    ).toBeVisible();
   });
 
   test("3 consecutive failures auto-pause and consolidate the inbox", async ({

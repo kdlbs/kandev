@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/github"
+	"github.com/kandev/kandev/internal/mcp/plugintools"
 )
 
 // TriggerType identifies the kind of trigger.
@@ -160,6 +161,9 @@ type ContinuationPolicy string
 const (
 	ContinuationPolicyNewTask     ContinuationPolicy = "new_task"
 	ContinuationPolicyReuseThread ContinuationPolicy = "reuse_thread"
+	// ContinuationPolicyReusePerPR keeps one task per pull request: github_pr
+	// firings for the same PR continue that PR's task.
+	ContinuationPolicyReusePerPR ContinuationPolicy = "reuse_per_pr"
 )
 
 // TaskMode controls the destination selected by an automation firing.
@@ -186,6 +190,84 @@ const (
 type AutomationRepository struct {
 	RepositoryID string `json:"repository_id" db:"repository_id"`
 	BaseBranch   string `json:"base_branch" db:"base_branch"`
+}
+
+type CredentialChoiceKind string
+
+const (
+	CredentialChoicePersonal  CredentialChoiceKind = "personal"
+	CredentialChoiceWorkspace CredentialChoiceKind = "workspace"
+)
+
+type CredentialChoiceState string
+
+const (
+	CredentialChoiceSelected CredentialChoiceState = "selected"
+	CredentialChoiceApproval CredentialChoiceState = "approval_needed"
+	CredentialChoiceGranted  CredentialChoiceState = "granted"
+	CredentialChoiceRevoked  CredentialChoiceState = "revoked"
+	CredentialChoiceStale    CredentialChoiceState = "stale"
+	// CredentialChoiceSharedAvailable reports a workspace-owned Shared secret
+	// that the automation creator can already use under its current policy.
+	CredentialChoiceSharedAvailable CredentialChoiceState = "shared_available"
+)
+
+// AutomationCredentialChoice is the private persisted authority for one
+// automation field. Secret references and authority identities never leave
+// the automation service's public projections.
+type AutomationCredentialChoice struct {
+	AutomationID           string                `json:"-" db:"automation_id"`
+	Kind                   CredentialChoiceKind  `json:"kind" db:"kind"`
+	ProfileID              string                `json:"profile_id,omitempty" db:"profile_id"`
+	RepositoryID           string                `json:"repository_id,omitempty" db:"repository_id"`
+	Key                    string                `json:"key" db:"env_key"`
+	SecretID               string                `json:"-" db:"secret_id"`
+	SourceSecretID         string                `json:"-" db:"source_secret_id"`
+	SourceUpdatedAt        time.Time             `json:"-" db:"source_updated_at"`
+	WorkspaceOwnerRevision *int64                `json:"-" db:"workspace_owner_revision"`
+	CreatorUserID          string                `json:"-" db:"creator_user_id"`
+	GrantorUserID          string                `json:"-" db:"grantor_user_id"`
+	State                  CredentialChoiceState `json:"state" db:"state"`
+	Revision               int64                 `json:"-" db:"revision"`
+	SecretName             string                `json:"secret_name,omitempty" db:"secret_name"`
+	CreatedAt              time.Time             `json:"-" db:"created_at"`
+	UpdatedAt              time.Time             `json:"-" db:"updated_at"`
+}
+
+type PersonalCredentialBindingInput struct {
+	ProfileID string `json:"profile_id"`
+	Key       string `json:"key"`
+	SecretID  string `json:"secret_id"`
+}
+
+type WorkspaceCredentialGrantRequest struct {
+	RepositoryID                   string    `json:"repository_id"`
+	Key                            string    `json:"key"`
+	ExpectedAutomationRevision     uint64    `json:"expected_automation_revision"`
+	ExpectedCredentialRevision     int64     `json:"expected_credential_revision"`
+	ExpectedBindingUpdatedAt       time.Time `json:"expected_binding_updated_at"`
+	ExpectedWorkspaceOwnerRevision int64     `json:"expected_workspace_owner_revision"`
+}
+
+// CredentialChoiceProjection is safe to share with workspace readers.
+type CredentialChoiceProjection struct {
+	Kind                   CredentialChoiceKind  `json:"kind" db:"kind"`
+	ProfileID              string                `json:"profile_id,omitempty" db:"profile_id"`
+	RepositoryID           string                `json:"repository_id,omitempty" db:"repository_id"`
+	Key                    string                `json:"key" db:"env_key"`
+	State                  CredentialChoiceState `json:"state" db:"state"`
+	SecretName             string                `json:"secret_name,omitempty" db:"secret_name"`
+	SecretID               string                `json:"secret_id,omitempty" db:"secret_id"`
+	SourceSecretID         string                `json:"-" db:"source_secret_id"`
+	CreatorUserID          string                `json:"-" db:"creator_user_id"`
+	GrantorUserID          string                `json:"-" db:"grantor_user_id"`
+	SourceUpdatedAt        time.Time             `json:"-" db:"source_updated_at"`
+	Revision               int64                 `json:"revision,omitempty" db:"revision"`
+	CanGrant               bool                  `json:"can_grant,omitempty" db:"-"`
+	CanRevoke              bool                  `json:"can_revoke,omitempty" db:"-"`
+	CreatorName            string                `json:"creator_name,omitempty" db:"-"`
+	BindingUpdatedAt       time.Time             `json:"binding_updated_at,omitempty" db:"-"`
+	WorkspaceOwnerRevision int64                 `json:"workspace_owner_revision,omitempty" db:"-"`
 }
 
 // ThreadAction describes how a dispatched run reached its task/session.
@@ -228,7 +310,18 @@ type Automation struct {
 	ContinuationPolicy               ContinuationPolicy              `json:"continuation_policy" db:"continuation_policy"`
 	RetryPolicy                      RetryPolicy                     `json:"retry_policy" db:"-"`
 	RetryPolicyJSON                  string                          `json:"-" db:"retry_policy"`
-	AutomationRevision               int64                           `json:"-" db:"automation_revision"`
+	// PluginTools is the exact plugin tool approval saved by the native
+	// automation editor. It is omitted from portable exports and never copied
+	// to tasks, runs, or retry snapshots.
+	PluginTools                []plugintools.Selection      `json:"plugin_tools" db:"-"`
+	CredentialChoices          []CredentialChoiceProjection `json:"credential_choices,omitempty" db:"-"`
+	CanManageCredentialChoices bool                         `json:"can_manage_credential_choices" db:"-"`
+	CanTriggerNow              bool                         `json:"can_trigger_now" db:"-"`
+	MCPSelection               *MCPSelection                `json:"mcp_selection" db:"-"`
+	MCPSelectionJSON           string                       `json:"-" db:"mcp_selection"`
+	MCPSelectionRevision       int64                        `json:"mcp_selection_revision" db:"mcp_selection_revision"`
+	PluginToolsJSON            string                       `json:"-" db:"plugin_tools"`
+	AutomationRevision         int64                        `json:"-" db:"automation_revision"`
 	// ContinuationTaskID is runtime state. It is intentionally omitted from
 	// the public automation JSON because the saved task is not portable
 	// configuration and may be deleted or replaced by the server.
@@ -237,6 +330,9 @@ type Automation struct {
 	LastTriggeredAt    *time.Time `json:"last_triggered_at,omitempty" db:"last_triggered_at"`
 	CreatedAt          time.Time  `json:"created_at" db:"created_at"`
 	UpdatedAt          time.Time  `json:"updated_at" db:"updated_at"`
+
+	// PRContinuationSettings holds the reuse_per_pr options.
+	PRContinuationSettings
 
 	// LegacyBoardCard reports that this automation was created while the
 	// withdrawn execution_mode still decided where a firing landed, and that
@@ -279,6 +375,8 @@ type AutomationTrigger struct {
 type AutomationRun struct {
 	ID                               string                `json:"id" db:"id"`
 	AutomationID                     string                `json:"automation_id" db:"automation_id"`
+	ProtectedCreatorUserID           string                `json:"-" db:"protected_creator_user_id"`
+	CanStop                          bool                  `json:"can_stop" db:"-"`
 	TriggerID                        string                `json:"trigger_id" db:"trigger_id"`
 	TriggerType                      TriggerType           `json:"trigger_type" db:"trigger_type"`
 	TaskID                           string                `json:"task_id,omitempty" db:"task_id"`
@@ -333,6 +431,7 @@ type AutomationRun struct {
 	RetryResolvedTitle        string     `json:"-" db:"retry_resolved_title"`
 	RetryResolvedTriggerAt    *time.Time `json:"-" db:"retry_resolved_trigger_timestamp"`
 	RetryContinuationSnapshot string     `json:"-" db:"retry_continuation_snapshot"`
+	CredentialChoicesSnapshot string     `json:"-" db:"credential_choices_snapshot"`
 	AutomationRevision        int64      `json:"-" db:"automation_revision"`
 	TriggerRevision           int64      `json:"-" db:"trigger_revision"`
 }
@@ -467,12 +566,21 @@ type ScheduledTriggerConfig struct {
 
 // GitHubPRTriggerConfig filters PR events.
 type GitHubPRTriggerConfig struct {
-	Events       []string            `json:"events"`             // opened, commented, merged, review_requested, closed
-	Repos        []github.RepoFilter `json:"repos"`              // empty = all repos
+	Events       []string            `json:"events"`             // opened, new_commits, review_requested
+	Repos        []github.RepoFilter `json:"repos"`              // explicit repositories to poll
 	Branches     []string            `json:"branches,omitempty"` // base branch filter
 	Authors      []string            `json:"authors,omitempty"`  // PR author filter
-	Labels       []string            `json:"labels,omitempty"`   // label filter
+	Labels       []string            `json:"labels,omitempty"`   // any-of label filter
 	ExcludeDraft bool                `json:"exclude_draft,omitempty"`
+	// QuietPeriodMinutes delays new_commits until a new head stays unchanged
+	// for this many minutes. 0 fires on the first poll that sees the head.
+	QuietPeriodMinutes int `json:"quiet_period_minutes,omitempty"`
+	// Reviewers filters review_requested by user login or org/team-slug,
+	// compared without case. Empty matches any requested reviewer.
+	Reviewers []string `json:"reviewers,omitempty"`
+	// IncludeExistingPRs lets opened fire for pull requests created before
+	// the trigger. Without it, opened fires only for newer pull requests.
+	IncludeExistingPRs bool `json:"include_existing_prs,omitempty"`
 }
 
 // GitHubPushTriggerConfig filters push-to-branch events.
@@ -607,26 +715,32 @@ type TaskOriginLookup interface {
 
 // CreateAutomationRequest is the payload for creating an automation.
 type CreateAutomationRequest struct {
-	ID                 string                          `json:"id,omitempty"`
-	WorkspaceID        string                          `json:"workspace_id"`
-	Name               string                          `json:"name"`
-	Description        string                          `json:"description"`
-	WorkflowID         string                          `json:"workflow_id"`
-	WorkflowStepID     string                          `json:"workflow_step_id"`
-	AgentProfileID     string                          `json:"agent_profile_id"`
-	ExecutorProfileID  string                          `json:"executor_profile_id"`
-	Repositories       []AutomationRepository          `json:"repositories,omitempty"`
-	RepositoryIDs      []string                        `json:"repository_ids"`
-	Prompt             string                          `json:"prompt"`
-	TaskTitleTemplate  string                          `json:"task_title_template"`
-	MaxConcurrentRuns  int                             `json:"max_concurrent_runs"`
-	ContinuationPolicy ContinuationPolicy              `json:"continuation_policy,omitempty"`
-	TaskMode           TaskMode                        `json:"task_mode,omitempty"`
-	ManagedDestination *ManagedConversationDestination `json:"managed_destination,omitempty"`
-	RepositoryMode     RepositoryMode                  `json:"repository_mode,omitempty"`
-	RetryPolicy        RetryPolicy                     `json:"retry_policy"`
-	Triggers           []CreateTriggerSpec             `json:"triggers"`
-	Enabled            *bool                           `json:"enabled,omitempty"`
+	MCPSelection               *MCPSelection                    `json:"mcp_selection,omitempty"`
+	PersonalCredentialBindings []PersonalCredentialBindingInput `json:"personal_credential_bindings,omitempty"`
+	ID                         string                           `json:"id,omitempty"`
+	WorkspaceID                string                           `json:"workspace_id"`
+	Name                       string                           `json:"name"`
+	Description                string                           `json:"description"`
+	WorkflowID                 string                           `json:"workflow_id"`
+	WorkflowStepID             string                           `json:"workflow_step_id"`
+	AgentProfileID             string                           `json:"agent_profile_id"`
+	ExecutorProfileID          string                           `json:"executor_profile_id"`
+	Repositories               []AutomationRepository           `json:"repositories,omitempty"`
+	RepositoryIDs              []string                         `json:"repository_ids"`
+	Prompt                     string                           `json:"prompt"`
+	TaskTitleTemplate          string                           `json:"task_title_template"`
+	MaxConcurrentRuns          int                              `json:"max_concurrent_runs"`
+	ContinuationPolicy         ContinuationPolicy               `json:"continuation_policy,omitempty"`
+	TaskMode                   TaskMode                         `json:"task_mode,omitempty"`
+	ManagedDestination         *ManagedConversationDestination  `json:"managed_destination,omitempty"`
+	RepositoryMode             RepositoryMode                   `json:"repository_mode,omitempty"`
+	RetryPolicy                RetryPolicy                      `json:"retry_policy"`
+	PluginTools                []plugintools.Selection          `json:"plugin_tools,omitempty"`
+	Triggers                   []CreateTriggerSpec              `json:"triggers"`
+	Enabled                    *bool                            `json:"enabled,omitempty"`
+
+	// PRContinuationSettings holds the reuse_per_pr options.
+	PRContinuationSettings
 }
 
 // CreateTriggerSpec defines a trigger to add during automation creation.
@@ -638,12 +752,18 @@ type CreateTriggerSpec struct {
 
 // UpdateAutomationRequest is the payload for updating an automation.
 type UpdateAutomationRequest struct {
-	Name              *string `json:"name,omitempty"`
-	Description       *string `json:"description,omitempty"`
-	WorkflowID        *string `json:"workflow_id,omitempty"`
-	WorkflowStepID    *string `json:"workflow_step_id,omitempty"`
-	AgentProfileID    *string `json:"agent_profile_id,omitempty"`
-	ExecutorProfileID *string `json:"executor_profile_id,omitempty"`
+	validatedTaskMode                    *TaskMode
+	validatedPersonalBindings            []AutomationCredentialChoice
+	invalidateWorkspaceCredentialChoices bool
+
+	MCPSelection                 *MCPSelection `json:"mcp_selection,omitempty"`
+	ExpectedMCPSelectionRevision *int64        `json:"expected_mcp_selection_revision,omitempty"`
+	Name                         *string       `json:"name,omitempty"`
+	Description                  *string       `json:"description,omitempty"`
+	WorkflowID                   *string       `json:"workflow_id,omitempty"`
+	WorkflowStepID               *string       `json:"workflow_step_id,omitempty"`
+	AgentProfileID               *string       `json:"agent_profile_id,omitempty"`
+	ExecutorProfileID            *string       `json:"executor_profile_id,omitempty"`
 	// Repositories replaces the exact repository/base-branch list when non-nil.
 	Repositories []AutomationRepository `json:"repositories,omitempty"`
 	// RepositoryIDs replaces the automation's repository list when non-nil.
@@ -654,12 +774,21 @@ type UpdateAutomationRequest struct {
 	Enabled                          *bool                           `json:"enabled,omitempty"`
 	MaxConcurrentRuns                *int                            `json:"max_concurrent_runs,omitempty"`
 	ContinuationPolicy               *ContinuationPolicy             `json:"continuation_policy,omitempty"`
+	FollowUpPrompt                   *string                         `json:"follow_up_prompt,omitempty"`
+	PRContinuationStepID             *string                         `json:"pr_continuation_step_id,omitempty"`
+	PRMergedAction                   *PREndAction                    `json:"pr_merged_action,omitempty"`
+	PRClosedAction                   *PREndAction                    `json:"pr_closed_action,omitempty"`
 	TaskMode                         *TaskMode                       `json:"task_mode,omitempty"`
 	ManagedDestination               *ManagedConversationDestination `json:"managed_destination,omitempty"`
 	ManagedDestinationInstallationID string                          `json:"-"`
 	ManagedDestinationConversationID string                          `json:"-"`
 	RepositoryMode                   *RepositoryMode                 `json:"repository_mode,omitempty"`
 	RetryPolicy                      *RetryPolicy                    `json:"retry_policy,omitempty"`
+	// PluginTools has explicit presence: nil preserves the stored selection,
+	// an empty slice clears it, and a non-empty list replaces it. Only a
+	// native configuration save may change it.
+	PluginTools                *[]plugintools.Selection          `json:"plugin_tools,omitempty"`
+	PersonalCredentialBindings *[]PersonalCredentialBindingInput `json:"personal_credential_bindings,omitempty"`
 }
 
 // AddTriggerRequest adds a trigger to an existing automation.

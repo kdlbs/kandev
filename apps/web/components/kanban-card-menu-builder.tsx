@@ -1,4 +1,4 @@
-import { IconLoader, IconUnlink } from "@tabler/icons-react";
+import { IconHierarchy3, IconLoader, IconUnlink } from "@tabler/icons-react";
 import { t } from "@/lib/i18n";
 import { buildLinkSubmenu } from "./kanban-card-link-submenu";
 import {
@@ -7,6 +7,7 @@ import {
   buildDeleteEntry,
   buildGroupedMenuEntries,
   buildPriorityMenuEntry,
+  buildSingleTaskMoveGroup,
   buildWorkflowMenuEntry,
   resolveCardPluginEntries,
   type BuildKanbanCardMenuEntriesArgs,
@@ -24,32 +25,46 @@ function buildMoveMenuEntries(
     | "moveDisabled"
     | "onMoveToStep"
     | "onChangeWorkflow"
+    | "onChangeWorkspace"
     | "onSendToWorkflow"
     | "isBulkSelection"
   >,
   isProcessing: boolean,
-) {
+): KanbanCardMenuEntry[] {
   const currentSteps = args.currentWorkflowId
     ? (args.stepsByWorkflowId[args.currentWorkflowId] ?? [])
     : [];
   const moveDisabled = Boolean(args.moveDisabled || isProcessing);
-  return {
-    moveToEntry: buildCurrentWorkflowMoveEntry(
-      currentSteps,
-      args.currentStepId,
-      moveDisabled,
-      args.onMoveToStep,
-    ),
-    sendToEntry: buildWorkflowMenuEntry({
-      currentWorkflowId: args.currentWorkflowId,
-      workflows: args.workflows,
-      stepsByWorkflowId: args.stepsByWorkflowId,
-      disabled: moveDisabled,
-      onChangeWorkflow: args.onChangeWorkflow,
-      onSendToWorkflow: args.onSendToWorkflow,
-      isBulkSelection: args.isBulkSelection,
-    }),
-  };
+  const single = !args.isBulkSelection;
+  const stepEntry = buildCurrentWorkflowMoveEntry(
+    currentSteps,
+    args.currentStepId,
+    moveDisabled,
+    args.onMoveToStep,
+    single,
+  );
+  const workflowEntry = buildWorkflowMenuEntry({
+    currentWorkflowId: args.currentWorkflowId,
+    workflows: args.workflows,
+    stepsByWorkflowId: args.stepsByWorkflowId,
+    disabled: moveDisabled,
+    onChangeWorkflow: args.onChangeWorkflow,
+    onSendToWorkflow: args.onSendToWorkflow,
+    isBulkSelection: args.isBulkSelection,
+  });
+  // Bulk selections keep their plural step and workflow actions and never
+  // offer a workspace transfer.
+  const entries = single
+    ? [
+        buildSingleTaskMoveGroup({
+          stepEntry,
+          workflowEntry,
+          disabled: moveDisabled,
+          onChangeWorkspace: args.onChangeWorkspace,
+        }),
+      ]
+    : [stepEntry, workflowEntry];
+  return entries.filter((entry): entry is KanbanCardMenuEntry => entry !== null);
 }
 
 function buildDetachEntry({
@@ -76,12 +91,29 @@ function buildDetachEntry({
   };
 }
 
+function buildShowGraphEntry(
+  onShowGraph: (() => void) | undefined,
+  isProcessing: boolean,
+): KanbanCardMenuEntry | null {
+  if (!onShowGraph) return null;
+  return {
+    kind: "item",
+    key: "show-in-graph",
+    testId: "task-context-show-in-graph",
+    icon: <IconHierarchy3 className="mr-2 h-4 w-4" />,
+    label: t("task:taskGraphShowInGraph"),
+    disabled: isProcessing,
+    onSelect: onShowGraph,
+  };
+}
+
 function buildRelationshipMenuEntries(
   args: Pick<
     BuildKanbanCardMenuEntriesArgs,
     | "parentTaskId"
     | "onDetach"
     | "isDetaching"
+    | "onShowGraph"
     | "onLinkPullRequest"
     | "onLinkIssue"
     | "onLinkMergeRequest"
@@ -108,7 +140,10 @@ function buildRelationshipMenuEntries(
     isDetaching: args.isDetaching,
     isProcessing,
   });
-  return [linkEntry, detachEntry].filter((entry): entry is KanbanCardMenuEntry => entry !== null);
+  const graphEntry = buildShowGraphEntry(args.onShowGraph, isProcessing);
+  return [graphEntry, linkEntry, detachEntry].filter(
+    (entry): entry is KanbanCardMenuEntry => entry !== null,
+  );
 }
 
 function buildCardMenuGroups(args: {
@@ -147,6 +182,7 @@ export function buildKanbanCardMenuEntries({
   onArchive,
   onDelete,
   onDetach,
+  onShowGraph,
   onLinkPullRequest,
   onLinkIssue,
   onLinkMergeRequest,
@@ -156,6 +192,7 @@ export function buildKanbanCardMenuEntries({
   pluginLinkActions,
   onMoveToStep,
   onChangeWorkflow,
+  onChangeWorkspace,
   onSendToWorkflow,
   isBulkSelection,
   pluginMenuContext,
@@ -179,6 +216,7 @@ export function buildKanbanCardMenuEntries({
       moveDisabled,
       onMoveToStep,
       onChangeWorkflow,
+      onChangeWorkspace,
       onSendToWorkflow,
       isBulkSelection,
     },
@@ -198,6 +236,7 @@ export function buildKanbanCardMenuEntries({
       parentTaskId,
       onDetach,
       isDetaching,
+      onShowGraph,
       onLinkPullRequest,
       onLinkIssue,
       onLinkMergeRequest,
@@ -208,16 +247,12 @@ export function buildKanbanCardMenuEntries({
     },
     isProcessing,
   );
-  const moveMenuEntries = [moveEntries.moveToEntry, moveEntries.sendToEntry].filter(
-    (entry): entry is KanbanCardMenuEntry => entry !== null,
-  );
-
   return buildGroupedMenuEntries(
     buildCardMenuGroups({
       priorityEntry,
       editEntry: pluginContributions.edit,
       relationshipEntries,
-      moveEntries: moveMenuEntries,
+      moveEntries,
       pluginEntries: pluginContributions.primary,
       archiveEntry: buildArchiveEntry({ isArchiving, isProcessing, onArchive }),
       deleteEntry: buildDeleteEntry({ isDeleting, isProcessing, onDelete }),

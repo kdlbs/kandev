@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/common/truncate"
+	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository"
 )
 
@@ -133,7 +134,7 @@ func (s *HandoffService) ListCommentsForTasklessRun(ctx context.Context, workspa
 		}
 		return nil, err
 	}
-	if target == nil || target.WorkspaceID != workspaceID {
+	if target == nil || target.WorkspaceID != workspaceID || target.Origin == models.TaskOriginOfficeAgentChat {
 		return nil, ErrAccessDenied
 	}
 	return s.commentWindow(ctx, targetTaskID, limit)

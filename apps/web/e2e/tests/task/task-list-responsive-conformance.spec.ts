@@ -1,7 +1,8 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "../../fixtures/test-base";
-import { waitForFiniteAnimations } from "../../helpers/animations";
+
+import { waitForListPreview } from "./mobile-list-helpers";
 
 const EVIDENCE_DIR = path.resolve(
   __dirname,
@@ -13,7 +14,7 @@ async function captureResponsiveState(
   testInfo: import("@playwright/test").TestInfo,
   name: string,
 ) {
-  await waitForFiniteAnimations(page.locator("body"));
+  await waitForListPreview(page);
   const outputPath = testInfo.outputPath(`${name}.png`);
   await page.screenshot({ path: outputPath, animations: "disabled", caret: "hide" });
   const geometry = await page.evaluate(() => ({

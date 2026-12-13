@@ -203,7 +203,8 @@ func TestGLabAndAutomationMergeUseScopedHead(t *testing.T) {
 					if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 						t.Error(err)
 					}
-					if body.SHA != mergeHeadSHA || !body.Squash || body.Remove || (!tc.automation && body.Message != "combined") {
+					wantSquash := !tc.automation
+					if body.SHA != mergeHeadSHA || body.Squash != wantSquash || body.Remove || (!tc.automation && body.Message != "combined") {
 						t.Errorf("merge body = %+v", body)
 					}
 					_, _ = w.Write([]byte(`{"iid":17,"state":"merged"}`))
@@ -249,7 +250,7 @@ func TestWorkspaceMergeMRFailuresAndOptions(t *testing.T) {
 		{name: "squash options", head: mergeHeadSHA, method: "squash", wantRouteStatus: 200, wantWrites: 1},
 		{name: "missing head", head: "", method: "merge", wantRouteStatus: 502},
 		{name: "read fails", readStatus: 503, method: "merge", wantRouteStatus: 502},
-		{name: "head moves", head: mergeHeadSHA, method: "merge", writeStatus: 409, wantRouteStatus: 502, wantWrites: 1},
+		{name: "head moves", head: mergeHeadSHA, method: "merge", writeStatus: 409, wantRouteStatus: 409, wantWrites: 1},
 		{name: "host mismatch", head: mergeHeadSHA, method: "merge", expectedHost: "https://other.example", wantRouteStatus: 404},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

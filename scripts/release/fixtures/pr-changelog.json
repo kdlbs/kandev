@@ -1,0 +1,57 @@
+[
+  {
+    "name": "ordinary entry",
+    "raw": "{\"schemaVersion\": 2, \"summary\": \" Open Settings to reconnect. \"}",
+    "valid": true
+  },
+  {
+    "name": "breaking with GIF",
+    "raw": "{\"schemaVersion\": 2, \"summary\": \"Open Settings.\", \"category\": \"breaking\", \"media\": {\"url\": \"https://raw.githubusercontent.com/acme/widget/main/demo.gif\", \"alt\": \"Settings in use\"}}",
+    "valid": true
+  },
+  {
+    "name": "warning",
+    "raw": "{\"schemaVersion\": 2, \"summary\": \" Open Settings to reconnect. \", \"category\": \"warning\"}",
+    "valid": true
+  },
+  {
+    "name": "unknown category",
+    "raw": "{\"schemaVersion\": 2, \"summary\": \" Open Settings to reconnect. \", \"category\": \"minor\"}",
+    "valid": false
+  },
+  {
+    "name": "old file schema",
+    "raw": "{\"schemaVersion\": 1, \"summary\": \" Open Settings to reconnect. \", \"files\": []}",
+    "valid": false
+  },
+  {
+    "name": "null summary",
+    "raw": "{\"schemaVersion\": 2, \"summary\": null}",
+    "valid": false
+  },
+  {
+    "name": "missing alternative text",
+    "raw": "{\"schemaVersion\": 2, \"summary\": \"Open Settings.\", \"category\": \"breaking\", \"media\": {\"url\": \"https://raw.githubusercontent.com/acme/widget/main/demo.gif\"}}",
+    "valid": false
+  },
+  {
+    "name": "untrusted image URL",
+    "raw": "{\"schemaVersion\": 2, \"summary\": \"Open Settings.\", \"category\": \"breaking\", \"media\": {\"url\": \"https://example.com/image.gif\", \"alt\": \"Settings in use\"}}",
+    "valid": false
+  },
+  {
+    "name": "duplicate escaped key",
+    "raw": "{\"schemaVersion\":2,\"summary\":\"one\",\"su\\u006dmary\":\"two\"}",
+    "valid": false
+  },
+  {
+    "name": "multiline",
+    "raw": "{\"schemaVersion\":2,\"summary\":\"note\\nnext\"}",
+    "valid": false
+  },
+  {
+    "name": "unpaired surrogate",
+    "raw": "{\"schemaVersion\":2,\"summary\":\"\\ud800\"}",
+    "valid": false
+  }
+]

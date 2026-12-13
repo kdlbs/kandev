@@ -42,10 +42,17 @@ type appInstallationStore interface {
 	) error
 }
 
+type appInstallationActorStore interface {
+	InstallationActorContext(context.Context, string) (context.Context, error)
+	ReplaceWorkspaceConnectionForActor(context.Context, string, *WorkspaceConnection, WorkspaceConnectionExpectation) error
+}
+
 type AppInstallationConfig struct {
-	RegistrationID string
-	Slug           string
-	CallbackURL    string
+	AppCredentialGeneration int64
+	GitHubHost              string
+	RegistrationID          string
+	Slug                    string
+	CallbackURL             string
 }
 
 type AppInstallationStart struct {
@@ -96,6 +103,7 @@ func NewAppInstallationService(
 func (s *AppInstallationService) Start(
 	ctx context.Context,
 	workspaceID, userID string,
+	requestedTeam ...*bool,
 ) (AppInstallationStart, error) {
 	if s == nil || s.flows == nil || s.store == nil {
 		return AppInstallationStart{}, errors.New("GitHub App installation service is not configured")
@@ -107,12 +115,27 @@ func (s *AppInstallationService) Start(
 	if err != nil {
 		return AppInstallationStart{}, fmt.Errorf("load GitHub workspace connection: %w", err)
 	}
+	var requested *bool
+	if len(requestedTeam) > 0 {
+		requested = requestedTeam[0]
+	}
+	team, err := s.authorizeManagement(ctx, workspaceID, requested)
+	if err != nil {
+		return AppInstallationStart{}, err
+	}
+	host, err := connectionHost(s.config.GitHubHost)
+	if err != nil {
+		return AppInstallationStart{}, err
+	}
 	expected := workspaceConnectionExpectation(existing)
 	flow, err := s.flows.Start(ctx, OAuthFlowRequest{
-		WorkspaceID:                        workspaceID,
-		UserID:                             userID,
-		AppRegistrationID:                  s.config.RegistrationID,
-		Kind:                               AuthFlowKindAppInstallation,
+		TeamManaged:       team,
+		WorkspaceID:       workspaceID,
+		UserID:            userID,
+		AppRegistrationID: s.config.RegistrationID,
+		Kind:              AuthFlowKindAppInstallation,
+		RedirectURI:       s.config.CallbackURL, ExpectedAppCredentialGeneration: s.config.AppCredentialGeneration,
+		GitHubHost:                         host.String(),
 		ExpectedWorkspaceSource:            expected.Source,
 		ExpectedWorkspaceGeneration:        expected.CredentialGeneration,
 		ExpectedInstallationID:             expected.InstallationID,
@@ -123,7 +146,7 @@ func (s *AppInstallationService) Start(
 	}
 	installURL := &url.URL{
 		Scheme: "https",
-		Host:   "github.com",
+		Host:   host.String(),
 		Path:   "/apps/" + s.config.Slug + "/installations/new",
 	}
 	query := installURL.Query()
@@ -146,14 +169,31 @@ func (s *AppInstallationService) Complete(
 	if err != nil {
 		return AppInstallationResult{}, err
 	}
-	installation, user, err := s.verifyInstallationCallback(ctx, callback)
+	if err := validateAuthFlowRegistration(flow, s.config.GitHubHost, s.config.AppCredentialGeneration, s.config.CallbackURL); err != nil {
+		return AppInstallationResult{}, err
+	}
+	actorCtx := ctx
+	actorStore, attributed := s.store.(appInstallationActorStore)
+	if attributed {
+		actorCtx, err = actorStore.InstallationActorContext(ctx, flow.UserID)
+		if err != nil {
+			return AppInstallationResult{}, err
+		}
+	}
+	if _, err := s.authorizeManagement(actorCtx, flow.WorkspaceID, &flow.TeamManaged); err != nil {
+		return AppInstallationResult{}, err
+	}
+	installation, user, err := s.verifyInstallationCallback(actorCtx, callback)
 	if err != nil {
 		return AppInstallationResult{}, err
 	}
 	connection := s.newInstallationConnection(flow, installation)
-	if err := s.store.ReplaceWorkspaceConnection(
-		ctx, connection, authFlowWorkspaceExpectation(flow),
-	); err != nil {
+	if attributed {
+		err = actorStore.ReplaceWorkspaceConnectionForActor(ctx, flow.UserID, connection, authFlowWorkspaceExpectation(flow))
+	} else {
+		err = s.store.ReplaceWorkspaceConnection(actorCtx, connection, authFlowWorkspaceExpectation(flow))
+	}
+	if err != nil {
 		return AppInstallationResult{}, fmt.Errorf("save GitHub App installation: %w", err)
 	}
 	return AppInstallationResult{
@@ -233,9 +273,10 @@ func (s *AppInstallationService) newInstallationConnection(
 		status = ConnectionStatusSuspended
 	}
 	return &WorkspaceConnection{
+		TeamManaged:              flow.TeamManaged,
 		WorkspaceID:              flow.WorkspaceID,
 		Source:                   ConnectionSourceGitHubAppInstallation,
-		GitHubHost:               "github.com",
+		GitHubHost:               defaultAuthFlowHost(flow.GitHubHost),
 		InstallationID:           &installation.ID,
 		InstallationAccountLogin: installation.AccountLogin,
 		InstallationAccountType:  installation.AccountType,
@@ -271,11 +312,8 @@ func validGitHubAppSlug(slug string) bool {
 	return true
 }
 
-func associationError(err error) error {
-	if err == nil {
-		return ErrInstallationAssociationUnverified
-	}
-	return fmt.Errorf("%w: %v", ErrInstallationAssociationUnverified, err)
+func associationError(error) error {
+	return ErrInstallationAssociationUnverified
 }
 
 func consumeCallbackFlow(
@@ -294,4 +332,16 @@ func consumeCallbackFlow(
 		AppRegistrationID: registrationID,
 		Kind:              kind,
 	})
+}
+
+func (s *AppInstallationService) authorizeManagement(ctx context.Context, workspaceID string, requested *bool) (bool, error) {
+	if authorizer, ok := s.store.(interface {
+		AuthorizeConnectionManagement(context.Context, string, *bool) (bool, error)
+	}); ok {
+		return authorizer.AuthorizeConnectionManagement(ctx, workspaceID, requested)
+	}
+	if requested != nil {
+		return *requested, nil
+	}
+	return false, nil
 }

@@ -196,8 +196,50 @@ export function attachMessageAddCapture(page: Page): { frames: MessageAddFrame[]
   return { frames };
 }
 
+export type SessionStatusRequestFrame = {
+  taskId: string;
+  sessionId: string;
+};
+
+/**
+ * Collect the subject of every outgoing `task.session.status` request.
+ *
+ * The request carries both the task and the session it is asking about, so a
+ * task/session pair that does not belong together proves the page combined the
+ * rendered task with another task's session. Attach before navigation: the
+ * capture sees every gateway socket opened afterwards.
+ */
+export function attachSessionStatusRequestCapture(page: Page): {
+  frames: SessionStatusRequestFrame[];
+} {
+  const frames: SessionStatusRequestFrame[] = [];
+  page.on("websocket", (ws) => {
+    if (new URL(ws.url()).pathname !== "/ws") return;
+    ws.on("framesent", (event) => {
+      const payload = event.payload;
+      if (typeof payload !== "string" || !payload.includes('"task.session.status"')) return;
+      try {
+        const msg = JSON.parse(payload) as ParsedFrame;
+        const taskId = msg.payload?.task_id;
+        const sessionId = msg.payload?.session_id;
+        if (
+          msg.type === "request" &&
+          msg.action === "task.session.status" &&
+          typeof taskId === "string" &&
+          typeof sessionId === "string"
+        ) {
+          frames.push({ taskId, sessionId });
+        }
+      } catch {
+        /* non-JSON string frames — ignore */
+      }
+    });
+  });
+  return { frames };
+}
+
 /** Keep the real gateway connection live while allowing tests to deliver server notifications. */
-export async function routeGatewayNotifications(page: Page) {
+export async function routeGatewayNotifications(page: Page, blockedNotifications: string[] = []) {
   const sockets: WebSocketRoute[] = [];
   const messageAdds: MessageAddFrame[] = [];
   let nextId = 1;
@@ -232,10 +274,28 @@ export async function routeGatewayNotifications(page: Page) {
       }
       if (forwarded.length > 0) server.send(forwarded.join("\n"));
     });
-    server.onMessage((message) => socket.send(message));
+    server.onMessage((message) => {
+      if (typeof message !== "string" || blockedNotifications.length === 0) {
+        socket.send(message);
+        return;
+      }
+      const forwarded = message.split("\n").filter((part) => {
+        try {
+          const frame = JSON.parse(part);
+          return frame.type !== "notification" || !blockedNotifications.includes(frame.action);
+        } catch {
+          return true;
+        }
+      });
+      const output = forwarded.join("\n");
+      if (output.trim()) socket.send(output);
+    });
   });
 
   return {
+    isConnected() {
+      return sockets.length > 0;
+    },
     acknowledgeMessageAdds() {
       acknowledgeMessageAdds = true;
     },

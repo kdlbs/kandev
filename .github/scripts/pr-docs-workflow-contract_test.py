@@ -67,9 +67,11 @@ class PullRequestDocumentationWorkflowContractTest(unittest.TestCase):
 
     # @covers AC-CI-PR-DOCS-003.3
     def test_uses_trusted_least_privilege_checkout(self) -> None:
-        permissions = self.workflow.partition("permissions:\n")[2].partition("\njobs:")[0]
+        coverage_job = self.workflow.partition("\n  validate-changelog:")[0]
+        self.assertIn("\npermissions: {}\n", self.workflow)
+        permissions = coverage_job.partition("    permissions:\n")[2].partition("    if:")[0]
         self.assertEqual(
-            permissions.strip(),
+            "\n  ".join(line.strip() for line in permissions.splitlines()),
             "contents: read\n  pull-requests: read\n  statuses: write",
         )
         self.assertRegex(
@@ -79,7 +81,7 @@ class PullRequestDocumentationWorkflowContractTest(unittest.TestCase):
         self.assertIn("persist-credentials: false", self.workflow)
         self.assertIn("TRUSTED_CHECKOUT_SHA: ${{ env.CHECKOUT_REF }}", self.workflow)
         self.assertIn("github.event.merge_group.base_sha", self.workflow)
-        self.assertNotIn("github.event.pull_request.head.sha", self.workflow)
+        self.assertNotIn("github.event.pull_request.head.sha", coverage_job)
         self.assertIn("ref: ${{ env.CHECKOUT_REF }}", self.workflow)
         self.assertNotIn("pull_request:\n", self.workflow)
         self.assertNotIn("pnpm install", self.workflow)
@@ -98,6 +100,24 @@ class PullRequestDocumentationWorkflowContractTest(unittest.TestCase):
         self.assertIn("--no-textconv", git_reader)
         self.assertNotIn("/search/code", validator)
         self.assertNotIn("searchCode(", validator)
+
+    def test_changelog_validation_runs_in_the_allowlisted_trusted_workflow(self) -> None:
+        validation = self.workflow.partition("\n  validate-changelog:\n")[2].partition(
+            "\n  report-changelog:\n"
+        )[0]
+        self.assertIn("github.event_name == 'pull_request_target'", validation)
+        self.assertIn("permissions:\n      contents: read", validation)
+        self.assertIn("ref: ${{ github.workflow_sha }}", validation)
+        self.assertIn("persist-credentials: false", validation)
+        self.assertIn('origin "$BASE_SHA" "$HEAD_SHA"', validation)
+        self.assertIn('"$BASE_SHA:.github/pr-changelog"', validation)
+        self.assertIn('validate "$PR_NUMBER" "$BASE_SHA" "$HEAD_SHA"', validation)
+        report = self.workflow.partition("\n  report-changelog:\n")[2]
+        self.assertIn("needs: validate-changelog", report)
+        self.assertIn("needs.validate-changelog.result != 'skipped'", report)
+        self.assertIn("permissions:\n      statuses: write", report)
+        self.assertIn('statuses/$HEAD_SHA', report)
+        self.assertFalse(WORKFLOW.with_name("pr-changelog.yml").exists())
 
     # @covers AC-CI-PR-DOCS-001.1, AC-CI-PR-DOCS-002.1, AC-CI-PR-DOCS-003.2
     def test_dispatch_is_restricted_to_the_default_branch_and_script_owns_statuses(self) -> None:

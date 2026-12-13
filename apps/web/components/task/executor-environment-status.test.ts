@@ -98,6 +98,27 @@ describe("resolveExecutorEnvironmentStatus", () => {
     });
   });
 
+  it.each([
+    ["running", "Running", "running"],
+    ["pausing", "Pausing", "warn"],
+    ["paused", "Paused", "stopped"],
+    ["starting", "Starting", "warn"],
+    ["terminating", "Terminating", "warn"],
+    ["missing", "Missing", "error"],
+    ["unknown", "Unknown", "neutral"],
+  ])("shows Sandbox state %s independently of its Pod", (sandbox_state, label, tone) => {
+    expect(
+      resolveKubernetesStatus({
+        session_id: "session-1",
+        task_id: "task-1",
+        workload_type: "sandbox",
+        sandbox_state,
+        pod_phase: "Pending",
+        restarts: 0,
+      }),
+    ).toEqual({ label, tone });
+  });
+
   it("prioritizes Kubernetes failure reason and pending state", () => {
     expect(
       resolveKubernetesStatus({
