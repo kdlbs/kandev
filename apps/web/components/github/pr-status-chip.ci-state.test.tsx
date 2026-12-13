@@ -218,7 +218,7 @@ describe("PRStatusChip combined progress", () => {
     const chip = screen.getByTestId(CHIP_TESTID);
     expect(chip.getAttribute(ATTR_STATUS)).toBe("conflict");
     expect(screen.queryByTestId(PROGRESS_RING)).toBeNull();
-    expect(screen.queryByTestId(CONFLICT_BADGE)).toBeNull();
+    expect(screen.getByTestId(CONFLICT_BADGE).getAttribute(DATA_COMBINED)).toBeNull();
   });
 });
 
@@ -319,5 +319,45 @@ describe("PRStatusChip conflict and progress priority", () => {
     const conflict = screen.getByTestId(CONFLICT_BADGE);
     expect(conflict.getAttribute(DATA_COMBINED)).toBe("true");
     expect(screen.queryByTestId("pr-ci-bubble-approval-required")).toBeNull();
+  });
+});
+
+describe("PRStatusChip shared conflict priority across siblings", () => {
+  it("shows a sibling conflict triangle even when another PR fails", () => {
+    renderWithStore(
+      {
+        taskPRs: {
+          byTaskId: {
+            "task-1": [
+              makePR({
+                id: "conflict",
+                pr_number: 42,
+                head_sha: HEAD_A,
+                has_merge_conflicts: true,
+                mergeable_state: "dirty",
+                checks_state: "success",
+                check_summary: {
+                  head_sha: HEAD_A,
+                  observed: 2,
+                  skipped: 0,
+                  display: { state: "pending", observed_at: OBSERVED_AT },
+                },
+              }),
+              makePR({
+                id: "failing",
+                pr_number: 43,
+                head_sha: "head-b",
+                checks_state: "failure",
+              }),
+            ],
+          },
+        },
+      },
+      <PRStatusChip taskId="task-1" />,
+    );
+    expect(screen.getByTestId(CHIP_TESTID).getAttribute(ATTR_STATUS)).toBe("failed");
+    const conflict = screen.getByTestId(CONFLICT_BADGE);
+    expect(conflict.getAttribute(DATA_COMBINED)).toBe("true");
+    expect(screen.queryByTestId("pr-ci-bubble-failed-in-progress")).toBeNull();
   });
 });

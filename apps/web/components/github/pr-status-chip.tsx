@@ -548,15 +548,28 @@ function CombinedChipGlyph({
       />
     );
   }
-  if ((status !== "conflict" && status !== "attention") || !cornerHasProgress) return null;
+  const hasConflict = hasAnyPRMergeConflict(prs);
+  if (!hasConflict) {
+    if (!cornerHasProgress || status !== "attention") return null;
+    const colorPR = pickDefaultPR(prs);
+    return (
+      <PRStatusGlyph
+        colorClassName={colorPR ? getPRStatusColor(colorPR) : undefined}
+        ciState={ciState}
+        cornerHasProgress
+        className="mr-[5px]"
+      />
+    );
+  }
+  if (status === "queued") return null;
   const colorPR = pickDefaultPR(prs);
   return (
     <PRStatusGlyph
       colorClassName={colorPR ? getPRStatusColor(colorPR) : "text-muted-foreground"}
       ciState={ciState}
-      cornerHasProgress
-      className="mr-[5px]"
-      hasMergeConflicts={status === "conflict"}
+      cornerHasProgress={cornerHasProgress}
+      className={cornerHasProgress ? "mr-[5px]" : undefined}
+      hasMergeConflicts
     />
   );
 }

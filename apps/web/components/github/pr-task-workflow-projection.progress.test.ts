@@ -13,6 +13,7 @@ import { derivePRTaskStatusSummary } from "./pr-task-status-summary";
 const HEAD = "head-a";
 const OLD_SYNC = "2026-09-30T11:00:00Z";
 const NEW_SUMMARY = "2026-09-30T12:00:00Z";
+const OBSERVED_AT = "2026-09-30T11:30:00Z";
 
 function makePR(overrides: Partial<TaskPR> = {}): TaskPR {
   return {
@@ -54,7 +55,7 @@ function pendingDisplay() {
     head_sha: HEAD,
     observed: 2,
     skipped: 0,
-    display: { state: "pending" as const, observed_at: "2026-09-30T11:30:00Z" },
+    display: { state: "pending" as const, observed_at: OBSERVED_AT },
   };
 }
 
@@ -77,7 +78,7 @@ function approvedPR(overrides: Partial<TaskPR> = {}): TaskPR {
     workflow_attention: {
       state: "approval_required",
       head_sha: HEAD,
-      observed_at: "2026-09-30T11:30:00Z",
+      observed_at: OBSERVED_AT,
       stale: false,
       runs: [],
     },
@@ -97,7 +98,7 @@ describe("compact corner progress", () => {
             workflow_attention: {
               state: "approval_required",
               head_sha: "head-b",
-              observed_at: "2026-09-30T11:30:00Z",
+              observed_at: OBSERVED_AT,
               stale: false,
               runs: [],
             },
@@ -200,6 +201,68 @@ describe("compact progress reconciliation across PRs", () => {
     );
     const conflictSummary = summaries.find((summary) => summary.number === 42);
     expect(conflictSummary?.rows.some((row) => row.status === "passed")).toBe(false);
+    expect(conflictSummary?.rows.filter((row) => row.status === "in_progress")).toHaveLength(1);
+  });
+});
+
+describe("compact progress preserves independent failure evidence", () => {
+  const failedActivity = {
+    head_sha: HEAD,
+    observed: 2,
+    skipped: 0,
+    display: {
+      state: "failure" as const,
+      observed_at: OBSERVED_AT,
+      source: "selected" as const,
+      has_active_checks: true,
+    },
+  };
+
+  it("keeps a combined failed-in-progress row when progress belongs to the conflict PR", () => {
+    const conflictPR = makePR({ pr_number: 42, check_summary: failedActivity });
+    const siblingPR = makePR({ id: "pr-2", pr_number: 43, checks_state: "failure" });
+    const summaries = applyCompactCIDisclosure(
+      [derivePRTaskStatusSummary(conflictPR, false), derivePRTaskStatusSummary(siblingPR, false)],
+      [conflictPR, siblingPR],
+      makePRInfo({
+        number: 42,
+        workflowApprovalRequired: false,
+        hasMergeConflicts: true,
+        mergeConflictPRNumber: 42,
+        ciState: "failed_in_progress",
+        ciPRNumber: 43,
+        ciRepository: "org/repo",
+        cornerHasProgress: true,
+      }),
+      true,
+    );
+    const conflictSummary = summaries.find((summary) => summary.number === 42);
+    expect(conflictSummary?.rows.filter((row) => row.status === "failed_in_progress")).toHaveLength(
+      1,
+    );
+    expect(conflictSummary?.rows.filter((row) => row.status === "in_progress")).toHaveLength(0);
+  });
+
+  it("keeps an independent failure and adds current activity when they are separate", () => {
+    const conflictPR = makePR({ pr_number: 42, checks_state: "failure" });
+    const siblingPR = makePR({ id: "pr-2", pr_number: 43, checks_state: "failure" });
+    const summaries = applyCompactCIDisclosure(
+      [derivePRTaskStatusSummary(conflictPR, false), derivePRTaskStatusSummary(siblingPR, false)],
+      [conflictPR, siblingPR],
+      makePRInfo({
+        number: 42,
+        workflowApprovalRequired: false,
+        hasMergeConflicts: true,
+        mergeConflictPRNumber: 42,
+        ciState: "failed_in_progress",
+        ciPRNumber: 43,
+        ciRepository: "org/repo",
+        cornerHasProgress: true,
+      }),
+      true,
+    );
+    const conflictSummary = summaries.find((summary) => summary.number === 42);
+    expect(conflictSummary?.rows.filter((row) => row.status === "failed")).toHaveLength(1);
     expect(conflictSummary?.rows.filter((row) => row.status === "in_progress")).toHaveLength(1);
   });
 });

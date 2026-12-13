@@ -153,9 +153,15 @@ function appendCompactProgressRow(entries: ProjectedDisclosureEntry[], prInfo: T
     repository: identity.repository,
   };
   if (!match) entries.push(target);
-  // The selected corner's current activity supersedes older check outcomes on
-  // the same PR; keep only one running row.
-  target.rows = target.rows.filter((row) => !isCheckOutcomeRow(row));
+  const hasProgressRow = target.rows.some(
+    (row) => row.status === "in_progress" || row.status === "failed_in_progress",
+  );
+  if (hasProgressRow) return;
+  // Running activity supersedes stale success metadata, but an independent
+  // failure on this PR remains a separate current condition.
+  target.rows = target.rows.filter(
+    (row) => row.kind !== "ci" || (row.status !== "passed" && row.status !== "all_skipped"),
+  );
   target.rows.push({ kind: "ci", id: "ci-state", status: "in_progress", tone: "warning" });
 }
 
