@@ -315,9 +315,9 @@ Expose workflow list and create under `/workspaces/{workspace_id}/workflows`.
 Read, edit, and delete by workflow ID under that path.
 `task.Service.CreateWorkflow` enforces `repository.manage`. Its
 `UpdateWorkflow` and `DeleteWorkflow` use `authorizeWorkflowAction` with
-`CollaborationControl` to enforce `workspace.manage`. For step writes,
+`CollaborationControl` to enforce `workspace.configure`. For step writes,
 the external adapter calls `task.Service.AuthorizeWorkspaceScope` with
-`authz.ScopeWorkspaceManage` on the workflow's stored workspace before
+`authz.ScopeWorkspaceConfigure` on the workflow's stored workspace before
 using the workflow controller. Keep the controller's validation,
 executor admission, and system-workflow protections. Require `delete`
 for workflow and step deletion and `configure_execution` for the

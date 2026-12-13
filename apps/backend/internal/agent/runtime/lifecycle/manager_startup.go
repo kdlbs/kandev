@@ -96,6 +96,11 @@ func (m *Manager) routePassthrough(ctx context.Context, execution *AgentExecutio
 	return true, profileInfo
 }
 
+// ErrAgentStartupInterruptedByShutdown marks an agent start result that this
+// manager's shutdown cancelled. Executors treat it as teardown evidence, not a
+// genuine startup fault, and leave the session eligible for recovery.
+var ErrAgentStartupInterruptedByShutdown = errors.New("agent startup interrupted by manager shutdown")
+
 // StartAgentProcess configures and starts the agent subprocess for an execution.
 // This must be called after Launch() to actually start the agent (e.g., auggie, codex).
 // The command is built internally based on the execution's agent profile.
@@ -127,7 +132,14 @@ func (m *Manager) StartAgentProcess(ctx context.Context, executionID string) err
 	_, err := m.doCoalescedExecution(ctx, "agent-start:"+executionID, func(sharedCtx context.Context) (interface{}, error) {
 		startupCtx, release := agentStartupContext(ctx, sharedCtx)
 		defer release()
-		return nil, m.startAgentProcess(startupCtx, executionID)
+		err := m.startAgentProcess(startupCtx, executionID)
+		// Identify manager cancellation inside the shared operation so every
+		// waiter receives the same evidence and a waiter leaving early cannot
+		// manufacture it. A live manager keeps ordinary cancellation handling.
+		if err != nil && errors.Is(err, context.Canceled) && m.managerStopped() {
+			return nil, errors.Join(ErrAgentStartupInterruptedByShutdown, err)
+		}
+		return nil, err
 	})
 	return err
 }

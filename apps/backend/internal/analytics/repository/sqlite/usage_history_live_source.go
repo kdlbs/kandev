@@ -2,9 +2,23 @@ package sqlite
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/jmoiron/sqlx"
 )
+
+func usageTranscriptMetadata(raw string) (transcript string, forked bool, err error) {
+	var content struct {
+		ForkSource string `json:"codex_fork_source_session_id"`
+		ACP        struct {
+			SessionID string `json:"session_id"`
+		} `json:"acp"`
+	}
+	if err := json.Unmarshal([]byte(raw), &content); err != nil {
+		return "", false, err
+	}
+	return content.ACP.SessionID, content.ForkSource != "", nil
+}
 
 // usageLiveTranscriptExpression is also used by the schema owner for the
 // matching expression index. Invalid legacy metadata provides no source proof.
@@ -23,6 +37,10 @@ func (r *Repository) usageLiveSourceCrossesScopeTx(ctx context.Context, tx *sqlx
 	if err := tx.GetContext(ctx, &organization, r.db.Rebind(`SELECT organization_id FROM usage_scopes WHERE scope_id = ?`), target.ScopeID); err != nil {
 		return false, err
 	}
+	return r.usageLiveTranscriptCrossesScopeTx(ctx, tx, target, organization)
+}
+
+func (r *Repository) usageLiveTranscriptCrossesScopeTx(ctx context.Context, tx *sqlx.Tx, target retainedTarget, organization string) (bool, error) {
 	var foreign bool
 	query := `SELECT EXISTS(SELECT 1 FROM task_sessions ts JOIN tasks t ON t.id=ts.task_id JOIN workspaces w ON w.id=t.workspace_id
 		WHERE ` + usageLiveTranscriptExpression(r.db.DriverName(), "ts.metadata") + ` = ? AND (w.id <> ? OR COALESCE(w.org_id,'') <> ?))`

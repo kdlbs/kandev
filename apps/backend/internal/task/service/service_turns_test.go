@@ -797,8 +797,7 @@ func (nilTaskSessionRepo) UpdateTaskSessionRuntimeConfigIfCurrentRoute(
 	context.Context,
 	string,
 	models.SessionRuntimeConfigOwner,
-	time.Time,
-	map[string]interface{},
+	func(map[string]interface{}),
 ) (bool, error) {
 	return false, nil
 }

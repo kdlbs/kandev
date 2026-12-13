@@ -192,6 +192,7 @@ func TestRichOutputDocs_MakeExplicitAndCSVUseDiscoverable(t *testing.T) {
 			}
 			require.NotEmpty(t, richOutputLine)
 			assert.LessOrEqual(t, utf8.RuneCountInString(richOutputLine), 750)
+			assert.Contains(t, richOutputLine, "workspace-relative path to FilePreview")
 			if name == "task" {
 				for _, phrase := range []string{
 					"For structured comparisons, recorded checks, charts/graphs/plots, file previews or KPI/metrics with data, call now",
@@ -201,6 +202,7 @@ func TestRichOutputDocs_MakeExplicitAndCSVUseDiscoverable(t *testing.T) {
 					"Label series with units",
 					"Otherwise prose or small Markdown tables",
 					"Kandev owns layout/styling",
+					"Screenshots: save the image in the current workspace",
 				} {
 					assert.Contains(t, richOutputLine, phrase)
 				}
@@ -213,8 +215,9 @@ func TestRichOutputDocs_MakeExplicitAndCSVUseDiscoverable(t *testing.T) {
 			for _, phrase := range []string{
 				"structured comparisons, recorded checks, charts/graphs/plots, file previews or KPI/metrics with data, call now",
 				"version=2,catalog_version=1,spec.root/spec.elements",
-				"workspace CSV charts", "tool discovery", "No ASCII/SVG/HTML/separate app",
+				"workspace CSV sources", "tool discovery", "No ASCII/SVG/HTML/separate app",
 				"small Markdown tables", "Kandev owns axes, legends, tooltips, layout", "Label series with units",
+				"Save screenshots in the workspace",
 			} {
 				assert.Contains(t, richOutputLine, phrase)
 			}
@@ -542,7 +545,7 @@ func TestWalkthroughDocs_MatchSchema(t *testing.T) {
 func TestRichOutputEvidenceDiscoveryGuidance(t *testing.T) {
 	for _, prompt := range []string{sysprompt.KandevContext(), sysprompt.OfficeContext()} {
 		assert.Contains(t, prompt, "For structured comparisons, recorded checks, charts/graphs/plots, file previews or KPI/metrics with data, call now")
-		for _, component := range []string{"Table", "StatusList", "Callout"} {
+		for _, component := range []string{"Table", "StatusList", "Callout", "FilePreview"} {
 			assert.Contains(t, prompt, component)
 		}
 	}
@@ -551,6 +554,7 @@ func TestRichOutputEvidenceDiscoveryGuidance(t *testing.T) {
 	assert.Contains(t, tool.Tool.Description, "For structured comparisons, recorded checks")
 	assert.Contains(t, tool.Tool.Description, "Each element: {type,props,children}")
 	assert.Contains(t, tool.Tool.Description, "Table columns:{key,label}[]; rows:string[][]")
+	assert.Contains(t, tool.Tool.Description, "FilePreview image: workspace-relative path")
 	for _, component := range []string{"Table", "StatusList", "Callout"} {
 		assert.Contains(t, tool.Tool.Description, component)
 	}

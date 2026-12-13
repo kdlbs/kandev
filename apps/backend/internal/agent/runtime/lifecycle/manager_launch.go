@@ -1755,6 +1755,7 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 		DeliveryIncarnationID:            reqWithWorktree.DeliveryIncarnationID,
 		DeliveryHarnessGeneration:        reqWithWorktree.DeliveryHarnessGeneration,
 		CopilotNativeSessionEvents:       m.copilotNativeLaunchAllowed(rt, agentConfig.ID(), reqWithWorktree.DeliveryStreamID),
+		SessionNotices:                   m.sessionNoticeLaunchAllowed(reqWithWorktree.DeliveryStreamID),
 		DurableJournalHostRoot:           m.dataDir,
 		DurableJournalOwnerID:            journalOwnerID,
 		WorkspaceSourceRoots:             workspaceSourceRoots(reqWithWorktree.WorkspaceFolders, workspaceRepositorySpecsFromLaunch(reqWithWorktree)),
@@ -3394,6 +3395,7 @@ func (m *Manager) finishRegisteredLaunchRollback(execution *AgentExecution, task
 		// The recorded runtime inventory remains the authority for a later retry
 		// or terminal cleanup, so never discard its durable row here.
 		m.cleanupPassthroughMCPConfig(execution)
+		m.releaseStartupModelNotices(execution)
 		m.executionStore.Remove(execution.ID)
 		return
 	}
@@ -3414,6 +3416,7 @@ func (m *Manager) finishRegisteredLaunchRollback(execution *AgentExecution, task
 			}
 		}
 	}
+	m.releaseStartupModelNotices(execution)
 	m.executionStore.Remove(execution.ID)
 }
 

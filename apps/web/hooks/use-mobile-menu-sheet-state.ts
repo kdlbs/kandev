@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef } from "react";
+import { linkToTasks } from "@/lib/links";
 import { useRouter } from "@/lib/routing/client-router";
 import { useKanbanDisplaySettings } from "@/hooks/use-kanban-display-settings";
 import { usePluginTaskFilters } from "@/hooks/use-plugin-task-filters";
@@ -66,7 +67,9 @@ function buildMobileMenuViewChange({
     if (!next) return;
     onViewModeChange(next.view);
     if (next.boardRepositoryId) onRepositoryChange(next.boardRepositoryId);
-    if (next.href) router.push(next.href);
+    // Phone List opens the saved sidebar view. Explicit scope parameters are temporary link filters.
+    if (next.href)
+      router.push(isMobile && next.view === "list" ? linkToTasks(workspaceId) : next.href);
     onOpenChange(false);
   };
 }

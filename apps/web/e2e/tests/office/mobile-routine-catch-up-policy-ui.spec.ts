@@ -104,7 +104,12 @@ test.describe("Mobile routine catch-up policy control", () => {
     expect(policyBox?.width).toBeLessThanOrEqual(345);
     await assertNoDocumentHorizontalOverflow(testPage);
     await expect(testPage.getByRole("button", { name: "Run now", exact: true })).toBeVisible();
-    await expect(testPage.getByRole("button", { name: "Save", exact: true })).toBeVisible();
+    const phone = testPage.viewportSize()!;
+    await testPage.setViewportSize({ width: 820, height: 1180 });
+    await expect(testPage.getByRole("button", { name: "Save", exact: true })).toBeInViewport({
+      ratio: 1,
+    });
+    await testPage.setViewportSize(phone);
 
     const [saved] = await Promise.all([
       testPage.waitForResponse(

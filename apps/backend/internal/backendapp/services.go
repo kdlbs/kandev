@@ -733,6 +733,8 @@ func initPluginsWiring(
 		pluginsSvc.SetWorkspaceAdminWriter(pluginsWorkspaceAdminAdapter{tasks: taskSvc, workflows: workflowSvc, agents: agentSettingsController})
 		if cfg.Features.UsageHistory {
 			pluginsSvc.SetUsageSource(analyticsSvc)
+		} else {
+			pluginsSvc.SetLiveUsageSource(analyticsSvc)
 		}
 		// Wire the managed agent conversation service for the agent_conversation
 		// Host capability. Wired here (not at boot time in main.go) because the

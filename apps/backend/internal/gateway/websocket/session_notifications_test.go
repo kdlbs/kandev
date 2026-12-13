@@ -11,7 +11,42 @@ import (
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
 	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/stretchr/testify/require"
 )
+
+func TestSessionNoticeSubscription(t *testing.T) {
+	hub := newAccessTestHub(t)
+	eventBus := bus.NewMemoryEventBus(testLogger())
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	RegisterSessionStreamNotifications(ctx, eventBus, hub, testLogger())
+	client := registerAccessClient(t, hub, "notice-client", authn.Identity{UserID: "user-1", Role: authn.RoleMember})
+	const sessionID = "notice-session"
+	client.handleSessionSubscribe(&ws.Message{
+		ID: "subscribe", Type: ws.MessageTypeRequest, Action: ws.ActionSessionSubscribe,
+		Payload: []byte(`{"session_id":"notice-session"}`),
+	})
+	require.NoError(t, eventBus.Publish(ctx, events.BuildSessionNoticeSubject(sessionID),
+		bus.NewEvent(events.SessionNoticeChanged, "test", map[string]any{
+			"session_id": sessionID, "task_id": "notice-task",
+			"notice": map[string]any{"key": "receipt:stream-1:1", "title": "Model fallback"},
+		})))
+	for {
+		var raw []byte
+		select {
+		case raw = <-client.send:
+		case raw = <-client.controlSend:
+		case <-ctx.Done():
+			t.Fatal("session subscriber did not receive the notice")
+		}
+		var message ws.Message
+		require.NoError(t, json.Unmarshal(raw, &message))
+		if message.Action == ws.ActionSessionNoticeChanged && message.Type == ws.MessageTypeNotification {
+			require.Contains(t, string(message.Payload), "Model fallback")
+			return
+		}
+	}
+}
 
 func TestSessionStreamBroadcaster_FileChangeBatching(t *testing.T) {
 	// Test that multiple file changes are batched correctly

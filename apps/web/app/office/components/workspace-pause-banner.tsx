@@ -180,12 +180,12 @@ function WorkspacePauseActions({ view }: { view: WorkspacePauseViewProps }) {
     return (
       <>
         <div
-          className="hidden items-center gap-2 md:flex"
+          className="hidden items-center gap-2 lg:flex"
           data-testid="office-workspace-topbar-actions"
         >
           {controls}
         </div>
-        <div className="md:hidden">
+        <div className="lg:hidden">
           <Drawer open={drawerOpen} onOpenChange={setDrawerOpen}>
             <DrawerTrigger asChild>
               <Button

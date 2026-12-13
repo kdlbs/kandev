@@ -97,12 +97,14 @@ function PipelineArea({
 }: PipelineAreaProps) {
   const { t } = useTranslation();
   return (
-    <div className={cn("min-w-full px-4 py-3", vertical ? "w-full" : "w-max max-w-none")}>
+    <div
+      className={cn(
+        "min-w-full px-4 py-3",
+        vertical ? "w-full" : "flex w-max max-w-none items-center gap-4",
+      )}
+    >
       <div
-        className={cn(
-          "min-w-0",
-          vertical ? "grid gap-0" : "flex w-max min-w-full items-center gap-0",
-        )}
+        className={cn("min-w-0", vertical ? "grid gap-0" : "flex w-max items-center gap-0")}
         role="list"
         data-testid="workflow-step-list"
       >
@@ -130,7 +132,7 @@ function PipelineArea({
           </div>
         ))}
       </div>
-      <div className={cn("mt-2 flex", vertical ? "justify-stretch" : "justify-end")}>
+      <div className={cn("flex", vertical && "mt-2 justify-stretch")}>
         <button
           ref={addStepButtonRef}
           type="button"

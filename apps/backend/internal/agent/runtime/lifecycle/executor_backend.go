@@ -801,6 +801,7 @@ type ExecutorCreateRequest struct {
 	// the provider, durable delivery, canonical projector, and authenticated
 	// peer capability. Executors only forward it; they never re-derive it.
 	CopilotNativeSessionEvents bool
+	SessionNotices             bool
 	WorkspaceSourceRoots       []string
 	WorkspaceExcludedRoots     []string
 	TaskWorkspaceRoot          string

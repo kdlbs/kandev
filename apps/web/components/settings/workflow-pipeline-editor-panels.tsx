@@ -57,8 +57,8 @@ export function StepConfigHeader({
 }: StepConfigHeaderProps) {
   const { t } = useTranslation();
   return (
-    <div className="space-y-3 border-b border-border px-4 py-3">
-      <div className="space-y-1.5">
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] items-start gap-4 border-b border-border px-4 py-3">
+      <div className="min-w-0 space-y-1.5">
         <Label htmlFor={`${step.id}-name`} className="text-xs text-muted-foreground">
           {t("workflows:stepNamePlaceholder")}
         </Label>
@@ -76,7 +76,7 @@ export function StepConfigHeader({
           data-settings-dirty={!savedStep || localName !== savedStep.name}
         />
       </div>
-      <div className="space-y-1.5">
+      <div className="min-w-0 space-y-1.5">
         <Label className="text-xs text-muted-foreground">{t("workflows:agentProfile")}</Label>
         <WorkflowStepAgentProfileSelector
           step={step}
@@ -87,7 +87,7 @@ export function StepConfigHeader({
           readOnly={readOnly}
         />
       </div>
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 self-end">
         <Select
           value={step.color}
           onValueChange={(value) => {

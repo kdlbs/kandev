@@ -361,21 +361,20 @@ test.describe("Task list display filters", () => {
         url.searchParams.get("group") === "none",
     );
     for (const [width, height] of [
-      [767, 44],
+      [767, null],
       [768, 28],
-    ]) {
+    ] as const) {
       await testPage.setViewportSize({ width, height: 900 });
-      let filterSurface: Locator;
       if (width < 768) {
-        await testPage.getByTestId("mobile-topbar-page-context").click();
-        filterSurface = testPage.getByRole("dialog", { name: "View options" });
+        // Phone List replaces the standalone List archive modes with saved-view tabs.
+        await expect(testPage.getByTestId("sidebar-view-chip-row")).toBeVisible();
+        await expect(testPage.getByTestId("tasks-list-archive-modes")).toHaveCount(0);
       } else {
-        filterSurface = await openTaskListFilterPanel(testPage);
+        const panel = await openTaskListFilterPanel(testPage);
+        await waitForFiniteAnimations(panel);
+        const control = panel.getByTestId("tasks-list-archive-archived");
+        expect(Math.abs((await control.boundingBox())!.height - height)).toBeLessThanOrEqual(1);
       }
-      const control = filterSurface.getByTestId("tasks-list-archive-archived");
-      await expect(control).toBeVisible();
-      await waitForFiniteAnimations(filterSurface);
-      expect(Math.abs((await control.boundingBox())!.height - height)).toBeLessThanOrEqual(1);
       expect(
         await testPage.evaluate(
           () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,

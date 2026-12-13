@@ -42,7 +42,7 @@ function InvalidSessionTargetIndicator() {
   const { t } = useTranslation();
   return (
     <IconAlertTriangle
-      className="absolute right-2 top-2 h-3.5 w-3.5 shrink-0 text-destructive"
+      className="inline-block h-3.5 w-3.5 shrink-0 text-destructive"
       aria-label={t("workflows:sessionTargetRepairTitle")}
     />
   );
@@ -104,8 +104,12 @@ function PipelineNodeStateMarkers({ isInvalidSessionTarget }: { isInvalidSession
 function PipelineNodeSummary({
   step,
   isSelected,
+  isInvalidSessionTarget,
   isReplayCycleAffected,
-}: Pick<WorkflowPipelineNodeProps, "step" | "isSelected" | "isReplayCycleAffected">) {
+}: Pick<
+  WorkflowPipelineNodeProps,
+  "step" | "isSelected" | "isReplayCycleAffected" | "isInvalidSessionTarget"
+>) {
   const { t } = useTranslation();
   const promptPreview = getStepPromptPreview(step);
   return (
@@ -113,11 +117,12 @@ function PipelineNodeSummary({
       <span className="flex min-w-0 w-full items-center gap-1.5">
         <span className={cn("h-3 w-3 shrink-0 rounded-full", step.color)} aria-hidden="true" />
         <span
-          className="line-clamp-2 min-w-0 flex-1 text-sm font-medium leading-4"
+          className="line-clamp-2 [overflow-wrap:anywhere] min-w-0 flex-1 text-sm font-medium leading-4"
           title={step.name}
         >
           {step.name}
         </span>
+        <PipelineNodeStateMarkers isInvalidSessionTarget={isInvalidSessionTarget} />
         {isSelected && (
           <IconCheck
             className="h-4 w-4 shrink-0"
@@ -127,13 +132,14 @@ function PipelineNodeSummary({
         )}
       </span>
       <span className="flex min-w-0 w-full flex-col gap-1">
-        <span className="flex min-w-0 items-center gap-1.5">
+        <span className="flex min-w-0 flex-wrap items-center gap-1.5">
           {step.is_start_step && (
             <TooltipProvider>
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <span className="flex shrink-0 items-center text-primary">
-                    <IconPlayerPlay className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span className="flex items-center gap-1 text-xs text-primary">
+                    <IconPlayerPlay className="size-3.5 shrink-0" aria-hidden="true" />
+                    {t("workflows:startStep")}
                   </span>
                 </TooltipTrigger>
                 <TooltipContent>{t("workflows:startStep")}</TooltipContent>
@@ -141,9 +147,10 @@ function PipelineNodeSummary({
             </TooltipProvider>
           )}
           <StepCapabilityIcons
+            showLabels
             events={step.events}
             agentProfileId={step.agent_profile_id}
-            className="flex min-h-4 items-center gap-1.5 text-muted-foreground"
+            className="flex min-h-4 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground [overflow-wrap:anywhere]"
             fallback={
               <span className="truncate text-xs text-muted-foreground/70">
                 {t("workflows:transitionManual")}
@@ -153,7 +160,7 @@ function PipelineNodeSummary({
         </span>
         {promptPreview && (
           <span
-            className="w-full truncate pr-6 text-xs leading-4 text-muted-foreground [@media(pointer:coarse)]:pr-0"
+            className="w-full truncate text-xs leading-4 text-muted-foreground [@media(pointer:coarse)]:pr-0"
             title={promptPreview}
           >
             {promptPreview}
@@ -198,21 +205,22 @@ function PipelineNodeSelectionButton({
         "relative flex min-w-0 flex-col items-start gap-2 rounded-xl bg-card text-left shadow-sm transition-[border-color,box-shadow,background-color] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         vertical
           ? "min-h-20 w-full py-3"
-          : "h-28 w-32 shrink-0 px-3 py-2.5 [@media(pointer:coarse)]:w-44",
+          : "min-h-28 w-52 shrink-0 px-3 py-3 [@media(pointer:coarse)]:w-64",
         !readOnly &&
           (vertical
             ? "pl-9 pr-9 max-md:pl-12 max-md:pr-12 [@media(pointer:coarse)]:pl-12 [@media(pointer:coarse)]:pr-12"
-            : "[@media(pointer:coarse)]:pl-11 [@media(pointer:coarse)]:pr-11"),
+            : "pl-7 pr-7 [@media(pointer:coarse)]:pl-11 [@media(pointer:coarse)]:pr-11"),
         readOnly && vertical && "px-3",
         isSelected
-          ? "border-2 border-primary bg-primary/5 shadow-md ring-2 ring-primary/15"
+          ? "border border-primary bg-card ring-2 ring-primary/25"
           : "border border-border/80 hover:border-foreground/30 hover:shadow-md",
         isReplayCycleAffected && "border-dashed border-amber-500 ring-1 ring-amber-500/30",
       )}
     >
       <PipelineNodePorts vertical={vertical} hasIncoming={hasIncoming} hasOutgoing={hasOutgoing} />
-      <PipelineNodeStateMarkers isInvalidSessionTarget={isInvalidSessionTarget} />
+
       <PipelineNodeSummary
+        isInvalidSessionTarget={isInvalidSessionTarget}
         step={step}
         isSelected={isSelected}
         isReplayCycleAffected={isReplayCycleAffected}
@@ -273,7 +281,7 @@ export function WorkflowPipelineNode({
             "absolute flex cursor-grab items-center justify-center rounded text-muted-foreground/60 hover:bg-muted hover:text-foreground active:cursor-grabbing",
             vertical
               ? "left-0 top-1/2 h-7 w-7 -translate-y-1/2 max-md:h-11 max-md:w-11 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
-              : "-left-4 top-1 h-7 w-7 [@media(pointer:coarse)]:-left-5 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11",
+              : "left-0 top-1 h-7 w-7 [@media(pointer:coarse)]:top-0 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11",
           )}
           aria-label={t("workflows:reorderWorkflow", { name: step.name })}
           data-testid="workflow-step-drag-handle"
@@ -287,10 +295,10 @@ export function WorkflowPipelineNode({
         <button
           type="button"
           className={cn(
-            "absolute hidden items-center justify-center rounded-full bg-destructive text-destructive-foreground hover:bg-destructive/90 focus-visible:flex group-hover:flex [@media(pointer:coarse)]:flex",
+            "absolute flex cursor-pointer items-center justify-center rounded-md text-muted-foreground opacity-0 hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100 [@media(pointer:coarse)]:opacity-100",
             vertical
               ? "right-0 top-1/2 h-7 w-7 -translate-y-1/2 max-md:h-11 max-md:w-11 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
-              : "bottom-1 right-1 h-6 w-6 [@media(pointer:coarse)]:bottom-0 [@media(pointer:coarse)]:right-0 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11",
+              : "top-1 right-0 h-7 w-7 [@media(pointer:coarse)]:top-0 [@media(pointer:coarse)]:right-0 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11",
           )}
           aria-label={t("workflows:deleteStep")}
           data-testid="workflow-step-delete"

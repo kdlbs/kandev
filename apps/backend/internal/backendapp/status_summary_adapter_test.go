@@ -122,6 +122,19 @@ func TestGitHubTaskStatusSummaryPRReaderIncludesCheckDisplay(t *testing.T) {
 	if input.ChecksState != "failure" {
 		t.Fatalf("ChecksState = %q, want provider failure", input.ChecksState)
 	}
+	displayPR.CheckSummary.Display = &github.CheckDisplayObservation{
+		State: "failure", Source: "selected", ObservedAt: time.Now().UTC(), HasActiveChecks: true,
+	}
+	if err := store.UpdateTaskPR(ctx, displayPR); err != nil {
+		t.Fatalf("UpdateTaskPR: %v", err)
+	}
+	result, err = reader.ListTaskStatusSummaryPullRequests(ctx, []string{displayPR.TaskID})
+	if err != nil || len(result[displayPR.TaskID]) != 1 {
+		t.Fatalf("mixed summary inputs = %+v, err = %v", result, err)
+	}
+	if !result[displayPR.TaskID][0].CheckDisplayActive {
+		t.Fatal("adapter lost selected activity")
+	}
 }
 
 func TestGitHubTaskStatusSummaryPRReaderPreservesMergeQueueState(t *testing.T) {

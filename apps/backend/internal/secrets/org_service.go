@@ -209,7 +209,7 @@ func (s *Service) orgPolicyAllows(ctx context.Context, identity authn.Identity, 
 			return false, nil
 		}
 		d, e := s.sharedDecision(ctx, workspaceID, identity.UserID)
-		return e == nil && (d.Role == authz.WorkspaceRoleOwner || d.Role == authz.WorkspaceRoleCollaborator), e
+		return e == nil && (d.Role == authz.WorkspaceRoleOwner || d.Role == authz.WorkspaceRoleCollaborator || d.Role == authz.WorkspaceRoleMaintainer), e
 	default:
 		return false, nil
 	}

@@ -73,11 +73,15 @@ type Repository struct {
 	// receipt-and-projection failure after the batch receipts are written, so
 	// tests can prove the whole batch rolls back.
 	agentDeliveryCombinedProjectionFailpoint func(string) error
-	agentDeliveryReloadStatements            agentDeliveryReloadStatementCache
-	agentDeliveryOwnerStatements             agentDeliveryOwnerStatementCache
-	agentDeliveryReceiptStatements           agentDeliveryReceiptStatementCache
-	durabilityBarrierOnce                    sync.Once
-	durabilityBarrier                        *db.DurabilityBarrier
+	// agentDeliveryWarningProjectionFailpoint injects a failure after a
+	// Copilot warning writes its session value but before its receipt and
+	// cursor commit, so tests can prove both roll back together.
+	agentDeliveryWarningProjectionFailpoint func(string) error
+	agentDeliveryReloadStatements           agentDeliveryReloadStatementCache
+	agentDeliveryOwnerStatements            agentDeliveryOwnerStatementCache
+	agentDeliveryReceiptStatements          agentDeliveryReceiptStatementCache
+	durabilityBarrierOnce                   sync.Once
+	durabilityBarrier                       *db.DurabilityBarrier
 	// failUsageEventAttempts/failUsageEventErr are a test-only failpoint for
 	// CreateTaskUsageEvent's AC-32 transient-retry loop: while
 	// failUsageEventAttempts > 0, insertUsageEventAndRollup returns

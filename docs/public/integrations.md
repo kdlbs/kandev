@@ -442,7 +442,11 @@ To start those held runs automatically, open **Workspace settings**, **Workflows
 
 Task lists, Kanban cards, and the task picker show an amber lock when the current PR head awaits maintainer approval. A failed check's red cross takes priority over the lock, while a merge conflict's red triangle takes priority over both. Hover the icon on desktop or tap it on a phone to see each condition, including the approval reason, in the PR details.
 
-The pull-request icon shows one marker in its upper-right corner. A red triangle means a merge conflict and takes priority over CI and workflow-approval markers. Otherwise, a red cross means a check failed. An amber ring means checks are queued or active. An amber exclamation mark means workflow attention that is not an approval gate. Automation dots keep their existing corners.
+The pull-request icon shows one marker in its upper-right corner. A red triangle marks a merge conflict and takes priority over the CI markers.
+
+A red cross means a check failed. An amber ring means checks are queued or running. When both conditions apply to the same pull request, the red cross appears inside the amber ring.
+
+An amber exclamation mark means a workflow needs attention. Automation dots appear in the upper-left and lower-right corners.
 
 The accessible name and PR details retain each condition. After a conflict clears, the current eligible CI or approval marker appears without another refresh. A missing marker does not prove that CI passed.
 

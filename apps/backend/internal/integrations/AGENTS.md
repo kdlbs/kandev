@@ -8,6 +8,7 @@ This file covers both halves of the playbook (backend + frontend) so the pattern
 
 - Mirror the package layout: `service.go`, `store.go`, `client.go`, `provider.go`, `handlers.go`, `models.go`, `poller.go`. Expose `Provide(writer, reader *sqlx.DB, secrets SecretStore, eventBus bus.EventBus, log *logger.Logger) (*Service, func() error, error)`. Pass `nil` for `eventBus` when the integration doesn't publish events; both Jira and Linear take and use it for issue-watch publishing.
 - Use `internal/integrations/secretadapter` instead of writing your own upsert wrapper around `secrets.SecretStore`. The adapter satisfies any per-integration `SecretStore` interface shaped as `{Reveal, Set, Delete, Exists}`.
+- Workspace credential IDs must follow the native `secrets.IsWorkspaceIntegrationID` contract. Those exact service-owned keys support cross-maintainer CRUD and copy in the encrypted store, including legacy rows. Keep caller identity intact; personal provider keys remain user-scoped. User-visible and generic agent-reference APIs exclude workspace integration keys. Connection services must authorize workspace and persisted resource authority before accessing them.
 - Use `internal/integrations/healthpoll` for the auth-health loop. Implement the `Prober` interface (`ListConfiguredWorkspaces` + `RecordAuthHealth`) on a small adapter and let `healthpoll.New("name", prober, log)` own Start/Stop/ticker. Keep integration-specific loops (JQL polling, webhook reconciliation, etc.) separate, like jira's issue-watch loop.
 - Wire the service via a per-domain `init<Name>Service(...)` helper in `cmd/kandev/services.go`, not inline in `provideServices`.
 - Ship a `mock_client.go` + `mock_controller.go` next to the real client. `Provide` branches on `KANDEV_MOCK_<NAME>=true` and returns the in-memory client; `RegisterMockRoutes(router, svc, log)` mounts `/api/v1/<name>/mock/*` only when the service was built with the mock. The e2e backend fixture sets the env var so Playwright tests drive the mock via `apiClient.mock<Name>*()` helpers — see jira/linear for the layout.
@@ -39,6 +40,17 @@ guard themselves at the service layer:
   `normalizeWorkspaceID`. The unscoped `ListAllIssueWatches` (reached by omitting
   `workspace_id`) filters to the caller's workspaces; an identity-less internal
   caller (nil authorizer) still sees all, preserving poller use.
+
+Configuration authority is separate from runtime reach. Wire
+`SetWorkspaceDecisionAuthorizer(taskSvc.WorkspaceDecisionByID)` alongside the
+runtime workspace authorizer. Connections persist immutable `team_managed`:
+legacy and owner-created rows default protected, while maintainer-created rows
+are team-managed. Project `can_manage` from the current caller and stored row.
+Configuration mutations, copies, and OAuth completion must recheck the stored
+authority under the existing workspace mutation gate before health, secret,
+client, or cleanup effects. A copy checks both source authority and target
+creation/replacement authority. Validate normalized effective authentication
+methods before resolving ambient credentials or making network requests.
 
 Wire the boundary with `SetWorkspaceAuthorizer(taskSvc.AuthorizeWorkspaceAccess)`
 in `backendapp/helpers.go`; nil (unit tests, auth disabled) means unscoped.

@@ -2475,6 +2475,10 @@ type Message struct {
 // automatic workflow review skip notices.
 const WorkflowReviewNoChangesMessageIDPrefix = "workflow-review-no-changes:"
 
+// WorkflowReplacementAttachFailedMessageIDPrefix reserves server-generated IDs
+// for source-chat notices about a refused workflow replacement attach.
+const WorkflowReplacementAttachFailedMessageIDPrefix = "workflow-replacement-attach-failed:"
+
 // ToAPI converts internal Message to API type.
 // Only true system-injected content (wrapped in <kandev-system> tags) is stripped
 // from the visible content sent to the UI.
@@ -2682,6 +2686,8 @@ type TaskSessionStateLayoutPin struct {
 // TaskSession represents a persistent agent execution session for a task.
 // This replaces the in-memory TaskExecution tracking and survives backend restarts.
 type TaskSession struct {
+	// DefaultSessionID is populated only by the task navigation projection.
+	DefaultSessionID    string `json:"-" db:"-"`
 	ExecutorActorUserID string `json:"-"`
 	ID                  string `json:"id"`
 	TaskID              string `json:"task_id"`

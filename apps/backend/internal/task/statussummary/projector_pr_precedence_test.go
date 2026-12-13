@@ -5,6 +5,7 @@ import "testing"
 // @covers AC-PLATFORM-BOUNDED-TASK-STATUS-DELIVERY-001.1
 // @covers AC-UI-PR-TASK-STATUS-SUMMARY-001.5
 func TestPullRequestAggregateStatePrecedence(t *testing.T) {
+	conflicts := true
 	tests := []struct {
 		name string
 		pr   PullRequestInput
@@ -59,11 +60,128 @@ func TestPullRequestAggregateStatePrecedence(t *testing.T) {
 			want: prStatePending,
 		},
 		{
-			name: "dirty mergeability does not hide pending CI",
+			name: "dirty mergeability outranks pending CI",
 			pr: PullRequestInput{
 				State:          prStateOpen,
 				ChecksState:    prStatePending,
 				MergeableState: prStateDirty,
+			},
+			want: prStateFailure,
+		},
+		{
+			name: "independent conflict flag outranks pending checks",
+			pr: PullRequestInput{
+				State:             prStateOpen,
+				HasMergeConflicts: &conflicts,
+				ChecksState:       prStatePending,
+				MergeableState:    "clean",
+			},
+			want: prStateFailure,
+		},
+		{
+			name: "approval with passed checks and review requested is pending",
+			pr: PullRequestInput{
+				State:                    prStateOpen,
+				ChecksState:              prStateSuccess,
+				ReviewState:              prStatePending,
+				RequiredReviews:          1,
+				PendingReviewCount:       1,
+				WorkflowAttentionState:   "approval_required",
+				WorkflowAttentionHeadSHA: "head-a",
+				HeadSHA:                  "head-a",
+			},
+			want: prStatePending,
+		},
+		{
+			name: "generic workflow attention is pending",
+			pr: PullRequestInput{
+				State:                    prStateOpen,
+				ChecksState:              prStateSuccess,
+				WorkflowAttentionState:   "action_required",
+				WorkflowAttentionHeadSHA: "head-a",
+				HeadSHA:                  "head-a",
+			},
+			want: prStatePending,
+		},
+		{
+			name: "conflict outranks workflow approval",
+			pr: PullRequestInput{
+				State:                    prStateOpen,
+				HasMergeConflicts:        &conflicts,
+				WorkflowAttentionState:   "approval_required",
+				WorkflowAttentionHeadSHA: "head-a",
+				HeadSHA:                  "head-a",
+			},
+			want: prStateFailure,
+		},
+		{
+			name: "draft outranks workflow approval",
+			pr: PullRequestInput{
+				State:                    prStateOpen,
+				MergeableState:           prStateDraft,
+				WorkflowAttentionState:   "approval_required",
+				WorkflowAttentionHeadSHA: "head-a",
+				HeadSHA:                  "head-a",
+			},
+			want: prStateDraft,
+		},
+		{
+			name: "queue outranks workflow approval",
+			pr: PullRequestInput{
+				State:                    prStateOpen,
+				MergeQueueState:          "queued",
+				WorkflowAttentionState:   "approval_required",
+				WorkflowAttentionHeadSHA: "head-a",
+				HeadSHA:                  "head-a",
+			},
+			want: prStateQueued,
+		},
+		{
+			name: "failure outranks workflow approval",
+			pr: PullRequestInput{
+				State:                    prStateOpen,
+				ChecksState:              prStateFailure,
+				WorkflowAttentionState:   "approval_required",
+				WorkflowAttentionHeadSHA: "head-a",
+				HeadSHA:                  "head-a",
+			},
+			want: prStateFailure,
+		},
+		{
+			name: "wrong-head approval does not turn pending review pending",
+			pr: PullRequestInput{
+				State:                    prStateOpen,
+				ChecksState:              prStateSuccess,
+				ReviewState:              prStatePending,
+				PendingReviewCount:       1,
+				WorkflowAttentionState:   "approval_required",
+				WorkflowAttentionHeadSHA: "head-b",
+				HeadSHA:                  "head-a",
+			},
+			want: prStateAwaiting,
+		},
+		{
+			name: "definitive clear restores awaiting review",
+			pr: PullRequestInput{
+				State:                    prStateOpen,
+				ChecksState:              prStateSuccess,
+				ReviewState:              prStatePending,
+				PendingReviewCount:       1,
+				WorkflowAttentionState:   "none",
+				WorkflowAttentionHeadSHA: "head-a",
+				HeadSHA:                  "head-a",
+			},
+			want: prStateAwaiting,
+		},
+		{
+			name: "display progress outranks stale provider failure",
+			pr: PullRequestInput{
+				State:                prStateOpen,
+				ChecksState:          prStateFailure,
+				CheckDisplayState:    prStatePending,
+				CheckDisplayHeadSHA:  "head-a",
+				CheckDisplayObserved: true,
+				HeadSHA:              "head-a",
 			},
 			want: prStatePending,
 		},

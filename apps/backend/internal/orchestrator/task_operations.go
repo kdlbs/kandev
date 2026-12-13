@@ -6306,6 +6306,7 @@ func (s *Service) DeleteSession(ctx context.Context, sessionID string) error {
 	// invalidates any trailing token so the removed session cannot be recreated
 	// through a stale activity pointer.
 	s.clearTurnActivity(sessionID)
+	s.clearPendingResetReconciliation(sessionID)
 
 	// Queue rows and per-session policy are removed atomically with the task
 	// session row. The repository callback publishes a session-scoped event
@@ -6381,6 +6382,7 @@ func (s *Service) deleteSessionAndCleanAttachments(ctx context.Context, session 
 	if err != nil {
 		return err
 	}
+	s.resetMidTurnFailoverChain(session.ID)
 	s.clearKeywordFailureHistory(session.ID)
 	if remover, ok := s.attachmentReader.(attachmentBytesRemover); ok {
 		remover.RemoveBytes(deletedAttachments)

@@ -35,6 +35,8 @@ Existing provider collection, caching, and approval eligibility remain implement
 - **AC-INTEGRATIONS-GITHUB-WORKFLOW-ATTENTION-001.8:** An approval reason shall replace unexplained "unstable" copy in the affected summary. Independent conflicts, reviews, queue state, and actual failures shall remain visible.
 - **AC-INTEGRATIONS-GITHUB-WORKFLOW-ATTENTION-001.9:** Automatic monitoring shall refresh workflow attention for every open known PR on the same one-minute cadence as its check status, including when many monitored PRs share one GitHub principal. When local admission defers that refresh, the attempt shall resume at its retry boundary without waiting for the next minute. Until it completes, the stored observation shall remain unchanged and shall not be marked stale.
 - **AC-INTEGRATIONS-GITHUB-WORKFLOW-ATTENTION-001.10:** When the job evidence that classifies an action-required workflow is unavailable, Kandev shall treat the observation as unavailable. It shall neither claim approval nor claim generic workflow attention from that missing evidence.
+- **AC-INTEGRATIONS-GITHUB-WORKFLOW-ATTENTION-001.11:** When a verified approval hold is followed by incomplete association data for the same open PR, head and run on its first attempt, a previously unreported attempt number shall not cause the lock or explanation to change. A different run, a later attempt or a definitive result shall use its own evidence.
+- **AC-INTEGRATIONS-GITHUB-WORKFLOW-ATTENTION-001.12:** When successful checks coexist with a workflow approval hold, desktop and phone details shall explain that approval lets the named workflow run. They shall show the check outcome separately and shall make no claim that the workflow is required or optional for merging without provider evidence.
 
 ### REQ-INTEGRATIONS-GITHUB-WORKFLOW-ATTENTION-002: Bounded Actions caching
 
@@ -59,6 +61,7 @@ Existing provider collection, caching, and approval eligibility remain implement
 - **AC-INTEGRATIONS-GITHUB-WORKFLOW-ATTENTION-003.6:** Approval on any open linked PR shall contribute to the shared badge priority. A conflict on any open sibling shall take visual priority. Details shall attribute each condition to its PR, and terminal siblings shall contribute neither condition.
 - **AC-INTEGRATIONS-GITHUB-WORKFLOW-ATTENTION-003.7:** Compact task rows, hydrated task rows, and rows restored after reload shall agree on approval visibility. Rendering a badge shall not add provider reads or session subscriptions.
 - **AC-INTEGRATIONS-GITHUB-WORKFLOW-ATTENTION-003.8:** The existing desktop hover/focus disclosure and phone tap disclosure shall explain approval with localized text. The icon's accessible name shall include the approval reason. Touch users shall reach the explanation through the existing PR drawer without hover, task navigation, or layout overflow caused by the badge.
+- **AC-INTEGRATIONS-GITHUB-WORKFLOW-ATTENTION-003.9:** For the same current observation, the compact sidebar, hydrated row and top bar shall agree on the PR color and corner marker before and after reload. For a clean open non-draft PR with passed checks, one requested review and a confirmed workflow hold, all shall show yellow with a lock. Generic workflow attention shall show yellow with a warning triangle. Clearing the hold with only the review outstanding shall restore blue with no corner marker. Higher priority lifecycle, queue, draft, conflict and failure states retain their existing priority.
 
 ## Out of scope
 
@@ -78,3 +81,4 @@ Existing provider collection, caching, and approval eligibility remain implement
 - [Workflow approval freshness](../../../plans/github-workflow-approval-freshness/plan.md)
 - [GitHub PR CI bubble](../../../plans/github-pr-ci-bubble/plan.md)
 - [Restore the PR conflict corner badge](../../../plans/pr-conflict-corner-badge/plan.md)
+- [Consistent GitHub PR status and combined badges](../../../plans/github-pr-indicator-parity/plan.md)

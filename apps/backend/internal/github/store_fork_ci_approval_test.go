@@ -44,6 +44,49 @@ func TestForkCIApprovalErrorDoesNotOverwriteMergeError(t *testing.T) {
 	}
 }
 
+func TestForkCIApprovalErrorCleanupMatchesUnknownAttempt(t *testing.T) {
+	store := newTestStore(t)
+	ctx := context.Background()
+	record := TaskCIForkCIApprovalError{
+		TaskID: "task-1", RepositoryID: "repo-1", PRNumber: 7,
+		RunID: 100, RunAttempt: 0, HeadSHA: "head-1", Code: ForkCIApprovalErrorRejected,
+	}
+	if err := store.RecordTaskCIForkCIApprovalError(ctx, record); err != nil {
+		t.Fatalf("record unknown-attempt error: %v", err)
+	}
+	changed, err := store.ClearTaskCIForkCIApprovalErrorForRun(
+		ctx, "task-1", "repo-1", 7, 100, 1, "head-1",
+	)
+	if err != nil || !changed {
+		t.Fatalf("clear unknown-attempt error: changed=%v err=%v", changed, err)
+	}
+
+	record.RunAttempt = 2
+	if err := store.RecordTaskCIForkCIApprovalError(ctx, record); err != nil {
+		t.Fatalf("record attempt-2 error: %v", err)
+	}
+	if changed, err := store.ClearTaskCIForkCIApprovalErrorForRun(
+		ctx, "task-1", "repo-1", 7, 100, 1, "head-1",
+	); err != nil || changed {
+		t.Fatalf("clear older attempt: changed=%v err=%v, want preserved", changed, err)
+	}
+	if changed, err := store.ClearTaskCIForkCIApprovalErrorForRun(
+		ctx, "task-1", "repo-1", 7, 100, 2, "head-1",
+	); err != nil || !changed {
+		t.Fatalf("clear matching attempt: changed=%v err=%v", changed, err)
+	}
+
+	record.RunID, record.HeadSHA = 200, "head-2"
+	if err := store.RecordTaskCIForkCIApprovalError(ctx, record); err != nil {
+		t.Fatalf("record other-run error: %v", err)
+	}
+	if changed, err := store.ClearTaskCIForkCIApprovalErrorForRun(
+		ctx, "task-1", "repo-1", 7, 100, 2, "head-1",
+	); err != nil || changed {
+		t.Fatalf("clear other run: changed=%v err=%v, want preserved", changed, err)
+	}
+}
+
 func TestForkCIApprovalClaimSupportsRunIDsAboveInt32(t *testing.T) {
 	store := newTestStore(t)
 	ctx := context.Background()

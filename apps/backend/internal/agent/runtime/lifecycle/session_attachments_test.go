@@ -46,6 +46,7 @@ func TestDispatchInitialPromptReportsDeliveryFailure(t *testing.T) {
 		"deliver this prompt",
 		nil,
 		func(string) error { return errors.New("mark ready must not run") },
+		0,
 	)
 
 	select {
@@ -110,6 +111,7 @@ func TestDispatchInitialPromptAdmissionRejectionDoesNotFailExecutionOrPersistPro
 		"unsent replacement prompt",
 		nil,
 		func(string) error { markReadyCalled = true; return nil },
+		0,
 	)
 	select {
 	case <-admissionCleanup:

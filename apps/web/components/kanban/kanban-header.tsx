@@ -1,4 +1,5 @@
 "use client";
+import type { MobileListFacetSettings } from "@/lib/tasks/mobile-list-query";
 
 import { useRouter } from "@/lib/routing/client-router";
 import { useTranslation } from "react-i18next";
@@ -32,6 +33,8 @@ type KanbanHeaderProps = {
   taskListingControls?: ReactNode;
   taskListFilterContent?: ReactNode;
   mobileListingStatus?: ReactNode;
+  mobileListFacets?: MobileListFacetSettings;
+  onSearchClose?: () => void;
   mobileActions?: ReactNode;
 };
 
@@ -140,6 +143,8 @@ type ResponsiveKanbanHeaderProps = Pick<
   | "taskListingControls"
   | "taskListFilterContent"
   | "mobileListingStatus"
+  | "mobileListFacets"
+  | "onSearchClose"
   | "mobileActions"
 > & {
   isMobile: boolean;
@@ -159,14 +164,13 @@ type ResponsiveKanbanHeaderProps = Pick<
 function renderMobileHeader({
   workspaceId,
   currentPage,
-  workflowScope,
-  repositoryScope,
   title,
   workspaceLabel,
   mobileListingStatus,
+  mobileListFacets,
+  onSearchClose,
   mobileActions,
   taskListingControls,
-  taskListFilterContent,
   searchQuery,
   onSearchChange,
   isSearchLoading,
@@ -176,14 +180,13 @@ function renderMobileHeader({
     <KanbanHeaderMobile
       workspaceId={workspaceId}
       currentPage={currentPage}
-      workflowScope={workflowScope}
-      repositoryScope={repositoryScope}
       title={title}
       workspaceLabel={workspaceLabel}
       mobileListingStatus={mobileListingStatus}
+      mobileListFacets={mobileListFacets}
+      onSearchClose={onSearchClose}
       mobileActions={mobileActions}
       taskListingControls={taskListingControls}
-      taskListFilterContent={taskListFilterContent}
       searchQuery={searchQuery}
       onSearchChange={onSearchChange}
       isSearchLoading={isSearchLoading}
@@ -293,6 +296,8 @@ export function KanbanHeader({
   taskListingControls,
   taskListFilterContent,
   mobileListingStatus,
+  mobileListFacets,
+  onSearchClose,
   mobileActions,
 }: KanbanHeaderProps) {
   const { t } = useTranslation();
@@ -339,6 +344,8 @@ export function KanbanHeader({
         taskListingControls={taskListingControls}
         taskListFilterContent={taskListFilterContent}
         mobileListingStatus={mobileListingStatus}
+        mobileListFacets={mobileListFacets}
+        onSearchClose={onSearchClose}
         mobileActions={mobileActions}
         toggleValue={toggleValue}
         handleViewChange={handleViewChange}

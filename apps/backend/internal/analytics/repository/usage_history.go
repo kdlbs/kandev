@@ -16,6 +16,10 @@ type UsageHistoryRepository interface {
 	ReportUsageObservations(context.Context, string, pluginsdk.UsageObservationBatchV1) (pluginsdk.UsageObservationBatchResultV1, error)
 }
 
+type LiveUsageSourceReader interface {
+	ReadLiveUsageSource(ctx context.Context, workspace, task, session string) (models.LiveUsageSource, error)
+}
+
 type UsageProjectionReader interface {
 	ListCanonicalUsagePage(context.Context, models.SessionUsageFilter) ([]models.SessionUsageMeasurement, models.UsageProjectionState, error)
 }

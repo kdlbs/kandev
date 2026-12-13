@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useRouter } from "@/lib/routing/client-router";
 import { IconPlayerPlay, IconDeviceFloppy } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
@@ -132,6 +133,7 @@ type RoutineDetailViewProps = {
 export function RoutineDetailView({ initialRoutine, initialTriggers }: RoutineDetailViewProps) {
   const { t } = useTranslation();
   const router = useRouter();
+  const { isMobile } = useResponsiveBreakpoint();
   const agents = useAppStore(selectOfficeAgentProfiles);
   const [routine, setRoutine] = useState(initialRoutine);
   const [triggers, setTriggers] = useState<RoutineTrigger[] | null>(initialTriggers);
@@ -198,24 +200,18 @@ export function RoutineDetailView({ initialRoutine, initialTriggers }: RoutineDe
     }
   }, [routine.id]);
 
+  const actions = <RoutineActions onRun={handleRunNow} onSave={handleSave} saving={saving} />;
   useOfficeTopbar({
     title: draft.name,
     parents: [{ label: t("office:routines"), href: "/office/routines" }],
-    actions: (
-      <>
-        <Button size="sm" variant="outline" onClick={handleRunNow} className="cursor-pointer">
-          <IconPlayerPlay className="h-4 w-4 mr-1" /> {t("office:runNow")}
-        </Button>
-        <Button size="sm" onClick={handleSave} disabled={saving} className="cursor-pointer">
-          <IconDeviceFloppy className="h-4 w-4 mr-1" />{" "}
-          {saving ? t("office:savingEllipsis") : t("common:save")}
-        </Button>
-      </>
-    ),
+    actions: isMobile ? undefined : actions,
   });
 
   return (
     <div className="p-6 space-y-6 max-w-3xl">
+      {isMobile && (
+        <div className="flex flex-wrap gap-2 [&>button]:min-h-11 [&>button]:flex-1">{actions}</div>
+      )}
       <RoutineSavedOverview
         routine={routine}
         triggers={triggers}
@@ -227,6 +223,44 @@ export function RoutineDetailView({ initialRoutine, initialTriggers }: RoutineDe
       <DetailTriggerCard draft={draft} update={update} />
       <DetailReadOnlyCard routine={routine} lastFiredAt={lastFired} />
     </div>
+  );
+}
+
+function RoutineActions({
+  onRun,
+  onSave,
+  saving,
+}: {
+  onRun: () => void;
+  onSave: () => void;
+  saving: boolean;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={onRun}
+        className="cursor-pointer md:max-lg:size-11 md:max-lg:p-0"
+        title={t("office:runNow")}
+      >
+        <IconPlayerPlay className="size-4" />{" "}
+        <span className="md:max-lg:sr-only">{t("office:runNow")}</span>
+      </Button>
+      <Button
+        size="sm"
+        onClick={onSave}
+        disabled={saving}
+        className="cursor-pointer md:max-lg:size-11 md:max-lg:p-0"
+        title={t("common:save")}
+      >
+        <IconDeviceFloppy className="size-4" />
+        <span className="md:max-lg:sr-only">
+          {saving ? t("office:savingEllipsis") : t("common:save")}
+        </span>
+      </Button>
+    </>
   );
 }
 

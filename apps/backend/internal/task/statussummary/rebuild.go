@@ -44,6 +44,7 @@ type PullRequestInput struct {
 	CheckDisplayState        string
 	CheckDisplayHeadSHA      string
 	CheckDisplayObserved     bool
+	CheckDisplayActive       bool
 	MergeableState           string
 	HasMergeConflicts        *bool
 	MergeQueueState          string

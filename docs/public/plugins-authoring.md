@@ -3121,11 +3121,19 @@ requires `taskId` (an optional matching `workspaceId` is checked) and may includ
 include `sessionId` only when that session belongs to the task. When both are present,
 Kandev verifies the repository worktree and derives its non-empty head branch; a
 `repository` action requires `workspaceId` and `repositoryId`. The plugin gets
-only host-verified `actorID`, `workspaceID`, `taskID`, `sessionID`, `repositoryID`,
+host-verified `actorID`, `workspaceID`, `taskID`, `sessionID`, `repositoryID`,
 and derived `headBranch` plus
 the bounded JSON `Body`. Unknown actions return 404; bad envelopes and
 scope-selector combinations return 400; unauthenticated calls return 401; and
 members calling an `admin` action receive 403.
+
+A task action with `api_read: session_usage` can set `live_usage_source: true`.
+When Usage History is off and the request selects a session, a compatible Host
+provides `VerifiedActionContext.LiveUsageSource`. The status is `eligible`,
+`no_transcript`, or `ineligible`. Only `eligible` carries a transcript ID.
+Use it for a live estimate for that session. Saved usage and historical import
+still require Usage History. Hosts that lack the field and Hosts with Usage
+History enabled omit it.
 
 The host gives each action 15 seconds and cancels its RPC when the browser
 abandons the request. Pass the `AbortSignal` supplied to your UI calls, and in

@@ -421,7 +421,7 @@ reviewing the conflict.
 
 ## Announce a release on Discord
 
-Normal Stable releases automatically post one compact announcement after GitHub Release, npm, Homebrew, Scoop, and public plugin SDK verification succeed and `stable-complete` passes. The message shows whole-release category counts, up to three Features and three Fixes with contributor credits, and the exact GitHub release link. Other populated categories retain their counts. It sends no attachment or full changelog series.
+Normal Stable releases automatically post one compact announcement after GitHub Release, npm, Homebrew, Scoop, and public plugin SDK verification succeed and `stable-complete` passes. The message shows up to three user-facing notes, grouped commit highlights with contributor credits, whole-release commit counts, and the exact GitHub release link. A release without authored notes still shows commit highlights. The announcement uses one message without attachments.
 
 Store the general-channel webhook URL as `DISCORD_GENERAL_WEBHOOK_URL` in **Settings > Environments > release > Environment secrets**. The existing environment must permit `main`. To enter the URL through an interactive prompt:
 

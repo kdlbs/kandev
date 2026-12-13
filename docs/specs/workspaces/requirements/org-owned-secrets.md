@@ -28,7 +28,7 @@ The requesting contributor accepted the following defaults on December 8, 2026. 
 | --- | --- | --- |
 | `admins_only` (default) | Current org administrator | Existing permission for the requested task operation |
 | `org` | Current org member or administrator; excludes guests | Existing permission for the requested task operation |
-| `selected_workspaces` | Current owner or collaborator of an explicitly allowed workspace, including an explicitly admitted guest | Authorized consuming workspace is mandatory; viewers and unreachable accounts are denied |
+| `selected_workspaces` | Current owner, maintainer, or collaborator of an explicitly allowed workspace, including an explicitly admitted guest | Authorized consuming workspace is mandatory; viewers and unreachable accounts are denied |
 
 All rows require the same tenant and an active authenticated actor. No policy grants compute, tool, task, or workspace access.
 

@@ -121,6 +121,9 @@ test.describe("Office task detail on mobile", () => {
     await expect(propertiesTrigger).toBeFocused();
     await expect(title).toBeVisible();
 
+    await testPage.setViewportSize({ width: 768, height: 1180 });
+    await expect(propertiesTrigger).toBeVisible();
+    await expect(body.getByRole("button", { name: "Attach files" })).toBeInViewport({ ratio: 1 });
     await testPage.reload();
     await expect(testPage.getByTestId("office-task-title")).toHaveText(taskTitle);
     await propertiesTrigger.tap();

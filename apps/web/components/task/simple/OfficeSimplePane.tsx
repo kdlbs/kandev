@@ -124,7 +124,7 @@ function taskCrumbParents(task: Task, tasksLabel: string): ParentCrumb[] {
 
 function useSimplePaneTopbar(task: Task, onToggleAdvanced?: () => void, active = true) {
   const { t } = useTranslation();
-  const { isMobile } = useResponsiveBreakpoint();
+  const { isFullDesktop } = useResponsiveBreakpoint();
   const isRunning = useAppStore((state) => selectOfficeTaskIsRunning(state, task));
   useOfficeTopbar(
     active
@@ -135,7 +135,7 @@ function useSimplePaneTopbar(task: Task, onToggleAdvanced?: () => void, active =
           actions: (
             <>
               <ExecutionIndicator status={task.status} isRunning={isRunning} />
-              {isMobile ? (
+              {!isFullDesktop ? (
                 <OfficeTaskMobileActions taskId={task.id} onToggleAdvanced={onToggleAdvanced} />
               ) : (
                 <>
@@ -441,7 +441,7 @@ function TaskActionRow({
 
   return (
     <>
-      <div className="flex gap-2 mt-6">
+      <div className="mt-6 flex flex-wrap gap-2">
         <Button
           variant="outline"
           size="sm"
@@ -529,7 +529,7 @@ export function OfficeSimplePane({
   const [scrollParent, setScrollParent] = useState<HTMLDivElement | null>(null);
   const { treePreview, activeHold, refreshTreePreview } = useTaskTreePreview(task.id);
   const chatTask = useChatTaskWithLiveStatusSummary(task);
-  const { isMobile, isFinePointer } = useResponsiveBreakpoint();
+  const { isMobile, isFinePointer, isFullDesktop } = useResponsiveBreakpoint();
   const touchSized = isMobile || !isFinePointer;
 
   useSimplePaneTopbar(task, onToggleAdvanced, surface === "page");
@@ -539,7 +539,7 @@ export function OfficeSimplePane({
       <div className="flex h-full min-h-0 min-w-0 flex-col" data-testid="office-simple-task-detail">
         <OfficeTaskDetailHeader
           task={task}
-          isMobile={isMobile}
+          isMobile={!isFullDesktop}
           touchSized={touchSized}
           surface={surface}
           onClose={onClose}
@@ -555,7 +555,7 @@ export function OfficeSimplePane({
             <OfficeTaskDetailMetadata
               task={task}
               activeHold={activeHold}
-              isMobile={isMobile}
+              isMobile={!isFullDesktop}
               touchSized={touchSized}
               surface={surface}
             />
@@ -592,7 +592,7 @@ export function OfficeSimplePane({
               touchSized={touchSized}
             />
           </div>
-          {!isMobile && surface !== "peek" && (
+          {isFullDesktop && surface !== "peek" && (
             <div className="min-h-0 w-80 shrink-0 overflow-y-auto border-l border-border p-4">
               <TaskProperties task={task} touchSized={touchSized} />
             </div>

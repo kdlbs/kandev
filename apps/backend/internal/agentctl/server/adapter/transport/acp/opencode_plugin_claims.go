@@ -152,5 +152,9 @@ func (a *Adapter) advanceNativeGenerationLocked(replacementSessionID string) []A
 	a.nativeGeneration++
 	clear(a.openCodePluginClaims)
 	clear(a.cursorShellWatches)
+	if a.pendingCopilotWarningEcho != nil &&
+		a.pendingCopilotWarningEcho.SessionID != replacementSessionID {
+		a.clearCopilotSkillBudgetWarningEchoLocked()
+	}
 	return retiredWatches
 }

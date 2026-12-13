@@ -1,20 +1,17 @@
 import { test, expect } from "../../fixtures/test-base";
+import { seedSidebarPaginationTasks } from "./sidebar-task-pagination-fixtures";
 import { waitForHttp } from "../../helpers/causal-waits";
 import {
   expectContained,
   expectPage,
   navigate,
   preparePagination,
-  scrollToPagination,
+  checkPhonePagination,
   seedPaginationTasks,
 } from "../../helpers/task-pagination";
 
 // @covers AC-UI-TASK-PAGINATION-PRESENTATION-001.1 AC-UI-TASK-PAGINATION-PRESENTATION-001.3
-test("desktop and narrow fine-pointer pagination retain direct navigation", async ({
-  testPage,
-  apiClient,
-  seedData,
-}) => {
+test("desktop pagination retains direct navigation", async ({ testPage, apiClient, seedData }) => {
   await testPage.setViewportSize({ width: 1280, height: 900 });
   await seedPaginationTasks(apiClient, seedData);
   await preparePagination(testPage, seedData.workspaceId, false);
@@ -42,9 +39,18 @@ test("desktop and narrow fine-pointer pagination retain direct navigation", asyn
   await testPage.keyboard.press("Enter");
   await loaded;
   await expectPage(testPage, 2);
-  await testPage.setViewportSize({ width: 320, height: 852 });
-  await scrollToPagination(testPage);
   await navigate(testPage, next, 3, false);
   await navigate(testPage, next, 4, false);
-  await expectContained(testPage, 44);
+  await expectContained(testPage, 27);
+});
+
+test("narrow fine-pointer List uses saved-view pagination", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  await testPage.setViewportSize({ width: 320, height: 852 });
+  await seedSidebarPaginationTasks(apiClient, seedData, "Fine pointer");
+  await testPage.goto("/tasks");
+  await checkPhonePagination(testPage, false);
 });

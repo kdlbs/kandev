@@ -13,6 +13,7 @@ import type {
   TaskSession,
 } from "@/lib/types/http";
 import type { MessageAttachment } from "@/lib/services/session-launch-service";
+import type { WorkspaceRunningTaskCountsResponse } from "@/lib/types/workspace-running-counts";
 
 // Workspace operations
 export async function createWorkspace(
@@ -27,6 +28,14 @@ export async function createWorkspace(
 
 export async function listWorkspaces(options?: ApiRequestOptions) {
   return fetchJsonWithRetry<ListWorkspacesResponse>("/api/v1/workspaces", options);
+}
+
+/** Reads the authorized running-task snapshot for every visible workspace. */
+export async function getWorkspaceRunningTaskCounts(options?: ApiRequestOptions) {
+  return fetchJson<WorkspaceRunningTaskCountsResponse>("/api/v1/workspaces/running-task-counts", {
+    ...options,
+    cache: "no-store",
+  });
 }
 
 // Repository operations

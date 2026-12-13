@@ -34,7 +34,12 @@ its session-bound targets.
 - `bestPrimarySessionCandidate` in `orchestrator/primary_session_candidate.go`
   chooses the session for an automatic promotion.
 - `maybePromotePrimary` runs when a session reaches a terminal state, and
-  `promoteNextPrimaryAfterRemoval` runs after a session is deleted.
+  `promoteNextPrimaryAfterRemoval` runs after a session is deleted. For a
+  non-terminal transition it calls `maybePromoteNewerLiveSession`
+  (`orchestrator/primary_session_newer_live.go`).
+- `resolveDefaultSessionId` in `apps/web/lib/session/default-session.ts`
+  uses the backend destination in the session summary when the web app picks the session a
+  task opens on (task route, kanban preview, task selection).
 
 ## Data and contracts
 
@@ -89,6 +94,21 @@ its deferred finish. Accepted, cancelled and finished attempts do not retain
 this suppression. Both automatic paths still use `SetPrimarySession`;
 explicit primary selection and its authorization remain unchanged. No queue
 is moved and no unknown prompt outcome is retried (`001.4`).
+
+`maybePromoteNewerLiveSession` acts only when the transitioning session
+enters RUNNING or WAITING_FOR_INPUT, is not primary, started strictly after
+the current primary, and has no recorded error, valid workflow parking marker,
+open recovery block, or action-required route. The primary must be terminal,
+waiting for input with an error, or awaiting recovery. An unaccepted resume
+attempt retains startup ownership after a failed rollback. The repository locks the task and checks the expected primary and candidate together
+before it changes either flag. A read error aborts the transaction. A successful
+promotion publishes `task.updated` (`001.5`).
+
+Compact session summaries include `default_session_id` for each possible
+starting session. The backend applies the same eligibility rule to the visible
+sessions on the task. This also supports a remembered non-primary conversation.
+The browser accepts a destination only while it belongs to the same task.
+An explicit URL or tab selection keeps its session.
 
 ## Failure and recovery
 

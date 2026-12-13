@@ -232,8 +232,10 @@ function pickDynamic(raw: RawProfile): DynamicAgentProfile | undefined {
   const document = value as Record<string, unknown>;
   const version = typeof document.version === "number" ? document.version : 0;
   const candidates = Array.isArray(document.candidates) ? document.candidates : [];
+  const midTurnFailover = document.midTurnFailoverEnabled ?? document.midturn_failover_enabled;
   return {
     version,
+    midTurnFailoverEnabled: midTurnFailover === true,
     candidates: candidates.flatMap((candidate) => {
       if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) return [];
       const item = candidate as Record<string, unknown>;
@@ -427,6 +429,9 @@ export function toAgentProfilePayload(
   if (profile.dynamic) {
     payload.dynamic = {
       version: profile.dynamic.version,
+      ...(profile.dynamic.midTurnFailoverEnabled === undefined
+        ? {}
+        : { midturn_failover_enabled: profile.dynamic.midTurnFailoverEnabled }),
       candidates: profile.dynamic.candidates.map((candidate) => {
         const policy = candidate.policies ?? legacyRulesToPolicy(candidate.rules ?? {});
         return {

@@ -240,6 +240,12 @@ function TabletListingActions({
   );
 }
 
+const WRAPPED_TOPBAR = {
+  className: "h-auto [&>div:first-child]:shrink-0",
+  freeWidth: "actions",
+  actionsClassName: "min-w-0 flex-1 flex-wrap justify-end gap-1",
+} as const;
+
 export function TabletHeader({
   title,
   workspaceLabel,
@@ -274,8 +280,8 @@ export function TabletHeader({
   return (
     <PageTopbar
       title={title}
-      className="md:min-h-11"
-      actionsClassName="gap-2"
+      {...WRAPPED_TOPBAR}
+      className={`${WRAPPED_TOPBAR.className} md:min-h-11`}
       actions={
         <>
           {onSearchChange && (
@@ -284,8 +290,8 @@ export function TabletHeader({
               onChange={onSearchChange}
               placeholder={t("kanban:searchPlaceholder")}
               isLoading={isSearchLoading}
-              testId={currentPage === "tasks" ? "tasks-list-search" : undefined}
-              className="hidden md:flex w-48 lg:w-56 [&_input]:h-8"
+              inputTestId={currentPage === "tasks" ? "tasks-list-search" : undefined}
+              className="hidden md:flex min-w-28 flex-1 max-w-56 [&_input]:h-8"
             />
           )}
           <MainTopBarPluginActions
@@ -295,26 +301,29 @@ export function TabletHeader({
           />
           <TopbarMetrics size="lg" />
           <TabletQuickActions workspaceId={workspaceId} />
-          <TabletListingActions
-            currentPage={currentPage}
-            toggleValue={toggleValue}
-            handleViewChange={handleViewChange}
-            taskListingControls={taskListingControls}
-          />
-          <HealthIndicatorButton
-            hasIssues={showHealthIndicator}
-            onClick={onOpenHealthDialog}
-            size="icon-lg"
-          />
-          <Button
-            variant="outline"
-            size="icon-lg"
-            onClick={() => setMenuOpen(true)}
-            className="cursor-pointer"
-          >
-            <IconMenu2 className="h-4 w-4" />
-            <span className="sr-only">{t("kanban:openMenu")}</span>
-          </Button>
+          <div className="flex flex-wrap items-center justify-end gap-1">
+            {" "}
+            <TabletListingActions
+              currentPage={currentPage}
+              toggleValue={toggleValue}
+              handleViewChange={handleViewChange}
+              taskListingControls={taskListingControls}
+            />
+            <HealthIndicatorButton
+              hasIssues={showHealthIndicator}
+              onClick={onOpenHealthDialog}
+              size="icon-lg"
+            />
+            <Button
+              variant="outline"
+              size="icon-lg"
+              onClick={() => setMenuOpen(true)}
+              className="cursor-pointer"
+            >
+              <IconMenu2 className="h-4 w-4" />
+              <span className="sr-only">{t("kanban:openMenu")}</span>
+            </Button>
+          </div>
         </>
       }
     />
@@ -358,8 +367,8 @@ export function DesktopHeader({
       onChange={onSearchChange}
       placeholder={t("kanban:searchTasksPlaceholder")}
       isLoading={isSearchLoading}
-      testId={currentPage === "tasks" ? "tasks-list-search" : undefined}
-      className={`${isNarrow ? "w-44" : "w-72 xl:w-80"} [&_input]:h-8`}
+      inputTestId={currentPage === "tasks" ? "tasks-list-search" : undefined}
+      className={`${isNarrow ? "min-w-24 max-w-44 flex-1" : "w-72 xl:w-80"} [&_input]:h-8`}
     />
   ) : null;
   const centerSearch =
@@ -369,6 +378,7 @@ export function DesktopHeader({
   return (
     <PageTopbar
       ref={headerRef}
+      {...(isNarrow && WRAPPED_TOPBAR)}
       title={title}
       center={centerSearch}
       actions={

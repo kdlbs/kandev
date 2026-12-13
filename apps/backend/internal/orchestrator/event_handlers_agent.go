@@ -1156,6 +1156,9 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 	// A turn completed successfully — clear any transient retry budget so a
 	// later, unrelated provider overload starts its backoff fresh at attempt 1.
 	s.resetTransientRetry(data.SessionID)
+	// A completed turn also ends the chain of automatic mid-turn failovers, so
+	// a later, unrelated provider limit is not mistaken for a repeat.
+	s.resetMidTurnFailoverChain(data.SessionID)
 
 	// Snapshot the turn this event is about to close for the office cost
 	// subscriber's benefit: publishPromptUsage's complete-stream frame for
@@ -3166,6 +3169,7 @@ func (s *Service) finishAgentCompleted(
 	// A successful, still-live completion clears retry state and scheduler
 	// ownership only after the guarded terminal/rotation checks above.
 	s.resetTransientRetry(data.SessionID)
+	s.resetMidTurnFailoverChain(data.SessionID)
 	if !completionFollowUp {
 		s.scheduler.HandleTaskCompleted(data.TaskID, true)
 		s.scheduler.RemoveTask(data.TaskID)
@@ -4545,6 +4549,12 @@ func (s *Service) createRecoveryStatusMessage(ctx context.Context, data watcher.
 	if s.messageCreator == nil {
 		return fmt.Errorf("recovery status message creator is unavailable")
 	}
+	statusMsg, meta := s.buildRecoveryStatusMessage(ctx, data)
+	return s.persistRecoveryStatusMessage(ctx, data, statusMsg, meta, turnID)
+}
+
+//nolint:funlen,gocognit,cyclop // Recovery status classification stays in one pipeline shared by live turns and lifecycle history.
+func (s *Service) buildRecoveryStatusMessage(ctx context.Context, data watcher.AgentEventData) (string, map[string]interface{}) {
 	authErr := isAuthenticationRecoveryFailure(data)
 	resumeCorrupted := routingerr.IsResumeCorrupted(data.ErrorMessage)
 	displayMsg := agentFailureMessage(data)
@@ -4662,7 +4672,7 @@ func (s *Service) createRecoveryStatusMessage(ctx context.Context, data watcher.
 		meta["actions"] = buildRecoveryActions(data.TaskID, data.SessionID, hasResumeToken, authErr, resumeCorrupted)
 	}
 
-	return s.persistRecoveryStatusMessage(ctx, data, statusMsg, meta, turnID)
+	return statusMsg, meta
 }
 
 func recoveryWorkspaceRestorable(
@@ -4710,6 +4720,13 @@ func (s *Service) recoveryAuthMethods(ctx context.Context, data watcher.AgentEve
 	return normalizeRecoveryAuthMethods(s.agentManager.GetSessionAuthMethods(data.SessionID))
 }
 
+func recoveryStatusMessageID(sessionID, stamp string) string {
+	return uuid.NewSHA1(
+		uuid.NameSpaceOID,
+		[]byte("session-recovery:"+sessionID+":"+stamp),
+	).String()
+}
+
 func (s *Service) persistRecoveryStatusMessage(
 	ctx context.Context,
 	data watcher.AgentEventData,
@@ -4723,13 +4740,10 @@ func (s *Service) persistRecoveryStatusMessage(
 	if turnID == "" && data.RecoveryMode != recoveryModeContinue {
 		turnID = s.getActiveTurnID(data.SessionID)
 	}
-	messageID := uuid.NewSHA1(
-		uuid.NameSpaceOID,
-		[]byte("session-recovery:"+data.SessionID+":"+agentFailureStamp(data)),
-	)
+	messageID := recoveryStatusMessageID(data.SessionID, agentFailureStamp(data))
 	if err := s.messageCreator.CreateSessionMessageIdempotent(
 		ctx,
-		messageID.String(),
+		messageID,
 		data.TaskID,
 		statusMsg,
 		data.SessionID,

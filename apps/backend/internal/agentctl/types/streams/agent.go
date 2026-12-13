@@ -234,6 +234,7 @@ const (
 type AgentEvent struct {
 	ContinuationSafety   *ContinuationSafetySnapshot   `json:"continuation_safety,omitempty"`
 	CapacityContinuation *CapacityContinuationSnapshot `json:"capacity_continuation,omitempty"`
+	SessionNotice        *SessionNotice                `json:"session_notice,omitempty"`
 
 	// Type identifies the event type. Use the EventType* constants for supported
 	// values.

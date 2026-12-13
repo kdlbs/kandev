@@ -222,7 +222,8 @@ test.describe("Shared phone listing topbar", () => {
     await expect(header).toBeVisible();
     await assertNoDocumentHorizontalOverflow(testPage, "tablet listing header");
     const menu = header.getByRole("button", { name: "Open menu", exact: true });
-    await expect(menu).toBeVisible();
+    await expect(menu).toBeInViewport({ ratio: 1 });
+    await expect(header.getByTestId("task-listing-display-button")).toBeInViewport({ ratio: 1 });
     // Tablet retains its existing composition and direct 44px tool launchers.
     for (const id of ["tablet-quick-chat-button", "tablet-quick-terminal-button"]) {
       const box = await requireBox(header.getByTestId(id), "tablet launcher");

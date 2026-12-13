@@ -41,12 +41,20 @@ export type WorkflowAttention = {
 };
 
 /** Display-only CI classification for a task's pull-request indicator. */
-export type PRCIState = "none" | "failed" | "approval_required" | "attention" | "in_progress";
+export type PRCIState =
+  | "none"
+  | "failed"
+  | "failed_in_progress"
+  | "approval_required"
+  | "attention"
+  | "in_progress";
 
 /** Display-only classification for one provider head. */
 export type CheckDisplayObservation = {
   state: "success" | "failure" | "pending" | "unstable" | "";
   observed_at: string;
+  source?: "selected" | "rollup";
+  has_active_checks?: boolean;
 };
 
 /**
