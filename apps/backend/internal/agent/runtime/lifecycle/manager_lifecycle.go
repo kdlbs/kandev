@@ -9,6 +9,8 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/containerd/errdefs"
+
 	"github.com/kandev/kandev/internal/agent/executor"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/tracing"
@@ -1043,6 +1045,7 @@ func (m *Manager) StopAllAgents(ctx context.Context) error {
 
 const stopReasonStaleExecutionCleanup = "stale execution cleanup"
 const stopReasonTerminalRuntimeReclaim = "terminal runtime reclaim"
+const dockerContainerAbsenceProbeTimeout = 5 * time.Second
 
 // CleanupStaleExecutionBySessionID cleans up a stale execution: stops the runtime
 // instance, closes the client connection, and removes it from tracking.
@@ -1333,15 +1336,22 @@ func (m *Manager) cleanupTrackedExecution(
 	client, releaseClient := execution.AcquireAgentCtlClient()
 	cleanupErr := m.cleanupProjectMCPFiles(ctx, execution, client)
 	releaseClient()
+	containerAbsent := false
 	if cleanupErr != nil {
-		return fmt.Errorf("release stale project MCP files %s: %w", execution.ID, cleanupErr)
+		// A disconnected helper alone does not establish container loss. Only a
+		// stale Local Docker execution whose exact container the configured
+		// daemon reports absent may continue without the provider stop.
+		if reason != stopReasonStaleExecutionCleanup || !m.dockerContainerConfirmedAbsent(ctx, execution) {
+			return fmt.Errorf("release stale project MCP files %s: %w", execution.ID, cleanupErr)
+		}
+		containerAbsent = true
 	}
 
 	// Stop the runtime instance (workspace tracker, shell, etc.) to prevent leaked
 	// goroutines. Without this, the old agentctl instance keeps running when a new
 	// execution is created for the same session, causing git polling on deleted worktrees.
 	// This is idempotent — returns success if the instance is already gone.
-	if !retired {
+	if !retired && !containerAbsent {
 		if err := m.stopAgentViaBackend(ctx, execution.ID, execution, reason, false, false); err != nil {
 			return fmt.Errorf("stop stale runtime %s: %w", execution.ID, err)
 		}
@@ -1369,6 +1379,48 @@ func (m *Manager) cleanupTrackedExecution(
 	}
 
 	return nil
+}
+
+// dockerContainerConfirmedAbsent reports whether the configured Local Docker
+// daemon confirms that this exact execution's container no longer exists. A
+// client, transport, or daemon failure is uncertainty, never absence.
+func (m *Manager) dockerContainerConfirmedAbsent(ctx context.Context, execution *AgentExecution) bool {
+	if execution == nil || execution.RuntimeName != executor.NameDocker ||
+		!isCanonicalDockerContainerID(execution.ContainerID) || m.executorRegistry == nil {
+		return false
+	}
+	backend, err := m.executorRegistry.GetBackend(executor.NameDocker)
+	if err != nil {
+		return false
+	}
+	docker, ok := backend.(*DockerExecutor)
+	if !ok {
+		return false
+	}
+	client, _, err := docker.ensureClient()
+	if err != nil {
+		return false
+	}
+	inspectCtx, cancel := context.WithTimeout(ctx, dockerContainerAbsenceProbeTimeout)
+	defer cancel()
+	_, err = client.GetContainerInfo(inspectCtx, execution.ContainerID)
+	return err != nil && errdefs.IsNotFound(err)
+}
+
+// isCanonicalDockerContainerID accepts only a full 64-character lowercase hex
+// Docker ID. Names and abbreviated IDs can resolve ambiguously and cannot prove
+// that the exact tracked container is absent.
+func isCanonicalDockerContainerID(id string) bool {
+	if len(id) != 64 {
+		return false
+	}
+	for i := 0; i < len(id); i++ {
+		character := id[i]
+		if (character < '0' || character > '9') && (character < 'a' || character > 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 func (m *Manager) closeStaleAgentctlClient(execution *AgentExecution) {
