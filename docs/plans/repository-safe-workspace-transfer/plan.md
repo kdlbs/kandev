@@ -121,6 +121,9 @@ admission invalidating preflight leaves the original move retryable.
 Focused round 3 reviewed `af5603e14b`: one medium finding. Verify recorded
 slot backing even when there is no remaining branch ref or recovery head.
 
+Focused round 4 reviewed `7f9b3cadd6`: one medium finding. Legacy slots
+with blank backing columns still need verified source-registration backing.
+
 ## Verification results
 
 Draft. The historical SQLite probe established the defect; implementation,

@@ -61,6 +61,10 @@ session changes. Do not invent a writer lifecycle to make a case transferable.
    placement or binding change.
    Repeat with the branch ref removed and no recovery head, but retained
    source clone/common-directory metadata. The same terminal refusal applies.
+   On both dialects test a deleted legacy slot with neither backing column
+   populated, no checkout directory, and a branch in the source registration's
+   managed clone. Expect the same terminal refusal with no mutation. With
+   verified shared local backing and all other guards satisfied, accept it.
 2. Race each covered writer in both orders with deterministic barriers:
    attach, worktree upsert against a previously unused source key,
    launch/reconstruction before first effect, and delivery/watch refresh.
