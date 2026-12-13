@@ -69,9 +69,9 @@ half-transferred state.
   existing task, binds the exact source workspace, workflow, and lane, the
   current task generation, a destination workspace and workflow, one
   destination lane resolved by stable lane ID or a unique exact lane name, a
-  unique idempotency key, and the `preserve-task-identity-v1` policy, the system
-  shall move that task into the destination placement in one atomic operation
-  and return a receipt for the same task UUID.
+  unique idempotency key, and the `preserve-task-identity-v1` policy, and all
+  transfer guards pass, the system shall move that task into the destination
+  placement in one atomic operation and return a receipt for the same task UUID.
 - **AC-TASKS-CROSS-WORKSPACE-TRANSFER-001.2:** When any bound predicate no
   longer matches the task's persisted placement or generation, when the
   destination lane is missing or not uniquely mapped, when the destination lane
@@ -81,10 +81,10 @@ half-transferred state.
   and shall not change any source or destination state.
 - **AC-TASKS-CROSS-WORKSPACE-TRANSFER-001.3:** When a transfer completes, the
   system shall preserve, without cancellation, duplication, or loss: all
-  sessions including a running writer turn, plans and messages, task
-  repositories, worktrees, and branches, parent and dependency relations,
-  pull-request associations, pending moves, status summaries, terminal Done
-  archive timing, and Blocked preservation state.
+  sessions including a running writer turn, plans and messages, parent and
+  dependency relations, supported pull-request associations, pending moves,
+  status summaries, terminal Done archive timing, and Blocked preservation
+  state. The repository-context restriction in criterion 001.7 still applies.
 - **AC-TASKS-CROSS-WORKSPACE-TRANSFER-001.4:** When the task carries
   workspace-owned relations that cannot follow it — labels scoped to another
   workspace, workspace groups, project bindings, or other relations without a
@@ -101,6 +101,34 @@ half-transferred state.
   its required relations without waiting on an existing mutation, it shall
   return the existing stable conflict outcome without changing either
   workspace. The caller may retry the same idempotent command.
+- **AC-TASKS-CROSS-WORKSPACE-TRANSFER-001.7:** When every live repository
+  reference has exactly one active, equivalent destination registration, no
+  operation can still use source repository authority, and retained storage is
+  already valid in the destination, the move shall bind the task, sessions,
+  environment slots, delivery ledger, and supported PR/MR references to the
+  destination registrations in the same commit as placement. Preserve stable
+  association, session, conversation, environment and worktree IDs, branch,
+  contents, and history. A supported stopped host session shall continue the
+  same conversation on fresh compute using destination repository context.
+  Never copy source credentials, repository secrets, or leases.
+  The supported set includes unmaterialized repository attachments and
+  verified local checkouts that require no storage ownership change.
+- **AC-TASKS-CROSS-WORKSPACE-TRANSFER-001.8:** Bindings from racing attachments,
+  launches, or background work shall either be revalidated for transfer or fail
+  before persisting source context. Stale operations shall not select a
+  destination repository. Repository-free moves keep their existing
+  eligibility and preservation rules.
+- **AC-TASKS-CROSS-WORKSPACE-TRANSFER-001.9:** Reject a repository-backed move
+  if a repository match is missing or ambiguous; session, workspace or
+  provider activity is live, pending or cannot be proved settled; or repository
+  context cannot stay valid without a storage handoff or a new checkout.
+  This excludes workspace-scoped managed clones, source-owned materialized
+  roots, shared environments, and unsupported remote compute.
+  Reject already inconsistent source ownership rather than repairing it. Leave
+  placement, references, sessions, worktrees, and history unchanged apart from
+  the redacted attempt audit. Transfer shall not stop a process, cancel work,
+  finish setup, change provider settings, recreate a checkout, or drop
+  repository context to make a task eligible.
 
 ### REQ-TASKS-CROSS-WORKSPACE-TRANSFER-002: Server-attested authorization
 
@@ -216,12 +244,12 @@ and explains failures without creating a new permission or exposing private data
   preservation-policy conditions. Read-only access shall not permit transfer.
   The server shall bind the actor; client-supplied authority shall be rejected.
 - **AC-TASKS-CROSS-WORKSPACE-TRANSFER-005.2:** When the caller has the required
-  access, unsupported transfers shall distinguish stale source placement,
-  unavailable destination, incompatible step settings, destination capacity,
-  unmapped workspace associations or profiles, pending-step mapping, and active
-  cleanup. Explanations shall describe corrective action without exposing
-  internal table names, prompts, or credentials. Missing reach shall retain
-  non-disclosing errors; existing MCP errors shall remain non-disclosing.
+  access, distinguish stale source, unavailable destination, incompatible step,
+  destination capacity, unmapped workspace relations or profiles, pending steps,
+  unverified local roots, active cleanup, missing or ambiguous repository
+  matches, unproved repository quiescence, and unsupported repository context.
+  Give the relevant next action without exposing table names, paths, prompts
+  or credentials. Missing reach and MCP errors remain non-disclosing.
 - **AC-TASKS-CROSS-WORKSPACE-TRANSFER-005.3:** Submission shall prevent duplicate
   requests. After an uncertain network outcome, the user shall be able to check
   the same submitted operation without creating another transfer. Choices and
@@ -238,10 +266,11 @@ and explains failures without creating a new permission or exposing private data
   later exact check with current access shall be able to establish terminal
   rejection and permit a new reviewed submission. Once terminal rejection is
   established, no concurrent or later attempt of that same operation shall
-  commit. A rejection whose cause can clear without the request changing
-  (destination unavailable, destination full, active cleanup) shall leave the
-  same operation retryable: a later exact check may commit it once the cause
-  clears, and until then its lost response stays unresolved.
+  commit. Destination availability, destination capacity, active cleanup,
+  unproved repository quiescence, and missing or ambiguous destination
+  repository matches shall leave the same operation retryable: a later exact
+  check may commit it once the cause clears. Until then its lost response stays
+  unresolved.
 - **AC-TASKS-CROSS-WORKSPACE-TRANSFER-005.4:** Source-removal notifications shall
   remove only source-workspace listing membership, not delete the task's local
   transcript, sessions, drafts, plan, or selected-session state. Destination
@@ -281,6 +310,9 @@ movement group, not a workspace-transfer implementation.
 - Resolving project membership, workspace groups, or labels across the
   boundary; transfers that carry them fail closed by
   REQ-TASKS-CROSS-WORKSPACE-TRANSFER-001.4 until a mapping contract exists.
+- Moving or auto-registering repositories, rebuilding or relocating physical
+  checkouts, changing storage ownership markers, or repairing tasks moved
+  before repository validation was introduced.
 - Changing same-workspace move behavior; the existing manual-move contract
   remains unchanged.
 
@@ -290,3 +322,5 @@ movement group, not a workspace-transfer implementation.
   records the implemented domain command and MCP surface.
 - [Web task workspace moves](../../../plans/task-workspace-moves/plan.md) adds
   the human Web API, transfer-aware client reconciliation, and responsive UI.
+- [Repository-safe workspace transfers](../../../plans/repository-safe-workspace-transfer/plan.md)
+  records the repository-remapping repair for [issue #5729](https://github.com/kdlbs/kandev/issues/5729).

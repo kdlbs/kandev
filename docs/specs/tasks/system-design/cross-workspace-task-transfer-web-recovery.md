@@ -68,13 +68,14 @@ independent of render timing. No optimistic workspace removal occurs.
   409. The rejected transfer changes no task/context data. This record is both
   the redacted attempt audit and the existing no-later-same-key-commit barrier;
   do not add a duplicate outside-transaction conflict audit.
-- A domain rejection whose cause can clear without the request changing
-  (`destination_unavailable`, `destination_full`, `cleanup_active`) is retryable:
-  after the same rollback and receipt recheck it commits one non-barrier
-  `conflict` row and returns its specific 409, and the same key can commit once
-  the cause clears. Tradeoff: a lost response for such an attempt stays uncertain
-  until a check commits or meets a terminal result, because a delayed original
-  request could still commit under that key.
+- Destination unavailability, lane capacity, active cleanup, missing or
+  ambiguous repository mapping, and unproved repository quiescence are
+  retryable (`destination_unavailable`, `destination_full`, `cleanup_active`,
+  `repository_mapping_required`, `repository_runtime_busy`). Unsupported
+  repository context is a terminal guard. For a retryable conflict, after rollback
+  and the receipt recheck, commit one non-barrier `conflict` row and return its
+  specific 409. A lost response stays uncertain until a check commits or meets
+  a terminal result, because the exact request may commit once the cause clears.
 - The source predicate is checked under the workspace-row locks, before the
   relation reservation. A `source_changed` found there takes no savepoint. It
   first resolves receipt and barrier precedence: a committed receipt replays, an
