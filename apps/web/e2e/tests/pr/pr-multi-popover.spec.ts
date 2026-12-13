@@ -3,7 +3,11 @@ import { KanbanPage } from "../../pages/kanban-page";
 import { SessionPage } from "../../pages/session-page";
 import type { ApiClient } from "../../helpers/api-client";
 import { waitForFiniteAnimations } from "../../helpers/animations";
-import { expectConflictCornerGeometry } from "../../helpers/pr-badge-geometry";
+import {
+  expectConflictCornerGeometry,
+  expectPRProgressRing,
+} from "../../helpers/pr-badge-geometry";
+import { mixedPRChecks, publishSelectedPRChecks } from "../../helpers/pr-checks";
 
 const OWNER = "acme";
 
@@ -254,6 +258,72 @@ test.describe("Multi-PR CI popover", () => {
     await expect(passing.getByTestId("pr-merge-conflict-warning")).toHaveCount(0);
     await passing.click();
     await expect(session.prDetailPanel()).toBeVisible();
+  });
+
+  test("keeps combined conflict progress clear of the count and arrow", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    test.setTimeout(120_000);
+    await testPage.emulateMedia({ reducedMotion: "reduce" });
+    const title = "Multi PR combined progress";
+    const seed = await seedTask(
+      apiClient,
+      seedData.workspaceId,
+      seedData.agentProfileId,
+      seedData.repositoryId,
+      title,
+    );
+    await associateTwoPRs(apiClient, seedData.workspaceId, seed.taskId);
+    await apiClient.mockGitHubAssociateTaskPR({
+      workspace_id: seedData.workspaceId,
+      task_id: seed.taskId,
+      owner: OWNER,
+      repo: "web",
+      pr_number: 42,
+      pr_url: `https://github.com/${OWNER}/web/pull/42`,
+      pr_title: "Failing web PR",
+      head_branch: "feat/web",
+      base_branch: "main",
+      author_login: "test-user",
+      state: "open",
+      checks_state: "failure",
+      review_state: "changes_requested",
+      mergeable_state: "dirty",
+      has_merge_conflicts: true,
+      head_sha: "multi-progress-head",
+    });
+    await publishSelectedPRChecks(apiClient, seedData.workspaceId, {
+      owner: OWNER,
+      repo: "web",
+      pr_number: 42,
+      checks: mixedPRChecks.map((check) => ({
+        ...check,
+        head_sha: "multi-progress-head",
+      })),
+    });
+    const session = await openTaskAndWait(testPage, apiClient, seed, title);
+    const badge = session.prTopbarButton();
+    await expect(badge).toHaveAttribute("data-pr-count", "2");
+    const conflict = badge.getByTestId("pr-merge-conflict-warning");
+    await expect(conflict).toHaveAttribute("data-combined", "true");
+    await expectPRProgressRing(badge, "static");
+    await expectConflictCornerGeometry(badge, 16);
+    const count = badge.getByText("2 PRs", { exact: true });
+    const chevron = badge.locator("svg.tabler-icon-chevron-down");
+    await expect(count).toBeVisible();
+    await expect(chevron).toBeVisible();
+    const [cornerBounds, countBounds, chevronBounds] = await Promise.all([
+      conflict.boundingBox(),
+      count.boundingBox(),
+      chevron.boundingBox(),
+    ]);
+    if (!cornerBounds || !countBounds || !chevronBounds) {
+      throw new Error("Expected combined badge, PR count, and dropdown arrow bounds");
+    }
+    expect(cornerBounds.x + cornerBounds.width).toBeLessThanOrEqual(countBounds.x - 2);
+    expect(countBounds.x + countBounds.width).toBeLessThanOrEqual(chevronBounds.x - 2);
   });
 
   test("hover opens tabbed popover defaulting to the worst-status PR; tab switch swaps CI detail", async ({

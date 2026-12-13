@@ -101,3 +101,73 @@ describe("PRTopbarButton CI state", () => {
     expect(screen.queryByTestId("pr-ci-bubble-in-progress")).toBeNull();
   });
 });
+
+describe("PRTopbarButton combined progress", () => {
+  const pendingDisplay = {
+    head_sha: "head-a",
+    observed: 2,
+    skipped: 0,
+    display: { state: "pending" as const, observed_at: "2026-12-04T12:00:00Z" },
+  };
+  const approvalAttention = {
+    state: "approval_required" as const,
+    head_sha: "head-a",
+    observed_at: "2026-12-04T12:00:00Z",
+    stale: false,
+    runs: [],
+  };
+
+  it("shows approval with running work as one combined topbar badge", () => {
+    renderTopbar([
+      makePR({
+        checks_state: "success",
+        check_summary: pendingDisplay,
+        workflow_attention: approvalAttention,
+        review_state: "pending",
+        pending_review_count: 1,
+      }),
+    ]);
+    const badge = screen.getByTestId("pr-ci-bubble-approval-required");
+    expect(badge.getAttribute("data-combined")).toBe("true");
+    expect(badge.parentElement?.parentElement?.className).toContain("mr-[3px]");
+    expect(screen.getByTestId("pr-ci-progress-ring")).not.toBeNull();
+    expect(screen.getByTestId("pr-topbar-button").getAttribute("aria-label")).toContain(
+      "Checks running",
+    );
+  });
+
+  it("does not borrow progress from a sibling for a conflict corner", () => {
+    renderTopbar([
+      makePR({
+        id: "conflict",
+        pr_number: 42,
+        has_merge_conflicts: true,
+        mergeable_state: "dirty",
+        checks_state: "success",
+      }),
+      makePR({
+        id: "running",
+        pr_number: 43,
+        checks_state: "success",
+        check_summary: pendingDisplay,
+      }),
+    ]);
+    const badge = screen.getByTestId("pr-merge-conflict-warning");
+    expect(badge.getAttribute("data-combined")).toBeNull();
+    expect(screen.queryByTestId("pr-ci-progress-ring")).toBeNull();
+  });
+
+  it("shows conflict progress when the conflict PR itself is running", () => {
+    renderTopbar([
+      makePR({
+        has_merge_conflicts: true,
+        mergeable_state: "dirty",
+        checks_state: "success",
+        check_summary: pendingDisplay,
+      }),
+    ]);
+    const badge = screen.getByTestId("pr-merge-conflict-warning");
+    expect(badge.getAttribute("data-combined")).toBe("true");
+    expect(screen.getByTestId("pr-ci-progress-ring")).not.toBeNull();
+  });
+});

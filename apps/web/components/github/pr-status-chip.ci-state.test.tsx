@@ -10,6 +10,11 @@ import type { AppState } from "@/lib/state/store";
 
 const CHIP_TESTID = "pr-status-chip";
 const ATTR_STATUS = "data-status";
+const CONFLICT_BADGE = "pr-merge-conflict-warning";
+const PROGRESS_RING = "pr-ci-progress-ring";
+const DATA_COMBINED = "data-combined";
+const HEAD_A = "head-a";
+const OBSERVED_AT = "2026-12-04T12:00:00Z";
 
 vi.mock("@/hooks/use-responsive-breakpoint", () => ({
   useResponsiveBreakpoint: () => ({
@@ -101,12 +106,12 @@ describe("PRStatusChip draft CI bubble", () => {
             "task-1": [
               makePR({
                 checks_state: "failure",
-                head_sha: "head-a",
+                head_sha: HEAD_A,
                 check_summary: {
-                  head_sha: "head-a",
+                  head_sha: HEAD_A,
                   observed: 2,
                   skipped: 0,
-                  display: { state: "pending", observed_at: "2026-12-04T12:00:00Z" },
+                  display: { state: "pending", observed_at: OBSERVED_AT },
                 },
               }),
             ],
@@ -137,7 +142,182 @@ describe("PRStatusChip draft CI bubble", () => {
     );
     const chip = screen.getByTestId(CHIP_TESTID);
     expect(chip.getAttribute(ATTR_STATUS)).toBe("draft");
-    expect(screen.getByTestId("pr-merge-conflict-warning")).not.toBeNull();
+    expect(screen.getByTestId(CONFLICT_BADGE)).not.toBeNull();
     expect(screen.queryByTestId("pr-ci-bubble-failed")).toBeNull();
+  });
+});
+
+describe("PRStatusChip combined progress", () => {
+  const pendingDisplay = {
+    head_sha: HEAD_A,
+    observed: 2,
+    skipped: 0,
+    display: { state: "pending" as const, observed_at: OBSERVED_AT },
+  };
+  const approvalAttention = {
+    state: "approval_required" as const,
+    head_sha: HEAD_A,
+    observed_at: OBSERVED_AT,
+    stale: false,
+    runs: [],
+  };
+
+  it("shows the approval lock inside the progress arc", () => {
+    renderWithStore(
+      {
+        taskPRs: {
+          byTaskId: {
+            "task-1": [
+              makePR({
+                checks_state: "success",
+                head_sha: HEAD_A,
+                check_summary: pendingDisplay,
+                workflow_attention: approvalAttention,
+              }),
+            ],
+          },
+        },
+      },
+      <PRStatusChip taskId="task-1" />,
+    );
+    const badge = screen.getByTestId("pr-ci-bubble-approval-required");
+    expect(badge.getAttribute(DATA_COMBINED)).toBe("true");
+    expect(badge.parentElement?.parentElement?.className).toContain("mr-[5px]");
+    expect(screen.getByTestId(PROGRESS_RING)).not.toBeNull();
+    expect(screen.getByTestId(CHIP_TESTID).getAttribute("aria-label")).toContain(
+      "Awaiting maintainer approval",
+    );
+    expect(screen.getByTestId(CHIP_TESTID).getAttribute("aria-label")).toContain("Checks running");
+  });
+
+  it("combines conflict progress without borrowing a sibling's activity", () => {
+    renderWithStore(
+      {
+        taskPRs: {
+          byTaskId: {
+            "task-1": [
+              makePR({
+                id: "conflict",
+                pr_number: 42,
+                has_merge_conflicts: true,
+                mergeable_state: "dirty",
+                checks_state: "success",
+              }),
+              makePR({
+                id: "running",
+                pr_number: 43,
+                checks_state: "success",
+                check_summary: pendingDisplay,
+              }),
+            ],
+          },
+        },
+      },
+      <PRStatusChip taskId="task-1" />,
+    );
+    const chip = screen.getByTestId(CHIP_TESTID);
+    expect(chip.getAttribute(ATTR_STATUS)).toBe("conflict");
+    expect(screen.queryByTestId(PROGRESS_RING)).toBeNull();
+    expect(screen.queryByTestId(CONFLICT_BADGE)).toBeNull();
+  });
+});
+
+describe("PRStatusChip conflict and progress priority", () => {
+  const pendingDisplay = {
+    head_sha: HEAD_A,
+    observed: 2,
+    skipped: 0,
+    display: { state: "pending" as const, observed_at: OBSERVED_AT },
+  };
+  const approvalAttention = {
+    state: "approval_required" as const,
+    head_sha: "head-b",
+    observed_at: OBSERVED_AT,
+    stale: false,
+    runs: [],
+  };
+
+  it("keeps the conflict triangle around running checks instead of a spinning X", () => {
+    renderWithStore(
+      {
+        taskPRs: {
+          byTaskId: {
+            "task-1": [
+              makePR({
+                head_sha: HEAD_A,
+                has_merge_conflicts: true,
+                mergeable_state: "dirty",
+                checks_state: "failure",
+                check_summary: pendingDisplay,
+              }),
+            ],
+          },
+        },
+      },
+      <PRStatusChip taskId="task-1" />,
+    );
+    const chip = screen.getByTestId(CHIP_TESTID);
+    expect(chip.getAttribute(ATTR_STATUS)).toBe("conflict");
+    const conflict = screen.getByTestId(CONFLICT_BADGE);
+    expect(conflict.getAttribute(DATA_COMBINED)).toBe("true");
+    expect(screen.getByTestId(PROGRESS_RING)).not.toBeNull();
+    expect(screen.queryByTestId("pr-ci-bubble-failed-in-progress")).toBeNull();
+  });
+
+  it("honors the independent conflict flag without dirty mergeability", () => {
+    renderWithStore(
+      {
+        taskPRs: {
+          byTaskId: {
+            "task-1": [
+              makePR({
+                head_sha: HEAD_A,
+                has_merge_conflicts: true,
+                mergeable_state: "clean",
+                checks_state: "success",
+                check_summary: pendingDisplay,
+              }),
+            ],
+          },
+        },
+      },
+      <PRStatusChip taskId="task-1" />,
+    );
+    expect(screen.getByTestId(CHIP_TESTID).getAttribute(ATTR_STATUS)).toBe("conflict");
+    expect(screen.getByTestId(CONFLICT_BADGE).getAttribute(DATA_COMBINED)).toBe("true");
+  });
+
+  it("does not pair a running conflict with another PR's approval lock", () => {
+    renderWithStore(
+      {
+        taskPRs: {
+          byTaskId: {
+            "task-1": [
+              makePR({
+                id: "conflict",
+                pr_number: 42,
+                head_sha: HEAD_A,
+                has_merge_conflicts: true,
+                mergeable_state: "dirty",
+                checks_state: "success",
+                check_summary: pendingDisplay,
+              }),
+              makePR({
+                id: "approval",
+                pr_number: 43,
+                head_sha: "head-b",
+                checks_state: "success",
+                workflow_attention: approvalAttention,
+              }),
+            ],
+          },
+        },
+      },
+      <PRStatusChip taskId="task-1" />,
+    );
+    expect(screen.getByTestId(CHIP_TESTID).getAttribute(ATTR_STATUS)).toBe("conflict");
+    const conflict = screen.getByTestId(CONFLICT_BADGE);
+    expect(conflict.getAttribute(DATA_COMBINED)).toBe("true");
+    expect(screen.queryByTestId("pr-ci-bubble-approval-required")).toBeNull();
   });
 });

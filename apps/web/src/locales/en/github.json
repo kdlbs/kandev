@@ -578,6 +578,7 @@
   "workflowApprovalRequired": "Awaiting approval",
   "workflowAttentionStale": "Last known status. GitHub could not provide a fresh workflow result.",
   "workflowAttentionWorkflows": "Workflow: {{names}}",
+  "workflowApprovalExplanation": "Approval lets this workflow run.",
   "workflowAwaitingApproval": "Awaiting maintainer approval",
   "workflowNeedsAttention": "Workflow needs attention",
   "workflowStatusUnavailable": "Workflow status unavailable",

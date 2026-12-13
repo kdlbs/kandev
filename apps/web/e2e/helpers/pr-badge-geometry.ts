@@ -2,32 +2,88 @@ import { expect, type Locator } from "@playwright/test";
 
 type GlyphSize = 14 | 16;
 
+type BadgeGeometry = {
+  halo: number;
+  ring: number;
+  symbol: number;
+  top: number;
+  centerX: (glyphRight: number) => number;
+};
+
+function badgeGeometry(testId: string, combined: boolean): BadgeGeometry {
+  if (combined) {
+    return {
+      halo: 14,
+      ring: 12,
+      symbol: 7,
+      top: -4,
+      centerX: (glyphRight) => glyphRight,
+    };
+  }
+  if (testId === "pr-ci-bubble-in-progress") {
+    return {
+      halo: 10,
+      ring: 8,
+      symbol: 8,
+      top: -4,
+      centerX: (glyphRight) => glyphRight - 1,
+    };
+  }
+  return {
+    halo: 8,
+    ring: 0,
+    symbol: 6,
+    top: -3,
+    centerX: (glyphRight) => glyphRight,
+  };
+}
+
+async function computedSize(element: Locator) {
+  return element.evaluate((node) => {
+    const { width, height } = getComputedStyle(node);
+    return { width: Number.parseFloat(width), height: Number.parseFloat(height) };
+  });
+}
+
 export async function expectPRCornerGeometry(icon: Locator, testId: string, size: GlyphSize) {
   const badge = icon.getByTestId(testId);
   await expect(badge).toBeVisible();
-  const mixed = testId === "pr-ci-bubble-failed-in-progress";
+  const combined = (await badge.getAttribute("data-combined")) === "true";
+  const geometry = badgeGeometry(testId, combined);
   const base = icon.locator("svg.tabler-icon-git-pull-request");
-  const symbol = mixed ? badge : badge.locator(":scope > :first-child");
-  const [halo, mark, glyph, allocated] = await Promise.all([
-    (mixed ? badge.locator("..") : badge).boundingBox(),
-    symbol.evaluate((element) => {
-      const { width, height } = getComputedStyle(element);
-      return { width: Number.parseFloat(width), height: Number.parseFloat(height) };
-    }),
+  const ring =
+    combined || testId === "pr-ci-bubble-in-progress"
+      ? badge.getByTestId("pr-ci-progress-ring")
+      : null;
+  const symbol = combined
+    ? badge.getByTestId("pr-ci-badge-symbol")
+    : (ring ?? badge.locator(":scope > :first-child"));
+  const [halo, markBox, glyph, allocated] = await Promise.all([
+    badge.boundingBox(),
+    symbol.boundingBox(),
     base.boundingBox(),
     base.locator("xpath=../..").boundingBox(),
   ]);
-  if (!halo || !glyph || !allocated) throw new Error("Expected a PR glyph and corner badge");
+  if (!halo || !markBox || !glyph || !allocated)
+    throw new Error("Expected a PR glyph and corner badge");
+  // A rotating square's bounding box grows even though its rendered circle
+  // does not, so measure the standalone spinner by computed size.
+  const mark = !combined && ring ? await computedSize(ring) : markBox;
 
   expect(glyph.width).toBeCloseTo(size, 1);
   expect(glyph.height).toBeCloseTo(size, 1);
   expect(allocated.width).toBeCloseTo(glyph.width, 1);
-  expect(mark.width).toBeCloseTo(6, 1);
-  expect(mark.height).toBeCloseTo(6, 1);
-  expect(halo.width).toBeCloseTo(8, 1);
-  expect(halo.height).toBeCloseTo(8, 1);
-  expect(halo.x + halo.width / 2).toBeCloseTo(glyph.x + glyph.width, 1);
-  expect(halo.y).toBeCloseTo(glyph.y - 3, 1);
+  expect(mark.width).toBeCloseTo(geometry.symbol, 1);
+  expect(mark.height).toBeCloseTo(geometry.symbol, 1);
+  expect(halo.width).toBeCloseTo(geometry.halo, 1);
+  expect(halo.height).toBeCloseTo(geometry.halo, 1);
+  expect(halo.x + halo.width / 2).toBeCloseTo(geometry.centerX(glyph.x + glyph.width), 1);
+  expect(halo.y).toBeCloseTo(glyph.y + geometry.top, 1);
+  if (ring) {
+    const ringSize = await computedSize(ring);
+    expect(ringSize.width).toBeCloseTo(geometry.ring, 1);
+    expect(ringSize.height).toBeCloseTo(geometry.ring, 1);
+  }
   return halo;
 }
 
@@ -51,13 +107,11 @@ export async function expectPRProgressRing(icon: Locator, motion: "static" | "an
   for (const side of ["right", "bottom", "left"]) {
     await expect(ring).toHaveCSS(`border-${side}-color`, color);
   }
+  await expect(ring).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
   if (motion === "static") {
     await expect(ring).toHaveCSS("animation-name", "none");
-    await expect(ring).toHaveCSS("border-top-color", color);
   } else {
     await expect(ring).toHaveCSS("animation-name", "spin");
-    await expect(ring).not.toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
-    await expect(ring).not.toHaveCSS("border-top-color", color);
   }
 }
 

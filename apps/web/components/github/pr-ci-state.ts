@@ -21,6 +21,7 @@ export type TaskPRCIObservation = {
   state: PRCIState;
   identity?: TaskPRCIIdentity;
   stale: boolean;
+  hasProgress?: true;
 };
 
 function isOpenPR(pr: TaskPR): boolean {
@@ -57,6 +58,78 @@ export function getPRCIState(pr: TaskPR): PRCIState {
   if (attention?.state === "action_required" || checksState === "unstable") return "attention";
   if (checksState === "pending") return "in_progress";
   return "none";
+}
+
+/**
+ * True when the PR's current-head selected-check snapshot contains queued or
+ * running work. Activity is never inferred from workflow attention, review,
+ * mergeability, or counts.
+ */
+export function getPRCICornerActivity(pr: TaskPR): boolean {
+  if (!isOpenPR(pr)) return false;
+  const display = getCheckDisplayObservation(pr);
+  if (!display) return false;
+  if (display.state === "pending") return true;
+  return (
+    display.state === "failure" &&
+    display.source === "selected" &&
+    display.has_active_checks === true &&
+    parseStrictRfc3339Timestamp(display.observed_at) !== null
+  );
+}
+
+function prNeedsAttentionForRepresentative(pr: TaskPR): boolean {
+  if (
+    pr.review_state === "changes_requested" ||
+    pr.checks_state === "failure" ||
+    pr.mergeable_state === "blocked" ||
+    pr.mergeable_state === "dirty" ||
+    pr.unresolved_review_threads > 0
+  ) {
+    return true;
+  }
+  if ((pr.required_reviews ?? 0) > 0 && pr.pending_review_count > 0) return true;
+  if (pr.checks_state === "pending") return true;
+  return pr.checks_total > 0 && pr.checks_passing < pr.checks_total;
+}
+
+function betterConflictRepresentative(candidate: TaskPR, current: TaskPR): boolean {
+  const candidateAttention = prNeedsAttentionForRepresentative(candidate);
+  const currentAttention = prNeedsAttentionForRepresentative(current);
+  if (candidateAttention !== currentAttention) return candidateAttention;
+  if (candidate.pr_number !== current.pr_number) return candidate.pr_number < current.pr_number;
+  return candidate.pr_url < current.pr_url;
+}
+
+/**
+ * Pick the one conflict PR whose upper-right marker wins the corner. Mirrors
+ * the backend projector's deterministic conflict representative ordering.
+ */
+export function selectConflictPR(prs: TaskPR[]): TaskPR | null {
+  let selected: TaskPR | null = null;
+  for (const pr of prs) {
+    if (!isOpenPR(pr) || !(pr.has_merge_conflicts ?? pr.mergeable_state === "dirty")) continue;
+    if (!selected || betterConflictRepresentative(pr, selected)) selected = pr;
+  }
+  return selected;
+}
+
+/**
+ * Progress shown around the selected corner symbol. A conflict owns the corner,
+ * so only its own activity counts; otherwise the chosen CI observation owns it.
+ * Activity is never borrowed from a sibling PR.
+ */
+export function getTaskPRCornerProgress(prs: TaskPR[]): boolean {
+  const conflict = selectConflictPR(prs);
+  if (conflict) return getPRCICornerActivity(conflict);
+  const aggregate = aggregatePRCIState(prs);
+  if (aggregate.hasProgress !== true) return false;
+  return (
+    aggregate.state === "failed" ||
+    aggregate.state === "failed_in_progress" ||
+    aggregate.state === "approval_required" ||
+    aggregate.state === "attention"
+  );
 }
 
 const DISPLAY_CHECK_STATES = new Set(["success", "failure", "pending", "unstable", ""]);
@@ -126,6 +199,7 @@ export function aggregatePRCIState(prs: TaskPR[]): TaskPRCIObservation {
         ...(prRepository(pr) ? { repository: prRepository(pr) } : {}),
       },
       stale: attention?.stale === true,
+      ...(getPRCICornerActivity(pr) ? { hasProgress: true as const } : {}),
     };
     if (candidate.state !== "none" && betterCIObservation(candidate, best)) {
       best = candidate;

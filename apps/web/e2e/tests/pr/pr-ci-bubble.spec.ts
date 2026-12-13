@@ -7,10 +7,11 @@ import {
   expectCenteredPRCross,
   expectConflictCornerGeometry,
   expectPRAutomationDotGeometry,
+  expectPRCornerGeometry,
   expectPRProgressRing,
   expectTopbarPRCornerGeometry,
 } from "../../helpers/pr-badge-geometry";
-import { mixedPRChecks, publishSelectedPRChecks } from "../../helpers/pr-checks";
+import { makePRCheckRun, mixedPRChecks, publishSelectedPRChecks } from "../../helpers/pr-checks";
 import { PrAssetCapture } from "../../helpers/pr-asset-capture";
 
 async function seedCITest(
@@ -92,6 +93,26 @@ async function waitForCIState(
           ?.pull_request?.ci_state;
       },
       { timeout: 15_000, message: "Expected the compact CI projection to converge" },
+    )
+    .toBe(expected);
+}
+
+async function waitForCornerProgress(
+  apiClient: ApiClient,
+  workspaceId: string,
+  taskId: string,
+  expected: boolean,
+) {
+  await expect
+    .poll(
+      async () => {
+        const response = await apiClient.listTasks(workspaceId);
+        return (
+          response.tasks.find((candidate) => candidate.id === taskId)?.status_summary?.pull_request
+            ?.corner_has_progress === true
+        );
+      },
+      { timeout: 15_000, message: "Expected the compact corner progress to converge" },
     )
     .toBe(expected);
 }
@@ -200,6 +221,128 @@ test.describe("PR CI bubble", () => {
     await expect(composer).toHaveAttribute("data-status", "in_progress");
   });
 
+  test("keeps approval and running checks in one combined badge across reload", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    test.setTimeout(120_000);
+    await testPage.emulateMedia({ reducedMotion: "reduce" });
+    await testPage.addInitScript(() => localStorage.setItem("theme", "dark"));
+    const title = "Combined approval and progress";
+    const { task } = await seedCITest(
+      apiClient,
+      seedData.workspaceId,
+      seedData.agentProfileId,
+      seedData.repositoryId,
+      title,
+    );
+    const prNumber = 703;
+    const headSHA = `head-${prNumber}`;
+    const pr = {
+      ...basePR(task.id, seedData.workspaceId, seedData.repositoryId, prNumber),
+      head_sha: headSHA,
+      mergeable_state: "clean",
+      review_state: "pending",
+      pending_review_count: 1,
+      head_repo_owner: "contributor",
+      head_repo_name: "testrepo-fork",
+    };
+    await apiClient.mockGitHubAssociateTaskPR(pr);
+    const workflowRun = (id: number, conclusion: "action_required" | "success") => ({
+      id,
+      run_attempt: 1,
+      workflow_id: 93444456632,
+      name: "Claude Code",
+      event: "pull_request_review_comment",
+      status: "completed",
+      conclusion,
+      head_sha: headSHA,
+      head_branch: pr.head_branch,
+      head_repo_owner: "contributor",
+      head_repo_name: "testrepo-fork",
+      html_url: `https://github.com/testorg/testrepo/actions/runs/${id}`,
+      created_at: "2026-12-04T12:00:00Z",
+      updated_at: "2026-12-04T12:10:00Z",
+      pull_requests: [
+        {
+          number: prNumber,
+          head_sha: headSHA,
+          head_branch: pr.head_branch,
+          head_repo_owner: "contributor",
+          head_repo_name: "testrepo-fork",
+        },
+      ],
+    });
+    const runningChecks = [
+      makePRCheckRun({
+        id: 1,
+        suiteId: 101,
+        name: "Lint",
+        status: "completed",
+        conclusion: "success",
+        htmlUrl: "",
+      }),
+      makePRCheckRun({
+        id: 2,
+        suiteId: 102,
+        name: "Integration",
+        status: "in_progress",
+        htmlUrl: "",
+      }),
+    ];
+    const publish = (
+      checks: typeof runningChecks,
+      runs = [workflowRun(48849048999, "action_required")],
+    ) =>
+      publishSelectedPRChecks(apiClient, seedData.workspaceId, {
+        owner: pr.owner,
+        repo: pr.repo,
+        pr_number: pr.pr_number,
+        checks,
+        workflow_runs: runs,
+      });
+
+    await publish(runningChecks);
+    await waitForCIState(apiClient, seedData.workspaceId, task.id, "approval_required");
+    await waitForCornerProgress(apiClient, seedData.workspaceId, task.id, true);
+
+    await testPage.goto("/tasks");
+    const icon = sidebarIcon(testPage, task.id, title);
+    const combinedBadge = "pr-ci-bubble-approval-required";
+    await expect(icon.getByTestId(combinedBadge)).toBeVisible({ timeout: 15_000 });
+    await expect(icon.getByTestId(combinedBadge)).toHaveAttribute("data-combined", "true");
+    await expectPRCornerGeometry(icon, combinedBadge, 14);
+    await expectPRProgressRing(icon, "static");
+    await expect(icon).toHaveAttribute("aria-label", /Awaiting maintainer approval/);
+    await expect(icon).toHaveAttribute("aria-label", /Checks running/);
+    await icon.focus();
+    const tooltip = testPage.locator('[data-slot="tooltip-content"]:not([data-state="closed"])');
+    await expect(tooltip.getByTestId("pr-workflow-approval-explanation")).toContainText(
+      "Approval lets this workflow run.",
+    );
+    await expect(tooltip.getByTestId("pr-task-status-ci-workflow-attention")).toContainText(
+      "Awaiting maintainer approval",
+    );
+    const ciRow = tooltip.getByTestId(/^pr-task-status-ci(?:-ci-state)?$/);
+    await expect(ciRow).toHaveCount(1);
+    await expect(ciRow).toContainText("In progress");
+    await testPage.keyboard.press("Escape");
+
+    await testPage.reload();
+    await expect(icon.getByTestId(combinedBadge)).toHaveAttribute("data-combined", "true");
+    await expect(icon).toHaveAttribute("aria-label", /Checks running/);
+
+    await testPage.goto(`/t/${task.id}`);
+    const session = new SessionPage(testPage);
+    await session.waitForLoad();
+    const topbar = session.prTopbarButton();
+    await expectTopbarPRCornerGeometry(topbar, combinedBadge, `#${prNumber}`);
+    await expectPRProgressRing(topbar, "static");
+    await expect(topbar).toHaveAttribute("aria-label", /Checks running/);
+    await expect(topbar).toHaveAttribute("aria-label", /Awaiting maintainer approval/);
+  });
+
   test("shows a draft CI failure before hover and clears on success", async ({
     testPage,
     apiClient,
@@ -304,6 +447,7 @@ test.describe("PR CI bubble", () => {
     await testPage.goto("/tasks");
     const icon = sidebarIcon(testPage, task.id, title);
     await expect(icon).toBeVisible({ timeout: 15_000 });
+    await expect(icon).toHaveClass(/text-red-500/);
     await expect(icon.getByTestId("pr-ci-bubble-failed-in-progress")).toHaveCount(0);
     await expect(icon.getByTestId("pr-merge-conflict-warning")).toBeVisible();
     await expectPRAutomationDotGeometry(icon);
@@ -326,6 +470,13 @@ test.describe("PR CI bubble", () => {
     await expect(ciRow).toHaveCount(1);
     await expect(ciRow).toContainText("Checks failed. CI is still in progress.");
     await expect(summary.getByTestId("pr-task-status-merge")).toContainText("Conflicts");
+
+    await testPage.goto(`/t/${task.id}`);
+    const session = new SessionPage(testPage);
+    await session.waitForLoad();
+    const topbar = session.prTopbarButton();
+    await expect(topbar.locator("svg.tabler-icon-git-pull-request")).toHaveClass(/text-red-500/);
+    await expectConflictCornerGeometry(topbar, 16);
   });
 
   test("explains all-skipped checks without a bubble or a passed claim", async ({

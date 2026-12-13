@@ -34,8 +34,8 @@ All suffixes reference `AC-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001`.
 | --- | --- |
 | .1-.4, .7-.8, .14, .17, .19 | CI classification |
 | .5-.6, .13, .17, .20-.21 | Selected check summary |
-| .8, .12-.14, .19-.21 | Compact projection and freshness |
-| .9-.12, .15-.16, .18-.20 | Shared presentation |
+| .8, .12-.14, .19-.21, .24-.25 | Compact projection and freshness |
+| .9-.12, .15-.16, .18-.20, .22-.25 | Shared presentation, Desktop and phone composition |
 
 ## CI classification
 
@@ -43,7 +43,7 @@ The display-only `PRCIState` union in `lib/types/github-checks.ts` includes
 `none`, `failed`, `failed_in_progress`, `approval_required`, `attention`, and
 `in_progress`.
 `none` means no CI bubble. It does not certify successful checks.
-The classification table selects a CI state independently of conflict presentation. A conflict can hide its marker without changing that state.
+The classification table selects a CI state independently of conflict presentation. A conflict replaces the center symbol while retaining progress on that PR.
 
 A pure `components/github/pr-ci-state.ts` helper derives and aggregates this value from full `TaskPR` records.
 The backend summary projector uses the same ordered decision table, covered by equivalent fixtures.
@@ -183,27 +183,60 @@ Legacy compact data can retain the existing explicit workflow approval fallback.
 Compact disclosure uses the selected CI identity before full details load. An unavailable hydration result retains that reason.
 Preserve existing negative-projection behavior for terminal and non-approval details.
 
+For combined corners, derive activity independently of the center symbol.
+Use an explicit current-head pending display result or the existing validated
+failure-with-activity signal. Never infer activity from workflow attention,
+review wait, aggregate color, mergeability or check counts. A held workflow
+with no jobs contributes no activity by itself.
+
+Project one optional display boolean `corner_has_progress` on the existing
+compact PR summary when the selected conflict or workflow has concurrent
+activity. Compute it from the conflict representative if present, otherwise
+from the chosen CI observation. In the full reducer, select the same conflict
+representative using the projector's deterministic ordering. Apply the
+same rule before combining a center and progress on that PR. Never borrow
+activity from another PR, including a sibling with mixed failure and progress.
+On replacement, omission clears this extra flag. Existing progress-only and
+mixed failure states remain sufficient when no conflict takes priority.
+Legacy summaries with a conflict and no flag keep a static triangle until
+refresh. Preserve the failure-specific meaning of `ci_has_active_checks`.
+
+Pass the winning compact or full observation as a unit through the task,
+top-bar, picker, subtask and draft glyph paths. Expose activity in the
+accessible label and disclosure using existing localized running text,
+without duplicating a mixed failure row. Preserve all hidden reasons.
+
 No new subscription, poller, batch size, or provider endpoint is introduced.
 The new task summary fields are additive and remain bounded to one CI identity per task.
 
 ## Shared presentation
 
 Extend `PRStatusGlyph` with an explicit `ciState` prop.
-Use an 8px background halo and an explicit 6px inner symbol for each corner
-badge. Center the badge on the base glyph's right edge and place the halo
-3px above the glyph to clear the PR stroke and number. Explicit SVG sizes
-keep the marks within the halo in buttons and menus.
-Reuse existing red status tokens and approval amber `#D97706` in light mode, `#FBBF24` in dark mode.
-Draw the full circumference of the progress ring in both themes. Under
-`motion-safe`, a contrasting amber segment rotates around the ring. Reduced
-motion uses one amber shade on all sides. A corner ring has a 1px stroke.
-The combined mark centers a stationary red cross in the ring. Set the corner
-cross SVG to 4px square so its round stroke ends clear the inner edge.
-`PRStatusGlyph` owns one relative container and one upper-right badge slot.
-When `hasMergeConflicts` is true, render `IconAlertTriangleFilled` in that slot and omit `PRCIBubble`.
-Retain `pr-merge-conflict-warning` as the conflict test identifier.
-Otherwise render `PRCIBubble` from the selected `ciState` prop.
-Without conflicts, `none` renders no upper-right element. Success never produces a green bubble.
+Keep the 8px halo and 6px symbol for the non-progress badges.
+Restore the open amber spinner used before #5818. For progress alone
+use an 8px circle with a 1.5px stroke, transparent top segment and 10px
+background halo. Place the halo 4px above and 4px beyond the right edge
+of the base glyph. Use amber #D97706 in light mode and #FBBF24 in dark
+mode, keeping the open segment transparent in both themes.
+
+For simultaneous states use a 12px open spinner with the same stroke in
+a 14px halo, centered on the glyph's right edge. Center a stationary 7px
+Tabler symbol inside it. Give the arc alone `motion-safe:animate-spin`.
+Reduced motion shows the same open arc at rest. The inline composer mark
+keeps its existing treatment. For conflicts keep `pr-merge-conflict-warning`
+on the triangle container. A single corner owns both layers. The conflict
+triangle wins over a failure cross, then a lock, then an attention triangle.
+A clear removes only the resolved layer and reveals the next eligible state.
+With no active condition or progress the slot is empty.
+
+In `pr-topbar-button.tsx` reserve 9px between the leading glyph and label
+for single and multiple PRs. A 7px overhang leaves 2px free. Keep this gap
+stable across states and separate from the chevron gap. In a 28px button
+a 16px glyph has 6px above it. The halo can extend 4px up. Reduce the
+offset inside shorter controls to retain 2px clearance. Reserve space
+before sibling counts in `pr-task-icon-disclosure.tsx`. Measure the fixed
+halo against clipping ancestors and adjacent text, and the computed arc
+diameter independently of rotation. See the [indicator plan](../../../plans/github-pr-indicator-parity/plan.md).
 
 The base glyph retains its existing inline footprint. Remove the trailing conflict span and its flex gap.
 The PR count follows the glyph without a reserved conflict column.
