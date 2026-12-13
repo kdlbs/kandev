@@ -305,7 +305,16 @@ func skillRevisionEqual(a, b *models.Skill) bool {
 		return false
 	}
 	aa, bb := *a, *b
+	if !sameSkillInstant(aa.CreatedAt, bb.CreatedAt) || !sameSkillInstant(aa.UpdatedAt, bb.UpdatedAt) {
+		return false
+	}
+	aa.CreatedAt, bb.CreatedAt = time.Time{}, time.Time{}
+	aa.UpdatedAt, bb.UpdatedAt = time.Time{}, time.Time{}
 	return reflect.DeepEqual(aa, bb)
+}
+
+func sameSkillInstant(a, b time.Time) bool {
+	return a.UTC().Truncate(time.Microsecond).Equal(b.UTC().Truncate(time.Microsecond))
 }
 
 func skillContentEqual(a, b *models.Skill) bool {
@@ -313,6 +322,8 @@ func skillContentEqual(a, b *models.Skill) bool {
 		return false
 	}
 	aa, bb := *a, *b
+	aa.CreatedAt = aa.CreatedAt.UTC().Truncate(time.Microsecond)
+	bb.CreatedAt = bb.CreatedAt.UTC().Truncate(time.Microsecond)
 	aa.UpdatedAt, bb.UpdatedAt = time.Time{}, time.Time{}
 	aa.ApprovalState, bb.ApprovalState = "", ""
 	return reflect.DeepEqual(aa, bb)
@@ -361,7 +372,9 @@ func (s *SkillService) createSkillApprovalFromCommitted(ctx context.Context, ski
 }
 
 func (s *SkillService) discardPendingSkill(ctx context.Context, skillID string) {
-	if err := s.repo.DeleteSkill(ctx, skillID); err != nil {
+	rollbackCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if err := s.repo.DeleteSkill(rollbackCtx, skillID); err != nil {
 		s.logger.Warn("failed to roll back pending skill after approval write failed",
 			zap.String("skill_id", skillID), zap.Error(err))
 	}

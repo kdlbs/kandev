@@ -54,6 +54,12 @@ function NameField({ value, onChange }: { value: string; onChange: (v: string) =
   );
 }
 
+export function roleHintKey(role: AgentRole, ceoExists: boolean): string {
+  if (role === "assistant") return "office:assistantPermissionsNote";
+  if (ceoExists) return "office:ceoAlreadyAssigned";
+  return "office:ceoManagesOtherAgentsWorkersExecute";
+}
+
 function RoleAndReports({
   role,
   reportsTo,
@@ -70,12 +76,7 @@ function RoleAndReports({
   onChange: (patch: Partial<FormState>) => void;
 }) {
   const { t } = useTranslation();
-  let roleHint = t("office:ceoManagesOtherAgentsWorkersExecute");
-  if (ceoExists) {
-    roleHint = t("office:ceoAlreadyAssigned");
-  } else if (role === "assistant") {
-    roleHint = t("office:assistantPermissionsNote");
-  }
+  const roleHint = t(roleHintKey(role, ceoExists));
   return (
     <div className="flex gap-4">
       <div className="flex-1">

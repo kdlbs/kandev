@@ -9,6 +9,7 @@ import (
 
 	"github.com/kandev/kandev/internal/office/models"
 	"github.com/kandev/kandev/internal/office/repository/sqlite"
+	workflowmodels "github.com/kandev/kandev/internal/workflow/models"
 )
 
 const (
@@ -341,10 +342,10 @@ func (s *DashboardService) buildReviewRequestItem(
 		return nil
 	}
 	roles := s.viewerRoles(parts, viewerAgentID)
-	if len(roles) == 0 && viewerAgentID == "" {
+	if viewerAgentID == "" {
 		metadata, metaErr := s.repo.GetTaskMetadata(ctx, t.ID)
 		if metaErr == nil && taskRequiresHumanApproval(metadata) {
-			roles = []string{models.ParticipantRoleApprover}
+			roles = ensureApproverRole(roles)
 		}
 	}
 	if len(roles) == 0 {
@@ -414,16 +415,31 @@ func (s *DashboardService) viewerNeedsDecision(
 	if err != nil {
 		return false
 	}
-	deciderID := viewerAgentID
-	if deciderID == "" {
-		deciderID = userSentinel
-	}
-	for _, d := range decisions {
-		if d.DeciderID == deciderID {
+	for _, decision := range decisions {
+		if decisionMatchesViewer(decision, viewerAgentID) {
 			return false
 		}
 	}
 	return true
+}
+
+func ensureApproverRole(roles []string) []string {
+	for _, role := range roles {
+		if role == models.ParticipantRoleApprover {
+			return roles
+		}
+	}
+	return append(roles, models.ParticipantRoleApprover)
+}
+
+func decisionMatchesViewer(decision *workflowmodels.WorkflowStepDecision, viewerAgentID string) bool {
+	if decision == nil {
+		return false
+	}
+	if viewerAgentID == "" {
+		return decision.DeciderType == models.DeciderTypeUser
+	}
+	return decision.DeciderID == viewerAgentID
 }
 
 // buildReviewRequestTitle composes the inbox row title.
