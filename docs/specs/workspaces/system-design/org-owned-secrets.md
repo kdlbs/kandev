@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: workspaces
 requirements:
   - REQ-WORKSPACES-ORG-SECRETS-001

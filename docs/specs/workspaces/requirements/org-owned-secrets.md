@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 system: workspaces
 created: 2026-12-08
 owners:
