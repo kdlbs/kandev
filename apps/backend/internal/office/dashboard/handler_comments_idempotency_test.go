@@ -140,3 +140,38 @@ func TestCreateComment_ConcurrentRetriesCreateOneComment(t *testing.T) {
 		t.Errorf("comments = %d, want 1", count)
 	}
 }
+
+func TestCreateComment_SessionOnlyReplaySurvivesReassignment(t *testing.T) {
+	deps := newTestDeps(t)
+	insertTestTask(t, deps.db, "task-session-replay", "ws-1", "Session Replay", "todo", 1)
+	if _, err := deps.repo.UpdateTaskAssignee(context.Background(), "task-session-replay", "agent-a"); err != nil {
+		t.Fatalf("assign: %v", err)
+	}
+	createTaskSessionsTable(t, deps)
+	if _, err := deps.db.Exec(`INSERT INTO task_sessions (id, task_id, agent_profile_id, state, started_at, updated_at)
+		VALUES ('session-replay-1', 'task-session-replay', 'agent-a', 'IDLE', datetime('now'), datetime('now'))`); err != nil {
+		t.Fatalf("insert session: %v", err)
+	}
+	body := `{"body":"hello","author_type":"user","client_submission_id":"sub-session-replay","session_id":"session-replay-1"}`
+	first := postComment(t, deps, "task-session-replay", body)
+	if first.Code != http.StatusCreated {
+		t.Fatalf("first status = %d: %s", first.Code, first.Body.String())
+	}
+	if _, err := deps.repo.UpdateTaskAssignee(context.Background(), "task-session-replay", "agent-b"); err != nil {
+		t.Fatalf("reassign: %v", err)
+	}
+	replay := postComment(t, deps, "task-session-replay", body)
+	if replay.Code != http.StatusOK {
+		t.Fatalf("replay status = %d: %s", replay.Code, replay.Body.String())
+	}
+	var firstResp, replayResp dashboard.CommentResponse
+	if err := json.Unmarshal(first.Body.Bytes(), &firstResp); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(replay.Body.Bytes(), &replayResp); err != nil {
+		t.Fatal(err)
+	}
+	if replayResp.Comment.ID != firstResp.Comment.ID {
+		t.Errorf("replay id = %q, want %q", replayResp.Comment.ID, firstResp.Comment.ID)
+	}
+}

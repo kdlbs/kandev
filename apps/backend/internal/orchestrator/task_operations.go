@@ -114,6 +114,11 @@ var ErrInitialTaskBriefDispatchPending = errors.New("initial task brief dispatch
 // surfacing as a plain, visible error instead.
 var ErrSessionRuntimeUnavailable = errors.New("session runtime unavailable")
 
+// ErrTargetSessionConflict means a caller pinned a wake to a session that no
+// longer matches the task or recipient. The launch must not fall back to a
+// different conversation.
+var ErrTargetSessionConflict = errors.New("target session no longer matches the wake recipient")
+
 // errSessionAwaitingRuntimeLaunch marks attemptColdResume's "prepared but
 // not launched yet" outcome: the session has no executors_running row
 // because the launch that creates one has not run yet, not because a launch
@@ -1777,6 +1782,10 @@ type startTaskOptions struct {
 	// MCPServerIDs replaces the selections for the task session. Nil means the
 	// caller did not request a session-scoped change.
 	MCPServerIDs []string
+	// TargetSessionID pins the launch to an exact existing session instead of
+	// selecting the task/agent primary. The comment admission layer uses it so
+	// a reply cannot be redirected to another conversation.
+	TargetSessionID string
 }
 
 // StartTaskWithRoute launches a stable Office identity through a complete
@@ -1806,6 +1815,7 @@ func (s *Service) startOfficeTaskWithLaunchContext(
 		AdditionalSkillSlugs: append([]string(nil), launch.AdditionalSkillSlugs...),
 		CausingRunID:         launch.CausingRunID,
 		SessionPrepared:      launch.SessionPrepared,
+		TargetSessionID:      launch.TargetSessionID,
 		Route:                route,
 		// Office selected this execution. Keep it automatic for admission
 		// policy even though the outer start path uses autoStart=false.
@@ -2144,6 +2154,30 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 	failPreparedLaunch := func(err error) error {
 		s.releaseStartEnvironmentClaim(ctx, task.ID, sessionID, sessionCreated, err)
 		return s.handleQuickChatStartFailure(ctx, task, sessionID, sessionCreated, err)
+	}
+	if opts.TargetSessionID != "" {
+		target, targetErr := s.repo.GetTaskSession(ctx, opts.TargetSessionID)
+		if targetErr != nil {
+			return nil, fmt.Errorf("load target session: %w", targetErr)
+		}
+		if target == nil || target.TaskID != task.ID {
+			return nil, fmt.Errorf("%w: session %s is not on task %s", ErrTargetSessionConflict, opts.TargetSessionID, task.ID)
+		}
+		expectedProfileID := officeAgentProfileID
+		if expectedProfileID == "" {
+			expectedProfileID = callerProfileID
+		}
+		if expectedProfileID != "" && target.AgentProfileID != "" && target.AgentProfileID != expectedProfileID {
+			return nil, fmt.Errorf("%w: session %s belongs to agent %s", ErrTargetSessionConflict, target.ID, target.AgentProfileID)
+		}
+		if targetSessionStateTerminal(target.State) {
+			return nil, fmt.Errorf("%w: session %s is %s", ErrTargetSessionConflict, target.ID, target.State)
+		}
+		if selectedExplicitSession != nil && selectedExplicitSession.ID != target.ID {
+			return nil, fmt.Errorf("%w: workflow route selected session %s", ErrTargetSessionConflict, selectedExplicitSession.ID)
+		}
+		sessionID = target.ID
+		selectedExplicitSession = nil
 	}
 	if selectedExplicitSession != nil {
 		var promoted bool
@@ -3020,6 +3054,12 @@ func (s *Service) officeSessionOwnerID(task *models.Task, agentProfileID, office
 }
 
 // moveTaskToWorkflowStep moves a task to the target workflow step if provided and different from current.
+func targetSessionStateTerminal(state models.TaskSessionState) bool {
+	return state == models.TaskSessionStateCompleted ||
+		state == models.TaskSessionStateFailed ||
+		state == models.TaskSessionStateCancelled
+}
+
 func (s *Service) moveTaskToWorkflowStep(ctx context.Context, taskID, workflowStepID string) {
 	if workflowStepID == "" {
 		return

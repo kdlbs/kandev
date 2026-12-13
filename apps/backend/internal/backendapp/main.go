@@ -2917,6 +2917,7 @@ func orchestratorLaunchContext(launch officeservice.LaunchContext) orchexecutor.
 		Attachments:          launch.Attachments,
 		Env:                  launch.Env,
 		AdditionalSkillSlugs: append([]string(nil), launch.AdditionalSkillSlugs...),
+		TargetSessionID:      launch.TargetSessionID,
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/kandev/kandev/internal/office/models"
@@ -124,11 +125,15 @@ func (s *DashboardService) inboxApprovalItems(ctx context.Context, wsID string) 
 	}
 	items := make([]*models.InboxItem, 0, len(approvals))
 	for _, a := range approvals {
+		status := string(a.Status)
+		if strings.HasPrefix(status, "applying_") {
+			status = "pending"
+		}
 		item := &models.InboxItem{
 			ID:         a.ID,
 			Type:       "approval",
 			Title:      approvalTitle(a),
-			Status:     string(a.Status),
+			Status:     status,
 			EntityID:   a.ID,
 			EntityType: "approval",
 			CreatedAt:  a.CreatedAt,

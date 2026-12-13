@@ -78,6 +78,7 @@ type Repository interface {
 	AgentChatRecipient(context.Context, string) (string, error)
 	CreateTaskComment(ctx context.Context, comment *models.TaskComment) error
 	CreateTaskCommentIfAbsent(ctx context.Context, comment *models.TaskComment) (bool, *models.TaskComment, error)
+	CreateTaskCommentIfAdmitted(ctx context.Context, comment *models.TaskComment) (bool, *models.TaskComment, error)
 	GetTaskSessionBinding(ctx context.Context, sessionID string) (taskID, agentProfileID string, err error)
 	GetRunsByCommentIDs(ctx context.Context, commentIDs []string) (map[string]sqlite.CommentRunStatus, error)
 	GetTaskExecutionFields(ctx context.Context, taskID string) (*sqlite.TaskExecutionFields, error)
@@ -974,40 +975,18 @@ func sameCommentSubmission(existing, submitted *models.TaskComment) bool {
 	if existing == nil || submitted == nil {
 		return false
 	}
-	return existing.TaskID == submitted.TaskID &&
-		existing.AuthorType == submitted.AuthorType &&
-		existing.AuthorID == submitted.AuthorID &&
-		existing.Body == submitted.Body &&
-		existing.TargetAgentProfileID == submitted.TargetAgentProfileID &&
-		existing.TargetSessionID == submitted.TargetSessionID
-}
-
-func (s *DashboardService) validateCommentBinding(ctx context.Context, comment *models.TaskComment) error {
-	if comment == nil {
-		return ErrCommentRecipientChanged
+	if existing.TaskID != submitted.TaskID ||
+		existing.AuthorType != submitted.AuthorType ||
+		existing.AuthorID != submitted.AuthorID ||
+		existing.Body != submitted.Body ||
+		existing.TargetSessionID != submitted.TargetSessionID {
+		return false
 	}
-	if target := comment.TargetAgentProfileID; target != "" {
-		fields, err := s.repo.GetTaskExecutionFields(ctx, comment.TaskID)
-		if err != nil {
-			return fmt.Errorf("%w: task is no longer available", ErrCommentRecipientChanged)
-		}
-		if fields == nil || fields.AssigneeAgentProfileID != target {
-			return fmt.Errorf("%w: assignee changed", ErrCommentRecipientChanged)
-		}
-	}
-	if sessionID := comment.TargetSessionID; sessionID != "" {
-		taskID, agentID, err := s.repo.GetTaskSessionBinding(ctx, sessionID)
-		if err != nil {
-			return fmt.Errorf("%w: session is no longer available", ErrCommentRecipientChanged)
-		}
-		if taskID != comment.TaskID {
-			return fmt.Errorf("%w: session belongs to another task", ErrCommentRecipientChanged)
-		}
-		if comment.TargetAgentProfileID != "" && agentID != comment.TargetAgentProfileID {
-			return fmt.Errorf("%w: session belongs to another recipient", ErrCommentRecipientChanged)
-		}
-	}
-	return nil
+	// A session-only submission derives its recipient from the session. The
+	// stored row therefore keeps the derived recipient while a replay carries
+	// only the session. An explicit recipient is still part of the identity.
+	return submitted.TargetAgentProfileID == "" ||
+		existing.TargetAgentProfileID == submitted.TargetAgentProfileID
 }
 
 // CreateCommentIdempotent admits one submission and returns whether it was
@@ -1016,30 +995,28 @@ func (s *DashboardService) validateCommentBinding(ctx context.Context, comment *
 func (s *DashboardService) CreateCommentIdempotent(
 	ctx context.Context, comment *models.TaskComment,
 ) (*models.TaskComment, bool, error) {
-	if existing, err := s.repo.GetTaskComment(ctx, comment.ID); err == nil && existing != nil {
-		if !sameCommentSubmission(existing, comment) {
-			return nil, false, ErrCommentSubmissionConflict
-		}
+	existing, replayed, err := s.replayCommentSubmission(ctx, comment)
+	if err != nil {
+		return nil, false, err
+	}
+	if replayed {
 		return existing, false, nil
 	}
-	if err := s.validateCommentBinding(ctx, comment); err != nil {
-		return nil, false, err
-	}
-	recipient, err := s.repo.AgentChatRecipient(ctx, comment.TaskID)
+	agentChat, err := s.admitAgentChatComment(ctx, comment)
 	if err != nil {
 		return nil, false, err
 	}
-	if recipient != "" {
-		if comment.AuthorType != activityActorTypeAgent || comment.AuthorID != recipient {
-			return nil, false, errChatCommentForbidden
-		}
-		if err := s.repo.CreateTaskComment(ctx, comment); err != nil {
-			return nil, false, err
-		}
+	if agentChat {
 		return comment, true, nil
 	}
-	created, existing, err := s.repo.CreateTaskCommentIfAbsent(ctx, comment)
+	if err := s.deriveSessionRecipient(ctx, comment); err != nil {
+		return nil, false, err
+	}
+	created, existing, err := s.repo.CreateTaskCommentIfAdmitted(ctx, comment)
 	if err != nil {
+		if errors.Is(err, sqlite.ErrCommentAdmissionConflict) {
+			return nil, false, fmt.Errorf("%w: assignee or session changed", ErrCommentRecipientChanged)
+		}
 		return nil, false, err
 	}
 	if !created {
@@ -1048,10 +1025,57 @@ func (s *DashboardService) CreateCommentIdempotent(
 		}
 		return existing, false, nil
 	}
+	s.afterCommentCreated(ctx, comment)
+	return comment, true, nil
+}
+
+func (s *DashboardService) replayCommentSubmission(
+	ctx context.Context, comment *models.TaskComment,
+) (*models.TaskComment, bool, error) {
+	existing, err := s.repo.GetTaskComment(ctx, comment.ID)
+	if err != nil || existing == nil {
+		return nil, false, nil
+	}
+	if !sameCommentSubmission(existing, comment) {
+		return nil, false, ErrCommentSubmissionConflict
+	}
+	return existing, true, nil
+}
+
+func (s *DashboardService) admitAgentChatComment(
+	ctx context.Context, comment *models.TaskComment,
+) (bool, error) {
+	recipient, err := s.repo.AgentChatRecipient(ctx, comment.TaskID)
+	if err != nil || recipient == "" {
+		return false, err
+	}
+	if comment.AuthorType != activityActorTypeAgent || comment.AuthorID != recipient {
+		return false, errChatCommentForbidden
+	}
+	if err := s.repo.CreateTaskComment(ctx, comment); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func (s *DashboardService) deriveSessionRecipient(
+	ctx context.Context, comment *models.TaskComment,
+) error {
+	if comment.TargetSessionID == "" || comment.TargetAgentProfileID != "" {
+		return nil
+	}
+	sessionTaskID, sessionAgentID, err := s.repo.GetTaskSessionBinding(ctx, comment.TargetSessionID)
+	if err != nil || sessionTaskID != comment.TaskID {
+		return fmt.Errorf("%w: selected session is no longer on the task", ErrCommentRecipientChanged)
+	}
+	comment.TargetAgentProfileID = sessionAgentID
+	return nil
+}
+
+func (s *DashboardService) afterCommentCreated(ctx context.Context, comment *models.TaskComment) {
 	dispatch := s.dispatchCommentEngineTrigger(ctx, comment)
 	s.publishCommentCreated(ctx, comment, dispatch)
 	s.runReactivityForComment(ctx, comment, dispatch.handled || dispatch.suppressAssigneeWake)
-	return comment, true, nil
 }
 
 // GetTaskSessionBinding returns the task and recipient recorded on a session.

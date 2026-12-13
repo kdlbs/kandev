@@ -61,7 +61,7 @@ func (r *Repository) ListApprovals(ctx context.Context, workspaceID string) ([]*
 func (r *Repository) ListPendingApprovals(ctx context.Context, workspaceID string) ([]*models.Approval, error) {
 	var approvals []*models.Approval
 	err := r.ro.SelectContext(ctx, &approvals, r.ro.Rebind(
-		`SELECT * FROM office_approvals WHERE workspace_id = ? AND status = 'pending' ORDER BY created_at DESC`), workspaceID)
+		`SELECT * FROM office_approvals WHERE workspace_id = ? AND (status = 'pending' OR status LIKE 'applying_%') ORDER BY created_at DESC`), workspaceID)
 	if err != nil {
 		return nil, err
 	}
@@ -75,7 +75,7 @@ func (r *Repository) ListPendingApprovals(ctx context.Context, workspaceID strin
 func (r *Repository) CountPendingApprovals(ctx context.Context, workspaceID string) (int, error) {
 	var count int
 	err := r.ro.GetContext(ctx, &count, r.ro.Rebind(
-		`SELECT COUNT(*) FROM office_approvals WHERE workspace_id = ? AND status = 'pending'`), workspaceID)
+		`SELECT COUNT(*) FROM office_approvals WHERE workspace_id = ? AND (status = 'pending' OR status LIKE 'applying_%')`), workspaceID)
 	return count, err
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	runsmodels "github.com/kandev/kandev/internal/runs/models"
@@ -127,38 +128,64 @@ func (s *ApprovalService) DecideApproval(
 	if status != StatusApproved && status != StatusRejected {
 		return nil, fmt.Errorf("invalid status: %s (must be approved or rejected)", status)
 	}
+	targetStatus := models.ApprovalStatus(status)
+	claimStatus := "applying_" + status
 
 	approval, err := s.repo.GetApproval(ctx, approvalID)
 	if err != nil {
 		return nil, fmt.Errorf("get approval: %w", err)
 	}
-	if approval.Status != StatusPending {
+	// Claiming pending -> applying_<decision> is the exclusive ownership
+	// fence. A competing decision sees a non-pending row and returns before
+	// any side effect or run queue. The same decision may resume the claim
+	// after a failed side effect or terminal write; its effects and queue
+	// identity are idempotent, and only the terminal status advances.
+	switch approval.Status {
+	case models.ApprovalStatusPending:
+		now := time.Now().UTC()
+		approval.Status = models.ApprovalStatus(claimStatus)
+		approval.DecisionNote = note
+		approval.DecidedBy = decidedBy
+		approval.DecidedAt = &now
+		claimed, claimErr := s.repo.UpdateApprovalIfStatus(ctx, approval, StatusPending)
+		if claimErr != nil {
+			return nil, fmt.Errorf("claim approval decision: %w", claimErr)
+		}
+		if !claimed {
+			raced, getErr := s.repo.GetApproval(ctx, approvalID)
+			if getErr != nil {
+				return nil, fmt.Errorf("get raced approval: %w", getErr)
+			}
+			if raced.Status != models.ApprovalStatus(claimStatus) {
+				return nil, fmt.Errorf("approval already decided or changed concurrently: %s", raced.Status)
+			}
+			approval = raced
+		}
+	case models.ApprovalStatus(claimStatus):
+		// A previous attempt applied its effects but did not commit the
+		// terminal status, or is being retried by its owner. Continue.
+	default:
 		return nil, fmt.Errorf("approval already decided: %s", approval.Status)
 	}
 
-	now := time.Now().UTC()
-	approval.Status = models.ApprovalStatus(status)
-	approval.DecisionNote = note
-	approval.DecidedBy = decidedBy
-	approval.DecidedAt = &now
-
-	// Apply side effects before committing the terminal decision. A failure
-	// leaves the approval pending, so a later decision retries the same
-	// idempotent application instead of stranding an approved row with no
-	// corresponding change.
+	approval.Status = targetStatus
 	if err := s.applyApprovalSideEffects(ctx, approval, actorKind); err != nil {
 		s.logger.Error("approval side effects failed",
 			zap.String("approval_id", approvalID),
 			zap.Error(err))
-		return approval, fmt.Errorf("approval side effect failed; decision remains pending: %w", err)
+		return approval, fmt.Errorf("approval side effect failed; decision remains recoverable: %w", err)
 	}
-
-	advanced, err := s.repo.UpdateApprovalIfStatus(ctx, approval, StatusPending)
+	advanced, err := s.repo.UpdateApprovalIfStatus(ctx, approval, claimStatus)
 	if err != nil {
 		return approval, fmt.Errorf("side effect applied but decision commit failed; retry is safe: %w", err)
 	}
 	if !advanced {
-		return nil, fmt.Errorf("approval already decided or changed concurrently")
+		current, getErr := s.repo.GetApproval(ctx, approvalID)
+		if getErr == nil && current.Status == targetStatus {
+			approval = current
+		} else {
+			return nil, fmt.Errorf("approval decision changed concurrently")
+		}
 	}
 
 	s.activity.LogActivity(ctx, approval.WorkspaceID, "user", decidedBy,
@@ -192,19 +219,46 @@ func (s *ApprovalService) publishApprovalEvent(ctx context.Context, eventType st
 	}
 }
 
-// GetApproval returns an approval by ID.
+// GetApproval returns an approval by ID. An in-progress claim is presented as
+// pending so the UI can retry the same decision after a failed side effect or
+// terminal write without exposing the internal claim status.
 func (s *ApprovalService) GetApproval(ctx context.Context, id string) (*Approval, error) {
-	return s.repo.GetApproval(ctx, id)
+	approval, err := s.repo.GetApproval(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	presentApprovalStatus(approval)
+	return approval, nil
 }
 
 // GetPendingApprovals returns all pending approvals for a workspace.
 func (s *ApprovalService) GetPendingApprovals(ctx context.Context, wsID string) ([]*Approval, error) {
-	return s.repo.ListPendingApprovals(ctx, wsID)
+	approvals, err := s.repo.ListPendingApprovals(ctx, wsID)
+	if err != nil {
+		return nil, err
+	}
+	for _, approval := range approvals {
+		presentApprovalStatus(approval)
+	}
+	return approvals, nil
 }
 
 // ListApprovals returns all approvals for a workspace.
 func (s *ApprovalService) ListApprovals(ctx context.Context, wsID string) ([]*Approval, error) {
-	return s.repo.ListApprovals(ctx, wsID)
+	approvals, err := s.repo.ListApprovals(ctx, wsID)
+	if err != nil {
+		return nil, err
+	}
+	for _, approval := range approvals {
+		presentApprovalStatus(approval)
+	}
+	return approvals, nil
+}
+
+func presentApprovalStatus(approval *Approval) {
+	if approval != nil && strings.HasPrefix(string(approval.Status), "applying_") {
+		approval.Status = StatusPending
+	}
 }
 
 // applyApprovalSideEffects handles type-specific logic after an approval is

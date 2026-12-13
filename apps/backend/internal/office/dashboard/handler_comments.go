@@ -158,7 +158,7 @@ func (h *Handler) createComment(c *gin.Context) {
 	// Replay an identical committed submission before checking mutable
 	// recipient state: a lost response must not fail because the task moved.
 	if existing, getErr := h.svc.GetTaskComment(ctx, commentID); getErr == nil && existing != nil {
-		if !sameDashboardSubmission(existing, comment) {
+		if !sameCommentSubmission(existing, comment) {
 			c.JSON(http.StatusConflict, gin.H{
 				"error":      "submission id was already used for different content",
 				"error_code": "submission_conflict",
@@ -233,15 +233,6 @@ func (h *Handler) createComment(c *gin.Context) {
 		}
 	}
 	c.JSON(status, CommentResponse{Comment: commentToDTO(comment)})
-}
-
-func sameDashboardSubmission(existing, submitted *models.TaskComment) bool {
-	return existing.TaskID == submitted.TaskID &&
-		existing.AuthorType == submitted.AuthorType &&
-		existing.AuthorID == submitted.AuthorID &&
-		existing.Body == submitted.Body &&
-		existing.TargetAgentProfileID == submitted.TargetAgentProfileID &&
-		existing.TargetSessionID == submitted.TargetSessionID
 }
 
 func commentToDTO(cm *models.TaskComment) *CommentDTO {
