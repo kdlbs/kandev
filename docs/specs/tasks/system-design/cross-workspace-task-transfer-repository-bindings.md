@@ -41,7 +41,7 @@ do not disappear. Blank optional IDs are not references.
 | Relation | Transfer treatment |
 | --- | --- |
 | `task_repositories`, `task_sessions` | Remap live `repository_id` values in place. Keep branch and session identity; reject bound branch policies and source credential bindings. |
-| `task_environment_repos` | Remap every slot in an in-scope environment, regardless of status or `deleted_at`: retained rows are still used by reactivation and archived-branch maintenance. Verify exclusive task ownership and stable environment generation. Keep each slot ID, status and checkout fields; reject key collisions, including with non-active slots. |
+| `task_environment_repos` | Remap every slot in an in-scope environment, regardless of status or `deleted_at`: retained rows are still used by reactivation and archived-branch maintenance. Verify exclusive task ownership, stable environment generation and retained branch backing. Keep each slot ID, status and checkout fields; reject key collisions, including with non-active slots. |
 | `task_delivery_ledger`, `github_pr_watches`, `github_task_prs`, `gitlab_mr_watches`, `gitlab_task_mrs` | Rebind observation-only rows under their unchanged identities, with destination repository and workspace IDs where stored. Require exact provider host/resource identity and compatible destination configuration; reject key collisions and configurations with unproven mutation quiescence. |
 | `task_review_findings` | Rebind live checkout anchors only when the checkout is preserved and the review capture has settled. |
 | `turn_repository_changes` and transcript, change set, and archive history | Keep settled historical provenance unchanged. Refuse unfinished capture or cleanup that can still use source repository authority. |
@@ -70,6 +70,13 @@ to the moving task do not block it.
   registration, slot, root ownership and survivability if the source
   registration is removed. Keep physical proof stable against Kandev writers
   until commit using existing admission; if that cannot be done, refuse.
+  Apply the backing check to every slot that retains a worktree branch or
+  recovery head, even if deleted or merged and no checkout directory remains.
+  Require its recorded or verified common directory to be the destination's
+  physical Git backing. A source-only managed clone is unsupported context;
+  provider identity alone does not preserve local refs or objects. Slots
+  without checkout or retained branch state need only the ordinary mapping
+  and ownership checks.
   A source-scoped `.kandev-workspace.json` marker or source-owned path that
   must change makes a materialized root unsupported. Absent markers are not
   ownership proof. Do not rewrite markers, relabel legacy roots, relocate

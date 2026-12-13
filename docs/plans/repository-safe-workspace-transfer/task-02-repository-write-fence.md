@@ -55,11 +55,20 @@ session changes. Do not invent a writer lifecycle to make a case transferable.
    mutating state. Include a dirty source-marked root; prove its marker and files
    remain intact. An eligible local checkout must pass after removal of the
    source registration in the fixture, preserving branch and dirtiness.
+   On both dialects reject an otherwise eligible task with a deleted,
+   uncompacted slot retaining branch state in a source-only managed clone:
+   terminal `repository_context_unsupported`, a `failed` audit row, and no
+   placement or binding change.
 2. Race each covered writer in both orders with deterministic barriers:
    attach, worktree upsert against a previously unused source key,
    launch/reconstruction before first effect, and delivery/watch refresh.
    If transfer wins, no source write, executor or usable credential persists;
    if the writer wins, transfer never commits over active source authority.
+   On both dialects let an admission invalidate preflight without changing
+   the request's source placement or generation. Assert
+   `repository_runtime_busy` with a `conflict`, not `failed`, audit row.
+   Once the admission settles and the original predicates still match, the
+   same key can commit.
 3. For an eligible stopped host conversation, the first normal resume loads
    the same handle with destination context. Exercise the real credential
    authorization boundary: old issue/redeem/reissue can no longer authorize
