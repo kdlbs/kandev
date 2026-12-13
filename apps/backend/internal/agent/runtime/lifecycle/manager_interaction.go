@@ -1739,9 +1739,18 @@ func (m *Manager) StopAgentWithReason(ctx context.Context, executionID string, r
 		zap.String("execution_id", executionID),
 		zap.String("task_id", execution.TaskID))
 
-	// Publish stopped event
+	// Publish stopped event. A shutdown-interrupted bootstrap cleanup is the
+	// retired launch of a session a replacement service will resume. The
+	// replacement shares this bus but has no execution to reconcile the event
+	// against, so the notification would terminalize the successor. Suppress
+	// only that exact combination at the source; every ordinary stop keeps its
+	// event.
 	stopWatch.advance(stopWaitPublish)
-	m.eventPublisher.PublishAgentEvent(ctx, events.AgentStopped, execution)
+	if reason != StopReasonAgentBootstrapFailed ||
+		!isInterruptedStartupCleanup(ctx) ||
+		!m.managerStopped() {
+		m.eventPublisher.PublishAgentEvent(ctx, events.AgentStopped, execution)
+	}
 
 	return nil
 }

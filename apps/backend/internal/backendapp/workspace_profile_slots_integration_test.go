@@ -41,6 +41,7 @@ type workspaceSlotRuntimeFixture struct {
 	*sharedMCPFixture
 	manager        *lifecycle.Manager
 	backend        *workspaceSlotReceiverExecutor
+	server         *managedGoCacheAgentCtlServer
 	profile        *models.ExecutorProfile
 	agentProfileID string
 	orchestrator   *orchestratorexecutor.Executor
@@ -94,7 +95,7 @@ func newWorkspaceSlotRuntimeFixture(t *testing.T) *workspaceSlotRuntimeFixture {
 	adapter := newLifecycleAdapter(manager, reg, f.log)
 	orchestrator := orchestratorexecutor.NewExecutor(adapter, f.h.taskRepo, f.log, orchestratorexecutor.ExecutorConfig{})
 	orchestrator.SetCapabilities(adapter)
-	return &workspaceSlotRuntimeFixture{sharedMCPFixture: f, manager: manager, backend: backend, profile: profile, agentProfileID: agentProfile.ID, orchestrator: orchestrator, adapter: adapter, events: events}
+	return &workspaceSlotRuntimeFixture{sharedMCPFixture: f, manager: manager, backend: backend, server: server, profile: profile, agentProfileID: agentProfile.ID, orchestrator: orchestrator, adapter: adapter, events: events}
 }
 
 func (f *workspaceSlotRuntimeFixture) createSession(t *testing.T, id string) {
