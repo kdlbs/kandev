@@ -39,7 +39,7 @@ export function InlineTaskHeader({
       onClick={() => onExpandedChange(!expanded)}
     >
       {t("task:tasks")}
-      <WorkspaceRunningTaskCountBadge workspaceId={workspaceId} />
+      <WorkspaceRunningTaskCountBadge workspaceId={workspaceId} variant="heading" />
       {expanded ? (
         <IconChevronDown className="size-3.5 text-muted-foreground" />
       ) : (

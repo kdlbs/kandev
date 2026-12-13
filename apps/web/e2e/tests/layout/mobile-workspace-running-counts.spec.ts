@@ -32,7 +32,7 @@ test.describe("Phone workspace running counts", () => {
       const defaultBadge = testPage.getByTestId(
         `workspace-running-task-count-${seedData.workspaceId}`,
       );
-      await expect(tasksBadge).toHaveText("0");
+      await expect(tasksBadge).toHaveCount(0);
 
       await sheet.getByTestId("mobile-workspace-trigger").tap();
       await expect(defaultBadge).toHaveText("0");
@@ -49,6 +49,11 @@ test.describe("Phone workspace running counts", () => {
           .getByTestId("mobile-navigation-tasks-toggle")
           .getByTestId("workspace-running-task-count"),
       ).toHaveText("1");
+      await expect(
+        testPage
+          .getByTestId("mobile-navigation-tasks-toggle")
+          .getByTestId("workspace-running-task-count-dot"),
+      ).toBeVisible();
       await secondSheet.getByTestId("mobile-workspace-trigger").tap();
       await expect(secondBadge).toHaveText("1");
       const noHorizontalOverflow = await testPage.evaluate(
@@ -77,7 +82,7 @@ test.describe("Phone workspace running counts", () => {
         testPage
           .getByTestId("mobile-navigation-tasks-toggle")
           .getByTestId("workspace-running-task-count"),
-      ).toHaveText("0");
+      ).toHaveCount(0);
       await zeroSheet.getByTestId("mobile-workspace-trigger").tap();
       await expect(testPage.getByTestId(`mobile-workspace-item-${second.id}`)).toContainText("0");
     } finally {

@@ -35,6 +35,7 @@ export function TasksSection({ collapsed }: TasksSectionProps) {
       headerBadge={
         <WorkspaceRunningTaskCountBadge
           workspaceId={workspaceId}
+          variant="heading"
           testId="tasks-running-task-count"
         />
       }

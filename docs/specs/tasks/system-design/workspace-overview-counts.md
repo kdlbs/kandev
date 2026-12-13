@@ -113,4 +113,20 @@ With the switcher closed, refresh for the selected workspace. Defer background-o
 
 Clear the snapshot on access changes and reject stale responses from an earlier scope. Select the row keyed by the active workspace ID, including immediately after switching. Use its count and availability even if another row is unavailable. Hide the badge when there is no selection.
 
-Render the selected workspace’s count beside the Tasks heading on desktop and phone wherever that heading is visible. Give the badge tabular digits and a localized accessible description that names that workspace. In the open switcher, append each count after the existing type badge. Retain the type icon, name, Active marker, Kanban or Office label, separator and feature-dependent workspace creation actions. The closed trigger keeps its full name slot and chevron. Preserve row selection, active badges, keyboard focus, touch targets and the phone sheet scroll owner. Use a placeholder in reserved count space during unknown states. The empty picker retains its existing empty message. Use the existing IconActivity and tooltip primitive. Localize singular, plural and unknown descriptions. Associate the description with the Tasks control or focused menu item so the icon introduces no nested action and keyboard users get the same explanation.
+Render the selected workspace’s count beside the Tasks heading on desktop and phone wherever that heading is visible. Give the badge tabular digits and a localized accessible description that names that workspace. In the open switcher, append each count after the existing type badge. Retain the type icon, name, Active marker, Kanban or Office label, separator and feature-dependent workspace creation actions. The closed trigger keeps its full name slot and chevron. Preserve row selection, active badges, keyboard focus, touch targets and the phone sheet scroll owner. Use a placeholder in reserved count space during unknown states. The empty picker retains its existing empty message. Keep IconActivity in the workspace picker and reuse the existing tooltip primitive. Localize singular, plural and unknown descriptions. Associate the description with the Tasks control or focused menu item so the icon introduces no nested action and keyboard users get the same explanation.
+
+### Tasks heading presentation
+
+For AC-TASKS-WORKSPACE-RUNNING-COUNTS-001.1 and .4 through .5, pass a heading
+variant to `WorkspaceRunningTaskCountBadge` from `TasksSection` and the phone
+`InlineTaskHeader`. Keep the existing default for workspace rows.
+Use the selected row's ready state to distinguish a hidden zero from the
+existing unknown dash. Keep the localized description on the owning control.
+
+For positive values, center a 6px amber dot and tabular digits inline.
+In Figtree at the heading's 11px size, the numeral line box already aligns to
+the dot without an optical offset; re-check the rendered heading if its font
+or size changes. Keep the core opaque and animate only the halo's scale and
+opacity over roughly two seconds using CSS under
+prefers-reduced-motion: no-preference. Reserve halo space within the old icon
+width. Keep native controls and data subscriptions unchanged.
