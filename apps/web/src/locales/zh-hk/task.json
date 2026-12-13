@@ -535,6 +535,7 @@
   "workflowStepProgressCompleted": "已完成",
   "workflowStepProgressFailed": "代理程式失敗",
   "workflowStepProgressCancelled": "代理程式已停止",
+  "workflowReplacementAttachFailed": "下一步無法啓動。工作區連接失敗。",
   "customPrompt": "自訂提示詞",
   "customPromptNamed": "自訂提示詞：{{name}}",
   "cwd": "cwd:",

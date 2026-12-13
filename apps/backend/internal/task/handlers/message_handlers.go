@@ -1590,7 +1590,8 @@ func validateAddMessageRequest(req wsAddMessageRequest) string {
 	if len(req.ClientMessageID) > 128 {
 		return "client_message_id is too long"
 	}
-	if strings.HasPrefix(req.ClientMessageID, models.WorkflowReviewNoChangesMessageIDPrefix) {
+	if strings.HasPrefix(req.ClientMessageID, models.WorkflowReviewNoChangesMessageIDPrefix) ||
+		strings.HasPrefix(req.ClientMessageID, models.WorkflowReplacementAttachFailedMessageIDPrefix) {
 		return "client_message_id uses a reserved prefix"
 	}
 	if (len(req.PlanCommentRefs) > 0 || len(req.PreviewFeedbackRefs) > 0) && req.ClientMessageID == "" {

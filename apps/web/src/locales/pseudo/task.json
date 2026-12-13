@@ -567,6 +567,7 @@
   "workflowStepProgressCompleted": "Ćōḿƥĺēţēď",
   "workflowStepProgressFailed": "Àĝēńţ ƒàĩĺēď",
   "workflowStepProgressCancelled": "Àĝēńţ śţōƥƥēď",
+  "workflowReplacementAttachFailed": "Ţĥē ńēxţ śţēƥ ćōũĺďń'ţ śţàŕţ. Ŵōŕķśƥàćē àţţàćĥḿēńţ ƒàĩĺēđ.",
   "customPrompt": "Ćũśţōḿ ƥŕōḿƥţ",
   "customPromptNamed": "Ćũśţōḿ ƥŕōḿƥţ: {{name}}",
   "cwd": "ćŵď:",

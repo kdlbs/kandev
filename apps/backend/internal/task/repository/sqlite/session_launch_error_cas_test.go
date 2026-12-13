@@ -192,6 +192,163 @@ func TestCommitBootstrapFailureIfCurrentExecutionGuardsStateExecutionAndStamp(t 
 	}
 }
 
+func seedWorkflowReplacementAttachFailureDestination(
+	t *testing.T, repo *Repository, taskID, sessionID string,
+) *models.TaskSession {
+	t.Helper()
+	seedForMsgTest(t, repo, taskID, sessionID, "turn-"+sessionID)
+	ctx := context.Background()
+	if _, err := repo.db.Exec(repo.db.Rebind(`
+		UPDATE task_sessions
+		SET state = ?, is_primary = 0, route_generation = ?
+		WHERE id = ?
+	`), string(models.TaskSessionStateCreated), 3, sessionID); err != nil {
+		t.Fatalf("seed replacement state: %v", err)
+	}
+	if err := repo.SetSessionMetadataKey(ctx, sessionID, "other_key", "keep me"); err != nil {
+		t.Fatalf("seed unrelated metadata: %v", err)
+	}
+	session, err := repo.GetTaskSession(ctx, sessionID)
+	if err != nil {
+		t.Fatalf("load replacement: %v", err)
+	}
+	return session
+}
+
+func TestCommitWorkflowReplacementAttachFailure(t *testing.T) {
+	ctx := context.Background()
+	errorValue := models.LastAgentError{
+		Message:    "The replacement workspace could not be attached.",
+		OccurredAt: time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC),
+		Scope:      models.ErrorScopeSession,
+		Phase:      models.LaunchErrorPhaseBootstrap,
+		Code:       models.LaunchErrorCategoryGenericLaunchFailure,
+		StampValue: "attach-failure-stamp",
+	}
+	tests := []struct {
+		name            string
+		mutate          func(t *testing.T, repo *Repository, taskID, sessionID string)
+		queueOverride   string
+		generationDelta int64
+		wantChanged     bool
+	}{
+		{name: "accepts the unstarted destination", wantChanged: true},
+		{
+			name: "rejects a primary destination",
+			mutate: func(t *testing.T, repo *Repository, _, sessionID string) {
+				if _, err := repo.db.Exec(repo.db.Rebind(`UPDATE task_sessions SET is_primary = 1 WHERE id = ?`), sessionID); err != nil {
+					t.Fatalf("promote destination: %v", err)
+				}
+			},
+		},
+		{
+			name: "rejects a started destination",
+			mutate: func(t *testing.T, repo *Repository, _, sessionID string) {
+				if _, err := repo.db.Exec(repo.db.Rebind(`UPDATE task_sessions SET state = ? WHERE id = ?`), string(models.TaskSessionStateStarting), sessionID); err != nil {
+					t.Fatalf("start destination: %v", err)
+				}
+			},
+		},
+		{
+			name: "rejects a persisted start attempt",
+			mutate: func(t *testing.T, repo *Repository, _, sessionID string) {
+				if err := repo.SetSessionMetadataKey(ctx, sessionID, models.SessionMetaKeyAgentStartAttemptID, "attempt-new"); err != nil {
+					t.Fatalf("seed start attempt: %v", err)
+				}
+			},
+		},
+		{
+			name: "rejects a parking handoff",
+			mutate: func(t *testing.T, repo *Repository, _, sessionID string) {
+				if err := repo.SetSessionMetadataKey(ctx, sessionID, models.SessionMetaKeyWorkflowParking, models.WorkflowParking{
+					Stamp: "park-1", ParkedAt: time.Now().UTC(), SourceSessionID: "source-session",
+				}); err != nil {
+					t.Fatalf("seed parking handoff: %v", err)
+				}
+			},
+		},
+		{
+			name: "rejects an existing error",
+			mutate: func(t *testing.T, repo *Repository, _, sessionID string) {
+				if err := repo.SetSessionMetadataKey(ctx, sessionID, models.SessionMetaKeyLastAgentError, models.LastAgentError{
+					Message: "prior failure", OccurredAt: time.Date(2026, 12, 12, 8, 0, 0, 0, time.UTC), StampValue: "prior-stamp",
+				}); err != nil {
+					t.Fatalf("seed existing error: %v", err)
+				}
+			},
+		},
+		{
+			name: "rejects a registered execution owner",
+			mutate: func(t *testing.T, repo *Repository, taskID, sessionID string) {
+				if err := repo.UpsertExecutorRunning(ctx, &models.ExecutorRunning{
+					ID: sessionID, SessionID: sessionID, TaskID: taskID, AgentExecutionID: "execution-new",
+				}); err != nil {
+					t.Fatalf("seed execution owner: %v", err)
+				}
+			},
+		},
+		{name: "rejects a stale queue incarnation", queueOverride: "incarnation-stale"},
+		{name: "rejects a changed route generation", generationDelta: 1},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := newRepoForSessionTests(t)
+			const taskID, sessionID = "task-replacement-attach", "session-replacement-attach"
+			destination := seedWorkflowReplacementAttachFailureDestination(t, repo, taskID, sessionID)
+			if tt.mutate != nil {
+				tt.mutate(t, repo, taskID, sessionID)
+			}
+			before, err := repo.GetTaskSession(ctx, sessionID)
+			require.NoError(t, err)
+			queueIncarnationID := destination.QueueIncarnationID
+			if tt.queueOverride != "" {
+				queueIncarnationID = tt.queueOverride
+			}
+
+			changed, updatedAt, err := repo.CommitWorkflowReplacementAttachFailure(
+				ctx, taskID, sessionID, queueIncarnationID,
+				destination.RouteGeneration+tt.generationDelta, errorValue,
+			)
+			require.NoError(t, err)
+			require.Equal(t, tt.wantChanged, changed)
+			stored, err := repo.GetTaskSession(ctx, sessionID)
+			require.NoError(t, err)
+			if !tt.wantChanged {
+				require.Equal(t, before.State, stored.State)
+				require.Empty(t, stored.ErrorMessage)
+				require.Nil(t, stored.CompletedAt)
+				if current, ok := models.LoadLastAgentError(stored.Metadata); ok {
+					require.NotEqual(t, errorValue.Stamp(), current.Stamp(), "rejected write replaced the session error")
+				}
+				return
+			}
+			require.False(t, updatedAt.IsZero())
+			require.Equal(t, models.TaskSessionStateFailed, stored.State)
+			require.Equal(t, errorValue.Message, stored.ErrorMessage)
+			require.NotNil(t, stored.CompletedAt)
+			require.Equal(t, "keep me", stored.Metadata["other_key"])
+			persisted, ok := models.LoadLastAgentError(stored.Metadata)
+			require.True(t, ok)
+			require.Equal(t, errorValue.Stamp(), persisted.Stamp())
+			require.Equal(t, models.ErrorScopeSession, persisted.Scope)
+			require.Equal(t, models.LaunchErrorPhaseBootstrap, persisted.Phase)
+
+			duplicate, _, err := repo.CommitWorkflowReplacementAttachFailure(
+				ctx, taskID, sessionID, destination.QueueIncarnationID,
+				destination.RouteGeneration, errorValue,
+			)
+			require.NoError(t, err)
+			require.False(t, duplicate, "duplicate delivery must be rejected after the first commit")
+			reloaded, err := repo.GetTaskSession(ctx, sessionID)
+			require.NoError(t, err)
+			retained, ok := models.LoadLastAgentError(reloaded.Metadata)
+			require.True(t, ok)
+			require.Equal(t, errorValue.Stamp(), retained.Stamp(), "duplicate delivery replaced the first failure stamp")
+		})
+	}
+}
+
 func TestCommitBootstrapFailureIfCurrentAttemptRejectsSameExecutionRetry(t *testing.T) {
 	repo := newRepoForSessionTests(t)
 	ctx := context.Background()

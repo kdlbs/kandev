@@ -535,6 +535,7 @@
   "workflowStepProgressCompleted": "Concluído",
   "workflowStepProgressFailed": "Falha do agente",
   "workflowStepProgressCancelled": "Agente parado",
+  "workflowReplacementAttachFailed": "O passo seguinte não pôde começar. A associação da área de trabalho falhou.",
   "customPrompt": "Prompt personalizado",
   "customPromptNamed": "Prompt personalizado: {{name}}",
   "cwd": "cwd:",

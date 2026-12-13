@@ -535,6 +535,7 @@
   "workflowStepProgressCompleted": "已完成",
   "workflowStepProgressFailed": "智能体失败",
   "workflowStepProgressCancelled": "智能体已停止",
+  "workflowReplacementAttachFailed": "下一步无法启动。工作区连接失败。",
   "customPrompt": "自定义提示词",
   "customPromptNamed": "自定义提示词：{{name}}",
   "cwd": "cwd:",
