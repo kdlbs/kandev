@@ -17,7 +17,7 @@ function badgeGeometry(testId: string, combined: boolean): BadgeGeometry {
       ring: 12,
       symbol: 7,
       top: -4,
-      centerX: (glyphRight) => glyphRight,
+      centerX: (glyphRight) => glyphRight + 4,
     };
   }
   if (testId === "pr-ci-bubble-in-progress") {
@@ -79,6 +79,12 @@ export async function expectPRCornerGeometry(icon: Locator, testId: string, size
   expect(halo.height).toBeCloseTo(geometry.halo, 1);
   expect(halo.x + halo.width / 2).toBeCloseTo(geometry.centerX(glyph.x + glyph.width), 1);
   expect(halo.y).toBeCloseTo(glyph.y + geometry.top, 1);
+  if (combined) {
+    // Tabler's right branch runs vertically at x=18/24 of the viewbox. The
+    // combined halo must clear that branch so the glyph does not look cut off.
+    const branchX = glyph.x + glyph.width * (18 / 24);
+    expect(halo.x).toBeGreaterThanOrEqual(branchX + 0.4);
+  }
   if (ring) {
     const ringSize = await computedSize(ring);
     expect(ringSize.width).toBeCloseTo(geometry.ring, 1);

@@ -12,7 +12,7 @@ const STATIC_BADGE_CLASS =
 const PROGRESS_BADGE_CLASS =
   "absolute -right-1 -top-1 inline-flex size-2.5 items-center justify-center rounded-full bg-background";
 const COMBINED_BADGE_CLASS =
-  "absolute -right-[7px] -top-1 inline-flex size-3.5 items-center justify-center rounded-full bg-background";
+  "absolute -right-[11px] -top-1 inline-flex size-3.5 items-center justify-center rounded-full bg-background";
 const STATIC_ICON_SIZE = "size-1.5";
 const COMBINED_ICON_SIZE = "size-[7px]";
 

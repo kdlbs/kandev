@@ -128,6 +128,9 @@ explicit-empty selected checks no longer read as ready; the chip selects the
 conflict center and progress together, including the independent conflict flag;
 compact progress rows reconcile by PR identity and supersede stale outcomes; and
 loading entry-status glyphs reserve the same halo clearance as hydrated ones.
+A follow-up review moved the combined halo 4px farther right so it clears the
+PR glyph's right branch, with matching 13px label and count gaps. Geometry
+assertions now measure the branch against the halo.
 
 Provider reconciliation now carries a verified approval reason from GraphQL
 attempt 0 to the ambiguous REST first attempt, and the feedback path returns a
@@ -150,7 +153,7 @@ Verification passed:
 - `go test -C apps/backend -trimpath ./internal/github -run 'WorkflowAttention|WorkflowSuites|GetPRFeedbackForWorkspace|ForkCIApproval' -count=1`
 - `go test -C apps/backend -trimpath ./internal/task/statussummary -run 'PullRequestAggregateState|CIState|WorkflowApproval' -count=1`
 - Changed-file Go lint: 0 issues.
-- Web Vitest: 295 tests across 17 affected files; the full web suite passed
+- Web Vitest: 298 tests across 18 affected files; the full web suite passed
   33,896 tests (4 skipped).
 - `pnpm --dir apps/web run typecheck`, `pnpm --dir apps/web run lint`, and
   `pnpm --dir apps/web run i18n:check` passed.

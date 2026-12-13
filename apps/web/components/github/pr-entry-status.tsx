@@ -122,7 +122,7 @@ function entryStatusGlyphMargin(
   size: "task" | "topbar",
 ): string | undefined {
   if (!cornerHasProgress) return undefined;
-  return size === "topbar" ? "mr-[3px]" : "mr-[5px]";
+  return size === "topbar" ? "mr-[7px]" : "mr-[9px]";
 }
 
 /** Shares the sidebar's compact glyph, color mapping, and status labels. */

@@ -220,8 +220,9 @@ of the base glyph. Use amber #D97706 in light mode and #FBBF24 in dark
 mode, keeping the open segment transparent in both themes.
 
 For simultaneous states use a 12px open spinner with the same stroke in
-a 14px halo, centered on the glyph's right edge. Center a stationary 7px
-Tabler symbol inside it. Give the arc alone `motion-safe:animate-spin`.
+a 14px halo, centered 4px beyond the glyph's right edge. Center a stationary
+7px Tabler symbol inside it. The shift keeps the halo clear of the glyph's
+right branch. Give the arc alone `motion-safe:animate-spin`.
 Reduced motion shows the same open arc at rest. The inline composer mark
 keeps its existing treatment. For conflicts keep `pr-merge-conflict-warning`
 on the triangle container. A single corner owns both layers. The conflict
@@ -229,14 +230,15 @@ triangle wins over a failure cross, then a lock, then an attention triangle.
 A clear removes only the resolved layer and reveals the next eligible state.
 With no active condition or progress the slot is empty.
 
-In `pr-topbar-button.tsx` reserve 9px between the leading glyph and label
-for single and multiple PRs. A 7px overhang leaves 2px free. Keep this gap
+In `pr-topbar-button.tsx` reserve 13px between the leading glyph and label
+for single and multiple PRs. An 11px overhang leaves 2px free. Keep this gap
 stable across states and separate from the chevron gap. In a 28px button
 a 16px glyph has 6px above it. The halo can extend 4px up. Reduce the
-offset inside shorter controls to retain 2px clearance. Reserve space
-before sibling counts in `pr-task-icon-disclosure.tsx`. Measure the fixed
-halo against clipping ancestors and adjacent text, and the computed arc
-diameter independently of rotation. See the [indicator plan](../../../plans/github-pr-indicator-parity/plan.md).
+offset inside shorter controls to retain 2px clearance. Reserve the same
+clearance before sibling counts in `pr-task-icon-disclosure.tsx` and the
+composer chip. Measure the fixed halo against clipping ancestors, the
+right branch, and adjacent text, and the computed arc diameter
+independently of rotation. See the [indicator plan](../../../plans/github-pr-indicator-parity/plan.md).
 
 The base glyph retains its existing inline footprint. Remove the trailing conflict span and its flex gap.
 The PR count follows the glyph without a reserved conflict column.

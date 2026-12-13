@@ -129,7 +129,7 @@ describe("PRTopbarButton combined progress", () => {
     ]);
     const badge = screen.getByTestId("pr-ci-bubble-approval-required");
     expect(badge.getAttribute("data-combined")).toBe("true");
-    expect(badge.parentElement?.parentElement?.className).toContain("mr-[3px]");
+    expect(badge.parentElement?.parentElement?.className).toContain("mr-[7px]");
     expect(screen.getByTestId("pr-ci-progress-ring")).not.toBeNull();
     expect(screen.getByTestId("pr-topbar-button").getAttribute("aria-label")).toContain(
       "Checks running",

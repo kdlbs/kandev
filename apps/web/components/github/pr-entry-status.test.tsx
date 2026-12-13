@@ -346,8 +346,8 @@ describe("entry status combined clearance", () => {
         <PRStatusChip taskId={TASK_ID} />
       </>,
     );
-    expect(glyphMargin(TOPBAR_TESTID)).toContain("mr-[3px]");
-    expect(glyphMargin(CHIP_TESTID)).toContain("mr-[5px]");
+    expect(glyphMargin(TOPBAR_TESTID)).toContain("mr-[7px]");
+    expect(glyphMargin(CHIP_TESTID)).toContain("mr-[9px]");
   });
 
   it("keeps the hydrated top-bar clearance", () => {
@@ -379,7 +379,7 @@ describe("entry status combined clearance", () => {
       <PRTopbarButton taskId={TASK_ID} />,
     );
     expect(screen.getByTestId(TOPBAR_TESTID).getAttribute(ATTR_ENTRY)).toBeNull();
-    expect(glyphMargin(TOPBAR_TESTID)).toContain("mr-[3px]");
+    expect(glyphMargin(TOPBAR_TESTID)).toContain("mr-[7px]");
   });
 });
 

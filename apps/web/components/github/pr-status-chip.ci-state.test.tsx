@@ -182,7 +182,7 @@ describe("PRStatusChip combined progress", () => {
     );
     const badge = screen.getByTestId("pr-ci-bubble-approval-required");
     expect(badge.getAttribute(DATA_COMBINED)).toBe("true");
-    expect(badge.parentElement?.parentElement?.className).toContain("mr-[5px]");
+    expect(badge.parentElement?.parentElement?.className).toContain("mr-[9px]");
     expect(screen.getByTestId(PROGRESS_RING)).not.toBeNull();
     expect(screen.getByTestId(CHIP_TESTID).getAttribute("aria-label")).toContain(
       "Awaiting maintainer approval",

@@ -121,6 +121,6 @@ Completed on 2026-12-13.
   workflow run, with localized copy in every shipped locale.
 
 Verification passed: focused and full `internal/github` and
-`internal/task/statussummary` Go tests; 295 affected Vitest tests; Chromium
+`internal/task/statussummary` Go tests; 298 affected Vitest tests; Chromium
 approval and combined-badge Playwright tests; the phone drawer test; typecheck,
 lint, and `i18n:check`.
