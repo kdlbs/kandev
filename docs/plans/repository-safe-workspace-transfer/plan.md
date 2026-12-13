@@ -109,6 +109,11 @@ stop rather than silently relaxing the guarantee. Stop after two consecutive
 reviews of the same revision without an actionable in-scope high or medium
 finding. A design review does not certify implementation or runtime behavior.
 
+Focused round 1 reviewed `87df696a3e`: three medium findings and one low.
+Clarify retry on stale proof and remap non-active worktree slots; remove an
+unsupported diagnostics promise and include delivery race coverage. No scope
+change.
+
 ## Verification results
 
 Draft. The historical SQLite probe established the defect; implementation,

@@ -76,6 +76,9 @@ independent of render timing. No optimistic workspace removal occurs.
   and the receipt recheck, commit one non-barrier `conflict` row and return its
   specific 409. A lost response stays uncertain until a check commits or meets
   a terminal result, because the exact request may commit once the cause clears.
+  Add `repository_mapping_required` and `repository_runtime_busy` to the
+  non-terminal switch in `taskTransferRejectionTerminal`, including when
+  either reason reports a preflight proof invalidated under reservation.
 - The source predicate is checked under the workspace-row locks, before the
   relation reservation. A `source_changed` found there takes no savepoint. It
   first resolves receipt and barrier precedence: a committed receipt replays, an

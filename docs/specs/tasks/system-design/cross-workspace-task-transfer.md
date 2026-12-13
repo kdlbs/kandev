@@ -241,7 +241,7 @@ Allowlist these proposed codes and translate their recovery copy in the client:
 | `destination_unavailable` | Reload destination choices and select a workspace, workflow, and step. |
 | `step_incompatible` | Choose a step with the same saved behavior (its name may differ); ordinary workflow changes are separate. |
 | `destination_full` | Free destination capacity or choose another compatible step. |
-| `workspace_relation_unmapped` | Resolve workspace labels, project, group, or other associations before moving. If the task's local root cannot be verified, keep it in its current workspace until storage ownership is verified. |
+| `workspace_relation_unmapped` | Resolve workspace labels, project, group, or other associations before moving. |
 | `repository_mapping_required` | Register missing repositories, resolve duplicate registrations, or connect the destination to the required provider host, then retry. An unresolved check remains unresolved until commit or terminal rejection. |
 | `repository_runtime_busy` | Stop active sessions, close workspace tools and let pending work settle. Retry only when the activity has stopped; if it cannot be verified, leave the task in its current workspace. |
 | `repository_context_unsupported` | The existing repository context cannot be preserved in the destination. Leave the task in its current workspace; the move does not relocate or recreate it. |
