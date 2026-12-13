@@ -40,7 +40,7 @@ function TaskPRIcon({ taskId, prInfo }: { taskId?: string; prInfo?: TaskPRInfo }
         hasMergeConflicts={prInfo.hasMergeConflicts}
         ciState={prInfo.ciState ?? "none"}
         cornerHasProgress={prInfo.cornerHasProgress === true}
-        className={prInfo.cornerHasProgress ? "mr-[13px]" : undefined}
+        className={prInfo.cornerHasProgress ? "mr-[15px]" : undefined}
         autoFixEnabled={automation.autoFixEnabled}
         autoMergeEnabled={automation.autoMergeEnabled}
       />

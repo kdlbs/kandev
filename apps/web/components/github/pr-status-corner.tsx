@@ -11,10 +11,14 @@ const STATIC_BADGE_CLASS =
   "absolute -right-1 -top-[3px] inline-flex size-2 items-center justify-center rounded-full bg-background";
 const PROGRESS_BADGE_CLASS =
   "absolute -right-1 -top-1 inline-flex size-2.5 items-center justify-center rounded-full bg-background";
-const COMBINED_BADGE_CLASS =
-  "absolute -right-[11px] -top-1 inline-flex size-3.5 items-center justify-center rounded-full bg-background";
+const COMBINED_BADGE_BASE =
+  "absolute -top-1 inline-flex size-3.5 items-center justify-center rounded-full bg-background";
 const STATIC_ICON_SIZE = "size-1.5";
 const COMBINED_ICON_SIZE = "size-[7px]";
+
+function combinedBadgeClass(size: "task" | "topbar"): string {
+  return cn(COMBINED_BADGE_BASE, size === "topbar" ? "-right-[12px]" : "-right-[13px]");
+}
 
 const FAILED_BADGE_TEST_ID = "pr-ci-bubble-failed";
 const FAILED_COMBINED_TEST_ID = "pr-ci-bubble-failed-in-progress";
@@ -85,13 +89,21 @@ function staticBadge(kind: SymbolKind, testId: string, legacyTestId?: string) {
   );
 }
 
-function combinedBadge(kind: SymbolKind, testId: string, legacyTestId?: string) {
+function combinedBadge(
+  size: "task" | "topbar",
+  kind: SymbolKind,
+  testId: string,
+  legacyTestId?: string,
+) {
   return (
     <span
       data-testid={testId}
       data-combined="true"
       {...(legacyTestId ? { "data-legacy-testid": legacyTestId } : {})}
-      className={cn(COMBINED_BADGE_CLASS, kind === "failed" || kind === "conflict" ? RED : AMBER)}
+      className={cn(
+        combinedBadgeClass(size),
+        kind === "failed" || kind === "conflict" ? RED : AMBER,
+      )}
     >
       <CIProgressRing className="absolute inset-[1px]" />
       <span data-testid="pr-ci-badge-symbol" className="relative inline-flex">
@@ -109,15 +121,20 @@ function standaloneProgressBadge() {
   );
 }
 
-function combinedCIBadge(state: PRCIState) {
+function combinedCIBadge(state: PRCIState, size: "task" | "topbar") {
   switch (state) {
     case "failed":
     case "failed_in_progress":
-      return combinedBadge("failed", FAILED_COMBINED_TEST_ID);
+      return combinedBadge(size, "failed", FAILED_COMBINED_TEST_ID);
     case "approval_required":
-      return combinedBadge("approval_required", APPROVAL_BADGE_TEST_ID, APPROVAL_LEGACY_TEST_ID);
+      return combinedBadge(
+        size,
+        "approval_required",
+        APPROVAL_BADGE_TEST_ID,
+        APPROVAL_LEGACY_TEST_ID,
+      );
     case "attention":
-      return combinedBadge("attention", ATTENTION_BADGE_TEST_ID);
+      return combinedBadge(size, "attention", ATTENTION_BADGE_TEST_ID);
     default:
       return standaloneProgressBadge();
   }
@@ -128,22 +145,24 @@ export function PRStatusCorner({
   ciState,
   hasMergeConflicts,
   cornerHasProgress,
+  size,
 }: {
   ciState: PRCIState;
   hasMergeConflicts: boolean;
   cornerHasProgress: boolean;
+  size: "task" | "topbar";
 }) {
   if (hasMergeConflicts) {
     return cornerHasProgress
-      ? combinedBadge("conflict", CONFLICT_BADGE_TEST_ID)
+      ? combinedBadge(size, "conflict", CONFLICT_BADGE_TEST_ID)
       : staticBadge("conflict", CONFLICT_BADGE_TEST_ID);
   }
-  if (ciState === "failed_in_progress") return combinedCIBadge(ciState);
+  if (ciState === "failed_in_progress") return combinedCIBadge(ciState, size);
   if (
     cornerHasProgress &&
     (ciState === "failed" || ciState === "approval_required" || ciState === "attention")
   ) {
-    return combinedCIBadge(ciState);
+    return combinedCIBadge(ciState, size);
   }
   switch (ciState) {
     case "failed":

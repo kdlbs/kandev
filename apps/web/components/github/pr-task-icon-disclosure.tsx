@@ -187,7 +187,7 @@ export function PRTaskIconGlyph({
       hasMergeConflicts={hasMergeConflicts}
       ciState={ciState}
       cornerHasProgress={cornerHasProgress}
-      className={cornerHasProgress ? "mr-[11px]" : undefined}
+      className={cornerHasProgress ? "mr-[13px]" : undefined}
       autoFixEnabled={automation.autoFixEnabled}
       autoMergeEnabled={automation.autoMergeEnabled}
     />

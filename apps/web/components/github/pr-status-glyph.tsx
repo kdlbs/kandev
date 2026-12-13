@@ -67,6 +67,7 @@ export function PRStatusGlyph({
           ciState={ciState}
           hasMergeConflicts={hasMergeConflicts}
           cornerHasProgress={cornerHasProgress}
+          size={size}
         />
       </span>
     </span>

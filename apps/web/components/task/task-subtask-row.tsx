@@ -29,7 +29,7 @@ function SubtaskCIGlyph({ taskId }: { taskId: string }) {
         colorClassName={aggregatePRStatusColor(prs)}
         ciState={aggregatePRCIState(prs).state}
         cornerHasProgress={getTaskPRCornerProgress(prs)}
-        className={getTaskPRCornerProgress(prs) ? "mr-[7px]" : undefined}
+        className={getTaskPRCornerProgress(prs) ? "mr-[9px]" : undefined}
         hasMergeConflicts={hasAnyPRMergeConflict(prs)}
       />
     );

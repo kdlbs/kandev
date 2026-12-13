@@ -128,9 +128,10 @@ explicit-empty selected checks no longer read as ready; the chip selects the
 conflict center and progress together, including the independent conflict flag;
 compact progress rows reconcile by PR identity and supersede stale outcomes; and
 loading entry-status glyphs reserve the same halo clearance as hydrated ones.
-A follow-up review moved the combined halo 4px farther right so it clears the
-PR glyph's right branch, with matching 13px label and count gaps. Geometry
-assertions now measure the branch against the halo.
+A follow-up review moved the combined halo 5px beyond the top-bar glyph and
+6px beyond the task glyph so it clears the PR glyph's right branch, with
+matching 14px top-bar and 15px row/chip gaps. Geometry assertions now measure
+the branch plus its stroke against the halo.
 
 Provider reconciliation now carries a verified approval reason from GraphQL
 attempt 0 to the ambiguous REST first attempt, and the feedback path returns a

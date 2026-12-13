@@ -10,14 +10,14 @@ type BadgeGeometry = {
   centerX: (glyphRight: number) => number;
 };
 
-function badgeGeometry(testId: string, combined: boolean): BadgeGeometry {
+function badgeGeometry(testId: string, combined: boolean, size: GlyphSize): BadgeGeometry {
   if (combined) {
     return {
       halo: 14,
       ring: 12,
       symbol: 7,
       top: -4,
-      centerX: (glyphRight) => glyphRight + 4,
+      centerX: (glyphRight) => glyphRight + (size === 16 ? 5 : 6),
     };
   }
   if (testId === "pr-ci-bubble-in-progress") {
@@ -49,7 +49,7 @@ export async function expectPRCornerGeometry(icon: Locator, testId: string, size
   const badge = icon.getByTestId(testId);
   await expect(badge).toBeVisible();
   const combined = (await badge.getAttribute("data-combined")) === "true";
-  const geometry = badgeGeometry(testId, combined);
+  const geometry = badgeGeometry(testId, combined, size);
   const base = icon.locator("svg.tabler-icon-git-pull-request");
   const ring =
     combined || testId === "pr-ci-bubble-in-progress"
@@ -81,9 +81,10 @@ export async function expectPRCornerGeometry(icon: Locator, testId: string, size
   expect(halo.y).toBeCloseTo(glyph.y + geometry.top, 1);
   if (combined) {
     // Tabler's right branch runs vertically at x=18/24 of the viewbox. The
-    // combined halo must clear that branch so the glyph does not look cut off.
+    // combined halo must clear the branch center plus its stroke.
     const branchX = glyph.x + glyph.width * (18 / 24);
-    expect(halo.x).toBeGreaterThanOrEqual(branchX + 0.4);
+    const branchStrokeHalf = glyph.width / 24;
+    expect(halo.x).toBeGreaterThanOrEqual(branchX + branchStrokeHalf + 0.4);
   }
   if (ring) {
     const ringSize = await computedSize(ring);

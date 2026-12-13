@@ -543,7 +543,7 @@ function CombinedChipGlyph({
         colorClassName="text-muted-foreground"
         ciState={ciState}
         cornerHasProgress={cornerHasProgress}
-        className={cornerHasProgress ? "mr-[9px]" : undefined}
+        className={cornerHasProgress ? "mr-[11px]" : undefined}
         hasMergeConflicts={hasAnyPRMergeConflict(prs)}
       />
     );
@@ -557,7 +557,7 @@ function CombinedChipGlyph({
         colorClassName={colorPR ? getPRStatusColor(colorPR) : undefined}
         ciState={ciState}
         cornerHasProgress
-        className="mr-[9px]"
+        className="mr-[11px]"
       />
     );
   }
@@ -568,7 +568,7 @@ function CombinedChipGlyph({
       colorClassName={colorPR ? getPRStatusColor(colorPR) : "text-muted-foreground"}
       ciState={ciState}
       cornerHasProgress={cornerHasProgress}
-      className={cornerHasProgress ? "mr-[9px]" : undefined}
+      className={cornerHasProgress ? "mr-[11px]" : undefined}
       hasMergeConflicts
     />
   );

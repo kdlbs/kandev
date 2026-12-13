@@ -96,7 +96,7 @@ function PRMultiButtonContent({ prs, colorClassName }: { prs: TaskPR[]; colorCla
       leadingIcon={
         <PRStatusGlyph
           size="topbar"
-          className="mr-[7px]"
+          className="mr-[8px]"
           colorClassName={colorClassName}
           hasMergeConflicts={hasAnyPRMergeConflict(prs)}
           ciState={aggregatePRCIState(prs).state}
@@ -214,7 +214,7 @@ function buildPRSingleButtonTrigger({
         leadingIcon={
           <PRStatusGlyph
             size="topbar"
-            className="mr-[7px]"
+            className="mr-[8px]"
             colorClassName={getPRStatusColor(pr)}
             hasMergeConflicts={hasPRMergeConflict(pr)}
             ciState={getPRCIState(pr)}

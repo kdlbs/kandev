@@ -137,8 +137,9 @@ Completed on 2026-12-13.
   overhang; the base 14px and 16px glyph sizes are unchanged.
 - The rendered geometry helper now distinguishes static, progress-only, and
   combined badges, measures the rotating ring by computed size, and checks the
-  combined halo against the PR glyph's right branch. The combined placement
-  sits 4px farther right with matching 13px label/count gaps.
+  combined halo against the PR glyph's right branch plus stroke. The combined
+  placement sits 5px beyond the top-bar glyph and 6px beyond the task glyph,
+  with matching 14px top-bar and 15px row/chip gaps.
 
 Verification passed: focused Go event/rebuild tests; 298 affected Vitest tests;
 20 Chromium tests including the multi-PR count and arrow clearance; 9
