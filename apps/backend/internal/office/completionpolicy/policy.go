@@ -134,7 +134,7 @@ func (p *Policy) admitHumanApprovers(ctx context.Context, q completion.Querier, 
 	if err != nil {
 		return err
 	}
-	pending := PendingApproverIDsAtStep(approvers, decisions, candidate.WorkflowStepID)
+	pending := PendingApproverIDs(approvers, decisions)
 	if len(pending) == 0 {
 		return nil
 	}
@@ -144,20 +144,8 @@ func (p *Policy) admitHumanApprovers(ctx context.Context, q completion.Querier, 
 // PendingApproverIDs compares the canonical Office approver slate with active
 // approvals. It is shared by completion admission and dashboard projections.
 func PendingApproverIDs(approvers []sqlite.Participant, decisions []*wfmodels.WorkflowStepDecision) []string {
-	return PendingApproverIDsAtStep(approvers, decisions, "")
-}
-
-// PendingApproverIDsAtStep limits approvals to the current review decision.
-// An approval from an earlier step does not survive a later changes_requested
-// at the destination step.
-func PendingApproverIDsAtStep(
-	approvers []sqlite.Participant, decisions []*wfmodels.WorkflowStepDecision, stepID string,
-) []string {
 	approvedBy := make(map[string]struct{}, len(decisions))
 	for _, decision := range decisions {
-		if stepID != "" && decision.StepID != stepID {
-			continue
-		}
 		if decision.Decision == officemodels.DecisionApproved {
 			approvedBy[decision.DeciderID] = struct{}{}
 		}

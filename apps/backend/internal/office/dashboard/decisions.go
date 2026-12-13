@@ -648,7 +648,7 @@ func (s *DashboardService) allApproversApproved(ctx context.Context, taskID stri
 	}
 	approvedBy := make(map[string]struct{}, len(decisions))
 	for _, dec := range decisions {
-		if dec.StepID == stepID && dec.Decision == models.DecisionApproved {
+		if dec.Decision == models.DecisionApproved {
 			approvedBy[dec.DeciderID] = struct{}{}
 		}
 	}
@@ -712,7 +712,7 @@ func (s *DashboardService) pendingApproversAtStep(ctx context.Context, taskID, s
 	if err != nil {
 		return nil, err
 	}
-	pending := completionpolicy.PendingApproverIDsAtStep(approvers, decisions, stepID)
+	pending := completionpolicy.PendingApproverIDs(approvers, decisions)
 	if requiresHuman && !humanApprovalRecorded(decisions, stepID) {
 		pending = append(pending, humanApproverSentinel)
 	}
