@@ -1,7 +1,7 @@
 ---
 id: 01-repository-transfer-guard
 title: Resolve and atomically remap repository bindings
-status: pending
+status: done
 wave: 1
 depends_on: []
 plan: plan.md
@@ -84,4 +84,58 @@ reference classification must drive reservation, validation and remap.
 
 ## Results
 
-Pending.
+Implemented on `feature/implement-repository-oax`, based on `fbb6891148`
+(upstream main `9e6a848cfb`). Not pushed.
+
+- The store reads one reference catalog for preflight, reservation, and remap
+  (`task_transfer_repositories.go`): task repositories, session bindings, every
+  slot of owned and session environments regardless of status, delivery ledger,
+  GitHub/GitLab PR and MR observations, and review-finding anchors. Discovery
+  fails closed on any other `repository_id` column or foreign key to
+  `repositories` reachable through task, owner task, session, environment or
+  change set. Rows of unrelated tasks are ignored.
+- Environment recovery operations and artifacts, provider mutation claims and
+  automation state, plugin instances, and turn-history cleanup intents report
+  `repository_runtime_busy`. Settled turn provenance, the immutable inventory
+  recovery fence, and the unread legacy `task_environments.repository_id`
+  column of migrated databases are left unchanged.
+- Under the reservation, these cases report `repository_context_unsupported`:
+  drift, a shared or foreign environment, a bound branch policy, an
+  unclassified reference, or a provider identity mismatch. Changed
+  registrations or candidates, and a missing, ambiguous or shared target,
+  report `repository_mapping_required`. A changed inventory or environment
+  generation, a missing proof, authority rows, or unattested quiescence report
+  `repository_runtime_busy`. PostgreSQL also reserves `repositories`,
+  `task_environment_repos`, and catalog relations with the existing `NOWAIT`
+  lock.
+- The remap rewrites live IDs in place after the placement update. It verifies
+  that every reference names a destination registration before the census and
+  receipt.
+- The service preflight uses the new-task identity rules. Immutable provider
+  IDs decide when both sides carry them; otherwise matching uses the normalized
+  provider host, owner, and name, and requires a verified destination
+  GitHub/GitLab origin. A local registration matches only a local registration
+  with the same Git common directory. Production code never sets
+  `RuntimeQuiescenceProved`, so every repository-backed transfer stays refused
+  as `repository_runtime_busy` until 02 integrates its eligibility gate.
+- `repository_mapping_required` and `repository_runtime_busy` are non-terminal
+  for durable Web attempts. The HTTP adapter allowlists all three codes; MCP is
+  unchanged.
+- The shared `seedTaskTransferFixture` is now repository-free, because its
+  source attachment is a repository-backed task under this contract.
+- No `task_repositories` or `task_sessions` column persists a credential
+  binding; runtime credential leases and brokerage remain with 02.
+
+Verification (SQLite plus disposable PostgreSQL 18, DSN set, no skips):
+
+- RED at the base: `TestTransferTaskRepositoryBindings` and its PostgreSQL
+  counterpart moved placement but left all nine references on source
+  registrations. Every rejection case committed instead of rejecting.
+  `TestHTTPTransferConflictCodeDistinguishesRepositoryReasons` returned
+  `transfer_unsupported`. Before the preflight existed, the ambiguous-mapping
+  service test got `repository_runtime_busy` and the mapping table had no proof.
+- GREEN: the verification command passed with
+  `go test -race -tags fts5 … -run 'Transfer|ProviderIdentity|ResolveRepoInput'`.
+  `sqlite`, `service`, `handlers`, and `mcp/handlers` all passed: 309 passed,
+  0 skipped, and 13 PostgreSQL tests executed.
+- `golangci-lint run` passed on the touched packages.
