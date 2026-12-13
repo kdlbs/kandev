@@ -10,8 +10,8 @@ owners:
 
 ## Overview
 
-A failed agent turn must not destroy the Kubernetes workspace that the user is
-offered to resume. This document defines the recoverable agent-failure case
+Kandev must preserve the user's Kubernetes workspace after an agent error
+or a stalled control connection. This document defines recovery for established sessions
 alongside the [Kubernetes foundation](../../kubernetes-executor/spec.md).
 The executor system owns resource retention; task state remains task-owned.
 
@@ -52,6 +52,24 @@ The executor system owns resource retention; task state remains task-owned.
 - **AC-EXECUTORS-K8S-FAILURE-RECOVERY-001.8:** Profile secret references shall
   remain unresolved until the existing launch checkpoint; recovery shall retain
   the existing environment precedence and secret-resolution rules.
+
+### REQ-EXECUTORS-K8S-FAILURE-RECOVERY-002: Active connection recovery
+
+**Intent:** Restore control of a running session when its local tunnel stalls.
+
+#### Acceptance criteria
+
+- **AC-EXECUTORS-K8S-FAILURE-RECOVERY-002.1:** When the current tunnel stops
+  responding, automatic refresh shall leave time in the same attempt to
+  reconnect. If the recorded Pod and running instance can be verified and
+  reached in that time, control shall resume without restarting the agent,
+  replacing the workspace or interrupting sibling sessions.
+- **AC-EXECUTORS-K8S-FAILURE-RECOVERY-002.2:** A healthy response within the
+  probe window, including a delayed one, shall preserve the existing connection.
+- **AC-EXECUTORS-K8S-FAILURE-RECOVERY-002.3:** Cancellation during the probe,
+  unverifiable ownership or failure before publishing a replacement shall
+  leave the current session in place and allow a later refresh to retry.
+  A stale attempt shall never replace a newer session.
 
 ## Exclusions
 
