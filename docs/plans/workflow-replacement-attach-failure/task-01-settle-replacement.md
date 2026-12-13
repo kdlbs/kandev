@@ -167,7 +167,9 @@ authoritative `FAILED` transition carries the refreshed row and timestamp.
 - Command 2 passed on SQLite for the accepted write and every stale or
   competing predicate, including duplicate delivery. The PostgreSQL
   counterpart skipped because `KANDEV_TEST_POSTGRES_DSN` is not set in this
-  environment.
+  environment. The history-write error case proves a later settlement reuses
+  the stored stamp and deterministic message IDs to finish missing history and
+  the source notice without another terminal event.
 - Command 3 passed, including the allocation replay controls and switch
   rollback cases.
 - `go run ./cmd/sqlguard ./internal`, `go test -race ./internal/persistence/storeconformance`,

@@ -147,6 +147,10 @@ idempotent localized warning.
   typecheck, lint and i18n checks passed.
 - The paired desktop/phone Playwright scenario passed (`1 passed`): live
   delivery, reload, source usability and the replacement's own history.
+- Post-commit message failures remain retryable: a later settlement reuses the
+  stored stamp and deterministic IDs to finish missing history or the source
+  notice without releasing the reservation or publishing another terminal
+  event.
 
 ## Risks
 

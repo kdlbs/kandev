@@ -84,7 +84,9 @@ func (s *Service) commitWorkflowReplacementAttachFailure(
 		return fmt.Errorf("commit workflow replacement attach failure: %w", err)
 	}
 	if !changed {
-		return nil
+		return s.retryWorkflowReplacementAttachFailureCompletion(
+			ctx, taskID, sourceSessionID, destination,
+		)
 	}
 	s.releaseCeilingReservation(destination.ID)
 	fallback := taskSessionAfterStateWrite(
@@ -122,6 +124,47 @@ func (s *Service) commitWorkflowReplacementAttachFailure(
 		ctx, taskID, sourceSessionID, destination.ID,
 	)
 	return errors.Join(historyErr, noticeErr)
+}
+
+// retryWorkflowReplacementAttachFailureCompletion finishes message writes that
+// failed after the guarded FAILED commit. The accepted failure stays the
+// durable owner, so it reuses the stored stamp and deterministic message IDs
+// without releasing the reservation or publishing another terminal event.
+func (s *Service) retryWorkflowReplacementAttachFailureCompletion(
+	ctx context.Context,
+	taskID, sourceSessionID string,
+	destination *models.TaskSession,
+) error {
+	persisted, err := s.repo.GetTaskSession(ctx, destination.ID)
+	if err != nil {
+		return fmt.Errorf("load accepted workflow replacement attach failure: %w", err)
+	}
+	if persisted == nil || persisted.State != models.TaskSessionStateFailed {
+		return nil
+	}
+	stored, ok := models.LoadLastAgentError(persisted.Metadata)
+	if !ok || !isWorkflowReplacementAttachFailure(stored) {
+		return nil
+	}
+	if persisted.RouteGeneration == destination.RouteGeneration {
+		s.markDynamicRouteActionRequiredForSettlement(
+			ctx, persisted.ID, destination.RouteGeneration, "workflow_replacement_launch_failed",
+		)
+	}
+	historyErr := s.persistWorkflowReplacementAttachFailureHistory(
+		ctx, taskID, persisted.ID, stored,
+	)
+	noticeErr := s.writeWorkflowReplacementAttachFailureNotice(
+		ctx, taskID, sourceSessionID, persisted.ID,
+	)
+	return errors.Join(historyErr, noticeErr)
+}
+
+func isWorkflowReplacementAttachFailure(value models.LastAgentError) bool {
+	return value.Message == workflowReplacementAttachFailureMessage &&
+		value.Phase == models.LaunchErrorPhaseBootstrap &&
+		value.Code == models.LaunchErrorCategoryGenericLaunchFailure &&
+		value.Stamp() != ""
 }
 
 // persistWorkflowReplacementAttachFailureHistory records the replacement's

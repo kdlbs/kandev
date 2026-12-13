@@ -122,6 +122,12 @@ check never marks the route or publishes a failure. The completed recovery
 entry uses a lifecycle-only turn because the replacement never started; it
 must not open an active foreground turn.
 
+Message writes that fail after the accepted failure stay retryable. A later
+settlement for the same destination reads the stored error, reuses its stamp
+and deterministic message IDs, and completes the missing history or source
+notice without releasing the reservation or publishing another terminal
+event. An unrelated failed session never enters this completion path.
+
 The source chat receives a durable workflow status explaining that the next
 step could not attach its workspace. Key it by the failed destination and
 render its stable kind with localized copy in the shared desktop and phone

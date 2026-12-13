@@ -268,6 +268,14 @@ func TestWorkflowReplacementAttachFailureHistoryErrorStillPublishes(t *testing.T
 	require.Empty(t, sessionStatusMessages(t, repo, destination.ID), "failed history persistence must not create a partial entry")
 	require.Len(t, sessionStatusMessages(t, repo, current.ID), 1, "the source notice must still be attempted")
 	require.Len(t, drainWorkflowStateEvents(stateEvents, destination.ID), 1, "the accepted transition must still publish")
+
+	// The destination is already FAILED. A later delivery must finish the
+	// missing history and source notice without a new terminal event.
+	svc.messageCreator = newServiceBackedMessageCreator(repo)
+	require.NoError(t, svc.settleWorkflowReplacementAttachFailure(ctx, current.TaskID, current.ID, destination, errors.New("attach refused again")))
+	require.Len(t, sessionStatusMessages(t, repo, destination.ID), 1, "retry must complete the missing history")
+	require.Len(t, sessionStatusMessages(t, repo, current.ID), 1, "retry must not duplicate the source notice")
+	require.Empty(t, drainWorkflowStateEvents(stateEvents, destination.ID), "retry must not publish another terminal event")
 }
 
 func newDynamicAttachFailureService(
