@@ -78,6 +78,11 @@ to the moving task do not block it.
   unsupported context; provider identity alone does not preserve local refs
   or objects. Only slots with none of those fields qualify for mapping without
   a backing check.
+  If a retained slot has neither recorded clone path nor common directory,
+  verify the physical backing at the current source registration's local
+  path, which existing readers use for legacy slots. Missing metadata is
+  not a match. Refuse unproved backing; a proved different backing is
+  `repository_context_unsupported`.
   A source-scoped `.kandev-workspace.json` marker or source-owned path that
   must change makes a materialized root unsupported. Absent markers are not
   ownership proof. Do not rewrite markers, relabel legacy roots, relocate
