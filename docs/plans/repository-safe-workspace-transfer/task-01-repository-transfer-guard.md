@@ -123,8 +123,11 @@ Implemented on `feature/implement-repository-oax`, based on `fbb6891148`
   unchanged.
 - The shared `seedTaskTransferFixture` is now repository-free, because its
   source attachment is a repository-backed task under this contract.
-- No `task_repositories` or `task_sessions` column persists a credential
-  binding; runtime credential leases and brokerage remain with 02.
+- A source attachment carrying `remote_contribution` metadata is refused as
+  `repository_context_unsupported` under the reservation and stays in place.
+  Any non-null value counts, valid or malformed, as does unreadable metadata.
+  The binding is never interpreted or copied. Ordinary attachment metadata
+  stays eligible. Runtime credential leases and brokerage remain with 02.
 
 Verification (SQLite plus disposable PostgreSQL 18, DSN set, no skips):
 
@@ -136,6 +139,11 @@ Verification (SQLite plus disposable PostgreSQL 18, DSN set, no skips):
   service test got `repository_runtime_busy` and the mapping table had no proof.
 - GREEN: the verification command passed with
   `go test -race -tags fts5 … -run 'Transfer|ProviderIdentity|ResolveRepoInput'`.
-  `sqlite`, `service`, `handlers`, and `mcp/handlers` all passed: 309 passed,
-  0 skipped, and 13 PostgreSQL tests executed.
+  `sqlite`, `service`, `handlers`, and `mcp/handlers` all passed: 315 passed,
+  0 skipped, and 16 PostgreSQL tests executed.
+- Remote contribution follow-up: before the guard, a durable transfer with a
+  valid or malformed persisted binding committed on both dialects. After it,
+  `TestTransferTaskRepositoryRemoteContributionIsUnsupported` and its
+  PostgreSQL counterpart pass. Each asserts a terminal `failed` audit row with
+  no change to placement, bindings or the binding metadata.
 - `golangci-lint run` passed on the touched packages.

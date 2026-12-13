@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -590,15 +591,43 @@ func (r *Repository) validateTransferRepositorySource(
 			return repositoryTransferConflict(repoerrors.TaskTransferRepositoryUnsupported, "task environment is shared")
 		}
 	}
-	var boundPolicies int
-	if err := tx.GetContext(ctx, &boundPolicies, r.db.Rebind(`SELECT COUNT(*) FROM task_repositories
-		WHERE task_id = ? AND COALESCE(branch_policy_id, '') <> ''`), command.TaskID); err != nil {
+	return r.validateTransferRepositoryAttachments(ctx, tx, command.TaskID)
+}
+
+// validateTransferRepositoryAttachments refuses attachments bound to source
+// registration state: a branch policy or a remote contribution. Any non-null
+// contribution value is refused, valid or not, and unreadable metadata cannot
+// prove its absence. Neither is interpreted or copied.
+func (r *Repository) validateTransferRepositoryAttachments(ctx context.Context, tx *sqlx.Tx, taskID string) error {
+	var attachments []struct {
+		BranchPolicyID string `db:"branch_policy_id"`
+		Metadata       string `db:"metadata"`
+	}
+	if err := tx.SelectContext(ctx, &attachments, r.db.Rebind(`SELECT COALESCE(branch_policy_id, '') AS branch_policy_id,
+		COALESCE(CAST(metadata AS TEXT), '') AS metadata FROM task_repositories WHERE task_id = ?`), taskID); err != nil {
 		return err
 	}
-	if boundPolicies != 0 {
-		return repositoryTransferConflict(repoerrors.TaskTransferRepositoryUnsupported, "repository branch policy is bound to the source")
+	for _, attachment := range attachments {
+		if attachment.BranchPolicyID != "" {
+			return repositoryTransferConflict(repoerrors.TaskTransferRepositoryUnsupported, "repository branch policy is bound to the source")
+		}
+		if transferAttachmentHasRemoteContribution(attachment.Metadata) {
+			return repositoryTransferConflict(repoerrors.TaskTransferRepositoryUnsupported, "remote contribution is bound to the source")
+		}
 	}
 	return nil
+}
+
+func transferAttachmentHasRemoteContribution(metadata string) bool {
+	if strings.TrimSpace(metadata) == "" {
+		return false
+	}
+	var decoded map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(metadata), &decoded); err != nil {
+		return true
+	}
+	raw, ok := decoded[models.RemoteContributionMetadataKey]
+	return ok && strings.TrimSpace(string(raw)) != jsonNull
 }
 
 // validateTransferRepositoryMapping requires one active destination candidate

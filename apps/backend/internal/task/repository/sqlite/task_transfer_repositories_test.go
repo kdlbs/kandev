@@ -98,7 +98,8 @@ func newRepositoryTransferFixture(t *testing.T, repo *Repository) *repositoryTra
 	}
 	for _, attachment := range []*models.TaskRepository{
 		{ID: "tr-local", TaskID: task.ID, RepositoryID: transferRepoSourceLocal, BaseBranch: "main", CheckoutBranch: "feature/slot-a"},
-		{ID: "tr-github", TaskID: task.ID, RepositoryID: transferRepoSourceGitHub, BaseBranch: "main", Position: 1},
+		{ID: "tr-github", TaskID: task.ID, RepositoryID: transferRepoSourceGitHub, BaseBranch: "main", Position: 1,
+			Metadata: map[string]interface{}{"ordinary": "link metadata"}},
 	} {
 		if err := repo.CreateTaskRepository(ctx, attachment); err != nil {
 			t.Fatalf("CreateTaskRepository %s: %v", attachment.ID, err)
@@ -540,6 +541,86 @@ func TestTransferTaskRepositoryUnsupportedContextIsTerminalForDurableRequests(t 
 	}
 	if fixture.placement(t) != "ws-source" {
 		t.Fatal("terminal rejection changed placement")
+	}
+}
+
+func TestTransferTaskRepositoryRemoteContributionIsUnsupported(t *testing.T) {
+	runRepositoryRemoteContributionScenario(t, newRepoForWorkflowSourceTests)
+}
+
+// runRepositoryRemoteContributionScenario persists a remote contribution on a
+// source attachment. Even with an attested proof, the move is a terminal
+// rejection that leaves placement, bindings, and the binding metadata intact.
+func runRepositoryRemoteContributionScenario(t *testing.T, newRepo func(*testing.T) *Repository) {
+	t.Helper()
+	valid := models.RemoteContribution{
+		Version: models.RemoteContributionVersion, Provider: models.RemoteContributionProviderGitHub,
+		Kind: models.RemoteContributionKindPullRequest, CanonicalURL: "https://github.com/acme/widgets/pull/7",
+		Number: 7, State: models.RemoteContributionStateOpen, BaseBranch: "main", HeadBranch: "fix/widgets",
+		HeadSHA: "0123456789abcdef0123456789abcdef01234567",
+		SourceRepository: models.RemoteContributionRepository{
+			Host: "github.com", Path: "contributor/widgets", ProviderID: "42",
+			RemoteURL: "https://github.com/contributor/widgets.git",
+		},
+		CollaborationAllowed: true,
+	}
+	for _, tc := range []struct {
+		name     string
+		metadata func(t *testing.T) map[string]interface{}
+	}{
+		{"valid binding", func(t *testing.T) map[string]interface{} {
+			metadata := map[string]interface{}{}
+			if err := models.PutRemoteContribution(metadata, &valid); err != nil {
+				t.Fatalf("PutRemoteContribution: %v", err)
+			}
+			return metadata
+		}},
+		{"malformed binding", func(*testing.T) map[string]interface{} {
+			return map[string]interface{}{models.RemoteContributionMetadataKey: map[string]interface{}{"version": 99}}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			fixture := newRepositoryTransferFixture(t, newRepo(t))
+			if err := fixture.repo.CreateTaskRepository(ctx, &models.TaskRepository{
+				ID: "tr-contribution", TaskID: fixture.task.ID, RepositoryID: transferRepoSourceGitHub,
+				BaseBranch: "release", Metadata: tc.metadata(t),
+			}); err != nil {
+				t.Fatalf("CreateTaskRepository: %v", err)
+			}
+			var storedMetadata string
+			readMetadata := func() string {
+				var metadata string
+				if err := fixture.repo.db.Get(&metadata, fixture.repo.db.Rebind(
+					`SELECT metadata FROM task_repositories WHERE id = 'tr-contribution'`)); err != nil {
+					t.Fatalf("read contribution metadata: %v", err)
+				}
+				return metadata
+			}
+			storedMetadata = readMetadata()
+			before := fixture.bindings(t)
+			command := fixture.command(t, "remote-contribution", forwardRepositoryMapping())
+			command.DurableRejection = true
+
+			_, err := fixture.repo.TransferTask(ctx, command)
+			if reason, _ := repoerrors.TaskTransferConflictReasonOf(err); reason != repoerrors.TaskTransferRepositoryUnsupported {
+				t.Fatalf("TransferTask error = %v, want repository_context_unsupported", err)
+			}
+			if results := repositoryTransferAuditResults(t, fixture.repo, command.IdempotencyKey); strings.Join(results, ",") != "failed" {
+				t.Fatalf("audit = %v, want one failed barrier", results)
+			}
+			if fixture.placement(t) != "ws-source" {
+				t.Fatal("rejected transfer changed placement")
+			}
+			identity := map[string]string{}
+			for _, repositoryID := range before {
+				identity[repositoryID] = repositoryID
+			}
+			assertRepositoryBindingsMapped(t, before, fixture.bindings(t), identity)
+			if got := readMetadata(); got != storedMetadata {
+				t.Fatalf("contribution metadata changed: %s, want %s", got, storedMetadata)
+			}
+		})
 	}
 }
 
