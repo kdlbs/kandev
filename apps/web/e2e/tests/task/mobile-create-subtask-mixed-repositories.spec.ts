@@ -74,7 +74,7 @@ test.describe("New Subtask mixed repository selection on mobile", () => {
     const taskSheet = testPage.getByRole("dialog", { name: "Tasks" });
     const taskRow = taskSheet.getByTestId("sidebar-task-item").filter({ hasText: parentTitle });
     await taskRow.getByRole("button", { name: "Task actions" }).tap();
-    await testPage.getByRole("menuitem", { name: "Create Subtask", exact: true }).tap();
+    await testPage.getByRole("button", { name: "Create Subtask", exact: true }).tap();
 
     const dialog = testPage.getByTestId("new-subtask-dialog");
     await expect(dialog).toBeVisible();
