@@ -3,6 +3,7 @@ package approvals
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -173,6 +174,9 @@ func (s *ApprovalService) DecideApproval(
 		s.logger.Error("approval side effects failed",
 			zap.String("approval_id", approvalID),
 			zap.Error(err))
+		if effectNotApplied(err) {
+			s.releaseFailedClaim(ctx, approval, claimStatus)
+		}
 		return approval, fmt.Errorf("approval side effect failed; decision remains recoverable: %w", err)
 	}
 	advanced, err := s.repo.UpdateApprovalIfStatus(ctx, approval, claimStatus)
@@ -197,6 +201,35 @@ func (s *ApprovalService) DecideApproval(
 		zap.String("status", status))
 	s.publishApprovalEvent(ctx, events.OfficeApprovalResolved, approval)
 	return approval, nil
+}
+
+type effectNotAppliedError interface {
+	ApprovalEffectNotApplied() bool
+}
+
+func effectNotApplied(err error) bool {
+	var target effectNotAppliedError
+	return errors.As(err, &target) && target.ApprovalEffectNotApplied()
+}
+
+// releaseFailedClaim returns an exclusive claim to pending when the applier
+// proved that it published nothing. Without this, a permanent stale-revision
+// failure would strand the approval: the UI shows pending, but the opposite
+// decision cannot claim it.
+func (s *ApprovalService) releaseFailedClaim(
+	ctx context.Context, approval *Approval, claimStatus string,
+) {
+	pending := *approval
+	pending.Status = StatusPending
+	released, err := s.repo.UpdateApprovalIfStatus(ctx, &pending, claimStatus)
+	if err != nil {
+		s.logger.Warn("failed to release approval claim",
+			zap.String("approval_id", approval.ID), zap.Error(err))
+		return
+	}
+	if released {
+		approval.Status = StatusPending
+	}
 }
 
 func (s *ApprovalService) publishApprovalEvent(ctx context.Context, eventType string, approval *models.Approval) {

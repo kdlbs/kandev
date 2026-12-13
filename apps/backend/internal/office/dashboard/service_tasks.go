@@ -138,6 +138,10 @@ func (s *DashboardService) UpdateTaskParentID(ctx context.Context, taskID, paren
 	if parentID != "" && parentID == taskID {
 		return fmt.Errorf("task cannot be its own parent")
 	}
+	previousParentID := ""
+	if task, err := s.repo.GetTaskByID(ctx, taskID); err == nil && task != nil {
+		previousParentID = task.ParentID
+	}
 	if parentID == "" {
 		if s.taskDetacher == nil {
 			return errors.New("task detacher is not configured")
@@ -145,6 +149,9 @@ func (s *DashboardService) UpdateTaskParentID(ctx context.Context, taskID, paren
 		if _, err := s.taskDetacher.DetachTask(ctx, taskID); err != nil {
 			return err
 		}
+		s.publishTaskUpdated(ctx, taskID,
+			[]string{"parent_id", "metadata"},
+			map[string]any{"parent_id": "", "previous_parent_id": previousParentID})
 		return nil
 	}
 	// Fail fast on a missing parent. The repository rechecks existence under
@@ -159,7 +166,9 @@ func (s *DashboardService) UpdateTaskParentID(ctx context.Context, taskID, paren
 	if err := s.repo.UpdateTaskParentID(ctx, taskID, parentID); err != nil {
 		return err
 	}
-	s.publishTaskUpdated(ctx, taskID, []string{"parent_id", "metadata"})
+	s.publishTaskUpdated(ctx, taskID,
+		[]string{"parent_id", "metadata"},
+		map[string]any{"parent_id": parentID, "previous_parent_id": previousParentID})
 	return nil
 }
 
@@ -1120,7 +1129,9 @@ func (s *DashboardService) terminateSessionUnlessRetained(
 // publishTaskUpdated emits an OfficeTaskUpdated event listing the fields
 // that changed. Frontend subscribers re-fetch the task DTO. Silently
 // skipped when no event bus is configured.
-func (s *DashboardService) publishTaskUpdated(ctx context.Context, taskID string, fields []string) {
+func (s *DashboardService) publishTaskUpdated(
+	ctx context.Context, taskID string, fields []string, extra ...map[string]any,
+) {
 	if s.eb == nil || len(fields) == 0 {
 		return
 	}
@@ -1134,6 +1145,11 @@ func (s *DashboardService) publishTaskUpdated(ctx context.Context, taskID string
 		"task_id":      taskID,
 		"workspace_id": wsID,
 		"fields":       fields,
+	}
+	for _, values := range extra {
+		for key, value := range values {
+			data[key] = value
+		}
 	}
 	event := bus.NewEvent(events.OfficeTaskUpdated, "office-dashboard", data)
 	if err := s.eb.Publish(ctx, events.OfficeTaskUpdated, event); err != nil {

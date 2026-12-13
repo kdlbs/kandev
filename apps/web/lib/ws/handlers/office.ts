@@ -76,7 +76,11 @@ function buildTaskHandlers(
       const fields = p.fields as string[] | undefined;
       if (Array.isArray(fields) && fields.includes("parent_id")) {
         const parentId = (p.parent_id ?? p.parentId) as string | undefined;
+        const previousParentId = (p.previous_parent_id ?? p.previousParentId) as string | undefined;
         if (parentId) triggerRefetch(`task:${parentId}`);
+        if (previousParentId && previousParentId !== parentId) {
+          triggerRefetch(`task:${previousParentId}`);
+        }
       }
       if (Array.isArray(fields) && fields.includes("project_id")) {
         triggerRefetch("costs");

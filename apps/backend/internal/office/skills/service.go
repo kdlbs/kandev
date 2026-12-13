@@ -3,7 +3,6 @@ package skills
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"reflect"
 	"regexp"
@@ -278,8 +277,18 @@ type skillApprovalPayload struct {
 }
 
 // ErrSkillRevisionStale means the reviewed skill changed before its decision
-// was applied. The caller must not overwrite the newer revision.
-var ErrSkillRevisionStale = errors.New("skill revision changed since the proposal was reviewed")
+// was applied. The caller must not overwrite the newer revision. It reports
+// that the proposed content was not published, so the approval claim can be
+// released for an opposite decision.
+type skillRevisionStaleError struct{}
+
+func (skillRevisionStaleError) Error() string {
+	return "skill revision changed since the proposal was reviewed"
+}
+
+func (skillRevisionStaleError) ApprovalEffectNotApplied() bool { return true }
+
+var ErrSkillRevisionStale error = skillRevisionStaleError{}
 
 func cloneSkill(skill *models.Skill) *models.Skill {
 	if skill == nil {

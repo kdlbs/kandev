@@ -14,6 +14,7 @@ import (
 	"github.com/kandev/kandev/internal/office/approvals"
 	"github.com/kandev/kandev/internal/office/models"
 	"github.com/kandev/kandev/internal/office/repository/sqlite"
+	"github.com/kandev/kandev/internal/office/skills"
 	runsservice "github.com/kandev/kandev/internal/runs/service"
 )
 
@@ -585,5 +586,48 @@ func TestDecideApproval_FailedTerminalWriteRemainsRecoverable(t *testing.T) {
 	}
 	if stored.Status != models.ApprovalStatusApproved {
 		t.Errorf("recovered status = %q, want approved", stored.Status)
+	}
+}
+
+type staleOnceSkillApplier struct {
+	calls int
+}
+
+func (s *staleOnceSkillApplier) ApplySkillApproval(_ context.Context, _ *models.Approval) error {
+	s.calls++
+	if s.calls == 1 {
+		return skills.ErrSkillRevisionStale
+	}
+	return nil
+}
+
+func TestDecideApproval_StaleApproveReleasesClaimForReject(t *testing.T) {
+	svc, repo, _ := newTestApprovalService(t)
+	applier := &staleOnceSkillApplier{}
+	svc.SetSkillApprovalApplier(applier)
+	ctx := context.Background()
+	approval := &models.Approval{WorkspaceID: "ws-1", Type: models.ApprovalTypeSkillCreation}
+	if err := svc.CreateApprovalWithActivity(ctx, approval); err != nil {
+		t.Fatalf("create approval: %v", err)
+	}
+	if _, err := svc.DecideApproval(ctx, approval.ID, approvals.StatusApproved, "user", runsmodels.ActorKindUser, "ok"); !errors.Is(err, skills.ErrSkillRevisionStale) {
+		t.Fatalf("approve error = %v, want stale revision", err)
+	}
+	stored, err := repo.GetApproval(ctx, approval.ID)
+	if err != nil {
+		t.Fatalf("get approval: %v", err)
+	}
+	if stored.Status != models.ApprovalStatusPending {
+		t.Fatalf("status after stale approve = %q, want pending", stored.Status)
+	}
+	if _, err := svc.DecideApproval(ctx, approval.ID, approvals.StatusRejected, "user", runsmodels.ActorKindUser, "no"); err != nil {
+		t.Fatalf("reject after stale approve: %v", err)
+	}
+	stored, err = repo.GetApproval(ctx, approval.ID)
+	if err != nil {
+		t.Fatalf("get rejected approval: %v", err)
+	}
+	if stored.Status != models.ApprovalStatusRejected {
+		t.Fatalf("status = %q, want rejected", stored.Status)
 	}
 }
