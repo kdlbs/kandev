@@ -158,9 +158,10 @@ export async function assertTasksPagePendingCleanup(
     const row = page.getByTestId(mobile ? "sidebar-task-item" : "tasks-list-row").filter({
       hasText: title,
     });
-    if ((page.viewportSize()?.width ?? 1024) < 768) {
+    if (mobile) {
       await row.getByRole("button", { name: "Task actions", exact: true }).tap();
-      await page.getByRole("menuitem", { name: "Delete", exact: true }).tap();
+      const actions = page.getByRole("dialog", { name: "Task actions" });
+      await actions.getByRole("button", { name: "Delete", exact: true }).tap();
     } else {
       await row.getByRole("button", { name: "Delete task", exact: true }).click();
     }

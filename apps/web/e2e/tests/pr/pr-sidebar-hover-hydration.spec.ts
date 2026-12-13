@@ -153,6 +153,15 @@ test("ignores brief crossings of sidebar PR icons", async ({ testPage, apiClient
     });
   }
 
+  // Keep the compact sidebar projections but start both tooltips without full PR records.
+  await testPage.route("**/api/v1/github/task-prs?workspace_id=*", async (route) => {
+    const response = await route.fetch();
+    const snapshot = await response.json();
+    delete snapshot.task_prs[crossedTask.task_id];
+    delete snapshot.task_prs[deliberateTask.task_id];
+    await route.fulfill({ response, json: snapshot });
+  });
+
   const requests = new Map<string, number>([
     [crossedTask.task_id, 0],
     [deliberateTask.task_id, 0],

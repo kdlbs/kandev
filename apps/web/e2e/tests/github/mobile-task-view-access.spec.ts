@@ -47,7 +47,7 @@ test("GitHub app navigation opens shared task views and preserves browser Back",
     await expect(
       drawer.getByTestId("sidebar-view-chip").filter({ hasText: view.name }),
     ).toHaveAttribute("data-active", "true");
-    await expect(drawer.getByTestId("sidebar-new-view")).toHaveCount(0);
+    await expect(drawer.getByTestId("sidebar-new-view")).toBeVisible();
     await testPage.keyboard.press("Escape");
     await expect(drawer).toBeHidden();
     await expect(opener).toBeFocused();
