@@ -167,7 +167,7 @@ the latest direct user instruction remains authoritative.
 
 ### Third-party integrations
 
-Jira and Linear are the model (per-workspace credentials, 90s auth-health poller via `internal/integrations/healthpoll`, settings page with status banner). New integrations should **reuse the shared shapes** rather than copying either. Full layout, file conventions, and Jira-vs-Linear divergence notes in `apps/backend/internal/integrations/AGENTS.md` and the `/add-integration` skill — load either when scaffolding a new integration.
+Use `/add-integration` when scaffolding a third-party integration. Reuse the shared credential storage, auth-health poller, and frontend components. Read the [scoped integration guidance](apps/backend/internal/integrations/AGENTS.md) for workspace authorization and provider-specific requirements.
 
 ### Kandev plugins
 
