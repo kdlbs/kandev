@@ -68,7 +68,6 @@ func TestTransferTaskPreservesIdentityAndIsIdempotent(t *testing.T) {
 		t.Fatalf("session census = %+v", receipt.Sessions)
 	}
 	if receipt.PreservationDigest == "" || receipt.PreservationCounts["task_plans"] != 1 ||
-		receipt.PreservationCounts["task_repositories"] != 1 ||
 		receipt.PreservationCounts["task_session_compactions"] != 1 {
 		t.Fatalf("preservation receipt = %+v", receipt)
 	}
@@ -796,17 +795,6 @@ func seedTaskTransferFixture(t *testing.T) (*Repository, *models.Task) {
 	mustExecTransferTest(t, repo, `INSERT INTO task_plans
 		(id, task_id, title, content, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		"plan-1", task.ID, "Plan", "synthetic plan content", "tester", now, now)
-
-	repository := &models.Repository{ID: "repository-source", WorkspaceID: "ws-source", Name: "repo", Provider: "github"}
-	if err := repo.CreateRepository(ctx, repository); err != nil {
-		t.Fatalf("CreateRepository: %v", err)
-	}
-	if err := repo.CreateTaskRepository(ctx, &models.TaskRepository{
-		ID: "task-repository-1", TaskID: task.ID, RepositoryID: repository.ID,
-		BaseBranch: "main", CheckoutBranch: "feature/preserve",
-	}); err != nil {
-		t.Fatalf("CreateTaskRepository: %v", err)
-	}
 
 	mustExecTransferTest(t, repo, `INSERT INTO task_status_summaries
 		(task_id, workspace_id, revision, summary, updated_at) VALUES (?, ?, 3, '{}', ?)`, task.ID, "ws-source", now)

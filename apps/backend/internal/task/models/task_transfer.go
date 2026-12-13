@@ -53,6 +53,67 @@ type TaskTransferCommand struct {
 	// transfer serialization, and an exact retry settles as operation_rejected.
 	// It is never decoded from a request and is excluded from request identity.
 	DurableRejection bool `json:"-"`
+	// RepositoryProof is the repository mapping prepared outside the transfer
+	// transaction. It is excluded from request identity: an exact retry may
+	// carry a fresh proof for the same request.
+	RepositoryProof *TaskTransferRepositoryProof `json:"-"`
+}
+
+// TaskTransferRepositoryProof binds a destination mapping to the repository
+// snapshot it was resolved from. The transaction rereads the snapshot under
+// its reservation and rejects any difference instead of using the mapping.
+type TaskTransferRepositoryProof struct {
+	Snapshot TaskTransferRepositorySnapshot
+	// Mapping binds each referenced source registration ID to its unique
+	// destination registration ID. A missing entry means the destination has
+	// no unique equivalent registration.
+	Mapping map[string]string
+	// RuntimeQuiescenceProved attests that no operation can still use source
+	// repository authority and that retained storage stays valid in the
+	// destination. Without it a repository-backed transfer is refused.
+	RuntimeQuiescenceProved bool
+}
+
+// TaskTransferRepositorySnapshot is the operational repository reference
+// inventory of one task plus every registration a mapping depends on.
+type TaskTransferRepositorySnapshot struct {
+	References    []TaskTransferRepositoryReference
+	Environments  []TaskTransferRepositoryEnvironment
+	Registrations []TaskTransferRepositoryRegistration
+	Candidates    []TaskTransferRepositoryRegistration
+}
+
+// TaskTransferRepositoryReference is one live row naming a repository.
+type TaskTransferRepositoryReference struct {
+	Relation     string
+	RowID        string
+	RepositoryID string
+}
+
+// TaskTransferRepositoryEnvironment is one environment reachable from the task
+// through ownership or a session binding.
+type TaskTransferRepositoryEnvironment struct {
+	ID                  string
+	OwnerTaskID         string
+	OwnershipGeneration int64
+}
+
+// TaskTransferRepositoryRegistration is the identity and revision of one
+// repository registration.
+type TaskTransferRepositoryRegistration struct {
+	ID             string
+	WorkspaceID    string
+	SourceType     string
+	LocalPath      string
+	Provider       string
+	ProviderHost   string
+	ProviderScope  string
+	ProviderRepoID string
+	ProviderOwner  string
+	ProviderName   string
+	RemoteURL      string
+	Deleted        bool
+	UpdatedAt      time.Time
 }
 
 type TaskTransferSessionReceipt struct {
