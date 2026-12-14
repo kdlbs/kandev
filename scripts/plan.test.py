@@ -62,6 +62,13 @@ class PlanTest(unittest.TestCase):
         self.edit(self.second, '"01-visual-review"', '"../other/task-01-visual-review.md"')
         self.assertTrue(self.query()["orders"][1]["finish_blockers"])
 
+    def test_split_design(self):
+        requirement = self.root / "docs/specs/platform/requirements/example.md"
+        renamed = requirement.rename(requirement.with_name("shared.md"))
+        self.assertEqual(self.query()["orders"][0]["state"], "ready")
+        self.edit(renamed, "### REQ-TEST-001", "### REQ-TEST-002")
+        self.assertIn("unmapped", str(self.query(False)))
+
     def test_cycles(self):
         for ref in ['"02-work-orders"', '1', '"missing"', '"../../outside.md"']:
             with self.subTest(ref=ref):
@@ -77,6 +84,13 @@ class PlanTest(unittest.TestCase):
         errors = " ".join(self.query(False)["errors"])
         for word in ["checklist", "Results", "001.99"]:
             self.assertIn(word, errors)
+
+    def test_notes_are_not_results(self):
+        self.edit(self.first, "Observed.", "\n## Notes\nNext milestone")
+        for status in ("done", "cancelled"):
+            self.edit(self.first, "status: pending", "status: " + status)
+            self.assertIn("missing Results", str(self.query(False)))
+            self.edit(self.first, "status: " + status, "status: pending")
 
     def test_interruption(self):
         self.edit(self.first, "status: pending", "status: in_progress")

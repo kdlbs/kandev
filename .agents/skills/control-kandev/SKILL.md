@@ -7,6 +7,9 @@ description: Drive a disposable Kandev instance, diagnose readiness and reproduc
 
 Use from the repository root on Linux with /proc, Node, Go and pnpm.
 In a fresh checkout run `(cd apps && pnpm install --frozen-lockfile)`.
+Run `make bootstrap-e2e` to install Chromium on a fresh machine.
+Failed startup reports the private startup.json path before removing
+the instance. Check its readiness stage and service error indicators.
 Keep existing workspaces and credentials out of verification.
 
 ## Interactive inspection
@@ -38,7 +41,9 @@ requests at the interactive instance. Run one project at a time.
 Run `node scripts/kdev-control.mjs smoke --journeys all --json` for the
 mapped regression subset. stdout carries JSON, stderr carries local runner
 diagnostics. Review the private summary.json and report.md under the returned
-output directory. Link approved, redacted local evidence relative to the run
+output directory. Failed synthetic cases retain local PNG screenshots from
+the managed results directory under unique names before the next project
+starts. Inspect and redact before sharing. Link approved local evidence relative to the run
 directory and verify it after teardown. The smoke checks cover the named
 assertions only. Record manual observations and remaining gaps separately.
 Use [maintenance](../maintain-verification/SKILL.md) for stale recipes.

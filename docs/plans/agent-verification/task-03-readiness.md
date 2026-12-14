@@ -64,3 +64,9 @@ Sequential.
 ## Results
 
 Five plan tests passed. Validation accepted all five orders and next reported the active third order and two blocked successors. Tests used temporary packages and covered cross-plan references and invalid output suppression.
+
+Review verification ran all three commands above. Seven plan tests passed.
+A renamed requirement document resolves by declared ID, while missing IDs
+and empty Results followed by Notes are rejected for completed and cancelled
+orders. The split agent-rich-output-failures design also resolved criterion
+.21 in agent-rich-output.md. The package validated with all five orders done.

@@ -39,6 +39,18 @@ def strings(data, key, required=False):
     return items
 
 
+def requirement_index(specs):
+    index = {}
+    heading = re.compile(r"^### (REQ-[A-Z0-9-]+)\b", re.M)
+    for path in specs.glob("*/requirements/*.md"):
+        if not path.resolve().is_relative_to(specs):
+            raise ValueError(f"Out-of-scope requirement {path}")
+        body = path.read_text()
+        for req in heading.findall(body):
+            index.setdefault(req, []).append(path)
+    return index
+
+
 def inspect(folder):
     plans = Path("docs/plans").resolve()
     specs = Path("docs/specs").resolve()
@@ -68,7 +80,7 @@ def inspect(folder):
             raise ValueError(f"{file}: invalid wave")
         if status == "paused" and not task.get("pause_reason"):
             errors.append(f"{name}: missing pause_reason")
-        result = content.partition("\n## Results\n")[2].strip()
+        result = content.partition("\n## Results\n")[2].split("\n## ")[0].strip()
         if status in ("done", "cancelled") and result.lower().rstrip(".") in ("", "pending"):
             errors.append(f"{name}: missing Results")
         start, finish = (file, "start"), (file, "finish")
@@ -100,29 +112,29 @@ def inspect(folder):
             errors.append(f"{name}: done with open dependencies")
         return task, order
 
+    requirements = requirement_index(specs)
     for file in files:
         task, order = visit(file)
         orders.append(order)
         if checked.get(file.name) != (task["status"] == "done"):
             errors.append(f"{file.name}: checklist disagrees with status")
-        check_links(task, manifest, folder, specs, errors)
+        check_links(task, manifest, folder, specs, requirements, errors)
     graph.prepare()
     return orders, errors
 
 
-def check_links(task, manifest, folder, specs, errors):
+def check_links(task, manifest, folder, specs, requirements, errors):
     mapped = {}
+    reqs = strings(task, "requirements", True)
     for ref in strings(task, "system_design", True):
         design = (folder / ref).resolve()
         if ref not in strings(manifest, "system_design") or design.parent.name != "system-design":
             raise ValueError(f"Undeclared system design {ref}")
         header, _ = read(design, specs)
-        requirements = design.parent.parent / "requirements" / design.name
-        _, body = read(requirements, specs)
         for req in strings(header, "requirements"):
-            if re.search(r"^### " + re.escape(req) + r"\b", body, re.M):
-                mapped[req] = body
-    reqs = strings(task, "requirements", True)
+            matches = requirements.get(req, [])
+            if req in reqs and len(matches) == 1:
+                _, mapped[req] = read(matches[0], specs)
     for req in reqs:
         if req not in mapped or req not in strings(manifest, "requirements"):
             errors.append(f"{task['id']}: unmapped {req}")

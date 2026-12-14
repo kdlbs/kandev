@@ -88,3 +88,11 @@ inside the viewport. The synthetic /slow cancellation also displayed a
 no-output warning suggesting a resend. This confusing feedback merits
 separate investigation before extrapolating from a mock command to real
 provider behavior. No product UI was modified.
+
+Review verification ran `node --test scripts/kdev-control.test.mjs` (seven
+passed) and the start, doctor and stop commands above. Sending SIGINT after
+backend.pid appeared returned 130. The owned process, temporary home and
+checkout state were gone. SIGTERM is covered by the launcher regression.
+With PLAYWRIGHT_BROWSERS_PATH pointing to an empty location, startup failed
+at readiness. The private run's startup.json retained a browser launch
+diagnosis and service error indicators after teardown.
