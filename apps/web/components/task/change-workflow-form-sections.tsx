@@ -77,7 +77,7 @@ export function ChangeWorkflowCurrentTask({ state }: { state: ChangeWorkflowStat
           <span className="break-words text-sm font-medium">
             {t("task:changeWorkflowCurrentAssignment", {
               workflow: state.sourceWorkflowName ?? state.task.workflow_id,
-              step: state.sourceStepName ?? state.task.workflow_step_id,
+              step: state.sourcePath ?? state.sourceStepName ?? state.task.workflow_step_id,
             })}
           </span>
           <span className="break-words text-xs text-muted-foreground">{state.task.title}</span>
@@ -243,6 +243,7 @@ export function ChangeWorkflowSelectors({
   workflowSelectId: string;
   stepSelectId: string;
 }) {
+  const { t } = useTranslation();
   return (
     <>
       <WorkflowPickerSection
@@ -255,6 +256,23 @@ export function ChangeWorkflowSelectors({
         isTouchSurface={isTouchSurface}
         stepSelectId={stepSelectId}
       />
+      {state.selectedStepId && state.showIdleOption && (
+        <label
+          data-testid="change-workflow-skip-step-prompt-row"
+          className={cn(
+            "flex cursor-pointer items-center gap-2 text-sm",
+            isTouchSurface ? "min-h-11" : "min-h-9",
+          )}
+        >
+          <Checkbox
+            checked={state.skipStepPrompt}
+            onCheckedChange={(checked) => state.setSkipStepPrompt(checked === true)}
+            disabled={state.isSubmitting}
+            data-testid="change-workflow-skip-step-prompt"
+          />
+          <span>{t("task:changeWorkflowMoveIdle")}</span>
+        </label>
+      )}
     </>
   );
 }
@@ -474,23 +492,6 @@ export function ChangeWorkflowEntryPreview({
       <h3 id="change-workflow-preview-heading" className="text-sm font-semibold">
         {t("task:changeWorkflowEntryPreview")}
       </h3>
-      {state.showIdleOption && (
-        <label
-          data-testid="change-workflow-skip-step-prompt-row"
-          className={cn(
-            "flex cursor-pointer items-center gap-2 text-sm",
-            isTouchSurface ? "min-h-11" : "min-h-9",
-          )}
-        >
-          <Checkbox
-            checked={state.skipStepPrompt}
-            onCheckedChange={(checked) => state.setSkipStepPrompt(checked === true)}
-            disabled={state.isSubmitting}
-            data-testid="change-workflow-skip-step-prompt"
-          />
-          <span>{t("task:changeWorkflowMoveIdle")}</span>
-        </label>
-      )}
       <WorkflowMovePreviewFooter
         target={{
           taskId: state.task.id,

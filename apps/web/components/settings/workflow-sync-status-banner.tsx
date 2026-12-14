@@ -177,6 +177,7 @@ function BlockerWarning({
         <span aria-hidden="true">|</span>
         <span className="font-mono">{shortWorkflowID(group.workflow_id)}</span>
       </div>
+      {group.tasks.length > 0 && <p>{t("workflows:blockerInstructions")}</p>}
       {group.tasks.length === 0 ? (
         <div
           className="flex flex-wrap items-center gap-2 text-sm"
@@ -250,7 +251,10 @@ function BlockerWarnings({
       {warnings.map((warning, index) => {
         const group = byIndex.get(index);
         return (
-          <li key={`${index}-${warning}`} className={group ? "list-none" : undefined}>
+          <li
+            key={`${index}-${warning}`}
+            className={group ? "-ml-4 list-none text-foreground" : undefined}
+          >
             {group ? <BlockerWarning group={group} actions={actions} /> : warning}
           </li>
         );

@@ -386,6 +386,7 @@
   "blockerArchiving": "Archivage...",
   "blockerMove": "Déplacer",
   "blockerRefreshFailed": "Impossible d’actualiser les tâches.",
+  "blockerInstructions": "Ce workflow a été retiré de la source de synchronisation. Déplacez ou archivez ces tâches, puis relancez la synchronisation.",
   "blockerResolved": "Aucune tâche bloquante.",
   "blockerRetry": "Réessayer",
   "blockerChanged": "Cette tâche a changé. La liste a été actualisée."

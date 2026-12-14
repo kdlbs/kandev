@@ -375,6 +375,7 @@
   "blockerArchiving": "アーカイブ中...",
   "blockerMove": "移動",
   "blockerRefreshFailed": "タスクを更新できませんでした。",
+  "blockerInstructions": "このワークフローは同期元から削除されました。次のタスクを移動またはアーカイブしてから、再度同期してください。",
   "blockerResolved": "ブロックしているタスクはありません。",
   "blockerRetry": "再試行",
   "blockerChanged": "このタスクは変更されました。一覧を更新しました。"

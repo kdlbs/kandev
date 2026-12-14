@@ -375,6 +375,7 @@
   "blockerArchiving": "보관 중...",
   "blockerMove": "이동",
   "blockerRefreshFailed": "작업을 새로 고칠 수 없습니다.",
+  "blockerInstructions": "동기화 원본에서 이 워크플로가 삭제되었습니다. 아래 작업을 이동하거나 보관한 후 다시 동기화하세요.",
   "blockerResolved": "차단하는 작업이 없습니다.",
   "blockerRetry": "다시 시도",
   "blockerChanged": "이 작업이 변경되었습니다. 목록을 새로 고쳤습니다."

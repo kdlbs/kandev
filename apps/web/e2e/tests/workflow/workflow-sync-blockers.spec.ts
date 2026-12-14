@@ -142,6 +142,7 @@ test.describe("workflow sync blockers", () => {
     expect((await syncResponse).ok()).toBe(true);
     const warning = status.getByTestId("workflow-sync-warnings");
     await expect(warning).toBeVisible();
+    await expect(warning).toContainText("This workflow was removed from the sync source.");
     await expect(warning.getByTestId(`workflow-sync-blocker-${oldWorkflow!.id}`)).toBeVisible();
     await expect(warning.getByTestId(`workflow-sync-blocker-task-${first.id}`)).toBeVisible();
 
@@ -187,6 +188,7 @@ test.describe("workflow sync blockers", () => {
     await warning.getByTestId(`workflow-sync-blocker-move-${second.id}`).click();
     const moveDialog = testPage.getByTestId("change-workflow-dialog");
     await expect(moveDialog).toBeVisible();
+    await expect(moveDialog).toContainText(oldSourcePath);
     await moveDialog.getByTestId("change-workflow-destination").click();
     await testPage.getByRole("option", { name: "Build" }).click();
     await moveDialog.getByTestId("change-workflow-step").click();

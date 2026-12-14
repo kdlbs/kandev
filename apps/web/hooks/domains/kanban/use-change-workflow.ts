@@ -179,7 +179,7 @@ function useChangeWorkflowDraftState({
     if (state.kanban.workflowId === task.workflow_id) return state.kanban.steps;
     return state.kanbanMulti.snapshots[task.workflow_id]?.steps ?? NO_SOURCE_STEPS;
   });
-  const sourceWorkflowName = workflows.find((workflow) => workflow.id === task?.workflow_id)?.name;
+  const sourceWorkflow = workflows.find((workflow) => workflow.id === task?.workflow_id);
   const sourceStepName = sourceSteps.find((step) => step.id === task?.workflow_step_id)?.title;
   const destinations = workflows.filter((workflow) => workflow.id !== task?.workflow_id);
   const selectableIds = new Set(profileOptions.map((option) => option.value));
@@ -206,7 +206,8 @@ function useChangeWorkflowDraftState({
     profileOptions,
     rows,
     workflowChange,
-    sourceWorkflowName,
+    sourceWorkflowName: sourceWorkflow?.name,
+    sourcePath: expectedSourceWorkflowId ? sourceWorkflow?.source_path : undefined,
     sourceStepName,
     canSubmit,
   };
@@ -465,6 +466,7 @@ function createChangeWorkflowViewModel({
     setSelectedStepId,
     sourceWorkflowName: draft.sourceWorkflowName,
     sourceStepName: draft.sourceStepName,
+    sourcePath: draft.sourcePath,
     sourceChanged,
     uncertainResult: submitState.uncertainResult,
     submitError: submitState.submitError,

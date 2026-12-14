@@ -182,6 +182,7 @@ test.describe("workflow sync blockers on mobile", () => {
     await testPage.getByRole("option", { name: "Ship" }).tap();
     await expect(moveDrawer.getByTestId("change-workflow-skip-step-prompt")).toBeChecked();
     const idleRow = moveDrawer.getByTestId("change-workflow-skip-step-prompt-row");
+    await expect(idleRow).toBeInViewport({ ratio: 1 });
     const idleBox = await idleRow.boundingBox();
     expect(idleBox).not.toBeNull();
     expect(idleBox!.height).toBeGreaterThanOrEqual(44);

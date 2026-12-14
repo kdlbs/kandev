@@ -375,6 +375,7 @@
   "blockerArchiving": "A arquivar...",
   "blockerMove": "Mover",
   "blockerRefreshFailed": "Não foi possível atualizar as tarefas.",
+  "blockerInstructions": "Este fluxo de trabalho foi removido da origem da sincronização. Mova ou arquive estas tarefas e volte a sincronizar.",
   "blockerResolved": "Não há tarefas bloqueantes.",
   "blockerRetry": "Tentar novamente",
   "blockerChanged": "Esta tarefa foi alterada. A lista foi atualizada."

@@ -375,6 +375,7 @@
   "blockerArchiving": "正在封存...",
   "blockerMove": "移動",
   "blockerRefreshFailed": "無法重新整理工作。",
+  "blockerInstructions": "此工作流程已從同步源中移除。請移動或歸檔以下任務，然後重新同步。",
   "blockerResolved": "沒有阻擋的工作。",
   "blockerRetry": "重試",
   "blockerChanged": "此工作已變更。清單已重新整理。"

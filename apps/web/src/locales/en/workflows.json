@@ -375,6 +375,7 @@
   "blockerArchiving": "Archiving...",
   "blockerMove": "Move",
   "blockerRefreshFailed": "Could not refresh tasks.",
+  "blockerInstructions": "This workflow was removed from the sync source. Move or archive these tasks, then sync again.",
   "blockerResolved": "No blocking tasks left.",
   "blockerRetry": "Retry",
   "blockerChanged": "This task changed. The list was refreshed."
