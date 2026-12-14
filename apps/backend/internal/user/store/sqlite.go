@@ -167,7 +167,7 @@ const userColumns = "id, email, display_name, role, status, org_id, is_operator,
 
 // GetUser returns the user row for the given id.
 func (r *sqliteRepository) GetUser(ctx context.Context, id string) (*models.User, error) {
-	row := r.ro.QueryRowContext(ctx, r.ro.Rebind(`
+	row := db.QueryerFor(ctx, r.ro).QueryRowContext(ctx, r.ro.Rebind(`
 		SELECT `+userColumns+`
 		FROM users WHERE id = ?
 	`), id)
