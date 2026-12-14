@@ -193,6 +193,25 @@ A late receipt may use the completed decision only with proof of the same
 startup origin. Otherwise deliver immediately. Never block stream processing
 on a future model event.
 
+For notices staged during native start or resume, capture the operation ID and
+binding phase when the notification enters the adapter queue. A notice queued
+before a restore cannot acquire that restore's origin when the worker processes
+it later. Use the host attachment attempt from the operation context and match
+it to the accepted operation returned to the lifecycle window. Keep this ID
+separate from the lifecycle attempt key. Carry it with recognized model
+evidence through binding, normalization and the durable journal. Clear staging
+identity on success, failure and replacement. Never derive it from provider
+fields or assign it at processing or queue-drain time.
+
+After readiness, a delayed live occurrence with this matching origin can use
+the same settled decision as a timely occurrence. Preserve ordinary delivery
+for later live notices even with identical text and session ID. Missing or
+stale origin cannot authorize late suppression. A staged occurrence whose
+origin names a replaced operation cannot enter a successor window, even before
+that successor accepts its own operation. Keep the existing replay checks and
+committed visibility. Arrival time at SQL cannot establish when the adapter
+received the warning.
+
 Cover immediate `AgentExecution.SettleConfigOptions` in
 `publishSettledConfigOptions` and deferred `SetModelStateApplyingSettlement`
 in `manager_events.go`. Native resume success precedes configuration.

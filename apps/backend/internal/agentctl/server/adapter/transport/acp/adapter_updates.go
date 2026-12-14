@@ -41,7 +41,17 @@ type notifWork struct {
 	sync             chan struct{}
 	afterBarrier     func()
 	promptGeneration uint64
+	noticeBinding    noticeBindingSnapshot
 	weight           int64
+}
+
+// noticeBindingSnapshot is the binding phase a notice observed when it entered
+// notifQueue. Processing must use this snapshot as the notice's origin: a
+// warning queued before a restore opened its binding cannot become evidence for
+// that restore merely because the worker ran later.
+type noticeBindingSnapshot struct {
+	staged bool
+	origin string
 }
 
 // enqueueACPUpdate is the SDK-facing notification handler. It charges the
@@ -55,6 +65,10 @@ type notifWork struct {
 // adapter budget so one oversized notification can still enter alone; the
 // worker releases the charge after handleACPUpdate.
 func (a *Adapter) enqueueACPUpdate(n acp.SessionNotification, encodedBytes int) {
+	noticeBinding := noticeBindingSnapshot{}
+	if a.notificationNeedsNoticeBinding(n) {
+		noticeBinding = a.captureNoticeBindingSnapshot()
+	}
 	weight := a.chargeableNotificationBytes(encodedBytes)
 	if !a.acquireNotificationBytes(weight) {
 		return
@@ -66,9 +80,32 @@ func (a *Adapter) enqueueACPUpdate(n acp.SessionNotification, encodedBytes int) 
 	case a.notifQueue <- notifWork{
 		notif:            n,
 		promptGeneration: a.currentPromptGeneration(),
+		noticeBinding:    noticeBinding,
 		weight:           weight,
 	}:
 	}
+}
+
+// notificationNeedsNoticeBinding reports whether this notification can route
+// through the session-notice path, either as a standard ACP notice or as
+// Copilot's text fallback. Other notifications stay off the notice lock path.
+func (a *Adapter) notificationNeedsNoticeBinding(n acp.SessionNotification) bool {
+	if n.Update.Notice != nil {
+		return true
+	}
+	return a.agentID == copilotAgentID && n.Update.AgentMessageChunk != nil
+}
+
+// captureNoticeBindingSnapshot records the binding phase before a notice is
+// queued. It runs on the SDK receive goroutine, so it only takes the short
+// state read lock before returning to the queue.
+func (a *Adapter) captureNoticeBindingSnapshot() noticeBindingSnapshot {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	if !a.sessionCreationPending && !a.bindingCopilotNative {
+		return noticeBindingSnapshot{}
+	}
+	return noticeBindingSnapshot{staged: true, origin: a.bindingStartupNoticeOrigin}
 }
 
 // chargeableNotificationBytes caps the charge for one notification at the
@@ -179,6 +216,7 @@ func (a *Adapter) discardPendingSessionStartupWarnings() {
 	a.mu.Lock()
 	a.sessionCreationPending = false
 	a.pendingSessionStartupWarnings = nil
+	a.bindingStartupNoticeOrigin = ""
 	a.clearCopilotSkillBudgetWarningEchoLocked()
 	a.mu.Unlock()
 }
@@ -262,18 +300,28 @@ func (a *Adapter) processNotifWork(item notifWork) {
 		a.handleCopilotNativeWork(*item.native)
 		return
 	}
-	a.handleACPUpdate(item.notif, item.promptGeneration)
+	a.handleACPUpdateWithNoticeBinding(item.notif, item.promptGeneration, item.noticeBinding)
 }
 
 // handleACPUpdate converts ACP SessionNotification to protocol-agnostic AgentEvent.
 // Runs synchronously on the update worker goroutine; do not call from the SDK's
 // notification path (use enqueueACPUpdate instead). Unit tests invoke this
 // directly to exercise the conversion logic without spinning up the worker.
-//
-//nolint:cyclop // Existing notification conversion branches; prompt identity adds no new conversion path.
 func (a *Adapter) handleACPUpdate(
 	n acp.SessionNotification,
 	promptGeneration uint64,
+) {
+	a.handleACPUpdateWithNoticeBinding(n, promptGeneration, a.captureNoticeBindingSnapshot())
+}
+
+// handleACPUpdateWithNoticeBinding uses the binding phase captured when the
+// notification entered the queue. Direct test callers capture it at call time.
+//
+//nolint:cyclop,gocognit,funlen,maintidx // Existing notification conversion branches; prompt identity adds no new conversion path.
+func (a *Adapter) handleACPUpdateWithNoticeBinding(
+	n acp.SessionNotification,
+	promptGeneration uint64,
+	noticeBinding noticeBindingSnapshot,
 ) {
 	sessionID := string(n.SessionId)
 	if a.consumeCopilotSkillBudgetWarningEcho(sessionID, n.Update) {
@@ -282,7 +330,7 @@ func (a *Adapter) handleACPUpdate(
 		return
 	}
 	if n.Update.Notice != nil {
-		a.handleACPNotice(n)
+		a.handleACPNotice(n, noticeBinding)
 		return
 	}
 	if a.agentID == openCodeAgentID && n.Update.SessionInfoUpdate != nil {
@@ -307,7 +355,7 @@ func (a *Adapter) handleACPUpdate(
 	a.mu.Unlock()
 	if warning, ok := copilotManagedPluginsWarningEvent(a.agentID, sessionID, n.Update); ok && (liveSessionOwned || a.cfg.SessionNotices) {
 		if a.cfg.SessionNotices {
-			a.routeACPNotice(n, copilotConditionNotice(sessionID, streams.SessionNoticeManagedPlugins, ""))
+			a.routeACPNotice(n, copilotConditionNotice(sessionID, streams.SessionNoticeManagedPlugins, ""), noticeBinding)
 			return
 		}
 		a.logACPNotice(n, warning)

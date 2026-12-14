@@ -401,10 +401,14 @@ export async function seedManagedCloneRelocationFixture(
 
   const fixture = await seedWorktreeRecoveryFixture(page, apiClient, seedData, title);
   fs.mkdirSync(path.dirname(destinationClonePath), { recursive: true });
-  execFileSync("git", ["clone", "--local", sourceClonePath, destinationClonePath], {
-    env: gitEnv,
-    stdio: "pipe",
-  });
+  execFileSync(
+    "git",
+    ["clone", "--local", "--branch", "main", sourceClonePath, destinationClonePath],
+    {
+      env: gitEnv,
+      stdio: "pipe",
+    },
+  );
   execFileSync("git", ["-C", destinationClonePath, "remote", "set-url", "origin", origin], {
     env: gitEnv,
     stdio: "pipe",
