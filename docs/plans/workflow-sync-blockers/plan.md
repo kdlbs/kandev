@@ -118,6 +118,17 @@ Under apps/web/e2e/tests/workflow, implement UI-01 for criteria 1 through 4.
 - `pnpm e2e:run --host --shards 1 --project mobile-chrome tests/workflow/mobile-workflow-sync-blockers.spec.ts`:
   passed.
 
+### PostgreSQL CI follow-up
+
+The organization-secret cancellation test now verifies that the canceled
+transaction releases its pool slot before measuring subsequent reads. This
+changes only test synchronization. With an isolated PostgreSQL 16 test DSN,
+the following command passed all 20 runs from `apps/backend`:
+
+```bash
+go test -trimpath -tags fts5 ./internal/backendapp -run '^TestOrgSecretPostgresSingleConnectionCancellationReleasesTransaction$' -count=20 -v
+```
+
 ## Risks
 
 Preserve warning indexes when combining sources. Never launch deferred work
