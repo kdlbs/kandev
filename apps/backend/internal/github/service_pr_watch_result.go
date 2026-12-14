@@ -72,7 +72,9 @@ func (s *Service) applyPRWatchStatusResult(
 	s.publishPRWatchResultEvents(ctx, application.events)
 	if application.taskPR != nil {
 		s.propagateTaskRepositoryBaseBranch(ctx, application.taskPR, application.baseBranchChanged)
-		s.reconcileComparisonTargetFromSync(ctx, effectiveTaskID, status.PR)
+		if !IsObservationTaskPR(application.taskPR) {
+			s.reconcileComparisonTargetFromSync(ctx, effectiveTaskID, status.PR)
+		}
 	}
 	if err := s.syncInboxWatchConsumers(ctx, watch, effectiveTaskID, &preparedStatus); err != nil {
 		return true, application.changed, err
@@ -154,7 +156,11 @@ func (s *Service) ensureTaskPRForWatchResultTx(
 ) (*TaskPR, bool, error) {
 	row, err := getTaskPRByRepoAndNumberTx(ctx, tx, taskID, watch.RepositoryID, pr.Number)
 	if err != nil || row != nil {
-		return row, false, err
+		if err != nil || row == nil {
+			return row, false, err
+		}
+		adopted, changed, adoptErr := adoptTaskPRObservationForWatchTx(ctx, tx, row)
+		return adopted, changed, adoptErr
 	}
 	row, err = taskPRFromWatch(watch, taskID, pr)
 	if err != nil {
@@ -241,7 +247,9 @@ func (s *Service) applyPRWatchDiscoveryResult(
 	}
 	if application.applied && accepted {
 		s.publishPRWatchResultEvents(ctx, application.events)
-		s.reconcileComparisonTarget(ctx, effectiveTaskID, pr)
+		if !application.preserveComparison {
+			s.reconcileComparisonTarget(ctx, effectiveTaskID, pr)
+		}
 	}
 	if application.promoted {
 		watch.Owner, watch.Repo, watch.PRNumber = application.owner, application.repo, pr.Number
@@ -250,11 +258,12 @@ func (s *Service) applyPRWatchDiscoveryResult(
 }
 
 type prWatchDiscoveryResultApplication struct {
-	applied  bool
-	promoted bool
-	owner    string
-	repo     string
-	events   []*bus.Event
+	applied            bool
+	promoted           bool
+	preserveComparison bool
+	owner              string
+	repo               string
+	events             []*bus.Event
 }
 
 func (s *Service) applyEmptyPRWatchDiscoveryResult(
@@ -309,6 +318,9 @@ func (s *Service) applyPRWatchDiscoveryResultTx(
 	}
 	if created {
 		application.events = append(application.events, newTaskPRUpdatedEvent(row))
+	}
+	if IsObservationTaskPR(row) {
+		application.preserveComparison = true
 	}
 	application.applied = true
 	return nil
