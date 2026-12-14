@@ -5,7 +5,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/kandev/kandev/internal/common/turnchanges"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/turnchanges"
 )
 
 // DeleteTurnCheckpoint removes only a Kandev-owned endpoint ref and verifies

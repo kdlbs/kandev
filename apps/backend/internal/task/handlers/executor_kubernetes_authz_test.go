@@ -10,11 +10,11 @@ import (
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/service"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/service"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 func TestHTTPKubernetesExecutorMutationsReturnForbiddenWithoutInternalLog(t *testing.T) {

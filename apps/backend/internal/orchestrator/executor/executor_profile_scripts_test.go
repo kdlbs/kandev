@@ -7,11 +7,11 @@ import (
 	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
-	"github.com/kandev/kandev/internal/task/models"
-	tasksqlite "github.com/kandev/kandev/internal/task/repository/sqlite"
-	"github.com/kandev/kandev/internal/task/service"
-	"github.com/kandev/kandev/internal/testutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	tasksqlite "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
 )
 
 var projectionScriptTemplate = testutil.NewSQLiteTemplate(func(database *sqlx.DB) error {

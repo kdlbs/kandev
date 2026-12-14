@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/config"
 )
 
 func TestLauncherBootstrapUsesYAMLValues(t *testing.T) {

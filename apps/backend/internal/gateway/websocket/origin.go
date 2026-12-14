@@ -3,7 +3,7 @@ package websocket
 import (
 	"net/http"
 
-	"github.com/kandev/kandev/internal/common/httpmw"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/httpmw"
 )
 
 // checkWebSocketOrigin validates the Origin header on WebSocket upgrade

@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/kandev/kandev/internal/common/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/config"
 )
 
 type serviceArgs struct {

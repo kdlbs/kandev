@@ -8,9 +8,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/previewfeedback"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/previewfeedback"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
 )
 
 func seedReplaceFixture(t *testing.T) (*Repository, *models.TaskPreviewFeedback) {

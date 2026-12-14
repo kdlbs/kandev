@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // TestPREventsRoundTripThroughYAML pins that on_pr_merged and on_pr_closed

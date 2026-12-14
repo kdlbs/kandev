@@ -8,9 +8,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kandev/kandev/internal/agent/mcpconfig"
-	"github.com/kandev/kandev/internal/agent/settings/dto"
-	"github.com/kandev/kandev/internal/agent/settings/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/mcpconfig"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/settings/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
 )
 
 // newMcpFixture seeds one agent with one profile and returns the repo plus a

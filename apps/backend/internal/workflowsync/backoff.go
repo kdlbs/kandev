@@ -3,7 +3,7 @@ package workflowsync
 import (
 	"time"
 
-	"github.com/kandev/kandev/internal/reposync"
+	"github.com/kdlbs/kandev/apps/backend/internal/reposync"
 )
 
 type failureDirective = reposync.FailureDirective

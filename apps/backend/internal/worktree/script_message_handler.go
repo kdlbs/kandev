@@ -13,9 +13,9 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/common/shellexec"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/shellexec"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // ScriptExecutionRequest contains parameters for executing a setup or cleanup script.

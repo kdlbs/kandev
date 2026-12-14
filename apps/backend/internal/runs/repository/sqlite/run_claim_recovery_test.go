@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	runsmodels "github.com/kandev/kandev/internal/runs/models"
-	runssqlite "github.com/kandev/kandev/internal/runs/repository/sqlite"
+	runsmodels "github.com/kdlbs/kandev/apps/backend/internal/runs/models"
+	runssqlite "github.com/kdlbs/kandev/apps/backend/internal/runs/repository/sqlite"
 )
 
 func TestRunClaimRecoveryListsOnlyStrictlyStaleClaims(t *testing.T) {

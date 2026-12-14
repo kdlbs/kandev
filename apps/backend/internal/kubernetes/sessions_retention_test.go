@@ -15,10 +15,10 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	kubernetesfake "k8s.io/client-go/kubernetes/fake"
 
-	agentkubernetes "github.com/kandev/kandev/internal/agent/kubernetes"
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/task/models"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	agentkubernetes "github.com/kdlbs/kandev/apps/backend/internal/agent/kubernetes"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 func TestKubernetesSessionRetentionProjectionTable(t *testing.T) {

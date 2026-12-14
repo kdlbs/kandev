@@ -1,6 +1,6 @@
 package lifecycle
 
-import agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+import agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
 
 const (
 	deliveryFailedHealthState      = "delivery_failed"

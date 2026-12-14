@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/kandev/kandev/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
 )
 
 // historyRunRow is the source row for one automation history observation. It

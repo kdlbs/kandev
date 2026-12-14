@@ -7,7 +7,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/workflow/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 // ImportWarningCheckFailed is the warning code used when the exclusion setup

@@ -35,10 +35,10 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	analyticsmodels "github.com/kandev/kandev/internal/analytics/models"
-	"github.com/kandev/kandev/internal/plugins/manifest"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
+	analyticsmodels "github.com/kdlbs/kandev/apps/backend/internal/analytics/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/manifest"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 	"github.com/kdlbs/kandev/pluginsdk"
 )
 

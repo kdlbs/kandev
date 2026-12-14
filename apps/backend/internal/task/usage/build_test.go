@@ -7,8 +7,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	commoncosts "github.com/kandev/kandev/internal/common/costs"
-	"github.com/kandev/kandev/internal/task/models"
+	commoncosts "github.com/kdlbs/kandev/apps/backend/internal/common/costs"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 var fixedOccurredAt = time.Date(2026, 8, 23, 12, 0, 0, 0, time.UTC)

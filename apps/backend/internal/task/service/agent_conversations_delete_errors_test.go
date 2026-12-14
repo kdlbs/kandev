@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"testing"
 
-	taskrepo "github.com/kandev/kandev/internal/task/repository"
-	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
+	taskrepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository"
+	sqliterepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
 )
 
 // Both delete paths absorb ErrTaskNotFound so a benign cleanup race cannot

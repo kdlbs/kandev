@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 const historicalTerminalAttemptReason = "source_terminal_settled"

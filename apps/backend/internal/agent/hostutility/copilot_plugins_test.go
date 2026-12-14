@@ -13,13 +13,13 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/agent/copilotplugins"
-	"github.com/kandev/kandev/internal/agent/managedruntime"
-	"github.com/kandev/kandev/internal/agent/registry"
-	agentctlclient "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	agentctlutil "github.com/kandev/kandev/internal/agentctl/server/utility"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/copilotplugins"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/managedruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/registry"
+	agentctlclient "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	agentctlutil "github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/utility"
 )
 
 type copilotUtilitySelection struct {

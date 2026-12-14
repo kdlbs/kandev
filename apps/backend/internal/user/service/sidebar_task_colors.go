@@ -1,6 +1,6 @@
 package service
 
-import "github.com/kandev/kandev/internal/user/models"
+import "github.com/kdlbs/kandev/apps/backend/internal/user/models"
 
 // applySidebarTaskColors applies a narrow manual-color patch to a copied map.
 // Missing-only imports preserve both active colors and clear tombstones.

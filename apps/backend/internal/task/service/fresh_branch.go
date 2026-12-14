@@ -8,7 +8,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/kandev/kandev/internal/common/subproc"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/subproc"
 )
 
 // gitRefRe accepts the conservative subset of git ref names we expose to user

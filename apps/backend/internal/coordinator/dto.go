@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/kandev/kandev/internal/coordinator/mcpcontract"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator/mcpcontract"
 )
 
 // Error codes for the response bodies Build decision 16 defines. error_code

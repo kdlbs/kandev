@@ -9,13 +9,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/constants"
-	"github.com/kandev/kandev/internal/office/shared"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
-	"github.com/kandev/kandev/internal/task/service"
-	workflowctrl "github.com/kandev/kandev/internal/workflow/controller"
-	workflowmodels "github.com/kandev/kandev/internal/workflow/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/constants"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/shared"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/service"
+	workflowctrl "github.com/kdlbs/kandev/apps/backend/internal/workflow/controller"
+	workflowmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 // handoffSourceTaskIDKey, handoffTaskIDKey and handoffHandedOffAtKey are the

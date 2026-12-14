@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/kandev/kandev/internal/secrets"
+	"github.com/kdlbs/kandev/apps/backend/internal/secrets"
 )
 
 func (c secretReferenceChecker) mcpReferences(ctx context.Context, secretID string) ([]secrets.Reference, error) {

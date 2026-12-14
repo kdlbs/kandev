@@ -8,14 +8,14 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
-	"github.com/kandev/kandev/internal/agent/agents"
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	"github.com/kandev/kandev/internal/agentctl/journal"
-	"github.com/kandev/kandev/internal/events"
-	"github.com/kandev/kandev/internal/events/bus"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/pkg/agent"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/journal"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/pkg/agent"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 	"github.com/stretchr/testify/require"
 )
 

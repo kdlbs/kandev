@@ -9,11 +9,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/agent/discovery"
-	"github.com/kandev/kandev/internal/agent/settings/dto"
-	"github.com/kandev/kandev/internal/agent/settings/models"
-	"github.com/kandev/kandev/internal/system/sessioncapacity"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/discovery"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/settings/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/sessioncapacity"
 )
 
 func (c *Controller) GetAgent(ctx context.Context, id string) (*dto.AgentDTO, error) {

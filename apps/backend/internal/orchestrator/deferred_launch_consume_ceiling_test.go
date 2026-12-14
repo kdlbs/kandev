@@ -8,10 +8,10 @@ import (
 	"github.com/jmoiron/sqlx"
 	"go.uber.org/zap"
 
-	commonlogger "github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/task/models"
-	tasksqlite "github.com/kandev/kandev/internal/task/repository/sqlite"
+	commonlogger "github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	tasksqlite "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
 )
 
 func newServiceWithRealRepo(t *testing.T) (*Service, *tasksqlite.Repository) {

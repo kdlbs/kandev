@@ -11,10 +11,10 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/jmoiron/sqlx"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/office/dashboard"
-	"github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/office/shared"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/dashboard"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/shared"
 )
 
 // stubAgentList satisfies shared.AgentReader and returns a fixed list of

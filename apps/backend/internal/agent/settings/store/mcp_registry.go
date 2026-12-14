@@ -11,8 +11,8 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
-	"github.com/kandev/kandev/internal/agent/mcpconfig/registry"
-	"github.com/kandev/kandev/internal/db/dialect"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/mcpconfig/registry"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
 )
 
 var _ registry.CacheStore = (*sqliteRepository)(nil)

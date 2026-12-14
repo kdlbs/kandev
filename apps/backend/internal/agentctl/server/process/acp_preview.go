@@ -8,8 +8,8 @@ import (
 	"slices"
 
 	wire "github.com/coder/acp-go-sdk/experimental/v2"
-	"github.com/kandev/kandev/internal/agentctl/server/adapter"
-	"github.com/kandev/kandev/pkg/agent"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/adapter"
+	"github.com/kdlbs/kandev/apps/backend/pkg/agent"
 	"go.uber.org/zap"
 )
 

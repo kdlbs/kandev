@@ -7,7 +7,7 @@ import (
 
 	"go.uber.org/zap"
 
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // ComparisonTargetObserver is implemented by the task service. GitLab only

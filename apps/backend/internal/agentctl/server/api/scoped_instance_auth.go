@@ -1,6 +1,6 @@
 package api
 
-import "github.com/kandev/kandev/internal/agentctl/types/instanceauth"
+import "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/instanceauth"
 
 // scopedInstanceCredentialSource shares the control credential's rotation and
 // invalidation generation while accepting only the instance-bound derivation.

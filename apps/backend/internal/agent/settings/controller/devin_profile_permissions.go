@@ -1,8 +1,8 @@
 package controller
 
 import (
-	"github.com/kandev/kandev/internal/agent/settings/dto"
-	"github.com/kandev/kandev/internal/agent/settings/profileconfig"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/settings/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/settings/profileconfig"
 )
 
 // ErrInvalidDevinPermissionIntent reports a Devin mode/sandbox pair the provider

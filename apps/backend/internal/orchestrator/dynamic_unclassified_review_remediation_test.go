@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
-	"github.com/kandev/kandev/internal/agent/runtime/dynamic"
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
-	"github.com/kandev/kandev/internal/orchestrator/watcher"
-	"github.com/kandev/kandev/internal/task/models"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/dynamic"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/watcher"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func TestDynamicOutputClearsUnclassifiedStreakOncePerPrompt(t *testing.T) {

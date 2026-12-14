@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/common/config"
-	"github.com/kandev/kandev/internal/profiles"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/profiles"
 )
 
 type featureFieldBinding struct {

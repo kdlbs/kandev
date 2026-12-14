@@ -12,9 +12,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/agentctl/llmproxy"
-	"github.com/kandev/kandev/internal/agentctl/server/config"
-	llmproxytypes "github.com/kandev/kandev/internal/agentctl/types/llmproxy"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/llmproxy"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/config"
+	llmproxytypes "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/llmproxy"
 )
 
 func newLLMProxyAdapterManager(t *testing.T, agentType string, routes ...string) *Manager {

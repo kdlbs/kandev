@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	promptcfg "github.com/kandev/kandev/config/prompts"
+	promptcfg "github.com/kdlbs/kandev/apps/backend/config/prompts"
 )
 
 // defaultMRAutoFixPromptName is the embedded default prompt template name

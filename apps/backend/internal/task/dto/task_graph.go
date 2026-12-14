@@ -1,6 +1,6 @@
 package dto
 
-import v1 "github.com/kandev/kandev/pkg/api/v1"
+import v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 
 // TaskGraphDTO is the GET /api/v1/tasks/:id/graph response.
 type TaskGraphDTO struct {

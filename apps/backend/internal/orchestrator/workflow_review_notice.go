@@ -5,12 +5,12 @@ import (
 	"errors"
 
 	"github.com/google/uuid"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/review"
-	"github.com/kandev/kandev/internal/workflow/engine"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/review"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/engine"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 type lifecycleReviewNoticeWriter interface {

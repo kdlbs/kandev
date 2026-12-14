@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/workflow/engine"
-	"github.com/kandev/kandev/internal/workflow/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/engine"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 // fakeRepo is a minimal in-memory WorkflowRepo. The adapters delegate

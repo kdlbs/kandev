@@ -3,7 +3,7 @@ package service
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/user/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/user/models"
 )
 
 func TestApplyKeyboardShortcutsPreservesUnboundAndSpaceKeys(t *testing.T) {

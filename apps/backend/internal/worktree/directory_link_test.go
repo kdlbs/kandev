@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	storageworkspaces "github.com/kandev/kandev/internal/system/storage/workspaces"
+	storageworkspaces "github.com/kdlbs/kandev/apps/backend/internal/system/storage/workspaces"
 )
 
 // canonicalTempDir resolves symlinks in t.TempDir() so tests hand production

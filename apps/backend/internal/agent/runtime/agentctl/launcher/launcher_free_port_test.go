@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/common/netprobe"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/netprobe"
 )
 
 // TestFreePortProbeAddrsFollowChildListenHost pins the concrete addresses used

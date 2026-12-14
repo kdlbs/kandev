@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
 )
 
 // agentSettingsWithOverrides marshals ov under the "routing" settings key,

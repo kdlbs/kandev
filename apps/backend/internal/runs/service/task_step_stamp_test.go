@@ -6,8 +6,8 @@ import (
 	"errors"
 	"testing"
 
-	runsmodels "github.com/kandev/kandev/internal/runs/models"
-	runsservice "github.com/kandev/kandev/internal/runs/service"
+	runsmodels "github.com/kdlbs/kandev/apps/backend/internal/runs/models"
+	runsservice "github.com/kdlbs/kandev/apps/backend/internal/runs/service"
 )
 
 // A task-scoped run queued without a workflow step records the task's step at

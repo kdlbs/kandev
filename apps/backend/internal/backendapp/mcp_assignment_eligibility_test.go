@@ -7,12 +7,12 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	settingsstore "github.com/kandev/kandev/internal/agent/settings/store"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	settingsstore "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/store"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/agent/mcpconfig"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/mcpconfig"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func TestMCPAssignmentOwnerRejectsArchivedTask(t *testing.T) {

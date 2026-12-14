@@ -10,9 +10,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sync/errgroup"
 
-	dynamicruntime "github.com/kandev/kandev/internal/agent/runtime/dynamic"
-	"github.com/kandev/kandev/internal/db/dialect"
-	"github.com/kandev/kandev/internal/testutil"
+	dynamicruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/dynamic"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
 )
 
 func TestNativeRouteOwnerCutoverRollsBackOnSQLite(t *testing.T) {

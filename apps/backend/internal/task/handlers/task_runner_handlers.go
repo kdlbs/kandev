@@ -1,8 +1,8 @@
 package handlers
 
 import (
-	"github.com/kandev/kandev/internal/task/dto"
-	"github.com/kandev/kandev/internal/task/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/service"
 )
 
 // runnerMutabilityProjection adapts the service's derived RunnerMutabilityView

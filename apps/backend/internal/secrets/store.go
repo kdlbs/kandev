@@ -6,7 +6,7 @@ import (
 	"fmt"
 
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
 )
 
 // ErrNotFound is the sentinel returned (wrapped) by store implementations when

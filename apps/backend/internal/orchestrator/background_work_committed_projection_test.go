@@ -8,10 +8,10 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
-	"github.com/kandev/kandev/internal/events"
-	eventbus "github.com/kandev/kandev/internal/events/bus"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
+	eventbus "github.com/kdlbs/kandev/apps/backend/internal/events/bus"
 )
 
 // committingBackgroundWorkObserver records observations and reports the durable

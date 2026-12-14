@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/usage"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/usage"
 )
 
 func writeBillingLogin(t *testing.T, home, relativePath string, value any) string {

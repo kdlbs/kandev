@@ -6,9 +6,9 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/office/shared"
-	runsservice "github.com/kandev/kandev/internal/runs/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/shared"
+	runsservice "github.com/kdlbs/kandev/apps/backend/internal/runs/service"
 )
 
 // maxRecoveryPerTick caps the number of unstarted tasks recovered in one tick.

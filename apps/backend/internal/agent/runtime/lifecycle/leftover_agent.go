@@ -8,7 +8,7 @@ import (
 
 	"go.uber.org/zap"
 
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
 )
 
 // errLeftoverAgentStopFailed reports that an agent process left behind by an

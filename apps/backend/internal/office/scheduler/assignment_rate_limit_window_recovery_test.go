@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	runsservice "github.com/kandev/kandev/internal/runs/service"
+	runsservice "github.com/kdlbs/kandev/apps/backend/internal/runs/service"
 )
 
 // TestQueueRun_AssignmentRateLimit_AdmitsAgainAfterFullWindowElapses covers

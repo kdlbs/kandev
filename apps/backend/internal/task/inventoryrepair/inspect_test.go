@@ -10,9 +10,9 @@ import (
 	"testing"
 
 	"github.com/jmoiron/sqlx"
-	dbutil "github.com/kandev/kandev/internal/db"
-	storageworkspaces "github.com/kandev/kandev/internal/system/storage/workspaces"
-	tasksqlite "github.com/kandev/kandev/internal/task/repository/sqlite"
+	dbutil "github.com/kdlbs/kandev/apps/backend/internal/db"
+	storageworkspaces "github.com/kdlbs/kandev/apps/backend/internal/system/storage/workspaces"
+	tasksqlite "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
 )
 
 type fixture struct {

@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	"github.com/kandev/kandev/internal/secrets"
+	runtimeenv "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/environment"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/secrets"
 )
 
 // @covers AC-WORKSPACES-REPOSITORY-SECRETS-001.10

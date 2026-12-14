@@ -6,8 +6,8 @@ import (
 
 	"go.uber.org/zap"
 
-	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
-	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/messagequeue"
 )
 
 // requeueUndispatchedDelivery returns a comment-bearing receipt whose dispatch

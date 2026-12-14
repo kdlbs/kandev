@@ -3,7 +3,7 @@ package webpush
 import (
 	webpushlib "github.com/SherClockHolmes/webpush-go"
 
-	"github.com/kandev/kandev/internal/notifications/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/notifications/models"
 )
 
 func generateVAPIDKeys() (models.VAPIDKeys, error) {

@@ -12,10 +12,10 @@ import (
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
 
-	commonlogger "github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/task/models"
-	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	commonlogger "github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	sqliterepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 // blockingLifecycleRepo blocks GetTask until release is closed, letting a

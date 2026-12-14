@@ -5,7 +5,7 @@ package e2e
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/agentctl/server/adapter"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/adapter"
 )
 
 // AssertTurnCompleted checks the core structural invariants:

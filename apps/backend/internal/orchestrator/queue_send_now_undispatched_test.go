@@ -6,12 +6,12 @@ import (
 	"testing"
 
 	"github.com/jmoiron/sqlx"
-	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
-	internaldb "github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/orchestrator/executor"
-	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/plancomments"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	internaldb "github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/executor"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/messagequeue"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/plancomments"
 	"github.com/stretchr/testify/require"
 )
 

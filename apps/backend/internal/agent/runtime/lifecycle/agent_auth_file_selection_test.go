@@ -8,8 +8,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/executors/authmode"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/executors/authmode"
 )
 
 // TestManagedAuthFileMethodsHonorsExplicitSelection covers the Docker seeding

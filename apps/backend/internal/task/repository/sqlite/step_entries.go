@@ -28,8 +28,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/db/dialect"
-	"github.com/kandev/kandev/internal/workflow/stepentry"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/stepentry"
 )
 
 // StepEntryMarkerState is a marker's terminal (or in-progress) state. It is

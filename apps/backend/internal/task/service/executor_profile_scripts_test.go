@@ -13,14 +13,14 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/events"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/repository"
-	tasksqlite "github.com/kandev/kandev/internal/task/repository/sqlite"
-	"github.com/kandev/kandev/internal/testutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository"
+	tasksqlite "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
 )
 
 var profileScriptTemplate = testutil.NewSQLiteTemplate(func(database *sqlx.DB) error {

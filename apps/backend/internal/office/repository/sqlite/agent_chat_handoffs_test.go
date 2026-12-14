@@ -3,9 +3,9 @@ package sqlite_test
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/office/repository/sqlite"
-	"github.com/kandev/kandev/internal/testutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
 

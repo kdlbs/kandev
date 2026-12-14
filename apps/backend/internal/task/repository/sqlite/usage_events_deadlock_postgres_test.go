@@ -54,7 +54,7 @@ import (
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
-	"github.com/kandev/kandev/internal/testutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
 )
 
 func TestPostgresCreateTaskUsageEvent_RealDeadlockIsClassifiedTransientAndRetried(t *testing.T) {

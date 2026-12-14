@@ -10,9 +10,9 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	dbutil "github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/db/dialect"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	dbutil "github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
 )
 
 // Boundary values fixed by spec "Evaluation triggers and cadence §

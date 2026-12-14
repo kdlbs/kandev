@@ -8,10 +8,10 @@ import (
 
 	"go.uber.org/zap"
 
-	promptcfg "github.com/kandev/kandev/config/prompts"
-	"github.com/kandev/kandev/internal/events"
-	"github.com/kandev/kandev/internal/events/bus"
-	"github.com/kandev/kandev/internal/linear"
+	promptcfg "github.com/kdlbs/kandev/apps/backend/config/prompts"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	"github.com/kdlbs/kandev/apps/backend/internal/linear"
 )
 
 // LinearService is the subset of linear.Service the orchestrator needs to

@@ -6,7 +6,7 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
-	"github.com/kandev/kandev/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
 )
 
 // newTestStore opens a real separate writer pool (single connection, like

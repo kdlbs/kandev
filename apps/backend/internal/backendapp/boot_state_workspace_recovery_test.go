@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
-	taskdto "github.com/kandev/kandev/internal/task/dto"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/recoveryoperation"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	taskdto "github.com/kdlbs/kandev/apps/backend/internal/task/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/recoveryoperation"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 	"github.com/stretchr/testify/require"
 )
 

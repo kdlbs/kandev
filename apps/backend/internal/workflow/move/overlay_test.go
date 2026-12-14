@@ -3,7 +3,7 @@ package move
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/workflow/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 func TestShouldAutoStartAgentMatchesMoveEntryGates(t *testing.T) {

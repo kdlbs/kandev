@@ -3,11 +3,11 @@ package kubernetes
 import (
 	"context"
 	"errors"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	agentkubernetes "github.com/kandev/kandev/internal/agent/kubernetes"
-	"github.com/kandev/kandev/internal/task/models"
+	agentkubernetes "github.com/kdlbs/kandev/apps/backend/internal/agent/kubernetes"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func isTaskPodInventory(metadata map[string]interface{}) bool {

@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/kandev/kandev/internal/orchestrator"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator"
 )
 
 // ConversationReader is the read surface admission uses on the coordinator's

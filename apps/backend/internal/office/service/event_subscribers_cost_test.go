@@ -9,11 +9,11 @@ import (
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/events"
-	"github.com/kandev/kandev/internal/events/bus"
-	"github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/office/shared"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/shared"
 )
 
 // fakePricingLookup is a minimal shared.PricingLookup test double. hit

@@ -9,17 +9,17 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/events"
-	"github.com/kandev/kandev/internal/events/bus"
-	mcphandlers "github.com/kandev/kandev/internal/mcp/handlers"
-	"github.com/kandev/kandev/internal/orchestrator"
-	"github.com/kandev/kandev/internal/orchestrator/executor"
-	"github.com/kandev/kandev/internal/task/models"
-	taskservice "github.com/kandev/kandev/internal/task/service"
-	"github.com/kandev/kandev/pkg/acp/protocol"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	mcphandlers "github.com/kdlbs/kandev/apps/backend/internal/mcp/handlers"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/executor"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
+	"github.com/kdlbs/kandev/apps/backend/pkg/acp/protocol"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 const mcpStopResponseDeadline = time.Second

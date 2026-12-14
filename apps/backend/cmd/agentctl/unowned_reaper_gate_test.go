@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/agentctl/server/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/config"
 )
 
 // fakeUnownedReaper is a test double for unownedReaper, letting the gate

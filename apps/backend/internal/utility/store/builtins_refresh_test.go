@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	utilcfg "github.com/kandev/kandev/config/utilityagents"
-	"github.com/kandev/kandev/internal/testutil"
+	utilcfg "github.com/kdlbs/kandev/apps/backend/config/utilityagents"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
 )
 
 const enhancePromptAgentID = "builtin-enhance-prompt"

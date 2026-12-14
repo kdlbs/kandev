@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	agentctlclient "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	"github.com/kandev/kandev/internal/agentctl/acpcompat"
+	agentctlclient "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/acpcompat"
 )
 
 func TestAntigravityCLIStartRejectsRetainedPersonalAuthHelper(t *testing.T) {

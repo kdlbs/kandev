@@ -10,7 +10,7 @@ import (
 	sprites "github.com/superfly/sprites-go"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/agent/remoteauth"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/remoteauth"
 )
 
 // uploadCredentials reads the remote_credentials metadata and uploads the selected

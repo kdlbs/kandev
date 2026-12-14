@@ -8,9 +8,9 @@ import (
 	"testing"
 	"testing/synctest"
 
-	"github.com/kandev/kandev/internal/events/bus"
-	"github.com/kandev/kandev/internal/plugins/manifest"
-	"github.com/kandev/kandev/internal/plugins/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/manifest"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/store"
 	"github.com/stretchr/testify/require"
 )
 

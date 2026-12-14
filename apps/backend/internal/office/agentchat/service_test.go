@@ -11,13 +11,13 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 	"github.com/stretchr/testify/require"
 
-	settingsstore "github.com/kandev/kandev/internal/agent/settings/store"
-	"github.com/kandev/kandev/internal/office/models"
-	officesqlite "github.com/kandev/kandev/internal/office/repository/sqlite"
-	"github.com/kandev/kandev/internal/office/scheduler"
-	"github.com/kandev/kandev/internal/runs/commentkeys"
-	runsservice "github.com/kandev/kandev/internal/runs/service"
-	tasksqlite "github.com/kandev/kandev/internal/task/repository/sqlite"
+	settingsstore "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	officesqlite "github.com/kdlbs/kandev/apps/backend/internal/office/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/scheduler"
+	"github.com/kdlbs/kandev/apps/backend/internal/runs/commentkeys"
+	runsservice "github.com/kdlbs/kandev/apps/backend/internal/runs/service"
+	tasksqlite "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
 )
 
 type recordingChatScheduler struct {

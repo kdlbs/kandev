@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/analytics/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/analytics/models"
 )
 
 func TestListSessionCodeStats_CommittedSumsOnly(t *testing.T) {

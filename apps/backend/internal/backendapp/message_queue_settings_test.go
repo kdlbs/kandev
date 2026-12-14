@@ -7,10 +7,10 @@ import (
 	"github.com/jmoiron/sqlx"
 	_ "github.com/mattn/go-sqlite3"
 
-	commonconfig "github.com/kandev/kandev/internal/common/config"
-	"github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/system/queuesettings"
-	systemsettings "github.com/kandev/kandev/internal/system/settings"
+	commonconfig "github.com/kdlbs/kandev/apps/backend/internal/common/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/queuesettings"
+	systemsettings "github.com/kdlbs/kandev/apps/backend/internal/system/settings"
 )
 
 func TestResolveQueueMaxPerSessionPrecedence(t *testing.T) {

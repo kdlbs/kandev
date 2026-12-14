@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/kandev/kandev/internal/common/unidiff"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/unidiff"
 )
 
 const (

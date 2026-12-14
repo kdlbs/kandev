@@ -3,7 +3,7 @@ package mcp
 import (
 	"slices"
 
-	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
+	mcpprofile "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 )
 
 // registerContextTools selects the catalog for the execution surface and its admitted package

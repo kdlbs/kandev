@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	analyticserrors "github.com/kandev/kandev/internal/analytics"
-	"github.com/kandev/kandev/internal/analytics/models"
+	analyticserrors "github.com/kdlbs/kandev/apps/backend/internal/analytics"
+	"github.com/kdlbs/kandev/apps/backend/internal/analytics/models"
 )
 
 // ErrAnalyticsBusy marks a bounded analytics operation that could not finish

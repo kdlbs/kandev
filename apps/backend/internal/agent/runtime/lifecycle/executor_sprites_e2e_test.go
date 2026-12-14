@@ -20,11 +20,11 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/agent/registry"
-	"github.com/kandev/kandev/internal/agent/remoteauth"
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/secrets"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/registry"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/remoteauth"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/secrets"
 )
 
 // SPRITES_API_TOKEN="" go test -tags sprites_e2e -run TestSpritesE2E_CredentialsAndAuth -v -timeout 600s ./internal/agent/lifecycle/

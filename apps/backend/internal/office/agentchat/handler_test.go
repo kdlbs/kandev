@@ -11,10 +11,10 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/office/repository/sqlite"
-	"github.com/kandev/kandev/internal/office/scheduler"
-	"github.com/kandev/kandev/internal/office/shared"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/scheduler"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/shared"
 )
 
 func TestChatSendErrors(t *testing.T) {

@@ -6,10 +6,10 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	runtimeapi "github.com/kandev/kandev/internal/agent/runtime"
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
-	orchestratorexecutor "github.com/kandev/kandev/internal/orchestrator/executor"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	runtimeapi "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
+	orchestratorexecutor "github.com/kdlbs/kandev/apps/backend/internal/orchestrator/executor"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 type fixedLifecycleProfileResolver struct {

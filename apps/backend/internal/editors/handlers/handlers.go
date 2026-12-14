@@ -8,11 +8,11 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/authz"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/editors/controller"
-	"github.com/kandev/kandev/internal/editors/dto"
-	"github.com/kandev/kandev/internal/editors/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/authz"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/editors/controller"
+	"github.com/kdlbs/kandev/apps/backend/internal/editors/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/editors/service"
 )
 
 // serviceErrorStatus maps known service errors to HTTP status codes so

@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/review"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/workflow/engine"
+	"github.com/kdlbs/kandev/apps/backend/internal/review"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/engine"
 )
 
 type fakeReviewRunner struct {

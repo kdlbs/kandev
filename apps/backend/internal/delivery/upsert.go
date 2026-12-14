@@ -9,7 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/kandev/kandev/internal/db/dialect"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
 )
 
 // The rank-guarded classification columns. Repeated verbatim in both the

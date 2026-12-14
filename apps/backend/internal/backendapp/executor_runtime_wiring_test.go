@@ -5,11 +5,11 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/events/bus"
-	"github.com/kandev/kandev/internal/orchestrator/executor"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/executor"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // TestRuntimeAdmissionWiring proves the production adapter satisfies the

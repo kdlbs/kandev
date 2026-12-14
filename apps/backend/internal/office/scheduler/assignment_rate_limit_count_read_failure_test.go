@@ -9,8 +9,8 @@ import (
 	"github.com/jmoiron/sqlx"
 	_ "github.com/mattn/go-sqlite3"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	officesqlite "github.com/kandev/kandev/internal/office/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	officesqlite "github.com/kdlbs/kandev/apps/backend/internal/office/repository/sqlite"
 )
 
 // newSplitConnTestRepo builds an office repository backed by two distinct

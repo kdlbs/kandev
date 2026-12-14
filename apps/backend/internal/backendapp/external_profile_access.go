@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/authz"
-	externalprofiles "github.com/kandev/kandev/internal/externalagent/profiles"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
-	taskservice "github.com/kandev/kandev/internal/task/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/authz"
+	externalprofiles "github.com/kdlbs/kandev/apps/backend/internal/externalagent/profiles"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 )
 
 type externalProfileOrganizationAccess struct{}

@@ -4,8 +4,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/kandev/kandev/internal/common/gitbase"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/gitbase"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 const (

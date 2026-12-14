@@ -10,8 +10,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	kubeexecutor "github.com/kdlbs/kandev/apps/backend/internal/agent/kubernetes"
 )
 
 func TestKubernetesCreateInstanceRollsBackAdmissionMutatedPodByCreatedUID(t *testing.T) {

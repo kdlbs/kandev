@@ -6,10 +6,10 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/agent/managedruntime"
-	"github.com/kandev/kandev/internal/agent/registry"
-	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/managedruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/registry"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 )
 
 func managedRuntimeDefaultGenerations(agentRegistry *registry.Registry) []managedruntime.DefaultGeneration {

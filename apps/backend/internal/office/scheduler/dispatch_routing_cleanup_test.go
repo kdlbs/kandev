@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
-	officemodels "github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/office/routing"
-	"github.com/kandev/kandev/internal/office/scheduler"
-	"github.com/kandev/kandev/internal/office/service"
-	runsmodels "github.com/kandev/kandev/internal/runs/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/routingerr"
+	officemodels "github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/routing"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/scheduler"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/service"
+	runsmodels "github.com/kdlbs/kandev/apps/backend/internal/runs/models"
 )
 
 type cleanupFailureRunSessionLauncher struct {

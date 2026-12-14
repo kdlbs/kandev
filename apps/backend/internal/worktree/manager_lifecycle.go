@@ -13,16 +13,16 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/kandev/kandev/internal/common/gitbase"
-	"github.com/kandev/kandev/internal/common/gitref"
-	"github.com/kandev/kandev/internal/system/storage"
-	storageworkspaces "github.com/kandev/kandev/internal/system/storage/workspaces"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/gitbase"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/gitref"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/storage"
+	storageworkspaces "github.com/kdlbs/kandev/apps/backend/internal/system/storage/workspaces"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/gitbootstrap"
-	"github.com/kandev/kandev/internal/gitcheckout"
-	"github.com/kandev/kandev/internal/repoclone"
-	"github.com/kandev/kandev/internal/worktree/copyfiles"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitbootstrap"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitcheckout"
+	"github.com/kdlbs/kandev/apps/backend/internal/repoclone"
+	"github.com/kdlbs/kandev/apps/backend/internal/worktree/copyfiles"
 )
 
 // ResolveRemoteDefaultBranch returns the default branch advertised by the

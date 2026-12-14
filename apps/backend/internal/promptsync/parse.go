@@ -8,8 +8,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	promptservice "github.com/kandev/kandev/internal/prompts/service"
-	"github.com/kandev/kandev/internal/reposync"
+	promptservice "github.com/kdlbs/kandev/apps/backend/internal/prompts/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/reposync"
 )
 
 const promptFileExtension = ".md"

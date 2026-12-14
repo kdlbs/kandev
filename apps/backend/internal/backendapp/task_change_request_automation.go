@@ -7,13 +7,13 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/events"
-	"github.com/kandev/kandev/internal/events/bus"
-	"github.com/kandev/kandev/internal/github"
-	"github.com/kandev/kandev/internal/gitlab"
-	mcphandlers "github.com/kandev/kandev/internal/mcp/handlers"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	"github.com/kdlbs/kandev/apps/backend/internal/github"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitlab"
+	mcphandlers "github.com/kdlbs/kandev/apps/backend/internal/mcp/handlers"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 	"go.uber.org/zap"
 )
 

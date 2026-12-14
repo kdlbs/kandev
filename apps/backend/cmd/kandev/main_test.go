@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/backendapp"
-	"github.com/kandev/kandev/internal/launcher"
+	"github.com/kdlbs/kandev/apps/backend/internal/backendapp"
+	"github.com/kdlbs/kandev/apps/backend/internal/launcher"
 )
 
 func TestDispatchesHiddenBackendMode(t *testing.T) {

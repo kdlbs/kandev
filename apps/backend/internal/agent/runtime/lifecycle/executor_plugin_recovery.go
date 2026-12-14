@@ -8,11 +8,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/executor"
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	agentruntime "github.com/kandev/kandev/internal/agentruntime"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/recoveryclaim"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/executor"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agentruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/recoveryclaim"
 	"github.com/kdlbs/kandev/pluginsdk"
 	"go.uber.org/zap"
 )

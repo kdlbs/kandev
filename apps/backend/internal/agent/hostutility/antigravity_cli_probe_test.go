@@ -10,9 +10,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/agentctl/acpcompat"
-	agentctlutil "github.com/kandev/kandev/internal/agentctl/server/utility"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/acpcompat"
+	agentctlutil "github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/utility"
 )
 
 // TestAntigravityLocalProbePrefersCLIWithStandaloneInstalled covers

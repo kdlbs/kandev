@@ -3,8 +3,8 @@
 package catalog
 
 import (
-	"github.com/kandev/kandev/internal/agent/settings/dto"
-	"github.com/kandev/kandev/internal/settingscatalog"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/settings/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/settingscatalog"
 )
 
 func ProfileDescriptor() settingscatalog.DomainDescriptor {

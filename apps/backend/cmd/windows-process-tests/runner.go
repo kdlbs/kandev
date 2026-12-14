@@ -12,7 +12,7 @@ import (
 )
 
 const packagePattern = "./internal/agentctl/server/process/..."
-const packageRoot = "github.com/kandev/kandev/internal/agentctl/server/process"
+const packageRoot = "github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/process"
 
 const (
 	actionOutput = "output"

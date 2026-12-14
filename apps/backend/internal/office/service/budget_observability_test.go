@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/office/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/service"
 )
 
 func activityDetails(t *testing.T, svc *service.Service, wsID, action string) (string, bool) {

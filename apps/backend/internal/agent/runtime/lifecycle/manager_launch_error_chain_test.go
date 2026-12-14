@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/worktree"
+	"github.com/kdlbs/kandev/apps/backend/internal/worktree"
 )
 
 // errorChainPreparer is an EnvironmentPreparer that returns a failed

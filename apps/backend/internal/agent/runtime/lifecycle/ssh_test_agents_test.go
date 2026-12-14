@@ -1,7 +1,7 @@
 package lifecycle
 
 import (
-	"github.com/kandev/kandev/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
 )
 
 // fakeIdentityAgent is an agents.Agent whose identity, command, runtime config

@@ -4,9 +4,9 @@ import (
 	"context"
 	"runtime"
 
-	"github.com/kandev/kandev/internal/user/dto"
-	"github.com/kandev/kandev/internal/user/models"
-	"github.com/kandev/kandev/internal/user/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/user/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/user/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/user/service"
 )
 
 // Controller exposes the user settings HTTP handlers backed by the user

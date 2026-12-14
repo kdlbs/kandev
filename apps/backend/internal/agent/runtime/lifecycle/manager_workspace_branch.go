@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	agentctlclient "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	agentctlclient "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
 )
 
 // BranchSnapshotError reports that Git renamed the branch, but the primary

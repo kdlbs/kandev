@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/modelcatalog"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/modelcatalog"
 )
 
 // AgentEvent type constants define the types of events streamed from the agent.

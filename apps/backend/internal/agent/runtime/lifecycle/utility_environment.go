@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
+	runtimeenv "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/environment"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
 )
 
 // ResolveUtilityProfileEnvironment resolves the already authorized profile snapshot.

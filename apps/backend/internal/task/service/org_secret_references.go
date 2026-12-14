@@ -3,11 +3,11 @@ package service
 import (
 	"context"
 	"fmt"
-	"github.com/kandev/kandev/internal/agent/remoteauth"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/remoteauth"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 
-	"github.com/kandev/kandev/internal/authz"
-	"github.com/kandev/kandev/internal/secrets"
+	"github.com/kdlbs/kandev/apps/backend/internal/authz"
+	"github.com/kdlbs/kandev/apps/backend/internal/secrets"
 )
 
 // OrgSecretAuthority validates configuration independently of task delivery.

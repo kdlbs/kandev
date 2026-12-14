@@ -20,16 +20,16 @@ import (
 
 	"golang.org/x/sync/singleflight"
 
-	"github.com/kandev/kandev/internal/agent/executor"
-	"github.com/kandev/kandev/internal/agent/runtime/activity"
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	"github.com/kandev/kandev/internal/agentruntime"
-	"github.com/kandev/kandev/internal/common/constants"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/secrets"
-	"github.com/kandev/kandev/internal/task/models"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/executor"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/activity"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/constants"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/secrets"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 func TestErrSessionWorkspaceNotReady_ErrorsIs(t *testing.T) {

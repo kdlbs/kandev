@@ -4,10 +4,10 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
-	"github.com/kandev/kandev/internal/agentruntime"
-	"github.com/kandev/kandev/internal/task/models"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 func TestKubernetesResumePreservesProfileForExistingWorkspaceStart(t *testing.T) {

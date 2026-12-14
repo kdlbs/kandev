@@ -4,9 +4,9 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	p "github.com/kandev/kandev/internal/mcp/profile"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 // ResolveBuiltinActions uses the same native registration path as agentctl.

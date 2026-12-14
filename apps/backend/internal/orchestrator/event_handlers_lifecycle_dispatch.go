@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/messagequeue"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // queueAndDrainLifecyclePrompt queues a lifecycle prompt through the shared

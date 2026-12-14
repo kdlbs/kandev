@@ -8,7 +8,7 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
-	"github.com/kandev/kandev/internal/delivery"
+	"github.com/kdlbs/kandev/apps/backend/internal/delivery"
 )
 
 // ledgerRow is a raw read of every column, used to assert exact stored

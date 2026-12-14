@@ -7,8 +7,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	brokerllm "github.com/kandev/kandev/internal/agent/llmproxy"
-	"github.com/kandev/kandev/internal/secrets"
+	brokerllm "github.com/kdlbs/kandev/apps/backend/internal/agent/llmproxy"
+	"github.com/kdlbs/kandev/apps/backend/internal/secrets"
 )
 
 func TestMapLLMProxyCredentialError(t *testing.T) {

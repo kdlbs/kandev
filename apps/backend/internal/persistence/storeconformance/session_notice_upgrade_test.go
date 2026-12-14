@@ -6,8 +6,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/task/models"
-	testconformance "github.com/kandev/kandev/internal/testutil/storeconformance"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	testconformance "github.com/kdlbs/kandev/apps/backend/internal/testutil/storeconformance"
 )
 
 func TestPreviousStableUpgrade_BackfillsManagedPluginsSessionNotice(t *testing.T) {

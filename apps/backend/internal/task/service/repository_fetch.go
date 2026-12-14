@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/subproc"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/subproc"
 	"go.uber.org/zap"
 	"golang.org/x/sync/singleflight"
 )

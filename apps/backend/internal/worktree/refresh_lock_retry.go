@@ -10,7 +10,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/common/subproc"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/subproc"
 )
 
 const (

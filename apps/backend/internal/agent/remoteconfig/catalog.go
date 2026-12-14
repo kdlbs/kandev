@@ -8,7 +8,7 @@ import (
 	"runtime"
 	"sort"
 
-	"github.com/kandev/kandev/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
 )
 
 // File is safe metadata for one declared configuration file. It contains no

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/managedruntime"
-	"github.com/kandev/kandev/internal/agentctl/server/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/managedruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/config"
 )
 
 func TestNpmCacheRootFromOutputUsesAbsolutePath(t *testing.T) {

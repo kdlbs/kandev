@@ -19,7 +19,7 @@ import (
 
 	"github.com/pkg/sftp"
 
-	"github.com/kandev/kandev/internal/agent/executor"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/executor"
 )
 
 // windowsDriveSFTPFS serves /C:/... SFTP paths from a local directory with the

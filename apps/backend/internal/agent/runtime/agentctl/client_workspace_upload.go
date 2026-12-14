@@ -11,8 +11,8 @@ import (
 	"strconv"
 	"strings"
 
-	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
-	"github.com/kandev/kandev/internal/task/models"
+	agentctltypes "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // The upload DTOs and the conflict sentinel live in internal/agentctl/types so

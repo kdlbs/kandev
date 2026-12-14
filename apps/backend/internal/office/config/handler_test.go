@@ -11,7 +11,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 )
 
 var errGuardUnavailable = errors.New("guard: source unavailable")

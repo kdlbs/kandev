@@ -10,9 +10,9 @@ import (
 
 	"golang.org/x/sync/singleflight"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	reachabilitypkg "github.com/kandev/kandev/internal/executors/reachability"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	reachabilitypkg "github.com/kdlbs/kandev/apps/backend/internal/executors/reachability"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func testHandlerLogger() *logger.Logger {

@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/kandev/kandev/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
 )
 
 func TestWriteAndReadAgent(t *testing.T) {

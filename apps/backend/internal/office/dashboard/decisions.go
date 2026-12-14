@@ -10,15 +10,15 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/events"
-	"github.com/kandev/kandev/internal/events/bus"
-	"github.com/kandev/kandev/internal/office/completionpolicy"
-	officeenginedispatcher "github.com/kandev/kandev/internal/office/engine_dispatcher"
-	"github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/office/repository/sqlite"
-	"github.com/kandev/kandev/internal/office/shared"
-	workflowengine "github.com/kandev/kandev/internal/workflow/engine"
-	workflowmodels "github.com/kandev/kandev/internal/workflow/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/completionpolicy"
+	officeenginedispatcher "github.com/kdlbs/kandev/apps/backend/internal/office/engine_dispatcher"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/shared"
+	workflowengine "github.com/kdlbs/kandev/apps/backend/internal/workflow/engine"
+	workflowmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 // Activity action labels for decision lifecycle. Pulled out as constants

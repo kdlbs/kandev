@@ -6,7 +6,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/github"
+	"github.com/kdlbs/kandev/apps/backend/internal/github"
 )
 
 // GitHub PR states reported by a single-PR read.

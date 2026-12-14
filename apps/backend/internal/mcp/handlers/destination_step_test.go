@@ -7,8 +7,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	workflowctrl "github.com/kandev/kandev/internal/workflow/controller"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
+	workflowctrl "github.com/kdlbs/kandev/apps/backend/internal/workflow/controller"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 // The MCP create resolves launch metadata from a pendingTask that does not exist

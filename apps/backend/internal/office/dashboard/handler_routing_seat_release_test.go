@@ -11,9 +11,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/office/dashboard"
-	"github.com/kandev/kandev/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/dashboard"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
 )
 
 func TestRouting_PutSeatExclusionReleasesOnlyTheStepsTurnedOff(t *testing.T) {

@@ -8,16 +8,16 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 
-	agentdto "github.com/kandev/kandev/internal/agent/settings/dto"
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/authz"
-	"github.com/kandev/kandev/internal/common/securityutil"
-	"github.com/kandev/kandev/internal/externalagent/apiv1"
-	externalprofiles "github.com/kandev/kandev/internal/externalagent/profiles"
-	externalsessions "github.com/kandev/kandev/internal/externalagent/sessions"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
-	taskrepo "github.com/kandev/kandev/internal/task/repository/sqlite"
-	"github.com/kandev/kandev/internal/task/service"
+	agentdto "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/authz"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/securityutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/externalagent/apiv1"
+	externalprofiles "github.com/kdlbs/kandev/apps/backend/internal/externalagent/profiles"
+	externalsessions "github.com/kdlbs/kandev/apps/backend/internal/externalagent/sessions"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
+	taskrepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/service"
 )
 
 // externalAgentAgentLister lists the configured agent catalog without exposing

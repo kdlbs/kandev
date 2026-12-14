@@ -11,7 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
-	internaldb "github.com/kandev/kandev/internal/db"
+	internaldb "github.com/kdlbs/kandev/apps/backend/internal/db"
 )
 
 const sendNowClaimRecoverySchema = `

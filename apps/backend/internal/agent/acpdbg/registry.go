@@ -6,10 +6,10 @@ import (
 	"os"
 	"sort"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/agent/registry"
-	"github.com/kandev/kandev/internal/agentctl/acpcompat"
-	"github.com/kandev/kandev/pkg/agent"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/registry"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/acpcompat"
+	"github.com/kdlbs/kandev/apps/backend/pkg/agent"
 )
 
 // AgentSpec is the minimal info acpdbg needs to spawn a registered agent.

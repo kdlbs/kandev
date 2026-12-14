@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/orchestrator/watcher"
-	"github.com/kandev/kandev/internal/workflow/engine"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/watcher"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/engine"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 // agentErrorCapturePayload swaps svc's agentErrorDeps for a copy whose

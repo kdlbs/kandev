@@ -3,9 +3,9 @@ package orchestrator
 import (
 	"context"
 
-	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
-	"github.com/kandev/kandev/internal/orchestrator/watcher"
-	"github.com/kandev/kandev/internal/task/models"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/watcher"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // fixedResourceForCleanCompletion captures the execution's resource only while its

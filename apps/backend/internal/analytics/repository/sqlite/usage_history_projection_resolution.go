@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/analytics/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/analytics/models"
 )
 
 // Only the current winners and cursors are retained. Candidate rows are read

@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	eventtypes "github.com/kandev/kandev/internal/events"
-	"github.com/kandev/kandev/internal/user/models"
-	"github.com/kandev/kandev/internal/user/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	eventtypes "github.com/kdlbs/kandev/apps/backend/internal/events"
+	"github.com/kdlbs/kandev/apps/backend/internal/user/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/user/store"
 	"go.uber.org/zap"
 )
 

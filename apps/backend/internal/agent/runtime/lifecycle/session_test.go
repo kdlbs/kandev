@@ -18,14 +18,14 @@ import (
 
 	"github.com/coder/acp-go-sdk"
 	"github.com/gorilla/websocket"
-	"github.com/kandev/kandev/internal/agent/agents"
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
-	"github.com/kandev/kandev/internal/common/logger"
-	p "github.com/kandev/kandev/internal/mcp/profile"
-	"github.com/kandev/kandev/pkg/agent"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
+	"github.com/kdlbs/kandev/apps/backend/pkg/agent"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 func newSessionTestLogger() *logger.Logger {

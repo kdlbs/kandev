@@ -3,7 +3,7 @@ package acp
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
 )
 
 // The Monitor view is a cross-package contract: this file (the producer) writes

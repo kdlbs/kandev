@@ -6,11 +6,11 @@ import (
 	"testing"
 
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/plugins/manifest"
-	"github.com/kandev/kandev/internal/plugins/state"
-	pluginstore "github.com/kandev/kandev/internal/plugins/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/manifest"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/state"
+	pluginstore "github.com/kdlbs/kandev/apps/backend/internal/plugins/store"
 )
 
 func TestIdentityLinkRoutesScopeTheCallerAndRequireAdminForAllLinks(t *testing.T) {

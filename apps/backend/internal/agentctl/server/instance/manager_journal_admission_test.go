@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/agentctl/journal"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/journal"
 )
 
 // @covers AC-PLATFORM-DURABLE-AGENT-DELIVERY-001.2

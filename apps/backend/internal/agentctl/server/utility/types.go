@@ -4,13 +4,13 @@
 package utility
 
 import (
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/agentctl/acpcompat"
-	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
-	"github.com/kandev/kandev/internal/common/acpprovider"
-	"github.com/kandev/kandev/internal/common/launchwrapper"
-	"github.com/kandev/kandev/internal/common/modelcatalog"
-	"github.com/kandev/kandev/pkg/agent"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/acpcompat"
+	agentctltypes "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/acpprovider"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/launchwrapper"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/modelcatalog"
+	"github.com/kdlbs/kandev/apps/backend/pkg/agent"
 )
 
 // PromptRequest is the request for executing an inference prompt.

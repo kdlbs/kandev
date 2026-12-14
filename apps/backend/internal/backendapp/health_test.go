@@ -9,10 +9,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	authhttpmw "github.com/kandev/kandev/internal/auth/httpmw"
-	"github.com/kandev/kandev/internal/persistence/requiredstores"
-	"github.com/kandev/kandev/internal/startup"
-	"github.com/kandev/kandev/internal/system/info"
+	authhttpmw "github.com/kdlbs/kandev/apps/backend/internal/auth/httpmw"
+	"github.com/kdlbs/kandev/apps/backend/internal/persistence/requiredstores"
+	"github.com/kdlbs/kandev/apps/backend/internal/startup"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/info"
 )
 
 // setReadyForTest flips the package-level readiness flag consulted by

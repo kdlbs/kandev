@@ -3,7 +3,7 @@ package runtimeflags
 import (
 	"runtime"
 
-	"github.com/kandev/kandev/internal/common/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/config"
 )
 
 // ReasonPlatformUnsupported is the stable, machine-readable reason code for a

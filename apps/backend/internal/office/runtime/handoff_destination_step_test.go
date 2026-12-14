@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	workflowmodels "github.com/kandev/kandev/internal/workflow/models"
+	workflowmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 // TestSelectHandoffDestinationStep is AC-CROSS-WORKSPACE-TASK-HANDOFF-

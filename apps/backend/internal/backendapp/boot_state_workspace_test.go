@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/task/models"
-	taskservice "github.com/kandev/kandev/internal/task/service"
-	userservice "github.com/kandev/kandev/internal/user/service"
-	"github.com/kandev/kandev/internal/webapp"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
+	userservice "github.com/kdlbs/kandev/apps/backend/internal/user/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/webapp"
 )
 
 // authenticatedSPARoutes are the route classifications that render the app

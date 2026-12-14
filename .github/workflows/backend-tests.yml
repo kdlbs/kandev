@@ -446,11 +446,11 @@ jobs:
           shard_packages=()
           for package in "${all_packages[@]}"; do
             # The required repository matrix owns this package's complete inventory.
-            if [[ "${package}" == github.com/kandev/kandev/internal/task/repository/sqlite ]]; then continue; fi
+            if [[ "${package}" == github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite ]]; then continue; fi
             # Keep measured heavy integration packages on the otherwise light
             # third shard. All other packages retain stable hash allocation.
             case "${package}" in
-              github.com/kandev/kandev/internal/backendapp|github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp|github.com/kandev/kandev/internal/coordinator)
+              github.com/kdlbs/kandev/apps/backend/internal/backendapp|github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/adapter/transport/acp|github.com/kdlbs/kandev/apps/backend/internal/coordinator)
                 package_shard=2 ;;
               *)
                 checksum="$(cksum <<<"${package}")"

@@ -6,10 +6,10 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
-	"github.com/kandev/kandev/internal/authz"
-	"github.com/kandev/kandev/internal/task/archivecascade"
-	"github.com/kandev/kandev/internal/task/models"
-	managed "github.com/kandev/kandev/internal/task/repository/managedconversation"
+	"github.com/kdlbs/kandev/apps/backend/internal/authz"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/archivecascade"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	managed "github.com/kdlbs/kandev/apps/backend/internal/task/repository/managedconversation"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )

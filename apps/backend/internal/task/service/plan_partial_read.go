@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"unicode/utf8"
 
-	"github.com/kandev/kandev/internal/task/contract"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/contract"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 const PlanErrorReadOffsetOutOfRange = "plan_read_offset_out_of_range"

@@ -5,10 +5,10 @@ import (
 	"database/sql"
 	"errors"
 
-	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
-	"github.com/kandev/kandev/internal/agentctl/journal"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/repository"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/journal"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository"
 )
 
 func (s *Service) hasPrunedDeliveryResumeCandidate(ctx context.Context, session *models.TaskSession) bool {

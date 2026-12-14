@@ -9,11 +9,11 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/agentctl/server/process"
-	"github.com/kandev/kandev/internal/events"
-	eventbus "github.com/kandev/kandev/internal/events/bus"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/process"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
+	eventbus "github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 func newPassthroughResetReadyTest(t *testing.T, command string) (*Manager, *process.InteractiveRunner, *AgentExecution) {

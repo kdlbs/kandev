@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	d "github.com/kandev/kandev/internal/agent/runtime/dynamic"
-	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
+	d "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/dynamic"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/routingerr"
 )
 
 // pausingStatusClaimer pauses one same-generation status write after the

@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/kandev/kandev/internal/user/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/user/models"
 )
 
 // ErrUserSettingsRevisionConflict reports a conditional settings write that

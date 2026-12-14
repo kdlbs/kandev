@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"io"
 
-	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
+	mcpprofile "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 )
 
 type BuiltinPackageChoices map[mcpprofile.PackageID]string

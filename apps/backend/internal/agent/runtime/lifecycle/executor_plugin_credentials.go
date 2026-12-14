@@ -15,10 +15,10 @@ import (
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/agent/remoteauth"
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/remoteauth"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	agentctltypes "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
 )
 
 const (

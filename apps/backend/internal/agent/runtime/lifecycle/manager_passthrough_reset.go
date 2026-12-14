@@ -6,10 +6,10 @@ import (
 	"maps"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/agent/copilotplugins"
-	"github.com/kandev/kandev/internal/agentctl/server/process"
-	"github.com/kandev/kandev/internal/events"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/copilotplugins"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/process"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
 	"go.uber.org/zap"
 )
 

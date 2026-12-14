@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/jmoiron/sqlx"
-	analyticssqlite "github.com/kandev/kandev/internal/analytics/repository/sqlite"
+	analyticssqlite "github.com/kdlbs/kandev/apps/backend/internal/analytics/repository/sqlite"
 	"github.com/kdlbs/kandev/pluginsdk"
 	"github.com/stretchr/testify/require"
 )

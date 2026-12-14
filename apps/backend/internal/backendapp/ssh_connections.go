@@ -1,10 +1,10 @@
 package backendapp
 
 import (
-	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
-	"github.com/kandev/kandev/internal/common/config"
-	sshhandlers "github.com/kandev/kandev/internal/ssh"
-	"github.com/kandev/kandev/internal/sshconnections"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/config"
+	sshhandlers "github.com/kdlbs/kandev/apps/backend/internal/ssh"
+	"github.com/kdlbs/kandev/apps/backend/internal/sshconnections"
 )
 
 func newSSHConnections(cfg *config.Config, repos *Repositories) *sshconnections.Service {

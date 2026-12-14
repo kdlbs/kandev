@@ -8,11 +8,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/github"
-	"github.com/kandev/kandev/internal/gitlab"
-	mcphandlers "github.com/kandev/kandev/internal/mcp/handlers"
-	"github.com/kandev/kandev/internal/task/models"
-	taskservice "github.com/kandev/kandev/internal/task/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/github"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitlab"
+	mcphandlers "github.com/kdlbs/kandev/apps/backend/internal/mcp/handlers"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 )
 
 type taskChangeRequestTaskLookup interface {

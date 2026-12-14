@@ -9,9 +9,9 @@ import (
 
 	"go.uber.org/zap"
 
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	"github.com/kandev/kandev/internal/events"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 const dispatchCancelLockPollInterval = 5 * time.Millisecond

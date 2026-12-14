@@ -8,7 +8,7 @@ import (
 	"sync"
 
 	"github.com/google/uuid"
-	"github.com/kandev/kandev/internal/plugins/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/store"
 )
 
 // Registry is an in-memory, mutex-guarded index of installed plugins, keyed

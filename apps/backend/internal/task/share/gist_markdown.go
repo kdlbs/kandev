@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/i18n"
+	"github.com/kdlbs/kandev/apps/backend/internal/i18n"
 )
 
 // BuildGistREADME renders the README that appears at the top of the gist

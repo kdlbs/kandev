@@ -3,8 +3,8 @@ package runtime
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
-	"github.com/kandev/kandev/internal/agentctl/journal"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/journal"
 )
 
 // DurableDeliveryMode and DurableDeliveryDecision expose the transport

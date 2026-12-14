@@ -7,13 +7,13 @@ import (
 
 	"go.uber.org/zap"
 
-	commonconfig "github.com/kandev/kandev/internal/common/config"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/events"
-	"github.com/kandev/kandev/internal/events/bus"
-	notificationservice "github.com/kandev/kandev/internal/notifications/service"
-	notificationstore "github.com/kandev/kandev/internal/notifications/store"
-	"github.com/kandev/kandev/internal/notifications/webpush"
+	commonconfig "github.com/kdlbs/kandev/apps/backend/internal/common/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	notificationservice "github.com/kdlbs/kandev/apps/backend/internal/notifications/service"
+	notificationstore "github.com/kdlbs/kandev/apps/backend/internal/notifications/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/notifications/webpush"
 )
 
 // sessionStateFailed is the wire value of a failed task session.

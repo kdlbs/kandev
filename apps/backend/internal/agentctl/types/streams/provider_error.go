@@ -6,7 +6,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/routingerr"
 )
 
 // MaxProviderMessageBytes bounds a sanitized provider diagnostic message.

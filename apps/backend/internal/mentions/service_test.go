@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	apiv1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	apiv1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
 )

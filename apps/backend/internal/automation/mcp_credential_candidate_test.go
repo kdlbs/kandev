@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/mcpconfig"
-	p "github.com/kandev/kandev/internal/mcp/profile"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/mcpconfig"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 	"github.com/stretchr/testify/require"
 )
 

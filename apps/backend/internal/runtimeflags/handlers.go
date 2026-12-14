@@ -7,7 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kandev/kandev/internal/authz"
+	"github.com/kdlbs/kandev/apps/backend/internal/authz"
 )
 
 type Handler struct {

@@ -15,12 +15,12 @@ import (
 	"unicode"
 
 	"github.com/gin-gonic/gin"
-	"github.com/kandev/kandev/internal/common/gitbase"
-	"github.com/kandev/kandev/internal/common/gitlocator"
-	"github.com/kandev/kandev/internal/common/securityutil"
-	"github.com/kandev/kandev/internal/common/subproc"
-	"github.com/kandev/kandev/internal/gitcheckout"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/gitbase"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/gitlocator"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/securityutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/subproc"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitcheckout"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 	"go.uber.org/zap"
 )
 

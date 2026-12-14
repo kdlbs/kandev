@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/kandev/kandev/internal/user/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/user/models"
 )
 
 func sidebarDraftSaveOwnerMatches(state *models.SidebarWorkspaceState, save *models.SidebarDraftSave) bool {

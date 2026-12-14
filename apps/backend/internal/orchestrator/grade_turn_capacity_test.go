@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/system/sessioncapacity"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/sessioncapacity"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func TestAllPolicyMessageTurnsEnforceGradeLimits(t *testing.T) {

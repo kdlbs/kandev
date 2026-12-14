@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/testutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
 )
 
 // GetTaskUsageTotals'/GetSessionUsageTotals' MIN/MAX(occurred_at) columns are

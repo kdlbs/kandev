@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agentctl/types/deliverylimits"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/deliverylimits"
 )
 
 func openDeliveryLimitJournal(t *testing.T, config Config) *Journal {

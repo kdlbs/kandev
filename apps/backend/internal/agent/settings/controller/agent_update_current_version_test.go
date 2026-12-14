@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/agent/hostutility"
-	"github.com/kandev/kandev/internal/agent/settings/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/hostutility"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/settings/dto"
 )
 
 func TestAgentUpdateJobKeepsHostCurrentVersionWhenSelectionReadFails(t *testing.T) {

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/authcircuit"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/authcircuit"
 )
 
 // TestPollerCircuits_RecordFailureThenOpen confirms a classified failure

@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
-	"github.com/kandev/kandev/internal/workflow/quorummetrics"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/quorummetrics"
 	"go.uber.org/zap"
 )
 

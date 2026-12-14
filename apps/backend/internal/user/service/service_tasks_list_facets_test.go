@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/user/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/user/models"
 )
 
 // @covers REQ-PLUGINS-TASKLIST-FACETS-003

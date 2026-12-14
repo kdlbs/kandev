@@ -12,8 +12,8 @@ import (
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/plugins/manifest"
-	"github.com/kandev/kandev/internal/plugins/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/manifest"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/store"
 )
 
 // tarballSuffix identifies a dropped plugin package file directly under the

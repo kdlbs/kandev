@@ -5,15 +5,15 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/canvas"
-	"github.com/kandev/kandev/internal/orchestrator"
-	"github.com/kandev/kandev/internal/plugins/instances"
-	"github.com/kandev/kandev/internal/plugins/manifest"
-	"github.com/kandev/kandev/internal/plugins/webapp"
-	"github.com/kandev/kandev/internal/task/models"
-	taskservice "github.com/kandev/kandev/internal/task/service"
-	"github.com/kandev/kandev/internal/worktree/copyfiles"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/canvas"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/instances"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/manifest"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/webapp"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/worktree/copyfiles"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 func TestCanvasEditTargetDoesNotAuthorizeAnotherCanvas(t *testing.T) {

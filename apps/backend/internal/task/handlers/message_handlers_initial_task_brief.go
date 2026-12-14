@@ -4,11 +4,11 @@ import (
 	"context"
 	"strings"
 
-	"github.com/kandev/kandev/internal/orchestrator"
-	"github.com/kandev/kandev/internal/task/dto"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/plancomments"
-	"github.com/kandev/kandev/internal/task/repository/admission"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/plancomments"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/admission"
 )
 
 // composeInitialTaskBrief keeps the prepared session's original brief in the

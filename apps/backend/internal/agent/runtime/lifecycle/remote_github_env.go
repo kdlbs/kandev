@@ -3,7 +3,7 @@ package lifecycle
 import (
 	"strconv"
 
-	"github.com/kandev/kandev/internal/githubauth"
+	"github.com/kdlbs/kandev/apps/backend/internal/githubauth"
 )
 
 // managedGitCredentialBrokerEnvKeys retain the existing agentctl environment

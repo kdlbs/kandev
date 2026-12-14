@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
 )
 
 // CandidateGroup summarizes one retention category's policy-eligible rows.

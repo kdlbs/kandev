@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	agentctlutil "github.com/kandev/kandev/internal/agentctl/server/utility"
-	"github.com/kandev/kandev/internal/common/modelcatalog"
+	agentctlutil "github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/utility"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/modelcatalog"
 )
 
 func groupedProbeConfigOption() agentctlutil.ProbeConfigOption {

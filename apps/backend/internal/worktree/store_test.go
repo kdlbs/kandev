@@ -11,10 +11,10 @@ import (
 	"github.com/jmoiron/sqlx"
 	_ "github.com/mattn/go-sqlite3"
 
-	dbutil "github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/recoveryclaim"
-	tasksqlite "github.com/kandev/kandev/internal/task/repository/sqlite"
+	dbutil "github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/recoveryclaim"
+	tasksqlite "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
 )
 
 // newTestStore opens a SQLite DB with the task repository schema (which owns

@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/crypto/ssh"
 
-	"github.com/kandev/kandev/internal/agent/docker"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/docker"
 )
 
 // TestRemoteDockerLeavesNoHostFootprint is the end-to-end proof of

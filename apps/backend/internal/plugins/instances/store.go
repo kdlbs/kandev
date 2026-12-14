@@ -20,8 +20,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 
-	"github.com/kandev/kandev/internal/db"
-	userstore "github.com/kandev/kandev/internal/user/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	userstore "github.com/kdlbs/kandev/apps/backend/internal/user/store"
 )
 
 const (

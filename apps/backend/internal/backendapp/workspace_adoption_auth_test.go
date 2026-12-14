@@ -8,11 +8,11 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/kandev/kandev/internal/auth/httpmw"
-	"github.com/kandev/kandev/internal/common/logger"
-	taskhandlers "github.com/kandev/kandev/internal/task/handlers"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/httpmw"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	taskhandlers "github.com/kdlbs/kandev/apps/backend/internal/task/handlers"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 	"github.com/stretchr/testify/require"
 )
 

@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	githubsvc "github.com/kandev/kandev/internal/github"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/statussummary"
+	githubsvc "github.com/kdlbs/kandev/apps/backend/internal/github"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/statussummary"
 	"github.com/kdlbs/kandev/pluginsdk"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"

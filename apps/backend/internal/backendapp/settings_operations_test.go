@@ -6,11 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/github"
-	"github.com/kandev/kandev/internal/runtimeflags"
-	"github.com/kandev/kandev/internal/settingscatalog"
-	storage "github.com/kandev/kandev/internal/system/storage"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/github"
+	"github.com/kdlbs/kandev/apps/backend/internal/runtimeflags"
+	"github.com/kdlbs/kandev/apps/backend/internal/settingscatalog"
+	storage "github.com/kdlbs/kandev/apps/backend/internal/system/storage"
 )
 
 func TestSettingsMutationRequiresCallerIdentity(t *testing.T) {

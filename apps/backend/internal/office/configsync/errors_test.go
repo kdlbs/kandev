@@ -8,8 +8,8 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/kandev/kandev/internal/github"
-	"github.com/kandev/kandev/internal/gitlab"
+	"github.com/kdlbs/kandev/apps/backend/internal/github"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitlab"
 )
 
 func TestClassifyFetchErr_GitHub(t *testing.T) {

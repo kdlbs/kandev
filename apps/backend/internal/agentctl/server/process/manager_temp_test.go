@@ -12,12 +12,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/managedruntime"
-	"github.com/kandev/kandev/internal/agentctl/server/adapter"
-	"github.com/kandev/kandev/internal/agentctl/server/config"
-	"github.com/kandev/kandev/internal/agentctl/server/shell"
-	"github.com/kandev/kandev/internal/agentctl/types"
-	"github.com/kandev/kandev/internal/githubauth"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/managedruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/adapter"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/shell"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/internal/githubauth"
 )
 
 func envValue(env []string, key string) string {

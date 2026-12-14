@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/usage"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/usage"
 )
 
 // TestProjectSkillDir_AllAgentTypes verifies that every registered agent type

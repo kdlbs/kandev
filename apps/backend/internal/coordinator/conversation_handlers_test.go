@@ -8,8 +8,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
-	"github.com/kandev/kandev/internal/task/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/service"
 )
 
 var errCanned = errors.New("canned test error")

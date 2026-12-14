@@ -8,14 +8,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/agent/docker"
-	"github.com/kandev/kandev/internal/agent/mcpconfig"
-	"github.com/kandev/kandev/internal/agent/registry"
-	"github.com/kandev/kandev/internal/agent/usage"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/events/bus"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/docker"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/mcpconfig"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/registry"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/usage"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 	"github.com/stretchr/testify/require"
 )
 

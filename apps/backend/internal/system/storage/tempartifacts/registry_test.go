@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/proclive"
-	"github.com/kandev/kandev/internal/system/storage"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/proclive"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/storage"
 )
 
 func TestRegistryCreatesAndClosesOwnedArtifact(t *testing.T) {

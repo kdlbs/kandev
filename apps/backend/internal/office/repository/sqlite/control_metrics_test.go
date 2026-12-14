@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/jmoiron/sqlx"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func TestReadControlMetricsScopesCountsAndAnchorsTheHistoryWindow(t *testing.T) {

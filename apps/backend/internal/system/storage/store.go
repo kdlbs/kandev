@@ -11,7 +11,7 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
-	"github.com/kandev/kandev/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
 )
 
 const terminalRunRetention = 20

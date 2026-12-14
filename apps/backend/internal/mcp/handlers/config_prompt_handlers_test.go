@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	promptdto "github.com/kandev/kandev/internal/prompts/dto"
-	promptmodels "github.com/kandev/kandev/internal/prompts/models"
-	promptservice "github.com/kandev/kandev/internal/prompts/service"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	promptdto "github.com/kdlbs/kandev/apps/backend/internal/prompts/dto"
+	promptmodels "github.com/kdlbs/kandev/apps/backend/internal/prompts/models"
+	promptservice "github.com/kdlbs/kandev/apps/backend/internal/prompts/service"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

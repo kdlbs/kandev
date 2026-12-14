@@ -9,8 +9,8 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
-	taskrepo "github.com/kandev/kandev/internal/task/repository"
-	"github.com/kandev/kandev/internal/testutil"
+	taskrepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
 )
 
 const deliveryEnvironmentTaskIndex = "idx_task_sessions_environment_task"

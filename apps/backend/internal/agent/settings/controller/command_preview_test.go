@@ -5,8 +5,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/agent/settings/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/settings/dto"
 )
 
 // @covers AC-CLI-PASSTHROUGH-LAUNCH-001.5

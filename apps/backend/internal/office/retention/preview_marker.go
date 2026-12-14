@@ -7,7 +7,7 @@ import (
 	"errors"
 	"time"
 
-	systemsettings "github.com/kandev/kandev/internal/system/settings"
+	systemsettings "github.com/kdlbs/kandev/apps/backend/internal/system/settings"
 )
 
 // previewMarkerKey is the settings-store key holding the per-swept-table

@@ -12,8 +12,8 @@ import (
 	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	internaldb "github.com/kandev/kandev/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	internaldb "github.com/kdlbs/kandev/apps/backend/internal/db"
 )
 
 func newFileSQLiteQueueRepository(t *testing.T, name string) (*sqliteRepository, *sqlx.DB, *sqlx.DB) {

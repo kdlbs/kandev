@@ -3,8 +3,8 @@ package backgroundlaunch_test
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp/backgroundlaunch"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/adapter/transport/acp/backgroundlaunch"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
 )
 
 type fakeRecognizer struct {

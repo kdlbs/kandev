@@ -4,7 +4,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/kandev/kandev/internal/office/shared"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/shared"
 )
 
 // TestDegradationBlocks pins REQ-OFFICE-BUDGET-004: an unpriced event inside

@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/subproc"
-	storageworkspaces "github.com/kandev/kandev/internal/system/storage/workspaces"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/subproc"
+	storageworkspaces "github.com/kdlbs/kandev/apps/backend/internal/system/storage/workspaces"
 )
 
 func runGit(ctx context.Context, dir string, args ...string) (string, error) {

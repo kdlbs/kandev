@@ -3,8 +3,8 @@ package service
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/office/shared"
-	"github.com/kandev/kandev/internal/office/wakeup"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/shared"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/wakeup"
 )
 
 // The persisted routine identity is server-authored wake context. Resolve the

@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-	"github.com/kandev/kandev/internal/office/repository/sqlite"
-	runsmodels "github.com/kandev/kandev/internal/runs/models"
-	runsservice "github.com/kandev/kandev/internal/runs/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/repository/sqlite"
+	runsmodels "github.com/kdlbs/kandev/apps/backend/internal/runs/models"
+	runsservice "github.com/kdlbs/kandev/apps/backend/internal/runs/service"
 )
 
 func (s *Service) replayChatHandoffs(ctx context.Context) error {

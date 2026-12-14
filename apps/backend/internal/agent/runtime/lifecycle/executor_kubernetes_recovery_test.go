@@ -17,12 +17,12 @@ import (
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	"github.com/kandev/kandev/internal/agentruntime"
-	"github.com/kandev/kandev/internal/secrets"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	kubeexecutor "github.com/kdlbs/kandev/apps/backend/internal/agent/kubernetes"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/secrets"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func TestKubernetesRecoveryAttachesSavedPodAndIdleInitializedInstance(t *testing.T) {

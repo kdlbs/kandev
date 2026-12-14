@@ -7,7 +7,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/kandev/kandev/internal/agent/managedruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/managedruntime"
 )
 
 //go:embed managed_npm_runtime_versions.json

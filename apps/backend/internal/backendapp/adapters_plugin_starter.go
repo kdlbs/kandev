@@ -5,11 +5,11 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/common/constants"
-	"github.com/kandev/kandev/internal/common/logger"
-	orchexecutor "github.com/kandev/kandev/internal/orchestrator/executor"
-	"github.com/kandev/kandev/internal/plugins"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/constants"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	orchexecutor "github.com/kdlbs/kandev/apps/backend/internal/orchestrator/executor"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 // pluginStarterService is the narrow slice of the orchestrator the start

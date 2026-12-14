@@ -5,16 +5,16 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/github"
-	"github.com/kandev/kandev/internal/gitlab"
-	promptservice "github.com/kandev/kandev/internal/prompts/service"
-	"github.com/kandev/kandev/internal/promptsync"
-	"github.com/kandev/kandev/internal/reposync"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
-	taskservice "github.com/kandev/kandev/internal/task/service"
-	workflowrepository "github.com/kandev/kandev/internal/workflow/repository"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/github"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitlab"
+	promptservice "github.com/kdlbs/kandev/apps/backend/internal/prompts/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/promptsync"
+	"github.com/kdlbs/kandev/apps/backend/internal/reposync"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
+	workflowrepository "github.com/kdlbs/kandev/apps/backend/internal/workflow/repository"
 )
 
 // initPromptSyncServiceRequired wires the install-wide prompt sync service.

@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agentctl/server/config"
-	"github.com/kandev/kandev/internal/common/launchwrapper"
-	"github.com/kandev/kandev/internal/githubauth"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/launchwrapper"
+	"github.com/kdlbs/kandev/apps/backend/internal/githubauth"
 	"github.com/stretchr/testify/require"
 )
 

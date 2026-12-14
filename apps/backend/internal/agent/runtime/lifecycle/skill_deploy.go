@@ -6,7 +6,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/common/mcpmode"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/mcpmode"
 )
 
 // MetadataKeyInstructionsDir carries the per-launch path where the

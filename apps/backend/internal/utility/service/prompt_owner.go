@@ -6,10 +6,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
-	agentsettingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	"github.com/kandev/kandev/internal/utility/models"
-	"github.com/kandev/kandev/internal/utility/template"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	agentsettingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/utility/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/utility/template"
 )
 
 // PreparePromptCall creates the native call owner before durable selection only

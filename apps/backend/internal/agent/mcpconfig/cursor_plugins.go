@@ -12,7 +12,7 @@ import (
 	"strings"
 	"sync"
 
-	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	agentctltypes "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
 )
 
 const kandevMCPServerName = "kandev"

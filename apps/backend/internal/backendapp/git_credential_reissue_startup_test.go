@@ -15,11 +15,11 @@ import (
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
 
-	"github.com/kandev/kandev/internal/common/config"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/gitcredentials"
-	"github.com/kandev/kandev/internal/secrets"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitcredentials"
+	"github.com/kdlbs/kandev/apps/backend/internal/secrets"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func TestGitCredentialBrokerDefaultReissue(t *testing.T) {

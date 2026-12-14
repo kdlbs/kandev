@@ -7,11 +7,11 @@ import (
 	"testing"
 
 	"github.com/jmoiron/sqlx"
-	dbutil "github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/repository/plancommenttx"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
-	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
+	dbutil "github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/plancommenttx"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
+	sqliterepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
 )
 
 func TestResolveAndConsumePlanComments(t *testing.T) {

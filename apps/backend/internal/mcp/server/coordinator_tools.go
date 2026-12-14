@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/kandev/kandev/internal/coordinator/mcpcontract"
-	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator/mcpcontract"
+	mcpprofile "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
 )

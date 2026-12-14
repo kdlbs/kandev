@@ -3,7 +3,7 @@ package journal
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/common/processidentity"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/processidentity"
 )
 
 func readRetainedHistoryGap(ctx context.Context, j *Journal, request RetainedRecoveryRequest, descriptor RecoveryDescriptor, submission Submission) (*RetainedRecoveryResponse, error) {

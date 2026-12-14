@@ -14,11 +14,11 @@ import (
 	"github.com/jmoiron/sqlx"
 	_ "github.com/mattn/go-sqlite3"
 
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
-	"github.com/kandev/kandev/internal/events/bus"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
-	terminalrepo "github.com/kandev/kandev/internal/terminal/repository"
-	terminalservice "github.com/kandev/kandev/internal/terminal/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
+	terminalrepo "github.com/kdlbs/kandev/apps/backend/internal/terminal/repository"
+	terminalservice "github.com/kdlbs/kandev/apps/backend/internal/terminal/service"
 )
 
 // newSharedEnvironmentTerminalService builds a real terminal service over an

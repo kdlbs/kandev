@@ -3,9 +3,9 @@ package orchestrator
 import (
 	"testing"
 
-	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
-	"github.com/kandev/kandev/internal/agentctl/journal"
-	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/journal"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/messagequeue"
 	"github.com/stretchr/testify/require"
 )
 

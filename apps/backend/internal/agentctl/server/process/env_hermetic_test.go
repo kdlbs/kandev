@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/kandev/kandev/internal/testutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
 )
 
 // ambientGitLabEnvVars lists every environment variable this package reads in

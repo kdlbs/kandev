@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	promptcfg "github.com/kandev/kandev/config/prompts"
+	promptcfg "github.com/kdlbs/kandev/apps/backend/config/prompts"
 )
 
 // errTaskPRIdentityIncomplete signals a patch that set exactly one of

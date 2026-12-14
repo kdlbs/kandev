@@ -10,11 +10,11 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/authz"
-	"github.com/kandev/kandev/internal/common/subproc"
-	"github.com/kandev/kandev/internal/repoclone"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	"github.com/kdlbs/kandev/apps/backend/internal/authz"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/subproc"
+	"github.com/kdlbs/kandev/apps/backend/internal/repoclone"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
 )
 
 // ErrRunnerSwitchMalformed reports that id or executor_profile_id was blank:

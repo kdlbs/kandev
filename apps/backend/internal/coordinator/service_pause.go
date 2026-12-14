@@ -9,8 +9,8 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/authz"
-	"github.com/kandev/kandev/internal/coordinator/pause"
+	"github.com/kdlbs/kandev/apps/backend/internal/authz"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator/pause"
 )
 
 // pauseStopTimeout bounds one Stop run started by a committed pause.

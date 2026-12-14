@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/agent/copilotplugins"
-	"github.com/kandev/kandev/internal/agent/settings/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/copilotplugins"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
 )
 
 func newCopilotPassthroughResetFixture(t *testing.T, version, executorType string) (*Manager, *AgentExecution, *recordingPassthroughRunner, *copilotPluginRunner, string, string) {

@@ -1,6 +1,6 @@
 package instance
 
-import "github.com/kandev/kandev/internal/agentctl/types/streams"
+import "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
 
 // RetainTurnOutcome assigns a fresh turn identifier and records event as the
 // named instance's new last terminal outcome (AC-EXECUTORS-SURVIVAL-004.1).

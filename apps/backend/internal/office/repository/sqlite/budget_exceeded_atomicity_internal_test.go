@@ -8,8 +8,8 @@ import (
 	"github.com/jmoiron/sqlx"
 	_ "github.com/mattn/go-sqlite3"
 
-	settingsstore "github.com/kandev/kandev/internal/agent/settings/store"
-	"github.com/kandev/kandev/internal/office/models"
+	settingsstore "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
 )
 
 // TestClaimExceeded_CompanionFailure_RollsBackWholePair proves the

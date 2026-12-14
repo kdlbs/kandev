@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/notifications/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/notifications/models"
 )
 
 // TestHTTPSenderSpeaksWebPushToALocalPushService drives the production sender

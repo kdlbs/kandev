@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	agentctlclient "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	agentctlclient "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
 )
 
 type doneSignaledContext struct {

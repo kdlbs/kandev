@@ -5,8 +5,8 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/persistence"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/persistence"
 )
 
 // loopLivenessActivationKey is the kandev_meta key published once a

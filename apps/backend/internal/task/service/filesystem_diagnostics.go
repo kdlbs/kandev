@@ -1,6 +1,6 @@
 package service
 
-import "github.com/kandev/kandev/internal/common/fsdiagnostics"
+import "github.com/kdlbs/kandev/apps/backend/internal/common/fsdiagnostics"
 
 func (s *Service) filesystemContext(operation, target, trigger string) fsdiagnostics.Context {
 	return fsdiagnostics.Context{

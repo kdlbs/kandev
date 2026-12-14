@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 	"testing"
 
-	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
+	mcpprofile "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 )
 
 func TestOpenConversationStampsBindingWithPhase2(t *testing.T) {

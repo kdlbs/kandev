@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agentctl/server/config"
-	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 )
 
 // TestDiagnosticLoggingConfigAppliesTheF71Bounds pins the fixed bound values

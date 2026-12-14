@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/kandev/kandev/internal/analytics/models"
-	"github.com/kandev/kandev/internal/common/usagehistory"
+	"github.com/kdlbs/kandev/apps/backend/internal/analytics/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/usagehistory"
 	"github.com/kdlbs/kandev/pluginsdk"
 	"github.com/stretchr/testify/require"
 )

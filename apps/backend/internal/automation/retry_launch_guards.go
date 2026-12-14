@@ -3,7 +3,7 @@ package automation
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/db/dialect"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
 )
 
 const retrySessionGuardSQLite = `

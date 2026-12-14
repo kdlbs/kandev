@@ -17,7 +17,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/wait"
 	"k8s.io/client-go/dynamic"
 
-	agentkubernetes "github.com/kandev/kandev/internal/agent/kubernetes"
+	agentkubernetes "github.com/kdlbs/kandev/apps/backend/internal/agent/kubernetes"
 )
 
 func (h *Handler) runSandboxControllerProbe(

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/subproc"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/subproc"
 )
 
 // TestRunGitOutput_ReleasesThrottleOnTimeout is the regression test for the

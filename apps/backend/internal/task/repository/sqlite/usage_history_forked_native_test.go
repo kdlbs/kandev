@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	analyticsmodels "github.com/kandev/kandev/internal/analytics/models"
-	analyticssqlite "github.com/kandev/kandev/internal/analytics/repository/sqlite"
-	"github.com/kandev/kandev/internal/task/models"
+	analyticsmodels "github.com/kdlbs/kandev/apps/backend/internal/analytics/models"
+	analyticssqlite "github.com/kdlbs/kandev/apps/backend/internal/analytics/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 	"github.com/stretchr/testify/require"
 )
 

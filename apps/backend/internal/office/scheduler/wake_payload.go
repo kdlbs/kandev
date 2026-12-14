@@ -3,7 +3,7 @@ package scheduler
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/office/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/service"
 )
 
 // BuildWakePayload constructs the JSON wake payload for a run request.

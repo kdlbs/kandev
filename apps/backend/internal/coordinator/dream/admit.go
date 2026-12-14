@@ -6,7 +6,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/coordinator"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator"
 )
 
 type plan struct {

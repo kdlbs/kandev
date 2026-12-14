@@ -10,11 +10,11 @@ import (
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 
-	workflowcfg "github.com/kandev/kandev/config/workflows"
-	"github.com/kandev/kandev/internal/common/config"
-	"github.com/kandev/kandev/internal/db/dialect"
-	"github.com/kandev/kandev/internal/task/models"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
+	workflowcfg "github.com/kdlbs/kandev/apps/backend/config/workflows"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 // Built-in workflow template IDs used by office onboarding to materialise

@@ -10,10 +10,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
-	workflowsvc "github.com/kandev/kandev/internal/workflow/service"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
+	workflowsvc "github.com/kdlbs/kandev/apps/backend/internal/workflow/service"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 type importNameMCPProvider struct{ memWorkflowProvider }

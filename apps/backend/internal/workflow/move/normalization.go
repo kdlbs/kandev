@@ -3,7 +3,7 @@ package move
 import (
 	"strings"
 
-	"github.com/kandev/kandev/internal/workflow/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 // NormalizeEntryOptions trims all string fields, folds the legacy top-level

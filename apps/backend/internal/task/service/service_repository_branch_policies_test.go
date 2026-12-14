@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
 )
 
 func seedBranchPolicyRepository(t *testing.T, repo interface {

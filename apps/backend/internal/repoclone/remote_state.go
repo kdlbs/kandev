@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/subproc"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/subproc"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // RemoteRefState describes what an authenticated remote advertised after a

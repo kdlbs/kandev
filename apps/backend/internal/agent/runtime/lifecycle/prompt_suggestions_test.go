@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/common/mcpmode"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/mcpmode"
 )
 
 // TestPromptSuggestionsForLaunch verifies suggestions are requested only for

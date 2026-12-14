@@ -10,8 +10,8 @@ import (
 
 	"github.com/google/uuid"
 
-	kandevdb "github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/office/models"
+	kandevdb "github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
 )
 
 // workspaceGroupMaxHostParams bounds a single IN-clause query's bind

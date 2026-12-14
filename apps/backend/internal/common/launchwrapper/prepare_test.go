@@ -11,7 +11,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/common/managednpm"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/managednpm"
 )
 
 // @covers AC-AGENTS-WRAPPERS-001.1 AC-AGENTS-WRAPPERS-002.3 AC-AGENTS-WRAPPERS-004.3

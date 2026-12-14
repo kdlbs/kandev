@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func TestResetConversation(t *testing.T) {

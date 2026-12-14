@@ -3,7 +3,7 @@ package dashboard
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
 )
 
 // A working agent must count toward the dashboard's running total (DR-14):

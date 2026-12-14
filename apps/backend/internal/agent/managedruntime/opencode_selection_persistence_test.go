@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/db"
-	systemsettings "github.com/kandev/kandev/internal/system/settings"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	systemsettings "github.com/kdlbs/kandev/apps/backend/internal/system/settings"
 )
 
 func TestOpenCodeSelectionPersistsAcrossStoreReopen(t *testing.T) {

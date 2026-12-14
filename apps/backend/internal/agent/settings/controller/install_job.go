@@ -6,7 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/kandev/kandev/internal/executors/policy"
+	"github.com/kdlbs/kandev/apps/backend/internal/executors/policy"
 	"io"
 	"os"
 	"os/exec"
@@ -15,9 +15,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/kandev/kandev/internal/agent/settings/dto"
-	"github.com/kandev/kandev/internal/common/shellexec"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/settings/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/shellexec"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 	"go.uber.org/zap"
 )
 

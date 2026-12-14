@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/agentctl/types"
-	commonwinproc "github.com/kandev/kandev/internal/common/winproc"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
+	commonwinproc "github.com/kdlbs/kandev/apps/backend/internal/common/winproc"
 	"github.com/stretchr/testify/require"
 
 	"golang.org/x/sys/windows"

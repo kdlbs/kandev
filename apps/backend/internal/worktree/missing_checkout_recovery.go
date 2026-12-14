@@ -13,7 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
-	storageworkspaces "github.com/kandev/kandev/internal/system/storage/workspaces"
+	storageworkspaces "github.com/kdlbs/kandev/apps/backend/internal/system/storage/workspaces"
 )
 
 const missingCheckoutRecordSuffix = ".kandev-missing-checkout-recovery.json"

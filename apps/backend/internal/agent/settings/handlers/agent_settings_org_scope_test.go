@@ -8,9 +8,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/common/httpmw"
-	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/httpmw"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 )
 
 // mutatingSettingsRoutes is every state-changing agent-settings route. Agents,

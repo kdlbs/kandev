@@ -3,7 +3,7 @@ package lifecycle
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/githubauth"
+	"github.com/kdlbs/kandev/apps/backend/internal/githubauth"
 )
 
 func TestRewriteSSHManagedGitCredentialHelpersMatchesHTTP(t *testing.T) {

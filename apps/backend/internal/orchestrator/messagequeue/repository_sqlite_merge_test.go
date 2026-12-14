@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/entityrefs"
-	apiv1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/entityrefs"
+	apiv1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 // insertTestEntry inserts a queued message through the repository under test

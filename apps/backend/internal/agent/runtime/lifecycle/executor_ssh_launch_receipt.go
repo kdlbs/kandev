@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/kandev/kandev/internal/common/sshlaunch"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/sshlaunch"
 )
 
 // expectedSSHLaunchOwner builds the owner binding a persisted runtime record

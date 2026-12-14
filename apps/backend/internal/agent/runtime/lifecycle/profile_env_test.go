@@ -5,10 +5,10 @@ import (
 	"errors"
 	"testing"
 
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/githubauth"
-	"github.com/kandev/kandev/internal/secrets"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/githubauth"
+	"github.com/kdlbs/kandev/apps/backend/internal/secrets"
 )
 
 func TestMergeEnvFillMissing(t *testing.T) {

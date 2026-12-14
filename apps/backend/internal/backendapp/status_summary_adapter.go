@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/kandev/kandev/internal/github"
-	"github.com/kandev/kandev/internal/task/statussummary"
+	"github.com/kdlbs/kandev/apps/backend/internal/github"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/statussummary"
 )
 
 // githubTaskStatusSummaryPRReader keeps task-service summary hydration

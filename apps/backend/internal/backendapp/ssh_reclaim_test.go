@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
-	taskservice "github.com/kandev/kandev/internal/task/service"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 )
 
 type fakeRuntimeSSHTaskDirReclaimer struct {

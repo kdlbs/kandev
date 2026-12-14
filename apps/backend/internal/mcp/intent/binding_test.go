@@ -2,7 +2,7 @@ package intent
 
 import (
 	"context"
-	p "github.com/kandev/kandev/internal/mcp/profile"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 	"github.com/stretchr/testify/require"
 	"testing"
 )

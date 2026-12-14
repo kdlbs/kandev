@@ -3,9 +3,9 @@ package handlers
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/service"
-	workflowcontroller "github.com/kandev/kandev/internal/workflow/controller"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/service"
+	workflowcontroller "github.com/kdlbs/kandev/apps/backend/internal/workflow/controller"
 	"github.com/stretchr/testify/require"
 )
 

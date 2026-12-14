@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	taskservice "github.com/kandev/kandev/internal/task/service"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 )
 
 func TestRuntimeHandler_CreateTaskReportsTitleLengthValidation(t *testing.T) {

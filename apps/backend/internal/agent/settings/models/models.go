@@ -3,8 +3,8 @@ package models
 import (
 	"time"
 
-	agentusage "github.com/kandev/kandev/internal/agent/usage"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	agentusage "github.com/kdlbs/kandev/apps/backend/internal/agent/usage"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // ProfileEnvVar is an environment variable entry on an agent profile.

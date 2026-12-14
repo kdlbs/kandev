@@ -3,8 +3,8 @@ package backendapp
 import (
 	"context"
 
-	commoncosts "github.com/kandev/kandev/internal/common/costs"
-	officeshared "github.com/kandev/kandev/internal/office/shared"
+	commoncosts "github.com/kdlbs/kandev/apps/backend/internal/common/costs"
+	officeshared "github.com/kdlbs/kandev/apps/backend/internal/office/shared"
 )
 
 // modelsDevLookup is the narrow slice of *modelsdev.Client (internal/office/

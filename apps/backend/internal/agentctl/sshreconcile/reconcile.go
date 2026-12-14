@@ -17,7 +17,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/kandev/kandev/internal/common/sshlaunch"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/sshlaunch"
 )
 
 // Reconcile validates the request and performs the platform-specific

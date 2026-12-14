@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/agent/copilotplugins"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/copilotplugins"
 )
 
 // profileCopilotPluginFlags resolves the profile's Copilot plugin selection

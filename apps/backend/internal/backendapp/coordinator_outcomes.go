@@ -5,10 +5,10 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/auth"
-	"github.com/kandev/kandev/internal/coordinator"
-	"github.com/kandev/kandev/internal/coordinator/outcomes/recorder"
-	userstore "github.com/kandev/kandev/internal/user/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator/outcomes/recorder"
+	userstore "github.com/kdlbs/kandev/apps/backend/internal/user/store"
 )
 
 // coordinatorActorChecker classifies the actor of an override: while

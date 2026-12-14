@@ -1,6 +1,6 @@
 package lifecycle
 
-import mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
+import mcpprofile "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 
 func restoreMcpProfileContext(metadata map[string]interface{}) *mcpprofile.Context {
 	if metadata == nil {

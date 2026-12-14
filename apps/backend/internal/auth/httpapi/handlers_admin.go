@@ -9,8 +9,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kandev/kandev/internal/auth"
-	"github.com/kandev/kandev/internal/auth/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/store"
 )
 
 // --- personal access tokens (self-service) ---

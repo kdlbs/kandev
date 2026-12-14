@@ -9,11 +9,11 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/kandev/kandev/internal/auth/httpmw"
-	"github.com/kandev/kandev/internal/common/config"
-	"github.com/kandev/kandev/internal/common/logger"
-	mcpserver "github.com/kandev/kandev/internal/mcp/server"
-	userstore "github.com/kandev/kandev/internal/user/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/httpmw"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	mcpserver "github.com/kdlbs/kandev/apps/backend/internal/mcp/server"
+	userstore "github.com/kdlbs/kandev/apps/backend/internal/user/store"
 	"github.com/stretchr/testify/require"
 )
 

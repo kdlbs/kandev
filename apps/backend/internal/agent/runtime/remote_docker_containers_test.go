@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/docker"
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/docker"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
 )
 
 // validRemoteConfig is a saved remote Docker executor's connection, complete

@@ -10,10 +10,10 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 
-	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
-	p "github.com/kandev/kandev/internal/mcp/profile"
+	kubeexecutor "github.com/kdlbs/kandev/apps/backend/internal/agent/kubernetes"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/routingerr"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 	"go.uber.org/zap"
 )
 

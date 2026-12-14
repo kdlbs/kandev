@@ -8,8 +8,8 @@ import (
 	"path"
 	"strings"
 
-	"github.com/kandev/kandev/internal/common/httpmw"
-	"github.com/kandev/kandev/internal/i18n"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/httpmw"
+	"github.com/kdlbs/kandev/apps/backend/internal/i18n"
 )
 
 const IndexHTML = "index.html"

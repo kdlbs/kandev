@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/kandev/kandev/internal/plugins/instances"
-	"github.com/kandev/kandev/internal/plugins/webapp"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/instances"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/webapp"
 	"github.com/kdlbs/kandev/pluginsdk"
 )
 

@@ -9,8 +9,8 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/kandev/kandev/internal/githubauth"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/githubauth"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // materializeSSHRemoteContribution prepares the primary SSH checkout after

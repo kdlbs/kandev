@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/kandev/kandev/internal/webapp"
+	"github.com/kdlbs/kandev/apps/backend/internal/webapp"
 )
 
 func (b bootStateBuilder) addPRInboxState(ctx context.Context, req *http.Request, state map[string]any, route webapp.RouteClassification) {

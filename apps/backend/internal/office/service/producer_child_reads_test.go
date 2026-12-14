@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/office/service"
-	"github.com/kandev/kandev/internal/workflow/engine"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/engine"
 )
 
 // childSummariesOf returns the dispatched trigger's child summaries, failing if

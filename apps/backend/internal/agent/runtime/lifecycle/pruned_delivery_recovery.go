@@ -3,9 +3,9 @@ package lifecycle
 import (
 	"context"
 
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	"github.com/kandev/kandev/internal/agentctl/journal"
-	"github.com/kandev/kandev/internal/task/models"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/journal"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func (m *Manager) recoverPrunedDelivery(ctx context.Context, lease *agentctl.RuntimeLease, control *agentctl.ControlClient, requested AgentDeliveryRecoveryIdentity, identity DeliveryReconciliationIdentity, cursor *models.AgentDeliveryCursor, request journal.RetainedRecoveryRequest) DeliveryReconciliationResult {

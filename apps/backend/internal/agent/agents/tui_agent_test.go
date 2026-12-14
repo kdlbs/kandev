@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/mcpconfig"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/mcpconfig"
 )
 
 // Custom TUI agents wrap arbitrary CLIs, commonly Ink-based TUIs such as Claude

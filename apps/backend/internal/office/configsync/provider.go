@@ -3,8 +3,8 @@ package configsync
 import (
 	"github.com/jmoiron/sqlx"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/office/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/repository/sqlite"
 )
 
 // Provide builds the config sync service. Cleanup is a no-op today but the

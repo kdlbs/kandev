@@ -10,8 +10,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kandev/kandev/internal/authz"
-	svcpkg "github.com/kandev/kandev/internal/task/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/authz"
+	svcpkg "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 )
 
 // manageDenied authorizes reads and refuses the manager scope, as a reader.

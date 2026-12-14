@@ -3,7 +3,7 @@ package process
 import (
 	"time"
 
-	"github.com/kandev/kandev/internal/common/ptyexec"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/ptyexec"
 	"go.uber.org/zap"
 )
 

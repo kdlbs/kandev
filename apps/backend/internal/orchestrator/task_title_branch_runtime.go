@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	runtimeapi "github.com/kandev/kandev/internal/agent/runtime"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/worktree"
+	runtimeapi "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/worktree"
 )
 
 // titleBranchRuntime is intentionally narrower than the full agent manager

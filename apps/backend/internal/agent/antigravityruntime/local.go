@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/hostcli"
-	"github.com/kandev/kandev/internal/agentctl/acpcompat"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/hostcli"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/acpcompat"
 )
 
 const minimumACPCLIVersion = "1.5.0"

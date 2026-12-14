@@ -11,12 +11,12 @@ package sysprompt
 
 import (
 	"fmt"
-	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
+	mcpprofile "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 	"regexp"
 	"strconv"
 	"strings"
 
-	"github.com/kandev/kandev/config/prompts"
+	"github.com/kdlbs/kandev/apps/backend/config/prompts"
 )
 
 // System tag constants for marking system-injected content.

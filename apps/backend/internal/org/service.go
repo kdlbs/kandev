@@ -8,8 +8,8 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/common/ctxmutex"
-	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/ctxmutex"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 )
 
 // Errors surfaced to callers.

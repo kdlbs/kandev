@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	runtimeapi "github.com/kandev/kandev/internal/agent/runtime"
-	"github.com/kandev/kandev/internal/task/models"
+	runtimeapi "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func TestDeleteQuickChatConfirmedDeadRuntimeRemovesHistory(t *testing.T) {

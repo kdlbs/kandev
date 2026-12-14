@@ -4,10 +4,10 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agentctl/journal"
-	"github.com/kandev/kandev/internal/agentctl/server/adapter"
-	agenttypes "github.com/kandev/kandev/internal/agentctl/types"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/journal"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/adapter"
+	agenttypes "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
 	"github.com/stretchr/testify/require"
 )
 

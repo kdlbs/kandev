@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"sort"
 
-	plugininstances "github.com/kandev/kandev/internal/plugins/instances"
-	"github.com/kandev/kandev/internal/plugins/manifest"
+	plugininstances "github.com/kdlbs/kandev/apps/backend/internal/plugins/instances"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/manifest"
 )
 
 func releaseMetadata(release plugininstances.Release, scope string, grants []plugininstances.Grant) *ReleaseMetadata {

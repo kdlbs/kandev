@@ -7,10 +7,10 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/kandev/kandev/internal/entityrefs"
-	builtinintent "github.com/kandev/kandev/internal/mcp/intent"
-	"github.com/kandev/kandev/internal/messageconstraints"
-	apiv1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/entityrefs"
+	builtinintent "github.com/kdlbs/kandev/apps/backend/internal/mcp/intent"
+	"github.com/kdlbs/kandev/apps/backend/internal/messageconstraints"
+	apiv1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 const (

@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/hostcli"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/hostcli"
 )
 
 func TestBuiltInHostCLISpecs(t *testing.T) {

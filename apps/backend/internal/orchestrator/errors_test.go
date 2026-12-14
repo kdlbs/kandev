@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
 )
 
 // TestErrorsAreClassifiable verifies that the orchestrator's error

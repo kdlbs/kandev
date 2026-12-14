@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/externalagent/apiv1"
+	"github.com/kdlbs/kandev/apps/backend/internal/externalagent/apiv1"
 )
 
 func TestRemoteCLIOpenAPIEntryPointWorksOffline(t *testing.T) {

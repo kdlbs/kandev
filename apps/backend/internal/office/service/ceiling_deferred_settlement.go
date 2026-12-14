@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"time"
 
-	runsmodels "github.com/kandev/kandev/internal/runs/models"
+	runsmodels "github.com/kdlbs/kandev/apps/backend/internal/runs/models"
 	"go.uber.org/zap"
 )
 

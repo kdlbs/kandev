@@ -1,6 +1,6 @@
 package managedruntime
 
-import "github.com/kandev/kandev/internal/common/opencode"
+import "github.com/kdlbs/kandev/apps/backend/internal/common/opencode"
 
 type OpenCodeRuntime = opencode.Runtime
 

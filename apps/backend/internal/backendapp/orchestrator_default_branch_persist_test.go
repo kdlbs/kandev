@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	taskservice "github.com/kandev/kandev/internal/task/service"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 )
 
 // readDeliveryExpvarInt reads a package-level expvar.Int published by

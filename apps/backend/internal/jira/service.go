@@ -4,18 +4,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/kandev/kandev/internal/integrations/workspacescope"
+	"github.com/kdlbs/kandev/apps/backend/internal/integrations/workspacescope"
 	"strings"
 	"sync"
 	"time"
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/common/securityutil"
-	"github.com/kandev/kandev/internal/credentialrefresh"
-	"github.com/kandev/kandev/internal/events/bus"
-	"github.com/kandev/kandev/internal/watchreset"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/securityutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/credentialrefresh"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	"github.com/kdlbs/kandev/apps/backend/internal/watchreset"
 )
 
 // SecretStore is the subset of the secrets store the service needs. Kept small

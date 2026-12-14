@@ -11,9 +11,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/runs/commentkeys"
-	"github.com/kandev/kandev/internal/workflow/quorummetrics"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/runs/commentkeys"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/quorummetrics"
 	"go.uber.org/zap"
 )
 

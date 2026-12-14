@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 
-	runtimeapi "github.com/kandev/kandev/internal/agent/runtime"
-	"github.com/kandev/kandev/internal/task/models"
+	runtimeapi "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // RetireConfigChatSession holds conversation lifecycle exclusion until the

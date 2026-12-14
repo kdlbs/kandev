@@ -8,8 +8,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/kandev/kandev/internal/github"
-	"github.com/kandev/kandev/internal/gitlab"
+	"github.com/kdlbs/kandev/apps/backend/internal/github"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitlab"
 )
 
 // Limits bounds a single sync run's traversal, in the units

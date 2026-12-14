@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	officeruntime "github.com/kandev/kandev/internal/office/runtime"
-	"github.com/kandev/kandev/internal/office/service"
+	officeruntime "github.com/kdlbs/kandev/apps/backend/internal/office/runtime"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/service"
 )
 
 // TestBuildPrompt_TaskCommentReviewStageVerdictPrompt pins

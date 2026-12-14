@@ -3,8 +3,8 @@ package process
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/agentctl/server/config"
-	p "github.com/kandev/kandev/internal/mcp/profile"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/config"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 	"github.com/stretchr/testify/require"
 )
 

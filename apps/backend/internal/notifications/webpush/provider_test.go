@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/notifications/providers"
+	"github.com/kdlbs/kandev/apps/backend/internal/notifications/providers"
 )
 
 type recordingNotifier struct {

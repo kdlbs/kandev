@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/prompts/models"
-	"github.com/kandev/kandev/internal/testutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/prompts/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
 )
 
 func TestPostgresRepository_OwnershipTransitionsKeepAlternateContent(t *testing.T) {

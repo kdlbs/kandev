@@ -4,10 +4,10 @@ import (
 	"context"
 	"os"
 
-	"github.com/kandev/kandev/internal/agent/credentials/hostusage"
-	agentregistry "github.com/kandev/kandev/internal/agent/registry"
-	settingsstore "github.com/kandev/kandev/internal/agent/settings/store"
-	agentusage "github.com/kandev/kandev/internal/agent/usage"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/credentials/hostusage"
+	agentregistry "github.com/kdlbs/kandev/apps/backend/internal/agent/registry"
+	settingsstore "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/store"
+	agentusage "github.com/kdlbs/kandev/apps/backend/internal/agent/usage"
 )
 
 // usageHostCredentials is the backend host-account surface the quota adapter

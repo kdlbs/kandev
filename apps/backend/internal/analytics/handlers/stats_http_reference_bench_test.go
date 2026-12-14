@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	commonlogger "github.com/kandev/kandev/internal/common/logger"
+	commonlogger "github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 	"go.uber.org/zap"
 )
 

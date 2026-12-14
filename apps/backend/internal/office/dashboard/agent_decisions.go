@@ -7,11 +7,11 @@ import (
 	"strings"
 	"time"
 
-	officeenginedispatcher "github.com/kandev/kandev/internal/office/engine_dispatcher"
-	"github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/office/shared"
-	"github.com/kandev/kandev/internal/workflow/engine"
-	workflowmodels "github.com/kandev/kandev/internal/workflow/models"
+	officeenginedispatcher "github.com/kdlbs/kandev/apps/backend/internal/office/engine_dispatcher"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/shared"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/engine"
+	workflowmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 const agentDecisionReasonRequiredErr = "reason is required"

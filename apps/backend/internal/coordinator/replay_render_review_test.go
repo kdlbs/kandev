@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/coordinator/replay"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator/replay"
 )
 
 func TestReplayRenderDoesNotReplaceMarkerInExistingOrderText(t *testing.T) {

@@ -3,7 +3,7 @@ package lifecycle
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/agentctl/journal"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/journal"
 )
 
 func TestDurableDeliveryLegacyPeerCompatibility(t *testing.T) {

@@ -5,12 +5,12 @@ import (
 	"testing"
 	"time"
 
-	runsmodels "github.com/kandev/kandev/internal/runs/models"
+	runsmodels "github.com/kdlbs/kandev/apps/backend/internal/runs/models"
 
-	officesqlite "github.com/kandev/kandev/internal/office/repository/sqlite"
-	runssqlite "github.com/kandev/kandev/internal/runs/repository/sqlite"
-	taskrepo "github.com/kandev/kandev/internal/task/repository/sqlite"
-	"github.com/kandev/kandev/internal/testutil"
+	officesqlite "github.com/kdlbs/kandev/apps/backend/internal/office/repository/sqlite"
+	runssqlite "github.com/kdlbs/kandev/apps/backend/internal/runs/repository/sqlite"
+	taskrepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
 )
 
 // newTestRepoPostgres mirrors newTestRepoWithHandles but backs the runs

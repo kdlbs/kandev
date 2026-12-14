@@ -5,8 +5,8 @@ import (
 	"math/rand/v2"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/authcircuit"
-	"github.com/kandev/kandev/internal/github"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/authcircuit"
+	"github.com/kdlbs/kandev/apps/backend/internal/github"
 )
 
 const maxRetryDelay = time.Hour

@@ -11,8 +11,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 
-	"github.com/kandev/kandev/internal/testutil"
-	"github.com/kandev/kandev/internal/workflow/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 // openIsolatedPostgresMultiConn is like testutil.OpenIsolatedPostgres but

@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // AC-TASKS-PRIMARY-SESSION-OWNERSHIP-001.1: a full-row update carrying a copy

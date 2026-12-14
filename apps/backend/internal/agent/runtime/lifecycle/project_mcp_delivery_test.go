@@ -13,8 +13,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	"github.com/kandev/kandev/internal/agentctl/types"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
 )
 
 type projectDeliveryHandoffCapture struct {

@@ -15,9 +15,9 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
-	"github.com/kandev/kandev/internal/agentctl/server/config"
-	"github.com/kandev/kandev/internal/agentctl/server/process"
-	tools "github.com/kandev/kandev/internal/tools/installer"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/process"
+	tools "github.com/kdlbs/kandev/apps/backend/internal/tools/installer"
 )
 
 type orderedLSPReadCloser struct {

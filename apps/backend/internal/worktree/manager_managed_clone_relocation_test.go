@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/recoveryartifact"
-	"github.com/kandev/kandev/internal/task/recoveryoperation"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/recoveryartifact"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/recoveryoperation"
 )
 
 type managedCloneRelocationStore struct {

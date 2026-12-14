@@ -4,9 +4,9 @@ package controller
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/agent/dto"
-	"github.com/kandev/kandev/internal/agent/registry"
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/registry"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
 )
 
 // Controller coordinates agent business logic

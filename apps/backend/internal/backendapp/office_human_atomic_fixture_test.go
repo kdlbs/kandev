@@ -5,9 +5,9 @@ import (
 	"testing"
 
 	"github.com/jmoiron/sqlx"
-	internaldb "github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/testutil"
-	workflowrepo "github.com/kandev/kandev/internal/workflow/repository"
+	internaldb "github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
+	workflowrepo "github.com/kdlbs/kandev/apps/backend/internal/workflow/repository"
 	"github.com/stretchr/testify/require"
 )
 

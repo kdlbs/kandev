@@ -4,7 +4,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
 )
 
 // TurnOutcome pairs a terminal agent event with the identifier assigned to

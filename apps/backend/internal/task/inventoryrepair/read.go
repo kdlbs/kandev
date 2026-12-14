@@ -10,7 +10,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/kandev/kandev/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
 )
 
 type row map[string]any

@@ -10,13 +10,13 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/coordinator"
-	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
-	mcpscope "github.com/kandev/kandev/internal/mcp/scope"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator"
+	mcpprofile "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
+	mcpscope "github.com/kdlbs/kandev/apps/backend/internal/mcp/scope"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	sqliterepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 // newGetItemTestHandlers builds a *Handlers wired the way production does

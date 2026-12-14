@@ -7,11 +7,11 @@ import (
 	"path/filepath"
 	"testing"
 
-	agentexecutor "github.com/kandev/kandev/internal/agent/executor"
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
-	"github.com/kandev/kandev/internal/agentctl/server/process"
-	"github.com/kandev/kandev/internal/agentruntime"
-	"github.com/kandev/kandev/internal/task/models"
+	agentexecutor "github.com/kdlbs/kandev/apps/backend/internal/agent/executor"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/process"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func TestCleanupTaskResourcesRecoversPersistedKubernetesRuntimeAfterRestart(t *testing.T) {

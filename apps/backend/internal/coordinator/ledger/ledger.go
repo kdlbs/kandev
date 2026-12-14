@@ -10,7 +10,7 @@ import (
 	"github.com/jmoiron/sqlx"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/coordinator"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator"
 )
 
 // Failure stages of coordinator_ledger_write_failed_total; the set is closed.

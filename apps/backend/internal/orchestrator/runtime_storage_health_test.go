@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
 )
 
 type runtimeStorageObservationAgent struct {

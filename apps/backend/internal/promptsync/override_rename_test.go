@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	promptservice "github.com/kandev/kandev/internal/prompts/service"
+	promptservice "github.com/kdlbs/kandev/apps/backend/internal/prompts/service"
 )
 
 // A renamed override file is a removal plus a new file. The override keeps the

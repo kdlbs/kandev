@@ -7,11 +7,11 @@ import (
 	"os"
 	"path/filepath"
 
-	storageworkspaces "github.com/kandev/kandev/internal/system/storage/workspaces"
-	"github.com/kandev/kandev/internal/task/checkoutadoption"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/recoveryartifact"
-	"github.com/kandev/kandev/internal/task/recoveryclaim"
+	storageworkspaces "github.com/kdlbs/kandev/apps/backend/internal/system/storage/workspaces"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/checkoutadoption"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/recoveryartifact"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/recoveryclaim"
 )
 
 type workspaceAdoptionArchiveReader interface {

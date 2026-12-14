@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/coordinator"
-	"github.com/kandev/kandev/internal/coordinator/outcomes"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator/outcomes"
 )
 
 type blockedActorChecker struct {

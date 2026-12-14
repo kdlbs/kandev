@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/system/jobs"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/jobs"
 	"github.com/stretchr/testify/require"
 )
 

@@ -10,10 +10,10 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/events/bus"
-	"github.com/kandev/kandev/internal/prompts/models"
-	promptstore "github.com/kandev/kandev/internal/prompts/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	"github.com/kdlbs/kandev/apps/backend/internal/prompts/models"
+	promptstore "github.com/kdlbs/kandev/apps/backend/internal/prompts/store"
 )
 
 var (

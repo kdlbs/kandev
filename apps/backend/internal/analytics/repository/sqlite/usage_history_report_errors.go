@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/kandev/kandev/internal/analytics"
+	"github.com/kdlbs/kandev/apps/backend/internal/analytics"
 	"github.com/mattn/go-sqlite3"
 )
 

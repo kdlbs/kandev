@@ -17,9 +17,9 @@ import (
 	"time"
 
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/testutil"
-	"github.com/kandev/kandev/internal/testutil/sqlitememory"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil/sqlitememory"
 )
 
 const usageBenchChildMarker = "KANDEV_USAGE_HISTORY_BENCH_CHILD"

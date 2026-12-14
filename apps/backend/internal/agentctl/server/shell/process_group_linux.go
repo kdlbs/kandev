@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"syscall"
 
-	"github.com/kandev/kandev/internal/common/procstat"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/procstat"
 )
 
 type shellProcessLifecycleHandle struct{}

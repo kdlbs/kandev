@@ -3,7 +3,7 @@ package sqlite
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
 )
 
 // ListWorkspaceIDsOrdered returns every workspace ID ordered by created_at

@@ -6,8 +6,8 @@ import (
 	"encoding/hex"
 	"time"
 
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	"github.com/kandev/kandev/internal/common/ownershipproof"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/ownershipproof"
 )
 
 // newAdoptionChallenge returns a fresh challenge for one adoption attempt.

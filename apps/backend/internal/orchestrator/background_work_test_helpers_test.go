@@ -1,6 +1,6 @@
 package orchestrator
 
-import "github.com/kandev/kandev/internal/agentctl/types/streams"
+import "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
 
 func attestedSubagentPayload(description, prompt, subagentType string) *streams.NormalizedPayload {
 	payload := streams.NewSubagentTask(description, prompt, subagentType)

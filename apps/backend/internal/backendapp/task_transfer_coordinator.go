@@ -3,9 +3,9 @@ package backendapp
 import (
 	"context"
 
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	mcpscope "github.com/kandev/kandev/internal/mcp/scope"
-	"github.com/kandev/kandev/internal/task/models"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	mcpscope "github.com/kdlbs/kandev/apps/backend/internal/mcp/scope"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 type taskTransferTaskReader interface {

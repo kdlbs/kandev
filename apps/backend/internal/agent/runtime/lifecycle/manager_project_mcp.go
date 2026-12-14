@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/agent/mcpconfig"
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/mcpconfig"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
 )
 
 // materializeRuntimeProjectMCP writes project-local MCP config for protocol-mode

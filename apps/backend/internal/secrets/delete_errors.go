@@ -4,7 +4,7 @@ import (
 	"errors"
 	"net/http"
 
-	ws "github.com/kandev/kandev/pkg/websocket"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 func classifyDeleteError(err error) (int, string, string, map[string]any) {

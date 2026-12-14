@@ -8,13 +8,13 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 
-	settingscontroller "github.com/kandev/kandev/internal/agent/settings/controller"
-	settingsdto "github.com/kandev/kandev/internal/agent/settings/dto"
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/externalagent/apiv1"
-	externalprofiles "github.com/kandev/kandev/internal/externalagent/profiles"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/service"
+	settingscontroller "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/controller"
+	settingsdto "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/externalagent/apiv1"
+	externalprofiles "github.com/kdlbs/kandev/apps/backend/internal/externalagent/profiles"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/service"
 )
 
 func (h *TaskHandlers) ListAgents(c *gin.Context) {

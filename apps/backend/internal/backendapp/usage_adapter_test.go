@@ -4,11 +4,11 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	agentregistry "github.com/kandev/kandev/internal/agent/registry"
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	settingsstore "github.com/kandev/kandev/internal/agent/settings/store"
-	agentusage "github.com/kandev/kandev/internal/agent/usage"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	agentregistry "github.com/kdlbs/kandev/apps/backend/internal/agent/registry"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	settingsstore "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/store"
+	agentusage "github.com/kdlbs/kandev/apps/backend/internal/agent/usage"
 )
 
 // antigravityUsageSettings serves one Antigravity profile. Embedding the

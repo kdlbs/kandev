@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/runtime/activity"
-	"github.com/kandev/kandev/internal/system/jobs"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/activity"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/jobs"
 )
 
 const (

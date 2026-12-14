@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	taskservice "github.com/kandev/kandev/internal/task/service"
+	mcpprofile "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 )
 
 type bindingContextKey struct{}

@@ -3,8 +3,8 @@ package lifecycle
 import (
 	"os/exec"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/agentruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentruntime"
 )
 
 // MetadataKeyNativeBinary, when present in a launch's metadata, names the

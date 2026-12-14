@@ -5,8 +5,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/kandev/kandev/internal/agent/runtime/dynamic"
-	agentsettingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/dynamic"
+	agentsettingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
 )
 
 // profileCredentialBindingDescriptor names the resources a profile's launches

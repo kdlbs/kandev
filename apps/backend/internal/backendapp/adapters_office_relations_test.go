@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	officeruntime "github.com/kandev/kandev/internal/office/runtime"
-	officeshared "github.com/kandev/kandev/internal/office/shared"
+	officeruntime "github.com/kdlbs/kandev/apps/backend/internal/office/runtime"
+	officeshared "github.com/kdlbs/kandev/apps/backend/internal/office/shared"
 )
 
 func taskWorkspaceModeForTest(t *testing.T, metadata map[string]interface{}) string {

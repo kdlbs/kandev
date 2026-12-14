@@ -1,6 +1,6 @@
 package process
 
-import "github.com/kandev/kandev/internal/agentctl/server/adapter"
+import "github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/adapter"
 
 // sendUpdateBlocking sends event on the updates channel, parking the caller
 // while the channel is full rather than discarding the event

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/settings/dto"
-	"github.com/kandev/kandev/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/settings/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
 )
 
 func TestCopilotPluginProfileProbeReasonContract(t *testing.T) {

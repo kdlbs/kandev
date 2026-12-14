@@ -1,8 +1,8 @@
 package backendapp
 
 import (
-	taskdto "github.com/kandev/kandev/internal/task/dto"
-	taskservice "github.com/kandev/kandev/internal/task/service"
+	taskdto "github.com/kdlbs/kandev/apps/backend/internal/task/dto"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 )
 
 // bootDependencyProjection adapts the task service's derived DependencyView to

@@ -1,8 +1,8 @@
 package main
 
 import (
-	"github.com/kandev/kandev/internal/agentctl/server/config"
-	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 )
 
 // F71 bound values for agentctl's own detached diagnostic log

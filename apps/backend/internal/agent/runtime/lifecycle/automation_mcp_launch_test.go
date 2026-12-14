@@ -2,10 +2,10 @@ package lifecycle
 
 import (
 	"context"
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/agent/mcpconfig"
-	agentruntime "github.com/kandev/kandev/internal/agentruntime"
-	p "github.com/kandev/kandev/internal/mcp/profile"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/mcpconfig"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agentruntime"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 	"github.com/stretchr/testify/require"
 	"testing"
 )

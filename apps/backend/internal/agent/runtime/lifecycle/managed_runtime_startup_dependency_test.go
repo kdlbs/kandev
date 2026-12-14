@@ -6,8 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
-	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/routingerr"
+	agentctltypes "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
 )
 
 func managedRuntimeDependencyETargetEvidence(generation uint64) *agentctltypes.ManagedStartupEvidence {

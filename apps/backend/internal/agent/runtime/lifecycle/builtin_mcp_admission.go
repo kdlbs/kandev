@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	p "github.com/kandev/kandev/internal/mcp/profile"
-	mcpscope "github.com/kandev/kandev/internal/mcp/scope"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
+	mcpscope "github.com/kdlbs/kandev/apps/backend/internal/mcp/scope"
 	"go.uber.org/zap"
 )
 

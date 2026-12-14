@@ -5,15 +5,15 @@ import (
 	"testing"
 	"time"
 
-	runtimeapi "github.com/kandev/kandev/internal/agent/runtime"
-	"github.com/kandev/kandev/internal/common/config"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/events"
-	"github.com/kandev/kandev/internal/events/bus"
-	officeModels "github.com/kandev/kandev/internal/office/models"
-	officeservice "github.com/kandev/kandev/internal/office/service"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	runtimeapi "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	officeModels "github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	officeservice "github.com/kdlbs/kandev/apps/backend/internal/office/service"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 type runClaimSessionReaderStub struct {

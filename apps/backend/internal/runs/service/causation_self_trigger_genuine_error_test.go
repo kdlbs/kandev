@@ -10,9 +10,9 @@ import (
 	"expvar"
 	"testing"
 
-	runsmodels "github.com/kandev/kandev/internal/runs/models"
+	runsmodels "github.com/kdlbs/kandev/apps/backend/internal/runs/models"
 
-	"github.com/kandev/kandev/internal/office/shared"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/shared"
 )
 
 // launchRefusedCount reads the current office_launch_refused_total value

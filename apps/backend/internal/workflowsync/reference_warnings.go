@@ -8,8 +8,8 @@ import (
 
 	"go.uber.org/zap"
 
-	workflowmodels "github.com/kandev/kandev/internal/workflow/models"
-	workflowservice "github.com/kandev/kandev/internal/workflow/service"
+	workflowmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
+	workflowservice "github.com/kdlbs/kandev/apps/backend/internal/workflow/service"
 )
 
 // PromptReferenceChecker reports, per text, the @name references that do not

@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
 )
 
 const metadataKeySSHPassthroughState = "ssh_passthrough_state"

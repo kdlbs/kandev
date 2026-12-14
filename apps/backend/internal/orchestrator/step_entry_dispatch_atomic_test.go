@@ -24,13 +24,13 @@ import (
 	"github.com/jmoiron/sqlx"
 	_ "github.com/mattn/go-sqlite3"
 
-	"github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/task/repository"
-	workflowadapters "github.com/kandev/kandev/internal/workflow/adapters"
-	"github.com/kandev/kandev/internal/workflow/engine"
-	workflowrepository "github.com/kandev/kandev/internal/workflow/repository"
-	"github.com/kandev/kandev/internal/workflow/stepentry"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository"
+	workflowadapters "github.com/kdlbs/kandev/apps/backend/internal/workflow/adapters"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/engine"
+	workflowrepository "github.com/kdlbs/kandev/apps/backend/internal/workflow/repository"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/stepentry"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 // newSharedDBReviewLoopFixture is newReviewLoopFixture's sibling: it wires

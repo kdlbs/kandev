@@ -8,12 +8,12 @@ import (
 	"strings"
 	"time"
 
-	agentsettingsdto "github.com/kandev/kandev/internal/agent/settings/dto"
-	analyticsmodels "github.com/kandev/kandev/internal/analytics/models"
-	githubsvc "github.com/kandev/kandev/internal/github"
-	"github.com/kandev/kandev/internal/sysprompt"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
+	agentsettingsdto "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/dto"
+	analyticsmodels "github.com/kdlbs/kandev/apps/backend/internal/analytics/models"
+	githubsvc "github.com/kdlbs/kandev/apps/backend/internal/github"
+	"github.com/kdlbs/kandev/apps/backend/internal/sysprompt"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 	"github.com/kdlbs/kandev/pluginsdk"
 )
 

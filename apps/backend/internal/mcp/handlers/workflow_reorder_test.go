@@ -6,11 +6,11 @@ import (
 	"time"
 
 	"github.com/jmoiron/sqlx"
-	workflowctrl "github.com/kandev/kandev/internal/workflow/controller"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
-	"github.com/kandev/kandev/internal/workflow/repository"
-	workflowsvc "github.com/kandev/kandev/internal/workflow/service"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	workflowctrl "github.com/kdlbs/kandev/apps/backend/internal/workflow/controller"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/repository"
+	workflowsvc "github.com/kdlbs/kandev/apps/backend/internal/workflow/service"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 	"github.com/stretchr/testify/require"
 )
 

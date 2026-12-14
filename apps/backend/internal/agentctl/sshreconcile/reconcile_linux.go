@@ -15,8 +15,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/kandev/kandev/internal/common/processidentity"
-	"github.com/kandev/kandev/internal/common/sshlaunch"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/processidentity"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/sshlaunch"
 )
 
 // terminationWait bounds how long the helper observes the pidfd after

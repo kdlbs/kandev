@@ -12,7 +12,7 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
 )
 
 // Recognizer classifies a normalized tool-call payload as a detached

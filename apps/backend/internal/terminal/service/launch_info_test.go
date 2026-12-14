@@ -10,7 +10,7 @@ import (
 	"github.com/jmoiron/sqlx"
 	_ "github.com/mattn/go-sqlite3"
 
-	"github.com/kandev/kandev/internal/terminal/repository"
+	"github.com/kdlbs/kandev/apps/backend/internal/terminal/repository"
 )
 
 func newSharedEnvironmentService(t *testing.T) (*Service, *fakeBackend) {

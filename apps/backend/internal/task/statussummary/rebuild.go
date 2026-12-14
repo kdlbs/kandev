@@ -4,7 +4,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // RebuildSession is the durable/session-backed portion of a task summary.

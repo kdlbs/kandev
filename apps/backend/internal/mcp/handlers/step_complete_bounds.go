@@ -1,7 +1,7 @@
 package handlers
 
 import (
-	"github.com/kandev/kandev/internal/common/truncate"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/truncate"
 )
 
 // stepCompletionSignalFieldLimitBytes is the fixed, compiled-in ceiling for

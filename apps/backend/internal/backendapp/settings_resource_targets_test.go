@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/settingscatalog"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/settingscatalog"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 type workspaceSettingsTaskStub struct {

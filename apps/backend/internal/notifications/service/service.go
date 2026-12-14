@@ -9,14 +9,14 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	gatewayws "github.com/kandev/kandev/internal/gateway/websocket"
-	"github.com/kandev/kandev/internal/notifications/models"
-	"github.com/kandev/kandev/internal/notifications/providers"
-	notificationstore "github.com/kandev/kandev/internal/notifications/store"
-	"github.com/kandev/kandev/internal/notifications/webpush"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	userstore "github.com/kandev/kandev/internal/user/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	gatewayws "github.com/kdlbs/kandev/apps/backend/internal/gateway/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/notifications/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/notifications/providers"
+	notificationstore "github.com/kdlbs/kandev/apps/backend/internal/notifications/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/notifications/webpush"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	userstore "github.com/kdlbs/kandev/apps/backend/internal/user/store"
 	"go.uber.org/zap"
 )
 

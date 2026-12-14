@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/jira"
-	"github.com/kandev/kandev/internal/linear"
-	"github.com/kandev/kandev/internal/plugins"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/jira"
+	"github.com/kdlbs/kandev/apps/backend/internal/linear"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 type pluginTaskReaderFake struct{ task *taskmodels.Task }

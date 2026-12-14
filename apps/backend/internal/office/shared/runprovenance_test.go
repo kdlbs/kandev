@@ -3,7 +3,7 @@ package shared_test
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/office/shared"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/shared"
 )
 
 // TestClassifyRunProvenance_AttendedAllowlist pins AC-OFFICE-BUDGET-007.2's

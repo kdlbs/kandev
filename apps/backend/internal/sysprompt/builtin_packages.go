@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	p "github.com/kandev/kandev/internal/mcp/profile"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 )
 
 const officeRichOutputSection = `- show_rich_output_kandev: For structured comparisons, recorded checks, charts/graphs/plots, file previews or KPI/metrics with data, call now. Compose version=2,catalog_version=1,spec.root/spec.elements from the discovered catalog (Stack,Group,Text,Chart,Table,StatusList,Callout,Metrics,FilePreview). Inline and workspace CSV sources are supported. Save screenshots in the workspace and pass the workspace-relative path to FilePreview. Get exact properties through tool discovery. No ASCII/SVG/HTML/separate app. Otherwise prose or small Markdown tables. Kandev owns axes, legends, tooltips, layout, and styling. Label series with units. Use Table for structured comparisons, StatusList for recorded checks, and Callout for key findings.`

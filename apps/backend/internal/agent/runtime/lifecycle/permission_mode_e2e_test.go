@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp"
-	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
-	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/adapter/transport/acp"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/adapter/transport/shared"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 	"go.uber.org/zap"
 )
 

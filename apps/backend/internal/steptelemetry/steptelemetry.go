@@ -9,7 +9,7 @@ package steptelemetry
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
 )
 
 // ContractVersion is the collection-contract version stamped on every ledger

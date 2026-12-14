@@ -2,8 +2,8 @@ package lifecycle
 
 import (
 	"context"
-	builtinintent "github.com/kandev/kandev/internal/mcp/intent"
-	p "github.com/kandev/kandev/internal/mcp/profile"
+	builtinintent "github.com/kdlbs/kandev/apps/backend/internal/mcp/intent"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 	"github.com/stretchr/testify/require"
 	"testing"
 )

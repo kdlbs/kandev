@@ -5,12 +5,12 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	gatewayws "github.com/kandev/kandev/internal/gateway/websocket"
-	"github.com/kandev/kandev/internal/notifications/models"
-	"github.com/kandev/kandev/internal/notifications/providers"
-	notificationstore "github.com/kandev/kandev/internal/notifications/store"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	gatewayws "github.com/kdlbs/kandev/apps/backend/internal/gateway/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/notifications/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/notifications/providers"
+	notificationstore "github.com/kdlbs/kandev/apps/backend/internal/notifications/store"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 	"go.uber.org/zap"
 )
 

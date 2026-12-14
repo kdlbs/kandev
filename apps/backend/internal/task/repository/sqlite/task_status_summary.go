@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/task/statussummary"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/statussummary"
 )
 
 // LoadTaskStatusSummaries returns the rows present for taskIDs. Missing rows

@@ -3,9 +3,9 @@ package automation
 import (
 	"context"
 	"encoding/json"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/events"
-	"github.com/kandev/kandev/internal/events/bus"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 	"testing"

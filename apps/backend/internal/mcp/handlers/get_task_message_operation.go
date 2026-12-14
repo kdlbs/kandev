@@ -8,10 +8,10 @@ import (
 
 	"go.uber.org/zap"
 
-	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
-	mcpscope "github.com/kandev/kandev/internal/mcp/scope"
-	"github.com/kandev/kandev/internal/task/models"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	mcpprofile "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
+	mcpscope "github.com/kdlbs/kandev/apps/backend/internal/mcp/scope"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 // getTaskMessageOperationRequest is the readback's wire shape. task_id is the

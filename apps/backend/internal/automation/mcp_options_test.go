@@ -4,10 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/mcpconfig"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/mcpconfig"
 	"github.com/stretchr/testify/require"
 )
 

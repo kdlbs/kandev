@@ -3,18 +3,18 @@ package github
 import (
 	"context"
 	"errors"
-	"github.com/kandev/kandev/internal/integrations/workspacescope"
+	"github.com/kdlbs/kandev/apps/backend/internal/integrations/workspacescope"
 	"strings"
 	"sync"
 	"time"
 
 	"golang.org/x/sync/singleflight"
 
-	"github.com/kandev/kandev/internal/common/githubhost"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/credentialrefresh"
-	"github.com/kandev/kandev/internal/events/bus"
-	"github.com/kandev/kandev/internal/watchreset"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/githubhost"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/credentialrefresh"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	"github.com/kdlbs/kandev/apps/backend/internal/watchreset"
 )
 
 // Auth method constants.

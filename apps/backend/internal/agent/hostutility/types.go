@@ -11,8 +11,8 @@ package hostutility
 import (
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/common/modelcatalog"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/modelcatalog"
 )
 
 // Status reports the state of a host utility instance for a given agent type.

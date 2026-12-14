@@ -10,14 +10,14 @@ import (
 	"strings"
 	"time"
 
-	agentsettingscontroller "github.com/kandev/kandev/internal/agent/settings/controller"
-	"github.com/kandev/kandev/internal/plugins"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
-	taskservice "github.com/kandev/kandev/internal/task/service"
-	workflowcontroller "github.com/kandev/kandev/internal/workflow/controller"
-	workflowmodels "github.com/kandev/kandev/internal/workflow/models"
-	workflowservice "github.com/kandev/kandev/internal/workflow/service"
+	agentsettingscontroller "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/controller"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
+	workflowcontroller "github.com/kdlbs/kandev/apps/backend/internal/workflow/controller"
+	workflowmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
+	workflowservice "github.com/kdlbs/kandev/apps/backend/internal/workflow/service"
 	"github.com/kdlbs/kandev/pluginsdk"
 )
 

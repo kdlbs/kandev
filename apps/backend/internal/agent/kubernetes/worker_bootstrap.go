@@ -1,6 +1,6 @@
 package kubernetes
 
-import "github.com/kandev/kandev/internal/gitcheckout"
+import "github.com/kdlbs/kandev/apps/backend/internal/gitcheckout"
 
 const SharedControlEnvironmentKey = "KANDEV_KUBERNETES_SHARED_CONTROL"
 const AuthVolumeWaitMarkerPath = "/run/kandev/.auth-volume-waiting"

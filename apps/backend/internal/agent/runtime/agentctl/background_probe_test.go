@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	ws "github.com/kandev/kandev/pkg/websocket"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 // AC-45: request carries session_id and nothing else; a "live" response

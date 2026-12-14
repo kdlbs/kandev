@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/usage"
-	"github.com/kandev/kandev/pkg/agent"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/usage"
+	"github.com/kdlbs/kandev/apps/backend/pkg/agent"
 )
 
 // wantAntigravityArgv returns the expected argument vector for the current

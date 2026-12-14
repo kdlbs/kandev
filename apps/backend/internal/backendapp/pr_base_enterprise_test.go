@@ -3,7 +3,7 @@ package backendapp
 import (
 	"testing"
 
-	githubpkg "github.com/kandev/kandev/internal/github"
+	githubpkg "github.com/kdlbs/kandev/apps/backend/internal/github"
 )
 
 // @covers AC-INTEGRATIONS-GITHUB-ENTERPRISE-003.1

@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"strings"
 
-	agenttypes "github.com/kandev/kandev/internal/agentctl/types"
-	protocol "github.com/kandev/kandev/pkg/codexappserver"
+	agenttypes "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
+	protocol "github.com/kdlbs/kandev/apps/backend/pkg/codexappserver"
 )
 
 const maxNativeInputQuestions = 4

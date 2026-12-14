@@ -3,8 +3,8 @@ package promptsync
 import (
 	"context"
 
-	promptmodels "github.com/kandev/kandev/internal/prompts/models"
-	promptservice "github.com/kandev/kandev/internal/prompts/service"
+	promptmodels "github.com/kdlbs/kandev/apps/backend/internal/prompts/models"
+	promptservice "github.com/kdlbs/kandev/apps/backend/internal/prompts/service"
 )
 
 // lockedAuthorizedConfig loads the configuration under the held service lock

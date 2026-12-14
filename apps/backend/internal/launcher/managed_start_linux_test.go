@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/processidentity"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/processidentity"
 )
 
 const managedBackendFixtureEnv = "KANDEV_MANAGED_BACKEND_FIXTURE"

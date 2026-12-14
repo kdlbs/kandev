@@ -3,7 +3,7 @@ package sqlite
 import (
 	"errors"
 
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
 )
 
 // ErrTaskNotFound is returned by Repository methods (GetTask, UpdateTask,

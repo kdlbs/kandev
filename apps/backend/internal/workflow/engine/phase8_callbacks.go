@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/kandev/kandev/internal/steptelemetry"
+	"github.com/kdlbs/kandev/apps/backend/internal/steptelemetry"
 )
 
 // CreateChildTaskCallback executes the create_child_task action by asking

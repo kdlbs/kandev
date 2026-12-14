@@ -5,9 +5,9 @@ import (
 	"expvar"
 	"testing"
 
-	"github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/office/service"
-	"github.com/kandev/kandev/internal/office/shared"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/shared"
 )
 
 // windowedDedupCounterValue reads the current value of one

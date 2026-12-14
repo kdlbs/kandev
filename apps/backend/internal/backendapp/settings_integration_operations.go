@@ -7,14 +7,14 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/authz"
-	"github.com/kandev/kandev/internal/github"
-	"github.com/kandev/kandev/internal/gitlab"
-	"github.com/kandev/kandev/internal/jira"
-	"github.com/kandev/kandev/internal/linear"
-	"github.com/kandev/kandev/internal/sentry"
-	"github.com/kandev/kandev/internal/settingscatalog"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/authz"
+	"github.com/kdlbs/kandev/apps/backend/internal/github"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitlab"
+	"github.com/kdlbs/kandev/apps/backend/internal/jira"
+	"github.com/kdlbs/kandev/apps/backend/internal/linear"
+	"github.com/kdlbs/kandev/apps/backend/internal/sentry"
+	"github.com/kdlbs/kandev/apps/backend/internal/settingscatalog"
 )
 
 func isIntegrationResource(resourceType string) bool {

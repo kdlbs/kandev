@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/events"
-	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/messagequeue"
 )
 
 func TestServiceCreateQueuedMessageOnce(t *testing.T) {

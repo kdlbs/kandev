@@ -8,7 +8,7 @@ import (
 
 	"go.uber.org/zap"
 
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 const detailResumeDeferred = "It will resume when there is room"

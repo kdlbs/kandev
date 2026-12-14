@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/office/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/service"
 )
 
 // TestSchedulerIntegration_BuildPromptContext_AgentError_PathA drives

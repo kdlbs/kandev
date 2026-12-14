@@ -9,7 +9,7 @@ import (
 
 	"go.uber.org/zap"
 
-	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	agentctltypes "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
 )
 
 func (m *Manager) readClassifiedProjectMCPServers(

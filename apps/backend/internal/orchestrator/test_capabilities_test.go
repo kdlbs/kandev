@@ -3,7 +3,7 @@ package orchestrator
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/orchestrator/executor"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/executor"
 )
 
 // permissiveTestCapabilities keeps test executors working without the

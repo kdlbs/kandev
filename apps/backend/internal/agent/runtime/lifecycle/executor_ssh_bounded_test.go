@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/crypto/ssh"
 
-	"github.com/kandev/kandev/internal/common/sshlaunch"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/sshlaunch"
 )
 
 func TestBoundedSSHOutputCapsRetentionAndDrains(t *testing.T) {

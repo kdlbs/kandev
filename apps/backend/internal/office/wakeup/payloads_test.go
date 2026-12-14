@@ -3,7 +3,7 @@ package wakeup_test
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/office/wakeup"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/wakeup"
 )
 
 func TestMarshalUnmarshal_Comment(t *testing.T) {

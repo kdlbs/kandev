@@ -10,13 +10,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/analytics/models"
-	"github.com/kandev/kandev/internal/db"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	tasksqlite "github.com/kandev/kandev/internal/task/repository/sqlite"
-	workflowmodels "github.com/kandev/kandev/internal/workflow/models"
-	workflowrepo "github.com/kandev/kandev/internal/workflow/repository"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/analytics/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	tasksqlite "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
+	workflowmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
+	workflowrepo "github.com/kdlbs/kandev/apps/backend/internal/workflow/repository"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 type completionFixture struct {

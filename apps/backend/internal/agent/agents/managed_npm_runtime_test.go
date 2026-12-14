@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/managedruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/managedruntime"
 )
 
 func TestManagedNPMRuntimeContracts(t *testing.T) {

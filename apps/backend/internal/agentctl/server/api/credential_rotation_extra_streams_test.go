@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
-	"github.com/kandev/kandev/internal/agentctl/server/process"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/process"
 )
 
 // The four handlers covered here are the long-lived upgrades that sit behind

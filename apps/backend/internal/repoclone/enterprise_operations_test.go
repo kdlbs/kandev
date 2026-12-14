@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 )
 
 // @covers AC-INTEGRATIONS-GITHUB-ENTERPRISE-004.1

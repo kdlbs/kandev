@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/processidentity"
-	"github.com/kandev/kandev/internal/common/sshlaunch"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/processidentity"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/sshlaunch"
 )
 
 type ownedController struct {

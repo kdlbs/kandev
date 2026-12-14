@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/plugins/webapp"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/webapp"
 )
 
 func archiveDigest(data []byte) string {

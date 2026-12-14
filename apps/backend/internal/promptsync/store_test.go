@@ -10,9 +10,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/common/authcircuit"
-	"github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/reposync"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/authcircuit"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/reposync"
 )
 
 func openTestDB(t *testing.T) *sqlx.DB {

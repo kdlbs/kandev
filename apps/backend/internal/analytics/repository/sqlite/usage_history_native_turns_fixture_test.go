@@ -11,12 +11,12 @@ import (
 	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/analytics/models"
-	"github.com/kandev/kandev/internal/common/usagehistory"
-	internaldb "github.com/kandev/kandev/internal/db"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	tasksqlite "github.com/kandev/kandev/internal/task/repository/sqlite"
-	"github.com/kandev/kandev/internal/testutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/analytics/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/usagehistory"
+	internaldb "github.com/kdlbs/kandev/apps/backend/internal/db"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	tasksqlite "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
 )
 
 const nativeTurnsWorkspace = "native-turns-workspace"

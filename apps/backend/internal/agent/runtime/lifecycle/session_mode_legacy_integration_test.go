@@ -10,14 +10,14 @@ import (
 	"time"
 
 	acpsdk "github.com/coder/acp-go-sdk"
-	"github.com/kandev/kandev/internal/agent/agents"
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	acpadapter "github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp"
-	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
-	"github.com/kandev/kandev/pkg/agent"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	acpadapter "github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/adapter/transport/acp"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/adapter/transport/shared"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/pkg/agent"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 // @covers AC-AGENTS-PERMISSION-CONTROL-INTEGRITY-002.7, AC-AGENTS-PERMISSION-CONTROL-INTEGRITY-007.3, AC-AGENTS-PERMISSION-CONTROL-INTEGRITY-007.4, AC-AGENTS-PERMISSION-CONTROL-INTEGRITY-007.8, AC-AGENTS-PERMISSION-CONTROL-INTEGRITY-007.9, AC-AGENTS-PERMISSION-CONTROL-INTEGRITY-007.10, AC-AGENTS-PERMISSION-CONTROL-INTEGRITY-007.11

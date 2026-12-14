@@ -8,12 +8,12 @@ import (
 	"time"
 
 	"github.com/jmoiron/sqlx"
-	internaldb "github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/repository/hierarchy"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
-	"github.com/kandev/kandev/internal/workflow/stepentry"
+	internaldb "github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/hierarchy"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/stepentry"
 )
 
 // @covers AC-TASKS-FIELD-UPDATES-001.2, AC-TASKS-FIELD-UPDATES-001.3, AC-TASKS-FIELD-UPDATES-001.6

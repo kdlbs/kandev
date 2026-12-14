@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 type fakePassthroughLifecycle struct {

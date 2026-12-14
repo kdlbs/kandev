@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/authz"
-	taskservice "github.com/kandev/kandev/internal/task/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/authz"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 )
 
 const testRaiser = "mgr-1"

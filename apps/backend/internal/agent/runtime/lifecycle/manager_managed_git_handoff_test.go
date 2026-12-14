@@ -7,12 +7,12 @@ import (
 	"net/http/httptest"
 	"strings"
 
-	agentctlclient "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	processconfig "github.com/kandev/kandev/internal/agentctl/server/config"
-	"github.com/kandev/kandev/internal/agentctl/server/process"
+	agentctlclient "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	processconfig "github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/process"
 	"testing"
 
-	"github.com/kandev/kandev/internal/githubauth"
+	"github.com/kdlbs/kandev/apps/backend/internal/githubauth"
 	"github.com/stretchr/testify/require"
 )
 

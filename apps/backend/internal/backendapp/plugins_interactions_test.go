@@ -5,10 +5,10 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/clarification"
-	"github.com/kandev/kandev/internal/orchestrator"
-	"github.com/kandev/kandev/internal/plugins"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/clarification"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )

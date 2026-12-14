@@ -1,8 +1,8 @@
 package service
 
 import (
-	"github.com/kandev/kandev/internal/office/models"
-	runsmodels "github.com/kandev/kandev/internal/runs/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	runsmodels "github.com/kdlbs/kandev/apps/backend/internal/runs/models"
 )
 
 // buildEnvVars constructs the environment variable map injected into agent

@@ -8,7 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/task/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/dto"
 )
 
 func TestHTTPExecutorProfileAuthMode(t *testing.T) {

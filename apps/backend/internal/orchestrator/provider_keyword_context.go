@@ -4,8 +4,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
-	"github.com/kandev/kandev/internal/orchestrator/watcher"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/routingerr"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/watcher"
 )
 
 type keywordObservation struct {

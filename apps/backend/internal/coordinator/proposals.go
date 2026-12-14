@@ -7,9 +7,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 	"go.uber.org/zap"
 )
 

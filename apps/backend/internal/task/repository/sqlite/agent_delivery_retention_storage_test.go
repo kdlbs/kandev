@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/system/settings"
-	"github.com/kandev/kandev/internal/task/deliveryretention"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/settings"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/deliveryretention"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func seedRetentionStorageRows(t testing.TB, repo *Repository, event *models.AgentDeliveryEvent, count, payloadSize int) {

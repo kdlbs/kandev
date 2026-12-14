@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
-	"github.com/kandev/kandev/internal/worktree/copyfiles"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/worktree/copyfiles"
 )
 
 func TestRequestFileTree_BuildsQueryAndDecodesNestedTree(t *testing.T) {

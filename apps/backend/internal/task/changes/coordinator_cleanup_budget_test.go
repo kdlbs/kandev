@@ -7,7 +7,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/turnchanges"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/turnchanges"
 	"github.com/stretchr/testify/require"
 )
 

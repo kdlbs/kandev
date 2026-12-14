@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	lspinstaller "github.com/kandev/kandev/internal/lsp/installer"
+	lspinstaller "github.com/kdlbs/kandev/apps/backend/internal/lsp/installer"
 )
 
 func TestWebRuntimeConfigAdvertisesLSPAutoInstallPreferences(t *testing.T) {

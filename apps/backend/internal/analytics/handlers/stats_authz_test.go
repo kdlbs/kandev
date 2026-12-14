@@ -15,9 +15,9 @@ import (
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
 
-	"github.com/kandev/kandev/internal/analytics/models"
-	"github.com/kandev/kandev/internal/auth/authn"
-	commonlogger "github.com/kandev/kandev/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/analytics/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	commonlogger "github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 )
 
 // Per-user workspace scoping for the analytics stats routes.

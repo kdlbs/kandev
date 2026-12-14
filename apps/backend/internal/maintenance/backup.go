@@ -8,7 +8,7 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
-	"github.com/kandev/kandev/internal/persistence"
+	"github.com/kdlbs/kandev/apps/backend/internal/persistence"
 )
 
 // defaultKeepMaintenanceBackups bounds how many pre-execution maintenance

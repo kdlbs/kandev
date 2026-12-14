@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/kandev/kandev/internal/analytics/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/analytics/models"
 )
 
 // Source-owned pages expose accepted observations without canonical selection.

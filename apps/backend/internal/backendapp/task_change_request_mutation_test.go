@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/gitlab"
-	mcphandlers "github.com/kandev/kandev/internal/mcp/handlers"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitlab"
+	mcphandlers "github.com/kdlbs/kandev/apps/backend/internal/mcp/handlers"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

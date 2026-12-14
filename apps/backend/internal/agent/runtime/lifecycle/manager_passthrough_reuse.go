@@ -3,8 +3,8 @@ package lifecycle
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/task/models"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 // hasLiveLocalPassthroughLocked requires both process lifecycle locks.

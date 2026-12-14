@@ -1,6 +1,6 @@
 package mcpconfig
 
-import "github.com/kandev/kandev/internal/agent/executor"
+import "github.com/kdlbs/kandev/apps/backend/internal/agent/executor"
 
 // DefaultPolicyForRuntime returns the baseline MCP policy for a runtime.
 // We only enable local runtimes today; non-local runtimes default to deny-all

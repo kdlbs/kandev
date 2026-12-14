@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/planinjection"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/planinjection"
 )
 
 // TestDynamicPlanBudgetDoesNotExceedContinuationFieldLimit is the AC-002.4

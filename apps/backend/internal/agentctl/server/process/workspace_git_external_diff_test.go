@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

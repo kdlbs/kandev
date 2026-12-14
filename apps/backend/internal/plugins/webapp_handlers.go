@@ -3,7 +3,7 @@ package plugins
 import (
 	"github.com/gin-gonic/gin"
 
-	"github.com/kandev/kandev/internal/plugins/webapp"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/webapp"
 )
 
 // RegisterWebAppRuntimeRoutes mounts only the capability-bound static

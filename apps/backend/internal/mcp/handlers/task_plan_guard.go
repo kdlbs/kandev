@@ -3,8 +3,8 @@ package handlers
 import (
 	"fmt"
 
-	"github.com/kandev/kandev/internal/task/dto"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // planTruncationWarning renders the agent-facing warning appended to a plan

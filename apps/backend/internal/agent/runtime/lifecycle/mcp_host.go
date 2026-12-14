@@ -3,10 +3,10 @@ package lifecycle
 import (
 	"fmt"
 
-	"github.com/kandev/kandev/internal/agent/executor"
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	agentctlconfig "github.com/kandev/kandev/internal/agentctl/server/config"
-	"github.com/kandev/kandev/internal/agentruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/executor"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	agentctlconfig "github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentruntime"
 )
 
 func (m *Manager) agentMCPHost(execution *AgentExecution) string {

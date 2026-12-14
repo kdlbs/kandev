@@ -3,19 +3,19 @@ package coordinator
 import (
 	"context"
 	"fmt"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/kandev/kandev/internal/authz"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/coordinator/pause"
-	"github.com/kandev/kandev/internal/events"
-	"github.com/kandev/kandev/internal/events/bus"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	taskservice "github.com/kandev/kandev/internal/task/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/authz"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator/pause"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 	"go.uber.org/zap"
 )
 

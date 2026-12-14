@@ -1,6 +1,6 @@
 package orchestrator
 
-import "github.com/kandev/kandev/internal/task/models"
+import "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 
 // ManagedCloneRelocationRecoveryError is the path-free websocket contract for
 // the explicit file-preserving action. Stamp is the durable session error

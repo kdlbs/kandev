@@ -6,7 +6,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/orchestrator/watcher"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/watcher"
 )
 
 // prepareCopilotGrantRecovery rejects the exact grant revision held by a

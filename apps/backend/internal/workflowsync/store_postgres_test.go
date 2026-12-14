@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/authcircuit"
-	"github.com/kandev/kandev/internal/testutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/authcircuit"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
 )
 
 func TestPostgresStoreSchemaReplay(t *testing.T) {

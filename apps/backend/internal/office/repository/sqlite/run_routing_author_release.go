@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/kandev/kandev/internal/office/models"
-	runsmodels "github.com/kandev/kandev/internal/runs/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	runsmodels "github.com/kdlbs/kandev/apps/backend/internal/runs/models"
 )
 
 // authorParkedPredicate matches a run parked by routing in its current retry

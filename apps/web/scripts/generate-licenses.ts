@@ -36,6 +36,7 @@ const WEB_ROOT = join(__dirname, "..");
 const APPS_ROOT = join(WEB_ROOT, "..");
 const REPO_ROOT = join(APPS_ROOT, "..");
 const BACKEND_ROOT = join(REPO_ROOT, "apps", "backend");
+const BACKEND_GO_MODULE = "github.com/kdlbs/kandev/apps/backend";
 const OUTPUT_DIR = join(WEB_ROOT, "generated");
 const OUTPUT_FILE = join(OUTPUT_DIR, "licenses.json");
 
@@ -387,7 +388,11 @@ function parseGoRows(raw: string): GoRow[] {
 }
 
 function isThirdPartyGoRow(row: GoRow): boolean {
-  return !row.pkg.startsWith("github.com/kandev/kandev");
+  return !isBackendGoPackage(row.pkg);
+}
+
+export function isBackendGoPackage(pkg: string): boolean {
+  return pkg === BACKEND_GO_MODULE || pkg.startsWith(`${BACKEND_GO_MODULE}/`);
 }
 
 // Extract module name + version from go-licenses' `LicenseURL` / `LicensePath`.

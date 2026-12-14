@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 // TaskCompletionSnapshot is one statement-consistent view of a task's current

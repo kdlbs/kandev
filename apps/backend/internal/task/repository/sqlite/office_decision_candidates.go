@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/kandev/kandev/internal/agentctl/tracing"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/tracing"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // officeDecisionWaitScanLimit bounds one page. The detector runs on the idle

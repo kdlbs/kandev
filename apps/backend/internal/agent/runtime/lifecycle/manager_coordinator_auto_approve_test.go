@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/executor"
-	"github.com/kandev/kandev/internal/common/mcpmode"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/executor"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/mcpmode"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // TestLaunchBuildExecutorRequestCoordinatorModeForcesAutoApproveOverrideFalse

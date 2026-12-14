@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"github.com/coder/acp-go-sdk"
-	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/adapter/transport/shared"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 	"go.opentelemetry.io/otel/attribute"
 	"go.uber.org/zap"
 )

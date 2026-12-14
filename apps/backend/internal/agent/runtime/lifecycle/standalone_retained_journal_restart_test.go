@@ -15,13 +15,13 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	"github.com/kandev/kandev/internal/agentctl/journal"
-	"github.com/kandev/kandev/internal/agentctl/server/config"
-	instancepkg "github.com/kandev/kandev/internal/agentctl/server/instance"
-	"github.com/kandev/kandev/internal/agentctl/server/process"
-	"github.com/kandev/kandev/internal/common/logger"
-	agenttypes "github.com/kandev/kandev/pkg/agent"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/journal"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/config"
+	instancepkg "github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/instance"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/process"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	agenttypes "github.com/kdlbs/kandev/apps/backend/pkg/agent"
 )
 
 // realStandaloneControl is an authenticated control surface over a real

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
 )
 
 type runPermissionBackend struct {

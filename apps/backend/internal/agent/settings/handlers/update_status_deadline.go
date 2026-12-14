@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/kandev/kandev/internal/agent/settings/controller"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/settings/controller"
 )
 
 // extendUpdateStatusWriteDeadline lets a synchronous runtime-update status or

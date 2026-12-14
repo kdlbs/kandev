@@ -1,6 +1,6 @@
 package sqlite
 
-import "github.com/kandev/kandev/internal/analytics/models"
+import "github.com/kdlbs/kandev/apps/backend/internal/analytics/models"
 
 func usageNativeOverlapPair(winner, other indexedObservation) (indexedObservation, bool) {
 	native, coarse := winner, other

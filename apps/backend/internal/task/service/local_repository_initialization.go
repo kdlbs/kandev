@@ -13,9 +13,9 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/kandev/kandev/internal/common/subproc"
-	"github.com/kandev/kandev/internal/task/gitinit"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/subproc"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/gitinit"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 	"go.uber.org/zap"
 )
 

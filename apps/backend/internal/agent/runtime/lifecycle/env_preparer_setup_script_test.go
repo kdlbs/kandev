@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/constants"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/constants"
 )
 
 func TestRunSetupScript_UsesConfiguredTimeout(t *testing.T) {

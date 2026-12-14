@@ -11,10 +11,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/github"
-	"github.com/kandev/kandev/internal/secrets"
-	taskhandlers "github.com/kandev/kandev/internal/task/handlers"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/github"
+	"github.com/kdlbs/kandev/apps/backend/internal/secrets"
+	taskhandlers "github.com/kdlbs/kandev/apps/backend/internal/task/handlers"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 	"github.com/stretchr/testify/require"
 )
 

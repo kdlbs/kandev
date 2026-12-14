@@ -1,6 +1,6 @@
 package backendapp
 
-import "github.com/kandev/kandev/internal/user/models"
+import "github.com/kdlbs/kandev/apps/backend/internal/user/models"
 
 func mapThreadViews(views []models.ThreadView) []map[string]any {
 	result := make([]map[string]any, 0, len(views))

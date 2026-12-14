@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/task/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/dto"
 )
 
 func TestHTTPRepositorySetCarriesMemberBaseBranch(t *testing.T) {

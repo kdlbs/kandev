@@ -13,13 +13,13 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/auth"
-	"github.com/kandev/kandev/internal/auth/authn"
-	commonhttpmw "github.com/kandev/kandev/internal/common/httpmw"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/plugins/manifest"
-	"github.com/kandev/kandev/internal/plugins/pkgtar"
-	"github.com/kandev/kandev/internal/plugins/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	commonhttpmw "github.com/kdlbs/kandev/apps/backend/internal/common/httpmw"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/manifest"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/pkgtar"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/store"
 	"github.com/kdlbs/kandev/pluginsdk"
 )
 

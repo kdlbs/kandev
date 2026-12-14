@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/processidentity"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/processidentity"
 	"golang.org/x/sys/unix"
 	"testing"
 )

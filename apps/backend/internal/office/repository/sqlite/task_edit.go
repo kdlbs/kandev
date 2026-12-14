@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-	"github.com/kandev/kandev/internal/office/shared"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
-	taskrepo "github.com/kandev/kandev/internal/task/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/shared"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
+	taskrepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
 )
 
 // EditableTaskProject resolves only cards shown on the ordinary Office board.

@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/kandev/kandev/internal/launcher/cli"
-	"github.com/kandev/kandev/internal/launcher/remote"
+	"github.com/kdlbs/kandev/apps/backend/internal/launcher/cli"
+	"github.com/kdlbs/kandev/apps/backend/internal/launcher/remote"
 )
 
 type BuildInfo struct {

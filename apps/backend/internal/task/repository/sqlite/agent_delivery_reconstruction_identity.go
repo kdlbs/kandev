@@ -1,6 +1,6 @@
 package sqlite
 
-import "github.com/kandev/kandev/internal/task/models"
+import "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 
 func validReconstructionControlIdentity(recovery models.AgentDeliveryRecovery) bool {
 	if recovery.Reconstruction.ProcessIdentityKnown {

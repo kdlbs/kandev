@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	runsservice "github.com/kandev/kandev/internal/runs/service"
+	runsservice "github.com/kdlbs/kandev/apps/backend/internal/runs/service"
 )
 
 // TestQueueRun_TaskCommentPrefixedKeysNeverCoalesce pins shouldCoalesceRun's

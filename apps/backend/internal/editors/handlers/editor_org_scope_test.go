@@ -10,13 +10,13 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/editors/controller"
-	editormodels "github.com/kandev/kandev/internal/editors/models"
-	"github.com/kandev/kandev/internal/editors/service"
-	"github.com/kandev/kandev/internal/editors/store"
-	"github.com/kandev/kandev/internal/user/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/editors/controller"
+	editormodels "github.com/kdlbs/kandev/apps/backend/internal/editors/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/editors/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/editors/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/user/models"
 )
 
 type editorManagementRepository struct {

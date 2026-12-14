@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/coordinator/watch"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator/watch"
 )
 
 // DreamTrigger is the ledger trigger of a dream episode's own turn.

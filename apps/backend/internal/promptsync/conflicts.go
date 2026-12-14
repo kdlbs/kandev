@@ -4,9 +4,9 @@ import (
 	"context"
 	"sort"
 
-	promptmodels "github.com/kandev/kandev/internal/prompts/models"
-	promptservice "github.com/kandev/kandev/internal/prompts/service"
-	"github.com/kandev/kandev/internal/reposync"
+	promptmodels "github.com/kdlbs/kandev/apps/backend/internal/prompts/models"
+	promptservice "github.com/kdlbs/kandev/apps/backend/internal/prompts/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/reposync"
 )
 
 // Conflict is a prompt with a local and a repository version: a repository

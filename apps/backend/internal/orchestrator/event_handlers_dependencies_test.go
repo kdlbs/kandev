@@ -6,8 +6,8 @@ import (
 
 	"go.uber.org/zap/zapcore"
 
-	"github.com/kandev/kandev/internal/task/models"
-	taskservice "github.com/kandev/kandev/internal/task/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 )
 
 // Dependency resolution must launch only tasks that recorded a

@@ -3,7 +3,7 @@ package lifecycle
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/common/constants"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/constants"
 )
 
 // launchPhaseParentKey lets a runtime recover the deadline-free parent when a

@@ -12,7 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 
-	plugininstances "github.com/kandev/kandev/internal/plugins/instances"
+	plugininstances "github.com/kdlbs/kandev/apps/backend/internal/plugins/instances"
 )
 
 // Service coordinates canvas metadata with its plugin instance. The mutex

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/authz"
+	"github.com/kdlbs/kandev/apps/backend/internal/authz"
 )
 
 func TestImprovementApproveStoresPendingChangeOnly(t *testing.T) {

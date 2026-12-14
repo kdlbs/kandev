@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/opencode"
-	tools "github.com/kandev/kandev/internal/tools/installer"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/opencode"
+	tools "github.com/kdlbs/kandev/apps/backend/internal/tools/installer"
 )
 
 func TestOpenCodeCredentialCommandRetriesTransientNPMFailureOnline(t *testing.T) {

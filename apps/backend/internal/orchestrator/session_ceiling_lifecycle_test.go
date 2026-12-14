@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/constants"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/constants"
 )
 
 // A seam-1 launch is admitted before its session exists, so its reservation starts

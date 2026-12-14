@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"time"
 
-	runsmodels "github.com/kandev/kandev/internal/runs/models"
+	runsmodels "github.com/kdlbs/kandev/apps/backend/internal/runs/models"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/office/shared"
-	runsservice "github.com/kandev/kandev/internal/runs/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/shared"
+	runsservice "github.com/kdlbs/kandev/apps/backend/internal/runs/service"
 
 	"go.uber.org/zap"
 )

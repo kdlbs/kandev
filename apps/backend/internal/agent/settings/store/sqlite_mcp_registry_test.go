@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/mcpconfig/registry"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/mcpconfig/registry"
 )
 
 func TestMCPRegistryCacheRoundTripAndSearch(t *testing.T) {

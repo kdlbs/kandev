@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/githubhost"
-	"github.com/kandev/kandev/internal/credentialrefresh"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/githubhost"
+	"github.com/kdlbs/kandev/apps/backend/internal/credentialrefresh"
 )
 
 func TestPersonalAuthRefreshAcrossAppRuntimeReplacement(t *testing.T) {

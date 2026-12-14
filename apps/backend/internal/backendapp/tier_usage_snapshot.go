@@ -5,8 +5,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/runtime/dynamic"
-	agentusage "github.com/kandev/kandev/internal/agent/usage"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/dynamic"
+	agentusage "github.com/kdlbs/kandev/apps/backend/internal/agent/usage"
 	"go.uber.org/zap"
 )
 

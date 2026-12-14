@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agentctl/journal"
-	agenttypes "github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/journal"
+	agenttypes "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
 )
 
 func TestIsDeliveryRecovering(t *testing.T) {

@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	commonconfig "github.com/kandev/kandev/internal/common/config"
+	commonconfig "github.com/kdlbs/kandev/apps/backend/internal/common/config"
 	"github.com/stretchr/testify/require"
 )
 

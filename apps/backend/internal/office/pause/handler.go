@@ -7,10 +7,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	officeagents "github.com/kandev/kandev/internal/office/agents"
-	"github.com/kandev/kandev/internal/office/models"
-	userstore "github.com/kandev/kandev/internal/user/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	officeagents "github.com/kdlbs/kandev/apps/backend/internal/office/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	userstore "github.com/kdlbs/kandev/apps/backend/internal/user/store"
 )
 
 // Response field names repeated across the three endpoints' JSON bodies.

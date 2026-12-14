@@ -10,12 +10,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/kandev/kandev/internal/agentctl/acpcompat"
-	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
-	llmproxytypes "github.com/kandev/kandev/internal/agentctl/types/llmproxy"
-	"github.com/kandev/kandev/internal/common/acpprovider"
-	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/acpcompat"
+	agentctltypes "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
+	llmproxytypes "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/llmproxy"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/acpprovider"
+	mcpprofile "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 type processManager interface {

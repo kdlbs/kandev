@@ -12,8 +12,8 @@ import (
 	"github.com/jmoiron/sqlx"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/persistence"
-	"github.com/kandev/kandev/internal/system/maintenance"
+	"github.com/kdlbs/kandev/apps/backend/internal/persistence"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/maintenance"
 )
 
 // resetConfirmToken is the literal value the client must POST as

@@ -1,7 +1,7 @@
 package workflowsync
 
 import (
-	"github.com/kandev/kandev/internal/reposync"
+	"github.com/kdlbs/kandev/apps/backend/internal/reposync"
 )
 
 const genericSyncFailureMessage = "Workflow sync failed"

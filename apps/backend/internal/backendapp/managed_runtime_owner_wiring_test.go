@@ -3,8 +3,8 @@ package backendapp
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/auth"
-	userstore "github.com/kandev/kandev/internal/user/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth"
+	userstore "github.com/kdlbs/kandev/apps/backend/internal/user/store"
 )
 
 // @covers AC-AGENTS-MANAGED-RUNTIME-RECOVERY-007.18

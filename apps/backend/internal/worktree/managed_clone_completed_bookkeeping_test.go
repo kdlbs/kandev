@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // @covers AC-TASKS-MANAGED-CLONE-RELOCATION-001.3, AC-TASKS-MANAGED-CLONE-RELOCATION-001.6, AC-TASKS-MANAGED-CLONE-RELOCATION-001.7

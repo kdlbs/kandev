@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"time"
 
-	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
-	"github.com/kandev/kandev/internal/common/processidentity"
-	"github.com/kandev/kandev/internal/task/models"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/processidentity"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 type nativeResumeDeliveryAcknowledger interface {

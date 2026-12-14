@@ -9,13 +9,13 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
-	settingsstore "github.com/kandev/kandev/internal/agent/settings/store"
-	officemodels "github.com/kandev/kandev/internal/office/models"
-	officesqlite "github.com/kandev/kandev/internal/office/repository/sqlite"
-	"github.com/kandev/kandev/internal/office/routing"
-	"github.com/kandev/kandev/internal/office/scheduler"
-	runsmodels "github.com/kandev/kandev/internal/runs/models"
-	taskrepo "github.com/kandev/kandev/internal/task/repository/sqlite"
+	settingsstore "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/store"
+	officemodels "github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	officesqlite "github.com/kdlbs/kandev/apps/backend/internal/office/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/routing"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/scheduler"
+	runsmodels "github.com/kdlbs/kandev/apps/backend/internal/runs/models"
+	taskrepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
 )
 
 const (

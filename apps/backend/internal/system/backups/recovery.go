@@ -14,8 +14,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kandev/kandev/internal/system/jobs"
-	"github.com/kandev/kandev/internal/system/restart"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/jobs"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/restart"
 )
 
 const (

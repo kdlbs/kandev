@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/config"
-	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 	"github.com/moby/moby/api/types/network"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"

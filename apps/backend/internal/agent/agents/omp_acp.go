@@ -12,8 +12,8 @@ import (
 
 	"github.com/Masterminds/semver/v3"
 
-	"github.com/kandev/kandev/internal/agent/usage"
-	"github.com/kandev/kandev/pkg/agent"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/usage"
+	"github.com/kdlbs/kandev/apps/backend/pkg/agent"
 )
 
 //go:embed logos/omp_acp_light.svg

@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	runsmodels "github.com/kandev/kandev/internal/runs/models"
+	runsmodels "github.com/kdlbs/kandev/apps/backend/internal/runs/models"
 
-	"github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/office/shared"
-	runsservice "github.com/kandev/kandev/internal/runs/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/shared"
+	runsservice "github.com/kdlbs/kandev/apps/backend/internal/runs/service"
 )
 
 func TestCapabilitiesMarshalProjectCapabilityKeys(t *testing.T) {

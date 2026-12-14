@@ -1,7 +1,7 @@
 package coordinator
 
 import (
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 	"testing"
 )
 

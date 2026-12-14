@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/githubauth"
+	"github.com/kdlbs/kandev/apps/backend/internal/githubauth"
 )
 
 // @covers AC-INTEGRATIONS-GITHUB-ENTERPRISE-004.2

@@ -12,16 +12,16 @@ import (
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/events"
-	"github.com/kandev/kandev/internal/events/bus"
-	"github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/office/pause"
-	"github.com/kandev/kandev/internal/office/shared"
-	"github.com/kandev/kandev/internal/office/wakeup"
-	"github.com/kandev/kandev/internal/runs/commentkeys"
-	runsmodels "github.com/kandev/kandev/internal/runs/models"
-	runsservice "github.com/kandev/kandev/internal/runs/service"
-	"github.com/kandev/kandev/internal/steptelemetry"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/pause"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/shared"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/wakeup"
+	"github.com/kdlbs/kandev/apps/backend/internal/runs/commentkeys"
+	runsmodels "github.com/kdlbs/kandev/apps/backend/internal/runs/models"
+	runsservice "github.com/kdlbs/kandev/apps/backend/internal/runs/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/steptelemetry"
 )
 
 // Run reason constants. Aliases of shared's canonical declarations

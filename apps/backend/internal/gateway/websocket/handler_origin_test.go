@@ -11,7 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 	gorillaws "github.com/gorilla/websocket"
 
-	"github.com/kandev/kandev/internal/common/httpmw"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/httpmw"
 )
 
 // startWSGateway serves the real /ws route backed by a running hub and returns

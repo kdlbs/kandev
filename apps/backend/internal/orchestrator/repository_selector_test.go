@@ -8,8 +8,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/automation"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/automation"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // webhookAutomationWithSelector builds an Automation whose single webhook

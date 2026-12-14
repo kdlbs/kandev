@@ -5,9 +5,9 @@ import (
 	"database/sql"
 	"errors"
 
-	agentsettingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	settingsstore "github.com/kandev/kandev/internal/agent/settings/store"
-	workflowservice "github.com/kandev/kandev/internal/workflow/service"
+	agentsettingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	settingsstore "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/store"
+	workflowservice "github.com/kdlbs/kandev/apps/backend/internal/workflow/service"
 )
 
 type workflowImportProfileCatalog struct {

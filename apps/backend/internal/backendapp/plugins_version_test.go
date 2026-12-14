@@ -7,12 +7,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/registry"
-	"github.com/kandev/kandev/internal/common/config"
-	"github.com/kandev/kandev/internal/events/bus"
-	"github.com/kandev/kandev/internal/persistence/requiredstores"
-	"github.com/kandev/kandev/internal/secrets"
-	"github.com/kandev/kandev/internal/startup"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/registry"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	"github.com/kdlbs/kandev/apps/backend/internal/persistence/requiredstores"
+	"github.com/kdlbs/kandev/apps/backend/internal/secrets"
+	"github.com/kdlbs/kandev/apps/backend/internal/startup"
 )
 
 // TestProvideServicesWiresPluginsKandevVersion pins the production wiring of

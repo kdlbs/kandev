@@ -2,7 +2,7 @@ package controller
 
 import (
 	"context"
-	"github.com/kandev/kandev/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"

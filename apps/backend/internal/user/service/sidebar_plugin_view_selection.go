@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/kandev/kandev/internal/user/models"
-	"github.com/kandev/kandev/internal/user/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/user/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/user/store"
 )
 
 var sidebarPluginViewDefaults = store.DefaultSidebarViews()[0]

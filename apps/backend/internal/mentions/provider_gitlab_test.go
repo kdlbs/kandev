@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/kandev/kandev/internal/gitlab"
-	apiv1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitlab"
+	apiv1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 type fakeGitLabMentionService struct {

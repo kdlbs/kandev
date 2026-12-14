@@ -10,7 +10,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/kandev/kandev/internal/db/sqlguard"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/sqlguard"
 )
 
 func main() {

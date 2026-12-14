@@ -8,7 +8,7 @@ import (
 
 	"golang.org/x/sync/singleflight"
 
-	"github.com/kandev/kandev/internal/workflow/engine"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/engine"
 )
 
 // stepSpecCacheTTL is the correctness floor for cached compiled steps. Step

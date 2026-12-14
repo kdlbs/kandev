@@ -1,6 +1,6 @@
 package shared
 
-import runsmodels "github.com/kandev/kandev/internal/runs/models"
+import runsmodels "github.com/kdlbs/kandev/apps/backend/internal/runs/models"
 
 // WakeReasonRegistry is the single declared enumeration of every wake
 // reason value the system persists on runs.reason, including reasons kept

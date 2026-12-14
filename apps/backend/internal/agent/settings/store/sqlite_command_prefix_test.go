@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/settings/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
 )
 
 // TestCommandPrefix_RoundTrip verifies command_prefix survives insert → read →

@@ -11,10 +11,10 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	taskdto "github.com/kandev/kandev/internal/task/dto"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/webapp"
-	workflowmodels "github.com/kandev/kandev/internal/workflow/models"
+	taskdto "github.com/kdlbs/kandev/apps/backend/internal/task/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/webapp"
+	workflowmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 func bootSummaryTaskFixture(t *testing.T) (bootStateTestHarness, *models.Workflow, *workflowmodels.WorkflowStep, *models.Task) {

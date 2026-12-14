@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	taskservice "github.com/kandev/kandev/internal/task/service"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 )
 
 func countReviews(t *testing.T, store *Store, c *Coordinator) int {

@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/kandev/kandev/internal/office/configloader"
-	"github.com/kandev/kandev/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/configloader"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
 )
 
 func TestMissingNames(t *testing.T) {

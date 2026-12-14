@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"sort"
 
-	terminalservice "github.com/kandev/kandev/internal/terminal/service"
+	terminalservice "github.com/kdlbs/kandev/apps/backend/internal/terminal/service"
 )
 
 func (h *ShellHandlers) checkShellEnvironment(ctx context.Context, taskID, envID string) error {

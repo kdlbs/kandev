@@ -6,9 +6,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/office/service"
-	"github.com/kandev/kandev/internal/workflow/engine"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/engine"
 )
 
 // adoptOffice satisfies HasOfficeAdoption via an office_projects row, the

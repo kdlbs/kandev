@@ -4,7 +4,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/kandev/kandev/internal/office/truncate"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/truncate"
 )
 
 func TestUTF8(t *testing.T) {

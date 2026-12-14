@@ -3,7 +3,7 @@ package controller
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/agent/settings/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
 )
 
 // ProfileOwnership is the canonical identity and scope of a live profile.

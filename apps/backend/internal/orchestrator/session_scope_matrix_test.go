@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/clarification"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/clarification"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // pairStubRepo satisfies sessionExecutorStore with only GetTaskSession usable —

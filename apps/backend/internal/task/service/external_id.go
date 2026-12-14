@@ -8,9 +8,9 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/kandev/kandev/internal/authz"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/quickchatidentity"
+	"github.com/kdlbs/kandev/apps/backend/internal/authz"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/quickchatidentity"
 )
 
 // ExternalIDMaxBytes is the maximum UTF-8 byte length of a normalized

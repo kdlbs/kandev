@@ -3,8 +3,8 @@ package dto
 import (
 	"time"
 
-	"github.com/kandev/kandev/internal/utility/models"
-	"github.com/kandev/kandev/internal/utility/template"
+	"github.com/kdlbs/kandev/apps/backend/internal/utility/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/utility/template"
 )
 
 // UtilityAgentDTO represents a utility agent for API responses.

@@ -8,7 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	taskservice "github.com/kandev/kandev/internal/task/service"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 )
 
 func replyRoutes(t *testing.T, env *replyEnv) *gin.Engine {

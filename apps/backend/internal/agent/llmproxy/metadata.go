@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/llmproxy"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // MetadataKey is the task-session metadata key holding the non-secret broker

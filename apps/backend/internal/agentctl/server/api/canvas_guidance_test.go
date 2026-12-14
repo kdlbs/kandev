@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	profile "github.com/kandev/kandev/internal/mcp/profile"
-	mcpserver "github.com/kandev/kandev/internal/mcp/server"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	profile "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
+	mcpserver "github.com/kdlbs/kandev/apps/backend/internal/mcp/server"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 type canvasPromptAdapter struct {

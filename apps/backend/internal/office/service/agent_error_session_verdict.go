@@ -9,7 +9,7 @@ import (
 
 	"go.uber.org/zap"
 
-	runmodels "github.com/kandev/kandev/internal/runs/models"
+	runmodels "github.com/kdlbs/kandev/apps/backend/internal/runs/models"
 )
 
 // defaultAgentErrorVerdictTimeout bounds how long a deferred failure waits for

@@ -6,7 +6,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/task/archivecascade"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/archivecascade"
 )
 
 // StartAutoArchiveLoop starts a background goroutine that periodically archives tasks

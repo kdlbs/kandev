@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"time"
 
-	storageworkspaces "github.com/kandev/kandev/internal/system/storage/workspaces"
+	storageworkspaces "github.com/kdlbs/kandev/apps/backend/internal/system/storage/workspaces"
 )
 
 const worktreeRegistrationCleanupTimeout = 10 * time.Second

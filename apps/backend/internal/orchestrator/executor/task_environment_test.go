@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
-	"github.com/kandev/kandev/internal/task/models"
+	runtimeenv "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/environment"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 type environmentSourceResolver func(context.Context, environmentSource) (string, error)

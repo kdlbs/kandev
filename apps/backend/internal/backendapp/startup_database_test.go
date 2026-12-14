@@ -19,12 +19,12 @@ import (
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
 
-	"github.com/kandev/kandev/internal/common/config"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/persistence"
-	"github.com/kandev/kandev/internal/startup"
-	"github.com/kandev/kandev/internal/system/backups"
-	"github.com/kandev/kandev/internal/system/jobs"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/persistence"
+	"github.com/kdlbs/kandev/apps/backend/internal/startup"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/backups"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/jobs"
 )
 
 // @covers AC-PLATFORM-STARTUP-LIFECYCLE-001.1, .5

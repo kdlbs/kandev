@@ -14,10 +14,10 @@ import (
 
 	"go.uber.org/zap/zapcore"
 
-	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
+	sqliterepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
 
-	"github.com/kandev/kandev/internal/task/models"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 // taskTitleCountingRepo counts GetTask calls so tests can assert a template

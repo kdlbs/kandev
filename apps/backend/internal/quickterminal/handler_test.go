@@ -11,7 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
-	"github.com/kandev/kandev/internal/quickterminal/repository"
+	"github.com/kdlbs/kandev/apps/backend/internal/quickterminal/repository"
 )
 
 func testRouter(t *testing.T, svc *Service) *gin.Engine {

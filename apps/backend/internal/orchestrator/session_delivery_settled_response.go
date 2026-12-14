@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"errors"
 
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/repository"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository"
 )
 
 func (s *Service) retryConcurrentlySettledDelivery(ctx context.Context, session *models.TaskSession, expected models.AgentDeliveryRecovery) (*SessionDeliveryRecoveryResponse, error) {

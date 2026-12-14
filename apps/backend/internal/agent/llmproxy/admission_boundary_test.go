@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/llmproxy"
 	"github.com/stretchr/testify/require"
 )
 

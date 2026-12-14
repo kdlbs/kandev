@@ -9,7 +9,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/kandev/kandev/internal/coordinator"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator"
 )
 
 // Item kinds a report may carry.

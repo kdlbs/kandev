@@ -3,7 +3,7 @@ package models_test
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
 )
 
 // TestBudgetPeriod_Total pins AC-OFFICE-BUDGET-002.8: `total` is a declared

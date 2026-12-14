@@ -34,7 +34,7 @@ import (
 // one is out of scope here because it never reaches the queue directly —
 // every value flows through an adapter that builds a
 // runsservice.QueueRunRequest, which this test does check.
-const queueRunRequestImportPath = "github.com/kandev/kandev/internal/runs/service"
+const queueRunRequestImportPath = "github.com/kdlbs/kandev/apps/backend/internal/runs/service"
 
 func TestEveryQueueRunRequestLiteralDeclaresActorKind(t *testing.T) {
 	root, err := filepath.Abs("..")

@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/kandev/kandev/internal/auth"
-	"github.com/kandev/kandev/internal/auth/store"
-	"github.com/kandev/kandev/internal/authz"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/authz"
 )
 
 func TestExternalAgentTokenHTTPIssuance(t *testing.T) {

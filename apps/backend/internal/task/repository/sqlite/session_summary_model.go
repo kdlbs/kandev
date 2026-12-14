@@ -1,7 +1,7 @@
 package sqlite
 
 import (
-	"github.com/kandev/kandev/internal/db/dialect"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
 )
 
 // postgresSessionSummaryLateralFrom parses each JSON text column of

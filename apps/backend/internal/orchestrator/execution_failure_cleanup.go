@@ -3,7 +3,7 @@ package orchestrator
 import (
 	"context"
 
-	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
 
 	"go.uber.org/zap"
 )

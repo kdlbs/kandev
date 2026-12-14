@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/kandev/kandev/internal/db/dialect"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	usermodels "github.com/kandev/kandev/internal/user/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	usermodels "github.com/kdlbs/kandev/apps/backend/internal/user/models"
 )
 
 const sidebarTaskColorScratchTable = "temp.kandev_sidebar_task_colors"

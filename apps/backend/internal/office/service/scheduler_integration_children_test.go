@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/kandev/kandev/internal/office/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/service"
 )
 
 // countingPRLister records every ListTaskPRsByTaskIDs call so a test can assert

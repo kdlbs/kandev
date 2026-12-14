@@ -1,6 +1,6 @@
 package costs
 
-import "github.com/kandev/kandev/internal/office/shared"
+import "github.com/kdlbs/kandev/apps/backend/internal/office/shared"
 
 // degradationBlocks implements REQ-OFFICE-BUDGET-004: an unpriced event
 // inside an unattended run's window means priced spend alone can no longer

@@ -16,9 +16,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/acpdbg"
-	"github.com/kandev/kandev/internal/agent/registry"
-	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/acpdbg"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/registry"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 )
 
 const defaultTimeout = 30 * time.Second

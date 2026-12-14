@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
+	runtimeenv "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/environment"
 )
 
 type workspaceSlotAdmissionContextKey struct{}

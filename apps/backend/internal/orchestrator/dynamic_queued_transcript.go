@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/messagequeue"
 )
 
 // queuedTranscriptMessageIDs returns transcript row IDs whose work the

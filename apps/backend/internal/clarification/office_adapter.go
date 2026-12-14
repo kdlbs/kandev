@@ -2,7 +2,7 @@
 package clarification
 
 import (
-	"github.com/kandev/kandev/internal/office/shared"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/shared"
 )
 
 // ListPendingPermissions implements shared.PermissionLister.

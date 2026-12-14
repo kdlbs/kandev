@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 // findFinalWorkflowStep follows the workflow from stepID to its completing

@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	agentdto "github.com/kandev/kandev/internal/agent/dto"
-	"github.com/kandev/kandev/internal/task/models"
+	agentdto "github.com/kdlbs/kandev/apps/backend/internal/agent/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // Each blocker row names its workspace so the delete-conflict dialog can tell

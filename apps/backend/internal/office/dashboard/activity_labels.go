@@ -3,7 +3,7 @@ package dashboard
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
 )
 
 // enrichActivityLabels resolves all names in bounded workspace-scoped reads.

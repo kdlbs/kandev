@@ -3,10 +3,10 @@ package orchestrator
 import (
 	"encoding/json"
 
-	builtinintent "github.com/kandev/kandev/internal/mcp/intent"
+	builtinintent "github.com/kdlbs/kandev/apps/backend/internal/mcp/intent"
 
-	"github.com/kandev/kandev/internal/sysprompt"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/sysprompt"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 // UserMessageMeta holds metadata fields for a user message.

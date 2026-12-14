@@ -53,6 +53,7 @@ and repository-context identity.
 
 - [Task Status Summary Projection Contention](requirements/task-summary-contention.md)
 - [CI performance](requirements/ci-performance.md)
+- [Backend Go module identity](requirements/backend-go-module.md)
 
 - [Startup lifecycle](requirements/startup-lifecycle.md)
 - [Startup progress visibility](requirements/startup-progress-visibility.md)
@@ -114,6 +115,7 @@ and repository-context identity.
 
 - [Task Status Summary Projection Contention](system-design/task-summary-contention.md)
 - [CI performance](system-design/ci-performance.md)
+- [Backend Go module identity](system-design/backend-go-module.md)
 
 - [Startup lifecycle](system-design/startup-lifecycle.md)
 - [Startup progress visibility](system-design/startup-progress-visibility.md)

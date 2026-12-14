@@ -13,10 +13,10 @@ import (
 
 	sprites "github.com/superfly/sprites-go"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/agent/executor"
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	spritesutil "github.com/kandev/kandev/internal/sprites"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/executor"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	spritesutil "github.com/kdlbs/kandev/apps/backend/internal/sprites"
 )
 
 // spritesAPIServer stands in for the Sprites control-plane REST API. Only the

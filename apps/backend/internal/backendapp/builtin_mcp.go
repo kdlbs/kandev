@@ -2,12 +2,12 @@ package backendapp
 
 import (
 	"context"
-	"github.com/kandev/kandev/internal/agent/mcpconfig"
-	agentsettingshandlers "github.com/kandev/kandev/internal/agent/settings/handlers"
-	"github.com/kandev/kandev/internal/automation"
-	httpmw "github.com/kandev/kandev/internal/common/httpmw"
-	p "github.com/kandev/kandev/internal/mcp/profile"
-	mcpserver "github.com/kandev/kandev/internal/mcp/server"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/mcpconfig"
+	agentsettingshandlers "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/handlers"
+	"github.com/kdlbs/kandev/apps/backend/internal/automation"
+	httpmw "github.com/kdlbs/kandev/apps/backend/internal/common/httpmw"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
+	mcpserver "github.com/kdlbs/kandev/apps/backend/internal/mcp/server"
 )
 
 func wireBuiltinMCPActions(params routeParams) {

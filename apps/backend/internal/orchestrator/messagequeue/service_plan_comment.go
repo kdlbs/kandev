@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/plancomments"
-	"github.com/kandev/kandev/internal/task/previewfeedback"
-	"github.com/kandev/kandev/internal/task/repository/plancommenttx"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/plancomments"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/previewfeedback"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/plancommenttx"
 )
 
 // PlanCommentQueueRequest describes a caller-identified queued prompt that

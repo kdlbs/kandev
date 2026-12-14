@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/office/dashboard"
-	"github.com/kandev/kandev/internal/task/statussummary"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/dashboard"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/statussummary"
 )
 
 type statusSummaryReaderStub struct {

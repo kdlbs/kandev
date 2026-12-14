@@ -13,9 +13,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/github"
-	workflowservice "github.com/kandev/kandev/internal/workflow/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/github"
+	workflowservice "github.com/kdlbs/kandev/apps/backend/internal/workflow/service"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
 )

@@ -10,12 +10,12 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 
-	settingscontroller "github.com/kandev/kandev/internal/agent/settings/controller"
-	settingsdto "github.com/kandev/kandev/internal/agent/settings/dto"
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	"github.com/kandev/kandev/internal/auth/store"
-	externalprofiles "github.com/kandev/kandev/internal/externalagent/profiles"
-	officemodels "github.com/kandev/kandev/internal/office/models"
+	settingscontroller "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/controller"
+	settingsdto "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/dto"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/store"
+	externalprofiles "github.com/kdlbs/kandev/apps/backend/internal/externalagent/profiles"
+	officemodels "github.com/kdlbs/kandev/apps/backend/internal/office/models"
 )
 
 type externalProfileSettingsFixture struct {

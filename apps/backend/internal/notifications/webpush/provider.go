@@ -6,7 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 
-	"github.com/kandev/kandev/internal/notifications/providers"
+	"github.com/kdlbs/kandev/apps/backend/internal/notifications/providers"
 )
 
 // Event types that warrant an immediate, high-urgency push. They mirror the

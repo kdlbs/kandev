@@ -7,11 +7,11 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/agent/managedruntime"
-	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
-	agentruntime "github.com/kandev/kandev/internal/agentruntime"
-	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/managedruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/routingerr"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agentruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 	"go.uber.org/zap"
 )
 

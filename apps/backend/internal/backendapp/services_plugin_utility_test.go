@@ -6,10 +6,10 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/hostutility"
-	agentsettingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	"github.com/kandev/kandev/internal/plugins"
-	"github.com/kandev/kandev/internal/utility/profilebinding"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/hostutility"
+	agentsettingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins"
+	"github.com/kdlbs/kandev/apps/backend/internal/utility/profilebinding"
 )
 
 type pluginHostUtilityManagerStub struct {

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/httpmw"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/httpmw"
 )
 
 // slowHandlerRuntimeUpdater makes every latest-version lookup outlast the

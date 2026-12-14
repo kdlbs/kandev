@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/pkg/agent"
+	"github.com/kdlbs/kandev/apps/backend/pkg/agent"
 )
 
 // acpAgentSpec captures the full contract each newly-added ACP agent must

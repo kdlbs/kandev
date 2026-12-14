@@ -2,11 +2,11 @@ package coordinator
 
 import (
 	"context"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/coordinator/replay"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator/replay"
 )
 
 var replayT0 = time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)

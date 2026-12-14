@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
 )
 
 // @covers AC-PLATFORM-WORKSPACE-GIT-STATUS-001.33, AC-PLATFORM-WORKSPACE-GIT-STATUS-001.36

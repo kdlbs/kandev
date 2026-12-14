@@ -15,14 +15,14 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 	"github.com/stretchr/testify/require"
 
-	eventtypes "github.com/kandev/kandev/internal/events"
-	eventbus "github.com/kandev/kandev/internal/events/bus"
-	workflowctrl "github.com/kandev/kandev/internal/workflow/controller"
-	workflowhandlers "github.com/kandev/kandev/internal/workflow/handlers"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
-	"github.com/kandev/kandev/internal/workflow/repository"
-	workflowsvc "github.com/kandev/kandev/internal/workflow/service"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	eventtypes "github.com/kdlbs/kandev/apps/backend/internal/events"
+	eventbus "github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	workflowctrl "github.com/kdlbs/kandev/apps/backend/internal/workflow/controller"
+	workflowhandlers "github.com/kdlbs/kandev/apps/backend/internal/workflow/handlers"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/repository"
+	workflowsvc "github.com/kdlbs/kandev/apps/backend/internal/workflow/service"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 // The MCP surface (this package) and the REST surface

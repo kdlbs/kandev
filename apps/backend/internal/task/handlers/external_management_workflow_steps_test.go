@@ -7,17 +7,17 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/events/bus"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
-	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
-	"github.com/kandev/kandev/internal/task/service"
-	workflowcontroller "github.com/kandev/kandev/internal/workflow/controller"
-	workflowmodels "github.com/kandev/kandev/internal/workflow/models"
-	workflowrepo "github.com/kandev/kandev/internal/workflow/repository"
-	workflowservice "github.com/kandev/kandev/internal/workflow/service"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
+	sqliterepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/service"
+	workflowcontroller "github.com/kdlbs/kandev/apps/backend/internal/workflow/controller"
+	workflowmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
+	workflowrepo "github.com/kdlbs/kandev/apps/backend/internal/workflow/repository"
+	workflowservice "github.com/kdlbs/kandev/apps/backend/internal/workflow/service"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 type externalManagementWorkflowFixture struct {

@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/kandev/kandev/internal/task/recoveryclaim"
-	"github.com/kandev/kandev/internal/worktree"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/recoveryclaim"
+	"github.com/kdlbs/kandev/apps/backend/internal/worktree"
 	"github.com/stretchr/testify/require"
 )
 

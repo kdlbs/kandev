@@ -2,7 +2,7 @@ package backendapp
 
 import (
 	"context"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func (b bootStateBuilder) taskWorkflowCoverage(ctx context.Context, workspaceID string) *taskmodels.TaskWorkflowCoverage {

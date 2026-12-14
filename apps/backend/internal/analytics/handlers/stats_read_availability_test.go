@@ -10,11 +10,11 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/kandev/kandev/internal/analytics/models"
-	analyticsservice "github.com/kandev/kandev/internal/analytics/service"
-	"github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/persistence/requiredstores"
-	"github.com/kandev/kandev/internal/startup"
+	"github.com/kdlbs/kandev/apps/backend/internal/analytics/models"
+	analyticsservice "github.com/kdlbs/kandev/apps/backend/internal/analytics/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/persistence/requiredstores"
+	"github.com/kdlbs/kandev/apps/backend/internal/startup"
 )
 
 const availabilityWorkspaceID = statsReferenceWorkspaceID

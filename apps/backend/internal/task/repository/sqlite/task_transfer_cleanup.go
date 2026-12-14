@@ -5,7 +5,7 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
 )
 
 func (r *Repository) validateTransferCleanup(ctx context.Context, tx *sqlx.Tx, taskID string, automationCleanupJobs bool) error {

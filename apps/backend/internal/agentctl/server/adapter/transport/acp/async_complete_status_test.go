@@ -9,7 +9,7 @@ import (
 	"time"
 
 	acp "github.com/coder/acp-go-sdk"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
 )
 
 const codexMCPStartupToolCallFrame = `{"sessionId":"session","update":{"sessionUpdate":"tool_call","toolCallId":"mcp_startup.server.550e8400-e29b-41d4-a716-446655440000","title":"mcp__server__startup","kind":"other","status":"failed","content":[{"type":"content","content":{"type":"text","text":"[codex-acp forwarded startup error] MCP server ` + "`server`" + ` failed to start: https://secret.example/?token=sk-proj-secret"}}]}}`

@@ -8,7 +8,7 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
-	"github.com/kandev/kandev/internal/health"
+	"github.com/kdlbs/kandev/apps/backend/internal/health"
 )
 
 var errCensusEvaluation = errors.New("census evaluation failed")

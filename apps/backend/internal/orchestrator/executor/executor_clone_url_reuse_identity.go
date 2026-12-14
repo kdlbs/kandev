@@ -1,8 +1,8 @@
 package executor
 
 import (
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/worktree"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/worktree"
 )
 
 // A fresh resume can materialize the base branch instead of the configured checkout.

@@ -3,10 +3,10 @@ package lifecycle
 import (
 	"fmt"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/agent/remoteauth"
-	"github.com/kandev/kandev/internal/executors/authmode"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/remoteauth"
+	"github.com/kdlbs/kandev/apps/backend/internal/executors/authmode"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // hydrateExecutionAgentAuthPolicy restores the server-owned policy on a

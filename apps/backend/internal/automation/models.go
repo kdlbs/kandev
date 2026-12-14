@@ -8,8 +8,8 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/kandev/kandev/internal/github"
-	"github.com/kandev/kandev/internal/mcp/plugintools"
+	"github.com/kdlbs/kandev/apps/backend/internal/github"
+	"github.com/kdlbs/kandev/apps/backend/internal/mcp/plugintools"
 )
 
 // TriggerType identifies the kind of trigger.

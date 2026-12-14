@@ -6,8 +6,8 @@ import (
 
 	"github.com/Masterminds/semver/v3"
 
-	"github.com/kandev/kandev/internal/agent/managedruntime"
-	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/managedruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/llmproxy"
 )
 
 // AgentProxyAdapterRuntimeSpec describes one qualified runtime family for an

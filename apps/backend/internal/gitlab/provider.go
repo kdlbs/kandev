@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/integrations/workspacescope"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/integrations/workspacescope"
 )
 
 // Provide builds the GitLab service stack: discovers a host (via the

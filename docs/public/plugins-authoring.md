@@ -114,6 +114,22 @@ There is no forwarding package at the old path. Migrate dependencies and rerun
 tests before publishing a new plugin release; a higher declared host minimum
 can intentionally exclude older hosts.
 
+Direct backend imports follow the same lockstep rule. A source plugin that
+imports packages such as `github.com/kandev/kandev/pkg/websocket` must change
+those imports to `github.com/kdlbs/kandev/apps/backend/pkg/websocket` and update
+its `require` and local `replace` for the backend together:
+
+```text
+require github.com/kdlbs/kandev/apps/backend v0.0.0
+
+replace github.com/kdlbs/kandev/apps/backend => /path/to/pinned/kandev/apps/backend
+```
+
+That backend module is not published; build it from a trusted pinned checkout.
+Main-module replacements do not propagate, so add explicit overrides for the
+sibling SDK or ACP module when your build needs them. Old and new Go types are
+distinct, so migrate the complete import set in one revision.
+
 SDK publication removes the sibling checkout requirement for SDK compilation
 and typechecking. `plugin-pack` remains a backend-owned packaging tool. A
 repository that uses it must retain a separately pinned tooling checkout or
@@ -4738,21 +4754,38 @@ make package            # all platforms declared by the template
 ```
 
 The template's package target stages manifest.yaml, server/, ui/, and assets,
-then runs the monorepo plugin-pack command. If using a custom Makefile, the
-equivalent is:
+then runs the monorepo plugin-pack command. Packaging-only tooling comes from a
+trusted, pinned Kandev checkout with `apps/backend` and its sibling `pluginsdk`
+present. The plugin keeps its own module and never adds the backend as a
+dependency. If using a custom Makefile, the equivalent is:
 
-```bash
-rm -rf .build/stage
-mkdir -p .build/stage/server
-cp manifest.yaml .build/stage/manifest.yaml
-if [ -d ui ]; then cp -R ui .build/stage/ui; fi
-if [ -d assets ]; then cp -R assets .build/stage/assets; fi
-go build -o .build/stage/server/plugin-$(go env GOOS)-$(go env GOARCH) ./server
-go run github.com/kandev/kandev/cmd/plugin-pack \
-  -dir .build/stage \
-  -out acme-dashboard-0.1.0.tar.gz \
-  -platform-only
+```make
+# Packaging-only input: a trusted, pinned Kandev checkout. Point this at its
+# apps/backend directory; the sibling pluginsdk must also be present.
+KANDEV_TOOLING ?= $(CURDIR)/.build/kandev-tooling/apps/backend
+
+package-host:
+	@test -d "$(KANDEV_TOOLING)" || { echo "KANDEV_TOOLING must point at apps/backend from a trusted Kandev checkout" >&2; exit 1; }
+	rm -rf -- .build/stage
+	mkdir -p .build/stage/server
+	cp manifest.yaml .build/stage/manifest.yaml
+	if [ -d ui ]; then cp -R ui .build/stage/ui; fi
+	if [ -d assets ]; then cp -R assets .build/stage/assets; fi
+	go build -o .build/stage/server/plugin-$$(go env GOOS)-$$(go env GOARCH)$$(go env GOEXE) ./server
+	@stage="$$(pwd)/.build/stage"; out="$$(pwd)/acme-dashboard-0.1.0.tar.gz"; \
+		cd "$(KANDEV_TOOLING)" && go run ./cmd/plugin-pack -dir "$$stage" -out "$$out" -platform-only
 ```
+
+The stage directory is fixed at `.build/stage` under the plugin project, so a
+command-line `STAGE` or `PKG_OUT` assignment cannot redirect the cleanup. The
+plugin-pack step captures absolute stage and output paths with `pwd` before it
+changes to the pinned checkout. This keeps cleanup project-local, preserves
+quoting, and fails before Go runs when `KANDEV_TOOLING` is missing or invalid.
+
+The target builds the plugin binary with the plugin's own module, then runs the
+pinned checkout's `./cmd/plugin-pack` in a subshell. Override `KANDEV_TOOLING`
+with an absolute backend path; do not copy the backend module into the plugin or
+rely on remote module resolution.
 
 plugin-pack requires manifest.yaml, rejects pre-supplied checksum files, and
 generates checksums.txt. It is a packager, not an exhaustive semantic or

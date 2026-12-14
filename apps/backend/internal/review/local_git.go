@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/subproc"
-	"github.com/kandev/kandev/internal/common/unidiff"
-	"github.com/kandev/kandev/internal/utility/hash"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/subproc"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/unidiff"
+	"github.com/kdlbs/kandev/apps/backend/internal/utility/hash"
 )
 
 // These match agentctl's workspace_git_diff.go collection limits.

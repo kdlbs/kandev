@@ -4,10 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"github.com/kandev/kandev/internal/task/recoveryclaim"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/recoveryclaim"
 
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/task/physicalclaim"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/physicalclaim"
 )
 
 func (s *SQLiteStore) lockWorktreeSlot(ctx context.Context, tx *sqlx.Tx, id string) (*physicalclaim.Slot, error) {

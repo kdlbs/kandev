@@ -6,12 +6,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agentctl/server/config"
-	"github.com/kandev/kandev/internal/agentctl/server/process"
-	"github.com/kandev/kandev/internal/agentctl/types"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
-	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/process"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
+	mcpprofile "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 type resolutionCaptureAdapter struct{ mcpCaptureAdapter }

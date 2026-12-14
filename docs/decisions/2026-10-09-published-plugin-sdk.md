@@ -1,6 +1,7 @@
 # ADR-2026-10-09-published-plugin-sdk: Independently published plugin SDKs
 
-**Status:** accepted
+**Status:** accepted (backend module identity superseded 2026-12-14 by
+[the backend module rename](2026-12-14-backend-go-module.md))
 **Date:** 2026-10-09
 **Area:** protocol
 
@@ -24,7 +25,9 @@ Maintain the public Go SDK in a root `pluginsdk/` module named
 plugin protobuf source and generated Go code. The backend consumes this single
 definition using a checked-in repository-local replacement; external consumers
 install module versions without replacements. Do not rename the backend module
-or maintain a second generated protocol definition.
+or maintain a second generated protocol definition. (The backend module identity
+was later separated from this decision; see
+[the backend module rename](2026-12-14-backend-go-module.md).)
 
 Publish the Go module under `pluginsdk/vX.Y.Z` tags and the npm name
 `@kdlbs/plugin-sdk` under the same independent `X.Y.Z`, initially `0.1.0`.

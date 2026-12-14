@@ -1,6 +1,6 @@
 package types
 
-import "github.com/kandev/kandev/internal/common/passthroughconfig"
+import "github.com/kdlbs/kandev/apps/backend/internal/common/passthroughconfig"
 
 // ProjectMCPFilesVersion versions the executor-local project MCP file
 // contract. The target and prepare responses carry the helper's own view of

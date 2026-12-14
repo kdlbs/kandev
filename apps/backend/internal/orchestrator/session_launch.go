@@ -11,17 +11,17 @@ import (
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
-	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
-	runtimekind "github.com/kandev/kandev/internal/agentruntime"
-	"github.com/kandev/kandev/internal/automation"
-	"github.com/kandev/kandev/internal/orchestrator/executor"
-	taskdto "github.com/kandev/kandev/internal/task/dto"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/recoveryoperation"
-	taskrepo "github.com/kandev/kandev/internal/task/repository"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
-	"github.com/kandev/kandev/internal/worktree"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	runtimekind "github.com/kdlbs/kandev/apps/backend/internal/agentruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/automation"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/executor"
+	taskdto "github.com/kdlbs/kandev/apps/backend/internal/task/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/recoveryoperation"
+	taskrepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/worktree"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 const (

@@ -3,8 +3,8 @@ package api
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/agentctl/journal"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/journal"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 func TestUnresolvedDeliveryResponseBlocksOnlyIndependentPrompts(t *testing.T) {

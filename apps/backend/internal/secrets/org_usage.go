@@ -3,7 +3,7 @@ package secrets
 import (
 	"context"
 	"errors"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
 )
 
 // ListOrgSecretUses returns centrally managed audit metadata with workspace privacy redaction.

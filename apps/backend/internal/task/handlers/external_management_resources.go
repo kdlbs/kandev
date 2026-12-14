@@ -5,16 +5,16 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/auth/store"
-	"github.com/kandev/kandev/internal/authz"
-	eventtypes "github.com/kandev/kandev/internal/events"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
-	"github.com/kandev/kandev/internal/task/service"
-	workflowcontroller "github.com/kandev/kandev/internal/workflow/controller"
-	workflowmodels "github.com/kandev/kandev/internal/workflow/models"
-	"github.com/kandev/kandev/internal/workflow/stepevents"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/authz"
+	eventtypes "github.com/kdlbs/kandev/apps/backend/internal/events"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/service"
+	workflowcontroller "github.com/kdlbs/kandev/apps/backend/internal/workflow/controller"
+	workflowmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/stepevents"
 )
 
 var (

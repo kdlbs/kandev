@@ -4,8 +4,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/kandev/kandev/internal/agentctl/server/config"
-	p "github.com/kandev/kandev/internal/mcp/profile"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/config"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 )
 
 // PrepareBuiltinProfile serializes initial package binding against process start.

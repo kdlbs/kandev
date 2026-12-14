@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/kandev/kandev/internal/scriptengine"
+	"github.com/kdlbs/kandev/apps/backend/internal/scriptengine"
 )
 
 const windowsBrokerReachabilityScript = `if (-not $env:KANDEV_GITHUB_CREDENTIAL_BROKER_URL) {

@@ -7,8 +7,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agentctl/server/utility"
-	"github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/utility"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
 )
 
 func TestManagedRuntimePreparationProbeCapabilityIsRequiredOnlyForDirective(t *testing.T) {

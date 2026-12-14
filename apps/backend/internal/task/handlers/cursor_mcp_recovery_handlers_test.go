@@ -11,13 +11,13 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/kandev/kandev/internal/agent/mcpconfig"
-	"github.com/kandev/kandev/internal/agent/runtime"
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/service"
-	terminalmodels "github.com/kandev/kandev/internal/terminal/models"
-	terminalservice "github.com/kandev/kandev/internal/terminal/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/mcpconfig"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/service"
+	terminalmodels "github.com/kdlbs/kandev/apps/backend/internal/terminal/models"
+	terminalservice "github.com/kdlbs/kandev/apps/backend/internal/terminal/service"
 )
 
 type fakeCursorMCPRecoveryManager struct {

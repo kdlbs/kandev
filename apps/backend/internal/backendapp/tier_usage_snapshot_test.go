@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	agentusage "github.com/kandev/kandev/internal/agent/usage"
+	agentusage "github.com/kdlbs/kandev/apps/backend/internal/agent/usage"
 )
 
 func tierUsageTestReading(at time.Time, utilization float64, reset time.Time) *agentusage.ProviderUsage {

@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/ports"
-	"github.com/kandev/kandev/internal/profiles"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/ports"
+	"github.com/kdlbs/kandev/apps/backend/internal/profiles"
 	"github.com/spf13/viper"
 )
 

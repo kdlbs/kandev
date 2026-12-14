@@ -13,10 +13,10 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 )
 
-import "github.com/kandev/kandev/internal/orchestrator/messagequeue"
+import "github.com/kdlbs/kandev/apps/backend/internal/orchestrator/messagequeue"
 
 func TestResolvePrecedenceAndNormalization(t *testing.T) {
 	tests := []struct {

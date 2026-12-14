@@ -3,8 +3,8 @@ package lifecycle
 import (
 	"errors"
 
-	"github.com/kandev/kandev/internal/agent/executor"
-	"github.com/kandev/kandev/internal/agentruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/executor"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentruntime"
 )
 
 // StopReasonRecoverableAgentFailure stops a failed agent while retaining the

@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"strconv"
 
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
 )
 
 func requireBuiltinRemoteHelper(ctx context.Context, req *ExecutorCreateRequest, fetch func(context.Context) ([]byte, error)) error {

@@ -3,8 +3,8 @@ package backendapp
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/agent/registry"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/registry"
 )
 
 func TestProviderModelResolverOnlyQualifiesDeclaredCapabilities(t *testing.T) {

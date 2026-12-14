@@ -1,8 +1,8 @@
 package config
 
 import (
-	"github.com/kandev/kandev/internal/office/configloader"
-	"github.com/kandev/kandev/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/configloader"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
 )
 
 // missingNames returns names present in `existing` but not in `incoming`.

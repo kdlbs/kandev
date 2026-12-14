@@ -13,12 +13,12 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/db/dialect"
-	"github.com/kandev/kandev/internal/persistence"
-	"github.com/kandev/kandev/internal/system/jobs"
-	"github.com/kandev/kandev/internal/system/maintenance"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
+	"github.com/kdlbs/kandev/apps/backend/internal/persistence"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/jobs"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/maintenance"
 )
 
 // Snapshot is the public representation of a backup file on disk.

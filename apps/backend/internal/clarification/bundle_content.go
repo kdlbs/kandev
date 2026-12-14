@@ -3,8 +3,8 @@ package clarification
 import (
 	"context"
 
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 // BundleMessageReader is the one store read HydrateBundle needs.

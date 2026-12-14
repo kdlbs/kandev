@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agentctl/server/process"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/process"
 )
 
 func TestContributionHistoryAPI(t *testing.T) {

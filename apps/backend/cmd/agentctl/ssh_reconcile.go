@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/kandev/kandev/internal/agentctl/sshreconcile"
-	"github.com/kandev/kandev/internal/common/sshlaunch"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/sshreconcile"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/sshlaunch"
 )
 
 // maxSSHReconcileRequestBytes bounds the request body accepted from the

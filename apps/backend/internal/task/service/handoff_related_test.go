@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	orchmodels "github.com/kandev/kandev/internal/office/models"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	orchmodels "github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 // setDescription and setState mutate a task the fake repo already holds so a

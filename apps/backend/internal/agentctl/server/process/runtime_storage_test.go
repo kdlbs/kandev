@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/agentctl/server/config"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
-	systemmetrics "github.com/kandev/kandev/internal/system/metrics"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
+	systemmetrics "github.com/kdlbs/kandev/apps/backend/internal/system/metrics"
 )
 
 func TestDeliveryStorageRuntimeStorageUsesJournalFilesystem(t *testing.T) {

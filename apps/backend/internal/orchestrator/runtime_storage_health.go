@@ -3,8 +3,8 @@ package orchestrator
 import (
 	"time"
 
-	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
-	taskdto "github.com/kandev/kandev/internal/task/dto"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	taskdto "github.com/kdlbs/kandev/apps/backend/internal/task/dto"
 )
 
 type runtimeStorageObservationProvider interface {

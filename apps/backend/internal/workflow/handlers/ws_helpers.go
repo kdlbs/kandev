@@ -3,8 +3,8 @@ package handlers
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/workflow/service"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/service"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 	"go.uber.org/zap"
 )
 

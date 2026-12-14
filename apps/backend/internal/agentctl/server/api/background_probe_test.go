@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/agentctl/server/adapter"
-	"github.com/kandev/kandev/internal/agentctl/server/process/probe"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/adapter"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/process/probe"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 // turnStartRecordingAdapter adds the optional TurnStartRecorder half onto a

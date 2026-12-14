@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	acpsdk "github.com/coder/acp-go-sdk"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
 )
 
 // @covers AC-AGENTS-SUBAGENT-LIFECYCLE-001.1, AC-AGENTS-SUBAGENT-LIFECYCLE-001.2, AC-AGENTS-SUBAGENT-LIFECYCLE-001.3, AC-AGENTS-SUBAGENT-LIFECYCLE-001.4, AC-AGENTS-SUBAGENT-LIFECYCLE-001.5, AC-AGENTS-SUBAGENT-LIFECYCLE-001.6

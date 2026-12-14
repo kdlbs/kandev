@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/kandev/kandev/internal/review"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/review"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 type reviewExecutorGetter interface {

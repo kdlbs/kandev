@@ -5,8 +5,8 @@ import (
 	"net/url"
 	"strings"
 
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	agentusage "github.com/kandev/kandev/internal/agent/usage"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	agentusage "github.com/kdlbs/kandev/apps/backend/internal/agent/usage"
 )
 
 const teamClaudeBaseURLEnv = "ANTHROPIC_BASE_URL"

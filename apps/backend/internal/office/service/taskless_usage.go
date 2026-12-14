@@ -2,7 +2,7 @@ package service
 
 import (
 	"context"
-	"github.com/kandev/kandev/internal/office/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/repository/sqlite"
 )
 
 // Usage can arrive after completion, but must still identify the exact durable

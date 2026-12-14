@@ -7,14 +7,14 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	agents "github.com/kandev/kandev/internal/agent/agents"
-	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
-	dynamicruntime "github.com/kandev/kandev/internal/agent/runtime/dynamic"
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	settingsstore "github.com/kandev/kandev/internal/agent/settings/store"
-	"github.com/kandev/kandev/internal/task/models"
-	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	agents "github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	dynamicruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/dynamic"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	settingsstore "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	sqliterepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 type contextRouteTestProfileStore struct {

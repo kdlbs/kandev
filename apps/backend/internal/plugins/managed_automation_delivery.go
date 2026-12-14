@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"sort"
 
-	pluginstore "github.com/kandev/kandev/internal/plugins/store"
+	pluginstore "github.com/kdlbs/kandev/apps/backend/internal/plugins/store"
 	"github.com/kdlbs/kandev/pluginsdk"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"

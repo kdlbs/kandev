@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	utilcfg "github.com/kandev/kandev/config/utilityagents"
-	"github.com/kandev/kandev/internal/utility/models"
+	utilcfg "github.com/kdlbs/kandev/apps/backend/config/utilityagents"
+	"github.com/kdlbs/kandev/apps/backend/internal/utility/models"
 )
 
 // seedBuiltinAgents inserts the default built-in utility agents on first run.

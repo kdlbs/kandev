@@ -3,7 +3,7 @@ package sqlite
 import (
 	"fmt"
 
-	"github.com/kandev/kandev/internal/db/dialect"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
 )
 
 // cleanupLegacyConversationJournal removes the payload journal after the

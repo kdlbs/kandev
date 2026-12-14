@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"strings"
 
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	"github.com/kandev/kandev/internal/gitconfigenv"
-	"github.com/kandev/kandev/internal/githubauth"
-	"github.com/kandev/kandev/internal/secrets"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitconfigenv"
+	"github.com/kdlbs/kandev/apps/backend/internal/githubauth"
+	"github.com/kdlbs/kandev/apps/backend/internal/secrets"
 	"go.uber.org/zap"
 )
 

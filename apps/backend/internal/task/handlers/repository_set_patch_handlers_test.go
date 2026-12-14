@@ -10,9 +10,9 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/events/bus"
-	"github.com/kandev/kandev/internal/task/dto"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/dto"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 // @covers AC-WORKSPACES-REPOSITORY-SETS-001.7, AC-WORKSPACES-REPOSITORY-SETS-001.9

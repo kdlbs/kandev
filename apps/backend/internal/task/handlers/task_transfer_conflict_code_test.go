@@ -3,7 +3,7 @@ package handlers
 import (
 	"testing"
 
-	repoerrors "github.com/kandev/kandev/internal/task/repository/repoerrors"
+	repoerrors "github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
 )
 
 func TestHTTPTransferConflictCodeAllowlistsRelationsBusy(t *testing.T) {

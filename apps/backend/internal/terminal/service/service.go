@@ -17,11 +17,11 @@ import (
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/agentctl/types"
-	"github.com/kandev/kandev/internal/common/logger"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/terminal/models"
-	"github.com/kandev/kandev/internal/terminal/repository"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/terminal/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/terminal/repository"
 )
 
 // BottomPanelID is the fixed terminal id used by the cmd+J panel. Never

@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/kandev/kandev/internal/agent/antigravityruntime"
-	"github.com/kandev/kandev/internal/agent/managedruntime"
-	"github.com/kandev/kandev/internal/agentctl/acpcompat"
-	"github.com/kandev/kandev/internal/common/launchwrapper"
-	"github.com/kandev/kandev/pkg/agent"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/antigravityruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/managedruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/acpcompat"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/launchwrapper"
+	"github.com/kdlbs/kandev/apps/backend/pkg/agent"
 )
 
 func prepareACPLaunch(cfg *InferenceConfigDTO, agentID, admitted string, args, env []string) ([]string, error) {

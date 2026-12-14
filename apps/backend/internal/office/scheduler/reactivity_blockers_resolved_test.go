@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/kandev/kandev/internal/events/bus"
-	officesqlite "github.com/kandev/kandev/internal/office/repository/sqlite"
-	"github.com/kandev/kandev/internal/runs/dedupkeys"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	officesqlite "github.com/kdlbs/kandev/apps/backend/internal/office/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/runs/dedupkeys"
 )
 
 // insertBlockerRelationship records that taskID is blocked by

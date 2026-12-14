@@ -3,7 +3,7 @@ package engine_adapters
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/workflow/engine"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/engine"
 )
 
 // AgentProfileExistenceRepo captures the office-repo subset needed to answer

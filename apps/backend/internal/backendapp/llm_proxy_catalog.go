@@ -7,9 +7,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	brokerllm "github.com/kandev/kandev/internal/agent/llmproxy"
-	"github.com/kandev/kandev/internal/agent/remoteauth"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	brokerllm "github.com/kdlbs/kandev/apps/backend/internal/agent/llmproxy"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/remoteauth"
 )
 
 const openAIProxySlotID = "/openai"

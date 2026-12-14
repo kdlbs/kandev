@@ -108,7 +108,7 @@ class RepositoryShardTests(unittest.TestCase):
     def test_real_go_enumeration_and_selectors_retain_nested_fuzz_and_examples(self):
         with tempfile.TemporaryDirectory(prefix="repository-shard-") as directory:
             root = Path(directory)
-            (root / "go.mod").write_text("module github.com/kandev/kandev\n\ngo 1.20\n")
+            (root / "go.mod").write_text("module github.com/kdlbs/kandev/apps/backend\n\ngo 1.20\n")
             package_dir = root / "internal/task/repository/sqlite"
             package_dir.mkdir(parents=True)
             (package_dir / "sample.go").write_text("package sqlite\nfunc value() int { return 1 }\n")

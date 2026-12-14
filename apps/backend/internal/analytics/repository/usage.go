@@ -2,9 +2,9 @@ package repository
 
 import (
 	"context"
-	"github.com/kandev/kandev/internal/analytics"
+	"github.com/kdlbs/kandev/apps/backend/internal/analytics"
 
-	"github.com/kandev/kandev/internal/analytics/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/analytics/models"
 )
 
 var ErrUsageProjectionChanged = analytics.ErrUsageProjectionChanged

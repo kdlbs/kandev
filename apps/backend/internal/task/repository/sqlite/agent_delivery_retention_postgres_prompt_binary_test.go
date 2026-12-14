@@ -14,7 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 	"github.com/jmoiron/sqlx"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 func (h *retentionPostgresBinaryHarness) requireRealPromptAndEventWrites(t *testing.T, database *sqlx.DB, workspaceID string) {

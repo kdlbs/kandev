@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/automation"
-	"github.com/kandev/kandev/internal/common/securityutil"
-	"github.com/kandev/kandev/internal/plugins"
-	"github.com/kandev/kandev/internal/sysprompt"
+	"github.com/kdlbs/kandev/apps/backend/internal/automation"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/securityutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins"
+	"github.com/kdlbs/kandev/apps/backend/internal/sysprompt"
 )
 
 type automationHistoryAdapter struct{ service *automation.Service }

@@ -4,7 +4,7 @@ import (
 	"os"
 	"syscall"
 
-	"github.com/kandev/kandev/internal/agentctl/server/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/config"
 )
 
 // applySIGPIPEDisposition decides whether this process keeps running after

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/analytics/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/analytics/models"
 )
 
 type usageBenchComparisonReceipt struct {

@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/common/config"
-	"github.com/kandev/kandev/internal/runtimeflags"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/runtimeflags"
 	_ "github.com/mattn/go-sqlite3"
 )
 

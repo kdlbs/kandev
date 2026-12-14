@@ -9,14 +9,14 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/office/repository/sqlite"
-	"github.com/kandev/kandev/internal/office/shared"
-	"github.com/kandev/kandev/internal/office/waveidentity"
-	"github.com/kandev/kandev/internal/runs/commentkeys"
-	"github.com/kandev/kandev/internal/runs/dedupkeys"
-	runsservice "github.com/kandev/kandev/internal/runs/service"
-	"github.com/kandev/kandev/internal/workflow/engine"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/shared"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/waveidentity"
+	"github.com/kdlbs/kandev/apps/backend/internal/runs/commentkeys"
+	"github.com/kdlbs/kandev/apps/backend/internal/runs/dedupkeys"
+	runsservice "github.com/kdlbs/kandev/apps/backend/internal/runs/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/engine"
 )
 
 // Canonical lowercase status values used inside the pipeline. Backend

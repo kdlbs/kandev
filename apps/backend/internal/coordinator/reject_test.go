@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/authz"
-	taskservice "github.com/kandev/kandev/internal/task/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/authz"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 )
 
 func strPtr(s string) *string { return &s }

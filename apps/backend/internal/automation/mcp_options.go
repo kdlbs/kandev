@@ -5,9 +5,9 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/kandev/kandev/internal/agent/mcpconfig"
-	p "github.com/kandev/kandev/internal/mcp/profile"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/mcpconfig"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 var errMCPOptionsTooManyRepositories = errors.New("too many repository IDs (maximum 100)")

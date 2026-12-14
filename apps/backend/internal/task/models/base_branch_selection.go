@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/kandev/kandev/internal/common/securityutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/securityutil"
 )
 
 const (

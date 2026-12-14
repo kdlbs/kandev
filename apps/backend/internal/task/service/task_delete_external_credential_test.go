@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/worktree"
+	"github.com/kdlbs/kandev/apps/backend/internal/worktree"
 )
 
 func TestTaskDeleteConfirmationBindsExternalCredential(t *testing.T) {

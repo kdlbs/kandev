@@ -6,9 +6,9 @@ import (
 
 	"go.uber.org/zap"
 
-	runtimeapi "github.com/kandev/kandev/internal/agent/runtime"
-	"github.com/kandev/kandev/internal/office/models"
-	orchestratorexecutor "github.com/kandev/kandev/internal/orchestrator/executor"
+	runtimeapi "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	orchestratorexecutor "github.com/kdlbs/kandev/apps/backend/internal/orchestrator/executor"
 )
 
 // haltSweepCancelReason is the literal written to runs.cancel_reason for

@@ -9,8 +9,8 @@ from .go_imports import import_lines, is_import_at_or_below
 
 RULE_ID = "ARCH-RUNTIME-IMPORT"
 IMPORT_ROOTS = (
-    "github.com/kandev/kandev/internal/agent/runtime/lifecycle",
-    "github.com/kandev/kandev/internal/agent/runtime/agentctl",
+    "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle",
+    "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl",
 )
 APPROVED_PREFIX = "apps/backend/internal/agent/runtime/"
 

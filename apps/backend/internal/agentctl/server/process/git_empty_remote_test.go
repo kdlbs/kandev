@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/gitbootstrap"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitbootstrap"
 )
 
 func TestGitOperatorPushPublishesEmptyRemoteBaseBeforeTaskBranch(t *testing.T) {

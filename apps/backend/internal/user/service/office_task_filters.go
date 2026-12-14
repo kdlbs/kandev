@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	officemodels "github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/user/models"
+	officemodels "github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/user/models"
 )
 
 func (s *Service) validateWorkspaceSettingsPatches(ctx context.Context, req *UpdateUserSettingsRequest, ids []string) error {

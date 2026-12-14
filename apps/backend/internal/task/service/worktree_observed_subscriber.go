@@ -5,13 +5,13 @@ import (
 
 	"errors"
 	"fmt"
-	"github.com/kandev/kandev/internal/events"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
 	"os"
 	"path/filepath"
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // HandleWorkspaceWorktreesObserved queues a linked-worktree snapshot for the

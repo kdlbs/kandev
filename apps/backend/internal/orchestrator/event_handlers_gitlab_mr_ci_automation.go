@@ -12,9 +12,9 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/gitlab"
-	"github.com/kandev/kandev/internal/sysprompt"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitlab"
+	"github.com/kdlbs/kandev/apps/backend/internal/sysprompt"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // mrAutoFix* mirror the GitHub CI-automation vocabulary

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/i18n"
+	"github.com/kdlbs/kandev/apps/backend/internal/i18n"
 )
 
 // TestRegisteredIdentifiersMatchAC005_3 is completeness test 2: the registered

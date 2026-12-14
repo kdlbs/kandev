@@ -8,7 +8,7 @@ from .go_imports import import_lines, is_generated, is_import_at_or_below
 
 
 RULE_ID = "ARCH-RUN-SCHEDULER-OWNER"
-SCHEDULER_IMPORT_ROOT = "github.com/kandev/kandev/internal/runs/scheduler"
+SCHEDULER_IMPORT_ROOT = "github.com/kdlbs/kandev/apps/backend/internal/runs/scheduler"
 COMPOSITION_ROOT = "apps/backend/internal/backendapp/"
 
 

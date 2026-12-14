@@ -12,12 +12,12 @@ import (
 	"time"
 
 	gorillaws "github.com/gorilla/websocket"
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
-	"github.com/kandev/kandev/internal/agentruntime"
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/lsp/installer"
-	"github.com/kandev/kandev/internal/lsp/protocol"
-	"github.com/kandev/kandev/internal/user/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/lsp/installer"
+	"github.com/kdlbs/kandev/apps/backend/internal/lsp/protocol"
+	"github.com/kdlbs/kandev/apps/backend/internal/user/models"
 )
 
 type staticLSPUserService struct {

@@ -12,10 +12,10 @@ import (
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
 
-	settingscontroller "github.com/kandev/kandev/internal/agent/settings/controller"
-	"github.com/kandev/kandev/internal/common/logger"
-	externalprofiles "github.com/kandev/kandev/internal/externalagent/profiles"
-	"github.com/kandev/kandev/internal/task/models"
+	settingscontroller "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/controller"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	externalprofiles "github.com/kdlbs/kandev/apps/backend/internal/externalagent/profiles"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func TestExternalProfileErrorsDoNotExposeNativeDetails(t *testing.T) {

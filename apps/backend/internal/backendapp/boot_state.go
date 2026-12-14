@@ -4,15 +4,15 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
-	"github.com/kandev/kandev/internal/auth"
-	"github.com/kandev/kandev/internal/auth/authn"
-	taskdto "github.com/kandev/kandev/internal/task/dto"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	taskservice "github.com/kandev/kandev/internal/task/service"
-	userdto "github.com/kandev/kandev/internal/user/dto"
-	"github.com/kandev/kandev/internal/webapp"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	taskdto "github.com/kdlbs/kandev/apps/backend/internal/task/dto"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
+	userdto "github.com/kdlbs/kandev/apps/backend/internal/user/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/webapp"
 )
 
 const (

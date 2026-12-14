@@ -10,9 +10,9 @@ import (
 	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/coordinator"
-	mcpscope "github.com/kandev/kandev/internal/mcp/scope"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator"
+	mcpscope "github.com/kdlbs/kandev/apps/backend/internal/mcp/scope"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 func newListActivityTestHandlers(t *testing.T, phase2 bool, extra ...coordinator.ServiceOption) (*Handlers, *coordinator.Store, *sqlx.DB, *coordinator.Coordinator) {

@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	dbutil "github.com/kandev/kandev/internal/db"
+	dbutil "github.com/kdlbs/kandev/apps/backend/internal/db"
 )
 
 var githubTaskOwnedTables = []string{

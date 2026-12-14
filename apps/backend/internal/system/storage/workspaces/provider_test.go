@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/system/storage"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/storage"
 )
 
 type fakeInventorySource struct {

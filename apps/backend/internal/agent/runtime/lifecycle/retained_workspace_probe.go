@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	"github.com/kandev/kandev/internal/common/subproc"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/subproc"
 )
 
 const retainedProbeResultPrefix = "kandev-retained-result-"

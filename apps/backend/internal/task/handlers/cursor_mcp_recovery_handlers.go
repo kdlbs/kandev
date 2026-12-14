@@ -10,11 +10,11 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/agent/mcpconfig"
-	"github.com/kandev/kandev/internal/agent/runtime"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
-	terminalmodels "github.com/kandev/kandev/internal/terminal/models"
-	terminalservice "github.com/kandev/kandev/internal/terminal/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/mcpconfig"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
+	terminalmodels "github.com/kdlbs/kandev/apps/backend/internal/terminal/models"
+	terminalservice "github.com/kdlbs/kandev/apps/backend/internal/terminal/service"
 )
 
 const maxCursorMCPRecoveryServerIDLength = 512

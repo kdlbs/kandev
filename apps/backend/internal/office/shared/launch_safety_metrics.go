@@ -4,7 +4,7 @@ import (
 	"expvar"
 	"strings"
 
-	runsmodels "github.com/kandev/kandev/internal/runs/models"
+	runsmodels "github.com/kdlbs/kandev/apps/backend/internal/runs/models"
 )
 
 // expvar maps for the launch-safety and backpressure capability

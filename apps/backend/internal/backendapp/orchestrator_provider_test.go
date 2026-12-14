@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
 )
 
 func TestDefaultProviderHostnameRejectsPluginOwnedProviders(t *testing.T) {

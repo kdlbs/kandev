@@ -3,7 +3,7 @@ package service
 import (
 	"maps"
 
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // cloneTaskMetadata copies the top-level task metadata map so request-owned

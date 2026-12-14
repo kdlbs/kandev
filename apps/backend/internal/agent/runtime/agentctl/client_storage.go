@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 // StorageDiagnosticError carries validated host storage evidence returned by

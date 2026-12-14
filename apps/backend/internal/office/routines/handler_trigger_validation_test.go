@@ -9,7 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kandev/kandev/internal/office/routines"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/routines"
 )
 
 // newTestRouter mounts routine routes over a fresh in-memory-SQLite-backed

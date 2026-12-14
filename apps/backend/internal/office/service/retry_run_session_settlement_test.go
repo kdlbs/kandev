@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/office/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/service"
 )
 
 func TestHandleRunFailure_UnconfirmedRunSessionSettlementKeepsClaim(t *testing.T) {

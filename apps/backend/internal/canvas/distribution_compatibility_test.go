@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/plugins/manifest"
-	"github.com/kandev/kandev/internal/plugins/webapp"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/manifest"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/webapp"
 )
 
 // @covers AC-PLUGINS-PLUGINS-001.14

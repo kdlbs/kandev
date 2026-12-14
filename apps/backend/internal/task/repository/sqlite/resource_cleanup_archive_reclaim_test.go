@@ -8,11 +8,11 @@ import (
 	"time"
 
 	"github.com/jmoiron/sqlx"
-	dbutil "github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/recoveryclaim"
-	"github.com/kandev/kandev/internal/task/repository/managedconversation"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	dbutil "github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/recoveryclaim"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/managedconversation"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
 )
 
 func newArchiveReclaimAdmissionRepo(t *testing.T) *Repository {

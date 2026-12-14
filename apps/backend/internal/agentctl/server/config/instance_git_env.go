@@ -4,8 +4,8 @@ import (
 	"errors"
 	"os"
 
-	"github.com/kandev/kandev/internal/gitconfigenv"
-	"github.com/kandev/kandev/internal/githubauth"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitconfigenv"
+	"github.com/kdlbs/kandev/apps/backend/internal/githubauth"
 )
 
 // CollectInstanceAgentEnvWithError inherits runtime tools and user configuration,

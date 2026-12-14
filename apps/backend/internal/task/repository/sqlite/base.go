@@ -11,10 +11,10 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/common/usagehistory"
-	"github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/task/repository/completion"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/usagehistory"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/completion"
 )
 
 // Repository provides SQLite-based task storage operations.

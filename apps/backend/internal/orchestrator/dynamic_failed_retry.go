@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 
-	dynamicruntime "github.com/kandev/kandev/internal/agent/runtime/dynamic"
-	runtimekind "github.com/kandev/kandev/internal/agentruntime"
-	"github.com/kandev/kandev/internal/task/models"
+	dynamicruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/dynamic"
+	runtimekind "github.com/kdlbs/kandev/apps/backend/internal/agentruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // dynamicRouteFailedStartRetryReason is the route reason recorded when an

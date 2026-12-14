@@ -10,9 +10,9 @@ import (
 	"github.com/jmoiron/sqlx"
 	_ "github.com/mattn/go-sqlite3"
 
-	settingsstore "github.com/kandev/kandev/internal/agent/settings/store"
-	officesqlite "github.com/kandev/kandev/internal/office/repository/sqlite"
-	officeroutines "github.com/kandev/kandev/internal/office/routines"
+	settingsstore "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/store"
+	officesqlite "github.com/kdlbs/kandev/apps/backend/internal/office/repository/sqlite"
+	officeroutines "github.com/kdlbs/kandev/apps/backend/internal/office/routines"
 )
 
 func newTestRoutineWakeupAdapter(t *testing.T) *routineWakeupAdapter {

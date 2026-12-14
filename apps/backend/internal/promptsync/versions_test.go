@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	promptservice "github.com/kandev/kandev/internal/prompts/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	promptservice "github.com/kdlbs/kandev/apps/backend/internal/prompts/service"
 )
 
 func syncedPromptID(t *testing.T, f *syncFixture, name string) string {

@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/analytics/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/analytics/models"
 )
 
 func (r *Repository) selectUsageSegmentedWorkTx(ctx context.Context, tx *sqlx.Tx, query models.UsageSelectionQuery, scope, work string, choice usageSegmentChoice) (models.UsageSelectionPage, error) {

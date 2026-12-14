@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"strings"
 
-	mcpscope "github.com/kandev/kandev/internal/mcp/scope"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	mcpscope "github.com/kdlbs/kandev/apps/backend/internal/mcp/scope"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 // TaskChangeLink identifies an active GitHub pull request or GitLab merge

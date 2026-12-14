@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	runsmodels "github.com/kandev/kandev/internal/runs/models"
+	runsmodels "github.com/kdlbs/kandev/apps/backend/internal/runs/models"
 
-	runssqlite "github.com/kandev/kandev/internal/runs/repository/sqlite"
+	runssqlite "github.com/kdlbs/kandev/apps/backend/internal/runs/repository/sqlite"
 )
 
 // countRuns is the row-count assertion that proves a coalesce merged

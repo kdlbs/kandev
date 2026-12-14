@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/usagehistory"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/usagehistory"
 	"github.com/stretchr/testify/require"
 )
 

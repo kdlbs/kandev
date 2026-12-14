@@ -3,7 +3,7 @@ package streams
 import (
 	"time"
 
-	p "github.com/kandev/kandev/internal/mcp/profile"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 )
 
 // BuiltinMCPAcceptedBinding records process acceptance separately from desired

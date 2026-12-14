@@ -3,7 +3,7 @@ package dynamic
 import (
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/routingerr"
 )
 
 // circuitBackoff is the first rung of the circuit failure ladder.

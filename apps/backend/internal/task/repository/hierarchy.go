@@ -2,7 +2,7 @@ package repository
 
 import (
 	"context"
-	"github.com/kandev/kandev/internal/task/repository/hierarchy"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/hierarchy"
 )
 
 type TaskHierarchyReader = hierarchy.TaskHierarchyReader

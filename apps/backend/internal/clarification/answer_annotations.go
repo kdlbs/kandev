@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/kandev/kandev/internal/clarification/protocol"
+	"github.com/kdlbs/kandev/apps/backend/internal/clarification/protocol"
 )
 
 const (

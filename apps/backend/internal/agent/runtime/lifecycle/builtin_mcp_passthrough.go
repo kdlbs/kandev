@@ -6,11 +6,11 @@ import (
 	"net/url"
 	"strconv"
 
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	agentctlconfig "github.com/kandev/kandev/internal/agentctl/server/config"
-	"github.com/kandev/kandev/internal/agentctl/types"
-	"github.com/kandev/kandev/internal/common/mcpurl"
-	p "github.com/kandev/kandev/internal/mcp/profile"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	agentctlconfig "github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/mcpurl"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 )
 
 const builtinCoreMCPPath = "/mcp"

@@ -6,8 +6,8 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	usermodels "github.com/kandev/kandev/internal/user/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	usermodels "github.com/kdlbs/kandev/apps/backend/internal/user/models"
 )
 
 const deferredAgentProfileRecentUseTimeout = 5 * time.Second

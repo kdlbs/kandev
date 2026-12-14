@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/kandev/kandev/internal/common/securityutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/securityutil"
 )
 
 // Stable error codes for the configured-push-target contract. Callers match on

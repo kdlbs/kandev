@@ -7,7 +7,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/kandev/kandev/internal/githubauth"
+	"github.com/kdlbs/kandev/apps/backend/internal/githubauth"
 	corev1 "k8s.io/api/core/v1"
 )
 

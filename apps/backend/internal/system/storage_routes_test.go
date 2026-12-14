@@ -10,11 +10,11 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/agent/runtime/activity"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/db"
-	systemsettings "github.com/kandev/kandev/internal/system/settings"
-	"github.com/kandev/kandev/internal/system/storage"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/activity"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	systemsettings "github.com/kdlbs/kandev/apps/backend/internal/system/settings"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/storage"
 	_ "github.com/mattn/go-sqlite3"
 	"go.uber.org/zap"
 )

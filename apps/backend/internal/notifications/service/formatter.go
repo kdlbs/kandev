@@ -6,9 +6,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/kandev/kandev/internal/notifications/models"
-	notificationstore "github.com/kandev/kandev/internal/notifications/store"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/notifications/models"
+	notificationstore "github.com/kdlbs/kandev/apps/backend/internal/notifications/store"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 	"github.com/kdlbs/kandev/pluginsdk"
 	"go.uber.org/zap"
 	"google.golang.org/protobuf/proto"

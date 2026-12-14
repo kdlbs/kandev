@@ -9,10 +9,10 @@ import (
 
 	acp "github.com/coder/acp-go-sdk"
 
-	"github.com/kandev/kandev/internal/agent/antigravityruntime"
-	"github.com/kandev/kandev/internal/agentctl/acpcompat"
-	acpclient "github.com/kandev/kandev/internal/agentctl/server/acp"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/antigravityruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/acpcompat"
+	acpclient "github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/acp"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
 )
 
 // probeAuthRequiredError lets the probe preserve initialize data while

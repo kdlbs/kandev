@@ -38,7 +38,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/office/shared"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/shared"
 )
 
 // runReasonLiteral is one RunReasonXxx/legacyRunReasonXxx const whose

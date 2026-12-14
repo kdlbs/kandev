@@ -3,7 +3,7 @@ package sqlite
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/testutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
 )
 
 // TestListSessionTurnTimingsPostgres runs the same fixture and assertions as

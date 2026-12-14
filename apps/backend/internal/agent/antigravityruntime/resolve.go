@@ -12,7 +12,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/kandev/kandev/internal/agentctl/acpcompat"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/acpcompat"
 )
 
 // ManifestName is the completion marker inside a managed bundle.

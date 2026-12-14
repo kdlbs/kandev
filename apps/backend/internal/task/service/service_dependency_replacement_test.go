@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/events"
-	orchmodels "github.com/kandev/kandev/internal/office/models"
-	taskrepo "github.com/kandev/kandev/internal/task/repository"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
+	orchmodels "github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	taskrepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository"
 )
 
 type replacementBlockerRepo struct {

@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/auth/store"
-	userstore "github.com/kandev/kandev/internal/user/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/store"
+	userstore "github.com/kdlbs/kandev/apps/backend/internal/user/store"
 )
 
 func TestSetupPlacementFailureLeavesSetupRetryable(t *testing.T) {

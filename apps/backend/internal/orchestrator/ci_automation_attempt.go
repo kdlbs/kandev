@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/github"
-	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
+	"github.com/kdlbs/kandev/apps/backend/internal/github"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/messagequeue"
 	"go.uber.org/zap"
 )
 

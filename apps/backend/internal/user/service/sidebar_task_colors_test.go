@@ -5,8 +5,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/kandev/kandev/internal/user/models"
-	"github.com/kandev/kandev/internal/user/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/user/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/user/store"
 )
 
 func TestUpdateUserSettingsSidebarTaskColorPatchSupportsNormalClearAndImport(t *testing.T) {

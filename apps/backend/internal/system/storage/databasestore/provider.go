@@ -13,7 +13,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/kandev/kandev/internal/system/storage/filescan"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/storage/filescan"
 )
 
 type Status string

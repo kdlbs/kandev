@@ -11,8 +11,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	agentctlclient "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	"github.com/kandev/kandev/internal/common/launchwrapper"
+	agentctlclient "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/launchwrapper"
 )
 
 func TestGenericWrapperRecoveryUsesRetainedTemplate(t *testing.T) {

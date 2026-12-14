@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

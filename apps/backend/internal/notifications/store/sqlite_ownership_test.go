@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/notifications/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/notifications/models"
 )
 
 // seedOwnedProvider stores one enabled provider for userID and returns it.

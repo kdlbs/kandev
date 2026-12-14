@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/kandev/kandev/internal/common/managednpm"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/managednpm"
 )
 
 func pluginLoadingHelpCommand(launch LaunchContext) ([]string, error) {

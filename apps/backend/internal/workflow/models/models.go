@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // OnEnterActionType represents the type of action to execute when entering a step.

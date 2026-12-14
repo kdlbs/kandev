@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/agent/remoteauth"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/remoteauth"
 )
 
 func TestExecutorProfileProxyHandleValidation(t *testing.T) {

@@ -16,9 +16,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	storageworkspaces "github.com/kandev/kandev/internal/system/storage/workspaces"
-	tools "github.com/kandev/kandev/internal/tools/installer"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	storageworkspaces "github.com/kdlbs/kandev/apps/backend/internal/system/storage/workspaces"
+	tools "github.com/kdlbs/kandev/apps/backend/internal/tools/installer"
 	"go.uber.org/zap"
 )
 

@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/kandev/kandev/internal/task/models"
-	usermodels "github.com/kandev/kandev/internal/user/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	usermodels "github.com/kdlbs/kandev/apps/backend/internal/user/models"
 )
 
 var errSidebarDisclosureView = errors.New("saved sidebar view not found")

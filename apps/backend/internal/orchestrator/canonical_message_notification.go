@@ -3,8 +3,8 @@ package orchestrator
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/agent/runtime"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func canonicalMessageNotification(ctx context.Context, reader canonicalMessageReader, payload *runtime.AgentStreamEventPayload) (*models.Message, *models.ConversationMutationReceipt, error) {

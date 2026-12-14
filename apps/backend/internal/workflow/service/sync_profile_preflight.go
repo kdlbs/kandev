@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/workflow/models"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 type syncProfileBindings struct {

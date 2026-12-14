@@ -4,13 +4,13 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/orchestrator"
-	tasksqlite "github.com/kandev/kandev/internal/task/repository/sqlite"
-	taskservice "github.com/kandev/kandev/internal/task/service"
-	workflowadapters "github.com/kandev/kandev/internal/workflow/adapters"
-	"github.com/kandev/kandev/internal/workflow/engine"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
-	"github.com/kandev/kandev/internal/workflow/stepentry"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator"
+	tasksqlite "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
+	workflowadapters "github.com/kdlbs/kandev/apps/backend/internal/workflow/adapters"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/engine"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/stepentry"
 	"github.com/stretchr/testify/require"
 )
 

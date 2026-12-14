@@ -3,8 +3,8 @@ package sqlite
 import (
 	"fmt"
 
-	"github.com/kandev/kandev/internal/db/dialect"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // turnAuthorityPredicate excludes an empty successor reservation until prompt

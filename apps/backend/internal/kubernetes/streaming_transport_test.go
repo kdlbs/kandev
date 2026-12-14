@@ -11,7 +11,7 @@ import (
 	"k8s.io/client-go/discovery/fake"
 	kubernetesfake "k8s.io/client-go/kubernetes/fake"
 
-	agentkubernetes "github.com/kandev/kandev/internal/agent/kubernetes"
+	agentkubernetes "github.com/kdlbs/kandev/apps/backend/internal/agent/kubernetes"
 )
 
 func execTransportTestHandler(t *testing.T) (*Handler, *kubernetesfake.Clientset, *streamingPodState) {

@@ -3,8 +3,8 @@ package service
 import (
 	"context"
 	"encoding/json"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/user/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/user/models"
 	"go.uber.org/zap"
 	"reflect"
 	"testing"

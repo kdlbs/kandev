@@ -9,11 +9,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/gitlab"
-	promptservice "github.com/kandev/kandev/internal/prompts/service"
-	promptstore "github.com/kandev/kandev/internal/prompts/store"
-	"github.com/kandev/kandev/internal/reposync"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitlab"
+	promptservice "github.com/kdlbs/kandev/apps/backend/internal/prompts/service"
+	promptstore "github.com/kdlbs/kandev/apps/backend/internal/prompts/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/reposync"
 )
 
 type fakeGitLab struct {

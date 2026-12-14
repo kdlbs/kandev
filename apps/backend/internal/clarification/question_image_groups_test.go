@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 const groupImages = `[{"id":"before","path":"b.png","alt":"Before"},{"id":"after","path":"a.png","alt":"After"},{"id":"new","path":"n.png","alt":"New"}]`

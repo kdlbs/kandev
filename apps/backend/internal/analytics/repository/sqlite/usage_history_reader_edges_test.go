@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/analytics"
-	"github.com/kandev/kandev/internal/analytics/models"
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/common/usagehistory"
-	"github.com/kandev/kandev/internal/testutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/analytics"
+	"github.com/kdlbs/kandev/apps/backend/internal/analytics/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/usagehistory"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
 	"github.com/kdlbs/kandev/pluginsdk"
 	"github.com/stretchr/testify/require"
 )

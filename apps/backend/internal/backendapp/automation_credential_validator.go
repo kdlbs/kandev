@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
-	"github.com/kandev/kandev/internal/automation"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	"github.com/kdlbs/kandev/apps/backend/internal/automation"
 )
 
 type lifecycleAutomationCredentialValidator struct {

@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kandev/kandev/internal/analytics"
+	"github.com/kdlbs/kandev/apps/backend/internal/analytics"
 )
 
 const (

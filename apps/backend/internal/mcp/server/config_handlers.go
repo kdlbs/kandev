@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"strings"
 
-	p "github.com/kandev/kandev/internal/mcp/profile"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
 )

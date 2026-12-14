@@ -7,13 +7,13 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/kandev/kandev/internal/authz"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/service"
-	"github.com/kandev/kandev/internal/task/statussummary"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
-	workflowmove "github.com/kandev/kandev/internal/workflow/move"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/authz"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/statussummary"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
+	workflowmove "github.com/kdlbs/kandev/apps/backend/internal/workflow/move"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 type WorkflowDTO struct {

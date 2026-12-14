@@ -4,16 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/kandev/kandev/internal/common/offlinebudget"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/offlinebudget"
 	"math"
 	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/kandev/kandev/internal/agentruntime"
-	"github.com/kandev/kandev/internal/events"
-	"github.com/kandev/kandev/internal/secrets"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/events"
+	"github.com/kdlbs/kandev/apps/backend/internal/secrets"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 const executorProfileSecretNamePrefix = "kandev-executor-profile:"

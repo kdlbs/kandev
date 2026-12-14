@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/acpdbg"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/acpdbg"
 )
 
 type nativeSSEConnection struct {

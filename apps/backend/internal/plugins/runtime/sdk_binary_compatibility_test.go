@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/plugins/manifest"
-	"github.com/kandev/kandev/internal/plugins/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/manifest"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/store"
 	"github.com/kdlbs/kandev/pluginsdk"
 	"github.com/stretchr/testify/require"
 )
@@ -19,6 +19,7 @@ import (
 const legacySDKRevision = "e43881c7555372897b57ec51c705f1e05da43c40"
 
 // @covers AC-PLUGINS-SDK-DISTRIBUTION-004.1
+// @covers AC-PLATFORM-GOMOD-003.2
 func TestLegacySDKBinaryHostState(t *testing.T) {
 	if testing.Short() {
 		t.Skip("legacy subprocess build")

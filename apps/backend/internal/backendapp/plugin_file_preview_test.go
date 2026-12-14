@@ -5,7 +5,7 @@ import (
 	"io"
 	"testing"
 
-	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	agentctltypes "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
 )
 
 type previewTestClient struct{ reads, closes int }

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/executor"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/executor"
 )
 
 func TestDockerPreparer_GeneratesTaskBranch(t *testing.T) {

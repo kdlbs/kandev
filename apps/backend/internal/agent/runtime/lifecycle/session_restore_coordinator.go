@@ -7,8 +7,8 @@ import (
 
 	"github.com/google/uuid"
 
-	restoremetrics "github.com/kandev/kandev/internal/agent/runtime/lifecycle/metrics"
-	"github.com/kandev/kandev/internal/task/models"
+	restoremetrics "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle/metrics"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // RestoreCoordinatorHooks are the side effects owned by lifecycle and the

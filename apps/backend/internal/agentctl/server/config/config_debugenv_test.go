@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/common/launchwrapper"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/launchwrapper"
 )
 
 // TestCollectAgentEnvOmitsACPDebugSettings pins that no ACP entry point passes

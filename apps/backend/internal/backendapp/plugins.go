@@ -2,15 +2,15 @@ package backendapp
 
 import (
 	"context"
-	"github.com/kandev/kandev/internal/startup"
+	"github.com/kdlbs/kandev/apps/backend/internal/startup"
 	"go.uber.org/zap"
 	"sync"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/events/bus"
-	"github.com/kandev/kandev/internal/plugins"
-	"github.com/kandev/kandev/internal/plugins/delivery"
-	pluginstore "github.com/kandev/kandev/internal/plugins/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/delivery"
+	pluginstore "github.com/kdlbs/kandev/apps/backend/internal/plugins/store"
 )
 
 // pluginActivePluginsAdapter adapts *plugins.Service to delivery.PluginLister

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/kandev/kandev/internal/coordinator"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator"
 )
 
 // Health computes the health line of one coordinator. An evidence read that

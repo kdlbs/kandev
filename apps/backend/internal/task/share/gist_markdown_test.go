@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/i18n"
+	"github.com/kdlbs/kandev/apps/backend/internal/i18n"
 )
 
 func TestBuildGistREADME_FullConversation(t *testing.T) {

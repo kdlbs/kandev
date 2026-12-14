@@ -6,7 +6,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	agentctltypes "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
 )
 
 // TestApplyResumeIntent pins the first half of issue #2330: a passthrough

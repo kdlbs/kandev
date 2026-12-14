@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"testing"
 
-	llmproxytypes "github.com/kandev/kandev/internal/agentctl/types/llmproxy"
-	"github.com/kandev/kandev/internal/common/logger"
+	llmproxytypes "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/llmproxy"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 )
 
 func TestLLMProxyAdmission(t *testing.T) {

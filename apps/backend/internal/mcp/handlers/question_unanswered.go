@@ -6,7 +6,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // UnansweredClarificationBundleLister is the optional read surface behind

@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/gitlab"
-	"github.com/kandev/kandev/internal/mentions"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitlab"
+	"github.com/kdlbs/kandev/apps/backend/internal/mentions"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 type gitLabMentionRepositoryResolverStub struct {

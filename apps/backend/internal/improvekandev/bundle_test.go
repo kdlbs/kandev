@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/system/storage"
-	"github.com/kandev/kandev/internal/system/storage/tempartifacts"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/storage"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/storage/tempartifacts"
 )
 
 func TestCreateBundleDirWritesOwnerMarker(t *testing.T) {

@@ -1,6 +1,6 @@
 package models
 
-import v1 "github.com/kandev/kandev/pkg/api/v1"
+import v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 
 const SessionMetaKeyInitialPromptPreview = "initial_prompt_preview"
 

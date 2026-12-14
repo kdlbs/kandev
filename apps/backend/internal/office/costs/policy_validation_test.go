@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
 )
 
 // TestValidateBudgetPolicyWrite pins AC-OFFICE-BUDGET-002.6/.7: create/update

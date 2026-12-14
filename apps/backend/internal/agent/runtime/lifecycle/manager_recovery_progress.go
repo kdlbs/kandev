@@ -3,8 +3,8 @@ package lifecycle
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/startup"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/startup"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // recoveryProgressLedger tracks conclusive resolution of one startup pass's

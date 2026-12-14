@@ -3,7 +3,7 @@ package acp
 import (
 	"strings"
 
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
 )
 
 // Subagent (Task) tool detection constants. These are the common wire-level

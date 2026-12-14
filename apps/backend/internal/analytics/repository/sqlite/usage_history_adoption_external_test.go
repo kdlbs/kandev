@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	analyticssqlite "github.com/kandev/kandev/internal/analytics/repository/sqlite"
+	analyticssqlite "github.com/kdlbs/kandev/apps/backend/internal/analytics/repository/sqlite"
 	"github.com/stretchr/testify/require"
 )
 

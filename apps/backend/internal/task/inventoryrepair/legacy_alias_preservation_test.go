@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/kandev/kandev/internal/task/service"
-	"github.com/kandev/kandev/internal/worktree"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/worktree"
 )
 
 // @covers AC-TASKS-WORKTREE-INVENTORY-REPAIR-004.3, AC-TASKS-WORKTREE-INVENTORY-REPAIR-004.7

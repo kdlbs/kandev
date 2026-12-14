@@ -3,7 +3,7 @@ package orchestrator
 import (
 	"testing"
 
-	client "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	client "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
 )
 
 func TestArchiveGitStatusMetadataPreservesStatusSummary(t *testing.T) {

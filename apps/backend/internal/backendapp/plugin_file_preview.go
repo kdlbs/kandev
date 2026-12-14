@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
-	"github.com/kandev/kandev/internal/plugins"
+	agentctltypes "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins"
 )
 
 type previewClient interface {

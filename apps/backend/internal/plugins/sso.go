@@ -1,6 +1,6 @@
 package plugins
 
-import "github.com/kandev/kandev/internal/plugins/manifest"
+import "github.com/kdlbs/kandev/apps/backend/internal/plugins/manifest"
 
 // SSOProvider is a login option surfaced on the pre-auth login screen,
 // contributed by an active auth-capable plugin's manifest auth_providers.

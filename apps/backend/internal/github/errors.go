@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/kandev/kandev/internal/common/authcircuit"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/authcircuit"
 )
 
 // ErrInvalidPRURL signals that a caller-supplied PR URL could not be parsed.

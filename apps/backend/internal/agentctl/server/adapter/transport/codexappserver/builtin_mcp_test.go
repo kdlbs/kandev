@@ -1,7 +1,7 @@
 package codexappserver
 
 import (
-	agenttypes "github.com/kandev/kandev/internal/agentctl/types"
+	agenttypes "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
 	"strings"
 	"testing"
 )

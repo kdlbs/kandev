@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	usermodels "github.com/kandev/kandev/internal/user/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	usermodels "github.com/kdlbs/kandev/apps/backend/internal/user/models"
 )
 
 // IdentityForUser backs in-session agent MCP scoping (internal/mcp/scope),

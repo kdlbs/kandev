@@ -7,8 +7,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/kandev/kandev/internal/common/gitref"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/gitref"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 const identityFile = "kandev-checkout-options.json"

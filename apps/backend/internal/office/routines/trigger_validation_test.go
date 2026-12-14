@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/office/routines"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/routines"
 )
 
 // TestCreateRoutineTrigger_EmptyCronExpression_Rejected verifies a cron

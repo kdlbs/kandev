@@ -14,9 +14,9 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/kandev/kandev/internal/office/routing"
-	"github.com/kandev/kandev/internal/office/scheduler"
-	"github.com/kandev/kandev/internal/office/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/routing"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/scheduler"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/service"
 )
 
 func TestDispatchWithRouting_LaunchDeferredByCapacity_RecordsDurableRunEvent(t *testing.T) {

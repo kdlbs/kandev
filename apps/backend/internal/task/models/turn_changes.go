@@ -3,7 +3,7 @@ package models
 import (
 	"time"
 
-	"github.com/kandev/kandev/internal/common/turnchanges"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/turnchanges"
 )
 
 type TurnChangeAvailability = turnchanges.Availability

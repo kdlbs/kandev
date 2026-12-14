@@ -20,7 +20,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/office/truncate"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/truncate"
 )
 
 // maxSummaryBytes mirrors the storage cap in the continuation

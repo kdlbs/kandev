@@ -1,6 +1,6 @@
 package dto
 
-import "github.com/kandev/kandev/internal/task/models"
+import "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 
 // IsInputCapableSession reports whether session is in a state that can carry
 // a pending user-input action (permission or clarification): RUNNING or

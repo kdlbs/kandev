@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	systemsettings "github.com/kandev/kandev/internal/system/settings"
+	systemsettings "github.com/kdlbs/kandev/apps/backend/internal/system/settings"
 )
 
 // settingsKey is the internal/system/settings.Store key holding the

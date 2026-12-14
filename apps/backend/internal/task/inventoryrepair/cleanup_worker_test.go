@@ -6,9 +6,9 @@ import (
 	"os"
 	"testing"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	tasksqlite "github.com/kandev/kandev/internal/task/repository/sqlite"
-	taskservice "github.com/kandev/kandev/internal/task/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	tasksqlite "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 	"go.uber.org/zap"
 )
 

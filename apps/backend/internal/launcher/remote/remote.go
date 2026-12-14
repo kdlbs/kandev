@@ -16,8 +16,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/securityutil"
-	"github.com/kandev/kandev/internal/externalagent/apiv1"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/securityutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/externalagent/apiv1"
 )
 
 const (

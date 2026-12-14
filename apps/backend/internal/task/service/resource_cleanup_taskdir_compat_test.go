@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	storageworkspaces "github.com/kandev/kandev/internal/system/storage/workspaces"
+	storageworkspaces "github.com/kdlbs/kandev/apps/backend/internal/system/storage/workspaces"
 )
 
 func TestArchiveTaskDirectoryCaptureCompatibility(t *testing.T) {

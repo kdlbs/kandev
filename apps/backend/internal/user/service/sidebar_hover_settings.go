@@ -2,7 +2,7 @@ package service
 
 import (
 	"fmt"
-	"github.com/kandev/kandev/internal/user/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/user/models"
 )
 
 func applySidebarHoverSettings(settings *models.UserSettings, req *UpdateUserSettingsRequest) error {

@@ -5,7 +5,7 @@ package sshreconcile
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/common/sshlaunch"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/sshlaunch"
 )
 
 // reconcileProcess reports the platform as unsupported. The existing guarded

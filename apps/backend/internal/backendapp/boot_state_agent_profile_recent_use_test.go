@@ -5,8 +5,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	usermodels "github.com/kandev/kandev/internal/user/models"
-	"github.com/kandev/kandev/internal/webapp"
+	usermodels "github.com/kdlbs/kandev/apps/backend/internal/user/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/webapp"
 )
 
 func TestBootInitialStateIncludesAgentProfileRecentUseSeparately(t *testing.T) {

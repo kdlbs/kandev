@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"github.com/jmoiron/sqlx"
-	promptcfg "github.com/kandev/kandev/config/prompts"
-	"github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/prompts/models"
+	promptcfg "github.com/kdlbs/kandev/apps/backend/config/prompts"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/prompts/models"
 )
 
 func createTestRepo(t *testing.T) (*sqliteRepository, func()) {

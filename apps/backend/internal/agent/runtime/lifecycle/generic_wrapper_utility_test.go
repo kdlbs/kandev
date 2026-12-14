@@ -6,8 +6,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	"github.com/kandev/kandev/internal/secrets"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/secrets"
 )
 
 func TestGenericWrapperUtilitySecretScope(t *testing.T) {

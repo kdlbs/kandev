@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	officesqlite "github.com/kandev/kandev/internal/office/repository/sqlite"
-	taskrepo "github.com/kandev/kandev/internal/task/repository/sqlite"
-	"github.com/kandev/kandev/internal/testutil"
+	officesqlite "github.com/kdlbs/kandev/apps/backend/internal/office/repository/sqlite"
+	taskrepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
 )
 
 // TestPostgresGetClaimedRunByTaskID is the PostgreSQL twin of

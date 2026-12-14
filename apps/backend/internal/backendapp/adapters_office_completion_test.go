@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kandev/kandev/internal/office/dashboard"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/dashboard"
 )
 
 type fakeApproverNameReader struct{ names map[string]string }

@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/kandev/kandev/internal/common/instructionrefs"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/instructionrefs"
 )
 
 // runtimeSubdir is the on-host runtime tree root where the

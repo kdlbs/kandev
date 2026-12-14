@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/kandev/kandev/internal/common/imagepreview"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/imagepreview"
 )
 
 // RequestQuestionImage uses the dedicated bounded endpoint, including on remote executors.

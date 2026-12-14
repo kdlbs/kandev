@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func comparisonCandidate(headPath, headID, targetPath, targetID string) models.ComparisonTargetCandidate {

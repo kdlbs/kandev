@@ -5,7 +5,7 @@ import (
 	"expvar"
 	"testing"
 
-	client "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	client "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
 )
 
 // commitCaptureFetchFailedCount reads the current commit_capture_fetch_failed

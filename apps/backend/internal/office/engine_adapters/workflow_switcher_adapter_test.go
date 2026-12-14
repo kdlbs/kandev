@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/steptelemetry"
+	"github.com/kdlbs/kandev/apps/backend/internal/steptelemetry"
 )
 
 type fakeFirstStepResolver struct {

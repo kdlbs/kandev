@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/proctree"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/proctree"
 )
 
 const (

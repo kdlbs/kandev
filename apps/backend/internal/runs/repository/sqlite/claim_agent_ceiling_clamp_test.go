@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	runssqlite "github.com/kandev/kandev/internal/runs/repository/sqlite"
+	runssqlite "github.com/kdlbs/kandev/apps/backend/internal/runs/repository/sqlite"
 )
 
 // TestClaimNextEligibleRun_AgentCeilingClampedByWorkspaceCeiling pins

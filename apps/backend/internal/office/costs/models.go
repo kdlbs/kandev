@@ -2,7 +2,7 @@
 // for the office domain.
 package costs
 
-import "github.com/kandev/kandev/internal/office/models"
+import "github.com/kdlbs/kandev/apps/backend/internal/office/models"
 
 // CostEvent is a type alias for models.CostEvent.
 type CostEvent = models.CostEvent

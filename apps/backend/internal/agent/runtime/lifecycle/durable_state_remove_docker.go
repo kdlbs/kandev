@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"path"
 
-	"github.com/kandev/kandev/internal/agent/docker"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/docker"
 
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // RemoveSessionDurableState removes the exact session hash from a local

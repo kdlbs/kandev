@@ -8,7 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	agentctltypes "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
 	"go.uber.org/zap"
 )
 

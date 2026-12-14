@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
 )
 
 func (f *httpTransferFixture) getCompatibility(t *testing.T, actor, workspaceID string) (int, map[string][]string) {

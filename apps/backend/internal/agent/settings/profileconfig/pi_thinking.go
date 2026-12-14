@@ -3,7 +3,7 @@ package profileconfig
 import (
 	"maps"
 
-	"github.com/kandev/kandev/internal/agentctl/acpcompat"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/acpcompat"
 )
 
 // PiThinkingIntent consumes the legacy alias once per source layer without

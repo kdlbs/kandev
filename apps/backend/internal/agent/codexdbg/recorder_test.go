@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/pkg/codexappserver"
+	"github.com/kdlbs/kandev/apps/backend/pkg/codexappserver"
 )
 
 func TestCaptureIsExclusivePrivateAndChronological(t *testing.T) {

@@ -4,7 +4,7 @@ import (
 	"maps"
 	"time"
 
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // LaunchQueueCapacityObservation is a point-in-time admission reading supplied

@@ -3,7 +3,7 @@ package steptelemetry
 import (
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 )
 
 // Metric event names live under the telemetry.metric.* namespace so a

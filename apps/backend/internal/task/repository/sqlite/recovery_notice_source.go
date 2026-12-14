@@ -3,7 +3,7 @@ package sqlite
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // VerifyCommittedRecoveryNoticeSource binds publication to the exact resolved

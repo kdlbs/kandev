@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
-	agentctlproxy "github.com/kandev/kandev/internal/agentctl/llmproxy"
-	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
+	agentctlproxy "github.com/kdlbs/kandev/apps/backend/internal/agentctl/llmproxy"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/llmproxy"
 )
 
 type countingTunnelDialer struct {

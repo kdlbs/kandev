@@ -8,7 +8,7 @@ from .go_imports import import_lines, is_generated, is_import_at_or_below
 
 
 RULE_ID = "ARCH-RUNS-OFFICE-IMPORT"
-OFFICE_IMPORT_ROOT = "github.com/kandev/kandev/internal/office"
+OFFICE_IMPORT_ROOT = "github.com/kdlbs/kandev/apps/backend/internal/office"
 
 
 def applies_to(path: str) -> bool:

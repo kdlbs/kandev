@@ -4,7 +4,7 @@ import (
 	"context"
 	"os/exec"
 
-	"github.com/kandev/kandev/internal/common/subproc"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/subproc"
 )
 
 // newGitCommand enables Git's long-path handling for this process only. Git

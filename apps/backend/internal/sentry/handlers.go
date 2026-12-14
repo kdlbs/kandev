@@ -2,16 +2,16 @@ package sentry
 
 import (
 	"errors"
-	"github.com/kandev/kandev/internal/integrations/workspacescope"
+	"github.com/kdlbs/kandev/apps/backend/internal/integrations/workspacescope"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 // RegisterRoutes wires the Sentry HTTP handlers. The dispatcher parameter is

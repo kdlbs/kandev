@@ -3,10 +3,10 @@ package acp
 import (
 	"strings"
 
-	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp/backgroundlaunch"
-	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
-	"github.com/kandev/kandev/internal/common/readselector"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/adapter/transport/acp/backgroundlaunch"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/adapter/transport/shared"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/readselector"
 )
 
 // Tool operation type constants.

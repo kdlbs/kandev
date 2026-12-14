@@ -9,7 +9,7 @@ import (
 	"time"
 
 	gorillaws "github.com/gorilla/websocket"
-	"github.com/kandev/kandev/internal/common/wskeepalive"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/wskeepalive"
 )
 
 func TestTerminalKeepaliveUnresponsivePeer(t *testing.T) {

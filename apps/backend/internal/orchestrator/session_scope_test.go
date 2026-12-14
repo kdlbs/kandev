@@ -7,7 +7,7 @@ import (
 
 	"go.uber.org/zap"
 
-	commonlogger "github.com/kandev/kandev/internal/common/logger"
+	commonlogger "github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 )
 
 // The session-keyed WS actions resolve sessions through the orchestrator's own

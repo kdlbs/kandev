@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/coordinator/watch"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator/watch"
 )
 
 // ResolveWatchProjectsSQL gives recording readers the same live project

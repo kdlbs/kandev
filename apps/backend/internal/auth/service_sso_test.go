@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/auth/store"
-	usermodels "github.com/kandev/kandev/internal/user/models"
-	userstore "github.com/kandev/kandev/internal/user/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/store"
+	usermodels "github.com/kdlbs/kandev/apps/backend/internal/user/models"
+	userstore "github.com/kdlbs/kandev/apps/backend/internal/user/store"
 )
 
 const testOIDCProvider = "oidc:https://issuer.example"

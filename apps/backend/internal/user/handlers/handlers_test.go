@@ -12,13 +12,13 @@ import (
 	"github.com/jmoiron/sqlx"
 	_ "github.com/mattn/go-sqlite3"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/user/controller"
-	"github.com/kandev/kandev/internal/user/dto"
-	"github.com/kandev/kandev/internal/user/models"
-	"github.com/kandev/kandev/internal/user/service"
-	userstore "github.com/kandev/kandev/internal/user/store"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/user/controller"
+	"github.com/kdlbs/kandev/apps/backend/internal/user/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/user/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/user/service"
+	userstore "github.com/kdlbs/kandev/apps/backend/internal/user/store"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 	"go.uber.org/zap"
 )
 

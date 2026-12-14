@@ -22,7 +22,7 @@ import (
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
 
-	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 )
 
 func TestGitLabRequestSurfaceCannotImportWebSocketTransport(t *testing.T) {
@@ -49,7 +49,7 @@ func TestGitLabRequestSurfaceCannotImportWebSocketTransport(t *testing.T) {
 			if unquoteErr != nil {
 				t.Fatalf("read import in %s: %v", entry.Name(), unquoteErr)
 			}
-			if importPath == "github.com/kandev/kandev/pkg/websocket" {
+			if importPath == "github.com/kdlbs/kandev/apps/backend/pkg/websocket" {
 				t.Errorf("%s imports the WebSocket request transport; GitLab requests must remain HTTP-only", entry.Name())
 			}
 		}

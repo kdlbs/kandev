@@ -3,9 +3,9 @@ package backendapp
 import (
 	"context"
 	"errors"
-	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
-	reachabilitypkg "github.com/kandev/kandev/internal/executors/reachability"
-	"github.com/kandev/kandev/internal/sshconnections"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	reachabilitypkg "github.com/kdlbs/kandev/apps/backend/internal/executors/reachability"
+	"github.com/kdlbs/kandev/apps/backend/internal/sshconnections"
 	"time"
 )
 

@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/task/models"
-	workflowmove "github.com/kandev/kandev/internal/workflow/move"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	workflowmove "github.com/kdlbs/kandev/apps/backend/internal/workflow/move"
 )
 
 // seedStrandedMarker plants a workflow_move_pending marker on a task so tests

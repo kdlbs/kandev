@@ -3,7 +3,7 @@ package messagequeue
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/task/plancomments"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/plancomments"
 	"github.com/stretchr/testify/require"
 )
 

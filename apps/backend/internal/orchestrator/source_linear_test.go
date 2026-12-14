@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/linear"
+	"github.com/kdlbs/kandev/apps/backend/internal/linear"
 )
 
 type fakeLinearService struct {

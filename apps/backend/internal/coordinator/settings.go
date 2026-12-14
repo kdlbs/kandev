@@ -9,7 +9,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/kandev/kandev/internal/authz"
+	"github.com/kdlbs/kandev/apps/backend/internal/authz"
 	"go.uber.org/zap"
 )
 

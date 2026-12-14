@@ -6,11 +6,11 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/kandev/kandev/internal/common/config"
-	"github.com/kandev/kandev/internal/common/logger"
-	sshhandlers "github.com/kandev/kandev/internal/ssh"
-	"github.com/kandev/kandev/internal/sshconnections"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	sshhandlers "github.com/kdlbs/kandev/apps/backend/internal/ssh"
+	"github.com/kdlbs/kandev/apps/backend/internal/sshconnections"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 	"go.uber.org/zap"
 )
 

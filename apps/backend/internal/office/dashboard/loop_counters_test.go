@@ -4,7 +4,7 @@ import (
 	"expvar"
 	"testing"
 
-	"github.com/kandev/kandev/internal/office/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/service"
 )
 
 func TestReadLoopCounters_FiltersToRequestingWorkspace(t *testing.T) {

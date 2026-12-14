@@ -1,6 +1,6 @@
 package runtime
 
-import "github.com/kandev/kandev/internal/agent/runtime/lifecycle"
+import "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
 
 // Delivery recovery types preserve the lifecycle contract at the runtime boundary.
 type AgentDeliveryRecoveryIdentity = lifecycle.AgentDeliveryRecoveryIdentity

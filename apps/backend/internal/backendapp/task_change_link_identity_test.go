@@ -6,13 +6,13 @@ import (
 	"testing"
 
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/auth"
-	"github.com/kandev/kandev/internal/auth/authn"
-	authstore "github.com/kandev/kandev/internal/auth/store"
-	"github.com/kandev/kandev/internal/common/config"
-	"github.com/kandev/kandev/internal/github"
-	mcphandlers "github.com/kandev/kandev/internal/mcp/handlers"
-	userstore "github.com/kandev/kandev/internal/user/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	authstore "github.com/kdlbs/kandev/apps/backend/internal/auth/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/github"
+	mcphandlers "github.com/kdlbs/kandev/apps/backend/internal/mcp/handlers"
+	userstore "github.com/kdlbs/kandev/apps/backend/internal/user/store"
 	"github.com/stretchr/testify/require"
 )
 

@@ -1,6 +1,6 @@
 package handlers
 
-import "github.com/kandev/kandev/internal/task/models"
+import "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 
 // canDirectParentAccess is deliberately narrower than workspace membership:
 // only a direct parent may mutate its child through task-bound MCP.

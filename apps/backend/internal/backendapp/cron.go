@@ -3,20 +3,20 @@ package backendapp
 import (
 	"context"
 	"fmt"
-	"github.com/kandev/kandev/internal/startup"
+	"github.com/kdlbs/kandev/apps/backend/internal/startup"
 	"time"
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	officeenginedispatcher "github.com/kandev/kandev/internal/office/engine_dispatcher"
-	officemodels "github.com/kandev/kandev/internal/office/models"
-	officesqlite "github.com/kandev/kandev/internal/office/repository/sqlite"
-	officeroutines "github.com/kandev/kandev/internal/office/routines"
-	officeservice "github.com/kandev/kandev/internal/office/service"
-	schedulercron "github.com/kandev/kandev/internal/scheduler/cron"
-	tasksqlite "github.com/kandev/kandev/internal/task/repository/sqlite"
-	workflowrepo "github.com/kandev/kandev/internal/workflow/repository"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	officeenginedispatcher "github.com/kdlbs/kandev/apps/backend/internal/office/engine_dispatcher"
+	officemodels "github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	officesqlite "github.com/kdlbs/kandev/apps/backend/internal/office/repository/sqlite"
+	officeroutines "github.com/kdlbs/kandev/apps/backend/internal/office/routines"
+	officeservice "github.com/kdlbs/kandev/apps/backend/internal/office/service"
+	schedulercron "github.com/kdlbs/kandev/apps/backend/internal/scheduler/cron"
+	tasksqlite "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
+	workflowrepo "github.com/kdlbs/kandev/apps/backend/internal/workflow/repository"
 )
 
 // startCronScheduler builds and starts the Phase 5 shared cron loop.

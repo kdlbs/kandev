@@ -1,6 +1,6 @@
 package models
 
-import "github.com/kandev/kandev/internal/agentruntime"
+import "github.com/kdlbs/kandev/apps/backend/internal/agentruntime"
 
 const SessionMetaKeyQuickChatAgentHistory = "quick_chat_agent_history"
 

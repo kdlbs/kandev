@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/kandev/kandev/internal/sshtransport"
+	"github.com/kdlbs/kandev/apps/backend/internal/sshtransport"
 
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"

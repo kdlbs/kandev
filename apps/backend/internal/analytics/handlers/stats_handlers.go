@@ -10,12 +10,12 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kandev/kandev/internal/analytics"
-	"github.com/kandev/kandev/internal/analytics/dto"
-	"github.com/kandev/kandev/internal/analytics/models"
-	"github.com/kandev/kandev/internal/analytics/repository"
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/analytics"
+	"github.com/kdlbs/kandev/apps/backend/internal/analytics/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/analytics/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/analytics/repository"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 	"go.uber.org/zap"
 )
 

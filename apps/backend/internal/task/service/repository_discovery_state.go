@@ -12,8 +12,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/kandev/kandev/internal/common/fsdiagnostics"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/fsdiagnostics"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 const discoveryRefreshAge = 30 * time.Minute

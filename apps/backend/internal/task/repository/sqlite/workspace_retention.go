@@ -2,7 +2,7 @@ package sqlite
 
 import (
 	"context"
-	"github.com/kandev/kandev/internal/task/retention"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/retention"
 )
 
 // HasRetainedTaskWorkspace remains valid after live task rows are deleted.

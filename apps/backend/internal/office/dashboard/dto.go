@@ -2,8 +2,8 @@
 package dashboard
 
 import (
-	"github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/task/statussummary"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/statussummary"
 )
 
 // RunActivityDay holds aggregated run outcome counts for a single calendar day.

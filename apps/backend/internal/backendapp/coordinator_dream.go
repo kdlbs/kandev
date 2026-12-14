@@ -6,10 +6,10 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/coordinator"
-	"github.com/kandev/kandev/internal/coordinator/dream"
-	"github.com/kandev/kandev/internal/coordinator/replay"
-	replaywire "github.com/kandev/kandev/internal/coordinator/replay/wire"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator/dream"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator/replay"
+	replaywire "github.com/kdlbs/kandev/apps/backend/internal/coordinator/replay/wire"
 )
 
 // dreamAgreement serves the rated-agreement measure from the dream tables.

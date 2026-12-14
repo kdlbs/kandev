@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	plugininstances "github.com/kandev/kandev/internal/plugins/instances"
-	"github.com/kandev/kandev/internal/plugins/manifest"
+	plugininstances "github.com/kdlbs/kandev/apps/backend/internal/plugins/instances"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/manifest"
 )
 
 func TestReleaseMetadataIncludesPortableManifestSeed(t *testing.T) {

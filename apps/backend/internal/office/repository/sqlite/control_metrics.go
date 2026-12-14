@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/kandev/kandev/internal/db/dialect"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
 )
 
 const controlTaskFrom = ` FROM tasks t LEFT JOIN workflow_steps w ON w.id=t.workflow_step_id `

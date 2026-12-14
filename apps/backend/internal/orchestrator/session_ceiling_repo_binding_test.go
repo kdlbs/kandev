@@ -3,7 +3,7 @@ package orchestrator
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/task/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
 )
 
 // TestRepositorySatisfiesAdmittedSessionLister pins the binding between the

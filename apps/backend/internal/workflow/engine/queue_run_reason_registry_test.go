@@ -16,7 +16,7 @@ package engine_test
 import (
 	"testing"
 
-	officeshared "github.com/kandev/kandev/internal/office/shared"
+	officeshared "github.com/kdlbs/kandev/apps/backend/internal/office/shared"
 )
 
 func TestDefaultQueueReasonResolvesInWakeReasonRegistry(t *testing.T) {

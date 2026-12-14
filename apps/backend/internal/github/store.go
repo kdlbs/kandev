@@ -6,8 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	executoridentity "github.com/kandev/kandev/internal/executors/identity"
-	"github.com/kandev/kandev/internal/integrations/workspacescope"
+	executoridentity "github.com/kdlbs/kandev/apps/backend/internal/executors/identity"
+	"github.com/kdlbs/kandev/apps/backend/internal/integrations/workspacescope"
 	"os"
 	"strings"
 	"sync"
@@ -17,9 +17,9 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jmoiron/sqlx"
 
-	dbutil "github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/db/dialect"
-	"github.com/kandev/kandev/internal/persistence"
+	dbutil "github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
+	"github.com/kdlbs/kandev/apps/backend/internal/persistence"
 )
 
 // Store provides SQLite persistence for GitHub integration data.

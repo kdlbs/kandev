@@ -9,11 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
-	"github.com/kandev/kandev/internal/canvas"
-	"github.com/kandev/kandev/internal/mcp/canvasskill"
-	"github.com/kandev/kandev/internal/plugins/manifest"
-	"github.com/kandev/kandev/internal/worktree/copyfiles"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/canvas"
+	"github.com/kdlbs/kandev/apps/backend/internal/mcp/canvasskill"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/manifest"
+	"github.com/kdlbs/kandev/apps/backend/internal/worktree/copyfiles"
 	"github.com/stretchr/testify/require"
 )
 

@@ -6,8 +6,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"testing"
 
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/worktree"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/worktree"
 )
 
 // @covers AC-TASKS-DELETE-RECOVERY-001.2

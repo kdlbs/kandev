@@ -4,7 +4,7 @@ from support import ArchitectureFixture
 
 
 RULE = "ARCH-RUN-SCHEDULER-OWNER"
-SCHEDULER_IMPORT = "github.com/kandev/kandev/internal/runs/scheduler"
+SCHEDULER_IMPORT = "github.com/kdlbs/kandev/apps/backend/internal/runs/scheduler"
 
 
 class RunSchedulerOwnerTest(ArchitectureFixture):

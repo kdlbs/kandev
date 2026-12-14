@@ -3,7 +3,7 @@ package dto
 import (
 	"time"
 
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // Runtime storage advisory states. They describe the source observation, never

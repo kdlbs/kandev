@@ -8,7 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/kandev/kandev/internal/sysprompt"
+	"github.com/kdlbs/kandev/apps/backend/internal/sysprompt"
 )
 
 // wantNotice mirrors the fixed template from the requirement's Terminology

@@ -3,7 +3,7 @@ package maintenance
 import (
 	"context"
 	"errors"
-	"github.com/kandev/kandev/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
 	"testing"
 )
 

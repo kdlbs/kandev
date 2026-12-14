@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
-	internaldb "github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/db/dialect"
+	internaldb "github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
 )
 
 // AwaitAgentDeliveryDurability returns after every earlier commit on the

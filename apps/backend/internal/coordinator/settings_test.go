@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	taskservice "github.com/kandev/kandev/internal/task/service"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 )
 
 func TestSaveSettings_ValidationCodes(t *testing.T) {

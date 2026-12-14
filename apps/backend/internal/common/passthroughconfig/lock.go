@@ -4,7 +4,7 @@ import (
 	"context"
 	"os"
 
-	"github.com/kandev/kandev/internal/common/filelock"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/filelock"
 )
 
 const passthroughMCPFileLockDirectory = "kandev/passthrough-mcp-locks"

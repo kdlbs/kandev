@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
-	"github.com/kandev/kandev/internal/agent/runtime/routingpolicy"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/routingerr"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/routingpolicy"
 )
 
 // @covers AC-AGENTS-CLAUDE-SESSION-LIMIT-001.6

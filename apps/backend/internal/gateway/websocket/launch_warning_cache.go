@@ -3,7 +3,7 @@ package websocket
 import (
 	"encoding/json"
 
-	ws "github.com/kandev/kandev/pkg/websocket"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 // rememberAndBroadcastSessionLaunchWarning stores the latest warning before

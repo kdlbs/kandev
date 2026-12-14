@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/sshlaunch"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/sshlaunch"
 )
 
 // InternalAgentctlStartupConfigEnv carries the resolved agentctl-owned startup

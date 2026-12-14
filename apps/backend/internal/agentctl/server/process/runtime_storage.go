@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
-	systemmetrics "github.com/kandev/kandev/internal/system/metrics"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
+	systemmetrics "github.com/kdlbs/kandev/apps/backend/internal/system/metrics"
 )
 
 // diskCapacitySampler is shared by every instance in one agentctl process so

@@ -1,6 +1,6 @@
 package plugins
 
-import "github.com/kandev/kandev/internal/plugins/marketplace"
+import "github.com/kdlbs/kandev/apps/backend/internal/plugins/marketplace"
 
 // SetMarketplace attaches the plugin-discovery catalog service. Called by
 // Provide after the source store is built; nil-safe callers must check

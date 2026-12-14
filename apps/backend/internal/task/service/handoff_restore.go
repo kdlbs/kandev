@@ -9,7 +9,7 @@ import (
 
 	"go.uber.org/zap"
 
-	orchmodels "github.com/kandev/kandev/internal/office/models"
+	orchmodels "github.com/kdlbs/kandev/apps/backend/internal/office/models"
 )
 
 type managedDirectoryCreator interface {

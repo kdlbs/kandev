@@ -3,7 +3,7 @@ package costs
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/office/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/models"
 )
 
 // TestClassifyStoredPolicy pins AC-OFFICE-BUDGET-002.5/.11/.14: a stored

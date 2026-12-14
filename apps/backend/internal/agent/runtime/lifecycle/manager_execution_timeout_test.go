@@ -6,7 +6,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/constants"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/constants"
 )
 
 func TestCoalescedExecutionAllowsSetupPastOldDeadline(t *testing.T) {

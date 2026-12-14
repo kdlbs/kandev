@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/runtime/dynamic"
-	"github.com/kandev/kandev/internal/agent/settings/controller"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/dynamic"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/settings/controller"
 )
 
 // routingCircuitSnapshots is the read-only slice of the dynamic runtime the

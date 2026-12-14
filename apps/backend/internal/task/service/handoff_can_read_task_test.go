@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
+	sqliterepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
 )
 
 // CanReadTask is the exported read-relation guard the Office runtime uses to

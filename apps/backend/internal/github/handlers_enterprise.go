@@ -3,7 +3,7 @@ package github
 import (
 	"context"
 
-	ws "github.com/kandev/kandev/pkg/websocket"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 // withWSExpectedGitHubHost preserves the resource origin across workspace host changes.

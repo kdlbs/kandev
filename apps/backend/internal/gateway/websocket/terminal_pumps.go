@@ -9,9 +9,9 @@ import (
 	gorillaws "github.com/gorilla/websocket"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/agentctl/server/process"
-	"github.com/kandev/kandev/internal/common/wsinput"
-	"github.com/kandev/kandev/internal/common/wskeepalive"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/process"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/wsinput"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/wskeepalive"
 )
 
 // wsWriter wraps a gorilla WebSocket to implement process.DirectOutputWriter.

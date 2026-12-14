@@ -4,7 +4,7 @@ from support import ArchitectureFixture
 
 
 RULE = "ARCH-RUNS-OFFICE-IMPORT"
-OFFICE_IMPORT = "github.com/kandev/kandev/internal/office/models"
+OFFICE_IMPORT = "github.com/kdlbs/kandev/apps/backend/internal/office/models"
 
 
 class RunsOfficeImportTest(ArchitectureFixture):

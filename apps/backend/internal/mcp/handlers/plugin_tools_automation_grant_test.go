@@ -4,9 +4,9 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/kandev/kandev/internal/mcp/plugintools"
-	"github.com/kandev/kandev/internal/plugins/manifest"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/mcp/plugintools"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/manifest"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 	"github.com/stretchr/testify/require"
 )
 

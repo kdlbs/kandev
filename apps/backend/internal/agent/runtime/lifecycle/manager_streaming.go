@@ -2,12 +2,12 @@ package lifecycle
 
 import (
 	"errors"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 	"go.uber.org/zap"
 )
 

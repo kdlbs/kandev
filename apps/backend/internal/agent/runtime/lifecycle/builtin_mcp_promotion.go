@@ -6,8 +6,8 @@ import (
 
 	"go.uber.org/zap"
 
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	p "github.com/kandev/kandev/internal/mcp/profile"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 )
 
 func (m *Manager) prepareBuiltinWorkspaceExecution(ctx context.Context, execution *AgentExecution, req *LaunchRequest) error {

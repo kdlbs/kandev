@@ -14,16 +14,16 @@ import (
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
 
-	"github.com/kandev/kandev/internal/auth"
-	authhttpmw "github.com/kandev/kandev/internal/auth/httpmw"
-	authstore "github.com/kandev/kandev/internal/auth/store"
-	"github.com/kandev/kandev/internal/common/config"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/persistence/requiredstores"
-	"github.com/kandev/kandev/internal/startup"
-	"github.com/kandev/kandev/internal/system/maintenance"
-	userstore "github.com/kandev/kandev/internal/user/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth"
+	authhttpmw "github.com/kdlbs/kandev/apps/backend/internal/auth/httpmw"
+	authstore "github.com/kdlbs/kandev/apps/backend/internal/auth/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/persistence/requiredstores"
+	"github.com/kdlbs/kandev/apps/backend/internal/startup"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/maintenance"
+	userstore "github.com/kdlbs/kandev/apps/backend/internal/user/store"
 )
 
 func TestPersistenceMiddlewareRemainsAvailableDuringManagedMaintenance(t *testing.T) {

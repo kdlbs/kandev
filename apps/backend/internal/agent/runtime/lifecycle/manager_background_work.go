@@ -3,7 +3,7 @@ package lifecycle
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
 )
 
 // ExecuteBackgroundWorkAction sends an action request to the execution's agentctl instance.

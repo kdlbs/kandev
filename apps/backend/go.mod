@@ -1,4 +1,4 @@
-module github.com/kandev/kandev
+module github.com/kdlbs/kandev/apps/backend
 
 go 1.26.0
 

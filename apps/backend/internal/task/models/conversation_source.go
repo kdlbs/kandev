@@ -3,7 +3,7 @@ package models
 import (
 	"errors"
 
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
 )
 
 // ErrConversationCursorStale indicates that a page boundary no longer exists

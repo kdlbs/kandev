@@ -24,14 +24,14 @@ import (
 	"strconv"
 	"time"
 
-	agentsettingsdto "github.com/kandev/kandev/internal/agent/settings/dto"
-	analyticsmodels "github.com/kandev/kandev/internal/analytics/models"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	agentsettingsdto "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/dto"
+	analyticsmodels "github.com/kdlbs/kandev/apps/backend/internal/analytics/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
 
-	githubsvc "github.com/kandev/kandev/internal/github"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	taskservice "github.com/kandev/kandev/internal/task/service"
-	wfmodels "github.com/kandev/kandev/internal/workflow/models"
+	githubsvc "github.com/kdlbs/kandev/apps/backend/internal/github"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
+	wfmodels "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 	"github.com/kdlbs/kandev/pluginsdk"
 )
 

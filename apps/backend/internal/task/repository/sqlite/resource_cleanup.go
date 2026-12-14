@@ -8,12 +8,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/kandev/kandev/internal/db/dialect"
-	managed "github.com/kandev/kandev/internal/task/repository/managedconversation"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
+	managed "github.com/kdlbs/kandev/apps/backend/internal/task/repository/managedconversation"
 
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/recoveryclaim"
-	"github.com/kandev/kandev/internal/task/retention"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/recoveryclaim"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/retention"
 )
 
 const taskResourceCleanupColumns = `

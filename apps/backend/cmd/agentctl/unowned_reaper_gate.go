@@ -1,6 +1,6 @@
 package main
 
-import "github.com/kandev/kandev/internal/agentctl/server/config"
+import "github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/config"
 
 // unownedReaper is satisfied by *api.ControlServer, narrowed here so the
 // gate decision below is testable without a real control server.

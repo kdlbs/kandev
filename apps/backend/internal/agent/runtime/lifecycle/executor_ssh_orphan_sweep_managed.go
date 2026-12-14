@@ -3,9 +3,9 @@ package lifecycle
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/sshconnections"
-	"github.com/kandev/kandev/internal/sshtransport"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/sshconnections"
+	"github.com/kdlbs/kandev/apps/backend/internal/sshtransport"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 	"golang.org/x/crypto/ssh"
 )
 

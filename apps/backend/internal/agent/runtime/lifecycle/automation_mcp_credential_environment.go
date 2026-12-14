@@ -5,9 +5,9 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/kandev/kandev/internal/agent/mcpconfig"
-	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/mcpconfig"
+	mcpprofile "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // validateAutomationMCPCredentials uses the runtime selection traversal without

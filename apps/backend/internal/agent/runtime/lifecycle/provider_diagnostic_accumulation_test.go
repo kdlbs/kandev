@@ -3,7 +3,7 @@ package lifecycle
 import (
 	"testing"
 
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
 )
 
 // TestHandleMessageChunkEvent_PublishesOriginalDiagnosticEvidence covers

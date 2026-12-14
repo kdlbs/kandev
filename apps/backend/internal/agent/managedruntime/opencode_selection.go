@@ -7,7 +7,7 @@ import (
 	"fmt"
 
 	"github.com/Masterminds/semver/v3"
-	"github.com/kandev/kandev/internal/common/opencode"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/opencode"
 )
 
 const openCodeSelectionKey = "managed_runtime.opencode.selection"

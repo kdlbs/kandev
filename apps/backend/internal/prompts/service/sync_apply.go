@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/kandev/kandev/internal/prompts/models"
-	promptstore "github.com/kandev/kandev/internal/prompts/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/prompts/models"
+	promptstore "github.com/kdlbs/kandev/apps/backend/internal/prompts/store"
 )
 
 // ErrPromptSyncManaged rejects edits to a prompt owned by Prompt Sync.

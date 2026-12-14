@@ -4,7 +4,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/kandev/kandev/internal/agent/remoteauth"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/remoteauth"
 )
 
 // nativeUpdateCheckCredentialEnvKeys is the shared conservative provider union

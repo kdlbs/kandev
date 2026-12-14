@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/testutil"
-	"github.com/kandev/kandev/internal/user/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/user/models"
 	"testing"
 	"time"
 )

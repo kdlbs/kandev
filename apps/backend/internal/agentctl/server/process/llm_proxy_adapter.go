@@ -12,10 +12,10 @@ import (
 
 	toml "github.com/pelletier/go-toml/v2"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	llmproxyserver "github.com/kandev/kandev/internal/agentctl/llmproxy"
-	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
-	"github.com/kandev/kandev/internal/common/acpprovider"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	llmproxyserver "github.com/kdlbs/kandev/apps/backend/internal/agentctl/llmproxy"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/llmproxy"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/acpprovider"
 )
 
 const (

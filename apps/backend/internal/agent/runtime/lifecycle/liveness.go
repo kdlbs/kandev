@@ -1,8 +1,8 @@
 package lifecycle
 
 import (
-	"github.com/kandev/kandev/internal/agentruntime"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // RowProcessLiveness reports the liveness of the OS process backing a row,

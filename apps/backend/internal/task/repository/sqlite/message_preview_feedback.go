@@ -9,12 +9,12 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/db/dialect"
-	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/repository/admission"
-	"github.com/kandev/kandev/internal/task/repository/plancommenttx"
-	"github.com/kandev/kandev/internal/task/repository/previewfeedbacktx"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/messagequeue"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/admission"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/plancommenttx"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/previewfeedbacktx"
 )
 
 // ValidateMessageTaskFeedback repeats exact route, plan-comment, preview, and

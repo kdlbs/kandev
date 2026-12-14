@@ -1,6 +1,6 @@
 package service
 
-import "github.com/kandev/kandev/internal/user/models"
+import "github.com/kdlbs/kandev/apps/backend/internal/user/models"
 
 func applySidebarDraftUpdate(state *models.SidebarWorkspaceState, update *models.SidebarDraftUpdate) error {
 	view, current := sidebarDraftIntentView(state, update)

@@ -4,8 +4,8 @@ import (
 	"context"
 	"strings"
 
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/worktree"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/worktree"
 )
 
 // DefaultRunWorktreeRetention is how many of an automation's most recent

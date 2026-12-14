@@ -7,7 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kandev/kandev/internal/office/routines"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/routines"
 )
 
 // listRoutinesViaHTTP fetches the workspace routine list over HTTP and

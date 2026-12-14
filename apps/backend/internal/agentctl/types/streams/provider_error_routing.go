@@ -1,6 +1,6 @@
 package streams
 
-import "github.com/kandev/kandev/internal/agent/runtime/routingerr"
+import "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/routingerr"
 
 // RoutingInput retains the safe diagnostic and its structured signals together.
 // agentID is the classifier catalogue key, not a model-provider/account ID.

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/coordinator/pause"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator/pause"
 )
 
 func failingGate(s *Service, effective bool, known ...string) {

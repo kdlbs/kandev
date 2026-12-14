@@ -5,8 +5,8 @@ import (
 	"math"
 	"time"
 
-	commoncosts "github.com/kandev/kandev/internal/common/costs"
-	"github.com/kandev/kandev/internal/task/models"
+	commoncosts "github.com/kdlbs/kandev/apps/backend/internal/common/costs"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // Cost-source labels recorded on task_usage_events.cost_source (AC-6, AC-7,

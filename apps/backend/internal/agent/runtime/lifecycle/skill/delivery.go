@@ -8,7 +8,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/common/instructionrefs"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/instructionrefs"
 )
 
 // deliver dispatches the manifest to the executor-specific strategy.

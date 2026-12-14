@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kandev/kandev/internal/github"
-	apiv1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/github"
+	apiv1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 type fakeGitHubMentionService struct {

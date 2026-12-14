@@ -1,8 +1,8 @@
 package backendapp
 
 import (
-	agentsettingscatalog "github.com/kandev/kandev/internal/agent/settings/catalog"
-	"github.com/kandev/kandev/internal/settingscatalog"
+	agentsettingscatalog "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/catalog"
+	"github.com/kdlbs/kandev/apps/backend/internal/settingscatalog"
 )
 
 // buildSettingsRegistry composes the platform catalog with the agent-settings

@@ -7,14 +7,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/db"
-	gateways "github.com/kandev/kandev/internal/gateway/websocket"
-	notificationservice "github.com/kandev/kandev/internal/notifications/service"
-	notificationstore "github.com/kandev/kandev/internal/notifications/store"
-	"github.com/kandev/kandev/internal/persistence"
-	userstore "github.com/kandev/kandev/internal/user/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	gateways "github.com/kdlbs/kandev/apps/backend/internal/gateway/websocket"
+	notificationservice "github.com/kdlbs/kandev/apps/backend/internal/notifications/service"
+	notificationstore "github.com/kdlbs/kandev/apps/backend/internal/notifications/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/persistence"
+	userstore "github.com/kdlbs/kandev/apps/backend/internal/user/store"
 )
 
 type capturingNotifier struct {

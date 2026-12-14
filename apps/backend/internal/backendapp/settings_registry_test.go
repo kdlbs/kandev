@@ -3,8 +3,8 @@ package backendapp
 import (
 	"testing"
 
-	agentsettingsdto "github.com/kandev/kandev/internal/agent/settings/dto"
-	"github.com/kandev/kandev/internal/settingscatalog"
+	agentsettingsdto "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/settingscatalog"
 )
 
 func TestBuildSettingsRegistryUsesSharedProfileContract(t *testing.T) {

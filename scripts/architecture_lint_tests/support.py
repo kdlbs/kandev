@@ -23,8 +23,8 @@ RUN_SCHEDULER_OWNER_RULE = "ARCH-RUN-SCHEDULER-OWNER"
 RUNS_OFFICE_RULE = "ARCH-RUNS-OFFICE-IMPORT"
 INBOX_HISTORY_ISOLATION_RULE = "ARCH-INBOX-HISTORY-ISOLATION"
 DEPRECATION_LEDGER_RULE = "ARCH-DEPRECATION-LEDGER"
-RUNTIME_IMPORT = "github.com/kandev/kandev/internal/agent/runtime/lifecycle"
-OFFICE_IMPORT = "github.com/kandev/kandev/internal/office/models"
+RUNTIME_IMPORT = "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
+OFFICE_IMPORT = "github.com/kdlbs/kandev/apps/backend/internal/office/models"
 RULE_FILES = {rule.id: rule.baseline_path.name for rule in RULES}
 
 

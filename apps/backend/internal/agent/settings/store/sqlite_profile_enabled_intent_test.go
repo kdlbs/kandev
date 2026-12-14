@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/settings/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
 )
 
 // @covers AC-PLATFORM-AGENT-SETTINGS-PARITY-002.2 AC-PLATFORM-AGENT-SETTINGS-PARITY-002.10

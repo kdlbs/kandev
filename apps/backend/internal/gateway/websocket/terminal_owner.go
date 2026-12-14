@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 
-	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
-	terminalrepository "github.com/kandev/kandev/internal/terminal/repository"
-	terminalservice "github.com/kandev/kandev/internal/terminal/service"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
+	terminalrepository "github.com/kdlbs/kandev/apps/backend/internal/terminal/repository"
+	terminalservice "github.com/kdlbs/kandev/apps/backend/internal/terminal/service"
 )
 
 // resolveEnvironmentTerminalExecution picks the execution that serves an

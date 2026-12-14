@@ -3,7 +3,7 @@ package process
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/common/fsdiagnostics"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/fsdiagnostics"
 )
 
 type workspaceTriggerContextKey struct{}

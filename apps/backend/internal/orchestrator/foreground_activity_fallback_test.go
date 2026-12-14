@@ -3,9 +3,9 @@ package orchestrator
 import (
 	"testing"
 
-	taskdto "github.com/kandev/kandev/internal/task/dto"
-	"github.com/kandev/kandev/internal/task/models"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	taskdto "github.com/kdlbs/kandev/apps/backend/internal/task/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 // The orchestrator's in-memory activity tracker (ADR-0049) is best-effort and

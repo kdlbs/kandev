@@ -1,7 +1,7 @@
 package secrets
 
 import (
-	"github.com/kandev/kandev/internal/testutil"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
 	"testing"
 )
 

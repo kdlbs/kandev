@@ -3,7 +3,7 @@ package coordinator
 import (
 	"context"
 	"fmt"
-	"github.com/kandev/kandev/internal/coordinator/replay"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator/replay"
 	"time"
 
 	"go.uber.org/zap"

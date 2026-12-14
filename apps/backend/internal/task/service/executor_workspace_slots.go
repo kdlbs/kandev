@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/kandev/kandev/internal/agent/profileenv"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/profileenv"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func prepareExecutorProfileEnv(in, previous []models.ProfileEnvVar, executorType models.ExecutorType, removedSlotIDs ...string) ([]models.ProfileEnvVar, error) {

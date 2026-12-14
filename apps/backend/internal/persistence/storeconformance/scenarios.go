@@ -9,19 +9,19 @@ import (
 	"strings"
 	"time"
 
-	settingsstore "github.com/kandev/kandev/internal/agent/settings/store"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/persistence/requiredstores"
-	taskrepository "github.com/kandev/kandev/internal/task/repository"
-	testconformance "github.com/kandev/kandev/internal/testutil/storeconformance"
-	userstore "github.com/kandev/kandev/internal/user/store"
-	workflowrepository "github.com/kandev/kandev/internal/workflow/repository"
+	settingsstore "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/persistence/requiredstores"
+	taskrepository "github.com/kdlbs/kandev/apps/backend/internal/task/repository"
+	testconformance "github.com/kdlbs/kandev/apps/backend/internal/testutil/storeconformance"
+	userstore "github.com/kdlbs/kandev/apps/backend/internal/user/store"
+	workflowrepository "github.com/kdlbs/kandev/apps/backend/internal/workflow/repository"
 
-	editorstore "github.com/kandev/kandev/internal/editors/store"
-	notificationstore "github.com/kandev/kandev/internal/notifications/store"
-	promptstore "github.com/kandev/kandev/internal/prompts/store"
-	utilitystore "github.com/kandev/kandev/internal/utility/store"
+	editorstore "github.com/kdlbs/kandev/apps/backend/internal/editors/store"
+	notificationstore "github.com/kdlbs/kandev/apps/backend/internal/notifications/store"
+	promptstore "github.com/kdlbs/kandev/apps/backend/internal/prompts/store"
+	utilitystore "github.com/kdlbs/kandev/apps/backend/internal/utility/store"
 )
 
 // apiAction is a behavior probe for one real owner API. The conformance suite

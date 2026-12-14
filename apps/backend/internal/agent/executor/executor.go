@@ -2,8 +2,8 @@
 package executor
 
 import (
-	"github.com/kandev/kandev/internal/agentruntime"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // Name identifies the execution backend. It aliases agentruntime.Runtime

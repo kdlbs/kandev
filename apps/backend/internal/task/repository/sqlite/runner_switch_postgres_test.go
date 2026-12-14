@@ -28,9 +28,9 @@ import (
 	"testing"
 	"time"
 
-	kandevdb "github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/testutil"
+	kandevdb "github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
 )
 
 func TestPostgresSwitchTaskRunnerBlocksOnConcurrentRowLock(t *testing.T) {

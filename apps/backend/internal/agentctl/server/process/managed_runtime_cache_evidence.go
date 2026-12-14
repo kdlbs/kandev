@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/agent/managedruntime"
-	"github.com/kandev/kandev/internal/agentctl/types"
-	tools "github.com/kandev/kandev/internal/tools/installer"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/managedruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
+	tools "github.com/kdlbs/kandev/apps/backend/internal/tools/installer"
 )
 
 const managedRuntimeCacheResolutionTimeout = 2 * time.Second

@@ -3,7 +3,7 @@ package executor
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // TestBaseBranchSelection_Propagation pins the policy carried alongside each

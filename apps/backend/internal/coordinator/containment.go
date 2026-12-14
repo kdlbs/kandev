@@ -7,11 +7,11 @@ import (
 	"strconv"
 	"time"
 
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	"github.com/kandev/kandev/internal/auth"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/profiles"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/profiles"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // Containment condition names, in the order Check returns them.

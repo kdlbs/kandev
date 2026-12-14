@@ -15,8 +15,8 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
-	"github.com/kandev/kandev/internal/plugins/webapp"
+	agentctltypes "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/webapp"
 	"go.uber.org/zap"
 )
 

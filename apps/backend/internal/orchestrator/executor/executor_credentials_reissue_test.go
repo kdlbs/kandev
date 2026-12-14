@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/gitcredentials"
-	"github.com/kandev/kandev/internal/githubauth"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitcredentials"
+	"github.com/kdlbs/kandev/apps/backend/internal/githubauth"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func TestConfigureGitHubCredentialBrokerFallsBackToLeaseOnlyWhenReissueUnavailable(t *testing.T) {

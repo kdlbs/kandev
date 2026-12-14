@@ -2,9 +2,9 @@ package backendapp
 
 import (
 	"context"
-	"github.com/kandev/kandev/internal/gitcredentials"
-	"github.com/kandev/kandev/internal/repoclone"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitcredentials"
+	"github.com/kdlbs/kandev/apps/backend/internal/repoclone"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 	"testing"
 )
 

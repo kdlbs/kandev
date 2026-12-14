@@ -3,7 +3,7 @@ package lifecycle
 import (
 	"errors"
 
-	"github.com/kandev/kandev/internal/agent/copilotplugins"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/copilotplugins"
 )
 
 type copilotPluginPreparationFailure struct {

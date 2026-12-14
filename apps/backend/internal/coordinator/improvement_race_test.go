@@ -6,8 +6,8 @@ import (
 	"sync"
 	"testing"
 
-	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	settingsmodels "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // raceEnv runs the Apply, Discard and PATCH entry points against one store so

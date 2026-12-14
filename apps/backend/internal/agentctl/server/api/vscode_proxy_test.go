@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agentctl/server/process"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/process"
 )
 
 func TestHandleVscodeProxy_ProxiesRequest(t *testing.T) {

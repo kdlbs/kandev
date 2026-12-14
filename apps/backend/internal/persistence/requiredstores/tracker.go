@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kandev/kandev/internal/startup"
+	"github.com/kdlbs/kandev/apps/backend/internal/startup"
 )
 
 // State is the initialization or probe state of a required store.

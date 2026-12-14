@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	officesqlite "github.com/kandev/kandev/internal/office/repository/sqlite"
+	officesqlite "github.com/kdlbs/kandev/apps/backend/internal/office/repository/sqlite"
 )
 
 // TestGetActiveRunForFingerprint_UnaffectedByRetentionSweep proves

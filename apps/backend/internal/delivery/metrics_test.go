@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/delivery"
+	"github.com/kdlbs/kandev/apps/backend/internal/delivery"
 )
 
 func TestComputeStallSignal_EmptyLedgerIsNotAnInfiniteStall(t *testing.T) {

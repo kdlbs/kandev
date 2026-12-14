@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/kandev/kandev/internal/terminal/repository"
-	terminalservice "github.com/kandev/kandev/internal/terminal/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/terminal/repository"
+	terminalservice "github.com/kdlbs/kandev/apps/backend/internal/terminal/service"
 	"go.uber.org/zap"
 )
 

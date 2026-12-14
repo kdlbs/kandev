@@ -3,7 +3,7 @@ package worktree
 import (
 	"context"
 	"fmt"
-	"github.com/kandev/kandev/internal/task/retention"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/retention"
 )
 
 type workspaceRetentionStore interface {

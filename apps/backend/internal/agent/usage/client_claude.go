@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/credentials/hostusage"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/credentials/hostusage"
 )
 
 const (

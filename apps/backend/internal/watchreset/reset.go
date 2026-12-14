@@ -18,8 +18,8 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	taskservice "github.com/kandev/kandev/internal/task/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 )
 
 // Resetter is the per-watch surface watchreset needs. Implementations

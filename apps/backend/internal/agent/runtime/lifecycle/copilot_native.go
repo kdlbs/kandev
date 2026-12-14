@@ -1,6 +1,6 @@
 package lifecycle
 
-import "github.com/kandev/kandev/internal/agent/agents"
+import "github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
 
 // copilotNativeSessionEventsForLaunch enables Copilot's opt-in native event
 // stream only when this launch also has a durable delivery consumer. An older

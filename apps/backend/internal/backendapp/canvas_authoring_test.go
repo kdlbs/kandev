@@ -3,8 +3,8 @@ package backendapp
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/canvas"
-	"github.com/kandev/kandev/internal/plugins/instances"
+	"github.com/kdlbs/kandev/apps/backend/internal/canvas"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/instances"
 )
 
 func TestCanvasPublishAuthorityCapturesPlacementAndDataScope(t *testing.T) {

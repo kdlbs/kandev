@@ -3,7 +3,7 @@ package persistence
 import (
 	"context"
 	"errors"
-	"github.com/kandev/kandev/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
 	"os"
 	"path/filepath"
 	"testing"

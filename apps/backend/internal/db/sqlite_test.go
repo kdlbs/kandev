@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/jmoiron/sqlx"
-	internaldb "github.com/kandev/kandev/internal/db"
+	internaldb "github.com/kdlbs/kandev/apps/backend/internal/db"
 	"github.com/mattn/go-sqlite3"
 	"github.com/stretchr/testify/require"
 )

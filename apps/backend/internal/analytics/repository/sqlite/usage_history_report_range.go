@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/analytics/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/analytics/models"
 )
 
 var usageReportRangeIdentity = []string{"subject_id", "task_id", "task_incarnation_id", "session_id", "session_incarnation_id", "work_key", "segment_key", "bundle_key"}

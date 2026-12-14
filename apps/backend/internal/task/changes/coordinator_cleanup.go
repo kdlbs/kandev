@@ -3,7 +3,7 @@ package changes
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func (c *Coordinator) drainTurnChangeSetCheckpointRefs(ctx context.Context, changeSetID string, client CheckpointClient) error {

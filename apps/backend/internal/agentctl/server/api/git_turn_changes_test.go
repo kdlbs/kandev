@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/kandev/kandev/internal/common/turnchanges"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/turnchanges"
 )
 
 func TestTurnCheckpointRoutesUseRegisteredRepositoryAndExactInterval(t *testing.T) {

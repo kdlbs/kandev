@@ -11,8 +11,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	svcpkg "github.com/kandev/kandev/internal/task/service"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	svcpkg "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 )
 
 var readNow = time.Date(2026, 9, 29, 9, 20, 0, 0, time.UTC)

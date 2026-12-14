@@ -12,10 +12,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/kandev/kandev/internal/plugins/manifest"
-	"github.com/kandev/kandev/internal/plugins/pkgtar"
-	"github.com/kandev/kandev/internal/plugins/pkgtar/pkgtartest"
-	"github.com/kandev/kandev/internal/plugins/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/manifest"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/pkgtar"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/pkgtar/pkgtartest"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/store"
 )
 
 func TestServiceInstallActivatesOnSuccessfulSpawn(t *testing.T) {

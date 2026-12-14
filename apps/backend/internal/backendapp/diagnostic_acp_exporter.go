@@ -5,8 +5,8 @@ import (
 	"errors"
 	"io"
 
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
-	"github.com/kandev/kandev/internal/system/logbundle"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/logbundle"
 )
 
 type diagnosticACPExporter struct {

@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
-	analyticssqlite "github.com/kandev/kandev/internal/analytics/repository/sqlite"
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/testutil"
+	analyticssqlite "github.com/kdlbs/kandev/apps/backend/internal/analytics/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/testutil"
 )
 
 func TestUsageHistoryPostgresNativeAdmissionAndRetention(t *testing.T) {

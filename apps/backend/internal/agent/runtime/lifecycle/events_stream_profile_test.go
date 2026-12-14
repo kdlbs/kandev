@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
 )
 
 func TestAgentStreamEventCarriesConcreteExecutionProfile(t *testing.T) {

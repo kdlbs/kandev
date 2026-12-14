@@ -3,7 +3,7 @@ package process
 import (
 	"time"
 
-	"github.com/kandev/kandev/internal/agentctl/server/adapter"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/adapter"
 )
 
 // SetAdapterForTest injects an adapter without starting a real agent process.

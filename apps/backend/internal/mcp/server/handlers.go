@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	taskcontract "github.com/kandev/kandev/internal/task/contract"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	taskcontract "github.com/kdlbs/kandev/apps/backend/internal/task/contract"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
 	"go.uber.org/zap"

@@ -3,7 +3,7 @@ package store
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/editors/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/editors/models"
 )
 
 type Repository interface {

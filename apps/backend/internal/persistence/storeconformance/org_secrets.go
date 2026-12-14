@@ -3,8 +3,8 @@ package storeconformance
 import (
 	"fmt"
 
-	"github.com/kandev/kandev/internal/secrets"
-	testconformance "github.com/kandev/kandev/internal/testutil/storeconformance"
+	"github.com/kdlbs/kandev/apps/backend/internal/secrets"
+	testconformance "github.com/kdlbs/kandev/apps/backend/internal/testutil/storeconformance"
 )
 
 func orgSecretStore(s testconformance.ScenarioContext) (secrets.OrgSecretStore, error) {

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/profiles"
+	"github.com/kdlbs/kandev/apps/backend/internal/profiles"
 	"github.com/mitchellh/mapstructure"
 	"github.com/spf13/viper"
 	"gopkg.in/yaml.v3"

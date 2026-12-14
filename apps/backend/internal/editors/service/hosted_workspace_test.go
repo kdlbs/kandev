@@ -9,8 +9,8 @@ import (
 	"reflect"
 	"testing"
 
-	editormodels "github.com/kandev/kandev/internal/editors/models"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	editormodels "github.com/kdlbs/kandev/apps/backend/internal/editors/models"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 const hostedWorkspaceBaseURL = "https://hosted.example.test/editor/path?theme=dark&tag=a%2Bb&tag=%23two#panel"

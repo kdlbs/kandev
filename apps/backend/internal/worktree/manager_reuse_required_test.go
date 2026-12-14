@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	storageworkspaces "github.com/kandev/kandev/internal/system/storage/workspaces"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	storageworkspaces "github.com/kdlbs/kandev/apps/backend/internal/system/storage/workspaces"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 type getWorktreeLookupErrorStore struct {

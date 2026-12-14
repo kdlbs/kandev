@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/kandev/kandev/internal/github"
-	taskservice "github.com/kandev/kandev/internal/task/service"
+	"github.com/kdlbs/kandev/apps/backend/internal/github"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 )
 
 type gitHubRepositoryHostBinder interface {

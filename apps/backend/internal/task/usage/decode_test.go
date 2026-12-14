@@ -3,7 +3,7 @@ package usage
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/events/bus"
+	"github.com/kdlbs/kandev/apps/backend/internal/events/bus"
 )
 
 // TestDecodePayload_ValidEvent_PopulatesAllFields pins that decodePayload's

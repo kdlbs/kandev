@@ -5,10 +5,10 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/kandev/kandev/internal/entityrefs"
-	"github.com/kandev/kandev/internal/messageconstraints"
-	"github.com/kandev/kandev/internal/task/models"
-	apiv1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/entityrefs"
+	"github.com/kdlbs/kandev/apps/backend/internal/messageconstraints"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	apiv1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 type autoMergedValues struct {

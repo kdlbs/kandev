@@ -10,8 +10,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/kandev/kandev/internal/agentctl/server/winproc"
-	commonwinproc "github.com/kandev/kandev/internal/common/winproc"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/winproc"
+	commonwinproc "github.com/kdlbs/kandev/apps/backend/internal/common/winproc"
 	"golang.org/x/sys/windows"
 )
 

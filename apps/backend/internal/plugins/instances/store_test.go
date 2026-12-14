@@ -13,8 +13,8 @@ import (
 	"github.com/jmoiron/sqlx"
 	_ "github.com/mattn/go-sqlite3"
 
-	"github.com/kandev/kandev/internal/db"
-	userstore "github.com/kandev/kandev/internal/user/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	userstore "github.com/kdlbs/kandev/apps/backend/internal/user/store"
 )
 
 func newTestStore(t *testing.T) *Store {

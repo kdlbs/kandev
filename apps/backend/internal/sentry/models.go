@@ -10,7 +10,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/kandev/kandev/internal/integrations/optional"
+	"github.com/kdlbs/kandev/apps/backend/internal/integrations/optional"
 )
 
 // AuthMethodAuthToken is the only auth method Sentry supports: a user or

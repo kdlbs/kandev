@@ -8,11 +8,11 @@ import (
 	"github.com/jmoiron/sqlx"
 	_ "github.com/mattn/go-sqlite3"
 
-	"github.com/kandev/kandev/internal/agent/loginpty"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/quickterminal/models"
-	"github.com/kandev/kandev/internal/quickterminal/repository"
-	"github.com/kandev/kandev/internal/user/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/loginpty"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/quickterminal/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/quickterminal/repository"
+	"github.com/kdlbs/kandev/apps/backend/internal/user/store"
 )
 
 func serviceRepository(t *testing.T) *repository.Repository {

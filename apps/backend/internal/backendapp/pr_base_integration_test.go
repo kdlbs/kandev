@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
-	githubpkg "github.com/kandev/kandev/internal/github"
-	executorpkg "github.com/kandev/kandev/internal/orchestrator/executor"
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/worktree"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
+	githubpkg "github.com/kdlbs/kandev/apps/backend/internal/github"
+	executorpkg "github.com/kdlbs/kandev/apps/backend/internal/orchestrator/executor"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/worktree"
 )
 
 func TestForkPRBasePreparationEndToEnd(t *testing.T) {

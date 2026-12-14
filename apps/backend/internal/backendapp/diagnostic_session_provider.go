@@ -5,9 +5,9 @@ import (
 	"sort"
 	"time"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/system/logbundle"
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/logbundle"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 type diagnosticSessionReader interface {

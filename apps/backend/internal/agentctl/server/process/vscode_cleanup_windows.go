@@ -3,7 +3,7 @@
 package process
 
 import (
-	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
 )
 
 // logChildProcesses is a no-op on Windows.

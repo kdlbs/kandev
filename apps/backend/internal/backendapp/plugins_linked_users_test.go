@@ -7,11 +7,11 @@ import (
 	"github.com/jmoiron/sqlx"
 	_ "github.com/mattn/go-sqlite3"
 
-	"github.com/kandev/kandev/internal/auth"
-	"github.com/kandev/kandev/internal/auth/authn"
-	authhttpmw "github.com/kandev/kandev/internal/auth/httpmw"
-	userservice "github.com/kandev/kandev/internal/user/service"
-	userstore "github.com/kandev/kandev/internal/user/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	authhttpmw "github.com/kdlbs/kandev/apps/backend/internal/auth/httpmw"
+	userservice "github.com/kdlbs/kandev/apps/backend/internal/user/service"
+	userstore "github.com/kdlbs/kandev/apps/backend/internal/user/store"
 )
 
 // With authentication disabled, the only linkable user is the synthetic local

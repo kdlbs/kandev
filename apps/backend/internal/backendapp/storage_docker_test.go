@@ -3,7 +3,7 @@ package backendapp
 import (
 	"testing"
 
-	agentdocker "github.com/kandev/kandev/internal/agent/docker"
+	agentdocker "github.com/kdlbs/kandev/apps/backend/internal/agent/docker"
 )
 
 func TestScopedDockerLabelsAddsOnlyTheE2EScope(t *testing.T) {

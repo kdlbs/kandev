@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/executor"
-	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/executor"
+	agentctltypes "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
 	"github.com/stretchr/testify/require"
 )
 

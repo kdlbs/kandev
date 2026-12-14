@@ -3,10 +3,10 @@ package wire
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/coordinator"
-	"github.com/kandev/kandev/internal/coordinator/ledger"
-	"github.com/kandev/kandev/internal/coordinator/outcomes"
-	"github.com/kandev/kandev/internal/coordinator/replay"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator/ledger"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator/outcomes"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator/replay"
 )
 
 // TestRedeclaredConstantsMatchTheirOriginals pins the strings replay

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/credentialrefresh"
+	"github.com/kdlbs/kandev/apps/backend/internal/credentialrefresh"
 )
 
 // ResolveCopilotAppGrant returns the current committed access token after

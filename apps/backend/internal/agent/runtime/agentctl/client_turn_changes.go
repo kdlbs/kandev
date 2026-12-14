@@ -9,7 +9,7 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/kandev/kandev/internal/common/turnchanges"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/turnchanges"
 )
 
 const turnChangesResponseLimit = 48 << 20

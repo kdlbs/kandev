@@ -2,10 +2,10 @@ package backendapp
 
 import (
 	"context"
-	"github.com/kandev/kandev/internal/startup"
+	"github.com/kdlbs/kandev/apps/backend/internal/startup"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	reachabilitypkg "github.com/kandev/kandev/internal/executors/reachability"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	reachabilitypkg "github.com/kdlbs/kandev/apps/backend/internal/executors/reachability"
 )
 
 // startSSHReachabilityPoller launches the SSH executor reachability poller

@@ -13,12 +13,12 @@ import (
 	"github.com/jmoiron/sqlx"
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/common/config"
-	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/github"
-	"github.com/kandev/kandev/internal/integrations/secretadapter"
-	"github.com/kandev/kandev/internal/secrets"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	"github.com/kdlbs/kandev/apps/backend/internal/db"
+	"github.com/kdlbs/kandev/apps/backend/internal/github"
+	"github.com/kdlbs/kandev/apps/backend/internal/integrations/secretadapter"
+	"github.com/kdlbs/kandev/apps/backend/internal/secrets"
 )
 
 func TestGitHubAppBootLoadsCatalogRegistrationFromEncryptedStore(t *testing.T) {

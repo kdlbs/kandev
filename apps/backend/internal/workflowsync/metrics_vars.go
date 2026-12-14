@@ -4,7 +4,7 @@ import (
 	"expvar"
 	"strings"
 
-	"github.com/kandev/kandev/internal/common/authcircuit"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/authcircuit"
 )
 
 // expvar maps published at package init, exposed via stdlib's /debug/vars

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/gitbootstrap"
-	"github.com/kandev/kandev/internal/repoclone"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitbootstrap"
+	"github.com/kdlbs/kandev/apps/backend/internal/repoclone"
 )
 
 func TestCreateSeedsEmptyRemoteBaselineBeforeAddingWorktree(t *testing.T) {

@@ -13,9 +13,9 @@ import (
 	"github.com/jmoiron/sqlx"
 	_ "github.com/mattn/go-sqlite3"
 
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/terminal/models"
-	"github.com/kandev/kandev/internal/terminal/repository"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/terminal/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/terminal/repository"
 )
 
 // fakeBackend records calls and answers IsAlive from a map keyed by terminalID.

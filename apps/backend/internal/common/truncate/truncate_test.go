@@ -4,7 +4,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/kandev/kandev/internal/common/truncate"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/truncate"
 )
 
 func TestUTF8CutsOnlyAtRuneBoundaries(t *testing.T) {

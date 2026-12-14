@@ -7,15 +7,15 @@ import (
 	"net/url"
 	"testing"
 
-	taskdto "github.com/kandev/kandev/internal/task/dto"
-	"github.com/kandev/kandev/internal/task/models"
-	taskrepo "github.com/kandev/kandev/internal/task/repository"
-	sqlitetaskrepo "github.com/kandev/kandev/internal/task/repository/sqlite"
-	taskservice "github.com/kandev/kandev/internal/task/service"
-	userdto "github.com/kandev/kandev/internal/user/dto"
-	usermodels "github.com/kandev/kandev/internal/user/models"
-	userservice "github.com/kandev/kandev/internal/user/service"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	taskdto "github.com/kdlbs/kandev/apps/backend/internal/task/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	taskrepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository"
+	sqlitetaskrepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
+	userdto "github.com/kdlbs/kandev/apps/backend/internal/user/dto"
+	usermodels "github.com/kdlbs/kandev/apps/backend/internal/user/models"
+	userservice "github.com/kdlbs/kandev/apps/backend/internal/user/service"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 func TestMapKanbanStateIncludesWIPAdmissionFields(t *testing.T) {

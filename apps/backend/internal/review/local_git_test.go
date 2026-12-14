@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/utility/hash"
+	"github.com/kdlbs/kandev/apps/backend/internal/utility/hash"
 )
 
 func TestCollectLocalChangesUntrackedDiffUsesCanonicalPatch(t *testing.T) {

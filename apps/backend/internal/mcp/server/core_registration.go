@@ -3,8 +3,8 @@ package mcp
 import (
 	"slices"
 
-	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
-	mcpproviders "github.com/kandev/kandev/internal/mcp/providers"
+	mcpprofile "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
+	mcpproviders "github.com/kdlbs/kandev/apps/backend/internal/mcp/providers"
 )
 
 type coreToolGroup struct {

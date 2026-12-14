@@ -24,7 +24,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/kandev/kandev/internal/plugins/manifest"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/manifest"
 )
 
 // pluginIDPattern mirrors the manifest id rule: a single clean path segment

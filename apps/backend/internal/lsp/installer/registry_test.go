@@ -8,8 +8,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/kandev/kandev/internal/common/logger"
-	tools "github.com/kandev/kandev/internal/tools/installer"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	tools "github.com/kdlbs/kandev/apps/backend/internal/tools/installer"
 )
 
 type registryCommandRunner struct {

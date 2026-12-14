@@ -1,6 +1,6 @@
 package lifecycle
 
-import "github.com/kandev/kandev/internal/common/offlinebudget"
+import "github.com/kdlbs/kandev/apps/backend/internal/common/offlinebudget"
 
 // validateOfflineBudgetMetadata rejects a launch whose offline budget is
 // outside the accepted form. An absent or empty value means the default.

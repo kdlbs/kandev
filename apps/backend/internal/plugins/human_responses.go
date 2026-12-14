@@ -11,8 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/plugins/state"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/state"
 	"github.com/kdlbs/kandev/pluginsdk"
 	"go.uber.org/zap"
 )

@@ -6,10 +6,10 @@ import (
 	"errors"
 	"fmt"
 
-	officemodels "github.com/kandev/kandev/internal/office/models"
-	officeservice "github.com/kandev/kandev/internal/office/service"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	officemodels "github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	officeservice "github.com/kdlbs/kandev/apps/backend/internal/office/service"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
 )
 
 // handoffCompletionTaskLookup is the task-owned state the completion report

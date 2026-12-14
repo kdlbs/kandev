@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // CleanupFailedRestoreIfCurrent records confirmed termination before removing

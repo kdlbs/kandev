@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	authstore "github.com/kandev/kandev/internal/auth/store"
-	"github.com/kandev/kandev/internal/persistence/requiredstores"
-	testconformance "github.com/kandev/kandev/internal/testutil/storeconformance"
+	authstore "github.com/kdlbs/kandev/apps/backend/internal/auth/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/persistence/requiredstores"
+	testconformance "github.com/kdlbs/kandev/apps/backend/internal/testutil/storeconformance"
 )
 
 const previousStableTag = "v0.93.0"

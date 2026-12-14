@@ -12,9 +12,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/kandev/kandev/internal/workflow/engine"
-	"github.com/kandev/kandev/internal/workflow/models"
-	"github.com/kandev/kandev/internal/workflow/repository"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/engine"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/repository"
 )
 
 // WorkflowRepo captures the subset of *repository.Repository methods the

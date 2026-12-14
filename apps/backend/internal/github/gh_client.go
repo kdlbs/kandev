@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/subproc"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/subproc"
 )
 
 // ghSearchReposPath is the GitHub REST search-repositories path that gh CLI

@@ -8,7 +8,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/kandev/kandev/internal/task/plancomments"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/plancomments"
 )
 
 // MaxQueueAdmissionIDLength bounds the caller-owned identity retained by a

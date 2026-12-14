@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func createConflictFixtureWorktree(t *testing.T, mgr *Manager, repoPath, taskID, sessionID string) *Worktree {

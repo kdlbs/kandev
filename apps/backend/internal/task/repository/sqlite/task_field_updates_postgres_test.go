@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/task/models"
-	"github.com/kandev/kandev/internal/task/repository/hierarchy"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/hierarchy"
 )
 
 // @covers AC-TASKS-FIELD-UPDATES-001.1, AC-TASKS-FIELD-UPDATES-001.2, AC-TASKS-FIELD-UPDATES-001.5, AC-TASKS-FIELD-UPDATES-001.6

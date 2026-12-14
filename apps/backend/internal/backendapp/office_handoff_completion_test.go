@@ -4,10 +4,10 @@ import (
 	"context"
 	"testing"
 
-	officemodels "github.com/kandev/kandev/internal/office/models"
-	officeservice "github.com/kandev/kandev/internal/office/service"
-	taskmodels "github.com/kandev/kandev/internal/task/models"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	officemodels "github.com/kdlbs/kandev/apps/backend/internal/office/models"
+	officeservice "github.com/kdlbs/kandev/apps/backend/internal/office/service"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 type handoffCompletionTasksFake struct {

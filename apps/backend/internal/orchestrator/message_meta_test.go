@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/entityrefs"
-	"github.com/kandev/kandev/internal/sysprompt"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/kdlbs/kandev/apps/backend/internal/entityrefs"
+	"github.com/kdlbs/kandev/apps/backend/internal/sysprompt"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
 )
 
 func TestUserMessageMeta_ToMap_Empty(t *testing.T) {

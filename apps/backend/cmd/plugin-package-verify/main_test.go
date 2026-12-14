@@ -11,7 +11,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/kandev/kandev/internal/plugins/pkgtar/pkgtartest"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/pkgtar/pkgtartest"
 )
 
 func writeTestPackage(t *testing.T, id, version string) (string, string) {

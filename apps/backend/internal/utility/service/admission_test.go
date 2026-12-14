@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	settings "github.com/kandev/kandev/internal/agent/settings/models"
-	"github.com/kandev/kandev/internal/utility/models"
-	"github.com/kandev/kandev/internal/utility/template"
+	settings "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/utility/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/utility/template"
 )
 
 type admissionProfileResolver struct{ calls int }

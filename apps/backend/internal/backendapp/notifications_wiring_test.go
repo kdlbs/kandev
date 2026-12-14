@@ -4,8 +4,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/kandev/kandev/internal/auth"
-	"github.com/kandev/kandev/internal/common/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/config"
 )
 
 // TestNotificationAuthEnforcedIsDisabledWithoutAnAuthService pins the

@@ -2,10 +2,10 @@ package clarification
 
 import (
 	"encoding/json"
-	"github.com/kandev/kandev/internal/clarification/protocol"
+	"github.com/kdlbs/kandev/apps/backend/internal/clarification/protocol"
 	"sort"
 
-	taskmodels "github.com/kandev/kandev/internal/task/models"
+	taskmodels "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // orderBundleMessages sorts a copy of msgs into D2/L5's total order:

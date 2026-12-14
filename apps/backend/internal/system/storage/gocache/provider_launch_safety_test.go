@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/kandev/kandev/internal/system/storage"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/storage"
 )
 
 func TestExecutionEnvironmentRejectsUnsafeSymlinks(t *testing.T) {

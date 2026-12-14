@@ -3,7 +3,7 @@ package backendapp
 import (
 	"testing"
 
-	taskservice "github.com/kandev/kandev/internal/task/service"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 )
 
 // TestDockerSessionAuthorizerNilTaskServiceIsUntypedNil pins the fail-closed

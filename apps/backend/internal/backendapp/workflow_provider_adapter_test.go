@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	taskservice "github.com/kandev/kandev/internal/task/service"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 )
 
 // Production workflowProviderAdapter must forward Prompt on UpdateWorkflow.

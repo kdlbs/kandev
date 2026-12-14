@@ -6,8 +6,8 @@ import (
 	"testing"
 	"testing/synctest"
 
-	"github.com/kandev/kandev/internal/mcp/plugintools"
-	"github.com/kandev/kandev/internal/plugins/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/mcp/plugintools"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/store"
 )
 
 type catalogReadBarrierStore struct {

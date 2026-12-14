@@ -7,7 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
-	runtimeapi "github.com/kandev/kandev/internal/agent/runtime"
+	runtimeapi "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
 )
 
 type runtimeBundle struct {

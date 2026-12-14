@@ -3,7 +3,7 @@ package dynamic
 import (
 	"strings"
 
-	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/routingerr"
 )
 
 // followingAnchorBeforeBoundary returns the first credential anchor that

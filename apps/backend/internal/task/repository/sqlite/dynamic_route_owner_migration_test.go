@@ -9,8 +9,8 @@ import (
 	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/require"
 
-	dynamicruntime "github.com/kandev/kandev/internal/agent/runtime/dynamic"
-	dbutil "github.com/kandev/kandev/internal/db"
+	dynamicruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/dynamic"
+	dbutil "github.com/kdlbs/kandev/apps/backend/internal/db"
 )
 
 const preNativeRouteStatesDDL = `

@@ -1,6 +1,6 @@
 package service
 
-import "github.com/kandev/kandev/internal/workflow/models"
+import "github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 
 type workflowImportSelection struct {
 	indexes []int

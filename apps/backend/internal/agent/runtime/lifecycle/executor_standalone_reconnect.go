@@ -9,8 +9,8 @@ import (
 
 	"go.uber.org/zap"
 
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
+	mcpprofile "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
 )
 
 // errStandaloneJournalOwnerBlocked reports that a retained standalone manager

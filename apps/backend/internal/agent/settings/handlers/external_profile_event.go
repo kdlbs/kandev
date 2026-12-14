@@ -3,7 +3,7 @@ package handlers
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/agent/settings/dto"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/settings/dto"
 )
 
 // BroadcastExternalProfileEvent lets the external profile adapter publish

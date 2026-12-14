@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/kandev/kandev/internal/notifications/models"
-	"github.com/kandev/kandev/internal/notifications/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/notifications/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/notifications/store"
 	"github.com/kdlbs/kandev/pluginsdk"
 	"google.golang.org/protobuf/proto"
 )

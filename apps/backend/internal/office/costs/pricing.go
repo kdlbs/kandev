@@ -1,6 +1,6 @@
 package costs
 
-import commoncosts "github.com/kandev/kandev/internal/common/costs"
+import commoncosts "github.com/kdlbs/kandev/apps/backend/internal/common/costs"
 
 // ModelPricing is an alias of the shared costs package's type
 // (docs/specs/task-cost-ledger/spec.md) so existing costs.ModelPricing{...}

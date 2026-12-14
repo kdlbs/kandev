@@ -5,10 +5,10 @@ import (
 	"errors"
 	"time"
 
-	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
-	"github.com/kandev/kandev/internal/system/toolretention"
-	"github.com/kandev/kandev/internal/task/changes"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/toolretention"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/changes"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/repository/repoerrors"
 )
 
 type runtimeTurnChangeCaptureHandler struct {

@@ -3,8 +3,8 @@ package auth
 import (
 	"context"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	usermodels "github.com/kandev/kandev/internal/user/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	usermodels "github.com/kdlbs/kandev/apps/backend/internal/user/models"
 )
 
 // StatePayload is the auth snapshot shared by GET /api/v1/auth/me and the

@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/office/dashboard"
-	officeruntime "github.com/kandev/kandev/internal/office/runtime"
+	"github.com/kdlbs/kandev/apps/backend/internal/office/dashboard"
+	officeruntime "github.com/kdlbs/kandev/apps/backend/internal/office/runtime"
 )
 
 type fakeDashboardDecisionRecorder struct {

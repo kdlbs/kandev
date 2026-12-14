@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	runsmodels "github.com/kandev/kandev/internal/runs/models"
+	runsmodels "github.com/kdlbs/kandev/apps/backend/internal/runs/models"
 )
 
 // AC-OFFICE-LOOP-LIVENESS-002.7/.8/.10: SetRunSessionID persists the

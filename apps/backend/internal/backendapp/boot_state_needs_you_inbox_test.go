@@ -9,12 +9,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/common/config"
-	"github.com/kandev/kandev/internal/task/models"
-	sqlitetaskrepo "github.com/kandev/kandev/internal/task/repository/sqlite"
-	userstore "github.com/kandev/kandev/internal/user/store"
-	"github.com/kandev/kandev/internal/webapp"
+	"github.com/kdlbs/kandev/apps/backend/internal/auth/authn"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/config"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	sqlitetaskrepo "github.com/kdlbs/kandev/apps/backend/internal/task/repository/sqlite"
+	userstore "github.com/kdlbs/kandev/apps/backend/internal/user/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/webapp"
 )
 
 type needsYouInboxBootPayload struct {

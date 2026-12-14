@@ -5,10 +5,10 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/controller"
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/controller"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
+	v1 "github.com/kdlbs/kandev/apps/backend/pkg/api/v1"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 func TestAgentHandlersRegisterEveryAction(t *testing.T) {

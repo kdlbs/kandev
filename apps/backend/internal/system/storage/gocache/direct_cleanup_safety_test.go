@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kandev/kandev/internal/system/metrics"
-	"github.com/kandev/kandev/internal/system/storage"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/metrics"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/storage"
 )
 
 func TestCleanupPreservesFuzzCorpus(t *testing.T) {

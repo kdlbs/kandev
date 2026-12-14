@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/plugins/store"
+	"github.com/kdlbs/kandev/apps/backend/internal/plugins/store"
 )
 
 const prunePluginID = "kandev-plugin-slack"

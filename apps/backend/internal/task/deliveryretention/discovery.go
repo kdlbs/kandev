@@ -1,6 +1,6 @@
 package deliveryretention
 
-import "github.com/kandev/kandev/internal/task/models"
+import "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 
 type discoveryProgress struct {
 	initialized bool

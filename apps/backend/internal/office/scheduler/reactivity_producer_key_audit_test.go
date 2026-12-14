@@ -5,9 +5,9 @@ import (
 	"expvar"
 	"testing"
 
-	officesqlite "github.com/kandev/kandev/internal/office/repository/sqlite"
-	"github.com/kandev/kandev/internal/runs/commentkeys"
-	"github.com/kandev/kandev/internal/runs/dedupkeys"
+	officesqlite "github.com/kdlbs/kandev/apps/backend/internal/office/repository/sqlite"
+	"github.com/kdlbs/kandev/apps/backend/internal/runs/commentkeys"
+	"github.com/kdlbs/kandev/apps/backend/internal/runs/dedupkeys"
 )
 
 // newAuditScheduler wires a real repo + real *service.Service (reused from

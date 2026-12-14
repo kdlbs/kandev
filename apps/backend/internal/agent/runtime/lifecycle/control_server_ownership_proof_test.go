@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	agentctl "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
 )
 
 // seedProofFixture builds an adoption fixture whose durable record names a

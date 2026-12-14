@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/kandev/kandev/internal/gitcredentials"
+	"github.com/kdlbs/kandev/apps/backend/internal/gitcredentials"
 )
 
 // ResolveGitCredential resolves the workspace automation credential for a

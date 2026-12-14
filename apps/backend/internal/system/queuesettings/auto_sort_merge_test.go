@@ -2,7 +2,7 @@ package queuesettings
 
 import (
 	"context"
-	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator/messagequeue"
 	"testing"
 
 	"github.com/stretchr/testify/require"

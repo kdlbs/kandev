@@ -1,8 +1,8 @@
 package backendapp
 
 import (
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/agent/registry"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/registry"
 )
 
 // providerModelResolver qualifies a credential binding with the inference

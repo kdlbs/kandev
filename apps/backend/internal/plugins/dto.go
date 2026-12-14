@@ -1,6 +1,6 @@
 package plugins
 
-import "github.com/kandev/kandev/internal/plugins/store"
+import "github.com/kdlbs/kandev/apps/backend/internal/plugins/store"
 
 // InstallRequest is the JSON body of POST /api/plugins/install when
 // installing from a URL: {"url": "https://.../plugin-1.0.0.tar.gz"}. The

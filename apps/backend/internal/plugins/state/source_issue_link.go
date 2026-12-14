@@ -10,7 +10,7 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
-	kandevdb "github.com/kandev/kandev/internal/db"
+	kandevdb "github.com/kdlbs/kandev/apps/backend/internal/db"
 )
 
 var (

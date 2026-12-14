@@ -3,8 +3,8 @@ package backendapp
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
-	"github.com/kandev/kandev/internal/agentruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentruntime"
 )
 
 func TestLifecycleMetricProviderIncludesKubernetesExecution(t *testing.T) {

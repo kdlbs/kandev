@@ -7,7 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	taskservice "github.com/kandev/kandev/internal/task/service"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 )
 
 // newDecisionHandlersForTest wraps approveFixture's Service in Handlers, for

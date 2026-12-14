@@ -11,9 +11,9 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 
-	reachabilitypkg "github.com/kandev/kandev/internal/executors/reachability"
-	"github.com/kandev/kandev/internal/sshconnections"
-	"github.com/kandev/kandev/internal/task/models"
+	reachabilitypkg "github.com/kdlbs/kandev/apps/backend/internal/executors/reachability"
+	"github.com/kdlbs/kandev/apps/backend/internal/sshconnections"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // reachabilityConfigValidator is the production seam over the runtime's SSH

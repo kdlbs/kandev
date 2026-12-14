@@ -3,7 +3,7 @@ package controller
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/managedruntime"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/managedruntime"
 )
 
 func TestRuntimeVersionTargetHelpersAcceptBuildMetadata(t *testing.T) {

@@ -4,10 +4,10 @@ import (
 	"context"
 	"testing"
 
-	p "github.com/kandev/kandev/internal/mcp/profile"
-	mcpscope "github.com/kandev/kandev/internal/mcp/scope"
-	mcpserver "github.com/kandev/kandev/internal/mcp/server"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	p "github.com/kdlbs/kandev/apps/backend/internal/mcp/profile"
+	mcpscope "github.com/kdlbs/kandev/apps/backend/internal/mcp/scope"
+	mcpserver "github.com/kdlbs/kandev/apps/backend/internal/mcp/server"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 	"github.com/stretchr/testify/require"
 )
 

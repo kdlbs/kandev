@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/jmoiron/sqlx"
-	dbutil "github.com/kandev/kandev/internal/db"
+	dbutil "github.com/kdlbs/kandev/apps/backend/internal/db"
 )
 
 // InboxEvidence records facts, never Inbox membership. Missing groups are unknown.

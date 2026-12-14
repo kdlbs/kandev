@@ -1,6 +1,6 @@
 package lifecycle
 
-import "github.com/kandev/kandev/internal/task/models"
+import "github.com/kdlbs/kandev/apps/backend/internal/task/models"
 
 // AC-EXECUTORS-SURVIVAL-005.3 (design 02 "Passthrough scope"): a passthrough
 // session shall behave as if the capability were disabled for that session.

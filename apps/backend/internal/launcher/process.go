@@ -15,7 +15,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/kandev/kandev/internal/common/winproc"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/winproc"
 )
 
 const capturedOutputLimit = 64 * 1024

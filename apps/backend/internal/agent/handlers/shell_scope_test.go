@@ -13,10 +13,10 @@ import (
 	"github.com/jmoiron/sqlx"
 	_ "github.com/mattn/go-sqlite3"
 
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
-	terminalrepo "github.com/kandev/kandev/internal/terminal/repository"
-	terminalservice "github.com/kandev/kandev/internal/terminal/service"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/lifecycle"
+	terminalrepo "github.com/kdlbs/kandev/apps/backend/internal/terminal/repository"
+	terminalservice "github.com/kdlbs/kandev/apps/backend/internal/terminal/service"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 // The two SSR terminal-listing routes read terminal state straight from the

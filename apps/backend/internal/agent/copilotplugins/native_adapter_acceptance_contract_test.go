@@ -3,8 +3,8 @@ package copilotplugins_test
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/agent/copilotplugins"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/agents"
+	"github.com/kdlbs/kandev/apps/backend/internal/agent/copilotplugins"
 )
 
 func TestCopilotPluginRuntime105AdapterContract(t *testing.T) {

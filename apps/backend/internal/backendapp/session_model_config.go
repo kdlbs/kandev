@@ -4,11 +4,11 @@ import (
 	"context"
 	"fmt"
 
-	settingscontroller "github.com/kandev/kandev/internal/agent/settings/controller"
-	settingsdto "github.com/kandev/kandev/internal/agent/settings/dto"
-	taskhandlers "github.com/kandev/kandev/internal/task/handlers"
-	"github.com/kandev/kandev/internal/task/models"
-	taskservice "github.com/kandev/kandev/internal/task/service"
+	settingscontroller "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/controller"
+	settingsdto "github.com/kdlbs/kandev/apps/backend/internal/agent/settings/dto"
+	taskhandlers "github.com/kdlbs/kandev/apps/backend/internal/task/handlers"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
+	taskservice "github.com/kdlbs/kandev/apps/backend/internal/task/service"
 )
 
 // sessionModelConfigResolver previews a candidate model's provider options with

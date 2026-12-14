@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/kandev/kandev/internal/github"
-	"github.com/kandev/kandev/internal/i18n"
+	"github.com/kdlbs/kandev/apps/backend/internal/github"
+	"github.com/kdlbs/kandev/apps/backend/internal/i18n"
 )
 
 // GistMaxBytes is a conservative cap on a single snapshot.json file. GitHub

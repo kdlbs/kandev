@@ -2,8 +2,8 @@ package storeconformance
 
 import (
 	"fmt"
-	"github.com/kandev/kandev/internal/sshconnections"
-	testconformance "github.com/kandev/kandev/internal/testutil/storeconformance"
+	"github.com/kdlbs/kandev/apps/backend/internal/sshconnections"
+	testconformance "github.com/kdlbs/kandev/apps/backend/internal/testutil/storeconformance"
 )
 
 func sshConnectionSchema(s testconformance.ScenarioContext) error {

@@ -3,8 +3,8 @@ package handlers
 import (
 	"errors"
 
-	"github.com/kandev/kandev/internal/orchestrator"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/orchestrator"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 func materializedRouteProfileChangeResponse(msg *ws.Message, err error) (*ws.Message, error) {

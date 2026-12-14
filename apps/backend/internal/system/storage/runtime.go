@@ -5,7 +5,7 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/kandev/kandev/internal/health"
+	"github.com/kdlbs/kandev/apps/backend/internal/health"
 )
 
 type CleanupWorker interface {

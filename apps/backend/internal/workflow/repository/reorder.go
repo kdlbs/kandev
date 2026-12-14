@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/kandev/kandev/internal/db/dialect"
-	"github.com/kandev/kandev/internal/workflow/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/db/dialect"
+	"github.com/kdlbs/kandev/apps/backend/internal/workflow/models"
 )
 
 // ReorderSteps commits a complete step order without rewriting step content.

@@ -3,8 +3,8 @@ package acp
 import (
 	"slices"
 
-	"github.com/kandev/kandev/internal/agentctl/acpcompat"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/acpcompat"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/types/streams"
 )
 
 func (a *Adapter) modeConfigOption(options []streams.ConfigOption) (streams.ConfigOption, bool) {

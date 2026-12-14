@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/system/maintenance"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/maintenance"
 )
 
 func TestScanLogicalStorageStatsReadsAllKeysetBatches(t *testing.T) {

@@ -3,7 +3,7 @@ package plancomments
 import (
 	"testing"
 
-	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 func TestResolvePlaceholderFormatsCanonicalPlanComments(t *testing.T) {

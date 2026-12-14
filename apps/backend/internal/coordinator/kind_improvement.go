@@ -9,7 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/kandev/kandev/internal/coordinator/mcpcontract"
+	"github.com/kdlbs/kandev/apps/backend/internal/coordinator/mcpcontract"
 )
 
 const (

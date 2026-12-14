@@ -9,7 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	client "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	client "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime/agentctl"
 )
 
 // @covers AC-AGENTS-AGENT-STALL-RECOVERY-001.15

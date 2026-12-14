@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/kandev/kandev/internal/improvekandev"
+	"github.com/kdlbs/kandev/apps/backend/internal/improvekandev"
 	"github.com/stretchr/testify/require"
 )
 

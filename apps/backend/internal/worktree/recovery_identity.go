@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strconv"
 
-	"github.com/kandev/kandev/internal/system/storage/workspaces"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/storage/workspaces"
 )
 
 func verifyRecoveryRequiredIdentityTrees(original, snapshot, replacement string) error {

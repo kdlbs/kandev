@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"unicode/utf8"
 
-	"github.com/kandev/kandev/internal/task/contract"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/contract"
 )
 
 // TaskTitleMaxLength is the maximum number of characters allowed in a new or

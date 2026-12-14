@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	agentdocker "github.com/kandev/kandev/internal/agent/docker"
-	"github.com/kandev/kandev/internal/system/storage"
+	agentdocker "github.com/kdlbs/kandev/apps/backend/internal/agent/docker"
+	"github.com/kdlbs/kandev/apps/backend/internal/system/storage"
 )
 
 func TestResultJSONUsesStorageAPISnakeCase(t *testing.T) {

@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	ws "github.com/kandev/kandev/pkg/websocket"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 )
 
 // ProbeResult mirrors agentctl's agent.background.probe response literal

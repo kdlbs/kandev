@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
-	"github.com/kandev/kandev/internal/task/models"
+	agentruntime "github.com/kdlbs/kandev/apps/backend/internal/agent/runtime"
+	"github.com/kdlbs/kandev/apps/backend/internal/task/models"
 )
 
 // ResumeCleanupFailure binds safe failure evidence to the observed session

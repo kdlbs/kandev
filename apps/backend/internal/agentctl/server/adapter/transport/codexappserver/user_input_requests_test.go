@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
-	agenttypes "github.com/kandev/kandev/internal/agentctl/types"
-	"github.com/kandev/kandev/internal/common/logger"
-	protocol "github.com/kandev/kandev/pkg/codexappserver"
+	"github.com/kdlbs/kandev/apps/backend/internal/agentctl/server/adapter/transport/shared"
+	agenttypes "github.com/kdlbs/kandev/apps/backend/internal/agentctl/types"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/logger"
+	protocol "github.com/kdlbs/kandev/apps/backend/pkg/codexappserver"
 )
 
 const userInputRequestParams = `{"threadId":"thread-1","turnId":"turn-1","itemId":"item-1","isBlocking":true,"questions":[{"id":"q1","header":"Mode","question":"Choose a mode","isOther":false,"isSecret":false,"options":[{"label":"Fast","description":"Quick"},{"label":"Safe","description":"Careful"}]}]}`

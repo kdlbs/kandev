@@ -3,7 +3,7 @@ package service
 import (
 	"fmt"
 
-	"github.com/kandev/kandev/internal/common/offlinebudget"
+	"github.com/kdlbs/kandev/apps/backend/internal/common/offlinebudget"
 )
 
 // validateOfflineBudgetConfig rejects a profile whose offline budget is not a

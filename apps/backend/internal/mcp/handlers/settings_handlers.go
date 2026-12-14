@@ -8,8 +8,8 @@ import (
 	"math"
 	"strings"
 
-	"github.com/kandev/kandev/internal/settingscatalog"
-	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/kdlbs/kandev/apps/backend/internal/settingscatalog"
+	ws "github.com/kdlbs/kandev/apps/backend/pkg/websocket"
 	"go.uber.org/zap"
 )
 
