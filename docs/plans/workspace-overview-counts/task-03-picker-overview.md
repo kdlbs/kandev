@@ -58,6 +58,8 @@ The page reads the merged count route from #4628 and the waiting-task read from
 - The hook tests cover an account change with a late task response and workspace deletion. The component test covers a blocked task while the input-wait count is zero and the task read is loading.
 - `CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --project chromium e2e/tests/coordinator/integrated-control.spec.ts --grep 'Workspace overview opens from the picker'` passed (1 test).
 - `CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --no-build --project mobile-chrome e2e/tests/coordinator/mobile-integrated-control.spec.ts --grep 'Workspace overview opens from the picker'` passed (1 test).
+- `pnpm --filter @kandev/web i18n:check` passed after adding the French workspace overview strings.
+- `pnpm e2e:run --host --no-build --project mobile-chrome e2e/tests/plugins/mobile-file-viewer.spec.ts e2e/tests/task/mobile-list-preview-conformance.spec.ts --retries=0` passed (4 tests). The file-viewer flow now removes its installed fixture plugin, so the following test can install the same package.
 
 ## Likely files
 
