@@ -376,6 +376,14 @@ type AgentExecution struct {
 	// Conversation-resume intent is a separate fact and never authorizes or
 	// prevents destructive cleanup.
 	attachedExistingCompute bool
+	// attemptCreatedAgentctlInstanceID records the exact agentctl helper this
+	// attempt created inside retained compute. It authorizes attempt-local
+	// cleanup only; an empty value means the helper was adopted or pre-existing.
+	// It is never inferred from process reuse and never persisted.
+	attemptCreatedAgentctlInstanceID string
+	// agentctlControlToken is the process-local control credential paired with
+	// an attempt-created helper. It is never persisted.
+	agentctlControlToken string
 	// suppressBootStatusMessage is set only for silent restart restore, where a
 	// boot status would otherwise create a synthetic completed transcript turn.
 	suppressBootStatusMessage bool
