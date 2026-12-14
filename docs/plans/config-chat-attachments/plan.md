@@ -101,3 +101,7 @@ before checking which conversation is visible.
 
 - `cd apps/web && pnpm e2e:run --host --shards 1 --project mobile-chrome tests/settings/mobile-config-chat-popover.spec.ts --retries=0 --repeat-each=3` passed all six checks.
 - `cd apps/web && pnpm e2e:run --host --no-build --shards 1 --project chromium tests/session/session-primary-removal.spec.ts --grep 'real Go boot' --retries=0` passed all six checks.
+
+A repeat boot run exposed a race between dragging a tab and maximizing the
+source group. The parked split case now waits for both active views in the
+saved environment layout. `cd apps/web && pnpm e2e:run --host --no-build --shards 1 --project chromium tests/session/session-primary-removal.spec.ts --grep 'parked split conversation' --retries=0 --repeat-each=3` passed three times.
