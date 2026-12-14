@@ -490,6 +490,14 @@ func TestOrgSecretPostgresSingleConnectionCancellationReleasesTransaction(t *tes
 	waitForOrgSecretLockWait(t, ctx, tx, f.database, secret.ID)
 	callCancel()
 	require.ErrorIs(t, awaitOrgSecretCall(t, done, callCancel), context.Canceled)
+	// database/sql can finish cancellation rollback asynchronously. The lock
+	// holder still pins one connection, so acquiring the other proves the
+	// canceled transaction released its slot before we measure fresh reads.
+	releaseCtx, stop := context.WithTimeout(ctx, orgSecretPostgresOpTimeout)
+	defer stop()
+	conn, err := f.database.Conn(releaseCtx)
+	require.NoError(t, err, "canceled transaction did not release its pool slot")
+	require.NoError(t, conn.Close())
 	require.NoError(t, tx.Rollback())
 
 	f.assertNoPoolWait(t, "post-cancel read", f.admin2Context(), func(opCtx context.Context) error {
