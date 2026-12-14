@@ -1,11 +1,13 @@
-import { useEffect, useState } from "react";
-import { useAppStore } from "@/components/state-provider";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import {
   readOverviewCounts,
   readOverviewWaitingTasks,
   type OverviewCountRow,
   type OverviewWaitingTasks,
 } from "@/lib/api/domains/workspace-overview-api";
+import { stateReadScopeIdentity } from "@/lib/state/shared-resource-reads";
+import type { AppState } from "@/lib/state/store";
 
 /** Per-workspace task reads run with this fixed concurrency limit. */
 export const OVERVIEW_TASK_CONCURRENCY = 4;
@@ -24,6 +26,18 @@ export type WorkspaceOverviewState =
       countsPartial: boolean;
       tasks: Record<string, OverviewTaskRead>;
     };
+
+type WorkspaceOverviewSnapshot = {
+  owner: object;
+  state: WorkspaceOverviewState;
+};
+
+function workspaceOverviewReadIdentity(state: AppState): string {
+  return JSON.stringify([
+    stateReadScopeIdentity(state),
+    state.workspaces.items.map(({ id, name }) => [id, name]),
+  ]);
+}
 
 async function readTasksBounded(
   ids: string[],
@@ -49,30 +63,52 @@ async function readTasksBounded(
 
 /**
  * Reads the Workspace overview: one batched count request, then the recorded
- * waiting tasks of each ready workspace. A new revision or account aborts the
- * previous read so older responses never replace the visible set.
+ * waiting tasks of each ready workspace. A scope, workspace list, or refresh
+ * change aborts the previous read so older responses never replace visible data.
  */
 export function useWorkspaceOverview(revision: number): WorkspaceOverviewState {
-  const account = useAppStore((s) => s.auth.user?.id ?? s.auth.mode);
-  const [state, setState] = useState<WorkspaceOverviewState>({ status: "loading" });
+  const identity = useAppStore(workspaceOverviewReadIdentity);
+  const store = useAppStoreApi();
+  const owner = useMemo(() => ({}), [identity, revision]);
+  const [snapshot, setSnapshot] = useState<WorkspaceOverviewSnapshot>();
+  const request = useRef<AbortController | null>(null);
+  const committedOwner = useRef<object | null>(null);
+
+  useLayoutEffect(() => {
+    committedOwner.current = owner;
+    return () => {
+      committedOwner.current = null;
+      request.current?.abort();
+    };
+  }, [owner]);
 
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    setState({ status: "loading" });
+    request.current?.abort();
+    request.current = controller;
+    const isCurrent = () =>
+      !signal.aborted &&
+      committedOwner.current === owner &&
+      workspaceOverviewReadIdentity(store.getState()) === identity;
+    const publish = (state: WorkspaceOverviewState) => {
+      if (isCurrent()) setSnapshot({ owner, state });
+    };
+
+    publish({ status: "loading" });
     void (async () => {
       let counts;
       try {
         counts = await readOverviewCounts({ cache: "no-store", init: { signal } });
       } catch {
-        if (!signal.aborted) setState({ status: "unavailable" });
+        publish({ status: "unavailable" });
         return;
       }
-      if (signal.aborted) return;
+      if (!isCurrent()) return;
       const readyIds = counts.workspaces
         .filter((row) => row.status === "ready")
         .map((row) => row.workspace_id);
-      setState({
+      publish({
         status: "ready",
         rows: counts.workspaces,
         countsPartial: counts.partial,
@@ -80,16 +116,22 @@ export function useWorkspaceOverview(revision: number): WorkspaceOverviewState {
       });
       if (counts.workspaces.length < 2) return;
       await readTasksBounded(readyIds, signal, (id, read) => {
-        if (signal.aborted) return;
-        setState((previous) =>
-          previous.status === "ready"
-            ? { ...previous, tasks: { ...previous.tasks, [id]: read } }
+        if (!isCurrent()) return;
+        setSnapshot((previous) =>
+          previous?.owner === owner && previous.state.status === "ready"
+            ? {
+                owner,
+                state: {
+                  ...previous.state,
+                  tasks: { ...previous.state.tasks, [id]: read },
+                },
+              }
             : previous,
         );
       });
     })();
     return () => controller.abort();
-  }, [revision, account]);
+  }, [identity, owner, revision, store]);
 
-  return state;
+  return snapshot?.owner === owner ? snapshot.state : { status: "loading" };
 }

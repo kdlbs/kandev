@@ -123,8 +123,17 @@ function WorkspaceRow({ row, tasks }: { row: OverviewCountRow; tasks?: OverviewT
         >
           {row.name}
         </Link>
-        <span className="shrink-0 text-sm tabular-nums text-muted-foreground">
-          {row.status === "ready" ? formatNumber(row.waiting_input_tasks) : t("common:unknown")}
+        <span className="min-w-0 max-w-[48%] shrink-0 text-right text-sm tabular-nums text-muted-foreground">
+          {row.status === "ready" ? (
+            <span className="flex min-w-0 flex-col items-end">
+              <span>{formatNumber(row.waiting_input_tasks)}</span>
+              <span className="max-w-full whitespace-normal text-right text-xs">
+                {t("sidebar:workspaceOverview.waitingInput")}
+              </span>
+            </span>
+          ) : (
+            t("common:unknown")
+          )}
         </span>
       </div>
       {row.status === "ready" && row.wip_waiting_tasks > 0 && (
@@ -135,6 +144,11 @@ function WorkspaceRow({ row, tasks }: { row: OverviewCountRow; tasks?: OverviewT
       {tasks?.status === "unavailable" && (
         <p className="text-xs text-muted-foreground">
           {t("sidebar:workspaceOverview.tasksUnavailable")}
+        </p>
+      )}
+      {tasks?.status === "loading" && (
+        <p role="status" className="mt-1 text-xs text-muted-foreground">
+          {t("common:loading")}
         </p>
       )}
       {tasks?.status === "ready" && tasks.data.tasks.length > 0 && (

@@ -66,14 +66,14 @@ Task links use the existing mobile touch targets. Names and values are examples.
 Desktop
 [Workspace picker > Workspace overview]              [Refresh]
 Tasks waiting for input  2  [Partial]
-Engineering                                           2
+Engineering                                           2 tasks waiting for input
   Review the release checklist                        Waiting for input
 Support                                               Unknown
 
 Phone
 [Menu] Workspace overview   [Refresh]
 Tasks waiting for input  2  [Partial]
-Engineering                        2
+Engineering                        2 tasks waiting for input
   Review the release checklist
   Waiting for input
 Support                      Unknown
