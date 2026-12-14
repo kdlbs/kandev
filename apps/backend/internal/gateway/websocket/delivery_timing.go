@@ -21,6 +21,12 @@ const deliveryTimingCapacity = 4096
 type deliveryStage string
 
 const (
+	deliveryOutcomeNormal   = "normal"
+	deliveryOutcomeTimeout  = "timeout"
+	deliveryOutcomeAbnormal = "abnormal"
+)
+
+const (
 	deliveryStageRequest deliveryStage = "request_received"
 	deliveryStageHandler deliveryStage = "handler_done"
 	deliveryStageEnqueue deliveryStage = "enqueue"
@@ -136,19 +142,19 @@ func (r *deliveryTimingRecorder) traceIDForRequest(requestID string) (uint64, ui
 // abnormal transport loss. A 1006 close with a deadline expiry is a timeout.
 func classifyReadClose(err error) string {
 	if err == nil {
-		return "normal"
+		return deliveryOutcomeNormal
 	}
 	var netErr net.Error
 	if isTimeoutError(err, &netErr) {
-		return "timeout"
+		return deliveryOutcomeTimeout
 	}
 	switch {
 	case websocket.IsCloseError(err, websocket.CloseNormalClosure, websocket.CloseGoingAway, websocket.CloseNoStatusReceived):
-		return "normal"
+		return deliveryOutcomeNormal
 	case websocket.IsCloseError(err, websocket.CloseAbnormalClosure):
-		return "abnormal"
+		return deliveryOutcomeAbnormal
 	default:
-		return "abnormal"
+		return deliveryOutcomeAbnormal
 	}
 }
 

@@ -160,7 +160,7 @@ func (c *Client) ReadPump(_ context.Context) {
 			// CloseNoStatusReceived (1005): Client closed without status (normal browser close)
 			// CloseAbnormalClosure (1006): Abnormal close (network drop)
 			outcome := classifyReadClose(err)
-			if outcome != "normal" {
+			if outcome != deliveryOutcomeNormal {
 				c.logger.Error("WebSocket read error", zap.Error(err))
 			}
 			c.noteKeepalive(deliveryStageClose, outcome, 0)
@@ -975,7 +975,7 @@ func (c *Client) WritePump() {
 		err := c.conn.WriteMessage(websocket.TextMessage, frame.data)
 		outcome := "ok"
 		if err != nil {
-			outcome = "error"
+			outcome = responseErrorKey
 		}
 		c.noteFrameWrite(frame, started, outcome)
 		if err != nil {
@@ -990,7 +990,7 @@ func (c *Client) WritePump() {
 		}
 		outcome := "ok"
 		if err := c.conn.WriteMessage(websocket.CloseMessage, []byte{}); err != nil {
-			outcome = "error"
+			outcome = responseErrorKey
 			c.logger.Debug("failed to write close message", zap.Error(err))
 		}
 		c.noteKeepalive(deliveryStageClose, outcome, 0)
@@ -1001,7 +1001,7 @@ func (c *Client) WritePump() {
 		}
 		started := time.Now()
 		if err := c.conn.WriteMessage(websocket.PingMessage, nil); err != nil {
-			c.noteKeepalive(deliveryStagePing, "error", time.Since(started))
+			c.noteKeepalive(deliveryStagePing, responseErrorKey, time.Since(started))
 			c.logger.Debug("failed to write websocket ping", zap.Error(err))
 			return false
 		}
